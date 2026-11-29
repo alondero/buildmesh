@@ -215,8 +215,6 @@ describe('Sidebar Mesh selection gesture (issue #2072)', () => {
  * sidebar half against the palette half on all three.
  */
 describe('Sidebar Probe destinations agree with the palette about Mesh scope (#2081)', () => {
-  /** What the sidebar's context-menu **Properties** entry did, read the same
-   *  way a user reads it: the selection, the View Mode, the open tab. */
   function sidebarOutcome() {
     return {
       selectedMeshId: useMeshStore.getState().selectedMeshId,
@@ -225,12 +223,11 @@ describe('Sidebar Probe destinations agree with the palette about Mesh scope (#2
     };
   }
 
-  /** Open the sidebar's right-click menu on a Mesh row and choose
-   *  **Properties** — the real gesture, through the real MeshItem menu. */
   async function openPropertiesFromSidebar(meshId: number) {
     await renderSidebar();
     openMeshMenu(meshId);
-    fireEvent.click(screen.getByRole('menuitem', { name: /properties/i }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Tools' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Project Settings' }));
     for (let i = 0; i < 5; i++) await act(async () => {});
   }
 
@@ -269,28 +266,27 @@ describe('Sidebar Probe destinations agree with the palette about Mesh scope (#2
     expect(fromPalette).toEqual(fromSidebar);
   });
 
-  // The other destinations carry the same Mesh id for the same reason
-  // (a Mesh-lens tab resolves its subject from `selectedMeshId`), so they
-  // move together. Driven through the real gestures, not by calling the
-  // handlers: Properties, File Explorer, and GitHub Issues are context-menu
-  // entries, Archive is too, and the Worktree Manager is the drift badge
-  // (which needs a drifted Mesh before it renders). Project Files joined the
-  // list in issue #2459 — it was the one context-menu destination that named
-  // no Mesh, so the canvas stayed wherever the user last was.
   it.each([
-    ['files', 'File Explorer', 'menuitem'],
-    ['issues', 'GitHub Issues', 'menuitem'],
-    ['sessions', 'Archive', 'menuitem'],
+    ['files', 'Project Files'],
+    ['properties', 'Project Settings'],
+    ['worktrees', 'Repository'],
+    ['issues', 'GitHub Issues'],
+    ['pulls', 'GitHub Pull Requests'],
+    ['circuits', 'Circuits'],
+    ['prompts', 'Prompts'],
+    ['sessions', 'Agent History'],
+    ['scratchpad', 'Notes'],
   ] as const)(
-    'the sidebar %s destination enters Mesh scope like the palette one',
-    async (tab, menuLabel, role) => {
+    'the sidebar %s destination enters the clicked Mesh before opening the Probe',
+    async (tab, menuLabel) => {
       seed('pinned', GAMMA.id);
       await renderSidebar();
-      openMeshMenu(GAMMA.id);
-      fireEvent.click(screen.getByRole(role, { name: new RegExp(menuLabel, 'i') }));
+      openMeshMenu(BETA.id);
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Tools' }));
+      fireEvent.click(screen.getByRole('menuitem', { name: menuLabel }));
       for (let i = 0; i < 5; i++) await act(async () => {});
 
-      expect(useMeshStore.getState().selectedMeshId).toBe(GAMMA.id);
+      expect(useMeshStore.getState().selectedMeshId).toBe(BETA.id);
       expect(useUIStore.getState().viewMode).toBe('mesh');
       expect(useUIStore.getState().probeTab).toBe(tab);
     },
@@ -330,14 +326,15 @@ describe('Sidebar Probe destinations agree with the palette about Mesh scope (#2
  * row both behaviours land on the same place, so only the cross-Mesh case
  * tells them apart.
  */
-describe('Sidebar right-click "File Explorer" opens the right-clicked Mesh (#2459)', () => {
+describe('Sidebar Project Files opens the right-clicked Mesh (#2459)', () => {
   it('enters the Mesh that was right-clicked, not the active one', async () => {
     seed('mesh', GAMMA.id);
     expect(useMeshStore.getState().selectedMeshId).toBe(GAMMA.id);
     await renderSidebar();
 
     openMeshMenu(BETA.id);
-    fireEvent.click(screen.getByRole('menuitem', { name: /file explorer/i }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Tools' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Project Files' }));
     for (let i = 0; i < 5; i++) await act(async () => {});
 
     // Pre-#2459 the selection and the canvas stayed on GAMMA here — only the
@@ -357,7 +354,8 @@ describe('Sidebar right-click "File Explorer" opens the right-clicked Mesh (#245
     await renderSidebar();
 
     openMeshMenu(ALPHA.id);
-    fireEvent.click(screen.getByRole('menuitem', { name: /file explorer/i }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Tools' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Project Files' }));
     for (let i = 0; i < 5; i++) await act(async () => {});
 
     expect(useMeshStore.getState().selectedMeshId).toBe(ALPHA.id);

@@ -87,7 +87,9 @@ for (const theme of ['dark', 'light']) {
   test(`long launch refs wrap and the Mesh header stripe stretches at 240px (${theme})`, async ({ page }, testInfo) => {
     await boot(page, theme);
     await page.locator('[data-mesh-card="1"]').getByText(MESH_NAME, { exact: true }).click({ button: 'right' });
-    await page.getByRole('menuitem', { name: 'Prompts', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Tools', exact: true }).click();
+    await page.getByRole('menu', { name: 'Tools', exact: true })
+      .getByRole('menuitem', { name: 'Prompts', exact: true }).click();
     const panel = page.getByRole('region', { name: 'Probe panel', exact: true });
     const location = page.getByText(`· from ${BASE_REF}`, { exact: true });
     await expect(location).toBeVisible();
