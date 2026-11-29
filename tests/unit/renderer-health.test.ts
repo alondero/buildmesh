@@ -187,6 +187,26 @@ describe('renderer health sampler (issue #2833)', () => {
     );
   });
 
+  it('passes completed interaction windows to the recovery observer before resetting them', () => {
+    const seen: Array<{ keyboardCount: number; keyboardP50: number; pointerCount: number }> = [];
+    const { sampler } = makeSampler({
+      onInteractionStats: (keyboard, pointer) => {
+        seen.push({ keyboardCount: keyboard.count, keyboardP50: keyboard.p50, pointerCount: pointer.count });
+      },
+    });
+    sampler.start();
+
+    observersFor('event')[0].fire([
+      { name: 'keydown', startTime: 1000, processingStart: 1030, processingEnd: 1031, duration: 80 },
+    ]);
+
+    sampler.sample();
+    expect(seen).toEqual([{ keyboardCount: 1, keyboardP50: 30, pointerCount: 0 }]);
+
+    sampler.sample();
+    expect(seen[1]).toEqual({ keyboardCount: 0, keyboardP50: 0, pointerCount: 0 });
+  });
+
   it('reports only the top five IPC event names', () => {
     const { sampler } = makeSampler();
     // Names that do NOT end in a number: a trailing id is folded onto the

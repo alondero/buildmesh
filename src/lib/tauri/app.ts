@@ -14,6 +14,9 @@ export const getDiagnosticPaths = () =>
 export const cancelWindowClose = () =>
   _invoke('cancel_window_close');
 
+export const resetRendererFramePipeline = () =>
+  _invoke('reset_renderer_frame_pipeline');
+
 /** Confirmed exit (issue #1501): backend lifecycle shutdown for the
  *  exit-confirmation modal. A custom command, not a window IPC — window
  *  commands are ACL-gated and the modal must not depend on the

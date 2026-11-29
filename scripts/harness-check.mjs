@@ -88,6 +88,7 @@ export const RUST_PATH_INCLUDES = {
   // command that reports them live in their own modules.
   'src-tauri/src/diagnostics/cdp_tests.rs': 'diagnostics::cdp::tests',
   'src-tauri/src/commands/devtools_tests.rs': 'commands::devtools::tests',
+  'src-tauri/src/commands/diagnostics_recovery_tests.rs': 'commands::diagnostics::recovery_tests',
   'src-tauri/src/pty/output_window_tests.rs': 'pty::output_window::tests',
   'src-tauri/src/pty/sink_tests.rs': 'pty::sink::tests',
   'src-tauri/src/agent/launch_tests.rs': 'agent::launch::tests',

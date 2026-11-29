@@ -158,6 +158,46 @@ For a real capture, start the dev profile with a port
 --dev`, and read the bundle's `README.md` — the compositor summary must name
 `Scheduler::BeginImplFrame` and `TileManager::PrepareTiles`.
 
+
+## Renderer compositor recovery
+
+Issue #2830 is the long-session typing lag in which the WebView2 renderer's
+`Compositor` thread approaches one core while the JavaScript main thread is
+mostly idle. The upstream cause identified in Chromium issue 582381751 is a
+`cc::FrameSorter` stall: after one frame result is missing or more than 300
+frames late, sorted frames stop being emitted, terminated animation/canvas
+frame trackers stop being removed, and later compositor frames walk that
+growing tracker list. The state is inside the page's renderer, which is
+why a reload clears it and why pausing the animations that exist *now* does
+not remove the trackers accumulated earlier.
+
+Buildmesh ships inside the WebView2 runtime rather than patching it, so the
+shipped mitigation is a bounded recovery cycle. `reset_renderer_frame_pipeline`
+(`src-tauri/src/commands/diagnostics.rs`) calls WebView2
+`ICoreWebView2Controller::SetIsVisible(false)` and then restores it. That is
+the visibility transition that reaches Chromium `LayerTreeHostImpl::SetVisible`
+and resets the frame sorter. It is deliberately **not** a reload: the document,
+agent PTYs, terminal scrollback and in-flight user work survive. If restoring
+visibility fails, the backend keeps retrying with backoff independently of
+further input; a hidden window does not produce the interaction evidence that
+started recovery.
+
+The recovery is evidence-gated in `src/lib/diagnostics/rendererRecovery.ts`.
+The renderer health sampler already splits an interaction into input delay,
+application processing time and presentation delay. Recovery requires two
+consecutive ten-second windows in which keyboard or pointer interactions show
+the compositor shape — input and presentation are expensive while the
+application's own handlers remain cheap — then no more than one cycle per ten
+minutes. Windows without interactions do not reset the evidence streak: idle
+time is not evidence that the renderer recovered. Slow application handlers do
+not trigger it, because blanking the WebView would conceal application-code
+evidence without repairing it.
+
+The cycle is visible as a brief blanking of the interface. If you are
+investigating a slow session, capture first (`npm run diag:capture`) unless
+typing is already unusable: the recovery is the point where the compositor
+state is destroyed, just as a reload is.
+
 ## The renderer health line
 
 The renderer health line is a passive, always-on record of what the
