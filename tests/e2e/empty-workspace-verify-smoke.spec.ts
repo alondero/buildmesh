@@ -37,7 +37,7 @@ for (const width of [900, 1440]) {
     // The persistent sidebar action appears only after the first mesh exists.
     await expect(create).toHaveCount(1);
     await page.getByTestId('canvas-empty-spawn-agent').click();
-    await expect(page.getByRole('dialog', { name: `Spawn agent in ${mesh.name}` })).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'Spawn agent' }).getByText(mesh.name, { exact: true })).toBeVisible();
   });
 
   for (const theme of ['dark', 'light']) {

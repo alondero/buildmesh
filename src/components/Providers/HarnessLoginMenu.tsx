@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import type { SpawnOption } from '../../lib/groups';
 import type { HarnessLoginStatus } from '../../lib/tauri/provider';
 import { SpawnConfigurationMenu } from './SpawnConfigurationMenu';
-import { placeFlyout, type FlyoutPlacement } from './flyoutPlacement';
+import { flyoutAnchorRect, placeFlyout, type FlyoutPlacement } from './flyoutPlacement';
 
 /** Why an additional login cannot launch yet, or `undefined` when it can. */
 export function loginUnavailableReason(login: HarnessLoginStatus): string | undefined {
@@ -38,7 +38,7 @@ export function HarnessLoginMenu({ option, anchor, keyboard, logins, configurati
   useLayoutEffect(() => {
     panel.current?.showPopover?.();
     const place = () => {
-      const rect = anchor.getBoundingClientRect();
+      const rect = flyoutAnchorRect(anchor);
       if (rect.width === 0 && rect.height === 0) return;
       const next = placeFlyout(rect, panel.current?.offsetWidth ?? 240, panel.current?.scrollHeight ?? 0,
         window.innerWidth, window.innerHeight);
@@ -103,7 +103,7 @@ export function HarnessLoginMenu({ option, anchor, keyboard, logins, configurati
           const unavailable = loginUnavailableReason(login);
           const defaultsUnavailable = unavailable ?? option.unavailable_reason;
           return (
-            <div key={login.id} role="presentation" className="flex"
+            <div key={login.id} role="presentation" data-spawn-flyout-row className="flex"
               onMouseEnter={(e) => {
                 if (editing.current) return;
                 const row = e.currentTarget.querySelector<HTMLElement>('[data-login-id]');

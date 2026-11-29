@@ -26,7 +26,7 @@ import {
 import { LaunchConfigurationEditor, cloneConfiguration } from './LaunchConfigurationEditor';
 import type { ProviderPairing } from '../../types/generated/ProviderPairing';
 import type { LaunchTarget } from '../../types/generated/LaunchTarget';
-import { placeFlyout } from './flyoutPlacement';
+import { flyoutAnchorRect, placeFlyout } from './flyoutPlacement';
 
 function belongsToHarness(configuration: SpawnConfiguration, harnessId: string): boolean {
   return (configuration.harness_id ?? configuration.spawn_option_id.split(':')[0]) === harnessId;
@@ -264,7 +264,7 @@ export function SpawnConfigurationMenu({ option, anchor, keyboard, configuration
     // inside the canvas dialog's focus trap.
     panel.current?.showPopover?.();
     const place = () => {
-      const rect = anchor.getBoundingClientRect();
+      const rect = flyoutAnchorRect(anchor);
       // A detached or hidden anchor has no layout. Keep the last placement
       // instead of measuring a zero rect, which used to snap the panel to the
       // top-left corner of the screen, far from the row it belongs to.

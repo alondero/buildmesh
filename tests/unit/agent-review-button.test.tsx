@@ -168,7 +168,8 @@ describe('agent workflow title-bar control', () => {
   it('starts review for a finished agent and opens its Mesh Circuits', async () => {
     renderButton();
     fireEvent.click(screen.getByRole('button', { name: 'Start review or circuit' }));
-    expect(screen.getByRole('heading', { name: 'Review or circuit for Fix parser' })).toBeTruthy();
+    const dialog = screen.getByRole('dialog', { name: 'Start review or circuit' });
+    expect(dialog.textContent).toContain('Fix parser');
     fireEvent.change(screen.getByLabelText('Maximum review rounds'), { target: { value: '5' } });
     fireEvent.click(screen.getByRole('button', { name: 'Start review' }));
     await waitFor(() => expect(trigger).toHaveBeenCalledWith(42, null, 5, null, undefined));
@@ -210,7 +211,7 @@ describe('agent workflow title-bar control', () => {
     ];
     for (const control of controls) {
       expect(control.className).not.toContain('bg-surface-raised');
-      expect(control.className).toContain('bg-bg-overlay');
+      expect(control.className).toContain('bg-bg-input');
       expect(control.className).toContain('text-text-primary');
     }
   });
@@ -279,7 +280,7 @@ describe('agent workflow title-bar control', () => {
     expect(screen.getByTestId('reviewer-provider-selection').textContent).toBe('Codex');
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     fireEvent.click(screen.getByRole('button', { name: 'Start review or circuit' }));
-    expect(screen.getByTestId('reviewer-provider-selection').textContent).toBe('Default');
+    expect(screen.getByTestId('reviewer-provider-selection').textContent).toBe('default reviewer');
     fireEvent.click(screen.getByRole('button', { name: 'Start review' }));
     await waitFor(() => expect(trigger).toHaveBeenCalledWith(42, null, 3, null, undefined));
   });

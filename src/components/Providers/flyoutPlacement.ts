@@ -13,6 +13,10 @@ export const MIN_ROOM_BELOW = 120;
 
 const MARGIN = 8;
 
+export function flyoutAnchorRect(anchor: HTMLElement): DOMRect {
+  return (anchor.closest('[data-spawn-flyout-row]') ?? anchor).getBoundingClientRect();
+}
+
 /**
  * Place a flyout of `width` × `height` (its natural content height) beside
  * `row`, inside a `viewportWidth` × `viewportHeight` window.
@@ -24,28 +28,22 @@ export function placeFlyout(
   viewportWidth: number,
   viewportHeight: number,
 ): FlyoutPlacement {
-  // Horizontal: open to the right of the row; flip to the left only when that
-  // side fits on screen, otherwise keep the row's left edge so the panel stays
-  // on the row it was opened from.
-  let left = row.right;
-  if (left + width > viewportWidth - MARGIN) {
-    const flipped = row.left - width;
-    left = flipped >= MARGIN ? flipped : row.left;
-  }
-  left = Math.max(MARGIN, Math.min(left, viewportWidth - width - MARGIN));
-  // Vertical: hang from the row's top line and scroll inside the panel. Open
-  // above the row only when there is no usable room below it and more room
-  // above, so the panel keeps touching the row. The row edges are clipped to
-  // the viewport: a row only partly visible at a scroll boundary must not hand
-  // the panel room past the viewport edge.
+  const fitsRight = row.right + width <= viewportWidth - MARGIN;
+  const fitsLeft = row.left - width >= MARGIN;
+  const stacked = !fitsRight && !fitsLeft;
+  const preferredLeft = fitsRight ? row.right : (fitsLeft ? row.left : row.right) - width;
+  const left = Math.max(MARGIN, Math.min(preferredLeft, viewportWidth - width - MARGIN));
+
   const rowTop = Math.min(Math.max(row.top, MARGIN), viewportHeight - MARGIN);
   const rowBottom = Math.min(Math.max(row.bottom, MARGIN), viewportHeight - MARGIN);
-  const roomBelow = viewportHeight - MARGIN - rowTop;
-  const roomAbove = rowBottom - MARGIN;
-  let top = rowTop;
+  const belowEdge = stacked ? rowBottom : rowTop;
+  const aboveEdge = stacked ? rowTop : rowBottom;
+  const roomBelow = viewportHeight - MARGIN - belowEdge;
+  const roomAbove = aboveEdge - MARGIN;
+  let top = belowEdge;
   let maxHeight = roomBelow;
   if (roomBelow < MIN_ROOM_BELOW && roomAbove > roomBelow) {
-    top = Math.max(MARGIN, rowBottom - Math.min(height, roomAbove));
+    top = Math.max(MARGIN, aboveEdge - Math.min(height, roomAbove));
     maxHeight = roomAbove;
   }
   return { left, top, maxHeight };
