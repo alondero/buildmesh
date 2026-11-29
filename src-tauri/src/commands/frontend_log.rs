@@ -42,6 +42,7 @@ pub async fn log_frontend(level: String, message: String) {
     // * `Unavailable` — the sink could not be opened. The line falls
     //   through to the main log so the information is not lost.
     if crate::diagnostics::is_renderer_health_line(&message) {
+        crate::diagnostics::heartbeat::remember_renderer_health(&message);
         // The renderer sink does a disk write and an fsync. An async command
         // that does that inline parks a Tokio worker for the duration, so the
         // write is offloaded to the blocking pool — the same rule every other

@@ -33,8 +33,11 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 pub mod cdp;
+pub(crate) mod heartbeat;
 mod renderer;
 mod watchdog;
+#[cfg(windows)]
+pub(crate) mod webview2;
 mod writer;
 pub(crate) use renderer::{is_renderer_health_line, write_renderer_line, RendererLineOutcome};
 pub(crate) use watchdog::{clear_expected_exit, mark_expected_exit, ExpectedExitReason};
@@ -228,6 +231,7 @@ pub struct Sample {
     pub bg_sync_transient_failures: u64,
     pub bg_sync_last_ms: u64,
     pub git_timeouts: u64,
+    pub webview2_failures: u64,
     /// The SQLite reader pool's saturation (issue #1533).
     ///
     /// This is the gauge that turns "the app died of a reader-pool timeout"
@@ -268,7 +272,8 @@ pub fn format_line(s: &Sample) -> String {
     format!(
         "DIAG uptime_s={} rss_mb={} priv_mb={} handles={} threads={} child_procs={} \
          watchers={} pty={} pty_qmsg={} pty_qbytes={} git_changed={}(+{}/{:.1}ps) \
-         bg_sync=att:{}/adv:{}/fail_perm:{}/fail_trans:{}/last_ms:{} git_timeouts={} db_pool={}",
+         bg_sync=att:{}/adv:{}/fail_perm:{}/fail_trans:{}/last_ms:{} git_timeouts={} db_pool={} \
+         webview2_failures={}",
         s.uptime_secs,
         s.vitals.working_set_bytes / (1024 * 1024),
         s.vitals.private_bytes / (1024 * 1024),
@@ -289,6 +294,7 @@ pub fn format_line(s: &Sample) -> String {
         s.bg_sync_last_ms,
         s.git_timeouts,
         db_pool,
+        s.webview2_failures,
     )
 }
 
@@ -367,9 +373,10 @@ fn run_sampler(log_dir: std::path::PathBuf, interval: Duration) {
     };
     // A session-boundary marker so multiple runs are distinguishable in one file.
     let _ = writer.write_line(&format!(
-        "DIAG session_start git_sha={} interval_ms={}",
+        "DIAG session_start git_sha={} interval_ms={} pid={}",
         env!("GIT_SHA"),
-        interval.as_millis()
+        interval.as_millis(),
+        std::process::id()
     ));
 
     let start = std::time::Instant::now();
@@ -405,6 +412,10 @@ fn run_sampler(log_dir: std::path::PathBuf, interval: Duration) {
             bg_sync_transient_failures: BG_SYNC_TRANSIENT_FAILURES.load(Ordering::Relaxed),
             bg_sync_last_ms: BG_SYNC_LAST_MS.load(Ordering::Relaxed),
             git_timeouts: GIT_SUBPROCESS_TIMEOUTS.load(Ordering::Relaxed),
+            #[cfg(windows)]
+            webview2_failures: webview2::failure_count(),
+            #[cfg(not(windows))]
+            webview2_failures: 0,
             db_pool: crate::db::reader_pool_stats(),
         };
         prev_git_changed = git_changed_total;

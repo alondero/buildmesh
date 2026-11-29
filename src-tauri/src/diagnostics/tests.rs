@@ -25,6 +25,7 @@ fn sample_fixture() -> Sample {
         bg_sync_transient_failures: 3,
         bg_sync_last_ms: 430,
         git_timeouts: 0,
+        webview2_failures: 1,
         db_pool: Some(crate::db::ReaderPoolStats {
             in_use: 3,
             available: 5,
@@ -55,6 +56,7 @@ fn format_line_renders_expected_fields() {
     );
     assert!(line.contains("handles=4123"));
     assert!(line.contains("threads=210"));
+    assert!(line.contains("webview2_failures=1"));
     assert!(line.contains("child_procs=6"));
     assert!(line.contains("watchers=6"));
     assert!(line.contains("pty=6"));

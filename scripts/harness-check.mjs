@@ -87,6 +87,7 @@ export const RUST_PATH_INCLUDES = {
   // The opt-in DevTools port (issue #2836): the resolution rules and the
   // command that reports them live in their own modules.
   'src-tauri/src/diagnostics/cdp_tests.rs': 'diagnostics::cdp::tests',
+  'src-tauri/src/diagnostics/heartbeat_tests.rs': 'diagnostics::heartbeat::heartbeat_tests',
   'src-tauri/src/commands/devtools_tests.rs': 'commands::devtools::tests',
   'src-tauri/src/commands/diagnostics_recovery_tests.rs': 'commands::diagnostics::recovery_tests',
   'src-tauri/src/pty/output_window_tests.rs': 'pty::output_window::tests',

@@ -1,4 +1,4 @@
-import { _invoke } from './_invoke';
+import { _invoke, recentInFlightCommands } from './_invoke';
 import type { DiagnosticPaths } from '../../types/generated/DiagnosticPaths';
 
 /** The absolute log/profile locations this process resolved at startup
@@ -16,6 +16,9 @@ export const cancelWindowClose = () =>
 
 export const resetRendererFramePipeline = () =>
   _invoke('reset_renderer_frame_pipeline');
+
+export const sendRendererHeartbeat = (visible: boolean) =>
+  _invoke('renderer_heartbeat', { visible, ipcInFlight: recentInFlightCommands() });
 
 /** Confirmed exit (issue #1501): backend lifecycle shutdown for the
  *  exit-confirmation modal. A custom command, not a window IPC — window

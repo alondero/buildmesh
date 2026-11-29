@@ -20,6 +20,58 @@ These answer different questions, and a slow hub usually needs more than one:
 - the **renderer health line** answers "what was the renderer doing, ten
   seconds ago?" — always, with no port open and no capture to run.
 
+## Crash and hang records
+
+- On Windows, `buildmesh.log` records `WebView2 ProcessFailed` from the main
+  WebView2 instance, with the event kind, reason, exit code and process
+  description. Each event increments the session's `webview2_failures` total
+  in `diagnostics.log`. WebView2 can report an unresponsive renderer more than
+  once while it remains unresponsive.
+- The main renderer schedules heartbeats on a five-second timer and on
+  visibility changes. If a visible renderer goes more than 15 seconds
+  without a heartbeat, an independent native thread writes one
+  `UI hang: renderer heartbeat timed out` record to `buildmesh.log`. A
+  successful heartbeat rearms the monitor. On Windows, the thread reads
+  visibility and minimization from the native window. Other platforms use
+  the last document visibility. Monitoring starts after the first heartbeat.
+- The hang record includes the last received `RENDER_DIAG` line and up to 16
+  command names that were in flight at the last heartbeat. That snapshot
+  carries command names only. The two records and the panic logs include
+  `git_sha`. Set `BUILDMESH_DIAG=0` to disable WebView2 process and heartbeat
+  monitoring.
+
+The WebView2 subscription and its callback run on the controller's GUI
+thread. WebView2 retains the callback, which captures no app or controller
+handle. The kind comes from the base event interface, and each extra field
+is read independently when the extended interface is available.
+
+The heartbeat monitor reads the Windows window state without dispatching
+work to that thread. A long gap in the monitor's own checks starts a fresh
+grace period for cases like system suspend. The renderer health line is
+already scrubbed and bounded when the frontend log bridge passes it to the
+monitor.
+
+For a real-runtime check, launch an isolated dev profile with a DevTools
+port. Leave its window visible and wait for a line in
+`renderer-diagnostics.log`. Run the following in that window's DevTools
+console and look for one new hang record in the dev profile's
+`logs/buildmesh.log`.
+
+```js
+const end = performance.now() + 20_000;
+while (performance.now() < end) {}
+```
+
+On a fresh dev launch, end the renderer process belonging to that WebView2
+instance. Check for one `kind=RenderProcessExited` record and a one-count
+increase in `webview2_failures` on the next `DIAG` sample.
+
+To capture native crash dumps, follow the
+[Windows minidump setup](../troubleshooting.md#capture-a-native-crash-dump-on-windows)
+with `-Dev`. After an unhandled native crash in that dev profile, look for
+`buildmesh-dev.exe.<pid>.dmp` under `%LOCALAPPDATA%\CrashDumps`. Match the PID
+to `DIAG session_start` or the `WATCHDOG` exit record for the build stamp.
+
 ## The opt-in DevTools port
 
 Some of the decisive data only exists inside the WebView: the compositor's
