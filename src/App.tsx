@@ -44,9 +44,12 @@ import { useIdleAnimationGate } from './hooks/useIdleAnimationGate';
 import * as api from './lib/tauri';
 import { addToast, dismissToast, useToastStore } from './stores/toastStore';
 import type { CircuitNotificationPayload } from './types/generated/CircuitEvents';
+import { MeshChat } from './components/Mesh/MeshChat';
+import { watchMeshRooms } from './stores/meshRoomStore';
 import './App.css';
 
 function App() {
+  useEffect(watchMeshRooms, []);
   // Issue #1246 — select actions individually. Subscribing to the bare
   // store (no selector) subscribes the component to the *entire* state
   // object, so every patchAgentNode (attention flip, status update, etc.)
@@ -429,6 +432,7 @@ function App() {
       <DevtoolsPortBanner />
       <div className="flex flex-1 overflow-hidden">
         <Sidebar />
+        <MeshChat />
         <div data-testid="terminal-workspace" className="min-w-[300px] flex-[1_0_300px] flex flex-col overflow-hidden">
           <AgentNodeView />
         </div>

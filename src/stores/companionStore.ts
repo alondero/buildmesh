@@ -13,7 +13,7 @@ interface CompanionStore {
   error: string | null;
   visible: boolean;
   adopt: (task: CompanionTask) => boolean;
-  execute: (prompt: string) => Promise<void>;
+  execute: (prompt: string, meshId?: number, roomContext?: string) => Promise<boolean>;
   cancel: () => Promise<void>;
   respond: (approved: boolean) => Promise<void>;
 }
@@ -39,13 +39,14 @@ export const useCompanionStore = create<CompanionStore>((set, get) => ({
     }
     return true;
   },
-  execute: async prompt => {
-    if (get().starting || companionRunning(get().task)) return;
+  execute: async (prompt, meshId, roomContext) => {
+    if (get().starting || companionRunning(get().task)) return false;
     set({ starting: true, error: null });
     try {
       await initializeCompanion();
-      get().adopt(await api.executeCompanionPrompt(prompt));
-    } catch (error) { set({ error: formatError(error) }); }
+      get().adopt(await api.executeCompanionPrompt(prompt, meshId, roomContext));
+      return true;
+    } catch (error) { set({ error: formatError(error) }); return false; }
     finally { set({ starting: false }); }
   },
   cancel: async () => {

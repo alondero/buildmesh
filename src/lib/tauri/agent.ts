@@ -73,8 +73,8 @@ export const writeToAgent = (sessionId: number, data: string) =>
  * bracketed paste and submitting it with a decoupled Enter, so a multi-line
  * handover cannot submit at every newline (issue #874).
  */
-export const handoverToAgent = (targetNodeId: number, text: string) =>
-  _invoke('handover_to_agent', { targetNodeId, text });
+export const handoverToAgent = (targetNodeId: number, text: string, meshId?: number) =>
+  _invoke<string | null>('handover_to_agent', { targetNodeId, text, ...(meshId === undefined ? {} : { meshId }) });
 
 // Attention
 export const registerAttentionNode = (nodeId: number) =>

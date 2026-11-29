@@ -289,6 +289,20 @@ its saved session when available. **Discovered sessions** scans CLI history
 for the explicitly selected repository. The highlighted button is the view you
 are in, and each view has its own **Refresh**.
 
+## Mesh chat
+
+Open the speech bubble beside a Mesh in the sidebar. Each channel shows that
+Mesh's named Agent Nodes, their latest lifecycle reports, questions, and available
+transcript summaries. Switch channels using the list on the left. The desktop
+keeps the latest 300 messages per Mesh on this device.
+
+Messages go to Companion by default. Ask it to investigate a report, direct an
+existing node, or spawn a Worktree Node for a new task. Companion uses recent
+messages for context and scopes its tools to the channel's Mesh. Confirm or
+cancel an action in the channel when prompted. To message a node directly,
+choose its name under **To** or use **Reply** beside its report. Enter sends
+the message and Shift+Enter adds a line.
+
 ## Coordinate agents with Companion
 
 Open the Command Omnibar and type `?`, press Tab on an unscoped query, or

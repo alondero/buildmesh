@@ -685,7 +685,7 @@ mod handover_command_tests {
         let db_handle = database.handle();
         let invalid = crate::commands::run_blocking("validate_existing_handover_test", move || {
             let _adopted = crate::db::test_support::adopt(&db_handle);
-            prepare_existing_node_handover(9_999_999, "  ", None).map(|_| ())
+            prepare_existing_node_handover(9_999_999, "  ", None, None).map(|_| ())
         })
         .await
         .unwrap_err();
@@ -697,7 +697,7 @@ mod handover_command_tests {
         let expected_text = text.clone();
         let prepared = crate::commands::run_blocking("prepare_existing_handover_test", move || {
             let _adopted = crate::db::test_support::adopt(&db_handle);
-            prepare_existing_node_handover(node.id, &text, Some(&app_data_dir))
+            prepare_existing_node_handover(node.id, &text, None, Some(&app_data_dir))
         })
         .await
         .unwrap();

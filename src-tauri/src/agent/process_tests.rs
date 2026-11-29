@@ -990,7 +990,7 @@ fn takeover_after_handover_staging_raises_attention_and_retains_the_brief() {
         "takeover must prevent Enter"
     );
     assert!(
-        result.is_ok(),
+        matches!(result, Ok(Some(_))),
         "an accepted pointer must not be discarded: {result:?}"
     );
     assert_eq!(files.len(), 1);

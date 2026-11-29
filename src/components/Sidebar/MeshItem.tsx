@@ -25,6 +25,7 @@ import { getNodeStatusConfig, needsAgentAttention } from '../../lib/status';
 import { NodeCluster } from './NodeCluster';
 import type { NodeActivityCluster } from '../../lib/nodeActivities';
 import { NodeCreationForm } from './NodeCreationForm';
+import { useMeshRooms } from '../../stores/meshRoomStore';
 import { MeshRecolorModal } from '../Mesh/MeshRecolorModal';
 import type { SpawnOption } from '../../lib/groups';
 import { OpenExternalIcon } from '../shared/OpenExternalIcon';
@@ -671,9 +672,14 @@ function MeshItemView({
               <span aria-hidden="true" className={`inline-block shrink-0 text-2xs text-text-muted transition-transform ${expanded ? 'rotate-90' : ''}`}>▸</span>
             </button>
           </div>
-          {/* Spawn sits outside the text column so it centres on the full
-              two-line header height. */}
-          <div className="flex min-w-0 max-w-1/2 shrink-0 items-center">
+          <div className="flex min-w-0 max-w-1/2 shrink-0 flex-col items-end justify-center">
+            <button type="button" title={`Open mesh chat for ${mesh.name}`} aria-label={`Open mesh chat for ${mesh.name}`}
+              onClick={e => { e.stopPropagation(); useMeshRooms.setState({ openId: mesh.id }); }}
+              className="grid h-6 w-6 shrink-0 place-items-center rounded-md text-text-secondary hover:bg-bg-card-hover hover:text-accent-cyan">
+              <svg aria-hidden width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">
+                <path d="M20 15a3 3 0 0 1-3 3H9l-5 3V6a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3z" /><path d="M8 8h8M8 12h6" />
+              </svg>
+            </button>
             <NodeCreationForm
               mesh={mesh}
               isDropdownOpen={isDropdownOpen}
