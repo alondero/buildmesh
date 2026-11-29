@@ -8,6 +8,7 @@ import { applyTextScale } from "./lib/textScale";
 import { applyTypeDensity } from "./lib/typeDensity";
 import { applyWindowZoomAtBoot } from "./lib/webviewZoom";
 import { startRendererHealthSampler } from "./lib/diagnostics/rendererHealth";
+import { startRendererHeartbeat } from "./lib/diagnostics/rendererHeartbeat";
 import { observeRendererInteractionStats } from "./lib/diagnostics/rendererRecovery";
 
 // Forward console.error/warn, window.error, and unhandledrejection to the
@@ -48,6 +49,7 @@ void applyWindowZoomAtBoot();
 // Started before React mounts so the first frames of the session are inside
 // the first sample window; the observers buffer the entries they missed.
 startRendererHealthSampler({ onInteractionStats: observeRendererInteractionStats });
+startRendererHeartbeat();
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>

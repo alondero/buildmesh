@@ -56,6 +56,13 @@ pub fn get_diagnostic_paths() -> Result<DiagnosticPaths, String> {
     Ok(DiagnosticPaths::from_resolved(&paths))
 }
 
+#[command]
+pub fn renderer_heartbeat(webview: tauri::Webview, visible: bool, ipc_in_flight: Vec<String>) {
+    if webview.label() == "main" {
+        crate::diagnostics::heartbeat::receive(visible, ipc_in_flight);
+    }
+}
+
 impl DiagnosticPaths {
     /// Derive the wire shape from the bootstrap's resolved paths.
     ///

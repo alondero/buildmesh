@@ -874,6 +874,35 @@ tokens, private keys, pairing links, and values logged under credential-like
 names. Prompts and local paths are still in the file, so read it before you
 upload it.
 
+## Buildmesh freezes or closes unexpectedly
+
+Check the active profile's `logs/buildmesh.log` for `UI hang` or
+`WebView2 ProcessFailed`. Include the timestamp, `git_sha`, and the action
+you were taking when reporting the failure. The
+[diagnostics reference](development/diagnostics.md#crash-and-hang-records)
+describes the records and where to find the renderer timeline.
+
+### Capture a native crash dump on Windows
+
+Windows Error Reporting can keep up to five minidumps for Buildmesh in
+`%LOCALAPPDATA%\CrashDumps`, under the account that ran the app. From a
+Buildmesh source checkout, run this in an administrator PowerShell before
+reproducing the crash.
+
+```powershell
+.\scripts\configure-crash-dumps.ps1
+```
+
+The script registers `buildmesh.exe` by executable name for all users on
+this computer. Add `-Dev` for `buildmesh-dev.exe`. After a native crash,
+look for `buildmesh.exe.<pid>.dmp` or `buildmesh-dev.exe.<pid>.dmp`. Add `-Disable`
+with the same executable selection to remove the registration. Existing
+dumps stay in the folder.
+
+A dump can contain private process data. Keep it local unless you have a
+private channel for sharing it. Buildmesh does not upload these files.
+[Microsoft LocalDumps documentation](https://learn.microsoft.com/en-us/windows/win32/wer/collecting-user-mode-dumps)
+
 ## Buildmesh shows a startup error and never opens
 
 Some failures happen before Buildmesh's database is open, which means before

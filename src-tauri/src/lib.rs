@@ -75,8 +75,9 @@ pub fn run() {
             .map(|l| format!("{}:{}:{}", l.file(), l.line(), l.column()))
             .unwrap_or_else(|| "unknown".to_string());
         let line = format!(
-            "[{}] msg={} loc={}",
+            "[{}] git_sha={} msg={} loc={}",
             chrono::Utc::now().to_rfc3339(),
+            env!("GIT_SHA"),
             msg,
             loc
         );
@@ -565,6 +566,7 @@ pub fn run() {
             // Resolved absolute log locations (issue #1525) so the Boot Error
             // Panel can name a real path instead of "buildmesh.log".
             commands::diagnostics::get_diagnostic_paths,
+            commands::diagnostics::renderer_heartbeat,
             commands::diagnostics::reset_renderer_frame_pipeline,
             // The opt-in DevTools (CDP) port this process opened (issue
             // #2836), so the UI can say out loud that a local process can
@@ -1029,6 +1031,9 @@ fn run_profile_startup(
         let title = format!("{}{}", instance_guard::MAIN_WINDOW_TITLE_PREFIX, git_sha);
         window.set_title(&title).ok();
         tracing::info!("Main window found, ready to load content: {}", title);
+        diagnostics::heartbeat::start(&window);
+        #[cfg(windows)]
+        diagnostics::webview2::subscribe(&window);
     } else {
         tracing::warn!("Main window not found during setup");
     }
@@ -1147,8 +1152,14 @@ fn run_profile_startup(
         let timestamp = chrono::Utc::now().to_rfc3339();
         let backtrace = std::backtrace::Backtrace::capture();
         let panic_msg = format!(
-            "[{}] PANIC in thread '{}' ({:?}): {} at {}\nBacktrace:\n{}",
-            timestamp, thread, thread_id, msg, location, backtrace
+            "[{}] PANIC in thread '{}' ({:?}): {} at {} git_sha={}\nBacktrace:\n{}",
+            timestamp,
+            thread,
+            thread_id,
+            msg,
+            location,
+            env!("GIT_SHA"),
+            backtrace
         );
         eprintln!("{}", panic_msg);
         if let Ok(mut file) = std::fs::OpenOptions::new()
