@@ -324,10 +324,12 @@ It is deliberately weaker than `verify`, which stays the completion gate:
   An edit to `tests/agent-infra/**`, `tests/e2e/**` or `tests/lint-fixtures/**`
   does not start Vitest, because those tests are not in the Vitest run and
   `vitest --changed` would select nothing.
-- It runs the `#[path]` guard because a Rust-only diff is exactly the one that
-  skips `agent-tests`, where the guard otherwise lives. `agent-tests` and the
-  `rust-paths` gate call the same `pathIncludeDrift` function, so they cannot
-  disagree about the table.
+- It derives the scope for a Rust `#[path]` module from the declaration. The
+  `rust-paths` gate checks that the included source and its route resolve
+  before Cargo starts. Explicit routes still cover shared suites, non-Rust
+  inputs and platform-gated suites that need a runnable parent.
+- Edits to the shared PR-feed fixture builder, its TypeScript project or
+  generated wire types run `npm run check:wire-fixtures`.
 
 ## Verify and finish
 

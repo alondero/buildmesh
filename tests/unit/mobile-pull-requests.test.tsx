@@ -5,6 +5,7 @@ import type { GitHubPullRequest } from '../../src/types/generated/GitHubPullRequ
 import type { GitHubPullRequestFeed } from '../../src/types/generated/GitHubPullRequestFeed';
 import type { PrMergeability } from '../../src/types/generated/PrMergeability';
 import type { Mesh } from '../../src/mobile/api';
+import { pullRequestFeed } from './helpers/pullRequestFeed';
 
 const pr: GitHubPullRequest = {
   number: 42, title: 'Fix search', body: '', url: 'https://github.com/o/r/pull/42', state: 'open', draft: false,
@@ -12,7 +13,7 @@ const pr: GitHubPullRequest = {
   head_sha: 'abc', author: 'o', mergeable: true, mergeable_state: 'clean', checks_state: 'success', review_decision: 'approved',
 };
 function feed(items = [pr]): GitHubPullRequestFeed {
-  return { items, completeness: { returned: items.length, pages_fetched: 1, complete: true, incomplete_reason: null, reported_total: null }, next_cursor: null };
+  return pullRequestFeed(items);
 }
 const response = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 let current: GitHubPullRequestFeed;

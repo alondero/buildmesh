@@ -1,9 +1,10 @@
 // Preserve offsets while hiding comments and literals: fixture strings often
 // contain Rust attributes and unmatched braces that are data, not items.
-function maskLiterals(source) {
+export function maskLiterals(source) {
   let masked = '';
   let at = 0;
   const comments = [];
+  const strings = [];
   while (at < source.length) {
     const rest = source.slice(at);
     let length = 0;
@@ -33,11 +34,12 @@ function maskLiterals(source) {
           else if (rest[length++] === '"') break;
         }
       } else if (character) length = character[0].length;
+      if (raw || string) strings.push({ start: at, end: at + length });
     }
     if (length) { masked += rest.slice(0, length).replace(/[^\n]/g, ' '); at += length; }
     else { masked += source[at]; at++; }
   }
-  return { masked, comments };
+  return { masked, comments, strings };
 }
 
 function itemEnd(source, start) {

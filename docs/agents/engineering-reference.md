@@ -15,6 +15,21 @@ apply the design and evidence sections to the complete change.
 
 Use the smallest existing seam that hides the external dependency. Avoid exporting internals only to test them, reproducing production algorithms inside tests, empty tests, and mocks that merely echo the expectation. Avoid paper-tiger tests: do not use early-returns (`if (!condition) return;`) that silently skip assertions in CI environments, tautological assertions (`assert_eq!(f(x), f(x))`), arbitrary magic bounds (`assert!(n < 1024)`), or testing basic DB/framework guarantees instead of business logic. Use promises/events/fake clocks for ordering rather than arbitrary sleeps. A no-console-warning assertion alone does not prove unmount safety.
 
+### Review cross-boundary behavior
+
+- **Write authority.** For overlapping operations, identify who owns each field
+  or resource and where that authority is checked before committing. Exercise
+  both completion orders and a failure. For persisted settings, check the value
+  after reload as well as the immediate UI.
+- **Recovery.** Identify the states earlier versions could persist that can reach
+  the changed branch. Exercise restart or replay through the production entry
+  point. Verify that recovery clears the intended blocker and preserves unrelated
+  checkpoints.
+- **Contract consumers.** For a new outcome or capability, name the producer,
+  each affected consumer and the fallback. Check what each observes on partial
+  success and missing evidence. Record the CLI version and the real signal for a
+  provider capability claim.
+
 ### Production-boundary regression
 
 For a bug fix, new correctness guard, or new regression test for an existing
@@ -36,6 +51,7 @@ necessary runtime is unavailable, record the criterion as blocked.
 | Instructions, hooks, verification scripts | `npm run harness -- check`; `npm run test:agent`; `npm run test:docs`; `npm run check:agent` (content rules plus the line-ending invariant); run changed hooks through their stdin entrypoints and run affected script paths. |
 | Documentation | `npm run test:docs`; `npm run check:docs`. The gate checks required information architecture, level-one headings, local links/anchors, harness coverage, and source-of-truth coverage. |
 | Frontend | `scripts\check.ps1 all-ts` on Windows; elsewhere `npm run build`, `npm run lint`, and `npm test`. The ESLint gate (issue #1542) catches `rules-of-hooks` violations — the regression class behind closed #1242 — and `exhaustive-deps` / `eqeqeq` / `ban-ts-comment` warnings. `npm run lint:fixtures` is the inverse: it MUST trip on the two fixtures in `tests/lint-fixtures/`, proving the React Hooks rules are live. Focused tests are useful during iteration; report their scope. |
+| Generated PR feed fixtures | `npm run check:wire-fixtures` type-checks the shared desktop and mobile feed builder against the generated Rust wire types. |
 | Rust | `scripts\check.ps1 rust` on Windows. Elsewhere build mobile assets, unset `BUILDMESH_PREFILL`, then `node scripts/rust-test-shards.mjs` (every target, with the CI shards as concurrent processes; a single `cargo test --locked` in `src-tauri/` gives the same coverage and is itself multi-threaded, since each DB-backed test installs a private database for its own thread — issue #2048). Changed mobile source requires a fresh mobile build before Rust embeds it. The HTTP request fuzz target runs with the same toolchain (`cargo test --lib http::fuzz` in `src-tauri/`; see [Fuzzing the request-read path](../development/remote-access.md#fuzzing-the-request-read-path)). |
 | Frontend + Rust | `scripts\check.ps1 all` (build + unit + integration + Rust + agent checks). This does not run Clippy, binding drift, or browser tests. |
 | Rust wire types | Regenerate via `cargo test`; inspect `git status --short -- src/types/generated` including new files and commit generated outputs. CI independently checks drift. |
@@ -64,6 +80,12 @@ Before committing, apply the [self-review list](self-review.md) to your own diff
 
 ## Verifying a push or merge
 
+Before handing a pushed PR back to review, run
+`npm run harness -- pr-preflight <PR URL>` from the implementation checkout.
+Add `--ci-run <id>` when citing a GitHub Actions run. The command reports the
+head, target base and available local or cited CI evidence. GitHub can report
+mergeability as unknown while computing it.
+
 Remote CI verification — resolving the run for a pushed commit instead of trusting the `gh pr checks` rollup, and reading a PowerShell condition as an exit code — lives in the `verify` skill (`.claude/skills/verify/SKILL.md`, "Remote CI"). It loads only when the task actually involves remote state, so it is not part of every task's read cost. Required-check names and what each one covers are owned by `docs/development/releasing.md#required-checks-and-branch-protection`, not restated here.
 
 ## Enforcement and maintenance
@@ -80,3 +102,6 @@ Remote CI verification — resolving the run for a pushed commit instead of trus
 - `CLAUDE.md` is canonical; Git records `AGENTS.md -> CLAUDE.md` and `.agents/skills -> ../.claude/skills`. On Windows with symlink checkout disabled, these can be plain files containing the target. Follow that target and read `.claude/skills/<name>/SKILL.md` explicitly when discovery is unavailable; do not edit the pointer as if it were the instructions.
 - Documentation is a maintained product surface. Use `docs/README.md` for navigation, `docs/documentation-standards.md` for update rules, and `docs: none — <reason>` only when a behavior-sensitive commit truly needs no documentation. Keep historical specs/ADRs explicitly marked instead of silently presenting them as current.
 - Keep always-on instructions short. Add a durable lesson here or in the relevant architecture section only when it changes a future decision. Prefer an executable regression over another prohibition; keep historical evidence in the audit, not every skill. Changes to enforcement need allowed and denied cases plus real entrypoint tests.
+- For a changed gate, exercise its real command with a passing and failing
+  input. Assert the failure diagnostic and check that a change to each input
+  selects the gate in the verification plan.

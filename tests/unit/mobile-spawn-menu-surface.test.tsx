@@ -26,7 +26,7 @@ import NodeList from "../../src/mobile/screens/NodeList";
 import PullRequestsScreen from "../../src/mobile/screens/PullRequests";
 import CaptureIdea from "../../src/mobile/screens/CaptureIdea";
 import type { AgentNode, Mesh, Provider } from "../../src/mobile/api";
-import type { GitHubPullRequestFeed } from "../../src/types/generated/GitHubPullRequestFeed";
+import { pullRequestFeed } from "./helpers/pullRequestFeed";
 
 /** The key CaptureIdea stores the chosen destination under. */
 const DESTINATION_KEY = "buildmesh_mobile_idea_destination";
@@ -86,8 +86,7 @@ const savedConfiguration = {
   },
 } as Provider;
 
-const pullFeed: GitHubPullRequestFeed = {
-  items: [
+const pullFeed = pullRequestFeed([
     {
       number: 12,
       title: "Fix the deadline",
@@ -105,16 +104,7 @@ const pullFeed: GitHubPullRequestFeed = {
       checks_state: "success",
       review_decision: null,
     },
-  ],
-  completeness: {
-    returned: 1,
-    pages_fetched: 1,
-    complete: true,
-    incomplete_reason: null,
-    reported_total: null,
-  },
-  next_cursor: null,
-};
+]);
 
 const response = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status });

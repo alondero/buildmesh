@@ -62,6 +62,10 @@ const AGENT_TEST_IGNORES = [
 ];
 const README_TEST_IGNORES = ['^(?!README\\.md$|src/types/generated/(?:Provider\\.ts|HarnessCapabilitiesTable\\.json)$|scripts/check-readme-drift\\.mjs$|tests/agent-infra/check-readme-drift\\.test\\.mjs$)'];
 const LINT_FIXTURE_IGNORES = ['^(?!tests/lint-fixtures/|eslint\\.config\\.js$|scripts/check-eslint-fixtures\\.mjs$|tests/agent-infra/check-eslint-fixtures\\.test\\.mjs$)'];
+const RUST_PATH_IGNORES = ['^(?!src-tauri/src/.*\\.rs$|scripts/(?:harness(?:-check)?|check-rust-test-layout)\\.mjs$)'];
+const WIRE_FIXTURE_IGNORES = ['^(?!tsconfig(?:\\.wire-fixtures)?\\.json$|package(?:-lock)?\\.json$|src/types/generated/|tests/unit/helpers/pullRequestFeed\\.ts$)'];
+const wireFixtureIgnore = new RegExp(WIRE_FIXTURE_IGNORES[0]);
+export const wireFixtureInput = path => !wireFixtureIgnore.test(path);
 
 // Whether `path` is an input of `gate`. Paths use forward slashes.
 export function gateReads(gate, path) {
@@ -134,6 +138,11 @@ export function planGates(paths, { full = false } = {}) {
   // ESLint already ignores docs/** and src-tauri/**; the Rust sources are not linted.
   npm('lint', 'lint', { ignores: [DOCS, '^src-tauri/'] });
   scoped('lint-fixtures', 'lint:fixtures', { ignores: LINT_FIXTURE_IGNORES });
+  scoped('wire-fixtures', 'check:wire-fixtures', { ignores: WIRE_FIXTURE_IGNORES });
+  const rustPaths = { id: 'rust-paths', ignores: RUST_PATH_IGNORES };
+  if (full || !paths.length || paths.some(path => gateReads(rustPaths, path))) {
+    node(rustPaths.id, ['scripts/harness.mjs', 'gate', 'rust-paths'], { ignores: RUST_PATH_IGNORES });
+  }
   if (paths.some(path => path.startsWith('android/') || /^scripts\/check-android(?:-live)?\.mjs$/.test(path) || path === '.github/workflows/android.yml')) {
     node('android', ['scripts/check-android.mjs'], { minutes: 25, tests: 'android' });
   }

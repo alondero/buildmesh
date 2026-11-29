@@ -363,6 +363,12 @@ jobs:
       - name: ESLint fixtures verifier (issue #1542)
         run: npm run lint:fixtures
 
+      - name: Type-check generated PR feed fixtures
+        run: npm run check:wire-fixtures
+
+      - name: Validate Rust scoped test declarations
+        run: node scripts/harness.mjs gate rust-paths
+
       # Typecheck the frontend against the committed bindings and build the
       # desktop + mobile bundles the budget gate below measures. `npm run build`
       # runs `tsc` itself, so this step is just `npm run build` (no separate
