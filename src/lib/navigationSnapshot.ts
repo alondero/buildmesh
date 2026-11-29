@@ -41,7 +41,7 @@
  * position, and the mode key is its synchronous seed.
  */
 
-import type { NonSingleViewMode, ViewMode } from '../stores/uiStore';
+import type { GridViewMode, ViewMode } from '../stores/uiStore';
 
 export const NAVIGATION_SNAPSHOT_VERSION = 1;
 export const NAVIGATION_SNAPSHOT_STORAGE_KEY = 'buildmesh.navigation-snapshot';
@@ -55,7 +55,7 @@ export interface NavigationSnapshot {
   /** The View Mode the canvas was showing. */
   viewMode: ViewMode;
   /** The grid mode Single was entered from — Single's Escape target. */
-  gridMode: NonSingleViewMode;
+  gridMode: GridViewMode;
   /** The selected Mesh id, or null when no Mesh was selected. */
   selectedMeshId: number | null;
   /** The selected Mesh's name at save time — a label for recovery notices. */
@@ -66,8 +66,8 @@ export interface NavigationSnapshot {
   activeNodeName: string | null;
 }
 
-const VIEW_MODES: readonly ViewMode[] = ['single', 'mesh', 'pinned', 'all'];
-const GRID_MODES: readonly NonSingleViewMode[] = ['mesh', 'pinned', 'all'];
+const VIEW_MODES: readonly ViewMode[] = ['single', 'mesh', 'chat', 'pinned', 'all'];
+const GRID_MODES: readonly GridViewMode[] = ['mesh', 'pinned', 'all'];
 
 /**
  * A stored id: absent (null) or a positive safe integer. `undefined` means the
@@ -124,8 +124,8 @@ export function parseNavigationSnapshot(raw: string | null): NavigationSnapshot 
     // A record written before the grid mode was tracked (or a hand-edited
     // one) falls back to the neutral return target rather than failing the
     // whole record: the mode and the subjects are the parts that matter.
-    gridMode: typeof gridMode === 'string' && GRID_MODES.includes(gridMode as NonSingleViewMode)
-      ? gridMode as NonSingleViewMode
+    gridMode: typeof gridMode === 'string' && GRID_MODES.includes(gridMode as GridViewMode)
+      ? gridMode as GridViewMode
       : 'all',
     selectedMeshId,
     selectedMeshName,

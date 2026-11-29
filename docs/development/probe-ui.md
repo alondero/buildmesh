@@ -11,25 +11,30 @@ Terminal grids retain 300px-wide panes and scroll inside their workspace when
 the grid cannot fit; selecting a node brings its card into view without changing
 the grid's row topology or saved proportions.
 
-The canvas exposes four **View Modes** (wayfinder #982; state model #983; rendering #986) — Single plus the Mesh Grid, Pinned and All Nodes grids. Filtered (#1609) was a fifth mode until #2683 made search a narrowing of the chosen scope instead of a mode of its own. The active mode is a pure UI string-literal union — no backend serialises it. `deriveScope` in `src/lib/viewModes.ts` is the pure definition of the effective scope: the View Mode, the anchoring Mesh or none, whether the scope is Mesh-scoped, the visible and pre-filter node counts, and the Mesh the focused node contributes. `resolveSingleNode` is the Single-mode fallback (the active node, then the first node of the grid Single was entered from, then any node only when no filters are active).
+The canvas exposes five **View Modes** (wayfinder #982; state model #983; rendering #986): Single, Mesh Chat, and the Mesh Grid, Pinned and All Nodes grids. Search narrows the selected grid's scope. The active mode is a desktop UI string-literal union. `deriveScope` in `src/lib/viewModes.ts` is the pure definition of the effective scope: the View Mode, the anchoring Mesh or none, whether the scope is Mesh-scoped, the visible and pre-filter node counts, and the Mesh the focused node contributes. `resolveSingleNode` is the Single-mode fallback (the active node, then the first node of the grid Single was entered from, then any node only when no filters are active).
 
 React surfaces read that answer through `useScope` (`src/hooks/useScope.ts`). The hook is the only place that joins View Mode, the selected Mesh, and the active Agent Node for the scope question, and it delegates to those two functions instead of restating them. Keyboard traversal calls `readScope`, the same assembly against the current store snapshot. Mesh names are opt-in (`useScope({ meshNames: true })`) so a rename re-renders the title-bar scope indicator and not the terminal grid. Two rules that are not the grid scope live in the same module: `diffLensDiverged` closes a diff when the focused node or the selected Mesh leaves the lens the diff was opened on, and `selectedActivityMember` chooses which member a Node Activity card shows. Card selections stay a per-card subscription, so a utility toggle does not re-render every scope consumer. The grid render, the canvas empty state's counts, keyboard traversal (#987), the title-bar scope indicator, and unit tests therefore cannot disagree about the scope (#2071).
 
 - **single** — Solo the active node; subsumes the old maximize toggle. Escape returns to the grid mode `single` was entered from.
 - **mesh** — Scope to the sidebar-selected Mesh, and nothing else. There is no fallback chain: with no Mesh selected, Mesh Grid is an explicit empty state rather than a guessed Mesh, because silently showing the focused node's Mesh (or the first loaded Mesh) shows a scope the user never chose. Entering Mesh Grid with no Mesh selected opens the Mesh picker. Mesh selection is sticky — re-clicking the highlighted Mesh is a no-op while the canvas is already that Mesh's grid, and returns the canvas to that Mesh's grid from Pinned/Single (#2072).
 - **pinned** — Cross-mesh filter over `is_pinned`; deliberately never touches `selectedMeshId`.
+- **chat** — Show the selected Mesh's conversation in the canvas. The sidebar
+  and title bar picker switch the Mesh in place. With no selection, opening
+  Mesh Chat asks for one. Selecting a node opens its grid, and a saved Chat
+  view restores with its Mesh on relaunch.
 - **all** — Every loaded node, across every mesh. All Nodes carries a one-way invariant: `viewMode === 'all'` requires `selectedMeshId === null`. `setViewMode` enforces this transition directly so callers remain side-effect-free.
 Search and the provider/status filters narrow the chosen Mesh, Pinned, or All Nodes scope. The title bar keeps that scope visible and offers search and reset. Single preserves the grid scope and filters it was entered from. Ctrl/Cmd+F returns from Single to that grid and focuses search; Ctrl/Cmd+Alt+G cycles Mesh, Pinned, and All Nodes.
 
 On first launch after this change, saved Filtered mode becomes All Nodes and retains its active filters, preserving cross-Mesh results. Filters saved while another mode was active were dormant and are cleared during migration; sorting is retained. Subsequent searches persist across reloads. The Mesh selection and the active Agent Node are persisted WITH the View Mode as one versioned navigation snapshot (#2793), so a relaunch restores the scope the user left; Mesh Grid still asks for a Mesh when there is nothing to restore, and never widens the scope on its own.
 
-The four-segment control is the bespoke `ViewModeSwitcher` in the title bar (below 1700px a single labelled `ViewSelector` names the View Mode and scope and holds both pickers, #2421; that tier is a JS tier, so it scales with the interface text size — 2550px at 150%); the adjacent scope indicator names that scope (the Mesh, or an honest cross-Mesh label carrying an Agent Node count) and doubles as the Mesh picker, so choosing a Mesh is one write that moves the canvas and the Mesh-owned Probe destinations together (#2074, #2077). The count in that label is the NARROWED count — how many Agent Nodes the current filters leave visible — and the scope's own size appears only as the denominator on the Filters control beside it, which counts "3/12"; the bar's "All meshes · 3 nodes" says "3 are visible". Deleting the Mesh the canvas was showing announces the move (#2076).
+The `ViewModeSwitcher` in the title bar shows the available views (below 1700px a single labelled `ViewSelector` names the View Mode and scope and holds both pickers, #2421; that tier is a JS tier, so it scales with the interface text size — 2550px at 150%). The adjacent scope indicator doubles as the Mesh picker, so choosing a Mesh moves the canvas and the Mesh-owned Probe destinations together (#2074, #2077). In grid modes, the node count reflects the current filters, and the Filters control shows the total, such as "3/12". Deleting the Mesh the canvas was showing announces the move (#2076).
 
 `src/lib/navigation.ts` owns desktop navigation across the mesh, agent activity,
 View Mode and Probe stores. `focusNode` can keep the current grid, follow the
 node into its mesh, or solo it; following a node from Single preserves the
-selected grid and its return mode. `enterMesh` restores the chosen mesh grid,
-optionally focusing a node and opening a Probe destination. `revealRun` selects
+selected grid and its return mode. `enterMesh` opens the chosen Mesh's chat
+when Chat is active and otherwise opens its grid. It can also focus a node
+and open a Probe destination. `revealRun` selects
 the owning mesh before requesting the run in Circuits. Store setters retain
 local invariants, including All Nodes clearing mesh selection; mesh selection
 no longer drives View Mode through a cross-store subscription. Lifecycle
@@ -82,9 +87,8 @@ The rules the plan keeps:
 - **Never guess a subject.** A deleted Mesh is dropped, never replaced with
   another repository; a deleted or archived Agent Node is dropped, never
   replaced with the first node that happens to be there.
-- **Land somewhere useful.** A Mesh Grid whose Mesh is gone lands in All
-  Nodes — a Mesh Grid with no Mesh selected is the empty workspace this issue
-  is about. Single whose node is gone lands in the grid Single was entered
+- **Land somewhere useful.** Mesh Grid and Mesh Chat land in All Nodes if
+  their saved Mesh is gone. Single whose node is gone lands in the grid Single was entered
   from. The loss is announced through the scope notice, which names what is
   gone and points at the scope label in the title bar as the way to choose
   again.

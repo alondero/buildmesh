@@ -1,35 +1,7 @@
 import { enterMeshGrid } from '../../lib/gridShortcuts';
+import { enterMeshChat } from '../../lib/navigation';
 import { useUIStore, type ViewMode } from '../../stores/uiStore';
 import { PinIcon } from '../shared/PinIcon';
-
-/**
- * ViewModeSwitcher — the four-segment View Mode control (wayfinder #982 /
- * ticket #983). Lives in the bespoke TitleBar (see
- * `components/TitleBar`, moved out of the old canvas header strip when the
- * window went frameless) and drives `uiStore.viewMode`. Hand-rolled
- * `<button>` + Tailwind per repo convention (no component library); icons
- * follow the `probeIcons.tsx` idiom — 24×24 viewBox, stroke="currentColor",
- * 1.75 width, round caps — so each glyph inherits the segment's text colour.
- *
- * Segment semantics:
- *   - Single:    solo the active node (subsumes the old maximize toggle).
- *   - Mesh Grid: scope to the sidebar-selected mesh. With no selection the
- *                segment asks for one instead of picking it (#2076) — the
- *                mode still flips, so the canvas lands in the Mesh Grid's
- *                "no Mesh selected" empty state, which #2071 made a real
- *                state after deleting the fallback that used to select the
- *                active node's mesh (or the first loaded one) for the user —
- *                and it requests the title bar's Mesh picker so choosing a
- *                scope is an explicit act. The Ctrl+Alt+G cycle routes
- *                through the same `enterMeshGrid` helper (#2081 review), so
- *                "Mesh Grid with nothing selected asks" is defined once.
- *   - Pinned:    cross-mesh filter over is_pinned; never touches
- *                selectedMeshId.
- *   - All Nodes: clear the mesh selection — the only route out of Mesh
- *                scope since #2072 removed the sidebar's re-click-deselect
- *                gesture. The sync flips the mode to 'all'.
-
- */
 
 interface IconProps {
   className?: string;
@@ -74,6 +46,15 @@ function MeshGridIcon({ className }: IconProps) {
   );
 }
 
+function MeshChatIcon({ className }: IconProps) {
+  return (
+    <Svg className={className}>
+      <path d="M20 15a3 3 0 0 1-3 3H9l-5 3V6a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3z" />
+      <path d="M8 8h8M8 12h6" />
+    </Svg>
+  );
+}
+
 function PinnedIcon({ className }: IconProps) {
   return <PinIcon className={className} strokeWidth={1.75} />;
 }
@@ -95,11 +76,10 @@ export interface ViewModeSegment {
   Icon: (props: IconProps) => React.JSX.Element;
 }
 
-/** The four View Modes in switcher order — shared with the compact
-    `ViewSelector` (#2421) so both name and draw a mode identically. */
 export const VIEW_MODE_SEGMENTS: ViewModeSegment[] = [
   { mode: 'single', label: 'Single', Icon: SingleIcon },
   { mode: 'mesh', label: 'Mesh Grid', Icon: MeshGridIcon },
+  { mode: 'chat', label: 'Mesh Chat', Icon: MeshChatIcon },
   { mode: 'pinned', label: 'Pinned', Icon: PinnedIcon },
   { mode: 'all', label: 'All Nodes', Icon: AllNodesIcon },
 ];
@@ -123,6 +103,10 @@ export function selectViewMode(mode: ViewMode): void {
     enterMeshGrid();
     return;
   }
+  if (mode === 'chat') {
+    enterMeshChat();
+    return;
+  }
   useUIStore.getState().setViewMode(mode);
 }
 
@@ -131,7 +115,7 @@ export function ViewModeSwitcher() {
 
   return (
     <div role="group" aria-label="View mode" className="flex items-center gap-1">
-      {VIEW_MODE_SEGMENTS.map(({ mode, label, Icon }) => {
+      {VIEW_MODE_SEGMENTS.map(({ mode, label }) => {
         const active = viewMode === mode;
         return (
           <button
@@ -140,18 +124,13 @@ export function ViewModeSwitcher() {
             aria-pressed={active}
             aria-label={label}
             onClick={() => selectViewMode(mode)}
-            className={`inline-flex items-center gap-1.5 px-2 py-1.5 rounded-md text-sm font-sans font-medium whitespace-nowrap transition-colors ${
+            className={`inline-flex min-h-[24px] items-center px-2 py-1.5 rounded-md text-sm font-sans font-medium whitespace-nowrap transition-colors ${
               active
                 ? 'bg-bg-card text-accent-cyan'
                 : 'text-text-secondary hover:text-text-primary hover:bg-bg-card'
             }`}
           >
-            <Icon className="w-4 h-4 shrink-0" />
-            {/* Always labelled: the title bar mounts the segments only at
-                `LABELLED_SWITCHER_MIN_WIDTH` and up, and narrower windows get
-                the compact `ViewSelector` instead (#2421), so a row of bare
-                mode glyphs can no longer appear. */}
-            <span>{label}</span>
+            {label}
           </button>
         );
       })}

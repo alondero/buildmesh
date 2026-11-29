@@ -166,6 +166,7 @@ export const APP_COMMANDS: readonly AppCommand[] = [
   },
   { id: 'view-single', label: 'Switch view: Single', subtitle: 'Solo the active node', icon: 'single', keywords: ['maximize', 'focus'] },
   { id: 'view-mesh', label: 'Switch view: Mesh Grid', subtitle: 'Scope to the selected mesh', icon: 'mesh', keywords: ['grid', 'scope'] },
+  { id: 'view-chat', label: 'Switch view: Mesh Chat', subtitle: 'Open the selected mesh conversation', icon: 'mesh', keywords: ['chat', 'conversation'] },
   { id: 'view-pinned', label: 'Switch view: Pinned', subtitle: 'Pinned nodes across all meshes', icon: 'pinned', keywords: ['pin'] },
   { id: 'view-all', label: 'Switch view: All Nodes', subtitle: 'Every loaded node', icon: 'all', keywords: ['all', 'nodes'] },
   // 'settings' is an explicit alias so the dedicated command outranks the

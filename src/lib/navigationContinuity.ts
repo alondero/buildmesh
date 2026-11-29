@@ -48,7 +48,7 @@
 
 import { useAgentNodeStore } from '../stores/agentNodeStore';
 import { useMeshStore } from '../stores/meshStore';
-import { useUIStore, type NonSingleViewMode, type ViewMode } from '../stores/uiStore';
+import { useUIStore, type GridViewMode, type ViewMode } from '../stores/uiStore';
 import { addToast } from '../stores/toastStore';
 import { focusNode } from './navigation';
 import { runBoot, type BootLoaders, type BootOutcome } from './bootSequence';
@@ -76,7 +76,7 @@ import type { Mesh } from '../types/generated/Mesh';
 /** The live navigation position: what the canvas is showing right now. */
 export interface NavigationState {
   viewMode: ViewMode;
-  gridMode: NonSingleViewMode;
+  gridMode: GridViewMode;
   selectedMeshId: number | null;
   activeNodeId: number | null;
 }
@@ -98,7 +98,7 @@ export type NavigationRecovery =
 /** The resolved position to restore, plus what could not be restored. */
 export interface NavigationRestorePlan {
   viewMode: ViewMode;
-  gridMode: NonSingleViewMode;
+  gridMode: GridViewMode;
   selectedMeshId: number | null;
   selectedMeshName: string | null;
   activeNodeId: number | null;
@@ -160,7 +160,7 @@ function gridControlsFrom(ui: {
  * derives FROM the focused node.
  */
 function nodeIsInScope(
-  gridMode: NonSingleViewMode,
+  gridMode: GridViewMode,
   selectedMeshId: number | null,
   node: AgentNode,
   nodes: readonly AgentNode[],
@@ -170,26 +170,6 @@ function nodeIsInScope(
   return scoped.some(n => n.id === node.id) && matchesGridControls(node, controls);
 }
 
-/**
- * Resolve the saved record against the loaded snapshots.
- *
- * Pure: it reads the world it is given and returns the position to restore.
- * The rules, in order:
- *
- *   * A Mesh that is not in the snapshot is gone. Its id is dropped — never
- *     swapped for another Mesh — and the loss is recorded.
- *   * An Agent Node that is not in the snapshot is gone; one whose status is
- *     `archived` is no longer available either. Both are dropped and
- *     recorded. An archived node is not "missing": it still exists, so the
- *     notice says so.
- *   * Mesh Grid without a Mesh is the empty workspace this issue is about, so
- *     a Mesh Grid whose Mesh is gone lands in All Nodes instead.
- *   * Single whose node is gone lands in the grid Single was entered from —
- *     the scope the user was working in before the solo — and falls back to
- *     All Nodes when that grid was a Mesh Grid whose Mesh is gone too.
- *   * The All Nodes invariant (`viewMode === 'all'` ⟹ no Mesh selection) is
- *     applied last, so a restored All Nodes never carries a Mesh selection.
- */
 export function planNavigationRestore(
   snapshot: NavigationSnapshot,
   world: NavigationWorld,
@@ -230,7 +210,7 @@ export function planNavigationRestore(
   // ---- the View Mode ----
   let viewMode = snapshot.viewMode;
   let gridMode = snapshot.gridMode;
-  if (viewMode === 'mesh' && selectedMeshId === null) {
+  if ((viewMode === 'mesh' || viewMode === 'chat') && selectedMeshId === null) {
     viewMode = 'all';
     gridMode = 'all';
   }
@@ -244,9 +224,7 @@ export function planNavigationRestore(
   }
 
   // ---- the focused node against the restored scope ----
-  // Single is exempt: it derives FROM the focused node rather than
-  // constraining it.
-  if (viewMode !== 'single' && activeNodeId !== null && activeNode !== null) {
+  if (viewMode !== 'single' && viewMode !== 'chat' && activeNodeId !== null && activeNode !== null) {
     if (!nodeIsInScope(viewMode, selectedMeshId, activeNode, world.nodes, world.controls)) {
       // The node is real but outside the restored scope. The canvas's own
       // grid invariant moves the focus to the first visible node; the restore

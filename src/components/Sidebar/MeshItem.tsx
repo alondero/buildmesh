@@ -28,7 +28,7 @@ import { getNodeStatusConfig, needsAgentAttention } from '../../lib/status';
 import { NodeCluster } from './NodeCluster';
 import type { NodeActivityCluster } from '../../lib/nodeActivities';
 import { NodeCreationForm } from './NodeCreationForm';
-import { useMeshRooms } from '../../stores/meshRoomStore';
+import { useUIStore } from '../../stores/uiStore';
 import { MeshRecolorModal } from '../Mesh/MeshRecolorModal';
 import type { SpawnOption } from '../../lib/groups';
 import { OpenExternalIcon } from '../shared/OpenExternalIcon';
@@ -162,6 +162,7 @@ function MeshItemView({
   getDefaultProvider,
   onOpenWorktreesProbe,
 }: MeshItemProps) {
+  const chatActive = useUIStore(s => isSelected && s.viewMode === 'chat');
   // The colour bar IS the reorder handle (click = picker, drag = reorder)
   // through the same dnd-kit context the sidebar provides. The 5px
   // pointer-sensor grace in `Sidebar` lets clicks pass through; the
@@ -711,8 +712,9 @@ function MeshItemView({
           </div>
           <div className="flex min-w-0 max-w-1/2 shrink-0 flex-col items-end justify-center">
             <button type="button" title={`Open mesh chat for ${mesh.name}`} aria-label={`Open mesh chat for ${mesh.name}`}
-              onClick={e => { e.stopPropagation(); useMeshRooms.setState({ openId: mesh.id }); }}
-              className="grid h-6 w-6 shrink-0 place-items-center rounded-md text-text-secondary hover:bg-bg-card-hover hover:text-accent-cyan">
+              aria-pressed={chatActive}
+              onClick={e => { e.stopPropagation(); enterMesh(mesh.id, { view: 'chat' }); }}
+              className={`grid min-h-[24px] min-w-[24px] shrink-0 place-items-center rounded-md hover:bg-bg-card-hover hover:text-accent-cyan ${chatActive ? 'text-accent-cyan' : 'text-text-secondary'}`}>
               <svg aria-hidden width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">
                 <path d="M20 15a3 3 0 0 1-3 3H9l-5 3V6a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3z" /><path d="M8 8h8M8 12h6" />
               </svg>

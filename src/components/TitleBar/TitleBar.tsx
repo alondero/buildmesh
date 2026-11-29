@@ -529,7 +529,7 @@ export function TitleBar() {
           ) : (
             <ViewSelector />
           )}
-          <GridControls hidden={viewMode === 'single'} />
+          <GridControls hidden={viewMode === 'single' || viewMode === 'chat'} />
         </div>
 
         {/* Centre cell — the #1375 command field. Non-draggable so clicks

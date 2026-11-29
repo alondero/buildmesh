@@ -31,7 +31,7 @@ export const useCompanionStore = create<CompanionStore>((set, get) => ({
     set({ task });
     const nav = task.navigation;
     if (nav && (current?.id !== task.id || current.navigation?.sequence !== nav.sequence)) {
-      if (nav.mesh_id !== null) enterMesh(nav.mesh_id);
+      if (nav.mesh_id !== null) enterMesh(nav.mesh_id, { view: 'mesh' });
       else useUIStore.getState().setViewMode('mesh');
       if (nav.node_id !== null && !focusNode(nav.node_id, { view: 'mesh' })) {
         addToast('Companion', 'The requested node is not available in the current view yet. Reopen it from the task link.', 'info');

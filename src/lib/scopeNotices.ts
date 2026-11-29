@@ -32,6 +32,7 @@ export function viewModeLabel(mode: ViewMode): string {
   switch (mode) {
     case 'single': return 'Single';
     case 'mesh': return 'Mesh Grid';
+    case 'chat': return 'Mesh Chat';
     case 'pinned': return 'Pinned';
     case 'all': return 'All Nodes';
   }

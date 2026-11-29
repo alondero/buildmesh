@@ -2,7 +2,7 @@ import { useAgentNodeStore } from '../stores/agentNodeStore';
 import { focusNode } from './navigation';
 import { useMeshStore } from '../stores/meshStore';
 import { useUIStore } from '../stores/uiStore';
-import type { NonSingleViewMode } from '../stores/uiStore';
+import type { GridViewMode } from '../stores/uiStore';
 
 /**
  * Toggle the on-screen agent-node grid between grid view and Single mode
@@ -42,7 +42,7 @@ export function toggleGridMaximize(): void {
 // order (ticket #987). 'single' is deliberately excluded — it's Alt+G's solo
 // toggle (`toggleGridMaximize`), a separate gesture — so this stays a pure
 // grid-mode rotation.
-const GRID_MODE_CYCLE: readonly NonSingleViewMode[] = ['mesh', 'pinned', 'all'];
+const GRID_MODE_CYCLE: readonly GridViewMode[] = ['mesh', 'pinned', 'all'];
 
 /**
  * Enter Mesh Grid, asking for a Mesh when none is selected (#2071/#2076;
@@ -98,7 +98,7 @@ export function cycleGridMode(): void {
     ui.setViewMode(ui.lastNonSingleMode);
     return;
   }
-  const idx = GRID_MODE_CYCLE.indexOf(ui.viewMode);
+  const idx = ui.viewMode === 'chat' ? -1 : GRID_MODE_CYCLE.indexOf(ui.viewMode);
   const next = GRID_MODE_CYCLE[(idx + 1) % GRID_MODE_CYCLE.length];
   if (next === 'mesh') {
     enterMeshGrid();
@@ -175,7 +175,7 @@ export function buildFocusGridSearchBinding(isMac: boolean): {
 export async function triggerNewAgentShortcut(): Promise<void> {
   const nodeStore = useAgentNodeStore.getState();
   const meshStore = useMeshStore.getState();
-  const activeNode = nodeStore.getActiveNode();
+  const activeNode = useUIStore.getState().viewMode === 'chat' ? null : nodeStore.getActiveNode();
   const meshId = activeNode?.mesh_id ?? meshStore.selectedMeshId;
   if (!meshId) return;
   const mesh = meshStore.meshesById.get(meshId);

@@ -29,7 +29,7 @@ import {
   type CanvasEmptyStateInput,
 } from '../../src/components/AgentNodeView/CanvasEmptyState';
 import { deriveScope, resolveSingleNode, type FilterControls } from '../../src/lib/viewModes';
-import type { NonSingleViewMode, ViewMode } from '../../src/stores/uiStore';
+import type { GridViewMode, ViewMode } from '../../src/stores/uiStore';
 import type { AgentNode } from '../../src/types/generated/AgentNode';
 
 const noopCallbacks: CanvasEmptyStateCallbacks = {
@@ -93,7 +93,7 @@ interface InputOverrides {
    *  stays an explicit input. */
   meshCount?: number;
   viewMode?: ViewMode;
-  lastNonSingleMode?: NonSingleViewMode;
+  lastNonSingleMode?: GridViewMode;
   selectedMeshId?: number | null;
   harnessReady?: boolean;
   /** The store's node list, which the scope is derived from. Empty by

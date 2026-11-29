@@ -262,7 +262,9 @@ function fullScopeLabel(scope: DerivedScope, soloNode: AgentNode | null, meshes:
     return {
       text: name,
       detail: name,
-      tooltip: `Mesh scope: ${name} — ${nodeCount(scope.visibleNodeCount)} in this Mesh. Choose another Mesh here.`,
+      tooltip: scope.viewMode === 'chat'
+        ? `Mesh Chat in ${name}. Choose another Mesh here.`
+        : `Mesh scope: ${name} — ${nodeCount(scope.visibleNodeCount)} in this Mesh. Choose another Mesh here.`,
       Icon: MeshGlyph,
       meshScoped: true,
     };
@@ -275,7 +277,9 @@ function fullScopeLabel(scope: DerivedScope, soloNode: AgentNode | null, meshes:
     return {
       text: 'No mesh selected',
       detail: 'no mesh selected',
-      tooltip: 'Mesh Grid with no Mesh selected — choose one here',
+      tooltip: scope.viewMode === 'chat'
+        ? 'Choose a Mesh to open its chat'
+        : 'Mesh Grid with no Mesh selected — choose one here',
       Icon: MeshGlyph,
       meshScoped: false,
     };
