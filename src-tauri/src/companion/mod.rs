@@ -73,6 +73,9 @@ pub struct CompanionTask {
     pub revision: u32,
     pub generation: u32,
     pub prompt: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional, as = "Option<i32>")]
+    pub mesh_id: Option<i64>,
     pub status: String,
     pub steps: Vec<String>,
     pub confirmation: Option<String>,
@@ -105,7 +108,11 @@ impl CompanionState {
         self.0.lock().unwrap().as_ref().map(|t| t.snapshot.clone())
     }
 
-    pub fn start(&self, prompt: String) -> Result<(CompanionTask, watch::Receiver<bool>), String> {
+    pub fn start(
+        &self,
+        prompt: String,
+        mesh_id: Option<i64>,
+    ) -> Result<(CompanionTask, watch::Receiver<bool>), String> {
         if prompt.trim().is_empty() || prompt.len() > 16_000 {
             return Err("Enter a prompt between 1 and 16000 bytes".into());
         }
@@ -124,6 +131,7 @@ impl CompanionState {
             revision: 0,
             generation: slot.as_ref().map_or(1, |t| t.snapshot.generation + 1),
             prompt,
+            mesh_id,
             status: "running".into(),
             steps: vec![],
             confirmation: None,

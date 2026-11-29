@@ -143,12 +143,19 @@ pub async fn run(
     app: &AppHandle,
     state: &CompanionState,
     task: &CompanionTask,
+    room_context: Option<String>,
     mut cancel: watch::Receiver<bool>,
 ) -> Result<String, String> {
     let (launch, directory, limit) = run_blocking("companion_prepare", prepare).await?;
     let launch = Arc::new(launch);
     let directory = Arc::new(directory);
     let mut history = vec![json!({"role":"user", "content":task.prompt})];
+    if let Some(mesh) = task.mesh_id {
+        if let Some(context) = room_context {
+            history.insert(0, json!({"role":"tool","content":context}));
+        }
+        history.insert(0, json!({"role":"system", "content":format!("This conversation belongs to Mesh {mesh}. All tools are scoped to that Mesh.")}));
+    }
     let mut used = 0;
     for index in 0..24 {
         if *cancel.borrow() {
@@ -189,6 +196,7 @@ pub async fn run(
                         state,
                         id: &task.id,
                         limit,
+                        mesh_id: task.mesh_id,
                         cancel: &cancel,
                         index,
                     },

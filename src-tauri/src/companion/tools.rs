@@ -140,9 +140,64 @@ fn inventory(mesh_id: Option<i64>, status: Option<String>) -> Result<Value, Stri
         .iter()
         .map(|c| json!({"id":c.id,"name":c.name,"harness":c.spawn_option_id}))
         .collect();
-    Ok(
-        json!({"meshes": db::list_meshes().map_err(|e| e.to_string())?, "nodes": nodes, "counts":counts, "launch_configurations":launches}),
-    )
+    let mut meshes = db::list_meshes().map_err(|e| e.to_string())?;
+    meshes.retain(|mesh| mesh_id.is_none_or(|id| mesh.id == id));
+    Ok(json!({"meshes": meshes, "nodes": nodes, "counts":counts, "launch_configurations":launches}))
+}
+
+pub(super) fn scope_call(mut call: Tool, room: i64) -> Result<Tool, String> {
+    let denied = "Target belongs to another Mesh";
+    let check_node = |id, for_prompt| {
+        let node = db::get_agent_node_by_id(id).map_err(|e| e.to_string())?;
+        if node.mesh_id != room {
+            return Err(denied.to_string());
+        }
+        if for_prompt
+            && crate::agent::provider::resolve_node_provider(&node)
+                == crate::models::Provider::Terminal
+        {
+            return Err("Choose an Agent Node to receive the message.".into());
+        }
+        Ok(())
+    };
+    match &mut call {
+        Tool::GetFleetOverview => {
+            return Ok(Tool::ListNodes {
+                mesh_id: Some(room),
+                status: None,
+            })
+        }
+        Tool::NavigateUi { mesh_id, node_id } => {
+            if let Some(id) = node_id {
+                check_node(*id, false)?;
+            }
+            if mesh_id.is_some_and(|id| id != room) {
+                return Err(denied.into());
+            }
+            *mesh_id = Some(room);
+        }
+        Tool::GetCircuitSummary { mesh_id } | Tool::ListNodes { mesh_id, .. } => {
+            if mesh_id.is_some_and(|id| id != room) {
+                return Err(denied.into());
+            }
+            *mesh_id = Some(room);
+        }
+        Tool::ListGithubIssues { mesh_id, .. }
+        | Tool::ListGithubPrs { mesh_id, .. }
+        | Tool::SpawnWorktreeNodes { mesh_id, .. } => {
+            if *mesh_id != room {
+                return Err(denied.into());
+            }
+        }
+        Tool::InspectNode { node_id } => check_node(*node_id, false)?,
+        Tool::DriveNodePrompt { node_id, .. } => check_node(*node_id, true)?,
+        Tool::TerminateNodes { node_ids, .. } | Tool::BulkReconfigureReviewers { node_ids, .. } => {
+            for id in node_ids {
+                check_node(*id, false)?;
+            }
+        }
+    }
+    Ok(call)
 }
 
 pub struct ToolContext<'a> {
@@ -150,6 +205,7 @@ pub struct ToolContext<'a> {
     pub state: &'a CompanionState,
     pub id: &'a str,
     pub limit: u32,
+    pub mesh_id: Option<i64>,
     pub cancel: &'a watch::Receiver<bool>,
     pub index: usize,
 }
@@ -166,7 +222,12 @@ pub async fn execute(
         limit,
         cancel,
         index,
+        mesh_id,
     } = context;
+    let call = match mesh_id {
+        Some(room) => run_blocking("companion_scope", move || scope_call(call, room)).await?,
+        None => call,
+    };
     if *cancel.borrow() {
         return Err("Task cancelled".into());
     }

@@ -388,20 +388,29 @@ pub(super) fn validate_handover_text(text: &str) -> Result<(), String> {
 pub(super) fn prepare_existing_node_handover(
     target_node_id: i64,
     text: &str,
+    mesh_id: Option<i64>,
     app_data_dir: Option<&std::path::Path>,
 ) -> Result<crate::agent::handover::PreparedHandover, String> {
     validate_handover_text(text)?;
     let node = db::get_agent_node_by_id(target_node_id).map_err(|error| error.to_string())?;
     let provider = crate::agent::provider::resolve_node_provider(&node);
+    if let Some(room) = mesh_id {
+        if node.mesh_id != room {
+            return Err("The node is outside this Mesh.".into());
+        }
+        if provider == crate::models::Provider::Terminal {
+            return Err("Choose an Agent Node to receive the message.".into());
+        }
+    }
     crate::agent::handover::prepare(&node, provider, text, app_data_dir)
 }
 
 pub(super) fn deliver_prepared_handover(
     prepared: crate::agent::handover::PreparedHandover,
-    deliver: impl FnOnce(&str) -> Result<(), String>,
-) -> Result<(), String> {
+    deliver: impl FnOnce(&str) -> Result<Option<String>, String>,
+) -> Result<Option<String>, String> {
     match deliver(prepared.prompt()) {
-        Ok(()) => Ok(()),
+        Ok(receipt) => Ok(receipt),
         Err(error) => {
             prepared.discard();
             Err(error)
@@ -421,16 +430,21 @@ pub async fn handover_to_agent(
     app: AppHandle,
     target_node_id: i64,
     text: String,
-) -> Result<(), String> {
+    mesh_id: Option<i64>,
+) -> Result<Option<String>, String> {
     let app_data_dir = crate::preferences::app_data_dir();
     crate::commands::run_blocking("handover_to_agent", move || {
-        let prepared =
-            prepare_existing_node_handover(target_node_id, &text, app_data_dir.as_deref())?;
+        let prepared = prepare_existing_node_handover(
+            target_node_id,
+            &text,
+            mesh_id,
+            app_data_dir.as_deref(),
+        )?;
         deliver_prepared_handover(prepared, |prompt| {
             use crate::agent::prompt_delivery::PreparedPrompt;
             let node =
                 db::get_agent_node_by_id(target_node_id).map_err(|error| error.to_string())?;
-            let provider = crate::preferences::resolve_harness_provider(&node.provider);
+            let provider = crate::agent::provider::resolve_node_provider(&node);
             let prepared = PreparedPrompt::for_adapter(target_node_id, provider.adapter(), prompt);
             deliver_handover_prompt(&PROCESS_REGISTRY, provider.adapter(), &prepared, || {
                 crate::commands::attention::mark_attention(target_node_id, &app);
@@ -445,7 +459,7 @@ pub(super) fn deliver_handover_prompt(
     adapter: &dyn crate::agent::provider::AgentProvider,
     prepared: &crate::agent::prompt_delivery::PreparedPrompt,
     mark_attention: impl FnOnce(),
-) -> Result<(), String> {
+) -> Result<Option<String>, String> {
     use crate::agent::prompt_delivery::{
         self, DeliveryMode, DeliveryProgress, DeliveryRequest, ObservationRequirement,
     };
@@ -474,8 +488,11 @@ pub(super) fn deliver_handover_prompt(
         // The pointer may already be in the composer. Keep its brief and make
         // any incomplete submission visible, including human takeover or exit.
         mark_attention();
+        return Ok(Some(format!(
+            "Text staged. Check the node before sending again ({stop})."
+        )));
     }
-    Ok(())
+    Ok(None)
 }
 
 #[command]

@@ -6,12 +6,21 @@ pub async fn companion_execute_prompt(
     app: AppHandle,
     state: State<'_, CompanionState>,
     prompt: String,
+    mesh_id: Option<i64>,
+    room_context: Option<String>,
 ) -> Result<CompanionTask, String> {
-    let (snapshot, cancel) = state.start(prompt)?;
+    if room_context
+        .as_ref()
+        .is_some_and(|text| text.len() > 32_000)
+    {
+        return Err("Room context too long".into());
+    }
+    let (snapshot, cancel) = state.start(prompt, mesh_id)?;
     let owned = state.inner().clone();
     let task = snapshot.clone();
     tauri::async_runtime::spawn(async move {
-        let result = crate::companion::runner::run(&app, &owned, &task, cancel.clone()).await;
+        let result =
+            crate::companion::runner::run(&app, &owned, &task, room_context, cancel.clone()).await;
         let cancelled = *cancel.borrow();
         let event = if result.is_ok() || cancelled {
             "companion://completed"

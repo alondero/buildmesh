@@ -3,18 +3,18 @@ use super::*;
 #[test]
 fn one_task_owns_the_runner_until_it_finishes_even_after_cancel() {
     let state = CompanionState::default();
-    let (task, cancellation) = state.start("status".into()).unwrap();
-    assert!(state.start("another".into()).is_err());
+    let (task, cancellation) = state.start("status".into(), None).unwrap();
+    assert!(state.start("another".into(), None).is_err());
     let cancelled = state.cancel(&task.id).unwrap();
     assert_eq!(cancelled.status, "cancelling");
     assert_eq!(cancelled.revision, task.revision + 1);
     assert_eq!(state.snapshot().unwrap().revision, cancelled.revision);
     assert!(*cancellation.borrow());
-    assert!(state.start("another".into()).is_err());
+    assert!(state.start("another".into(), None).is_err());
     state.0.lock().unwrap().as_mut().unwrap().snapshot.status = "cancelled".into();
     assert!(state.cancel(&task.id).is_err());
     assert_eq!(state.snapshot().unwrap().status, "cancelled");
-    let (next, _) = state.start("next".into()).unwrap();
+    let (next, _) = state.start("next".into(), None).unwrap();
     assert!(next.generation > task.generation);
     assert!(state.cancel(&task.id).is_err());
 }
@@ -22,7 +22,7 @@ fn one_task_owns_the_runner_until_it_finishes_even_after_cancel() {
 #[tokio::test]
 async fn confirmation_is_bound_to_task_revision_and_consumed_once() {
     let state = CompanionState::default();
-    let (task, _) = state.start("stop failed nodes".into()).unwrap();
+    let (task, _) = state.start("stop failed nodes".into(), None).unwrap();
     let (sender, receiver) = tokio::sync::oneshot::channel();
     state.0.lock().unwrap().as_mut().unwrap().confirmation = Some(sender);
     assert!(state.respond("retired", 0, true).is_err());
@@ -35,7 +35,7 @@ async fn confirmation_is_bound_to_task_revision_and_consumed_once() {
 #[tokio::test]
 async fn cancellation_drops_pending_confirmation_without_approval() {
     let state = CompanionState::default();
-    let (task, _) = state.start("stop nodes".into()).unwrap();
+    let (task, _) = state.start("stop nodes".into(), None).unwrap();
     let (sender, receiver) = tokio::sync::oneshot::channel();
     state.0.lock().unwrap().as_mut().unwrap().confirmation = Some(sender);
     state.cancel(&task.id).unwrap();
@@ -68,10 +68,36 @@ fn model_cannot_supply_approval_or_unknown_actions() {
 }
 
 #[test]
+fn room_tools_scope_inventory_and_reject_foreign_actions_before_dispatch() {
+    use tools::{scope_call, Tool};
+    let _db = crate::db::test_support::isolated();
+    let mesh = crate::db::create_mesh("room", "C:/room").unwrap();
+    let other = crate::db::create_mesh("other", "C:/other").unwrap();
+    let spawn: Tool = serde_json::from_value(serde_json::json!({
+        "tool": "spawn_worktree_nodes", "mesh_id": other.id, "requests": [{"initial_prompt":"Review"}]
+    })).unwrap();
+    assert!(scope_call(spawn, mesh.id).is_err());
+    let id = crate::db::write_conn().query_row(
+        "INSERT INTO agent_nodes(mesh_id, name, path, branch, env, provider) VALUES (?1,'other','C:/other','main','windows','codex') RETURNING id",
+        [other.id], |row| row.get(0)).unwrap();
+    assert!(scope_call(
+        Tool::DriveNodePrompt {
+            node_id: id,
+            prompt: "Hello".into()
+        },
+        mesh.id
+    )
+    .is_err());
+    assert!(
+        matches!(scope_call(Tool::GetFleetOverview, mesh.id), Ok(Tool::ListNodes { mesh_id: Some(id), .. }) if id == mesh.id)
+    );
+}
+
+#[test]
 fn invalid_prompts_do_not_claim_the_runner() {
     let state = CompanionState::default();
-    assert!(state.start(" ".into()).is_err());
-    assert!(state.start("x".repeat(16_001)).is_err());
+    assert!(state.start(" ".into(), None).is_err());
+    assert!(state.start("x".repeat(16_001), None).is_err());
     assert!(state.snapshot().is_none());
 }
 
