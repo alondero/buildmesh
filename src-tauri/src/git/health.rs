@@ -318,6 +318,14 @@ pub(crate) fn find_base_branch_holder(
     local_base_branch: &str,
     active_paths: &[String],
 ) -> Option<HoldingWorktree> {
+    base_branch_holder_path(repo, local_base_branch)
+        .map(|path| make_holder(&path.to_string_lossy(), active_paths))
+}
+
+fn base_branch_holder_path(
+    repo: &Repository,
+    local_base_branch: &str,
+) -> Option<std::path::PathBuf> {
     // Linked worktrees only — the main worktree (root) is never a hostage.
     if let Ok(names) = repo.worktrees() {
         for wt_name in names.iter().filter_map(|name| name.ok().flatten()) {
@@ -326,7 +334,7 @@ pub(crate) fn find_base_branch_holder(
                 if let Ok(wt_repo) = Repository::open(path) {
                     if primitives::head_branch_name(&wt_repo).as_deref() == Some(local_base_branch)
                     {
-                        return Some(make_holder(&path.to_string_lossy(), active_paths));
+                        return Some(path.to_path_buf());
                     }
                 }
             }
@@ -343,13 +351,17 @@ pub(crate) fn find_base_branch_holder(
 pub(crate) fn mesh_health_at(
     host_path: &str,
     base_ref: &str,
-    active_paths: &[String],
+    active_paths: impl FnOnce() -> Result<Vec<String>, String>,
 ) -> Result<MeshHealth, String> {
     let repo = primitives::open_at(host_path)
         .map_err(|e| format!("failed to open repo at {}: {}", host_path, e))?;
     let mut health = compute_mesh_health(&repo, base_ref)?;
-    if let Some(local_base) = health.local_base_branch.clone() {
-        health.base_branch_holder = find_base_branch_holder(&repo, &local_base, active_paths);
+    let holder_path = health
+        .local_base_branch
+        .as_deref()
+        .and_then(|branch| base_branch_holder_path(&repo, branch));
+    if let Some(path) = holder_path {
+        health.base_branch_holder = Some(make_holder(&path.to_string_lossy(), &active_paths()?));
     }
     Ok(health)
 }

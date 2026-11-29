@@ -6,6 +6,7 @@ import {
 } from '../../src/lib/tauri';
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+const settleAck = () => new Promise((resolve) => setTimeout(resolve, 25));
 type TestChannel = { id: number; onmessage: (message: unknown) => void };
 function channel(command: string): TestChannel {
   const calls = vi.mocked(invoke).mock.calls.filter(([name]) => name === command);
@@ -38,7 +39,7 @@ describe.each([
     expect(chunks).toEqual([]);
     expect(vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === 'acknowledge_pty_output')).toEqual([]);
     release(new Uint8Array([0xe2]).buffer);
-    await tick();
+    await settleAck();
     expect(chunks).toEqual([new Uint8Array([0xe2]), ...later]);
     expect(invoke).toHaveBeenCalledWith('acknowledge_pty_output', {
       sessionId: 2727, channelId: output.id, sequence: 4, buildRun,
@@ -53,12 +54,12 @@ describe.each([
       if (cmd === 'acknowledge_pty_output') await new Promise<void>(resolve => { finishAck = resolve; });
     });
     output.onmessage(new Uint8Array([1]));
-    await tick();
+    await settleAck();
     for (let index = 0; index < 7; index++) output.onmessage(new Uint8Array([2]));
     await tick();
     expect(vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === 'acknowledge_pty_output')).toHaveLength(1);
     finishAck();
-    await tick();
+    await settleAck();
     expect(invoke).toHaveBeenLastCalledWith('acknowledge_pty_output', {
       sessionId: 2727, channelId: output.id, sequence: 8, buildRun,
     });
@@ -81,7 +82,7 @@ describe.each([
     const replacement = channel(command);
     replacement.onmessage(new Uint8Array([3]));
     release(new Uint8Array([1]).buffer);
-    await tick();
+    await settleAck();
     expect(obsolete).not.toHaveBeenCalled();
     expect(queuedRead).not.toHaveBeenCalled();
     expect(current).toHaveBeenCalledExactlyOnceWith(new Uint8Array([3]));
@@ -161,4 +162,59 @@ it('keeps agent and Build/Run subscriptions separate at the same session id', as
   buildChannel.onmessage(new Uint8Array([2]));
   expect(agent).not.toHaveBeenCalled();
   expect(build).toHaveBeenCalledExactlyOnceWith(new Uint8Array([2]));
+});
+
+it('returns one cumulative acknowledgement for frames delivered on separate native ticks', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  const consume = vi.fn();
+  try {
+    await subscribeAgentOutput(2727, consume);
+    const output = channel('subscribe_agent_output');
+    const frames = [new Uint8Array([1]), new Uint8Array([2])];
+    output.onmessage(frames[0]);
+    await vi.advanceTimersByTimeAsync(8);
+    output.onmessage(frames[1]);
+    expect(consume.mock.calls).toEqual(frames.map(frame => [frame]));
+    await vi.advanceTimersByTimeAsync(8);
+    const acknowledgements = vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === 'acknowledge_pty_output');
+    expect(acknowledgements).toEqual([[
+      'acknowledge_pty_output', { sessionId: 2727, channelId: output.id, sequence: 2, buildRun: false },
+    ]]);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it.each([
+  ['frame pressure', 32, 1, 'visible'],
+  ['byte pressure', 4, 32 * 1024, 'visible'],
+  ['hidden renderer', 1, 1, 'hidden'],
+] as const)('returns credit promptly for %s', async (_reason, count, size, visibility) => {
+  vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(visibility);
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    await subscribeBuildRunOutput(2727, () => {});
+    const output = channel('subscribe_build_run_output');
+    const frame = new Uint8Array(size);
+    for (let i = 0; i < count; i++) output.onmessage(frame);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(invoke).toHaveBeenCalledWith('acknowledge_pty_output', {
+      sessionId: 2727, channelId: output.id, sequence: count, buildRun: true,
+    });
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('cancels a pending credit timer when its subscription is disposed', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    await subscribeAgentOutput(2727, () => {});
+    channel('subscribe_agent_output').onmessage(new Uint8Array([1]));
+    await unsubscribeAgentOutput(2727);
+    await vi.advanceTimersByTimeAsync(16);
+    expect(vi.mocked(invoke).mock.calls.some(([cmd]) => cmd === 'acknowledge_pty_output')).toBe(false);
+  } finally {
+    vi.useRealTimers();
+  }
 });
