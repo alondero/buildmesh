@@ -70,7 +70,7 @@ function reportNode(node: AgentNode, previous?: AgentNode) {
   if (previous?.status === node.status && (!event || previousEvent?.timestamp === event.timestamp)) return;
   const body = event?.semantic_turn?.description || event?.message || getNodeStatusConfig(node).label;
   const choices = event?.request?.choices;
-  const text = choices?.length ? [body, ...choices.map(choice => `â€¢ ${choice}`)].join('\n') : body;
+  const text = choices?.length ? [body, ...choices.map(choice => `- ${choice}`)].join('\n') : body;
   const room = useMeshRooms.getState().rooms[node.mesh_id] ?? readRoom(node.mesh_id);
   const latest = [...room.messages].reverse().find(m => m.nodeId === node.id && m.id.startsWith('status/'));
   if (!event && latest?.id.endsWith(`/${node.status}`)) return;

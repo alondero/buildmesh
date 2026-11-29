@@ -12,6 +12,8 @@ test('mesh rooms keep named reports, questions, direct messages and Companion ta
     },
     companion_execute_prompt: ({ prompt, meshId, roomContext }) => {
       if (meshId !== 1 || !roomContext.includes('Use the existing parser.')) throw new Error('Wrong room context');
+      const questionText = 'Which parser should I use?\n- Existing parser\n- New parser';
+      if (!JSON.parse(roomContext).some((message: { text: string }) => message.text === questionText)) throw new Error('Missing formatted choices');
       return { id: 'room-task', revision: 1, generation: 1, mesh_id: meshId, prompt, status: 'completed',
         steps: [], confirmation: null, response: 'Parser work assigned.', navigation: null, error: null };
     },
@@ -30,7 +32,7 @@ test('mesh rooms keep named reports, questions, direct messages and Companion ta
   await expect(page.getByRole('log')).not.toContainText('Which parser');
   await page.getByRole('navigation', { name: 'Mesh channels' }).getByRole('button', { name: 'buildmesh' }).click();
   const question = log.getByRole('article').filter({ hasText: 'Which parser should I use?' });
-  await expect(question).toContainText('Existing parser');
+  await expect(question).toContainText(/Which parser should I use\?\n- Existing parser\n- New parser/);
   await question.getByRole('button', { name: 'Reply to diff-panel-refactor' }).click();
   const input = page.getByRole('textbox', { name: 'Message', exact: true });
   await input.fill('Use the existing parser.');
