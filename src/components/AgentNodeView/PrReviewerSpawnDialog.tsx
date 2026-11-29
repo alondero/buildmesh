@@ -80,35 +80,42 @@ export function PrReviewerSpawnDialog({ nodeId, meshId, openPr, providers, onClo
       onClose={close}
       defaultFocusRef={searchRef}
       labelledBy="pr-reviewer-spawn-title"
-      maxWidth="max-w-sm"
+      maxWidth="max-w-xl"
+      className="flex max-h-[calc(100dvh-32px)] flex-col"
     >
-      <div className="flex items-start justify-between mb-3">
-        <h2 id="pr-reviewer-spawn-title" className="text-sm font-semibold text-text-primary">
+      <header className="flex shrink-0 items-start justify-between gap-3 border-b border-border-subtle px-4 py-3">
+        <h2 id="pr-reviewer-spawn-title" className="text-lg font-semibold text-text-primary">
           Spawn reviewer agent for PR #{openPr.number}
         </h2>
         <ModalCloseButton onClose={close} />
+      </header>
+      <div tabIndex={providers.length === 0 ? 0 : undefined}
+        className="min-h-0 space-y-3 overflow-y-auto overscroll-contain px-4 py-3">
+        <p className="text-meta text-text-secondary">
+          The reviewer starts on the PR’s latest commit and opens in a new tab on this node.
+          If the Mesh uses worktrees, the reviewer gets its own.
+        </p>
+        <div className="rounded-md border border-border-default">
+          {providers.length === 0 ? (
+            <p data-testid="pr-reviewer-no-providers" className="px-3 py-3 text-meta text-text-secondary">
+              No harnesses available yet — provider detection may still be loading, or none is
+              installed. Close this and try again in a moment.
+            </p>
+          ) : (
+            <GroupedProviderMenu providers={providers} onSelect={handlePick} searchRef={searchRef}
+              onClose={close} closeOnTab={false} />
+          )}
+        </div>
       </div>
-      <p className="text-2xs text-text-muted mb-3">
-        Launches an agent on this PR's head commit in its own worktree (on meshes that use
-        worktrees), then opens it as another tab on this node.
-      </p>
-      <div className="border border-border-subtle rounded-md bg-bg-overlay max-h-64 overflow-y-auto mb-3">
-        {providers.length === 0 ? (
-          <p data-testid="pr-reviewer-no-providers" className="px-3 py-2.5 text-xs text-text-muted">
-            No harnesses available yet — provider detection may still be loading, or none is
-            installed. Close this and try again in a moment.
-          </p>
-        ) : (
-          <GroupedProviderMenu providers={providers} onSelect={handlePick} searchRef={searchRef}
-            onClose={close} closeOnTab={false} />
-        )}
-      </div>
-      {error && <p role="alert" className="text-xs text-status-error break-words mb-3">{error}</p>}
-      <div className="flex justify-end gap-2">
-        <button type="button" disabled={busy} onClick={onClose} className="px-3 py-1.5 text-xs disabled:opacity-40">
-          Cancel
-        </button>
-      </div>
+      <footer className="shrink-0 space-y-2 border-t border-border-subtle px-4 py-3">
+        {error && <p role="alert" tabIndex={0} className="max-h-[25dvh] overflow-y-auto text-sm text-status-error wrap-anywhere">{error}</p>}
+        <div className="flex justify-end">
+          <button type="button" disabled={busy} onClick={close}
+            className="min-h-8 rounded-md border border-border-strong px-3 py-1.5 text-label text-text-secondary hover:bg-bg-card-hover hover:text-text-primary disabled:opacity-40">
+            Cancel
+          </button>
+        </div>
+      </footer>
     </Modal>
   );
 }

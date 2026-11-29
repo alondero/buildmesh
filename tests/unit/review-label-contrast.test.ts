@@ -172,7 +172,7 @@ const reviewLabelToken = foregroundToken(
 /** The dialog's "View circuit run #N" link. */
 const reviewLinkToken = foregroundToken(
   REVIEW_BUTTON,
-  /text-xs text-(accent-violet(?:-strong)?) mb-3/,
+  /text-sm text-(accent-violet(?:-strong)?) hover:bg-bg-card-hover/,
   'the "View circuit run" link class',
 );
 /**

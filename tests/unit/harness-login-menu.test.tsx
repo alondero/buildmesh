@@ -267,4 +267,10 @@ describe('login submenu helpers', () => {
     // No usable room below and more above: hang above the row instead.
     expect(placeFlyout({ ...row, top: 760, bottom: 780 }, 240, 100, 1000, 800)).toEqual({ left: 300, top: 680, maxHeight: 772 });
   });
+
+  it('aligns a stacked flyout with the disclosure in a narrow window', () => {
+    const row = { left: 45, right: 555, top: 200, bottom: 228 };
+    expect(placeFlyout(row, 280, 100, 640, 400)).toEqual({ left: 275, top: 228, maxHeight: 164 });
+    expect(placeFlyout(row, 280, 100, 640, 320)).toEqual({ left: 275, top: 100, maxHeight: 192 });
+  });
 });

@@ -150,7 +150,8 @@ describe('CanvasSpawnMenu mount lifecycle (issue #1536)', () => {
 
     render(<CanvasSpawnMenu meshId={MESH.id} />);
 
-    expect(screen.getByText(`Spawn agent in ${MESH.name}`)).toBeTruthy();
+    const dialog = screen.getByRole('dialog', { name: 'Spawn agent' });
+    expect(dialog.textContent).toContain(MESH.name);
   });
 
   it('closes the store flag and bails when the requested mesh disappears between open and render', () => {
@@ -165,7 +166,7 @@ describe('CanvasSpawnMenu mount lifecycle (issue #1536)', () => {
     render(<CanvasSpawnMenu meshId={7} />);
 
     expect(useUIStore.getState().canvasSpawnMenuMeshId).toBeNull();
-    expect(screen.queryByText('Spawn agent in')).toBeNull();
+    expect(screen.queryByRole('dialog', { name: 'Spawn agent' })).toBeNull();
   });
 
   it('selecting a provider closes the modal and delegates to selectProviderForMesh', async () => {

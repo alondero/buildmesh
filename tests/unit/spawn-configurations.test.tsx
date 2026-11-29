@@ -385,11 +385,10 @@ describe('Spawn configuration submenu placement', () => {
     setViewport(1024, 768);
   });
 
-  it('keeps the panel on the harness row instead of the viewport corner', async () => {
-    // A cramped viewport: the row sits low and there is no room for the
-    // panel to the right of it.
+  it('opens below the harness row when neither side fits', async () => {
     setViewport(400, 768);
-    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(rowRect as DOMRect);
+    const wideRow = { ...rowRect, left: 30, right: 370, width: 340, x: 30 };
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(wideRow as DOMRect);
     vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(280);
     vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(600);
     vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(600);
@@ -398,12 +397,9 @@ describe('Spawn configuration submenu placement', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Codex configurations', exact: true }));
     const panel = await screen.findByTestId('spawn-configurations');
 
-    // The panel hangs off the row: it keeps the row's left edge (not the
-    // viewport margin) and the row's top line (not the viewport top). The
-    // tall editor scrolls inside the capped panel.
-    expect(panel.style.left).toBe('100px');
-    expect(panel.style.top).toBe('400px');
-    expect(panel.style.maxHeight).toBe('360px');
+    expect(panel.style.left).toBe('90px');
+    expect(panel.style.top).toBe('424px');
+    expect(panel.style.maxHeight).toBe('336px');
   });
 
   it('opens above the row when there is no usable room below it', async () => {

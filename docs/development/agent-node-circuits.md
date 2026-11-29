@@ -25,6 +25,9 @@ choose a harness directly or expand it to select a saved Launch Configuration.
 Set **Maximum review rounds** before starting (three by default, one to ten).
 **How the reviewer is launched** explains the defaults without expanding the
 setup form. Saved manual Circuits use the configuration in their own graph.
+The desktop dialog shows the agent name under its title and keeps the title
+and actions visible while the form scrolls. Workflow and round count share a
+row when there is room and stack in narrower windows.
 
 The reviewer uses the provider picked in the Start Review dialog when one is
 chosen, otherwise the configured Reviewer provider, otherwise the source

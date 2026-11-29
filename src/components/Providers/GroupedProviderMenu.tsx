@@ -235,7 +235,7 @@ export function GroupedProviderMenu({
       {groups.map(([groupKey, options]) => (
         <div key={groupKey} role="presentation" data-spawn-group={groupKey} className="border-b border-border-subtle last:border-b-0">
           {options.map((option) => (
-            <div key={option.id} role="presentation" className="flex"
+            <div key={option.id} role="presentation" data-spawn-flyout-row className="flex"
               onMouseEnter={(e) => {
                 if (editing.current) return;
                 const anchor = e.currentTarget.querySelector<HTMLElement>('[data-spawn-id]');

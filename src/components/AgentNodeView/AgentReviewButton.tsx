@@ -1,5 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { AgentNode } from '../../stores/agentNodeStore';
 import { useAgentNodeStore } from '../../stores/agentNodeStore';
 import { enterMesh, revealRun } from '../../lib/navigation';
@@ -9,7 +8,7 @@ import { blocksReviewCircuit } from '../Circuits/harnessReviewEligibility';
 import type { AutopilotCircuit } from '../../types/generated/AutopilotCircuit';
 import type { CircuitGraph } from '../../types/generated/CircuitGraph';
 import { GroupedProviderMenu } from '../Providers/GroupedProviderMenu';
-import { Modal } from '../shared/Modal';
+import { Modal, ModalCloseButton } from '../shared/Modal';
 import { CircuitsIcon } from '../Probe/probeIcons';
 import { useHarnessLogins } from '../../hooks/useHarnessLogins';
 
@@ -21,6 +20,8 @@ const reviewOption = (provider: SpawnOption): SpawnOption => blocksReviewCircuit
   ? { ...provider, unavailable_reason: `${provider.label} cannot be used as the reviewer: it has no turn-completion signal.` }
   : provider;
 
+const reviewFieldClass = 'mt-1 block min-h-8 rounded-md border border-border-default bg-bg-input px-3 py-1.5 text-label text-text-primary focus:border-accent-cyan focus:outline-none';
+
 /** `label` is visible text beside the icon; the accessible name stays fixed. */
 export function AgentReviewButton({ node, providerList, label }: { node: AgentNode; providerList: SpawnOption[]; label?: string }) {
   const [open, setOpen] = useState(false);
@@ -31,6 +32,8 @@ export function AgentReviewButton({ node, providerList, label }: { node: AgentNo
   const [circuitId, setCircuitId] = useState<number | null>(null);
   const [reviewerProvider, setReviewerProvider] = useState('');
   const [reviewerLoginId, setReviewerLoginId] = useState<string | undefined>();
+  const titleId = useId();
+  const workflowRef = useRef<HTMLSelectElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const close = () => { if (!busy) setOpen(false); };
   const selectedLogin = useHarnessLogins(Boolean(reviewerLoginId)).find(login => login.id === reviewerLoginId);
@@ -158,79 +161,94 @@ export function AgentReviewButton({ node, providerList, label }: { node: AgentNo
       onClick={() => { setReviewerProvider(''); setReviewerLoginId(undefined); setOpen(true); }}
       className={`inline-flex h-6 min-w-6 items-center justify-center gap-1 rounded-md text-accent-violet-strong hover:bg-accent-violet/15 disabled:opacity-40 ${label ? 'px-1.5 text-label font-medium' : 'p-1'}`}
     ><CircuitsIcon className="h-4 w-4 shrink-0" />{label}</button>
-    {open && createPortal(
-      <Modal onClose={close} defaultFocusRef={searchRef} ariaLabel="Start review or circuit" maxWidth="max-w-sm">
-        <h2 className="text-sm font-semibold mb-2">Review or circuit for {node.name}</h2>
-        {activeOwnership ? <>
-          <p className="text-xs text-text-secondary mb-3">
-            This agent is already controlled by Circuit #{activeOwnership.run_id} ({activeOwnership.state}).
-          </p>
-          <button type="button" className="text-xs text-accent-violet-strong mb-3"
-            onClick={() => {
-              setOpen(false);
-              // The Probe follows mesh selection; scope it to this node's mesh
-              // so the circuit run is in the loaded snapshot.
-              revealRun(node.mesh_id, activeOwnership.run_id);
-            }}>
-            View circuit run #{activeOwnership.run_id}
-          </button>
-          <button type="button" disabled={busy} onClick={() => void cancelActive()}
-            className="block text-xs text-status-error mb-4 disabled:opacity-40">
-            Cancel active workflow
-          </button>
-        </> : <>
-        <label className="text-xs block mb-4">Workflow
-          <select value={circuitId ?? ''} onChange={e => setCircuitId(e.target.value ? Number(e.target.value) : null)}
-            className="block w-full mt-1 bg-bg-overlay border border-border-subtle rounded-md px-2 py-1 text-text-primary">
-            <option value="">Automated review loop</option>
-            {circuits.map(circuit => <option key={circuit.id} value={circuit.id}>{circuit.name}</option>)}
-          </select>
-        </label>
-        {circuitId === null ? <>
-        <div className="mb-4">
-          <div className="flex items-baseline justify-between mb-1">
-            <span className="text-xs">Reviewer launch configuration</span>
-            <span className="text-2xs text-text-muted" data-testid="reviewer-provider-selection">{reviewerLabel ?? 'Default'}{selectedLogin ? ` · ${selectedLogin.label}` : ''}</span>
+    {open && (
+      <Modal onClose={close} defaultFocusRef={workflowRef} labelledBy={titleId} maxWidth="max-w-2xl"
+        className="flex max-h-[calc(100dvh-32px)] flex-col">
+        <header className="flex shrink-0 items-start justify-between gap-3 border-b border-border-subtle px-4 py-3">
+          <div className="min-w-0">
+            <h2 id={titleId} className="text-lg font-semibold">Start review or circuit</h2>
+            <p className="line-clamp-2 text-meta text-text-secondary wrap-anywhere" title={node.name}>{node.name}</p>
           </div>
-          <div className="border border-border-subtle rounded-md bg-bg-overlay max-h-64 overflow-y-auto">
-            <GroupedProviderMenu providers={reviewOptions} decorate={reviewOption} onSelect={pickReviewer}
-              searchRef={searchRef} onClose={close} closeOnTab={false}
-              leadingAction={{ id: '__default', label: 'Default (app Reviewer provider or this agent)',
-                testId: 'reviewer-provider-default', onSelect: () => { setReviewerProvider(''); setReviewerLoginId(undefined); } }} />
+          <ModalCloseButton onClose={close} />
+        </header>
+        <div className="min-h-0 space-y-4 overflow-y-auto overscroll-contain px-4 py-3">
+          {activeOwnership ? <>
+            <p className="text-label text-text-secondary">
+              This agent is already controlled by Circuit #{activeOwnership.run_id} ({activeOwnership.state}).
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className="min-h-8 rounded-md border border-border-strong px-3 py-1.5 text-sm text-accent-violet-strong hover:bg-bg-card-hover"
+                onClick={() => {
+                  setOpen(false);
+                  revealRun(node.mesh_id, activeOwnership.run_id);
+                }}>
+                View circuit run #{activeOwnership.run_id}
+              </button>
+              <button type="button" disabled={busy} onClick={() => void cancelActive()}
+                className="min-h-8 rounded-md px-3 py-1.5 text-sm text-status-error hover:bg-bg-card-hover disabled:opacity-40">
+                Cancel active workflow
+              </button>
+            </div>
+          </> : <>
+            <div className="flex flex-wrap items-end gap-3">
+              <label className="min-w-0 flex-[2_1_19rem] text-label font-medium">Workflow
+                <select ref={workflowRef} value={circuitId ?? ''} onChange={e => setCircuitId(e.target.value ? Number(e.target.value) : null)}
+                  className={`${reviewFieldClass} w-full font-normal`}>
+                  <option value="">Automated review loop</option>
+                  {circuits.map(circuit => <option key={circuit.id} value={circuit.id}>{circuit.name}</option>)}
+                </select>
+              </label>
+              {circuitId === null && <label className="min-w-0 flex-[1_1_16rem] text-label font-medium">Maximum review rounds
+                <input type="number" min={1} max={10} value={rounds}
+                  onChange={e => setRounds(Number(e.target.value))}
+                  className={`${reviewFieldClass} w-20 max-w-full font-normal`} />
+              </label>}
+            </div>
+            {circuitId === null ? <>
+              <p className="text-meta text-text-secondary">
+                Review starts when this agent finishes. It repeats after fixes until approval or the round limit.
+              </p>
+              <section>
+                <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                  <h3 className="text-label font-medium">Reviewer launch configuration</h3>
+                  <p className="min-w-0 text-meta text-text-secondary wrap-anywhere" aria-live="polite">
+                    Using <span className="font-medium text-text-primary" data-testid="reviewer-provider-selection">{reviewerLabel ?? 'default reviewer'}{selectedLogin ? ` · ${selectedLogin.label}` : ''}</span>
+                  </p>
+                </div>
+                <div className="rounded-md border border-border-default">
+                  <GroupedProviderMenu providers={reviewOptions} decorate={reviewOption} onSelect={pickReviewer}
+                    searchRef={searchRef} onClose={close} closeOnTab={false}
+                    leadingAction={{ id: '__default', label: 'Use default reviewer',
+                      testId: 'reviewer-provider-default', onSelect: () => { setReviewerProvider(''); setReviewerLoginId(undefined); } }} />
+                </div>
+              </section>
+              <details className="text-meta text-text-secondary">
+                <summary className="min-h-6 cursor-pointer hover:text-text-primary">How the reviewer is launched</summary>
+                <p className="mt-1">The default uses the Reviewer provider from Settings, or this agent’s provider.
+                  Model and effort come from the selected Launch Configuration, then Mesh and app settings.
+                  Pause or cancel from the circuit Overview.</p>
+              </details>
+            </> : <p className="text-meta text-text-secondary">
+              This agent triggers the Circuit. Its configured steps control when work starts.
+              You can pause or cancel in Circuits.
+            </p>}
+          </>}
+        </div>
+        <footer className="shrink-0 space-y-2 border-t border-border-subtle px-4 py-3">
+          {error && <p role="alert" tabIndex={0} className="max-h-[25dvh] overflow-y-auto text-sm text-status-error wrap-anywhere">{error}</p>}
+          <div className="flex flex-wrap justify-end gap-2">
+            <button type="button" disabled={busy} onClick={close}
+              className="min-h-8 rounded-md border border-border-strong px-3 py-1.5 text-label text-text-secondary hover:bg-bg-card-hover hover:text-text-primary disabled:opacity-40">Cancel</button>
+            {!activeOwnership && (
+              <button type="button" disabled={busy || !Number.isInteger(rounds) || rounds < 1 || rounds > 10}
+                onClick={() => void start()}
+                className="min-h-8 rounded-md border border-accent-violet/30 bg-accent-violet/20 px-3 py-1.5 text-label font-medium text-accent-violet-strong hover:bg-accent-violet/25 disabled:opacity-40"
+              >{busy ? 'Starting…' : circuitId === null ? 'Start review' : 'Start Circuit'}</button>
+            )}
           </div>
-        </div>
-        <p className="text-xs text-text-secondary mb-3">
-          Review starts after this agent finishes. Findings return here for fixes;
-          the loop stops on approval or the round limit.
-        </p>
-        <label className="text-xs flex items-center justify-between gap-3 mb-4">
-          Maximum review rounds
-          <input type="number" min={1} max={10} value={rounds}
-            onChange={e => setRounds(Number(e.target.value))}
-            className="w-16 bg-bg-overlay border border-border-subtle rounded-md px-2 py-1 text-text-primary" />
-        </label>
-        <details className="mb-4 text-xs text-text-secondary">
-          <summary className="cursor-pointer min-h-6">How the reviewer is launched</summary>
-          <p className="mt-1">Choose a harness or expand its saved Launch Configurations above.
-            Model and effort come from the chosen configuration, otherwise the harness's Mesh
-            and application defaults. Default uses the app Reviewer provider or this agent's provider.
-            Pause or cancel from the circuit Overview.</p>
-        </details></> : <p className="text-xs text-text-secondary mb-4">
-          Start this Circuit with {node.name} as its triggering agent. Its configured steps control when work starts.
-          You can pause or cancel in Circuits.
-        </p>}
-        </>}
-        {error && <p role="alert" className="text-xs text-status-error break-words mb-3">{error}</p>}
-        <div className="flex justify-end gap-2">
-          <button type="button" disabled={busy} onClick={() => setOpen(false)} className="px-3 py-1.5 text-xs">Cancel</button>
-          {!activeOwnership && (
-          <button type="button" disabled={busy || !Number.isInteger(rounds) || rounds < 1 || rounds > 10}
-            onClick={() => void start()}
-            className="px-3 py-1.5 text-xs rounded-md bg-accent-violet/20 text-accent-violet-strong disabled:opacity-40"
-          >{busy ? 'Starting…' : circuitId === null ? 'Start review' : 'Start Circuit'}</button>
-          )}
-        </div>
-      </Modal>, document.body)}
+        </footer>
+      </Modal>
+    )}
   </>;
 }
 

@@ -123,47 +123,51 @@ export function CanvasSpawnMenu({ meshId }: CanvasSpawnMenuProps) {
       onClose={close}
       defaultFocusRef={options?.providerId ? undefined : searchRef}
       labelledBy="canvas-spawn-menu-title"
-      maxWidth="max-w-sm"
-      className="flex flex-col max-h-[90vh] p-4"
+      maxWidth="max-w-xl"
+      className="flex max-h-[calc(100dvh-32px)] flex-col"
     >
-      <div className="flex shrink-0 items-start justify-between gap-3 mb-3">
-        <h2 id="canvas-spawn-menu-title" className="text-sm font-semibold text-text-primary">
-          Spawn agent in {targetMesh.name}
-        </h2>
-        <ModalCloseButton onClose={close} />
-      </div>
-      <div className="min-h-0 min-w-0 overflow-y-auto overflow-x-hidden">
-      {noAgent && (
-        <div
-          data-testid="canvas-spawn-menu-empty-state"
-          className="px-3 py-2.5 mb-3 border border-border-subtle rounded-md bg-bg-card/60"
-        >
-          <p className="text-xs font-medium text-text-primary">No agent CLIs found</p>
-          <p className="mt-1 text-2xs text-text-muted leading-relaxed">
-            Install one of Claude Code, Codex, Antigravity, or OpenCode, or add a
-            provider key in Settings&nbsp;&rarr;&nbsp;Providers.
-          </p>
-          <SafeLink
-            url={PREREQUISITES_URL}
-            external
-            className="mt-1.5 inline-block text-2xs text-text-secondary hover:text-text-primary hover:underline"
-            title="Open the setup instructions on GitHub"
-          >
-            View setup instructions
-          </SafeLink>
+      <header className="flex shrink-0 items-start justify-between gap-3 border-b border-border-subtle px-4 py-3">
+        <div className="min-w-0">
+          <h2 id="canvas-spawn-menu-title" className="text-lg font-semibold text-text-primary">Spawn agent</h2>
+          <p className="line-clamp-2 text-meta text-text-secondary wrap-anywhere" title={targetMesh.name}>{targetMesh.name}</p>
         </div>
-      )}
-      <button type="button" onClick={() => { close(); enterMesh(targetMesh.id, { probeTab: 'prompts' }); }} className="mb-3 min-h-8 w-full rounded-md border border-border-default px-3 py-2 text-left text-sm text-text-primary hover:bg-bg-card-hover">
-        Choose a prompt…
-      </button>
-      <GroupedProviderMenu
-        providers={providerList}
-        initialProviderId={options?.providerId}
-        searchRef={searchRef}
-        onSelect={handleSelect}
-        onClose={close}
-        closeOnTab={false}
-      />
+        <ModalCloseButton onClose={close} />
+      </header>
+      <div className="min-h-0 space-y-3 overflow-y-auto overscroll-contain px-4 py-3">
+        {noAgent && (
+          <div
+            data-testid="canvas-spawn-menu-empty-state"
+            className="rounded-md border border-border-subtle bg-bg-card/60 px-3 py-3"
+          >
+            <p className="text-label font-medium text-text-primary">No agent CLIs found</p>
+            <p className="mt-1 text-meta text-text-secondary">
+              Install Claude Code, Codex, Antigravity, or OpenCode, or add a
+              provider key in Settings under Providers.
+            </p>
+            <SafeLink
+              url={PREREQUISITES_URL}
+              external
+              className="mt-2 inline-block text-meta text-text-secondary hover:text-text-primary hover:underline"
+              title="Open the setup instructions on GitHub"
+            >
+              View setup instructions
+            </SafeLink>
+          </div>
+        )}
+        <button type="button" onClick={() => { close(); enterMesh(targetMesh.id, { probeTab: 'prompts' }); }}
+          className="min-h-8 w-full rounded-md border border-border-default px-3 py-2 text-left text-label text-text-primary hover:bg-bg-card-hover">
+          Choose a prompt…
+        </button>
+        <div className="rounded-md border border-border-default">
+          <GroupedProviderMenu
+            providers={providerList}
+            initialProviderId={options?.providerId}
+            searchRef={searchRef}
+            onSelect={handleSelect}
+            onClose={close}
+            closeOnTab={false}
+          />
+        </div>
       </div>
     </Modal>
   );
