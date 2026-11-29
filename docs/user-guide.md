@@ -291,10 +291,14 @@ are in, and each view has its own **Refresh**.
 
 ## Mesh chat
 
-Open the speech bubble beside a Mesh in the sidebar. Each channel shows that
-Mesh's named Agent Nodes, their latest lifecycle reports, questions, and available
-transcript summaries. Switch channels using the list on the left. The desktop
-keeps the latest 300 messages per Mesh on this device.
+Choose **Mesh Chat** from the title bar's view selector, or use the speech
+bubble beside a Mesh in the sidebar. Chat fills the same workspace as Mesh Grid.
+Select another Mesh in the sidebar or title bar to switch conversations. Choose
+**Mesh Grid** or open an Agent Node to return to the node view.
+
+Each conversation shows its Mesh's named Agent Nodes, their latest lifecycle
+reports, questions, and available transcript summaries. The desktop keeps the
+latest 300 messages per Mesh on this device.
 
 Messages go to Companion by default. Ask it to investigate a report, direct an
 existing node, or spawn a Worktree Node for a new task. Companion uses recent

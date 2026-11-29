@@ -31,7 +31,7 @@ function readRoom(meshId: number): Room {
   }
 }
 
-export const useMeshRooms = create<{ rooms: Record<number, Room>; openId: number | null }>(() => ({ openId: null, rooms: {} }));
+export const useMeshRooms = create<{ rooms: Record<number, Room> }>(() => ({ rooms: {} }));
 
 const emptyComposer = { target: 'assistant', draft: '', sending: false, error: '' };
 type Composer = typeof emptyComposer;
@@ -104,10 +104,10 @@ export function watchMeshRooms() {
     if (s.meshes === previous.meshes) return;
     for (const mesh of previous.meshes) {
       if (s.meshesById.has(mesh.id)) continue;
-      const { rooms, openId } = useMeshRooms.getState();
+      const { rooms } = useMeshRooms.getState();
       const nextRooms = { ...rooms };
       delete nextRooms[mesh.id];
-      useMeshRooms.setState({ rooms: nextRooms, openId: openId === mesh.id ? null : openId });
+      useMeshRooms.setState({ rooms: nextRooms });
       const drafts = { ...useComposers.getState().byMesh };
       delete drafts[mesh.id];
       useComposers.setState({ byMesh: drafts });

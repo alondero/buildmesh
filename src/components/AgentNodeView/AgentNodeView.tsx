@@ -12,6 +12,7 @@ import { deriveVisibleNodes } from './gridFilterSort';
 import { useScope } from '../../hooks/useScope';
 import { CenterDiffOverlay } from './CenterDiffOverlay';
 import { LazyCircuitEditorOverlay } from '../lazySurfaces';
+import { MeshChat } from '../Mesh/MeshChat';
 import { NodeCard } from './NodeCard';
 import { activityMemberIds, activityRootId } from '../../lib/nodeActivities';
 import { focusNode } from '../../lib/navigation';
@@ -464,22 +465,13 @@ export function AgentNodeView() {
 
   return (
     <div className="relative flex-1 flex flex-col h-full bg-bg-base overflow-hidden">
-      {/* Center Workspace Diff Overlay (#379) — covers the terminal grid with a
-          spacious single-file diff when a changed file is clicked in the Probe.
-          Absolutely positioned over this view only, so the right-hand Probe
-          (a sibling in App's flex row) stays open and interactive. The
-          terminals behind it keep running; "Back to Terminals" just hides it. */}
       {activeDiffFile && <CenterDiffOverlay diff={activeDiffFile} />}
-      {/* Circuit canvas editor (#1209) — same overlay discipline: covers the
-          workspace, never unmounts the terminals underneath. The editor is a
-          lazy surface (`src/components/lazySurfaces.ts`): React Flow and dagre
-          are a ~217 kB chunk that only matters once the user opens the canvas. */}
       {circuitEditorOpen && (
         <Suspense fallback={null}>
           <LazyCircuitEditorOverlay />
         </Suspense>
       )}
-      <div className="flex-1 flex overflow-hidden">
+      {viewMode === 'chat' ? <MeshChat /> : <div className="flex-1 flex overflow-hidden">
         <DndContext
           sensors={sensors}
           collisionDetection={pointerWithin}
@@ -535,7 +527,7 @@ export function AgentNodeView() {
           {activeDragNode ? <NodeDragPreview node={activeDragNode} /> : null}
         </DragOverlay>
         </DndContext>
-      </div>
+      </div>}
     </div>
   );
 }

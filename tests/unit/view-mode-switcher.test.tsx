@@ -1,15 +1,4 @@
-﻿/**
- * ViewModeSwitcher (wayfinder #982 / #983 / #986; Mesh Grid fallback deleted
- * by #2071) — the four-segment control in the canvas header
- * that drives uiStore.viewMode. Pins the segment rendering, ARIA semantics,
- * and the deliberate sidebar-sync round-trips (All clears the selection the
- * same way the sidebar re-click-deselect does). Since #2071 the Mesh Grid
- * segment only sets the mode — it never picks a Mesh for the user, so the
- * segment lands in the Mesh Grid's "no Mesh selected" empty state when
- * nothing is selected. No segment focuses the search box: that request
- * belongs to the ⌘/Ctrl+F shortcut (`focusScopedSearch`, #998).
- */
-import { describe, it, expect, beforeEach } from 'vitest';
+﻿import { describe, it, expect, beforeEach } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { ViewModeSwitcher } from '../../src/components/ViewModeSwitcher/ViewModeSwitcher';
 import { ScopeIndicator } from '../../src/components/TitleBar/ScopeIndicator';
@@ -63,6 +52,7 @@ describe('ViewModeSwitcher (wayfinder #982 / #983 / #986)', () => {
       expect(group).toBeTruthy();
       expect(screen.getByRole('button', { name: /single/i })).toBeTruthy();
       expect(screen.getByRole('button', { name: /mesh grid/i })).toBeTruthy();
+      expect(screen.getByRole('button', { name: /mesh chat/i })).toBeTruthy();
       expect(screen.getByRole('button', { name: /pinned/i })).toBeTruthy();
       expect(screen.getByRole('button', { name: /all nodes/i })).toBeTruthy();
     });
@@ -70,11 +60,11 @@ describe('ViewModeSwitcher (wayfinder #982 / #983 / #986)', () => {
     it('marks exactly the active segment with aria-pressed=true', () => {
       useUIStore.setState({ viewMode: 'pinned' });
       render(<ViewModeSwitcher />);
-      const segments = ['Single', 'Mesh Grid', 'Pinned', 'All Nodes'];
+      const segments = ['Single', 'Mesh Grid', 'Mesh Chat', 'Pinned', 'All Nodes'];
       const activeIndexes = segments
         .map((s) => screen.getByRole('button', { name: new RegExp(s, 'i') }))
         .map((btn) => btn.getAttribute('aria-pressed') === 'true');
-      expect(activeIndexes).toEqual([false, false, true, false]);
+      expect(activeIndexes).toEqual([false, false, false, true, false]);
     });
   });
 

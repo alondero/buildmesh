@@ -75,7 +75,7 @@ export function DiffOverlayShell({
   quickActions,
   children,
 }: DiffOverlayShellProps) {
-  const { activeNodeId, selectedMeshId } = useScope();
+  const { activeNodeId, selectedMeshId, viewMode: canvasMode } = useScope();
 
   // Issue #1374 — the Unified/Split preference. Single source of truth
   // lives in `useDiffViewMode()` (Diff.tsx) — every caller (this shell,
@@ -131,7 +131,7 @@ export function DiffOverlayShell({
           >
             <path d="M19 12H5M12 19l-7-7 7-7" />
           </svg>
-          Back to Terminals
+          {canvasMode === 'chat' ? 'Back to Chat' : 'Back to Terminals'}
         </button>
         <div className="flex items-baseline gap-2 min-w-0">{breadcrumb}</div>
         {/* Issue #1374 — Unified/Split toggle, right-aligned with the other

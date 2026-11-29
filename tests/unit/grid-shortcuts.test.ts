@@ -353,6 +353,20 @@ describe('triggerNewAgentShortcut (#1253 Ctrl+T / ⌘+T new-agent)', () => {
     expect(passedProvider).not.toBe('anthropic');
   });
 
+  it('uses the selected mesh and its default provider from Chat', async () => {
+    const otherMesh = { ...MESH, id: MESH.id + 1 };
+    useMeshStore.setState({ meshesById: new Map([[MESH.id, MESH], [otherMesh.id, otherMesh]]) });
+    useUIStore.setState({ viewMode: 'chat' });
+    seedAgentNodes([{ ...NODE, mesh_id: otherMesh.id, provider: 'minimax' }], NODE.id);
+    const getDefaultSpy = vi.spyOn(useMeshStore.getState(), 'getDefaultProvider').mockResolvedValue('claude');
+    const selectSpy = vi.spyOn(useAgentNodeStore.getState(), 'selectProviderForMesh').mockResolvedValue({} as AgentNode);
+
+    await triggerNewAgentShortcut();
+
+    expect(getDefaultSpy).toHaveBeenCalledWith(MESH.id);
+    expect(selectSpy).toHaveBeenCalledWith(MESH.id, MESH.name, MESH.path, 'claude', undefined);
+  });
+
   it('reuses the active node provider when one is in scope', async () => {
     // Active node wins — Ctrl+T with a node already on screen spawns with
     // the SAME provider that node uses, not the mesh default. This

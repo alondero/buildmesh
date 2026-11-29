@@ -607,6 +607,7 @@ describe('indexCommands (issue #1410 §1)', () => {
       'toggle-theme',
       'view-single',
       'view-mesh',
+      'view-chat',
       'view-pinned',
       'view-all',
       'open-settings',

@@ -1,6 +1,6 @@
 import type { AgentNode } from '../types/generated/AgentNode';
 import type { Mesh } from '../types/generated/Mesh';
-import type { GridControls, NonSingleViewMode, ViewMode } from '../stores/uiStore';
+import type { GridControls, GridViewMode, ViewMode } from '../stores/uiStore';
 
 /**
  * View Mode visibility rules (wayfinder #982 — state model ticket #983,
@@ -56,7 +56,7 @@ export function matchesGridControls(node: AgentNode, controls: FilterControls): 
  *   - 'all'      — every loaded node.
  */
 export function scopeNodesForMode(
-  mode: NonSingleViewMode,
+  mode: GridViewMode,
   agentNodes: readonly AgentNode[],
   selectedMeshId: number | null,
 ): readonly AgentNode[] {
@@ -95,11 +95,11 @@ export interface ScopeMesh {
  */
 export function isMeshScopedView(
   viewMode: ViewMode,
-  lastNonSingleMode: NonSingleViewMode,
+  lastNonSingleMode: GridViewMode,
   selectedMeshId: number | null,
 ): boolean {
-  const gridMode = viewMode === 'single' ? lastNonSingleMode : viewMode;
-  return gridMode === 'mesh' && selectedMeshId !== null;
+  return selectedMeshId !== null
+    && (viewMode === 'mesh' || viewMode === 'chat' || (viewMode === 'single' && lastNonSingleMode === 'mesh'));
 }
 
 /**
@@ -122,6 +122,7 @@ export function selectionMeshId(
   selectedMeshId: number | null,
   focusedNodeMeshId: number | null,
 ): number | null {
+  if (viewMode === 'chat') return selectedMeshId;
   return viewMode === 'single'
     ? focusedNodeMeshId ?? selectedMeshId
     : selectedMeshId ?? focusedNodeMeshId;
@@ -133,7 +134,7 @@ export function selectionMeshId(
  *  to. */
 export interface ScopeInput {
   viewMode: ViewMode;
-  lastNonSingleMode: NonSingleViewMode;
+  lastNonSingleMode: GridViewMode;
   agentNodes: readonly AgentNode[];
   selectedMeshId: number | null;
   activeNodeId: number | null;
@@ -149,7 +150,7 @@ export interface DerivedScope {
   viewMode: ViewMode;
   /** The View Mode that actually scopes the grid: `lastNonSingleMode`
    *  while Single is soloing a node, `viewMode` otherwise. */
-  gridMode: NonSingleViewMode;
+  gridMode: GridViewMode;
   /** The Mesh the scope is anchored to, or null when the View Mode is
    *  cross-Mesh ('all', 'pinned') or when Mesh Grid has no
    *  selection. */
@@ -189,8 +190,8 @@ export interface DerivedScope {
 export function deriveScope(input: ScopeInput): DerivedScope {
   const { viewMode, lastNonSingleMode, agentNodes, selectedMeshId, activeNodeId } = input;
   const meshes = input.meshes ?? [];
-  const gridMode: NonSingleViewMode = viewMode === 'single' ? lastNonSingleMode : viewMode;
-  const scopedNodes = scopeNodesForMode(gridMode, agentNodes, selectedMeshId);
+  const gridMode = viewMode === 'single' ? lastNonSingleMode : viewMode === 'chat' ? 'mesh' : viewMode;
+  const scopedNodes = viewMode === 'chat' ? [] : scopeNodesForMode(gridMode, agentNodes, selectedMeshId);
   // The scope above is deliberately un-narrowed, so the empty state can
   // tell "nothing is in scope" from "the filters excluded everything".
   // Narrow only after deriving the chosen scope.
@@ -224,7 +225,7 @@ export function deriveScope(input: ScopeInput): DerivedScope {
 export function resolveSingleNode(
   agentNodes: readonly AgentNode[],
   activeNodeId: number | null,
-  lastNonSingleMode: NonSingleViewMode,
+  lastNonSingleMode: GridViewMode,
   selectedMeshId: number | null,
   controls: FilterControls = NO_FILTERS,
 ): AgentNode | null {

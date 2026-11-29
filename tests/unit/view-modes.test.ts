@@ -17,7 +17,7 @@ import {
   type DerivedScope,
   type ScopeInput,
 } from '../../src/lib/viewModes';
-import type { NonSingleViewMode, ViewMode } from '../../src/stores/uiStore';
+import type { GridViewMode, ViewMode } from '../../src/stores/uiStore';
 import type { AgentNode } from '../../src/types/generated/AgentNode';
 import type { Mesh } from '../../src/types/generated/Mesh';
 
@@ -276,7 +276,7 @@ describe('resolveSingleNode (wayfinder #982)', () => {
 // Probe context resolver carried its own copy of the selection chain. Both
 // now call the definition that `deriveScope` itself uses.
 
-const SCOPE_CASES: Array<[ViewMode, NonSingleViewMode, number | null]> = [
+const SCOPE_CASES: Array<[ViewMode, GridViewMode, number | null]> = [
   ['mesh', 'mesh', 10],
   ['mesh', 'mesh', null],
   ['all', 'all', 10],
