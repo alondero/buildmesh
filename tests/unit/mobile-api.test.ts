@@ -227,31 +227,10 @@ describe("mobile api wire shape (issue #1262)", () => {
       });
     });
 
-    it("forwards the operation key so a retry resolves to the same node", async () => {
+    it("includes the operation key in the create request", async () => {
       fetchMock.mockResolvedValue(okJson(activeOutcome));
       await createNode({ mesh_id: 1, provider: "anthropic", operation_key: "op-1" });
       expect(JSON.parse(fetchMock.mock.calls[0][1].body as string).operation_key).toBe("op-1");
-    });
-
-    it("surfaces a committed-but-unstarted outcome with its node", async () => {
-      // The headline contract: the client must be able to tell "committed but
-      // not started" from "nothing created" and reach the node either way.
-      fetchMock.mockResolvedValue(
-        okJson({
-          outcome: "start_failed",
-          node,
-          operation_key: "op-1",
-          start_error: "claude CLI not found on PATH",
-        }),
-      );
-
-      const out = await createNode({ mesh_id: 1, provider: "anthropic" });
-
-      expect(out.outcome).toBe("start_failed");
-      expect(out.outcome === "start_failed" && out.node.id).toBe(node.id);
-      expect(out.outcome === "start_failed" && out.start_error).toBe(
-        "claude CLI not found on PATH",
-      );
     });
   });
 

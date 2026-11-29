@@ -11,6 +11,8 @@ import NodeOverview from "../../src/mobile/screens/NodeOverview";
 import NodeList from "../../src/mobile/screens/NodeList";
 import type { AgentNode, Mesh, Provider } from "../../src/mobile/api";
 import type { GitHubPullRequestFeed } from '../../src/types/generated/GitHubPullRequestFeed';
+import startPending from '../../android/app/src/test/resources/mobile-wire/create_node_outcome_start_pending.json';
+import startFailed from '../../android/app/src/test/resources/mobile-wire/create_node_outcome_start_failed.json';
 const emptyPulls: GitHubPullRequestFeed = { items: [], completeness: { returned: 0, pages_fetched: 0, complete: true, incomplete_reason: null, reported_total: null }, next_cursor: null };
 
 const mesh = { id: 1, name: "Buildmesh" } as Mesh;
@@ -182,21 +184,17 @@ describe("mobile idea capture", () => {
     expect(secondKey).not.toBe(firstKey);
   });
 
-  it("reports a committed-but-unstarted node instead of implying nothing happened", async () => {
+  it.each([
+    { status: 202, outcome: startPending, reason: "App not ready yet" },
+    { status: 207, outcome: startFailed, reason: "claude CLI not found" },
+  ])("keeps the committed node reachable after HTTP $status", async ({ status, outcome, reason }) => {
     // Issue #2331: the node row exists, so the user must be told that and
     // offered the node — the old copy was identical to a "nothing happened"
     // failure, which invited a duplicate retry.
     const cb = callbacks();
     vi.stubGlobal(
       "fetch",
-      vi.fn().mockResolvedValue(
-        response({
-          outcome: "start_failed",
-          node,
-          operation_key: "op-1",
-          start_error: "claude CLI not found on PATH",
-        }),
-      ),
+      vi.fn().mockResolvedValue(response(outcome, status)),
     );
     render(<CaptureIdea meshes={[mesh]} providers={[provider]} {...cb} />);
     fireEvent.change(screen.getByLabelText("Your idea"), {
@@ -206,14 +204,14 @@ describe("mobile idea capture", () => {
 
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("Node created but not started");
-    expect(alert.textContent).toContain("claude CLI not found on PATH");
+    expect(alert.textContent).toContain(reason);
     // Staying on this screen is deliberate: `onStarted` navigates away and
     // would take the reason with it.
     expect(cb.onStarted).not.toHaveBeenCalled();
     const open = screen.getByText("Open the node");
     expect(open).toBeTruthy();
     fireEvent.click(open);
-    expect(cb.onStarted).toHaveBeenCalledWith(node);
+    expect(cb.onStarted).toHaveBeenCalledWith(outcome.node);
     // The draft is cleared: the work exists, re-sending it would duplicate it.
     expect(localStorage.getItem("buildmesh_mobile_idea")).toBeNull();
   });
