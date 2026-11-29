@@ -16,13 +16,11 @@
 //! timestamp and periodically `sync_all`s so the timeline survives a hard
 //! reboot.
 
-use std::fs::{File, OpenOptions};
+use std::fs::{self, File, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-/// Default per-file byte cap before rotation (diagnostics log). 16 MiB ≈ days
-/// at the 5 s cadence (~150 bytes/line), so rotation is rare but bounded.
 pub const DIAG_MAX_BYTES: u64 = 16 * 1024 * 1024;
 /// Default rotated generations to keep for the diagnostics log.
 pub const DIAG_KEEP: usize = 1;
@@ -40,12 +38,15 @@ pub struct RotatingWriter {
     max_bytes: u64,
     keep: usize,
     lines_since_sync: u64,
+    rotation_header: Option<String>,
+    pending_header: Option<String>,
     byte_counter: Option<&'static AtomicU64>,
 }
 
 impl RotatingWriter {
     /// Open (creating if absent, appending if present) with explicit limits.
     pub fn with_limits(path: PathBuf, max_bytes: u64, keep: usize) -> std::io::Result<Self> {
+        recover_rotation(&path, &generation_path(&path, 0))?;
         let file = OpenOptions::new().create(true).append(true).open(&path)?;
         let written = file.metadata().map(|m| m.len()).unwrap_or(0);
         Ok(Self {
@@ -55,6 +56,8 @@ impl RotatingWriter {
             max_bytes,
             keep,
             lines_since_sync: 0,
+            rotation_header: None,
+            pending_header: None,
             byte_counter: None,
         })
     }
@@ -69,11 +72,26 @@ impl RotatingWriter {
         Self::with_limits(path, DIAG_MAX_BYTES, DIAG_KEEP)
     }
 
+    pub fn open_session(path: PathBuf, build_fields: &str) -> std::io::Result<Self> {
+        let mut writer = Self::open(path)?;
+        writer.start_session(build_fields)?;
+        Ok(writer)
+    }
+
+    pub(super) fn start_session(&mut self, build_fields: &str) -> std::io::Result<()> {
+        let line = stamp_line(&format!("DIAG session_start {build_fields}"));
+        self.file.write_all(line.as_bytes())?;
+        self.file.flush()?;
+        self.record_write(line.len());
+        self.rotation_header = Some(format!("DIAG build_stamp {build_fields}"));
+        Ok(())
+    }
+
     /// Write one diagnostics line (a trailing newline is added). Prepends an
     /// RFC3339 UTC timestamp so the log is self-describing without a paired
     /// subscriber. Flushes every line and `sync_all`s every [`SYNC_EVERY`].
     pub fn write_line(&mut self, line: &str) -> std::io::Result<()> {
-        let stamped = format!("{} {}\n", chrono::Utc::now().to_rfc3339(), line);
+        let stamped = stamp_line(line);
         self.write_all(stamped.as_bytes())?;
         self.flush()?;
         self.lines_since_sync += 1;
@@ -92,7 +110,7 @@ impl RotatingWriter {
     /// an fsync per line costs nothing — and the whole point of that log is
     /// to survive the crash or the reboot it is meant to explain.
     pub fn write_line_synced(&mut self, line: &str) -> std::io::Result<()> {
-        let stamped = format!("{} {}\n", chrono::Utc::now().to_rfc3339(), line);
+        let stamped = stamp_line(line);
         self.write_all(stamped.as_bytes())?;
         self.flush()?;
         self.file.sync_all()
@@ -114,29 +132,69 @@ impl RotatingWriter {
     /// Rotate `path` → `path.1` (shuffling existing generations up and dropping
     /// the oldest), then reopen a fresh empty `path`.
     fn rotate(&mut self) -> std::io::Result<()> {
-        // Flush + fsync the current file before it becomes `.1` so nothing is
-        // lost across the rename.
+        let staged = generation_path(&self.path, 0);
+        recover_rotation(&self.path, &staged)?;
+        if fs::rename(&self.path, &staged).is_err() {
+            return Ok(());
+        }
         let _ = self.file.flush();
         let _ = self.file.sync_all();
 
-        // Drop the oldest, then shift each generation up by one.
-        let oldest = generation_path(&self.path, self.keep);
-        let _ = std::fs::remove_file(&oldest);
+        let archived = if self.keep == 0 {
+            staged.clone()
+        } else {
+            let first = generation_path(&self.path, 1);
+            if self
+                .shift_generations()
+                .and_then(|()| fs::rename(&staged, &first))
+                .is_err()
+            {
+                fs::rename(&staged, &self.path)?;
+                return Ok(());
+            }
+            first
+        };
+
+        let file = match OpenOptions::new()
+            .create_new(true)
+            .append(true)
+            .open(&self.path)
+        {
+            Ok(file) => file,
+            Err(error) => {
+                let _ = fs::rename(&archived, &self.path);
+                return Err(error);
+            }
+        };
+        if self.keep == 0 {
+            if let Err(error) = fs::remove_file(&archived) {
+                drop(file);
+                let _ = fs::rename(&archived, &self.path);
+                return Err(error);
+            }
+        }
+        self.file = file;
+        self.written = 0;
+        self.lines_since_sync = 0;
+        self.pending_header = self.rotation_header.as_deref().map(stamp_line);
+        Ok(())
+    }
+
+    fn shift_generations(&self) -> std::io::Result<()> {
+        ignore_missing(fs::remove_file(generation_path(&self.path, self.keep)))?;
         for gen in (1..self.keep).rev() {
             let from = generation_path(&self.path, gen);
             let to = generation_path(&self.path, gen + 1);
-            let _ = std::fs::rename(&from, &to);
+            ignore_missing(fs::rename(from, to))?;
         }
-        // Current → `.1`.
-        let _ = std::fs::rename(&self.path, generation_path(&self.path, 1));
-
-        self.file = OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&self.path)?;
-        self.written = 0;
-        self.lines_since_sync = 0;
         Ok(())
+    }
+
+    fn record_write(&mut self, written: usize) {
+        self.written += written as u64;
+        if let Some(counter) = self.byte_counter {
+            counter.fetch_add(written as u64, Ordering::Relaxed);
+        }
     }
 }
 
@@ -145,20 +203,56 @@ impl Write for RotatingWriter {
         // Rotate *before* a write that would cross the cap. A single write
         // larger than `max_bytes` still lands (after a rotation) rather than
         // erroring — a lone oversized line is preferable to a dropped log.
-        if self.written > 0 && self.written + buf.len() as u64 > self.max_bytes {
+        if self.pending_header.is_none()
+            && self.written > 0
+            && self.written + buf.len() as u64 > self.max_bytes
+        {
             self.rotate()?;
         }
-        let n = self.file.write(buf)?;
-        self.written += n as u64;
-        if let Some(counter) = self.byte_counter {
-            counter.fetch_add(n as u64, Ordering::Relaxed);
+        while let Some(header) = &self.pending_header {
+            if self.written >= header.len() as u64 {
+                self.pending_header = None;
+                break;
+            }
+            match self.file.write(&header.as_bytes()[self.written as usize..]) {
+                Ok(0) => return Err(std::io::ErrorKind::WriteZero.into()),
+                Ok(written) => self.record_write(written),
+                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(error) => return Err(error),
+            }
         }
+        let n = self.file.write(buf)?;
+        self.record_write(n);
         Ok(n)
     }
 
     fn flush(&mut self) -> std::io::Result<()> {
         self.file.flush()
     }
+}
+
+fn recover_rotation(path: &Path, staged: &Path) -> std::io::Result<()> {
+    if staged.try_exists()? {
+        match fs::metadata(path) {
+            Ok(metadata) if metadata.len() == 0 => (),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => (),
+            Ok(_) => return Err(std::io::ErrorKind::AlreadyExists.into()),
+            Err(error) => return Err(error),
+        }
+        fs::rename(staged, path)?;
+    }
+    Ok(())
+}
+
+fn ignore_missing(result: std::io::Result<()>) -> std::io::Result<()> {
+    match result {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        result => result,
+    }
+}
+
+fn stamp_line(line: &str) -> String {
+    format!("{} {line}\n", chrono::Utc::now().to_rfc3339())
 }
 
 /// `foo.log` + generation `n` → `foo.log.n`.

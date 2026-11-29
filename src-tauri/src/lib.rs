@@ -1129,7 +1129,7 @@ fn run_profile_startup(
     // dedicated, size-bounded `logs/diagnostics.log` the user can hand
     // back after a session degrades. Off the hot path; opt out with
     // `BUILDMESH_DIAG=0`, retune with `BUILDMESH_DIAG_INTERVAL_MS`.
-    diagnostics::start_sampler(log_dir.clone());
+    diagnostics::start_sampler(log_dir.clone(), app.get_webview_window("main"));
 
     // Issue #2836 — the DevTools port was resolved before the app was built
     // (the window had to exist before the setting could be read), so the log
