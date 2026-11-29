@@ -2,6 +2,7 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
 import { installFrontendLogBridge } from "./lib/frontendLog";
+import { startIpcMetrics } from "./lib/tauri/app";
 import { ErrorBoundary } from "./components/ErrorBoundary/ErrorBoundary";
 import { applyTheme } from "./lib/theme";
 import { applyTextScale } from "./lib/textScale";
@@ -15,6 +16,7 @@ import { observeRendererInteractionStats } from "./lib/diagnostics/rendererRecov
 // Rust log file. Must run before any other code so we don't miss early
 // failures.
 installFrontendLogBridge();
+startIpcMetrics();
 
 // Apply the persisted theme to <html data-theme> BEFORE React mounts so the
 // CSS cascade is in effect at first paint — no flash of dark theme on reloads

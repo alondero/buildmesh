@@ -309,12 +309,15 @@ pub(super) fn pty_writer_thread(
 ) {
     // Armed before the first `recv`, so every `return` below resets the gauge.
     let _reset_on_drop = ResetGaugeOnDrop(std::sync::Arc::clone(&queue));
+    let rx = rx;
     while let Ok(bytes) = rx.recv() {
         // Release the byte accounting as the buffer is handed off, not after
         // the write returns: `write_all` on a full ConPTY pipe can block for a
         // long time, and the queue should read as drained the moment the
         // writer has taken ownership (issue #1530).
-        queue.release(bytes.len());
+        if let Some(enqueued) = queue.release(bytes.len()) {
+            crate::diagnostics::slow::warn_pty_queue(session_id, enqueued.elapsed());
+        }
         if let Err(e) = writer.write_all(&bytes) {
             tracing::warn!(session_id, "PTY writer thread exiting on write error: {e}");
             return;

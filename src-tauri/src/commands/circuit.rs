@@ -15,7 +15,8 @@
 //! export names do not move), the offload onto the blocking pool, and the
 //! flattening of a typed failure into the Tauri wire's `String`.
 
-use tauri::{command, AppHandle, Emitter};
+use crate::diagnostics::ipc::IpcEmitter;
+use tauri::{command, AppHandle};
 
 use crate::circuit::model::{trigger_kind_to_node_kind, validate_circuit_request, CircuitGraph};
 pub use crate::circuit::model::{CircuitBlueprintKind, CircuitTriggerKind};
@@ -133,7 +134,7 @@ pub fn dismiss_all_circuit_run_attention(app: AppHandle, mesh_id: i64) -> Result
     let changed =
         crate::db::dismiss_all_circuit_run_attention(mesh_id).map_err(|e| e.to_string())?;
     if changed > 0 {
-        let _ = app.emit(
+        let _ = app.emit_ipc(
             "circuit-runs-attention-dismissed",
             crate::services::circuit_worker::CircuitRunAttentionDismissedPayload {
                 mesh_id,

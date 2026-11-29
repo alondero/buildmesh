@@ -121,9 +121,9 @@ pub async fn reorder(req: &ParsedRequest) -> Response {
 }
 
 fn notify() {
-    use tauri::Emitter;
+    use crate::diagnostics::ipc::IpcEmitter;
     if let Some(app) = crate::http::app_handle() {
-        let _ = app.emit("provider-list-changed", ());
+        let _ = app.emit_ipc("provider-list-changed", ());
     }
 }
 

@@ -5,7 +5,8 @@
 //! the external call. Commit-before-effect stays in the worker pass: this
 //! module only runs effects the transition has already committed.
 
-use tauri::{AppHandle, Emitter};
+use crate::diagnostics::ipc::IpcEmitter;
+use tauri::AppHandle;
 
 use crate::agent::prompt_delivery::PreparedPrompt;
 use crate::circuit::stepper::{CircuitEvent, Effect, EffectJournal, RunState, RunView};
@@ -84,7 +85,7 @@ pub(super) struct AppEffectHost<'a> {
 
 impl EffectHost for AppEffectHost<'_> {
     fn emit_notification(&self, run_id: i64, message: String, severity: String) {
-        let _ = self.app.emit(
+        let _ = self.app.emit_ipc(
             "circuit-notification",
             CircuitNotificationPayload {
                 run_id,
@@ -95,7 +96,7 @@ impl EffectHost for AppEffectHost<'_> {
     }
 
     fn emit_pr_ready(&self, run_id: i64, node_id: i64) {
-        let _ = self.app.emit(
+        let _ = self.app.emit_ipc(
             "circuit-pr-ready",
             CircuitPrReadyPayload { run_id, node_id },
         );

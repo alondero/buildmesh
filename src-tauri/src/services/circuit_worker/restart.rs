@@ -236,7 +236,7 @@ pub fn startup_reconcile_pass(app: &AppHandle) {
                     None,
                     &[corrupt_payload_step_op("__graph__", &reason)],
                 );
-                let _ = app.emit(
+                let _ = app.emit_ipc(
                     "circuit-run-updated",
                     CircuitRunUpdatedPayload {
                         run_id: active.run.id,
@@ -264,7 +264,7 @@ pub fn startup_reconcile_pass(app: &AppHandle) {
                     None,
                     &[corrupt_payload_step_op("__context__", &reason)],
                 );
-                let _ = app.emit(
+                let _ = app.emit_ipc(
                     "circuit-run-updated",
                     CircuitRunUpdatedPayload {
                         run_id: active.run.id,

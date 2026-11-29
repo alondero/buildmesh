@@ -7,9 +7,9 @@
 
 use std::path::{Component, Path};
 
+use crate::diagnostics::ipc::IpcEmitter;
 use serde::{Deserialize, Serialize};
 use tauri::command;
-use tauri::Emitter;
 use ts_rs::TS;
 
 use crate::services::gh_auth_cache::GhAuthCache;
@@ -683,7 +683,7 @@ pub async fn restore_mesh_to_base(
         })
         .await?;
     // Emit only on success — a failing restore never refreshes the panel.
-    let _ = app.emit(
+    let _ = app.emit_ipc(
         "git-changed",
         serde_json::json!({
             "path": host_path_for_emit,
@@ -749,7 +749,7 @@ pub async fn free_base_branch(
     // Notify the frontend so the panel refreshes. The freed worktree's
     // `path` is what `get_git_prune_info` and the worktree list use to
     // identify the worktree.
-    let _ = app.emit(
+    let _ = app.emit_ipc(
         "git-changed",
         serde_json::json!({
             "path": mesh_host_path,

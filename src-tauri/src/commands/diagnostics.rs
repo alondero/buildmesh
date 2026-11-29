@@ -21,6 +21,13 @@ use serde::Serialize;
 use tauri::command;
 use ts_rs::TS;
 
+use crate::diagnostics::ipc::{record_commands, IpcCommandMetrics};
+
+#[command]
+pub fn report_ipc_metrics(rows: Vec<IpcCommandMetrics>) {
+    record_commands(rows);
+}
+
 /// The absolute diagnostic locations for the running process.
 ///
 /// Generated to `src/types/generated/DiagnosticPaths.ts`; the frontend imports

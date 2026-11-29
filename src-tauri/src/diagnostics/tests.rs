@@ -19,6 +19,7 @@ fn sample_fixture() -> Sample {
         git_changed_total: 142,
         git_changed_delta: 20,
         elapsed_secs: 5.0,
+        log_bytes_delta: 1_000,
         bg_sync_attempts: 12,
         bg_sync_advanced: 2,
         bg_sync_permanent_failures: 1,
@@ -83,6 +84,7 @@ fn format_line_renders_expected_fields() {
     // `fail_perm` is a misconfiguration, while `fail_trans` is the network.
     assert!(line.contains("bg_sync=att:12/adv:2/fail_perm:1/fail_trans:3/last_ms:430"));
     assert!(line.contains("git_timeouts=0"));
+    assert!(line.contains("log_bytes_per_min=12000"));
     // Issue #1533: the reader pool's saturation is on the line, so a pool
     // exhaustion that used to kill the app is diagnosable after the fact.
     assert!(

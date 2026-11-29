@@ -101,7 +101,27 @@ pub fn git_command() -> Command {
 /// is from the timeout rather than the natural completion. `git fetch`
 /// / `git pull` output is well under the pipe limit so this is fine in
 /// practice.
+#[track_caller]
 pub fn run_command_with_timeout(
+    cmd: Command,
+    op_name: &str,
+    timeout: Duration,
+) -> Result<std::process::Output, String> {
+    let is_git = cmd.get_program() == "git";
+    let started = Instant::now();
+    let result = run_with_timeout(cmd, op_name, timeout);
+    if is_git {
+        crate::diagnostics::slow::warn_at(
+            crate::diagnostics::slow::Operation::GitSubprocess,
+            std::panic::Location::caller(),
+            started.elapsed(),
+            format_args!("command={op_name}"),
+        );
+    }
+    result
+}
+
+fn run_with_timeout(
     mut cmd: Command,
     op_name: &str,
     timeout: Duration,

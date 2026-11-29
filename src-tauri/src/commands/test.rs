@@ -6,11 +6,11 @@
 //! when the process sets `BUILDMESH_TEST_BRIDGE=1` plus a per-launch token.
 //! A release build does not include the listener.
 
+use crate::diagnostics::ipc::IpcEmitter;
 use serde::{Deserialize, Serialize};
 use std::net::SocketAddr;
 use subtle::ConstantTimeEq;
 use tauri::AppHandle;
-use tauri::Emitter;
 use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt, BufStream};
 use tokio::net::{TcpListener, TcpStream};
 
@@ -640,7 +640,7 @@ fn handle_create_agent_node(args: &serde_json::Value, app: AppHandle) -> String 
     }) {
         Ok(node) => {
             // Emit event so frontend agent-node store can refetch via invoke()
-            let _ = app.emit(
+            let _ = app.emit_ipc(
                 "node-created",
                 crate::commands::agent::NodeCreatedPayload { id: node.id },
             );
@@ -758,7 +758,7 @@ fn handle_spawn_handover_agent(args: &serde_json::Value, app: AppHandle) -> Stri
 
     match result {
         Ok(Ok(node)) => {
-            let _ = app.emit(
+            let _ = app.emit_ipc(
                 "node-created",
                 crate::commands::agent::NodeCreatedPayload { id: node.id },
             );
@@ -837,7 +837,7 @@ fn handle_inject_test_output(args: &serde_json::Value, app: AppHandle) -> String
         // `src/components/Terminal/TerminalRegistry.ts`'s `AgentOutputPayload`).
         // Pre-#161 this used `node_id` and the TS listener silently dropped the
         // payload — the test injection was broken in production.
-        let _ = app.emit(
+        let _ = app.emit_ipc(
             "agent-output",
             crate::agent::spawn::AgentOutputPayload {
                 session_id: node_id,
@@ -905,7 +905,7 @@ fn handle_set_active_node(args: &serde_json::Value, app: AppHandle) -> String {
     tracing::info!("[test_server] set_active_node: node_id={}", node_id);
 
     // Emit a frontend event that the agent-node store listens to
-    let _ = app.emit("node-activated", NodeActivatedPayload { node_id });
+    let _ = app.emit_ipc("node-activated", NodeActivatedPayload { node_id });
 
     JsonRpcResponse::success(&serde_json::json!({ "node_id": node_id }))
 }

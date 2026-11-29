@@ -46,8 +46,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
+use crate::diagnostics::ipc::IpcEmitter;
 use once_cell::sync::Lazy;
-use tauri::{AppHandle, Emitter};
+use tauri::AppHandle;
 
 use crate::circuit::capacity;
 use crate::circuit::model::{CircuitGraph, CircuitNodeKind, StepOutcome as GraphStepOutcome};
@@ -820,7 +821,7 @@ fn run_pass(app: &AppHandle) -> Vec<ObservedRun> {
                             e
                         );
                     } else {
-                        let _ = app.emit(
+                        let _ = app.emit_ipc(
                             "circuit-run-updated",
                             CircuitRunUpdatedPayload {
                                 run_id: active.run.id,
@@ -930,7 +931,7 @@ fn drive_run(
                 None,
                 &[op],
             );
-            let _ = app.emit(
+            let _ = app.emit_ipc(
                 "circuit-run-updated",
                 CircuitRunUpdatedPayload {
                     run_id: active.run.id,
@@ -953,7 +954,7 @@ fn drive_run(
                 None,
                 &[op],
             );
-            let _ = app.emit(
+            let _ = app.emit_ipc(
                 "circuit-run-updated",
                 CircuitRunUpdatedPayload {
                     run_id: active.run.id,
@@ -1042,7 +1043,7 @@ fn drive_run(
             .map_err(TransitionPersistFailure::into_message)?;
             close_run_agents(&view);
             crate::circuit::evaluator::unregister(source);
-            let _ = app.emit(
+            let _ = app.emit_ipc(
                 "circuit-run-updated",
                 CircuitRunUpdatedPayload {
                     run_id: active.run.id,
@@ -1096,7 +1097,7 @@ fn drive_run(
                 if let Some(source) = active.run.source_agent_node_id {
                     crate::circuit::evaluator::unregister(source);
                 }
-                let _ = app.emit(
+                let _ = app.emit_ipc(
                     "circuit-run-updated",
                     CircuitRunUpdatedPayload {
                         run_id: active.run.id,
@@ -1177,7 +1178,7 @@ fn drive_run(
                         || outcome.context_changed
                         || outcome_changed)
                 {
-                    let _ = emit_app.emit(
+                    let _ = emit_app.emit_ipc(
                         "circuit-run-updated",
                         CircuitRunUpdatedPayload {
                             run_id: active.run.id,
@@ -1198,7 +1199,7 @@ fn drive_run(
                 || transition.context_changed
                 || turn_boundary_changed)
         {
-            let _ = app.emit(
+            let _ = app.emit_ipc(
                 "circuit-run-updated",
                 CircuitRunUpdatedPayload {
                     run_id: active.run.id,
@@ -1214,7 +1215,7 @@ fn drive_run(
             // The one terminal emit, after `close_run_agents` has archived the
             // run's remaining agents — so the frontend resync observes the
             // retired rows instead of racing the sweep.
-            let _ = app.emit(
+            let _ = app.emit_ipc(
                 "circuit-run-updated",
                 CircuitRunUpdatedPayload {
                     run_id: active.run.id,
@@ -1696,7 +1697,7 @@ fn retry_failed_cleanup(app: &AppHandle) {
                     continue;
                 };
                 if let Err(error) = archive_failed_circuit_agent(id, &claim, |run_id, state| {
-                    let _ = app.emit(
+                    let _ = app.emit_ipc(
                         "circuit-run-updated",
                         CircuitRunUpdatedPayload { run_id, state },
                     );
@@ -2098,7 +2099,7 @@ fn fail_run_step(
         }],
     )
     .map_err(|e| e.to_string())?;
-    let _ = app.emit(
+    let _ = app.emit_ipc(
         "circuit-run-updated",
         CircuitRunUpdatedPayload {
             run_id: *run_id,
@@ -2168,7 +2169,7 @@ fn apply_quiet_classifier_failures(app: &AppHandle, failures: Vec<QuietClassifie
                 persist_transition_checked(run.id, view, transition)
             }) {
                 Ok(_) => {
-                    let _ = app.emit(
+                    let _ = app.emit_ipc(
                         "circuit-run-updated",
                         CircuitRunUpdatedPayload {
                             run_id: run.id,
@@ -2200,7 +2201,7 @@ pub struct CircuitRunUpdatedPayload {
 /// mobile HTTP routes share this with the desktop commands.
 pub fn emit_run_updated(app: Option<&AppHandle>, run_id: i64, state: &str) {
     if let Some(app) = app {
-        let _ = app.emit(
+        let _ = app.emit_ipc(
             "circuit-run-updated",
             CircuitRunUpdatedPayload {
                 run_id,

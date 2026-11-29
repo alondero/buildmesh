@@ -10,9 +10,9 @@ use std::net::IpAddr;
 use std::sync::atomic::{AtomicU16, AtomicU64, Ordering};
 use std::sync::OnceLock;
 
+use crate::diagnostics::ipc::IpcEmitter;
 use parking_lot::RwLock;
 use serde::Serialize;
-use tauri::Emitter;
 use tokio::sync::{oneshot, watch};
 use ts_rs::TS;
 
@@ -230,7 +230,7 @@ pub(crate) async fn request_terminal_snapshot(
         requests.insert(request_id.clone(), tx);
     }
 
-    let _ = app.emit(
+    let _ = app.emit_ipc(
         "serialize-terminal-request",
         SerializeTerminalRequestPayload {
             node_id,

@@ -101,6 +101,7 @@ const GIT_LOCAL_TIMEOUT: Duration = Duration::from_secs(30);
 /// Module-private: the only callers are this module and its `provision`
 /// child, and a wider surface would invite a shell-out elsewhere to reach for
 /// the seam without also picking up one of the budgets above.
+#[track_caller]
 fn run_bounded_git(
     cmd: std::process::Command,
     op_name: &str,

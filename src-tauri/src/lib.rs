@@ -567,6 +567,7 @@ pub fn run() {
             // Panel can name a real path instead of "buildmesh.log".
             commands::diagnostics::get_diagnostic_paths,
             commands::diagnostics::renderer_heartbeat,
+            commands::diagnostics::report_ipc_metrics,
             commands::diagnostics::reset_renderer_frame_pipeline,
             // The opt-in DevTools (CDP) port this process opened (issue
             // #2836), so the UI can say out loud that a local process can
@@ -680,6 +681,9 @@ pub fn run() {
             }
             tauri::RunEvent::Exit => {
                 tracing::info!("App exit complete");
+                if let Some(bootstrap) = startup::installed() {
+                    bootstrap.flush_log_repeats();
+                }
                 // Stop advertising this instance's port: a sibling's next
                 // harness spawn should not fan a callback out to a port
                 // nothing answers on (issue #2343).
@@ -956,8 +960,8 @@ fn run_profile_startup(
 
     let detection_app = app.handle().clone();
     agent::detection::start_versioned_detection(move || {
-        use tauri::Emitter;
-        let _ = detection_app.emit("provider-list-changed", ());
+        use crate::diagnostics::ipc::IpcEmitter;
+        let _ = detection_app.emit_ipc("provider-list-changed", ());
     });
 
     if let Err(error) = services::agent_node::migrate_launch_history() {

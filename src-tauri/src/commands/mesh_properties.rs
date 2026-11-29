@@ -19,10 +19,11 @@
 //! Tauri's IPC worker, NOT the bounded tokio pool. Issue #1380 review point 4.
 
 use crate::db;
+use crate::diagnostics::ipc::IpcEmitter;
 use crate::models::MeshRow;
 use crate::services::warm_pool;
 use std::path::PathBuf;
-use tauri::{AppHandle, Emitter};
+use tauri::AppHandle;
 
 /// Tauri event emitted after any worktree-directory setting changes
 /// (issue #1519) — both [`update_mesh_worktree_directory`] (payload
@@ -232,7 +233,7 @@ pub fn update_mesh_worktree_directory(
     }
     // Notify first so listeners re-resolve against the committed row, then
     // enqueue the pool rebuild (which reads the same committed row).
-    let _ = app.emit(WORKTREE_DIR_CHANGED_EVENT, Some(mesh_id));
+    let _ = app.emit_ipc(WORKTREE_DIR_CHANGED_EVENT, Some(mesh_id));
     // Enqueues a debounced, fill-lock-serialized rebuild and returns
     // immediately (the function owns its background thread — callers must
     // NOT wrap it in their own `spawn`, which would defeat the

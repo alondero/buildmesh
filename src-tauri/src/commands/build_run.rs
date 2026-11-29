@@ -1,6 +1,7 @@
 //! Build/Run feature — spawns a shell in a worktree and runs build/run commands
 
 use crate::db;
+use crate::diagnostics::ipc::IpcEmitter;
 use crate::env;
 use crate::models::MeshRow;
 use crate::pty::lifecycle::join_with_timeout;
@@ -12,7 +13,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use tauri::ipc::{Channel, InvokeResponseBody};
-use tauri::{AppHandle, Emitter};
+use tauri::AppHandle;
 use ts_rs::TS;
 
 // Wire types — Tauri event payloads (issue #161)
@@ -774,7 +775,7 @@ fn reader_thread_body(
 pub fn reap_and_maybe_emit(node_id: i64, generation: u64, app_handle: &AppHandle) -> bool {
     let reaped = BUILD_RUN_REGISTRY.reap_incarnation(node_id, generation);
     if reaped {
-        let _ = app_handle.emit(
+        let _ = app_handle.emit_ipc(
             &format!("build-run-exited-{node_id}"),
             BuildRunExitedPayload { generation },
         );

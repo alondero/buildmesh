@@ -13,9 +13,9 @@ use super::reader::{
 use super::AgentSpawnedPayload;
 use crate::agent::process::PROCESS_REGISTRY;
 use crate::agent::session_lifecycle;
+use crate::diagnostics::ipc::IpcEmitter;
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
-use tauri::Emitter;
 
 /// Register the child, start the reader thread, and emit the post-spawn
 /// events that close the attach-fit race.
@@ -213,7 +213,7 @@ pub(super) async fn start_streams(
     // paths. Frontend consumer: TerminalRegistry listens and calls
     // syncPtySize, which is self-guarding (no-op on detached/missing
     // terminals) and swallows the "Agent not running" rejection.
-    let _ = app.emit(
+    let _ = app.emit_ipc(
         "agent-spawned",
         AgentSpawnedPayload {
             session_id,

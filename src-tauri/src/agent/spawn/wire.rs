@@ -1,5 +1,5 @@
+use crate::diagnostics::ipc::IpcEmitter;
 use serde::Serialize;
-use tauri::Emitter;
 use ts_rs::TS;
 
 // Wire types — Tauri event payloads (issue #161)
@@ -75,7 +75,7 @@ pub(super) fn emit_provider_error(
     provider: crate::models::Provider,
     message: &str,
 ) {
-    let _ = app.emit(
+    let _ = app.emit_ipc(
         "provider-error",
         ProviderErrorPayload {
             session_id,
@@ -116,7 +116,7 @@ pub(super) fn emit_provider_warning(
     provider_id: &str,
     message: &str,
 ) {
-    let _ = app.emit(
+    let _ = app.emit_ipc(
         "provider-warning",
         ProviderWarningPayload {
             session_id,

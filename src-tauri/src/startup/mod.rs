@@ -168,6 +168,14 @@ impl Bootstrap {
             eprintln!("could not write to {}: {error}", self.main_log.display());
         }
     }
+
+    pub(crate) fn flush_log_repeats(&self) {
+        Tee {
+            stderr: StderrMirror::new(Arc::clone(&self.stderr_mirror)),
+            log: Arc::clone(&self.log),
+        }
+        .flush_repeats(None);
+    }
 }
 
 /// The process-wide bootstrap, once [`bootstrap`] has succeeded.
@@ -400,6 +408,17 @@ pub fn bootstrap(handle: &tauri::AppHandle) -> Result<&'static Bootstrap, Startu
             "buildmesh: a tracing subscriber was already installed; \
              bootstrap logging will go to stderr only"
         );
+    } else {
+        let mut tee = Tee {
+            stderr: StderrMirror::new(Arc::clone(&stderr_mirror)),
+            log: Arc::clone(&log),
+        };
+        let _ = std::thread::Builder::new()
+            .name("log-flood-guard".into())
+            .spawn(move || loop {
+                std::thread::sleep(std::time::Duration::from_secs(1));
+                tee.flush_repeats(Some(std::time::Instant::now()));
+            });
     }
 
     // `set` only fails if a racing caller installed first; either way there is
@@ -485,7 +504,10 @@ pub fn report_with_retry(
 /// A single handle is what keeps rotation correct: two independent writers
 /// would each track their own byte count against a cap, and whichever rotated
 /// first would strand the other writing into a file the first had renamed.
-pub(super) struct SharedLog(Mutex<crate::diagnostics::RotatingWriter>);
+pub(super) struct SharedLog(
+    Mutex<crate::diagnostics::RotatingWriter>,
+    Mutex<crate::diagnostics::flood::FloodGuard>,
+);
 
 /// `RotatingWriter` is not `Debug` (it owns a live file handle), and printing
 /// one would say nothing useful anyway. A `Mutex`'s own `Debug` would also try
@@ -498,7 +520,7 @@ impl std::fmt::Debug for SharedLog {
 
 impl SharedLog {
     fn new(writer: crate::diagnostics::RotatingWriter) -> Self {
-        Self(Mutex::new(writer))
+        Self(Mutex::new(writer), Mutex::default())
     }
 
     fn with<R>(&self, f: impl FnOnce(&mut crate::diagnostics::RotatingWriter) -> R) -> R {
@@ -578,6 +600,26 @@ struct Tee {
     log: Arc<SharedLog>,
 }
 
+impl Tee {
+    fn flood_guard(&self) -> std::sync::MutexGuard<'_, crate::diagnostics::flood::FloodGuard> {
+        self.log.1.lock().unwrap_or_else(|err| err.into_inner())
+    }
+
+    fn flush_repeats(&mut self, now: Option<std::time::Instant>) {
+        let summaries = self.flood_guard().drain(now);
+        for summary in summaries {
+            let _ = self.write_sinks(summary.line().as_bytes());
+        }
+    }
+
+    fn write_sinks(&mut self, scrubbed: &[u8]) -> io::Result<()> {
+        use std::io::Write as _;
+        self.log.write_raw(scrubbed)?;
+        let _ = self.stderr.write_all(scrubbed);
+        Ok(())
+    }
+}
+
 impl io::Write for Tee {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
         // Order matters, and it is the log first.
@@ -595,12 +637,11 @@ impl io::Write for Tee {
         // caller's length, not the masked length: `write_all` treats a short
         // result as "write the rest", and the rest would be the unmasked tail.
         let scrubbed = scrub_log_bytes(buf);
-        self.log.write_raw(&scrubbed)?;
         // The mirror is best-effort by construction: `StderrMirror` already
         // no-ops once bootstrap promotes, and a genuine stderr error must not
         // turn into a lost log line. There is nowhere to report such an error
         // to, by definition.
-        let _ = self.stderr.write_all(&scrubbed);
+        self.write_sinks(&scrubbed)?;
         Ok(buf.len())
     }
 
@@ -612,15 +653,62 @@ impl io::Write for Tee {
     }
 }
 
+struct EventWriter {
+    tee: Tee,
+    site: Option<tracing::callsite::Identifier>,
+}
+
+impl io::Write for EventWriter {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        if let Some(site) = self.site.take() {
+            if let Ok(line) = std::str::from_utf8(buf) {
+                if let Some((timestamp, body)) = line.split_once(' ') {
+                    if timestamp.ends_with('Z') {
+                        let (write, previous) = self.tee.flood_guard().observe(
+                            site, body, std::time::Instant::now(), |text| {
+                                crate::secret_scrubber::SecretScrubber::scrub_for_persistence_borrowed(text).into_owned()
+                            },
+                        );
+                        if let Some(summary) = previous {
+                            self.tee.write_sinks(summary.line().as_bytes())?;
+                        }
+                        if !write {
+                            return Ok(buf.len());
+                        }
+                    }
+                }
+            }
+        }
+        self.tee.write(buf)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.tee.flush()
+    }
+}
+
 impl<'a> MakeWriter<'a> for Tee {
-    type Writer = Tee;
-    fn make_writer(&'a self) -> Tee {
-        Tee {
-            stderr: self.stderr.handle(),
-            log: Arc::clone(&self.log),
+    type Writer = EventWriter;
+    fn make_writer(&'a self) -> EventWriter {
+        EventWriter {
+            tee: Tee {
+                stderr: self.stderr.handle(),
+                log: Arc::clone(&self.log),
+            },
+            site: None,
+        }
+    }
+
+    fn make_writer_for(&'a self, meta: &tracing::Metadata<'_>) -> EventWriter {
+        EventWriter {
+            site: Some(meta.callsite()),
+            ..self.make_writer()
         }
     }
 }
+
+#[cfg(test)]
+pub(crate) mod flood_tests;
 
 /// The one filter both the bootstrap and any later logging uses.
 ///

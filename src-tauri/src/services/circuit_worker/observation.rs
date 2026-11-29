@@ -722,7 +722,7 @@ impl Observations for LiveObservations<'_> {
     }
 
     fn blocked(&mut self, agent: i64, issue: i64) {
-        let _ = self.app.emit(
+        let _ = self.app.emit_ipc(
             "circuit-agent-blocked",
             CircuitAgentBlockedPayload {
                 node_id: agent,
