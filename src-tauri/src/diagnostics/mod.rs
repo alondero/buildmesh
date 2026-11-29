@@ -19,9 +19,6 @@
 //! (active file watchers, live PTY sessions).
 //!
 //! Design constraints:
-//! * **No hot-path cost.** The counters are `Relaxed` atomic adds at sites
-//!   that already do I/O; the sampler runs on its own thread. Nothing here
-//!   touches the spawn / PTY / render path timing.
 //! * **Can't fill the disk.** The writer self-rotates at a byte cap and keeps
 //!   a bounded number of generations, so the diagnostics that exist to
 //!   *diagnose* a disk-fill can never *cause* one.
@@ -33,8 +30,11 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 pub mod cdp;
+pub(crate) mod flood;
 pub(crate) mod heartbeat;
+pub(crate) mod ipc;
 mod renderer;
+pub(crate) mod slow;
 mod watchdog;
 #[cfg(windows)]
 pub(crate) mod webview2;
@@ -58,6 +58,7 @@ mod tests;
 /// generations bounds total on-disk size to 256 MiB.
 const MAIN_LOG_MAX_BYTES: u64 = 64 * 1024 * 1024;
 const MAIN_LOG_KEEP: usize = 3;
+static MAIN_LOG_BYTES: AtomicU64 = AtomicU64::new(0);
 
 /// Open the size-bounded, **fixed-name** `buildmesh.log` writer for the tracing
 /// subscriber. Keeping the filename stable matters: the `/use`, `/verify`,
@@ -70,6 +71,7 @@ pub(crate) fn main_log_writer(log_dir: &std::path::Path) -> std::io::Result<Rota
         MAIN_LOG_MAX_BYTES,
         MAIN_LOG_KEEP,
     )
+    .map(|writer| writer.with_byte_counter(&MAIN_LOG_BYTES))
 }
 
 // ---- Per-subsystem counters --------------------------------------------
@@ -221,6 +223,7 @@ pub struct Sample {
     /// sampler thread wakes late, so dividing by the nominal interval would
     /// *overstate* the rate exactly when it matters most.
     pub elapsed_secs: f64,
+    pub log_bytes_delta: u64,
     pub bg_sync_attempts: u64,
     pub bg_sync_advanced: u64,
     /// Background-sync failures classified as permanent (issue #2832): the remote
@@ -254,6 +257,11 @@ pub fn format_line(s: &Sample) -> String {
     } else {
         0.0
     };
+    let log_bytes_per_min = if s.elapsed_secs > 0.0 {
+        s.log_bytes_delta as f64 * 60.0 / s.elapsed_secs
+    } else {
+        0.0
+    };
     // The pool block is one field so a grep for `db_pool=` finds the whole
     // saturation picture, and so an uninitialised pool reads as `off` rather
     // than as a healthy pool of zeroes.
@@ -273,7 +281,7 @@ pub fn format_line(s: &Sample) -> String {
         "DIAG uptime_s={} rss_mb={} priv_mb={} handles={} threads={} child_procs={} \
          watchers={} pty={} pty_qmsg={} pty_qbytes={} git_changed={}(+{}/{:.1}ps) \
          bg_sync=att:{}/adv:{}/fail_perm:{}/fail_trans:{}/last_ms:{} git_timeouts={} db_pool={} \
-         webview2_failures={}",
+         webview2_failures={} log_bytes_per_min={:.0}",
         s.uptime_secs,
         s.vitals.working_set_bytes / (1024 * 1024),
         s.vitals.private_bytes / (1024 * 1024),
@@ -295,6 +303,7 @@ pub fn format_line(s: &Sample) -> String {
         s.git_timeouts,
         db_pool,
         s.webview2_failures,
+        log_bytes_per_min,
     )
 }
 
@@ -381,18 +390,34 @@ fn run_sampler(log_dir: std::path::PathBuf, interval: Duration) {
 
     let start = std::time::Instant::now();
     let mut prev_git_changed: u64 = GIT_CHANGED_EMITS.load(Ordering::Relaxed);
+    let mut prev_log_bytes = MAIN_LOG_BYTES.load(Ordering::Relaxed);
     let mut prev_sample_at = start;
+    let mut prev_ipc_at = start;
+    let ipc_interval = Duration::from_secs(60);
 
     loop {
-        std::thread::sleep(interval);
+        let sample_wait = interval.saturating_sub(prev_sample_at.elapsed());
+        let ipc_wait = ipc_interval.saturating_sub(prev_ipc_at.elapsed());
+        std::thread::sleep(sample_wait.min(ipc_wait));
 
         // Measured, not nominal: the sampler wakes late when the machine is
         // grinding, so the rate must divide by real elapsed time.
         let now = std::time::Instant::now();
-        let elapsed_secs = now.saturating_duration_since(prev_sample_at).as_secs_f64();
+        if now.duration_since(prev_ipc_at) >= ipc_interval {
+            prev_ipc_at = now;
+            if let Err(e) = writer.write_line(&ipc::take_summary()) {
+                tracing::warn!("diagnostics sampler: IPC summary write failed: {e}");
+            }
+        }
+        let elapsed = now.duration_since(prev_sample_at);
+        if elapsed < interval {
+            continue;
+        }
+        let elapsed_secs = elapsed.as_secs_f64();
         prev_sample_at = now;
 
         let git_changed_total = GIT_CHANGED_EMITS.load(Ordering::Relaxed);
+        let log_bytes = MAIN_LOG_BYTES.load(Ordering::Relaxed);
         let (pty_queue_messages, pty_queue_bytes) =
             crate::agent::process::PROCESS_REGISTRY.input_queue_totals();
         let sample = Sample {
@@ -406,6 +431,7 @@ fn run_sampler(log_dir: std::path::PathBuf, interval: Duration) {
             git_changed_total,
             git_changed_delta: git_changed_total.saturating_sub(prev_git_changed),
             elapsed_secs,
+            log_bytes_delta: log_bytes.saturating_sub(prev_log_bytes),
             bg_sync_attempts: BG_SYNC_ATTEMPTS.load(Ordering::Relaxed),
             bg_sync_advanced: BG_SYNC_ADVANCED.load(Ordering::Relaxed),
             bg_sync_permanent_failures: BG_SYNC_PERMANENT_FAILURES.load(Ordering::Relaxed),
@@ -419,6 +445,7 @@ fn run_sampler(log_dir: std::path::PathBuf, interval: Duration) {
             db_pool: crate::db::reader_pool_stats(),
         };
         prev_git_changed = git_changed_total;
+        prev_log_bytes = log_bytes;
 
         if let Err(e) = writer.write_line(&format_line(&sample)) {
             // Don't spin logging on a failing disk; one warn then keep trying.

@@ -9,13 +9,13 @@ use super::reader::SpawnTimer;
 use super::wire::{emit_provider_error, emit_provider_warning};
 use super::{MeshSyncOutcome, MeshSyncWarningPayload};
 use crate::agent::session_lifecycle::SessionLifecycleSink as _;
+use crate::diagnostics::ipc::IpcEmitter;
 use crate::env;
 use crate::git::worktree::provision::{
     fork_remote_alias, locked_fetch_pr_head, provision_for_spawn, read_origin_ref_sha,
     AppHandleSink, ProvisionHooks, SpawnContext, SpawnSource,
 };
 use crate::models::{AgentNode, EnvType, Provider};
-use tauri::Emitter;
 
 /// Git/workspace inputs for this phase. Launch knobs (PTY size, prefill,
 /// cascade overrides) stay on [`super::launch::LaunchParams`].
@@ -231,7 +231,7 @@ pub(super) fn emit_sync_outcome_event(
         }
     };
     if let Some(payload) = payload {
-        let _ = app.emit("mesh-sync-warning", payload);
+        let _ = app.emit_ipc("mesh-sync-warning", payload);
     }
 }
 
@@ -397,7 +397,7 @@ pub(super) async fn provision_workspace(
                                 message,
                                 session_id,
                             );
-                            let _ = app.emit(
+                            let _ = app.emit_ipc(
                                 "mesh-sync-warning",
                                 MeshSyncWarningPayload {
                                     node_id: session_id,
@@ -450,7 +450,7 @@ pub(super) async fn provision_workspace(
                     } else {
                         MeshSyncOutcome::PrHeadUnfetchable
                     };
-                    let _ = app.emit(
+                    let _ = app.emit_ipc(
                         "mesh-sync-warning",
                         MeshSyncWarningPayload {
                             node_id: session_id,

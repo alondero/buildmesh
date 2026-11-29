@@ -159,7 +159,7 @@ fn delete_with(
         // user-initiated close has already removed the row optimistically and
         // disposes on its own success path, so its listener call is a no-op.
         if let Some(app) = crate::http::app_handle() {
-            let _ = tauri::Emitter::emit(
+            let _ = crate::diagnostics::ipc::IpcEmitter::emit_ipc(
                 app,
                 "node-deleted",
                 crate::commands::agent::NodeDeletedPayload {

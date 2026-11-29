@@ -1,5 +1,6 @@
 use crate::companion::{CompanionSettingsUpdate, CompanionState, CompanionTask};
-use tauri::{AppHandle, Emitter, State};
+use crate::diagnostics::ipc::IpcEmitter;
+use tauri::{AppHandle, State};
 
 #[tauri::command]
 pub async fn companion_execute_prompt(
@@ -60,7 +61,7 @@ pub fn companion_cancel_task(
     task_id: String,
 ) -> Result<(), String> {
     let snapshot = state.cancel(&task_id)?;
-    let _ = app.emit("companion://step", snapshot);
+    let _ = app.emit_ipc("companion://step", snapshot);
     Ok(())
 }
 

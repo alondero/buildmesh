@@ -26,11 +26,12 @@ use crate::agent::spawn::{
     TerminalSize,
 };
 use crate::db;
+use crate::diagnostics::ipc::IpcEmitter;
 use crate::process_util::panic_message;
 use futures_util::FutureExt;
 use serde::{Deserialize, Serialize};
 use std::panic::AssertUnwindSafe;
-use tauri::{command, AppHandle, Emitter};
+use tauri::{command, AppHandle};
 use ts_rs::TS;
 
 // Wire types — Tauri event payloads (issue #161)
@@ -479,7 +480,7 @@ pub(crate) fn dispatch_spawn_outcome(
             // `Pending` and the frontend refetch would ping-pong the badge
             // back to "Starting…" (issue #1700 review feedback).
             let _ = session_lifecycle::on_already_active(&sink, node_id);
-            let _ = app.emit(
+            let _ = app.emit_ipc(
                 "node-spawn-completed",
                 NodeSpawnCompletedPayload { node_id },
             );
@@ -503,7 +504,7 @@ pub(crate) fn dispatch_spawn_outcome(
                 session_lifecycle::on_error_if_pending(&sink, node_id, reason),
                 reason,
             );
-            let _ = app.emit(
+            let _ = app.emit_ipc(
                 "node-spawn-failed",
                 NodeSpawnFailedPayload {
                     node_id,
@@ -541,7 +542,7 @@ pub(crate) fn dispatch_spawn_panic(app: &AppHandle, node_id: i64, panic_msg: Str
             unrecorded_failure(&reason, &error)
         }
     };
-    let _ = app.emit(
+    let _ = app.emit_ipc(
         "node-spawn-failed",
         NodeSpawnFailedPayload {
             node_id,
@@ -599,7 +600,7 @@ pub fn create_issue_node(
         login_id,
     )?;
 
-    let _ = app.emit("node-created", NodeCreatedPayload { id: draft.node.id });
+    let _ = app.emit_ipc("node-created", NodeCreatedPayload { id: draft.node.id });
     let app_for_spawn = app.clone();
     // Detached task: the previous bare `if let Err(...)` wrapper silently
     // dropped every `SpawnOutcome::Skipped` / `AlreadyActive` and any panic
@@ -924,7 +925,7 @@ pub fn create_pr_node_for_request(
     // and the impl called `format_pr_prefill` independently — a silent
     // drift waiting to happen.
     let (draft, intent) = create_pr_node_impl_configured(request)?;
-    let _ = app.emit("node-created", NodeCreatedPayload { id: draft.node.id });
+    let _ = app.emit_ipc("node-created", NodeCreatedPayload { id: draft.node.id });
 
     let app_for_spawn = app.clone();
     // See `create_issue_node` for the rationale — `run_detached_spawn` handles

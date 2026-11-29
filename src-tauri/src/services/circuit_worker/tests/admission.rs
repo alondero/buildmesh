@@ -1,4 +1,25 @@
 // Circuit worker admission tests. Included in the existing tests scope.
+
+#[test]
+fn replaying_admission_held_100000_times_writes_under_one_megabyte() {
+    const RUN: i64 = -2835;
+    let hold = super::admission::HeldAdmission {
+        mesh_id: 4835,
+        active_runs: 4,
+        capacity: 4,
+    };
+    let output = crate::startup::flood_tests::capture_trace(|| {
+        for _ in 0..100_000 {
+            super::admission::forget_hold(RUN);
+            assert!(super::admission::log_hold(RUN, hold));
+        }
+    });
+    super::admission::forget_hold(RUN);
+    assert!(output.len() < 1_000_000, "wrote {} bytes", output.len());
+    assert_eq!(output.matches("repeated 99990 times").count(), 1);
+    eprintln!("admission-held replay wrote {} bytes", output.len());
+}
+
 // -- draft-first drive gate (issue #1356) ----------------------------------
 
 #[test]

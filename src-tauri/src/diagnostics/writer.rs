@@ -19,6 +19,7 @@
 use std::fs::{File, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 /// Default per-file byte cap before rotation (diagnostics log). 16 MiB ≈ days
 /// at the 5 s cadence (~150 bytes/line), so rotation is rare but bounded.
@@ -39,6 +40,7 @@ pub struct RotatingWriter {
     max_bytes: u64,
     keep: usize,
     lines_since_sync: u64,
+    byte_counter: Option<&'static AtomicU64>,
 }
 
 impl RotatingWriter {
@@ -53,7 +55,13 @@ impl RotatingWriter {
             max_bytes,
             keep,
             lines_since_sync: 0,
+            byte_counter: None,
         })
+    }
+
+    pub(super) fn with_byte_counter(mut self, counter: &'static AtomicU64) -> Self {
+        self.byte_counter = Some(counter);
+        self
     }
 
     /// Open the diagnostics log with its default limits.
@@ -142,6 +150,9 @@ impl Write for RotatingWriter {
         }
         let n = self.file.write(buf)?;
         self.written += n as u64;
+        if let Some(counter) = self.byte_counter {
+            counter.fetch_add(n as u64, Ordering::Relaxed);
+        }
         Ok(n)
     }
 

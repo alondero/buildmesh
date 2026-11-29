@@ -73,7 +73,7 @@
 //! - its 2026-06-27 amendment — this module's creation
 //! - `CONTEXT.md` — Spawn Context / Spawn Source vocabulary
 
-use tauri::Emitter as _;
+use crate::diagnostics::ipc::IpcEmitter;
 
 // ─── Fetch helpers (PR-spawn head fetch + fork remote registration) ───────
 
@@ -717,7 +717,7 @@ impl ProvisionSink for AppHandleSink {
                 return;
             }
         }
-        let _ = self.app.emit(
+        let _ = self.app.emit_ipc(
             "node-renamed",
             crate::session_naming::NodeRenamedPayload {
                 node_id,

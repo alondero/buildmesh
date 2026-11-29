@@ -22,18 +22,6 @@
 //! [`From<DbError> for String`](error::DbError) is what keeps every
 //! `Result<_, String>` Tauri command boundary working unchanged.
 //!
-//! ## The reader pool (issue #1533)
-//!
-//! [`read_conn`] is **fallible**: when all eight readers are still checked out
-//! at the one-second deadline it returns SQLite's `SQLITE_BUSY` code, which
-//! [`error::is_busy_error`] recognises. There is deliberately no infallible
-//! accessor — a release build panics with `panic = "abort"`, so an `expect`ed
-//! checkout turns a momentary shortage into a whole-application crash instead
-//! of a failed request. The wait is bounded by an *absolute* deadline, the
-//! pool's saturation is reported by [`reader_pool_stats`] to the diagnostics
-//! sampler, and a reader held longer than [`SLOW_READER_LEASE`] is logged —
-//! that holder is the reason the pool ran dry.
-//!
 //! ## Schema evolution (issue #249)
 //!
 //! All schema migration lives in the single entry point
@@ -209,11 +197,6 @@ const READER_POOL_SIZE: usize = 8;
 // an *absolute* deadline — see [`ReaderPool::checkout`] — so a spurious
 // wakeup cannot hand the caller a fresh timeout.
 const READER_CHECKOUT_TIMEOUT: Duration = Duration::from_secs(1);
-// A reader held longer than this is doing work that does not belong behind a
-// database handle: a slow query, or filesystem/network work the caller forgot
-// to drop the connection for. Reported when the lease is returned, because the
-// holder is the reason the pool ran dry.
-const SLOW_READER_LEASE: Duration = Duration::from_secs(1);
 static INIT_LOCK: Mutex<()> = Mutex::new(());
 
 struct Database {
@@ -361,6 +344,7 @@ impl ReaderPool {
     /// pool being momentarily empty is a recoverable condition, and the old
     /// accessor turned it into a process-wide abort (release builds use
     /// `panic = "abort"`).
+    #[track_caller]
     fn checkout(&self) -> SqlResult<ReadConnection<'_>> {
         let mut available = self.available.lock();
         let started = self.now();
@@ -389,6 +373,7 @@ impl ReaderPool {
                     pool: self,
                     conn: Some(conn),
                     leased_at: granted,
+                    call_site: std::panic::Location::caller(),
                 });
             }
             let now = self.now();
@@ -458,15 +443,13 @@ pub struct ReaderPoolStats {
 pub struct ReadConnection<'a> {
     pool: &'a ReaderPool,
     conn: Option<Connection>,
-    /// When this reader was **handed out**, so a lease that outlives
-    /// [`SLOW_READER_LEASE`] can be reported when it is returned.
-    ///
     /// This is the grant time, not the start of the checkout: the time a
     /// caller spent queueing for a reader is *waiting* time, which
     /// [`ReaderPoolStats::longest_wait_ms`] already reports. Counting it as
     /// holding time would make the slow-lease warning name a reader that was
     /// never actually held for long (issue #1533).
     leased_at: Instant,
+    call_site: &'static std::panic::Location<'static>,
 }
 
 impl Deref for ReadConnection<'_> {
@@ -488,12 +471,6 @@ impl Drop for ReadConnection<'_> {
                 .counters
                 .longest_lease_ms
                 .fetch_max(held.as_millis() as u64, Ordering::Relaxed);
-            if held >= SLOW_READER_LEASE {
-                tracing::warn!(
-                    elapsed_ms = held.as_millis(),
-                    "database reader was held past the slow-lease threshold"
-                );
-            }
             let conn = if conn.is_autocommit() {
                 conn
             } else {
@@ -517,6 +494,15 @@ impl Drop for ReadConnection<'_> {
             };
             self.pool.available.lock().push(conn);
             self.pool.ready.notify_one();
+            crate::diagnostics::slow::warn_at(
+                crate::diagnostics::slow::Operation::DbPoolLease,
+                self.call_site,
+                held,
+                format_args!(
+                    "in_use={}",
+                    self.pool.counters.in_use.load(Ordering::Relaxed)
+                ),
+            );
         }
     }
 }
@@ -1416,6 +1402,7 @@ fn get() -> &'static Database {
 /// Callers propagate the error. The HTTP boundary turns it into
 /// `503 Service Unavailable` (transient, retryable); a Tauri command turns it
 /// into [`READER_POOL_BUSY_MESSAGE`].
+#[track_caller]
 pub fn read_conn() -> SqlResult<ReadConnection<'static>> {
     get().readers.checkout()
 }

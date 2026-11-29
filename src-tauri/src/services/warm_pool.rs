@@ -74,6 +74,7 @@
 //! when count ≤ target.
 
 use crate::db;
+use crate::diagnostics::ipc::IpcEmitter;
 use crate::session_naming::on_spawn;
 use once_cell::sync::Lazy;
 #[cfg(test)]
@@ -82,7 +83,6 @@ use std::collections::HashSet;
 use std::path::Path;
 use std::sync::Mutex;
 use std::time::Instant;
-use tauri::Emitter;
 
 use super::warm_pool_backoff::FillBackoff;
 
@@ -103,7 +103,7 @@ pub const POOL_COUNT_CHANGED_EVENT: &str = "pool-count-changed";
 /// unconditional end-of-pass emit would wake the listener every idle tick
 /// (~2s) for no reason.
 pub fn emit_pool_changed(app: &tauri::AppHandle, mesh_id: i64) {
-    let _ = app.emit(POOL_COUNT_CHANGED_EVENT, mesh_id);
+    let _ = app.emit_ipc(POOL_COUNT_CHANGED_EVENT, mesh_id);
 }
 
 /// A `filling` / `refreshing` row younger than this is assumed to belong to a

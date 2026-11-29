@@ -304,25 +304,11 @@ impl AgentProcess {
         if !self.queue.admits(len) {
             return Err(InputWriteError::Backpressured);
         }
-        // The reservation is made under `writer_tx` (held above), so a
-        // concurrent enqueue cannot slip between the headroom check and the
-        // reservation, and the `try_send` result rolls it back exactly.
-        self.queue.reserve(len);
         // Kept only when it is prompt content. A submit always is (the decoder
         // sets `user_input` for the terminator too), and a terminal reply never
         // is — so the clone is skipped for the replies the harness itself sent.
         let retained = activity.user_input.then(|| data.clone());
-        match tx.try_send(data) {
-            Ok(()) => {}
-            Err(std::sync::mpsc::TrySendError::Full(_)) => {
-                self.queue.release(len);
-                return Err(InputWriteError::Backpressured);
-            }
-            Err(std::sync::mpsc::TrySendError::Disconnected(_)) => {
-                self.queue.release(len);
-                return Err(InputWriteError::Closed);
-            }
-        }
+        self.queue.send(tx, data)?;
         let version = if activity.user_input {
             self.input_version.fetch_add(1, Ordering::Relaxed) + 1
         } else {

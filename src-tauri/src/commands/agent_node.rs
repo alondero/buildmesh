@@ -1,12 +1,13 @@
 //! Agent Node management commands
 
 use crate::db;
+use crate::diagnostics::ipc::IpcEmitter;
 use crate::git::worktree::WorktreeCloseSafety;
 use crate::models::{AgentNode, PendingWorktreeRemoval};
 use crate::services;
 use crate::worktree_blockers::BlockingProcess;
 use serde::Serialize;
-use tauri::{command, Emitter};
+use tauri::command;
 use ts_rs::TS;
 
 /// Payload of the `worktree-cleanup-failed` Tauri event. Emitted by
@@ -313,7 +314,7 @@ pub fn drain_pending_removals(app: tauri::AppHandle) {
             if !blocked.notify {
                 continue;
             }
-            let _ = app.emit(
+            let _ = app.emit_ipc(
                 "worktree-cleanup-failed",
                 WorktreeCleanupFailedPayload {
                     node_name: blocked.removal.node_name,
@@ -552,7 +553,7 @@ pub async fn rename_agent_node(
     })
     .await?;
 
-    let _ = app.emit(
+    let _ = app.emit_ipc(
         "node-renamed",
         crate::session_naming::NodeRenamedPayload {
             node_id,

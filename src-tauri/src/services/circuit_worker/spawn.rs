@@ -3,7 +3,8 @@
 use std::collections::HashSet;
 use std::path::Path;
 
-use tauri::{AppHandle, Emitter};
+use crate::diagnostics::ipc::IpcEmitter;
+use tauri::AppHandle;
 
 use crate::agent::spawn::ExplicitSpawnOverrides;
 use crate::circuit::model::CircuitNodeKind;
@@ -965,7 +966,7 @@ fn spawn_step_agent_with(
             }
             crate::circuit::evaluator::register_circuit(new_node.id);
             crate::circuit::evaluator::note_turn_start(new_node.id);
-            let _ = app.emit(
+            let _ = app.emit_ipc(
                 "node-created",
                 crate::commands::agent::NodeCreatedPayload { id: new_node.id },
             );
@@ -1048,7 +1049,7 @@ fn spawn_step_agent_with(
     crate::circuit::evaluator::register_circuit(node.id);
     crate::circuit::evaluator::note_turn_start(node.id);
 
-    let _ = app.emit(
+    let _ = app.emit_ipc(
         "node-created",
         crate::commands::agent::NodeCreatedPayload { id: node.id },
     );

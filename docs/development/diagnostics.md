@@ -72,6 +72,42 @@ with `-Dev`. After an unhandled native crash in that dev profile, look for
 `buildmesh-dev.exe.<pid>.dmp` under `%LOCALAPPDATA%\CrashDumps`. Match the PID
 to `DIAG session_start` or the `WATCHDOG` exit record for the build stamp.
 
+## IPC traffic and slow operations
+
+The native sampler adds a `DIAG ipc` line to `logs/diagnostics.log` every 60
+seconds. `by_count` and `by_total_time` each show up to ten commands. Each
+entry includes completed calls, errors, p50/p99/max round-trip latency, total
+time, and request and response payload bytes. The desktop renderer sends a
+batch of numeric counters every ten seconds. Requests and responses are
+measured as UTF-8 JSON or raw binary payloads, excluding transport overhead.
+Percentiles use nearest rank over 1 ms buckets through 512 ms and power-of-two
+buckets thereafter. Maximum and total latency use the observed times.
+
+`events_by_count` shows up to ten native Tauri event names with emit counts and
+serialized payload bytes. One emit counts once even if multiple windows
+receive it. Command metrics cover the typed `_invoke` transport and event
+metrics cover Buildmesh's native Tauri emitter. `BUILDMESH_DIAG=0` turns off
+the native IPC summaries along with the resource sampler.
+
+Look for `slow operation` WARN lines in `logs/buildmesh.log`. A slow
+operation can log once per call site every 60 seconds. The warning records
+the elapsed time and the caller or operation context.
+
+| Operation | Warns above |
+|---|---:|
+| SQLite reader lease, from grant to return | 100 ms |
+| Git subprocess | 2 s |
+| IPC round trip, rate-limited per command | 250 ms |
+| Queued PTY input, measured at dequeue or on a sampler tick while stalled | 500 ms |
+
+The tracing sink passes the first ten identical records at a call site within
+a 60-second window. It then counts suppressed copies and writes one summary
+with the message, repeat count, and elapsed time. The summary also flushes
+when a burst goes idle or the app exits normally. The regular `DIAG` line's
+`log_bytes_per_min` field uses actual bytes written to `buildmesh.log` over
+the last sample interval, scaled to a minute. It includes repeat summaries
+and tracks writes across rotation.
+
 ## The opt-in DevTools port
 
 Some of the decisive data only exists inside the WebView: the compositor's

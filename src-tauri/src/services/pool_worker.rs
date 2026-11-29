@@ -39,11 +39,11 @@
 //! debounce and backoff are unit-testable without sleeping, mirroring
 //! `warm_pool`'s dependency-injected `reconcile_warm_entries`.
 
+use crate::diagnostics::ipc::IpcEmitter;
 use once_cell::sync::Lazy;
 use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
-use tauri::Emitter;
 
 use crate::git::fetch_failure::FetchFailureClass;
 
@@ -638,7 +638,7 @@ fn surface_permanent_sync_failure(
         reason,
     );
     tracing::warn!("pool_worker: {}", message);
-    let _ = app.emit(
+    let _ = app.emit_ipc(
         "mesh-sync-warning",
         MeshSyncWarningPayload {
             // The warning is about a Mesh, not about a Node — no Node

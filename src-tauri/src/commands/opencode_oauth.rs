@@ -16,7 +16,8 @@
 
 use std::time::Duration;
 
-use tauri::{command, AppHandle, Emitter};
+use crate::diagnostics::ipc::IpcEmitter;
+use tauri::{command, AppHandle};
 
 use crate::services::opencode_oauth::{
     OpenCodeConsoleStatus, OpenCodeDeviceCodeStatus, OpenCodeDeviceFlowStart,
@@ -38,7 +39,7 @@ fn emit_opencode_console_changed(app: &AppHandle) {
     // than serving a stale envelope matched against the wrong
     // workspace_id.
     crate::services::usage::invalidate_provider_cache("opencode");
-    let _ = app.emit(OPENCODE_CONSOLE_CHANGED_EVENT, ());
+    let _ = app.emit_ipc(OPENCODE_CONSOLE_CHANGED_EVENT, ());
 }
 
 /// Kicks off the RFC 8628 Device Flow: `POST /auth/device/code` with the pinned

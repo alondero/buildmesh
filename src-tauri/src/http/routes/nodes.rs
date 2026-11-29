@@ -2,7 +2,7 @@
 //! (issue #1377) for the triage deck's one-tap Approve/Reject chips.
 
 use crate::agent::process::{ProcessRegistryApi, PROCESS_REGISTRY};
-use tauri::Emitter;
+use crate::diagnostics::ipc::IpcEmitter;
 
 use crate::db;
 use crate::http::read_status::{read_response, serialized, serialized_or_500};
@@ -292,7 +292,7 @@ async fn run_create(
             // only after a *complete* success, so a partially-created node was
             // invisible until a refresh.
             if let Some(app) = state::app_handle() {
-                let _ = app.emit(
+                let _ = app.emit_ipc(
                     "node-created",
                     crate::commands::agent::NodeCreatedPayload {
                         id: outcome.node().id,

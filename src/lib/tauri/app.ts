@@ -1,6 +1,8 @@
 import { _invoke, recentInFlightCommands } from './_invoke';
 import type { DiagnosticPaths } from '../../types/generated/DiagnosticPaths';
 
+export { startIpcMetrics } from './_invoke';
+
 /** The absolute log/profile locations this process resolved at startup
  *  (issue #1525). The backend opened these files before the database, so this
  *  is the only source that can tell a user where their log actually is. */

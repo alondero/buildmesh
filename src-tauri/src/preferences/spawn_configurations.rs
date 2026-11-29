@@ -1,5 +1,5 @@
+use crate::diagnostics::ipc::IpcEmitter;
 use serde::{Deserialize, Serialize};
-use tauri::Emitter;
 use ts_rs::TS;
 
 use super::{AppPreferences, HarnessConfigValue};
@@ -234,7 +234,7 @@ pub fn save_spawn_configuration(
     route: Option<super::ProviderPairing>,
 ) -> Result<SpawnConfiguration, String> {
     let value = save_with_route(value, route)?;
-    let _ = app.emit("provider-list-changed", ());
+    let _ = app.emit_ipc("provider-list-changed", ());
     Ok(value)
 }
 
@@ -453,7 +453,7 @@ fn normalize_id(value: &mut SpawnConfiguration) {
 #[tauri::command]
 pub fn delete_spawn_configuration(app: tauri::AppHandle, id: String) -> Result<(), String> {
     delete_value(&id)?;
-    let _ = app.emit("provider-list-changed", ());
+    let _ = app.emit_ipc("provider-list-changed", ());
     Ok(())
 }
 
@@ -575,7 +575,7 @@ pub async fn reorder_spawn_configurations(
     })
     .await?;
     if changed {
-        let _ = app.emit("provider-list-changed", ());
+        let _ = app.emit_ipc("provider-list-changed", ());
     }
     Ok(())
 }

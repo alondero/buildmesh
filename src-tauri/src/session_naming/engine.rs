@@ -1,12 +1,13 @@
 use super::repository::{DbSessionNamingRepository, SessionNamingRepository};
 use super::slug::slug_with_retry;
 use super::{is_default_name, NamingBackendFailedPayload, NodeRenamedPayload};
+use crate::diagnostics::ipc::IpcEmitter;
 use crate::services::transcript_reader::UnavailableReason;
 use std::collections::HashMap;
 use std::future::Future;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use tauri::{AppHandle, Emitter};
+use tauri::AppHandle;
 
 // Per-node naming state — one entry per node, one lock
 
@@ -243,7 +244,7 @@ pub fn on_activity(node_id: i64, app: AppHandle) {
             Some(Ok(slug)) => {
                 let _ = tauri::async_runtime::spawn_blocking(move || {
                     commit_rename(&*repo, &reservation, &input, &slug, |name| {
-                        let _ = app.emit(
+                        let _ = app.emit_ipc(
                             "node-renamed",
                             NodeRenamedPayload {
                                 node_id,
@@ -255,7 +256,7 @@ pub fn on_activity(node_id: i64, app: AppHandle) {
                 .await;
             }
             Some(Err(reason)) if reservation.is_current() => {
-                let _ = app.emit(
+                let _ = app.emit_ipc(
                     "naming-backend-failed",
                     NamingBackendFailedPayload { node_id, reason },
                 );
