@@ -7,12 +7,16 @@
  * `npm run diag:capture` is for.
  */
 import { describe, it, expect } from 'vitest';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
   bundleName,
   buildStampFromDiagLines,
   EXPECTED_COMPOSITOR_EVENTS,
   missingCompositorEvents,
   pickPage,
+  readDiagLines,
   resolveOptions,
   summariseTraceEvents,
   toCompleteEvents,
@@ -132,6 +136,24 @@ describe('diag-capture: the bundle', () => {
 
   it('reports an unknown build stamp when the log has no session marker', () => {
     expect(buildStampFromDiagLines(['DIAG uptime_s=5 rss_mb=100']).gitSha).toBeNull();
+  });
+
+  it('keeps a timestamped rotation stamp when recent samples fill the tail', async () => {
+    const profile = await mkdtemp(join(tmpdir(), 'buildmesh-diag-capture-'));
+    try {
+      const logs = join(profile, 'logs');
+      await mkdir(logs);
+      const timestamp = '2026-11-29T10:59:48.300+00:00';
+      const stamp = `${timestamp} DIAG build_stamp git_sha=0123456789012345678901234567890123456789`;
+      const samples = [5, 10, 15].map(uptime => `${timestamp} DIAG uptime_s=${uptime}`);
+      await writeFile(join(logs, 'diagnostics.log'), [stamp, ...samples, 'noise'].join('\n'));
+
+      const tail = await readDiagLines(profile, 2);
+      expect(tail).toEqual([stamp, ...samples.slice(-2)]);
+      expect(buildStampFromDiagLines(tail).gitSha).toBe('0123456789012345678901234567890123456789');
+    } finally {
+      await rm(profile, { recursive: true, force: true });
+    }
   });
 });
 

@@ -227,6 +227,7 @@ static WAKE_SOURCES: Lazy<Mutex<HashMap<String, u64>>> = Lazy::new(|| Mutex::new
 
 /// Passes the worker has run.
 static PASSES: AtomicU64 = AtomicU64::new(0);
+static WAKES: AtomicU64 = AtomicU64::new(0);
 
 /// Count one worker pass.
 pub(super) fn record_pass() -> u64 {
@@ -236,6 +237,10 @@ pub(super) fn record_pass() -> u64 {
 /// Passes the worker has run.
 pub(super) fn passes() -> u64 {
     PASSES.load(Ordering::Relaxed)
+}
+
+pub(super) fn wakes() -> u64 {
+    WAKES.load(Ordering::Relaxed)
 }
 
 /// Record a wake and the site that raised it.
@@ -277,5 +282,6 @@ pub(super) fn notify_at(
     site: &std::panic::Location<'_>,
 ) {
     record_source(site, kind);
+    WAKES.fetch_add(1, Ordering::Relaxed);
     channel.notify(kind);
 }

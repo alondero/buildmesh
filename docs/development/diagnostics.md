@@ -12,13 +12,45 @@ of what the WebView was doing.
 
 These answer different questions, and a slow hub usually needs more than one:
 
-- the **sampler** answers "what is this process holding?" — memory, handles,
-  threads, the PTY queue, the SQLite reader pool — in `logs/diagnostics.log`;
+- the **sampler** records native resource use and activity, including memory,
+  thread CPU, WebView2 CPU, the PTY queue and the SQLite reader pool, in
+  `logs/diagnostics.log`;
 - the **capture** answers "what is the renderer doing?" — the compositor
   trace, the layer and animation state, the heap, the frame gaps — from
   inside the WebView, where a reload would have destroyed it;
 - the **renderer health line** answers "what was the renderer doing, ten
   seconds ago?" — always, with no port open and no capture to run.
+
+## The native sample
+
+The native sampler writes a `DIAG` line about every five seconds by default.
+On Windows it takes one Toolhelp process snapshot per sample and enumerates
+threads only in Buildmesh and its WebView2 renderers.
+CPU percentages use the measured interval. A value of 100 represents one
+fully occupied logical CPU, so process totals and grouped threads can exceed
+100. A new or unreadable counter is reported as `na`.
+
+The sampler walks target threads with `NtGetNextThread`. It compares each
+process and thread with its previous creation time before calculating a
+delta, so a recycled Windows ID starts a new baseline. The WebView2 query
+uses the descendant's `--type` argument and retains only its classified
+process type. A reader that delays native log rotation can keep reading the
+active file while the sampler appends and retries.
+
+| Field | What it records |
+|---|---|
+| `thread_cpu` | Five busiest native threads or groups, with interval CPU percentage and total kernel plus user CPU seconds. Named threads include their thread ID. Unnamed threads share one entry. |
+| `webview_cpu` | Each live WebView2 descendant's process type, PID, CPU percentage and working set in MiB. Renderer entries also carry `Compositor` and `CrRendererMain` CPU percentages. |
+| `child_kinds` | Descendant counts for Git, PTY hosts, shells, known agent CLI executables, WebView2 and other executables. Windows can see a WSL launcher without seeing the Linux processes behind it. |
+| `circuit_worker` | Completed worker passes and incoming wake requests per second, including requests the worker coalesces or defers. |
+
+When the sampler starts it writes a `DIAG session_start` record. A new log
+generation begins with that record or a `DIAG build_stamp` record written at
+rotation.
+Both carry the full Git commit, Git describe string, Cargo package version,
+build timestamp in Unix seconds, active WebView2 runtime version, startup
+display scale, sample interval, and process ID. After an upgrade, earlier records in an
+existing log retain their own session marker.
 
 ## Crash and hang records
 
@@ -229,8 +261,8 @@ frame gaps (the time between animation frames, sampled after the trace so
 the measurement does not disturb it), and the idle-gate state
 (`data-window-idle` on the root element — see
 [the idle animation gate](probe-ui.md)). The build stamp is the
-`git_sha` from the sampler's `DIAG session_start` line, so the bundle names
-the build that produced it.
+`git_sha` from the most recent `DIAG session_start` or `DIAG build_stamp`
+line, so the bundle names the build that produced it.
 
 ### Verifying a capture
 

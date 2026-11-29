@@ -475,6 +475,10 @@ pub(crate) fn take_pending_wake() -> bool {
     wake::WakeChannel::take_external(&*wake::WAKE)
 }
 
+pub(crate) fn diagnostic_counts() -> (u64, u64) {
+    (wake::passes(), wake::wakes())
+}
+
 /// Start the dedicated Circuit worker thread. Called once from Tauri
 /// `setup`. Startup order:
 /// reconcile → loop (interval pass, GitHub poll pass, drive pass,

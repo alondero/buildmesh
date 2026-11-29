@@ -471,23 +471,20 @@ export function readRendererLines(profileDir, limit = LOG_TAIL_LINES) {
  * — the page probe says what the renderer is doing, the DIAG lines say what
  * the process is holding.
  */
-export function readDiagLines(profileDir, limit = LOG_TAIL_LINES) {
-  return readLogTail(
+export async function readDiagLines(profileDir, limit = LOG_TAIL_LINES) {
+  const lines = await readLogTail(
     join(profileDir, 'logs', 'diagnostics.log'),
-    line => line.startsWith('DIAG '),
-    limit,
+    line => /^(?:\d{4}-\d{2}-\d{2}T\S+ )?DIAG /.test(line),
+    Infinity,
   );
+  const tail = lines.slice(-limit);
+  const { sessionLine } = buildStampFromDiagLines(lines);
+  return sessionLine && !tail.includes(sessionLine) ? [sessionLine, ...tail] : tail;
 }
 
-/**
- * The build stamp of the running process.
- *
- * The diagnostics sampler writes one `DIAG session_start git_sha=…` line per
- * session, so the last one names the build that produced this capture.
- */
 export function buildStampFromDiagLines(diagLines) {
   for (let i = diagLines.length - 1; i >= 0; i -= 1) {
-    const match = /git_sha=(\S+)/.exec(diagLines[i]);
+    const match = /\bDIAG (?:session_start|build_stamp) git_sha=(\S+)/.exec(diagLines[i]);
     if (match) {
       return {
         gitSha: match[1],

@@ -26,6 +26,7 @@
 //!   `sync_all`'d periodically, so the timeline right up to a hard reboot is
 //!   recoverable.
 
+use std::fmt::Write;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
@@ -34,10 +35,14 @@ pub(crate) mod flood;
 pub(crate) mod heartbeat;
 pub(crate) mod ipc;
 mod renderer;
+mod resources;
 pub(crate) mod slow;
+mod stamp;
 mod watchdog;
 #[cfg(windows)]
 pub(crate) mod webview2;
+#[cfg(windows)]
+mod windows;
 mod writer;
 pub(crate) use renderer::{is_renderer_health_line, write_renderer_line, RendererLineOutcome};
 pub(crate) use watchdog::{clear_expected_exit, mark_expected_exit, ExpectedExitReason};
@@ -47,6 +52,11 @@ pub use watchdog::{
     run_if_requested as run_crash_watchdog_if_requested, start as start_crash_watchdog,
 };
 pub(crate) use writer::RotatingWriter;
+
+use resources::ResourceSample;
+use stamp::BuildStamp;
+#[cfg(windows)]
+use windows::ResourceSampler;
 
 #[cfg(test)]
 mod tests;
@@ -187,24 +197,25 @@ pub struct ProcessVitals {
     pub child_process_count: u32,
 }
 
-#[cfg(target_os = "windows")]
-pub fn sample_vitals() -> ProcessVitals {
-    windows_vitals::sample()
-}
+#[cfg(not(windows))]
+#[derive(Default)]
+struct ResourceSampler {}
 
-#[cfg(not(target_os = "windows"))]
-pub fn sample_vitals() -> ProcessVitals {
-    ProcessVitals::default()
+#[cfg(not(windows))]
+impl ResourceSampler {
+    fn sample(&mut self, _: f64) -> ResourceSample {
+        ResourceSample::default()
+    }
 }
 
 // ---- The formatted sample line (pure, unit-testable) --------------------
 
 /// Everything one diagnostics line reports, gathered so `format_line` is a
 /// pure function of its inputs (no FFI / clock / statics) and can be tested.
-#[derive(Debug, Clone, Copy)]
-pub struct Sample {
+#[derive(Debug)]
+struct Sample {
     pub uptime_secs: u64,
-    pub vitals: ProcessVitals,
+    pub resources: ResourceSample,
     pub watchers: usize,
     pub pty_sessions: usize,
     /// PTY input queue depth and buffered bytes across every live agent
@@ -217,6 +228,8 @@ pub struct Sample {
     pub pty_queue_bytes: u64,
     pub git_changed_total: u64,
     pub git_changed_delta: u64,
+    pub circuit_passes_delta: u64,
+    pub circuit_wakes_delta: u64,
     /// **Measured** wall-clock seconds since the previous sample, used to turn
     /// the delta into a rate. Deliberately not the nominal interval: under the
     /// very pathology being diagnosed (machine grinding, scheduler starved) the
@@ -251,11 +264,13 @@ pub struct Sample {
 /// Format one diagnostics line. Stable, greppable `DIAG` prefix and
 /// `key=value` fields so a handed-back log can be scanned with plain `grep`.
 /// The `{ts}` timestamp is prepended by the writer, not here.
-pub fn format_line(s: &Sample) -> String {
-    let rate = if s.elapsed_secs > 0.0 {
-        s.git_changed_delta as f64 / s.elapsed_secs
-    } else {
-        0.0
+fn format_line(s: &Sample) -> String {
+    let rate = |delta| {
+        if s.elapsed_secs > 0.0 {
+            delta as f64 / s.elapsed_secs
+        } else {
+            0.0
+        }
     };
     let log_bytes_per_min = if s.elapsed_secs > 0.0 {
         s.log_bytes_delta as f64 * 60.0 / s.elapsed_secs
@@ -277,24 +292,25 @@ pub fn format_line(s: &Sample) -> String {
         ),
         None => "off".to_string(),
     };
-    format!(
+    let vitals = &s.resources.vitals;
+    let mut line = format!(
         "DIAG uptime_s={} rss_mb={} priv_mb={} handles={} threads={} child_procs={} \
          watchers={} pty={} pty_qmsg={} pty_qbytes={} git_changed={}(+{}/{:.1}ps) \
          bg_sync=att:{}/adv:{}/fail_perm:{}/fail_trans:{}/last_ms:{} git_timeouts={} db_pool={} \
          webview2_failures={} log_bytes_per_min={:.0}",
         s.uptime_secs,
-        s.vitals.working_set_bytes / (1024 * 1024),
-        s.vitals.private_bytes / (1024 * 1024),
-        s.vitals.handle_count,
-        s.vitals.thread_count,
-        s.vitals.child_process_count,
+        vitals.working_set_bytes / (1024 * 1024),
+        vitals.private_bytes / (1024 * 1024),
+        vitals.handle_count,
+        vitals.thread_count,
+        vitals.child_process_count,
         s.watchers,
         s.pty_sessions,
         s.pty_queue_messages,
         s.pty_queue_bytes,
         s.git_changed_total,
         s.git_changed_delta,
-        rate,
+        rate(s.git_changed_delta),
         s.bg_sync_attempts,
         s.bg_sync_advanced,
         s.bg_sync_permanent_failures,
@@ -304,7 +320,15 @@ pub fn format_line(s: &Sample) -> String {
         db_pool,
         s.webview2_failures,
         log_bytes_per_min,
-    )
+    );
+    s.resources.append_fields(&mut line);
+    let _ = write!(
+        line,
+        " circuit_worker=passes_ps:{:.1}/wakes_ps:{:.1}",
+        rate(s.circuit_passes_delta),
+        rate(s.circuit_wakes_delta),
+    );
+    line
 }
 
 // ---- The sampler thread -------------------------------------------------
@@ -346,7 +370,7 @@ fn sample_interval() -> Duration {
 /// failure to open the log is logged and the sampler simply doesn't run — it
 /// must never take down the app it exists to observe. `log_dir` is the same
 /// `logs/` directory the tracing appender uses.
-pub fn start_sampler(log_dir: std::path::PathBuf) {
+pub(crate) fn start_sampler(log_dir: std::path::PathBuf, window: Option<tauri::WebviewWindow>) {
     // Issue #2833 — open the renderer diagnostics sink first, and before the
     // kill-switch check. The sink shares this `logs/` directory, and it must
     // exist even when the native sampler is switched off: the renderer line
@@ -358,9 +382,40 @@ pub fn start_sampler(log_dir: std::path::PathBuf) {
         return;
     }
     let interval = sample_interval();
+    let display_scale = window
+        .as_ref()
+        .and_then(|window| window.scale_factor().ok());
+    let (runtime_tx, runtime_rx) = std::sync::mpsc::channel();
+    #[cfg(windows)]
+    if let Some(window) = window {
+        let _ = window.with_webview(move |webview| {
+            let _ = runtime_tx.send(stamp::webview2_version(webview));
+        });
+    } else {
+        drop(runtime_tx);
+    }
+    #[cfg(not(windows))]
+    drop(runtime_tx);
+
     let started = std::thread::Builder::new()
         .name("diagnostics-sampler".to_string())
-        .spawn(move || run_sampler(log_dir, interval));
+        .spawn(move || {
+            let webview2: Option<String> = runtime_rx
+                .recv_timeout(Duration::from_secs(5))
+                .ok()
+                .flatten();
+            let stamp = BuildStamp {
+                commit: env!("BUILDMESH_GIT_COMMIT"),
+                describe: env!("GIT_SHA"),
+                version: env!("CARGO_PKG_VERSION"),
+                build_time_unix_s: env!("BUILDMESH_BUILD_TIME_UNIX_S"),
+                webview2: webview2.as_deref(),
+                display_scale,
+                interval,
+                pid: std::process::id(),
+            };
+            run_sampler(log_dir, interval, &stamp.fields());
+        });
     if let Err(e) = started {
         tracing::warn!("failed to spawn diagnostics sampler: {e}");
     } else {
@@ -371,26 +426,21 @@ pub fn start_sampler(log_dir: std::path::PathBuf) {
     }
 }
 
-fn run_sampler(log_dir: std::path::PathBuf, interval: Duration) {
+fn run_sampler(log_dir: std::path::PathBuf, interval: Duration, build_fields: &str) {
     let path = log_dir.join("diagnostics.log");
-    let mut writer = match RotatingWriter::open(path) {
+    let mut writer = match RotatingWriter::open_session(path, build_fields) {
         Ok(w) => w,
         Err(e) => {
             tracing::warn!("diagnostics sampler: cannot open log ({e}); not sampling");
             return;
         }
     };
-    // A session-boundary marker so multiple runs are distinguishable in one file.
-    let _ = writer.write_line(&format!(
-        "DIAG session_start git_sha={} interval_ms={} pid={}",
-        env!("GIT_SHA"),
-        interval.as_millis(),
-        std::process::id()
-    ));
-
     let start = std::time::Instant::now();
     let mut prev_git_changed: u64 = GIT_CHANGED_EMITS.load(Ordering::Relaxed);
     let mut prev_log_bytes = MAIN_LOG_BYTES.load(Ordering::Relaxed);
+    let mut prev_circuit = crate::services::circuit_worker::diagnostic_counts();
+    let mut resources = ResourceSampler::default();
+    resources.sample(0.0);
     let mut prev_sample_at = start;
     let mut prev_ipc_at = start;
     let ipc_interval = Duration::from_secs(60);
@@ -418,11 +468,13 @@ fn run_sampler(log_dir: std::path::PathBuf, interval: Duration) {
 
         let git_changed_total = GIT_CHANGED_EMITS.load(Ordering::Relaxed);
         let log_bytes = MAIN_LOG_BYTES.load(Ordering::Relaxed);
+        let circuit = crate::services::circuit_worker::diagnostic_counts();
+        let resource_sample = resources.sample(elapsed_secs);
         let (pty_queue_messages, pty_queue_bytes) =
             crate::agent::process::PROCESS_REGISTRY.input_queue_totals();
         let sample = Sample {
             uptime_secs: start.elapsed().as_secs(),
-            vitals: sample_vitals(),
+            resources: resource_sample,
             // Live gauges, read directly at sample time (no counter plumbing).
             watchers: crate::commands::file_watcher::active_watcher_count(),
             pty_sessions: crate::agent::process::PROCESS_REGISTRY.len(),
@@ -430,6 +482,8 @@ fn run_sampler(log_dir: std::path::PathBuf, interval: Duration) {
             pty_queue_bytes,
             git_changed_total,
             git_changed_delta: git_changed_total.saturating_sub(prev_git_changed),
+            circuit_passes_delta: circuit.0.saturating_sub(prev_circuit.0),
+            circuit_wakes_delta: circuit.1.saturating_sub(prev_circuit.1),
             elapsed_secs,
             log_bytes_delta: log_bytes.saturating_sub(prev_log_bytes),
             bg_sync_attempts: BG_SYNC_ATTEMPTS.load(Ordering::Relaxed),
@@ -445,155 +499,12 @@ fn run_sampler(log_dir: std::path::PathBuf, interval: Duration) {
             db_pool: crate::db::reader_pool_stats(),
         };
         prev_git_changed = git_changed_total;
+        prev_circuit = circuit;
         prev_log_bytes = log_bytes;
 
         if let Err(e) = writer.write_line(&format_line(&sample)) {
             // Don't spin logging on a failing disk; one warn then keep trying.
             tracing::warn!("diagnostics sampler: write failed: {e}");
         }
-    }
-}
-
-// ---- Windows vitals FFI -------------------------------------------------
-//
-// Raw `extern "system"` blocks in the style of `process_util::job_ffi` rather
-// than pulling new `windows-sys` feature flags — the surface is five kernel32
-// functions and three POD structs, and this keeps the dependency graph flat.
-
-#[cfg(target_os = "windows")]
-mod windows_vitals {
-    use super::ProcessVitals;
-    use std::os::raw::c_void;
-
-    type Handle = *mut c_void;
-    const TH32CS_SNAPPROCESS: u32 = 0x0000_0002;
-    const INVALID_HANDLE_VALUE: isize = -1;
-
-    #[repr(C)]
-    struct ProcessMemoryCountersEx {
-        cb: u32,
-        page_fault_count: u32,
-        peak_working_set_size: usize,
-        working_set_size: usize,
-        quota_peak_paged_pool_usage: usize,
-        quota_paged_pool_usage: usize,
-        quota_peak_non_paged_pool_usage: usize,
-        quota_non_paged_pool_usage: usize,
-        pagefile_usage: usize,
-        peak_pagefile_usage: usize,
-        private_usage: usize,
-    }
-
-    #[repr(C)]
-    struct ProcessEntry32W {
-        dw_size: u32,
-        cnt_usage: u32,
-        th32_process_id: u32,
-        th32_default_heap_id: usize,
-        th32_module_id: u32,
-        cnt_threads: u32,
-        th32_parent_process_id: u32,
-        pc_pri_class_base: i32,
-        dw_flags: u32,
-        sz_exe_file: [u16; 260],
-    }
-
-    #[link(name = "kernel32")]
-    extern "system" {
-        fn GetCurrentProcess() -> Handle;
-        fn GetCurrentProcessId() -> u32;
-        fn GetProcessHandleCount(process: Handle, count: *mut u32) -> i32;
-        // Exported from kernel32 as `K32GetProcessMemoryInfo` (psapi forwarder),
-        // so no separate psapi link is needed.
-        fn K32GetProcessMemoryInfo(
-            process: Handle,
-            counters: *mut ProcessMemoryCountersEx,
-            cb: u32,
-        ) -> i32;
-        fn CreateToolhelp32Snapshot(flags: u32, pid: u32) -> Handle;
-        fn Process32FirstW(snapshot: Handle, entry: *mut ProcessEntry32W) -> i32;
-        fn Process32NextW(snapshot: Handle, entry: *mut ProcessEntry32W) -> i32;
-        fn CloseHandle(handle: Handle) -> i32;
-    }
-
-    pub fn sample() -> ProcessVitals {
-        let mut vitals = ProcessVitals::default();
-        // SAFETY: `GetCurrentProcess` returns a pseudo-handle (never freed);
-        // the memory/handle calls read into stack-owned POD with the exact
-        // `cb` size; the toolhelp snapshot is closed on every path.
-        unsafe {
-            let process = GetCurrentProcess();
-
-            let mut handle_count: u32 = 0;
-            if GetProcessHandleCount(process, &mut handle_count) != 0 {
-                vitals.handle_count = handle_count;
-            }
-
-            let mut mem: ProcessMemoryCountersEx = std::mem::zeroed();
-            mem.cb = std::mem::size_of::<ProcessMemoryCountersEx>() as u32;
-            if K32GetProcessMemoryInfo(process, &mut mem, mem.cb) != 0 {
-                vitals.working_set_bytes = mem.working_set_size as u64;
-                vitals.private_bytes = mem.private_usage as u64;
-            }
-
-            let (threads, children) = snapshot_threads_and_children();
-            vitals.thread_count = threads;
-            vitals.child_process_count = children;
-        }
-        vitals
-    }
-
-    /// One process-snapshot pass yields both our own thread count (from our
-    /// own `PROCESSENTRY32W.cnt_threads`) and the size of our whole descendant
-    /// process *tree* — no second (thread) snapshot required.
-    ///
-    /// The tree (not just direct children) matters because agents run as
-    /// grandchildren (`buildmesh → shell → agent CLI`) and git spawns helper
-    /// processes; a direct-child count would miss exactly the tree a leak
-    /// grows. We collect every `(pid, parent_pid)` pair, then count all
-    /// processes transitively reachable from our pid via a small BFS. `seen`
-    /// guards against a PID-reuse cycle so the walk always terminates.
-    ///
-    /// # Safety
-    /// Caller ensures this runs on Windows; the snapshot handle is validated
-    /// and always closed.
-    unsafe fn snapshot_threads_and_children() -> (u32, u32) {
-        use std::collections::HashSet;
-
-        let our_pid = GetCurrentProcessId();
-        let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-        if snapshot as isize == INVALID_HANDLE_VALUE || snapshot.is_null() {
-            return (0, 0);
-        }
-
-        let mut entry: ProcessEntry32W = std::mem::zeroed();
-        entry.dw_size = std::mem::size_of::<ProcessEntry32W>() as u32;
-
-        let mut thread_count = 0u32;
-        let mut pairs: Vec<(u32, u32)> = Vec::new();
-        if Process32FirstW(snapshot, &mut entry) != 0 {
-            loop {
-                if entry.th32_process_id == our_pid {
-                    thread_count = entry.cnt_threads;
-                }
-                pairs.push((entry.th32_process_id, entry.th32_parent_process_id));
-                if Process32NextW(snapshot, &mut entry) == 0 {
-                    break;
-                }
-            }
-        }
-        CloseHandle(snapshot);
-
-        // BFS the descendant tree from our pid.
-        let mut seen: HashSet<u32> = HashSet::new();
-        let mut frontier: Vec<u32> = vec![our_pid];
-        while let Some(pid) = frontier.pop() {
-            for (child, parent) in &pairs {
-                if *parent == pid && *child != pid && seen.insert(*child) {
-                    frontier.push(*child);
-                }
-            }
-        }
-        (thread_count, seen.len() as u32)
     }
 }
