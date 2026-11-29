@@ -63,29 +63,28 @@ function Track() {
   return <circle className="node-glyph-track" cx="12" cy="12" r={ORBIT_RADIUS} fill="none" stroke="currentColor" strokeWidth="1" />;
 }
 
-function Comet() {
+function Comet({ colorClass }: { colorClass: string }) {
   // Read once at mount: a changing delay would make the running animation jump.
   const [mountedAt] = useState(() => performance.now());
   return (
-    <>
-      <Track />
-      <g
-        className="node-glyph-comet"
-        style={{ animationDuration: `${COMET_PERIOD_MS}ms`, animationDelay: `${sharedClockDelayMs(mountedAt)}ms` }}
-      >
+    <span
+      className={`node-glyph-comet pointer-events-none absolute inset-0 ${colorClass}`}
+      style={{ animationDuration: `${COMET_PERIOD_MS}ms`, animationDelay: `${sharedClockDelayMs(mountedAt)}ms` }}
+    >
+      <svg viewBox="0 0 24 24" className="block h-full w-full">
         <Arc start={-120} length={120} width={1.3} opacity={0.22} />
         <Arc start={-70} length={70} width={1.5} opacity={0.5} />
         <Arc start={-26} length={26} width={1.7} />
         <path d={sparklePath(12 + ORBIT_RADIUS, 12, 2.7)} fill="currentColor" />
-      </g>
-    </>
+      </svg>
+    </span>
   );
 }
 
 function Orbit({ spec }: { spec: OrbitSpec }) {
   return (
     <g data-orbit={spec.shape} className={spec.colorClass}>
-      {spec.shape === 'comet' && <Comet />}
+      {spec.shape === 'comet' && <Track />}
       {spec.shape === 'half' && (
         <>
           <Track />
@@ -148,11 +147,14 @@ function Core({ shape, className }: { shape: StatusGlyphShape; className: string
 export function NodeStatusGlyph({ shape, colorClass, statusLabel, statusTitle, circuit, action }: NodeStatusGlyphProps) {
   const orbit = orbitFor(circuit);
   const label = glyphLabel(statusLabel, circuit);
-  const svg = (
-    <svg aria-hidden="true" viewBox="0 0 24 24" className="block h-5 w-5 shrink-0">
-      {orbit && <Orbit spec={orbit} />}
-      <Core shape={shape} className={colorClass} />
-    </svg>
+  const mark = (
+    <span aria-hidden="true" className="relative block h-5 w-5 shrink-0">
+      <svg viewBox="0 0 24 24" className="block h-full w-full">
+        {orbit && <Orbit spec={orbit} />}
+        <Core shape={shape} className={colorClass} />
+      </svg>
+      {orbit?.shape === 'comet' && <Comet colorClass={orbit.colorClass} />}
+    </span>
   );
 
   if (action) {
@@ -176,7 +178,7 @@ export function NodeStatusGlyph({ shape, colorClass, statusLabel, statusTitle, c
         // footprint at 20px so piloted and unpiloted rows stay aligned.
         className="-m-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-sm hover:bg-bg-base/70 focus:outline-none focus-visible:ring-1 focus-visible:ring-accent-cyan"
       >
-        {svg}
+        {mark}
       </button>
     );
   }
@@ -190,7 +192,7 @@ export function NodeStatusGlyph({ shape, colorClass, statusLabel, statusTitle, c
       title={glyphTitle(statusTitle, circuit)}
       className="inline-flex h-5 w-5 shrink-0"
     >
-      {svg}
+      {mark}
     </span>
   );
 }

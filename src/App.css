@@ -562,7 +562,7 @@ body {
    With reduced motion it parks at 12 o'clock over a stronger track: a static
    "piloting" that no waiting/blocked/done ring shape can be mistaken for. */
 .node-glyph-comet {
-  transform-origin: 12px 12px;
+  will-change: transform;
   animation-name: node-glyph-orbit;
   animation-timing-function: linear;
   animation-iteration-count: infinite;
@@ -580,6 +580,7 @@ body {
   .node-glyph-comet {
     animation: none;
     transform: rotate(-90deg);
+    will-change: auto;
   }
 
   .node-glyph-track {

@@ -559,6 +559,31 @@ fn hostage_is_none_when_no_worktree_holds_base_branch() {
     assert!(holder.is_none());
 }
 
+#[test]
+fn mesh_health_resolves_active_paths_only_when_a_linked_worktree_holds_base() {
+    let mut td = TempDir::new();
+    let repo = init_repo(td.path());
+    move_root_off_main(&repo);
+    let root = td.path().to_string_lossy().into_owned();
+
+    let health = mesh_health_at(&root, "main", || {
+        panic!("no holder needs an activity check")
+    })
+    .unwrap();
+    assert!(health.base_branch_holder.is_none());
+
+    let worktree = td.outer("wt-health");
+    add_worktree_on_branch(&repo, &worktree, "main");
+    let health = mesh_health_at(&root, "main", || {
+        Ok(vec![worktree.to_string_lossy().into_owned()])
+    })
+    .unwrap();
+    assert!(health.base_branch_holder.unwrap().is_active);
+
+    let health = mesh_health_at(&root, "main", || Ok(Vec::new())).unwrap();
+    assert!(!health.base_branch_holder.unwrap().is_active);
+}
+
 /// Regression for #621: a Worktree Node whose linked worktree holds the
 /// base branch must read `is_active: true`. Pre-fix, the `n.path`-only
 /// mapping in `get_mesh_health` produced `is_active: false` even with a

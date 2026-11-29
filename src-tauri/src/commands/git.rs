@@ -618,23 +618,14 @@ pub(crate) fn get_mesh_health_blocking(mesh_id: i64) -> Result<MeshHealth, Strin
         db::get_mesh_by_id(mesh_id).map_err(|e| format!("mesh {} not found: {}", mesh_id, e))?;
     let host_path = to_host_path(&mesh.path);
 
-    // Refine the holder with the active paths for THIS mesh's nodes so
-    // `is_active` reflects whether an agent node points at the worktree.
-    // Scoped to `mesh_id` — the holder can only live inside this repo, so
-    // nodes from other meshes are dead weight here.
-    let active_paths = match health::parse_local_branch(&mesh.base_ref) {
-        Some(_) => {
-            let nodes = crate::git::project::repository_nodes(
-                &mesh.path,
-                db::list_agent_nodes().map_err(|e| format!("failed to list agent nodes: {e}"))?,
-            )?;
-            crate::git::project::active_paths(&nodes)
-        }
-        None => Vec::new(),
-    };
-
-    let mut snapshot = health::mesh_health_at(&host_path, &mesh.base_ref, &active_paths)
-        .map_err(|e| crate::services::mesh_folder::mark_if_missing(&mesh.path, e))?;
+    let mut snapshot = health::mesh_health_at(&host_path, &mesh.base_ref, || {
+        let nodes = crate::git::project::repository_nodes(
+            &mesh.path,
+            db::list_agent_nodes().map_err(|e| format!("failed to list agent nodes: {e}"))?,
+        )?;
+        Ok(crate::git::project::active_paths(&nodes))
+    })
+    .map_err(|e| crate::services::mesh_folder::mark_if_missing(&mesh.path, e))?;
     // Issue #2602: the pool's fill failure rides on the mesh's health
     // surface, so a broken pool is something the user can see instead of
     // something they have to find in the log.

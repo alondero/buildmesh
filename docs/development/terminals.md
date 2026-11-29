@@ -154,8 +154,10 @@ only after ordered delivery to the consumer. `pty::output_window` admits at
 most 64 frames and 256 KiB of unacknowledged raw payload per subscription,
 with each frame at most 32 KiB, including Tauri's fetch storage, Channel reordering, and
 frontend body reads/queued frames. Tiny frames consume a frame slot too.
-Acknowledgements are coalesced in a microtask with at most one IPC in flight;
-small direct frames still reach the consumer synchronously. Both maps scope
+The renderer coalesces acknowledgements for up to 16 ms with at most one IPC
+in flight per subscription. It returns credit in a microtask when the document
+is hidden or pending output reaches half the native window by frames or bytes.
+Small direct frames still reach the consumer synchronously. Both maps scope
 credit and cancellation by Channel id, so stale completions cannot release a
 replacement's credit or close its subscription. Decode or delivery failure
 closes that subscription rather than granting credit for unread bytes.
