@@ -115,9 +115,6 @@ pub static BG_SYNC_TRANSIENT_FAILURES: AtomicU64 = AtomicU64::new(0);
 /// (gauge, not monotonic — overwritten each sync).
 pub static BG_SYNC_LAST_MS: AtomicU64 = AtomicU64::new(0);
 
-/// git subprocess deadline hits (`process_util::run_command_with_timeout`). A
-/// wedged `git fetch`/`pull` leaks a thread until killed; a climbing count
-/// means the network path is stalling and the pool worker is thrashing.
 pub static GIT_SUBPROCESS_TIMEOUTS: AtomicU64 = AtomicU64::new(0);
 
 /// Record one GIT_CHANGED emit (file-watcher fan-out driver).
@@ -163,10 +160,13 @@ pub fn record_bg_sync_transient_failure(elapsed: Duration) {
     BG_SYNC_TRANSIENT_FAILURES.fetch_add(1, Ordering::Relaxed);
 }
 
-/// Record a git-subprocess timeout (deadline hit in `run_command_with_timeout`).
-#[inline]
-pub fn record_git_subprocess_timeout() {
+pub(crate) fn record_git_subprocess_timeout(operation: &'static str, timeout: Duration) {
     GIT_SUBPROCESS_TIMEOUTS.fetch_add(1, Ordering::Relaxed);
+    tracing::warn!(
+        operation,
+        timeout_ms = timeout.as_millis(),
+        "Git subprocess deadline exceeded"
+    );
 }
 
 // ---- OS process vitals --------------------------------------------------
