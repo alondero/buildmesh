@@ -132,6 +132,13 @@ the elapsed time and the caller or operation context.
 | IPC round trip, rate-limited per command | 250 ms |
 | Queued PTY input, measured at dequeue or on a sampler tick while stalled | 500 ms |
 
+The `git_timeouts` field on the regular `DIAG` line counts deadline hits for
+Git subprocesses. Look for `Git subprocess deadline exceeded` in
+`logs/buildmesh.log` to identify the operation and its `timeout_ms` budget.
+The operation value comes from a fixed list such as `fetch`, `pull`, and
+`fetch_prune`. The runner uses temporary files for Git output, so a fetch that
+reports many tags can finish without waiting for a pipe reader.
+
 The tracing sink passes the first ten identical records at a call site within
 a 60-second window. It then counts suppressed copies and writes one summary
 with the message, repeat count, and elapsed time. The summary also flushes

@@ -1,6 +1,8 @@
 //! Utility for spawning background processes without a visible console window on Windows.
 
-use std::process::{Command, Stdio};
+use std::fs::File;
+use std::io::{self, Read};
+use std::process::{Command, Output, Stdio};
 use std::time::{Duration, Instant};
 
 #[cfg(target_os = "windows")]
@@ -93,81 +95,119 @@ pub fn git_command() -> Command {
 /// available. Polling `try_wait` with a 100ms tick is precise enough for
 /// the minute-scale timeouts we use here (a 30s tolerance is well within
 /// the 100ms tick) and avoids pulling in an extra dependency.
-///
-/// **Pipe-buffer caveat:** the child must have its stdout/stderr piped
-/// (caller's responsibility — the helper pipes them automatically). If
-/// either pipe fills (~64KB on Linux) the child blocks on write and we
-/// never see it exit; polling kills it on deadline anyway, but the exit
-/// is from the timeout rather than the natural completion. `git fetch`
-/// / `git pull` output is well under the pipe limit so this is fine in
-/// practice.
 #[track_caller]
 pub fn run_command_with_timeout(
     cmd: Command,
     op_name: &str,
     timeout: Duration,
-) -> Result<std::process::Output, String> {
-    let is_git = cmd.get_program() == "git";
+) -> Result<Output, String> {
+    let git_operation = (cmd.get_program() == "git").then(|| git_operation_label(op_name));
     let started = Instant::now();
-    let result = run_with_timeout(cmd, op_name, timeout);
-    if is_git {
+    let result = run_with_timeout(cmd, op_name, timeout, git_operation);
+    if let Some(operation) = git_operation {
         crate::diagnostics::slow::warn_at(
             crate::diagnostics::slow::Operation::GitSubprocess,
             std::panic::Location::caller(),
             started.elapsed(),
-            format_args!("command={op_name}"),
+            format_args!("command=git {operation}"),
         );
     }
     result
+}
+
+fn git_operation_label(op_name: &str) -> &'static str {
+    match op_name {
+        "git checkout" => "checkout",
+        "git clone" => "clone",
+        "git fetch" => "fetch",
+        "git fetch --prune" => "fetch_prune",
+        "git fetch (fork head)" => "fetch_fork_head",
+        "git ls-remote" => "ls_remote",
+        "git pull" => "pull",
+        "git push" => "push",
+        "git remote add" => "remote_add",
+        "git remote get-url" => "remote_get_url",
+        "git remote set-url" => "remote_set_url",
+        "git reset --hard" => "reset_hard",
+        "git rev-parse" => "rev_parse",
+        "git worktree add" => "worktree_add",
+        "git worktree move" => "worktree_move",
+        _ => "other",
+    }
+}
+
+fn capture_git_output(cmd: &mut Command) -> io::Result<(File, File)> {
+    let stdout = tempfile::NamedTempFile::new()?;
+    let stderr = tempfile::NamedTempFile::new()?;
+    cmd.stdout(stdout.reopen()?).stderr(stderr.reopen()?);
+    Ok((stdout.into_file(), stderr.into_file()))
+}
+
+fn read_git_output(file: File) -> io::Result<Vec<u8>> {
+    let len = file.metadata()?.len();
+    let mut output = Vec::new();
+    file.take(len).read_to_end(&mut output)?;
+    Ok(output)
 }
 
 fn run_with_timeout(
     mut cmd: Command,
     op_name: &str,
     timeout: Duration,
-) -> Result<std::process::Output, String> {
-    cmd.stdout(Stdio::piped());
-    cmd.stderr(Stdio::piped());
+    git_operation: Option<&'static str>,
+) -> Result<Output, String> {
+    let capture = if git_operation.is_some() {
+        Some(capture_git_output(&mut cmd).map_err(|e| format!("{op_name} capture failed: {e}"))?)
+    } else {
+        cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
+        None
+    };
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        cmd.process_group(0);
+    }
     let mut child = cmd
         .spawn()
         .map_err(|e| format!("failed to spawn {op_name}: {e}"))?;
+    drop(cmd);
 
     let deadline = Instant::now() + timeout;
-    loop {
-        match child.try_wait() {
-            Ok(Some(_status)) => break, // exited — fall through to wait_with_output
-            Ok(None) => {
-                if Instant::now() >= deadline {
-                    // Kill the process tree on timeout, not just the direct
-                    // child. `git fetch` over HTTPS routinely spawns
-                    // `git-credential-manager` (or `ssh-askpass` over SSH)
-                    // as a separate process — `child.kill()` only signals
-                    // the immediate child, leaving the helper alive and
-                    // confusing the user's next spawn (ghost auth dialogs).
-                    // `kill_process_tree` walks the tree on Windows via
-                    // `taskkill /F /T`; on Unix it's a no-op because
-                    // closing the PTY master already `SIGHUP`s the
-                    // foreground process group.
-                    kill_process_tree(child.id());
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    // Surface the wedge to the diagnostics timeline: a climbing
-                    // count is the signature of a stalling network path leaking
-                    // (then killing) subprocesses.
-                    crate::diagnostics::record_git_subprocess_timeout();
-                    return Err(format!("{op_name} timed out after {}s", timeout.as_secs()));
-                }
-                std::thread::sleep(Duration::from_millis(100));
-            }
-            Err(e) => {
-                return Err(format!("{op_name} try_wait failed: {e}"));
-            }
+    let status = loop {
+        if let Some(status) = child
+            .try_wait()
+            .map_err(|e| format!("{op_name} try_wait failed: {e}"))?
+        {
+            break status;
         }
-    }
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            #[cfg(unix)]
+            kill_process_group(child.id());
+            kill_process_tree(child.id());
+            let _ = child.kill();
+            let _ = child.wait();
+            if let Some(operation) = git_operation {
+                crate::diagnostics::record_git_subprocess_timeout(operation, timeout);
+            }
+            return Err(format!("{op_name} timed out after {}s", timeout.as_secs()));
+        }
+        std::thread::sleep(remaining.min(Duration::from_millis(100)));
+    };
 
-    child
-        .wait_with_output()
-        .map_err(|e| format!("{op_name} wait_with_output failed: {e}"))
+    if let Some((stdout, stderr)) = capture {
+        let read =
+            |file| read_git_output(file).map_err(|e| format!("{op_name} read output failed: {e}"));
+        Ok(Output {
+            status,
+            stdout: read(stdout)?,
+            stderr: read(stderr)?,
+        })
+    } else {
+        child
+            .wait_with_output()
+            .map_err(|e| format!("{op_name} wait_with_output failed: {e}"))
+    }
 }
 
 /// The process-group id `kill(2)` should receive for `pid`, or `None` when
@@ -574,6 +614,10 @@ pub(crate) fn panic_message(payload: &Box<dyn std::any::Any + Send>) -> &str {
         "<non-string panic payload>"
     }
 }
+
+#[cfg(test)]
+#[path = "process_util_git_timeout_tests.rs"]
+mod git_timeout_tests;
 
 #[cfg(test)]
 mod tests {
