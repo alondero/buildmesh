@@ -565,6 +565,7 @@ pub fn run() {
             // Resolved absolute log locations (issue #1525) so the Boot Error
             // Panel can name a real path instead of "buildmesh.log".
             commands::diagnostics::get_diagnostic_paths,
+            commands::diagnostics::reset_renderer_frame_pipeline,
             // The opt-in DevTools (CDP) port this process opened (issue
             // #2836), so the UI can say out loud that a local process can
             // drive the window while it is open.

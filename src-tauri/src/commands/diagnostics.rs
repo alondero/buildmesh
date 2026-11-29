@@ -74,6 +74,78 @@ impl DiagnosticPaths {
     }
 }
 
+#[command]
+pub async fn reset_renderer_frame_pipeline(app: tauri::AppHandle) -> Result<(), String> {
+    reset_renderer_frame_pipeline_inner(app).await
+}
+
+#[cfg(windows)]
+async fn reset_renderer_frame_pipeline_inner(app: tauri::AppHandle) -> Result<(), String> {
+    set_main_webview_visible(&app, false).await?;
+    tokio::time::sleep(std::time::Duration::from_millis(700)).await;
+    restore_visibility_with_retries(|| set_main_webview_visible(&app, true)).await?;
+    tracing::info!("renderer frame pipeline reset: WebView visibility cycle completed");
+    Ok(())
+}
+
+async fn restore_visibility_with_retries<Op, Fut>(mut restore: Op) -> Result<(), String>
+where
+    Op: FnMut() -> Fut,
+    Fut: std::future::Future<Output = Result<(), String>>,
+{
+    let mut failures = 0u32;
+    loop {
+        match restore().await {
+            Ok(()) => return Ok(()),
+            Err(error) => {
+                failures += 1;
+                if failures <= 3 || failures.is_multiple_of(20) {
+                    tracing::warn!(
+                        failures,
+                        error = %error,
+                        "renderer frame pipeline restore did not complete; retrying"
+                    );
+                }
+                tokio::time::sleep(restore_retry_delay(failures)).await;
+            }
+        }
+    }
+}
+
+fn restore_retry_delay(failures: u32) -> std::time::Duration {
+    let step = failures.saturating_sub(1).min(4);
+    std::time::Duration::from_millis(250u64 << step)
+}
+
+#[cfg(not(windows))]
+async fn reset_renderer_frame_pipeline_inner(_app: tauri::AppHandle) -> Result<(), String> {
+    Err(
+        "renderer frame pipeline recovery is currently implemented for WebView2 on Windows"
+            .to_string(),
+    )
+}
+
+#[cfg(windows)]
+async fn set_main_webview_visible(app: &tauri::AppHandle, visible: bool) -> Result<(), String> {
+    use tauri::Manager;
+
+    let window = app
+        .get_webview_window("main")
+        .ok_or_else(|| "main webview window is not available".to_string())?;
+    let (sender, receiver) = tokio::sync::oneshot::channel::<Result<(), String>>();
+    window
+        .with_webview(move |webview| unsafe {
+            let result = webview.controller().SetIsVisible(visible).map_err(|error| {
+                format!("ICoreWebView2Controller::SetIsVisible({visible}) failed: {error}")
+            });
+            let _ = sender.send(result);
+        })
+        .map_err(|error| format!("could not access the main WebView2 controller: {error}"))?;
+    receiver
+        .await
+        .map_err(|_| "main WebView2 controller visibility call did not complete".to_string())?
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -161,3 +233,7 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "diagnostics_recovery_tests.rs"]
+mod recovery_tests;

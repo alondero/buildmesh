@@ -463,6 +463,7 @@ export interface RendererHealthSamplerOptions {
   readIpcEvents?: () => Array<{ name: string; count: number }>;
   /** Write the line. */
   emit?: (line: string) => void;
+  onInteractionStats?: (keyboard: InteractionStats, pointer: InteractionStats) => void;
   /** Subscribe to OS window focus changes. */
   subscribeFocus?: (onChange: (focused: boolean) => void) => () => void;
 }
@@ -535,8 +536,8 @@ function readJsHeapBytes(): number | null {
  * timer; `stop()` releases both.
  */
 export class RendererHealthSampler {
-  private readonly options: Required<Omit<RendererHealthSamplerOptions, 'subscribeFocus'>> &
-    Pick<RendererHealthSamplerOptions, 'subscribeFocus'>;
+  private readonly options: Required<Omit<RendererHealthSamplerOptions, 'subscribeFocus' | 'onInteractionStats'>> &
+    Pick<RendererHealthSamplerOptions, 'subscribeFocus' | 'onInteractionStats'>;
 
   private readonly keyboard = emptyInteractionWindow();
   private readonly pointer = emptyInteractionWindow();
@@ -579,6 +580,7 @@ export class RendererHealthSampler {
       readActivity: options.readActivity ?? (() => readAndResetRendererActivity()),
       readIpcEvents: options.readIpcEvents ?? (() => readAndResetIpcEventCounts()),
       emit: options.emit ?? (line => logFrontend('info', line)),
+      onInteractionStats: options.onInteractionStats,
       subscribeFocus: options.subscribeFocus,
     };
   }
@@ -688,6 +690,7 @@ export class RendererHealthSampler {
     };
     const activity = this.options.readActivity();
     const ipc = this.options.readIpcEvents().slice(0, IPC_TOP_N);
+    this.options.onInteractionStats?.(keyboard, pointer);
 
     const rawLine = formatRendererHealthLine({
       epochMs: this.options.epochNow(),

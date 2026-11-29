@@ -8,6 +8,7 @@ import { applyTextScale } from "./lib/textScale";
 import { applyTypeDensity } from "./lib/typeDensity";
 import { applyWindowZoomAtBoot } from "./lib/webviewZoom";
 import { startRendererHealthSampler } from "./lib/diagnostics/rendererHealth";
+import { observeRendererInteractionStats } from "./lib/diagnostics/rendererRecovery";
 
 // Forward console.error/warn, window.error, and unhandledrejection to the
 // Rust log file. Must run before any other code so we don't miss early
@@ -46,7 +47,7 @@ void applyWindowZoomAtBoot();
 //
 // Started before React mounts so the first frames of the session are inside
 // the first sample window; the observers buffer the entries they missed.
-startRendererHealthSampler();
+startRendererHealthSampler({ onInteractionStats: observeRendererInteractionStats });
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>
