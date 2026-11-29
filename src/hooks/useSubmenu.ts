@@ -151,6 +151,7 @@ export function useSubmenu(opts: UseSubmenuOptions) {
 
   const openSubmenuViaKeyboard = useCallback(() => {
     if (disabled || itemCount === 0) return;
+    cancelPendingClose();
     if (openRef.current) {
       // Already open (e.g. hovered first): focus is a plain DOM query —
       // the container is mounted, so no commit to race.
@@ -159,7 +160,7 @@ export function useSubmenu(opts: UseSubmenuOptions) {
     }
     focusOnOpenRef.current = true;
     setSubmenuOpen(true);
-  }, [disabled, itemCount]);
+  }, [cancelPendingClose, disabled, itemCount]);
 
   // Live open-state read for key handlers. The boolean itself can't sit
   // in a document-listener dep list (hover toggles would churn the

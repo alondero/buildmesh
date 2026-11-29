@@ -171,25 +171,6 @@ export function Sidebar() {
     setOpenDropdownFor(prev => (prev === key ? null : key));
   }, []);
 
-  // Each right-click Probe destination — Properties, File Explorer, Archive,
-  // GitHub Issues — names the Mesh it acts on: `enterMesh` selects that Mesh
-  // (so `useProbeContext` resolves to the right row) and flips the panel to
-  // the destination tab in one step. Issue #375 owns the Properties entry;
-  // #767 split out the drift `!` badge (see handleOpenWorktreesProbe below)
-  // because the two intents ("edit config" vs "fix the drift") must not
-  // share a handler.
-  // Issue #2459 — "File Explorer" joined that set. It used to call bare
-  // `openProbeTab('files')`, so right-clicking an *unselected* Mesh
-  // opened Project Files for whichever Mesh was already active (or
-  // reported no subject when none was).
-  const handleOpenFilesProbe = useCallback((meshId: number) => {
-    enterMesh(meshId, { probeTab: 'files' });
-  }, []);
-
-  const handleOpenPropertiesProbe = useCallback((meshId: number) => {
-    enterMesh(meshId, { probeTab: 'properties' });
-  }, []);
-
   // Issue #767 — the drift `!` badge in the sidebar opens the Probe
   // Panel on the 🌳 Worktree Manager tab, where the HealthBlock's
   // Restore/Free actions live. The badge's intent is "your mesh is
@@ -197,17 +178,6 @@ export function Sidebar() {
   // controls, so routing there (the pre-#767 behaviour) was a dead-end.
   const handleOpenWorktreesProbe = useCallback((meshId: number) => {
     enterMesh(meshId, { probeTab: 'worktrees' });
-  }, []);
-
-  // Issue #378 — the right-click "GitHub Issues" and "Archive" entries
-  // open the Probe Panel on the 🐙 / 🕒 tabs respectively. The mesh is
-  // scoped first (same dance as the Properties entry point) so
-  // `useProbeContext` resolves to the right row before the tab mounts.
-  const handleOpenIssuesProbe = useCallback((meshId: number) => {
-    enterMesh(meshId, { probeTab: 'issues' });
-  }, []);
-  const handleOpenSessionHistoryProbe = useCallback((meshId: number) => {
-    enterMesh(meshId, { probeTab: 'sessions' });
   }, []);
 
   const handleSelectProvider = useCallback(async (mesh: Mesh, providerId: string, useWorktree?: boolean, configurationId?: string, loginId?: string) => {
@@ -305,11 +275,7 @@ export function Sidebar() {
       onSelectMesh={handleSelectMesh}
       onNewNode={handleToggleDropdown}
       onSelectProvider={handleSelectProvider}
-      onOpenFilesProbe={handleOpenFilesProbe}
-      onOpenPropertiesProbe={handleOpenPropertiesProbe}
       onOpenWorktreesProbe={handleOpenWorktreesProbe}
-      onOpenIssuesProbe={handleOpenIssuesProbe}
-      onOpenSessionHistoryProbe={handleOpenSessionHistoryProbe}
       nodeClusters={clustersByMesh.get(mesh.id) ?? EMPTY_CLUSTERS}
       onActivateNode={activateNode}
       onDeleteNode={handleDeleteNode}

@@ -706,12 +706,12 @@ start an agent with the default launch configuration. The button shows the
 harness icon; hover or focus it to reveal the configuration name. Long names
 shorten with an ellipsis to fit narrow sidebars; the tooltip shows the full name.
 The empty-mesh status stays on one line so revealing the name keeps the button
-in place. Right-click the card for Properties, File Explorer, Force sync from
-upstream, Archive, GitHub Issues, and — for a mesh with a GitHub origin — View
-on GitHub. Every entry acts on the mesh whose card you right-clicked: picking
-Properties, File Explorer, Archive, or GitHub Issues on a mesh you are not
-currently in also switches the canvas to that mesh, so the destination you land
-on is scoped to the mesh you pointed at.
+in place. Right-click the card and choose **Open Folder in File Explorer** to
+open that mesh's directory in your system file manager. **Tools** opens Probe
+destinations such as **Project Files**, **Project Settings**, **GitHub Issues**,
+and **Agent History**. Choosing a tool also switches the canvas to the mesh
+you right-clicked. **Force sync from upstream** and, for meshes with a GitHub
+origin, **View on GitHub** are on the main menu.
 
 Forcing a sync always reports back, one way or another. A toast says what
 happened: how many commits were pulled, that the mesh was already up to date,

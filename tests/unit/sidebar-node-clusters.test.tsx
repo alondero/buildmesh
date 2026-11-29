@@ -63,8 +63,7 @@ function renderMeshItem(clusters: NodeActivityCluster[], onActivateNode = vi.fn(
   const props: React.ComponentProps<typeof MeshItem> = {
     mesh: MESH, isSelected: false, isDropdownOpen: false, isSpawning: false,
     providerList: PROVIDERS, onSelectMesh: vi.fn(), onNewNode: vi.fn(),
-    onSelectProvider: vi.fn(), onOpenFilesProbe: vi.fn(), onOpenPropertiesProbe: vi.fn(),
-    onOpenWorktreesProbe: vi.fn(), onOpenIssuesProbe: vi.fn(), onOpenSessionHistoryProbe: vi.fn(),
+    onSelectProvider: vi.fn(), onOpenWorktreesProbe: vi.fn(),
     nodeClusters: clusters, onActivateNode, onDeleteNode: vi.fn(),
     getDefaultProvider: vi.fn().mockResolvedValue('anthropic'),
   };

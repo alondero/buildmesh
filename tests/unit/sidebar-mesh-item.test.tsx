@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, cleanup, act } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, cleanup, act, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { invoke } from '@tauri-apps/api/core';
 import { emit } from '@tauri-apps/api/event';
@@ -27,6 +27,7 @@ import { useMeshStore } from '../../src/stores/meshStore';
 import { useUIStore } from '../../src/stores/uiStore';
 import type { SpawnOption } from '../../src/lib/groups';
 import type { NodeActivityCluster } from '../../src/lib/nodeActivities';
+import { PROBE_TAB_DEFINITIONS, PROBE_TAB_ORDER } from '../../src/lib/probeContext';
 
 // `@tauri-apps/plugin-opener`'s `openUrl` shells out to the OS. Mock it
 // at file scope so the new "View on GitHub" click test (and any
@@ -148,15 +149,7 @@ function renderMeshItem(overrides: Partial<Props> = {}) {
     onSelectMesh: vi.fn(),
     onNewNode: vi.fn(),
     onSelectProvider: vi.fn(),
-    onOpenFilesProbe: vi.fn(),
-    onOpenPropertiesProbe: vi.fn(),
     onOpenWorktreesProbe: vi.fn(),
-    // Issue #378 — the right-click "GitHub Issues" / "Archive" entries route
-    // through the Probe Panel via the new probe-tab handlers. The legacy
-    // `onOpenGitHubIssues` / `onOpenSessionBrowser` props are gone; the
-    // modal components stay on disk but no consumer wires them up.
-    onOpenIssuesProbe: vi.fn(),
-    onOpenSessionHistoryProbe: vi.fn(),
     // Paired agents are clustered by Node Activity in `Sidebar` (via
     // `clusterActivityNodes`) and handed down as clusters, so a mesh with no
     // pairings passes an empty cluster list rather than a flat node list.
@@ -304,69 +297,28 @@ describe('MeshItem', () => {
     expect(props.onActivateNode).toHaveBeenCalledWith(10);
   });
 
-  it('opens a context menu with periphery actions on right-click', () => {
+  it('opens the clicked mesh directory in the native file manager', async () => {
+    useMeshStore.setState({ selectedMeshId: 99 });
     renderMeshItem();
-    fireEvent.contextMenu(screen.getByText('my-mesh'));
-    expect(screen.getByText('Properties')).toBeTruthy();
-    expect(screen.getByText('File Explorer')).toBeTruthy();
-    expect(screen.getByText('GitHub Issues')).toBeTruthy();
-    expect(screen.getByText('Archive')).toBeTruthy();
+    fireEvent.contextMenu(meshTitleEl());
+
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Open Folder in File Explorer' }));
+
+    expect(invoke).toHaveBeenCalledWith('open_in_file_manager', { path: MESH.path });
+    expect(useMeshStore.getState().selectedMeshId).toBe(99);
+    expect(screen.queryByRole('menu')).toBeNull();
   });
 
-  it('invokes the matching handler when a context-menu action is chosen', async () => {
-    const { props } = renderMeshItem();
-    fireEvent.contextMenu(screen.getByText('my-mesh'));
-    await userEvent.click(screen.getByText('GitHub Issues'));
-    expect(props.onOpenIssuesProbe).toHaveBeenCalledWith(3);
-  });
+  it('reports when the mesh folder cannot be opened', async () => {
+    vi.mocked(invoke).mockImplementation(cmd => cmd === 'open_in_file_manager'
+      ? Promise.reject('Path does not exist')
+      : Promise.resolve({}));
+    renderMeshItem();
+    fireEvent.contextMenu(meshTitleEl());
 
-  it('routes the right-click "GitHub Issues" entry to the Probe Panel (issue #378)', async () => {
-    // Issue #378 — the "GitHub Issues" right-click item used to mount
-    // the legacy `GitHubIssuesModal` via `onOpenGitHubIssues`. After the
-    // port it calls `onOpenIssuesProbe`, which Sidebar wires to
-    // `openProbeTab('issues')`.
-    const { props } = renderMeshItem();
-    fireEvent.contextMenu(screen.getByText('my-mesh'));
-    await userEvent.click(screen.getByText('GitHub Issues'));
-    expect(props.onOpenIssuesProbe).toHaveBeenCalledTimes(1);
-    expect(props.onOpenIssuesProbe).toHaveBeenCalledWith(3);
-  });
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Open Folder in File Explorer' }));
 
-  it('routes the right-click "Archive" entry to the Probe Panel (issue #378)', async () => {
-    // Issue #378 — the "Archive" (formerly "Previous Agent Nodes")
-    // right-click item used to mount the legacy `SessionBrowserModal`
-    // via `onOpenSessionBrowser`. After the port it calls
-    // `onOpenSessionHistoryProbe`, which Sidebar wires to
-    // `openProbeTab('sessions')`. The button shows the short "Archive"
-    // label with a longer "Archived Nodes" tooltip.
-    const { props } = renderMeshItem();
-    fireEvent.contextMenu(screen.getByText('my-mesh'));
-    await userEvent.click(screen.getByText('Archive'));
-    expect(props.onOpenSessionHistoryProbe).toHaveBeenCalledTimes(1);
-    expect(props.onOpenSessionHistoryProbe).toHaveBeenCalledWith(3);
-  });
-
-  it('opens the probe panel on the files tab when "File Explorer" is chosen (#376, #2459)', async () => {
-    // Issue #376 — the "File Explorer" right-click item used to call the
-    // legacy `onToggleFileExplorer` (which opened FileExplorerPanel in the
-    // SessionView left pane). After the port it calls `onOpenFilesProbe`.
-    // Issue #2459 — the id is the load-bearing part: the handler used to take
-    // none, so an unselected Mesh's menu entry opened Project Files for
-    // whichever Mesh was already active. The row must name its own Mesh.
-    const { props } = renderMeshItem();
-    fireEvent.contextMenu(screen.getByText('my-mesh'));
-    await userEvent.click(screen.getByText('File Explorer'));
-    expect(props.onOpenFilesProbe).toHaveBeenCalledTimes(1);
-    expect(props.onOpenFilesProbe).toHaveBeenCalledWith(3);
-  });
-
-  it('routes the right-click "Properties" entry to the Probe Panel (issue #375)', async () => {
-    // The legacy right-rail drawer is no longer triggered from the
-    // sidebar — the click now opens the Probe Panel on the ⚙️ tab.
-    const { props } = renderMeshItem();
-    fireEvent.contextMenu(screen.getByText('my-mesh'));
-    await userEvent.click(screen.getByText('Properties'));
-    expect(props.onOpenPropertiesProbe).toHaveBeenCalledWith(3);
+    expect(useToastStore.getState().toasts[0]?.message).toContain('Could not open the folder for my-mesh. Path does not exist');
   });
 
   it('routes the drift `!` badge to the Worktree Manager probe (issue #767)', async () => {
@@ -1206,48 +1158,35 @@ describe('MeshItem', () => {
       fireEvent.keyDown(document, { key });
     }
 
-    /**
-     * Stub the menu's `getBoundingClientRect` so it tracks the rendered
-     * inline `top`/`left`. This keeps the stub honest across re-renders
-     * (a clamped value that the stub still reports as overflowing would
-     * send the `useLayoutEffect` into a setState loop).
-     */
-    function stubRect(menu: HTMLElement, width = 200, height = 220) {
-      menu.getBoundingClientRect = function (this: HTMLElement) {
-        const left = parseFloat(this.style.left || '0');
-        const top = parseFloat(this.style.top || '0');
-        return {
-          width,
-          height,
-          top,
-          left,
-          right: left + width,
-          bottom: top + height,
-          x: left,
-          y: top,
-          toJSON() { return {}; },
-        } as DOMRect;
-      };
+    function stubMenuSize(menu: HTMLElement, width = 200, height = 220) {
+      Object.defineProperties(menu, {
+        offsetWidth: { value: width },
+        offsetHeight: { value: height },
+      });
     }
 
     it('marks the menu container with role="menu" and each item with role="menuitem"', () => {
-      // The mock returns no `get_github_url_for_mesh` resolution, so
-      // the new "View on GitHub" item is conditionally hidden — the
-      // menu shape stays at the pre-#758 5-item form. A follow-up
-      // test pins the 6-item form when the URL is available.
       renderMeshItem();
       openContextMenu();
-      const menu = document.querySelector('[role="menu"]')!;
-      expect(menu).toBeTruthy();
-      // Always-present destinations and actions in render order.
-      const items = document.querySelectorAll('[role="menuitem"]');
-      expect(items).toHaveLength(6);
-      expect(items[0].textContent).toMatch(/Properties/);
-      expect(items[1].textContent).toMatch(/File Explorer/);
-      expect(items[2].textContent).toMatch(/Force sync from upstream/);
-      expect(items[3].textContent).toMatch(/Archive/);
-      expect(items[4].textContent).toMatch(/GitHub Issues/);
-      expect(items[5].textContent).toMatch(/Prompts/);
+      const menu = screen.getByRole('menu', { name: 'my-mesh' });
+      expect(within(menu).getAllByRole('menuitem').map(item => item.textContent)).toEqual([
+        'Open Folder in File Explorer', 'Tools▸', 'Force sync from upstream',
+      ]);
+    });
+
+    it('uses the Probe labels and icons for Mesh tools and the former Archive entry', async () => {
+      renderMeshItem();
+      openContextMenu();
+      await userEvent.click(screen.getByRole('menuitem', { name: 'Tools' }));
+      const menu = screen.getByRole('menu', { name: 'Tools' });
+      const tabs = PROBE_TAB_ORDER.filter(tab => PROBE_TAB_DEFINITIONS[tab].lens === 'mesh' || tab === 'sessions');
+      expect(within(menu).getAllByRole('menuitem')).toHaveLength(tabs.length);
+      for (const tab of tabs) {
+        const { label, icon: Icon } = PROBE_TAB_DEFINITIONS[tab];
+        const item = within(menu).getByRole('menuitem', { name: label });
+        const { container } = render(<Icon className={item.querySelector('svg')?.getAttribute('class') ?? ''} />);
+        expect(item.querySelector('svg')).toEqual(container.firstElementChild);
+      }
     });
 
     it('paints menu rows with the contrasting hover surface, not bg-bg-card', () => {
@@ -1270,6 +1209,7 @@ describe('MeshItem', () => {
       useUIStore.setState({ probeOpen: false, viewMode: 'all' });
       renderMeshItem();
       openContextMenu();
+      await userEvent.click(screen.getByRole('menuitem', { name: 'Tools' }));
       await userEvent.click(screen.getByRole('menuitem', { name: 'Prompts' }));
       expect(useMeshStore.getState().selectedMeshId).toBe(MESH.id);
       expect(useUIStore.getState().probeTab).toBe('prompts');
@@ -1277,7 +1217,7 @@ describe('MeshItem', () => {
       expect(useUIStore.getState().viewMode).toBe('mesh');
     });
 
-    it('adds a "View on GitHub" item as the 7th menuitem when the mesh has a GitHub origin', async () => {
+    it('adds a "View on GitHub" item when the mesh has a GitHub origin', async () => {
       // Wire `get_github_url_for_mesh` to resolve a URL so the
       // conditional render in MeshItem shows the new item. The test
       // also re-asserts the base items in render order so a future
@@ -1295,14 +1235,8 @@ describe('MeshItem', () => {
       // to mount — `findByText` is the async query that retries.
       await screen.findByText('View on GitHub');
       const items = document.querySelectorAll('[role="menuitem"]');
-      expect(items).toHaveLength(7);
-      expect(items[0].textContent).toMatch(/Properties/);
-      expect(items[1].textContent).toMatch(/File Explorer/);
-      expect(items[2].textContent).toMatch(/Force sync from upstream/);
-      expect(items[3].textContent).toMatch(/Archive/);
-      expect(items[4].textContent).toMatch(/GitHub Issues/);
-      expect(items[5].textContent).toMatch(/Prompts/);
-      expect(items[6].textContent).toMatch(/View on GitHub/);
+      expect(items).toHaveLength(4);
+      expect(items[3].textContent).toBe('View on GitHub');
     });
 
     it('hides "View on GitHub" when the mesh has no GitHub origin (returns null)', async () => {
@@ -1327,7 +1261,7 @@ describe('MeshItem', () => {
         expect(screen.queryByText('View on GitHub')).toBeNull();
       });
       const items = document.querySelectorAll('[role="menuitem"]');
-      expect(items).toHaveLength(6);
+      expect(items).toHaveLength(3);
     });
 
     it('clicking "View on GitHub" opens the resolved URL via openUrl', async () => {
@@ -1398,6 +1332,32 @@ describe('MeshItem', () => {
       pressKey('ArrowDown');
       await waitFor(() => expect(document.activeElement).toBe(items[1]));
       expect(items[1].getAttribute('tabindex')).toBe('0');
+    });
+
+    it('keeps Tools open when keyboard focus enters during the hover close delay', async () => {
+      vi.useFakeTimers();
+      try {
+        renderMeshItem();
+        await act(async () => {});
+        openContextMenu();
+        pressKey('ArrowDown');
+        const trigger = screen.getByRole('menuitem', { name: 'Tools' });
+        expect(document.activeElement).toBe(trigger);
+        fireEvent.pointerOver(trigger);
+        fireEvent.mouseEnter(trigger);
+        const submenu = screen.getByRole('menu', { name: 'Tools' });
+
+        fireEvent.mouseLeave(trigger);
+        fireEvent.keyDown(trigger, { key: 'ArrowRight' });
+        const files = within(submenu).getByRole('menuitem', { name: 'Project Files' });
+        expect(document.activeElement).toBe(files);
+        act(() => vi.advanceTimersByTime(120));
+
+        expect(trigger.getAttribute('aria-expanded')).toBe('true');
+        expect(document.activeElement).toBe(files);
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it('Escape closes the menu and returns focus to the mesh title (#735, #837, #2464)', async () => {
@@ -1502,11 +1462,7 @@ describe('MeshItem', () => {
       openContextMenu(950, 100);
       const menu = document.querySelector('[role="menu"]') as HTMLElement;
       expect(menu).toBeTruthy();
-      stubRect(menu);
-      // Re-dispatch contextmenu at the same coords so contextMenu state
-      // updates and the useLayoutEffect re-measures (the dep is the
-      // `contextMenu` object reference). The rect stub derives its
-      // left/top from the inline style, so it tracks each re-render.
+      stubMenuSize(menu);
       fireEvent.contextMenu(screen.getByText('my-mesh'), { clientX: 950, clientY: 100 });
       // After clamping, with viewport 1024 and MARGIN=4:
       //   overX = 1150 - 1020 = 130, nextX = 950 - 130 = 820.
@@ -1522,7 +1478,7 @@ describe('MeshItem', () => {
       openContextMenu(100, 700);
       const menu = document.querySelector('[role="menu"]') as HTMLElement;
       expect(menu).toBeTruthy();
-      stubRect(menu);
+      stubMenuSize(menu);
       fireEvent.contextMenu(screen.getByText('my-mesh'), { clientX: 100, clientY: 700 });
       // After clamping, with viewport 768 and MARGIN=4:
       //   overY = 920 - 764 = 156, nextY = 700 - 156 = 544.
@@ -1538,7 +1494,7 @@ describe('MeshItem', () => {
       openContextMenu(50, 50);
       const menu = document.querySelector('[role="menu"]') as HTMLElement;
       expect(menu).toBeTruthy();
-      stubRect(menu);
+      stubMenuSize(menu);
       const before = { top: menu.style.top, left: menu.style.left };
       fireEvent.contextMenu(screen.getByText('my-mesh'), { clientX: 50, clientY: 50 });
       // Let any potential re-render settle before reading the style.
@@ -1685,11 +1641,7 @@ describe('MeshItem — keyboard drag handle a11y (issue #727)', () => {
                 onSelectMesh={vi.fn()}
                 onNewNode={vi.fn()}
                 onSelectProvider={vi.fn()}
-                onOpenFilesProbe={vi.fn()}
-                onOpenPropertiesProbe={vi.fn()}
                 onOpenWorktreesProbe={vi.fn()}
-                onOpenIssuesProbe={vi.fn()}
-                onOpenSessionHistoryProbe={vi.fn()}
                 nodeClusters={[]}
                 onActivateNode={vi.fn()}
                 onDeleteNode={vi.fn()}
