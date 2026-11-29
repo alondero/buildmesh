@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { closeSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, readlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -11,12 +11,12 @@ import { executedTests, formatDiffPaths, gateReads, planGates } from './harness-
 import { acquireSlot, agentTestLimit, agentTestSlotDirectory, heavyGateEnv, heavyGateLimit, runPlan } from './harness-lanes.mjs';
 import { selfReviewReport } from './self-review.mjs';
 import { conptyPrerequisite, failureLines, gatePassed, isolatedCommand, isolateTests, knownFlakes, readTestReport, validateFlakeIssues } from './harness-test-failures.mjs';
-import { fastGates, pathIncludeDrift, planChecks } from './harness-check.mjs';
+import { fastGates, planChecks, rustPathModules } from './harness-check.mjs';
 import { recordReview, reviewContext, validateReview, REVIEW_USAGE } from './harness-review.mjs';
 import { event, git, readJson, saveJson, statePath, taskAt } from './harness-state.mjs';
 import { runWorktreeDeps, WORKTREE_DEPS_USAGE } from './worktree-deps.mjs';
 
-const USAGE = 'harness start --spec <json> | update --spec <json> | status | metrics | ' + REVIEW_USAGE + ' | check [--base <commit>] | verify [--base <commit>] [--full] [--repair] | wait [--max-seconds <n>] | finish | evaluate [--case <id>] | checkpoint | record-rollback --ref <commit> | ' + WORKTREE_DEPS_USAGE;
+const USAGE = 'harness start --spec <json> | update --spec <json> | status | metrics | ' + REVIEW_USAGE + ' | pr-preflight <PR number or URL> [--ci-run <id>] | check [--base <commit>] | verify [--base <commit>] [--full] [--repair] | wait [--max-seconds <n>] | finish | evaluate [--case <id>] | checkpoint | record-rollback --ref <commit> | ' + WORKTREE_DEPS_USAGE;
 const EXIT = { PASS: 0, FAIL: 1, FLAKY: 1, BLOCKED: 2, TIMEOUT: 124 };
 function alive(pid) {
   try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; }
@@ -667,10 +667,7 @@ function staleReason(differences) {
     ? notThisRun(differences)
     : 'Verification is missing or stale. Run npm run verify.';
 }
-export function completion(root) {
-  const task = taskAt(root);
-  const receipt = readJson(statePath(root, 'receipt.json'));
-  if (!task) return { outcome: 'BLOCKED', reason: 'Start a task with npm run harness -- start --spec <json>.' };
+function validateReceipt(root, task, receipt) {
   if (!receipt || receipt.taskId !== task.id || receipt.root !== root || receipt.base !== task.base) return { outcome: 'BLOCKED', reason: 'Verification is missing or stale. Run npm run verify.' };
   // The fingerprint identifies the tree and the environment; the identity also
   // carries the toolchain the run read. They are compared separately, because a
@@ -684,6 +681,55 @@ export function completion(root) {
   if (JSON.stringify(expected) !== JSON.stringify(receipt.gatePlan)) return { outcome: 'BLOCKED', reason: 'Required gate plan changed. Run npm run verify.' };
   if (receipt.outcome !== 'PASS') return { outcome: receipt.outcome, reason: receipt.reason ?? receipt.gates.find(row => row.outcome !== 'PASS')?.reason ?? 'Incomplete verification.' };
   if (receipt.gates.length !== expected.length || expected.some(gate => !receipt.gates.some(row => row.id === gate.id && gatePassed(row)))) return { outcome: 'BLOCKED', reason: 'Receipt does not include every required gate.' };
+  return { outcome: 'PASS' };
+}
+
+export function prPreflight(root, selector, ciRun, { exec = execFileSync } = {}) {
+  const match = /^(?:https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/)?([1-9]\d*)$/.exec(selector ?? '');
+  if (!match || (ciRun !== undefined && !/^[1-9]\d*$/.test(ciRun))) throw new Error(USAGE);
+  const [, owner = '{owner}', repo = '{repo}', number] = match;
+  const repository = `repos/${owner}/${repo}`;
+  const read = endpoint => JSON.parse(exec('gh', ['api', '--hostname', 'github.com', endpoint], {
+    cwd: root, encoding: 'utf8', windowsHide: true, timeout: 30_000, stdio: ['ignore', 'pipe', 'pipe'],
+  }));
+  const pr = read(`${repository}/pulls/${number}`);
+  if (String(pr.number) !== number || pr.state !== 'open' || !/^[a-f0-9]{40}$/i.test(pr.head?.sha ?? '')
+    || !/^[a-f0-9]{40}$/i.test(pr.base?.sha ?? '') || !pr.base.ref) {
+    throw new Error(`GitHub did not return an open PR #${number} with a complete head and base.`);
+  }
+  const result = {
+    pr: pr.html_url,
+    head: pr.head.sha,
+    targetBase: { ref: pr.base.ref, sha: pr.base.sha },
+    mergeability: pr.mergeable === true ? 'mergeable' : pr.mergeable === false ? 'conflicting' : 'unknown',
+    problems: [],
+  };
+  if (pr.mergeable === false) result.problems.push('Resolve the confirmed merge conflicts.');
+  const task = taskAt(root);
+  if (task) {
+    const receipt = readJson(statePath(root, 'receipt.json'));
+    const validation = validateReceipt(root, task, receipt);
+    result.localVerification = { head: receipt?.head ?? null, base: receipt?.base ?? null, ...validation };
+    if (validation.outcome !== 'PASS') result.problems.push(validation.reason);
+    if (receipt?.head && receipt.head !== result.head) result.problems.push('The local receipt covers a different PR head.');
+    if (git(root, 'status', '--porcelain', '--untracked-files=normal').trim()) result.problems.push('Verify the committed PR head from a clean checkout.');
+  }
+  if (ciRun !== undefined) {
+    const run = read(`${repository}/actions/runs/${ciRun}`);
+    result.ciVerification = { id: ciRun, head: run.head_sha ?? null, status: run.status, conclusion: run.conclusion };
+    if (String(run.id) !== ciRun || run.head_sha !== result.head || run.status !== 'completed' || run.conclusion !== 'success') {
+      result.problems.push('The cited GitHub Actions run must have passed for the exact PR head.');
+    }
+  }
+  return result;
+}
+
+export function completion(root) {
+  const task = taskAt(root);
+  const receipt = readJson(statePath(root, 'receipt.json'));
+  if (!task) return { outcome: 'BLOCKED', reason: 'Start a task with npm run harness -- start --spec <json>.' };
+  const verification = validateReceipt(root, task, receipt);
+  if (verification.outcome !== 'PASS') return verification;
   if (task.evidence.length !== task.criteria.length || task.evidence.some(value => !value.trim()) || task.review?.verdict !== 'APPROVE' || task.review.findings.length || task.evidenceTree !== receipt.tree || task.blockers.length) return { outcome: 'BLOCKED', reason: 'Record one evidence entry per acceptance criterion, independent APPROVE review with no unresolved findings for this tree, and resolve blockers with harness update.' };
   if (!reviewCovers(task, receipt)) return { outcome: 'BLOCKED', reason: reviewReason(root, task, receipt) };
   return { outcome: 'PASS', reason: 'Required gates are current; acceptance and review evidence are recorded.' };
@@ -863,7 +909,8 @@ async function check(root, requestedBase) {
   if (!ref) throw new Error('BLOCKED: start a task or provide --base <commit>.');
   const base = resolveBase(root, ref);
   const paths = changedPaths(root, base);
-  const { checks, rust } = planChecks(paths, { exists: path => existsSync(join(root, path)) });
+  const pathModules = paths.some(path => path.startsWith('src-tauri/src/') && path.endsWith('.rs')) ? rustPathModules(root) : undefined;
+  const { checks, rust } = planChecks(paths, { exists: path => existsSync(join(root, path)), pathModules });
   console.log(`Scoped check against ${base.slice(0, 12)}: ${paths.length} changed path(s), ${checks.length} check(s).`);
   if (rust.unscoped.length) console.log(`No module filter covers ${rust.unscoped.join(', ')}; running the whole lib suite.`);
   if (rust.modules.length) console.log(`Rust modules: ${rust.modules.join(', ')}`);
@@ -898,13 +945,7 @@ async function internalGate(root, name) {
     const mismatches = working.filter(path => staged.has(path));
     if (mismatches.length) throw new Error(`Staged content differs from the tested working tree: ${mismatches.join(', ')}. Stage the intended final content before verification.`);
   }
-  else if (name === 'rust-paths') {
-    // A Rust-only diff skips agent-tests, which is where the #[path] guard
-    // otherwise lives, so the scoped check runs it here too.
-    const { missing, stale } = pathIncludeDrift(root);
-    if (missing.length) throw new Error(`Add ${missing.join(', ')} to RUST_PATH_INCLUDES in scripts/harness-check.mjs: every \`#[path = "..."]\` module needs the module path that owns it, or a scoped \`cargo test --lib\` filter selects zero tests.`);
-    if (stale.length) throw new Error(`Remove ${stale.join(', ')} from RUST_PATH_INCLUDES in scripts/harness-check.mjs: no \`#[path]\` declaration includes them.`);
-  }
+  else if (name === 'rust-paths') rustPathModules(root);
   else if (name === 'bindings') {
     // Both values come from the run that spawned this gate, with the base
     // already resolved to a full commit (issue #2350).
@@ -942,6 +983,13 @@ async function main() {
       return;
     }
     if (args[0] === 'gate') { await internalGate(root, args[1]); return; }
+    if (args[0] === 'pr-preflight') {
+      if (args.length !== 2 && !(args.length === 4 && args[2] === '--ci-run')) throw new Error(USAGE);
+      const report = prPreflight(root, args[1], args[3]);
+      console.log(JSON.stringify(report, null, 2));
+      process.exitCode = report.problems.length ? EXIT.FAIL : EXIT.PASS;
+      return;
+    }
     if (args[0] === 'link-deps' || args[0] === 'unlink-deps') { console.log(runWorktreeDeps(root, args)); return; }
     const options = parse(args);
     if (options.repair && options.action !== 'verify') throw new Error('BLOCKED: --repair applies only to npm run verify.');

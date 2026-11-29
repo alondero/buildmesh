@@ -5,6 +5,44 @@ use crate::circuit::model::CircuitNodeKind;
 use crate::circuit::stepper::{CircuitEvent, RunView};
 use crate::db;
 
+fn check_pr_review_conflicts(
+    number: i64,
+    lookup: impl FnOnce() -> Result<Option<bool>, crate::services::github::GitHubError>,
+) -> Result<(), String> {
+    match lookup() {
+        Ok(Some(false)) => Err(format!(
+            "PR #{number} has merge conflicts. Resolve them on the pushed branch and retry the review."
+        )),
+        Ok(_) => Ok(()),
+        Err(error) => {
+            tracing::debug!(number, %error, "PR mergeability is unavailable before review");
+            Ok(())
+        }
+    }
+}
+
+pub(super) fn find_open_pr_for_handoff(
+    client: &crate::services::github::GitHubClient,
+    owner: &str,
+    repo: &str,
+    head: &str,
+    review: bool,
+) -> Result<Option<crate::services::github::PullRequest>, String> {
+    let pr = client
+        .find_open_pr_for_branch(owner, repo, head)
+        .map_err(|error| {
+            format!("could not verify the pull request for {owner}/{repo} branch {head}: {error}")
+        })?;
+    if let Some(pr) = pr.as_ref().filter(|_| review) {
+        check_pr_review_conflicts(pr.number, || {
+            client
+                .pull_request_mergeability(owner, repo, pr.number)
+                .map(|(mergeable, _)| mergeable)
+        })?;
+    }
+    Ok(pr)
+}
+
 pub(super) fn verify_pr_review_checkout(
     view: &RunView,
     agent: &crate::models::AgentNode,
@@ -292,10 +330,12 @@ pub(super) fn reconcile_open_pr_effect_for_worker_with_client(
     node_id: &str,
     client: &crate::services::github::GitHubClient,
 ) -> CircuitEvent {
+    let review = crate::circuit::lineage::RunLineage::is_issue_review(
+        |key| view.context.get(key),
+        &view.graph,
+    );
     reconcile_open_pr_for_worker(active, view, node_id, |owner, repo, head| {
-        client
-            .find_open_pr_for_branch(owner, repo, head)
-            .map_err(|error| error.to_string())
+        find_open_pr_for_handoff(client, owner, repo, head, review)
     })
 }
 
@@ -483,6 +523,10 @@ pub(super) fn call_github_effect(
         })),
         GithubActionKind::OpenPr => {
             let body = resolved_comment.unwrap_or_default();
+            let review = crate::circuit::lineage::RunLineage::is_issue_review(
+                |key| view.context.get(key),
+                &view.graph,
+            );
             let mut target_revision = None;
             let result = ensure_open_pr_with_target(
                 view,
@@ -517,10 +561,7 @@ pub(super) fn call_github_effect(
                     )?);
                     Ok(())
                 },
-                |head| {
-                    client.find_open_pr_for_branch(&owner, &repo, head)
-                        .map_err(|e| format!("could not verify the pull request for {owner}/{repo} branch {head}: {e}"))
-                },
+                |head| find_open_pr_for_handoff(&client, &owner, &repo, head, review),
                 |head, title| {
                     let base =
                         crate::commands::git::get_default_branch_blocking(mesh.path.clone())?;

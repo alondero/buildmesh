@@ -1,13 +1,5 @@
 //! Tests for the GitHub issue / pull-request workflows.
 //!
-//! Moved here from `src-tauri/src/commands/pr_tests.rs` by issue #2236, so
-//! each test sits with the function it covers: the feeds in `feeds.rs`, the
-//! PR workflows in `pr_workflow.rs`, the repository identity in
-//! `repository.rs`, and the wire shapes in `wire.rs`. The conventions this
-//! layout depends on — why the module keeps the name `tests`, and why every
-//! `#[path]` module needs an entry in `RUST_PATH_INCLUDES` — are documented
-//! once in `docs/development/rust-conventions.md`, under *Rust unit tests live
-//! in sibling `*_tests.rs` files*.
 //!
 //! Run with: cd src-tauri && cargo test services::github::pr_tests
 

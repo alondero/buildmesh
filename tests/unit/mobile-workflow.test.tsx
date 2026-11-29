@@ -10,10 +10,10 @@ import CaptureIdea from "../../src/mobile/screens/CaptureIdea";
 import NodeOverview from "../../src/mobile/screens/NodeOverview";
 import NodeList from "../../src/mobile/screens/NodeList";
 import type { AgentNode, Mesh, Provider } from "../../src/mobile/api";
-import type { GitHubPullRequestFeed } from '../../src/types/generated/GitHubPullRequestFeed';
 import startPending from '../../android/app/src/test/resources/mobile-wire/create_node_outcome_start_pending.json';
 import startFailed from '../../android/app/src/test/resources/mobile-wire/create_node_outcome_start_failed.json';
-const emptyPulls: GitHubPullRequestFeed = { items: [], completeness: { returned: 0, pages_fetched: 0, complete: true, incomplete_reason: null, reported_total: null }, next_cursor: null };
+import { pullRequestFeed } from './helpers/pullRequestFeed';
+const emptyPulls = pullRequestFeed();
 
 const mesh = { id: 1, name: "Buildmesh" } as Mesh;
 const provider = {

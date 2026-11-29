@@ -869,10 +869,6 @@ mod tests {
     }
 }
 
-// The kill seam's own regression (issue #2220) lives in a sibling file, so a
-// test body is not added to this module. The `#[path]` module needs an
-// entry in `RUST_PATH_INCLUDES` (scripts/harness-check.mjs) so a scoped
-// check selects it.
 #[cfg(test)]
 #[path = "process_util_tests.rs"]
 mod process_util_tests;

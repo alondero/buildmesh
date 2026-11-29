@@ -1,7 +1,8 @@
 import { test, expect } from '@playwright/test';
 import { expandMeshCards } from './utils/state-waits';
 import { openSettingsFromTitleBar } from './utils/title-bar';
-import { buildInitScript } from '../../scripts/ui-mock/tauri-mock.mjs';
+import { buildInitScript, defaultFixtures } from '../../scripts/ui-mock/tauri-mock.mjs';
+import reviewerPickerFixtures from '../integration/ui-shot-node-review.fixtures.mjs';
 import type { ProviderInfo } from '../../src/types/generated/ProviderInfo';
 
 const SMOKE_MESH_ID = 99001;
@@ -224,6 +225,48 @@ for (const size of [{ width: 900, height: 600 }, { width: 1280, height: 800 }, {
     }
   }
 }
+
+test('reviewer configuration picker restores keyboard focus at a narrow viewport', async ({ page }) => {
+  await page.setViewportSize({ width: 900, height: 600 });
+  await page.addInitScript({
+    content: buildInitScript({ ...defaultFixtures, ...reviewerPickerFixtures, get_mesh_health: null }),
+  });
+  await page.goto('/');
+  await page.locator('#mesh-item-name-1').click();
+  const opener = page.locator('[data-node-card-id="1"] button[aria-label="Start review or circuit"]');
+  await opener.press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'Start review or circuit' });
+  await expect(dialog).toBeVisible();
+  await page.setViewportSize({ width: 360, height: 320 });
+
+  const harness = dialog.getByRole('menuitem', { name: 'Claude', exact: true });
+  const flyout = page.getByRole('menu', { name: 'Claude configurations', exact: true });
+  const choice = flyout.getByRole('menuitem', { name: 'Parser review configuration', exact: true });
+  const start = dialog.getByRole('button', { name: 'Start review', exact: true });
+  await harness.press('ArrowRight');
+  await expect(choice).toBeVisible();
+  await page.keyboard.press('ArrowDown');
+  await expect(choice).toBeFocused();
+  await expect(choice).toBeInViewport();
+  await page.keyboard.press('Enter');
+  await expect(flyout).toHaveCount(0);
+  await expect(harness).toBeFocused();
+  await expect(dialog.getByTestId('reviewer-provider-selection')).toHaveText('Parser review configuration');
+
+  await page.keyboard.press('ArrowRight');
+  await expect(choice).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(flyout).toHaveCount(0);
+  await expect(harness).toBeFocused();
+  await expect(start).toBeEnabled();
+  await expect(start).toBeInViewport({ ratio: 1 });
+  await expect(dialog.getByRole('heading', { name: 'Start review or circuit' })).toBeInViewport({ ratio: 1 });
+  const { scrollWidth, clientWidth } = await dialog.evaluate(element => ({
+    scrollWidth: element.scrollWidth,
+    clientWidth: element.clientWidth,
+  }));
+  expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
+});
 
 test('Windows Grok clipboard gestures send one native paste command through real xterm', async ({ page }) => {
   const writes: Array<{ sessionId: number; data: string }> = [];

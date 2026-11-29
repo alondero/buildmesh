@@ -1262,6 +1262,64 @@ fn recheck_with_client(
 }
 
 #[test]
+fn pr_review_preflight_only_stops_on_a_confirmed_conflict() {
+    use crate::circuit::model::OpenPrPolicy;
+
+    let fixture = dispatch_fixture();
+    for (status, body, conflicting) in [
+        (200, r#"{"mergeable":false}"#, true),
+        (200, r#"{"mergeable":true}"#, false),
+        (200, r#"{"mergeable":null}"#, false),
+        (503, "Try again later", false),
+    ] {
+        let (base, requests, endpoint) = fake_server(vec![
+            Scripted::ListPulls {
+                body: serde_json::json!([dispatch_pull_request_json()]),
+                expected_head: dispatch_expected_head(),
+            },
+            Scripted::Status(status, body),
+        ]);
+        let client = GitHubClient::for_test(&base, "fake-token").unwrap();
+        let publication = github::ensure_open_pr(
+            &fixture.view,
+            "open_pr",
+            Some(OpenPrPolicy::RequireExisting),
+            |_| {
+                Ok(crate::circuit::verification::WrapupState {
+                    dirty: false,
+                    pushed: true,
+                    branch: Some(DISPATCH_HEAD.into()),
+                    pr_url: None,
+                    pr_number: None,
+                    pr_required: false,
+                    repo_error: None,
+                })
+            },
+            |head| {
+                github::find_open_pr_for_handoff(&client, DISPATCH_OWNER, DISPATCH_REPO, head, true)
+            },
+            |_, _| panic!("review publication only reads an existing PR"),
+        );
+        if conflicting {
+            assert!(publication
+                .unwrap_err()
+                .contains("PR #314 has merge conflicts"));
+        } else {
+            assert!(matches!(
+                publication.unwrap(),
+                CircuitEvent::GithubActionResult {
+                    success: true,
+                    pr_number: Some(314),
+                    ..
+                }
+            ));
+        }
+        assert_eq!(requests.load(Ordering::SeqCst), 2);
+        endpoint.join().expect("deterministic endpoint");
+    }
+}
+
+#[test]
 fn open_pr_create_dispatch_crash_reconciles_found_pr_after_restart_without_second_create() {
     let fixture = dispatch_fixture();
     let (base, requests, endpoint) = fake_server(vec![

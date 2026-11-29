@@ -34,24 +34,7 @@ import { useMeshStore, type Mesh } from '../../src/stores/meshStore';
 import { useAgentNodeStore } from '../../src/stores/agentNodeStore';
 import type { GitHubPullRequest } from '../../src/types/generated/GitHubPullRequest';
 import { seedAgentNodes } from './helpers/seedAgentNodes';
-/**
- * Issue #2024 rank 6 - the GitHub feed commands return `{ items, completeness }`
- * rather than a bare array, so a truncated read can be stated instead of
- * silently looking complete. Fixtures below stay plain arrays; this wraps them
- * at the IPC boundary. `complete: true` keeps these tests focused on the
- * behaviour they were written for.
- */
-const feed = <T,>(items: T[]) => ({
-  items,
-  completeness: {
-    returned: items.length,
-    pages_fetched: items.length > 0 ? 1 : 0,
-    complete: true,
-    incomplete_reason: null,
-    reported_total: null,
-  },
-  next_cursor: null,
-});
+import { pullRequestFeed as feed } from './helpers/pullRequestFeed';
 
 // `@tauri-apps/plugin-opener`'s `openUrl` shells out to the OS to open an
 // external URL. Tauri 2's WebView silently drops `target="_blank"` without

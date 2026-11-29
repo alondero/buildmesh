@@ -1,11 +1,5 @@
 //! Tests for `agent::process`.
 //!
-//! Split out of `src-tauri/src/agent/process.rs` by issue #2451. The conventions this
-//! layout depends on — why the module keeps the name `tests`, and why every
-//! `#[path]` module needs an entry in `RUST_PATH_INCLUDES` — are
-//! documented once in `docs/development/rust-conventions.md`, under *Rust unit
-//! tests live in sibling `*_tests.rs` files*.
-//!
 //! Run with: cd src-tauri && cargo test agent::process::tests
 
 use super::*;
