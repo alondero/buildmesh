@@ -550,20 +550,6 @@ jobs:
     # Codex dispatch smoke. A lost runner is caught well before this cap.
     timeout-minutes: 90
     env:
-      # `CARGO_BUILD_JOBS` is deliberately absent, and must stay absent. Cargo
-      # defaults it to the runner's core count (4 on ubuntu-latest, measured by
-      # the `nproc` below), so naming it here buys nothing — but rust-cache
-      # hashes every `CARGO*`/`RUST*` variable into its cache key, so setting it
-      # *only* here gave this job a different key from all seven shards and the
-      # non-shard pass. Measured on run 38000250072: this job restored
-      # `...-65c564bd-47ff76ef` and wrote its compile to that entry, while every
-      # other Rust job restored `...-ecb08f1d-47ff76ef`. The shared entry the
-      # compile was supposed to publish was therefore read by nobody: all eight
-      # downstream jobs recompiled the crate anyway (~39s here, ~59s per shard).
-      # The old `CARGO_BUILD_JOBS: "1"` was a memory-pressure workaround; the 8
-      # GB swapfile below plus the lower-peak linker is the real fix, and cargo
-      # already parallelises across the runner's four cores without being told.
-      #
       # Debug symbols are the bulk of this crate's build output and buy a
       # pass/fail test run nothing. They also cost memory and link time.
       CARGO_PROFILE_DEV_DEBUG: "0"
@@ -635,37 +621,6 @@ jobs:
         with:
           workspaces: "src-tauri -> target"
           shared-key: linux-rust-target
-
-      # Record the runner's disk and memory budget, drop the image's unused
-      # toolchains, and add swap. Uploaded as an artifact rather than only
-      # printed: a runner that dies mid-build never flushes its log, which is
-      # exactly how the first attempts of issue #1520 lost their evidence.
-      - name: Prepare the runner (disk cleanup + swap)
-        run: |
-          {
-            echo "=== before ==="
-            df -h /
-            free -h
-            nproc
-          } | tee runner-budget.txt
-          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost "$AGENT_TOOLSDIRECTORY"
-          sudo fallocate -l 8G /mnt/buildmesh-swap || sudo dd if=/dev/zero of=/mnt/buildmesh-swap bs=1M count=8192 status=none
-          sudo chmod 600 /mnt/buildmesh-swap
-          sudo mkswap /mnt/buildmesh-swap
-          sudo swapon /mnt/buildmesh-swap
-          {
-            echo "=== after image cleanup + swap ==="
-            df -h /
-            free -h
-          } | tee -a runner-budget.txt
-
-      - name: Upload the runner budget report
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: rust-build-runner-budget
-          path: runner-budget.txt
-          retention-days: 7
 
       # Only `dist/mobile` has to exist before the compile:
       # rust-embed folds it into the test binary
