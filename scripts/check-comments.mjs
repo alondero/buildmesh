@@ -107,7 +107,11 @@ async function yamlComments(path, source) {
       value.forEach(visit);
     } else if (value && typeof value === 'object') {
       if (value.type === 'comment') {
-        comments.push({ start: value.offset, end: value.offset + value.source.length });
+        const lineStart = source.lastIndexOf('\n', value.offset - 1) + 1;
+        const lineEnd = source.indexOf('\n', value.offset);
+        const line = source.slice(lineStart, lineEnd === -1 ? source.length : lineEnd);
+        const actionVersionPin = actionsFile && /^\s*(?:-\s+)?uses:\s*[^\s#]+@[0-9a-f]{40}\s+#\s*v\d+\.\d+\.\d+\s*$/.test(line);
+        if (!actionVersionPin) comments.push({ start: value.offset, end: value.offset + value.source.length });
       } else {
         if (actionsFile && value.type === 'block-map') {
           const field = name => value.items.find(item => CST.resolveAsScalar(item.key)?.value === name)?.value;

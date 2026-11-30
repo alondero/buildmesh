@@ -1,0 +1,38 @@
+name: Install frontend dependencies
+description: Restore node_modules from an exact lockfile-keyed cache, repair it when needed, and seed the cache only from main.
+
+runs:
+  using: composite
+  steps:
+    - name: Restore node_modules
+      id: node-modules
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: node_modules
+        key: node-modules-${{ runner.os }}-${{ runner.arch }}-node22-${{ hashFiles('package-lock.json') }}
+        restore-keys: |
+          node-modules-${{ runner.os }}-${{ runner.arch }}-node22-
+
+    - name: Install exact frontend dependencies
+      shell: bash
+      run: |
+        set -euo pipefail
+        if [ "${{ steps.node-modules.outputs.cache-hit }}" != "true" ]; then
+          if [ -d node_modules ]; then
+            npm install --no-audit --no-fund
+          else
+            npm ci --no-audit --no-fund
+          fi
+        fi
+        npm ls --all --silent >/dev/null
+        if ! git diff --exit-code -- package.json package-lock.json; then
+          echo "::error::Installing frontend dependencies rewrote package.json or package-lock.json; the lockfile is not reproducible."
+          exit 1
+        fi
+
+    - name: Save node_modules for pull requests
+      if: steps.node-modules.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: node_modules
+        key: node-modules-${{ runner.os }}-${{ runner.arch }}-node22-${{ hashFiles('package-lock.json') }}

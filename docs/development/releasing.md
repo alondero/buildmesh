@@ -372,6 +372,24 @@ its own behind. Two changes keep the budget sustainable:
   resolves and verifies every package and runs its maintainer scripts, and only
   the transfer is skipped.
 
+Frontend dependencies use the same publish-from-main rule through
+`.github/actions/install-frontend-deps`: the cache key names the operating
+system, architecture, Node major and `package-lock.json`, and the cached content
+is `node_modules` itself rather than npm's download cache. An exact hit only
+validates the installed tree (`npm ls --all`); a partial hit is repaired with
+`npm install`, and an empty one is built with `npm ci`. The install fails if it
+rewrites `package.json` or `package-lock.json`, because either rewrite means the
+lockfile was not reproducible. Only `refs/heads/main` saves the exact entry, so
+pull requests can read the seeded cache while the main-only save condition keeps
+their private merge refs from adding per-pull-request copies. `setup-node`'s separate `cache: npm` entries
+are deliberately absent: they cost roughly 70 MB per platform to cache the
+input tarballs again after `node_modules` is already cached.
+
+The workflow checkouts are blobless full-history clones (`filter: blob:none`
+with `fetch-depth: 0`), not shallow clones. Git lazily fetches the blobs the
+checkout needs while retaining the commit and tag history the tests and release
+guards read.
+
 The apt cache key names the **package set**, not the composite action's own
 file. `apt-get install --print-uris` resolves the install without fetching
 anything and lists the `.deb` it would download; the digest of those filenames
