@@ -84,6 +84,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
+          filter: blob:none
 
       - name: Classify the changed paths
         id: classify
@@ -115,6 +116,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
 
       - name: Check every manifest agrees on one version
         run: node scripts/check-manifest-versions.mjs
@@ -160,6 +164,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
 
       # The two dependency-free checks come first, before anything that compiles.
       # They need no install and finish in seconds, so an unpinned action or a
@@ -247,6 +254,9 @@ jobs:
       # no dependencies, and skipping it is the point of the job being seconds.)
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
 
       - name: Refuse to pass unless the frontend branch is fully green
         run: node scripts/ci/quality-gate.mjs
@@ -281,19 +291,19 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
+          filter: blob:none
 
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: "22"
-          cache: "npm"
 
       # `npm ci` must precede every step that loads a dependency. `test:lint`
       # runs the ESLint fixture verifier in-process, and on a clean runner it
       # died with ERR_MODULE_NOT_FOUND for 'eslint' when this step sat below it
       # (issue #1520). Cheap gates first, expensive build after.
       - name: Install frontend dependencies
-        run: npm ci
+        uses: ./.github/actions/install-frontend-deps
 
       - name: Check agent infrastructure and changed-code rules
         env:
@@ -473,16 +483,16 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
+          filter: blob:none
 
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: "22"
-          cache: "npm"
 
       # `npm ci` is a dependency of `npx vitest`, and of the browser install.
       - name: Install frontend dependencies
-        run: npm ci
+        uses: ./.github/actions/install-frontend-deps
 
       # The browser build is ~170 MB and the pinned Playwright version is what
       # selects it, so cache on the lockfile that pins that version: this leg
@@ -568,6 +578,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
 
       # Tauri 2 on Linux links against webkit2gtk-4.1, librsvg2, libayatana-
       # appindicator3, libxdo, OpenSSL, and (for RUSTFLAGS above) lld even when
@@ -588,10 +601,9 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: "22"
-          cache: "npm"
 
       - name: Install frontend dependencies
-        run: npm ci
+        uses: ./.github/actions/install-frontend-deps
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@89b12181fb390509a0842a86cc55eeb8eb928c1d # stable
@@ -828,6 +840,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
 
       - uses: ./.github/actions/install-linux-build-deps
         with:
@@ -931,6 +946,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
 
       - uses: ./.github/actions/install-linux-build-deps
         with:
@@ -1123,15 +1141,17 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
 
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: "22"
-          cache: "npm"
 
       - name: Install frontend dependencies
-        run: npm ci
+        uses: ./.github/actions/install-frontend-deps
 
       # The browser build is ~170 MB and the pinned Playwright version is what
       # selects it, so cache on the lockfile that pins that version: this job
@@ -1203,12 +1223,14 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
 
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: "22"
-          cache: "npm"
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@89b12181fb390509a0842a86cc55eeb8eb928c1d # stable
@@ -1234,7 +1256,7 @@ jobs:
           cache-targets: ${{ matrix.os == 'windows-latest' }}
 
       - name: Install frontend dependencies
-        run: npm ci
+        uses: ./.github/actions/install-frontend-deps
 
       # Compile and link the real Tauri application on each remaining host,
       # including the frontend beforeBuildCommand, without spending time or
@@ -1298,12 +1320,14 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
 
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: "22"
-          cache: "npm"
 
       - name: Run the native candidate audit CLI success path
         run: node --test tests/agent-infra/macos-candidate-audit.test.mjs
@@ -1326,7 +1350,7 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Install frontend dependencies
-        run: npm ci
+        uses: ./.github/actions/install-frontend-deps
 
       - name: Generate a disposable updater signing key
         shell: bash
