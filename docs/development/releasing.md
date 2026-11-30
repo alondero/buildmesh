@@ -218,9 +218,8 @@ then only checks that `Quality (Linux)`, `Rust build (compile)`, every shard, th
 non-shard pass, and `Detect changes` all succeeded, so it certifies a fully
 green tree without adding a serial stage of its own. The old shape queued
 everything behind one ~10-minute frontend job; this one does not. `Rust build
-(compile)` compiles every Rust test binary once — with `lld` and a runner
-swapfile in place of the old single-threaded `CARGO_BUILD_JOBS=1` — and the
-shards restore that cache instead of rebuilding.
+(compile)` compiles the Rust test binaries with `lld` before the shards
+start.
 
 `Quality (Linux)` keeps its name and does no work: the static gates and the
 vitest suites run as parallel jobs, because one `vitest run tests/unit
