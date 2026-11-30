@@ -311,7 +311,7 @@ top-level block rather than adding to it, which is what keeps `verify` in
 `release.yml` from escalating to `contents: write` through the release job
 alongside it.
 
-- `verify.yml`, `build.yml`, `ci-retry.yml`, `android.yml`, `release.yml`:
+- `verify.yml`, `build.yml`, `android.yml`, `release.yml`:
   `contents: read` at the top level.
 - `release.yml`'s `release` job alone holds `contents: write`, for creating the
   GitHub Release and uploading artifacts.

@@ -756,23 +756,6 @@ jobs:
   # more now that the groups are cheap. Revisit if the slowest shard grows
   # past the setup cost again.
   #
-  # The job cap is the price of a lost runner: the guard below cannot fire on
-  # a runner that is gone, so the job waits out `timeout-minutes` before the
-  # CI retry can re-run it. The October 2026 `services` losses were this
-  # shape for a specific reason: cancelling a verification shelled out to
-  # procps `kill -KILL -<pid>`, and Ubuntu 24.04's kill keeps only the first
-  # digit of a negative id. A pid starting with 1 becomes -1, which signals
-  # every process the runner user can kill, including the runner agent, so
-  # the guard never runs. `process_util::kill_process_group` calls kill(2)
-  # with the whole id instead. At 40 minutes each of the five lost `services`
-  # runners in October 2026 held its run for 45-60 minutes.
-  #
-  # Raising the shard cap from 15 to 30 doubles what a lost runner costs the
-  # run before the CI retry can act, and that is the trade: a setup that can
-  # legitimately take sixteen minutes does not fit in fifteen. 30 is still
-  # well under the 40-minute cap whose five lost `services` runners held
-  # their run for 45-60 minutes.
-  #
   # The cap is the sum of the setup and the guard, and both halves are real
   # numbers rather than assumptions. The setup is the composite action's own
   # deadlines -- five minutes for `apt-get update`, two for the resolution

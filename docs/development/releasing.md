@@ -308,7 +308,7 @@ exactly the cap, which is the condition in which a job is cancelled with
 neither a log nor a conclusion.
 
 Raising the caps is not free: the cap is what a *lost* runner costs the run
-before the CI retry can act, so a shard now waits out thirty minutes instead
+before the failure is reported, so a shard now waits out thirty minutes instead
 of fifteen, and the non-shard pass seventy-five instead of sixty. That is the
 price of a setup that can legitimately take sixteen minutes, and thirty is
 still well under the forty-minute cap whose five lost `services` runners
@@ -533,17 +533,10 @@ scheduled run has no pull request to turn red. Its concurrency group is keyed
 by event name, so a push to `main` cannot cancel a weekly run and suppress the
 alert it would have raised.
 
-Infra flakiness clears itself, too: whenever a Build run ends unsuccessfully,
-and every 15 minutes as a backstop, `.github/workflows/ci-retry.yml` runs
-`scripts/ci/retry-failed-runs.mjs`, which re-runs the failed jobs of at most
-three Build runs — first attempts only, less than six hours
-old, the newest run for their event and head branch, and for pull requests
-only while the PR is still open. It never retries a second time, so a
-genuinely broken tree stays red instead of being re-rolled until it goes
-green, and `--failed` means a blip in one shard re-runs that shard rather than
-the whole fan-out. A lost runner reports nothing until its job cap expires, so
-the Rust shards cap at 15 minutes: that cap, not the retry, is what a lost
-shard runner costs.
+Build failures are not automatically rerun. A failure stays attached to the
+attempt that produced it, so a red run is evidence to diagnose rather than a
+signal to re-roll. A lost runner can stay invisible until its job cap
+expires; that cap is what a lost shard runner costs.
 
 `WSL Codex profile contract (opt-in)` is `workflow_dispatch`-only. It runs a
 `#[ignore]`d test that needs a real WSL guest, and a hosted Windows image ships
