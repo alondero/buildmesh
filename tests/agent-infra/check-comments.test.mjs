@@ -20,6 +20,8 @@ test('recognizes comments in code and preserves comment-like literals', async ()
     ['workflow.yml', 'name: "a # b" # YAML\ntext: |\n  # data\n', ['# YAML']],
     ['.github/workflows/check.yml', 'steps:\n  - run: |\n      cat <<EOF\n      # data\n      EOF\n      # Bash\n  - shell: pwsh\n    run: |\n      # PowerShell\n',
       ['# Bash', '# PowerShell']],
+    ['.github/actions/install/action.yml', 'steps:\n  - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0\n  - run: echo ok # rationale\n',
+      ['# rationale']],
     ['theme.toml', 'name = "a # b" # TOML', ['# TOML']],
     ['index.html', '<!-- HTML --><script>const s = "// literal"; // script\n</script><style>/* style */</style>',
       ['<!-- HTML -->', '// script', '/* style */']],

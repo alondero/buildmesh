@@ -95,6 +95,27 @@ test('no green gate without a successful classification', () => {
   }
 });
 
+test('typechecking uses Bun rather than the serial TypeScript 5 compiler', () => {
+  const packageJson = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'package.json'), 'utf8'));
+  assert.match(packageJson.scripts.build, /^bun check --no-pretty && npm run build:bundles$/);
+  assert.match(packageJson.scripts['build:bundles'], /^vite build && vite build --mode mobile$/);
+  const tauriConfig = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'src-tauri', 'tauri.conf.json'), 'utf8'));
+  assert.equal(tauriConfig.build.beforeBuildCommand, 'npm run build:bundles', 'native compile jobs must not need a typechecker installation merely to rebuild the frontend');
+  assert.match(packageJson.scripts['check:wire-fixtures'], /^bun check --project tsconfig\.wire-fixtures\.json --no-pretty$/);
+
+  const gates = jobBlock('quality-gates');
+  assert.match(gates, /uses: oven-sh\/setup-bun@[0-9a-f]{40}/, 'CI must install the pinned Bun runtime before typechecking');
+  const harnessCheck = fs.readFileSync(path.join(process.cwd(), 'scripts', 'harness-check.mjs'), 'utf8');
+  assert.match(harnessCheck, /fast-types.*bun/, 'the local fast gate must run the same checker as CI');
+});
+
+test('the live known-flake issue check is authenticated in CI', () => {
+  const gates = jobBlock('quality-gates');
+  const step = gates.match(/- name: Check agent infrastructure and changed-code rules\n([\s\S]*?)(?=\n {6}- name:)/)?.[1];
+  assert.ok(step, 'quality-gates has no agent-infrastructure step');
+  assert.match(step, /GH_TOKEN: \$\{\{ github\.token \}\}/, 'the live GitHub issue lookup must not depend on the unauthenticated rate limit');
+});
+
 test('the aggregate job never skips itself', () => {
   // The structural half of the contract. The rules above are only reachable if
   // the job runs in every class, and the condition below is where the original

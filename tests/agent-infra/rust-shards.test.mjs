@@ -5,6 +5,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { exactTestBatches, listedUnitTests, partitionUnitTests, readShards, repoRoot } from '../../scripts/ci/rust-shards.mjs';
+import { packageRustTestBinaries } from '../../scripts/ci/package-rust-test-binaries.mjs';
 
 test('the shard list is read from the real verify workflow', () => {
   const shards = readShards();
@@ -95,4 +96,23 @@ test('CI shard runner selects exact names from the compiled Cargo fixture', t =>
   assert.match(fallback, /2 passed/);
 
   assert.match(runShard('git-env-preferences'), /0 assigned tests/);
+});
+
+test('CI shard runner uses the prebuilt artifact without cargo on PATH', async t => {
+  const cwd = mkdtempSync(join(tmpdir(), 'buildmesh-rust-shard-artifact-'));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  writeFileSync(join(cwd, 'Cargo.toml'), '[package]\nname="shard-artifact-fixture"\nversion="0.1.0"\nedition="2021"\n');
+  writeFileSync(join(cwd, 'Cargo.lock'), 'version = 4\n[[package]]\nname = "shard-artifact-fixture"\nversion = "0.1.0"\n');
+  mkdirSync(join(cwd, 'src'));
+  writeFileSync(join(cwd, 'src/lib.rs'), 'mod db { #[test] fn migrates() {} }\n');
+  const packaged = await packageRustTestBinaries(cwd);
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => name.toLowerCase() !== 'path'));
+  env.PATH = join(cwd, 'empty-path');
+  env.CARGO_TARGET_DIR = join(cwd, 'target');
+  const result = spawnSync(process.execPath, [join(repoRoot, 'scripts/ci/run-rust-shard.mjs'), 'db'], { cwd, env, encoding: 'utf8' });
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /test db::migrates \.\.\. ok/);
+  assert.match(result.stdout, /1 passed/);
+  assert.ok(packaged.targets > 0, 'the fixture produced a test executable');
 });
