@@ -111,7 +111,7 @@ test('typechecking uses Bun rather than the serial TypeScript 5 compiler', () =>
 
 test('the live known-flake issue check is authenticated in CI', () => {
   const gates = jobBlock('quality-gates');
-  const step = gates.match(/- name: Check agent infrastructure and changed-code rules\n([\s\S]*?)(?=\n      - name:)/)?.[1];
+  const step = gates.match(/- name: Check agent infrastructure and changed-code rules\n([\s\S]*?)(?=\n {6}- name:)/)?.[1];
   assert.ok(step, 'quality-gates has no agent-infrastructure step');
   assert.match(step, /GH_TOKEN: \$\{\{ github\.token \}\}/, 'the live GitHub issue lookup must not depend on the unauthenticated rate limit');
 });
