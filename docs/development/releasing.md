@@ -497,22 +497,26 @@ smoke` targets (a one-off check does not justify three persistent target
 caches).
 
 The Intel bundle-name job is the macOS leg that does keep dependency
-artifacts. `macos-candidate-audit-test` runs on `macos-15-intel` and uses
-rust-cache with `shared-key: macos-intel-audit`. That key is not
+artifacts. `macos-candidate-audit-test` runs on `macos-15` (Apple Silicon)
+and cross-compiles `x86_64-apple-darwin`. It uses rust-cache with
+`shared-key: macos-intel-cross-audit`. That key is not
 `linux-rust-target`: a Darwin target directory must not restore over the
-Linux entry. rust-cache works around the macOS target-directory corruption
-that keeps the platform-smoke leg uncached, and this job stores dependency
-artifacts only. rust-cache does not store the workspace crate, so a source
-change still compiles it.
+Linux entry. It is also not the retired native-Intel key: build scripts and
+proc macros are compiled for the host architecture, so an Intel-host cache is
+not a valid Apple Silicon-host cache. rust-cache works around the macOS
+target-directory corruption that keeps the platform-smoke leg uncached, and
+this job stores dependency artifacts only. rust-cache does not store the
+workspace crate, so a source change still compiles it.
 
 A pull request restores that entry and must not save one. GitHub keeps a
 pull-request cache private to that pull request, and this repository is
 already at the 10 GB cap, so a private copy would evict an entry another
 pull request can read. `save-if` is `github.ref == 'refs/heads/main'`. The
-job also runs when the event is not a pull request and the ref is
-`refs/heads/main` — a push to `main`, the weekly schedule, and a manual
-dispatch on `main` — because those runs are the ones allowed to publish the
-entry. A tag push does not match that ref. The first push after a lockfile
+job also runs on a manual branch dispatch so the cross-compile is exercised
+before a pull request, but only non-pull-request runs on `refs/heads/main` —
+a push to `main`, the weekly schedule, and a manual dispatch on `main` — are
+allowed to publish the entry. A tag push does not match that ref. The first
+push after a lockfile
 change pays the cold build once. Debug symbols are off
 (`CARGO_PROFILE_DEV_DEBUG`, `CARGO_PROFILE_TEST_DEBUG`, and
 `CARGO_INCREMENTAL` are `0`): the job checks bundle file names, and the
