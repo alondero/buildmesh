@@ -1208,23 +1208,6 @@ jobs:
   macos-candidate-audit-test:
     name: macOS candidate audit and Intel bundle names
     needs: changes
-    # A cold Tauri build costs about twelve minutes, and it is the whole
-    # pull-request critical path when Rust changed (measured p50 14 minutes
-    # over the first attempts of 8–14 Nov 2026). The compile, not the DMG, is
-    # that time. rust-cache restores the dependency artifacts and works around
-    # the macOS cache corruption itself, so this job no longer stays cold on
-    # purpose. Apple Silicon hardware cross-compiles the Intel target much
-    # faster than the retiring Intel runners build it natively; the job still
-    # runs on macOS and checks the real x86_64 bundle layout.
-    #
-    # A pull request must not save the cache. GitHub keeps a pull-request
-    # cache private to that pull request, and the repository is already at
-    # its 10 GB cap from copies no other pull request can read. Only a run
-    # on `main` publishes a cache every pull request can restore. Pushes
-    # and the weekly schedule are those runs; a pull request or manual branch
-    # dispatch only restores. The first push after a lockfile change pays the
-    # cold build once.
-    #
     # Debug info is off for the same reason as the platform smoke: the
     # bundle-name check does not read symbols, and they dominate the link
     # and the cache entry.
