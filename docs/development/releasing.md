@@ -360,10 +360,21 @@ the apt `.deb` entry is ~73 MB, and a pull-request merge ref cannot read
 another pull request's entry, so each Rust-touching pull request leaves one of
 its own behind. Two changes keep the budget sustainable:
 
-- The Linux Rust jobs share one rust-cache entry (`shared-key:
-  linux-rust-target`) instead of one per job id. They were saving nine
-  near-identical ~590 MB copies of the same dependency artifacts — rust-cache
-  never stores the workspace crate, so the duplication bought nothing.
+- `rust-build` compiles the workspace test executables once, packages them as
+  the short-lived `rust-test-binaries` artifact, and the shards plus the
+  non-shard pass download that artifact instead of restoring the Cargo target
+  cache. rust-cache cannot publish a new immutable entry to jobs that have
+  already started, so restoring the target directory made every downstream job
+  recompile the workspace crate for its own commit. The artifact carries the
+  one thing that commit actually needs: the executables.
+- `rust-build` keeps a dependency-only rust-cache entry (`shared-key:
+  linux-rust-target`) so its own compile does not rebuild unchanged registry
+  crates. The non-shard pass restores that entry only when the repository has
+  a runnable doctest; `scripts/ci/rust-doctests.mjs` scans the Rust doc
+  comments conservatively, treats unknown fence forms as runnable, and skips
+  `cargo test --doc` only when there are no doctests to execute. Text, JSON,
+  and `ignore` examples are not executable doctests, so skipping their empty
+  run hides no test result.
 - The apt `.deb` set (`.github/actions/install-linux-build-deps`) and the
   Playwright browser build are cached. apt keeps them in
   `Dir::Cache::archives`, which the composite action redirects into the

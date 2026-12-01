@@ -20,3 +20,5 @@
 # only in the maintainer's ~/.tauri/ and in the TAURI_SIGNING_PRIVATE_KEY
 # GitHub Actions secret. This is a defensive net (issue #826).
 *.key
+
+/test-binaries/

@@ -59,6 +59,11 @@ const RUST_TOOLING_FILES = new Set([
   'scripts/ci/rust-shards.mjs', // Partitions the discovered unit-test names.
   'scripts/check-rust-shard-coverage.mjs', // Validates the plan against libtest.
   'scripts/ci/run-rust-shard.mjs',
+  'scripts/ci/run-rust-nonshard.mjs',
+  'scripts/ci/run-rust-fuzz-smoke.mjs',
+  'scripts/ci/rust-test-artifact.mjs',
+  'scripts/ci/package-rust-test-binaries.mjs',
+  'scripts/ci/rust-doctests.mjs',
   'scripts/harness-test-failures.mjs', // Parses Rust failures and accepts reruns.
   'scripts/prepare-conpty.mjs', // build.rs runs it to stage the Windows runtime.
   'scripts/conpty-LICENSE.txt', // Input copied by prepare-conpty during the build.
