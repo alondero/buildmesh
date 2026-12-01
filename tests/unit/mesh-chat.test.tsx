@@ -1,0 +1,261 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MeshChat } from '../../src/components/Mesh/MeshChat';
+import { useMeshStore } from '../../src/stores/meshStore';
+import { useCompanionStore } from '../../src/stores/companionStore';
+import { useMeshRooms, postMessage, updateComposer } from '../../src/stores/meshRoomStore';
+import { seedAgentNodes } from './helpers/seedAgentNodes';
+import { makeAgentNode } from './helpers/makeAgentNode';
+import type { Mesh } from '../../src/types/generated/Mesh';
+import type { CompanionTask } from '../../src/types/generated/CompanionTask';
+
+const handoverToAgent = vi.hoisted(() => vi.fn(async () => null as string | null));
+vi.mock('../../src/lib/tauri/agent', async importOriginal => ({
+  ...(await importOriginal<typeof import('../../src/lib/tauri/agent')>()),
+  handoverToAgent,
+}));
+const executeCompanionPrompt = vi.hoisted(() => vi.fn());
+vi.mock('../../src/lib/tauri/agentNode', async importOriginal => ({
+  ...(await importOriginal<typeof import('../../src/lib/tauri/agentNode')>()),
+  getNodeGlance: vi.fn(async () => ({ transcript: null, observed_at_ms: 0 })),
+}));
+vi.mock('../../src/lib/tauri/companion', () => ({
+  getCompanionTask: vi.fn(async () => null),
+  executeCompanionPrompt,
+  cancelCompanionTask: vi.fn(async () => {}),
+  respondCompanionConfirmation: vi.fn(async () => {}),
+}));
+
+const mesh: Mesh = {
+  id: 1, name: 'buildmesh', path: '/repo/buildmesh', layout: 'grid', position: 0, created_at: '2026-01-01',
+  build_command: null, run_command: null, model: null, effort: null, use_worktree: false, worktree_mode: null,
+  default_provider: null, base_ref: 'main', scratchpad: '', sandbox: false, pre_spawn_pool_size: 0, color: null,
+  root_build_command: null, root_run_command: null, circuit_run_capacity: 2, worktree_directory: null,
+};
+
+const companionTask = (overrides: Partial<CompanionTask> = {}): CompanionTask => ({
+  id: 'task-1', generation: 1, revision: 1, prompt: 'p', status: 'completed', steps: [],
+  confirmation: null, response: 'Done.', error: null, navigation: null, mesh_id: 1, ...overrides,
+});
+
+function seedNodes() {
+  seedAgentNodes([
+    makeAgentNode({ id: 2, mesh_id: 1, position: 0, name: 'fix-terminal-blank', provider: 'claude' }),
+    makeAgentNode({ id: 3, mesh_id: 1, position: 1, name: 'diff-panel-refactor', provider: 'codex' }),
+    makeAgentNode({ id: 4, mesh_id: 1, position: 2, name: 'shell', provider: 'terminal' }),
+  ]);
+}
+
+function type(input: HTMLElement, value: string) {
+  fireEvent.change(input, { target: { value } });
+}
+
+function inputBox() {
+  return screen.getByRole('textbox', { name: 'Message', exact: true });
+}
+
+beforeEach(() => {
+  localStorage.clear();
+  handoverToAgent.mockReset().mockResolvedValue(null);
+  executeCompanionPrompt.mockReset().mockImplementation(async (prompt: string, meshId?: number) =>
+    companionTask({ prompt, mesh_id: meshId ?? null }));
+  useMeshStore.setState({ meshes: [mesh], meshesById: new Map([[1, mesh]]), selectedMeshId: 1 });
+  useCompanionStore.setState({ task: null, visible: false, starting: false, error: null });
+  useMeshRooms.setState({ rooms: {} });
+  updateComposer(1, { draft: '', sending: false, error: '' });
+  seedNodes();
+  Element.prototype.scrollIntoView = vi.fn();
+});
+
+describe('MeshChat mention menu', () => {
+  it('opens the menu above the chat bar when typing @, excluding terminal nodes', () => {
+    render(<MeshChat />);
+    const input = inputBox();
+    fireEvent.focus(input);
+    type(input, '@');
+    const menu = screen.getByTestId('mesh-chat-mention-menu');
+    expect(menu).toBeTruthy();
+    const options = screen.getAllByRole('option');
+    const labels = options.map(o => o.textContent);
+    expect(labels.some(l => l?.includes('Companion'))).toBe(true);
+    expect(labels.some(l => l?.includes('fix-terminal-blank'))).toBe(true);
+    expect(labels.some(l => l?.includes('diff-panel-refactor'))).toBe(true);
+    expect(labels.some(l => l?.includes('shell'))).toBe(false);
+  });
+
+  it('filters options as the query narrows', () => {
+    render(<MeshChat />);
+    const input = inputBox();
+    fireEvent.focus(input);
+    type(input, '@diff');
+    const options = screen.getAllByRole('option');
+    expect(options).toHaveLength(1);
+    expect(options[0].textContent).toContain('diff-panel-refactor');
+  });
+
+  it('navigates with arrows and selects with Enter without sending', async () => {
+    render(<MeshChat />);
+    const input = inputBox();
+    fireEvent.focus(input);
+    type(input, '@');
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    fireEvent.keyDown(input, { key: 'ArrowUp' });
+    const selected = screen.getAllByRole('option').findIndex(o => o.getAttribute('aria-selected') === 'true');
+    expect(selected).toBe(1);
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await waitFor(() => expect((input as HTMLTextAreaElement).value).toBe('@fix-terminal-blank '));
+    expect(screen.queryByTestId('mesh-chat-mention-menu')).toBeNull();
+    expect(handoverToAgent).not.toHaveBeenCalled();
+    expect(executeCompanionPrompt).not.toHaveBeenCalled();
+  });
+
+  it('selects with Tab and with mouse click', async () => {
+    render(<MeshChat />);
+    const input = inputBox();
+    fireEvent.focus(input);
+    type(input, '@diff');
+    fireEvent.keyDown(input, { key: 'Tab' });
+    await waitFor(() => expect((input as HTMLTextAreaElement).value).toBe('@diff-panel-refactor '));
+    type(input, '');
+    fireEvent.change(input, { target: { value: '@fix' } });
+    fireEvent.click(screen.getAllByRole('option')[0]);
+    await waitFor(() => expect((input as HTMLTextAreaElement).value).toBe('@fix-terminal-blank '));
+  });
+
+  it('dismisses the menu with Escape', async () => {
+    render(<MeshChat />);
+    const input = inputBox();
+    fireEvent.focus(input);
+    type(input, '@');
+    expect(screen.queryByTestId('mesh-chat-mention-menu')).not.toBeNull();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByTestId('mesh-chat-mention-menu')).toBeNull());
+  });
+
+  it('stays closed after picking a name that prefixes another node', async () => {
+    seedAgentNodes([
+      makeAgentNode({ id: 5, mesh_id: 1, position: 0, name: 'api', provider: 'claude' }),
+      makeAgentNode({ id: 6, mesh_id: 1, position: 1, name: 'api server', provider: 'claude' }),
+    ]);
+    render(<MeshChat />);
+    const input = inputBox();
+    fireEvent.focus(input);
+    type(input, '@api');
+    fireEvent.click(screen.getAllByRole('option').find(o => o.textContent?.includes('api') && !o.textContent?.includes('server'))!);
+    await waitFor(() => expect((input as HTMLTextAreaElement).value).toBe('@api '));
+    expect(screen.queryByTestId('mesh-chat-mention-menu')).toBeNull();
+  });
+
+  it('has no legacy Message recipient dropdown', () => {
+    render(<MeshChat />);
+    expect(screen.queryByLabelText('Message recipient')).toBeNull();
+  });
+});
+
+describe('MeshChat send routing', () => {
+  it('sends an untagged message to Companion only', async () => {
+    render(<MeshChat />);
+    const input = inputBox();
+    type(input, 'status update please');
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await waitFor(() => expect(executeCompanionPrompt).toHaveBeenCalled());
+    expect(executeCompanionPrompt.mock.calls[0][0]).toBe('status update please');
+    expect(handoverToAgent).not.toHaveBeenCalled();
+  });
+
+  it('sends @node to the node with a stripped body and skips Companion', async () => {
+    render(<MeshChat />);
+    const input = inputBox();
+    type(input, '@fix-terminal-blank use the existing parser.');
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await waitFor(() => expect(handoverToAgent).toHaveBeenCalledWith(2, 'use the existing parser.', 1));
+    expect(executeCompanionPrompt).not.toHaveBeenCalled();
+  });
+
+  it('sends @Companion explicitly to Companion with a stripped body', async () => {
+    render(<MeshChat />);
+    const input = inputBox();
+    type(input, '@Companion review the fleet');
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await waitFor(() => expect(executeCompanionPrompt).toHaveBeenCalled());
+    expect(executeCompanionPrompt.mock.calls[0][0]).toBe('review the fleet');
+    expect(handoverToAgent).not.toHaveBeenCalled();
+  });
+
+  it('fans out to both tagged nodes without calling Companion', async () => {
+    render(<MeshChat />);
+    const input = inputBox();
+    type(input, '@fix-terminal-blank @diff-panel-refactor sync up');
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await waitFor(() => expect(handoverToAgent).toHaveBeenCalledTimes(2));
+    expect(handoverToAgent).toHaveBeenCalledWith(2, 'sync up', 1);
+    expect(handoverToAgent).toHaveBeenCalledWith(3, 'sync up', 1);
+    expect(executeCompanionPrompt).not.toHaveBeenCalled();
+  });
+
+  it('delivers to both when a node and Companion are tagged together', async () => {
+    render(<MeshChat />);
+    const input = inputBox();
+    type(input, '@fix-terminal-blank @Companion review this');
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await waitFor(() => expect(executeCompanionPrompt).toHaveBeenCalled());
+    expect(handoverToAgent).toHaveBeenCalledWith(2, 'review this', 1);
+  });
+
+  it('disables Send for a tag-only draft', () => {
+    render(<MeshChat />);
+    const input = inputBox();
+    type(input, '@fix-terminal-blank');
+    expect((screen.getByRole('button', { name: 'Send', exact: true }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('preserves only the failed recipient on partial failure', async () => {
+    handoverToAgent.mockImplementation(async (nodeId: number) => {
+      if (nodeId === 3) throw new Error('Node disconnected');
+      return null;
+    });
+    render(<MeshChat />);
+    const input = inputBox();
+    type(input, '@fix-terminal-blank @diff-panel-refactor sync up');
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Node disconnected'));
+    expect((input as HTMLTextAreaElement).value).toBe('@diff-panel-refactor sync up');
+  });
+
+  it('blocks untagged send while Companion is busy but allows node sends', async () => {
+    useCompanionStore.setState({ task: companionTask({ status: 'running' }), starting: false });
+    render(<MeshChat />);
+    const input = inputBox();
+    type(input, 'are you there');
+    expect((screen.getByRole('button', { name: 'Send', exact: true }) as HTMLButtonElement).disabled).toBe(true);
+    type(input, '@fix-terminal-blank go ahead');
+    const send = screen.getByRole('button', { name: 'Send', exact: true }) as HTMLButtonElement;
+    expect(send.disabled).toBe(false);
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await waitFor(() => expect(handoverToAgent).toHaveBeenCalledWith(2, 'go ahead', 1));
+    expect(executeCompanionPrompt).not.toHaveBeenCalled();
+  });
+
+  it('keeps the draft when delivery fails', async () => {
+    handoverToAgent.mockRejectedValue(new Error('Node disconnected'));
+    render(<MeshChat />);
+    const input = inputBox();
+    type(input, '@fix-terminal-blank keep this draft');
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Node disconnected'));
+    expect((input as HTMLTextAreaElement).value).toBe('@fix-terminal-blank keep this draft');
+  });
+});
+
+describe('MeshChat reply', () => {
+  it('inserts the node tag and focuses the textarea', async () => {
+    render(<MeshChat />);
+    act(() => postMessage(1, {
+      id: 'm1', at: Date.now(), author: 'diff-panel-refactor', nodeId: 3, kind: 'node', text: 'Parser question?',
+    }));
+    fireEvent.click(screen.getByRole('button', { name: 'Reply to diff-panel-refactor' }));
+    await waitFor(() => expect((inputBox() as HTMLTextAreaElement).value).toBe('@diff-panel-refactor '));
+    await waitFor(() => expect(document.activeElement).toBe(inputBox()));
+  });
+});

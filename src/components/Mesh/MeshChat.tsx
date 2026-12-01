@@ -1,12 +1,18 @@
-import { lazy, Suspense, useEffect, useMemo, useRef } from 'react';
+import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { handoverToAgent } from '../../lib/tauri/agent';
 import { getNodeGlance } from '../../lib/tauri/agentNode';
 import { formatError } from '../../lib/errorUtils';
+import { getNodeStatusConfig } from '../../lib/status';
+import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { useAllAgentNodes, useAgentNodeStore } from '../../stores/agentNodeStore';
 import { useMeshStore, type Mesh } from '../../stores/meshStore';
 import { companionRunning, useCompanionStore } from '../../stores/companionStore';
 import { loadRoom, postMessage, updateComposer, useComposer, useMeshRooms, useRoom } from '../../stores/meshRoomStore';
 import { useUIStore } from '../../stores/uiStore';
+import {
+  buildMentionTargets, filterMentionTargets, findMentionTrigger, insertMention, prependMention,
+  resolveMessageTargets, type MentionTarget,
+} from './meshChatMentions';
 
 const CompanionResponse = lazy(() => import('../CommandOmnibar/CompanionResponse'));
 
@@ -40,46 +46,99 @@ function useRoomTranscripts(meshId: number) {
 function Conversation({ mesh }: { mesh: Mesh }) {
   const nodes = useAllAgentNodes();
   const members = useMemo(() => nodes.filter(n => n.mesh_id === mesh.id), [mesh.id, nodes]);
+  const mentionTargets = useMemo(() => buildMentionTargets(members), [members]);
   const room = useRoom(mesh.id);
   const task = useCompanionStore(s => s.task);
   const taskError = useCompanionStore(s => s.error);
   const starting = useCompanionStore(s => s.starting);
   const ownTask = task?.mesh_id === mesh.id ? task : null;
   useRoomTranscripts(mesh.id);
-  const { target, draft, sending, error } = useComposer(mesh.id);
+  const { draft, sending, error } = useComposer(mesh.id);
   const update = (patch: Parameters<typeof updateComposer>[1]) => updateComposer(mesh.id, patch);
   const input = useRef<HTMLTextAreaElement>(null);
   const log = useRef<HTMLDivElement>(null);
   const atBottom = useRef(true);
   const busy = starting || companionRunning(task);
-  const recipient = members.find(n => String(n.id) === target);
-  const canSend = !!draft.trim() && !sending && (target === 'assistant' ? !busy : !!recipient);
+  const [caret, setCaret] = useState(0);
+  const [focused, setFocused] = useState(false);
+  const [dismissedStart, setDismissedStart] = useState<number | null>(null);
+  const [highlight, setHighlight] = useState(0);
+  const mentionMenuId = useId();
+  const optionRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const optionId = (id: string) => `${mentionMenuId}-${id}`;
+  const trigger = focused && !sending ? findMentionTrigger(draft, caret) : null;
+  const triggerKey = trigger ? `${trigger.start}:${trigger.query}` : '';
+  useEffect(() => { setHighlight(0); }, [triggerKey]);
+  useEffect(() => {
+    if (trigger === null && dismissedStart !== null) setDismissedStart(null);
+    else if (trigger !== null && dismissedStart !== null && trigger.start !== dismissedStart) setDismissedStart(null);
+  }, [trigger, dismissedStart]);
+  const triggerQuery = trigger?.query ?? null;
+  const matches = useMemo(() => (triggerQuery !== null ? filterMentionTargets(mentionTargets, triggerQuery) : []), [mentionTargets, triggerQuery]);
+  const menuOpen = trigger !== null && trigger.start !== dismissedStart && matches.length > 0;
+  const activeIndex = menuOpen ? Math.min(highlight, matches.length - 1) : -1;
+  useEffect(() => {
+    if (activeIndex >= 0) optionRefs.current[activeIndex]?.scrollIntoView?.({ block: 'nearest' });
+  }, [activeIndex]);
+  const resolved = useMemo(() => resolveMessageTargets(draft, mentionTargets), [draft, mentionTargets]);
+  const needsCompanion = resolved.recipients.some(r => r.kind === 'assistant');
+  const canSend = !!resolved.body && !sending && (!needsCompanion || !busy);
+  useEscapeKey(() => { if (trigger) setDismissedStart(trigger.start); }, menuOpen);
   useEffect(() => { loadRoom(mesh.id); }, [mesh.id]);
   useEffect(() => {
     if (atBottom.current && log.current) log.current.scrollTop = log.current.scrollHeight;
   }, [room.messages, ownTask?.revision]);
 
+  function pickMention(item: MentionTarget) {
+    if (!trigger) return;
+    const next = insertMention(draft, trigger, item);
+    update({ draft: next.text });
+    setCaret(next.caret);
+    setDismissedStart(trigger.start);
+    requestAnimationFrame(() => {
+      input.current?.focus();
+      input.current?.setSelectionRange(next.caret, next.caret);
+    });
+  }
+
   async function send() {
     if (!canSend) return;
-    const text = draft.trim();
+    const body = resolved.body;
     const sentAt = Date.now();
     update({ sending: true, error: '' });
     atBottom.current = true;
+    const failed: { target: MentionTarget; message: string }[] = [];
     try {
-      if (target === 'assistant') {
-        const context = room.messages.slice(-12).map(m => ({ author: m.author, to: m.recipient, text: m.text.slice(-400) }));
-        const ok = await useCompanionStore.getState().execute(text, mesh.id, JSON.stringify(context));
-        if (!ok) throw new Error(useCompanionStore.getState().error || 'Companion is working on another request.');
-      } else {
-        if (!recipient || useAgentNodeStore.getState().nodesById[recipient.id]?.mesh_id !== mesh.id) {
-          throw new Error('The selected node is no longer in this mesh.');
+      for (const target of resolved.recipients) {
+        try {
+          if (target.kind === 'assistant') {
+            const messages = useMeshRooms.getState().rooms[mesh.id]?.messages ?? room.messages;
+            const context = messages.slice(-12).map(m => ({ author: m.author, to: m.recipient, text: m.text.slice(-400) }));
+            const ok = await useCompanionStore.getState().execute(body, mesh.id, JSON.stringify(context));
+            if (!ok) throw new Error(useCompanionStore.getState().error || 'Companion is working on another request.');
+          } else {
+            if (useAgentNodeStore.getState().nodesById[target.nodeId]?.mesh_id !== mesh.id) {
+              throw new Error('The selected node is no longer in this mesh.');
+            }
+            const receipt = await handoverToAgent(target.nodeId, body, mesh.id);
+            postMessage(mesh.id, { id: crypto.randomUUID(), at: sentAt, author: 'You', kind: 'user',
+              receipt: receipt ?? undefined, recipient: target.name, text: body });
+          }
+        } catch (cause) {
+          failed.push({ target, message: formatError(cause) });
         }
-        const receipt = await handoverToAgent(recipient.id, text, mesh.id);
-        postMessage(mesh.id, { id: crypto.randomUUID(), at: sentAt, author: 'You', kind: 'user', receipt: receipt ?? undefined, recipient: recipient.name, text });
       }
-      update({ draft: '' });
-    } catch (cause) { update({ error: formatError(cause) }); }
-    finally { update({ sending: false }); }
+      if (failed.length === 0) {
+        update({ draft: '' });
+      } else if (failed.length === resolved.recipients.length) {
+        update({ error: failed.length === 1 ? failed[0].message : failed.map(f => `${f.target.name}: ${f.message}`).join('; ') });
+      } else {
+        update({
+          draft: `${failed.map(f => `@${f.target.name}`).join(' ')} ${body}`,
+          error: failed.map(f => `${f.target.name}: ${f.message}`).join('; '),
+        });
+      }
+    } finally { update({ sending: false }); }
   }
 
   return <section aria-label="Mesh Chat" className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
@@ -106,7 +165,18 @@ function Conversation({ mesh }: { mesh: Mesh }) {
                 {m.recipient && <span className="break-all text-xs text-text-muted">to {m.recipient}</span>}
                 <time dateTime={date.toISOString()} className="text-2xs text-text-muted">{date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time>
                 {members.some(n => n.id === m.nodeId && n.provider !== 'terminal') && <button type="button" className="text-xs text-text-secondary hover:text-accent-cyan" aria-label={`Reply to ${m.author}`}
-                  onClick={() => { update({ target: String(m.nodeId) }); input.current?.focus(); }}>Reply</button>}
+                  onClick={() => {
+                    const replyNode = members.find(n => n.id === m.nodeId && n.provider !== 'terminal');
+                    if (!replyNode) return;
+                    const next = prependMention(draft, { id: String(replyNode.id), name: replyNode.name }, mentionTargets);
+                    update({ draft: next });
+                    setCaret(next.length);
+                    setDismissedStart(null);
+                    requestAnimationFrame(() => {
+                      input.current?.focus();
+                      input.current?.setSelectionRange(next.length, next.length);
+                    });
+                  }}>Reply</button>}
               </div><div className="whitespace-pre-wrap break-words text-sm text-text-secondary">{m.kind === 'assistant'
                 ? <Suspense fallback={m.text}><CompanionResponse response={m.text} meshId={mesh.id} /></Suspense> : m.text}</div>{m.receipt && <p className="text-xs text-status-warning">{m.receipt}</p>}</div>
             </article>
@@ -123,24 +193,64 @@ function Conversation({ mesh }: { mesh: Mesh }) {
           {ownTask?.confirmation && <button type="button" onClick={() => void useCompanionStore.getState().respond(true)}>Confirm action</button>}
           <button type="button" onClick={() => void useCompanionStore.getState().cancel()}>Cancel task</button>
         </div>}
-        <form className="mt-1 rounded-lg border border-border-default bg-bg-card focus-within:border-accent-cyan" onSubmit={e => { e.preventDefault(); void send(); }}>
-          <textarea ref={input} value={draft} disabled={sending} rows={2} aria-label="Message" placeholder={`Message ${recipient?.name ?? 'Companion'}…`}
-            className="block w-full resize-none bg-transparent px-3 pt-3 text-sm text-text-primary outline-none"
-            onChange={e => update({ draft: e.target.value })} onKeyDown={e => {
-              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); }
-            }} />
-          {error && <p role="alert" className="px-3 text-xs text-status-error">{error}</p>}
-          {busy && !ownTask && target === 'assistant' && <p role="status" className="px-3 text-xs text-text-muted">Companion is busy with another request.</p>}
-          <div className="flex items-center justify-between gap-2 p-2">
-            <label className="flex min-w-0 items-center gap-1 text-xs text-text-secondary">To
-              <select aria-label="Message recipient" className="min-w-0 rounded-md bg-bg-card px-1 py-1" value={target} disabled={sending} onChange={e => update({ target: e.target.value })}>
-                <option value="assistant">✦ Companion</option>
-                {members.filter(n => n.provider !== 'terminal').map(n => <option key={n.id} value={n.id}>{n.name}</option>)}
-                {target !== 'assistant' && !recipient && <option value={target}>Node unavailable</option>}
-              </select></label>
-            <button type="submit" disabled={!canSend} className="rounded-md bg-accent-cyan px-4 py-1 text-sm font-semibold text-bg-base disabled:opacity-40">{sending ? 'Sending…' : 'Send'}</button>
-          </div>
-        </form>
+        <div className="relative mt-1">
+          {menuOpen && <ul id={mentionMenuId} role="listbox" aria-label="Tag a node or Companion" data-testid="mesh-chat-mention-menu"
+            className="absolute bottom-full left-0 right-0 z-30 mb-1.5 max-h-56 overflow-y-auto rounded-lg border border-border-default bg-bg-overlay py-1 shadow-lg">
+            {matches.map((item, idx) => {
+              const status = item.kind === 'node' ? getNodeStatusConfig({ status: item.status, signal_health: null }) : null;
+              return <li key={item.id} role="presentation">
+              <button ref={el => { optionRefs.current[idx] = el; }} id={optionId(item.id)} type="button" role="option" aria-selected={idx === activeIndex}
+                className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm ${idx === activeIndex ? 'bg-bg-selection text-text-primary' : 'text-text-secondary hover:bg-bg-card-hover hover:text-text-primary'}`}
+                onMouseDown={e => e.preventDefault()} onMouseEnter={() => setHighlight(idx)} onClick={() => pickMention(item)}>
+                {item.kind === 'assistant'
+                  ? <><span aria-hidden className="text-accent-violet-strong">✦</span>
+                      <span className="min-w-0 truncate font-medium text-text-primary">Companion</span>
+                      <span className="ml-auto shrink-0 text-xs text-text-muted">AI assistant</span></>
+                  : <><span aria-hidden className={`h-2 w-2 shrink-0 rounded-full ${status!.bgColor}`} />
+                      <span className="min-w-0 truncate font-medium text-text-primary">{item.name}</span>
+                      <span className="ml-auto shrink-0 text-xs text-text-muted">{status!.label}</span></>}
+              </button>
+            </li>;})}
+          </ul>}
+          <form className="rounded-lg border border-border-default bg-bg-card focus-within:border-accent-cyan" onSubmit={e => { e.preventDefault(); void send(); }}>
+            <textarea ref={input} value={draft} disabled={sending} rows={2} aria-label="Message" placeholder="Message Companion, or type @ to tag a node…"
+              aria-autocomplete="list" aria-expanded={menuOpen} aria-controls={menuOpen ? mentionMenuId : undefined}
+              aria-activedescendant={menuOpen && activeIndex >= 0 ? optionId(matches[activeIndex].id) : undefined}
+              className="block w-full resize-none bg-transparent px-3 pt-3 text-sm text-text-primary outline-none"
+              onFocus={() => { setFocused(true); setCaret(input.current?.selectionStart ?? 0); }}
+              onBlur={() => setFocused(false)}
+              onChange={e => { update({ draft: e.target.value }); setCaret(e.target.selectionStart ?? 0); }}
+              onSelect={e => setCaret(e.currentTarget.selectionStart ?? 0)}
+              onClick={e => setCaret(e.currentTarget.selectionStart ?? 0)}
+              onKeyUp={e => setCaret(e.currentTarget.selectionStart ?? 0)}
+              onKeyDown={e => {
+                if (e.nativeEvent.isComposing) return;
+                if (menuOpen) {
+                  if (e.key === 'ArrowDown') { e.preventDefault(); setHighlight((activeIndex + 1) % matches.length); return; }
+                  if (e.key === 'ArrowUp') { e.preventDefault(); setHighlight((activeIndex - 1 + matches.length) % matches.length); return; }
+                  if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Tab') {
+                    e.preventDefault();
+                    const item = matches[activeIndex];
+                    if (item) pickMention(item);
+                    return;
+                  }
+                }
+                if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(); }
+              }} />
+            {error && <p role="alert" className="px-3 text-xs text-status-error">{error}</p>}
+            {busy && !ownTask && needsCompanion && <p role="status" className="px-3 text-xs text-text-muted">Companion is busy with another request.</p>}
+            <div className="flex items-center justify-between gap-2 p-2">
+              {resolved.tagged.length === 0
+                ? <p className="min-w-0 truncate text-xs text-text-secondary">To <span className="font-medium text-accent-violet-strong">✦ Companion</span> · type <span className="font-mono text-text-primary">@</span> to tag</p>
+                : <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-text-secondary" aria-label="Message recipients"><span>To</span>
+                    {resolved.recipients.map(r => <span key={r.id} className={r.kind === 'assistant'
+                      ? 'rounded-md bg-accent-violet/15 px-1.5 py-0.5 font-medium text-accent-violet-strong'
+                      : 'rounded-md bg-accent-cyan/10 px-1.5 py-0.5 font-medium text-text-primary'}>{r.kind === 'assistant' ? '✦ Companion' : `@${r.name}`}</span>)}
+                  </div>}
+              <button type="submit" disabled={!canSend} className="rounded-md bg-accent-cyan px-4 py-1 text-sm font-semibold text-bg-base disabled:opacity-40">{sending ? 'Sending…' : 'Send'}</button>
+            </div>
+          </form>
+        </div>
       </div>
     </div>
   </section>;
