@@ -97,7 +97,10 @@ test('no green gate without a successful classification', () => {
 
 test('typechecking uses Bun rather than the serial TypeScript 5 compiler', () => {
   const packageJson = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'package.json'), 'utf8'));
-  assert.match(packageJson.scripts.build, /^bun check --no-pretty && vite build && vite build --mode mobile$/);
+  assert.match(packageJson.scripts.build, /^bun check --no-pretty && npm run build:bundles$/);
+  assert.match(packageJson.scripts['build:bundles'], /^vite build && vite build --mode mobile$/);
+  const tauriConfig = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'src-tauri', 'tauri.conf.json'), 'utf8'));
+  assert.equal(tauriConfig.build.beforeBuildCommand, 'npm run build:bundles', 'native compile jobs must not need a typechecker installation merely to rebuild the frontend');
   assert.match(packageJson.scripts['check:wire-fixtures'], /^bun check --project tsconfig\.wire-fixtures\.json --no-pretty$/);
 
   const gates = jobBlock('quality-gates');
