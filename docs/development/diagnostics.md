@@ -42,7 +42,7 @@ active file while the sampler appends and retries.
 | `thread_cpu` | Five busiest native threads or groups, with interval CPU percentage and total kernel plus user CPU seconds. Named threads include their thread ID. Unnamed threads share one entry. |
 | `webview_cpu` | Each live WebView2 descendant's process type, PID, CPU percentage and working set in MiB. Renderer entries also carry `Compositor` and `CrRendererMain` CPU percentages. |
 | `child_kinds` | Descendant counts for Git, PTY hosts, shells, known agent CLI executables, WebView2 and other executables. Windows can see a WSL launcher without seeing the Linux processes behind it. |
-| `circuit_worker` | Completed worker passes and incoming wake requests per second, including requests the worker coalesces or defers. |
+| `circuit_worker` | Three separate rates: `passes_ps` counts completed worker passes, `admitted_wakes_ps` counts consumed external admissions that woke or were taken by the worker (multiple submitted requests can coalesce into one admission), and `self_work_ps` counts records of work produced by the worker itself, such as completed background jobs. Self-work records are not passes or wake admissions. |
 
 When the sampler starts it writes a `DIAG session_start` record. A new log
 generation begins with that record or a `DIAG build_stamp` record written at

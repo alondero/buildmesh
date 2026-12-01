@@ -229,7 +229,8 @@ struct Sample {
     pub git_changed_total: u64,
     pub git_changed_delta: u64,
     pub circuit_passes_delta: u64,
-    pub circuit_wakes_delta: u64,
+    pub circuit_admitted_wakes_delta: u64,
+    pub circuit_self_work_delta: u64,
     /// **Measured** wall-clock seconds since the previous sample, used to turn
     /// the delta into a rate. Deliberately not the nominal interval: under the
     /// very pathology being diagnosed (machine grinding, scheduler starved) the
@@ -324,9 +325,10 @@ fn format_line(s: &Sample) -> String {
     s.resources.append_fields(&mut line);
     let _ = write!(
         line,
-        " circuit_worker=passes_ps:{:.1}/wakes_ps:{:.1}",
+        " circuit_worker=passes_ps:{:.1}/admitted_wakes_ps:{:.1}/self_work_ps:{:.1}",
         rate(s.circuit_passes_delta),
-        rate(s.circuit_wakes_delta),
+        rate(s.circuit_admitted_wakes_delta),
+        rate(s.circuit_self_work_delta),
     );
     line
 }
@@ -483,7 +485,8 @@ fn run_sampler(log_dir: std::path::PathBuf, interval: Duration, build_fields: &s
             git_changed_total,
             git_changed_delta: git_changed_total.saturating_sub(prev_git_changed),
             circuit_passes_delta: circuit.0.saturating_sub(prev_circuit.0),
-            circuit_wakes_delta: circuit.1.saturating_sub(prev_circuit.1),
+            circuit_admitted_wakes_delta: circuit.1.saturating_sub(prev_circuit.1),
+            circuit_self_work_delta: circuit.2.saturating_sub(prev_circuit.2),
             elapsed_secs,
             log_bytes_delta: log_bytes.saturating_sub(prev_log_bytes),
             bg_sync_attempts: BG_SYNC_ATTEMPTS.load(Ordering::Relaxed),

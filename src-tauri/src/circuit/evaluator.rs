@@ -16,9 +16,6 @@ const MAX_TAIL_CHARS: usize = 16_000;
 const CLASSIFY_TAIL_CHARS: usize = 6_000;
 const CIRCUIT_PROBE_RETRY: Duration = Duration::from_secs(10);
 
-/// Minimum gap between worker wakes caused by one node's PTY output.
-/// A yield inside the gap is delivered when the window ends, so a classifier
-/// does not sit out the 2 s tick (issue #2764).
 const OUTPUT_WAKE_FLOOR: Duration = Duration::from_millis(250);
 
 /// One word out of the classifier, or `None` = "could not tell" (degrade to
@@ -44,8 +41,6 @@ struct NodeEvaluatorState {
     output_bytes: u64,
     last_output: Option<std::time::Instant>,
     last_evaluation: Option<std::time::Instant>,
-    /// When PTY output last notified the circuit worker.
-    last_output_wake: Option<Instant>,
     /// Wake owed for output that arrived before [`OUTPUT_WAKE_FLOOR`] elapsed.
     output_wake_due: Option<Instant>,
     turn_start: Option<usize>,
@@ -206,11 +201,6 @@ pub(crate) fn begin_circuit_wait_probe(node_id: i64, probe_key: &str) -> Option<
 
 /// PTY reader hook — called for every output chunk (see `agent::spawn`'s
 /// reader thread). Non-piloted nodes return after one map lookup.
-///
-/// Each chunk is buffered. The circuit worker is notified at most once per
-/// node per [`OUTPUT_WAKE_FLOOR`]: the first chunk in a quiet window wakes
-/// it immediately (#1207), and a later chunk in that window arms one deferred
-/// wake so a trailing yield is not left until the 2 s tick (issue #2764).
 pub fn on_output(node_id: i64, data: &str) {
     on_output_at(node_id, data, Instant::now());
 }
@@ -238,72 +228,63 @@ fn on_output_at(node_id: i64, data: &str, now: Instant) {
         }
         observe_output_wake(state, now)
     };
-    match action {
-        OutputWakeAction::Notify => {
-            disarm_output_wake(node_id);
-            notify_output_wake(node_id);
-        }
-        OutputWakeAction::Schedule(at) => arm_output_wake(node_id, at),
-        OutputWakeAction::Suppress => {}
-    }
+    arm_output_wake(node_id, action);
 }
 
-enum OutputWakeAction {
-    Notify,
-    Schedule(Instant),
-    Suppress,
-}
-
-/// Decide whether this chunk may notify the worker. `now` is the chunk's
-/// clock, so a test can move the window without sleeping.
-fn observe_output_wake(state: &mut NodeEvaluatorState, now: Instant) -> OutputWakeAction {
-    let Some(last) = state.last_output_wake else {
-        state.last_output_wake = Some(now);
-        state.output_wake_due = None;
-        return OutputWakeAction::Notify;
-    };
-    if now.saturating_duration_since(last) >= OUTPUT_WAKE_FLOOR {
-        state.last_output_wake = Some(now);
-        state.output_wake_due = None;
-        return OutputWakeAction::Notify;
-    }
-    if state.output_wake_due.is_some() {
-        return OutputWakeAction::Suppress;
-    }
-    let at = last.checked_add(OUTPUT_WAKE_FLOOR).unwrap_or(now);
+fn observe_output_wake(state: &mut NodeEvaluatorState, now: Instant) -> Instant {
+    let at = now.checked_add(OUTPUT_WAKE_FLOOR).unwrap_or(now);
     state.output_wake_due = Some(at);
-    OutputWakeAction::Schedule(at)
+    at
 }
 
-fn notify_output_wake(node_id: i64) {
-    #[cfg(test)]
-    // allow-test-in-production: the sibling suite counts a wake only when the worker was notified.
-    let before = worker_wake_mark();
+fn notify_output_wake() {
     crate::services::circuit_worker::wake_circuit_worker();
-    #[cfg(test)]
-    // allow-test-in-production: the sibling suite counts a wake only when the worker was notified.
-    if worker_wake_mark() != before {
-        *OUTPUT_WAKE_COUNTS
-            .lock()
-            .unwrap()
-            .entry(node_id)
-            .or_default() += 1;
-    }
-    #[cfg(not(test))]
-    let _ = node_id;
 }
 
-/// Deliver one node's deferred output wake if its deadline has arrived.
-/// Returns whether the worker was notified. Shared with the coalescer.
-fn deliver_due_output_wake(node_id: i64, now: Instant) -> bool {
-    let Some(claimed) = claim_output_wake(node_id, now) else {
+#[cfg(test)]
+// allow-test-in-production: the sibling suite counts a wake only when the worker was notified.
+fn note_output_delivery(node_id: i64) {
+    *OUTPUT_WAKE_COUNTS
+        .lock()
+        .unwrap()
+        .entry(node_id)
+        .or_default() += 1;
+}
+
+#[cfg(not(test))]
+fn note_output_delivery(_node_id: i64) {}
+
+fn claim_delivery(node_id: i64, hub_deadline: Instant, now: Instant) -> bool {
+    if claim_output_wake(node_id, now).is_none() {
         return false;
-    };
+    }
     // Only the deadline this claim took. A chunk that armed the next
     // window after the claim must keep its own deadline.
-    disarm_output_wake_if(node_id, claimed);
-    notify_output_wake(node_id);
+    disarm_output_wake_if(node_id, hub_deadline);
+    note_output_delivery(node_id);
     true
+}
+
+#[cfg(test)]
+// allow-test-in-production: the sibling suite counts a wake only when the worker was notified.
+fn deliver_due_output_wake(node_id: i64, now: Instant) -> bool {
+    let hub_deadline = lock_output_wake_hub().deadlines.get(&node_id).copied();
+    if !claim_delivery(node_id, hub_deadline.unwrap_or(now), now) {
+        return false;
+    }
+    notify_output_wake();
+    true
+}
+
+fn deliver_due_output_wake_batch(due: &[(i64, Instant)], now: Instant) -> usize {
+    let delivered = due
+        .iter()
+        .filter(|(node_id, deadline)| claim_delivery(*node_id, *deadline, now))
+        .count();
+    if delivered > 0 {
+        notify_output_wake();
+    }
+    delivered
 }
 
 fn claim_output_wake(node_id: i64, now: Instant) -> Option<Instant> {
@@ -312,7 +293,6 @@ fn claim_output_wake(node_id: i64, now: Instant) -> Option<Instant> {
     match state.output_wake_due {
         Some(at) if at <= now => {
             state.output_wake_due = None;
-            state.last_output_wake = Some(now);
             Some(at)
         }
         _ => None,
@@ -321,6 +301,41 @@ fn claim_output_wake(node_id: i64, now: Instant) -> Option<Instant> {
 
 struct OutputWakeHub {
     deadlines: HashMap<i64, Instant>,
+    last_batch: Option<Instant>,
+}
+
+impl OutputWakeHub {
+    fn take_due_batch(&mut self, now: Instant) -> Option<Vec<(i64, Instant)>> {
+        let due: Vec<(i64, Instant)> = self
+            .deadlines
+            .iter()
+            .filter(|(_, at)| **at <= now)
+            .map(|(id, at)| (*id, *at))
+            .collect();
+        if due.is_empty() || !output_batch_wait(self.last_batch, now).is_zero() {
+            return None;
+        }
+        for (id, at) in &due {
+            if self.deadlines.get(id) == Some(at) {
+                self.deadlines.remove(id);
+            }
+        }
+        Some(due)
+    }
+
+    fn note_batch_completed(&mut self, completed_at: Instant, delivered: usize) {
+        if delivered > 0 {
+            self.last_batch = Some(completed_at);
+        }
+    }
+
+    fn wait_duration(&self, now: Instant) -> Duration {
+        match self.deadlines.values().copied().min() {
+            Some(at) if at <= now => output_batch_wait(self.last_batch, now),
+            Some(at) => at.saturating_duration_since(now),
+            None => Duration::from_secs(60),
+        }
+    }
 }
 
 /// Deadlines for deferred output wakes. Drop [`NODES`] before taking this
@@ -329,6 +344,7 @@ static OUTPUT_WAKE_HUB: Lazy<(Mutex<OutputWakeHub>, Condvar)> = Lazy::new(|| {
     (
         Mutex::new(OutputWakeHub {
             deadlines: HashMap::new(),
+            last_batch: None,
         }),
         Condvar::new(),
     )
@@ -364,6 +380,13 @@ fn disarm_output_wake_if(node_id: i64, at: Instant) {
     }
 }
 
+fn output_batch_wait(last_batch: Option<Instant>, now: Instant) -> Duration {
+    let Some(last) = last_batch else {
+        return Duration::ZERO;
+    };
+    OUTPUT_WAKE_FLOOR.saturating_sub(now.saturating_duration_since(last))
+}
+
 /// One turn of the deferred-wake thread. The deadline check and the wait
 /// share the hub lock, so a wake armed before the wait is still visible
 /// when the waiter runs.
@@ -371,30 +394,18 @@ fn poll_output_wake_hub() {
     let (_, cvar) = &*OUTPUT_WAKE_HUB;
     let mut hub = lock_output_wake_hub();
     let now = Instant::now();
-    let due: Vec<(i64, Instant)> = hub
-        .deadlines
-        .iter()
-        .filter(|(_, at)| **at <= now)
-        .map(|(id, at)| (*id, *at))
-        .collect();
-    if !due.is_empty() {
-        for (id, at) in &due {
-            if hub.deadlines.get(id) == Some(at) {
-                hub.deadlines.remove(id);
-            }
-        }
+    if let Some(due) = hub.take_due_batch(now) {
         drop(hub);
+        let mut delivered = 0;
         crate::process_util::run_worker_pass("circuits:output-wake", || {
-            for (id, _) in due {
-                let _ = deliver_due_output_wake(id, now);
-            }
+            delivered = deliver_due_output_wake_batch(&due, now);
         });
+        if delivered > 0 {
+            lock_output_wake_hub().note_batch_completed(Instant::now(), delivered);
+        }
         return;
     }
-    let wait = match hub.deadlines.values().copied().min() {
-        Some(at) => at.saturating_duration_since(now),
-        None => Duration::from_secs(60),
-    };
+    let wait = hub.wait_duration(now);
     if let Err(poisoned) = cvar.wait_timeout(hub, wait) {
         let _ = poisoned.into_inner();
     }
@@ -419,24 +430,6 @@ pub(crate) fn start_output_wake_coalescer() {
 // allow-test-in-production: the sibling suite counts worker wakes caused by one node's PTY output.
 static OUTPUT_WAKE_COUNTS: Lazy<Mutex<HashMap<i64, u32>>> =
     Lazy::new(|| Mutex::new(HashMap::new()));
-
-#[cfg(test)]
-// allow-test-in-production: output-wake tests read a per-thread mark set by wake_circuit_worker.
-thread_local! {
-    static WORKER_WAKE_MARK: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
-}
-
-#[cfg(test)]
-// allow-test-in-production: output-wake tests read a per-thread mark set by wake_circuit_worker.
-pub(crate) fn note_worker_wake() {
-    WORKER_WAKE_MARK.with(|mark| mark.set(mark.get().wrapping_add(1)));
-}
-
-#[cfg(test)]
-// allow-test-in-production: output-wake tests read a per-thread mark set by wake_circuit_worker.
-fn worker_wake_mark() -> u64 {
-    WORKER_WAKE_MARK.with(|mark| mark.get())
-}
 
 #[cfg(test)]
 // allow-test-in-production: the sibling suite counts worker wakes caused by one node's PTY output.
