@@ -108,6 +108,7 @@ impl WakeChannel for WorkerWake {
                 self.cvar.notify_all();
             }
             WakeKind::SelfWork => {
+                SELF_WORK_RECORDS.fetch_add(1, Ordering::Relaxed);
                 // Deliberately no notify: the next scheduled pass observes
                 // this work, and waking now would only re-dispatch the work
                 // that had just finished (issue #2831).
@@ -128,6 +129,9 @@ impl WakeChannel for WorkerWake {
             };
         let woke = state.external;
         state.external = false;
+        if woke {
+            record_admitted_wake();
+        }
         (woke, timeout_result.timed_out())
     }
 
@@ -227,7 +231,8 @@ static WAKE_SOURCES: Lazy<Mutex<HashMap<String, u64>>> = Lazy::new(|| Mutex::new
 
 /// Passes the worker has run.
 static PASSES: AtomicU64 = AtomicU64::new(0);
-static WAKES: AtomicU64 = AtomicU64::new(0);
+static ADMITTED_WAKES: AtomicU64 = AtomicU64::new(0);
+static SELF_WORK_RECORDS: AtomicU64 = AtomicU64::new(0);
 
 /// Count one worker pass.
 pub(super) fn record_pass() -> u64 {
@@ -239,8 +244,16 @@ pub(super) fn passes() -> u64 {
     PASSES.load(Ordering::Relaxed)
 }
 
-pub(super) fn wakes() -> u64 {
-    WAKES.load(Ordering::Relaxed)
+pub(super) fn record_admitted_wake() {
+    ADMITTED_WAKES.fetch_add(1, Ordering::Relaxed);
+}
+
+pub(super) fn admitted_wakes() -> u64 {
+    ADMITTED_WAKES.load(Ordering::Relaxed)
+}
+
+pub(super) fn self_work_records() -> u64 {
+    SELF_WORK_RECORDS.load(Ordering::Relaxed)
 }
 
 /// Record a wake and the site that raised it.
@@ -282,6 +295,5 @@ pub(super) fn notify_at(
     site: &std::panic::Location<'_>,
 ) {
     record_source(site, kind);
-    WAKES.fetch_add(1, Ordering::Relaxed);
     channel.notify(kind);
 }

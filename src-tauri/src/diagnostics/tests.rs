@@ -68,7 +68,8 @@ fn sample_fixture() -> Sample {
         git_changed_total: 142,
         git_changed_delta: 20,
         circuit_passes_delta: 10,
-        circuit_wakes_delta: 23,
+        circuit_admitted_wakes_delta: 23,
+        circuit_self_work_delta: 41,
         elapsed_secs: 5.0,
         log_bytes_delta: 1_000,
         bg_sync_attempts: 12,
@@ -149,7 +150,7 @@ fn format_line_renders_expected_fields() {
     assert!(line.contains(
         "webview_cpu=browser@31:pct:2.5/rss_mb:128,renderer@32:pct:140.5/rss_mb:256/Compositor:90.0/CrRendererMain:0.0"
     ));
-    assert!(line.contains("circuit_worker=passes_ps:2.0/wakes_ps:4.6"));
+    assert!(line.contains("circuit_worker=passes_ps:2.0/admitted_wakes_ps:4.6/self_work_ps:8.2"));
 }
 
 /// Before the database is initialised there is no pool to report, and the line
@@ -172,7 +173,7 @@ fn format_line_handles_zero_elapsed() {
         line.contains("(+20/0.0ps)"),
         "zero elapsed → 0 rate, got: {line}"
     );
-    assert!(line.contains("circuit_worker=passes_ps:0.0/wakes_ps:0.0"));
+    assert!(line.contains("circuit_worker=passes_ps:0.0/admitted_wakes_ps:0.0/self_work_ps:0.0"));
 }
 
 #[test]
