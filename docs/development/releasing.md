@@ -363,13 +363,13 @@ its own behind. Two changes keep the budget sustainable:
 - `rust-build` compiles the workspace test executables once, packages them as
   the short-lived `rust-test-binaries` artifact, and the shards plus the
   non-shard pass download that artifact instead of restoring the Cargo target
-  cache. rust-cache cannot publish a new immutable entry to jobs that have
-  already started, so restoring the target directory made every downstream job
-  recompile the workspace crate for its own commit. The artifact carries the
-  one thing that commit actually needs: the executables.
+  cache. rust-cache excludes workspace crates by default, and a written
+  GitHub cache entry is immutable, so restoring the target directory cannot
+  carry this commit's freshly compiled workspace executables downstream. The
+  artifact carries the one thing that commit actually needs: the executables.
 - `rust-build` keeps a dependency-only rust-cache entry (`shared-key:
-  linux-rust-target`) so its own compile does not rebuild unchanged registry
-  crates. The non-shard pass restores that entry only when the repository has
+  linux-rust-target`) so its own compile can reuse previously built dependency
+  artifacts. The non-shard pass restores that entry only when the repository has
   a runnable doctest; `scripts/ci/rust-doctests.mjs` scans the Rust doc
   comments conservatively, treats unknown fence forms as runnable, and skips
   `cargo test --doc` only when there are no doctests to execute. Text, JSON,
