@@ -10,20 +10,27 @@ const roomFixtures = {
   companion_get_active_task: null,
 };
 
-test('Mesh Chat fills the canvas and keeps messages with the selected mesh across reloads', async ({ page }, testInfo) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.addInitScript(buildInitScript(roomFixtures, {
-    handover_to_agent: ({ targetNodeId, text, meshId }) => {
-      if (meshId !== 1 || targetNodeId !== 2 || text !== 'Use the existing parser.') throw new Error('Wrong delivery');
+function recordingOverrides() {
+  return {
+    handover_to_agent: ({ targetNodeId, text, meshId }: { targetNodeId: number; text: string; meshId: number }) => {
+      (window as unknown as { __handovers: unknown[] }).__handovers ??= [];
+      (window as unknown as { __handovers: unknown[] }).__handovers.push({ targetNodeId, text, meshId });
     },
-    companion_execute_prompt: ({ prompt, meshId, roomContext }) => {
+    companion_execute_prompt: ({ prompt, meshId, roomContext }: { prompt: string; meshId: number; roomContext: string }) => {
       if (meshId !== 1 || !roomContext.includes('Use the existing parser.')) throw new Error('Wrong room context');
       const questionText = 'Which parser should I use?\n- Existing parser\n- New parser';
       if (!JSON.parse(roomContext).some((message: { text: string }) => message.text === questionText)) throw new Error('Missing formatted choices');
-      return { id: 'room-task', revision: 1, generation: 1, mesh_id: meshId, prompt, status: 'completed',
+      const count = ((window as unknown as { __companionCalls?: number }).__companionCalls ?? 0) + 1;
+      (window as unknown as { __companionCalls: number }).__companionCalls = count;
+      return { id: `room-task-${count}`, revision: 1, generation: 1, mesh_id: meshId, prompt, status: 'completed',
         steps: [], confirmation: null, response: 'Parser work assigned.', navigation: null, error: null };
     },
-  }));
+  };
+}
+
+test('Mesh Chat fills the canvas and keeps messages with the selected mesh across reloads', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.addInitScript(buildInitScript(roomFixtures, recordingOverrides()));
   await page.goto('/');
   const workspace = page.getByTestId('terminal-workspace');
   const grid = workspace.getByTestId('grid-scroll-viewport');
@@ -53,14 +60,52 @@ test('Mesh Chat fills the canvas and keeps messages with the selected mesh acros
   await sidebarMesh(1).click();
   const question = log.getByRole('article').filter({ hasText: 'Which parser should I use?' });
   await expect(question).toContainText(/Which parser should I use\?\n- Existing parser\n- New parser/);
-  await question.getByRole('button', { name: 'Reply to diff-panel-refactor' }).click();
   const input = page.getByRole('textbox', { name: 'Message', exact: true });
-  await input.fill('Use the existing parser.');
+
+  await question.getByRole('button', { name: 'Reply to diff-panel-refactor' }).click();
+  await expect(input).toHaveValue('@diff-panel-refactor ');
+  await input.pressSequentially('Use the existing parser.');
   await input.press('Enter');
   await expect(log).toContainText('Use the existing parser.');
-  await page.getByLabel('Message recipient').selectOption('assistant');
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __handovers: { targetNodeId: number; text: string }[] }).__handovers))
+    .toEqual([{ targetNodeId: 2, text: 'Use the existing parser.', meshId: 1 }]);
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __companionCalls?: number }).__companionCalls ?? 0)).toBe(0);
+
+  await input.click();
+  await input.pressSequentially('@');
+  const menu = page.getByTestId('mesh-chat-mention-menu');
+  await expect(menu).toBeVisible();
+  await expect(menu).toContainText('Companion');
+  await expect(menu).toContainText('fix-terminal-blank');
+  await expect(menu).toContainText('diff-panel-refactor');
+  const menuBox = await menu.boundingBox();
+  const formBox = await chat.locator('form').boundingBox();
+  expect(menuBox).not.toBeNull();
+  expect(formBox).not.toBeNull();
+  expect(menuBox!.y + menuBox!.height).toBeLessThanOrEqual(formBox!.y + 2);
+  await input.press('ArrowDown');
+  await input.press('Enter');
+  await expect(input).toHaveValue('@fix-terminal-blank ');
+  await expect(menu).toHaveCount(0);
+  await input.fill('');
+
+  await input.fill('@fix-terminal-blank @diff-panel-refactor sync both');
+  await input.press('Enter');
+  await expect.poll(() => page.evaluate(() =>
+    (window as unknown as { __handovers: { targetNodeId: number; text: string }[] }).__handovers.slice(-2)))
+    .toEqual([
+      { targetNodeId: 1, text: 'sync both', meshId: 1 },
+      { targetNodeId: 2, text: 'sync both', meshId: 1 },
+    ]);
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __companionCalls?: number }).__companionCalls ?? 0)).toBe(0);
+
+  await input.fill('@Companion look at the fleet');
+  await input.press('Enter');
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __companionCalls?: number }).__companionCalls ?? 0)).toBe(1);
+
   await input.fill('Spawn a node to review that parser.');
   await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __companionCalls?: number }).__companionCalls ?? 0)).toBe(2);
   await expect(log).toContainText('Parser work assigned.');
   await chat.screenshot({ path: testInfo.outputPath('mesh-chat.png') });
   await sidebarMesh(2).click();
@@ -88,13 +133,12 @@ test('a delayed node rejection and a new transcript stay with their room', async
   const openChat = page.getByRole('button', { name: 'Open mesh chat for buildmesh', exact: true });
   await openChat.click();
   await expect(openChat).toHaveAttribute('aria-pressed', 'true');
-  await page.getByLabel('Message recipient').selectOption('2');
-  await page.getByRole('textbox', { name: 'Message', exact: true }).fill('Keep this draft');
+  await page.getByRole('textbox', { name: 'Message', exact: true }).fill('@diff-panel-refactor Keep this draft');
   await page.getByRole('button', { name: 'Send', exact: true }).click();
   await page.locator('#mesh-item-name-2').click();
   await page.locator('#mesh-item-name-1').click();
   await expect(page.getByRole('alert').filter({ hasText: 'Node disconnected' })).toBeVisible();
-  await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toHaveValue('Keep this draft');
+  await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toHaveValue('@diff-panel-refactor Keep this draft');
   await page.evaluate(() => window.__BUILDMESH_MOCK__.on('get_node_glance', {
     observed_at_ms: Date.now(), transcript: { message_after_prompt: true, last_message: 'Parser patch is ready.' },
   }));

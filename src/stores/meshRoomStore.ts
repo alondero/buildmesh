@@ -33,7 +33,7 @@ function readRoom(meshId: number): Room {
 
 export const useMeshRooms = create<{ rooms: Record<number, Room> }>(() => ({ rooms: {} }));
 
-const emptyComposer = { target: 'assistant', draft: '', sending: false, error: '' };
+const emptyComposer = { draft: '', sending: false, error: '' };
 type Composer = typeof emptyComposer;
 const useComposers = create<{ byMesh: Record<number, Composer> }>(() => ({ byMesh: {} }));
 export const useComposer = (meshId: number) => useComposers(s => s.byMesh[meshId] ?? emptyComposer);

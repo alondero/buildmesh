@@ -303,9 +303,18 @@ latest 300 messages per Mesh on this device.
 Messages go to Companion by default. Ask it to investigate a report, direct an
 existing node, or spawn a Worktree Node for a new task. Companion uses recent
 messages for context and scopes its tools to the channel's Mesh. Confirm or
-cancel an action in the channel when prompted. To message a node directly,
-choose its name under **To** or use **Reply** beside its report. Enter sends
-the message and Shift+Enter adds a line.
+cancel an action in the channel when prompted.
+
+To message one or more nodes directly, type `@` in the message box. A menu
+opens above the chat bar listing Companion and the non-terminal nodes in the
+Mesh; keep typing to filter, move with the arrow keys, and pick with Enter,
+Tab, or the mouse. Escape dismisses the menu. A message with one or more `@`
+tags goes **only** to the tagged recipients — tag several nodes to fan out, or
+add `@Companion` explicitly when the assistant should join in. The footer
+under the message box shows who will receive the message. Mentions in
+the middle of a sentence stay part of the text; leading tags are stripped
+before delivery. Use **Reply** beside a node's report to insert its `@` tag
+automatically. Enter sends the message and Shift+Enter adds a line.
 
 ## Coordinate agents with Companion
 
