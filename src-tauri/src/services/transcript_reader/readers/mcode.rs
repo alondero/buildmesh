@@ -713,16 +713,25 @@ fn message_text(message: &serde_json::Value) -> String {
     }
 }
 
-/// MiniMax prefixes real user input with reminder blocks in the same text
-/// item. Strip complete leading wrappers before truncation, keeping the request.
 fn user_text(text: &str) -> &str {
     let mut text = text.trim();
-    while text.starts_with("<system-reminder>") {
-        let Some(end) = text.find("</system-reminder>") else {
+    if text.starts_with("PTC is enabled for this turn. Use run_code with await tools.<name>(args)")
+    {
+        if let Some(end) = text.find("\n\n") {
+            text = text[end + 2..].trim_start();
+        }
+    }
+    while text.starts_with("<system-reminder>") || text.starts_with("<background-task-finished>") {
+        let close = if text.starts_with("<system-reminder>") {
+            "</system-reminder>"
+        } else {
+            "</background-task-finished>"
+        };
+        let Some(end) = text.find(close) else {
             // A partial injected wrapper is not a user request.
             return "";
         };
-        text = text[end + "</system-reminder>".len()..].trim_start();
+        text = text[end + close.len()..].trim_start();
     }
     text
 }
