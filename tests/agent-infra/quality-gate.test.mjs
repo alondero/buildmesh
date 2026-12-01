@@ -95,6 +95,17 @@ test('no green gate without a successful classification', () => {
   }
 });
 
+test('typechecking uses Bun rather than the serial TypeScript 5 compiler', () => {
+  const packageJson = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'package.json'), 'utf8'));
+  assert.match(packageJson.scripts.build, /^bun check --no-pretty && vite build && vite build --mode mobile$/);
+  assert.match(packageJson.scripts['check:wire-fixtures'], /^bun check --project tsconfig\.wire-fixtures\.json --no-pretty$/);
+
+  const gates = jobBlock('quality-gates');
+  assert.match(gates, /uses: oven-sh\/setup-bun@[0-9a-f]{40}/, 'CI must install the pinned Bun runtime before typechecking');
+  const harnessCheck = fs.readFileSync(path.join(process.cwd(), 'scripts', 'harness-check.mjs'), 'utf8');
+  assert.match(harnessCheck, /fast-types.*bun/, 'the local fast gate must run the same checker as CI');
+});
+
 test('the aggregate job never skips itself', () => {
   // The structural half of the contract. The rules above are only reachable if
   // the job runs in every class, and the condition below is where the original

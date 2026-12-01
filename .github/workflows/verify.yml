@@ -298,6 +298,11 @@ jobs:
         with:
           node-version: "22"
 
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+
       # `npm ci` must precede every step that loads a dependency. `test:lint`
       # runs the ESLint fixture verifier in-process, and on a clean runner it
       # died with ERR_MODULE_NOT_FOUND for 'eslint' when this step sat below it
@@ -381,8 +386,7 @@ jobs:
 
       # Typecheck the frontend against the committed bindings and build the
       # desktop + mobile bundles the budget gate below measures. `npm run build`
-      # runs `tsc` itself, so this step is just `npm run build` (no separate
-      # `tsc --noEmit`).
+      # runs the typecheck itself, so this step is just `npm run build`.
       - name: Build desktop + mobile bundles
         run: npm run build
 
