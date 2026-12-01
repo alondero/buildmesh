@@ -1,8 +1,10 @@
+import { useMemo } from 'react';
 import { formatError } from '../../lib/errorUtils';
 import { fileDiffStatusMeta } from '../../lib/status';
 import type { GitStatus } from '../../lib/tauri';
 import { useAgentChangedFiles } from '../../hooks/useAgentChangedFiles';
 import { LoadingState } from '../shared/Spinner';
+import { ChangedFileList } from '../shared/ChangedFileList';
 
 interface AgentChangedFilesListProps {
   nodeId: number;
@@ -10,6 +12,8 @@ interface AgentChangedFilesListProps {
   selectedFile: string | null;
   onOpenFile: (path: string) => void;
 }
+
+const ROW_HEIGHT = 33;
 
 /**
  * Lightweight Agent Changes surface. The initial probe only asks Git for the
@@ -24,6 +28,16 @@ export function AgentChangedFilesList({
 }: AgentChangedFilesListProps) {
   const { files, loading, error, refresh } = useAgentChangedFiles(nodeId, rootPath);
 
+  const { additions, deletions } = useMemo(() => {
+    let added = 0;
+    let removed = 0;
+    for (const file of files) {
+      added += file.additions;
+      removed += file.deletions;
+    }
+    return { additions: added, deletions: removed };
+  }, [files]);
+
   if (loading && files.length === 0) {
     return (
       <div className="flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-hidden">
@@ -31,9 +45,6 @@ export function AgentChangedFilesList({
       </div>
     );
   }
-
-  const additions = files.reduce((total, file) => total + file.additions, 0);
-  const deletions = files.reduce((total, file) => total + file.deletions, 0);
 
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-col">
@@ -43,44 +54,45 @@ export function AgentChangedFilesList({
         </div>
         <button type="button" disabled={loading} onClick={refresh} className="mt-2 min-h-[24px] rounded-md border border-border-default px-2 text-xs text-text-primary hover:bg-bg-card-hover">Retry changes</button>
       </div>}
-      <div className="flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-hidden">
-      {files.length > 0 && (
-        <div className="sticky top-0 z-10 flex items-center gap-2 px-3 py-1.5 bg-bg-overlay border-b border-border-subtle text-xs">
-          <span className="text-text-secondary font-medium">
-            {files.length} {files.length === 1 ? 'file' : 'files'} changed
-          </span>
-          {additions > 0 && (
-            <span className="text-accent-green font-mono">+{additions}</span>
-          )}
-          {deletions > 0 && (
-            <span className="text-accent-red font-mono">-{deletions}</span>
-          )}
-          <span
-            className="ml-auto text-text-muted"
-            title="Changes since this agent branched from its base"
-          >
-            vs base
-          </span>
-        </div>
-      )}
-
       {files.length === 0 ? (
         <div className="flex items-center justify-center h-40 text-text-muted text-xs">
           {error ? 'Changes unavailable' : 'No changes vs Base Ref'}
         </div>
       ) : (
-        <div>
-          {files.map((file) => (
+        <ChangedFileList
+          files={files}
+          estimatedRowHeight={ROW_HEIGHT}
+          selectedPath={selectedFile}
+          resetKey={nodeId}
+          className="flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-hidden"
+          header={(
+            <div className="flex items-center gap-2 px-3 py-1.5 bg-bg-overlay border-b border-border-subtle text-xs">
+              <span className="text-text-secondary font-medium">
+                {files.length} {files.length === 1 ? 'file' : 'files'} changed
+              </span>
+              {additions > 0 && (
+                <span className="text-accent-green font-mono">+{additions}</span>
+              )}
+              {deletions > 0 && (
+                <span className="text-accent-red font-mono">-{deletions}</span>
+              )}
+              <span
+                className="ml-auto text-text-muted"
+                title="Changes since this agent branched from its base"
+              >
+                vs base
+              </span>
+            </div>
+          )}
+          renderRow={(file) => (
             <ChangedFileRow
-              key={file.path}
               file={file}
               selectedFile={selectedFile}
               onOpenFile={onOpenFile}
             />
-          ))}
-        </div>
+          )}
+        />
       )}
-      </div>
     </div>
   );
 }
