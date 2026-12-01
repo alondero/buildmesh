@@ -384,9 +384,6 @@ jobs:
       - name: Validate Rust scoped test declarations
         run: node scripts/harness.mjs gate rust-paths
 
-      # Typecheck the frontend against the committed bindings and build the
-      # desktop + mobile bundles the budget gate below measures. `npm run build`
-      # runs the typecheck itself, so this step is just `npm run build`.
       - name: Build desktop + mobile bundles
         run: npm run build
 
