@@ -44,7 +44,6 @@ test('ordinary scripts and GitHub configuration skip the Rust graph', () => {
     'scripts/generate-android-circuit-wire.mjs',
     'scripts/ci/new-tool.mjs',
     'scripts/harness-plan.mjs.backup',
-    '.github/actions/install-linux-build-deps/action.yml',
     '.github/dependabot.yml',
     './scripts/idle-animation-probe.mjs',
     'scripts\\ui-mock\\hub-fixtures.mjs',
@@ -72,10 +71,12 @@ test('scripts controlling Rust verification or supplying Rust build inputs run b
     'scripts/ci/rust-test-artifact.mjs',
     'scripts/ci/package-rust-test-binaries.mjs',
     'scripts/ci/rust-doctests.mjs',
+    'scripts/ci/apt-package-set-key.mjs',
     'scripts/check-rust-shard-coverage.mjs',
     'scripts/harness-test-failures.mjs',
     'scripts/prepare-conpty.mjs',
     'scripts/conpty-LICENSE.txt',
+    '.github/actions/install-linux-build-deps/action.yml',
     '.\\scripts\\ci\\changed-scope.mjs',
   ]) {
     assert.equal(categorisePath(path), 'both', path);
