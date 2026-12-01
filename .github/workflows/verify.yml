@@ -757,6 +757,7 @@ jobs:
           # had to fetch the whole set would not finish inside the job cap
           # anyway, and a diagnostic beats a cancelled job.
           install-timeout-minutes: 6
+          runtime-only: true
 
       - name: Restore the Rust test binaries
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2

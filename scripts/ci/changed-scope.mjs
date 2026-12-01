@@ -47,6 +47,7 @@ const DOCS_FILES = /^(?:[^/]+\.md|LICENSE|NOTICE(?:\.[^/]+)?|\.gitignore|\.gitat
 // These exact paths can change Rust gate selection, execution, or build inputs:
 const RUST_TOOLING_FILES = new Set([
   '.github/workflows/verify.yml', // Owns the shard matrix and the checks that validate it.
+  '.github/actions/install-linux-build-deps/action.yml',
   'scripts/harness.mjs', // Executes gates and decides which results are accepted.
   'scripts/harness-plan.mjs', // Selects gates, commands and their input sets.
   'scripts/harness-check.mjs', // Selects the fast Rust module tests.
@@ -64,6 +65,7 @@ const RUST_TOOLING_FILES = new Set([
   'scripts/ci/rust-test-artifact.mjs',
   'scripts/ci/package-rust-test-binaries.mjs',
   'scripts/ci/rust-doctests.mjs',
+  'scripts/ci/apt-package-set-key.mjs',
   'scripts/harness-test-failures.mjs', // Parses Rust failures and accepts reruns.
   'scripts/prepare-conpty.mjs', // build.rs runs it to stage the Windows runtime.
   'scripts/conpty-LICENSE.txt', // Input copied by prepare-conpty during the build.
