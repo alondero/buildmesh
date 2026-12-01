@@ -313,6 +313,7 @@ jobs:
       - name: Check agent infrastructure and changed-code rules
         env:
           AGENT_DIFF_BASE: ${{ github.event.pull_request.base.sha || github.event.before || 'HEAD' }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           # test:agent runs check-agent-diff; test:readme runs the
           # README drift gate's in-memory tests; test:lint runs the

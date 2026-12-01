@@ -109,6 +109,13 @@ test('typechecking uses Bun rather than the serial TypeScript 5 compiler', () =>
   assert.match(harnessCheck, /fast-types.*bun/, 'the local fast gate must run the same checker as CI');
 });
 
+test('the live known-flake issue check is authenticated in CI', () => {
+  const gates = jobBlock('quality-gates');
+  const step = gates.match(/- name: Check agent infrastructure and changed-code rules\n([\s\S]*?)(?=\n      - name:)/)?.[1];
+  assert.ok(step, 'quality-gates has no agent-infrastructure step');
+  assert.match(step, /GH_TOKEN: \$\{\{ github\.token \}\}/, 'the live GitHub issue lookup must not depend on the unauthenticated rate limit');
+});
+
 test('the aggregate job never skips itself', () => {
   // The structural half of the contract. The rules above are only reachable if
   // the job runs in every class, and the condition below is where the original
