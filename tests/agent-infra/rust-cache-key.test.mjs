@@ -65,7 +65,7 @@ function rustCacheHashes(name) {
   return ['CARGO', 'CC', 'CFLAGS', 'CXX', 'CMAKE', 'RUST'].some((prefix) => name.startsWith(prefix));
 }
 
-const JOBS = ['rust-build', 'rust-tests', 'rust-nonshard'];
+const JOBS = ['rust-build', 'rust-nonshard'];
 
 test('every Linux Rust job shares one rust-cache entry', () => {
   const keys = new Map();
@@ -98,7 +98,7 @@ test('the Rust jobs declare identical cache-keyed environment variables', () => 
         .sort(),
     ]),
   );
-  const reference = hashed.get('rust-tests');
+  const reference = hashed.get('rust-nonshard');
   for (const job of JOBS) {
     assert.deepEqual(
       hashed.get(job),
@@ -116,7 +116,7 @@ test('the shard-coverage gate runs where the test binary is already built', () =
   // run 38000250072 spent 105s of a 185s job to reach tests that take 0.3s. It
   // belongs immediately after `cargo test --no-run`, where the binary exists.
   const build = jobBlock('rust-build');
-  const compile = build.indexOf('cargo test --locked --no-run');
+  const compile = build.indexOf('package-rust-test-binaries.mjs');
   const gate = build.indexOf('scripts/check-rust-shard-coverage.mjs');
   assert.notEqual(compile, -1, 'the `rust-build` job no longer compiles the test binaries');
   assert.notEqual(gate, -1, 'the shard-coverage gate is no longer in `rust-build`');

@@ -594,28 +594,6 @@ jobs:
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@89b12181fb390509a0842a86cc55eeb8eb928c1d # stable
 
-      # Cache the expensive Linux test build once. The shards and the bindings
-      # job restore this instead of rebuilding; the platform smoke jobs
-      # deliberately do not persist OS-specific target directories.
-      #
-      # `shared-key` is what keeps that to *one* cache entry. By default
-      # rust-cache keys on the job id, so the compile, the shards, and the
-      # non-shard pass each saved their own ~590 MB copy of the same dependency
-      # artifacts — nine jobs, and on a Cargo.lock bump every one of them a
-      # fresh entry. The repository sits at 9.98 GB of GitHub's 10 GB cache
-      # budget, so that duplication is what evicts the very entries that make
-      # this job's compile 54s instead of minutes (issue #2046). One key means
-      # one entry: the first job to finish saves it and the rest no-op.
-      #
-      # `shared-key` is necessary but NOT sufficient, and that is the trap this
-      # step sat in until issue #2046's second pass. rust-cache also folds a
-      # hash of every `CARGO*`/`RUST*` variable into the key, so two jobs only
-      # share an entry when those match as well — and this job's env had one the
-      # shards did not (`CARGO_BUILD_JOBS`). It still *reported* a hit, so nothing
-      # failed: it saved `...-65c564bd-47ff76ef` while all eight downstream jobs
-      # read `...-ecb08f1d-47ff76ef`, and each of them recompiled the crate. The
-      # env blocks above are now identical across the three jobs and
-      # `tests/agent-infra/rust-cache-key.test.mjs` fails the build if they drift.
       - name: Cache Rust build
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
@@ -636,9 +614,8 @@ jobs:
       - name: Build the mobile bundle
         run: npm run build:mobile
 
-      - name: Compile the Rust test binaries
-        run: cargo test --locked --no-run
-        working-directory: src-tauri
+      - name: Compile and package the Rust test binaries
+        run: node scripts/ci/package-rust-test-binaries.mjs
 
       # Validate exact top-level ownership against the compiled test list.
       # The wildcard shard claims names outside the explicitly owned modules.
@@ -666,6 +643,13 @@ jobs:
         with:
           name: mobile-dist
           path: dist/mobile
+          retention-days: 1
+
+      - name: Upload the Rust test binaries
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rust-test-binaries
+          path: src-tauri/test-binaries
           retention-days: 1
 
       # Manual runs additionally exercise the real CLI contract at a known
@@ -738,24 +722,6 @@ jobs:
     needs: rust-build
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    env:
-      # These must stay *identical* to `rust-build`'s and `rust-nonshard`'s, and
-      # that set is now exactly these four variables. Two separate things depend
-      # on it: cargo's own fingerprint (a differing RUSTFLAGS or profile-debug
-      # value forces every shard to recompile the crate the previous job just
-      # built), and rust-cache's cache key, which hashes every `CARGO*`/`RUST*`
-      # variable in the environment. A variable present here but absent in
-      # `rust-build` splits the one shared entry into two and silently throws
-      # away that job's compile — which is exactly what `CARGO_BUILD_JOBS` did
-      # (issue #2046). `tests/agent-infra/rust-cache-key.test.mjs` gates the set
-      # so the two jobs cannot drift apart again.
-      #
-      # No swapfile here, so these jobs must not raise their own link peak; they
-      # normally only run the prebuilt binary anyway.
-      CARGO_PROFILE_DEV_DEBUG: "0"
-      CARGO_PROFILE_TEST_DEBUG: "0"
-      CARGO_INCREMENTAL: "0"
-      RUSTFLAGS: "-C link-arg=-fuse-ld=lld"
     strategy:
       fail-fast: false
       matrix:
@@ -792,18 +758,14 @@ jobs:
           # anyway, and a diagnostic beats a cancelled job.
           install-timeout-minutes: 6
 
-      - name: Setup Rust
-        uses: dtolnay/rust-toolchain@89b12181fb390509a0842a86cc55eeb8eb928c1d # stable
-
-      # Warm cache from `rust-build`, which compiled the same targets. The
-      # shared key is `rust-build`'s: one entry for the whole Rust branch, so
-      # seven shards do not each keep a private copy of the same artifacts
-      # (issue #2046).
-      - name: Cache Rust build
-        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - name: Restore the Rust test binaries
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          workspaces: src-tauri -> target
-          shared-key: linux-rust-target
+          name: rust-test-binaries
+          path: src-tauri/test-binaries
+
+      - name: Make the Rust test binaries executable
+        run: chmod -R +x src-tauri/test-binaries/bin
 
       - name: Restore the built mobile assets
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -894,14 +856,29 @@ jobs:
           # .deb set is already cached and the install only unpacks it.
           install-timeout-minutes: 6
 
+      - name: Detect runnable Rust doctests
+        id: rust-doctests
+        run: echo "runnable=$(node scripts/ci/rust-doctests.mjs src-tauri/src)" >> "$GITHUB_OUTPUT"
+
       - name: Setup Rust
+        if: steps.rust-doctests.outputs.runnable == 'true'
         uses: dtolnay/rust-toolchain@89b12181fb390509a0842a86cc55eeb8eb928c1d # stable
 
       - name: Cache Rust build
+        if: steps.rust-doctests.outputs.runnable == 'true'
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: src-tauri -> target
           shared-key: linux-rust-target
+
+      - name: Restore the Rust test binaries
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rust-test-binaries
+          path: src-tauri/test-binaries
+
+      - name: Make the Rust test binaries executable
+        run: chmod -R +x src-tauri/test-binaries/bin
 
       - name: Restore the built mobile assets
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -924,7 +901,7 @@ jobs:
             --kill-grace-seconds 30 \
             --log cargo-http-fuzz.log \
             --label "The HTTP request fuzz smoke" \
-            -- cargo test --locked --lib http::fuzz -- --nocapture
+            -- node "$GITHUB_WORKSPACE/scripts/ci/run-rust-fuzz-smoke.mjs"
         working-directory: src-tauri
 
       # The matrix above runs every Rust unit test, and the coverage gate
@@ -934,6 +911,8 @@ jobs:
       # TS_RS_EXPORT_DIR here, so the crate's own .cargo/config.toml applies
       # and the bindings land in src/types/generated/.
       - name: Run Rust export, documentation, and integration tests
+        env:
+          RUNNABLE_DOCTESTS: ${{ steps.rust-doctests.outputs.runnable }}
         run: |
           # The same tested guard as the shards
           # (scripts/ci/run-guarded.mjs), at the 45-minute deadline this
@@ -947,13 +926,10 @@ jobs:
             --log cargo-nonshard-tests.log \
             --label "Rust export, documentation, and integration tests" \
             -- bash -euo pipefail -c '
-              cargo test --locked --lib export_bindings
-              cargo test --locked --doc
-              for test_file in tests/*.rs; do
-                test_target="${test_file##*/}"
-                test_target="${test_target%.rs}"
-                cargo test --locked --test "$test_target"
-              done
+              node "$GITHUB_WORKSPACE/scripts/ci/run-rust-nonshard.mjs"
+              if [ "$RUNNABLE_DOCTESTS" = true ]; then
+                cargo test --locked --doc
+              fi
             '
         working-directory: src-tauri
 

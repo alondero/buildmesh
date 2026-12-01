@@ -158,8 +158,8 @@ export function snapshotExecutables(executables, destDir) {
 const crateDir = path.join(repoRoot, 'src-tauri');
 
 // The `[env]` table of the crate's cargo config: simple `KEY = "value"` lines.
-function cargoConfigEnv() {
-  const configPath = path.join(crateDir, '.cargo', 'config.toml');
+export function cargoConfigEnv(manifestDir = crateDir) {
+  const configPath = path.join(manifestDir, '.cargo', 'config.toml');
   if (!fs.existsSync(configPath)) return {};
   const values = {};
   let inEnv = false;
@@ -178,7 +178,7 @@ function cargoConfigEnv() {
 const cargoEnv = { ...process.env, CARGO_TERM_COLOR: 'never' };
 delete cargoEnv.BUILDMESH_PREFILL;
 // What `cargo test` gives a test binary it runs.
-const testEnv = { ...cargoEnv, ...cargoConfigEnv(), CARGO_MANIFEST_DIR: crateDir };
+const testEnv = { ...cargoEnv, ...cargoConfigEnv(crateDir), CARGO_MANIFEST_DIR: crateDir };
 
 // How long a finished child's output is still collected after it exits. Long
 // enough for the last of its output to cross the pipe, short enough that a
