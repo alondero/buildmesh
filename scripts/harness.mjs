@@ -331,6 +331,10 @@ async function preflight(root, gate, extraEnv) {
     if (!toolInstalled(probe)) return 'Git is unavailable on PATH; these tests spawn Git.';
   }
   if ((gate.command[0] === 'npm' || gate.browser || gate.command.some(arg => arg.startsWith('node_modules/'))) && !existsSync(join(root, 'node_modules/eslint/package.json'))) return 'node_modules is missing; run `npm run harness -- link-deps` in a secondary worktree, or npm ci.';
+  if (gate.command[0] === 'bun' || gate.id === 'frontend-build' || gate.id === 'wire-fixtures' || gate.id === 'check-wire-fixtures') {
+    const bun = spawnSync('bun', ['--version'], { encoding: 'utf8', windowsHide: true, timeout: 5000 });
+    if (!toolInstalled(bun)) return 'Bun is unavailable on PATH; install Bun before running the typecheck or frontend build.';
+  }
   if (gate.rust) {
     const cargo = spawnSync('cargo', ['--version'], { encoding: 'utf8', windowsHide: true, timeout: toolchainProbeTimeoutMs() });
     if (!toolInstalled(cargo)) return 'Rust/Cargo is unavailable; install the Tauri platform prerequisites.';

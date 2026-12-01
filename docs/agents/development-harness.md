@@ -7,7 +7,7 @@ it does not change their state machine or automatically publish anything.
 
 ## Start and resume
 
-Run from the intended worktree with Git, Node/npm, and installed dependencies.
+Run from the intended worktree with Git, Node/npm, Bun, and installed dependencies.
 Rust checks also require Cargo and the Tauri platform dependencies. Browser
 smoke requires `npx playwright install chromium`. Windows worktree setup is
 documented in [Worktree setup](#worktree-setup).
