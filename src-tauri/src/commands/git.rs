@@ -182,8 +182,9 @@ pub async fn get_git_summary(path: String) -> Result<GitSummary, String> {
 pub(crate) fn get_git_summary_blocking(path: String) -> Result<GitSummary, String> {
     // Issue #2602: a folder that is gone fails this read forever. The
     // marker tells the frontend to stop asking.
-    let summary = state::summary_at(&path)
-        .map_err(|e| crate::services::mesh_folder::mark_if_missing(&path, e.to_string()))?;
+    let summary = state::summary_at(&path).map_err(|e| {
+        crate::services::mesh_folder::mark_if_missing_or_not_a_repository(&path, e.to_string())
+    })?;
     Ok(GitSummary {
         total: summary.total,
         added: summary.added,
@@ -650,7 +651,9 @@ pub(crate) fn get_mesh_health_blocking(mesh_id: i64) -> Result<MeshHealth, Strin
         )?;
         Ok(crate::git::project::active_paths(&nodes))
     })
-    .map_err(|e| crate::services::mesh_folder::mark_if_missing(&mesh.path, e))?;
+    .map_err(|e| {
+        crate::services::mesh_folder::mark_if_missing_or_not_a_repository(&mesh.path, e)
+    })?;
     // Issue #2602: the pool's fill failure rides on the mesh's health
     // surface, so a broken pool is something the user can see instead of
     // something they have to find in the log.

@@ -4,7 +4,13 @@ import { invoke } from '@tauri-apps/api/core';
 import { emit } from '@tauri-apps/api/event';
 import { useMeshHealth } from '../../src/hooks/useMeshHealth';
 import { resetPathInvalidatedCacheForTests } from '../../src/lib/pathInvalidatedCache';
-import { MESH_FOLDER_MISSING, isMeshFolderMissing } from '../../src/lib/meshFolder';
+import {
+  MESH_FOLDER_MISSING,
+  MESH_REPOSITORY_MISSING,
+  isMeshFolderMissing,
+  isMeshGitUnavailable,
+  isMeshRepositoryMissing,
+} from '../../src/lib/meshFolder';
 
 // Force the helper to behave as on Windows so the slash-normalization
 // branches in `pathMatchesGitEvent` run regardless of the host running the
@@ -84,6 +90,19 @@ describe('the mesh-folder-missing marker', () => {
     expect(isMeshFolderMissing('could not find repository')).toBe(false);
     expect(isMeshFolderMissing(null)).toBe(false);
     expect(isMeshFolderMissing(undefined)).toBe(false);
+  });
+});
+
+describe('the mesh-repository-missing marker', () => {
+  it('matches the Rust-side constant', () => {
+    expect(MESH_REPOSITORY_MISSING).toBe('MESH_REPOSITORY_MISSING:');
+  });
+
+  it('recognises the marker and combines it with the folder-missing stop predicate', () => {
+    expect(isMeshRepositoryMissing(new Error(`${MESH_REPOSITORY_MISSING} no working repository`))).toBe(true);
+    expect(isMeshGitUnavailable(`${MESH_REPOSITORY_MISSING} no working repository`)).toBe(true);
+    expect(isMeshGitUnavailable(`${MESH_FOLDER_MISSING} no such folder`)).toBe(true);
+    expect(isMeshGitUnavailable('database is locked')).toBe(false);
   });
 });
 
@@ -170,5 +189,35 @@ describe('a mesh whose folder no longer exists', () => {
       await emit('git-changed', { path: WORKTREE_PATH, internal_path: WORKTREE_PATH });
     });
     await waitFor(() => expect(callsTo('get_mesh_health')).toBe(3));
+  });
+});
+
+describe('a mesh whose folder exists but is not a git repository', () => {
+  it('stops automatic health refetches but still refreshes manually', async () => {
+    mockInvoke.mockRejectedValue(`${MESH_REPOSITORY_MISSING} no working repository`);
+
+    const first = renderHook(() => useMeshHealth(7, MESH_PATH));
+    await waitFor(() => expect(callsTo('get_mesh_health')).toBe(1));
+
+    for (let i = 0; i < 3; i++) {
+      await act(async () => {
+        await emit('git-changed', { path: WORKTREE_PATH, internal_path: WORKTREE_PATH });
+      });
+    }
+    await act(async () => {
+      focusCb?.({ payload: true });
+    });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(callsTo('get_mesh_health')).toBe(1);
+
+    first.unmount();
+    const second = renderHook(() => useMeshHealth(7, MESH_PATH));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(callsTo('get_mesh_health')).toBe(1);
+
+    await act(async () => {
+      second.result.current.refresh();
+    });
+    await waitFor(() => expect(callsTo('get_mesh_health')).toBe(2));
   });
 });

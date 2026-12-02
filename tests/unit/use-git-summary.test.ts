@@ -14,6 +14,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { emit } from '@tauri-apps/api/event';
 import { useGitSummary } from '../../src/hooks/useGitSummary';
 import type { GitSummary } from '../../src/lib/tauri';
+import { MESH_REPOSITORY_MISSING } from '../../src/lib/meshFolder';
 
 const DIRTY: GitSummary = { total: 3, added: 1, modified: 1, deleted: 1 };
 const CLEAN: GitSummary = { total: 0, added: 0, modified: 0, deleted: 0 };
@@ -175,5 +176,31 @@ describe('useGitSummary — unavailable vs clean vs stale (issue #2328)', () => 
     expect(invoke).not.toHaveBeenCalled();
     expect(result.current.summary).toBeNull();
     expect(result.current.unavailable).toBe(false);
+  });
+});
+describe('useGitSummary — non-repository quarantine', () => {
+  it('stops automatic refetches but still refreshes manually', async () => {
+    vi.mocked(invoke).mockReset();
+    vi.mocked(invoke).mockRejectedValue(`${MESH_REPOSITORY_MISSING} no working repository`);
+    const path = '/plain-folder-that-is-not-a-repo';
+    const summaryCalls = () =>
+      vi.mocked(invoke).mock.calls.filter((c) => c[0] === 'get_git_summary').length;
+
+    const { result } = renderHook(() => useGitSummary(path));
+    await waitFor(() => expect(summaryCalls()).toBe(1));
+
+    await act(async () => {
+      await emit('git-changed', { path });
+    });
+    await act(async () => {
+      await emit('git-changed', { path: `${path}/.claude/worktrees/agent` });
+    });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(summaryCalls()).toBe(1);
+
+    await act(async () => {
+      result.current.refresh();
+    });
+    await waitFor(() => expect(summaryCalls()).toBe(2));
   });
 });

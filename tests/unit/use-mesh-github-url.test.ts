@@ -21,6 +21,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { invoke } from '@tauri-apps/api/core';
 import { useMeshGitHubUrl } from '../../src/hooks/useMeshGitHubUrl';
 import { GIT_CHANGED } from '../../src/lib/events';
+import { MESH_REPOSITORY_MISSING } from '../../src/lib/meshFolder';
 import { listen } from '@tauri-apps/api/event';
 
 vi.mocked(listen);
@@ -138,5 +139,39 @@ describe('useMeshGitHubUrl', () => {
       expect(result.current.url).toBe('https://github.com/acme/demo');
     });
     expect(invocationCount).toBe(2);
+  });
+});
+
+describe('useMeshGitHubUrl non-repository quarantine', () => {
+  it('stops automatic refetches but still refreshes manually', async () => {
+    let invocationCount = 0;
+    vi.mocked(invoke).mockImplementation((cmd: string) => {
+      if (cmd === 'get_github_url_for_mesh') {
+        invocationCount += 1;
+        return Promise.reject(`${MESH_REPOSITORY_MISSING} no working repository`);
+      }
+      return Promise.resolve({});
+    });
+    const handlerRef: { current: ((e: { payload: unknown }) => void) | null } = { current: null };
+    vi.mocked(listen).mockImplementation(async (event: string, handler: unknown) => {
+      if (event === GIT_CHANGED) {
+        handlerRef.current = handler as (e: { payload: unknown }) => void;
+      }
+      return () => {};
+    });
+
+    const { result } = renderHook(() => useMeshGitHubUrl(77, '/plain-folder-that-is-not-a-repo'));
+    await waitFor(() => expect(invocationCount).toBe(1));
+
+    await act(async () => {
+      handlerRef.current?.({ payload: { path: '/plain-folder-that-is-not-a-repo' } });
+    });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(invocationCount).toBe(1);
+
+    await act(async () => {
+      result.current.refresh();
+    });
+    await waitFor(() => expect(invocationCount).toBe(2));
   });
 });

@@ -59,3 +59,37 @@ fn the_marker_matches_the_frontend_constant() {
          rename in lockstep on both sides"
     );
 }
+
+#[test]
+fn the_repository_marker_matches_the_frontend_constant() {
+    assert_eq!(
+        MESH_REPOSITORY_MISSING, "MESH_REPOSITORY_MISSING:",
+        "the marker must match `MESH_REPOSITORY_MISSING` in src/lib/meshFolder.ts"
+    );
+}
+
+#[test]
+fn a_plain_folder_is_marked_as_a_missing_repository() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().to_string_lossy().to_string();
+
+    assert!(repository_is_missing(&path));
+    let marked = mark_if_missing_or_not_a_repository(&path, "no working repository".to_string());
+    assert!(
+        marked.starts_with(MESH_REPOSITORY_MISSING),
+        "an existing plain folder must carry the repository marker, got: {marked}"
+    );
+}
+
+#[test]
+fn a_valid_repository_is_not_marked_as_missing() {
+    let dir = tempfile::tempdir().unwrap();
+    git2::Repository::init(dir.path()).unwrap();
+    let path = dir.path().to_string_lossy().to_string();
+
+    assert!(!repository_is_missing(&path));
+    assert_eq!(
+        mark_if_missing_or_not_a_repository(&path, "index is locked".to_string()),
+        "index is locked"
+    );
+}

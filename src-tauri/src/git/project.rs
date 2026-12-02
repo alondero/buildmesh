@@ -10,6 +10,13 @@ pub struct ProjectRepository {
     pub identity: String,
 }
 
+pub(crate) fn is_not_a_repository(selected: &str) -> bool {
+    matches!(
+        open(selected),
+        Err(error) if error.code() == git2::ErrorCode::NotFound
+    )
+}
+
 pub(crate) fn open(selected: &str) -> Result<Repository, git2::Error> {
     let host = crate::env::to_host_path(selected);
     match Repository::discover(&host) {
