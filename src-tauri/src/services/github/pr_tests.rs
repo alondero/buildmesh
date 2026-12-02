@@ -888,9 +888,76 @@ fn repo_info_returns_none_owner_repo_for_non_github_origin() {
     assert!(info.remote_url.is_some());
     // but owner_repo is None — `parse_owner_repo` is GitHub-specific
     assert!(info.owner_repo.is_none());
+    assert_eq!(open_pr_remote_state(&info), OpenPrRemoteState::NonGithub);
     // and the public accessor surfaces the original error wording
     let err = info.owner_repo().unwrap_err();
     assert!(err.contains("unrecognized remote URL"), "got: {}", err);
+}
+
+#[test]
+fn open_pr_lookup_marks_missing_origin_without_touching_github() {
+    let _db = ensure_pr_blocking_db();
+    let (tmp, _mesh_id, node_id) = make_mesh_root_and_node(
+        "https://github.com/test-owner/test-repo.git",
+        "main",
+        "agent/no-origin",
+        "origin/main",
+    );
+    let repo = Repository::open(tmp.path()).expect("repo");
+    repo.remote_delete("origin").expect("delete origin");
+
+    let lookup = get_open_pr_for_node_blocking(node_id).expect("lookup succeeds locally");
+    assert!(lookup.pr.is_none());
+    assert_eq!(lookup.remote_state, OpenPrRemoteState::Missing);
+    assert_eq!(
+        get_open_pr_remote_state_for_node_blocking(node_id).expect("remote probe"),
+        OpenPrRemoteState::Missing,
+    );
+}
+
+#[test]
+fn open_pr_lookup_marks_non_github_origin_without_touching_github() {
+    let _db = ensure_pr_blocking_db();
+    let (_tmp, _mesh_id, node_id) = make_mesh_root_and_node(
+        "https://gitlab.com/test-owner/test-repo.git",
+        "main",
+        "agent/non-github",
+        "origin/main",
+    );
+
+    let lookup = get_open_pr_for_node_blocking(node_id).expect("lookup succeeds locally");
+    assert!(lookup.pr.is_none());
+    assert_eq!(lookup.remote_state, OpenPrRemoteState::NonGithub);
+}
+
+#[test]
+fn open_pr_remote_probe_missing_node_is_an_error() {
+    let _db = ensure_pr_blocking_db();
+    assert!(get_open_pr_remote_state_for_node_blocking(999_999).is_err());
+}
+
+#[test]
+fn open_pr_remote_probe_observes_a_newly_added_github_remote() {
+    let _db = ensure_pr_blocking_db();
+    let (tmp, _mesh_id, node_id) = make_mesh_root_and_node(
+        "https://github.com/test-owner/test-repo.git",
+        "main",
+        "agent/add-origin",
+        "origin/main",
+    );
+    let repo = Repository::open(tmp.path()).expect("repo");
+    repo.remote_delete("origin").expect("delete origin");
+    assert_eq!(
+        get_open_pr_remote_state_for_node_blocking(node_id).expect("remote probe"),
+        OpenPrRemoteState::Missing,
+    );
+
+    repo.remote("origin", "https://github.com/test-owner/test-repo.git")
+        .expect("add origin");
+    assert_eq!(
+        get_open_pr_remote_state_for_node_blocking(node_id).expect("remote probe"),
+        OpenPrRemoteState::Github,
+    );
 }
 
 // ----- github_url_for_path (Issue: View on GitHub context-menu item) -----

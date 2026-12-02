@@ -12,14 +12,15 @@ pub(crate) use crate::services::github::feeds::{
 };
 pub use crate::services::github::pr_workflow::PrSourceError;
 pub(crate) use crate::services::github::pr_workflow::{
-    get_current_branch_blocking, get_open_pr_for_node_blocking, merge_pr_blocking,
+    get_current_branch_blocking, get_open_pr_for_node_blocking,
+    get_open_pr_remote_state_for_node_blocking, merge_pr_blocking,
 };
 
 pub(crate) use crate::services::github::repository::resolve_github_owner_repo;
 
 use crate::services::github::wire::{
-    CreatePrResult, GitHubIssueFeed, GitHubPullRequestFeed, OpenPr, PrFileFeed, PrMergeability,
-    PrMergeabilityEntry,
+    CreatePrResult, GitHubIssueFeed, GitHubPullRequestFeed, OpenPrLookup, OpenPrRemoteState,
+    PrFileFeed, PrMergeability, PrMergeabilityEntry,
 };
 use tauri::command;
 
@@ -194,18 +195,18 @@ pub async fn get_current_branch(session_id: i64) -> Result<String, String> {
 }
 
 /// Find the open PR for the branch an agent node is working on, if any.
-///
-/// Returns `Ok(None)` (silent — no error) when:
-///   - the node is `Archived` (closed; chip should hide, no point hitting GitHub)
-///   - the path is not a git repo or the branch is unborn (detached HEAD with no name)
-///   - there's no GitHub auth token (chip simply stays hidden)
-///   - GitHub has no open PR for that branch (the common case)
-///
-/// Returns `Err(_)` only for true internal failures (DB lookup blows up, etc.).
 #[command]
-pub async fn get_open_pr_for_node(node_id: i64) -> Result<Option<OpenPr>, String> {
+pub async fn get_open_pr_for_node(node_id: i64) -> Result<OpenPrLookup, String> {
     crate::commands::run_blocking("get_open_pr_for_node", move || {
         get_open_pr_for_node_blocking(node_id)
+    })
+    .await
+}
+
+#[command]
+pub async fn get_open_pr_remote_state_for_node(node_id: i64) -> Result<OpenPrRemoteState, String> {
+    crate::commands::run_blocking("get_open_pr_remote_state_for_node", move || {
+        get_open_pr_remote_state_for_node_blocking(node_id)
     })
     .await
 }

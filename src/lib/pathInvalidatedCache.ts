@@ -303,7 +303,7 @@ export interface PathInvalidatedCacheOptions<K, V> {
    * original behaviour).
    */
   minRefetchIntervalMs?: number;
-  refetchIntervalFor?: (lastReadMs: number) => number;
+  refetchIntervalFor?: (lastReadMs: number, value: V | null) => number;
   /**
    * Freshness window for an entry whose last subscriber has gone away,
    * in milliseconds (issue #2017). `GIT_CHANGED` only reaches mounted
@@ -581,7 +581,7 @@ function createInternalClient<K, V>(
   inactiveEntryTtlMs = DEFAULT_INACTIVE_TTL_MS,
   maxInactiveEntries = DEFAULT_MAX_INACTIVE_ENTRIES,
   stopOnError?: (error: Error) => boolean,
-  refetchIntervalFor?: (lastReadMs: number) => number,
+  refetchIntervalFor?: (lastReadMs: number, value: V | null) => number,
 ): InternalClient<K, V> {
   // Per-client state. A `Symbol` clientId is the load-bearing piece that
   // makes the cross-client dispatch scoping work — see module docstring.
@@ -632,7 +632,7 @@ function createInternalClient<K, V>(
 
   const effectiveInterval = (key: K): number => {
     if (!refetchIntervalFor) return minRefetchIntervalMs;
-    return refetchIntervalFor(lastReadMs.get(key) ?? 0);
+    return refetchIntervalFor(lastReadMs.get(key) ?? 0, values.get(key) ?? null);
   };
   const cancelTrailing = (key: K) => {
     const timer = trailingTimers.get(key);

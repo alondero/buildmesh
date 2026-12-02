@@ -6,6 +6,8 @@ import type { GitHubPullRequestFeed } from '../../types/generated/GitHubPullRequ
 import type { GitHubPullRequest } from '../../types/generated/GitHubPullRequest';
 import type { IssueNodeDraft } from '../../types/generated/IssueNodeDraft';
 import type { OpenPr } from '../../types/generated/OpenPr';
+import type { OpenPrLookup } from '../../types/generated/OpenPrLookup';
+import type { OpenPrRemoteState } from '../../types/generated/OpenPrRemoteState';
 import type { PrMergeability } from '../../types/generated/PrMergeability';
 import type { PrMergeabilityEntry } from '../../types/generated/PrMergeabilityEntry';
 import type { PrFileEntry } from '../../types/generated/PrFileEntry';
@@ -23,10 +25,13 @@ export const checkGhAuth = () =>
 
 /** Open PR summary for an agent node — surfaces as the "PR #N" chip.
  *  Generated from the Rust struct in `src-tauri/src/services/github/wire.rs` (issue #404). */
-export type { OpenPr };
+export type { OpenPr, OpenPrLookup, OpenPrRemoteState };
 
 export const getOpenPrForNode = (nodeId: number) =>
-  _invoke<OpenPr | null>('get_open_pr_for_node', { nodeId });
+  _invoke<OpenPrLookup>('get_open_pr_for_node', { nodeId });
+
+export const getOpenPrRemoteStateForNode = (nodeId: number) =>
+  _invoke<OpenPrRemoteState>('get_open_pr_remote_state_for_node', { nodeId });
 
 /** Return the `https://github.com/{owner}/{repo}` web URL for a mesh's
  *  `origin` remote, or `null` when the origin isn't a GitHub URL (or the

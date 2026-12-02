@@ -32,15 +32,53 @@ invalidating event may be honoured; the value it serves afterwards is a
 freshness question, which is the TTL's job.
 
 The rate window may also be **adaptive**. A client can pass
-`refetchIntervalFor` — a function of the last read's duration — and the
-primitive uses its answer in place of `minRefetchIntervalMs`. A fixed
-window is right for a small repository and wrong for a large one: a read
-that took seconds must not be re-armed two seconds later, or each read
+`refetchIntervalFor` — a function of the last read's duration and the cached
+value — and the primitive uses its answer in place of `minRefetchIntervalMs`.
+A fixed window is right for a small repository and wrong for a large one: a
+read that took seconds must not be re-armed two seconds later, or each read
 overlaps the next and a git worker stays saturated. The changed-file
-clients use this; see
+clients use the duration; see
 [Bounded changed-file reads](#bounded-changed-file-reads). The window applies
 to the bus-driven path only: the primitive's imperative `refresh()` reads
 the value without consulting it.
+
+### Permanent-negative open-PR lookups
+
+`get_open_pr_for_node` returns an `OpenPrLookup` rather than a bare optional
+PR. Its `remote_state` distinguishes a GitHub-capable `origin` from the two
+stable local negatives — no `origin` and a non-GitHub `origin` — and from
+`unknown`, which covers states the lookup cannot classify (for example an
+unreadable repository or an archived node). `useOpenPr` keeps the normal
+one-minute bus-driven window for GitHub-capable and unknown states, but
+stretches the window to one day after a stable negative: no amount of file
+editing inside the worktree can create the missing remote, so the normal
+freshness cycle must not keep paying for the GitHub lookup.
+
+Recovery is deliberately not another expensive poll. While a stable-negative
+entry is mounted, `useOpenPr` probes `get_open_pr_remote_state_for_node` once
+a minute. That command reads only local repository configuration and performs
+no GitHub client construction or network I/O. When the probe observes a
+GitHub-capable remote, the hook calls the cache's explicit `refresh()` path;
+explicit invalidation through `refreshOpenPrByPath` /
+`invalidateOpenPrForNode` likewise bypasses the stretched window. A probe
+result of `missing`, `non_github`, or `unknown` leaves the entry quarantined.
+
+### Write-path invalidation for the open-PR chip
+
+buildmesh's own write-paths can change a node's PR state without any
+file edit landing near the worktree: merging a PR in the Probe Panel
+flips the open-PR answer immediately. `refreshOpenPrByPath(gitPath)`
+force-invalidates every subscriber whose git path matches, bypassing
+whatever freshness window the entry is in, so the chip cannot lag
+behind the merge (issue #780). `invalidateOpenPrForNode(nodeId, gitPath)`
+adds an explicit cache-entry drop for the case where no `useOpenPr`
+instance is mounted: `notifyByPath` reaches only live subscribers, so
+on its own a stamped stale entry would be served the next time the
+header mounts. Spawn and Circuit OpenPr completion go through that
+form (issue #1004). Both are imperative `refresh()` equivalents — they
+drop the freshness stamp rather than waiting out the window — which is
+why they keep working unchanged against the stretched permanent-negative
+window.
 
 ## Active keys are pinned
 

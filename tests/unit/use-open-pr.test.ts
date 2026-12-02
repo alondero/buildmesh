@@ -16,6 +16,7 @@ const mockInvoke = invoke as ReturnType<typeof vi.fn>;
 
 const PR_A = { number: 11, url: 'https://github.com/o/r/pull/11', title: 'first', draft: false };
 const PR_B = { number: 12, url: 'https://github.com/o/r/pull/12', title: 'second', draft: true };
+const lookup = (pr: unknown) => ({ pr, remote_state: 'github' });
 
 const GIT_PATH = 'X:\\repo\\.claude\\worktrees\\node';
 
@@ -33,7 +34,7 @@ beforeEach(async () => {
 
 describe('useOpenPr', () => {
   it('fetches the open PR for a node on mount', async () => {
-    mockInvoke.mockResolvedValue(PR_A);
+    mockInvoke.mockResolvedValue(lookup(PR_A));
 
     const { result } = renderHook(() => useOpenPr(7, GIT_PATH));
 
@@ -42,12 +43,12 @@ describe('useOpenPr', () => {
   });
 
   it('refetches (not serves the stale cache) when GIT_CHANGED fires for the node path', async () => {
-    mockInvoke.mockResolvedValue(PR_A);
+    mockInvoke.mockResolvedValue(lookup(PR_A));
     const { result } = renderHook(() => useOpenPr(7, GIT_PATH));
     await waitFor(() => expect(result.current.pr).toEqual(PR_A));
 
     // The PR changed on GitHub (e.g. opened/retitled); the next fetch returns B.
-    mockInvoke.mockResolvedValue(PR_B);
+    mockInvoke.mockResolvedValue(lookup(PR_B));
     // Jump past the client's minRefetchIntervalMs freshness window (60s) —
     // inside it, bus events intentionally serve the cache (rate-limit guard).
     const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 61_000);
@@ -60,14 +61,14 @@ describe('useOpenPr', () => {
   });
 
   it('serves the cache (no refetch) for GIT_CHANGED inside the 60s freshness window', async () => {
-    mockInvoke.mockResolvedValue(PR_A);
+    mockInvoke.mockResolvedValue(lookup(PR_A));
     const { result } = renderHook(() => useOpenPr(7, GIT_PATH));
     await waitFor(() => expect(result.current.pr).toEqual(PR_A));
 
     // Every agent file-write fires GIT_CHANGED; within the window the hook
     // must NOT burn a GitHub API call per event.
     const callsBefore = mockInvoke.mock.calls.length;
-    mockInvoke.mockResolvedValue(PR_B);
+    mockInvoke.mockResolvedValue(lookup(PR_B));
     await act(async () => {
       await emit('git-changed', { path: GIT_PATH });
     });
@@ -76,8 +77,69 @@ describe('useOpenPr', () => {
     expect(result.current.pr).toEqual(PR_A);
   });
 
+  it.each(['missing', 'non_github'] as const)('does not re-enter the expensive lookup after a permanent-negative %s remote outcome', async (remoteState) => {
+    mockInvoke.mockResolvedValue({ pr: null, remote_state: remoteState });
+    renderHook(() => useOpenPr(7, GIT_PATH));
+    await waitFor(() => expect(mockInvoke).toHaveBeenCalledWith('get_open_pr_for_node', { nodeId: 7 }));
+
+    const expensiveCalls = () => mockInvoke.mock.calls.filter(([command]) => command === 'get_open_pr_for_node').length;
+    const callsBefore = expensiveCalls();
+    const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 61_000);
+    await act(async () => {
+      await emit('git-changed', { path: GIT_PATH });
+      await Promise.resolve();
+    });
+
+    expect(expensiveCalls()).toBe(callsBefore);
+    nowSpy.mockRestore();
+  });
+
+  it('forces a fresh expensive lookup when explicitly refreshed after a permanent-negative remote outcome', async () => {
+    mockInvoke.mockResolvedValue({ pr: null, remote_state: 'missing' });
+    const { result } = renderHook(() => useOpenPr(7, GIT_PATH));
+    await waitFor(() => expect(mockInvoke).toHaveBeenCalledWith('get_open_pr_for_node', { nodeId: 7 }));
+
+    mockInvoke.mockResolvedValue(lookup(PR_A));
+    act(() => result.current.refresh());
+
+    await waitFor(() => expect(result.current.pr).toEqual(PR_A));
+    expect(mockInvoke.mock.calls.filter(([command]) => command === 'get_open_pr_for_node')).toHaveLength(2);
+  });
+
+  it('resumes the expensive lookup when the cheap probe observes a GitHub remote', async () => {
+    mockInvoke.mockImplementation(async (command: string) => {
+      if (command === 'get_open_pr_for_node') return { pr: null, remote_state: 'missing' };
+      if (command === 'get_open_pr_remote_state_for_node') return 'missing';
+      return null;
+    });
+    vi.useFakeTimers();
+    try {
+      const flush = async () => {
+        for (let i = 0; i < 5; i++) await Promise.resolve();
+      };
+      const { result } = renderHook(() => useOpenPr(7, GIT_PATH));
+      await act(flush);
+      expect(mockInvoke.mock.calls.filter(([command]) => command === 'get_open_pr_for_node')).toHaveLength(1);
+      expect(result.current.loading).toBe(false);
+
+      mockInvoke.mockImplementation(async (command: string) => {
+        if (command === 'get_open_pr_for_node') return lookup(PR_A);
+        if (command === 'get_open_pr_remote_state_for_node') return 'github';
+        return null;
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(60_000);
+        await flush();
+      });
+
+      expect(mockInvoke.mock.calls.filter(([command]) => command === 'get_open_pr_for_node')).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('serves the cache (no second IPC call) when a second subscriber mounts', async () => {
-    mockInvoke.mockResolvedValue(PR_A);
+    mockInvoke.mockResolvedValue(lookup(PR_A));
     const first = renderHook(() => useOpenPr(7, GIT_PATH));
     await waitFor(() => expect(first.result.current.pr).toEqual(PR_A));
 
@@ -96,11 +158,11 @@ describe('useOpenPr', () => {
   // normalization is pinned by `tests/unit/paths.test.ts`. Keeping this
   // test as a smoke check for the listener's wiring.
   it('refetches when GIT_CHANGED fires for an event whose internal_path matches the worktree path', async () => {
-    mockInvoke.mockResolvedValue(PR_A);
+    mockInvoke.mockResolvedValue(lookup(PR_A));
     const { result } = renderHook(() => useOpenPr(7, GIT_PATH));
     await waitFor(() => expect(result.current.pr).toEqual(PR_A));
 
-    mockInvoke.mockResolvedValue(PR_B);
+    mockInvoke.mockResolvedValue(lookup(PR_B));
     // Past the freshness window so the bus event reaches the subscriber.
     const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 61_000);
     await act(async () => {
