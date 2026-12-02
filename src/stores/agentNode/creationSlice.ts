@@ -6,9 +6,9 @@ import * as api from '../../lib/tauri/agentNode';
 
 export function createCreationSlice(set: SetAgentNodeState, get: GetAgentNodeState, runtime: AgentNodeRuntime): Pick<AgentNodeState, 'createAgentNode' | 'adoptAgentNode' | 'selectProviderForMesh'> {
   return {
-  createAgentNode: async (meshId, name, path, branch, provider?: string, useWorktree?: boolean, configurationId?: string, initialPrompt?: string, loginId?: string): Promise<AgentNode> => {
+  createAgentNode: async (meshId, name, path, branch, provider?: string, useWorktree?: boolean, configurationId?: string, initialPrompt?: string, loginId?: string, nameOverride?: string): Promise<AgentNode> => {
     try {
-      const node = await api.createAgentNode(meshId, name, path, branch, provider, useWorktree, configurationId, initialPrompt, loginId);
+      const node = await api.createAgentNode(meshId, name, path, branch, provider, useWorktree, configurationId, initialPrompt, loginId, nameOverride);
       set((state) => ({
         nodesById: { ...state.nodesById, [node.id]: node },
         nodeIds: [...state.nodeIds, node.id],
@@ -32,7 +32,7 @@ export function createCreationSlice(set: SetAgentNodeState, get: GetAgentNodeSta
     }));
   },
 
-  selectProviderForMesh: async (meshId, meshName, meshPath, providerId, useWorktree?: boolean, initialPrompt?: string, configurationId?: string, loginId?: string, onCreated?: (node: AgentNode) => void): Promise<AgentNode> => {
+  selectProviderForMesh: async (meshId, meshName, meshPath, providerId, useWorktree?: boolean, initialPrompt?: string, configurationId?: string, loginId?: string, onCreated?: (node: AgentNode) => void, launchOptions?: import('./types').MeshRootLaunchOptions): Promise<AgentNode> => {
     // Create FIRST — only switch active mesh/node if creation succeeded.
     // The order is the invariant: pre-refactor this lived in three sequential
     // store calls in Sidebar.handleSelectProvider (#283), where a future hand
@@ -40,7 +40,7 @@ export function createCreationSlice(set: SetAgentNodeState, get: GetAgentNodeSta
     // "mesh selected but no node" state. Holding the order here makes the
     // invariant unit-testable and impossible to violate from a click handler.
     const { focusNode } = await import('../../lib/navigation');
-    const node = await get().createAgentNode(meshId, meshName, meshPath, 'main', providerId, useWorktree, configurationId, initialPrompt, loginId);
+    const node = await get().createAgentNode(meshId, meshName, meshPath, 'main', providerId, useWorktree, configurationId, initialPrompt, loginId, launchOptions?.nameOverride);
     focusNode(node.id, { view: 'mesh', scope: 'node' });
     // Prompted spawn surfaces retain this node for a retry if launch fails.
     onCreated?.(node);
@@ -50,8 +50,11 @@ export function createCreationSlice(set: SetAgentNodeState, get: GetAgentNodeSta
     // synchronously so the idle auto-spawn effect cannot start a
     // parallel Fresh spawn. Whitespace-only is treated as "no prompt"
     // and Terminal auto-spawns as before.
+    const startupCommand = launchOptions?.startupCommand?.trim() ?? '';
     const trimmed = initialPrompt?.trim() ?? '';
-    if (trimmed !== '') {
+    if (startupCommand !== '') {
+      await get().spawnAgent(node.id, providerId, { startupCommand });
+    } else if (trimmed !== '') {
       await get().spawnAgent(node.id, providerId, { prefill: trimmed });
     }
     return node;

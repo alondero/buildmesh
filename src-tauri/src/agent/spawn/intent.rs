@@ -129,6 +129,7 @@ pub(crate) enum SpawnIntent {
     PullRequest(PullRequestContext),
     Handover { selected_text: String },
     Loop { initial_prompt: String },
+    Command { command: String },
     Resume { cause: ResumeCause },
 }
 
@@ -193,6 +194,7 @@ impl SpawnIntent {
             }
             Self::Handover { selected_text } => Some(InitialPrompt(selected_text.clone())),
             Self::Loop { initial_prompt } => Some(InitialPrompt(initial_prompt.clone())),
+            Self::Command { command } => Some(InitialPrompt(command.clone())),
         }
     }
 }

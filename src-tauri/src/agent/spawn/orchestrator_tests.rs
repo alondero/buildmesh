@@ -115,6 +115,33 @@ fn issue_prompt_is_kept_for_interactive_harnesses_without_prefill() {
 }
 
 #[test]
+fn mesh_command_is_typed_into_a_plain_terminal_only() {
+    let intent = SpawnIntent::Command {
+        command: "git pull && npm run build".into(),
+    };
+    let node = crate::models::AgentNode::default();
+
+    let terminal = prepare_initial_prompt(&node, &intent, crate::models::Provider::Terminal, None)
+        .expect("a terminal can receive a mesh command");
+    assert_eq!(terminal.as_deref(), Some("git pull && npm run build"));
+    assert_eq!(
+        split_initial_prompt(
+            crate::models::Provider::Terminal
+                .adapter()
+                .descriptor()
+                .supports_prefill,
+            terminal,
+        ),
+        (None, Some("git pull && npm run build".into())),
+        "Terminal has no argv prefill, so the command is typed after startup"
+    );
+
+    let error = prepare_initial_prompt(&node, &intent, crate::models::Provider::Codex, None)
+        .expect_err("a mesh command on an agent harness is a caller error");
+    assert!(error.contains("Terminal harness"));
+}
+
+#[test]
 fn new_node_handover_uses_its_saved_codex_launch_configuration() {
     let _db = crate::db::test_support::isolated();
     let root = tempfile::tempdir().unwrap();

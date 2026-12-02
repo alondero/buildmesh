@@ -61,6 +61,16 @@ fn map_mesh_row(row: &rusqlite::Row) -> rusqlite::Result<Mesh> {
 
         circuit_run_capacity: row.get::<_, i32>(31)?,
         worktree_directory: parse_str(row.get::<_, String>(32)?),
+        custom_commands: {
+            let json = row.get::<_, String>(33)?;
+            serde_json::from_str(&json).map_err(|_| {
+                rusqlite::Error::InvalidColumnType(
+                    33,
+                    "custom_commands".into(),
+                    rusqlite::types::Type::Text,
+                )
+            })?
+        },
     })
 }
 

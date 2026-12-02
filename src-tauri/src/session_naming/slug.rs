@@ -15,6 +15,28 @@ const MAX_NAME_CHARS: usize = 50;
 
 // Public lifecycle API
 
+fn is_windows_device_name(value: &str) -> bool {
+    matches!(value, "con" | "prn" | "aux" | "nul")
+        || value
+            .strip_prefix("com")
+            .is_some_and(|suffix| suffix.len() == 1 && suffix.as_bytes()[0].is_ascii_digit())
+        || value
+            .strip_prefix("lpt")
+            .is_some_and(|suffix| suffix.len() == 1 && suffix.as_bytes()[0].is_ascii_digit())
+}
+
+pub fn is_valid_node_slug(value: &str) -> bool {
+    SLUG_REGEX.is_match(value) && !is_windows_device_name(value)
+}
+
+pub fn worktree_name_for_display(display_name: &str) -> String {
+    if display_name.trim().is_empty() || is_valid_node_slug(display_name) {
+        display_name.to_string()
+    } else {
+        slugify_issue_title(display_name)
+    }
+}
+
 /// Generate an initial random name for a newly spawned agent node.
 /// Returns a three-word hyphenated slug (e.g. "bold-keen-brook").
 pub fn on_spawn() -> String {
@@ -196,8 +218,9 @@ pub fn slugify_issue_title(title: &str) -> String {
         }
     }
 
-    // 6. validate against SLUG_REGEX; fall back to a random default if invalid
-    if SLUG_REGEX.is_match(&s) {
+    if is_windows_device_name(&s) {
+        format!("{s}-node")
+    } else if is_valid_node_slug(&s) {
         s
     } else {
         on_spawn()

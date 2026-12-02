@@ -122,6 +122,20 @@ pub fn update_mesh_column(mesh_id: i64, column: String, value: String) -> Result
 }
 
 #[tauri::command]
+pub fn update_mesh_custom_commands(
+    mesh_id: i64,
+    commands: Vec<crate::models::MeshCommand>,
+) -> Result<(), String> {
+    let normalized = crate::models::validate_mesh_custom_commands(&commands)?;
+    let rows = db::mesh_properties::set_mesh_custom_commands(mesh_id, &normalized)
+        .map_err(|e| format!("failed to update custom commands: {}", e))?;
+    if rows == 0 {
+        return Err(format!("mesh {} not found (no rows updated)", mesh_id));
+    }
+    Ok(())
+}
+
+#[tauri::command]
 pub fn update_mesh_use_worktree(mesh_id: i64, use_worktree: bool) -> Result<(), String> {
     let rows = db::mesh_properties::set_mesh_use_worktree(mesh_id, use_worktree)
         .map_err(|e| format!("failed to update use_worktree: {}", e))?;

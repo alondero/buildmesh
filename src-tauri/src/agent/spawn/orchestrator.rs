@@ -113,7 +113,11 @@ pub(super) fn prepare_initial_prompt(
     let Some(prompt) = intent.initial_prompt() else {
         return Ok(None);
     };
-    if !provider.adapter().descriptor().accepts_initial_prompt() {
+    let is_mesh_command = matches!(intent, SpawnIntent::Command { .. });
+    if is_mesh_command && !provider.adapter().descriptor().is_plain_terminal {
+        return Err("Mesh commands require a Terminal harness".to_string());
+    }
+    if !provider.adapter().descriptor().accepts_initial_prompt() && !is_mesh_command {
         tracing::warn!(
             "spawn_with_intent: provider '{}' does not accept an initial prompt; skipping {} bytes",
             node.provider,

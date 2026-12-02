@@ -10,6 +10,10 @@ function resolveSpawnAgentIntent(
   options: SpawnAgentOptions,
   node: AgentNode | undefined,
 ): SpawnAgentIntent {
+  const startupCommand = options.startupCommand?.trim() ?? '';
+  if (startupCommand !== '') {
+    return { type: 'command', command: startupCommand };
+  }
   const trimmed = options.prefill?.trim() ?? '';
   if (trimmed !== '') {
     return { type: 'loop', initial_prompt: trimmed };

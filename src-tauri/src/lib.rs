@@ -510,6 +510,7 @@ pub fn run() {
             commands::mesh_properties::get_mesh_properties,
             commands::mesh_properties::update_mesh_name,
             commands::mesh_properties::update_mesh_column,
+            commands::mesh_properties::update_mesh_custom_commands,
             commands::mesh_properties::update_worktree_base_ref,
             commands::mesh_properties::remove_worktree_base_ref,
             commands::mesh_properties::update_mesh_use_worktree,

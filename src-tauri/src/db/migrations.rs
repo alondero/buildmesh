@@ -180,7 +180,7 @@ use rusqlite::{params, Connection, OptionalExtension, Result as SqlResult};
 /// run/node/attempt/source. The hub had reached 1.95M history rows (~1 GB)
 /// and a 1.58 GB write-ahead log because repeated observations were
 /// appended verbatim.
-pub(crate) const SCHEMA_VERSION: u32 = 52;
+pub(crate) const SCHEMA_VERSION: u32 = 53;
 
 // ColumnSpec — one column the runner knows how to add and read back.
 
@@ -666,6 +666,13 @@ const SPECS: &[ColumnSpec] = &[
         column: "worktree_directory",
         type_with_default: "TEXT",
         read_default: ReadDefault::CoalesceText(""),
+    },
+    ColumnSpec {
+        version: 53,
+        table: "meshes",
+        column: "custom_commands",
+        type_with_default: "TEXT NOT NULL DEFAULT '[]'",
+        read_default: ReadDefault::CoalesceText("[]"),
     },
     // agent_nodes
     // Initial CREATE columns. No COALESCE in the projection (these
