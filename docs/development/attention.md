@@ -339,8 +339,9 @@ on a blocking worker. JSONL readers inspect the first 1 MiB, Cline reads its
 document, and OpenCode queries its first 50 message rows. Devin reads the first
 message marked as user input in the captured session's local database. The
 configured naming backend receives up to four secret-scrubbed, role-labelled
-messages with 4,000-byte text previews. Codex AGENTS.md injections and
-MiniMax's leading reminder wrappers are filtered before truncation.
+messages with 4,000-byte text previews. Codex AGENTS.md injections, MiniMax's
+leading programmatic-tool-calling control paragraph, and MiniMax's leading
+reminder wrappers are filtered before truncation.
 
 An accepted prompt submission, work-resumed hook, or Node Turn can schedule
 naming. Starting a run with a launch prompt or resuming a conversation can

@@ -21,6 +21,8 @@ vi.mock('../../src/stores/toastStore', () => ({
   dismissToast: vi.fn(),
 }));
 import { addToast } from '../../src/stores/toastStore';
+import { changedFileList } from './helpers/changedFileList';
+import type { ChangedFileList } from '../../src/types/generated/ChangedFileList';
 
 const mockAddToast = vi.mocked(addToast);
 
@@ -37,7 +39,7 @@ function mockBackend(opts: { status?: GitStatus[] | Error; diff?: DiffResult | E
     if (cmd === 'get_git_status') {
       return opts.status instanceof Error
         ? Promise.reject(opts.status)
-        : Promise.resolve(opts.status ?? []);
+        : Promise.resolve(opts.status ?? []).then((files) => changedFileList(files));
     }
     if (cmd === 'diff_file_against_head') {
       return opts.diff instanceof Error
@@ -177,11 +179,11 @@ describe('ChangedFilesSection', () => {
   });
 
   it('cannot show the previous repository\'s rows while a new path loads', async () => {
-    let resolveSecond: ((value: GitStatus[]) => void) | null = null;
+    let resolveSecond: ((value: ChangedFileList) => void) | null = null;
     vi.mocked(invoke).mockImplementation((cmd: string, args: { path: string }) => {
       if (cmd !== 'get_git_status') return Promise.resolve({});
-      if (args.path === '/first') return Promise.resolve(FILES);
-      return new Promise<GitStatus[]>((resolve) => { resolveSecond = resolve; });
+      if (args.path === '/first') return Promise.resolve(changedFileList(FILES));
+      return new Promise<ChangedFileList>((resolve) => { resolveSecond = resolve; });
     });
 
     const { rerender } = render(
@@ -198,7 +200,7 @@ describe('ChangedFilesSection', () => {
     expect(screen.getByTestId('changed-files-count').textContent).toBe('—');
 
     await act(async () => {
-      resolveSecond?.([{ path: 'other.ts', status: 'added', additions: 2, deletions: 0 }]);
+      resolveSecond?.(changedFileList([{ path: 'other.ts', status: 'added', additions: 2, deletions: 0 }]));
     });
     expect(await screen.findByText('other.ts')).toBeTruthy();
   });
@@ -272,5 +274,26 @@ describe('ChangedFilesSection', () => {
       ),
     );
     expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it('renders a bounded DOM for a 20k-file changeset', async () => {
+    const many: GitStatus[] = Array.from({ length: 20_000 }, (_unused, index) => ({
+      path: `src/file-${index}.ts`,
+      status: 'modified',
+      additions: 1,
+      deletions: 0,
+    }));
+    mockBackend({ status: many });
+
+    const { container } = render(
+      <ChangedFilesSection rootPath="/repo" selectedFile={null} onChangedFileSelect={() => {}} />
+    );
+
+    expect(await screen.findByText('src/file-0.ts')).toBeTruthy();
+    const rows = container.querySelectorAll('[data-changed-file-index]');
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.length).toBeLessThan(100);
+    expect(screen.queryByText('src/file-19999.ts')).toBeNull();
+    expect(screen.getByTestId('changed-files-count').textContent).toBe('20000');
   });
 });

@@ -1,7 +1,8 @@
+import { changedFilesRefetchInterval } from '../lib/changedFilesRefetch';
 import { PROBE_TAB_DEFINITIONS } from '../lib/probeContext';
 import { createPathKeyedCache } from '../lib/pathInvalidatedCache';
 import { usePathInvalidatedQuery } from './usePathInvalidatedQuery';
-import { type GitStatus } from '../lib/tauri';
+import { type ChangedFileList, type GitStatus } from '../lib/tauri';
 
 /**
  * Shared client for `getGitStatus(path)`, keyed by repo path. There is exactly
@@ -14,7 +15,7 @@ import { type GitStatus } from '../lib/tauri';
  * Uses `createPathKeyedCache` (issue #347's split) — the key IS the path
  * the bus matches, so the single-key factory is the right fit.
  */
-export const gitStatusClient = createPathKeyedCache<GitStatus[]>({
+export const gitStatusClient = createPathKeyedCache<ChangedFileList>({
   fetcher: activePath => PROBE_TAB_DEFINITIONS.files.load({ meshId: null, activePath }, new AbortController().signal),
   name: 'gitStatus',
   // Full `git status` walk shared by three consumers. Bound the
@@ -22,6 +23,7 @@ export const gitStatusClient = createPathKeyedCache<GitStatus[]>({
   // backend coalescer already caps events at ~2/s; this caps the walks at
   // one per 2s). The primitive's trailing refetch lands the settled state.
   minRefetchIntervalMs: 2_000,
+  refetchIntervalFor: changedFilesRefetchInterval,
 });
 
 /**
@@ -39,6 +41,8 @@ export interface ChangedFilesResult {
    * surfaces label as unavailable instead of clean.
    */
   files: GitStatus[] | null;
+  total: number;
+  truncated: boolean;
   /** A fetch is in flight. Pairs with `files` to express "refreshing". */
   loading: boolean;
   /** Most recent failure for this path, or `null`. Cleared by any success. */
@@ -70,5 +74,15 @@ export function useChangedFiles(rootPath: string | null): ChangedFilesResult {
     gitStatusClient,
     rootPath,
   );
-  return { files: data, loading, error, stale: error !== null && data !== null, refresh };
+  const files = data?.files ?? null;
+  const total = data?.total ?? 0;
+  return {
+    files,
+    total,
+    truncated: files !== null && files.length < total,
+    loading,
+    error,
+    stale: error !== null && data !== null,
+    refresh,
+  };
 }

@@ -23,7 +23,7 @@ export function WorktreeCloseDialog() {
   // `pending.safety` snapshot and are deliberately left untouched.
   const worktreePath = pending?.safety.worktree_path ?? null;
   const showFiles = Boolean(pending?.safety.has_uncommitted && worktreePath);
-  const { files, loading, stale } = useChangedFiles(showFiles ? worktreePath : null);
+  const { files, loading, stale, total, truncated } = useChangedFiles(showFiles ? worktreePath : null);
 
   // Escape-to-cancel comes from <Modal> (issue #643: Esc is the dismiss path
   // that works even when the WebView is occluded and backdrop clicks never
@@ -59,10 +59,15 @@ export function WorktreeCloseDialog() {
       {pending.safety.has_uncommitted && (
         <div className="mb-5">
           <div className="text-2xs uppercase tracking-wide text-text-muted mb-1">
-            Uncommitted files{files !== null && files.length > 0 ? ` (${files.length})` : ''}
+            Uncommitted files{files !== null && files.length > 0 ? ` (${truncated ? `${files.length} of ${total}` : files.length})` : ''}
             {stale && <span className="normal-case tracking-normal"> · last known</span>}
           </div>
           <div className="max-h-40 overflow-y-auto rounded-md border border-border-subtle bg-bg-card">
+            {truncated && files !== null && files.length > 0 && (
+              <div className="px-2 py-1 text-xs text-text-muted">
+                Showing the first {files.length} of {total} changed files.
+              </div>
+            )}
             {loading && files === null ? (
               <div className="px-2 py-1 text-xs text-text-muted">Loading…</div>
             ) : files === null ? (

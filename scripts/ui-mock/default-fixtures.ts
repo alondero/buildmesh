@@ -22,7 +22,7 @@ import type { HarnessLoginStatus } from '../../src/types/generated/HarnessLoginS
 import type { LaunchTarget } from '../../src/types/generated/LaunchTarget';
 import type { OpenCodeConsoleStatus } from '../../src/types/generated/OpenCodeConsoleStatus';
 import type { OpenPr } from '../../src/types/generated/OpenPr';
-import type { GitStatus } from '../../src/types/generated/GitStatus';
+import type { ChangedFileList } from '../../src/types/generated/ChangedFileList';
 import type { SavedPrompt } from '../../src/types/generated/SavedPrompt';
 
 /** Fresh wire responses for each browser, checked by the root tsc gate. */
@@ -214,7 +214,9 @@ export function buildDefaultFixtures() {
     auto_resume_agent_nodes: [] as number[],
     is_agent_running: false,
     is_attention_pending: false,
-    get_git_status: [] satisfies GitStatus[],
+    get_git_status: {
+      files: [], total: 0, summary: { total: 0, added: 0, modified: 0, deleted: 0 },
+    } satisfies ChangedFileList,
     get_open_pr_for_node: null as OpenPr | null,
     get_mesh_pool_count: 0,
   };
