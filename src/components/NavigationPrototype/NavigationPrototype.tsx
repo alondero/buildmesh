@@ -149,7 +149,7 @@ function BreadcrumbBar({ nav, actions }: VariantProps) {
       <nav aria-label="Current location" className="flex min-w-0 flex-1 items-center gap-1 text-sm">
         {crumbs.map((crumb, index) => {
           const leaf = index === crumbs.length - 1;
-          const meshCrumb = index === 0 && mesh !== undefined;
+          const meshCrumb = index === 0 && mesh !== undefined && ['mesh', 'chat', 'single'].includes(nav.current.viewMode);
           return (
             <span key={`${crumb}-${index}`} className="flex min-w-0 items-center gap-1">
               {index > 0 && <span className="text-text-muted">/</span>}
@@ -444,7 +444,7 @@ export function NavigationPrototype() {
 
   const selectMode = (mode: PrototypeViewMode) => {
     const patch: Partial<NavigationLocation> = { viewMode: mode };
-    if (mode === 'all') {
+    if (mode === 'all' || mode === 'pinned') {
       patch.meshId = null;
       patch.nodeId = null;
     }
