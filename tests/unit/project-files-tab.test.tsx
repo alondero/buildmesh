@@ -18,6 +18,7 @@ import { useAgentNodeStore, type AgentNode } from '../../src/stores/agentNodeSto
 import type { FileNode, GitStatus, DiffResult } from '../../src/lib/tauri';
 import { seedAgentNodes } from './helpers/seedAgentNodes';
 import { useToastStore } from '../../src/stores/toastStore';
+import { changedFileList } from './helpers/changedFileList';
 
 const MESH: Mesh = {
   id: 1,
@@ -62,7 +63,7 @@ const TREE: FileNode = {
 /** Route invoke() so both the git status and the file tree can be controlled. */
 function mockBackend() {
   vi.mocked(invoke).mockImplementation((cmd: string) => {
-    if (cmd === 'get_git_status') return Promise.resolve(FILES);
+    if (cmd === 'get_git_status') return Promise.resolve(changedFileList(FILES));
     if (cmd === 'list_directory') return Promise.resolve(TREE);
     if (cmd === 'diff_file_against_head') return Promise.resolve(DIFF);
     if (cmd === 'get_git_branch_status') return Promise.resolve(null);
@@ -127,7 +128,7 @@ describe('ProjectFilesTab (#376)', () => {
       if (cmd === 'list_directory') return ++directoryReads === 1
         ? Promise.reject(new Error('unspaced-directory/'.repeat(100)))
         : Promise.resolve(TREE);
-      if (cmd === 'get_git_status') return Promise.resolve(FILES);
+      if (cmd === 'get_git_status') return Promise.resolve(changedFileList(FILES));
       return Promise.resolve(null);
     });
     render(<ProjectFilesTab />);
@@ -142,7 +143,7 @@ describe('ProjectFilesTab (#376)', () => {
 
   it('opens changed tree files in the diff and unchanged files in the editor', async () => {
     vi.mocked(invoke).mockImplementation((cmd: string) => {
-      if (cmd === 'get_git_status') return Promise.resolve([{ path: 'app.ts', status: 'modified', additions: 3, deletions: 1 }]);
+      if (cmd === 'get_git_status') return Promise.resolve(changedFileList([{ path: 'app.ts', status: 'modified', additions: 3, deletions: 1 }]));
       if (cmd === 'list_directory') return Promise.resolve({ ...TREE, children: [
         { name: 'app.ts', path: '/repo/app.ts', is_dir: false, children: [] },
         { name: 'readme.md', path: '/repo/readme.md', is_dir: false, children: [] },
@@ -161,7 +162,7 @@ describe('ProjectFilesTab (#376)', () => {
 
   it('does not open a diff or editor when the changed tree file diff fails', async () => {
     vi.mocked(invoke).mockImplementation((cmd: string) => {
-      if (cmd === 'get_git_status') return Promise.resolve([{ path: 'app.ts', status: 'modified', additions: 1, deletions: 0 }]);
+      if (cmd === 'get_git_status') return Promise.resolve(changedFileList([{ path: 'app.ts', status: 'modified', additions: 1, deletions: 0 }]));
       if (cmd === 'list_directory') return Promise.resolve(TREE);
       if (cmd === 'diff_file_against_head') return Promise.reject(new Error('Diff unavailable'));
       return Promise.resolve(null);
@@ -176,7 +177,7 @@ describe('ProjectFilesTab (#376)', () => {
   function pendingTreeDiffs() {
     const pending = new Map<string, { resolve: (diff: DiffResult) => void; reject: (error: Error) => void }>();
     vi.mocked(invoke).mockImplementation((cmd: string, args?: Record<string, unknown>) => {
-      if (cmd === 'get_git_status') return Promise.resolve(['app.ts', 'other.ts'].map(path => ({ path, status: 'modified', additions: 1, deletions: 0 })));
+      if (cmd === 'get_git_status') return Promise.resolve(changedFileList(['app.ts', 'other.ts'].map(path => ({ path, status: 'modified', additions: 1, deletions: 0 }))));
       if (cmd === 'list_directory') return Promise.resolve({ ...TREE, children: ['app.ts', 'other.ts'].map(name => ({ name, path: `/repo/${name}`, is_dir: false, children: [] })) });
       if (cmd === 'diff_file_against_head') return new Promise<DiffResult>((resolve, reject) => { pending.set(args!.filePath as string, { resolve, reject }); });
       return Promise.resolve(null);

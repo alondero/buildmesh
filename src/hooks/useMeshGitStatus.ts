@@ -9,6 +9,8 @@ import { gitStatusClient } from './useChangedFiles';
 
 export interface MeshGitStatus {
   files: GitStatus[];
+  total: number;
+  truncated: boolean;
   isGitRepo: boolean;
   isAuthenticated: boolean;
   defaultBranch: string;
@@ -101,7 +103,9 @@ export function useMeshGitStatus(meshPath: string | null): MeshGitStatus | null 
   if (error !== null) return null;
 
   return {
-    files: files ?? [],
+    files: files?.files ?? [],
+    total: files?.total ?? 0,
+    truncated: (files?.files.length ?? 0) < (files?.total ?? 0),
     isGitRepo,
     isAuthenticated,
     defaultBranch,

@@ -12,10 +12,19 @@ use crate::diff::engine::{
     diff_against_base, diff_against_base_impl, diff_counts_against_base, group_into_hunks,
     HunkHighlight, CONTEXT_LINES,
 };
+use crate::diff::file_against_head;
 use crate::diff::work_metrics;
-use crate::diff::{changed_files_at, file_against_head};
 use crate::env::test_helpers::{commit_file, init_repo_with_commit, repo_is_dirty, TestDir};
 use crate::models::{DiffLine, DiffResult};
+
+fn changed_files_at(path: &str, base_ref: &str) -> Vec<crate::git::state::ChangedFile> {
+    crate::git::state::changed_file_list_at(
+        path,
+        crate::git::state::Baseline::BaseRef(base_ref.to_string()),
+    )
+    .unwrap()
+    .files
+}
 
 #[test]
 fn scoped_project_diffs_remain_repository_relative() {
@@ -60,7 +69,7 @@ fn changed_files_lists_file_committed_since_base() {
         "precondition: the worktree is clean after committing foo.rs"
     );
 
-    let files = changed_files_at(dir.path().to_str().unwrap(), "origin/main").unwrap();
+    let files = changed_files_at(dir.path().to_str().unwrap(), "origin/main");
     assert!(
         files
             .iter()
@@ -82,7 +91,7 @@ fn changed_files_lists_uncommitted_edit_since_base() {
     // Edit base.txt on disk without committing.
     std::fs::write(dir.path().join("base.txt"), "base\nedited\n").unwrap();
 
-    let files = changed_files_at(dir.path().to_str().unwrap(), "origin/main").unwrap();
+    let files = changed_files_at(dir.path().to_str().unwrap(), "origin/main");
     assert!(
         files
             .iter()
@@ -111,7 +120,6 @@ fn changed_files_and_diff_agree_on_zero_byte_untracked() {
 
     let list_paths: std::collections::HashSet<String> =
         changed_files_at(dir.path().to_str().unwrap(), "origin/main")
-            .unwrap()
             .into_iter()
             .map(|f| f.path)
             .collect();
@@ -1552,7 +1560,6 @@ fn diff_fixture_cleans_up_tempdir_and_git_repo_on_drop() {
 /// `DiffFixture::new_preserved()`, which never touches the process
 /// environment and therefore cannot race concurrent tests that
 /// read `BUILDMESH_KEEP_DIFF_FIXTURES` via `DiffFixture::new()`.
-///
 /// The directory survives the test by design; the test cleans up
 /// after itself so it does not itself leak in CI.
 #[test]

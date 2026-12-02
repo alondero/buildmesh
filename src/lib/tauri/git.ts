@@ -21,6 +21,7 @@ import type { WorktreeCleanupDismissalResult } from '../../types/generated/Workt
 import type { RestoreResult } from '../../types/generated/RestoreResult';
 import type { WorktreeInfo } from '../../types/generated/WorktreeInfo';
 import type { GitStatus } from '../../types/generated/GitStatus';
+import type { ChangedFileList } from '../../types/generated/ChangedFileList';
 
 export type DiffLineType = 'context' | 'add' | 'remove';
 
@@ -110,12 +111,12 @@ export type { DiffCounts };
  * hunks; the centre diff overlay loads a single file only after the user
  * chooses it. */
 export const nodeChangedFiles = (nodeId: number) =>
-  _invoke<GitStatus[]>('node_changed_files', { nodeId });
+  _invoke<ChangedFileList>('node_changed_files', { nodeId });
 
-export type { GitStatus };
+export type { GitStatus, ChangedFileList };
 
 export const getGitStatus = (path: string) =>
-  _invoke<GitStatus[]>('get_git_status', { path });
+  _invoke<ChangedFileList>('get_git_status', { path });
 
 export type { GitBranchStatus };
 

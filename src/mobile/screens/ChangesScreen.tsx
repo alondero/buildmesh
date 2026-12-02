@@ -1,7 +1,7 @@
 import { useState } from "react";
 import {
   AgentNode,
-  GitStatusEntry,
+  GitStatusWindow,
   GitSummary,
   ghAuthOk,
   gitBranch,
@@ -28,7 +28,7 @@ export default function ChangesScreen({
   onOpenPr,
   onAuthFailed,
 }: Props) {
-  const [status, setStatus] = useState<GitStatusEntry[] | null>(null);
+  const [status, setStatus] = useState<GitStatusWindow | null>(null);
   const [summary, setSummary] = useState<GitSummary | null>(null);
   const [branch, setBranch] = useState<string | null>(null);
   const [ghOk, setGhOk] = useState<boolean | null>(null);
@@ -141,14 +141,27 @@ export default function ChangesScreen({
             <PulseDots />
           </div>
         )}
-        {status !== null && status.length === 0 && (
+        {status !== null && status.files.length === 0 && (
           <CenterNote testId="changes-empty">
             No changes — tree is clean.
           </CenterNote>
         )}
-        {status && status.length > 0 && (
+        {status && status.truncated && (
+          <div
+            data-testid="changes-truncated"
+            style={{
+              color: "var(--amber)",
+              fontSize: 12,
+              padding: "0 0 6px",
+            }}
+          >
+            Showing the first {status.files.length} of {status.total} changed
+            files.
+          </div>
+        )}
+        {status && status.files.length > 0 && (
           <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
-            {status.map((entry) => (
+            {status.files.map((entry) => (
               <li key={entry.path}>
                 <button
                   onClick={() => onOpenDiff(entry.path)}

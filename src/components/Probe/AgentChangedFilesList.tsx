@@ -26,7 +26,7 @@ export function AgentChangedFilesList({
   selectedFile,
   onOpenFile,
 }: AgentChangedFilesListProps) {
-  const { files, loading, error, refresh } = useAgentChangedFiles(nodeId, rootPath);
+  const { files, total, truncated, loading, error, refresh } = useAgentChangedFiles(nodeId, rootPath);
 
   const { additions, deletions } = useMemo(() => {
     let added = 0;
@@ -68,12 +68,14 @@ export function AgentChangedFilesList({
           header={(
             <div className="flex items-center gap-2 px-3 py-1.5 bg-bg-overlay border-b border-border-subtle text-xs">
               <span className="text-text-secondary font-medium">
-                {files.length} {files.length === 1 ? 'file' : 'files'} changed
+                {truncated
+                  ? `Showing ${files.length} of ${total} files changed`
+                  : `${files.length} ${files.length === 1 ? 'file' : 'files'} changed`}
               </span>
-              {additions > 0 && (
+              {!truncated && additions > 0 && (
                 <span className="text-accent-green font-mono">+{additions}</span>
               )}
-              {deletions > 0 && (
+              {!truncated && deletions > 0 && (
                 <span className="text-accent-red font-mono">-{deletions}</span>
               )}
               <span

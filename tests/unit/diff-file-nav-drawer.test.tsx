@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { DiffFileNavDrawer } from '../../src/components/AgentNodeView/DiffFileNavDrawer';
 import type { GitStatus } from '../../src/lib/tauri/git';
+import { changedFileList } from './helpers/changedFileList';
 
 function makeFiles(count: number): GitStatus[] {
   return Array.from({ length: count }, (_unused, index) => ({
@@ -20,7 +21,7 @@ describe('DiffFileNavDrawer (#2929)', () => {
     ];
     render(
       <DiffFileNavDrawer
-        fetchFiles={vi.fn().mockResolvedValue(files)}
+        fetchFiles={vi.fn().mockResolvedValue(changedFileList(files))}
         currentFilePath="src/app.ts"
         onSelectFile={() => {}}
         refreshKey={0}
@@ -42,7 +43,7 @@ describe('DiffFileNavDrawer (#2929)', () => {
     ];
     render(
       <DiffFileNavDrawer
-        fetchFiles={vi.fn().mockResolvedValue(files)}
+        fetchFiles={vi.fn().mockResolvedValue(changedFileList(files))}
         currentFilePath=""
         onSelectFile={onSelectFile}
         refreshKey={0}
@@ -56,7 +57,7 @@ describe('DiffFileNavDrawer (#2929)', () => {
   it('renders a bounded DOM for a 20k-file changeset', async () => {
     render(
       <DiffFileNavDrawer
-        fetchFiles={vi.fn().mockResolvedValue(makeFiles(20_000))}
+        fetchFiles={vi.fn().mockResolvedValue(changedFileList(makeFiles(20_000)))}
         currentFilePath=""
         onSelectFile={() => {}}
         refreshKey={0}
@@ -75,5 +76,26 @@ describe('DiffFileNavDrawer (#2929)', () => {
     expect(
       screen.getByTestId('changed-file-list-spacer').style.height,
     ).toBe(`${20_000 * 26}px`);
+  });
+
+  it('discloses the data window and keeps the DOM bounded for a truncated changeset', async () => {
+    render(
+      <DiffFileNavDrawer
+        fetchFiles={vi.fn().mockResolvedValue(changedFileList(makeFiles(1_000), 20_000))}
+        currentFilePath=""
+        onSelectFile={() => {}}
+        refreshKey={0}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getAllByTestId('diff-file-nav-row').length).toBeGreaterThan(0);
+    });
+
+    expect(screen.getAllByTestId('diff-file-nav-row').length).toBeLessThan(100);
+    expect(screen.getByText('Showing 1000 of 20000')).toBeTruthy();
+    expect(screen.getByTestId('changed-file-list-window-status').textContent).toMatch(
+      /^Showing 1–\d+ of 1000 files$/,
+    );
   });
 });

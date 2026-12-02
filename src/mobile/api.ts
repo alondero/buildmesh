@@ -361,8 +361,18 @@ import type { CreatePrResult } from "../types/generated/CreatePrResult";
 import type { GitHubPullRequest } from "../types/generated/GitHubPullRequest";
 export type { DiffLine, DiffHunk, FileDiff, DiffResult };
 
-export async function gitStatus(agentId: number): Promise<GitStatusEntry[]> {
-  return (await apiFetch(`/api/agents/${agentId}/git/status`)).json();
+export interface GitStatusWindow {
+  files: GitStatusEntry[];
+  total: number;
+  truncated: boolean;
+}
+
+export async function gitStatus(agentId: number): Promise<GitStatusWindow> {
+  const response = await apiFetch(`/api/agents/${agentId}/git/status`);
+  const files = (await response.json()) as GitStatusEntry[];
+  const reported = Number(response.headers?.get("X-Buildmesh-Changed-Files-Total"));
+  const total = Number.isFinite(reported) && reported > 0 ? reported : files.length;
+  return { files, total, truncated: files.length < total };
 }
 
 export async function gitSummary(agentId: number): Promise<GitSummary> {

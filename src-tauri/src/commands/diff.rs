@@ -11,7 +11,7 @@
 //! [`crate::git::state`]: this module asks for a baseline and gets plain
 //! data back.
 
-use crate::commands::git::{GitStatus, GitSummary};
+use crate::commands::git::{ChangedFileList, GitStatus, GitSummary};
 use crate::models::{DiffCounts, DiffResult};
 use tauri::command;
 
@@ -106,28 +106,30 @@ pub async fn diff_node_counts_against_base(node_id: i64) -> Result<DiffCounts, S
 // Offloaded via `run_blocking` — same libgit2/pool rationale as
 // `diff_node_against_base`.
 #[command]
-pub async fn node_changed_files(node_id: i64) -> Result<Vec<GitStatus>, String> {
+pub async fn node_changed_files(node_id: i64) -> Result<ChangedFileList, String> {
     crate::commands::run_blocking("node_changed_files", move || {
         node_changed_files_blocking(node_id)
     })
     .await
 }
 
-pub(crate) fn node_changed_files_blocking(node_id: i64) -> Result<Vec<GitStatus>, String> {
-    crate::diff::node_changed_files(node_id)
-        .map(|files| {
-            files
-                .into_iter()
-                .map(|file| GitStatus {
-                    project_path: None,
-                    path: file.path,
-                    status: file.status,
-                    additions: file.additions,
-                    deletions: file.deletions,
-                })
-                .collect()
-        })
-        .map_err(|error| error.to_string())
+pub(crate) fn node_changed_files_blocking(node_id: i64) -> Result<ChangedFileList, String> {
+    let list = crate::diff::node_changed_files(node_id).map_err(|error| error.to_string())?;
+    Ok(ChangedFileList {
+        files: list
+            .files
+            .into_iter()
+            .map(|file| GitStatus {
+                project_path: None,
+                path: file.path,
+                status: file.status,
+                additions: file.additions,
+                deletions: file.deletions,
+            })
+            .collect(),
+        total: list.total,
+        summary: list.summary.into(),
+    })
 }
 
 /// The `{total, added, modified, deleted}` header for the mobile Changes view,

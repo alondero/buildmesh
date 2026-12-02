@@ -151,7 +151,7 @@ test('a delayed node rejection and a new transcript stay with their room', async
 test('a project file diff opens over Chat and returns to the same conversation', async ({ page }) => {
   await page.addInitScript(buildInitScript({
     ...roomFixtures,
-    get_git_status: [{ path: 'parser.ts', status: 'modified', additions: 1, deletions: 0 }],
+    get_git_status: { files: [{ path: 'parser.ts', status: 'modified', additions: 1, deletions: 0 }], total: 1, summary: { total: 1, added: 0, modified: 1, deleted: 0 } },
     diff_file_against_head: { files: [] },
     list_directory: { name: 'buildmesh', path: '/repo/buildmesh', is_dir: true, children: [] },
   }));

@@ -107,4 +107,60 @@ describe("mobile ChangesScreen status badges", () => {
     expect(untrackedBadge?.textContent).toBe("?");
     expect(untrackedBadge?.style.color).toBe("rgb(122, 132, 146)"); // #7a8492
   });
+
+  it("discloses the changed-file window when the desktop counted more files than it sent", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(async (url: string) => {
+        if (url.includes("/git/status")) {
+          return {
+            ok: true,
+            status: 200,
+            headers: {
+              get: (name: string) =>
+                name === "X-Buildmesh-Changed-Files-Total" ? "5" : null,
+            },
+            json: async () => [
+              { path: "a.ts", status: "modified", additions: 1, deletions: 0 },
+              { path: "b.ts", status: "modified", additions: 2, deletions: 1 },
+            ],
+          };
+        }
+        if (url.includes("/git/summary")) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({ added: 1, modified: 1, deleted: 1 }),
+          };
+        }
+        if (url.includes("/git/branch")) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({ branch: "feature-branch" }),
+          };
+        }
+        if (url.includes("/api/gh/auth")) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({ authenticated: true }),
+          };
+        }
+        return { ok: true, status: 200, json: async () => ({}) };
+      }),
+    );
+
+    render(
+      <ChangesScreen
+        node={node}
+        onBack={() => {}}
+        onOpenDiff={() => {}}
+        onOpenPr={() => {}}
+      />,
+    );
+
+    const notice = await screen.findByTestId("changes-truncated");
+    expect(notice.textContent).toContain("Showing the first 2 of 5 changed files.");
+  });
 });
