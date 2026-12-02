@@ -2278,12 +2278,49 @@ describe('CircuitsProbeTab run diagnostics (#1468)', () => {
     const activityTab = screen.getByRole('tab', { name: /Activity/ });
     activityTab.focus();
     await user.keyboard('{ArrowRight}');
+    expect(screen.getByRole('tab', { name: /Queue/ }).getAttribute('aria-selected')).toBe('true');
+    expect(document.activeElement).toBe(screen.getByRole('tab', { name: /Queue/ }));
+    await user.keyboard('{ArrowRight}');
     expect(screen.getByRole('tab', { name: /History/ }).getAttribute('aria-selected')).toBe('true');
     expect(document.activeElement).toBe(screen.getByRole('tab', { name: /History/ }));
-    await user.keyboard('{ArrowDown}');
+    await user.keyboard('{ArrowLeft}');
+    expect(screen.getByRole('tab', { name: /Queue/ }).getAttribute('aria-selected')).toBe('true');
+    await user.keyboard('{End}');
     expect(screen.getByRole('tab', { name: 'Manage' }).getAttribute('aria-selected')).toBe('true');
     await user.keyboard('{Home}');
     expect(screen.getByRole('tab', { name: /Activity/ }).getAttribute('aria-selected')).toBe('true');
+
+    await user.keyboard('{ArrowDown}');
+    expect(screen.getByRole('tab', { name: /Activity/ }).getAttribute('aria-selected')).toBe('true');
+    await user.keyboard('{ArrowUp}');
+    expect(screen.getByRole('tab', { name: /Activity/ }).getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('renders History and Manage as glyph tabs without visible text', async () => {
+    mockBackend({ queue: QUEUE });
+    openProbeDestination('circuits');
+
+    await waitFor(() =>
+      expect(screen.getByTestId('circuits-view-queue').textContent).toBe('Queue (2)'),
+    );
+
+    const tabs = within(screen.getByRole('tablist', { name: 'Circuit views' })).getAllByRole('tab');
+    expect(tabs.map((tab) => tab.getAttribute('aria-label') ?? tab.textContent?.trim())).toEqual([
+      'Activity (1)', 'Queue (2)', 'History (1)', 'Manage',
+    ]);
+
+    const history = screen.getByRole('tab', { name: 'History (1)' });
+    expect(history.textContent?.trim()).toBe('');
+    expect(history.getAttribute('title')).toBe('History (1) — finished runs');
+    expect(history.querySelector('svg')).toBeTruthy();
+
+    const manage = screen.getByRole('tab', { name: 'Manage' });
+    expect(manage.textContent?.trim()).toBe('');
+    expect(manage.getAttribute('title')).toBe('Manage — circuits and run capacity');
+    expect(manage.querySelector('svg')).toBeTruthy();
+
+    expect(history.querySelector('svg')?.innerHTML).not.toContain('M4 8v11');
+    expect(manage.querySelector('svg')?.innerHTML).not.toContain('M12.22 2h');
   });
 
   it('advances a live run duration without waiting for a ledger event', async () => {
