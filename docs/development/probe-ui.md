@@ -669,6 +669,24 @@ A synthetic 20k-file changeset renders 29 rows in the Agent Changes tab and 21
 in the Changed Files section, against a document of a few hundred nodes rather
 than tens of thousands.
 
+The renderer-retention regression deliberately returns all 20,000 rows to the
+renderer even though the backend data window is smaller, then uses CDP and the
+operating system to compare DOM nodes, layout objects, JavaScript heap and
+renderer private bytes before opening the tab, while it is open, and after
+leaving it:
+
+```powershell
+npx playwright test tests/e2e/changed-file-renderer-memory-verify-smoke.spec.ts --project=verify-smoke
+```
+
+Process memory matters because the incident's JavaScript heap stayed small:
+the rows can leave the document and the heap while Chromium still retains
+native DOM/layout allocations. In the fixed tree the test renders only the
+visible window and the renderer returns to its baseline; with the row window
+removed it reproduces the incident shape — hundreds of thousands of live CDP
+nodes in the open view, a renderer private-bytes peak approaching 1 GiB in
+the test browser, and a native-memory step after the tab closes.
+
 ## Probe Panel shell (scroll ownership + narrow width)
 The panel and keyed destination wrapper are layout-only, with `min-h-0`,
 `min-w-0` and `overflow-hidden`. A destination owns one inner
