@@ -39,12 +39,13 @@ rather than changing how the diff is built.
    `summary` — where `total` is the number of changed files and `summary`
    folds over every changed file rather than over the window.
 4. **A surface that shows a window says so.** The Probe's Agent Changes list
-   and the FileTree's Changed Files section render "Showing N of M files
-   changed", the Agent Node's diff drawer, the FileTree's status list and
-   the worktree-close dialog say so as well, and the mobile Changes screen
-   renders "Showing the first N of M changed files.". The aggregate `+/−`
-   total is hidden when the list is truncated: a partial sum presented as the
-   whole is a wrong number.
+   renders "Showing N of M files changed", the FileTree's Changed Files
+   section renders "Showing the first N of M changed files." with an N/M
+   badge, the Agent Node's diff drawer renders "Showing N of M", the
+   FileTree's status list and the worktree-close dialog say so as well, and
+   the mobile Changes screen renders "Showing the first N of M changed
+   files.". The aggregate `+/−` total is hidden when the list is truncated:
+   a partial sum presented as the whole is a wrong number.
 5. **The refetch window scales with the cost of the read.**
    `pathInvalidatedCache` gained a `refetchIntervalFor` option, and the
    changed-file clients pass `changedFilesRefetchInterval`: 2 s below a 1 s

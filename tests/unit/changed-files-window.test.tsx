@@ -130,7 +130,7 @@ describe('surfaces that show a window', () => {
     render(
       <DiffFileNavDrawer
         fetchFiles={() => Promise.resolve(changedFileList(FILES, 5))}
-        currentFilePath={null}
+        currentFilePath=""
         onSelectFile={() => {}}
         refreshKey={0}
       />
