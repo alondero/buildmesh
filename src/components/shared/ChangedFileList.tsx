@@ -50,8 +50,7 @@ export function ChangedFileList({
   const [rowHeight, setRowHeight] = useState(estimatedRowHeight);
   const [contentOffset, setContentOffset] = useState(0);
   const pendingFocusRef = useRef<number | null>(null);
-  const scrolledPathRef = useRef<string | null>(null);
-  const scrolledGeometryRef = useRef<string | null>(null);
+  const scrolledKeyRef = useRef<string | null>(null);
 
   const fileCount = files.length;
   const textScale = useTextScale();
@@ -157,20 +156,15 @@ export function ChangedFileList({
   }, [resetKey]);
 
   useLayoutEffect(() => {
-    if (!selectedPath) {
-      scrolledPathRef.current = null;
-      scrolledGeometryRef.current = null;
+    if (!selectedPath || selectedIndex < 0) {
+      scrolledKeyRef.current = null;
       return;
     }
-    if (selectedIndex < 0) return;
-    const geometry = `${rowHeight}|${contentOffset}`;
-    const pathChanged = scrolledPathRef.current !== selectedPath;
-    const geometryChanged = scrolledGeometryRef.current !== geometry;
-    if (!pathChanged && !geometryChanged) return;
-    scrolledPathRef.current = selectedPath;
-    scrolledGeometryRef.current = geometry;
+    const key = `${resetKey ?? ''}|${selectedPath}|${rowHeight}|${contentOffset}`;
+    if (scrolledKeyRef.current === key) return;
+    scrolledKeyRef.current = key;
     scrollIndexIntoView(selectedIndex);
-  }, [selectedPath, selectedIndex, rowHeight, contentOffset, scrollIndexIntoView]);
+  }, [selectedPath, selectedIndex, rowHeight, contentOffset, resetKey, scrollIndexIntoView]);
 
   const handleKeyDown = useCallback(
     (event: ReactKeyboardEvent<HTMLDivElement>) => {

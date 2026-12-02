@@ -186,6 +186,86 @@ describe('ChangedFileList (#2929)', () => {
     }
   });
 
+  it('scrolls a row back below the sticky header when moving up', async () => {
+    const original = Element.prototype.getBoundingClientRect;
+    Element.prototype.getBoundingClientRect = function measured(this: Element) {
+      const testId = this.getAttribute?.('data-testid');
+      const height =
+        testId === 'changed-file-list-header'
+          ? 30
+          : testId === 'changed-file-list-scroller'
+            ? 600
+            : 40;
+      return {
+        width: 200,
+        height,
+        top: 0,
+        left: 0,
+        right: 200,
+        bottom: height,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      } as DOMRect;
+    };
+    try {
+      const { container } = renderList(makeFiles(500), {
+        header: <div data-testid="list-header">Changed</div>,
+      });
+
+      await waitFor(() =>
+        expect(screen.getByTestId('changed-file-list-spacer').style.height).toBe(
+          `${500 * 40}px`,
+        ),
+      );
+
+      const scroller = screen.getByTestId('changed-file-list-scroller');
+      scroller.scrollTop = 4_030;
+      fireEvent.scroll(scroller);
+
+      const row = await waitFor(() => {
+        const found = container.querySelector<HTMLElement>(
+          '[data-changed-file-index="100"] button',
+        );
+        expect(found).toBeTruthy();
+        return found as HTMLElement;
+      });
+      row.focus();
+      fireEvent.keyDown(row, { key: 'ArrowUp' });
+
+      await waitFor(() => expect(scroller.scrollTop).toBe(3_960));
+    } finally {
+      Element.prototype.getBoundingClientRect = original;
+    }
+  });
+
+  it('brings the selected row back into view after the reset key changes', async () => {
+    const files = makeFiles(20_000);
+    const { rerender } = renderList(files, {
+      resetKey: 'a',
+      selectedPath: 'src/file-100.ts',
+    });
+
+    const scroller = screen.getByTestId('changed-file-list-scroller');
+    await waitFor(() => expect(scroller.scrollTop).toBe(1_420));
+
+    rerender(
+      <ChangedFileList
+        files={files}
+        estimatedRowHeight={20}
+        resetKey="b"
+        selectedPath="src/file-100.ts"
+        renderRow={(file, index) => (
+          <button type="button" data-index={index}>
+            {file.path}
+          </button>
+        )}
+      />,
+    );
+
+    await waitFor(() => expect(scroller.scrollTop).toBe(1_420));
+  });
+
   it('renders the header inside the scroll container', () => {
     renderList(makeFiles(20_000), { header: <div data-testid="list-header">Changed</div> });
 

@@ -626,7 +626,9 @@ to think about:
 - **The selected row.** A row outside the window is not in the DOM, so
   the list scrolls the selected path into view itself. The scroll waits for
   the measured geometry, and a later refresh of the file list does not yank
-  the viewport back to it.
+  the viewport back to it. A reset of the list (a new `resetKey`) scrolls the
+  selected row back into view too, because the reset moves it out of the
+  window again.
 - **Keyboard navigation.** Arrow keys and Home/End move between rows across
   the edge of the rendered window, scrolling the next row in before it takes
   the focus.
