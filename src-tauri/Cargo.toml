@@ -160,7 +160,7 @@ ts-rs = { version = "12", features = ["chrono-impl"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 webview2-com = "0.39"
-windows-core = "0.100"
+windows-core = "0.62"
 
 # `Win32_NetworkManagement_IpHelper` backs `http::interface_rank`; the rest back
 # `windowing::snap_overlay`, the native child HWND that makes Windows 11 offer
