@@ -1156,59 +1156,42 @@ async fn naming_retries_transcript_lag_and_backend_timeout_without_another_turn(
 }
 
 #[test]
-fn devin_naming_reads_the_first_user_input_for_the_selected_session() {
+fn devin_naming_reads_the_sqlite_store_through_the_transcript_reader() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("sessions.db");
     let db = rusqlite::Connection::open(&path).unwrap();
     db.execute_batch(
-        "CREATE TABLE message_nodes (session_id TEXT, node_id INTEGER, chat_message TEXT,
-         UNIQUE (session_id, node_id))",
+        "CREATE TABLE sessions (id TEXT PRIMARY KEY, main_chain_id INTEGER);
+         CREATE TABLE message_nodes (session_id TEXT, node_id INTEGER, parent_node_id INTEGER, chat_message TEXT,
+         UNIQUE (session_id, node_id));
+         INSERT INTO sessions VALUES ('current', 11);
+         INSERT INTO message_nodes VALUES
+         ('other', 0, NULL, '{\"role\":\"user\",\"metadata\":{\"is_user_input\":true},\"content\":\"Wrong session\"}'),
+         ('current', 1, NULL, '{\"role\":\"user\",\"metadata\":{\"is_user_input\":true},\"content\":\"Abandoned prompt\"}'),
+         ('current', 10, NULL, '{\"role\":\"system\",\"content\":\"Visible branch\"}'),
+         ('current', 11, 10, '{\"role\":\"user\",\"metadata\":{\"is_user_input\":true},\"content\":\"Fix login redirects\"}');",
     )
     .unwrap();
-    for (session_id, node_id, message) in [
-        (
-            "other",
-            0,
-            r#"{"role":"user","metadata":{"is_user_input":true},"content":"Wrong session"}"#,
-        ),
-        ("current", 0, "malformed"),
-        (
-            "current",
-            1,
-            r#"{"role":"user","content":"A compaction summary"}"#,
-        ),
-        (
-            "current",
-            2,
-            r#"{"role":"assistant","content":"Internal progress"}"#,
-        ),
-        (
-            "current",
-            3,
-            r#"{"role":"user","metadata":{"is_user_input":true},"content":"Fix login redirects"}"#,
-        ),
-        (
-            "current",
-            4,
-            r#"{"role":"user","metadata":{"is_user_input":true},"content":"Later request"}"#,
-        ),
-    ] {
-        db.execute(
-            "INSERT INTO message_nodes VALUES (?1, ?2, ?3)",
-            rusqlite::params![session_id, node_id, message],
-        )
-        .unwrap();
-    }
-
-    let tail = super::context::devin_tail(&path, "current").unwrap();
-    let dialogue = super::context::from_tail(tail).unwrap();
+    let node = AgentNode {
+        path: r"F:\src\project".into(),
+        provider: "devin".into(),
+        cli_session_id: Some("current".into()),
+        ..Default::default()
+    };
+    let _env = crate::env::ENV_LOCK
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    let dialogue = crate::env::with_env_vars(
+        &[
+            ("DEVIN_SESSIONS_DIR", Some(directory.path().as_os_str())),
+            ("CHISEL_SESSION_DB", None),
+        ],
+        || super::context::read(&node),
+    )
+    .unwrap();
     assert_eq!(
         dialogue,
         r#"[{"role":"user","text":"Fix login redirects"}]"#
-    );
-    assert_eq!(
-        super::context::devin_tail(&path, "missing"),
-        Err(UnavailableReason::Empty)
     );
 }
 

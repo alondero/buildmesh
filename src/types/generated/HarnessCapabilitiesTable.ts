@@ -443,7 +443,7 @@ export const HARNESS_CATALOG = {
           "label": "Prompts on (no flag)"
         }
       ],
-      "produces_readable_transcript": false,
+      "produces_readable_transcript": true,
       "requires_attention_hook": true,
       "supports_agent": false,
       "supports_effort_override": false,

@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 use super::readers::{
     AgyAdapter, ClaudeCodeAdapter, ClineAdapter, CodexAdapter, CommandCodeAdapter, CursorAdapter,
-    GrokAdapter, McodeAdapter, MuseAdapter, OpenCode2Adapter,
+    DevinAdapter, GrokAdapter, McodeAdapter, MuseAdapter, OpenCode2Adapter,
 };
 use super::types::{AssistantReport, Parsed, UnavailableReason};
 
@@ -181,13 +181,14 @@ static AGY_ADAPTER: AgyAdapter = AgyAdapter;
 static CLINE_ADAPTER: ClineAdapter = ClineAdapter;
 static CODEX_ADAPTER: CodexAdapter = CodexAdapter;
 static CURSOR_ADAPTER: CursorAdapter = CursorAdapter;
+static DEVIN_ADAPTER: DevinAdapter = DevinAdapter;
 static COMMANDCODE_ADAPTER: CommandCodeAdapter = CommandCodeAdapter;
 static GROK_ADAPTER: GrokAdapter = GrokAdapter;
 static MCODE_ADAPTER: McodeAdapter = McodeAdapter;
 static MUSE_ADAPTER: MuseAdapter = MuseAdapter;
 static OPENCODE2_ADAPTER: OpenCode2Adapter = OpenCode2Adapter;
 
-static ADAPTERS: [&'static dyn TranscriptAdapter; 10] = [
+static ADAPTERS: [&'static dyn TranscriptAdapter; 11] = [
     // The default adapter supplies token verification for compatible hooks.
     // This is NOT the
     // transcript-format resolver: `TranscriptFormat::for_harness` returns
@@ -200,6 +201,7 @@ static ADAPTERS: [&'static dyn TranscriptAdapter; 10] = [
     &MCODE_ADAPTER,
     &CODEX_ADAPTER,
     &CURSOR_ADAPTER,
+    &DEVIN_ADAPTER,
     &COMMANDCODE_ADAPTER,
     &GROK_ADAPTER,
     &MUSE_ADAPTER,

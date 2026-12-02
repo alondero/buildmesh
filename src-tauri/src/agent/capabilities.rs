@@ -1331,7 +1331,7 @@ mod tests {
         assert!(devin.auto_resume_on_startup);
         assert!(devin.requires_attention_hook);
         assert!(!devin.supports_passive_turn_watcher);
-        assert!(!devin.produces_readable_transcript);
+        assert!(devin.produces_readable_transcript);
         assert!(devin.supports_model_override);
         assert!(!devin.supports_effort_override);
         assert!(devin.supports_extra_args);

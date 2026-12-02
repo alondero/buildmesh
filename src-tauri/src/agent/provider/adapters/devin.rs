@@ -134,7 +134,7 @@ impl AgentProvider for DevinAdapter {
                         min_version: Some(DEVIN_MIN_HOOK_VERSION.into()),
                     }
                 },
-                produces_readable_transcript: false,
+                produces_readable_transcript: true,
                 supports_model_override: true,
                 supports_extra_args: true,
                 supports_prefill: true,
