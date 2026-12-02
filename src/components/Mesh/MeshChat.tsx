@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from 'rea
 import { handoverToAgent } from '../../lib/tauri/agent';
 import { getNodeGlance } from '../../lib/tauri/agentNode';
 import { formatError } from '../../lib/errorUtils';
+import { focusAgentNode } from '../../lib/focusAgentNode';
 import { getNodeStatusConfig } from '../../lib/status';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { useAllAgentNodes, useAgentNodeStore } from '../../stores/agentNodeStore';
@@ -156,12 +157,18 @@ function Conversation({ mesh }: { mesh: Mesh }) {
           const date = new Date(m.at);
           const day = date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
           const newDay = !index || date.toDateString() !== new Date(room.messages[index - 1].at).toDateString();
+          const authorNode = m.kind === 'node' && m.nodeId !== undefined
+            ? members.find(n => n.id === m.nodeId && n.status !== 'archived')
+            : undefined;
           return <div key={m.id}>
             {newDay && <div className="my-3 flex items-center gap-3 text-xs text-text-muted"><hr className="flex-1 border-border-subtle" />{day}<hr className="flex-1 border-border-subtle" /></div>}
             <article className="flex gap-3 py-2">
               <span aria-hidden className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg text-xs font-semibold ${m.kind === 'assistant' ? 'bg-accent-violet/15 text-accent-violet-strong' : m.kind === 'user' ? 'bg-bg-card-hover text-text-primary' : 'bg-accent-cyan/10 text-accent-cyan'}`}>{m.kind === 'assistant' ? '✦' : m.author.slice(0, 2).toUpperCase()}</span>
               <div className="min-w-0 flex-1"><div className="flex flex-wrap items-baseline gap-x-2">
-                <strong className="break-all text-sm text-text-primary">{m.author}</strong>
+                {authorNode
+                  ? <button type="button" title={`Open ${m.author}`} className="min-w-[24px] break-all text-left text-sm font-semibold leading-6 text-text-primary hover:text-accent-cyan hover:underline focus-visible:outline focus-visible:outline-1 focus-visible:outline-accent-cyan"
+                    onClick={() => { focusAgentNode(authorNode.id); }}>{m.author}</button>
+                  : <strong className="break-all text-sm text-text-primary">{m.author}</strong>}
                 {m.recipient && <span className="break-all text-xs text-text-muted">to {m.recipient}</span>}
                 <time dateTime={date.toISOString()} className="text-2xs text-text-muted">{date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time>
                 {members.some(n => n.id === m.nodeId && n.provider !== 'terminal') && <button type="button" className="text-xs text-text-secondary hover:text-accent-cyan" aria-label={`Reply to ${m.author}`}

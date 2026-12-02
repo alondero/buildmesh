@@ -20,8 +20,9 @@ React surfaces read that answer through `useScope` (`src/hooks/useScope.ts`). Th
 - **pinned** — Cross-mesh filter over `is_pinned`; deliberately never touches `selectedMeshId`.
 - **chat** — Show the selected Mesh's conversation in the canvas. The sidebar
   and title bar picker switch the Mesh in place. With no selection, opening
-  Mesh Chat asks for one. Selecting a node opens its grid, and a saved Chat
-  view restores with its Mesh on relaunch.
+  Mesh Chat asks for one. Selecting a node in the sidebar opens its grid,
+  clicking a node author in the conversation solos that node in Single view,
+  and a saved Chat view restores with its Mesh on relaunch.
 - **all** — Every loaded node, across every mesh. All Nodes carries a one-way invariant: `viewMode === 'all'` requires `selectedMeshId === null`. `setViewMode` enforces this transition directly so callers remain side-effect-free.
 Search and the provider/status filters narrow the chosen Mesh, Pinned, or All Nodes scope. The title bar keeps that scope visible and offers search and reset. Single preserves the grid scope and filters it was entered from. Ctrl/Cmd+F returns from Single to that grid and focuses search; Ctrl/Cmd+Alt+G cycles Mesh, Pinned, and All Nodes.
 
