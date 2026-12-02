@@ -1,6 +1,7 @@
 import { expect } from '@playwright/test';
 
 const FILE_COUNT = 20_000;
+const WINDOW_SIZE = 1_000;
 const MESH_PATH = '/home/user/buildmesh';
 
 const FILES = Array.from({ length: FILE_COUNT }, (_unused, index) => ({
@@ -9,6 +10,17 @@ const FILES = Array.from({ length: FILE_COUNT }, (_unused, index) => ({
   additions: index % 9,
   deletions: index % 4,
 }));
+
+const CHANGED_FILE_LIST = {
+  files: FILES.slice(0, WINDOW_SIZE),
+  total: FILE_COUNT,
+  summary: {
+    total: FILE_COUNT,
+    added: FILES.filter((file) => file.status === 'added').length,
+    modified: FILES.filter((file) => file.status === 'modified').length,
+    deleted: FILES.filter((file) => file.status === 'deleted').length,
+  },
+};
 
 function measure() {
   return {
@@ -19,8 +31,8 @@ function measure() {
 }
 
 export default async function ({ page, mock }) {
-  await mock.on('node_changed_files', FILES);
-  await mock.on('get_git_status', FILES);
+  await mock.on('node_changed_files', CHANGED_FILE_LIST);
+  await mock.on('get_git_status', CHANGED_FILE_LIST);
 
   await page.locator('#mesh-item-name-1').click();
   await page.getByRole('button', { name: 'Open Notifications' }).click();
@@ -38,12 +50,14 @@ export default async function ({ page, mock }) {
   const baseline = await page.evaluate(measure);
 
   await open('review');
-  await expect(panel.getByText(`${FILE_COUNT} files changed`)).toBeVisible({ timeout: 30_000 });
+  await expect(
+    panel.getByText(`Showing ${WINDOW_SIZE} of ${FILE_COUNT} files changed`),
+  ).toBeVisible({ timeout: 30_000 });
   const agentChanges = await page.evaluate(measure);
 
   expect(agentChanges.rows).toBeGreaterThan(0);
   expect(agentChanges.rows).toBeLessThan(100);
-  expect(agentChanges.status).toMatch(new RegExp(`of ${FILE_COUNT} files`));
+  expect(agentChanges.status).toMatch(new RegExp(`of ${WINDOW_SIZE} files`));
   expect(agentChanges.dom - baseline.dom).toBeLessThan(1_000);
   await panel.screenshot({ path: '.tmp/changed-file-window-agent-changes.png' });
 
@@ -58,7 +72,7 @@ export default async function ({ page, mock }) {
   expect(scrolled.rows).toBeGreaterThan(0);
 
   await open('files');
-  await expect(panel.getByText('Changed Files')).toBeVisible({ timeout: 30_000 });
+  await expect(panel.getByText('Changed Files', { exact: true })).toBeVisible({ timeout: 30_000 });
   await mock.emit('git-changed', { path: MESH_PATH });
   await expect
     .poll(async () => (await page.evaluate(measure)).rows, { timeout: 30_000 })
