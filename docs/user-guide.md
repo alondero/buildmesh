@@ -9,6 +9,7 @@ programs for you.
 - [The mental model](#the-mental-model)
 - [Install and authenticate a harness](#install-and-authenticate-a-harness)
   - [Add a custom API provider](#add-a-custom-api-provider)
+  - [Reorder the Accounts list](#reorder-the-accounts-list)
 - [Your first session](#your-first-session)
 - [Resize panes with the keyboard](#resize-panes-with-the-keyboard)
 - [Open tools from the title bar](#open-tools-from-the-title-bar)
@@ -128,6 +129,18 @@ background tasks; edit the tier mappings there to use different models.
 
 Choose **Credentials only — configure later** to save just the account and key.
 You can attach the account to another harness later and reuse the credential.
+
+### Reorder the Accounts list
+
+The provider cards in **Settings → Providers** can be reordered. Drag a card by
+the handle on its left, or focus that handle and use the arrow keys (Space picks
+it up, Space drops it). The order is saved and is the order the **Usage** tab in
+the side panel lists its meters in.
+
+The default order is the built-in catalogue order, with accounts you add listed
+after the built-in ones. To go back to it, delete the `provider_account_order`
+list from `preferences.json`. A provider you remove keeps its slot, so it comes
+back in the same place if you add it again.
 
 ## Your first session
 

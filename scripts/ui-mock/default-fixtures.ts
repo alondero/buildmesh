@@ -177,7 +177,7 @@ export function buildDefaultFixtures() {
       companion: { launch_configuration: null, spawn_limit: 1 },
       default_provider: 'anthropic', reviewer_provider: null,
       minimax_api_key: null, google_cloud_project: null,
-      harness_profiles: [], provider_accounts: [], harness_order: [],
+      harness_profiles: [], provider_accounts: [], provider_account_order: [], harness_order: [],
       provider_pairings: [], pairing_verifications: [], proxied_provider_order: [],
       ad0025_account_pairings_migrated: true, naming_provider: null,
       circuit_agent_pool_size: null, circuit_classifier_provider: null,

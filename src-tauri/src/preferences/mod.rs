@@ -108,8 +108,8 @@ pub use resolver::{
     remove_provider_pairing, resolve_default_provider, resolve_harness_provider,
     resolve_harness_provider_for, resolve_stored_pairing_and_account, resolved_harness_profile,
     resolved_harness_profile_from, set_account_key_if_absent, set_harness_order,
-    set_proxied_provider_order, snapshot_or_default, surface_for_executor, upsert_provider_account,
-    upsert_provider_pairing, PreferencesSnapshot,
+    set_provider_account_order, set_proxied_provider_order, snapshot_or_default,
+    surface_for_executor, upsert_provider_account, upsert_provider_pairing, PreferencesSnapshot,
 };
 pub use resolver::{CapabilityMaskForResolver, HarnessConfigField, ResolvedCascadeView};
 
@@ -136,7 +136,8 @@ pub(crate) use resolver::BUILTIN_PROVIDER_ACCOUNTS;
 pub use resolver::{
     compatible_providers_by_harness_from, compatible_providers_for_harness_from,
     harness_profiles_from, harness_runtime_from, minimax_api_key_resolved_from,
-    provider_accounts_from, set_harness_order_in, set_proxied_provider_order_in,
+    provider_accounts_from, set_harness_order_in, set_provider_account_order_in,
+    set_proxied_provider_order_in,
 };
 
 // ----- Re-exports: compatibility ----------------------------------------

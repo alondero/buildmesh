@@ -870,3 +870,24 @@ fn assemble_meters_never_prefers_a_remembered_reading_over_a_live_one() {
         "the live reading wins over the remembered one"
     );
 }
+
+#[test]
+fn assemble_meters_keeps_the_account_order_it_is_given() {
+    let claude = vec![profile("claude", "anthropic")];
+    let accounts = vec![account("minimax", true), account("anthropic", true)];
+    let mut usages = HashMap::new();
+    usages.insert("anthropic".to_string(), usage("anthropic"));
+    usages.insert("minimax".to_string(), usage("minimax"));
+
+    let rows = assemble_meters(
+        &accounts,
+        &claude,
+        &usages,
+        &outcomes_from_usages(&usages),
+        &HashSet::new(),
+        &HashMap::new(),
+    );
+
+    let ids: Vec<_> = rows.iter().map(|r| r.provider.as_str()).collect();
+    assert_eq!(ids, vec!["minimax", "anthropic"]);
+}

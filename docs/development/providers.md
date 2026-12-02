@@ -459,6 +459,52 @@ removed it. When providers genuinely fails, the Harnesses pane renders the
 providers banner ahead of the pairings one; that ordering is the affordance the
 check was standing in for.
 
+### The Accounts list order is a stored preference, and the Usage Probe reads it
+
+The provider cards in Settings → Providers are orderable: the drag handle on
+each card moves a provider, and the chosen order is stored as
+`AppPreferences.provider_account_order` — a list of account ids. The resolver
+applies it in `preferences::resolver::accounts`, so `provider_accounts()`
+already returns the effective list ranked. The Settings account cards, the Usage
+meters and the attach picker take their order from that list; the Spawn Menu's
+rows are ranked by the harness and proxied-provider orders instead, so the
+account order does not move them.
+
+`get_provider_meters` assembles its rows from that list —
+`commands::usage::assemble_meters` iterates the accounts in order — so the
+Probe Panel's **Usage** tab lists its meters in the order the user chose. The
+Spawn Menu is deliberately unaffected: its proxied rows are ranked by
+`proxied_provider_order`, not by the account list. The attach picker does
+follow the account order, because it offers the same accounts.
+
+The write path is the `set_provider_account_order` command, which stores the
+order and emits `provider-list-changed` so the Usage tab re-reads. The stored
+list is merged rather than overwritten: an account missing from the list the UI
+sent — one the user deleted before the reorder landed — keeps its slot and
+returns to the same place when it is added back. That is the same promise
+`harness_order` makes for an uninstalled harness.
+
+The provider cards are the drag list: the Accounts pane renders one card
+per account and those same cards carry the drag handles, so there is no
+second list of the same rows to keep in sync. The Spawn Menu Order pane is a
+separate component with its own rows.
+
+Two rules in `AccountOrderList` look arbitrary without their reasoning, so
+they are recorded here (ADR 0061 keeps source comments out of the component):
+
+- The handle is rendered on a card only while `accounts.length >= 2` (the
+  `sortable` flag in `AccountOrderList.tsx`). Below that threshold the list
+  holds one account, and a drag handle there would offer an action the list
+  does not support.
+- The card wrapper calls `useSortable` and the list component calls
+  `useSensors`/`useSensor`, on each render — both calls sit outside any
+  conditional. The Rules of Hooks apply per component instance, so a hook
+  added only once the row count crossed a threshold would be added on a later
+  render and fail with "Rendered more hooks than during the previous render"
+  (issue #1542 — the regression class the ESLint `rules-of-hooks` gate
+  catches). The handle element is what is conditional; the hook calls are
+  not.
+
 ## Credentials (Windows Credential Manager)
 
 The Buildmesh-managed OAuth secrets live in Windows Credential Manager under `CRED_TYPE_GENERIC` (the catch-all "store arbitrary bytes" type — domain credentials are a separate `CRED_TYPE_DOMAIN_*` family and we never use them). FFI is hand-rolled over `advapi32!CredReadW` / `CredWriteW` / `CredDeleteW` rather than `windows-sys`, matching the project's "minimal-FFI for the two-or-three functions we actually call" convention (also used by `sandbox::restricted_token`).

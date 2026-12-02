@@ -15,11 +15,11 @@
  * rather than here. What is genuinely pane-local is the add-form's open /
  * closed state.
  */
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import * as api from '../../lib/tauri';
 import { formatError } from '../../lib/errorUtils';
 import { isSelfAuthId, KEYED_FIRST_CLASS_IDS } from '../../lib/providerClassification';
-import { AccountCard } from './AccountCard';
+import { AccountOrderList } from './AccountOrderList';
 import { AddProviderForm } from './AddProviderForm';
 import { SettingsSection } from './SettingsRow';
 import { ResourceLoadStatus } from './ResourceLoadStatus';
@@ -47,6 +47,11 @@ export function AccountsPane() {
   const [addingProvider, setAddingProvider] = useState(false);
   const [addedConfiguration, setAddedConfiguration] = useState<string | null>(null);
   const accountsLoaded = resources.accounts.status === 'loaded';
+
+  const accountsRef = useRef(accounts);
+  useEffect(() => {
+    accountsRef.current = accounts;
+  }, [accounts]);
 
   /** Refresh everything the accounts list feeds: the list itself, the
    *  keyed catalog that travels with it, and the derived provider menu +
@@ -104,6 +109,24 @@ export function AccountsPane() {
     } catch (e) {
       setError(formatError(e));
     }
+  };
+
+  const handleReorderAccounts = async (order: string[]) => {
+    const previous = accountsRef.current;
+    const reordered = [
+      ...order.flatMap(id => previous.filter(account => account.id === id)),
+      ...previous.filter(account => !order.includes(account.id)),
+    ];
+    setAccounts(reordered);
+    setError(null);
+    try {
+      await api.setProviderAccountOrder(order);
+    } catch (e) {
+      setAccounts(previous);
+      setError(formatError(e));
+      return;
+    }
+    await loadPairings();
   };
 
   /** Materialise a keyed first-class template from the catalog (ADR-0025). */
@@ -173,6 +196,8 @@ export function AccountsPane() {
           or custom APIs. Custom setup saves the endpoint, model and a launch configuration together.
           Manage routes under Launch Configurations. Usage Meters live
           on the <span className="font-medium">Usage</span> tab in the side panel.
+          Drag a provider by its handle to reorder this list — the Usage tab lists
+          its meters in the same order.
         </>
       }
     >
@@ -190,19 +215,15 @@ export function AccountsPane() {
           onRetry={() => retryResource('accounts')}
         />
       ) : (
-        <div className="space-y-2">
-          {accounts.map(account => (
-            <AccountCard
-              key={account.id}
-              account={account}
-              keyInPreferences={keysInPreferences.has(account.id)}
-              onSave={handleSaveAccount}
-              onRemove={handleRemoveAccount}
-              onDirtyChange={d => siteDirtyChange(`account-${account.id}`, d)}
-              disabled={!prefsLoaded}
-            />
-          ))}
-        </div>
+        <AccountOrderList
+          accounts={accounts}
+          keysInPreferences={keysInPreferences}
+          onReorder={handleReorderAccounts}
+          onSave={handleSaveAccount}
+          onRemove={handleRemoveAccount}
+          onDirtyChange={(id, dirty) => siteDirtyChange(`account-${id}`, dirty)}
+          disabled={!prefsLoaded}
+        />
       )}
 
       <SettingsSection title="OpenCode Go">

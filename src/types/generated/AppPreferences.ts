@@ -52,7 +52,7 @@ harness_profiles: Array<HarnessProfile>,
  * [`super::provider_accounts`]; the built-ins are always present even when this is
  * empty. Custom (non-built-in) entries are appended (issue #537).
  */
-provider_accounts: Array<ProviderAccount>, 
+provider_accounts: Array<ProviderAccount>, provider_account_order: Array<string>, 
 /**
  * User-chosen order of the spawn-menu harness rows, as a list of row ids
  * (issue #573 / ADR-0016). `Terminal` is excluded — it's always forced to
