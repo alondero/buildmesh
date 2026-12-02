@@ -43,7 +43,7 @@ pub mod highlight;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
-use crate::git::state::{ChangedFile, StatusSummary};
+use crate::git::state::{ChangedFileList, StatusSummary};
 use crate::models::{DiffCounts, DiffResult, FileDiff};
 
 use cancel::DIFF_CANCELLED;
@@ -142,39 +142,20 @@ pub fn node_file_change_set(node_id: i64, file_path: &str) -> Result<Vec<FileDif
     node_change_set_of(node_id, Some(file_path))
 }
 
-/// The files a repository changed against a base ref — committed *and*
+/// The files an Agent Node changed since it branched — committed *and*
 /// uncommitted — as lightweight status entries.
-///
-/// The read is [`crate::git::state::changed_files_at`], the same one the
-/// Changed Files Section uses, and both views count lines through the shared
-/// implementation, so their line counts agree. Their labels stay each view's
-/// own vocabulary — the mobile Changes view stitches both into one view. It
-/// skips the hunk building and syntect highlighting the full diff pays for —
-/// a status entry needs only path, classification, and line counts.
-pub fn changed_files_at(repo_path: &str, base_ref: &str) -> Result<Vec<ChangedFile>, DiffError> {
-    crate::git::state::changed_files_at(
-        repo_path,
-        crate::git::state::Baseline::BaseRef(base_ref.to_string()),
+pub fn node_changed_files(node_id: i64) -> Result<ChangedFileList, DiffError> {
+    let baseline = node_baseline(node_id)?;
+    crate::git::state::changed_file_list_at(
+        &baseline.repo_path,
+        crate::git::state::Baseline::BaseRef(baseline.base_ref.clone()),
     )
     .map_err(|e| DiffError::Git(e.to_string()))
 }
 
-/// The files an Agent Node changed since it branched — committed *and*
-/// uncommitted — as lightweight status entries.
-pub fn node_changed_files(node_id: i64) -> Result<Vec<ChangedFile>, DiffError> {
-    let baseline = node_baseline(node_id)?;
-    changed_files_at(&baseline.repo_path, &baseline.base_ref)
-}
-
 /// The counts over the files an Agent Node changed since it branched.
-///
-/// Folded from the very same list [`node_changed_files`] returns, so the
-/// header and the tree can never disagree. The policy is
-/// [`crate::git::state::changed_files_summary`]'s — a git fact, counted
-/// once.
 pub fn node_changed_summary(node_id: i64) -> Result<StatusSummary, DiffError> {
-    let files = node_changed_files(node_id)?;
-    Ok(crate::git::state::changed_files_summary(&files))
+    Ok(node_changed_files(node_id)?.summary)
 }
 
 /// The total added/removed lines in an Agent Node's change set.

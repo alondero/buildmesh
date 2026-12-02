@@ -18,6 +18,7 @@ import type { GitStatus } from '../../src/lib/tauri';
 import { resetPathInvalidatedCacheForTests } from '../../src/lib/pathInvalidatedCache';
 import { GIT_CHANGED } from '../../src/lib/events';
 import { seedAgentNodes } from './helpers/seedAgentNodes';
+import { changedFileList } from './helpers/changedFileList';
 
 const MESH: Mesh = {
   id: 1,
@@ -56,12 +57,15 @@ const ZERO_DELTA_FILE: GitStatus = {
   deletions: 0,
 };
 
-function mockBackend(changedFiles: GitStatus[] | Error | Promise<GitStatus[]> = FILES) {
+function mockBackend(
+  changedFiles: GitStatus[] | Error | Promise<GitStatus[]> = FILES,
+  total?: number,
+) {
   vi.mocked(invoke).mockImplementation((cmd: string) => {
     if (cmd === 'node_changed_files') {
       return changedFiles instanceof Error
         ? Promise.reject(changedFiles)
-        : Promise.resolve(changedFiles);
+        : Promise.resolve(changedFiles).then((files) => changedFileList(files, total));
     }
     return Promise.resolve({});
   });
@@ -72,7 +76,9 @@ function mockChangedFilesSequence(results: Array<GitStatus[] | Error>) {
   vi.mocked(invoke).mockImplementation((cmd: string) => {
     if (cmd === 'node_changed_files') {
       const result = results[Math.min(request++, results.length - 1)];
-      return result instanceof Error ? Promise.reject(result) : Promise.resolve(result);
+      return result instanceof Error
+        ? Promise.reject(result)
+        : Promise.resolve(result).then((files) => changedFileList(files));
     }
     return Promise.resolve({});
   });
@@ -245,5 +251,25 @@ describe('AgentChangesTab (#376)', () => {
         path: NODE.path,
       });
     });
+  });
+
+  it('renders a bounded DOM for a 20k-file changeset', async () => {
+    const many: GitStatus[] = Array.from({ length: 20_000 }, (_unused, index) => ({
+      path: `src/file-${index}.ts`,
+      status: 'modified',
+      additions: 1,
+      deletions: 0,
+    }));
+    mockBackend(many.slice(0, 1_000), 20_000);
+
+    const { container } = render(<AgentChangesTab />);
+
+    expect(await screen.findByText('src/file-0.ts')).toBeTruthy();
+    const rows = container.querySelectorAll('[data-changed-file-index]');
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.length).toBeLessThan(100);
+    expect(screen.queryByText('src/file-19999.ts')).toBeNull();
+    expect(screen.getByText('Showing 1000 of 20000 files changed')).toBeTruthy();
+    expect(screen.queryByText('+1000')).toBeNull();
   });
 });

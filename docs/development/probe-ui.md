@@ -594,6 +594,80 @@ query without `mergeable`, `mergeStateStatus`, `reviewDecision` or
 `statusCheckRollup`: those rows are read-only in the panel, and those fields are the
 expensive part of each page.
 
+## Changed-file lists are windowed (issue #2929)
+
+The three surfaces that list changed files — the Probe's Agent Changes tab,
+the centre diff overlay's file-nav drawer, and the FileTree's Changed Files
+section — render a window of rows, not one row per changed file. A node that
+changed ~20k files used to produce one DOM row per file, which took the
+renderer to ~58,900 nodes and frames over a second long (the incident behind
+#2917).
+
+`src/components/shared/ChangedFileList.tsx` owns the windowing, and the
+geometry lives in `src/lib/changedFileWindow.ts` so one rule decides how many
+rows a list may render. The list renders the rows its scroll viewport can show
+plus an overscan, and a spacer carries the list's full height, so the
+scrollbar spans the whole list (`tests/unit/changed-file-list.test.tsx` pins
+the spacer height against the row count).
+
+Four things the window owns, each of which a plain `files.map` did not have
+to think about:
+
+- **The row height is measured, not assumed.** Each surface declares an
+  estimate, and the list measures the first rendered row and corrects it. The
+  measurement follows the accessibility text scale, which moves the row's line
+  box at runtime; a stale height would overlap the rows.
+- **The header offset.** A sticky header sits above the row area inside the
+  scroll container, so the row area starts that far down the content. The
+  list measures the header's own height, and a row scrolled into view lands
+  below it rather than underneath it — scrolling down puts the row's bottom
+  at the viewport's bottom edge, and scrolling up puts the row's top at the
+  header's bottom edge, so no row comes to rest behind the header.
+- **The selected row.** A row outside the window is not in the DOM, so
+  the list scrolls the selected path into view itself. The scroll waits for
+  the measured geometry, and a later refresh of the file list does not yank
+  the viewport back to it. A reset of the list (a new `resetKey`) scrolls the
+  selected row back into view too, because the reset moves it out of the
+  window again.
+- **Keyboard navigation.** Arrow keys and Home/End move between rows across
+  the edge of the rendered window, scrolling the next row in before it takes
+  the focus.
+
+A surface that owns its scroll container owns the window with it. The Changed
+Files section sits inside the Project Files tab's body, so it takes a bounded
+height of its own instead of pushing the file tree below it out of reach.
+
+The contract each surface keeps: a click opens the diff, the selected file is
+highlighted, the status badge and the +/- counts render as before, and the
+Agent Changes summary header keeps counting the files in the changeset
+(`tests/unit/agent-changes-tab.test.tsx` pins the badge, the counts and the
+header). A windowed list says how much of it is on screen ("Showing 1–N of M
+files").
+
+Two windows are in play on these surfaces, and they are not the same one.
+This section describes the **row** window — how many rows the DOM holds.
+Above it sits the **data** window: the changed-file read itself returns at
+most 1,000 rows and the true total beside them, so a 20k-file changeset
+arrives as "Showing 1000 of 20000 files changed" and the row window renders
+a few dozen of those 1,000. The data window is issue #2928; its contract
+lives in [ADR 0063](../adr/0063-bound-the-changed-file-reads.md) and in
+[Git query cache](git-query-cache.md#bounded-changed-file-reads).
+
+The drawer's rows carry their own bottom border rather than sitting in a
+`divide-y` list: a windowed list's last rendered row is not the list's last
+row, and a separator that follows the last child would leave a gap in the
+line at the bottom of the window.
+
+The browser check that measures the bound:
+
+```powershell
+node scripts/ui-shot.mjs --mock --serve --steps tests/integration/ui-shot-changed-file-window.steps.mjs --out .tmp/changed-file-window.png
+```
+
+A synthetic 20k-file changeset renders 29 rows in the Agent Changes tab and 21
+in the Changed Files section, against a document of a few hundred nodes rather
+than tens of thousands.
+
 ## Probe Panel shell (scroll ownership + narrow width)
 The panel and keyed destination wrapper are layout-only, with `min-h-0`,
 `min-w-0` and `overflow-hidden`. A destination owns one inner

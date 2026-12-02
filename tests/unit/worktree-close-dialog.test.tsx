@@ -23,6 +23,8 @@ const changed = vi.hoisted(() => ({
   files: [] as GitStatus[] | null,
   loading: false,
   stale: false,
+  total: 0,
+  truncated: false,
 }));
 vi.mock('../../src/hooks/useChangedFiles', () => ({
   useChangedFiles: () => ({
@@ -30,6 +32,8 @@ vi.mock('../../src/hooks/useChangedFiles', () => ({
     loading: changed.loading,
     error: null,
     stale: changed.stale,
+    total: changed.total,
+    truncated: changed.truncated,
     refresh: () => {},
   }),
 }));
@@ -47,6 +51,8 @@ describe('WorktreeCloseDialog (#643)', () => {
     changed.files = [];
     changed.loading = false;
     changed.stale = false;
+    changed.total = 0;
+    changed.truncated = false;
   });
 
   it('renders nothing when no prompt is pending', () => {
@@ -127,6 +133,21 @@ describe('WorktreeCloseDialog (#643)', () => {
     // Per-file line counts help judge the size of what's being discarded.
     expect(screen.getByText('+3')).toBeTruthy();
     expect(screen.getByText('-1')).toBeTruthy();
+  });
+
+  it('says which window of changed files it shows when the list is capped', () => {
+    changed.files = [
+      { path: 'src/app.ts', status: 'modified', additions: 3, deletions: 1 },
+      { path: 'README.md', status: 'added', additions: 10, deletions: 0 },
+    ];
+    changed.total = 5;
+    changed.truncated = true;
+    useWorktreeClosePromptStore.getState().request('occluded-node', SAFETY);
+
+    render(<WorktreeCloseDialog />);
+
+    expect(screen.getByText(/Uncommitted files \(2 of 5\)/)).toBeTruthy();
+    expect(screen.getByText(/Showing the first 2 of 5 changed files/)).toBeTruthy();
   });
 
   it('shows a loading placeholder while the uncommitted list is fetching', () => {

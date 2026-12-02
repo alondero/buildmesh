@@ -190,6 +190,10 @@ Changed files open the in-app diff from either list. Unchanged files in the
 File Tree open in your configured editor. If a diff cannot load, an error
 appears and the file is not presented as successfully reviewed.
 
+A long list of changed files loads a window of rows at a time. The line under
+the list says how many of the changed files are on screen, and scrolling or the
+arrow keys reach the rest.
+
 Closing an active node that runs in the repository root asks for confirmation.
 **Cancel** keeps the session and any scheduled prompt; **Close session** stops
 its process and removes the node while preserving repository files. Worktree

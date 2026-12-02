@@ -9,7 +9,9 @@ use std::collections::HashMap;
 use std::fs;
 
 fn read(dir: &std::path::Path) -> Vec<GitStatus> {
-    get_git_status_blocking(dir.to_string_lossy().into_owned()).unwrap()
+    get_git_status_blocking(dir.to_string_lossy().into_owned())
+        .unwrap()
+        .files
 }
 
 /// The pre-optimization libgit2 implementation is the oracle, including both
@@ -332,7 +334,7 @@ fn unborn_head_and_repeated_reads_do_not_retain_observations() {
     fs::rename(td.path().join("saved-git"), td.path().join(".git")).unwrap();
     fs::write(td.path().join("new.txt"), "recovered\n").unwrap();
     assert_eq!(
-        get_git_status_blocking(path.clone()).unwrap()[0].additions,
+        get_git_status_blocking(path.clone()).unwrap().files[0].additions,
         1
     );
     stage_file_blocking(&path, "new.txt").unwrap();

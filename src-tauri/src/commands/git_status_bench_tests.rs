@@ -1,5 +1,3 @@
-//! Fresh-process driver for scripts/bench-git-status.mjs. Fixture setup is
-//! outside this process so its allocations do not contaminate query peaks.
 use super::super::git::{get_git_status_blocking, get_git_summary_blocking};
 use crate::git::status_stats::status_metrics;
 use std::sync::{Arc, Barrier};
@@ -17,7 +15,7 @@ fn memory() -> serde_json::Value {
         peak_paged_pool: usize,
         paged_pool: usize,
         peak_nonpaged_pool: usize,
-        nonpaged_pool: usize,
+        non_paged_pool: usize,
         pagefile: usize,
         peak_pagefile: usize,
         private: usize,
@@ -29,8 +27,6 @@ fn memory() -> serde_json::Value {
     let mut counters = Counters::default();
     let size = std::mem::size_of::<Counters>() as u32;
     counters.cb = size;
-    // -1 is the current-process pseudo handle. The struct includes the EX
-    // private-usage field; PeakPagefileUsage is peak committed private bytes.
     assert_ne!(unsafe { GetProcessMemoryInfo(-1, &mut counters, size) }, 0);
     serde_json::json!({"private_bytes": counters.private,
         "peak_private_bytes": counters.peak_pagefile,
@@ -64,6 +60,7 @@ fn recurring_status() {
                 handles.push(scope.spawn(move || {
                     let mut times = Vec::new();
                     let mut rows = 0;
+                    let mut counted_rows = 0;
                     let mut additions = 0;
                     let mut deletions = 0;
                     status_metrics::take();
@@ -74,14 +71,16 @@ fn recurring_status() {
                             rows = get_git_summary_blocking(path.clone()).unwrap().total;
                         } else {
                             let result = get_git_status_blocking(path.clone()).unwrap();
-                            rows = result.len();
-                            additions = result.iter().map(|row| row.additions).sum();
-                            deletions = result.iter().map(|row| row.deletions).sum();
+                            rows = result.total;
+                            counted_rows = result.files.len();
+                            additions = result.files.iter().map(|row| row.additions).sum();
+                            deletions = result.files.iter().map(|row| row.deletions).sum();
                         }
                         times.push(start.elapsed().as_secs_f64() * 1000.0);
                     }
                     serde_json::json!({"summary": summary == 1, "ms": times,
-                        "rows": rows, "additions": additions, "deletions": deletions,
+                        "rows": rows, "counted_rows": counted_rows,
+                        "additions": additions, "deletions": deletions,
                         "counts_status_diff_patch": status_metrics::take()})
                 }));
             }
