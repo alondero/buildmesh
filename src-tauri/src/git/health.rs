@@ -359,6 +359,7 @@ pub(crate) fn mesh_health_at(
     let holder_path = health
         .local_base_branch
         .as_deref()
+        .filter(|branch| health.current_branch.as_deref() != Some(*branch))
         .and_then(|branch| base_branch_holder_path(&repo, branch));
     if let Some(path) = holder_path {
         health.base_branch_holder = Some(make_holder(&path.to_string_lossy(), &active_paths()?));

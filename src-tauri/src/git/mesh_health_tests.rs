@@ -584,6 +584,25 @@ fn mesh_health_resolves_active_paths_only_when_a_linked_worktree_holds_base() {
     assert!(!health.base_branch_holder.unwrap().is_active);
 }
 
+#[test]
+fn mesh_health_does_not_scan_linked_worktrees_when_root_is_on_base() {
+    let mut td = TempDir::new();
+    let repo = init_repo(td.path());
+    create_branch_at_head(&repo, "feat-worktree");
+    let worktree = td.outer("wt-feature");
+    add_worktree_on_branch(&repo, &worktree, "feat-worktree");
+    let worktree_admin_head = td.path().join(".git/worktrees/feat-worktree/HEAD");
+    fs::write(worktree_admin_head, "ref: refs/heads/main\n").unwrap();
+    let root = td.path().to_string_lossy().into_owned();
+
+    let health = mesh_health_at(&root, "main", || {
+        panic!("a root already on base has no hostage lookup to annotate")
+    })
+    .unwrap();
+
+    assert!(health.base_branch_holder.is_none());
+}
+
 /// Regression for #621: a Worktree Node whose linked worktree holds the
 /// base branch must read `is_active: true`. Pre-fix, the `n.path`-only
 /// mapping in `get_mesh_health` produced `is_active: false` even with a

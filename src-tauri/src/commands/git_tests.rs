@@ -1245,6 +1245,38 @@ mod tests {
     }
 
     #[test]
+    fn git_summary_marks_a_folder_that_is_not_a_repository() {
+        let dir = TempGitRepo::new();
+        fs::create_dir_all(dir.path()).unwrap();
+
+        let err = crate::commands::git::get_git_summary_blocking(
+            dir.path().to_string_lossy().into_owned(),
+        )
+        .unwrap_err();
+
+        assert!(
+            err.starts_with("MESH_REPOSITORY_MISSING:"),
+            "an existing folder with no git repository must carry the quarantine marker, got: {err}"
+        );
+    }
+
+    #[test]
+    fn mesh_health_marks_a_folder_that_is_not_a_repository() {
+        let _db = crate::db::test_support::isolated();
+        let dir = TempGitRepo::new();
+        fs::create_dir_all(dir.path()).unwrap();
+        let path = dir.path().to_string_lossy().into_owned();
+        let mesh = crate::db::create_mesh("non-repository health", &path).unwrap();
+
+        let err = crate::commands::git::get_mesh_health_blocking(mesh.id).unwrap_err();
+
+        assert!(
+            err.starts_with("MESH_REPOSITORY_MISSING:"),
+            "mesh health must carry the quarantine marker, got: {err}"
+        );
+    }
+
+    #[test]
     fn test_count_status_main_repo_vs_worktree() {
         let _repo = TempGitRepo::new();
         let repo = init_git_repo(_repo.path());
