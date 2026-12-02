@@ -740,3 +740,19 @@ test('rust advisories: a rustix pre-release below 1.1.6 stays affected (issue #2
   assert.ok(compareSemver('1.7.0-rc.1', '1.7.0') < 0);
   assert.equal(compareSemver('1.7.0+meta', '1.7.0'), 0);
 });
+
+test('rust advisories: pin-project-lite stays at a non-yanked soundness-fixed release', () => {
+  const lockFiles = ['src-tauri/Cargo.lock', 'src-tauri/proc-macros/Cargo.lock'];
+  const lockedVersions = [];
+  for (const lockFile of lockFiles) {
+    const lock = fs.readFileSync(path.join(repoRoot, lockFile), 'utf8');
+    for (const version of lockPackageVersions(lock, 'pin-project-lite')) {
+      lockedVersions.push(version);
+      assert.ok(
+        compareSemver(version, '0.2.19') >= 0,
+        `${lockFile} locks pin-project-lite ${version}, which predates the non-yanked 0.2.19 soundness fix`,
+      );
+    }
+  }
+  assert.ok(lockedVersions.length > 0, 'expected pin-project-lite in a Cargo.lock');
+});
