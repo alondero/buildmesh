@@ -44,3 +44,15 @@ export function isMeshFolderMissing(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error);
   return message.includes(MESH_FOLDER_MISSING);
 }
+
+export const MESH_REPOSITORY_MISSING = 'MESH_REPOSITORY_MISSING:';
+
+export function isMeshRepositoryMissing(error: unknown): boolean {
+  if (error === null || error === undefined) return false;
+  const message = error instanceof Error ? error.message : String(error);
+  return message.includes(MESH_REPOSITORY_MISSING);
+}
+
+export function isMeshGitUnavailable(error: unknown): boolean {
+  return isMeshFolderMissing(error) || isMeshRepositoryMissing(error);
+}

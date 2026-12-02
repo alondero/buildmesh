@@ -973,6 +973,21 @@ fn open_pr_remote_probe_observes_a_newly_added_github_remote() {
 // the existing `parse_owner_repo` tests at lines 1092–1112.
 
 #[test]
+fn github_url_for_mesh_marks_a_folder_that_is_not_a_repository() {
+    let _db = db::test_support::isolated();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().to_string_lossy().into_owned();
+    let mesh = db::create_mesh("non-repository origin", &path).unwrap();
+
+    let err = get_github_url_for_mesh(mesh.id).unwrap_err();
+
+    assert!(
+        err.starts_with("MESH_REPOSITORY_MISSING:"),
+        "origin resolution must carry the quarantine marker, got: {err}"
+    );
+}
+
+#[test]
 fn github_url_for_path_https_origin() {
     let (_guard, path) = init_repo_with_origin("https://github.com/alondero/buildmesh.git");
     let url = github_url_for_path(&path).expect("github_url_for_path should succeed");

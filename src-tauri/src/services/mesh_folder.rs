@@ -58,6 +58,30 @@ pub(crate) fn mark_if_missing(path: &str, error: String) -> String {
     }
 }
 
+pub(crate) const MESH_REPOSITORY_MISSING: &str = "MESH_REPOSITORY_MISSING:";
+
+pub(crate) fn repository_is_missing(path: &str) -> bool {
+    if path.is_empty() || folder_is_missing(path) {
+        return false;
+    }
+    matches!(
+        crate::git::project::open(path),
+        Err(error) if error.code() == git2::ErrorCode::NotFound
+    )
+}
+
+pub(crate) fn mark_if_missing_or_not_a_repository(path: &str, error: String) -> String {
+    let marked = mark_if_missing(path, error);
+    if marked.starts_with(MESH_FOLDER_MISSING) {
+        return marked;
+    }
+    if repository_is_missing(path) {
+        format!("{} {}", MESH_REPOSITORY_MISSING, marked)
+    } else {
+        marked
+    }
+}
+
 #[cfg(test)]
 #[path = "mesh_folder_tests.rs"]
 mod tests;
