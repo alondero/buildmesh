@@ -275,4 +275,25 @@ describe('ChangedFilesSection', () => {
     );
     expect(onSelect).not.toHaveBeenCalled();
   });
+
+  it('renders a bounded DOM for a 20k-file changeset', async () => {
+    const many: GitStatus[] = Array.from({ length: 20_000 }, (_unused, index) => ({
+      path: `src/file-${index}.ts`,
+      status: 'modified',
+      additions: 1,
+      deletions: 0,
+    }));
+    mockBackend({ status: many });
+
+    const { container } = render(
+      <ChangedFilesSection rootPath="/repo" selectedFile={null} onChangedFileSelect={() => {}} />
+    );
+
+    expect(await screen.findByText('src/file-0.ts')).toBeTruthy();
+    const rows = container.querySelectorAll('[data-changed-file-index]');
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.length).toBeLessThan(100);
+    expect(screen.queryByText('src/file-19999.ts')).toBeNull();
+    expect(screen.getByTestId('changed-files-count').textContent).toBe('20000');
+  });
 });

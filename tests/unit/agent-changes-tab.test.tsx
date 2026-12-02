@@ -249,4 +249,23 @@ describe('AgentChangesTab (#376)', () => {
       });
     });
   });
+
+  it('renders a bounded DOM for a 20k-file changeset', async () => {
+    const many: GitStatus[] = Array.from({ length: 20_000 }, (_unused, index) => ({
+      path: `src/file-${index}.ts`,
+      status: 'modified',
+      additions: 1,
+      deletions: 0,
+    }));
+    mockBackend(many);
+
+    const { container } = render(<AgentChangesTab />);
+
+    expect(await screen.findByText('src/file-0.ts')).toBeTruthy();
+    const rows = container.querySelectorAll('[data-changed-file-index]');
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.length).toBeLessThan(100);
+    expect(screen.queryByText('src/file-19999.ts')).toBeNull();
+    expect(screen.getByText('20000 files changed')).toBeTruthy();
+  });
 });
