@@ -3,8 +3,13 @@ import { diffFileAgainstHead, type DiffResult } from '../../lib/tauri';
 import { useChangedFiles } from '../../hooks/useChangedFiles';
 import { fileDiffStatusMeta } from '../../lib/status';
 import { ChangedFileRow } from './ChangedFileRow';
+import { ChangedFileList } from '../shared/ChangedFileList';
 import { addToast } from '../../stores/toastStore';
 import { formatError } from '../../lib/errorUtils';
+
+const ROW_HEIGHT = 20;
+
+const LIST_MAX_HEIGHT = 'max-h-64';
 
 /** Lucide chevron-right, rotated 90° when the section is expanded.
  *  Matches the FileTree rows' chevron — keeps the probe body's expand
@@ -145,24 +150,30 @@ export function ChangedFilesSection({
           ) : files.length === 0 ? (
             <div className="px-3 py-1.5 text-text-muted text-xs">No changes</div>
           ) : (
-            files.map((file) => {
-              const meta = fileDiffStatusMeta(file.status);
-              return (
-              <button
-                key={file.path}
-                onClick={() => handleClick(file.path)}
-                title={file.path}
-                className={`
-                  w-full flex items-center gap-2 px-2 py-0.5 text-xs font-mono text-left
-                  hover:bg-bg-card transition-colors
-                  ${selectedFile === file.path ? 'bg-bg-overlay' : ''}
-                `}
-                style={{ paddingLeft: 20 }}
-              >
-                <ChangedFileRow file={file} meta={meta} />
-              </button>
-              );
-            })
+            <ChangedFileList
+              files={files}
+              estimatedRowHeight={ROW_HEIGHT}
+              selectedPath={selectedFile}
+              resetKey={rootPath}
+              className={`${LIST_MAX_HEIGHT} min-h-0 overflow-y-auto overflow-x-hidden`}
+              renderRow={(file) => {
+                const meta = fileDiffStatusMeta(file.status);
+                return (
+                  <button
+                    onClick={() => handleClick(file.path)}
+                    title={file.path}
+                    className={`
+                      w-full flex items-center gap-2 px-2 py-0.5 text-xs font-mono text-left
+                      hover:bg-bg-card transition-colors
+                      ${selectedFile === file.path ? 'bg-bg-overlay' : ''}
+                    `}
+                    style={{ paddingLeft: 20 }}
+                  >
+                    <ChangedFileRow file={file} meta={meta} />
+                  </button>
+                );
+              }}
+            />
           )}
         </div>
       )}
