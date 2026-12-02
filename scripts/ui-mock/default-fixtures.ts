@@ -21,7 +21,7 @@ import type { SpawnConfiguration } from '../../src/types/generated/SpawnConfigur
 import type { HarnessLoginStatus } from '../../src/types/generated/HarnessLoginStatus';
 import type { LaunchTarget } from '../../src/types/generated/LaunchTarget';
 import type { OpenCodeConsoleStatus } from '../../src/types/generated/OpenCodeConsoleStatus';
-import type { OpenPr } from '../../src/types/generated/OpenPr';
+import type { OpenPrLookup } from '../../src/types/generated/OpenPrLookup';
 import type { ChangedFileList } from '../../src/types/generated/ChangedFileList';
 import type { SavedPrompt } from '../../src/types/generated/SavedPrompt';
 
@@ -217,7 +217,7 @@ export function buildDefaultFixtures() {
     get_git_status: {
       files: [], total: 0, summary: { total: 0, added: 0, modified: 0, deleted: 0 },
     } satisfies ChangedFileList,
-    get_open_pr_for_node: null as OpenPr | null,
+    get_open_pr_for_node: { pr: null, remote_state: 'unknown' } satisfies OpenPrLookup,
     get_mesh_pool_count: 0,
   };
 }

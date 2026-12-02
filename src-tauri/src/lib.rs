@@ -587,6 +587,7 @@ pub fn run() {
             commands::agent::create_pr_node,
             commands::pr::get_repo_issues,
             commands::pr::get_open_pr_for_node,
+            commands::pr::get_open_pr_remote_state_for_node,
             commands::pr::get_repo_pulls,
             commands::pr::get_pr_mergeability,
             commands::pr::get_prs_mergeability,

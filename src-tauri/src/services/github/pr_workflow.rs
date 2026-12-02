@@ -1,7 +1,7 @@
 //! Node/mesh PR creation, source validation, open-PR discovery, and merge workflows.
 
 use super::repository::*;
-use super::wire::{CreatePrResult, OpenPr, PrSource};
+use super::wire::{CreatePrResult, OpenPr, OpenPrLookup, OpenPrRemoteState, PrSource};
 use crate::db;
 use crate::env;
 use crate::models::SessionStatus;
@@ -34,6 +34,16 @@ pub(crate) fn local_base_branch(base_ref: &str, remotes: &[String]) -> String {
             rest.to_string()
         }
         _ => trimmed.to_string(),
+    }
+}
+
+pub(crate) fn open_pr_remote_state(info: &RepoInfo) -> OpenPrRemoteState {
+    if info.owner_repo.is_some() {
+        OpenPrRemoteState::Github
+    } else if info.remote_url.is_some() {
+        OpenPrRemoteState::NonGithub
+    } else {
+        OpenPrRemoteState::Missing
     }
 }
 
@@ -281,14 +291,18 @@ pub(crate) fn get_current_branch_blocking(session_id: i64) -> Result<String, Str
 }
 
 /// Sync core for [`get_open_pr_for_node`](crate::commands::pr::get_open_pr_for_node) — see [`get_repo_issues_blocking`](crate::services::github::feeds::get_repo_issues_blocking).
-pub(crate) fn get_open_pr_for_node_blocking(node_id: i64) -> Result<Option<OpenPr>, String> {
+pub(crate) fn get_open_pr_for_node_blocking(node_id: i64) -> Result<OpenPrLookup, String> {
     let node = db::get_agent_node_by_id(node_id).map_err(|e| e.to_string())?;
+    let empty = |remote_state| OpenPrLookup {
+        pr: None,
+        remote_state,
+    };
 
     // Archived = closed; saves a GitHub API call and matches the chip's
     // "doesn't show after close" contract. Node deletion removes the row,
     // so this guard is the secondary defence.
     if node.status == SessionStatus::Archived {
-        return Ok(None);
+        return Ok(empty(OpenPrRemoteState::Unknown));
     }
 
     // Worktree nodes: open the worktree directory, not the mesh root.
@@ -297,35 +311,52 @@ pub(crate) fn get_open_pr_for_node_blocking(node_id: i64) -> Result<Option<OpenP
     // matching frontend helper (`getNodeGitPath`).
     let info = match repo_info(&env::node_git_path(&node).host_path) {
         Ok(i) => i,
-        Err(_) => return Ok(None),
+        Err(_) => return Ok(empty(OpenPrRemoteState::Unknown)),
     };
+    let remote_state = open_pr_remote_state(&info);
+    if remote_state != OpenPrRemoteState::Github || info.branch.is_empty() {
+        return Ok(empty(remote_state));
+    }
 
     let client = match GitHubClient::new() {
         Ok(c) => c,
-        Err(_) => return Ok(None),
+        Err(_) => return Ok(empty(remote_state)),
     };
 
     let pr = match resolve_open_pr(&info, &client) {
         Ok(Some(p)) => p,
-        Ok(None) => return Ok(None),
+        Ok(None) => return Ok(empty(remote_state)),
         Err(e) => {
             // Non-404 API failures (rate limit, network) — log and hide the chip
             // rather than spamming the UI. The next `GIT_CHANGED` will retry.
             tracing::warn!("get_open_pr_for_node({}): {}", node_id, e);
-            return Ok(None);
+            return Ok(empty(remote_state));
         }
     };
 
-    Ok(Some(OpenPr {
-        number: pr.number,
-        url: pr.html_url,
-        title: pr.title,
-        draft: pr.draft,
-        head_ref: pr.head_ref,
-        head_sha: pr.head_sha,
-        head_repo_owner: pr.head_repo_owner,
-        head_repo_clone_url: pr.head_repo_clone_url,
-    }))
+    Ok(OpenPrLookup {
+        pr: Some(OpenPr {
+            number: pr.number,
+            url: pr.html_url,
+            title: pr.title,
+            draft: pr.draft,
+            head_ref: pr.head_ref,
+            head_sha: pr.head_sha,
+            head_repo_owner: pr.head_repo_owner,
+            head_repo_clone_url: pr.head_repo_clone_url,
+        }),
+        remote_state,
+    })
+}
+
+pub(crate) fn get_open_pr_remote_state_for_node_blocking(
+    node_id: i64,
+) -> Result<OpenPrRemoteState, String> {
+    let node = db::get_agent_node_by_id(node_id).map_err(|e| e.to_string())?;
+    Ok(match repo_info(&env::node_git_path(&node).host_path) {
+        Ok(info) => open_pr_remote_state(&info),
+        Err(_) => OpenPrRemoteState::Unknown,
+    })
 }
 
 /// Parse a GitHub PR URL into (owner, repo, pr_number).

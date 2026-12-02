@@ -320,3 +320,20 @@ pub struct OpenPr {
     /// `head_repo_owner` for fork PRs (issue #443); empty when unknown.
     pub head_repo_clone_url: String,
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "OpenPrRemoteState.ts")]
+#[serde(rename_all = "snake_case")]
+pub enum OpenPrRemoteState {
+    Github,
+    Missing,
+    NonGithub,
+    Unknown,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "OpenPrLookup.ts")]
+pub struct OpenPrLookup {
+    pub pr: Option<OpenPr>,
+    pub remote_state: OpenPrRemoteState,
+}
