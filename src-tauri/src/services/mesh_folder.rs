@@ -64,10 +64,7 @@ pub(crate) fn repository_is_missing(path: &str) -> bool {
     if path.is_empty() || folder_is_missing(path) {
         return false;
     }
-    matches!(
-        crate::git::project::open(path),
-        Err(error) if error.code() == git2::ErrorCode::NotFound
-    )
+    crate::git::project::is_not_a_repository(path)
 }
 
 pub(crate) fn mark_if_missing_or_not_a_repository(path: &str, error: String) -> String {
