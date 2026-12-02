@@ -42,6 +42,14 @@ vi.mock('@tauri-apps/plugin-opener', () => ({
   openUrl: openUrlMock,
 }));
 
+const { launchMeshRootActionMock } = vi.hoisted(() => ({
+  launchMeshRootActionMock: vi.fn().mockResolvedValue(undefined),
+}));
+vi.mock('../../src/lib/meshCommands', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/lib/meshCommands')>();
+  return { ...actual, launchMeshRootAction: launchMeshRootActionMock };
+});
+
 // Row-body execution counter for the #1748 memo tests below, mirroring
 // the CountingNodeItem seam in sidebar-render-count.test.tsx: the mocked
 // spawn form renders exactly once per MeshItem body execution, so a
@@ -69,6 +77,7 @@ const MESH: Mesh = {
   created_at: '2026-01-01',
   scratchpad: '',
   sandbox: false,
+  custom_commands: [],
 };
 
 const PROVIDERS: SpawnOption[] = [
@@ -183,6 +192,8 @@ describe('MeshItem', () => {
     // assertion failure). Mirrors git-issues-tab.test.tsx:124-126.
     openUrlMock.mockReset();
     openUrlMock.mockResolvedValue(undefined);
+    launchMeshRootActionMock.mockReset();
+    launchMeshRootActionMock.mockResolvedValue(undefined);
     // Reset the global `invoke` mock implementation so per-test
     // `mockImplementation` calls (e.g. the URL-returning mock the
     // "View on GitHub" tests install) don't leak into the next
@@ -215,6 +226,60 @@ describe('MeshItem', () => {
   // git-pull-requests-tab.test.tsx:181-183.
   afterEach(() => {
     cleanup();
+  });
+
+  it('orders mesh-root actions after Open Folder and before Tools', () => {
+    const mesh = {
+      ...MESH,
+      build_command: 'npm run build',
+      root_build_command: 'cargo build',
+      run_command: 'npm run dev',
+      root_run_command: null,
+      custom_commands: [
+        { name: 'Pull latest', command: 'git pull' },
+        { name: 'Test', command: 'npm test' },
+      ],
+    } as Mesh;
+    renderMeshItem({ mesh });
+    fireEvent.contextMenu(headerEl());
+
+    const labels = screen.getAllByRole('menuitem').map((item) => item.textContent);
+    expect(labels.slice(0, 8)).toEqual([
+      'Open Folder in File Explorer',
+      '›Open terminal at mesh root',
+      '›Build',
+      '›Run',
+      '›Pull latest',
+      '›Test',
+      '⋯Manage commands…',
+      'Tools▸',
+    ]);
+  });
+
+  it('shows terminal and Manage commands even without configured commands', () => {
+    renderMeshItem();
+    fireEvent.contextMenu(headerEl());
+
+    expect(screen.getByRole('menuitem', { name: /Open terminal at mesh root/ })).toBeTruthy();
+    expect(screen.getByRole('menuitem', { name: /Manage commands…/ })).toBeTruthy();
+    expect(screen.queryByRole('menuitem', { name: /^Build$/ })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: /^Run$/ })).toBeNull();
+  });
+
+  it('launches the matching root action when a command row is clicked', async () => {
+    const mesh = {
+      ...MESH,
+      root_build_command: 'cargo build',
+      build_command: null,
+      run_command: null,
+      custom_commands: [],
+    } as Mesh;
+    renderMeshItem({ mesh });
+    fireEvent.contextMenu(headerEl());
+
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Build' }));
+
+    expect(launchMeshRootActionMock).toHaveBeenCalledWith(mesh, { kind: 'build' });
   });
 
   it('renders the mesh name and a drag handle', () => {
@@ -1170,7 +1235,7 @@ describe('MeshItem', () => {
       openContextMenu();
       const menu = screen.getByRole('menu', { name: 'my-mesh' });
       expect(within(menu).getAllByRole('menuitem').map(item => item.textContent)).toEqual([
-        'Open Folder in File Explorer', 'Tools▸', 'Force sync from upstream',
+        'Open Folder in File Explorer', '›Open terminal at mesh root', '⋯Manage commands…', 'Tools▸', 'Force sync from upstream',
       ]);
     });
 
@@ -1235,8 +1300,8 @@ describe('MeshItem', () => {
       // to mount — `findByText` is the async query that retries.
       await screen.findByText('View on GitHub');
       const items = document.querySelectorAll('[role="menuitem"]');
-      expect(items).toHaveLength(4);
-      expect(items[3].textContent).toBe('View on GitHub');
+      expect(items).toHaveLength(6);
+      expect(items[5].textContent).toBe('View on GitHub');
     });
 
     it('hides "View on GitHub" when the mesh has no GitHub origin (returns null)', async () => {
@@ -1261,7 +1326,7 @@ describe('MeshItem', () => {
         expect(screen.queryByText('View on GitHub')).toBeNull();
       });
       const items = document.querySelectorAll('[role="menuitem"]');
-      expect(items).toHaveLength(3);
+      expect(items).toHaveLength(5);
     });
 
     it('clicking "View on GitHub" opens the resolved URL via openUrl', async () => {
@@ -1340,6 +1405,8 @@ describe('MeshItem', () => {
         renderMeshItem();
         await act(async () => {});
         openContextMenu();
+        pressKey('ArrowDown');
+        pressKey('ArrowDown');
         pressKey('ArrowDown');
         const trigger = screen.getByRole('menuitem', { name: 'Tools' });
         expect(document.activeElement).toBe(trigger);

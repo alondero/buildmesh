@@ -4,6 +4,42 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "MeshCommand.ts")]
+pub struct MeshCommand {
+    pub name: String,
+    pub command: String,
+}
+
+pub fn validate_mesh_custom_commands(commands: &[MeshCommand]) -> Result<Vec<MeshCommand>, String> {
+    if commands.len() > 10 {
+        return Err("Custom commands are limited to 10 per mesh".to_string());
+    }
+    let mut normalized = Vec::with_capacity(commands.len());
+    let mut names = std::collections::HashSet::new();
+    for command in commands {
+        let name = command.name.trim().to_string();
+        let shell_command = command.command.trim().to_string();
+        if name.is_empty() {
+            return Err("Custom command names cannot be empty".to_string());
+        }
+        if shell_command.is_empty() {
+            return Err("Custom commands cannot be empty".to_string());
+        }
+        if shell_command.contains('\n') || shell_command.contains('\r') {
+            return Err("Custom commands must be a single line".to_string());
+        }
+        if !names.insert(name.to_lowercase()) {
+            return Err(format!("Custom command names must be unique: {name}"));
+        }
+        normalized.push(MeshCommand {
+            name,
+            command: shell_command,
+        });
+    }
+    Ok(normalized)
+}
+
 /// A mesh — top-level folder containing agent nodes.
 ///
 /// Generated to src/types/generated/Mesh.ts (issue #359). `i64` fields carry
@@ -104,6 +140,7 @@ pub struct Mesh {
     /// `meshes.worktree_directory TEXT` (schema v37); empty/absent
     /// reads back as `None`.
     pub worktree_directory: Option<String>,
+    pub custom_commands: Vec<MeshCommand>,
 }
 
 /// The folder chosen in the "New mesh" modal's location picker. Returned by
@@ -207,6 +244,7 @@ pub struct MeshRow {
     /// the matching [`Mesh`] field. Surfaced in Project Settings →
     /// Worktrees so the Mesh can override the application default.
     pub worktree_directory: Option<String>,
+    pub custom_commands: Vec<MeshCommand>,
 }
 
 impl From<&Mesh> for MeshRow {
@@ -233,6 +271,7 @@ impl From<&Mesh> for MeshRow {
 
             circuit_run_capacity: mesh.circuit_run_capacity,
             worktree_directory: mesh.worktree_directory.clone(),
+            custom_commands: mesh.custom_commands.clone(),
         }
     }
 }

@@ -302,6 +302,32 @@ fn slugify_issue_title_always_produces_valid_slug() {
 }
 
 #[test]
+fn windows_device_names_are_not_valid_filesystem_identities() {
+    for name in ["con", "nul", "aux", "prn", "com1", "lpt1"] {
+        assert!(
+            !is_valid_node_slug(name),
+            "{name} must not be a valid node slug"
+        );
+    }
+}
+
+#[test]
+fn worktree_identity_never_returns_a_windows_device_name() {
+    for display in ["con", "CON", "nul", "com1", "lpt1"] {
+        let derived = worktree_name_for_display(display);
+        assert!(
+            is_valid_node_slug(&derived),
+            "{display} derived invalid filesystem identity {derived}"
+        );
+        assert_ne!(
+            derived,
+            display.to_lowercase(),
+            "{display} must not remain a reserved device name"
+        );
+    }
+}
+
+#[test]
 fn is_default_name_positive() {
     assert!(is_default_name("bold-keen-brook"));
     assert!(is_default_name("calm-deep-oak"));

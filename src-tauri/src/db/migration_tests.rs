@@ -2943,3 +2943,35 @@ fn continued_review_migration_skips_runs_with_a_missing_original_circuit() {
         "the run stays on its legacy circuit when the original circuit row is gone"
     );
 }
+
+#[test]
+fn v53_restores_mesh_custom_commands_as_an_empty_ordered_list() {
+    let _db = crate::db::test_support::isolated();
+    let conn = crate::db::write_conn();
+    let unique = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let mesh_name = format!("v53-{unique}");
+    conn.execute(
+        "INSERT INTO meshes (name, path) VALUES (?1, ?2)",
+        rusqlite::params![&mesh_name, format!("/tmp/{mesh_name}")],
+    )
+    .expect("the fixture mesh");
+    conn.execute("ALTER TABLE meshes DROP COLUMN custom_commands", [])
+        .expect("simulating a v52 database requires dropping the column");
+
+    crate::db::migrations::evolve_to(crate::db::migrations::SCHEMA_VERSION, &conn)
+        .expect("the runner must restore the column");
+    crate::db::migrations::evolve_to(crate::db::migrations::SCHEMA_VERSION, &conn)
+        .expect("the migration is idempotent");
+
+    let stored: String = conn
+        .query_row(
+            "SELECT custom_commands FROM meshes WHERE name = ?1",
+            [&mesh_name],
+            |row| row.get(0),
+        )
+        .expect("the upgraded database must expose the column");
+    assert_eq!(stored, "[]");
+}

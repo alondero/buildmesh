@@ -1056,7 +1056,7 @@ change you are making:
 |---|---|
 | General | The project's display name and its directory on disk |
 | Agent runtime | The default provider and whether agents run sandboxed |
-| Build and run | Build and Run commands, plus optional Root overrides and project presets |
+| Build and run | Build and Run commands, optional Root overrides, project presets, and custom mesh commands |
 | Worktree strategy | Whether new nodes get a worktree, the starting point and mode, the pre-spawn warm pool, and the worktree directory |
 | Danger zone | Deleting the project |
 
@@ -1549,6 +1549,14 @@ detected project preset. Optional Root Build and Root Run commands execute from
 the Mesh root; leaving them blank falls back to the ordinary commands. Build
 and Run use separate utility processes from agent processes and do not survive
 an app restart.
+
+The Mesh sidebar context menu offers **Open terminal at mesh root** at any time,
+plus **Build** and **Run** when the effective root commands are configured. These
+actions create a fresh Terminal node at the Mesh root even when the Mesh normally
+uses worktrees. Project Settings can also hold up to ten custom one-line commands;
+each appears in the menu in creation order and opens the same kind of interactive
+terminal with that command submitted. Command output and exit status stay in the
+terminal. Choose **Manage commands…** from the menu to edit the list.
 
 ## Remote access
 

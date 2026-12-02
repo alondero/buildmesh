@@ -844,16 +844,6 @@ impl ProvisionSink for RecordingSink {
     }
 }
 
-/// Sink that writes through the real DB, mirroring what `AppHandleSink`
-/// does for production. Used to assert the spawn path's end-to-end
-/// contract: a Manual warm-claim spawn persists the pool's pre-assigned
-/// slug into `agent_nodes.worktree_name` (#1080). The pre-existing
-/// `provision_for_spawn_manual_upgraded_adopts_name_via_sink` proves
-/// the sink *call*; this one proves the DB *column*.
-///
-/// Tests using this sink must initialise the global DB via
-/// `crate::db::test_support::isolated()`; otherwise
-/// `db::is_initialized()` returns false and the write no-ops.
 struct DbWritingSink;
 #[test]
 fn manual_warm_branch_collision_returns_claim_without_detached_launch() {
@@ -925,20 +915,59 @@ impl ProvisionSink for DbWritingSink {
 
 // DB init routes through `db::test_support::isolated`.
 
-/// End-to-end regression for #1080. A Manual spawn that claims a warm
-/// pool entry must persist the pool's pre-assigned slug into BOTH
-/// `agent_nodes.name` and `agent_nodes.worktree_name`. Issue #1080
-/// was that only `name` got written (via the `adopt_manual_name` sink
-/// method); `worktree_name` kept the stage-1 throwaway slug and the
-/// close path then queued a removal directory that never existed,
-/// silently leaking the real worktree.
-///
-/// The pre-existing `provision_for_spawn_manual_upgraded_adopts_name_via_sink`
-/// pins the sink call but with `RecordingSink`, which doesn't touch
-/// the DB. This test uses `DbWritingSink` and queries the row to assert
-/// the SQL-level invariant the spec asked for.
 #[test]
-fn manual_warm_claim_persists_pool_slug_into_agent_node_row() {
+fn manual_warm_claim_preserves_display_name_while_adopting_pool_worktree_identity() {
+    let _db = crate::db::test_support::isolated();
+    let td = TestDir::new("manual_adopt_display_name");
+    let root = td.path();
+    init_repo_with_commit(
+        root,
+        &[(
+            "f.txt", "v1
+",
+        )],
+    );
+    let pool_path = make_pool_entry(root, "bold-amber-fox");
+    let mesh = crate::db::create_mesh("display_name_adopt_test", root.to_str().unwrap())
+        .expect("mesh must be creatable");
+    let node_id: i64 = {
+        let db = crate::db::write_conn();
+        db.execute(
+            "INSERT INTO agent_nodes (mesh_id, name, path, worktree_name) VALUES (?1, 'Implement parser', ?2, 'implement-parser')",
+            rusqlite::params![mesh.id, root.to_str().unwrap()],
+        )
+        .unwrap();
+        db.last_insert_rowid()
+    };
+    let host_path = pool_path.to_string_lossy().into_owned();
+    let mut node = empty_node(root, Some("implement-parser"));
+    node.id = node_id;
+    node.mesh_id = mesh.id;
+    node.name = "Implement parser".to_string();
+    node.worktree_path = Some(host_path.clone());
+    let warm = claimed_warm(&pool_path, "bold-amber-fox");
+    let ctx = make_ctx(node, SpawnSource::Manual, host_path.clone(), Some(warm));
+
+    let outcome = provision_for_spawn(ctx, &ProvisionHooks::default(), &DbWritingSink)
+        .expect("manual upgrade must succeed");
+    assert!(matches!(outcome, ProvisionOutcome::Upgraded { .. }));
+
+    let (name, worktree_name, worktree_path): (String, Option<String>, Option<String>) = {
+        let db = crate::db::write_conn();
+        db.query_row(
+            "SELECT name, worktree_name, worktree_path FROM agent_nodes WHERE id = ?1",
+            rusqlite::params![node_id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .unwrap()
+    };
+    assert_eq!(name, "Implement parser");
+    assert_eq!(worktree_name.as_deref(), Some("bold-amber-fox"));
+    assert_eq!(worktree_path.as_deref(), Some(host_path.as_str()));
+}
+
+#[test]
+fn manual_warm_claim_preserves_generated_display_name_while_adopting_pool_worktree_identity() {
     let _db = crate::db::test_support::isolated();
 
     let td = TestDir::new("manual_adopt_db");
@@ -980,11 +1009,6 @@ fn manual_warm_claim_persists_pool_slug_into_agent_node_row() {
         .expect("manual upgrade must succeed");
     assert!(matches!(outcome, ProvisionOutcome::Upgraded { .. }));
 
-    // Query the agent_nodes row and assert BOTH columns landed on the
-    // pool's pre-assigned slug. Reading only `name` (the way the
-    // pre-existing RecordingSink test implicitly does) would not have
-    // caught #1080 — the bug was that name got written but
-    // worktree_name did not.
     let (name, worktree_name): (String, Option<String>) = {
         let db = crate::db::write_conn();
         db.query_row(
@@ -994,23 +1018,16 @@ fn manual_warm_claim_persists_pool_slug_into_agent_node_row() {
         )
         .unwrap()
     };
-    assert_eq!(
-        name, "bold-amber-fox",
-        "name must adopt the pool's pre-assigned slug"
-    );
+    assert_eq!(name, "tidy-sorrowful-nautilus");
     assert_eq!(
         worktree_name.as_deref(),
         Some("bold-amber-fox"),
-        "worktree_name must adopt the pool's pre-assigned slug — otherwise the              close path's removal directory derivation drifts from the on-disk              directory and every close silently leaks the real worktree (#1080)"
+        "worktree_name must adopt the pool's pre-assigned slug"
     );
 }
 
-/// Manual spawn that adopts a warm entry must fire `adopt_manual_slug`
-/// with the pool's pre-assigned slug. The provisioner does this for free
-/// now (was the orchestrator's job pre-deepening), and the sink owns the
-/// DB write + `node-renamed` emit pair.
 #[test]
-fn provision_for_spawn_manual_upgraded_adopts_name_via_sink() {
+fn provision_for_spawn_manual_upgraded_adopts_worktree_identity_via_sink() {
     let td = TestDir::new("manual_adopt");
     let root = td.path();
     init_repo_with_commit(root, &[("f.txt", "v1\n")]);
@@ -1042,7 +1059,6 @@ fn provision_for_spawn_manual_upgraded_adopts_name_via_sink() {
 /// A Manual spawn with NO warm claim must NOT adopt anything. Its
 /// `worktree_name` was already correct — stage 1 wrote it and the cold
 /// create used it — so an adoption here would be a no-op at best and a
-/// spurious `node-renamed` emit at worst.
 ///
 /// This is the guard for the #1080 fix's own failure mode: adoption moved
 /// from "on the `Upgraded` outcome" to "on a Manual *claim*", and the way
@@ -1070,7 +1086,7 @@ fn provision_for_spawn_manual_without_warm_claim_does_not_adopt() {
     assert!(
         sink.adopted_slugs().is_empty(),
         "a cold Manual spawn already owns the right slug — adopting would be \
-         a spurious rename (#1080 fix must stay claim-driven, not unconditional)"
+         a spurious filesystem write (#1080 fix must stay claim-driven, not unconditional)"
     );
     assert!(
         sink.warm_rows_forgotten().is_empty(),
@@ -1078,8 +1094,6 @@ fn provision_for_spawn_manual_without_warm_claim_does_not_adopt() {
     );
 }
 
-/// Issue spawn (the other warm path) must NOT adopt a name — Issue/PR
-/// keep their own `gh{N}-`/`pr{N}-` name per CONTEXT.md *Spawn Source*.
 /// `forget_after_spawn` still fires; the maintenance check stays empty.
 #[test]
 fn provision_for_spawn_issue_adopted_does_not_adopt_name() {
@@ -1102,7 +1116,7 @@ fn provision_for_spawn_issue_adopted_does_not_adopt_name() {
     assert!(matches!(outcome, ProvisionOutcome::Adopted { .. }));
     assert!(
         sink.adopted_slugs().is_empty(),
-        "Issue/PR spawns keep their own name; the sink must NOT be called"
+        "Issue/PR spawns keep their own filesystem identity; the sink must NOT be called"
     );
 }
 
@@ -1293,13 +1307,8 @@ fn provision_for_spawn_warm_failure_surfaces_warm_error() {
 }
 
 /// Manual warm upgrade succeeds — pin both invariants:
-///   (a) `adopt_manual_slug` IS called (DB write + node-renamed),
-///   (b) maintenance hook is NOT called (no ref_advanced / drained flags).
-/// The seam concentrates these decisions — a regression that fires the
-/// maintenance hook unconditionally, or that drops the name adoption,
-/// fails here.
 #[test]
-fn provision_for_spawn_manual_upgraded_adopts_name_and_skips_maintenance() {
+fn provision_for_spawn_manual_upgraded_adopts_worktree_identity_and_skips_maintenance() {
     let td = TestDir::new("manual_upgrade_no_maintenance");
     let root = td.path();
     init_repo_with_commit(root, &[("f.txt", "v1\n")]);

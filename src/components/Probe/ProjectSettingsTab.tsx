@@ -113,6 +113,7 @@ export function ProjectSettingsTab() {
   const editForm = useMeshSettingsStore((s) => s.editForm);
   const save = useMeshSettingsStore((s) => s.save);
   const applyPreset = useMeshSettingsStore((s) => s.applyPreset);
+  const saveCustomCommands = useMeshSettingsStore((s) => s.saveCustomCommands);
   const resetSaveStatus = useMeshSettingsStore((s) => s.resetSaveStatus);
   const refreshWorktreeDirectory = useMeshSettingsStore((s) => s.refreshWorktreeDirectory);
   const refreshPoolCountFor = useMeshSettingsStore((s) => s.refreshPoolCount);
@@ -266,6 +267,14 @@ export function ProjectSettingsTab() {
     const preset = resolvePreset(id, detected?.node_scripts);
     if (!preset) return;
     await applyPreset(preset);
+  };
+
+  const updateCustomCommand = (index: number, patch: Partial<{ name: string; command: string }>) => {
+    editForm({
+      customCommands: form.customCommands.map((row, rowIndex) =>
+        rowIndex === index ? { ...row, ...patch } : row
+      ),
+    });
   };
 
   // Delete Mesh. The store swallows IPC errors into `state.error` (mirrors
@@ -546,6 +555,65 @@ export function ProjectSettingsTab() {
                 className="w-full bg-bg-overlay border border-border-subtle rounded-md px-2 py-1.5 text-sm text-text-primary placeholder:text-text-muted placeholder:italic focus:outline-none focus:border-accent-cyan"
               />
             </Field>
+
+            <div className="border-t border-border-subtle pt-3" data-testid="custom-commands-editor">
+              <div className="mb-2">
+                <div className="text-sm font-medium text-text-primary">Custom mesh commands</div>
+                <p className="mt-1 text-xs text-text-muted">
+                  One-line commands shown in the mesh context menu and run in a terminal at the mesh root.
+                </p>
+              </div>
+              {form.customCommands.map((row, index) => (
+                <div key={index} data-testid="custom-command-row" className="mb-2 flex flex-wrap gap-2">
+                  <input
+                    aria-label={`Custom command ${index + 1} name`}
+                    type="text"
+                    value={row.name}
+                    onChange={(e) => updateCustomCommand(index, { name: e.target.value })}
+                    placeholder="Name"
+                    className="min-w-0 flex-1 basis-24 bg-bg-overlay border border-border-subtle rounded-md px-2 py-1.5 text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent-cyan"
+                  />
+                  <input
+                    aria-label={`Custom command ${index + 1} command`}
+                    type="text"
+                    value={row.command}
+                    onChange={(e) => updateCustomCommand(index, { command: e.target.value })}
+                    placeholder="git pull && npm run build"
+                    className="min-w-0 flex-[1.4] basis-36 bg-bg-overlay border border-border-subtle rounded-md px-2 py-1.5 text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent-cyan"
+                  />
+                  <button
+                    type="button"
+                    aria-label={`Save custom command ${index + 1}`}
+                    onClick={() => void saveCustomCommands(form.customCommands)}
+                    className="px-2 py-1.5 text-xs text-text-secondary hover:text-text-primary bg-bg-card hover:bg-bg-card-hover border border-border-subtle rounded-md transition-colors"
+                  >
+                    Save
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Delete custom command ${index + 1}`}
+                    onClick={() => void saveCustomCommands(form.customCommands.filter((_, rowIndex) => rowIndex !== index))}
+                    className="px-2 py-1.5 text-xs text-status-error hover:bg-status-error/10 border border-border-subtle rounded-md transition-colors"
+                  >
+                    Delete
+                  </button>
+                </div>
+              ))}
+              <button
+                type="button"
+                data-testid="add-custom-command"
+                disabled={form.customCommands.length >= 10}
+                onClick={() => editForm({
+                  customCommands: [...form.customCommands, { name: '', command: '' }],
+                })}
+                className="px-2 py-1.5 text-xs text-text-secondary hover:text-text-primary bg-bg-card hover:bg-bg-card-hover border border-border-subtle rounded-md transition-colors disabled:opacity-50"
+              >
+                Add command
+              </button>
+              <p className="mt-2 text-xs text-text-muted">
+                Up to 10 commands. Names are unique without regard to case.
+              </p>
+            </div>
           </ProbeSection>
 
           {/* Worktree strategy — moved here from the Worktree Manager tab

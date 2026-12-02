@@ -68,3 +68,70 @@ fn a_base_ref_write_updates_the_row() {
     let stored = crate::db::get_mesh_by_id(mesh.id).unwrap();
     assert_eq!(stored.base_ref, "HEAD");
 }
+
+#[test]
+fn custom_commands_round_trip_in_creation_order() {
+    let _db = test_support::isolated();
+    let mesh = crate::db::create_mesh("commands", "C:/buildmesh-custom-commands").unwrap();
+    let commands = vec![
+        crate::models::MeshCommand {
+            name: "Pull and build".into(),
+            command: "git pull && npm run build".into(),
+        },
+        crate::models::MeshCommand {
+            name: "Test".into(),
+            command: "npm test".into(),
+        },
+    ];
+
+    super::set_mesh_custom_commands(mesh.id, &commands).unwrap();
+
+    let stored = crate::db::get_mesh_by_id(mesh.id).unwrap();
+    assert_eq!(stored.custom_commands, commands);
+    assert_eq!(
+        crate::models::MeshRow::from(&stored).custom_commands,
+        commands
+    );
+}
+
+#[test]
+fn custom_command_validation_trims_and_rejects_bad_rows() {
+    assert!(
+        crate::models::validate_mesh_custom_commands(&[crate::models::MeshCommand {
+            name: " A ".into(),
+            command: " npm test ".into()
+        },])
+        .is_ok()
+    );
+    for commands in [
+        vec![crate::models::MeshCommand {
+            name: "".into(),
+            command: "npm test".into(),
+        }],
+        vec![crate::models::MeshCommand {
+            name: "Test".into(),
+            command: "".into(),
+        }],
+        vec![crate::models::MeshCommand {
+            name: "Test".into(),
+            command: "one
+two"
+            .into(),
+        }],
+        vec![
+            crate::models::MeshCommand {
+                name: "Test".into(),
+                command: "npm test".into(),
+            },
+            crate::models::MeshCommand {
+                name: "test".into(),
+                command: "npm run build".into(),
+            },
+        ],
+    ] {
+        assert!(
+            crate::models::validate_mesh_custom_commands(&commands).is_err(),
+            "{commands:?}"
+        );
+    }
+}

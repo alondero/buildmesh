@@ -175,38 +175,35 @@ fn create_with_source_pr_fork_configured_with(
     reject_unsupported_initial_prompt(&plan.harness.harness, initial_prompt)?;
     let configuration = Some(crate::preferences::launch_configurations::snapshot(plan));
     let use_worktree = use_worktree_override.unwrap_or(mesh.use_worktree);
-
-    // Caller may supply a pre-derived name (e.g. `slugify_issue_title` for the
-    // GitHub-issue spawn path). Validation/fallback is the caller's job — by
-    // the time we get here, the name is assumed to be a valid `SLUG_REGEX`
-    // match, which is also a safe directory name.
-    let session_name = match name_override {
+    let display_name = match name_override {
         Some(name) if !name.is_empty() => name.to_string(),
         _ => crate::session_naming::on_spawn(),
     };
+    let worktree_name = crate::session_naming::worktree_name_for_display(&display_name);
     // Scoped Meshes share one branch namespace, even when their checkout
     // containers differ. Qualify new identities without moving legacy nodes.
     let project = use_worktree
         .then(|| crate::git::project::resolve(path))
         .and_then(Result::ok);
-    let session_name = if project
+    let scoped = project
         .as_ref()
-        .is_some_and(|p| !p.relative_folder.is_empty())
-    {
-        format!(
-            "{}-m{mesh_id}",
-            session_name.chars().take(85).collect::<String>()
-        )
-    } else {
-        session_name
+        .is_some_and(|p| !p.relative_folder.is_empty());
+    let qualify = |name: &str| {
+        if scoped && !name.trim().is_empty() {
+            format!("{}-m{mesh_id}", name.chars().take(85).collect::<String>())
+        } else {
+            name.to_string()
+        }
     };
+    let session_name = qualify(&display_name);
+    let worktree_name = qualify(&worktree_name);
     tracing::debug!(
         "agent_node::create: mesh_id={}, name={}, path={}, branch={}, provider={:?}, use_worktree={}, source_pr={:?}, source_pr_pinned_sha={:?}, head_repo_owner={:?}",
         mesh_id, session_name, path, branch, provider, use_worktree, source_pr, source_pr_pinned_sha, head_repo_owner
     );
 
     let worktree_db_name = if use_worktree {
-        Some(session_name.as_str())
+        Some(worktree_name.as_str())
     } else {
         None
     };
@@ -279,7 +276,7 @@ fn create_with_source_pr_fork_configured_with(
                 return Err(AgentNodeError::Db(source))
             }
         },
-        None => db::create_agent_node_configured(
+        None => db::create_agent_node_configured_for_spawn(
             db::NewAgentNode {
                 mesh_id,
                 name: &session_name,

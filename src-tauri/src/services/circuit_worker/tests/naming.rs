@@ -111,6 +111,19 @@ fn circuit_step_node_name_disambiguates_against_taken_worktree_names() {
 }
 
 #[test]
+fn circuit_step_node_name_keeps_an_authored_display_name_verbatim_on_a_worktree_collision() {
+    let view = naming_view(
+        CircuitGraph::issue_driven_autopilot_review("autopilot"),
+        &[("issue.number", "123"), ("issue.title", "Fix the widget")],
+    );
+    let taken = HashSet::from(["implement".to_string()]);
+    assert_eq!(
+        circuit_step_node_name(&view, "implementer", Some("implement"), &taken),
+        Some("implement".to_string())
+    );
+}
+
+#[test]
 fn circuit_step_node_name_keeps_an_authored_name_over_issue_context() {
     let view = naming_view(
         CircuitGraph::issue_driven_autopilot_review("autopilot"),
