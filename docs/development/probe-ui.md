@@ -620,7 +620,9 @@ to think about:
 - **The header offset.** A sticky header sits above the row area inside the
   scroll container, so the row area starts that far down the content. The
   list measures the header's own height, and a row scrolled into view lands
-  below it rather than underneath it.
+  below it rather than underneath it — scrolling down puts the row's bottom
+  at the viewport's bottom edge, and scrolling up puts the row's top at the
+  header's bottom edge, so no row comes to rest behind the header.
 - **The selected row.** A row outside the window is not in the DOM, so
   the list scrolls the selected path into view itself. The scroll waits for
   the measured geometry, and a later refresh of the file list does not yank

@@ -95,4 +95,20 @@ describe('scrollTopForIndex (#2929)', () => {
   it('keeps the scroll range clear of the header', () => {
     expect(scrollTopForIndex(499, 40, 600, 0, 20_000, 30)).toBe(19_430);
   });
+
+  it('scrolls up to a row above the viewport below the sticky header', () => {
+    expect(scrollTopForIndex(100, 40, 600, 5_000, 20_000, 30)).toBe(4_000);
+  });
+
+  it('scrolls up when the row sits behind the sticky header', () => {
+    expect(scrollTopForIndex(100, 40, 600, 4_030, 20_000, 30)).toBe(4_000);
+  });
+
+  it('scrolls up to the first row below the sticky header', () => {
+    expect(scrollTopForIndex(0, 40, 600, 5_000, 20_000, 30)).toBe(0);
+  });
+
+  it('leaves a row that already sits below the sticky header alone', () => {
+    expect(scrollTopForIndex(100, 40, 600, 4_000, 20_000, 30)).toBe(4_000);
+  });
 });

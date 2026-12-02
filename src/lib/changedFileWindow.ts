@@ -54,7 +54,7 @@ export function scrollTopForIndex(
   const bottom = top + row;
 
   let next = currentScrollTop;
-  if (top < next) next = top;
+  if (top < next + contentOffset) next = top - contentOffset;
   else if (bottom > next + viewportHeight) next = bottom - viewportHeight;
 
   const maxScroll = Math.max(0, contentOffset + totalHeight - viewportHeight);
