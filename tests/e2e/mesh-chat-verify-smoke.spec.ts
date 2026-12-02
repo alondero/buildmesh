@@ -122,6 +122,22 @@ test('Mesh Chat fills the canvas and keeps messages with the selected mesh acros
   await expect(chat).toHaveCount(0);
 });
 
+test('clicking a node name in Mesh Chat opens that node in Single view', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.addInitScript(buildInitScript(roomFixtures));
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Open mesh chat for buildmesh', exact: true }).click();
+  const log = page.getByRole('log', { name: 'buildmesh messages' });
+  const author = log.getByRole('button', { name: 'diff-panel-refactor', exact: true }).first();
+  await expect(author).toBeVisible();
+
+  await author.click();
+
+  await expect(page.getByTestId('view-selector')).toHaveAttribute('aria-label', 'Single · diff-panel-refactor · buildmesh');
+  await expect(page.locator('[data-node-card-id="2"]')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Mesh Chat' })).toHaveCount(0);
+});
+
 test('a delayed node rejection and a new transcript stay with their room', async ({ page }) => {
   await page.addInitScript(buildInitScript(roomFixtures, {
     handover_to_agent: async () => {

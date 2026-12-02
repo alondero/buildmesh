@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MeshChat } from '../../src/components/Mesh/MeshChat';
 import { useMeshStore } from '../../src/stores/meshStore';
 import { useCompanionStore } from '../../src/stores/companionStore';
 import { useMeshRooms, postMessage, updateComposer } from '../../src/stores/meshRoomStore';
+import { useAgentNodeStore } from '../../src/stores/agentNodeStore';
+import { useUIStore } from '../../src/stores/uiStore';
 import { seedAgentNodes } from './helpers/seedAgentNodes';
 import { makeAgentNode } from './helpers/makeAgentNode';
 import type { Mesh } from '../../src/types/generated/Mesh';
@@ -63,6 +65,7 @@ beforeEach(() => {
   useCompanionStore.setState({ task: null, visible: false, starting: false, error: null });
   useMeshRooms.setState({ rooms: {} });
   updateComposer(1, { draft: '', sending: false, error: '' });
+  useUIStore.setState({ viewMode: 'chat', lastNonSingleMode: 'mesh' });
   seedNodes();
   Element.prototype.scrollIntoView = vi.fn();
 });
@@ -245,6 +248,29 @@ describe('MeshChat send routing', () => {
     fireEvent.keyDown(input, { key: 'Enter' });
     await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Node disconnected'));
     expect((input as HTMLTextAreaElement).value).toBe('@fix-terminal-blank keep this draft');
+  });
+});
+
+describe('MeshChat node navigation', () => {
+  it('opens a node author in Single view and leaves non-node authors inert', () => {
+    render(<MeshChat />);
+    act(() => {
+      postMessage(1, { id: 'node-message', at: 1, author: 'diff-panel-refactor', nodeId: 3, kind: 'node', text: 'Node update' });
+      postMessage(1, { id: 'user-message', at: 2, author: 'You', kind: 'user', text: 'User update' });
+      postMessage(1, { id: 'assistant-message', at: 3, author: 'Companion', kind: 'assistant', text: 'Companion update' });
+    });
+
+    const nodeArticle = screen.getByText('Node update').closest('article') as HTMLElement;
+    fireEvent.click(within(nodeArticle).getByRole('button', { name: 'diff-panel-refactor', exact: true }));
+
+    expect(useAgentNodeStore.getState().activeNodeId).toBe(3);
+    expect(useMeshStore.getState().selectedMeshId).toBe(1);
+    expect(useUIStore.getState().viewMode).toBe('single');
+
+    const userArticle = screen.getByText('User update').closest('article') as HTMLElement;
+    const assistantArticle = screen.getByText('Companion update').closest('article') as HTMLElement;
+    expect(within(userArticle).queryByRole('button', { name: 'You', exact: true })).toBeNull();
+    expect(within(assistantArticle).queryByRole('button', { name: 'Companion', exact: true })).toBeNull();
   });
 });
 
