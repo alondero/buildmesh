@@ -8,6 +8,7 @@ import treeSitter from '@vscode/tree-sitter-wasm';
 import { CST, Parser as YamlParser } from 'yaml';
 
 const { Language, Parser } = treeSitter;
+await Parser.init();
 const require = createRequire(import.meta.url);
 const grammars = new Map(Object.entries({
   '.js': 'javascript', '.mjs': 'javascript', '.cjs': 'javascript', '.jsx': 'javascript',
@@ -44,8 +45,7 @@ async function treeComments(source, name) {
   if (!languages.has(name)) {
     const directory = ['html', 'kotlin', 'toml'].includes(name)
       ? 'tree-sitter-wasms/out' : '@vscode/tree-sitter-wasm/wasm';
-    languages.set(name, Parser.init().then(() =>
-      Language.load(require.resolve(`${directory}/tree-sitter-${name}.wasm`))));
+    languages.set(name, Language.load(require.resolve(`${directory}/tree-sitter-${name}.wasm`)));
   }
   const language = await languages.get(name);
   const parser = new Parser();

@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import test from 'node:test';
 import { checkComments, sourceComments } from '../../scripts/check-comments.mjs';
 
@@ -33,6 +34,25 @@ test('recognizes comments in code and preserves comment-like literals', async ()
   for (const [path, source, expected] of cases) {
     assert.deepEqual((await sourceComments(path, source)).map(comment => comment.text), expected, path);
   }
+});
+
+test('parses mixed-shell workflow run blocks on a cold tree-sitter runtime', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'buildmesh-comment-race-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const steps = Array.from({ length: 30 }, (_, index) => {
+    const shell = index % 2 ? 'pwsh' : 'bash';
+    return `  - shell: ${shell}\n    run: |\n      echo step # ${index}\n`;
+  }).join('');
+  const yamlPath = join(root, 'mixed.yml');
+  writeFileSync(yamlPath, `steps:\n${steps}`);
+  const moduleUrl = pathToFileURL(join(dirname(fileURLToPath(import.meta.url)), '../../scripts/check-comments.mjs')).href;
+  const script = 'const m = await import(process.env.M);'
+    + 'const { readFileSync } = await import("node:fs");'
+    + 'const c = await m.sourceComments(".github/workflows/mixed.yml", readFileSync(process.env.Y, "utf8"));'
+    + 'if (c.length !== 30) process.exit(1);';
+  execFileSync(process.execPath, ['--input-type=module', '-e', script], {
+    env: { ...process.env, M: moduleUrl, Y: yamlPath },
+  });
 });
 
 test('keeps the allowance per file and rejects reintroductions after the base advances', async t => {
