@@ -107,9 +107,16 @@ import { useAgentNodeStore } from '../../stores/agentNodeStore';
 import { focusAgentNode, reopenAndAdoptAgentNode } from '../../lib/focusAgentNode';
 import { EmptyState } from '../shared/Spinner';
 import { CircuitRunCard } from './CircuitRunCard';
+import { CircuitHistoryIcon, CircuitManageIcon } from './probeIcons';
 import { setCircuitReviewRoundLimit } from '../../lib/tauri/circuit';
 
-const CIRCUIT_PROBE_VIEWS = ['activity', 'history', 'queue', 'manage'] as const;
+const CIRCUIT_PRIMARY_VIEWS = ['activity', 'queue'] as const;
+const CIRCUIT_SECONDARY_VIEWS = ['history', 'manage'] as const;
+
+const CIRCUIT_PROBE_VIEWS: readonly CircuitProbeView[] = [
+  ...CIRCUIT_PRIMARY_VIEWS,
+  ...CIRCUIT_SECONDARY_VIEWS,
+];
 
 /** Page size for the queue list — full `<ol>` render wedges on long
  * backlogs, so the list windows and reveals more on demand. */
@@ -499,6 +506,14 @@ export function CircuitsProbeTab() {
   );
   /** The summary is only a statement about the mesh when the read succeeded. */
   const activitySummaryReady = snapshotReady && loadError === null;
+  const circuitViewLabel = (item: CircuitProbeView): string =>
+    item === 'activity'
+      ? `Activity (${activityStats.activeCount})`
+      : item === 'queue'
+        ? `Queue (${queue.length})`
+        : item === 'history'
+          ? `History (${activityStats.historyCount})`
+          : 'Manage';
   /**
    * The route to the runs that need a person: History, filtered to them.
    *
@@ -840,7 +855,7 @@ export function CircuitsProbeTab() {
         </p>
 
         <div
-          className="grid grid-cols-2 gap-1"
+          className="flex items-center gap-1"
           role="tablist"
           aria-label="Circuit views"
           onKeyDown={(event) => {
@@ -852,12 +867,6 @@ export function CircuitsProbeTab() {
                 break;
               case 'ArrowLeft':
                 target = (index + CIRCUIT_PROBE_VIEWS.length - 1) % CIRCUIT_PROBE_VIEWS.length;
-                break;
-              case 'ArrowDown':
-                target = (index + 2) % CIRCUIT_PROBE_VIEWS.length;
-                break;
-              case 'ArrowUp':
-                target = (index + CIRCUIT_PROBE_VIEWS.length - 2) % CIRCUIT_PROBE_VIEWS.length;
                 break;
               case 'Home':
                 target = 0;
@@ -873,24 +882,35 @@ export function CircuitsProbeTab() {
             document.getElementById(`circuits-tab-${nextView}`)?.focus();
           }}
         >
-          {CIRCUIT_PROBE_VIEWS.map((item) => (
+          {CIRCUIT_PRIMARY_VIEWS.map((item) => (
             <button key={item} id={`circuits-tab-${item}`} type="button" role="tab"
               aria-selected={view === item} aria-controls="circuits-view-panel" tabIndex={view === item ? 0 : -1}
               onClick={() => setView(item)} data-testid={`circuits-view-${item}`}
-              className={`min-w-0 rounded-md px-2 py-1 text-xs whitespace-normal break-words leading-tight focus-visible:ring-1 focus-visible:ring-accent-cyan ${
+              className={`flex-1 inline-flex items-center justify-center min-h-[24px] min-w-0 rounded-md px-2 py-1 text-xs whitespace-normal break-words leading-tight focus-visible:ring-1 focus-visible:ring-accent-cyan ${
                 view === item ? 'bg-accent-cyan/15' : 'hover:bg-bg-card-hover'
               }`}>
               <span className={view === item ? 'text-accent-cyan' : 'text-text-muted'}>
-                {item === 'activity'
-                  ? `Activity (${activityStats.activeCount})`
-                  : item === 'queue'
-                    ? `Queue (${queue.length})`
-                    : item === 'history'
-                      ? `History (${activityStats.historyCount})`
-                      : 'Manage'}
+                {circuitViewLabel(item)}
               </span>
             </button>
           ))}
+          <span className="mx-0.5 h-4 w-px shrink-0 bg-border-subtle" aria-hidden="true" />
+          {CIRCUIT_SECONDARY_VIEWS.map((item) => {
+            const Icon = item === 'history' ? CircuitHistoryIcon : CircuitManageIcon;
+            const label = circuitViewLabel(item);
+            return (
+              <button key={item} id={`circuits-tab-${item}`} type="button" role="tab"
+                aria-selected={view === item} aria-controls="circuits-view-panel" tabIndex={view === item ? 0 : -1}
+                onClick={() => setView(item)} data-testid={`circuits-view-${item}`}
+                aria-label={label}
+                title={item === 'history' ? `${label} — finished runs` : 'Manage — circuits and run capacity'}
+                className={`shrink-0 grid place-items-center min-h-[24px] min-w-[24px] rounded-md p-1 focus-visible:ring-1 focus-visible:ring-accent-cyan ${
+                  view === item ? 'bg-accent-cyan/15' : 'hover:bg-bg-card-hover'
+                }`}>
+                <Icon className={`w-4 h-4 ${view === item ? 'text-accent-cyan' : 'text-text-muted'}`} />
+              </button>
+            );
+          })}
         </div>
       </div>
       {(loadError !== null || actionError !== null) && (
