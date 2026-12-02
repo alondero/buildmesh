@@ -28,6 +28,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { invoke } from '@tauri-apps/api/core';
 import { FileTree } from '../../src/components/FileTree/FileTree';
 import type { FileNode } from '../../src/lib/tauri';
+import { changedFileList } from './helpers/changedFileList';
 
 // Tree shape — three top-level rows, two folders with children, one file.
 // `git_status` returns `[]` so every file is "unchanged" — Enter must fire
@@ -61,7 +62,7 @@ const TREE: FileNode = {
 function mockBackend() {
   vi.mocked(invoke).mockImplementation((cmd: string) => {
     if (cmd === 'list_directory') return Promise.resolve(TREE);
-    if (cmd === 'get_git_status') return Promise.resolve([]);
+    if (cmd === 'get_git_status') return Promise.resolve(changedFileList([]));
     if (cmd === 'diff_file_against_head') return Promise.resolve({ files: [] });
     return Promise.resolve({});
   });

@@ -10,23 +10,17 @@
 //!
 //! - [`Baseline`] says *which* baseline a read is relative to — the working
 //!   tree, or a base ref resolved through the merge-base rule of ADR 0005.
-//! - [`state_at`] is the whole state in one read.
-//! - [`branch_status_at`], [`summary_at`] and [`changed_files_at`] are the
-//!   narrower reads for the callers that do not need all of it.
 //!
 //! Every changed-file view in Buildmesh derives its line counts from
 //! [`crate::git::status_stats::delta_counts`], so the Changed Files Section
 //! and the Node Change Set can no longer disagree about a file's line counts.
 
 use git2::{Repository, Status, StatusOptions};
+use std::collections::{HashMap, HashSet};
 
 use super::diff;
 use super::primitives;
 use super::status_stats;
-
-#[cfg(test)]
-#[path = "state_tests.rs"]
-mod tests;
 
 /// Which baseline a read is relative to.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -84,19 +78,13 @@ impl From<git2::Error> for GitQueryError {
 /// The cheap facts only — reading this never walks the commit graph, so it
 /// is safe on a hot path. [`BranchStatus`] adds the distance to the upstream.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct HeadInfo {
+struct HeadInfo {
     /// The branch name, or `HEAD` when the repository is detached. `None`
     /// when HEAD is unborn or its ref name is not representable as UTF-8 —
     /// both cases where there is no branch to report.
     pub branch: Option<String>,
-    /// True when the repository has no commits yet.
-    pub unborn: bool,
-    /// True when HEAD is detached from any branch.
-    pub detached: bool,
     /// The short SHA of HEAD's commit. Empty when there is no commit.
     pub short_sha: String,
-    /// The upstream branch, when the current branch tracks one.
-    pub upstream: Option<String>,
 }
 
 /// How far the current branch is from its upstream.
@@ -153,17 +141,19 @@ pub struct StatusSummary {
     pub deleted: usize,
 }
 
-/// Everything a caller can know about a repository at one baseline.
+pub const MAX_CHANGED_FILES: usize = 1_000;
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct RepoState {
-    /// Where HEAD points.
-    pub head: HeadInfo,
-    /// The working-tree status, with the line counts of the working-tree
-    /// baseline.
-    pub statuses: Vec<FileStatus>,
-    /// The files changed relative to the baseline.
-    pub changed_files: Vec<ChangedFile>,
-    /// The counts over [`RepoState::statuses`].
+pub struct StatusList {
+    pub files: Vec<FileStatus>,
+    pub total: usize,
+    pub summary: StatusSummary,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ChangedFileList {
+    pub files: Vec<ChangedFile>,
+    pub total: usize,
     pub summary: StatusSummary,
 }
 
@@ -257,58 +247,18 @@ pub fn wrapup_state_at(host_path: &str, env_type: crate::models::EnvType) -> Wra
     }
 }
 
-/// The whole state of a repository at one baseline.
-///
-/// This is the read the issue asks for: one call, one baseline, plain data
-/// back. The narrower reads below are the same computation with less of it,
-/// for the callers that do not need the whole thing.
-pub fn state_at(host_path: &str, baseline: Baseline) -> Result<RepoState, GitQueryError> {
+pub fn status_at(host_path: &str) -> Result<StatusList, GitQueryError> {
     let repo = primitives::open_at(host_path).map_err(GitQueryError::Open)?;
-    let head = head_info(&repo);
-    let entries = status_entries(&repo)?;
-
-    // The working-tree baseline is HEAD. Its diff is also the source of the
-    // status rows' line counts, so one walk serves both. A clean working
-    // tree never reaches the diff at all — there is nothing to count, and
-    // skipping it keeps a clean repository off the patch path.
-    let head_deltas = if entries.is_empty() {
-        Vec::new()
-    } else {
-        deltas_of(
-            &repo,
-            &Baseline::WorkingTree,
-            diff::RenameDetection::Separate,
-        )?
-    };
-    let counts = status_stats::line_stats_map(&head_deltas);
-    let statuses: Vec<FileStatus> = entries
-        .into_iter()
-        .map(|entry| {
-            let (additions, deletions) = counts.get(&entry.path).copied().unwrap_or((0, 0));
-            FileStatus {
-                additions,
-                deletions,
-                ..entry
-            }
-        })
-        .collect();
-    let summary = summarize(&statuses);
-
-    let changed_files = match &baseline {
-        // The working-tree baseline is the diff the status rows came from,
-        // so the walk happens once and both views read it.
-        Baseline::WorkingTree => changed_files_from_deltas(&head_deltas),
-        Baseline::BaseRef(_) => changed_files_in(&repo, &baseline)?,
-    };
-
-    Ok(RepoState {
-        head,
-        statuses,
-        changed_files,
-        summary,
-    })
+    status_in(&repo)
 }
 
+pub fn changed_file_list_at(
+    host_path: &str,
+    baseline: Baseline,
+) -> Result<ChangedFileList, GitQueryError> {
+    let repo = primitives::open_at(host_path).map_err(GitQueryError::Open)?;
+    changed_file_list_in(&repo, &baseline)
+}
 /// How far the current branch is from its upstream.
 ///
 /// `None` when there is no branch to report: an unreadable repository, an
@@ -346,45 +296,18 @@ pub fn summary_at(host_path: &str) -> Result<StatusSummary, GitQueryError> {
     Ok(summarize(&status_entries(&repo)?))
 }
 
-/// The files changed relative to a baseline, with their line counts.
-pub fn changed_files_at(
-    host_path: &str,
-    baseline: Baseline,
-) -> Result<Vec<ChangedFile>, GitQueryError> {
-    let repo = primitives::open_at(host_path).map_err(GitQueryError::Open)?;
-    changed_files_in(&repo, &baseline)
-}
-
 /// Where HEAD points, read from an open repository.
 fn head_info(repo: &Repository) -> HeadInfo {
     let Ok(head) = repo.head() else {
         // An unborn HEAD: a repository with no commits yet.
-        return HeadInfo {
-            unborn: true,
-            ..HeadInfo::default()
-        };
+        return HeadInfo::default();
     };
-    let detached = repo.head_detached().unwrap_or(false);
     let branch = head.shorthand().ok().map(|name| name.to_string());
     let short_sha = head
         .target()
         .map(|oid| primitives::short_sha(repo, oid))
         .unwrap_or_default();
-    let upstream = branch.as_deref().and_then(|name| upstream_name(repo, name));
-    HeadInfo {
-        branch,
-        unborn: false,
-        detached,
-        short_sha,
-        upstream,
-    }
-}
-
-/// The upstream branch name, when the branch tracks one.
-fn upstream_name(repo: &Repository, branch: &str) -> Option<String> {
-    repo.branch_upstream_name(&format!("refs/heads/{branch}"))
-        .ok()
-        .and_then(|name| name.as_str().ok().map(|name| name.to_string()))
+    HeadInfo { branch, short_sha }
 }
 
 /// The commits the branch is ahead and behind its upstream.
@@ -501,7 +424,6 @@ fn summarize(entries: &[FileStatus]) -> StatusSummary {
 /// views therefore do not agree on a renamed or an untracked file, and they
 /// are not meant to: one counts what the working tree holds, the other what
 /// the node changed since it branched. The change-set buckets are:
-///
 /// - `added` counts new *and* untracked files. An untracked file is a new
 ///   file the agent wrote; leaving it out of the count is how a node's
 ///   header said "no changes" while its tree listed them.
@@ -520,52 +442,80 @@ pub(crate) fn summarize_statuses<'a>(statuses: impl IntoIterator<Item = &'a str>
     summary
 }
 
-/// The counts over a changed-file list.
-///
-/// The Node Change Set's header is this fold over the very same list the
-/// file tree renders, so the header and the tree can never disagree.
-pub fn changed_files_summary(files: &[ChangedFile]) -> StatusSummary {
-    summarize_statuses(files.iter().map(|file| file.status.as_str()))
+fn status_in(repo: &Repository) -> Result<StatusList, GitQueryError> {
+    let entries = status_entries(repo)?;
+    let total = entries.len();
+    let summary = summarize(&entries);
+    let window: Vec<&FileStatus> = entries.iter().take(MAX_CHANGED_FILES).collect();
+    let counts = if window.is_empty() {
+        HashMap::new()
+    } else {
+        let paths: HashSet<String> = window.iter().map(|entry| entry.path.clone()).collect();
+        let (diff, _) = diff::build_diff(
+            repo,
+            &Baseline::WorkingTree,
+            None,
+            diff::RenameDetection::Separate,
+        )?;
+        status_stats::counts_for_paths(repo, &diff, &paths)
+    };
+    let files = window
+        .into_iter()
+        .map(|entry| {
+            let (additions, deletions) = counts.get(&entry.path).copied().unwrap_or((0, 0));
+            FileStatus {
+                additions,
+                deletions,
+                ..entry.clone()
+            }
+        })
+        .collect();
+    Ok(StatusList {
+        files,
+        total,
+        summary,
+    })
 }
 
 /// The files changed relative to a baseline, read from an open repository.
-fn changed_files_in(
+fn changed_file_list_in(
     repo: &Repository,
     baseline: &Baseline,
-) -> Result<Vec<ChangedFile>, GitQueryError> {
-    Ok(changed_files_from_deltas(&deltas_of(
-        repo,
-        baseline,
-        diff::RenameDetection::Collapse,
-    )?))
-}
-
-/// The walked deltas of a baseline.
-///
-/// `renames` decides whether a moved file is one entry or two — see
-/// [`diff::RenameDetection`] for why the two readers differ.
-fn deltas_of(
-    repo: &Repository,
-    baseline: &Baseline,
-    renames: diff::RenameDetection,
-) -> Result<Vec<status_stats::DeltaView>, GitQueryError> {
-    let (diff, _) = diff::build_diff(repo, baseline, None, renames)?;
-    Ok(status_stats::walk_deltas(repo, &diff))
-}
-
-/// The changed files a walked diff describes.
-fn changed_files_from_deltas(deltas: &[status_stats::DeltaView]) -> Vec<ChangedFile> {
-    let mut files: Vec<ChangedFile> = deltas
-        .iter()
-        .map(|delta| ChangedFile {
-            path: delta.path.clone(),
-            old_path: delta.old_path.clone(),
-            status: delta.status.to_string(),
-            additions: delta.additions,
-            deletions: delta.deletions,
+) -> Result<ChangedFileList, GitQueryError> {
+    let (diff, _) = diff::build_diff(repo, baseline, None, diff::RenameDetection::Collapse)?;
+    let entries = status_stats::delta_entries(&diff);
+    let total = entries.len();
+    let summary = summarize_statuses(entries.iter().map(|entry| entry.status));
+    let mut ordered: Vec<&status_stats::DeltaEntry> = entries.iter().collect();
+    ordered.sort_by(|left, right| left.path.cmp(&right.path));
+    let window: Vec<&status_stats::DeltaEntry> =
+        ordered.into_iter().take(MAX_CHANGED_FILES).collect();
+    let paths: HashSet<String> = window.iter().map(|entry| entry.path.clone()).collect();
+    let counts = status_stats::counts_for_paths(repo, &diff, &paths);
+    let files = window
+        .into_iter()
+        .map(|entry| {
+            let (additions, deletions) = counts.get(&entry.path).copied().unwrap_or((0, 0));
+            ChangedFile {
+                path: entry.path.clone(),
+                old_path: entry.old_path.clone(),
+                status: entry.status.to_string(),
+                additions,
+                deletions,
+            }
         })
         .collect();
-    // A stable order, so the review panel does not reshuffle between reads.
-    files.sort_by(|left, right| left.path.cmp(&right.path));
-    files
+    Ok(ChangedFileList {
+        files,
+        total,
+        summary,
+    })
 }
+
+#[cfg(test)]
+#[path = "state_tests.rs"]
+mod tests;
+
+#[cfg(test)]
+#[path = "state_bench_tests.rs"]
+mod bench;

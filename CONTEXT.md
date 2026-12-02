@@ -150,6 +150,10 @@ _Avoid_: Modified files list
 The set of files an **Agent Node** changed since it branched from its **Base Ref** — committed *and* uncommitted work — diffed against the merge-base of the node's `HEAD` and `base_ref` (ADR-0005). One baseline resolves it (`resolve_base_tree`), and both readers hang off that one seam: the file-list (`node_changed_files` / `node_changed_summary`) and the per-file diff (`diff_node_file_against_base`), so a node's mobile Changes tree, its header counts, and its tapped diffs always agree on what "changed" means. Distinct from the HEAD-relative working-tree status the desktop **Changed Files Section** shows for an arbitrary path.
 _Avoid_: diff set, review set, changed files (ambiguous with the desktop HEAD-relative view).
 
+**Changed-file window**:
+The bounded list a changed-file read returns when a changeset is larger than the read's ceiling (1,000 files): the first files of the changeset, each with its **exact** line counts, beside the **true total** of changed files and a summary folded over every changed file. The window is a prefix of the full list rather than a reordering, and a count is not estimated — a file outside the window carries no count rather than a wrong one. Surfaces that show one say "Showing N of M files changed" and hide the aggregate line total, because a partial sum presented as the whole would be silently wrong. Issue #2928; the contract lives in [Git query cache](docs/development/git-query-cache.md#bounded-changed-file-reads).
+_Avoid_: truncation, limit, page (it is a window over one changeset, not pagination).
+
 **Drifted root**:
 A Mesh whose root HEAD is not on the Base Ref's branch (e.g. the user parked the root on `feat/x` and forgot) — or is detached on a non-base commit. Surfaces as an amber `!` badge in the sidebar; one-click fix is "Restore root to base" in the mesh properties panel.
 _Avoid_: Wrong branch, off branch, out of sync

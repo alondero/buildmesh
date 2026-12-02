@@ -99,7 +99,7 @@ const SMOKE_FIXTURES = {
   auto_resume_agent_nodes: [],
   is_agent_running: false,
   is_attention_pending: false,
-  get_git_status: [],
+  get_git_status: { files: [], total: 0, summary: { total: 0, added: 0, modified: 0, deleted: 0 } },
   get_open_pr_for_node: null,
   get_mesh_pool_count: 0,
 };

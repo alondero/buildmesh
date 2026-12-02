@@ -55,6 +55,26 @@ pub struct GitStatus {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "ChangedFileList.ts")]
+pub struct ChangedFileList {
+    pub files: Vec<GitStatus>,
+    #[ts(as = "i32")]
+    pub total: usize,
+    pub summary: GitSummary,
+}
+
+impl From<state::StatusSummary> for GitSummary {
+    fn from(summary: state::StatusSummary) -> Self {
+        GitSummary {
+            total: summary.total,
+            added: summary.added,
+            modified: summary.modified,
+            deleted: summary.deleted,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "GitBranchStatus.ts")]
 /// Generated to src/types/generated/GitBranchStatus.ts (issue #404). `u32`
 /// counters carry `#[ts(as = "i32")]` so they emit `number`.
@@ -120,17 +140,17 @@ pub(crate) fn get_git_branch_status_blocking(
 ///
 /// Thin async wrapper; see [`get_git_branch_status`] for the offload rationale.
 #[command]
-pub async fn get_git_status(path: String) -> Result<Vec<GitStatus>, String> {
+pub async fn get_git_status(path: String) -> Result<ChangedFileList, String> {
     crate::commands::run_blocking("get_git_status", move || get_git_status_blocking(path)).await
 }
 
 /// Sync core for [`get_git_status`].
-pub(crate) fn get_git_status_blocking(path: String) -> Result<Vec<GitStatus>, String> {
-    let state = state::state_at(&path, state::Baseline::WorkingTree).map_err(|e| e.to_string())?;
+pub(crate) fn get_git_status_blocking(path: String) -> Result<ChangedFileList, String> {
+    let state = state::status_at(&path).map_err(|e| e.to_string())?;
     let project = crate::git::project::resolve(&path)?;
 
-    Ok(state
-        .statuses
+    let files = state
+        .files
         .into_iter()
         .map(|entry| GitStatus {
             project_path: std::path::Path::new(&entry.path)
@@ -142,7 +162,12 @@ pub(crate) fn get_git_status_blocking(path: String) -> Result<Vec<GitStatus>, St
             additions: entry.additions,
             deletions: entry.deletions,
         })
-        .collect())
+        .collect();
+    Ok(ChangedFileList {
+        files,
+        total: state.total,
+        summary: state.summary.into(),
+    })
 }
 
 /// Get aggregate git change summary for a directory.
@@ -920,7 +945,6 @@ pub(crate) fn revert_file_blocking(repo_path: &str, file_path: &str) -> Result<(
 /// `..` segments *before* the file ever reaches a syscall, and the
 /// canonicalize-and-prefix check below catches symlinks whose targets
 /// escape the repo even when the link path itself is relative and clean.
-///
 /// Why this matters: a Windows drive prefix like `D:\secret.txt` splits
 /// into `["D:", "secret.txt"]` under a naive string-split-by-`/` check —
 /// neither segment is `..`, so the gate passes it. Then
@@ -930,7 +954,6 @@ pub(crate) fn revert_file_blocking(repo_path: &str, file_path: &str) -> Result<(
 /// outside the worktree. `Path::components()` parses the structure the
 /// string-split can't see (drive prefix, root marker, parent components)
 /// and is the right primitive for this gate.
-///
 /// Shared by [`stage_file_blocking`] and [`revert_file_blocking`]
 /// (issue #1374). The `diff_against_base` pathspec check in
 /// `commands/diff.rs` has the same vulnerability shape but is followed

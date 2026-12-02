@@ -14,6 +14,8 @@ import { invoke } from '@tauri-apps/api/core';
 import { emit } from '@tauri-apps/api/event';
 import { useChangedFiles } from '../../src/hooks/useChangedFiles';
 import type { GitStatus } from '../../src/lib/tauri';
+import { changedFileList } from './helpers/changedFileList';
+import type { ChangedFileList } from '../../src/types/generated/ChangedFileList';
 
 const FILES: GitStatus[] = [
   { path: 'src/app.ts', status: 'modified', additions: 3, deletions: 1 },
@@ -57,7 +59,7 @@ describe('useChangedFiles — unavailable vs clean vs stale (issue #2328)', () =
   });
 
   it('reports a clean repository as an observed empty list', async () => {
-    vi.mocked(invoke).mockResolvedValue([]);
+    vi.mocked(invoke).mockResolvedValue(changedFileList([]));
 
     const { result } = renderHook(() => useChangedFiles('/repo'));
 
@@ -67,7 +69,7 @@ describe('useChangedFiles — unavailable vs clean vs stale (issue #2328)', () =
   });
 
   it('keeps the last known rows and flags them stale when a background refresh fails', async () => {
-    vi.mocked(invoke).mockResolvedValueOnce(FILES);
+    vi.mocked(invoke).mockResolvedValueOnce(changedFileList(FILES));
     const { result } = renderHook(() => useChangedFiles('/repo'));
     await waitFor(() => expect(result.current.files).toEqual(FILES));
 
@@ -88,7 +90,7 @@ describe('useChangedFiles — unavailable vs clean vs stale (issue #2328)', () =
   });
 
   it('clears the error and replaces the stale rows when a retry succeeds', async () => {
-    vi.mocked(invoke).mockResolvedValueOnce(FILES);
+    vi.mocked(invoke).mockResolvedValueOnce(changedFileList(FILES));
     const { result } = renderHook(() => useChangedFiles('/repo'));
     await waitFor(() => expect(result.current.files).toEqual(FILES));
 
@@ -98,7 +100,7 @@ describe('useChangedFiles — unavailable vs clean vs stale (issue #2328)', () =
     });
     await waitFor(() => expect(result.current.stale).toBe(true));
 
-    vi.mocked(invoke).mockResolvedValueOnce(OTHER_FILES);
+    vi.mocked(invoke).mockResolvedValueOnce(changedFileList(OTHER_FILES));
     await act(async () => {
       result.current.refresh();
     });
@@ -108,10 +110,10 @@ describe('useChangedFiles — unavailable vs clean vs stale (issue #2328)', () =
   });
 
   it('cannot show the previous repository\'s rows while a new path loads', async () => {
-    let resolveSecond: ((value: GitStatus[]) => void) | null = null;
+    let resolveSecond: ((value: ChangedFileList) => void) | null = null;
     vi.mocked(invoke).mockImplementation((cmd: string, args: { path: string }) => {
-      if (args.path === '/first') return Promise.resolve(FILES);
-      return new Promise<GitStatus[]>((resolve) => {
+      if (args.path === '/first') return Promise.resolve(changedFileList(FILES));
+      return new Promise<ChangedFileList>((resolve) => {
         resolveSecond = resolve;
       });
     });
@@ -126,7 +128,7 @@ describe('useChangedFiles — unavailable vs clean vs stale (issue #2328)', () =
     expect(result.current.files).toBeNull();
 
     await act(async () => {
-      resolveSecond?.(OTHER_FILES);
+      resolveSecond?.(changedFileList(OTHER_FILES));
     });
     await waitFor(() => expect(result.current.files).toEqual(OTHER_FILES));
   });
@@ -134,7 +136,7 @@ describe('useChangedFiles — unavailable vs clean vs stale (issue #2328)', () =
   it('keeps a failed path\'s error off the path that follows', async () => {
     vi.mocked(invoke).mockImplementation((cmd: string, args: { path: string }) => {
       if (args.path === '/broken') return Promise.reject(new Error('broken repo'));
-      return Promise.resolve(OTHER_FILES);
+      return Promise.resolve(changedFileList(OTHER_FILES));
     });
 
     const { result, rerender } = renderHook(

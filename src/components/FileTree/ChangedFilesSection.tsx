@@ -48,7 +48,7 @@ export function ChangedFilesSection({
   // went stale until remount). Issue #2328: the hook now reports the three
   // outcomes separately instead of collapsing "nothing known" into `[]`, so a
   // failed status fetch can no longer render as a confident "No changes".
-  const { files, loading, error, stale, refresh } = useChangedFiles(rootPath || null);
+  const { files, total, truncated, loading, error, stale, refresh } = useChangedFiles(rootPath || null);
   const [expanded, setExpanded] = useState(true);
 
   // get_git_status returns paths relative to the repo root, which is exactly
@@ -97,14 +97,21 @@ export function ChangedFilesSection({
               ? 'Change status unavailable'
               : stale
                 ? 'Last known change count — the latest refresh failed'
-                : undefined
+                : truncated
+                  ? `Showing the first ${files.length} of ${total} changed files`
+                  : undefined
           }
         >
-          {files === null ? '—' : files.length}
+          {files === null ? '—' : truncated ? `${files.length}/${total}` : files.length}
         </span>
       </button>
       {expanded && (
         <div className="pb-1">
+          {truncated && files !== null && (
+            <div className="px-3 py-1.5 text-text-muted text-xs">
+              Showing the first {files.length} of {total} changed files.
+            </div>
+          )}
           {/* Last known rows are still useful after a background refresh
               fails, but they must not read as current. The label plus Retry
               lives here rather than in the toast stream so it stays attached

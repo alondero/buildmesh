@@ -131,7 +131,9 @@ export const RUST_SIBLING_TESTS = {
 // Map them explicitly so editing an extracted child still executes that suite.
 export const RUST_IMPLEMENTATION_TESTS = {
   'src-tauri/src/agent/prompt_delivery/conpty_tests.rs': 'agent::prompt_delivery',
-  'src-tauri/src/commands/git_status_bench.rs': 'commands::git_tests',
+  'src-tauri/src/commands/git_status_bench_tests.rs': 'commands::git_tests',
+  'src-tauri/src/commands/diff.rs': 'diff::engine::tests',
+  'src-tauri/src/git/state_bench_tests.rs': 'git::state',
   'src-tauri/src/agent/prompt_delivery/observation.rs': 'agent::prompt_delivery',
   'src-tauri/src/agent/spawn/startup_prompt.rs': 'agent::prompt_delivery',
   'src-tauri/src/agent/provider/adapters/opencode2/config.rs': 'agent::provider::adapters::opencode2',

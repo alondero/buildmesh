@@ -164,7 +164,7 @@ export function FileTree({
   // withholding a badge cannot make a false claim. Surfaces that DO make such a
   // claim (ChangedFilesSection, the node header) render the unavailable state
   // explicitly instead.
-  const { files: changedFiles, loading: gitLoading } = useChangedFiles(
+  const { files: changedFiles, loading: gitLoading, total: changedTotal, truncated: statusTruncated } = useChangedFiles(
     showGitStatus ? gitRootPath || null : null,
   );
 
@@ -420,6 +420,12 @@ export function FileTree({
   }
 
   return (
+    <>
+    {showGitStatus && statusTruncated && changedFiles !== null && (
+      <div className="px-3 py-1 text-text-muted text-2xs">
+        Status shown for the first {changedFiles.length} of {changedTotal} changed files.
+      </div>
+    )}
     <div
       ref={treeRef}
       role="tree"
@@ -453,6 +459,7 @@ export function FileTree({
         );
       })}
     </div>
+    </>
   );
 }
 

@@ -6,7 +6,7 @@
 //! Run with: cd src-tauri && cargo test git::tests
 
 #[cfg(test)]
-#[path = "git_status_bench.rs"]
+#[path = "git_status_bench_tests.rs"]
 mod status_bench;
 
 #[cfg(test)]
@@ -35,7 +35,7 @@ mod tests {
             .join("family/parents")
             .to_string_lossy()
             .to_string();
-        let status = get_git_status_blocking(selected.clone()).unwrap();
+        let status = get_git_status_blocking(selected.clone()).unwrap().files;
         assert_eq!(
             status
                 .iter()
@@ -411,7 +411,8 @@ mod tests {
         let statuses = crate::commands::git::get_git_status_blocking(
             _repo.path().to_string_lossy().into_owned(),
         )
-        .unwrap();
+        .unwrap()
+        .files;
         assert!(
             statuses.is_empty(),
             "the junctioned cache/ must not be listed as a changed file: {statuses:?}"
@@ -826,7 +827,8 @@ mod tests {
         let statuses = crate::commands::git::get_git_status_blocking(
             _repo.path().to_string_lossy().into_owned(),
         )
-        .unwrap();
+        .unwrap()
+        .files;
 
         let entry = find_status(&statuses, "new.txt");
         assert_eq!(entry.status, "added");
@@ -847,7 +849,8 @@ mod tests {
         let statuses = crate::commands::git::get_git_status_blocking(
             _repo.path().to_string_lossy().into_owned(),
         )
-        .unwrap();
+        .unwrap()
+        .files;
 
         let entry = find_status(&statuses, "edit.txt");
         assert_eq!(entry.status, "modified");
@@ -868,7 +871,8 @@ mod tests {
         let statuses = crate::commands::git::get_git_status_blocking(
             _repo.path().to_string_lossy().into_owned(),
         )
-        .unwrap();
+        .unwrap()
+        .files;
 
         let entry = find_status(&statuses, "gone.txt");
         assert_eq!(entry.status, "deleted");
@@ -884,7 +888,8 @@ mod tests {
         let statuses = crate::commands::git::get_git_status_blocking(
             _repo.path().to_string_lossy().into_owned(),
         )
-        .unwrap();
+        .unwrap()
+        .files;
 
         assert!(
             statuses.is_empty(),

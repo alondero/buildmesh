@@ -22,7 +22,7 @@ export function AgentChangedFilesList({
   selectedFile,
   onOpenFile,
 }: AgentChangedFilesListProps) {
-  const { files, loading, error, refresh } = useAgentChangedFiles(nodeId, rootPath);
+  const { files, total, truncated, loading, error, refresh } = useAgentChangedFiles(nodeId, rootPath);
 
   if (loading && files.length === 0) {
     return (
@@ -32,8 +32,8 @@ export function AgentChangedFilesList({
     );
   }
 
-  const additions = files.reduce((total, file) => total + file.additions, 0);
-  const deletions = files.reduce((total, file) => total + file.deletions, 0);
+  const additions = files.reduce((sum, file) => sum + file.additions, 0);
+  const deletions = files.reduce((sum, file) => sum + file.deletions, 0);
 
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-col">
@@ -47,12 +47,14 @@ export function AgentChangedFilesList({
       {files.length > 0 && (
         <div className="sticky top-0 z-10 flex items-center gap-2 px-3 py-1.5 bg-bg-overlay border-b border-border-subtle text-xs">
           <span className="text-text-secondary font-medium">
-            {files.length} {files.length === 1 ? 'file' : 'files'} changed
+            {truncated
+              ? `Showing ${files.length} of ${total} files changed`
+              : `${files.length} ${files.length === 1 ? 'file' : 'files'} changed`}
           </span>
-          {additions > 0 && (
+          {!truncated && additions > 0 && (
             <span className="text-accent-green font-mono">+{additions}</span>
           )}
-          {deletions > 0 && (
+          {!truncated && deletions > 0 && (
             <span className="text-accent-red font-mono">-{deletions}</span>
           )}
           <span

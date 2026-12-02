@@ -22,7 +22,7 @@
  */
 import { useEffect, useState } from 'react';
 import { formatError } from '../../lib/errorUtils';
-import type { GitStatus } from '../../lib/tauri';
+import type { ChangedFileList, GitStatus } from '../../lib/tauri';
 import { fileDiffStatusMeta } from '../../lib/status';
 import { LoadingState } from '../shared/Spinner';
 import { splitPath } from '../Diff/diffFormat';
@@ -31,7 +31,7 @@ export interface DiffFileNavDrawerProps {
   /** Bulk file-list endpoint. Base diffs use the agent-node endpoint,
    *  head diffs use the worktree-status endpoint — the parent picks
    *  based on `diff.source` and the file list shape is identical. */
-  fetchFiles: () => Promise<GitStatus[]>;
+  fetchFiles: () => Promise<ChangedFileList>;
   /** Currently-viewed file path — highlighted in the list so the user
    *  can see at a glance which file the diff body is rendering. */
   currentFilePath: string;
@@ -53,7 +53,7 @@ export function DiffFileNavDrawer({
   onSelectFile,
   refreshKey,
 }: DiffFileNavDrawerProps) {
-  const [files, setFiles] = useState<GitStatus[] | null>(null);
+  const [list, setList] = useState<ChangedFileList | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   // One-shot fetch on mount + whenever the parent swaps `fetchFiles`
@@ -64,12 +64,12 @@ export function DiffFileNavDrawer({
   // pattern as `CenterHeadBaseDiff.fetchDiff`, see #1181).
   useEffect(() => {
     let cancelled = false;
-    setFiles(null);
+    setList(null);
     setError(null);
     fetchFiles()
-      .then((list) => {
+      .then((fetched) => {
         if (cancelled) return;
-        setFiles(list);
+        setList(fetched);
       })
       .catch((e) => {
         if (cancelled) return;
@@ -88,6 +88,11 @@ export function DiffFileNavDrawer({
     >
       <div className="px-3 py-2 border-b border-border-subtle text-2xs uppercase tracking-wide text-text-muted font-medium">
         Changed files
+        {list && list.files.length < list.total && (
+          <span className="block normal-case tracking-normal text-text-muted">
+            Showing {list.files.length} of {list.total}
+          </span>
+        )}
       </div>
       <div className="flex-1 min-h-0 overflow-y-auto">
         {error ? (
@@ -98,11 +103,11 @@ export function DiffFileNavDrawer({
           >
             {error}
           </div>
-        ) : files === null ? (
+        ) : list === null ? (
           <div className="flex items-center justify-center py-6">
             <LoadingState label="Loading files…" />
           </div>
-        ) : files.length === 0 ? (
+        ) : list.files.length === 0 ? (
           <div
             data-testid="diff-file-nav-empty"
             className="px-3 py-2 text-2xs text-text-muted italic"
@@ -111,7 +116,7 @@ export function DiffFileNavDrawer({
           </div>
         ) : (
           <ul className="divide-y divide-border-subtle">
-            {files.map((f) => (
+            {list.files.map((f) => (
               <DrawerRow
                 key={f.path}
                 file={f}

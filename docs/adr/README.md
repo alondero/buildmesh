@@ -70,3 +70,5 @@ Use the next numeric filename and include:
 - [0061: Ratchet source comments against the Git comparison base](0061-source-comment-ratchet.md)
 
 - [0062: Resolve Probe blockers from the open issue feed](0062-resolve-blockers-from-the-issue-feed.md)
+
+- [0063: Bound the changed-file reads by a window, not by degradation](0063-bound-the-changed-file-reads.md)

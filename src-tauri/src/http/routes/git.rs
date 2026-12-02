@@ -74,7 +74,12 @@ pub async fn status(req: &ParsedRequest) -> Response {
         return response;
     }
     match crate::commands::diff::node_changed_files(agent_id).await {
-        Ok(status) => serialized_or_500("200 OK", &status),
+        Ok(list) => serialized_or_500("200 OK", &list.files)
+            .with_header("X-Buildmesh-Changed-Files-Total", list.total.to_string())
+            .with_header(
+                "X-Buildmesh-Changed-Files-Truncated",
+                (list.files.len() < list.total).to_string(),
+            ),
         Err(e) => Response::json_error("500 Internal Server Error", &e),
     }
 }

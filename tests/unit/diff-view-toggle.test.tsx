@@ -17,6 +17,7 @@ import { useMeshStore, type Mesh } from '../../src/stores/meshStore';
 import { useToastStore } from '../../src/stores/toastStore';
 import { useAgentNodeStore, type AgentNode } from '../../src/stores/agentNodeStore';
 import { seedAgentNodes } from './helpers/seedAgentNodes';
+import { changedFileList } from './helpers/changedFileList';
 
 const MESH: Mesh = {
   id: 1,
@@ -94,8 +95,8 @@ describe('Diff view toggle (issue #1374)', () => {
     vi.mocked(invoke).mockImplementation((cmd: string) => {
       if (cmd === 'diff_node_file_against_base') return Promise.resolve(DIFF);
       if (cmd === 'diff_file_against_head') return Promise.resolve(DIFF);
-      if (cmd === 'node_changed_files') return Promise.resolve(CHANGED_FILES);
-      if (cmd === 'get_git_status') return Promise.resolve(CHANGED_FILES);
+      if (cmd === 'node_changed_files') return Promise.resolve(changedFileList(CHANGED_FILES));
+      if (cmd === 'get_git_status') return Promise.resolve(changedFileList(CHANGED_FILES));
       return Promise.resolve({});
     });
     useMeshStore.setState({
@@ -205,8 +206,8 @@ describe('Diff view toggle (issue #1374)', () => {
     vi.mocked(invoke).mockImplementation((cmd: string) => {
       if (cmd === 'diff_node_file_against_base') return Promise.resolve(escaped);
       if (cmd === 'diff_file_against_head') return Promise.resolve(escaped);
-      if (cmd === 'node_changed_files') return Promise.resolve(CHANGED_FILES);
-      if (cmd === 'get_git_status') return Promise.resolve(CHANGED_FILES);
+      if (cmd === 'node_changed_files') return Promise.resolve(changedFileList(CHANGED_FILES));
+      if (cmd === 'get_git_status') return Promise.resolve(changedFileList(CHANGED_FILES));
       return Promise.resolve({});
     });
 
@@ -308,7 +309,7 @@ describe('Diff view toggle (issue #1374)', () => {
     vi.mocked(invoke).mockImplementation((cmd: string) => {
       if (cmd === 'stage_file') return Promise.reject('boom: index locked');
       if (cmd === 'diff_node_file_against_base') return Promise.resolve(DIFF);
-      if (cmd === 'node_changed_files') return Promise.resolve(CHANGED_FILES);
+      if (cmd === 'node_changed_files') return Promise.resolve(changedFileList(CHANGED_FILES));
       return Promise.resolve({});
     });
     const toastSpy = vi.fn();

@@ -18,6 +18,7 @@ import type { GitStatus } from '../../src/lib/tauri';
 import { resetPathInvalidatedCacheForTests } from '../../src/lib/pathInvalidatedCache';
 import { GIT_CHANGED } from '../../src/lib/events';
 import { seedAgentNodes } from './helpers/seedAgentNodes';
+import { changedFileList } from './helpers/changedFileList';
 
 const MESH: Mesh = {
   id: 1,
@@ -61,7 +62,7 @@ function mockBackend(changedFiles: GitStatus[] | Error | Promise<GitStatus[]> = 
     if (cmd === 'node_changed_files') {
       return changedFiles instanceof Error
         ? Promise.reject(changedFiles)
-        : Promise.resolve(changedFiles);
+        : Promise.resolve(changedFiles).then((files) => changedFileList(files));
     }
     return Promise.resolve({});
   });
@@ -72,7 +73,9 @@ function mockChangedFilesSequence(results: Array<GitStatus[] | Error>) {
   vi.mocked(invoke).mockImplementation((cmd: string) => {
     if (cmd === 'node_changed_files') {
       const result = results[Math.min(request++, results.length - 1)];
-      return result instanceof Error ? Promise.reject(result) : Promise.resolve(result);
+      return result instanceof Error
+        ? Promise.reject(result)
+        : Promise.resolve(result).then((files) => changedFileList(files));
     }
     return Promise.resolve({});
   });
