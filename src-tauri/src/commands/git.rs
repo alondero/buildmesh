@@ -945,6 +945,7 @@ pub(crate) fn revert_file_blocking(repo_path: &str, file_path: &str) -> Result<(
 /// `..` segments *before* the file ever reaches a syscall, and the
 /// canonicalize-and-prefix check below catches symlinks whose targets
 /// escape the repo even when the link path itself is relative and clean.
+///
 /// Why this matters: a Windows drive prefix like `D:\secret.txt` splits
 /// into `["D:", "secret.txt"]` under a naive string-split-by-`/` check —
 /// neither segment is `..`, so the gate passes it. Then
@@ -954,6 +955,7 @@ pub(crate) fn revert_file_blocking(repo_path: &str, file_path: &str) -> Result<(
 /// outside the worktree. `Path::components()` parses the structure the
 /// string-split can't see (drive prefix, root marker, parent components)
 /// and is the right primitive for this gate.
+///
 /// Shared by [`stage_file_blocking`] and [`revert_file_blocking`]
 /// (issue #1374). The `diff_against_base` pathspec check in
 /// `commands/diff.rs` has the same vulnerability shape but is followed

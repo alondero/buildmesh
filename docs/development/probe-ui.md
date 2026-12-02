@@ -644,6 +644,14 @@ Agent Changes summary header keeps counting the files in the changeset
 header). A windowed list says how much of it is on screen ("Showing 1–N of M
 files").
 
+Two windows are in play on these surfaces, and they are not the same one. This
+section describes the **row** window - how many rows the DOM holds. Above it
+sits the **data** window (issue #2928, [ADR 0063](../adr/0063-bound-the-changed-file-reads.md)):
+the changed-file read itself returns at most 1,000 rows and the true total
+beside them, so a 20k-file changeset arrives as "Showing 1000 of 20000 files
+changed" and the row window renders a few dozen of those 1,000. The data
+window's contract lives in [Git query cache](git-query-cache.md#bounded-changed-file-reads).
+
 The drawer's rows carry their own bottom border rather than sitting in a
 `divide-y` list: a windowed list's last rendered row is not the list's last
 row, and a separator that follows the last child would leave a gap in the
