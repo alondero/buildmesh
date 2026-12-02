@@ -60,8 +60,9 @@ methods on `TranscriptReader`
   from. The default reads the last 256 KiB of a JSONL store and keeps the last
   24 turns, falling back to the whole file only when that window holds no
   assistant text (the digest's rule). Stores that are not a JSONL tail override
-  it with their own bounded read: Cline's single JSON document and the
-  OpenCode SQLite store take the same read as a log tail.
+  it with their own bounded read: Cline's single JSON document takes the
+  same read as a log tail, and the OpenCode and Devin SQLite stores walk a
+  bounded recent slice of their message tables.
 - **`describe_tool_call`** turns one `ToolCall` into an activity line. The
   default takes the first of `command`, `cmd`, `file_path`, `filePath`,
   `notebook_path`, `pattern`, `query`, `path`, `absolute_path`, `url`,
@@ -74,7 +75,8 @@ the latest non-empty user turn is the prompt, the tool calls after it are the
 activity, and the parser's whole-window last assistant text is the message.
 A new transcript reader therefore gets a glance without further work; the
 reader-wide test `every_wired_file_reader_serves_a_glance_from_its_fixture`
-runs each reader's fixture through it.
+runs each file reader's fixture through it, while store-backed readers pin
+their own deterministic store fixtures through the same seam.
 
 The node-level gate is `coordinator::enrichment::transcript_glance`. It applies
 the Node Digest's capability check (`produces_readable_transcript` and a wired
