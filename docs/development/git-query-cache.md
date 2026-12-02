@@ -322,13 +322,13 @@ in, and it is left for a change that can build it.
 
 The surfaces say so when the list is a window. The Probe's Agent Changes
 list renders "Showing N of M files changed"; the FileTree's Changed Files
-section renders "Showing the first N of M changed files." with an N/M badge;
-the Agent Node's diff navigation drawer renders "Showing N of M", and the
-FileTree's status list, the worktree-close dialog and the mobile Changes
-screen say which window they show as well. The aggregate `+/−` total is **hidden** when the
-list is truncated, because a partial sum presented as the whole is exactly
-the "silently wrong" outcome the bound exists to prevent. Per-row counts
-stay exact and stay visible.
+section renders "Showing the first N of M changed files." with an N/M
+badge; the Agent Node's diff navigation drawer renders "Showing N of M", and
+the FileTree's status list, the worktree-close dialog and the mobile
+Changes screen say which window they show as well. The aggregate `+/−` total
+is **hidden** when the list is truncated, because a partial sum presented as
+the whole is exactly the "silently wrong" outcome the bound exists to
+prevent. Per-row counts stay exact and stay visible.
 
 The refetch window is **adaptive** rather than fixed: a read that took
 seconds is not re-armed two seconds later. `refetchIntervalFor` scales the
