@@ -8,7 +8,7 @@
  * an uncommitted edit exists and `false` when it returns to pristine AND
  * on unmount, so the modal's discard banner never leaks a stale site.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { formatError } from '../../lib/errorUtils';
 import { ProviderIcon } from '../Providers/ProviderIcon';
 import { InfoTip } from '../shared/InfoTip';
@@ -41,6 +41,7 @@ export function AccountCard({
   onDirtyChange,
   disabled = false,
   keyInPreferences = false,
+  dragHandle,
 }: {
   account: ProviderAccount;
   onSave: (account: ProviderAccount) => Promise<boolean>;
@@ -67,6 +68,7 @@ export function AccountCard({
    *  common case (every key safely in the credential store) shows nothing
    *  and no caller has to prove the negative. */
   keyInPreferences?: boolean;
+  dragHandle?: ReactNode;
 }) {
   // Issue #1535 (round 4, PR #1636 review round 3): per-field overrides
   // replace the round-3 nullable snapshot. isDirty is derived purely from
@@ -242,6 +244,7 @@ export function AccountCard({
   return (
     <div className="border border-border-subtle rounded-lg">
       <div className="flex items-center gap-3 px-4 py-2.5">
+        {dragHandle}
         {/* The header is the expander: name + chevron are one button so the
             whole label is the click target. The Enabled toggle and Remove sit
             beside it, never inside it (nested interactive controls). */}

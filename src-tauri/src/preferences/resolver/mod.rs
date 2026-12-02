@@ -69,14 +69,17 @@ pub(crate) use catalog::BUILTIN_PROVIDER_ACCOUNTS;
 
 pub use accounts::{
     minimax_api_key_resolved, provider_accounts, provider_accounts_with_keys_in_preferences,
-    remove_provider_account, set_account_key_if_absent, upsert_provider_account,
+    remove_provider_account, set_account_key_if_absent, set_provider_account_order,
+    upsert_provider_account,
 };
 // The store-scoped twins are reached by the sibling suites that own a store
 // (issue #2450).
 #[cfg(test)]
 // allow-test-in-production: the store-scoped twins are reached by the sibling suites that
 // own a store.
-pub use accounts::{minimax_api_key_resolved_from, provider_accounts_from};
+pub use accounts::{
+    minimax_api_key_resolved_from, provider_accounts_from, set_provider_account_order_in,
+};
 
 // ----- Re-exports: pairings ----------------------------------------------
 
