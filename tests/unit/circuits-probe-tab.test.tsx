@@ -38,6 +38,7 @@ import {
   setCircuitEnabled,
   deleteCircuit,
   triggerCircuitNow,
+  queueCircuitPrompt,
   listCircuitRuns,
   pauseCircuitRun,
   resumeCircuitRun,
@@ -82,6 +83,18 @@ const CIRCUIT: AutopilotCircuit = {
   created_at: '2026-08-22 10:00:00',
   updated_at: '2026-08-22 10:00:00',
   is_preset: false,
+};
+
+const ISSUE_REVIEW_CIRCUIT: AutopilotCircuit = {
+  ...CIRCUIT,
+  id: 31,
+  name: 'Issue review automation',
+  graph_json: JSON.stringify({
+    version: 3,
+    nodes: [],
+    edges: [],
+    blueprint: 'issue_driven_autopilot_review',
+  }),
 };
 
 const RUN_DONE: CircuitRunDetail = {
@@ -228,6 +241,23 @@ queueWaits?: Record<string, string>;
     if (cmd === 'count_circuit_run_attention') {
       if (overrides.countAttentionFails) return Promise.reject(new Error('count unavailable'));
       return Promise.resolve(overrides.outstandingAttention ?? runs.filter((r) => r.run.state === 'failed').length);
+    }
+    if (cmd === 'queue_circuit_prompt') {
+      const prompt = String(args?.prompt ?? '');
+      const title = prompt.split('\n').find((line) => line.trim() !== '')?.trim() ?? prompt;
+      return Promise.resolve({
+        ...RUN_DONE.run,
+        id: 31,
+        circuit_id: Number(args?.circuitId ?? ISSUE_REVIEW_CIRCUIT.id),
+        state: 'pending',
+        trigger_identity: 'prompt:test',
+        context_json: JSON.stringify({
+          'prompt.text': prompt,
+          'prompt.title': title,
+          'issue.title': title,
+          'issue.prefill': prompt,
+        }),
+      });
     }
     if (cmd === 'trigger_circuit_now') return Promise.resolve(13);
     // Default-fall-through so failures surface the unexpected command.
@@ -883,6 +913,114 @@ describe('CircuitsProbeTab', () => {
     await waitFor(() => {
       expect(invoke).toHaveBeenCalledWith('cancel_circuit_runs', { runIds: [21] });
     });
+  });
+
+
+  it('queues a free-text prompt through the sole enabled issue review circuit', async () => {
+    mockBackend({ circuits: [ISSUE_REVIEW_CIRCUIT], runs: [], queue: [] });
+    const user = userEvent.setup();
+    openProbeDestination('circuits');
+
+    await user.click(await screen.findByTestId('circuits-view-queue'));
+    const composer = await screen.findByTestId('queue-prompt-input');
+    expect(screen.getByTestId('queue-prompt-submit').textContent).toContain('Queue prompt');
+    expect(screen.queryByLabelText('Review circuit for queued prompt')).toBeNull();
+
+    await user.type(composer, 'Add an undo button to the Queue tab.');
+    await user.click(screen.getByTestId('queue-prompt-submit'));
+
+    await waitFor(() => {
+      expect(invoke).toHaveBeenCalledWith('queue_circuit_prompt', {
+        meshId: 42,
+        prompt: 'Add an undo button to the Queue tab.',
+        circuitId: null,
+      });
+    });
+    await waitFor(() => {
+      expect((screen.getByTestId('queue-prompt-input') as HTMLTextAreaElement).value).toBe('');
+    });
+  });
+
+  it('asks which issue review circuit to use when assignment is ambiguous', async () => {
+    const second = { ...ISSUE_REVIEW_CIRCUIT, id: 32, name: 'Second review automation' };
+    mockBackend({ circuits: [ISSUE_REVIEW_CIRCUIT, second], runs: [], queue: [] });
+    const user = userEvent.setup();
+    openProbeDestination('circuits');
+
+    await user.click(await screen.findByTestId('circuits-view-queue'));
+    await user.type(await screen.findByTestId('queue-prompt-input'), 'Tighten the retry loop.');
+    expect((screen.getByTestId('queue-prompt-submit') as HTMLButtonElement).disabled).toBe(true);
+
+    await user.selectOptions(await screen.findByLabelText('Review circuit for queued prompt'), '32');
+    await user.click(screen.getByTestId('queue-prompt-submit'));
+
+    await waitFor(() => {
+      expect(invoke).toHaveBeenCalledWith('queue_circuit_prompt', {
+        meshId: 42,
+        prompt: 'Tighten the retry loop.',
+        circuitId: 32,
+      });
+    });
+  });
+
+  it('explains when no enabled issue review circuit can accept a queued prompt', async () => {
+    mockBackend({ circuits: [CIRCUIT], runs: [], queue: [] });
+    openProbeDestination('circuits');
+
+    fireEvent.click(await screen.findByTestId('circuits-view-queue'));
+    expect(((await screen.findByTestId('queue-prompt-submit')) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByTestId('queue-prompt-availability').textContent).toContain('No enabled issue review circuit');
+  });
+
+  it('shows a queued prompt in the same ordered list as ordinary pending runs', async () => {
+    const promptRun = {
+      ...RUN_DONE.run,
+      id: 23,
+      state: 'pending',
+      trigger_identity: 'prompt:test',
+      context_json: JSON.stringify({
+        'prompt.text': 'Add an undo button to the Queue tab.',
+        'prompt.title': 'Add an undo button to the Queue tab.',
+        'issue.title': 'Add an undo button to the Queue tab.',
+      }),
+    };
+    mockBackend({
+      queue: [
+        QUEUE[0],
+        { run: promptRun, circuit_name: ISSUE_REVIEW_CIRCUIT.name, queue_rank: 2 },
+        QUEUE[1],
+      ],
+    });
+    openProbeDestination('circuits');
+
+    fireEvent.click(await screen.findByTestId('circuits-view-queue'));
+    const queue = await screen.findByTestId('circuit-queue');
+    expect(
+      Array.from(queue.querySelectorAll('[data-testid^="queue-run-"]')).map((row) =>
+        row.getAttribute('data-testid')
+      )
+    ).toEqual(['queue-run-21', 'queue-run-23', 'queue-run-22']);
+    expect(screen.getByTestId('queue-run-23').textContent).toContain('Add an undo button to the Queue tab.');
+    expect(screen.getByTestId('queue-drag-23')).toBeTruthy();
+    expect(screen.getByLabelText('Cancel run 23')).toBeTruthy();
+  });
+
+  it('keeps the prompt text and surfaces the backend error when queueing fails', async () => {
+    mockBackend({ circuits: [ISSUE_REVIEW_CIRCUIT], runs: [], queue: [] });
+    const fallback = vi.mocked(invoke).getMockImplementation();
+    vi.mocked(invoke).mockImplementation((cmd: string, args?: Record<string, unknown>) => {
+      if (cmd === 'queue_circuit_prompt') return Promise.reject(new Error('no enabled issue review circuit'));
+      return fallback?.(cmd, args) ?? Promise.resolve({ cmd });
+    });
+    const user = userEvent.setup();
+    openProbeDestination('circuits');
+
+    await user.click(await screen.findByTestId('circuits-view-queue'));
+    await user.type(await screen.findByTestId('queue-prompt-input'), 'Keep this text.');
+    await user.click(screen.getByTestId('queue-prompt-submit'));
+
+    expect((await screen.findByRole('alert')).textContent).toContain('no enabled issue review circuit');
+    expect((screen.getByTestId('queue-prompt-input') as HTMLTextAreaElement).value).toBe('Keep this text.');
   });
 
   it('filters history by search text and attention-only', async () => {
@@ -2506,6 +2644,20 @@ describe('Autopilot Circuits IPC contract (ADR-0010 seam)', () => {
 
     await deleteCircuit(7);
     expect(invoke).toHaveBeenLastCalledWith('delete_circuit', { circuitId: 7 });
+
+    await queueCircuitPrompt(42, 'Do the work');
+    expect(invoke).toHaveBeenLastCalledWith('queue_circuit_prompt', {
+      meshId: 42,
+      prompt: 'Do the work',
+      circuitId: null,
+    });
+
+    await queueCircuitPrompt(42, 'Do the work', 31);
+    expect(invoke).toHaveBeenLastCalledWith('queue_circuit_prompt', {
+      meshId: 42,
+      prompt: 'Do the work',
+      circuitId: 31,
+    });
 
     await triggerCircuitNow(7);
     expect(invoke).toHaveBeenLastCalledWith('trigger_circuit_now', { circuitId: 7 });

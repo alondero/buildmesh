@@ -478,6 +478,14 @@ first, so a mesh with a backlog or a failed run does not read as an all-clear â€
 asking for attention is unavailable, the summary says so instead of reporting
 an empty mesh.
 
+The **Queue** view also accepts free-text prompts. Write the task and choose
+**Queue prompt** to turn it into a pending full review run. With one enabled
+issue-review circuit Buildmesh assigns that circuit automatically; when several
+are enabled, choose the circuit in the composer. If none is enabled, the composer
+explains the missing prerequisite. Prompt runs wait in the unified admission
+queue with the other pending circuit runs shown there, so the same drag handles,
+keyboard reordering, top/bottom controls and cancellation actions apply to them.
+
 Agent steps use their explicit launch configuration, then the mesh default, then
 the application default. Review agents use their configured reviewer selection.
 Settings > Providers > **Circuit classifier provider** selects the background

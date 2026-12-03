@@ -480,6 +480,7 @@ pub fn run() {
             commands::circuit::cancel_circuit_runs,
             commands::circuit::move_circuit_run,
             commands::circuit::reorder_circuit_queue,
+            commands::circuit::queue_circuit_prompt,
             commands::circuit::trigger_circuit_now,
             commands::circuit::trigger_circuit_from_node,
             commands::circuit::list_circuit_runs,

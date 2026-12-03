@@ -624,3 +624,67 @@ fn circuit_spawn_carries_timeout_through_to_resolved_carrier() {
          pass it into SpawnOptions"
     );
 }
+
+#[test]
+fn queued_prompt_spawns_follow_the_issue_worktree_contract() {
+    let mut context = CircuitContext::new();
+    context.set("prompt.text", "Tighten the retry loop");
+    let view = RunView {
+        run_id: 1,
+        graph: CircuitGraph::issue_driven_autopilot_review("ready-for-agent"),
+        state: RunState::Running,
+        context,
+        steps: vec![],
+    };
+    assert_eq!(
+        super::spawn::circuit_spawn_worktree_policy(&view, None),
+        crate::agent::spawn::WorktreePolicy::ForceBranched
+    );
+    assert!(super::spawn::circuit_spawn_requires_compatibility_gate(&view, None));
+}
+
+#[test]
+fn ordinary_manual_spawns_still_respect_the_mesh_worktree_choice() {
+    let view = RunView {
+        run_id: 1,
+        graph: CircuitGraph::walking_skeleton("work"),
+        state: RunState::Running,
+        context: CircuitContext::new(),
+        steps: vec![],
+    };
+    assert_eq!(
+        super::spawn::circuit_spawn_worktree_policy(&view, None),
+        crate::agent::spawn::WorktreePolicy::RespectMesh
+    );
+    assert!(!super::spawn::circuit_spawn_requires_compatibility_gate(&view, None));
+}
+
+#[test]
+fn queued_prompt_spawns_recognise_a_legacy_issue_review_graph() {
+    let mut legacy_graph = crate::circuit::test_support::pre_publication_issue_review();
+    legacy_graph.nodes.push(CircuitNode {
+        id: "review_prompt".into(),
+        kind: CircuitNodeKind::InjectPty {
+            prompt: "legacy".into(),
+            target_node_id: Some("reviewer".into()),
+        },
+    });
+    let mut raw: serde_json::Value =
+        serde_json::from_str(&legacy_graph.to_json().unwrap()).unwrap();
+    raw.as_object_mut().unwrap().remove("blueprint");
+    let graph = CircuitGraph::from_json(&serde_json::to_string(&raw).unwrap()).unwrap();
+    let mut context = CircuitContext::new();
+    context.set("prompt.text", "Tighten the retry loop");
+    let view = RunView {
+        run_id: 1,
+        graph,
+        state: RunState::Running,
+        context,
+        steps: vec![],
+    };
+    assert_eq!(
+        super::spawn::circuit_spawn_worktree_policy(&view, None),
+        crate::agent::spawn::WorktreePolicy::ForceBranched
+    );
+    assert!(super::spawn::circuit_spawn_requires_compatibility_gate(&view, None));
+}

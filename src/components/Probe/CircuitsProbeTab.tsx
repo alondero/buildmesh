@@ -73,10 +73,12 @@ import {
   moveCircuitRun,
   pauseCircuitRun,
   reorderCircuitQueue,
+  queueCircuitPrompt,
   resumeCircuitRun,
   continueCircuitReview,
   setCircuitEnabled,
   triggerCircuitNow,
+  type AutopilotCircuit,
   type CircuitBlueprintKind,
   type CircuitQueueEntry,
   type CircuitTriggerKind,
@@ -84,6 +86,7 @@ import {
 import { recordedLabel } from '../Circuits/runIdentity';
 import { parseRunContext } from '../Circuits/runStepPresentation';
 import { isTerminalRunState } from '../Circuits/circuitVocabulary';
+import { parseGraph } from '../Circuits/circuitGraphModel';
 import {
   countCircuitRunAttention,
   dismissAllCircuitRunAttention,
@@ -131,6 +134,16 @@ export function reorderQueueIds(ids: number[], activeId: number, overId: number)
   const to = ids.indexOf(overId);
   if (from === -1 || to === -1 || from === to) return ids;
   return arrayMove(ids, from, to);
+}
+
+
+function isPromptReviewCircuit(circuit: AutopilotCircuit): boolean {
+  if (!circuit.enabled || circuit.is_preset) return false;
+  try {
+    return parseGraph(circuit.graph_json).blueprint === 'issue_driven_autopilot_review';
+  } catch {
+    return false;
+  }
 }
 
 interface CircuitCreateFormProps {
@@ -441,12 +454,18 @@ export function CircuitsProbeTab() {
   const attentionCount = resource.state.data === null ? null : { meshId: activeMeshId, count: resource.state.data.outstanding };
   const [queueSelection, setQueueSelection] = useState<Set<number>>(new Set());
   const [queueVisibleCount, setQueueVisibleCount] = useState(QUEUE_PAGE_SIZE);
+  const [queuePromptText, setQueuePromptText] = useState('');
+  const [queuePromptCircuitId, setQueuePromptCircuitId] = useState<number | null>(null);
   const mountedRef = useRef(false);
   const activeMeshIdRef = useRef(activeMeshId);
   activeMeshIdRef.current = activeMeshId;
   // These snapshots only change when the backend payload or selected view
   // changes. In particular, the duration clock must not rebuild the row model.
   const allRuns = useMemo(() => rows.flatMap(({ runs }) => runs), [rows]);
+  const promptReviewCircuits = useMemo(
+    () => rows.map(({ circuit }) => circuit).filter(isPromptReviewCircuit),
+    [rows]
+  );
   const annotatedRows = useMemo(() => annotateCircuitRows(rows), [rows]);
   const meshActiveRuns = useMemo(() => countActiveRuns(allRuns), [allRuns]);
   // The stuck reading is a function of wall-clock time, not of the payload:
@@ -691,7 +710,16 @@ export function CircuitsProbeTab() {
   useEffect(() => {
     setConfirmDismissAllAttention(false);
     setQueueSelection(new Set());
+    setQueuePromptText('');
+    setQueuePromptCircuitId(null);
   }, [activeMeshId]);
+  useEffect(() => {
+    setQueuePromptCircuitId((previous) =>
+      previous !== null && promptReviewCircuits.some((circuit) => circuit.id === previous)
+        ? previous
+        : null
+    );
+  }, [promptReviewCircuits]);
   useEffect(() => {
     setQueueSelection(previous => new Set([...previous].filter(id => queue.some(entry => entry.run.id === id))));
   }, [queue]);
@@ -794,6 +822,16 @@ export function CircuitsProbeTab() {
       setTriggerLabel('');
       setBlueprint('walking_skeleton');
       openCircuitEditor(circuit.id);
+    });
+
+  const handleQueuePrompt = () =>
+    runAction(async () => {
+      if (activeMeshId === null) return;
+      const prompt = queuePromptText.trim();
+      if (prompt === '') return;
+      const circuitId = promptReviewCircuits.length === 1 ? null : queuePromptCircuitId;
+      await queueCircuitPrompt(activeMeshId, prompt, circuitId);
+      if (mountedRef.current) setQueuePromptText('');
     });
 
   const handleQueueMove = (runId: number, direction: 'up' | 'down' | 'top' | 'bottom') =>
@@ -992,38 +1030,101 @@ export function CircuitsProbeTab() {
           </div>
         </div>
       )}
-      {view === 'queue' && queue.length > 0 && (
-        <div className="px-3 py-1.5 border-b border-border-subtle shrink-0 flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => {
-              const all = new Set(queue.map((e) => e.run.id));
-              setQueueSelection(all.size === queueSelection.size ? new Set<number>() : all);
+      {view === 'queue' && (
+        <div className="px-3 py-1.5 border-b border-border-subtle shrink-0 space-y-1.5">
+          <form
+            data-testid="queue-prompt-composer"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void handleQueuePrompt();
             }}
-            disabled={busy}
-            data-testid="queue-select-all"
-            className="px-1.5 py-0.5 text-2xs rounded-md text-text-muted hover:text-text-primary disabled:opacity-40"
+            className="space-y-1"
           >
-            {queueSelection.size === queue.length ? 'Deselect all' : 'Select all'}
-          </button>
-          <button
-            type="button"
-            onClick={() => runAction(() => cancelCircuitRuns([...queueSelection]))}
-            disabled={busy || queueSelection.size === 0}
-            data-testid="queue-cancel-selected"
-            className="px-1.5 py-0.5 text-2xs rounded-md text-status-error hover:bg-status-error/10 disabled:opacity-40"
-          >
-            Cancel selected ({queueSelection.size})
-          </button>
-          <button
-            type="button"
-            onClick={() => runAction(() => cancelCircuitRuns(queue.map((e) => e.run.id)))}
-            disabled={busy}
-            data-testid="queue-cancel-all"
-            className="px-1.5 py-0.5 text-2xs rounded-md text-status-error hover:bg-status-error/10 disabled:opacity-40"
-          >
-            Cancel all
-          </button>
+            <textarea
+              value={queuePromptText}
+              onChange={(event) => setQueuePromptText(event.target.value)}
+              rows={2}
+              placeholder="Describe work to queue…"
+              aria-label="Prompt to queue"
+              data-testid="queue-prompt-input"
+              className="w-full min-w-0 resize-y px-2 py-1 bg-bg-surface border border-border-subtle rounded-md text-xs text-text-primary focus:outline-none"
+            />
+            <div className="flex flex-wrap items-center gap-1.5">
+              {promptReviewCircuits.length === 1 && (
+                <span className="text-2xs text-text-muted" data-testid="queue-prompt-availability">
+                  Runs on {promptReviewCircuits[0].name}
+                </span>
+              )}
+              {promptReviewCircuits.length > 1 && (
+                <select
+                  value={queuePromptCircuitId === null ? '' : String(queuePromptCircuitId)}
+                  onChange={(event) =>
+                    setQueuePromptCircuitId(event.target.value === '' ? null : Number(event.target.value))
+                  }
+                  aria-label="Review circuit for queued prompt"
+                  data-testid="queue-prompt-circuit-select"
+                  className="max-w-full px-1.5 py-0.5 bg-bg-surface border border-border-subtle rounded-md text-2xs text-text-primary focus:outline-none"
+                >
+                  <option value="" disabled>Choose a review circuit</option>
+                  {promptReviewCircuits.map((circuit) => (
+                    <option key={circuit.id} value={circuit.id}>{circuit.name}</option>
+                  ))}
+                </select>
+              )}
+              {promptReviewCircuits.length === 0 && (
+                <span className="text-2xs text-status-warning" data-testid="queue-prompt-availability">
+                  No enabled issue review circuit — create and enable one in Manage.
+                </span>
+              )}
+              <button
+                type="submit"
+                disabled={
+                  busy ||
+                  queuePromptText.trim() === '' ||
+                  promptReviewCircuits.length === 0 ||
+                  (promptReviewCircuits.length > 1 && queuePromptCircuitId === null)
+                }
+                data-testid="queue-prompt-submit"
+                className="ml-auto px-2 py-1 rounded-md bg-accent-cyan/15 text-accent-cyan hover:bg-accent-cyan/25 disabled:opacity-40 text-2xs"
+              >
+                Queue prompt
+              </button>
+            </div>
+          </form>
+          {queue.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 border-t border-border-subtle pt-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  const all = new Set(queue.map((e) => e.run.id));
+                  setQueueSelection(all.size === queueSelection.size ? new Set<number>() : all);
+                }}
+                disabled={busy}
+                data-testid="queue-select-all"
+                className="px-1.5 py-0.5 text-2xs rounded-md text-text-muted hover:text-text-primary disabled:opacity-40"
+              >
+                {queueSelection.size === queue.length ? 'Deselect all' : 'Select all'}
+              </button>
+              <button
+                type="button"
+                onClick={() => runAction(() => cancelCircuitRuns([...queueSelection]))}
+                disabled={busy || queueSelection.size === 0}
+                data-testid="queue-cancel-selected"
+                className="px-1.5 py-0.5 text-2xs rounded-md text-status-error hover:bg-status-error/10 disabled:opacity-40"
+              >
+                Cancel selected ({queueSelection.size})
+              </button>
+              <button
+                type="button"
+                onClick={() => runAction(() => cancelCircuitRuns(queue.map((e) => e.run.id)))}
+                disabled={busy}
+                data-testid="queue-cancel-all"
+                className="px-1.5 py-0.5 text-2xs rounded-md text-status-error hover:bg-status-error/10 disabled:opacity-40"
+              >
+                Cancel all
+              </button>
+            </div>
+          )}
         </div>
       )}
       <div

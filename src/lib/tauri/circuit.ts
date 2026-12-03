@@ -1,5 +1,6 @@
 import { _invoke } from './_invoke';
 import type { AutopilotCircuit } from '../../types/generated/AutopilotCircuit';
+import type { AutopilotCircuitRun } from '../../types/generated/AutopilotCircuitRun';
 import type { CircuitAgentOwnership } from '../../types/generated/CircuitAgentOwnership';
 import type { CircuitRunDetail } from '../../types/generated/CircuitRunDetail';
 import type { CircuitWithRuns } from '../../types/generated/CircuitWithRuns';
@@ -13,6 +14,7 @@ import type { CircuitBlueprintKind } from '../../types/generated/CircuitBlueprin
 // the graph wire types ride the same sanctioned surface.
 export type {
   AutopilotCircuit,
+  AutopilotCircuitRun,
   CircuitAgentOwnership,
   CircuitQueueDirection,
   CircuitQueueEntry,
@@ -120,6 +122,9 @@ export const reorderCircuitQueue = (meshId: number, orderedRunIds: number[]) =>
 /** Bulk cancel through the single-run cleanup path (one event per run). */
 export const cancelCircuitRuns = (runIds: number[]) =>
   _invoke<void>('cancel_circuit_runs', { runIds });
+
+export const queueCircuitPrompt = (meshId: number, prompt: string, circuitId?: number | null) =>
+  _invoke<AutopilotCircuitRun>('queue_circuit_prompt', { meshId, prompt, circuitId: circuitId ?? null });
 
 export const triggerCircuitNow = (circuitId: number) =>
   _invoke<number>('trigger_circuit_now', { circuitId });
