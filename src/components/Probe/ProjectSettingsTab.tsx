@@ -77,12 +77,12 @@ import {
   sandboxDevModeEnabled,
   type ProviderInfo,
 } from '../../lib/tauri';
-import { PROJECT_PRESETS, resolvePreset } from '../../lib/projectPresets';
 import { ErrorState, LoadingState } from '../shared/Spinner';
 import { ProbeTabBody } from './ProbeTabBody';
 import { ProbeScopeNote, ProbeSection } from './ProbeSection';
 import { Field } from './Field';
 import { WorktreeStrategySection } from './WorktreeStrategySection';
+import { ProjectSettingsCommandsSection } from './ProjectSettingsCommandsSection';
 
 export async function loadProjectSettings({ meshId, meshPath, fallbackName }: ProbeLoadContext) {
   if (meshId !== null && meshPath) {
@@ -90,6 +90,18 @@ export async function loadProjectSettings({ meshId, meshPath, fallbackName }: Pr
   }
   return null;
 }
+
+export type ProjectSettingsView = 'general' | 'agents' | 'commands' | 'worktrees';
+
+export const PROJECT_SETTINGS_VIEWS: readonly {
+  id: ProjectSettingsView;
+  label: string;
+}[] = [
+  { id: 'general', label: 'General' },
+  { id: 'agents', label: 'Agents' },
+  { id: 'commands', label: 'Commands' },
+  { id: 'worktrees', label: 'Worktrees' },
+];
 
 export function ProjectSettingsTab() {
   const { activeMeshId, activeMeshPath } = useProbeContext();
@@ -104,7 +116,6 @@ export function ProjectSettingsTab() {
 
   // ── The editing session (issue #2242) ──────────────────────────────────
   const form = useMeshSettingsStore((s) => s.form);
-  const detected = useMeshSettingsStore((s) => s.detected);
   const loading = useMeshSettingsStore((s) => s.loading);
   const settingsReady = useMeshSettingsStore(s => meshSettingsReady(s, activeMeshId));
   const loadError = useMeshSettingsStore((s) => s.loadError);
@@ -112,8 +123,6 @@ export function ProjectSettingsTab() {
   const statusError = useMeshSettingsStore((s) => s.statusError);
   const editForm = useMeshSettingsStore((s) => s.editForm);
   const save = useMeshSettingsStore((s) => s.save);
-  const applyPreset = useMeshSettingsStore((s) => s.applyPreset);
-  const saveCustomCommands = useMeshSettingsStore((s) => s.saveCustomCommands);
   const resetSaveStatus = useMeshSettingsStore((s) => s.resetSaveStatus);
   const refreshWorktreeDirectory = useMeshSettingsStore((s) => s.refreshWorktreeDirectory);
   const refreshPoolCountFor = useMeshSettingsStore((s) => s.refreshPoolCount);
@@ -263,20 +272,6 @@ export function ProjectSettingsTab() {
   // (one extra O(1) COUNT query per event, which is fine).
   usePoolChanged(refreshPoolCount);
 
-  const applyPresetById = async (id: string) => {
-    const preset = resolvePreset(id, detected?.node_scripts);
-    if (!preset) return;
-    await applyPreset(preset);
-  };
-
-  const updateCustomCommand = (index: number, patch: Partial<{ name: string; command: string }>) => {
-    editForm({
-      customCommands: form.customCommands.map((row, rowIndex) =>
-        rowIndex === index ? { ...row, ...patch } : row
-      ),
-    });
-  };
-
   // Delete Mesh. The store swallows IPC errors into `state.error` (mirrors
   // the legacy try/catch and matches the rest of the meshStore surface), so
   // a try/catch around `deleteMesh` was unreachable. Issue #1247 made
@@ -317,13 +312,72 @@ export function ProjectSettingsTab() {
   // Launch Configuration whose harness is hidden on this host).
   const appWideDefaultLabel = useSpawnOptionLabel(providers, appWideDefault) ?? appWideDefault;
 
+  const [view, setView] = useState<ProjectSettingsView>('general');
+
+  const handleTabKeyDown = (event: React.KeyboardEvent) => {
+    const index = PROJECT_SETTINGS_VIEWS.findIndex((t) => t.id === view);
+    let target: number | null = null;
+    switch (event.key) {
+      case 'ArrowRight':
+        target = (index + 1) % PROJECT_SETTINGS_VIEWS.length;
+        break;
+      case 'ArrowLeft':
+        target = (index + PROJECT_SETTINGS_VIEWS.length - 1) % PROJECT_SETTINGS_VIEWS.length;
+        break;
+      case 'Home':
+        target = 0;
+        break;
+      case 'End':
+        target = PROJECT_SETTINGS_VIEWS.length - 1;
+        break;
+    }
+    if (target === null) return;
+    event.preventDefault();
+    const nextView = PROJECT_SETTINGS_VIEWS[target].id;
+    setView(nextView);
+    document.getElementById(`project-settings-tab-${nextView}`)?.focus();
+  };
+
   // Without a focused mesh there is nothing to edit. The probe shell
   // already renders a friendlier "no project" empty state, so this is
   // belt-and-braces in case the tab is ever mounted standalone.
   if (activeMeshId === null || !mesh || !activeMeshPath) return null;
 
   return (
-    <ProbeTabBody padding="p-3" className="space-y-4">
+    <div className="flex flex-col h-full min-h-0 min-w-0" data-testid="project-settings-tab">
+      <div className="@container px-3 py-2 border-b border-border-subtle shrink-0">
+        <div
+          role="tablist"
+          aria-label="Project settings sections"
+          className="grid grid-cols-2 @[320px]:flex @[320px]:flex-wrap items-center gap-1"
+          onKeyDown={handleTabKeyDown}
+        >
+          {PROJECT_SETTINGS_VIEWS.map((tab) => {
+            const active = view === tab.id;
+            return (
+              <button
+                key={tab.id}
+                id={`project-settings-tab-${tab.id}`}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                aria-controls="project-settings-panel"
+                tabIndex={active ? 0 : -1}
+                onClick={() => setView(tab.id)}
+                data-testid={`project-settings-view-${tab.id}`}
+                className={`min-h-[24px] min-w-[24px] @[320px]:flex-1 inline-flex items-center justify-center rounded-md border px-2 py-1 text-label font-medium whitespace-normal break-words leading-tight transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-accent-cyan ${
+                  active
+                    ? 'bg-accent-cyan/15 border-accent-cyan/40 text-text-primary'
+                    : 'border-transparent text-text-secondary hover:text-text-primary hover:bg-bg-card-hover'
+                }`}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
       {/* Issue #729 — global SaveIndicator at the top of the destination.
           Renders the session's `status`: "Saving…" mid-write, "Saved"
           after a successful write (auto-clearing), or "Save failed:
@@ -333,90 +387,120 @@ export function ProjectSettingsTab() {
           happening. Lifted to a shared primitive (issue #813) so
           `ScratchpadTab` adopts the same vocabulary without
           re-implementing both the state machine and the visual. */}
-      <SaveIndicator
-        status={status}
-        error={statusError}
-        onDismiss={resetSaveStatus}
-      />
-      {loadError !== null ? (
-        <div>
-          <ErrorState title="Couldn't load project settings" detail={loadError} />
-          <button type="button" className="text-xs text-text-secondary hover:text-text-primary"
-            onClick={() => void resource.reload()}>Retry</button>
-        </div>
-      ) : loading || !settingsReady ? (
-        <LoadingState />
-      ) : (
-        <>
-          <ProbeSection
-            title="General"
-            testId="project-settings-general"
-            description="How this project is named and where it lives."
-          >
-            <Field label="Name" htmlFor="mesh-prop-name">
-              <input
-                id="mesh-prop-name"
-                type="text"
-                value={form.name}
-                onChange={(e) => editForm({ name: e.target.value })}
-                onBlur={(e) => void save('name', e.target.value)}
-                className="w-full bg-bg-overlay border border-border-subtle rounded-md px-2 py-1.5 text-sm text-text-primary focus:outline-none focus:border-accent-cyan"
-              />
-            </Field>
+      <div className={status === 'idle' ? 'sr-only' : 'shrink-0 px-3 py-1 border-b border-border-subtle'}>
+        <SaveIndicator
+          status={status}
+          error={statusError}
+          onDismiss={resetSaveStatus}
+        />
+      </div>
 
-            <Field label="Directory" htmlFor="mesh-prop-dir">
-              <input
-                id="mesh-prop-dir"
-                type="text"
-                value={activeMeshPath}
-                readOnly
-                className="w-full bg-bg-surface border border-border-subtle rounded-md px-2 py-1.5 text-xs text-text-secondary font-mono"
-              />
-            </Field>
-            {/* Issue #1460 — path semantics are stated, not inferred. The
+      <ProbeTabBody
+        padding="p-3"
+        className="space-y-4"
+        role="tabpanel"
+        id="project-settings-panel"
+        aria-labelledby={`project-settings-tab-${view}`}
+        data-testid="project-settings-body"
+      >
+        {loadError !== null ? (
+          <div>
+            <ErrorState title="Couldn't load project settings" detail={loadError} />
+            <button type="button" className="text-xs text-text-secondary hover:text-text-primary"
+              onClick={() => void resource.reload()}>Retry</button>
+          </div>
+        ) : loading || !settingsReady ? (
+          <LoadingState />
+        ) : (
+          <>
+            {view === 'general' && (
+              <>
+                <ProbeSection
+                  title="General"
+                  testId="project-settings-general"
+                  description="How this project is named and where it lives."
+                >
+                  <Field label="Name" htmlFor="mesh-prop-name">
+                    <input
+                      id="mesh-prop-name"
+                      type="text"
+                      value={form.name}
+                      onChange={(e) => editForm({ name: e.target.value })}
+                      onBlur={(e) => void save('name', e.target.value)}
+                      className="w-full bg-bg-overlay border border-border-subtle rounded-md px-2 py-1.5 text-sm text-text-primary focus:outline-none focus:border-accent-cyan"
+                    />
+                  </Field>
+
+                  <Field label="Directory" htmlFor="mesh-prop-dir">
+                    <input
+                      id="mesh-prop-dir"
+                      type="text"
+                      value={activeMeshPath}
+                      readOnly
+                      className="w-full bg-bg-surface border border-border-subtle rounded-md px-2 py-1.5 text-xs text-text-secondary font-mono"
+                    />
+                  </Field>
+                  {/* Issue #1460 — path semantics are stated, not inferred. The
                 Directory field is the project ROOT; a focused agent's
                 worktree is a different path, and every setting on this
                 destination applies to the root. */}
-            <ProbeScopeNote>
-              This is the project root, not the focused agent&apos;s worktree.
-            </ProbeScopeNote>
-          </ProbeSection>
+                  <ProbeScopeNote>
+                    This is the project root, not the focused agent&apos;s worktree.
+                  </ProbeScopeNote>
+                </ProbeSection>
 
-          {/* AI context portability — surfaces when the repo has Claude
-              context worth mirroring. Kept in Project Settings because it is
-              about project configuration, not Git maintenance. It renders
-              its own status-tinted card, so it sits between sections rather
-              than nested inside one. */}
-          <AiContextSection
-            meshId={activeMeshId}
-            meshPath={activeMeshPath}
-            isAuthenticated={isGhAuthenticated}
-          />
+                {/* Danger zone — Delete Mesh. Issue #1460 requires the destructive
+              action to be a *labelled* zone that states its impact AND its
+              recovery story before the confirmation; the old inline red
+              button at the foot of an undifferentiated form stated neither,
+              which is precisely the "unclear risk level" the issue set out
+              to fix. The `ConfirmDialog` is the shared pattern, so the
+              confirmation states the scope a second time at the point of
+              commitment. */}
+                <ProbeSection
+                  title="Danger zone"
+                  tone="danger"
+                  testId="project-settings-danger-zone"
+                  description="Deleting the project stops its agents and forgets it. Files already on disk are left alone, and the directory can be re-added as a new project."
+                >
+                  <button
+                    type="button"
+                    onClick={() => setShowDeleteConfirm(true)}
+                    data-testid="delete-mesh"
+                    className="w-full bg-status-error/10 hover:bg-status-error/20 text-status-error text-xs font-medium py-2 rounded-md transition-colors"
+                  >
+                    Delete Mesh
+                  </button>
+                </ProbeSection>
+              </>
+            )}
 
-          <ProbeSection
-            title="Agent runtime"
-            testId="project-settings-runtime"
-            description="Defaults applied when a new agent starts in this project."
-          >
-            <Field label="Default provider" htmlFor="mesh-prop-provider">
-              {/* ADR-0016 — reuse the exact Spawn Menu so this picker's
+            {view === 'agents' && (
+              <>
+                <ProbeSection
+                  title="Agent runtime"
+                  testId="project-settings-runtime"
+                  description="Defaults applied when a new agent starts in this project."
+                >
+                  <Field label="Default provider" htmlFor="mesh-prop-provider">
+                    {/* ADR-0016 — reuse the exact Spawn Menu so this picker's
                   options match every other spawn surface: native harness
                   parents with a `›` configuration submenu. Selecting a saved
                   Launch Configuration stores its id; the backend resolver
                   (`launch_configurations::resolve`) treats a configuration id
                   as a valid `default_provider` selection. */}
-              <SpawnOptionPicker
-                id="mesh-prop-provider"
-                ariaLabel="Default provider"
-                providers={providers}
-                value={form.defaultProvider || null}
-                unsetLabel={`<Default> (${appWideDefaultLabel})`}
-                unsetValue=""
-                onSelect={(next) => void save('defaultProvider', next ?? '')}
-              />
-            </Field>
+                    <SpawnOptionPicker
+                      id="mesh-prop-provider"
+                      ariaLabel="Default provider"
+                      providers={providers}
+                      value={form.defaultProvider || null}
+                      unsetLabel={`<Default> (${appWideDefaultLabel})`}
+                      unsetValue=""
+                      onSelect={(next) => void save('defaultProvider', next ?? '')}
+                    />
+                  </Field>
 
-            {/* Sandbox toggle (#528 Windows restricted token / #497 macOS
+                  {/* Sandbox toggle (#528 Windows restricted token / #497 macOS
                 Seatbelt). Experimental and developer-gated (issue #2034):
                 rendered only when the backend reports BUILDMESH_SANDBOX=1, so
                 a release never presents it. The help text states the real
@@ -425,237 +509,69 @@ export function ProjectSettingsTab() {
                 (#542), Linux has no backend (#828), and WSL is not contained.
                 The write is optimistic: reverting a checkbox the user just
                 clicked is more confusing than an unchanged value. */}
-            {sandboxDevMode && (
-              <div>
-                <label
-                  htmlFor="mesh-prop-sandbox"
-                  className="flex items-center gap-2 text-xs text-text-muted cursor-pointer"
-                >
-                  <input
-                    id="mesh-prop-sandbox"
-                    type="checkbox"
-                    checked={form.sandbox}
-                    onChange={(e) => void save('sandbox', e.target.checked)}
-                    className="accent-accent-cyan"
-                  />
-                  <span className="text-text-primary">
-                    Sandbox agent processes (experimental)
-                  </span>
-                </label>
-                <p className="mt-1 text-xs text-text-muted">
-                  Experimental, and weaker than the label suggests. macOS
-                  confines the agent to its worktree via Seatbelt; Windows
-                  restricts the process but does <em>not</em> deny filesystem
-                  reads or writes; Linux and WSL launches are not contained at
-                  all. If the sandbox cannot be set up on macOS the spawn is
-                  refused rather than run unconfined.
-                </p>
-              </div>
+                  {sandboxDevMode && (
+                    <div>
+                      <label
+                        htmlFor="mesh-prop-sandbox"
+                        className="flex items-center gap-2 text-xs text-text-muted cursor-pointer"
+                      >
+                        <input
+                          id="mesh-prop-sandbox"
+                          type="checkbox"
+                          checked={form.sandbox}
+                          onChange={(e) => void save('sandbox', e.target.checked)}
+                          className="accent-accent-cyan"
+                        />
+                        <span className="text-text-primary">
+                          Sandbox agent processes (experimental)
+                        </span>
+                      </label>
+                      <p className="mt-1 text-xs text-text-muted">
+                        Experimental, and weaker than the label suggests. macOS
+                        confines the agent to its worktree via Seatbelt; Windows
+                        restricts the process but does <em>not</em> deny filesystem
+                        reads or writes; Linux and WSL launches are not contained at
+                        all. If the sandbox cannot be set up on macOS the spawn is
+                        refused rather than run unconfined.
+                      </p>
+                    </div>
+                  )}
+                </ProbeSection>
+
+                {/* AI context portability — surfaces when the repo has Claude
+              context worth mirroring. Kept in Project Settings because it is
+              about project configuration, not Git maintenance. It renders
+              its own status-tinted card, so it sits between sections rather
+              than nested inside one. */}
+                <AiContextSection
+                  meshId={activeMeshId}
+                  meshPath={activeMeshPath}
+                  isAuthenticated={isGhAuthenticated}
+                />
+              </>
             )}
-          </ProbeSection>
 
-          <ProbeSection
-            title="Build and run"
-            testId="project-settings-build-run"
-            description="Commands used to build and run this project."
-          >
-            <Field label="Project preset" htmlFor="mesh-prop-preset">
-              <select
-                id="mesh-prop-preset"
-                value=""
-                onChange={(e) => {
-                  if (e.target.value) void applyPresetById(e.target.value);
-                }}
-                className="w-full bg-bg-overlay border border-border-subtle rounded-md px-2 py-1.5 text-sm text-text-primary focus:outline-none focus:border-accent-cyan"
-              >
-                <option value="">Choose a preset to fill Build/Run…</option>
-                {PROJECT_PRESETS.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {detected?.preset_id === p.id
-                      ? `✓ ${p.label} (detected)`
-                      : p.label}
-                  </option>
-                ))}
-              </select>
-              {detected?.preset_id &&
-                !form.buildCommand.trim() &&
-                !form.runCommand.trim() && (
-                  <div className="mt-2 flex items-start gap-2 bg-accent-cyan/5 border border-accent-cyan/30 rounded-md px-2 py-1.5">
-                    <span className="text-xs text-text-secondary flex-1">
-                      Looks like a{' '}
-                      <span className="text-text-primary">{detected.label}</span>{' '}
-                      project.
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => void applyPresetById(detected.preset_id!)}
-                      className="text-xs text-text-secondary hover:text-text-primary font-medium transition-colors"
-                    >
-                      Apply preset
-                    </button>
-                  </div>
-                )}
-            </Field>
+            {view === 'commands' && <ProjectSettingsCommandsSection />}
 
-            <Field label="Build command" htmlFor="mesh-prop-build" hint="custom">
-              <input
-                id="mesh-prop-build"
-                type="text"
-                value={form.buildCommand}
-                onChange={(e) => editForm({ buildCommand: e.target.value })}
-                onBlur={(e) => void save('buildCommand', e.target.value)}
-                placeholder="e.g., npm run build — type to override, or pick a preset above"
-                className="w-full bg-bg-overlay border border-border-subtle rounded-md px-2 py-1.5 text-sm text-text-primary placeholder:text-text-muted placeholder:italic focus:outline-none focus:border-accent-cyan"
-              />
-            </Field>
-
-            <Field label="Run command" htmlFor="mesh-prop-run" hint="custom">
-              <input
-                id="mesh-prop-run"
-                type="text"
-                value={form.runCommand}
-                onChange={(e) => editForm({ runCommand: e.target.value })}
-                onBlur={(e) => void save('runCommand', e.target.value)}
-                placeholder="e.g., npm run dev — type to override, or pick a preset above"
-                className="w-full bg-bg-overlay border border-border-subtle rounded-md px-2 py-1.5 text-sm text-text-primary placeholder:text-text-muted placeholder:italic focus:outline-none focus:border-accent-cyan"
-              />
-            </Field>
-
-            {/* Per-context build/run overrides (issue #802). A Root Node runs
-                these instead of the commands above; leaving them blank falls
-                back to Build / Run command in every context. */}
-            <Field
-              label="Root build command"
-              htmlFor="mesh-prop-root-build"
-              hint="optional — falls back to build command"
-            >
-              <input
-                id="mesh-prop-root-build"
-                type="text"
-                value={form.rootBuildCommand}
-                onChange={(e) => editForm({ rootBuildCommand: e.target.value })}
-                onBlur={(e) => void save('rootBuildCommand', e.target.value)}
-                placeholder="e.g., cargo build --workspace — run from the mesh root"
-                className="w-full bg-bg-overlay border border-border-subtle rounded-md px-2 py-1.5 text-sm text-text-primary placeholder:text-text-muted placeholder:italic focus:outline-none focus:border-accent-cyan"
-              />
-            </Field>
-
-            <Field
-              label="Root run command"
-              htmlFor="mesh-prop-root-run"
-              hint="optional — falls back to run command"
-            >
-              <input
-                id="mesh-prop-root-run"
-                type="text"
-                value={form.rootRunCommand}
-                onChange={(e) => editForm({ rootRunCommand: e.target.value })}
-                onBlur={(e) => void save('rootRunCommand', e.target.value)}
-                placeholder="e.g., npm run lint --workspaces — run from the mesh root"
-                className="w-full bg-bg-overlay border border-border-subtle rounded-md px-2 py-1.5 text-sm text-text-primary placeholder:text-text-muted placeholder:italic focus:outline-none focus:border-accent-cyan"
-              />
-            </Field>
-
-            <div className="border-t border-border-subtle pt-3" data-testid="custom-commands-editor">
-              <div className="mb-2">
-                <div className="text-sm font-medium text-text-primary">Custom mesh commands</div>
-                <p className="mt-1 text-xs text-text-muted">
-                  One-line commands shown in the mesh context menu and run in a terminal at the mesh root.
-                </p>
-              </div>
-              {form.customCommands.map((row, index) => (
-                <div key={index} data-testid="custom-command-row" className="mb-2 flex flex-wrap gap-2">
-                  <input
-                    aria-label={`Custom command ${index + 1} name`}
-                    type="text"
-                    value={row.name}
-                    onChange={(e) => updateCustomCommand(index, { name: e.target.value })}
-                    placeholder="Name"
-                    className="min-w-0 flex-1 basis-24 bg-bg-overlay border border-border-subtle rounded-md px-2 py-1.5 text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent-cyan"
-                  />
-                  <input
-                    aria-label={`Custom command ${index + 1} command`}
-                    type="text"
-                    value={row.command}
-                    onChange={(e) => updateCustomCommand(index, { command: e.target.value })}
-                    placeholder="git pull && npm run build"
-                    className="min-w-0 flex-[1.4] basis-36 bg-bg-overlay border border-border-subtle rounded-md px-2 py-1.5 text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent-cyan"
-                  />
-                  <button
-                    type="button"
-                    aria-label={`Save custom command ${index + 1}`}
-                    onClick={() => void saveCustomCommands(form.customCommands)}
-                    className="px-2 py-1.5 text-xs text-text-secondary hover:text-text-primary bg-bg-card hover:bg-bg-card-hover border border-border-subtle rounded-md transition-colors"
-                  >
-                    Save
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={`Delete custom command ${index + 1}`}
-                    onClick={() => void saveCustomCommands(form.customCommands.filter((_, rowIndex) => rowIndex !== index))}
-                    className="px-2 py-1.5 text-xs text-status-error hover:bg-status-error/10 border border-border-subtle rounded-md transition-colors"
-                  >
-                    Delete
-                  </button>
-                </div>
-              ))}
-              <button
-                type="button"
-                data-testid="add-custom-command"
-                disabled={form.customCommands.length >= 10}
-                onClick={() => editForm({
-                  customCommands: [...form.customCommands, { name: '', command: '' }],
-                })}
-                className="px-2 py-1.5 text-xs text-text-secondary hover:text-text-primary bg-bg-card hover:bg-bg-card-hover border border-border-subtle rounded-md transition-colors disabled:opacity-50"
-              >
-                Add command
-              </button>
-              <p className="mt-2 text-xs text-text-muted">
-                Up to 10 commands. Names are unique without regard to case.
-              </p>
-            </div>
-          </ProbeSection>
-
-          {/* Worktree strategy — moved here from the Worktree Manager tab
+            {/* Worktree strategy — moved here from the Worktree Manager tab
               (issue #1460). "Where do new agent worktrees get cut, and from
               which ref?" is a strategy decision, and it was previously
               reachable only by entering a maintenance surface whose other
               controls delete branches. The section reads the editing session
               itself (issue #2242), so the thirteen props it used to be handed
               are gone. */}
-          <ProbeSection
-            title="Worktree strategy"
-            testId="project-settings-worktree-strategy"
-            description="How new agent worktrees are created and where they start from. Repository cleanup lives in the Repository destination."
-          >
-            <WorktreeStrategySection />
-          </ProbeSection>
-
-          {/* Danger zone — Delete Mesh. Issue #1460 requires the destructive
-              action to be a *labelled* zone that states its impact AND its
-              recovery story before the confirmation; the old inline red
-              button at the foot of an undifferentiated form stated neither,
-              which is precisely the "unclear risk level" the issue set out
-              to fix. The `ConfirmDialog` is the shared pattern, so the
-              confirmation states the scope a second time at the point of
-              commitment. */}
-          <ProbeSection
-            title="Danger zone"
-            tone="danger"
-            testId="project-settings-danger-zone"
-            description="Deleting the project stops its agents and forgets it. Files already on disk are left alone, and the directory can be re-added as a new project."
-          >
-            <button
-              type="button"
-              onClick={() => setShowDeleteConfirm(true)}
-              data-testid="delete-mesh"
-              className="w-full bg-status-error/10 hover:bg-status-error/20 text-status-error text-xs font-medium py-2 rounded-md transition-colors"
-            >
-              Delete Mesh
-            </button>
-          </ProbeSection>
-        </>
-      )}
+            {view === 'worktrees' && (
+              <ProbeSection
+                title="Worktree strategy"
+                testId="project-settings-worktree-strategy"
+                description="How new agent worktrees are created and where they start from. Repository cleanup lives in the Repository destination."
+              >
+                <WorktreeStrategySection />
+              </ProbeSection>
+            )}
+          </>
+        )}
+      </ProbeTabBody>
 
       {showDeleteConfirm && mesh && (
         <ConfirmDialog
@@ -670,6 +586,6 @@ export function ProjectSettingsTab() {
           onCancel={() => setShowDeleteConfirm(false)}
         />
       )}
-    </ProbeTabBody>
+    </div>
   );
 }

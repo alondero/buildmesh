@@ -1062,16 +1062,15 @@ Two separate views cover everything you can do to a Mesh, and they never mix:
 where you repair or clean it up. Open either from the command palette, or from
 the **More** disclosure at the right of the title bar.
 
-**Project Settings** is grouped so you can tell at a glance what kind of
-change you are making:
+**Project Settings** is split into four tabs so you can tell at a glance what
+kind of change you are making:
 
-| Section | Use it for |
+| Tab | Use it for |
 |---|---|
-| General | The project's display name and its directory on disk |
-| Agent runtime | The default provider and whether agents run sandboxed |
-| Build and run | Build and Run commands, optional Root overrides, project presets, and custom mesh commands |
-| Worktree strategy | Whether new nodes get a worktree, the starting point and mode, the pre-spawn warm pool, and the worktree directory |
-| Danger zone | Deleting the project |
+| General | The project's display name and its directory on disk, plus the danger zone for deleting the project |
+| Agents | The default provider, whether agents run sandboxed, and AI context portability |
+| Commands | Build and Run commands, optional Root overrides, project presets, and custom mesh commands |
+| Worktrees | Whether new nodes get a worktree, the starting point and mode, the pre-spawn warm pool, and the worktree directory |
 
 Everything here applies to the project root. A focused node's worktree is a
 different path, and these settings never change it retroactively.
