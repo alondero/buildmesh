@@ -698,6 +698,34 @@ pub(super) fn spawn_step_agent_from(
     spawn_step_agent_with(Some(store), app, run_id, mesh_id, view, node_id)
 }
 
+fn is_prompt_driven_issue_review(view: &RunView) -> bool {
+    view.context.get("prompt.text").is_some()
+        && view.graph.effective_blueprint()
+            == crate::circuit::model::CircuitBlueprintKind::IssueDrivenAutopilotReview
+}
+
+pub(super) fn circuit_spawn_worktree_policy(
+    view: &RunView,
+    source_issue: Option<i64>,
+) -> crate::agent::spawn::WorktreePolicy {
+    if source_issue.is_some()
+        || is_prompt_driven_issue_review(view)
+        || crate::circuit::lineage::RunLineage::decode(|key| view.context.get(key))
+            .is_local_preset()
+    {
+        crate::agent::spawn::WorktreePolicy::ForceBranched
+    } else {
+        crate::agent::spawn::WorktreePolicy::RespectMesh
+    }
+}
+
+pub(super) fn circuit_spawn_requires_compatibility_gate(
+    view: &RunView,
+    source_issue: Option<i64>,
+) -> bool {
+    source_issue.is_some() || is_prompt_driven_issue_review(view)
+}
+
 /// The spawn itself, over an optional store.
 ///
 /// `None` means no profile is known: every handoff degrades to the inline
@@ -842,14 +870,7 @@ fn spawn_step_agent_with(
     };
     let prompt_delivery =
         crate::agent::launch::initial_prompt_delivery(launch_harness, &resolved_prompt);
-    let worktree_policy = if source_issue.is_some()
-        || crate::circuit::lineage::RunLineage::decode(|key| view.context.get(key))
-            .is_local_preset()
-    {
-        WorktreePolicy::ForceBranched
-    } else {
-        WorktreePolicy::RespectMesh
-    };
+    let worktree_policy = circuit_spawn_worktree_policy(view, source_issue);
     let use_worktree_override = match worktree_policy {
         WorktreePolicy::ForceBranched => Some(true),
         WorktreePolicy::RespectMesh => None,
@@ -860,7 +881,7 @@ fn spawn_step_agent_with(
     // before a pending Agent Node row is created. Manual circuits remain a
     // general-purpose graph feature and are intentionally not subject to the
     // Circuit compatibility gate.
-    if source_issue.is_some() {
+    if circuit_spawn_requires_compatibility_gate(view, source_issue) {
         let verdict = crate::circuit::compatibility::compute_for_mesh(
             Some(launch_harness),
             mesh.default_provider.as_deref(),

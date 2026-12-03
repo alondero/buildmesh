@@ -97,6 +97,14 @@ latest worker-recorded admission reason for queued work, including the global
 agent pool, disabled circuits and reservation failures. Recorded reasons describe
 the last worker check, not a promised start time. Queue retains admission order,
 keyboard/drag reordering and cancellation, with issue titles as the primary label.
+Its prompt composer mints free-text tasks as ordinary pending runs of an enabled
+user-authored issue-review circuit: one eligible circuit is selected implicitly,
+several require the user's explicit circuit id, and the run carries the exact
+prompt in `prompt.text` plus compatible `issue.*` template fields. Because the
+prompt is already user-authorized, its collaborator gate decision is `auto`;
+because there is no GitHub issue, no `issue.number` is invented. This keeps the
+prompt in the same queue-order, capacity, reorder and cancellation machinery as
+trigger-created work rather than a parallel prompt-only list.
 
 **Activity carries one summary, and it separates the three dimensions** (issue
 #2740). Running work, queued work and human-action work are independent facts,

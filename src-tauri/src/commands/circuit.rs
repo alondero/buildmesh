@@ -440,6 +440,26 @@ pub fn delete_circuit(app: AppHandle, circuit_id: i64) -> Result<(), String> {
     crate::services::circuit_control::delete_circuit(Some(&app), circuit_id)
 }
 
+#[command]
+pub async fn queue_circuit_prompt(
+    app: AppHandle,
+    mesh_id: i64,
+    prompt: String,
+    circuit_id: Option<i64>,
+) -> Result<AutopilotCircuitRun, String> {
+    crate::blocking::run_blocking("queue_circuit_prompt", move || {
+        let preferences = crate::preferences::load()?;
+        crate::services::circuit_control::queue_prompt(
+            Some(&app),
+            mesh_id,
+            &prompt,
+            circuit_id,
+            &preferences,
+        )
+    })
+    .await
+}
+
 /// Trigger Now: mint a fresh `pending` run with a `manual:<unix-ms>`
 /// dedupe identity, seed its `circuit.*` template context, and wake the
 /// worker so it starts within milliseconds. Returns the new run id.

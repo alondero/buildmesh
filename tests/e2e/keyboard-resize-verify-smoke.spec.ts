@@ -180,6 +180,7 @@ test.describe('keyboard-operated pane resizing (issue #2424)', () => {
     expect(Number(await row.getAttribute('aria-valuemin'))).toBeGreaterThanOrEqual(300);
 
     // Tag the terminals so we can prove the resize did not remount them.
+    await expect(page.locator('.xterm')).toHaveCount(NODES.length);
     const terminalsBefore = await page.evaluate(() => {
       const terms = Array.from(document.querySelectorAll('.xterm'));
       terms.forEach(term => term.setAttribute('data-retained', 'yes'));
