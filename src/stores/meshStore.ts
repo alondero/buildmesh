@@ -54,11 +54,19 @@ function reconcileMeshes(
   return { meshes, meshesById };
 }
 
-/** Every `Mesh` field is a primitive, so a key-wise compare is a shallow compare. */
 function shallowEqualMesh(a: Mesh, b: Mesh): boolean {
   const keys = Object.keys(a) as (keyof Mesh)[];
   if (keys.length !== Object.keys(b).length) return false;
-  return keys.every((key) => a[key] === b[key]);
+  return keys.every((key) => {
+    if (key === 'custom_commands') {
+      return a.custom_commands.length === b.custom_commands.length
+        && a.custom_commands.every((command, index) =>
+          command.name === b.custom_commands[index]?.name
+          && command.command === b.custom_commands[index]?.command
+        );
+    }
+    return a[key] === b[key];
+  });
 }
 
 interface MeshState {

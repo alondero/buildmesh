@@ -87,6 +87,7 @@ const MESH_CONFIG = {
   autopilot_concurrency_limit: 2,
   autopilot_provider: null,
   autopilot_action_on_success: null,
+  custom_commands: [],
 };
 
 /** Capability descriptor for the test fixtures — every native row in
@@ -233,6 +234,7 @@ function mockBackend(
           authenticated: false,
         });
       case 'update_mesh_column':
+      case 'update_mesh_custom_commands':
       case 'update_mesh_sandbox':
       case 'update_mesh_pool_size':
       case 'update_mesh_worktree_directory':
@@ -254,10 +256,7 @@ function mockBackend(
           ? Promise.reject(new Error('mock: update_mesh_name rejected'))
           : Promise.resolve();
       case 'list_meshes':
-        // `useMeshStore.deleteMesh` refetches the mesh list after deletion.
-        // The default branch returns a list-shaped value so the .map() in
-        // `fetchMeshes` doesn't blow up when the refetch runs.
-        return Promise.resolve([]);
+        return Promise.resolve([MESH]);
       case 'git_sync':
       case 'get_git_branch_status':
         return Promise.resolve({});
@@ -303,6 +302,34 @@ describe('ProjectSettingsTab (issue #1460)', () => {
     expect(await screen.findByLabelText('Project preset', {}, loadedFieldQuery)).toBeTruthy();
     expect(await screen.findByLabelText(/^Build command/, {}, loadedFieldQuery)).toBeTruthy();
     expect(await screen.findByLabelText(/^Run command/, {}, loadedFieldQuery)).toBeTruthy();
+  });
+
+  it('edits and saves a custom mesh command inline', async () => {
+    mockBackend({
+      meshConfig: {
+        ...MESH_CONFIG,
+        custom_commands: [{ name: 'Pull latest', command: 'git pull' }],
+      },
+    });
+    openProbeDestination('properties');
+
+    const name = (await screen.findByLabelText('Custom command 1 name')) as HTMLInputElement;
+    const command = screen.getByLabelText('Custom command 1 command') as HTMLInputElement;
+    expect(name.value).toBe('Pull latest');
+    expect(command.value).toBe('git pull');
+    expect(screen.getByTestId('add-custom-command')).toBeTruthy();
+    const row = screen.getByTestId('custom-command-row');
+    expect(row.className).toContain('flex-wrap');
+    expect(name.className).toContain('min-w-0');
+    expect(command.className).toContain('min-w-0');
+
+    fireEvent.change(command, { target: { value: 'git pull && npm run build' } });
+    await userEvent.click(screen.getByRole('button', { name: 'Save custom command 1' }));
+
+    await waitFor(() => expect(vi.mocked(invoke)).toHaveBeenCalledWith('update_mesh_custom_commands', {
+      meshId: 42,
+      commands: [{ name: 'Pull latest', command: 'git pull && npm run build' }],
+    }));
   });
 
   it('shows the active tab label in the probe header', async () => {
@@ -537,6 +564,7 @@ describe('ProjectSettingsTab (issue #1460)', () => {
       const columns = calls.map(([, args]) => (args as { column: string }).column);
       expect(columns).toContain('build_command');
       expect(columns).toContain('run_command');
+      expect(invoke).toHaveBeenCalledWith('list_meshes');
     });
   });
 

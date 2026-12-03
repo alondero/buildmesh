@@ -31,6 +31,7 @@ pub(crate) use engine::{naming_backend_env, resolve_claude_binary_in, ClaudeSear
 pub use slug::{
     agent_reviewer_node_name, disambiguate_node_name, is_default_name, issue_node_name,
     issue_reviewer_node_name, on_spawn, pr_node_name, pr_reviewer_node_name,
+    worktree_name_for_display,
 };
 pub use wire::{NamingBackendFailedPayload, NodeRenamedPayload};
 

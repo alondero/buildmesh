@@ -13,7 +13,7 @@ use crate::diagnostics::ipc::IpcEmitter;
 use crate::env;
 use crate::git::worktree::provision::{
     fork_remote_alias, locked_fetch_pr_head, provision_for_spawn, read_origin_ref_sha,
-    AppHandleSink, ProvisionHooks, SpawnContext, SpawnSource,
+    ProvisionHooks, SpawnContext, SpawnSource, WarmPoolSink,
 };
 use crate::models::{AgentNode, EnvType, Provider};
 
@@ -506,10 +506,7 @@ pub(super) async fn provision_workspace(
         ref_advanced_for_pool,
         pool_was_drained_by_this_spawn,
     };
-    let provision_sink = AppHandleSink {
-        app: app.clone(),
-        warm_claim,
-    };
+    let provision_sink = WarmPoolSink { warm_claim };
     timer.checkpoint("before_provision");
     let provision_result = tokio::task::spawn_blocking(move || {
         provision_for_spawn(provision_ctx, &provision_hooks, &provision_sink)

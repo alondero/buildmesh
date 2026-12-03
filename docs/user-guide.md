@@ -9,6 +9,7 @@ programs for you.
 - [The mental model](#the-mental-model)
 - [Install and authenticate a harness](#install-and-authenticate-a-harness)
   - [Add a custom API provider](#add-a-custom-api-provider)
+  - [Reorder the Accounts list](#reorder-the-accounts-list)
 - [Your first session](#your-first-session)
 - [Resize panes with the keyboard](#resize-panes-with-the-keyboard)
 - [Open tools from the title bar](#open-tools-from-the-title-bar)
@@ -128,6 +129,18 @@ background tasks; edit the tier mappings there to use different models.
 
 Choose **Credentials only — configure later** to save just the account and key.
 You can attach the account to another harness later and reuse the credential.
+
+### Reorder the Accounts list
+
+The provider cards in **Settings → Providers** can be reordered. Drag a card by
+the handle on its left, or focus that handle and use the arrow keys (Space picks
+it up, Space drops it). The order is saved and is the order the **Usage** tab in
+the side panel lists its meters in.
+
+The default order is the built-in catalogue order, with accounts you add listed
+after the built-in ones. To go back to it, delete the `provider_account_order`
+list from `preferences.json`. A provider you remove keeps its slot, so it comes
+back in the same place if you add it again.
 
 ## Your first session
 
@@ -858,7 +871,7 @@ The current built-in catalog is:
 | Cline | Yes | Hook | Needs Cline 3.0.62 or newer. Manage providers with `cline auth`; Buildmesh injects account credentials at spawn |
 | Meta Muse | Yes | Passive watcher | Native on Windows since v1.3.0; WSL guest otherwise. Reasoning effort is available as `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`, or `ultra` |
 | Perch | Yes | None | Interactive CLI. Model and effort overrides are available; there is no transcript reader. Circuits use its result file (below) |
-| Devin | Yes | Hook | Native CLI (`devin`). Supports model override and interactive prefill; validated against devin 3000.14.30821 |
+| Devin | Yes | Hook | Native CLI (`devin`). Supports model override, interactive prefill, and transcript-backed digest and glance; validated against devin 3000.14.30821 |
 | Terminal | No | None | A plain shell; closing the app loses its live process |
 
 A harness with no attention signal can still run Autopilot Circuits, as the
@@ -1056,7 +1069,7 @@ change you are making:
 |---|---|
 | General | The project's display name and its directory on disk |
 | Agent runtime | The default provider and whether agents run sandboxed |
-| Build and run | Build and Run commands, plus optional Root overrides and project presets |
+| Build and run | Build and Run commands, optional Root overrides, project presets, and custom mesh commands |
 | Worktree strategy | Whether new nodes get a worktree, the starting point and mode, the pre-spawn warm pool, and the worktree directory |
 | Danger zone | Deleting the project |
 
@@ -1549,6 +1562,14 @@ detected project preset. Optional Root Build and Root Run commands execute from
 the Mesh root; leaving them blank falls back to the ordinary commands. Build
 and Run use separate utility processes from agent processes and do not survive
 an app restart.
+
+The Mesh sidebar context menu offers **Open terminal at mesh root** at any time,
+plus **Build** and **Run** when the effective root commands are configured. These
+actions create a fresh Terminal node at the Mesh root even when the Mesh normally
+uses worktrees. Project Settings can also hold up to ten custom one-line commands;
+each appears in the menu in creation order and opens the same kind of interactive
+terminal with that command submitted. Command output and exit status stay in the
+terminal. Choose **Manage commands…** from the menu to edit the list.
 
 ## Remote access
 

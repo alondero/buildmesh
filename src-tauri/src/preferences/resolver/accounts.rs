@@ -77,7 +77,8 @@ pub(super) fn effective_provider_accounts(
             }
         }
     }
-    merged
+    let order = prefs.provider_account_order.clone();
+    order_provider_accounts(merged, &order)
 }
 
 /// Provider-account ids whose API key is persisted in `preferences.json`
@@ -143,6 +144,22 @@ fn merge_provider_accounts(
     for account in accounts.iter_mut() {
         account.claude_compatible = is_claude_compatible_id(&account.id);
     }
+    accounts
+}
+
+fn order_provider_accounts(
+    mut accounts: Vec<ProviderAccount>,
+    order: &[String],
+) -> Vec<ProviderAccount> {
+    if order.is_empty() {
+        return accounts;
+    }
+    accounts.sort_by_key(|account| {
+        order
+            .iter()
+            .position(|id| *id == account.id)
+            .unwrap_or(usize::MAX - 1)
+    });
     accounts
 }
 
@@ -236,6 +253,50 @@ pub fn set_account_key_if_absent(prefs: &mut AppPreferences, provider_id: &str, 
         },
     );
     true
+}
+
+pub fn set_provider_account_order(order: Vec<String>) -> Result<(), String> {
+    set_provider_account_order_in(&super::super::store::ambient_store()?, order)
+}
+
+pub fn set_provider_account_order_in(
+    store: &super::super::store::PreferencesStore,
+    order: Vec<String>,
+) -> Result<(), String> {
+    let mut prefs = store.load()?;
+    let (migrated_stored, _) = migrate_kimi_companion(prefs.provider_accounts.clone());
+    let known: std::collections::HashSet<String> =
+        merge_provider_accounts(default_provider_accounts(), migrated_stored)
+            .into_iter()
+            .map(|account| account.id)
+            .collect();
+    let incoming =
+        super::harness::dedupe_keeping_first(order.into_iter().filter(|id| known.contains(id)));
+    prefs.provider_account_order =
+        merge_provider_account_order(&prefs.provider_account_order, incoming);
+    store.save(prefs)
+}
+
+fn merge_provider_account_order(stored: &[String], incoming: Vec<String>) -> Vec<String> {
+    let is_dormant = |id: &String| !incoming.iter().any(|x| x == id);
+    let mut slots: Vec<Option<String>> = stored
+        .iter()
+        .map(|id| is_dormant(id).then(|| id.clone()))
+        .collect();
+    let mut gaps = slots
+        .iter()
+        .enumerate()
+        .filter(|(_, slot)| slot.is_none())
+        .map(|(i, _)| i)
+        .collect::<Vec<_>>()
+        .into_iter();
+    for id in incoming {
+        match gaps.next() {
+            Some(i) => slots[i] = Some(id),
+            None => slots.push(Some(id)),
+        }
+    }
+    slots.into_iter().flatten().collect()
 }
 
 #[cfg(test)]

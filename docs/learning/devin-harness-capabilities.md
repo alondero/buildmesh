@@ -10,7 +10,7 @@ metadata:
 # Devin harness and usage meter
 
 Audience: maintainers changing the Devin adapter or its usage meter.
-Status: current against `devin 3000.14.30821 (a09cd7f323ee)` on 2026-11-25.
+Status: current against `devin 3000.14.30821 (a09cd7f323ee)` on 2026-12-02.
 
 Devin CLI is Cognition's native interactive terminal coding agent (`devin` /
 `devin.exe`). Buildmesh launches the native binary directly, passes interactive
@@ -64,6 +64,25 @@ Verified against:
   on Windows — filtering the `sessions` table by `working_directory`; the
   `services::devin_session` poller wires the row's `id` column into
   `cli_session_id`.
+- **Transcript store**: verified against the installed 3000.14.30821 store on
+  2026-12-02. `sessions.db` is a SQLite database (WAL-backed in normal use).
+  `sessions.main_chain_id` points at the head `message_nodes.node_id` for the
+  current branch; following `message_nodes.parent_node_id` backwards
+  reconstructs that branch. `message_nodes.chat_message` is JSON with roles
+  `system`, `user`, `assistant` and `tool`. Assistant rows carry `content`,
+  optional `thinking`, and `tool_calls[]` entries whose `arguments` object is
+  the tool input. Tool results are separate `tool` rows keyed by
+  `tool_call_id`, not assistant prose. User-role rows are not all human
+  prompts: human input carries `metadata.is_user_input: true` and, when
+  telemetry is present, `metadata.telemetry.source: user`; internal
+  compaction prompts can share the `user` telemetry source without the input
+  flag, while `system_note` and `subagent_task` rows are internal. Abandoned
+  retries/compaction branches remain outside the main chain. Buildmesh reads
+  a bounded slice of that chain for the Node Digest, Node Glance and
+  transcript log rather than scanning the multi-gigabyte database; the chain
+  query carries the row payload through the recursive walk so SQLite uses the
+  `(session_id, node_id)` key for point lookups instead of scanning every row
+  in the session.
 - **Attention hooks**: wired since issue #2862. Live capture against a print
   session with `.devin/hooks.v1.json` provisioned confirmed:
   - `hook_event_name` is present on `SessionStart`, `UserPromptSubmit`,

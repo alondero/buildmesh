@@ -428,6 +428,27 @@ restart the node. This shell choice is also why the hook file
 (`.devin/hooks.v1.json`) carries POSIX syntax; do not rewrite the callback
 into cmd.exe or PowerShell syntax by hand.
 
+## Devin has no readable transcript
+
+Buildmesh reads Devin's local SQLite session store, not the terminal rendering.
+The store is `cli/sessions.db` under Devin's data directory: `%APPDATA%\devin`
+on Windows, `$HOME/Library/Application Support/devin` on macOS, and
+`$XDG_DATA_HOME/devin` or `~/.local/share/devin` on Linux. Inside WSL,
+Buildmesh resolves the guest `~/.local/share/devin` default; if the guest uses
+a custom XDG data home, point `DEVIN_SESSIONS_DIR` or `CHISEL_SESSION_DB` at
+that guest store.
+
+- `no_session` means Buildmesh has not captured the node's Devin session id.
+  Restart or resume the node from Buildmesh so its session poller can capture
+  it.
+- `no_transcript` means the store or that session row is missing. Confirm the
+  CLI is the same installation the node uses, and check whether
+  `DEVIN_SESSIONS_DIR` or `CHISEL_SESSION_DB` points at another store.
+- `unreadable` or `shape_changed` can mean the database is locked, corrupted,
+  or written by a newer Devin shape. Restart the node once; if it persists,
+  report it with the Devin version and the exact reason. Do not attach the
+  database or unredacted transcript contents.
+
 ## Codex reports “Hook failed”
 
 Buildmesh's Codex attention hook sends lifecycle updates to the local app. The

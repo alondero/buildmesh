@@ -393,6 +393,8 @@ pub struct AppPreferences {
     /// empty. Custom (non-built-in) entries are appended (issue #537).
     #[serde(default)]
     pub provider_accounts: Vec<ProviderAccount>,
+    #[serde(default)]
+    pub provider_account_order: Vec<String>,
     /// User-chosen order of the spawn-menu harness rows, as a list of row ids
     /// (issue #573 / ADR-0016). `Terminal` is excluded — it's always forced to
     /// the bottom by `agent::provider_menu::order_providers`. A row whose id isn't

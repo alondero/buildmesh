@@ -1050,7 +1050,20 @@ pub fn create_agent_node_configured(
         node.use_worktree,
         node.env,
     );
-    create_agent_node_configured_with_env(node, configuration, env)
+    create_agent_node_configured_with_env(node, configuration, env, false)
+}
+
+pub(crate) fn create_agent_node_configured_for_spawn(
+    node: NewAgentNode<'_>,
+    configuration: Option<&crate::preferences::spawn_configurations::SpawnConfiguration>,
+) -> SqlResult<AgentNode> {
+    let env = resolve_spawn_env(
+        node.provider,
+        node.worktree_path,
+        node.use_worktree,
+        node.env,
+    );
+    create_agent_node_configured_with_env(node, configuration, env, true)
 }
 
 /// [`create_agent_node_configured`] against an explicit store.
@@ -1072,7 +1085,7 @@ pub fn create_agent_node_configured_from(
         node.use_worktree,
         node.env,
     );
-    create_agent_node_configured_with_env(node, configuration, env)
+    create_agent_node_configured_with_env(node, configuration, env, false)
 }
 
 /// The insert itself, with the spawn environment already resolved.
@@ -1080,6 +1093,7 @@ fn create_agent_node_configured_with_env(
     node: NewAgentNode<'_>,
     configuration: Option<&crate::preferences::spawn_configurations::SpawnConfiguration>,
     env: EnvType,
+    reserve_worktree_identity: bool,
 ) -> SqlResult<AgentNode> {
     let snapshot = configuration
         .map(serde_json::to_string)
@@ -1092,7 +1106,11 @@ fn create_agent_node_configured_with_env(
     };
     let mut db = write_conn();
     let tx = db.transaction()?;
-    let node = create_agent_node_configured_inner(&tx, node)?;
+    let node = if reserve_worktree_identity {
+        create_agent_node_configured_inner_with_policy(&tx, node, true)?
+    } else {
+        create_agent_node_configured_inner(&tx, node)?
+    };
     tx.commit()?;
     Ok(node)
 }
@@ -1161,7 +1179,7 @@ pub fn create_agent_node_with_operation(
     let mut db = write_conn();
     let tx = db.transaction()?;
 
-    let node = create_agent_node_configured_inner(&tx, node)?;
+    let node = create_agent_node_configured_inner_with_policy(&tx, node, true)?;
 
     match super::create_operation::bind_create_operation_tx(
         &tx,
@@ -1304,6 +1322,14 @@ pub(crate) fn create_agent_node_configured_inner(
     db: &Connection,
     node: NewAgentNode<'_>,
 ) -> SqlResult<AgentNode> {
+    create_agent_node_configured_inner_with_policy(db, node, false)
+}
+
+fn create_agent_node_configured_inner_with_policy(
+    db: &Connection,
+    node: NewAgentNode<'_>,
+    reserve_worktree_identity: bool,
+) -> SqlResult<AgentNode> {
     let NewAgentNode {
         mesh_id,
         name,
@@ -1321,32 +1347,37 @@ pub(crate) fn create_agent_node_configured_inner(
         worktree_path,
         spawn_configuration,
     } = node;
-    // Deterministic Issue/PR identities must be reserved under the writer
-    // transaction. Imports deliberately keep their discovered identity.
-    let unique_name = if use_worktree && (source_issue.is_some() || source_pr.is_some()) {
+    let identity_base = if use_worktree {
+        worktree_name.unwrap_or(name)
+    } else {
+        name
+    };
+    let reserve_identity = use_worktree
+        && !identity_base.trim().is_empty()
+        && (reserve_worktree_identity || source_issue.is_some() || source_pr.is_some());
+    let unique_identity = if reserve_identity {
         let mut stmt = db.prepare("SELECT worktree_name FROM agent_nodes WHERE use_worktree = 1 AND worktree_name IS NOT NULL")?;
         let names = stmt
             .query_map([], |r| r.get::<_, String>(0))?
             .collect::<SqlResult<std::collections::HashSet<_>>>()?;
-        crate::session_naming::disambiguate_node_name(name, &names)
+        crate::session_naming::disambiguate_node_name(identity_base, &names)
     } else {
-        name.to_string()
+        identity_base.to_string()
     };
-    let relocated = if unique_name != name {
+    let relocated = if unique_identity != identity_base {
         worktree_path.and_then(|p| {
             p.rfind(['/', '\\'])
-                .map(|i| format!("{}{unique_name}", &p[..=i]))
+                .map(|i| format!("{}{unique_identity}", &p[..=i]))
         })
     } else {
         None
     };
     let worktree_path = relocated.as_deref().or(worktree_path);
-    let worktree_name = if unique_name != name {
-        worktree_name.map(|_| unique_name.as_str())
+    let worktree_name = if unique_identity != identity_base {
+        worktree_name.map(|_| unique_identity.as_str())
     } else {
         worktree_name
     };
-    let name = unique_name.as_str();
     // Append at the end of this mesh's grid order. New nodes land last so an
     // existing arrangement isn't disturbed by a fresh spawn.
     let next_position: i64 = db.query_row(
@@ -1439,10 +1470,6 @@ pub(crate) fn update_agent_node_positions_batch_inner(
 }
 
 /// Rename IPC only — writes `name` alone and is **not** the spawn-path
-/// slug adoption. The spawn path uses `adopt_manual_pool_slug_with_path`,
-/// which writes `name`, `worktree_name`, and `worktree_path` together so
-/// the close path's removal directory cannot drift from the displayed
-/// name (#1080, #1519).
 /// Mixing the two would reintroduce the bug.
 pub fn update_agent_node_name(id: i64, name: &str) -> SqlResult<()> {
     let db = write_conn();
@@ -1509,7 +1536,7 @@ pub(crate) fn adopt_manual_pool_slug_with_path_inner(
 ) -> SqlResult<()> {
     let worktree_path = worktree_path.map(str::trim).filter(|s| !s.is_empty());
     conn.execute(
-        "UPDATE agent_nodes SET name = ?1, worktree_name = ?1, worktree_path = ?2 WHERE id = ?3",
+        "UPDATE agent_nodes SET worktree_name = ?1, worktree_path = ?2 WHERE id = ?3",
         params![slug, worktree_path, id],
     )?;
     Ok(())

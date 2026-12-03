@@ -134,6 +134,7 @@ pub enum SpawnAgentIntent {
     Fresh,
     Resume,
     Loop { initial_prompt: String },
+    Command { command: String },
 }
 
 impl SpawnAgentIntent {
@@ -150,6 +151,13 @@ impl SpawnAgentIntent {
                     SpawnIntent::Fresh
                 } else {
                     SpawnIntent::Loop { initial_prompt }
+                }
+            }
+            Self::Command { command } => {
+                if command.trim().is_empty() {
+                    SpawnIntent::Fresh
+                } else {
+                    SpawnIntent::Command { command }
                 }
             }
         }
@@ -175,6 +183,16 @@ pub struct SpawnAgentRequest {
     pub cols: Option<u16>,
 }
 
+pub(crate) fn validate_startup_command(command: &str) -> Result<(), String> {
+    if command.trim().is_empty() {
+        return Err("Mesh commands cannot be empty".to_string());
+    }
+    if command.contains('\n') || command.contains('\r') {
+        return Err("Mesh commands must be a single line".to_string());
+    }
+    Ok(())
+}
+
 /// Spawn a new agent for the given session. The `provider` argument is
 /// resolved by the spawner from the persisted `AgentNode` row.
 ///
@@ -184,6 +202,9 @@ pub struct SpawnAgentRequest {
 /// combined on the wire.
 #[command]
 pub async fn spawn_agent(app: AppHandle, request: SpawnAgentRequest) -> Result<(), String> {
+    if let SpawnAgentIntent::Command { command } = &request.intent {
+        validate_startup_command(command)?;
+    }
     let intent = request.intent.into_spawn_intent();
     let spawn_request = SpawnRequest::new(
         request.session_id,
@@ -2257,5 +2278,13 @@ mod tests {
             message.starts_with("spawn failed"),
             "the message must keep the original reason: {message}"
         );
+    }
+
+    #[test]
+    fn mesh_startup_commands_are_single_line_and_non_empty() {
+        assert!(validate_startup_command("git pull && npm run build").is_ok());
+        assert!(validate_startup_command("  ").is_err());
+        assert!(validate_startup_command("one\ntwo").is_err());
+        assert!(validate_startup_command("one\rtwo").is_err());
     }
 }

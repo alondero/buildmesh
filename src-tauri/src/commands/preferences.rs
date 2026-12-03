@@ -376,6 +376,13 @@ pub fn set_proxied_provider_order(
     Ok(())
 }
 
+#[command]
+pub fn set_provider_account_order(app: AppHandle, order: Vec<String>) -> Result<(), String> {
+    preferences::set_provider_account_order(order)?;
+    let _ = app.emit_ipc("provider-list-changed", ());
+    Ok(())
+}
+
 /// The effective model-provider account list — self-auth built-ins plus any
 /// keyed first-class / generic accounts the user has added (ADR-0025).
 #[command]

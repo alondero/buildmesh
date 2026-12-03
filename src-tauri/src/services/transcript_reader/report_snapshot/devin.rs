@@ -29,6 +29,16 @@ fn read_head(path: &Path, session_id: &str) -> Result<(i64, String), E> {
         .map_err(|_| E::Unreadable)?;
     conn.busy_timeout(Duration::from_millis(100))
         .map_err(|_| E::Unreadable)?;
+    let session_exists: bool = conn
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM sessions WHERE id = ?1)",
+            [session_id],
+            |row| row.get(0),
+        )
+        .map_err(|_| E::Unreadable)?;
+    if !session_exists {
+        return Err(E::NoTranscript);
+    }
     conn.query_row(
         "SELECT n.node_id, n.chat_message
          FROM sessions s CROSS JOIN message_nodes n

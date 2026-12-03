@@ -86,6 +86,18 @@ pub(crate) fn set_mesh_column_inner(
     )
 }
 
+pub fn set_mesh_custom_commands(
+    mesh_id: i64,
+    commands: &[crate::models::MeshCommand],
+) -> Result<usize, crate::db::DbError> {
+    let json = serde_json::to_string(commands)?;
+    let db = write_conn();
+    Ok(db.execute(
+        "UPDATE meshes SET custom_commands = ?1 WHERE id = ?2",
+        params![json, mesh_id],
+    )?)
+}
+
 /// Set whether a mesh's agent nodes run in worktrees.
 pub fn set_mesh_use_worktree(mesh_id: i64, use_worktree: bool) -> SqlResult<usize> {
     let db = write_conn();

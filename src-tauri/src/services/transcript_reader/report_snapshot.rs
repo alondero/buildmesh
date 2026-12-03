@@ -225,6 +225,12 @@ pub(crate) fn read(
     node_path: &str,
 ) -> Result<ReportSnapshot, ReportReadError> {
     use ReportReadError as E;
+    if format == TranscriptFormat::Devin {
+        let path = locate_transcript(format, session_id, node_path)
+            .filter(|path| path.is_file())
+            .ok_or(E::NoTranscript)?;
+        return read_devin(&path, session_id);
+    }
     if format == TranscriptFormat::OpenCode2 {
         // Resolve the env-aware SQLite store, then read it. The resolve/read
         // split mirrors `read_opencode_tail` and lets the store-backed read be

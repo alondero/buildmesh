@@ -99,6 +99,11 @@ export const updateMeshColumn = (
   return result;
 });
 
+export type { MeshCommand } from '../../types/generated/MeshCommand';
+
+export const updateMeshCustomCommands = (meshId: number, commands: import('../../types/generated/MeshCommand').MeshCommand[]) =>
+  _invoke<void>('update_mesh_custom_commands', { meshId, commands });
+
 export const updateMeshUseWorktree = (meshId: number, useWorktree: boolean) =>
   _invoke<void>('update_mesh_use_worktree', { meshId, useWorktree });
 

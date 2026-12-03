@@ -176,7 +176,7 @@ pub fn set_harness_order_in(
 /// Dedupe an id sequence keeping the first occurrence of each id, preserving
 /// order. A malformed caller (or hand-edited prefs) sending `[claude, claude]`
 /// would otherwise persist a duplicate that shifts every later harness's index.
-fn dedupe_keeping_first(ids: impl Iterator<Item = String>) -> Vec<String> {
+pub(super) fn dedupe_keeping_first(ids: impl Iterator<Item = String>) -> Vec<String> {
     let mut seen = std::collections::HashSet::new();
     ids.filter(|id| seen.insert(id.clone())).collect()
 }

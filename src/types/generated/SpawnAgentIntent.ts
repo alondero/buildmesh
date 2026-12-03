@@ -10,4 +10,4 @@
  * stay on their dedicated commands. Generated to
  * `src/types/generated/SpawnAgentIntent.ts`.
  */
-export type SpawnAgentIntent = { "type": "fresh" } | { "type": "resume" } | { "type": "loop", initial_prompt: string, };
+export type SpawnAgentIntent = { "type": "fresh" } | { "type": "resume" } | { "type": "loop", initial_prompt: string, } | { "type": "command", command: string, };

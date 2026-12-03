@@ -33,6 +33,14 @@ import { MeshRecolorModal } from '../Mesh/MeshRecolorModal';
 import type { SpawnOption } from '../../lib/groups';
 import { OpenExternalIcon } from '../shared/OpenExternalIcon';
 import { FolderOpenIcon } from '../shared/FolderOpenIcon';
+import { formatError } from '../../lib/errorUtils';
+import {
+  effectiveRootBuildCommand,
+  effectiveRootRunCommand,
+  launchMeshRootAction,
+  meshRootActionLabel,
+  type MeshRootCommandAction,
+} from '../../lib/meshCommands';
 
 const MESH_TOOL_TABS = TOOL_DISCOVERY_TILES.map(tile => tile.tab).filter(tab =>
   PROBE_TAB_DEFINITIONS[tab].lens === 'mesh' || tab === 'sessions',
@@ -399,6 +407,27 @@ function MeshItemView({
   // user right-clicks the value is in the cache; non-GitHub meshes get
   // `url === null` and the menu item is simply not rendered.
   const { url: githubUrl } = useMeshGitHubUrl(mesh.id, mesh.path);
+
+  const rootActions = useMemo<MeshRootCommandAction[]>(() => {
+    const actions: MeshRootCommandAction[] = [{ kind: 'terminal' }];
+    if (effectiveRootBuildCommand(mesh)) actions.push({ kind: 'build' });
+    if (effectiveRootRunCommand(mesh)) actions.push({ kind: 'run' });
+    for (const command of mesh.custom_commands ?? []) actions.push({ kind: 'custom', command });
+    return actions;
+  }, [mesh]);
+  const manageCommandsIndex = 1 + rootActions.length;
+  const toolsMenuIndex = manageCommandsIndex + 1;
+  const syncMenuIndex = toolsMenuIndex + 1;
+  const githubMenuIndex = syncMenuIndex + 1;
+
+  const runRootAction = async (action: MeshRootCommandAction) => {
+    closeContextMenu();
+    try {
+      await launchMeshRootAction(mesh, action);
+    } catch (error) {
+      addToast('Mesh command', `Could not start ${meshRootActionLabel(action)}. ${formatError(error)}`);
+    }
+  };
 
   // Issue #735 — close the menu and return focus to the row. Used by
   // Escape and any menuitem click so the user's focus stays predictable
@@ -798,6 +827,30 @@ function MeshItemView({
             <FolderOpenIcon className={MENU_ICON_CLASS} />
             Open Folder in File Explorer
           </button>
+          {rootActions.map((action, index) => (
+            <button
+              key={`${action.kind}:${action.kind === 'custom' ? action.command.name : index}`}
+              role="menuitem"
+              tabIndex={activeIndex === index + 1 ? 0 : -1}
+              onClick={() => void runRootAction(action)}
+              className={MENU_ROW_CLASS}
+            >
+              <span aria-hidden="true" className={`${MENU_ICON_CLASS} text-center`}>›</span>
+              {action.kind === 'terminal' ? 'Open terminal at mesh root' : meshRootActionLabel(action)}
+            </button>
+          ))}
+          <button
+            role="menuitem"
+            tabIndex={activeIndex === manageCommandsIndex ? 0 : -1}
+            onClick={() => {
+              closeContextMenu();
+              enterMesh(mesh.id, { probeTab: 'properties' });
+            }}
+            className={MENU_ROW_CLASS}
+          >
+            <span aria-hidden="true" className={`${MENU_ICON_CLASS} text-center`}>⋯</span>
+            Manage commands…
+          </button>
           <div
             role="presentation"
             className="relative"
@@ -814,8 +867,8 @@ function MeshItemView({
               aria-haspopup="menu"
               aria-expanded={submenuOpen}
               aria-controls={submenuOpen ? toolsMenuId : undefined}
-              tabIndex={activeIndex === 1 ? 0 : -1}
-              onFocus={() => setActiveIndex(1)}
+              tabIndex={activeIndex === toolsMenuIndex ? 0 : -1}
+              onFocus={() => setActiveIndex(toolsMenuIndex)}
               onClick={tools.openSubmenuViaKeyboard}
               onKeyDown={(e) => {
                 if (e.key === 'ArrowRight') {
@@ -861,7 +914,7 @@ function MeshItemView({
           </div>
           <button
             role="menuitem"
-            tabIndex={activeIndex === 2 ? 0 : -1}
+            tabIndex={activeIndex === syncMenuIndex ? 0 : -1}
             onClick={() => { closeContextMenu(); void handleSync(); }}
             disabled={syncing}
             className={`${MENU_ROW_CLASS} disabled:opacity-50`}
@@ -877,7 +930,7 @@ function MeshItemView({
           {githubUrl && (
             <button
               role="menuitem"
-              tabIndex={activeIndex === 3 ? 0 : -1}
+              tabIndex={activeIndex === githubMenuIndex ? 0 : -1}
               onClick={() => {
                 closeContextMenu();
                 openUrl(githubUrl).catch(console.error);
