@@ -432,7 +432,7 @@ dependencies = [
 
 [[package]]
 name = "buildmesh"
-version = "1.8.0"
+version = "1.9.0-0"
 dependencies = [
  "anyhow",
  "backtrace",
