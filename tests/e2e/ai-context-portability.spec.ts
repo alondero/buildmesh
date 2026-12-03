@@ -68,6 +68,22 @@ test('AI context portability card keeps every status row inside its border at 24
   const probe = page.getByRole('region', { name: 'Probe panel' });
   await expect.poll(() => probe.evaluate((el) => el.getBoundingClientRect().width)).toBe(240);
 
+  const tablist = page.getByRole('tablist', { name: 'Project settings sections' });
+  await expect(tablist).toBeVisible();
+  expect(await tablist.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  const probeBox = await probe.boundingBox();
+  expect(probeBox).not.toBeNull();
+  for (const tab of await tablist.getByRole('tab').all()) {
+    const box = await tab.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.width).toBeGreaterThanOrEqual(24);
+    expect(box!.height).toBeGreaterThanOrEqual(24);
+    expect(box!.x).toBeGreaterThanOrEqual(probeBox!.x - EPSILON);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(probeBox!.x + probeBox!.width + EPSILON);
+  }
+
+  await page.getByRole('tab', { name: 'Agents' }).click();
+
   const card = page.getByTestId('ai-context-card');
   await expect(card).toBeVisible();
   await expect(card.getByText('.claude/skills')).toBeVisible();
