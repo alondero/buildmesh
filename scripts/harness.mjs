@@ -15,6 +15,7 @@ import { fastGates, planChecks, rustPathModules } from './harness-check.mjs';
 import { recordReview, reviewContext, validateReview, REVIEW_USAGE } from './harness-review.mjs';
 import { event, git, readJson, saveJson, statePath, taskAt } from './harness-state.mjs';
 import { runWorktreeDeps, WORKTREE_DEPS_USAGE } from './worktree-deps.mjs';
+import { localRustFlags } from './rust-local-rustflags.mjs';
 
 const USAGE = 'harness start --spec <json> | update --spec <json> | status | metrics | ' + REVIEW_USAGE + ' | pr-preflight <PR number or URL> [--ci-run <id>] | check [--base <commit>] | verify [--base <commit>] [--full] [--repair] | wait [--max-seconds <n>] | finish | evaluate [--case <id>] | checkpoint | record-rollback --ref <commit> | ' + WORKTREE_DEPS_USAGE;
 const EXIT = { PASS: 0, FAIL: 1, FLAKY: 1, BLOCKED: 2, TIMEOUT: 124 };
@@ -84,7 +85,7 @@ export function scopePaths(root, base, paths) {
 // the environment those gates build in. A receipt describes one run, so the
 // environment it ran in is hashed with it; the harness contract owns the
 // rationale for keeping CARGO_TARGET_DIR in the list.
-const RUN_ENVIRONMENT = ['NODE_OPTIONS', 'RUSTFLAGS', 'CARGO_TARGET_DIR', 'CC', 'CXX', 'TS_RS_EXPORT_DIR'];
+const RUN_ENVIRONMENT = ['NODE_OPTIONS', 'RUSTFLAGS', 'BUILDMESH_RUST_DEBUG_SYMBOLS', 'CARGO_PROFILE_DEV_DEBUG', 'CARGO_PROFILE_TEST_DEBUG', 'CARGO_TARGET_DIR', 'CC', 'CXX', 'TS_RS_EXPORT_DIR'];
 
 // A probe that did not answer records the absence of information rather than a
 // different toolchain. Under load `cargo --version` can miss its deadline, and
@@ -392,7 +393,8 @@ export async function runGate(root, gate, base, paths = [], extraEnv = {}, { def
     // budget is written against, and a gate without it keeps the harness-wide
     // test environment that React's `act` and the render suites require.
     const nodeEnv = gate.nodeEnv ?? 'test';
-    const env = { ...process.env, NODE_ENV: nodeEnv, NO_COLOR: '1', ...extraEnv };
+    const effectiveEnv = { ...process.env, ...extraEnv };
+    const env = { ...process.env, NODE_ENV: nodeEnv, NO_COLOR: '1', ...extraEnv, ...(gate.rust ? localRustFlags(effectiveEnv) : {}) };
     delete env.FORCE_COLOR;
     delete env.BUILDMESH_PREFILL;
     delete env.NODE_TEST_CONTEXT;
@@ -422,7 +424,8 @@ async function diagnoseGate(root, gate, row, base, extraEnv = {}, isolationBudge
     const log = `${row.log}.rerun-${row.failures.indexOf(test) + 1}.log`;
     const reportPath = `${log}.json`;
     const command = commandFor(root, { command: isolatedCommand(test, gate.tests, reportPath) }, base);
-    const env = { ...process.env, ...extraEnv, NODE_ENV: 'test', NO_COLOR: '1', RUST_TEST_THREADS: '1', VITEST_MAX_WORKERS: '1' };
+    const effectiveEnv = { ...process.env, ...extraEnv, RUST_TEST_THREADS: '1', VITEST_MAX_WORKERS: '1' };
+    const env = { ...process.env, NODE_ENV: 'test', NO_COLOR: '1', ...extraEnv, RUST_TEST_THREADS: '1', VITEST_MAX_WORKERS: '1', ...(gate.rust ? localRustFlags(effectiveEnv) : {}) };
     for (const key of ['FORCE_COLOR', 'BUILDMESH_PREFILL', 'NODE_TEST_CONTEXT', 'BUILDMESH_TEST_REPORT']) delete env[key];
     const began = Date.now();
     const exitCode = await runGuarded({ minutes: Math.min(gate.minutes, 5, remainingMs / 60000), killGraceSeconds: 2, log, label: `${gate.id}: ${test.id}`, command, cwd: gate.tests === 'rust' ? join(root, 'src-tauri') : root, env, output: () => {} });

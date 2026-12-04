@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, posix } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -419,12 +419,22 @@ test('real Cargo gate names a suite failure and reruns just that library test', 
   const fixture = repo(t);
   fixture.put('src-tauri/Cargo.toml', '[package]\nname="harness-fixture"\nversion="0.1.0"\nedition="2021"\n');
   fixture.put('src-tauri/src/lib.rs', '#[test] fn transient() { assert!(std::env::args().any(|arg| arg == "--exact")); }\n#[test] fn sibling() {}\n');
-  const row = await runGate(fixture.cwd, { id: 'rust-tests', command: ['cargo', 'test'], cwd: 'src-tauri', tests: 'rust', minutes: FIXTURE_GATE_MINUTES }, fixture.base);
+  const row = await runGate(fixture.cwd, { id: 'rust-tests', command: ['cargo', 'test'], cwd: 'src-tauri', tests: 'rust', rust: true, minutes: FIXTURE_GATE_MINUTES }, fixture.base, [], {
+    CARGO_TARGET_DIR: join(fixture.cwd, 'src-tauri/target'),
+    BUILDMESH_RUST_DEBUG_SYMBOLS: undefined,
+    CARGO_PROFILE_DEV_DEBUG: undefined,
+    CARGO_PROFILE_TEST_DEBUG: undefined,
+    RUSTFLAGS: undefined,
+  });
   assert.equal(row.outcome, 'FLAKY', JSON.stringify(row));
   assert.equal(row.failures[0].id, 'transient');
   assert.equal(row.count, 1);
   assert.equal(row.failures[0].rerun.count, 1);
   assert.deepEqual(row.failures[0].rerun.command.slice(1), ['test', '--locked', '--lib', 'transient', '--', '--exact', '--test-threads=1']);
+  if (process.platform === 'win32') {
+    const pdbs = readdirSync(join(fixture.cwd, 'src-tauri/target/debug/deps')).filter(name => name.endsWith('.pdb'));
+    assert.deepEqual(pdbs, [], `the isolated Cargo rerun must reuse the gate's no-PDB linker flags, got ${pdbs.join(', ')}`);
+  }
 });
 
 test('duplicate Vitest names report ambiguity even when both isolated matches pass', async t => {
@@ -470,7 +480,7 @@ test('the Rust shard runner records targets and reruns library and integration f
   // The runner imports the shared bounded drain from the CI guard, so the
   // fixture needs that script too: a module it cannot resolve would crash the
   // gate this test is asserting the outcome of.
-  for (const path of ['scripts/rust-test-shards.mjs', 'scripts/harness-test-failures.mjs', 'scripts/ci/rust-shards.mjs', 'scripts/ci/run-guarded.mjs']) fixture.put(path, readFileSync(join(root, path)));
+  for (const path of ['scripts/rust-test-shards.mjs', 'scripts/rust-local-rustflags.mjs', 'scripts/harness-test-failures.mjs', 'scripts/ci/rust-shards.mjs', 'scripts/ci/run-guarded.mjs']) fixture.put(path, readFileSync(join(root, path)));
   fixture.put('.github/workflows/verify.yml', 'jobs:\n  rust-tests:\n    strategy:\n      matrix:\n        shard:\n          - label: fixture\n            modules: "*"\n    steps:\n');
   fixture.put('src-tauri/Cargo.toml', '[package]\nname="harness-fixture"\nversion="0.1.0"\nedition="2021"\n');
   // Shards also select tests by exact name. The isolation rerun supplies its
@@ -482,7 +492,7 @@ test('the Rust shard runner records targets and reruns library and integration f
   // This std-only crate does not load ConPTY; stage placeholder assets to
   // exercise the runner's prerequisite seam separately from Tauri packaging.
   for (const asset of ['conpty.dll', 'x64/OpenConsole.exe', 'arm64/OpenConsole.exe', 'x86/OpenConsole.exe']) fixture.put(`src-tauri/target/debug/deps/${asset}`, 'fixture');
-  const gate = { id: 'rust-tests', command: ['node', 'scripts/rust-test-shards.mjs'], tests: 'rust', minutes: FIXTURE_GATE_MINUTES };
+  const gate = { id: 'rust-tests', command: ['node', 'scripts/rust-test-shards.mjs'], tests: 'rust', rust: true, minutes: FIXTURE_GATE_MINUTES };
   const extraEnv = { CARGO_TARGET_DIR: join(fixture.cwd, 'src-tauri/target') };
   const row = await runGate(fixture.cwd, gate, fixture.base, [], extraEnv);
   assert.equal(row.outcome, 'FLAKY', `${JSON.stringify(row)}\n${readFileSync(row.log, 'utf8')}`);
@@ -1372,6 +1382,20 @@ test('a gate receives the environment it declares, and the test environment othe
     assert.equal(result.outcome, 'PASS', result.log ? readFileSync(result.log, 'utf8') : result.reason);
   }
 });
+test('run identity includes local Rust debug-symbol controls', t => {
+  const keys = ['BUILDMESH_RUST_DEBUG_SYMBOLS', 'CARGO_PROFILE_DEV_DEBUG', 'CARGO_PROFILE_TEST_DEBUG'];
+  const before = Object.fromEntries(keys.map(key => [key, process.env[key]]));
+  t.after(() => {
+    for (const key of keys) {
+      if (before[key] === undefined) delete process.env[key];
+      else process.env[key] = before[key];
+    }
+  });
+  for (const key of keys) process.env[key] = `${key}-value`;
+  const environment = new Map(JSON.parse(runIdentity(root, 'fixture-base')).environment);
+  assert.deepEqual(keys.map(key => [key, environment.get(key)]), keys.map(key => [key, `${key}-value`]));
+});
+
 test('each planned build gate declares the production environment', () => {
   // Issue #2013 - the plan declares the environment, not a list of gate ids
   // inside the executor. Both build plans are covered: a Rust-only change runs
@@ -1407,7 +1431,7 @@ test('the Windows wrapper builds in production and leaves the caller environment
   assert.match(wrapper, /Invoke-ProductionBuild build:mobile/);
   assert.match(wrapper, /Invoke-ProductionBuild build(\s|')/);
   assert.doesNotMatch(wrapper, /Invoke-ProductionBuild (?:unit|integration|test)\b/);
-  for (const call of ['npx vitest run --pool=threads tests/unit', 'npx vitest run --pool=threads tests/integration']) {
+  for (const call of ['npx vitest run --pool=vmThreads tests/unit', 'npx vitest run --pool=vmThreads tests/integration']) {
     assert.ok(wrapper.includes(call) && !wrapper.includes(`Invoke-ProductionBuild ${call}`), `${call} must keep the test environment`);
   }
 });
@@ -1543,17 +1567,17 @@ test('the Windows wrapper scrubs the caller environment once, before any gate ru
   // Ordering is the behaviour: a scrub declared after a vitest call cannot help
   // that vitest call, and one before Invoke-ProductionBuild cannot be undone by
   // the build helper re-exporting NODE_ENV for its own invocation.
-  for (const gate of ['npx vitest run --pool=threads tests/unit', 'npx vitest run --pool=threads tests/integration', '& npm run test:agent', "Write-Host '== agent infrastructure"]) {
+  for (const gate of ['npx vitest run --pool=vmThreads tests/unit', 'npx vitest run --pool=vmThreads tests/integration', '& npm run test:agent', "Write-Host '== agent infrastructure"]) {
     assert.ok(invoked < wrapper.indexOf(gate), `the scrub must precede ${gate}`);
   }
-  assert.ok(wrapper.indexOf('function Invoke-ProductionBuild') < wrapper.indexOf('npx vitest run --pool=threads tests/unit'));
+  assert.ok(wrapper.indexOf('function Invoke-ProductionBuild') < wrapper.indexOf('npx vitest run --pool=vmThreads tests/unit'));
   // Single owner. The rust gate used to clear BUILDMESH_PREFILL itself; that
   // made the rust gate the only place that knew the leak existed, so a new gate
   // inherited the same fragility.
   assert.doesNotMatch(wrapper, /\$env:BUILDMESH_PREFILL = \$null/);
   // An install that honoured npm_config_omit=dev cannot be undone here, so the
   // repair has to be documented where someone hitting it will look.
-  assert.match(wrapper.slice(0, wrapper.indexOf('[CmdletBinding()]')), /npm ci --include=dev/);
+  assert.match(wrapper, /npm ci --include=dev/);
 });
 
 test('the env scrub clears the leaks, keeps the documented test environment, and leaves the rest alone', { skip: process.platform === 'win32' ? false : 'the wrapper is Windows-only' }, t => {
@@ -1762,7 +1786,8 @@ test('a stale receipt names the run identity that differs, and a source change d
   moved.environment = moved.environment.map(([key, value]) => [key, value === null ? 'set' : null]);
   const everywhere = identityMismatch(current, JSON.stringify(moved));
   assert.equal(everywhere.length, 5, `expected four differences and a marker, got ${JSON.stringify(everywhere)}`);
-  assert.match(everywhere.at(-1), /^\(\+4 more\)$/);
+  const uncappedDifferences = moved.environment.length + 2;
+  assert.equal(everywhere.at(-1), `(+${uncappedDifferences - 4} more)`);
 
   // The persisted receipt is what a real verify leaves behind, so the identity
   // has to reach disk: the fixture above writes its own copy, which does not

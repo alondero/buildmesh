@@ -121,16 +121,8 @@ describe('MobileErrorBoundary', () => {
 
     // Model the pre-mount URL: pathname present, search carries the
     // root token. The boundary must observe only the pathname.
-    const originalLocation = window.location;
-    Object.defineProperty(window, 'location', {
-      value: {
-        pathname: '/connect',
-        search: '?token=ROOT_TOKEN_SHOULD_NOT_LEAK',
-        href: '/connect?token=ROOT_TOKEN_SHOULD_NOT_LEAK',
-      },
-      configurable: true,
-      writable: true,
-    });
+    const originalUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+    window.history.pushState({}, '', '/connect?token=ROOT_TOKEN_SHOULD_NOT_LEAK');
 
     try {
       render(
@@ -155,11 +147,7 @@ describe('MobileErrorBoundary', () => {
       expect(JSON.stringify(body)).not.toContain('ROOT_TOKEN_SHOULD_NOT_LEAK');
       expect(JSON.stringify(body)).not.toContain('token=');
     } finally {
-      Object.defineProperty(window, 'location', {
-        value: originalLocation,
-        configurable: true,
-        writable: true,
-      });
+      window.history.pushState({}, '', originalUrl);
       spy.mockRestore();
     }
   });

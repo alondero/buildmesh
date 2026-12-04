@@ -64,6 +64,7 @@ test('scripts controlling Rust verification or supplying Rust build inputs run b
     'scripts/ci/changed-scope.mjs',
     'scripts/ci/run-guarded.mjs',
     'scripts/rust-test-shards.mjs',
+    'scripts/rust-local-rustflags.mjs',
     'scripts/ci/rust-shards.mjs',
     'scripts/ci/run-rust-shard.mjs',
     'scripts/ci/run-rust-nonshard.mjs',

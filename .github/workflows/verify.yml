@@ -466,13 +466,13 @@ jobs:
       matrix:
         leg:
           - label: unit 1/2
-            args: "--pool=threads --shard=1/2 tests/unit"
+            args: "--pool=vmThreads --shard=1/2 tests/unit"
             browser: "false"
           - label: unit 2/2
-            args: "--pool=threads --shard=2/2 tests/unit"
+            args: "--pool=vmThreads --shard=2/2 tests/unit"
             browser: "false"
           - label: integration
-            args: "--pool=threads tests/integration"
+            args: "--pool=vmThreads tests/integration"
             browser: "true"
 
     steps:
@@ -522,11 +522,6 @@ jobs:
         if: ${{ matrix.leg.browser == 'true' }}
         run: npx playwright install --with-deps chromium
 
-      # One vitest boot per leg over the files that leg owns. `--pool=threads`
-      # is required; the default forks pool silently times out inside CI's
-      # container and reports PASS(0) FAIL(0) exit 0, the same false-green we
-      # hit in worktrees (issue #1257). The suite directory is explicit (no
-      # `vitest run` default) so a new suite dir can't sneak in.
       - name: Run the ${{ matrix.leg.label }} vitest leg
         run: npx vitest run ${{ matrix.leg.args }}
 

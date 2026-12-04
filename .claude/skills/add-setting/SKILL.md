@@ -21,4 +21,4 @@ Restore the previous environment after focused checks. Final verification uses
 
 When the wire struct changes, run `cargo test` from `src-tauri/` and commit `src/types/generated`.
 
-From `src-tauri/`: `cargo test --lib preferences`. For a visible control, also run the unit test that renders the pane you edited (`npx vitest run <file> --pool=threads` from the worktree root, with `NODE_ENV=test`).
+From `src-tauri/`: `cargo test --lib preferences`. For a visible control, also run the unit test that renders the pane you edited (`npx vitest run <file>` from the worktree root, with `NODE_ENV=test`).

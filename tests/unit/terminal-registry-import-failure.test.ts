@@ -83,7 +83,9 @@ describe('TerminalRegistry creation fails at the lazy import (issue #2016)', () 
       // The failure is reported once, with the node it belongs to.
       expect(errorSpy).toHaveBeenCalledWith(
         '[TerminalRegistry] Failed to create terminal for 1',
-        expect.any(Error),
+        expect.objectContaining({
+          cause: expect.objectContaining({ message: expect.stringContaining('xterm.js') }),
+        }),
       );
     } finally {
       errorSpy.mockRestore();
