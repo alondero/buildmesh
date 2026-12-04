@@ -309,9 +309,11 @@ are in, and each view has its own **Refresh**.
 ## Mesh chat
 
 Choose **Mesh Chat** from the title bar's view selector, or use the speech
-bubble beside a Mesh in the sidebar. Chat fills the same workspace as Mesh Grid.
-Select another Mesh in the sidebar or title bar to switch conversations. Choose
-**Mesh Grid** or open an Agent Node to return to the node view.
+bubble beside a Mesh in the sidebar. Chat fills the same workspace as Mesh Grid:
+the header, transcript and composer use the workspace's full width rather than
+a centered narrow column. Select another Mesh in the sidebar or title bar to
+switch conversations. Choose **Mesh Grid** or open an Agent Node to return to
+the node view.
 
 Each conversation shows its Mesh's named Agent Nodes, their latest lifecycle
 reports, questions, and available transcript summaries. The desktop keeps the
