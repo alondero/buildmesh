@@ -210,9 +210,11 @@ On Windows, run Rust checks through `scripts/rust-test-shards.mjs` or
 absolute Cargo target (`link-deps --cargo-target`) reuses dependencies and
 satisfies the git gates (ADR 0044).
 Cargo can otherwise report a different worktree's same-name test binary as
-fresh; the runner checks the worktree stamp, rebuilds this repository's packages
-when needed, and copies binaries out before running them. A task-local
-`CARGO_TARGET_DIR` avoids that package rebuild when worktrees verify concurrently.
+fresh; the runner opts test compilation into the worktree stamp, checks it,
+rebuilds this repository's packages when needed, and copies binaries out before
+running them. Ordinary release builds do not carry the stamp, so their unchanged
+package artifacts remain reusable across worktrees. A task-local `CARGO_TARGET_DIR`
+avoids that package rebuild when worktrees verify concurrently.
 
 ## Isolated review checks
 
