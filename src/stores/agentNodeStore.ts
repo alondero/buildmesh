@@ -371,6 +371,7 @@ export const useAgentNodeStore = create<AgentNodeState>((set, get) => {
   nodeIds: [],
   circuitOwnerships: {},
   semanticTurns: {},
+  nodeErrors: {},
   activeNodeId: null,
   loading: false,
   error: null,
@@ -429,8 +430,17 @@ export const useAgentNodeStore = create<AgentNodeState>((set, get) => {
     set((state) => {
       const current = state.nodesById[id];
       if (!current) return state;
+      const shouldClearError = patch.status !== undefined && patch.status !== 'error' && state.nodeErrors[id] !== undefined;
+      if (!shouldClearError) {
+        return {
+          nodesById: { ...state.nodesById, [id]: { ...current, ...patch } },
+        };
+      }
+      const nextErrors = { ...state.nodeErrors };
+      delete nextErrors[id];
       return {
         nodesById: { ...state.nodesById, [id]: { ...current, ...patch } },
+        nodeErrors: nextErrors,
       };
     });
   },
@@ -523,6 +533,7 @@ export const useAgentNodeStore = create<AgentNodeState>((set, get) => {
           patchCircuitOwnershipState: get().patchCircuitOwnershipState,
           refreshCircuitOwnerships: get().refreshCircuitOwnerships,
           setSemanticTurn: get().setSemanticTurn,
+          setNodeError: get().setNodeError,
           findAgentNode: get().findAgentNode,
           removeAgentNode: get().removeAgentNode,
         })
@@ -563,6 +574,19 @@ export const useAgentNodeStore = create<AgentNodeState>((set, get) => {
       if (turn) semanticTurns[id] = turn;
       else delete semanticTurns[id];
       return { semanticTurns };
+    });
+  },
+
+  setNodeError: (id, error) => {
+    set((state) => {
+      if (error === null) {
+        if (state.nodeErrors[id] === undefined) return {};
+        const nodeErrors = { ...state.nodeErrors };
+        delete nodeErrors[id];
+        return { nodeErrors };
+      }
+      if (state.nodeErrors[id] === error) return {};
+      return { nodeErrors: { ...state.nodeErrors, [id]: error } };
     });
   },
 

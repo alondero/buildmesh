@@ -93,6 +93,7 @@ export interface AgentNodeActionSurface {
   refreshCircuitOwnerships: () => Promise<void>;
   /** Set or clear the structured action shown above an awaiting terminal. */
   setSemanticTurn: (id: number, turn: SemanticTurnPayload | null) => void;
+  setNodeError?: (id: number, error: string | null) => void;
   /** Read a single agent node by id — the cache-invalidation handlers
    *  need its git path. Returns `undefined` if the node is unknown
    *  (the caller treats that as a no-op; see `invalidateNodeCaches`
@@ -332,6 +333,7 @@ async function registerAgentNodeListeners(
       if (node && ['idle', 'spawning', 'error'].includes(node.status)) {
         surface.patchAgentNode(event.payload.node_id, { status: 'error' });
       }
+      surface.setNodeError?.(event.payload.node_id, event.payload.error);
       reportSpawnFailure(event.payload.node_id, event.payload.error);
     }),
   );
