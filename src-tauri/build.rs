@@ -35,15 +35,18 @@ fn main() {
     }
     println!("cargo:rerun-if-changed=src");
 
-    let git_sha =
-        git_output(&["describe", "--always", "--dirty"]).unwrap_or_else(|| "unknown".to_string());
+    let git_sha = git_output(&["describe", "--tags", "--always", "--dirty"])
+        .unwrap_or_else(|| "unknown".to_string());
     let git_commit = git_output(&["rev-parse", "HEAD"]).unwrap_or_else(|| "unknown".to_string());
+    let git_short =
+        git_output(&["rev-parse", "--short=7", "HEAD"]).unwrap_or_else(|| "unknown".to_string());
     let build_time = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default()
         .as_secs();
     println!("cargo:rustc-env=GIT_SHA={git_sha}");
     println!("cargo:rustc-env=BUILDMESH_GIT_COMMIT={git_commit}");
+    println!("cargo:rustc-env=BUILDMESH_GIT_SHA_SHORT={git_short}");
     println!("cargo:rustc-env=BUILDMESH_BUILD_TIME_UNIX_S={build_time}");
 
     // The shard runner refuses a Buildmesh library test executable that does

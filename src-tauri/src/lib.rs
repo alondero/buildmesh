@@ -34,6 +34,8 @@ pub mod worktree_blockers;
 
 #[cfg(test)]
 mod artifact_owner;
+#[cfg(test)]
+mod lib_tests;
 
 use tauri::Manager;
 
@@ -1032,11 +1034,8 @@ fn run_profile_startup(
     commands::agent_node::drain_pending_removals(app.handle().clone());
 
     // Log window creation and set title with git commit
-    let git_sha = env!("GIT_SHA");
     if let Some(window) = app.get_webview_window("main") {
-        // The prefix is shared with `instance_guard`, which matches on it to
-        // find this window when a second launch is forwarded here (issue #1521).
-        let title = format!("{}{}", instance_guard::MAIN_WINDOW_TITLE_PREFIX, git_sha);
+        let title = main_window_title();
         window.set_title(&title).ok();
         tracing::info!("Main window found, ready to load content: {}", title);
         diagnostics::heartbeat::start(&window);
@@ -1236,6 +1235,21 @@ static USER_CLOSE_REQUESTED: std::sync::atomic::AtomicBool =
 pub(crate) fn cancel_close_request() {
     USER_CLOSE_REQUESTED.store(false, std::sync::atomic::Ordering::SeqCst);
     diagnostics::clear_expected_exit();
+}
+
+fn main_window_title() -> String {
+    let dirty = if env!("GIT_SHA").ends_with("-dirty") {
+        "-dirty"
+    } else {
+        ""
+    };
+    format!(
+        "{}{} ({}{})",
+        instance_guard::MAIN_WINDOW_TITLE_PREFIX,
+        env!("CARGO_PKG_VERSION"),
+        env!("BUILDMESH_GIT_SHA_SHORT"),
+        dirty
+    )
 }
 
 /// Mark a user-initiated teardown that bypasses `CloseRequested`
