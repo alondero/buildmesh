@@ -164,11 +164,10 @@ async function openPane() {
   // The pane is `React.lazy` (it is kept out of the entry chunk so the
   // desktop bundle stays under the issue #1568 budget), so opening its tab
   // resolves a dynamic import before the pane's root element exists. On a
-  // cold vitest module graph that transform can outrun the 1s library default,
-  // and whether it does depends on which test happened to pull the module in
-  // first. Use the suite-wide async-query budget rather than a smaller local
-  // one because verify can share the machine with the Rust lane.
-  return screen.findByTestId('settings-data-recovery');
+  // cold vitest module graph that transform can outrun the 1s default, and
+  // whether it does depends on which test happened to pull the module in
+  // first — hence the explicit headroom rather than relying on file order.
+  return screen.findByTestId('settings-data-recovery', undefined, { timeout: 10_000 });
 }
 
 describe('Settings > Data & Diagnostics (issue #1537)', () => {
