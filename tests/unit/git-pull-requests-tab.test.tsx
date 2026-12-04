@@ -271,7 +271,7 @@ describe('GitPullRequestsTab', () => {
     render(<GitPullRequestsTab />);
 
     await screen.findByText('Add widget');
-    await userEvent.click(screen.getByRole('button', { name: 'closed' }));
+    await userEvent.click(screen.getByRole('radio', { name: 'Closed' }));
 
     expect(await screen.findByText('Old change')).toBeTruthy();
     await waitFor(() => {
@@ -306,7 +306,7 @@ describe('GitPullRequestsTab', () => {
     render(<GitPullRequestsTab />);
 
     await screen.findByText('Add widget');
-    await userEvent.click(screen.getByRole('button', { name: 'closed' }));
+    await userEvent.click(screen.getByRole('radio', { name: 'Closed' }));
 
     expect(await screen.findByText('Old change')).toBeTruthy();
     // First page carries no cursor, so the initial read is unchanged.
@@ -355,7 +355,7 @@ describe('GitPullRequestsTab', () => {
     render(<GitPullRequestsTab />);
 
     await screen.findByText('Add widget');
-    await userEvent.click(screen.getByRole('button', { name: 'closed' }));
+    await userEvent.click(screen.getByRole('radio', { name: 'Closed' }));
     expect(await screen.findByText('Old change')).toBeTruthy();
 
     await userEvent.click(screen.getByRole('button', { name: 'Load older pull requests' }));
@@ -403,7 +403,7 @@ describe('GitPullRequestsTab', () => {
     render(<GitPullRequestsTab />);
 
     await screen.findByText('Add widget');
-    await userEvent.click(screen.getByRole('button', { name: 'closed' }));
+    await userEvent.click(screen.getByRole('radio', { name: 'Closed' }));
     expect(await screen.findByText('Old change')).toBeTruthy();
     // While a cursor remains, "Load more" is the whole story.
     expect(screen.queryByTestId('feed-completeness-note')).toBeNull();
@@ -1208,7 +1208,7 @@ describe('GitPullRequestsTab', () => {
     render(<GitPullRequestsTab />);
 
     await screen.findByText('Add widget');
-    await userEvent.click(screen.getByRole('button', { name: 'closed' }));
+    await userEvent.click(screen.getByRole('radio', { name: 'Closed' }));
     expect(await screen.findByText('Old change')).toBeTruthy();
 
     await waitFor(() => {
@@ -1322,7 +1322,7 @@ describe('GitPullRequestsTab', () => {
     render(<GitPullRequestsTab />);
 
     await screen.findByText('Add widget');
-    await userEvent.click(screen.getByRole('button', { name: 'closed' }));
+    await userEvent.click(screen.getByRole('radio', { name: 'Closed' }));
 
     expect(
       await screen.findByRole('button', { name: 'View changes in PR #150' }),
@@ -1773,10 +1773,10 @@ describe('GitPullRequestsTab', () => {
     await userEvent.click(firstBody);
     expect(firstRow.querySelector('p.line-clamp-2')).toBeNull();
 
-    await userEvent.click(screen.getByRole('button', { name: 'closed' }));
+    await userEvent.click(screen.getByRole('radio', { name: 'Closed' }));
     expect(await screen.findByText('Old change')).toBeTruthy();
 
-    await userEvent.click(screen.getByRole('button', { name: 'open' }));
+    await userEvent.click(screen.getByRole('radio', { name: 'Open' }));
     const resetTitle = await screen.findByText('Add widget');
     const resetRow = resetTitle.closest('[data-pr-row]')!;
     expect(resetRow.querySelector('p.line-clamp-2')).toBeTruthy();
@@ -1899,7 +1899,7 @@ describe('GitPullRequestsTab', () => {
     // The Open/Closed toggle must keep working — pin it so a future
     // refactor that breaks the header row when githubUrl is null
     // doesn't pass vacuously.
-    expect(screen.getByRole('button', { name: 'open' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'closed' })).toBeTruthy();
+    expect(screen.getByRole('radio', { name: 'Open' })).toBeTruthy();
+    expect(screen.getByRole('radio', { name: 'Closed' })).toBeTruthy();
   });
 });

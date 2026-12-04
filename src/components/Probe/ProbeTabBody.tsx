@@ -10,7 +10,7 @@
 
 import type { HTMLAttributes, ReactNode } from 'react';
 
-export type ProbeTabPadding = 'p-2' | 'p-3' | 'p-4';
+export type ProbeTabPadding = 'none' | 'p-2' | 'p-3' | 'p-4';
 
 type DivProps = HTMLAttributes<HTMLDivElement>;
 
@@ -34,7 +34,7 @@ export function ProbeTabBody({
   return (
     <div
       {...rest}
-      className={`flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-hidden ${padding} ${className}`.trim()}
+      className={`flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-hidden ${padding === 'none' ? '' : padding} ${className}`.trim()}
     >
       {children}
     </div>

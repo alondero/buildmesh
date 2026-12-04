@@ -477,6 +477,33 @@ it is updated too.
   `.chip-btn` (hairline chip). Touch targets are ≥ 44×44px — flex-center the
   glyph inside an explicit box, don't pad your way to the size.
 
+### Probe selection controls
+
+Mutually exclusive choice inside a Probe destination renders through one
+module — the Probe Choice Strip (`src/components/Probe/ProbeChoiceStrip.tsx`,
+ADR-0064) — and what the selection *means* picks its form:
+
+- **Probe View Tabs** switch what the panel shows (in-destination views,
+  grouped destinations). Tabs semantics, automatic activation, wrap-around
+  arrows with Home/End. The active tab carries the accent recipe —
+  `bg-accent-cyan/15 border-accent-cyan/40 text-text-primary` — because
+  navigation is the primary act of a Probe; inactive tabs keep a transparent
+  border so selection never resizes the strip. Labels render at `text-label`
+  because a tab label is a functional label, never microcopy. Items may
+  declare a glyph-only presentation (the label becomes the accessible name
+  and tooltip); glyph items trail the text items behind a hairline divider.
+- **Probe Filter Segments** reshape the data within the current view without
+  navigating. Radio semantics in one connected segmented control, and a quiet
+  neutral active state (`bg-bg-card text-text-primary`) — a filter never
+  wears the navigation accent, because recolouring it as navigation taught
+  the user the wrong meaning (the pre-ADR-0064 Pull Requests open/closed
+  filter did exactly that).
+
+Callers declare items as data and never write ARIA or selection class lists;
+the module owns roles, roving focus, keyboard behavior, painting, hit targets
+and narrow-width wrapping, and `ProbeViewTabPanel` owns the panel half of the
+tab/panel relationship as the destination's one scrolling body.
+
 ### Pills, badges, chips
 
 Status/PR pills are **translucent-fill chips**: 10% status-colour background,

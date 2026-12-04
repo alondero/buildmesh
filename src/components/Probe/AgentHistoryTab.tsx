@@ -12,6 +12,7 @@ import { formatListTimestamp, parseSqliteTimestamp } from '../../lib/time';
 import { getNodeStatusConfig, STATUS_CONFIG } from '../../lib/status';
 import { ArchivedNodesTab } from './ArchivedNodesTab';
 import { ProbeTabBody } from './ProbeTabBody';
+import { ProbeFilterSegments } from './ProbeChoiceStrip';
 import { LoadingState, RefreshControl } from '../shared/Spinner';
 
 // Issue #2461 — the card timestamp used to print the stored value verbatim
@@ -199,16 +200,11 @@ export function AgentHistoryTab() {
   const fieldClass = 'min-w-0 w-full rounded-md border border-border-default bg-bg-input px-2 py-1.5 text-xs text-text-primary';
   return <div className="flex h-full min-h-0 min-w-0 flex-col">
     <div className="shrink-0 space-y-2 border-b border-border-subtle p-3">
-      <div className="flex gap-2">
-        {/* Issue #2461 — the mode pair is one segmented group: `role="group"`
-            carries the name to assistive technology (a generic div's
-            `aria-label` is ignored), and the selected mode owns a background
-            and text colour so the current view is visible rather than
-            inferred from `aria-pressed`. */}
-        <div role="group" aria-label="Agent history view" className="flex gap-1">
-          <button type="button" aria-pressed={!discovered} onClick={() => setDiscovered(false)} className={`min-h-[24px] rounded-md px-2 text-xs ${!discovered ? 'bg-bg-card text-text-primary font-medium' : 'text-text-secondary hover:bg-bg-card-hover'}`}>Lifecycle</button>
-          <button type="button" aria-pressed={discovered} onClick={() => setDiscovered(true)} className={`min-h-[24px] rounded-md px-2 text-xs ${discovered ? 'bg-bg-card text-text-primary font-medium' : 'text-text-secondary hover:bg-bg-card-hover'}`}>Discovered sessions</button>
-        </div>
+      <div className="flex flex-wrap gap-2">
+        <ProbeFilterSegments label="Agent history view"
+          items={[{ id: 'lifecycle', label: 'Lifecycle' }, { id: 'discovered', label: 'Discovered sessions' }]}
+          value={discovered ? 'discovered' : 'lifecycle'}
+          onChange={id => setDiscovered(id === 'discovered')} />
         {/* Issue #2461 — Discovered sessions mounts `ArchivedNodesTab`, which
             renders its own `ProbeToolbar` and Refresh control (issue #813).
             A second one here stacked two Refresh buttons ~50px apart. */}

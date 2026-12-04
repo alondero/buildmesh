@@ -195,6 +195,16 @@ of the session-only working set. Agent History reads all database nodes,
 including archived rows; reopen restores Suspended without spawning and adopts
 the returned row into the live store. See [ADR 0039](../adr/0039-desktop-audit-navigation-and-readiness.md).
 
+Mutually exclusive choice inside a destination — view navigation or data
+filtering — renders through the Probe Choice Strip
+(`src/components/Probe/ProbeChoiceStrip.tsx`, [ADR 0064](../adr/0064-probe-choice-strip-two-form-grammar.md)):
+Probe View Tabs for navigation (Project Settings sections, Circuit views,
+the grouped destinations above) and Probe Filter Segments for in-view data
+choices (Pull Requests open/closed, the Agent History mode pair below).
+Destinations declare items as data; the module owns semantics, keyboard
+behavior, painting and narrow-width adaptation, so these controls cannot
+drift apart again.
+
 Agent History's two modes — the Lifecycle list and the discovered-sessions list —
 share one destination but not one toolbar. The Lifecycle mode owns the header's
 Refresh; the discovered list is `ArchivedNodesTab`, which brings its own
