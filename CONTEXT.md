@@ -87,6 +87,14 @@ _Avoid_: spawn kind, spawn type, spawn trigger (these miss the runtime-vs-menu d
 The ownership perspective of a Probe destination: **Host** for machine-wide provider and account state, **Mesh** for one repository workspace and its configuration, or **Agent** for one Agent Node's changes and history. A lens names what the destination is about; a focused Agent Node may still provide a secondary working-tree view for the Mesh-owned File Explorer Panel. A destination either reads the machine or follows the current Mesh or Agent Node selection — it never holds a captured subject of its own, so the selection is the only thing that decides what a destination is about and the inspector names the subject rather than offering a way to freeze it.
 _Avoid_: active context, Probe scope (both are too vague about ownership).
 
+**Probe View Tabs**:
+A mutually exclusive navigation choice inside a Probe destination: which view the panel shows — whether an in-destination view (Project Settings sections, Circuits Activity/Queue/History/Manage) or a grouped destination (Files/Agent Changes, Issues/Pull Requests). Distinct from **Probe Filter Segments**: view tabs change what the panel is showing, never the data within a view.
+_Avoid_: sub-tabs, view switcher, "tabs" unqualified (ambiguous with the working-set tab strip and **View Mode**).
+
+**Probe Filter Segments**:
+A mutually exclusive choice that reshapes the data within the current Probe view (Pull Requests open/closed, Agent History lifecycle/discovered) without navigating anywhere. Distinct from **Probe View Tabs**: filter segments change what the data within a view is, never what the panel is showing.
+_Avoid_: filter buttons, toggle group, mode switch.
+
 
 **Mesh**:
 A project workspace scoped to a selected local folder. That folder may be a Git repository root, a subfolder of its nearest containing repository, or a filesystem-only folder for agents without worktree isolation. Different folder scopes can share one repository while remaining separate Meshes.

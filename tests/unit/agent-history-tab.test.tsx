@@ -88,19 +88,12 @@ function mockBackend(history: AgentHistoryEntry[] = [entry(1, 'brave-fox')]) {
   });
 }
 
-/** Both mode buttons, read through the group that names them. */
 function modeButtons() {
-  const group = screen.getByRole('group', { name: 'Agent history view' });
+  const group = screen.getByRole('radiogroup', { name: 'Agent history view' });
   return {
-    lifecycle: within(group).getByRole('button', { name: 'Lifecycle' }),
-    discovered: within(group).getByRole('button', { name: 'Discovered sessions' }),
+    lifecycle: within(group).getByRole('radio', { name: 'Lifecycle' }),
+    discovered: within(group).getByRole('radio', { name: 'Discovered sessions' }),
   };
-}
-
-/** Class-token membership, not substring: `bg-bg-card` is a prefix of the
- *  inactive button's `hover:bg-bg-card-hover`. */
-function hasClass(el: Element, token: string): boolean {
-  return el.className.split(/\s+/).includes(token);
 }
 
 /**
@@ -150,28 +143,19 @@ describe('AgentHistoryTab (#2461)', () => {
     expect(screen.getByText('new-live-agent')).toBeTruthy();
   });
 
-  it('gives the selected mode its own background and text colour, in a named group', async () => {
+  it('wires the Lifecycle / Discovered sessions choice through the filter segments', async () => {
     mockBackend();
     render(<AgentHistoryTab />);
 
     const { lifecycle, discovered } = modeButtons();
-    // Pre-fix both buttons carried one static string, so the selected mode
-    // was invisible: neither had a background and both read as primary text.
-    expect(lifecycle.getAttribute('aria-pressed')).toBe('true');
-    expect(hasClass(lifecycle, 'bg-bg-card')).toBe(true);
-    expect(hasClass(lifecycle, 'text-text-primary')).toBe(true);
-    expect(discovered.getAttribute('aria-pressed')).toBe('false');
-    expect(hasClass(discovered, 'bg-bg-card')).toBe(false);
-    expect(hasClass(discovered, 'text-text-secondary')).toBe(true);
+    expect(lifecycle.getAttribute('aria-checked')).toBe('true');
+    expect(discovered.getAttribute('aria-checked')).toBe('false');
 
     fireEvent.click(discovered);
 
     const swapped = modeButtons();
-    expect(swapped.discovered.getAttribute('aria-pressed')).toBe('true');
-    expect(hasClass(swapped.discovered, 'bg-bg-card')).toBe(true);
-    expect(swapped.lifecycle.getAttribute('aria-pressed')).toBe('false');
-    expect(hasClass(swapped.lifecycle, 'bg-bg-card')).toBe(false);
-    expect(hasClass(swapped.lifecycle, 'text-text-secondary')).toBe(true);
+    expect(swapped.discovered.getAttribute('aria-checked')).toBe('true');
+    expect(swapped.lifecycle.getAttribute('aria-checked')).toBe('false');
 
     // The click mounted `ArchivedNodesTab`; its own reads belong to this test.
     await screen.findByRole('button', { name: 'Refresh archived sessions' });
@@ -185,7 +169,7 @@ describe('AgentHistoryTab (#2461)', () => {
     // Lifecycle owns this header's Refresh.
     expect(screen.getAllByRole('button', { name: 'Refresh agent history' })).toHaveLength(1);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Discovered sessions' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Discovered sessions' }));
 
     // `ArchivedNodesTab` brings its own toolbar (#813); the header must not
     // add a second control ~50px above it.
@@ -207,7 +191,7 @@ describe('AgentHistoryTab (#2461)', () => {
     expect(lifecycleSelect.tagName).toBe('SELECT');
     expect(lifecycleSelect.options).toHaveLength(1);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Discovered sessions' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Discovered sessions' }));
 
     // That option is discovered-mode-invisible, so the control would be a
     // blank zero-option select above the empty state.
@@ -222,7 +206,7 @@ describe('AgentHistoryTab (#2461)', () => {
     mockBackend();
     render(<AgentHistoryTab />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Discovered sessions' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Discovered sessions' }));
 
     expect(await screen.findByLabelText('History repository')).toBeTruthy();
     const select = screen.getByLabelText('History repository') as HTMLSelectElement;

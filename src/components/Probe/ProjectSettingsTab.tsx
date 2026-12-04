@@ -78,7 +78,7 @@ import {
   type ProviderInfo,
 } from '../../lib/tauri';
 import { ErrorState, LoadingState } from '../shared/Spinner';
-import { ProbeTabBody } from './ProbeTabBody';
+import { ProbeViewTabs, ProbeViewTabPanel } from './ProbeChoiceStrip';
 import { ProbeScopeNote, ProbeSection } from './ProbeSection';
 import { Field } from './Field';
 import { WorktreeStrategySection } from './WorktreeStrategySection';
@@ -314,30 +314,6 @@ export function ProjectSettingsTab() {
 
   const [view, setView] = useState<ProjectSettingsView>('general');
 
-  const handleTabKeyDown = (event: React.KeyboardEvent) => {
-    const index = PROJECT_SETTINGS_VIEWS.findIndex((t) => t.id === view);
-    let target: number | null = null;
-    switch (event.key) {
-      case 'ArrowRight':
-        target = (index + 1) % PROJECT_SETTINGS_VIEWS.length;
-        break;
-      case 'ArrowLeft':
-        target = (index + PROJECT_SETTINGS_VIEWS.length - 1) % PROJECT_SETTINGS_VIEWS.length;
-        break;
-      case 'Home':
-        target = 0;
-        break;
-      case 'End':
-        target = PROJECT_SETTINGS_VIEWS.length - 1;
-        break;
-    }
-    if (target === null) return;
-    event.preventDefault();
-    const nextView = PROJECT_SETTINGS_VIEWS[target].id;
-    setView(nextView);
-    document.getElementById(`project-settings-tab-${nextView}`)?.focus();
-  };
-
   // Without a focused mesh there is nothing to edit. The probe shell
   // already renders a friendlier "no project" empty state, so this is
   // belt-and-braces in case the tab is ever mounted standalone.
@@ -345,37 +321,9 @@ export function ProjectSettingsTab() {
 
   return (
     <div className="flex flex-col h-full min-h-0 min-w-0" data-testid="project-settings-tab">
-      <div className="@container px-3 py-2 border-b border-border-subtle shrink-0">
-        <div
-          role="tablist"
-          aria-label="Project settings sections"
-          className="grid grid-cols-2 @[320px]:flex @[320px]:flex-wrap items-center gap-1"
-          onKeyDown={handleTabKeyDown}
-        >
-          {PROJECT_SETTINGS_VIEWS.map((tab) => {
-            const active = view === tab.id;
-            return (
-              <button
-                key={tab.id}
-                id={`project-settings-tab-${tab.id}`}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                aria-controls="project-settings-panel"
-                tabIndex={active ? 0 : -1}
-                onClick={() => setView(tab.id)}
-                data-testid={`project-settings-view-${tab.id}`}
-                className={`min-h-[24px] min-w-[24px] @[320px]:flex-1 inline-flex items-center justify-center rounded-md border px-2 py-1 text-label font-medium whitespace-normal break-words leading-tight transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-accent-cyan ${
-                  active
-                    ? 'bg-accent-cyan/15 border-accent-cyan/40 text-text-primary'
-                    : 'border-transparent text-text-secondary hover:text-text-primary hover:bg-bg-card-hover'
-                }`}
-              >
-                {tab.label}
-              </button>
-            );
-          })}
-        </div>
+      <div className="px-3 py-2 border-b border-border-subtle shrink-0">
+        <ProbeViewTabs id="project-settings" label="Project settings sections"
+          items={PROJECT_SETTINGS_VIEWS} value={view} onChange={setView} />
       </div>
 
       {/* Issue #729 — global SaveIndicator at the top of the destination.
@@ -395,12 +343,11 @@ export function ProjectSettingsTab() {
         />
       </div>
 
-      <ProbeTabBody
+      <ProbeViewTabPanel
+        id="project-settings"
+        activeTab={view}
         padding="p-3"
         className="space-y-4"
-        role="tabpanel"
-        id="project-settings-panel"
-        aria-labelledby={`project-settings-tab-${view}`}
         data-testid="project-settings-body"
       >
         {loadError !== null ? (
@@ -571,7 +518,7 @@ export function ProjectSettingsTab() {
             )}
           </>
         )}
-      </ProbeTabBody>
+      </ProbeViewTabPanel>
 
       {showDeleteConfirm && mesh && (
         <ConfirmDialog

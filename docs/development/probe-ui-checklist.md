@@ -19,6 +19,37 @@ This is a checklist, not an architecture document. Work through it when you
 touch a tab; each item names the defect it prevents so you can tell whether it
 applies to you.
 
+## 0. View tabs and filter segments
+
+Mutually exclusive choice inside a Probe destination is the Probe Choice
+Strip's contract (ADR-0064, `src/components/Probe/ProbeChoiceStrip.tsx`) —
+never a hand-rolled button row. What the selection *means* picks the form:
+
+- [ ] **Switching what the panel shows is `<ProbeViewTabs>`.** An
+      in-destination view or a grouped destination navigates; the tabs carry
+      the cyan accent active state because navigation is the primary act of
+      a Probe. Pair it with `<ProbeViewTabPanel>` as the destination's one
+      scrolling body, sharing the same base `id` — the tab/panel ARIA
+      relationship then exists without either side writing it.
+- [ ] **Reshaping the data within the current view is
+      `<ProbeFilterSegments>`.** A filter or data mode never navigates, so it
+      never wears the navigation accent: the quiet segmented control reads
+      as the secondary act it is.
+- [ ] **Items are data.** Declare `{ id, label, glyph?, hint?, count? }` plus
+      `value`/`onChange`. ARIA roles, roving tabindex, arrow/Home/End
+      keyboard behavior, painting, hit targets and narrow-width wrapping
+      live inside the module — a call site that writes `role="tab"`,
+      `aria-selected` or selection class lists is reinventing the seam.
+- [ ] **Selection state stays controlled.** The strip never owns persistence;
+      remembering a view across destination switches is a separate decision,
+      not a side effect of the control.
+- [ ] **Trust the module's narrow-width layout.** Text tabs sit in a
+      two-column grid below a 320px container width and a wrapping flex row
+      above it. A plain wrapping flex row cannot do this job: `flex-1
+      min-w-0` items shrink instead of wrapping, which crushed the Project
+      Settings labels onto one overlapping row at 240px. Glyph-only items
+      are fixed-size and trail the text items behind a hairline divider.
+
 ## 1. Scroll ownership
 
 The panel shell and keyed destination wrapper clip overflow and provide a
