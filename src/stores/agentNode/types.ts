@@ -37,6 +37,7 @@ export interface AgentNodeState {
   // Node spawned by one run resolves to the same run id shown in its header.
   circuitOwnerships: Record<number, CircuitAgentOwnership>;
   semanticTurns: Record<number, SemanticTurnPayload>;
+  nodeErrors: Record<number, string>;
   activeNodeId: number | null;
   loading: boolean;
   error: string | null;
@@ -174,6 +175,7 @@ export interface AgentNodeState {
   /// `fetchAgentNodes` fan-out. The implementation carries the reasoning.
   refreshCircuitOwnerships: () => Promise<void>;
   setSemanticTurn: (id: number, turn: SemanticTurnPayload | null) => void;
+  setNodeError: (id: number, error: string | null) => void;
   /// Issue #1530 — publish (or clear) one session's stalled-input state, as
   /// reported by the transport's ordered retry buffer. Scoped by `nodeId` so
   /// parallel agents cannot withdraw each other's badges.

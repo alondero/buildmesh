@@ -48,13 +48,24 @@ export function createLifecycleSlice(set: SetAgentNodeState, get: GetAgentNodeSt
     // second spawn_agent while this one is in flight. Issue #1384 —
     // optimistic patch goes through `nodesById` so other entries keep
     // their identity.
-    if (['idle', 'error', 'suspended'].includes(node.status)) {
-      set((state) => ({
-        nodesById: {
-          ...state.nodesById,
-          [nodeId]: { ...state.nodesById[nodeId]!, status: 'spawning' },
-        },
-      }));
+    if (['idle', 'error', 'suspended', 'lost'].includes(node.status)) {
+      set((state) => {
+        const hasErr = state.nodeErrors[nodeId] !== undefined;
+        let nextErrors = state.nodeErrors;
+        if (hasErr) {
+          nextErrors = { ...state.nodeErrors };
+          delete nextErrors[nodeId];
+        }
+        return {
+          nodesById: {
+            ...state.nodesById,
+            [nodeId]: { ...state.nodesById[nodeId]!, status: 'spawning' },
+          },
+          ...(hasErr ? { nodeErrors: nextErrors } : {}),
+        };
+      });
+    } else {
+      get().setNodeError(nodeId, null);
     }
     try {
       await api.spawnAgent({
@@ -76,6 +87,7 @@ export function createLifecycleSlice(set: SetAgentNodeState, get: GetAgentNodeSt
       const current = get().nodesById[nodeId];
       if (runtime.spawnRequests.get(nodeId) === request && current &&
           ['idle', 'spawning', 'error'].includes(current.status)) {
+        const message = formatError(e);
         runtime.failedAutoSpawns.add(nodeId);
         runtime.nodeRevision += 1;
         set((state) => ({
@@ -83,7 +95,8 @@ export function createLifecycleSlice(set: SetAgentNodeState, get: GetAgentNodeSt
             ...state.nodesById,
             [nodeId]: { ...state.nodesById[nodeId]!, status: 'error' },
           },
-          error: formatError(e),
+          nodeErrors: { ...state.nodeErrors, [nodeId]: message },
+          error: message,
         }));
       }
       throw e;
