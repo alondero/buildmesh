@@ -494,8 +494,9 @@ full hash are two identities for one commit, and both sides of the
 `binding-drift` comparison use the resolved one (issue #2350).
 
 That identity also covers the environment the gates ran in — `NODE_OPTIONS`,
-`RUSTFLAGS`, `CARGO_TARGET_DIR`, `CC`, `CXX` and `TS_RS_EXPORT_DIR` — so a
-receipt describes one run rather than one tree. Keeping `CARGO_TARGET_DIR` in
+`RUSTFLAGS`, `BUILDMESH_RUST_DEBUG_SYMBOLS`, `CARGO_PROFILE_DEV_DEBUG`,
+`CARGO_PROFILE_TEST_DEBUG`, `CARGO_TARGET_DIR`, `CC`, `CXX` and
+`TS_RS_EXPORT_DIR` — so a receipt describes one run rather than one tree. Keeping `CARGO_TARGET_DIR` in
 it is a deliberate call, not an oversight: the variable redirects build output,
 so the harness treats a change to it as a change of run and asks for
 verification again (issue #2377). Verifying under one target directory and

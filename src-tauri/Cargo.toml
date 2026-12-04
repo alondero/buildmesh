@@ -255,3 +255,7 @@ panic = "abort"
 
 [profile.dev]
 opt-level = 0
+debug = 0
+
+[profile.test]
+debug = 0

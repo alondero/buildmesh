@@ -6,7 +6,6 @@ import {
 } from '../../src/lib/tauri';
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
-const settleAck = () => new Promise((resolve) => setTimeout(resolve, 25));
 type TestChannel = { id: number; onmessage: (message: unknown) => void };
 function channel(command: string): TestChannel {
   const calls = vi.mocked(invoke).mock.calls.filter(([name]) => name === command);
@@ -39,10 +38,11 @@ describe.each([
     expect(chunks).toEqual([]);
     expect(vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === 'acknowledge_pty_output')).toEqual([]);
     release(new Uint8Array([0xe2]).buffer);
-    await settleAck();
-    expect(chunks).toEqual([new Uint8Array([0xe2]), ...later]);
-    expect(invoke).toHaveBeenCalledWith('acknowledge_pty_output', {
-      sessionId: 2727, channelId: output.id, sequence: 4, buildRun,
+    await vi.waitFor(() => {
+      expect(chunks).toEqual([new Uint8Array([0xe2]), ...later]);
+      expect(invoke).toHaveBeenCalledWith('acknowledge_pty_output', {
+        sessionId: 2727, channelId: output.id, sequence: 4, buildRun,
+      });
     });
   });
 
@@ -54,14 +54,17 @@ describe.each([
       if (cmd === 'acknowledge_pty_output') await new Promise<void>(resolve => { finishAck = resolve; });
     });
     output.onmessage(new Uint8Array([1]));
-    await settleAck();
+    await vi.waitFor(() => {
+      expect(vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === 'acknowledge_pty_output')).toHaveLength(1);
+    });
     for (let index = 0; index < 7; index++) output.onmessage(new Uint8Array([2]));
     await tick();
     expect(vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === 'acknowledge_pty_output')).toHaveLength(1);
     finishAck();
-    await settleAck();
-    expect(invoke).toHaveBeenLastCalledWith('acknowledge_pty_output', {
-      sessionId: 2727, channelId: output.id, sequence: 8, buildRun,
+    await vi.waitFor(() => {
+      expect(invoke).toHaveBeenLastCalledWith('acknowledge_pty_output', {
+        sessionId: 2727, channelId: output.id, sequence: 8, buildRun,
+      });
     });
     // Settle the second IPC before teardown.
     finishAck();
@@ -82,13 +85,14 @@ describe.each([
     const replacement = channel(command);
     replacement.onmessage(new Uint8Array([3]));
     release(new Uint8Array([1]).buffer);
-    await settleAck();
+    await vi.waitFor(() => {
+      expect(invoke).toHaveBeenCalledWith('acknowledge_pty_output', {
+        sessionId: 2727, channelId: replacement.id, sequence: 1, buildRun,
+      });
+    });
     expect(obsolete).not.toHaveBeenCalled();
     expect(queuedRead).not.toHaveBeenCalled();
     expect(current).toHaveBeenCalledExactlyOnceWith(new Uint8Array([3]));
-    expect(invoke).toHaveBeenCalledWith('acknowledge_pty_output', {
-      sessionId: 2727, channelId: replacement.id, sequence: 1, buildRun,
-    });
     expect(vi.mocked(invoke).mock.calls.filter(([cmd, args]) =>
       cmd === 'acknowledge_pty_output' && args?.channelId === old.id)).toEqual([]);
   });

@@ -12,8 +12,9 @@ const browserFiles = [
 export default defineConfig({
   plugins: [react()],
   test: {
-    // The forks pool has reported zero-test success in Windows worktrees (#1257).
-    pool: 'threads',
+    pool: 'vmThreads',
+    vmMemoryLimit: '256MB',
+    maxWorkers: '50%',
     passWithNoTests: false,
     environment: 'jsdom',
     globals: true,

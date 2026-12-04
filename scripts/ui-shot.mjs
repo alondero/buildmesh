@@ -203,6 +203,10 @@ async function getPage() {
         'Installing the mock IPC script',
       );
       const diagnostics = collectPageErrors(page);
+      await page.route('https://fonts.googleapis.com/**', route =>
+        route.fulfill({ status: 200, contentType: 'text/css', body: '' }));
+      await page.route('https://fonts.gstatic.com/**', route =>
+        route.fulfill({ status: 200, contentType: 'font/woff2', body: '' }));
       // NOT networkidle: index.html preconnects to Google Fonts, which never
       // settles on an offline/proxied host. Wait for the DOM, then for the app
       // to actually mount something under #root.

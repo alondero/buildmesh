@@ -57,6 +57,7 @@ const RUST_TOOLING_FILES = new Set([
   'scripts/ci/changed-scope.mjs', // Selects CI's Rust graph.
   'scripts/ci/run-guarded.mjs', // Supervises CI and local Rust processes.
   'scripts/rust-test-shards.mjs', // Compiles and executes the Rust test targets.
+  'scripts/rust-local-rustflags.mjs',
   'scripts/ci/rust-shards.mjs', // Partitions the discovered unit-test names.
   'scripts/check-rust-shard-coverage.mjs', // Validates the plan against libtest.
   'scripts/ci/run-rust-shard.mjs',

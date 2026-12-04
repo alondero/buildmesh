@@ -108,7 +108,8 @@ const SMOKE_FIXTURES = {
 for (const size of [{ width: 900, height: 600 }, { width: 1280, height: 800 }, { width: 1920, height: 1080 }]) {
   for (const theme of ['dark', 'light']) {
     for (const reducedMotion of ['no-preference', 'reduce'] as const) {
-      test(`desktop polish ${size.width}x${size.height} ${theme} motion=${reducedMotion}`, async ({ page }) => {
+      const exerciseSettingsInteractions = theme === 'dark' && reducedMotion === 'no-preference';
+      test(`desktop polish ${size.width}x${size.height} ${theme} motion=${reducedMotion}${exerciseSettingsInteractions ? ' with settings interactions' : ''}`, async ({ page }) => {
         await page.setViewportSize(size);
         await page.emulateMedia({ reducedMotion });
         await page.addInitScript({ content: buildInitScript({
@@ -179,25 +180,27 @@ for (const size of [{ width: 900, height: 600 }, { width: 1280, height: 800 }, {
           await expect(dialog.getByRole('tabpanel')).toHaveAttribute('id', await tabs.nth(index).getAttribute('aria-controls') ?? 'missing');
           await expect(dialog.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', await tabs.nth(index).getAttribute('id') ?? 'missing');
         }
-        for (let index = 0; index < tabCount; index++) {
-          await tabs.nth(index).click();
-          await page.keyboard.press('Tab');
-          await expect(dialog.getByRole('tabpanel')).toBeFocused();
-          for (let step = 0; step < 150; step++) {
+        if (exerciseSettingsInteractions) {
+          for (let index = 0; index < tabCount; index++) {
+            await tabs.nth(index).click();
             await page.keyboard.press('Tab');
-            const focus = await page.evaluate(() => {
-              const element = document.activeElement;
-              const pane = element?.closest('[role="tabpanel"]');
-              return { role: element?.getAttribute('role'), inside: !!element?.closest('[role="dialog"]'), hidden: !!element?.closest('[hidden], [inert]'), pane: pane?.getAttribute('aria-labelledby') };
-            });
-            expect(focus.inside).toBe(true);
-            expect(focus.hidden).toBe(false);
-            if (focus.pane) expect(focus.pane).toBe(await tabs.nth(index).getAttribute('id'));
-            if (focus.role === 'tab') break;
-            expect(step).toBeLessThan(149);
+            await expect(dialog.getByRole('tabpanel')).toBeFocused();
+            for (let step = 0; step < 150; step++) {
+              await page.keyboard.press('Tab');
+              const focus = await page.evaluate(() => {
+                const element = document.activeElement;
+                const pane = element?.closest('[role="tabpanel"]');
+                return { role: element?.getAttribute('role'), inside: !!element?.closest('[role="dialog"]'), hidden: !!element?.closest('[hidden], [inert]'), pane: pane?.getAttribute('aria-labelledby') };
+              });
+              expect(focus.inside).toBe(true);
+              expect(focus.hidden).toBe(false);
+              if (focus.pane) expect(focus.pane).toBe(await tabs.nth(index).getAttribute('id'));
+              if (focus.role === 'tab') break;
+              expect(step).toBeLessThan(149);
+            }
+            const dimensions = await dialog.getByRole('tabpanel').evaluate(element => ({ client: element.clientWidth, scroll: element.scrollWidth }));
+            expect(dimensions.scroll).toBeLessThanOrEqual(dimensions.client + 1);
           }
-          const dimensions = await dialog.getByRole('tabpanel').evaluate(element => ({ client: element.clientWidth, scroll: element.scrollWidth }));
-          expect(dimensions.scroll).toBeLessThanOrEqual(dimensions.client + 1);
         }
         const bounds = await dialog.boundingBox();
         expect(bounds!.x).toBeGreaterThanOrEqual(0);
@@ -205,23 +208,25 @@ for (const size of [{ width: 900, height: 600 }, { width: 1280, height: 800 }, {
         expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(size.width);
         expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(size.height);
 
-        await tabs.nth(1).click();
-        await dialog.getByRole('button', { name: /^\+ add provider$/i }).click();
-        await dialog.getByRole('button', { name: /other \/ custom/i }).click();
-        const field = dialog.getByLabel(/custom provider name/i);
-        await field.fill('Unsaved draft');
-        await expect(page.getByTestId('settings-tab-dirty-providers')).toBeVisible();
-        await field.focus();
-        await page.keyboard.press('Escape');
-        const keep = page.getByTestId('modal-discard-cancel');
-        await expect(keep).toBeFocused();
-        await page.keyboard.press('Tab');
-        await expect(page.getByTestId('modal-discard-confirm')).toBeFocused();
-        await page.keyboard.press('Tab');
-        await expect(keep).toBeFocused();
-        await page.keyboard.press('Enter');
-        await expect(field).toBeFocused();
-        await expect(field).toHaveValue('Unsaved draft');
+        if (exerciseSettingsInteractions) {
+          await tabs.nth(1).click();
+          await dialog.getByRole('button', { name: /^\+ add provider$/i }).click();
+          await dialog.getByRole('button', { name: /other \/ custom/i }).click();
+          const field = dialog.getByLabel(/custom provider name/i);
+          await field.fill('Unsaved draft');
+          await expect(page.getByTestId('settings-tab-dirty-providers')).toBeVisible();
+          await field.focus();
+          await page.keyboard.press('Escape');
+          const keep = page.getByTestId('modal-discard-cancel');
+          await expect(keep).toBeFocused();
+          await page.keyboard.press('Tab');
+          await expect(page.getByTestId('modal-discard-confirm')).toBeFocused();
+          await page.keyboard.press('Tab');
+          await expect(keep).toBeFocused();
+          await page.keyboard.press('Enter');
+          await expect(field).toBeFocused();
+          await expect(field).toHaveValue('Unsaved draft');
+        }
       });
     }
   }

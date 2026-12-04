@@ -89,9 +89,9 @@ IPC. Focused `check.ps1` targets remain available during implementation.
 
 > **Worktree tip.** Inside a worktree (path contains `.claude/worktrees/`),
 > `check.ps1` already handles the Windows-specific gotchas (clears the
-> environment an agent shell leaks, forces vitest `--pool=threads`, builds
-> `dist/mobile` first). Prefer it over running the raw commands — the raw forms
-> false-green in a worktree.
+> environment an agent shell leaks, runs vitest with `vmThreads`, builds
+> `dist/mobile` first). Prefer it over running the raw commands in a fresh
+> worktree.
 >
 > The cleared variables are `NODE_ENV`, `npm_config_omit`, `COMMANDCODE_SCRATCHPAD`
 > and `BUILDMESH_PREFILL` (issue #1426). A leaked `NODE_ENV=production` is the

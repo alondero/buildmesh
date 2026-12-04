@@ -1,5 +1,8 @@
 import { defineConfig, devices } from '@playwright/test';
+import { availableParallelism } from 'node:os';
 import { baseConfig } from './playwright.config.base';
+
+const browserSmokeWorkers = Math.min(6, Math.max(1, Math.floor(availableParallelism() / 2)));
 
 export default defineConfig({
   ...baseConfig,
@@ -41,6 +44,7 @@ export default defineConfig({
     {
       name: 'verify-smoke',
       testMatch: /verify-smoke\.spec\.ts$/,
+      workers: browserSmokeWorkers,
       use: { ...devices['Desktop Chrome'] },
     },
   ],

@@ -90,11 +90,6 @@ export function readVitestLegs(source = fs.readFileSync(workflowPath, 'utf8')) {
   return legs;
 }
 
-/**
- * The vitest arguments split into the part that decides *which* suite runs and
- * the shard pair. `--pool=threads` is a pool choice, not a filter, and is
- * asserted separately by the workflow's own comment (#1257).
- */
 function parseArgs(args) {
   const tokens = args.split(/\s+/).filter(Boolean);
   const shardToken = tokens.find((token) => token.startsWith('--shard='));

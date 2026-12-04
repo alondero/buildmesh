@@ -116,100 +116,84 @@ async function openBar(page: Page, layout: { platform: string | null }, textScal
   await expect(page.getByTestId('titlebar-command-search')).toBeVisible();
 }
 
+async function expectCentredGeometry(page: Page, layoutName: string, width: number, textScale: number) {
+  const geometry = await headerGeometry(page);
+  const displacement = Math.abs(geometry.field.centre - geometry.viewportCentre);
+  expect(
+    displacement,
+    `the command field sits ${displacement.toFixed(1)}px off the window centre on ${layoutName} at ${width}px, ${textScale}% text`,
+  ).toBeLessThanOrEqual(2);
+
+  // No header cell may overflow: the side tracks are capped, so their
+  // content has to shrink or truncate rather than run under the field.
+  for (const [index, cell] of geometry.cells.entries()) {
+    expect(
+      cell.scrollWidth,
+      `header cell ${index} overflows on ${layoutName} at ${width}px, ${textScale}% text (${cell.scrollWidth} > ${cell.clientWidth})`,
+    ).toBeLessThanOrEqual(cell.clientWidth + 1);
+  }
+
+  // The three cells must tile the bar without overlapping: left, centre
+  // (the field), right.
+  expect(geometry.cells.length).toBeGreaterThanOrEqual(3);
+  const [left, centre, right] = geometry.cells;
+  expect(left.right).toBeLessThanOrEqual(centre.left + 1);
+  expect(centre.right).toBeLessThanOrEqual(right.left + 1);
+  expect(geometry.field.left).toBeGreaterThanOrEqual(left.left - 1);
+  expect(geometry.field.right).toBeLessThanOrEqual(right.right + 1);
+}
+
+async function expectYieldingGeometry(page: Page, layoutName: string, width: number, textScale: number) {
+  const geometry = await headerGeometry(page);
+  // Below the breakpoint the side tracks are content-sized, so nothing
+  // overflows — but the field may not be squeezed out of the bar either.
+  for (const [index, cell] of geometry.cells.entries()) {
+    expect(
+      cell.scrollWidth,
+      `header cell ${index} overflows on ${layoutName} at ${width}px, ${textScale}% text (${cell.scrollWidth} > ${cell.clientWidth})`,
+    ).toBeLessThanOrEqual(cell.clientWidth + 1);
+  }
+  const [left, centre, right] = geometry.cells;
+  expect(left.right).toBeLessThanOrEqual(centre.left + 1);
+  expect(centre.right).toBeLessThanOrEqual(right.left + 1);
+  expect(geometry.field.width).toBeGreaterThan(0);
+}
+
 for (const layout of chromeLayouts) {
-  for (const width of widths) {
-    test(`the command field stays viewport-centred on ${layout.name} at ${width}px`, async ({
-      page,
-    }) => {
-      await page.setViewportSize({ width, height: 900 });
-      await openBar(page, layout, 100);
+  for (const textScale of [100, 150] as const) {
+    const centredWidths = textScale === 150 ? scaledWidths : widths;
+    const ladderWidths = [...new Set([...centredWidths, ...yieldsWidths])].sort((a, b) => b - a);
+    const labelledWidth = textScale === 150 ? 2550 : 1700;
+    const scopeWidth = textScale === 150 ? 3000 : 2000;
+
+    test(`the command field ladder holds on ${layout.name} at ${textScale}% text across live resizes`, async ({ page }) => {
+      await page.setViewportSize({ width: ladderWidths[0], height: 900 });
+      await openBar(page, layout, textScale);
 
       // The grid search mounts in every mode except Single (issue #2683).
       await expect(page.getByTestId('grid-controls')).toBeVisible();
       await selectMeshScope(page);
 
-      const geometry = await headerGeometry(page);
-      const displacement = Math.abs(geometry.field.centre - geometry.viewportCentre);
-      expect(
-        displacement,
-        `the command field sits ${displacement.toFixed(1)}px off the window centre on ${layout.name} at ${width}px`,
-      ).toBeLessThanOrEqual(2);
-
-      // No header cell may overflow: the side tracks are capped, so their
-      // content has to shrink or truncate rather than run under the field.
-      for (const [index, cell] of geometry.cells.entries()) {
-        expect(
-          cell.scrollWidth,
-          `header cell ${index} overflows on ${layout.name} at ${width}px (${cell.scrollWidth} > ${cell.clientWidth})`,
-        ).toBeLessThanOrEqual(cell.clientWidth + 1);
-      }
-
-      // The three cells must tile the bar without overlapping: left, centre
-      // (the field), right.
-      expect(geometry.cells.length).toBeGreaterThanOrEqual(3);
-      const [left, centre, right] = geometry.cells;
-      expect(left.right).toBeLessThanOrEqual(centre.left + 1);
-      expect(centre.right).toBeLessThanOrEqual(right.left + 1);
-      expect(geometry.field.left).toBeGreaterThanOrEqual(left.left - 1);
-      expect(geometry.field.right).toBeLessThanOrEqual(right.right + 1);
-    });
-  }
-
-  for (const width of scaledWidths) {
-    test(`the command field stays viewport-centred on ${layout.name} at 150% text, ${width}px`, async ({
-      page,
-    }) => {
-      await page.setViewportSize({ width, height: 900 });
-      await openBar(page, layout, 150);
-
-      await expect(page.getByTestId('grid-controls')).toBeVisible();
-      await selectMeshScope(page);
-
-      const geometry = await headerGeometry(page);
-      const displacement = Math.abs(geometry.field.centre - geometry.viewportCentre);
-      expect(
-        displacement,
-        `the command field sits ${displacement.toFixed(1)}px off the window centre on ${layout.name} at 150% text, ${width}px`,
-      ).toBeLessThanOrEqual(2);
-
-      for (const [index, cell] of geometry.cells.entries()) {
-        expect(
-          cell.scrollWidth,
-          `header cell ${index} overflows on ${layout.name} at 150% text, ${width}px (${cell.scrollWidth} > ${cell.clientWidth})`,
-        ).toBeLessThanOrEqual(cell.clientWidth + 1);
-      }
-
-      const [left, centre, right] = geometry.cells;
-      expect(left.right).toBeLessThanOrEqual(centre.left + 1);
-      expect(centre.right).toBeLessThanOrEqual(right.left + 1);
-      expect(geometry.field.left).toBeGreaterThanOrEqual(left.left - 1);
-      expect(geometry.field.right).toBeLessThanOrEqual(right.right + 1);
-    });
-  }
-
-  for (const width of yieldsWidths) {
-    for (const textScale of [100, 150]) {
-      test(`the bar still holds together on ${layout.name} below ${CENTRED_GRID_MIN_WIDTH}px at ${width}px, ${textScale}% text`, async ({
-        page,
-      }) => {
+      for (const width of ladderWidths) {
         await page.setViewportSize({ width, height: 900 });
-        await openBar(page, layout, textScale);
-        await selectMeshScope(page);
+        const compact = width < labelledWidth;
+        const scopeLabel = width >= scopeWidth;
+        await page.waitForFunction(
+          ({ compact: expectedCompact, scopeLabel: expectedScopeLabel }) => {
+            const compactActual = Boolean(document.querySelector('[data-testid="view-selector"]'));
+            const scopeLabelActual = Boolean(document.querySelector('[data-testid="scope-label"]'));
+            return compactActual === expectedCompact && scopeLabelActual === expectedScopeLabel;
+          },
+          { compact, scopeLabel },
+        );
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(undefined)))));
 
-        const geometry = await headerGeometry(page);
-        // Below the breakpoint the side tracks are content-sized, so nothing
-        // overflows — but the field may not be squeezed out of the bar either.
-        for (const [index, cell] of geometry.cells.entries()) {
-          expect(
-            cell.scrollWidth,
-            `header cell ${index} overflows on ${layout.name} at ${width}px, ${textScale}% text (${cell.scrollWidth} > ${cell.clientWidth})`,
-          ).toBeLessThanOrEqual(cell.clientWidth + 1);
+        if (width >= CENTRED_GRID_MIN_WIDTH) {
+          await expectCentredGeometry(page, layout.name, width, textScale);
+        } else {
+          await expectYieldingGeometry(page, layout.name, width, textScale);
         }
-        const [left, centre, right] = geometry.cells;
-        expect(left.right).toBeLessThanOrEqual(centre.left + 1);
-        expect(centre.right).toBeLessThanOrEqual(right.left + 1);
-        expect(geometry.field.width).toBeGreaterThan(0);
-      });
-    }
+      }
+    });
   }
 }
