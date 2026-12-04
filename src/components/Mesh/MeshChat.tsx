@@ -144,14 +144,14 @@ function Conversation({ mesh }: { mesh: Mesh }) {
 
   return <section aria-label="Mesh Chat" className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
     <header className="shrink-0 border-b border-border-subtle px-5 py-3">
-      <div className="mx-auto flex max-w-4xl flex-wrap items-baseline gap-x-3">
+      <div className="flex flex-wrap items-baseline gap-x-3">
         <h2 className="min-w-0 truncate text-base font-semibold text-text-primary" title={mesh.name}>{mesh.name}</h2>
         <p className="text-xs text-text-secondary">{members.length} {members.length === 1 ? 'node' : 'nodes'}</p>
       </div>
     </header>
     <div ref={log} role="log" aria-label={`${mesh.name} messages`} aria-live="polite" className="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden px-5 py-4"
       onScroll={e => { const el = e.currentTarget; atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48; }}>
-      <div className="mx-auto mt-auto w-full max-w-4xl shrink-0">
+      <div className="mt-auto w-full shrink-0">
         {!room.messages.length && <p className="my-6 text-sm text-text-secondary">Start the conversation with Companion. New nodes will report here as they work.</p>}
         {room.messages.map((m, index) => {
           const date = new Date(m.at);
@@ -192,7 +192,7 @@ function Conversation({ mesh }: { mesh: Mesh }) {
       </div>
     </div>
     <div className="shrink-0 px-5 pb-4">
-      <div className="mx-auto max-w-4xl">
+      <div className="w-full">
         {ownTask && taskError && <p role="alert" className="px-4 text-xs text-status-error">{taskError}</p>}
         {room.storageError && <p role="alert" className="px-4 text-xs text-status-warning">{room.storageError}</p>}
         {companionRunning(ownTask) && <div className="flex flex-wrap items-center gap-3 px-5 py-2 text-xs text-accent-violet-strong">

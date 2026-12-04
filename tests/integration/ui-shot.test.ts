@@ -46,6 +46,7 @@ const hangingSteps = resolve(repoRoot, 'tests', 'integration', 'ui-shot-hanging.
 const hangingImportSteps = resolve(repoRoot, 'tests', 'integration', 'ui-shot-hanging-import.steps.mjs');
 const recordingSteps = resolve(repoRoot, 'tests', 'integration', 'ui-shot-recording.steps.mjs');
 const idleAnimationSteps = resolve(repoRoot, 'tests', 'integration', 'ui-shot-idle-animation.steps.mjs');
+const meshChatWidthSteps = resolve(repoRoot, 'tests', 'integration', 'ui-shot-mesh-chat-width.steps.mjs');
 
 async function freePort() {
   const server = createTcpServer();
@@ -171,6 +172,28 @@ describe('ui-shot mock mode', () => {
         '--steps', resolve(repoRoot, 'tests/integration/ui-shot-critical-ux.steps.mjs'),
       ]);
       expect(result.code, result.stderr).toBe(0);
+    } finally {
+      await rm(folder, { recursive: true, force: true });
+    }
+  }, TEST_DEADLINE_MS);
+
+  it('fills the Mesh Chat workspace width with the transcript, header and composer', async () => {
+    const folder = await mkdtemp(join(tmpdir(), 'buildmesh-ui-shot-mesh-chat-'));
+    try {
+      const port = await freePort();
+      const output = join(folder, 'mesh-chat.png');
+      const result = await runUiShot([
+        '--out', output,
+        '--mock',
+        '--serve',
+        '--mock-url', `http://127.0.0.1:${port}`,
+        '--steps', meshChatWidthSteps,
+        '--selector', 'section[aria-label="Mesh Chat"]',
+      ]);
+
+      expect(result.code, result.stderr).toBe(0);
+      expect(result.stdout).toContain('PASS: Mesh Chat transcript, header and composer fill the workspace content width');
+      expect((await stat(output)).size).toBeGreaterThan(0);
     } finally {
       await rm(folder, { recursive: true, force: true });
     }
