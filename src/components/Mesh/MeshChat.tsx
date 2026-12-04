@@ -8,7 +8,7 @@ import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { useAllAgentNodes, useAgentNodeStore } from '../../stores/agentNodeStore';
 import { useMeshStore, type Mesh } from '../../stores/meshStore';
 import { companionRunning, useCompanionStore } from '../../stores/companionStore';
-import { loadRoom, postMessage, updateComposer, useComposer, useMeshRooms, useRoom } from '../../stores/meshRoomStore';
+import { loadRoom, postMessage, updateComposer, useComposer, useMeshRooms, useRoom, type RoomMessage } from '../../stores/meshRoomStore';
 import { useUIStore } from '../../stores/uiStore';
 import {
   buildMentionTargets, filterMentionTargets, findMentionTrigger, insertMention, prependMention,
@@ -47,6 +47,17 @@ function useRoomTranscripts(meshId: number) {
 function Conversation({ mesh }: { mesh: Mesh }) {
   const nodes = useAllAgentNodes();
   const members = useMemo(() => nodes.filter(n => n.mesh_id === mesh.id), [mesh.id, nodes]);
+  const nodeById = useMemo(() => new Map(nodes.map(n => [n.id, n])), [nodes]);
+  const nodeNames = useMeshRooms(s => s.nodeNames);
+  const displayAuthor = (m: RoomMessage): string => {
+    if (m.nodeId === undefined) return m.author;
+    return nodeById.get(m.nodeId)?.name ?? nodeNames[m.nodeId] ?? m.author;
+  };
+  const displayRecipient = (m: RoomMessage): string | undefined => {
+    if (m.recipient === undefined) return undefined;
+    if (m.recipientNodeId === undefined) return m.recipient;
+    return nodeById.get(m.recipientNodeId)?.name ?? nodeNames[m.recipientNodeId] ?? m.recipient;
+  };
   const mentionTargets = useMemo(() => buildMentionTargets(members), [members]);
   const room = useRoom(mesh.id);
   const task = useCompanionStore(s => s.task);
@@ -114,7 +125,7 @@ function Conversation({ mesh }: { mesh: Mesh }) {
         try {
           if (target.kind === 'assistant') {
             const messages = useMeshRooms.getState().rooms[mesh.id]?.messages ?? room.messages;
-            const context = messages.slice(-12).map(m => ({ author: m.author, to: m.recipient, text: m.text.slice(-400) }));
+            const context = messages.slice(-12).map(m => ({ author: displayAuthor(m), to: displayRecipient(m), text: m.text.slice(-400) }));
             const ok = await useCompanionStore.getState().execute(body, mesh.id, JSON.stringify(context));
             if (!ok) throw new Error(useCompanionStore.getState().error || 'Companion is working on another request.');
           } else {
@@ -123,7 +134,8 @@ function Conversation({ mesh }: { mesh: Mesh }) {
             }
             const receipt = await handoverToAgent(target.nodeId, body, mesh.id);
             postMessage(mesh.id, { id: crypto.randomUUID(), at: sentAt, author: 'You', kind: 'user',
-              receipt: receipt ?? undefined, recipient: target.name, text: body });
+              recipient: target.name, recipientNodeId: target.kind === 'node' ? target.nodeId : undefined,
+              receipt: receipt ?? undefined, text: body });
           }
         } catch (cause) {
           failed.push({ target, message: formatError(cause) });
@@ -157,21 +169,24 @@ function Conversation({ mesh }: { mesh: Mesh }) {
           const date = new Date(m.at);
           const day = date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
           const newDay = !index || date.toDateString() !== new Date(room.messages[index - 1].at).toDateString();
-          const authorNode = m.kind === 'node' && m.nodeId !== undefined
-            ? members.find(n => n.id === m.nodeId && n.status !== 'archived')
-            : undefined;
+          const authorNode = m.nodeId !== undefined ? nodeById.get(m.nodeId) : undefined;
+          const authorActive = authorNode !== undefined && authorNode.status !== 'archived';
+          const authorGone = m.nodeId !== undefined && !authorActive;
+          const authorName = displayAuthor(m);
+          const recipientName = displayRecipient(m);
           return <div key={m.id}>
             {newDay && <div className="my-3 flex items-center gap-3 text-xs text-text-muted"><hr className="flex-1 border-border-subtle" />{day}<hr className="flex-1 border-border-subtle" /></div>}
             <article className="flex gap-3 py-2">
-              <span aria-hidden className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg text-xs font-semibold ${m.kind === 'assistant' ? 'bg-accent-violet/15 text-accent-violet-strong' : m.kind === 'user' ? 'bg-bg-card-hover text-text-primary' : 'bg-accent-cyan/10 text-accent-cyan'}`}>{m.kind === 'assistant' ? '✦' : m.author.slice(0, 2).toUpperCase()}</span>
+              <span aria-hidden className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg text-xs font-semibold ${m.kind === 'assistant' ? 'bg-accent-violet/15 text-accent-violet-strong' : m.kind === 'user' ? 'bg-bg-card-hover text-text-primary' : authorGone ? 'bg-bg-card-hover text-text-muted' : 'bg-accent-cyan/10 text-accent-cyan'}`}>{m.kind === 'assistant' ? '✦' : authorName.slice(0, 2).toUpperCase()}</span>
               <div className="min-w-0 flex-1"><div className="flex flex-wrap items-baseline gap-x-2">
-                {authorNode
-                  ? <button type="button" title={`Open ${m.author}`} className="min-w-[24px] break-all text-left text-sm font-semibold leading-6 text-text-primary hover:text-accent-cyan hover:underline focus-visible:outline focus-visible:outline-1 focus-visible:outline-accent-cyan"
-                    onClick={() => { focusAgentNode(authorNode.id); }}>{m.author}</button>
-                  : <strong className="break-all text-sm text-text-primary">{m.author}</strong>}
-                {m.recipient && <span className="break-all text-xs text-text-muted">to {m.recipient}</span>}
+                {authorNode && authorActive
+                  ? <button type="button" title={`Open ${authorName}`} className="min-w-[24px] break-all text-left text-sm font-semibold leading-6 text-text-primary hover:text-accent-cyan hover:underline focus-visible:outline focus-visible:outline-1 focus-visible:outline-accent-cyan"
+                    onClick={() => { focusAgentNode(authorNode.id); }}>{authorName}</button>
+                  : <strong className={`break-all text-sm ${authorGone ? 'text-text-muted' : 'text-text-primary'}`}
+                      title={authorGone ? 'This node is no longer active' : undefined}>{authorName}</strong>}
+                {recipientName && <span className="break-all text-xs text-text-muted">to {recipientName}</span>}
                 <time dateTime={date.toISOString()} className="text-2xs text-text-muted">{date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time>
-                {members.some(n => n.id === m.nodeId && n.provider !== 'terminal') && <button type="button" className="text-xs text-text-secondary hover:text-accent-cyan" aria-label={`Reply to ${m.author}`}
+                {members.some(n => n.id === m.nodeId && n.provider !== 'terminal') && <button type="button" className="text-xs text-text-secondary hover:text-accent-cyan" aria-label={`Reply to ${authorName}`}
                   onClick={() => {
                     const replyNode = members.find(n => n.id === m.nodeId && n.provider !== 'terminal');
                     if (!replyNode) return;

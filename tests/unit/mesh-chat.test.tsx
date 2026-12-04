@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { MeshChat } from '../../src/components/Mesh/MeshChat';
 import { useMeshStore } from '../../src/stores/meshStore';
 import { useCompanionStore } from '../../src/stores/companionStore';
-import { useMeshRooms, postMessage, updateComposer } from '../../src/stores/meshRoomStore';
+import { useMeshRooms, postMessage, updateComposer, watchMeshRooms } from '../../src/stores/meshRoomStore';
 import { useAgentNodeStore } from '../../src/stores/agentNodeStore';
 import { useUIStore } from '../../src/stores/uiStore';
 import { seedAgentNodes } from './helpers/seedAgentNodes';
@@ -63,7 +63,7 @@ beforeEach(() => {
     companionTask({ prompt, mesh_id: meshId ?? null }));
   useMeshStore.setState({ meshes: [mesh], meshesById: new Map([[1, mesh]]), selectedMeshId: 1 });
   useCompanionStore.setState({ task: null, visible: false, starting: false, error: null });
-  useMeshRooms.setState({ rooms: {} });
+  useMeshRooms.setState({ rooms: {}, nodeNames: {} });
   updateComposer(1, { draft: '', sending: false, error: '' });
   useUIStore.setState({ viewMode: 'chat', lastNonSingleMode: 'mesh' });
   seedNodes();
@@ -271,6 +271,102 @@ describe('MeshChat node navigation', () => {
     const assistantArticle = screen.getByText('Companion update').closest('article') as HTMLElement;
     expect(within(userArticle).queryByRole('button', { name: 'You', exact: true })).toBeNull();
     expect(within(assistantArticle).queryByRole('button', { name: 'Companion', exact: true })).toBeNull();
+  });
+});
+
+describe('MeshChat node identity', () => {
+  it('greys out the author of a message whose node is no longer active', () => {
+    render(<MeshChat />);
+    act(() => {
+      postMessage(1, { id: 'gone-node', at: 1, author: 'diff-panel-refactor', nodeId: 3, kind: 'node', text: 'Node update' });
+    });
+    expect(screen.getByRole('button', { name: 'diff-panel-refactor', exact: true })).toBeTruthy();
+
+    act(() => {
+      seedAgentNodes([
+        makeAgentNode({ id: 2, mesh_id: 1, position: 0, name: 'fix-terminal-blank', provider: 'claude' }),
+        makeAgentNode({ id: 4, mesh_id: 1, position: 2, name: 'shell', provider: 'terminal' }),
+      ]);
+    });
+
+    expect(screen.queryByRole('button', { name: 'diff-panel-refactor', exact: true })).toBeNull();
+    const author = screen.getByText('diff-panel-refactor', { exact: true });
+    expect(author.className).toContain('text-text-muted');
+  });
+
+  it('shows the current node name on earlier messages after a rename', () => {
+    render(<MeshChat />);
+    act(() => {
+      postMessage(1, { id: 'renamed', at: 1, author: 'old-parser-name', nodeId: 3, kind: 'node', text: 'Node update' });
+    });
+    expect(screen.queryByText('old-parser-name', { exact: true })).toBeNull();
+    expect(screen.getByRole('button', { name: 'diff-panel-refactor', exact: true })).toBeTruthy();
+
+    act(() => {
+      seedAgentNodes([
+        makeAgentNode({ id: 2, mesh_id: 1, position: 0, name: 'fix-terminal-blank', provider: 'claude' }),
+        makeAgentNode({ id: 3, mesh_id: 1, position: 1, name: 'new-parser-name', provider: 'codex' }),
+        makeAgentNode({ id: 4, mesh_id: 1, position: 2, name: 'shell', provider: 'terminal' }),
+      ]);
+    });
+
+    expect(screen.queryByRole('button', { name: 'diff-panel-refactor', exact: true })).toBeNull();
+    expect(screen.getByRole('button', { name: 'new-parser-name', exact: true })).toBeTruthy();
+  });
+
+  it('updates the recipient label on earlier messages after a rename', () => {
+    render(<MeshChat />);
+    act(() => {
+      postMessage(1, {
+        id: 'to-old', at: 1, author: 'You', kind: 'user',
+        recipient: 'old-parser-name', recipientNodeId: 3, text: 'please look',
+      });
+    });
+    expect(screen.queryByText('to old-parser-name', { exact: true })).toBeNull();
+    expect(screen.getByText('to diff-panel-refactor', { exact: true })).toBeTruthy();
+
+    act(() => {
+      seedAgentNodes([
+        makeAgentNode({ id: 2, mesh_id: 1, position: 0, name: 'fix-terminal-blank', provider: 'claude' }),
+        makeAgentNode({ id: 3, mesh_id: 1, position: 1, name: 'new-parser-name', provider: 'codex' }),
+        makeAgentNode({ id: 4, mesh_id: 1, position: 2, name: 'shell', provider: 'terminal' }),
+      ]);
+    });
+
+    expect(screen.queryByText('to diff-panel-refactor', { exact: true })).toBeNull();
+    expect(screen.getByText('to new-parser-name', { exact: true })).toBeTruthy();
+  });
+
+  it('keeps the last known name on messages after a renamed node leaves the active set', () => {
+    const unwatch = watchMeshRooms();
+    try {
+      render(<MeshChat />);
+      act(() => {
+        postMessage(1, { id: 'renamed-then-gone', at: 1, author: 'first-name', nodeId: 3, kind: 'node', text: 'Node update' });
+      });
+      act(() => {
+        seedAgentNodes([
+          makeAgentNode({ id: 2, mesh_id: 1, position: 0, name: 'fix-terminal-blank', provider: 'claude' }),
+          makeAgentNode({ id: 3, mesh_id: 1, position: 1, name: 'second-name', provider: 'codex' }),
+          makeAgentNode({ id: 4, mesh_id: 1, position: 2, name: 'shell', provider: 'terminal' }),
+        ]);
+      });
+      const article = screen.getByText('Node update').closest('article') as HTMLElement;
+      expect(within(article).getByRole('button', { name: 'second-name', exact: true })).toBeTruthy();
+
+      act(() => {
+        seedAgentNodes([
+          makeAgentNode({ id: 2, mesh_id: 1, position: 0, name: 'fix-terminal-blank', provider: 'claude' }),
+          makeAgentNode({ id: 4, mesh_id: 1, position: 2, name: 'shell', provider: 'terminal' }),
+        ]);
+      });
+
+      expect(within(article).queryByRole('button', { name: 'second-name', exact: true })).toBeNull();
+      expect(within(article).getByText('second-name', { exact: true })).toBeTruthy();
+      expect(within(article).queryByText('first-name', { exact: true })).toBeNull();
+    } finally {
+      unwatch();
+    }
   });
 });
 
