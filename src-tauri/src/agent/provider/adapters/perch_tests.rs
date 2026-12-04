@@ -260,3 +260,34 @@ fn perch_multiline_paste_uses_cr_newlines() {
     let prepared = crate::agent::prompt_delivery::paste_text_for(&PERCH, "one\ntwo\r\nthree");
     assert_eq!(prepared, "one\rtwo\rthree");
 }
+
+#[test]
+fn perch_prepared_settings_normalize_missing_effort_and_blank_overrides() {
+    for effort_json in [None, Some("null")] {
+        let temp = tempfile::tempdir().unwrap();
+        let user = temp.path().join("user");
+        let generated = temp.path().join("generated");
+        std::fs::create_dir_all(&user).unwrap();
+        let mut user_settings = serde_json::json!({"version": 1, "personaId": "custom"});
+        if effort_json.is_some() {
+            user_settings["effort"] = serde_json::Value::Null;
+        }
+        std::fs::write(
+            user.join("cli-settings.json"),
+            serde_json::to_string(&user_settings).unwrap(),
+        )
+        .unwrap();
+        super::prepare_settings_dir(&generated, Some(&user), None, Some("high")).unwrap();
+        let settings: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string(generated.join("cli-settings.json")).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(settings["personaId"], "custom");
+        assert_eq!(settings["effort"]["level"], "high");
+    }
+
+    let temp = tempfile::tempdir().unwrap();
+    let generated = temp.path().join("generated");
+    super::prepare_settings_dir(&generated, None, Some("  "), Some("	")).unwrap();
+    assert!(!generated.join("cli-settings.json").exists());
+}

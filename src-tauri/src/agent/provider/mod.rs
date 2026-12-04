@@ -645,6 +645,10 @@ pub trait AgentProvider: Send + Sync {
         true
     }
 
+    fn startup_readiness_uses_raw_output(&self) -> bool {
+        false
+    }
+
     /// How the paste gate confirms a staged multiline prompt for this
     /// harness (issue #2061). Only harnesses whose composer redraws a
     /// pasted prompt opt into the rendered gate; of those, only harnesses

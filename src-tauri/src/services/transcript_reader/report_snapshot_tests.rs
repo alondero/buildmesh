@@ -2386,3 +2386,31 @@ fn perch_busy_or_malformed_documents_are_not_finished_reports() {
         ReportReadError::MalformedRecord
     );
 }
+
+#[test]
+fn perch_report_revision_is_position_anchored_when_text_repeats() {
+    let dir = tempfile::tempdir().unwrap();
+    let original = fs::read_to_string(crate::services::transcript_reader::test_support::fixture(
+        "perch",
+        "perch_thread.json",
+    ))
+    .unwrap();
+    let first_path = dir.path().join("first.json");
+    let second_path = dir.path().join("second.json");
+    fs::write(&first_path, &original).unwrap();
+    fs::write(
+        &second_path,
+        original.replace("2026-04-23T12:00:00.000Z", "2026-04-23T12:01:00.000Z"),
+    )
+    .unwrap();
+    let first = read_file(&first_path, TranscriptFormat::Perch).unwrap();
+    let second = read_file(&second_path, TranscriptFormat::Perch).unwrap();
+    assert_eq!(first.text, second.text);
+    assert_ne!(first.revision, second.revision);
+    assert_eq!(
+        first.revision,
+        assistant_report_from_file(&first_path, TranscriptFormat::Perch)
+            .unwrap()
+            .revision
+    );
+}

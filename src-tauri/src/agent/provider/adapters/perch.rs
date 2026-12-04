@@ -188,6 +188,10 @@ impl AgentProvider for PerchAdapter {
         tail.contains("\x1b[?2004h")
     }
 
+    fn startup_readiness_uses_raw_output(&self) -> bool {
+        true
+    }
+
     fn paste_requires_cr_newlines(&self) -> bool {
         true
     }
@@ -252,6 +256,8 @@ fn prepare_settings_dir(
     model: Option<&str>,
     effort: Option<&str>,
 ) -> std::io::Result<()> {
+    let model = model.map(str::trim).filter(|model| !model.is_empty());
+    let effort = effort.map(str::trim).filter(|effort| !effort.is_empty());
     let generated = dir.join("cli-settings.json");
     if generated.is_file() {
         std::fs::remove_file(&generated)?;
@@ -297,6 +303,9 @@ fn write_settings(dir: &Path, model: Option<&str>, effort: Option<&str>) -> std:
         }
     }
     if let Some(effort) = effort.filter(|effort| !effort.trim().is_empty()) {
+        if !settings["effort"].is_object() {
+            settings["effort"] = serde_json::json!({});
+        }
         settings["effort"]["level"] = serde_json::Value::String(effort.trim().into());
     }
     let temporary = dir.join(format!("cli-settings.json.{}.tmp", std::process::id()));

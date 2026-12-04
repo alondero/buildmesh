@@ -1,5 +1,5 @@
 use super::*;
-use crate::agent::provider::adapters::{ANTHROPIC, CODEX, MUSE, PERCH};
+use crate::agent::provider::adapters::{ANTHROPIC, CODEX, DEVIN, MUSE, PERCH};
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 
@@ -145,6 +145,32 @@ fn perch_startup_readiness_uses_the_raw_bracketed_paste_mode() {
         b"\x1b[200~one\rtwo\x1b[201~".to_vec(),
         "the composer readiness mode must gate the bracketed prompt paste"
     );
+}
+
+#[test]
+fn startup_readiness_uses_stripped_output_for_text_markers() {
+    for (adapter, styled) in [
+        (
+            &CODEX as &dyn AgentProvider,
+            "boot Ask Codex to do [1manything[0m",
+        ),
+        (
+            &DEVIN as &dyn AgentProvider,
+            "boot Ask Devin to build [1mfeatures[0m",
+        ),
+    ] {
+        let prompt = PreparedPrompt::for_adapter(1, adapter, "work");
+        let io = ScriptedIo::new(vec![(250, Event::Output(styled.into()))]);
+        io.acknowledge.set(true);
+        let result = io.run(
+            adapter,
+            &prompt,
+            DeliveryMode::VerifiedStartup,
+            ObservationRequirement::Required,
+        );
+        assert_eq!(result.stop, None, "{result:?}");
+        assert!(!io.writes.borrow().is_empty());
+    }
 }
 
 #[test]

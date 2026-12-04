@@ -370,10 +370,12 @@ fn read_file_cached(
         let completion =
             super::readers::perch::completed_turn(&text).ok_or(E::NoNativeCompletion)?;
         let report = super::readers::perch::assistant_report_document(&text).ok_or(E::NoReport)?;
-        let revision = {
-            use sha2::{Digest, Sha256};
-            hex::encode(Sha256::digest(report.as_bytes()))
-        };
+        let preview = super::types::truncate(&report, super::types::MAX_TURN_TEXT);
+        let revision = super::file::assistant_revision(
+            &completion.completed_at_ms.to_string(),
+            &preview,
+            &report,
+        );
         let snapshot = ReportSnapshot {
             text: crate::secret_scrubber::SecretScrubber::scrub(&report),
             revision,

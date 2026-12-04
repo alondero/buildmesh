@@ -291,12 +291,12 @@ fn wait_ready(
     loop {
         check_owner(io, request, stamp)?;
         let output = io.output(0);
-        let startup_text = matches!(
+        let startup_text = (matches!(
             request.mode,
             DeliveryMode::OrdinaryStartup | DeliveryMode::VerifiedStartup
-        )
+        ) && adapter.startup_readiness_uses_raw_output())
         .then(|| io.raw_output(0));
-        let startup_tail = startup_text.as_deref().unwrap_or_default();
+        let startup_tail = startup_text.as_deref().unwrap_or(&output.text);
         let ready = match request.mode {
             DeliveryMode::OrdinaryStartup => {
                 output
