@@ -242,20 +242,18 @@ export const HARNESS_CAPABILITIES: Record<InspectorHarnessId, HarnessCapabilitie
     ) + "\n"
 }
 
-/// The four capability flags that decide whether a review circuit may run
-/// with a harness.
 ///
 /// The full [`HarnessCapabilities`] contract is large — attention-hook event
 /// lists, permission modes, effort vocabularies, model lists — and the
 /// surfaces that decide review eligibility are rendered on first paint
 /// (the Agent Node review button, the Spawn Menu). Carrying the whole
-/// catalogue into the eager entry chunk for four booleans is what
 /// `HarnessReviewEligibility.ts` exists to stop (issue #2757, bundle size).
 #[derive(Debug, Clone, Serialize)]
 struct ReviewEligibility {
     is_plain_terminal: bool,
     requires_attention_hook: bool,
     supports_passive_turn_watcher: bool,
+    supports_native_turn_pull: bool,
     supports_result_file_handoff: bool,
 }
 
@@ -265,6 +263,7 @@ impl ReviewEligibility {
             is_plain_terminal: capabilities.is_plain_terminal,
             requires_attention_hook: capabilities.requires_attention_hook,
             supports_passive_turn_watcher: capabilities.supports_passive_turn_watcher,
+            supports_native_turn_pull: capabilities.supports_native_turn_pull,
             supports_result_file_handoff: capabilities.supports_result_file_handoff,
         }
     }
@@ -347,6 +346,7 @@ export interface HarnessReviewEligibility {{
   is_plain_terminal: boolean;
   requires_attention_hook: boolean;
   supports_passive_turn_watcher: boolean;
+  supports_native_turn_pull: boolean;
   supports_result_file_handoff: boolean;
 }}
 

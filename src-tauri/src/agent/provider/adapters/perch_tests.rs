@@ -135,17 +135,12 @@ fn prompt_mode_omits_the_permission_flag() {
         prefill: None,
         sandbox: false,
     });
-    assert_eq!(
-        prepared.recipe.base_args,
-        vec![
-            "--thread",
-            "thread-7",
-            "--model",
-            "standard 1m",
-            "--effort",
-            "high"
-        ]
-    );
+    assert_eq!(prepared.recipe.base_args, vec!["--thread", "thread-7"]);
+    assert!(!prepared
+        .recipe
+        .base_args
+        .iter()
+        .any(|arg| arg == "--model" || arg == "--effort"));
 }
 
 #[test]
@@ -168,7 +163,7 @@ fn capabilities_descriptor_shape() {
     assert!(caps.supports_model_override);
     assert!(caps.supports_effort_override);
     assert!(!caps.requires_attention_hook);
-    assert!(!caps.produces_readable_transcript);
+    assert!(caps.produces_readable_transcript);
     assert!(!caps.supports_passive_turn_watcher);
     assert!(caps.background_inference.is_none());
     assert!(!caps.is_plain_terminal);
@@ -183,4 +178,116 @@ fn capabilities_descriptor_shape() {
     );
     assert_eq!(caps.permission_modes.len(), 2);
     assert_eq!(caps.permission_modes[0].id, PERMISSION_MODE_UNATTENDED);
+}
+
+#[test]
+fn perch_settings_map_tiers_and_manual_models() {
+    let dir = tempfile::tempdir().unwrap();
+    super::write_settings(dir.path(), Some("standard 1m"), Some("low")).unwrap();
+    let settings: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(dir.path().join("cli-settings.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(settings["roostChoice"], "standard_max");
+    assert_eq!(settings["effort"]["level"], "low");
+
+    super::write_settings(dir.path(), Some("openrouter-test-model"), None).unwrap();
+    let settings: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(dir.path().join("cli-settings.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(settings["manualModelOptionId"], "openrouter-test-model");
+}
+
+#[test]
+fn perch_prepared_settings_copy_user_defaults_and_reset_stale_state() {
+    let temp = tempfile::tempdir().unwrap();
+    let user = temp.path().join("user");
+    let generated = temp.path().join("generated");
+    std::fs::create_dir_all(&user).unwrap();
+    std::fs::create_dir_all(&generated).unwrap();
+    std::fs::write(
+        user.join("cli-settings.json"),
+        r#"{"version":1,"personaId":"custom","manualModelOptionId":"stale-user-pin","effort":{"level":"high","orchestration":false}}"#,
+    )
+    .unwrap();
+    std::fs::write(
+        generated.join("cli-settings.json"),
+        r#"{"version":1,"effort":{"level":"max","orchestration":false}}"#,
+    )
+    .unwrap();
+
+    super::prepare_settings_dir(&generated, Some(&user), Some("standard 1m"), Some("low")).unwrap();
+    let settings: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(generated.join("cli-settings.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(settings["personaId"], "custom");
+    assert_eq!(settings["roostChoice"], "standard_max");
+    assert_eq!(settings["effort"]["level"], "low");
+    assert!(settings.get("manualModelOptionId").is_none());
+
+    super::prepare_settings_dir(&generated, Some(&user), None, None).unwrap();
+    assert!(!generated.join("cli-settings.json").exists());
+}
+
+#[test]
+fn perch_settings_env_path_is_translated_for_wsl() {
+    let resolved = crate::env::ResolvedPath {
+        host_path: "wsl".into(),
+        spawn_path: "/home/u/repo".into(),
+        raw_path: "/home/u/repo".into(),
+        env_type: crate::models::EnvType::Wsl,
+    };
+    assert_eq!(
+        super::settings_env_value(
+            &resolved,
+            std::path::Path::new(r"C:\Users\u\AppData\Roaming\perch-settings\1")
+        ),
+        "/mnt/c/Users/u/AppData/Roaming/perch-settings/1"
+    );
+}
+
+#[test]
+fn perch_initial_prompt_waits_for_bracketed_paste_mode() {
+    use crate::agent::provider::AgentProvider;
+    assert!(!PERCH.ready_for_initial_prompt("perch splash"));
+    assert!(PERCH.ready_for_initial_prompt("ui\x1b[?2004h"));
+}
+
+#[test]
+fn perch_multiline_paste_uses_cr_newlines() {
+    let prepared = crate::agent::prompt_delivery::paste_text_for(&PERCH, "one\ntwo\r\nthree");
+    assert_eq!(prepared, "one\rtwo\rthree");
+}
+
+#[test]
+fn perch_prepared_settings_normalize_missing_effort_and_blank_overrides() {
+    for effort_json in [None, Some("null")] {
+        let temp = tempfile::tempdir().unwrap();
+        let user = temp.path().join("user");
+        let generated = temp.path().join("generated");
+        std::fs::create_dir_all(&user).unwrap();
+        let mut user_settings = serde_json::json!({"version": 1, "personaId": "custom"});
+        if effort_json.is_some() {
+            user_settings["effort"] = serde_json::Value::Null;
+        }
+        std::fs::write(
+            user.join("cli-settings.json"),
+            serde_json::to_string(&user_settings).unwrap(),
+        )
+        .unwrap();
+        super::prepare_settings_dir(&generated, Some(&user), None, Some("high")).unwrap();
+        let settings: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string(generated.join("cli-settings.json")).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(settings["personaId"], "custom");
+        assert_eq!(settings["effort"]["level"], "high");
+    }
+
+    let temp = tempfile::tempdir().unwrap();
+    let generated = temp.path().join("generated");
+    super::prepare_settings_dir(&generated, None, Some("  "), Some("	")).unwrap();
+    assert!(!generated.join("cli-settings.json").exists());
 }

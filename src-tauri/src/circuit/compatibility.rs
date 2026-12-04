@@ -209,7 +209,9 @@ pub fn lookup_capabilities(harness_id: &str) -> Option<HarnessCapabilities> {
 /// Turns. The adapter owns watcher startup, while this evaluator owns the
 /// question of whether that signal is sufficient.
 pub fn harness_has_lifecycle_signal(caps: &HarnessCapabilities) -> bool {
-    caps.requires_attention_hook || caps.supports_passive_turn_watcher
+    caps.requires_attention_hook
+        || caps.supports_passive_turn_watcher
+        || caps.supports_native_turn_pull
 }
 
 /// Whether a Circuit can only learn that this harness finished a turn from

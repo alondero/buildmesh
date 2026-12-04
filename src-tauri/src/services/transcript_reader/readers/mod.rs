@@ -18,6 +18,7 @@ pub mod mcode;
 pub mod muse;
 pub mod opencode;
 pub mod opencode2;
+pub mod perch;
 
 pub(crate) use agy::AgyAdapter;
 pub(crate) use claude_code::ClaudeCodeAdapter;
@@ -30,3 +31,4 @@ pub(crate) use grok::GrokAdapter;
 pub(crate) use mcode::McodeAdapter;
 pub(crate) use muse::MuseAdapter;
 pub(crate) use opencode2::OpenCode2Adapter;
+pub(crate) use perch::PerchAdapter;

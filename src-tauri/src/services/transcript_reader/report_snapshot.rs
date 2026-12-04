@@ -362,6 +362,38 @@ fn read_file_cached(
     if let Some(snapshot) = cache.get(&key, &stamp) {
         return Ok(snapshot);
     }
+    if format == TranscriptFormat::Perch {
+        let text = fs::read_to_string(path).map_err(|_| E::Unreadable)?;
+        if serde_json::from_str::<serde_json::Value>(&text).is_err() {
+            return Err(E::MalformedRecord);
+        }
+        let completion =
+            super::readers::perch::completed_turn(&text).ok_or(E::NoNativeCompletion)?;
+        let report = super::readers::perch::assistant_report_document(&text).ok_or(E::NoReport)?;
+        let preview = super::types::truncate(&report, super::types::MAX_TURN_TEXT);
+        let revision = super::file::assistant_revision(
+            &completion.completed_at_ms.to_string(),
+            &preview,
+            &report,
+        );
+        let snapshot = ReportSnapshot {
+            text: crate::secret_scrubber::SecretScrubber::scrub(&report),
+            revision,
+            published_at_ms: completion.completed_at_ms,
+            turn_finished: true,
+            source: ReportSource::File {
+                path: path.into(),
+                length: stamp.length,
+                modified: stamp.modified,
+                companion: None,
+            },
+        };
+        if snapshot.is_current() {
+            cache.put(key, stamp, snapshot.clone());
+            return Ok(snapshot);
+        }
+        return Err(E::ChangedDuringRead);
+    }
     let mut file = fs::File::open(path).map_err(|_| E::Unreadable)?;
     if metadata.len() == 0 {
         return Err(E::NoReport);

@@ -133,7 +133,7 @@ mod tests {
                     "must state the ownership coverage gap"
                 );
                 assert_eq!(policy.yielded_budget_ms, 30_000);
-            } else if !matches!(id, "anthropic" | "codex" | "agy") {
+            } else if !matches!(id, "anthropic" | "codex" | "agy" | "perch") {
                 assert_eq!(
                     policy.foreground,
                     "Unavailable: no authoritative Circuit lifecycle adapter is wired"

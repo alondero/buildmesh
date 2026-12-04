@@ -321,6 +321,7 @@ pub struct HarnessCapabilities {
     /// Whether the harness has a passive transcript watcher that supplies
     /// standard turn lifecycle signals when no native attention hook exists.
     pub supports_passive_turn_watcher: bool,
+    pub supports_native_turn_pull: bool,
     /// Whether a Circuit can learn that this harness finished a turn from the
     /// result file its prompt asks for (issue #2134's handoff file). Every
     /// agent harness can write a file, so this is the turn signal of last
@@ -628,6 +629,7 @@ pub fn capabilities_for<A: AgentProvider + ?Sized>(adapter: &A) -> HarnessCapabi
     let default_permission_mode = descriptor.default_permission_mode();
     let requires_attention_hook = descriptor.requires_attention_hook();
     let supports_passive_turn_watcher = descriptor.supports_passive_turn_watcher();
+    let supports_native_turn_pull = descriptor.circuit_observation.native_pull().is_some();
     let supports_result_file_handoff = descriptor.supports_result_file_handoff();
     let accepts_initial_prompt = descriptor.accepts_initial_prompt();
 
@@ -641,6 +643,7 @@ pub fn capabilities_for<A: AgentProvider + ?Sized>(adapter: &A) -> HarnessCapabi
         requires_attention_hook,
         attention_capability: descriptor.attention_capability.clone(),
         supports_passive_turn_watcher,
+        supports_native_turn_pull,
         supports_result_file_handoff,
         produces_readable_transcript: descriptor.produces_readable_transcript,
         supports_model_override: descriptor.supports_model_override,
@@ -1294,16 +1297,14 @@ mod tests {
             ]
         );
 
-        // Perch is an interactive CLI. Resume is `--thread` on a fresh spawn
-        // and on resume. Effort is the closed `--effort` vocabulary. There is
-        // no attention hook, transcript reader, or prefill.
         let perch = perch_caps();
         assert_eq!(perch.harness_id, "perch");
         assert!(perch.supports_resume);
         assert!(perch.auto_resume_on_startup);
         assert!(!perch.requires_attention_hook);
         assert!(!perch.supports_passive_turn_watcher);
-        assert!(!perch.produces_readable_transcript);
+        assert!(perch.supports_native_turn_pull);
+        assert!(perch.produces_readable_transcript);
         assert!(perch.supports_model_override);
         assert!(perch.supports_effort_override);
         assert!(perch.supports_extra_args);

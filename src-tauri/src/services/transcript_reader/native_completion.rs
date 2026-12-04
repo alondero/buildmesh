@@ -57,6 +57,10 @@ pub(super) fn native_turn_completion_from_file(
     path: &Path,
     format: TranscriptFormat,
 ) -> Option<NativeTurnCompletion> {
+    if format == TranscriptFormat::Perch {
+        let text = fs::read_to_string(path).ok()?;
+        return reader(format).completed_turn(&text);
+    }
     let mut file = fs::File::open(path).ok()?;
     let size = file.metadata().ok()?.len();
     let start = size.saturating_sub(256 * 1024);

@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 use super::readers::{
     AgyAdapter, ClaudeCodeAdapter, ClineAdapter, CodexAdapter, CommandCodeAdapter, CursorAdapter,
-    DevinAdapter, GrokAdapter, McodeAdapter, MuseAdapter, OpenCode2Adapter,
+    DevinAdapter, GrokAdapter, McodeAdapter, MuseAdapter, OpenCode2Adapter, PerchAdapter,
 };
 use super::types::{AssistantReport, Parsed, UnavailableReason};
 
@@ -187,8 +187,9 @@ static GROK_ADAPTER: GrokAdapter = GrokAdapter;
 static MCODE_ADAPTER: McodeAdapter = McodeAdapter;
 static MUSE_ADAPTER: MuseAdapter = MuseAdapter;
 static OPENCODE2_ADAPTER: OpenCode2Adapter = OpenCode2Adapter;
+static PERCH_ADAPTER: PerchAdapter = PerchAdapter;
 
-static ADAPTERS: [&'static dyn TranscriptAdapter; 11] = [
+static ADAPTERS: [&'static dyn TranscriptAdapter; 12] = [
     // The default adapter supplies token verification for compatible hooks.
     // This is NOT the
     // transcript-format resolver: `TranscriptFormat::for_harness` returns
@@ -206,6 +207,7 @@ static ADAPTERS: [&'static dyn TranscriptAdapter; 11] = [
     &GROK_ADAPTER,
     &MUSE_ADAPTER,
     &OPENCODE2_ADAPTER,
+    &PERCH_ADAPTER,
 ];
 
 /// Seam entry point: `catalog.dispatch(id)` proves the seam — not the old
