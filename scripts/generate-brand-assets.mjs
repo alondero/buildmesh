@@ -26,9 +26,11 @@
 
 import { chromium } from '@playwright/test';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { dirname, resolve, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { JSDOM } from 'jsdom';
+
+const requireScriptDependency = createRequire(import.meta.url);
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -57,12 +59,21 @@ const ANDROID_SVG_ATTRIBUTES = new Map(Object.entries({
   rect: ['x', 'y', 'width', 'height', 'rx', ...PAINT_ATTRIBUTES],
 }).map(([name, attributes]) => [name, new Set(attributes)]));
 
+function parseSvg(svgMarkup) {
+  if (typeof DOMParser !== 'undefined') {
+    return { document: new DOMParser().parseFromString(svgMarkup, 'image/svg+xml'), close: () => {} };
+  }
+  const { JSDOM } = requireScriptDependency('jsdom');
+  const dom = new JSDOM(svgMarkup, { contentType: 'image/svg+xml' });
+  return { document: dom.window.document, close: () => dom.window.close() };
+}
+
 /** Untransformed paths, circles and rounded rects with solid six-digit hex paint
  *  or none. Reject other SVG paint features rather than silently changing art. */
 export function androidVector(svgMarkup, source, monochrome = false) {
-  const dom = new JSDOM(svgMarkup, { contentType: 'image/svg+xml' });
+  const dom = parseSvg(svgMarkup);
   try {
-    const svg = dom.window.document.documentElement;
+    const svg = dom.document.documentElement;
     const area = element => Number(element.getAttribute('width')) * Number(element.getAttribute('height'));
     const plate = monochrome ? [...svg.querySelectorAll('rect[rx]')].sort((a, b) => area(b) - area(a))[0] : null;
     const [, , width, height] = svg.getAttribute('viewBox').split(/\s+/).map(Number);
@@ -102,7 +113,7 @@ export function androidVector(svgMarkup, source, monochrome = false) {
     visit(svg);
     return `<!-- Generated from ${source} by npm run brand:build; do not edit by hand. -->\n<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="${width}dp" android:height="${height}dp" android:viewportWidth="${width}" android:viewportHeight="${height}">\n${paths.join('\n')}\n</vector>\n`;
   } finally {
-    dom.window.close();
+    dom.close();
   }
 }
 

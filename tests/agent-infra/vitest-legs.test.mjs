@@ -118,3 +118,12 @@ test('focused frontend test guidance does not override the configured VM threads
     assert.doesNotMatch(source, /--pool=threads/, `${file} must not send agents back to the old threads override`);
   }
 });
+
+test('the brand script does not statically enter jsdom\'s Node package graph under VM threads', () => {
+  const script = fs.readFileSync(path.join(repoRoot, 'scripts/generate-brand-assets.mjs'), 'utf8');
+  assert.doesNotMatch(
+    script,
+    /^import\s+(?:[^'"]+\s+from\s+)?['"]jsdom['"]/m,
+    'tests already run inside jsdom; statically importing the jsdom package makes Node 22 vmThreads load its ESM-only @exodus/bytes dependency through the CommonJS path',
+  );
+});

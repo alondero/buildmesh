@@ -419,7 +419,7 @@ test('real Cargo gate names a suite failure and reruns just that library test', 
   const fixture = repo(t);
   fixture.put('src-tauri/Cargo.toml', '[package]\nname="harness-fixture"\nversion="0.1.0"\nedition="2021"\n');
   fixture.put('src-tauri/src/lib.rs', '#[test] fn transient() { assert!(std::env::args().any(|arg| arg == "--exact")); }\n#[test] fn sibling() {}\n');
-  const row = await runGate(fixture.cwd, { id: 'rust-tests', command: ['cargo', 'test'], cwd: 'src-tauri', tests: 'rust', rust: true, minutes: FIXTURE_GATE_MINUTES }, fixture.base, [], {
+  const row = await runGate(fixture.cwd, { id: 'rust-tests', command: ['cargo', 'test'], cwd: 'src-tauri', tests: 'rust', rust: process.platform === 'win32', minutes: FIXTURE_GATE_MINUTES }, fixture.base, [], {
     CARGO_TARGET_DIR: join(fixture.cwd, 'src-tauri/target'),
     BUILDMESH_RUST_DEBUG_SYMBOLS: undefined,
     CARGO_PROFILE_DEV_DEBUG: undefined,
@@ -492,7 +492,7 @@ test('the Rust shard runner records targets and reruns library and integration f
   // This std-only crate does not load ConPTY; stage placeholder assets to
   // exercise the runner's prerequisite seam separately from Tauri packaging.
   for (const asset of ['conpty.dll', 'x64/OpenConsole.exe', 'arm64/OpenConsole.exe', 'x86/OpenConsole.exe']) fixture.put(`src-tauri/target/debug/deps/${asset}`, 'fixture');
-  const gate = { id: 'rust-tests', command: ['node', 'scripts/rust-test-shards.mjs'], tests: 'rust', rust: true, minutes: FIXTURE_GATE_MINUTES };
+  const gate = { id: 'rust-tests', command: ['node', 'scripts/rust-test-shards.mjs'], tests: 'rust', minutes: FIXTURE_GATE_MINUTES };
   const extraEnv = { CARGO_TARGET_DIR: join(fixture.cwd, 'src-tauri/target') };
   const row = await runGate(fixture.cwd, gate, fixture.base, [], extraEnv);
   assert.equal(row.outcome, 'FLAKY', `${JSON.stringify(row)}\n${readFileSync(row.log, 'utf8')}`);
