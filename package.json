@@ -12,7 +12,7 @@
     "dev:stop": "node scripts/dev-server.mjs stop",
     "diag:capture": "node scripts/diag-capture.mjs",
     "build": "bun check --no-pretty && npm run build:bundles",
-    "build:bundles": "vite build && vite build --mode mobile",
+    "build:bundles": "node scripts/build-bundles.mjs",
     "build:mobile": "vite build --mode mobile",
     "build:android-terminal": "vite build --config android/terminal/vite.config.ts",
     "preview": "vite preview",

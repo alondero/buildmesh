@@ -19,6 +19,21 @@ test('local package names are the root crate and its path dependencies', () => {
   assert.deepEqual(localPackageNames(manifest), ['buildmesh', 'buildmesh_macros']);
 });
 
+test('the desktop library emits only the Rust crate type its consumers link', () => {
+  const manifest = readFileSync(fileURLToPath(new URL('../../src-tauri/Cargo.toml', import.meta.url)), 'utf8');
+  const libStart = manifest.indexOf('[lib]');
+  const libEnd = manifest.indexOf(String.fromCharCode(10) + '[', libStart);
+  const lib = manifest.slice(libStart, libEnd);
+  assert.equal(/^crate-type\s*=\s*\[([^\]]+)\]/m.exec(lib)?.[1], '"rlib"');
+});
+
+test('test artifact compilation opts into worktree ownership without taxing release builds', () => {
+  const build = readFileSync(fileURLToPath(new URL('../../src-tauri/build.rs', import.meta.url)), 'utf8');
+  const runner = readFileSync(fileURLToPath(new URL('../../scripts/rust-test-shards.mjs', import.meta.url)), 'utf8');
+  assert.match(build, /BUILDMESH_TEST_ARTIFACT_OWNER/);
+  assert.match(runner, /compileEnv\.BUILDMESH_TEST_ARTIFACT_OWNER\s*=\s*'1'/);
+});
+
 test('a Buildmesh library binary without this worktree stamp is refused', () => {
   const token = artifactOwnerToken('F:/worktrees/alpha');
   const other = artifactOwnerToken('F:/worktrees/beta');
@@ -49,6 +64,24 @@ test('a shared Cargo target cannot export another crate shape', { timeout: 180_0
   assert.equal(exportedShape(beta.lib, betaDir, join(root, 'beta-out')), 'beta-field\n');
 });
 
+test('release builds share unchanged artifacts across worktrees when test stamping is not requested', { timeout: 120_000 }, (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'buildmesh-release-shared-target-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const shared = join(root, 'target');
+  const alphaDir = join(root, 'alpha');
+  const betaDir = join(root, 'beta');
+  writeCrate(alphaDir, 'alpha-field');
+  writeCrate(betaDir, 'alpha-field');
+
+  const first = cargoReleaseBuild(alphaDir, shared);
+  assert.equal(first.status, 0, `${first.stdout}
+${first.stderr}`);
+  const second = cargoReleaseBuild(betaDir, shared);
+  assert.equal(second.status, 0, `${second.stdout}
+${second.stderr}`);
+  assert.doesNotMatch(second.stderr, /Compiling buildmesh/);
+});
+
 test('a snapshot keeps the compiled bytes after the shared file is replaced', (t) => {
   const root = mkdtempSync(join(tmpdir(), 'buildmesh-snapshot-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -63,6 +96,12 @@ test('a snapshot keeps the compiled bytes after the shared file is replaced', (t
   assert.equal(readFileSync(join(root, 'owned', 'conpty.dll'), 'utf8'), 'runtime');
 });
 
+function cargoReleaseBuild(cwd, targetDir) {
+  const env = { ...process.env, CARGO_TARGET_DIR: targetDir, CARGO_TERM_COLOR: 'never' };
+  delete env.BUILDMESH_TEST_ARTIFACT_OWNER;
+  return spawnSync('cargo', ['build', '--release', '--locked'], { cwd, env, encoding: 'utf8', timeout: 60_000 });
+}
+
 function writeCrate(dir, shape) {
   mkdirSync(join(dir, 'src'), { recursive: true });
   writeFileSync(join(dir, 'Cargo.toml'), '[package]\nname = "buildmesh"\nversion = "0.1.0"\nedition = "2021"\n');
@@ -73,14 +112,20 @@ function writeCrate(dir, shape) {
   // Same FNV-1a as src-tauri/build.rs and artifactOwnerToken. The runner
   // refuses the binary when these drift.
   writeFileSync(join(dir, 'build.rs'), `fn main() {
-    println!("cargo:rerun-if-env-changed=CARGO_MANIFEST_DIR");
-    let manifest = std::env::var("CARGO_MANIFEST_DIR").unwrap_or_default();
-    let mut hash: u64 = 0xcbf29ce484222325;
-    for byte in manifest.bytes() {
-        hash ^= u64::from(byte);
-        hash = hash.wrapping_mul(0x100000001b3);
-    }
-    println!("cargo:rustc-env=BUILDMESH_ARTIFACT_OWNER=buildmesh-artifact-owner-{hash:016x}");
+    println!("cargo:rerun-if-env-changed=BUILDMESH_TEST_ARTIFACT_OWNER");
+    let owner = if std::env::var("BUILDMESH_TEST_ARTIFACT_OWNER").as_deref() == Ok("1") {
+        println!("cargo:rerun-if-env-changed=CARGO_MANIFEST_DIR");
+        let manifest = std::env::var("CARGO_MANIFEST_DIR").unwrap_or_default();
+        let mut hash: u64 = 0xcbf29ce484222325;
+        for byte in manifest.bytes() {
+            hash ^= u64::from(byte);
+            hash = hash.wrapping_mul(0x100000001b3);
+        }
+        format!("buildmesh-artifact-owner-{hash:016x}")
+    } else {
+        "buildmesh-artifact-owner-unstamped".to_owned()
+    };
+    println!("cargo:rustc-env=BUILDMESH_ARTIFACT_OWNER={owner}");
 }
 `);
   writeFileSync(join(dir, 'src/lib.rs'), `#[cfg(test)]

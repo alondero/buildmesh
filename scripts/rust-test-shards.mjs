@@ -235,6 +235,7 @@ export async function compileOwnedTestBinaries(crateDir, { targetDir, env = proc
   const manifestDir = path.resolve(crateDir);
   const owner = token ?? artifactOwnerToken(manifestDir);
   const compileEnv = { ...env, CARGO_TERM_COLOR: 'never' };
+  compileEnv.BUILDMESH_TEST_ARTIFACT_OWNER = '1';
   if (targetDir) compileEnv.CARGO_TARGET_DIR = targetDir;
   delete compileEnv.BUILDMESH_PREFILL;
   const ownedDir = snapshotDir ?? path.join(manifestDir, '.owned-test-binaries');

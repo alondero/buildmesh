@@ -52,12 +52,15 @@ fn main() {
     // what `cargo test --no-run` reports (issue #2339). The manifest directory
     // is stable for one worktree and different for another, and the runner
     // hashes it with the same FNV-1a.
-    println!("cargo:rerun-if-env-changed=CARGO_MANIFEST_DIR");
+    println!("cargo:rerun-if-env-changed=BUILDMESH_TEST_ARTIFACT_OWNER");
     let manifest_dir = std::env::var("CARGO_MANIFEST_DIR").unwrap_or_default();
-    println!(
-        "cargo:rustc-env=BUILDMESH_ARTIFACT_OWNER={}",
+    let artifact_owner = if std::env::var("BUILDMESH_TEST_ARTIFACT_OWNER").as_deref() == Ok("1") {
+        println!("cargo:rerun-if-env-changed=CARGO_MANIFEST_DIR");
         artifact_owner_stamp(&manifest_dir)
-    );
+    } else {
+        "buildmesh-artifact-owner-unstamped".to_owned()
+    };
+    println!("cargo:rustc-env=BUILDMESH_ARTIFACT_OWNER={artifact_owner}");
 
     // rust-embed for the mobile bundle resolves its `folder` path at
     // compile time. Make sure the directory exists even on a fresh

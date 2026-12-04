@@ -72,14 +72,29 @@ function isInside(child: string, parent: string) {
   return to === from || to.startsWith(`${from}/`);
 }
 
+function transientSocketFailure(error: unknown) {
+  const cause = (error as { cause?: { code?: string } }).cause;
+  return error instanceof TypeError && ['ECONNRESET', 'ECONNREFUSED', 'EPIPE'].includes(cause?.code ?? '');
+}
+
+async function fetchText(resource: string | URL) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await (await fetch(resource)).text();
+    } catch (error) {
+      if (!transientSocketFailure(error) || attempt >= 19) throw error;
+      await new Promise((resolvePromise) => setTimeout(resolvePromise, 250));
+    }
+  }
+}
+
 /**
  * The directory a server serves its optimized dependencies from, read from the
  * URLs it hands the browser. A served URL names the cache directory, so this
  * observes where the server really put its optimizer output.
  */
 async function dependencyDirectory(url: string, root = repoRoot) {
-  const entry = await fetch(`${url}/src/main.tsx`);
-  const text = await entry.text();
+  const text = await fetchText(`${url}/src/main.tsx`);
   const match = text.match(/["']([^"']+\/deps\/[^"']+)["']/);
   if (!match) throw new Error(`the server at ${url} served no optimized dependency URL`);
   const pathname = decodeURIComponent(new URL(match[1], url).pathname);
@@ -99,13 +114,12 @@ async function dependencyDirectory(url: string, root = repoRoot) {
  * bundles those shims re-export from.
  */
 async function dependencyGraph(url: string) {
-  const entry = await fetch(`${url}/src/main.tsx`);
-  const text = await entry.text();
+  const text = await fetchText(`${url}/src/main.tsx`);
   const shims = [...text.matchAll(/from\s+["']([^"']+\/deps\/[^"']+)["']/g)]
     .map((match) => new URL(match[1], url));
   const bundles: URL[] = [];
   for (const shim of shims) {
-    const body = await (await fetch(shim)).text();
+    const body = await fetchText(shim);
     for (const match of body.matchAll(/from\s+["']([^"']+\/deps\/[^"']+)["']/g)) {
       bundles.push(new URL(match[1], shim));
     }
