@@ -112,6 +112,18 @@ The consequence to keep in mind: a key off screen is only guaranteed to be
 at most `inactiveEntryTtlMs` stale, not fresh. Set the TTL to the staleness
 you are willing to display.
 
+The sidebar uses that contract deliberately. Mesh rows stay mounted for
+ordering and drag-and-drop even when they are outside the scroll viewport,
+but `MeshItem` observes the row's viewport intersection and passes `null`
+keys to its branch, health, and GitHub-url hooks while the row is offscreen.
+The caches therefore treat those rows as inactive subscribers instead of
+keeping the offscreen portion of the mounted list pinned and bus-refreshed.
+When the row scrolls
+back into view, the normal `read` contract applies: a revisit inside the TTL
+is a cache hit, and a revisit past it refetches. Browsers without
+`IntersectionObserver` keep the previous eager behavior rather than losing
+the badges.
+
 A key with a request still in flight is never TTL-retired by `read`. The
 hook reads the cache *before* it subscribes, so retiring a running fetch
 there would cancel a request the returning subscriber was about to adopt;

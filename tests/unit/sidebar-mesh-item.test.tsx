@@ -148,6 +148,58 @@ function colourBar(name = 'my-mesh') {
   return screen.getByRole('button', { name: new RegExp(`^Change mesh colour for ${name} `) });
 }
 
+interface MockObserverRecord {
+  callback: IntersectionObserverCallback;
+  elements: Set<Element>;
+  observer: IntersectionObserver;
+}
+
+function installIntersectionObserverMock() {
+  const records: MockObserverRecord[] = [];
+  class MockIntersectionObserver {
+    readonly root = null;
+    readonly rootMargin = '0px';
+    readonly thresholds = [0];
+    private readonly record: MockObserverRecord;
+
+    constructor(callback: IntersectionObserverCallback) {
+      this.record = {
+        callback,
+        elements: new Set<Element>(),
+        observer: this as unknown as IntersectionObserver,
+      };
+      records.push(this.record);
+    }
+
+    observe(element: Element) {
+      this.record.elements.add(element);
+    }
+
+    unobserve(element: Element) {
+      this.record.elements.delete(element);
+    }
+
+    disconnect() {
+      this.record.elements.clear();
+    }
+
+    takeRecords(): IntersectionObserverEntry[] {
+      return [];
+    }
+  }
+  vi.stubGlobal('IntersectionObserver', MockIntersectionObserver);
+  return {
+    trigger(element: Element, isIntersecting: boolean) {
+      for (const record of records) {
+        if (!record.elements.has(element)) continue;
+        record.callback([
+          { isIntersecting, target: element } as IntersectionObserverEntry,
+        ], record.observer);
+      }
+    },
+  };
+}
+
 function renderMeshItem(overrides: Partial<Props> = {}) {
   const props: Props = {
     mesh: MESH,
@@ -225,6 +277,7 @@ describe('MeshItem', () => {
   // wrong element. The PR-tab test file does the same. Mirrors
   // git-pull-requests-tab.test.tsx:181-183.
   afterEach(() => {
+    vi.unstubAllGlobals();
     cleanup();
   });
 
@@ -288,6 +341,193 @@ describe('MeshItem', () => {
     // The colour bar is the reorder handle — the separate `⋮⋮` glyph is
     // gone, so the handle is found through the bar's title.
     expect(screen.getByTitle('Drag to reorder my-mesh · click or Enter to change mesh colour')).toBeTruthy();
+  });
+
+  it('defers mesh git lookups until the row intersects the viewport', async () => {
+    const intersections = installIntersectionObserverMock();
+    vi.mocked(invoke).mockImplementation((cmd: string) => {
+      if (cmd === 'get_git_branch_status') {
+        return Promise.resolve({ name: 'main', ahead: 0, behind: 2, short_sha: 'abc1234' });
+      }
+      if (cmd === 'get_mesh_health') {
+        return Promise.resolve({
+          is_dirty: false,
+          is_drifted: true,
+          unpushed_ahead: 0,
+          base_branch_holder: null,
+          local_base_branch: 'main',
+          current_branch: 'feature/x',
+          current_short_sha: 'abc1234',
+          authenticated: false,
+        });
+      }
+      if (cmd === 'get_github_url_for_mesh') return Promise.resolve('https://github.com/example/repo');
+      return Promise.resolve({});
+    });
+
+    renderMeshItem();
+    await act(async () => {
+      await new Promise(resolve => setTimeout(resolve, 0));
+    });
+
+    const gitCalls = () => vi.mocked(invoke).mock.calls.filter(([cmd]) =>
+      cmd === 'get_git_branch_status' || cmd === 'get_mesh_health' || cmd === 'get_github_url_for_mesh');
+    expect(gitCalls()).toEqual([]);
+
+    const card = document.querySelector(`[data-mesh-card="${MESH.id}"]`);
+    expect(card).not.toBeNull();
+    await act(async () => {
+      intersections.trigger(card as Element, true);
+    });
+
+    await screen.findByTitle('2 commits behind upstream');
+    await screen.findByLabelText('Mesh health issue for my-mesh');
+    await waitFor(() => expect(gitCalls().map(([cmd]) => cmd)).toEqual([
+      'get_git_branch_status',
+      'get_mesh_health',
+      'get_github_url_for_mesh',
+    ]));
+  });
+
+  it('defers a sync completion received offscreen until the row becomes visible again', async () => {
+    const intersections = installIntersectionObserverMock();
+    let behind = 2;
+    vi.mocked(invoke).mockImplementation((cmd: string) => {
+      if (cmd === 'get_git_branch_status') {
+        return Promise.resolve({ name: 'main', ahead: 0, behind, short_sha: 'abc1234' });
+      }
+      return Promise.resolve({});
+    });
+
+    renderMeshItem();
+    const card = document.querySelector(`[data-mesh-card="${MESH.id}"]`) as Element;
+    await act(async () => {
+      intersections.trigger(card, true);
+    });
+    await screen.findByTitle('2 commits behind upstream');
+    const branchReads = () => vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === 'get_git_branch_status').length;
+    const readsBeforeSync = branchReads();
+
+    await act(async () => {
+      intersections.trigger(card, false);
+    });
+    await act(async () => {
+      reportMeshSync({ name: MESH.name, path: MESH.path }, {
+        fetched: true,
+        pulled: true,
+        new_commits: 2,
+        message: 'Pulled 2 new commits',
+        status: 'synced',
+      });
+      await new Promise(resolve => setTimeout(resolve, 0));
+    });
+    expect(branchReads()).toBe(readsBeforeSync);
+
+    behind = 1;
+    await act(async () => {
+      intersections.trigger(card, true);
+    });
+    await waitFor(() => expect(branchReads()).toBeGreaterThan(readsBeforeSync));
+    await screen.findByTitle('1 commit behind upstream');
+  });
+
+  it('does not let an older deferred sync completion erase a newer offscreen warning', async () => {
+    const intersections = installIntersectionObserverMock();
+    renderMeshItem();
+    const card = document.querySelector(`[data-mesh-card="${MESH.id}"]`) as Element;
+
+    await act(async () => {
+      reportMeshSync({ name: MESH.name, path: MESH.path }, {
+        fetched: true,
+        pulled: true,
+        new_commits: 2,
+        message: 'Pulled 2 new commits',
+        status: 'synced',
+      });
+    });
+    await act(async () => {
+      await emit('mesh-sync-warning', {
+        node_id: 10,
+        mesh_path: MESH.path,
+        outcome: 'fetch_failed',
+        new_commits: null,
+        pr_number: null,
+        head_ref: null,
+        expected_sha: null,
+        actual_sha: null,
+        fallback_base_ref: null,
+        head_repo_owner: null,
+        head_repo_clone_url: null,
+        message: 'fetch failed: network down',
+      });
+    });
+
+    await act(async () => {
+      intersections.trigger(card, true);
+    });
+    await screen.findByLabelText(/^Sync failed for /);
+  });
+
+  it('lets a newer deferred verified completion clear an older offscreen warning', async () => {
+    const intersections = installIntersectionObserverMock();
+    renderMeshItem();
+    const card = document.querySelector(`[data-mesh-card="${MESH.id}"]`) as Element;
+
+    await act(async () => {
+      await emit('mesh-sync-warning', {
+        node_id: 10,
+        mesh_path: MESH.path,
+        outcome: 'fetch_failed',
+        new_commits: null,
+        pr_number: null,
+        head_ref: null,
+        expected_sha: null,
+        actual_sha: null,
+        fallback_base_ref: null,
+        head_repo_owner: null,
+        head_repo_clone_url: null,
+        message: 'fetch failed: network down',
+      });
+    });
+    await act(async () => {
+      reportMeshSync({ name: MESH.name, path: MESH.path }, {
+        fetched: true,
+        pulled: true,
+        new_commits: 2,
+        message: 'Pulled 2 new commits',
+        status: 'synced',
+      });
+      await new Promise(resolve => setTimeout(resolve, 0));
+    });
+
+    await act(async () => {
+      intersections.trigger(card, true);
+      await new Promise(resolve => setTimeout(resolve, 0));
+    });
+    expect(screen.queryByLabelText(/^Sync failed for /)).toBeNull();
+  });
+
+  it('keeps View on GitHub stable when its open menu scrolls offscreen', async () => {
+    const intersections = installIntersectionObserverMock();
+    vi.mocked(invoke).mockImplementation((cmd: string) => {
+      if (cmd === 'get_github_url_for_mesh') return Promise.resolve('https://github.com/acme/my-mesh');
+      return Promise.resolve({});
+    });
+
+    renderMeshItem();
+    const card = document.querySelector(`[data-mesh-card="${MESH.id}"]`) as Element;
+    await act(async () => {
+      intersections.trigger(card, true);
+    });
+    fireEvent.contextMenu(screen.getByText('my-mesh'));
+    await screen.findByText('View on GitHub');
+
+    await act(async () => {
+      intersections.trigger(card, false);
+      await new Promise(resolve => setTimeout(resolve, 0));
+    });
+
+    expect(screen.getByText('View on GitHub')).toBeTruthy();
   });
 
   it('applies the selected styling only when selected', async () => {

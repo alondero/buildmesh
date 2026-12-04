@@ -20,6 +20,7 @@ import {
 import { useGitBranchStatus } from '../../hooks/useGitBranchStatus';
 import { useMeshHealth } from '../../hooks/useMeshHealth';
 import { useMeshGitHubUrl } from '../../hooks/useMeshGitHubUrl';
+import { useElementVisibility } from '../../hooks/useElementVisibility';
 import { useClickOutside } from '../../hooks/useClickOutside';
 import { useAriaMenu } from '../../hooks/useAriaMenu';
 import { focusWithoutScroll, useSubmenu } from '../../hooks/useSubmenu';
@@ -229,8 +230,16 @@ function MeshItemView({
   };
   const meshColor = useMemo(() => getMeshColor(mesh.id, mesh.color), [mesh.id, mesh.color]);
   const [recolorOpen, setRecolorOpen] = useState(false);
-  const { branchStatus, refresh: refreshBranchStatus } = useGitBranchStatus(mesh.path);
-  const { health } = useMeshHealth(mesh.id, mesh.path);
+  const cardRef = useRef<HTMLDivElement | null>(null);
+  const cardVisible = useElementVisibility(cardRef);
+  const setCardRef = useCallback((element: HTMLDivElement | null) => {
+    cardRef.current = element;
+    setNodeRef(element);
+  }, [setNodeRef]);
+  const gitPath = cardVisible ? mesh.path : null;
+  const gitMeshId = cardVisible ? mesh.id : null;
+  const { branchStatus, refresh: refreshBranchStatus } = useGitBranchStatus(gitPath);
+  const { health } = useMeshHealth(gitMeshId, gitPath);
   const behind = branchStatus?.behind ?? 0;
 
   // Flat, de-duplicated member list across clusters (a node appears once —
@@ -352,13 +361,18 @@ function MeshItemView({
   // refresh.
   const completion = useMeshSyncCompletion(s => s.completions[mesh.path]);
   const lastHandled = useRef(0);
+  const pendingBranchStatusRefresh = useRef(false);
   useEffect(() => {
     const revision = completion?.revision ?? 0;
-    if (revision === lastHandled.current) return;
-    lastHandled.current = revision;
-    if (completion?.verified) setSpawnSyncFailed(false);
-    if (completion?.refsMayHaveChanged) refreshBranchStatus();
-  }, [completion, refreshBranchStatus]);
+    if (revision !== lastHandled.current) {
+      lastHandled.current = revision;
+      if (completion?.verified) setSpawnSyncFailed(false);
+      if (completion?.refsMayHaveChanged) pendingBranchStatusRefresh.current = true;
+    }
+    if (!cardVisible || !pendingBranchStatusRefresh.current) return;
+    pendingBranchStatusRefresh.current = false;
+    refreshBranchStatus();
+  }, [cardVisible, completion, refreshBranchStatus]);
 
   // One sync path behind both entry points: the failure badge in the header
   // and "Force sync from upstream" in the context menu. Both now report the
@@ -402,11 +416,11 @@ function MeshItemView({
   const toolsMenuId = `mesh-tools-${mesh.id}`;
   const tools = useSubmenu({ disabled: false, itemCount: MESH_TOOL_TABS.length });
   const { submenuOpen, submenuRef } = tools;
-  // View on GitHub — only shown when the mesh's `origin` resolves to a
-  // github.com URL. The hook fires the IPC on mount so by the time the
-  // user right-clicks the value is in the cache; non-GitHub meshes get
-  // `url === null` and the menu item is simply not rendered.
-  const { url: githubUrl } = useMeshGitHubUrl(mesh.id, mesh.path);
+  const { url: githubUrl } = useMeshGitHubUrl(gitMeshId, gitPath);
+  const [menuGithubUrl, setMenuGithubUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (contextMenu && githubUrl) setMenuGithubUrl(githubUrl);
+  }, [contextMenu, githubUrl]);
 
   const rootActions = useMemo<MeshRootCommandAction[]>(() => {
     const actions: MeshRootCommandAction[] = [{ kind: 'terminal' }];
@@ -534,7 +548,7 @@ function MeshItemView({
     const nextY = Math.max(MARGIN, Math.min(contextMenu.y, vh - el.offsetHeight - MARGIN));
     if (nextX === contextMenu.x && nextY === contextMenu.y) return;
     setContextMenu({ x: nextX, y: nextY });
-  }, [contextMenu, githubUrl]);
+  }, [contextMenu, menuGithubUrl]);
 
   useLayoutEffect(() => {
     const submenu = submenuRef.current;
@@ -556,7 +570,7 @@ function MeshItemView({
     position();
     window.addEventListener('resize', position);
     return () => window.removeEventListener('resize', position);
-  }, [contextMenu, githubUrl, submenuOpen, submenuRef]);
+  }, [contextMenu, menuGithubUrl, submenuOpen, submenuRef]);
 
   const dotSummary = useMemo(() => {
     if (members.length === 0) return 'No agents yet';
@@ -574,7 +588,7 @@ function MeshItemView({
 
   return (
     <div
-      ref={setNodeRef}
+      ref={setCardRef}
       style={style}
       // Stable seam for the sidebar's row-level tests and e2e steps.
       data-mesh-card={mesh.id}
@@ -595,6 +609,7 @@ function MeshItemView({
         onContextMenu={(e) => {
           e.preventDefault();
           tools.closeSubmenu();
+          setMenuGithubUrl(githubUrl);
           setContextMenu({ x: e.clientX, y: e.clientY });
         }}
         className={`rounded-lg px-1.5 pt-1.5 pb-1 cursor-pointer transition-colors ${
@@ -927,13 +942,13 @@ function MeshItemView({
             </svg>
             {syncing ? 'Syncing…' : 'Force sync from upstream'}
           </button>
-          {githubUrl && (
+          {menuGithubUrl && (
             <button
               role="menuitem"
               tabIndex={activeIndex === githubMenuIndex ? 0 : -1}
               onClick={() => {
                 closeContextMenu();
-                openUrl(githubUrl).catch(console.error);
+                openUrl(menuGithubUrl).catch(console.error);
               }}
               className={MENU_ROW_CLASS}
             >
