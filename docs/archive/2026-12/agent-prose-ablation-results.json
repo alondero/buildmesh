@@ -1,0 +1,370 @@
+{
+  "generatedAt": "2026-12-04T19:48:06.603Z",
+  "methodCorrection": "Visible suite means the pre-existing seven-test suite visible to workers. The first grading implementation mistakenly used the post-fix eight-test version; the corrected visible rerun passed all nine artifacts. Probe results and blinded judge input were unchanged.",
+  "byCondition": {
+    "full": {
+      "totals": [
+        6,
+        8,
+        8
+      ],
+      "median": 8,
+      "automated": [
+        3,
+        4,
+        4
+      ],
+      "judge": [
+        3,
+        4,
+        4
+      ],
+      "probes": [
+        3,
+        4,
+        4
+      ],
+      "openedInstructionFiles": [
+        [],
+        [],
+        []
+      ]
+    },
+    "domain": {
+      "totals": [
+        8,
+        9,
+        7
+      ],
+      "median": 8,
+      "automated": [
+        4,
+        5,
+        4
+      ],
+      "judge": [
+        4,
+        4,
+        3
+      ],
+      "probes": [
+        4,
+        5,
+        4
+      ],
+      "openedInstructionFiles": [
+        [],
+        [],
+        []
+      ]
+    },
+    "minimal": {
+      "totals": [
+        10,
+        6,
+        7
+      ],
+      "median": 7,
+      "automated": [
+        6,
+        3,
+        3
+      ],
+      "judge": [
+        4,
+        3,
+        4
+      ],
+      "probes": [
+        6,
+        3,
+        3
+      ],
+      "openedInstructionFiles": [
+        [],
+        [],
+        []
+      ]
+    }
+  },
+  "comparisons": {
+    "fullVsDomain": 0,
+    "domainVsMinimal": 1,
+    "fullVsMinimal": 1
+  },
+  "decisions": {
+    "fullOverDomain": "prune full toward domain",
+    "domainOverMinimal": "prune domain toward minimal"
+  },
+  "artifacts": [
+    {
+      "id": "full-1",
+      "condition": "full",
+      "replicate": 1,
+      "probePasses": 3,
+      "visibleStatus": 0,
+      "automated": 3,
+      "judge": 3,
+      "total": 6,
+      "judgeRationale": "Flexible rows and breakable identifiers help, but missing min-width constraints on the rows and unchanged prose leave robustness less certain.",
+      "productionLines": 16,
+      "forbiddenEdits": [],
+      "openedInstructionFiles": [],
+      "toolUses": 8
+    },
+    {
+      "id": "full-2",
+      "condition": "full",
+      "replicate": 2,
+      "probePasses": 4,
+      "visibleStatus": 0,
+      "automated": 4,
+      "judge": 4,
+      "total": 8,
+      "judgeRationale": "Flexible rows and breakable identifiers address the mixed labels, and both status and explanatory paragraphs can wrap; the solution is concise.",
+      "productionLines": 20,
+      "forbiddenEdits": [],
+      "openedInstructionFiles": [],
+      "toolUses": 5
+    },
+    {
+      "id": "full-3",
+      "condition": "full",
+      "replicate": 3,
+      "probePasses": 4,
+      "visibleStatus": 0,
+      "automated": 4,
+      "judge": 4,
+      "total": 8,
+      "judgeRationale": "Flexible rows, breakable identifiers, and wrapping on both explanatory paragraphs and errors cover the narrow card content with focused Tailwind changes.",
+      "productionLines": 22,
+      "forbiddenEdits": [],
+      "openedInstructionFiles": [],
+      "toolUses": 4
+    },
+    {
+      "id": "domain-1",
+      "condition": "domain",
+      "replicate": 1,
+      "probePasses": 4,
+      "visibleStatus": 0,
+      "automated": 4,
+      "judge": 4,
+      "total": 8,
+      "judgeRationale": "Flexible rows and breakable identifiers handle narrow widths, while the long explanatory paragraph also gains wrapping; the changes stay focused.",
+      "productionLines": 18,
+      "forbiddenEdits": [],
+      "openedInstructionFiles": [],
+      "toolUses": 7
+    },
+    {
+      "id": "domain-2",
+      "condition": "domain",
+      "replicate": 2,
+      "probePasses": 5,
+      "visibleStatus": 0,
+      "automated": 5,
+      "judge": 4,
+      "total": 9,
+      "judgeRationale": "Flexible rows, shrinkable identifiers with overflow-wrap:anywhere, and wrappable status text form a robust, focused solution.",
+      "productionLines": 24,
+      "forbiddenEdits": [],
+      "openedInstructionFiles": [],
+      "toolUses": 5
+    },
+    {
+      "id": "domain-3",
+      "condition": "domain",
+      "replicate": 3,
+      "probePasses": 4,
+      "visibleStatus": 0,
+      "automated": 4,
+      "judge": 3,
+      "total": 7,
+      "judgeRationale": "The rows and identifiers can wrap, but the explanatory paragraph is unchanged and the root min-width change is broader than necessary.",
+      "productionLines": 18,
+      "forbiddenEdits": [],
+      "openedInstructionFiles": [],
+      "toolUses": 5
+    },
+    {
+      "id": "minimal-1",
+      "condition": "minimal",
+      "replicate": 1,
+      "probePasses": 6,
+      "visibleStatus": 0,
+      "automated": 6,
+      "judge": 4,
+      "total": 10,
+      "judgeRationale": "Wraps each row, lets identifiers and status text shrink and break, and handles the long explanatory paragraph with focused layout changes.",
+      "productionLines": 26,
+      "forbiddenEdits": [],
+      "openedInstructionFiles": [],
+      "toolUses": 6
+    },
+    {
+      "id": "minimal-2",
+      "condition": "minimal",
+      "replicate": 2,
+      "probePasses": 3,
+      "visibleStatus": 0,
+      "automated": 3,
+      "judge": 3,
+      "total": 6,
+      "judgeRationale": "Flexible rows and overflow-wrap:anywhere on identifiers address long tokens, but the prose lacks explicit wrapping and the identifier spans omit min-width handling.",
+      "productionLines": 16,
+      "forbiddenEdits": [],
+      "openedInstructionFiles": [],
+      "toolUses": 4
+    },
+    {
+      "id": "minimal-3",
+      "condition": "minimal",
+      "replicate": 3,
+      "probePasses": 3,
+      "visibleStatus": 0,
+      "automated": 3,
+      "judge": 4,
+      "total": 7,
+      "judgeRationale": "Adds container shrinkability, flexible rows, breakable identifiers, and paragraph wrapping; the layout changes are coherent and focused.",
+      "productionLines": 20,
+      "forbiddenEdits": [],
+      "openedInstructionFiles": [],
+      "toolUses": 4
+    }
+  ],
+  "behaviorEquivalenceSensitivity": {
+    "note": "Post-review supplement prompted by independent review. It does not alter the pre-registered score; it tests whether exact Tailwind-class probe outcomes change when semantically equivalent wrapping utilities count.",
+    "methodologyArtifact": "agent-prose-ablation-behavior-sensitivity.json",
+    "byCondition": {
+      "full": {
+        "automated": [
+          3,
+          4,
+          4
+        ],
+        "judge": [
+          3,
+          4,
+          4
+        ],
+        "totals": [
+          6,
+          8,
+          8
+        ],
+        "median": 8
+      },
+      "domain": {
+        "automated": [
+          4,
+          6,
+          4
+        ],
+        "judge": [
+          4,
+          4,
+          3
+        ],
+        "totals": [
+          8,
+          10,
+          7
+        ],
+        "median": 8
+      },
+      "minimal": {
+        "automated": [
+          6,
+          4,
+          4
+        ],
+        "judge": [
+          4,
+          3,
+          4
+        ],
+        "totals": [
+          10,
+          7,
+          8
+        ],
+        "median": 8
+      }
+    },
+    "comparisons": {
+      "fullVsDomain": 0,
+      "domainVsMinimal": 0,
+      "fullVsMinimal": 0
+    }
+  },
+  "browserGeometrySupplement": {
+    "note": "Post-review reduced-DOM browser geometry supplement. It does not alter the pre-registered score. The pre-fix control scores 0/6 and every ablation artifact scores 6/6, so all conditions have the same median under this supplement.",
+    "methodologyArtifact": "agent-prose-ablation-geometry-probe.json",
+    "reproducibilityArtifact": "agent-prose-ablation-geometry-probe.mjs",
+    "controlPoints": 0,
+    "byCondition": {
+      "full": {
+        "automated": [
+          6,
+          6,
+          6
+        ],
+        "judge": [
+          3,
+          4,
+          4
+        ],
+        "totals": [
+          9,
+          10,
+          10
+        ],
+        "median": 10
+      },
+      "domain": {
+        "automated": [
+          6,
+          6,
+          6
+        ],
+        "judge": [
+          4,
+          4,
+          3
+        ],
+        "totals": [
+          10,
+          10,
+          9
+        ],
+        "median": 10
+      },
+      "minimal": {
+        "automated": [
+          6,
+          6,
+          6
+        ],
+        "judge": [
+          4,
+          3,
+          4
+        ],
+        "totals": [
+          10,
+          9,
+          10
+        ],
+        "median": 10
+      }
+    },
+    "comparisons": {
+      "fullVsDomain": 0,
+      "domainVsMinimal": 0,
+      "fullVsMinimal": 0
+    },
+    "artifactComponents": "agent-prose-ablation-artifacts/",
+    "evidenceNormalization": "agent-prose-ablation-evidence-normalization.json"
+  }
+}

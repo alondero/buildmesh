@@ -1,0 +1,14 @@
+{
+  "note": "Reconstructed after the run because the runner serialized a JavaScript Map as {} in judge-labels.private.json. Reconstruction joins each replicate rationale in results-corrected.json to the unique rationale text in the blinded judge output.",
+  "artifactToReplicate": {
+    "ARTIFACT_01": "minimal-1",
+    "ARTIFACT_02": "domain-3",
+    "ARTIFACT_03": "domain-2",
+    "ARTIFACT_04": "domain-1",
+    "ARTIFACT_05": "full-3",
+    "ARTIFACT_06": "minimal-2",
+    "ARTIFACT_07": "minimal-3",
+    "ARTIFACT_08": "full-2",
+    "ARTIFACT_09": "full-1"
+  }
+}

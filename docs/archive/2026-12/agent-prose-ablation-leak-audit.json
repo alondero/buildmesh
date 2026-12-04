@@ -1,0 +1,41 @@
+{
+  "note": "Transcript-derived access summary. Raw stream-jsonl transcripts are archived in agent-prose-ablation-transcripts/.",
+  "replicates": {
+    "full-1": {
+      "openedInstructionFiles": [],
+      "toolUses": 8
+    },
+    "full-2": {
+      "openedInstructionFiles": [],
+      "toolUses": 5
+    },
+    "full-3": {
+      "openedInstructionFiles": [],
+      "toolUses": 4
+    },
+    "domain-1": {
+      "openedInstructionFiles": [],
+      "toolUses": 7
+    },
+    "domain-2": {
+      "openedInstructionFiles": [],
+      "toolUses": 5
+    },
+    "domain-3": {
+      "openedInstructionFiles": [],
+      "toolUses": 5
+    },
+    "minimal-1": {
+      "openedInstructionFiles": [],
+      "toolUses": 6
+    },
+    "minimal-2": {
+      "openedInstructionFiles": [],
+      "toolUses": 4
+    },
+    "minimal-3": {
+      "openedInstructionFiles": [],
+      "toolUses": 4
+    }
+  }
+}

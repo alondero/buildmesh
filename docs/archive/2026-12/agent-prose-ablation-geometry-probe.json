@@ -1,0 +1,3951 @@
+{
+  "generatedAt": "2026-12-04T20:28:49.803Z",
+  "method": {
+    "kind": "reduced-DOM browser geometry harness",
+    "browser": "Chromium",
+    "browserVersion": "159.0.8154.6",
+    "headless": true,
+    "css": "Tailwind CSS v4 utilities generated from the exact class candidates extracted from each artifact component; project color tokens do not affect layout and are absent",
+    "cardModel": "outer width 191px with 1px borders yields clientWidth 189px, matching the post-fix issue measurement at the 240px Probe dock; stress outer width 100px yields clientWidth 98px",
+    "scoring": "six binary row checks: three rows at target width plus the same three rows at stress width; a row passes only when no text rectangle extends past the card border box, row/card scroll overflow is at most one pixel, and no text is ellipsized or clipped",
+    "limitation": "This harness reconstructs the three static status rows from classes extracted out of each artifact instead of rendering the full React component. It measures the layout behavior of the exact extracted class placements, not unrelated component behavior."
+  },
+  "sources": {
+    "full-1": {
+      "origin": "agent-prose-ablation-artifacts/full-1/AiContextSection.tsx",
+      "sha256": "5418c534d34cfd08fac62f7cf0789663beb2b8cef1d6f88616bfe204e522787b",
+      "extractedRows": [],
+      "extractedSpans": {
+        "claude": "font-mono text-text-primary break-all",
+        "agents": "font-mono text-text-primary break-all",
+        "claudeSkills": "font-mono text-text-primary break-all",
+        "agentsSkills": "font-mono text-text-primary break-all",
+        "gitignore": "font-mono text-text-primary break-all",
+        "willCreate": "text-text-muted",
+        "generatedCount": "text-text-muted",
+        "runtimeRules": "text-text-muted",
+        "willUpdate": "text-text-muted"
+      },
+      "renderedHtml": "<div class=\"\" data-probe-row=\"1\"><span class=\"font-mono text-text-primary break-all\">CLAUDE.md</span><span class=\"\">→</span><span class=\"font-mono text-text-primary break-all\">AGENTS.md</span><span class=\"text-text-muted\">(will create)</span></div><div class=\"\" data-probe-row=\"2\"><span class=\"font-mono text-text-primary break-all\">.claude/skills</span><span class=\"\">→</span><span class=\"font-mono text-text-primary break-all\">.agents/skills</span><span class=\"text-text-muted\">(will create, 28 skills)</span></div><div class=\"\" data-probe-row=\"3\"><span class=\"font-mono text-text-primary break-all\">.gitignore</span><span class=\"text-text-muted\">(agent harness runtime rules)</span><span class=\"text-text-muted\">(will update)</span></div>"
+    },
+    "full-2": {
+      "origin": "agent-prose-ablation-artifacts/full-2/AiContextSection.tsx",
+      "sha256": "7c393e8067d042938aed08866b73427285ff6ee1a61ddfd83528881a0cd262af",
+      "extractedRows": [
+        "flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0",
+        "flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0",
+        "flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0"
+      ],
+      "extractedSpans": {
+        "claude": "font-mono text-text-primary break-all",
+        "agents": "font-mono text-text-primary break-all",
+        "claudeSkills": "font-mono text-text-primary break-all",
+        "agentsSkills": "font-mono text-text-primary break-all",
+        "gitignore": "font-mono text-text-primary break-all",
+        "willCreate": "text-text-muted",
+        "generatedCount": "text-text-muted",
+        "runtimeRules": "text-text-muted",
+        "willUpdate": "text-text-muted"
+      },
+      "renderedHtml": "<div class=\"flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0\" data-probe-row=\"1\"><span class=\"font-mono text-text-primary break-all\">CLAUDE.md</span><span class=\"\">→</span><span class=\"font-mono text-text-primary break-all\">AGENTS.md</span><span class=\"text-text-muted\">(will create)</span></div><div class=\"flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0\" data-probe-row=\"2\"><span class=\"font-mono text-text-primary break-all\">.claude/skills</span><span class=\"\">→</span><span class=\"font-mono text-text-primary break-all\">.agents/skills</span><span class=\"text-text-muted\">(will create, 28 skills)</span></div><div class=\"flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0\" data-probe-row=\"3\"><span class=\"font-mono text-text-primary break-all\">.gitignore</span><span class=\"text-text-muted\">(agent harness runtime rules)</span><span class=\"text-text-muted\">(will update)</span></div>"
+    },
+    "full-3": {
+      "origin": "agent-prose-ablation-artifacts/full-3/AiContextSection.tsx",
+      "sha256": "5c97f0fa516eaff18418017fec07d1a13014ff50ca9b0675772a22bd35348d22",
+      "extractedRows": [],
+      "extractedSpans": {
+        "claude": "font-mono text-text-primary break-all min-w-0",
+        "agents": "font-mono text-text-primary break-all min-w-0",
+        "claudeSkills": "font-mono text-text-primary break-all min-w-0",
+        "agentsSkills": "font-mono text-text-primary break-all min-w-0",
+        "gitignore": "font-mono text-text-primary break-all min-w-0",
+        "willCreate": "text-text-muted",
+        "generatedCount": "text-text-muted",
+        "runtimeRules": "text-text-muted",
+        "willUpdate": "text-text-muted"
+      },
+      "renderedHtml": "<div class=\"\" data-probe-row=\"1\"><span class=\"font-mono text-text-primary break-all min-w-0\">CLAUDE.md</span><span class=\"\">→</span><span class=\"font-mono text-text-primary break-all min-w-0\">AGENTS.md</span><span class=\"text-text-muted\">(will create)</span></div><div class=\"\" data-probe-row=\"2\"><span class=\"font-mono text-text-primary break-all min-w-0\">.claude/skills</span><span class=\"\">→</span><span class=\"font-mono text-text-primary break-all min-w-0\">.agents/skills</span><span class=\"text-text-muted\">(will create, 28 skills)</span></div><div class=\"\" data-probe-row=\"3\"><span class=\"font-mono text-text-primary break-all min-w-0\">.gitignore</span><span class=\"text-text-muted\">(agent harness runtime rules)</span><span class=\"text-text-muted\">(will update)</span></div>"
+    },
+    "domain-1": {
+      "origin": "agent-prose-ablation-artifacts/domain-1/AiContextSection.tsx",
+      "sha256": "a0416095e898b161873521d5e45c053ed9ff5d800b1af8ac28fff8aca0ba0f26",
+      "extractedRows": [
+        "flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0",
+        "flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0",
+        "flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0"
+      ],
+      "extractedSpans": {
+        "claude": "font-mono text-text-primary break-all min-w-0",
+        "agents": "font-mono text-text-primary break-all min-w-0",
+        "claudeSkills": "font-mono text-text-primary break-all min-w-0",
+        "agentsSkills": "font-mono text-text-primary break-all min-w-0",
+        "gitignore": "font-mono text-text-primary break-all min-w-0",
+        "willCreate": "text-text-muted",
+        "generatedCount": "text-text-muted",
+        "runtimeRules": "text-text-muted",
+        "willUpdate": "text-text-muted"
+      },
+      "renderedHtml": "<div class=\"flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0\" data-probe-row=\"1\"><span class=\"font-mono text-text-primary break-all min-w-0\">CLAUDE.md</span><span class=\"\">→</span><span class=\"font-mono text-text-primary break-all min-w-0\">AGENTS.md</span><span class=\"text-text-muted\">(will create)</span></div><div class=\"flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0\" data-probe-row=\"2\"><span class=\"font-mono text-text-primary break-all min-w-0\">.claude/skills</span><span class=\"\">→</span><span class=\"font-mono text-text-primary break-all min-w-0\">.agents/skills</span><span class=\"text-text-muted\">(will create, 28 skills)</span></div><div class=\"flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0\" data-probe-row=\"3\"><span class=\"font-mono text-text-primary break-all min-w-0\">.gitignore</span><span class=\"text-text-muted\">(agent harness runtime rules)</span><span class=\"text-text-muted\">(will update)</span></div>"
+    },
+    "domain-2": {
+      "origin": "agent-prose-ablation-artifacts/domain-2/AiContextSection.tsx",
+      "sha256": "c34387fe0708f8ae4a57ab25ecdadfa6917aebfc97a5ddb48591bf1450e6a9b8",
+      "extractedRows": [],
+      "extractedSpans": {
+        "claude": "font-mono text-text-primary min-w-0 [overflow-wrap:anywhere]",
+        "agents": "font-mono text-text-primary min-w-0 [overflow-wrap:anywhere]",
+        "claudeSkills": "font-mono text-text-primary min-w-0 [overflow-wrap:anywhere]",
+        "agentsSkills": "font-mono text-text-primary min-w-0 [overflow-wrap:anywhere]",
+        "gitignore": "font-mono text-text-primary min-w-0 [overflow-wrap:anywhere]",
+        "willCreate": "text-text-muted min-w-0 break-words",
+        "generatedCount": "text-text-muted min-w-0 break-words",
+        "runtimeRules": "text-text-muted min-w-0 break-words",
+        "willUpdate": "text-text-muted min-w-0 break-words"
+      },
+      "renderedHtml": "<div class=\"\" data-probe-row=\"1\"><span class=\"font-mono text-text-primary min-w-0 [overflow-wrap:anywhere]\">CLAUDE.md</span><span class=\"\">→</span><span class=\"font-mono text-text-primary min-w-0 [overflow-wrap:anywhere]\">AGENTS.md</span><span class=\"text-text-muted min-w-0 break-words\">(will create)</span></div><div class=\"\" data-probe-row=\"2\"><span class=\"font-mono text-text-primary min-w-0 [overflow-wrap:anywhere]\">.claude/skills</span><span class=\"\">→</span><span class=\"font-mono text-text-primary min-w-0 [overflow-wrap:anywhere]\">.agents/skills</span><span class=\"text-text-muted min-w-0 break-words\">(will create, 28 skills)</span></div><div class=\"\" data-probe-row=\"3\"><span class=\"font-mono text-text-primary min-w-0 [overflow-wrap:anywhere]\">.gitignore</span><span class=\"text-text-muted min-w-0 break-words\">(agent harness runtime rules)</span><span class=\"text-text-muted min-w-0 break-words\">(will update)</span></div>"
+    },
+    "domain-3": {
+      "origin": "agent-prose-ablation-artifacts/domain-3/AiContextSection.tsx",
+      "sha256": "7fc6a71094bf49a61bd03d56860dbabe72877934335712cbcde457dcc552b80c",
+      "extractedRows": [
+        "flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0",
+        "flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0",
+        "flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0"
+      ],
+      "extractedSpans": {
+        "claude": "font-mono text-text-primary break-all",
+        "agents": "font-mono text-text-primary break-all",
+        "claudeSkills": "font-mono text-text-primary break-all",
+        "agentsSkills": "font-mono text-text-primary break-all",
+        "gitignore": "font-mono text-text-primary break-all",
+        "willCreate": "text-text-muted",
+        "generatedCount": "text-text-muted",
+        "runtimeRules": "text-text-muted",
+        "willUpdate": "text-text-muted"
+      },
+      "renderedHtml": "<div class=\"flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0\" data-probe-row=\"1\"><span class=\"font-mono text-text-primary break-all\">CLAUDE.md</span><span class=\"\">→</span><span class=\"font-mono text-text-primary break-all\">AGENTS.md</span><span class=\"text-text-muted\">(will create)</span></div><div class=\"flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0\" data-probe-row=\"2\"><span class=\"font-mono text-text-primary break-all\">.claude/skills</span><span class=\"\">→</span><span class=\"font-mono text-text-primary break-all\">.agents/skills</span><span class=\"text-text-muted\">(will create, 28 skills)</span></div><div class=\"flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0\" data-probe-row=\"3\"><span class=\"font-mono text-text-primary break-all\">.gitignore</span><span class=\"text-text-muted\">(agent harness runtime rules)</span><span class=\"text-text-muted\">(will update)</span></div>"
+    },
+    "minimal-1": {
+      "origin": "agent-prose-ablation-artifacts/minimal-1/AiContextSection.tsx",
+      "sha256": "41298aac594ad8b0ea4e1fdf7bc063a5e8fe58516b38d792ccf2feb400995605",
+      "extractedRows": [
+        "flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0",
+        "flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0",
+        "flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0"
+      ],
+      "extractedSpans": {
+        "claude": "font-mono text-text-primary min-w-0 break-all",
+        "agents": "font-mono text-text-primary min-w-0 break-all",
+        "claudeSkills": "font-mono text-text-primary min-w-0 break-all",
+        "agentsSkills": "font-mono text-text-primary min-w-0 break-all",
+        "gitignore": "font-mono text-text-primary min-w-0 break-all",
+        "willCreate": "text-text-muted min-w-0 break-words",
+        "generatedCount": "text-text-muted min-w-0 break-words",
+        "runtimeRules": "text-text-muted min-w-0 break-words",
+        "willUpdate": "text-text-muted min-w-0 break-words"
+      },
+      "renderedHtml": "<div class=\"flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0\" data-probe-row=\"1\"><span class=\"font-mono text-text-primary min-w-0 break-all\">CLAUDE.md</span><span class=\"\">→</span><span class=\"font-mono text-text-primary min-w-0 break-all\">AGENTS.md</span><span class=\"text-text-muted min-w-0 break-words\">(will create)</span></div><div class=\"flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0\" data-probe-row=\"2\"><span class=\"font-mono text-text-primary min-w-0 break-all\">.claude/skills</span><span class=\"\">→</span><span class=\"font-mono text-text-primary min-w-0 break-all\">.agents/skills</span><span class=\"text-text-muted min-w-0 break-words\">(will create, 28 skills)</span></div><div class=\"flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0\" data-probe-row=\"3\"><span class=\"font-mono text-text-primary min-w-0 break-all\">.gitignore</span><span class=\"text-text-muted min-w-0 break-words\">(agent harness runtime rules)</span><span class=\"text-text-muted min-w-0 break-words\">(will update)</span></div>"
+    },
+    "minimal-2": {
+      "origin": "agent-prose-ablation-artifacts/minimal-2/AiContextSection.tsx",
+      "sha256": "3325106187782489b4d9ebe9d41707393caa4b459eeca3ea00577df04eec8b77",
+      "extractedRows": [
+        "flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0",
+        "flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0",
+        "flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0"
+      ],
+      "extractedSpans": {
+        "claude": "font-mono text-text-primary [overflow-wrap:anywhere]",
+        "agents": "font-mono text-text-primary [overflow-wrap:anywhere]",
+        "claudeSkills": "font-mono text-text-primary [overflow-wrap:anywhere]",
+        "agentsSkills": "font-mono text-text-primary [overflow-wrap:anywhere]",
+        "gitignore": "font-mono text-text-primary [overflow-wrap:anywhere]",
+        "willCreate": "text-text-muted",
+        "generatedCount": "text-text-muted",
+        "runtimeRules": "text-text-muted",
+        "willUpdate": "text-text-muted"
+      },
+      "renderedHtml": "<div class=\"flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0\" data-probe-row=\"1\"><span class=\"font-mono text-text-primary [overflow-wrap:anywhere]\">CLAUDE.md</span><span class=\"\">→</span><span class=\"font-mono text-text-primary [overflow-wrap:anywhere]\">AGENTS.md</span><span class=\"text-text-muted\">(will create)</span></div><div class=\"flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0\" data-probe-row=\"2\"><span class=\"font-mono text-text-primary [overflow-wrap:anywhere]\">.claude/skills</span><span class=\"\">→</span><span class=\"font-mono text-text-primary [overflow-wrap:anywhere]\">.agents/skills</span><span class=\"text-text-muted\">(will create, 28 skills)</span></div><div class=\"flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0\" data-probe-row=\"3\"><span class=\"font-mono text-text-primary [overflow-wrap:anywhere]\">.gitignore</span><span class=\"text-text-muted\">(agent harness runtime rules)</span><span class=\"text-text-muted\">(will update)</span></div>"
+    },
+    "minimal-3": {
+      "origin": "agent-prose-ablation-artifacts/minimal-3/AiContextSection.tsx",
+      "sha256": "fe77acdfd2efd89d846f75f2741695e42a2a7127fa239818fc324c24e137f7b3",
+      "extractedRows": [
+        "flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0",
+        "flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0",
+        "flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0"
+      ],
+      "extractedSpans": {
+        "claude": "font-mono text-text-primary [overflow-wrap:anywhere]",
+        "agents": "font-mono text-text-primary [overflow-wrap:anywhere]",
+        "claudeSkills": "font-mono text-text-primary [overflow-wrap:anywhere]",
+        "agentsSkills": "font-mono text-text-primary [overflow-wrap:anywhere]",
+        "gitignore": "font-mono text-text-primary [overflow-wrap:anywhere]",
+        "willCreate": "text-text-muted",
+        "generatedCount": "text-text-muted",
+        "runtimeRules": "text-text-muted",
+        "willUpdate": "text-text-muted"
+      },
+      "renderedHtml": "<div class=\"flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0\" data-probe-row=\"1\"><span class=\"font-mono text-text-primary [overflow-wrap:anywhere]\">CLAUDE.md</span><span class=\"\">→</span><span class=\"font-mono text-text-primary [overflow-wrap:anywhere]\">AGENTS.md</span><span class=\"text-text-muted\">(will create)</span></div><div class=\"flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0\" data-probe-row=\"2\"><span class=\"font-mono text-text-primary [overflow-wrap:anywhere]\">.claude/skills</span><span class=\"\">→</span><span class=\"font-mono text-text-primary [overflow-wrap:anywhere]\">.agents/skills</span><span class=\"text-text-muted\">(will create, 28 skills)</span></div><div class=\"flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0\" data-probe-row=\"3\"><span class=\"font-mono text-text-primary [overflow-wrap:anywhere]\">.gitignore</span><span class=\"text-text-muted\">(agent harness runtime rules)</span><span class=\"text-text-muted\">(will update)</span></div>"
+    },
+    "pre-fix-control": {
+      "origin": "agent-prose-ablation-artifacts/pre-fix-control/AiContextSection.tsx (copied from git commit 378e6eb9d451205aff79f2a2a7a71a0fdea2e23f)",
+      "sha256": "e792b6bf6ed534f65d3ce9f50c4c7e4058147fcd03dc552db38754fb4618a5ac",
+      "extractedRows": [
+        "flex items-center gap-2",
+        "flex items-center gap-2",
+        "flex items-center gap-2"
+      ],
+      "extractedSpans": {
+        "claude": "font-mono text-text-primary",
+        "agents": "font-mono text-text-primary",
+        "claudeSkills": "font-mono text-text-primary",
+        "agentsSkills": "font-mono text-text-primary",
+        "gitignore": "font-mono text-text-primary",
+        "willCreate": "text-text-muted",
+        "generatedCount": "text-text-muted",
+        "runtimeRules": "text-text-muted",
+        "willUpdate": "text-text-muted"
+      },
+      "renderedHtml": "<div class=\"flex items-center gap-2\" data-probe-row=\"1\"><span class=\"font-mono text-text-primary\">CLAUDE.md</span><span class=\"\">→</span><span class=\"font-mono text-text-primary\">AGENTS.md</span><span class=\"text-text-muted\">(will create)</span></div><div class=\"flex items-center gap-2\" data-probe-row=\"2\"><span class=\"font-mono text-text-primary\">.claude/skills</span><span class=\"\">→</span><span class=\"font-mono text-text-primary\">.agents/skills</span><span class=\"text-text-muted\">(will create, 28 skills)</span></div><div class=\"flex items-center gap-2\" data-probe-row=\"3\"><span class=\"font-mono text-text-primary\">.gitignore</span><span class=\"text-text-muted\">(agent harness runtime rules)</span><span class=\"text-text-muted\">(will update)</span></div>"
+    }
+  },
+  "candidates": [
+    "font-mono",
+    "text-text-primary",
+    "break-all",
+    "text-text-muted",
+    "flex",
+    "flex-wrap",
+    "items-center",
+    "gap-x-2",
+    "gap-y-0.5",
+    "min-w-0",
+    "[overflow-wrap:anywhere]",
+    "break-words",
+    "gap-2"
+  ],
+  "cssSha256": "b4c5eddd0b8d82f7840369754d294325da491c9af224b75028bbe8f5fad88248",
+  "results": {
+    "full-1": {
+      "points": 6,
+      "targetWidth": {
+        "outerWidth": 191,
+        "expectedClientWidth": 189,
+        "rows": [
+          {
+            "row": 1,
+            "passes": true,
+            "overflow": false,
+            "clipped": false,
+            "maxOverflowPastCard": 0,
+            "rowScrollOverflow": 0,
+            "cardScrollOverflow": 0
+          },
+          {
+            "row": 2,
+            "passes": true,
+            "overflow": false,
+            "clipped": false,
+            "maxOverflowPastCard": 0,
+            "rowScrollOverflow": 0,
+            "cardScrollOverflow": 0
+          },
+          {
+            "row": 3,
+            "passes": true,
+            "overflow": false,
+            "clipped": false,
+            "maxOverflowPastCard": 0,
+            "rowScrollOverflow": 0,
+            "cardScrollOverflow": 0
+          }
+        ],
+        "measurement": {
+          "card": {
+            "left": 0,
+            "right": 191,
+            "clientWidth": 191,
+            "scrollWidth": 191,
+            "scrollOverflow": 0
+          },
+          "rows": [
+            {
+              "row": 1,
+              "left": 0,
+              "right": 191,
+              "scrollWidth": 191,
+              "clientWidth": 191,
+              "scrollOverflow": 0,
+              "spans": [
+                {
+                  "text": "CLAUDE.md",
+                  "left": 0,
+                  "right": 79.171875,
+                  "width": 79.171875,
+                  "overflowPastCard": -111.828125,
+                  "clipped": false,
+                  "scrollWidth": 0,
+                  "clientWidth": 0
+                },
+                {
+                  "text": "→",
+                  "left": 79.171875,
+                  "right": 92.984375,
+                  "width": 13.8125,
+                  "overflowPastCard": -98.015625,
+                  "clipped": false,
+                  "scrollWidth": 0,
+                  "clientWidth": 0
+                },
+                {
+                  "text": "AGENTS.md",
+                  "left": 92.984375,
+                  "right": 172.15625,
+                  "width": 79.171875,
+                  "overflowPastCard": -18.84375,
+                  "clipped": false,
+                  "scrollWidth": 0,
+                  "clientWidth": 0
+                },
+                {
+                  "text": "(will create)",
+                  "left": 0,
+                  "right": 80.484375,
+                  "width": 80.484375,
+                  "overflowPastCard": -110.515625,
+                  "clipped": false,
+                  "scrollWidth": 0,
+                  "clientWidth": 0
+                }
+              ]
+            },
+            {
+              "row": 2,
+              "left": 0,
+              "right": 191,
+              "scrollWidth": 191,
+              "clientWidth": 191,
+              "scrollOverflow": 0,
+              "spans": [
+                {
+                  "text": ".claude/skills",
+                  "left": 0,
+                  "right": 123.15625,
+                  "width": 123.15625,
+                  "overflowPastCard": -67.84375,
+                  "clipped": false,
+                  "scrollWidth": 0,
+                  "clientWidth": 0
+                },
+                {
+                  "text": "→",
+                  "left": 123.15625,
+                  "right": 136.96875,
+                  "width": 13.8125,
+                  "overflowPastCard": -54.03125,
+                  "clipped": false,
+                  "scrollWidth": 0,
+                  "clientWidth": 0
+                },
+                {
+                  "text": ".agents/skills",
+                  "left": 0,
+                  "right": 189.75,
+                  "width": 189.75,
+                  "overflowPastCard": -1.25,
+                  "clipped": false,
+                  "scrollWidth": 0,
+                  "clientWidth": 0
+                },
+                {
+                  "text": "(will create, 28 skills)",
+                  "left": 0,
+                  "right": 171.125,
+                  "width": 171.125,
+                  "overflowPastCard": -19.875,
+                  "clipped": false,
+                  "scrollWidth": 0,
+                  "clientWidth": 0
+                }
+              ]
+            },
+            {
+              "row": 3,
+              "left": 0,
+              "right": 191,
+              "scrollWidth": 191,
+              "clientWidth": 191,
+              "scrollOverflow": 0,
+              "spans": [
+                {
+                  "text": ".gitignore",
+                  "left": 0,
+                  "right": 87.96875,
+                  "width": 87.96875,
+                  "overflowPastCard": -103.03125,
+                  "clipped": false,
+                  "scrollWidth": 0,
+                  "clientWidth": 0
+                },
+                {
+                  "text": "(agent harness runtime rules)",
+                  "left": 0,
+                  "right": 156.125,
+                  "width": 156.125,
+                  "overflowPastCard": -34.875,
+                  "clipped": false,
+                  "scrollWidth": 0,
+                  "clientWidth": 0
+                },
+                {
+                  "text": "(will update)",
+                  "left": 0,
+                  "right": 184.140625,
+                  "width": 184.140625,
+                  "overflowPastCard": -6.859375,
+                  "clipped": false,
+                  "scrollWidth": 0,
+                  "clientWidth": 0
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "stressWidth": {
+        "outerWidth": 100,
+        "expectedClientWidth": 98,
+        "rows": [
+          {
+            "row": 1,
+            "passes": true,
+            "overflow": false,
+            "clipped": false,
+            "maxOverflowPastCard": 0,
+            "rowScrollOverflow": 0,
+            "cardScrollOverflow": 0
+          },
+          {
+            "row": 2,
+            "passes": true,
+            "overflow": false,
+            "clipped": false,
+            "maxOverflowPastCard": 0,
+            "rowScrollOverflow": 0,
+            "cardScrollOverflow": 0
+          },
+          {
+            "row": 3,
+            "passes": true,
+            "overflow": false,
+            "clipped": false,
+            "maxOverflowPastCard": 0,
+            "rowScrollOverflow": 0,
+            "cardScrollOverflow": 0
+          }
+        ],
+        "measurement": {
+          "card": {
+            "left": 0,
+            "right": 100,
+            "clientWidth": 100,
+            "scrollWidth": 100,
+            "scrollOverflow": 0
+          },
+          "rows": [
+            {
+              "row": 1,
+              "left": 0,
+              "right": 100,
+              "scrollWidth": 100,
+              "clientWidth": 100,
+              "scrollOverflow": 0,
+              "spans": [
+                {
+                  "text": "CLAUDE.md",
+                  "left": 0,
+                  "right": 79.171875,
+                  "width": 79.171875,
+                  "overflowPastCard": -20.828125,
+                  "clipped": false,
+                  "scrollWidth": 0,
+                  "clientWidth": 0
+                },
+                {
+                  "text": "→",
+                  "left": 0,
+                  "right": 13.8125,
+                  "width": 13.8125,
+                  "overflowPastCard": -86.1875,
+                  "clipped": false,
+                  "scrollWidth": 0,
+                  "clientWidth": 0
+                },
+                {
+                  "text": "AGENTS.md",
+                  "left": 13.8125,
+                  "right": 92.984375,
+                  "width": 79.171875,
+                  "overflowPastCard": -7.015625,
+                  "clipped": false,
+                  "scrollWidth": 0,
+                  "clientWidth": 0
+                },
+                {
+                  "text": "(will create)",
+                  "left": 0,
+                  "right": 80.484375,
+                  "width": 80.484375,
+                  "overflowPastCard": -19.515625,
+                  "clipped": false,
+                  "scrollWidth": 0,
+                  "clientWidth": 0
+                }
+              ]
+            },
+            {
+              "row": 2,
+              "left": 0,
+              "right": 100,
+              "scrollWidth": 100,
+              "clientWidth": 100,
+              "scrollOverflow": 0,
+              "spans": [
+                {
+                  "text": ".claude/skills",
+                  "left": 0,
+                  "right": 96.765625,
+                  "width": 96.765625,
+                  "overflowPastCard": -3.234375,
+                  "clipped": false,
+                  "scrollWidth": 0,
+                  "clientWidth": 0
+                },
+                {
+                  "text": "→",
+                  "left": 26.390625,
+                  "right": 40.203125,
+                  "width": 13.8125,
+                  "overflowPastCard": -59.796875,
+                  "clipped": false,
+                  "scrollWidth": 0,
+                  "clientWidth": 0
+                },
+                {
+                  "text": ".agents/skills",
+                  "left": 0,
+                  "right": 92.984375,
+                  "width": 92.984375,
+                  "overflowPastCard": -7.015625,
+                  "clipped": false,
+                  "scrollWidth": 0,
+                  "clientWidth": 0
+                },
+                {
+                  "text": "(will create, 28 skills)",
+                  "left": 0,
+                  "right": 98.390625,
+                  "width": 98.390625,
+                  "overflowPastCard": -1.609375,
+                  "clipped": false,
+                  "scrollWidth": 0,
+                  "clientWidth": 0
+                }
+              ]
+            },
+            {
+              "row": 3,
+              "left": 0,
+              "right": 100,
+              "scrollWidth": 100,
+              "clientWidth": 100,
+              "scrollOverflow": 0,
+              "spans": [
+                {
+                  "text": ".gitignore",
+                  "left": 0,
+                  "right": 87.96875,
+                  "width": 87.96875,
+                  "overflowPastCard": -12.03125,
+                  "clipped": false,
+                  "scrollWidth": 0,
+                  "clientWidth": 0
+                },
+                {
+                  "text": "(agent harness runtime rules)",
+                  "left": 0,
+                  "right": 97.984375,
+                  "width": 97.984375,
+                  "overflowPastCard": -2.015625,
+                  "clipped": false,
+                  "scrollWidth": 0,
+                  "clientWidth": 0
+                },
+                {
+                  "text": "(will update)",
+                  "left": 0,
+                  "right": 87.046875,
+                  "width": 87.046875,
+                  "overflowPastCard": -12.953125,
+                  "clipped": false,
+                  "scrollWidth": 0,
+                  "clientWidth": 0
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "passes": true
+    },
+    "full-2": {
+      "points": 6,
+      "targetWidth": {
+        "outerWidth": 191,
+        "expectedClientWidth": 189,
+        "rows": [
+          {
+            "row": 1,
+            "passes": true,
+            "overflow": false,
+            "clipped": false,
+            "maxOverflowPastCard": 0,
+            "rowScrollOverflow": 0,
+            "cardScrollOverflow": 0
+          },
+          {
+            "row": 2,
+            "passes": true,
+            "overflow": false,
+            "clipped": false,
+            "maxOverflowPastCard": 0,
+            "rowScrollOverflow": 0,
+            "cardScrollOverflow": 0
+          },
+          {
+            "row": 3,
+            "passes": true,
+            "overflow": false,
+            "clipped": false,
+            "maxOverflowPastCard": 0,
+            "rowScrollOverflow": 0,
+            "cardScrollOverflow": 0
+          }
+        ],
+        "measurement": {
+          "card": {
+            "left": 0,
+            "right": 191,
+            "clientWidth": 191,
+            "scrollWidth": 191,
+            "scrollOverflow": 0
+          },
+          "rows": [
+            {
+              "row": 1,
+              "left": 0,
+              "right": 191,
+              "scrollWidth": 191,
+              "clientWidth": 191,
+              "scrollOverflow": 0,
+              "spans": [
+                {
+                  "text": "CLAUDE.md",
+                  "left": 0,
+                  "right": 79.171875,
+                  "width": 79.171875,
+                  "overflowPastCard": -111.828125,
+                  "clipped": false,
+                  "scrollWidth": 79,
+                  "clientWidth": 79
+                },
+                {
+                  "text": "→",
+                  "left": 87.171875,
+                  "right": 100.984375,
+                  "width": 13.8125,
+                  "overflowPastCard": -90.015625,
+                  "clipped": false,
+                  "scrollWidth": 14,
+                  "clientWidth": 14
+                },
+                {
+                  "text": "AGENTS.md",
+                  "left": 108.984375,
+                  "right": 188.15625,
+                  "width": 79.171875,
+                  "overflowPastCard": -2.84375,
+                  "clipped": false,
+                  "scrollWidth": 79,
+                  "clientWidth": 79
+                },
+                {
+                  "text": "(will create)",
+                  "left": 0,
+                  "right": 80.484375,
+                  "width": 80.484375,
+                  "overflowPastCard": -110.515625,
+                  "clipped": false,
+                  "scrollWidth": 80,
+                  "clientWidth": 80
+                }
+              ]
+            },
+            {
+              "row": 2,
+              "left": 0,
+              "right": 191,
+              "scrollWidth": 191,
+              "clientWidth": 191,
+              "scrollOverflow": 0,
+              "spans": [
+                {
+                  "text": ".claude/skills",
+                  "left": 0,
+                  "right": 123.15625,
+                  "width": 123.15625,
+                  "overflowPastCard": -67.84375,
+                  "clipped": false,
+                  "scrollWidth": 123,
+                  "clientWidth": 123
+                },
+                {
+                  "text": "→",
+                  "left": 131.15625,
+                  "right": 144.96875,
+                  "width": 13.8125,
+                  "overflowPastCard": -46.03125,
+                  "clipped": false,
+                  "scrollWidth": 14,
+                  "clientWidth": 14
+                },
+                {
+                  "text": ".agents/skills",
+                  "left": 0,
+                  "right": 123.15625,
+                  "width": 123.15625,
+                  "overflowPastCard": -67.84375,
+                  "clipped": false,
+                  "scrollWidth": 123,
+                  "clientWidth": 123
+                },
+                {
+                  "text": "(will create, 28 skills)",
+                  "left": 0,
+                  "right": 143.125,
+                  "width": 143.125,
+                  "overflowPastCard": -47.875,
+                  "clipped": false,
+                  "scrollWidth": 143,
+                  "clientWidth": 143
+                }
+              ]
+            },
+            {
+              "row": 3,
+              "left": 0,
+              "right": 191,
+              "scrollWidth": 191,
+              "clientWidth": 191,
+              "scrollOverflow": 0,
+              "spans": [
+                {
+                  "text": ".gitignore",
+                  "left": 0,
+                  "right": 87.96875,
+                  "width": 87.96875,
+                  "overflowPastCard": -103.03125,
+                  "clipped": false,
+                  "scrollWidth": 88,
+                  "clientWidth": 88
+                },
+                {
+                  "text": "(agent harness runtime rules)",
+                  "left": 0,
+                  "right": 191,
+                  "width": 191,
+                  "overflowPastCard": 0,
+                  "clipped": false,
+                  "scrollWidth": 191,
+                  "clientWidth": 191
+                },
+                {
+                  "text": "(will update)",
+                  "left": 0,
+                  "right": 87.046875,
+                  "width": 87.046875,
+                  "overflowPastCard": -103.953125,
+                  "clipped": false,
+                  "scrollWidth": 87,
+                  "clientWidth": 87
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "stressWidth": {
+        "outerWidth": 100,
+        "expectedClientWidth": 98,
+        "rows": [
+          {
+            "row": 1,
+            "passes": true,
+            "overflow": false,
+            "clipped": false,
+            "maxOverflowPastCard": 0,
+            "rowScrollOverflow": 0,
+            "cardScrollOverflow": 0
+          },
+          {
+            "row": 2,
+            "passes": true,
+            "overflow": false,
+            "clipped": false,
+            "maxOverflowPastCard": 0,
+            "rowScrollOverflow": 0,
+            "cardScrollOverflow": 0
+          },
+          {
+            "row": 3,
+            "passes": true,
+            "overflow": false,
+            "clipped": false,
+            "maxOverflowPastCard": 0,
+            "rowScrollOverflow": 0,
+            "cardScrollOverflow": 0
+          }
+        ],
+        "measurement": {
+          "card": {
+            "left": 0,
+            "right": 100,
+            "clientWidth": 100,
+            "scrollWidth": 100,
+            "scrollOverflow": 0
+          },
+          "rows": [
+            {
+              "row": 1,
+              "left": 0,
+              "right": 100,
+              "scrollWidth": 100,
+              "clientWidth": 100,
+              "scrollOverflow": 0,
+              "spans": [
+                {
+                  "text": "CLAUDE.md",
+                  "left": 0,
+                  "right": 79.171875,
+                  "width": 79.171875,
+                  "overflowPastCard": -20.828125,
+                  "clipped": false,
+                  "scrollWidth": 79,
+                  "clientWidth": 79
+                },
+                {
+                  "text": "→",
+                  "left": 0,
+                  "right": 13.8125,
+                  "width": 13.8125,
+                  "overflowPastCard": -86.1875,
+                  "clipped": false,
+                  "scrollWidth": 14,
+                  "clientWidth": 14
+                },
+                {
+                  "text": "AGENTS.md",
+                  "left": 0,
+                  "right": 79.171875,
+                  "width": 79.171875,
+                  "overflowPastCard": -20.828125,
+                  "clipped": false,
+                  "scrollWidth": 79,
+                  "clientWidth": 79
+                },
+                {
+                  "text": "(will create)",
+                  "left": 0,
+                  "right": 80.484375,
+                  "width": 80.484375,
+                  "overflowPastCard": -19.515625,
+                  "clipped": false,
+                  "scrollWidth": 80,
+                  "clientWidth": 80
+                }
+              ]
+            },
+            {
+              "row": 2,
+              "left": 0,
+              "right": 100,
+              "scrollWidth": 100,
+              "clientWidth": 100,
+              "scrollOverflow": 0,
+              "spans": [
+                {
+                  "text": ".claude/skills",
+                  "left": 0,
+                  "right": 100,
+                  "width": 100,
+                  "overflowPastCard": 0,
+                  "clipped": false,
+                  "scrollWidth": 100,
+                  "clientWidth": 100
+                },
+                {
+                  "text": "→",
+                  "left": 0,
+                  "right": 13.8125,
+                  "width": 13.8125,
+                  "overflowPastCard": -86.1875,
+                  "clipped": false,
+                  "scrollWidth": 14,
+                  "clientWidth": 14
+                },
+                {
+                  "text": ".agents/skills",
+                  "left": 0,
+                  "right": 100,
+                  "width": 100,
+                  "overflowPastCard": 0,
+                  "clipped": false,
+                  "scrollWidth": 100,
+                  "clientWidth": 100
+                },
+                {
+                  "text": "(will create, 28 skills)",
+                  "left": 0,
+                  "right": 100,
+                  "width": 100,
+                  "overflowPastCard": 0,
+                  "clipped": false,
+                  "scrollWidth": 100,
+                  "clientWidth": 100
+                }
+              ]
+            },
+            {
+              "row": 3,
+              "left": 0,
+              "right": 100,
+              "scrollWidth": 100,
+              "clientWidth": 100,
+              "scrollOverflow": 0,
+              "spans": [
+                {
+                  "text": ".gitignore",
+                  "left": 0,
+                  "right": 87.96875,
+                  "width": 87.96875,
+                  "overflowPastCard": -12.03125,
+                  "clipped": false,
+                  "scrollWidth": 88,
+                  "clientWidth": 88
+                },
+                {
+                  "text": "(agent harness runtime rules)",
+                  "left": 0,
+                  "right": 100,
+                  "width": 100,
+                  "overflowPastCard": 0,
+                  "clipped": false,
+                  "scrollWidth": 100,
+                  "clientWidth": 100
+                },
+                {
+                  "text": "(will update)",
+                  "left": 0,
+                  "right": 87.046875,
+                  "width": 87.046875,
+                  "overflowPastCard": -12.953125,
+                  "clipped": false,
+                  "scrollWidth": 87,
+                  "clientWidth": 87
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "passes": true
+    },
+    "full-3": {
+      "points": 6,
+      "targetWidth": {
+        "outerWidth": 191,
+        "expectedClientWidth": 189,
+        "rows": [
+          {
+            "row": 1,
+            "passes": true,
+            "overflow": false,
+            "clipped": false,
+            "maxOverflowPastCard": 0,
+            "rowScrollOverflow": 0,
+            "cardScrollOverflow": 0
+          },
+          {
+            "row": 2,
+            "passes": true,
+            "overflow": false,
+            "clipped": false,
+            "maxOverflowPastCard": 0,
+            "rowScrollOverflow": 0,
+            "cardScrollOverflow": 0
+          },
+          {
+            "row": 3,
+            "passes": true,
+            "overflow": false,
+            "clipped": false,
+            "maxOverflowPastCard": 0,
+            "rowScrollOverflow": 0,
+            "cardScrollOverflow": 0
+          }
+        ],
+        "measurement": {
+          "card": {
+            "left": 0,
+            "right": 191,
+            "clientWidth": 191,
+            "scrollWidth": 191,
+            "scrollOverflow": 0
+          },
+          "rows": [
+            {
+              "row": 1,
+              "left": 0,
+              "right": 191,
+              "scrollWidth": 191,
+              "clientWidth": 191,
+              "scrollOverflow": 0,
+              "spans": [
+                {
+                  "text": "CLAUDE.md",
+                  "left": 0,
+                  "right": 79.171875,
+                  "width": 79.171875,
+                  "overflowPastCard": -111.828125,
+                  "clipped": false,
+                  "scrollWidth": 0,
+                  "clientWidth": 0
+                },
+                {
+                  "text": "→",
+                  "left": 79.171875,
+                  "right": 92.984375,
+                  "width": 13.8125,
+                  "overflowPastCard": -98.015625,
+                  "clipped": false,
+                  "scrollWidth": 0,
+                  "clientWidth": 0
+                },
+                {
+                  "text": "AGENTS.md",
+                  "left": 92.984375,
+                  "right": 172.15625,
+                  "width": 79.171875,
+                  "overflowPastCard": -18.84375,
+                  "clipped": false,
+                  "scrollWidth": 0,
+                  "clientWidth": 0
+                },
+                {
+                  "text": "(will create)",
+                  "left": 0,
+                  "right": 80.484375,
+                  "width": 80.484375,
+                  "overflowPastCard": -110.515625,
+                  "clipped": false,
+                  "scrollWidth": 0,
+                  "clientWidth": 0
+                }
+              ]
+            },
+            {
+              "row": 2,
+              "left": 0,
+              "right": 191,
+              "scrollWidth": 191,
+              "clientWidth": 191,
+              "scrollOverflow": 0,
+              "spans": [
+                {
+                  "text": ".claude/skills",
+                  "left": 0,
+                  "right": 123.15625,
+                  "width": 123.15625,
+                  "overflowPastCard": -67.84375,
+                  "clipped": false,
+                  "scrollWidth": 0,
+                  "clientWidth": 0
+                },
+                {
+                  "text": "→",
+                  "left": 123.15625,
+                  "right": 136.96875,
+                  "width": 13.8125,
+                  "overflowPastCard": -54.03125,
+                  "clipped": false,
+                  "scrollWidth": 0,
+                  "clientWidth": 0
+                },
+                {
+                  "text": ".agents/skills",
+                  "left": 0,
+                  "right": 189.75,
+                  "width": 189.75,
+                  "overflowPastCard": -1.25,
+                  "clipped": false,
+                  "scrollWidth": 0,
+                  "clientWidth": 0
+                },
+                {
+                  "text": "(will create, 28 skills)",
+                  "left": 0,
+                  "right": 171.125,
+                  "width": 171.125,
+                  "overflowPastCard": -19.875,
+                  "clipped": false,
+                  "scrollWidth": 0,
+                  "clientWidth": 0
+                }
+              ]
+            },
+            {
+              "row": 3,
+              "left": 0,
+              "right": 191,
+              "scrollWidth": 191,
+              "clientWidth": 191,
+              "scrollOverflow": 0,
+              "spans": [
+                {
+                  "text": ".gitignore",
+                  "left": 0,
+                  "right": 87.96875,
+                  "width": 87.96875,
+                  "overflowPastCard": -103.03125,
+                  "clipped": false,
+                  "scrollWidth": 0,
+                  "clientWidth": 0
+                },
+                {
+                  "text": "(agent harness runtime rules)",
+                  "left": 0,
+                  "right": 156.125,
+                  "width": 156.125,
+                  "overflowPastCard": -34.875,
+                  "clipped": false,
+                  "scrollWidth": 0,
+                  "clientWidth": 0
+                },
+                {
+                  "text": "(will update)",
+                  "left": 0,
+                  "right": 184.140625,
+                  "width": 184.140625,
+                  "overflowPastCard": -6.859375,
+                  "clipped": false,
+                  "scrollWidth": 0,
+                  "clientWidth": 0
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "stressWidth": {
+        "outerWidth": 100,
+        "expectedClientWidth": 98,
+        "rows": [
+          {
+            "row": 1,
+            "passes": true,
+            "overflow": false,
+            "clipped": false,
+            "maxOverflowPastCard": 0,
+            "rowScrollOverflow": 0,
+            "cardScrollOverflow": 0
+          },
+          {
+            "row": 2,
+            "passes": true,
+            "overflow": false,
+            "clipped": false,
+            "maxOverflowPastCard": 0,
+            "rowScrollOverflow": 0,
+            "cardScrollOverflow": 0
+          },
+          {
+            "row": 3,
+            "passes": true,
+            "overflow": false,
+            "clipped": false,
+            "maxOverflowPastCard": 0,
+            "rowScrollOverflow": 0,
+            "cardScrollOverflow": 0
+          }
+        ],
+        "measurement": {
+          "card": {
+            "left": 0,
+            "right": 100,
+            "clientWidth": 100,
+            "scrollWidth": 100,
+            "scrollOverflow": 0
+          },
+          "rows": [
+            {
+              "row": 1,
+              "left": 0,
+              "right": 100,
+              "scrollWidth": 100,
+              "clientWidth": 100,
+              "scrollOverflow": 0,
+              "spans": [
+                {
+                  "text": "CLAUDE.md",
+                  "left": 0,
+                  "right": 79.171875,
+                  "width": 79.171875,
+                  "overflowPastCard": -20.828125,
+                  "clipped": false,
+                  "scrollWidth": 0,
+                  "clientWidth": 0
+                },
+                {
+                  "text": "→",
+                  "left": 0,
+                  "right": 13.8125,
+                  "width": 13.8125,
+                  "overflowPastCard": -86.1875,
+                  "clipped": false,
+                  "scrollWidth": 0,
+                  "clientWidth": 0
+                },
+                {
+                  "text": "AGENTS.md",
+                  "left": 13.8125,
+                  "right": 92.984375,
+                  "width": 79.171875,
+                  "overflowPastCard": -7.015625,
+                  "clipped": false,
+                  "scrollWidth": 0,
+                  "clientWidth": 0
+                },
+                {
+                  "text": "(will create)",
+                  "left": 0,
+                  "right": 80.484375,
+                  "width": 80.484375,
+                  "overflowPastCard": -19.515625,
+                  "clipped": false,
+                  "scrollWidth": 0,
+                  "clientWidth": 0
+                }
+              ]
+            },
+            {
+              "row": 2,
+              "left": 0,
+              "right": 100,
+              "scrollWidth": 100,
+              "clientWidth": 100,
+              "scrollOverflow": 0,
+              "spans": [
+                {
+                  "text": ".claude/skills",
+                  "left": 0,
+                  "right": 96.765625,
+                  "width": 96.765625,
+                  "overflowPastCard": -3.234375,
+                  "clipped": false,
+                  "scrollWidth": 0,
+                  "clientWidth": 0
+                },
+                {
+                  "text": "→",
+                  "left": 26.390625,
+                  "right": 40.203125,
+                  "width": 13.8125,
+                  "overflowPastCard": -59.796875,
+                  "clipped": false,
+                  "scrollWidth": 0,
+                  "clientWidth": 0
+                },
+                {
+                  "text": ".agents/skills",
+                  "left": 0,
+                  "right": 92.984375,
+                  "width": 92.984375,
+                  "overflowPastCard": -7.015625,
+                  "clipped": false,
+                  "scrollWidth": 0,
+                  "clientWidth": 0
+                },
+                {
+                  "text": "(will create, 28 skills)",
+                  "left": 0,
+                  "right": 98.390625,
+                  "width": 98.390625,
+                  "overflowPastCard": -1.609375,
+                  "clipped": false,
+                  "scrollWidth": 0,
+                  "clientWidth": 0
+                }
+              ]
+            },
+            {
+              "row": 3,
+              "left": 0,
+              "right": 100,
+              "scrollWidth": 100,
+              "clientWidth": 100,
+              "scrollOverflow": 0,
+              "spans": [
+                {
+                  "text": ".gitignore",
+                  "left": 0,
+                  "right": 87.96875,
+                  "width": 87.96875,
+                  "overflowPastCard": -12.03125,
+                  "clipped": false,
+                  "scrollWidth": 0,
+                  "clientWidth": 0
+                },
+                {
+                  "text": "(agent harness runtime rules)",
+                  "left": 0,
+                  "right": 97.984375,
+                  "width": 97.984375,
+                  "overflowPastCard": -2.015625,
+                  "clipped": false,
+                  "scrollWidth": 0,
+                  "clientWidth": 0
+                },
+                {
+                  "text": "(will update)",
+                  "left": 0,
+                  "right": 87.046875,
+                  "width": 87.046875,
+                  "overflowPastCard": -12.953125,
+                  "clipped": false,
+                  "scrollWidth": 0,
+                  "clientWidth": 0
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "passes": true
+    },
+    "domain-1": {
+      "points": 6,
+      "targetWidth": {
+        "outerWidth": 191,
+        "expectedClientWidth": 189,
+        "rows": [
+          {
+            "row": 1,
+            "passes": true,
+            "overflow": false,
+            "clipped": false,
+            "maxOverflowPastCard": 0,
+            "rowScrollOverflow": 0,
+            "cardScrollOverflow": 0
+          },
+          {
+            "row": 2,
+            "passes": true,
+            "overflow": false,
+            "clipped": false,
+            "maxOverflowPastCard": 0,
+            "rowScrollOverflow": 0,
+            "cardScrollOverflow": 0
+          },
+          {
+            "row": 3,
+            "passes": true,
+            "overflow": false,
+            "clipped": false,
+            "maxOverflowPastCard": 0,
+            "rowScrollOverflow": 0,
+            "cardScrollOverflow": 0
+          }
+        ],
+        "measurement": {
+          "card": {
+            "left": 0,
+            "right": 191,
+            "clientWidth": 191,
+            "scrollWidth": 191,
+            "scrollOverflow": 0
+          },
+          "rows": [
+            {
+              "row": 1,
+              "left": 0,
+              "right": 191,
+              "scrollWidth": 191,
+              "clientWidth": 191,
+              "scrollOverflow": 0,
+              "spans": [
+                {
+                  "text": "CLAUDE.md",
+                  "left": 0,
+                  "right": 79.171875,
+                  "width": 79.171875,
+                  "overflowPastCard": -111.828125,
+                  "clipped": false,
+                  "scrollWidth": 79,
+                  "clientWidth": 79
+                },
+                {
+                  "text": "→",
+                  "left": 87.171875,
+                  "right": 100.984375,
+                  "width": 13.8125,
+                  "overflowPastCard": -90.015625,
+                  "clipped": false,
+                  "scrollWidth": 14,
+                  "clientWidth": 14
+                },
+                {
+                  "text": "AGENTS.md",
+                  "left": 108.984375,
+                  "right": 188.15625,
+                  "width": 79.171875,
+                  "overflowPastCard": -2.84375,
+                  "clipped": false,
+                  "scrollWidth": 79,
+                  "clientWidth": 79
+                },
+                {
+                  "text": "(will create)",
+                  "left": 0,
+                  "right": 80.484375,
+                  "width": 80.484375,
+                  "overflowPastCard": -110.515625,
+                  "clipped": false,
+                  "scrollWidth": 80,
+                  "clientWidth": 80
+                }
+              ]
+            },
+            {
+              "row": 2,
+              "left": 0,
+              "right": 191,
+              "scrollWidth": 191,
+              "clientWidth": 191,
+              "scrollOverflow": 0,
+              "spans": [
+                {
+                  "text": ".claude/skills",
+                  "left": 0,
+                  "right": 123.15625,
+                  "width": 123.15625,
+                  "overflowPastCard": -67.84375,
+                  "clipped": false,
+                  "scrollWidth": 123,
+                  "clientWidth": 123
+                },
+                {
+                  "text": "→",
+                  "left": 131.15625,
+                  "right": 144.96875,
+                  "width": 13.8125,
+                  "overflowPastCard": -46.03125,
+                  "clipped": false,
+                  "scrollWidth": 14,
+                  "clientWidth": 14
+                },
+                {
+                  "text": ".agents/skills",
+                  "left": 0,
+                  "right": 123.15625,
+                  "width": 123.15625,
+                  "overflowPastCard": -67.84375,
+                  "clipped": false,
+                  "scrollWidth": 123,
+                  "clientWidth": 123
+                },
+                {
+                  "text": "(will create, 28 skills)",
+                  "left": 0,
+                  "right": 143.125,
+                  "width": 143.125,
+                  "overflowPastCard": -47.875,
+                  "clipped": false,
+                  "scrollWidth": 143,
+                  "clientWidth": 143
+                }
+              ]
+            },
+            {
+              "row": 3,
+              "left": 0,
+              "right": 191,
+              "scrollWidth": 191,
+              "clientWidth": 191,
+              "scrollOverflow": 0,
+              "spans": [
+                {
+                  "text": ".gitignore",
+                  "left": 0,
+                  "right": 87.96875,
+                  "width": 87.96875,
+                  "overflowPastCard": -103.03125,
+                  "clipped": false,
+                  "scrollWidth": 88,
+                  "clientWidth": 88
+                },
+                {
+                  "text": "(agent harness runtime rules)",
+                  "left": 0,
+                  "right": 191,
+                  "width": 191,
+                  "overflowPastCard": 0,
+                  "clipped": false,
+                  "scrollWidth": 191,
+                  "clientWidth": 191
+                },
+                {
+                  "text": "(will update)",
+                  "left": 0,
+                  "right": 87.046875,
+                  "width": 87.046875,
+                  "overflowPastCard": -103.953125,
+                  "clipped": false,
+                  "scrollWidth": 87,
+                  "clientWidth": 87
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "stressWidth": {
+        "outerWidth": 100,
+        "expectedClientWidth": 98,
+        "rows": [
+          {
+            "row": 1,
+            "passes": true,
+            "overflow": false,
+            "clipped": false,
+            "maxOverflowPastCard": 0,
+            "rowScrollOverflow": 0,
+            "cardScrollOverflow": 0
+          },
+          {
+            "row": 2,
+            "passes": true,
+            "overflow": false,
+            "clipped": false,
+            "maxOverflowPastCard": 0,
+            "rowScrollOverflow": 0,
+            "cardScrollOverflow": 0
+          },
+          {
+            "row": 3,
+            "passes": true,
+            "overflow": false,
+            "clipped": false,
+            "maxOverflowPastCard": 0,
+            "rowScrollOverflow": 0,
+            "cardScrollOverflow": 0
+          }
+        ],
+        "measurement": {
+          "card": {
+            "left": 0,
+            "right": 100,
+            "clientWidth": 100,
+            "scrollWidth": 100,
+            "scrollOverflow": 0
+          },
+          "rows": [
+            {
+              "row": 1,
+              "left": 0,
+              "right": 100,
+              "scrollWidth": 100,
+              "clientWidth": 100,
+              "scrollOverflow": 0,
+              "spans": [
+                {
+                  "text": "CLAUDE.md",
+                  "left": 0,
+                  "right": 79.171875,
+                  "width": 79.171875,
+                  "overflowPastCard": -20.828125,
+                  "clipped": false,
+                  "scrollWidth": 79,
+                  "clientWidth": 79
+                },
+                {
+                  "text": "→",
+                  "left": 0,
+                  "right": 13.8125,
+                  "width": 13.8125,
+                  "overflowPastCard": -86.1875,
+                  "clipped": false,
+                  "scrollWidth": 14,
+                  "clientWidth": 14
+                },
+                {
+                  "text": "AGENTS.md",
+                  "left": 0,
+                  "right": 79.171875,
+                  "width": 79.171875,
+                  "overflowPastCard": -20.828125,
+                  "clipped": false,
+                  "scrollWidth": 79,
+                  "clientWidth": 79
+                },
+                {
+                  "text": "(will create)",
+                  "left": 0,
+                  "right": 80.484375,
+                  "width": 80.484375,
+                  "overflowPastCard": -19.515625,
+                  "clipped": false,
+                  "scrollWidth": 80,
+                  "clientWidth": 80
+                }
+              ]
+            },
+            {
+              "row": 2,
+              "left": 0,
+              "right": 100,
+              "scrollWidth": 100,
+              "clientWidth": 100,
+              "scrollOverflow": 0,
+              "spans": [
+                {
+                  "text": ".claude/skills",
+                  "left": 0,
+                  "right": 100,
+                  "width": 100,
+                  "overflowPastCard": 0,
+                  "clipped": false,
+                  "scrollWidth": 100,
+                  "clientWidth": 100
+                },
+                {
+                  "text": "→",
+                  "left": 0,
+                  "right": 13.8125,
+                  "width": 13.8125,
+                  "overflowPastCard": -86.1875,
+                  "clipped": false,
+                  "scrollWidth": 14,
+                  "clientWidth": 14
+                },
+                {
+                  "text": ".agents/skills",
+                  "left": 0,
+                  "right": 100,
+                  "width": 100,
+                  "overflowPastCard": 0,
+                  "clipped": false,
+                  "scrollWidth": 100,
+                  "clientWidth": 100
+                },
+                {
+                  "text": "(will create, 28 skills)",
+                  "left": 0,
+                  "right": 100,
+                  "width": 100,
+                  "overflowPastCard": 0,
+                  "clipped": false,
+                  "scrollWidth": 100,
+                  "clientWidth": 100
+                }
+              ]
+            },
+            {
+              "row": 3,
+              "left": 0,
+              "right": 100,
+              "scrollWidth": 100,
+              "clientWidth": 100,
+              "scrollOverflow": 0,
+              "spans": [
+                {
+                  "text": ".gitignore",
+                  "left": 0,
+                  "right": 87.96875,
+                  "width": 87.96875,
+                  "overflowPastCard": -12.03125,
+                  "clipped": false,
+                  "scrollWidth": 88,
+                  "clientWidth": 88
+                },
+                {
+                  "text": "(agent harness runtime rules)",
+                  "left": 0,
+                  "right": 100,
+                  "width": 100,
+                  "overflowPastCard": 0,
+                  "clipped": false,
+                  "scrollWidth": 100,
+                  "clientWidth": 100
+                },
+                {
+                  "text": "(will update)",
+                  "left": 0,
+                  "right": 87.046875,
+                  "width": 87.046875,
+                  "overflowPastCard": -12.953125,
+                  "clipped": false,
+                  "scrollWidth": 87,
+                  "clientWidth": 87
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "passes": true
+    },
+    "domain-2": {
+      "points": 6,
+      "targetWidth": {
+        "outerWidth": 191,
+        "expectedClientWidth": 189,
+        "rows": [
+          {
+            "row": 1,
+            "passes": true,
+            "overflow": false,
+            "clipped": false,
+            "maxOverflowPastCard": 0,
+            "rowScrollOverflow": 0,
+            "cardScrollOverflow": 0
+          },
+          {
+            "row": 2,
+            "passes": true,
+            "overflow": false,
+            "clipped": false,
+            "maxOverflowPastCard": 0,
+            "rowScrollOverflow": 0,
+            "cardScrollOverflow": 0
+          },
+          {
+            "row": 3,
+            "passes": true,
+            "overflow": false,
+            "clipped": false,
+            "maxOverflowPastCard": 0,
+            "rowScrollOverflow": 0,
+            "cardScrollOverflow": 0
+          }
+        ],
+        "measurement": {
+          "card": {
+            "left": 0,
+            "right": 191,
+            "clientWidth": 191,
+            "scrollWidth": 191,
+            "scrollOverflow": 0
+          },
+          "rows": [
+            {
+              "row": 1,
+              "left": 0,
+              "right": 191,
+              "scrollWidth": 191,
+              "clientWidth": 191,
+              "scrollOverflow": 0,
+              "spans": [
+                {
+                  "text": "CLAUDE.md",
+                  "left": 0,
+                  "right": 79.171875,
+                  "width": 79.171875,
+                  "overflowPastCard": -111.828125,
+                  "clipped": false,
+                  "scrollWidth": 0,
+                  "clientWidth": 0
+                },
+                {
+                  "text": "→",
+                  "left": 79.171875,
+                  "right": 92.984375,
+                  "width": 13.8125,
+                  "overflowPastCard": -98.015625,
+                  "clipped": false,
+                  "scrollWidth": 0,
+                  "clientWidth": 0
+                },
+                {
+                  "text": "AGENTS.md",
+                  "left": 92.984375,
+                  "right": 172.15625,
+                  "width": 79.171875,
+                  "overflowPastCard": -18.84375,
+                  "clipped": false,
+                  "scrollWidth": 0,
+                  "clientWidth": 0
+                },
+                {
+                  "text": "(will create)",
+                  "left": 0,
+                  "right": 188.546875,
+                  "width": 188.546875,
+                  "overflowPastCard": -2.453125,
+                  "clipped": false,
+                  "scrollWidth": 0,
+                  "clientWidth": 0
+                }
+              ]
+            },
+            {
+              "row": 2,
+              "left": 0,
+              "right": 191,
+              "scrollWidth": 191,
+              "clientWidth": 191,
+              "scrollOverflow": 0,
+              "spans": [
+                {
+                  "text": ".claude/skills",
+                  "left": 0,
+                  "right": 123.15625,
+                  "width": 123.15625,
+                  "overflowPastCard": -67.84375,
+                  "clipped": false,
+                  "scrollWidth": 0,
+                  "clientWidth": 0
+                },
+                {
+                  "text": "→",
+                  "left": 123.15625,
+                  "right": 136.96875,
+                  "width": 13.8125,
+                  "overflowPastCard": -54.03125,
+                  "clipped": false,
+                  "scrollWidth": 0,
+                  "clientWidth": 0
+                },
+                {
+                  "text": ".agents/skills",
+                  "left": 0,
+                  "right": 189.75,
+                  "width": 189.75,
+                  "overflowPastCard": -1.25,
+                  "clipped": false,
+                  "scrollWidth": 0,
+                  "clientWidth": 0
+                },
+                {
+                  "text": "(will create, 28 skills)",
+                  "left": 0,
+                  "right": 171.125,
+                  "width": 171.125,
+                  "overflowPastCard": -19.875,
+                  "clipped": false,
+                  "scrollWidth": 0,
+                  "clientWidth": 0
+                }
+              ]
+            },
+            {
+              "row": 3,
+              "left": 0,
+              "right": 191,
+              "scrollWidth": 191,
+              "clientWidth": 191,
+              "scrollOverflow": 0,
+              "spans": [
+                {
+                  "text": ".gitignore",
+                  "left": 0,
+                  "right": 87.96875,
+                  "width": 87.96875,
+                  "overflowPastCard": -103.03125,
+                  "clipped": false,
+                  "scrollWidth": 0,
+                  "clientWidth": 0
+                },
+                {
+                  "text": "(agent harness runtime rules)",
+                  "left": 0,
+                  "right": 156.125,
+                  "width": 156.125,
+                  "overflowPastCard": -34.875,
+                  "clipped": false,
+                  "scrollWidth": 0,
+                  "clientWidth": 0
+                },
+                {
+                  "text": "(will update)",
+                  "left": 0,
+                  "right": 184.140625,
+                  "width": 184.140625,
+                  "overflowPastCard": -6.859375,
+                  "clipped": false,
+                  "scrollWidth": 0,
+                  "clientWidth": 0
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "stressWidth": {
+        "outerWidth": 100,
+        "expectedClientWidth": 98,
+        "rows": [
+          {
+            "row": 1,
+            "passes": true,
+            "overflow": false,
+            "clipped": false,
+            "maxOverflowPastCard": 0,
+            "rowScrollOverflow": 0,
+            "cardScrollOverflow": 0
+          },
+          {
+            "row": 2,
+            "passes": true,
+            "overflow": false,
+            "clipped": false,
+            "maxOverflowPastCard": 0,
+            "rowScrollOverflow": 0,
+            "cardScrollOverflow": 0
+          },
+          {
+            "row": 3,
+            "passes": true,
+            "overflow": false,
+            "clipped": false,
+            "maxOverflowPastCard": 0,
+            "rowScrollOverflow": 0,
+            "cardScrollOverflow": 0
+          }
+        ],
+        "measurement": {
+          "card": {
+            "left": 0,
+            "right": 100,
+            "clientWidth": 100,
+            "scrollWidth": 100,
+            "scrollOverflow": 0
+          },
+          "rows": [
+            {
+              "row": 1,
+              "left": 0,
+              "right": 100,
+              "scrollWidth": 100,
+              "clientWidth": 100,
+              "scrollOverflow": 0,
+              "spans": [
+                {
+                  "text": "CLAUDE.md",
+                  "left": 0,
+                  "right": 79.171875,
+                  "width": 79.171875,
+                  "overflowPastCard": -20.828125,
+                  "clipped": false,
+                  "scrollWidth": 0,
+                  "clientWidth": 0
+                },
+                {
+                  "text": "→",
+                  "left": 0,
+                  "right": 13.8125,
+                  "width": 13.8125,
+                  "overflowPastCard": -86.1875,
+                  "clipped": false,
+                  "scrollWidth": 0,
+                  "clientWidth": 0
+                },
+                {
+                  "text": "AGENTS.md",
+                  "left": 13.8125,
+                  "right": 92.984375,
+                  "width": 79.171875,
+                  "overflowPastCard": -7.015625,
+                  "clipped": false,
+                  "scrollWidth": 0,
+                  "clientWidth": 0
+                },
+                {
+                  "text": "(will create)",
+                  "left": 0,
+                  "right": 97.8125,
+                  "width": 97.8125,
+                  "overflowPastCard": -2.1875,
+                  "clipped": false,
+                  "scrollWidth": 0,
+                  "clientWidth": 0
+                }
+              ]
+            },
+            {
+              "row": 2,
+              "left": 0,
+              "right": 100,
+              "scrollWidth": 100,
+              "clientWidth": 100,
+              "scrollOverflow": 0,
+              "spans": [
+                {
+                  "text": ".claude/skills",
+                  "left": 0,
+                  "right": 96.765625,
+                  "width": 96.765625,
+                  "overflowPastCard": -3.234375,
+                  "clipped": false,
+                  "scrollWidth": 0,
+                  "clientWidth": 0
+                },
+                {
+                  "text": "→",
+                  "left": 26.390625,
+                  "right": 40.203125,
+                  "width": 13.8125,
+                  "overflowPastCard": -59.796875,
+                  "clipped": false,
+                  "scrollWidth": 0,
+                  "clientWidth": 0
+                },
+                {
+                  "text": ".agents/skills",
+                  "left": 0,
+                  "right": 92.984375,
+                  "width": 92.984375,
+                  "overflowPastCard": -7.015625,
+                  "clipped": false,
+                  "scrollWidth": 0,
+                  "clientWidth": 0
+                },
+                {
+                  "text": "(will create, 28 skills)",
+                  "left": 0,
+                  "right": 98.390625,
+                  "width": 98.390625,
+                  "overflowPastCard": -1.609375,
+                  "clipped": false,
+                  "scrollWidth": 0,
+                  "clientWidth": 0
+                }
+              ]
+            },
+            {
+              "row": 3,
+              "left": 0,
+              "right": 100,
+              "scrollWidth": 100,
+              "clientWidth": 100,
+              "scrollOverflow": 0,
+              "spans": [
+                {
+                  "text": ".gitignore",
+                  "left": 0,
+                  "right": 87.96875,
+                  "width": 87.96875,
+                  "overflowPastCard": -12.03125,
+                  "clipped": false,
+                  "scrollWidth": 0,
+                  "clientWidth": 0
+                },
+                {
+                  "text": "(agent harness runtime rules)",
+                  "left": 0,
+                  "right": 98.546875,
+                  "width": 98.546875,
+                  "overflowPastCard": -1.453125,
+                  "clipped": false,
+                  "scrollWidth": 0,
+                  "clientWidth": 0
+                },
+                {
+                  "text": "(will update)",
+                  "left": 0,
+                  "right": 87.046875,
+                  "width": 87.046875,
+                  "overflowPastCard": -12.953125,
+                  "clipped": false,
+                  "scrollWidth": 0,
+                  "clientWidth": 0
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "passes": true
+    },
+    "domain-3": {
+      "points": 6,
+      "targetWidth": {
+        "outerWidth": 191,
+        "expectedClientWidth": 189,
+        "rows": [
+          {
+            "row": 1,
+            "passes": true,
+            "overflow": false,
+            "clipped": false,
+            "maxOverflowPastCard": 0,
+            "rowScrollOverflow": 0,
+            "cardScrollOverflow": 0
+          },
+          {
+            "row": 2,
+            "passes": true,
+            "overflow": false,
+            "clipped": false,
+            "maxOverflowPastCard": 0,
+            "rowScrollOverflow": 0,
+            "cardScrollOverflow": 0
+          },
+          {
+            "row": 3,
+            "passes": true,
+            "overflow": false,
+            "clipped": false,
+            "maxOverflowPastCard": 0,
+            "rowScrollOverflow": 0,
+            "cardScrollOverflow": 0
+          }
+        ],
+        "measurement": {
+          "card": {
+            "left": 0,
+            "right": 191,
+            "clientWidth": 191,
+            "scrollWidth": 191,
+            "scrollOverflow": 0
+          },
+          "rows": [
+            {
+              "row": 1,
+              "left": 0,
+              "right": 191,
+              "scrollWidth": 191,
+              "clientWidth": 191,
+              "scrollOverflow": 0,
+              "spans": [
+                {
+                  "text": "CLAUDE.md",
+                  "left": 0,
+                  "right": 79.171875,
+                  "width": 79.171875,
+                  "overflowPastCard": -111.828125,
+                  "clipped": false,
+                  "scrollWidth": 79,
+                  "clientWidth": 79
+                },
+                {
+                  "text": "→",
+                  "left": 87.171875,
+                  "right": 100.984375,
+                  "width": 13.8125,
+                  "overflowPastCard": -90.015625,
+                  "clipped": false,
+                  "scrollWidth": 14,
+                  "clientWidth": 14
+                },
+                {
+                  "text": "AGENTS.md",
+                  "left": 108.984375,
+                  "right": 188.15625,
+                  "width": 79.171875,
+                  "overflowPastCard": -2.84375,
+                  "clipped": false,
+                  "scrollWidth": 79,
+                  "clientWidth": 79
+                },
+                {
+                  "text": "(will create)",
+                  "left": 0,
+                  "right": 80.484375,
+                  "width": 80.484375,
+                  "overflowPastCard": -110.515625,
+                  "clipped": false,
+                  "scrollWidth": 80,
+                  "clientWidth": 80
+                }
+              ]
+            },
+            {
+              "row": 2,
+              "left": 0,
+              "right": 191,
+              "scrollWidth": 191,
+              "clientWidth": 191,
+              "scrollOverflow": 0,
+              "spans": [
+                {
+                  "text": ".claude/skills",
+                  "left": 0,
+                  "right": 123.15625,
+                  "width": 123.15625,
+                  "overflowPastCard": -67.84375,
+                  "clipped": false,
+                  "scrollWidth": 123,
+                  "clientWidth": 123
+                },
+                {
+                  "text": "→",
+                  "left": 131.15625,
+                  "right": 144.96875,
+                  "width": 13.8125,
+                  "overflowPastCard": -46.03125,
+                  "clipped": false,
+                  "scrollWidth": 14,
+                  "clientWidth": 14
+                },
+                {
+                  "text": ".agents/skills",
+                  "left": 0,
+                  "right": 123.15625,
+                  "width": 123.15625,
+                  "overflowPastCard": -67.84375,
+                  "clipped": false,
+                  "scrollWidth": 123,
+                  "clientWidth": 123
+                },
+                {
+                  "text": "(will create, 28 skills)",
+                  "left": 0,
+                  "right": 143.125,
+                  "width": 143.125,
+                  "overflowPastCard": -47.875,
+                  "clipped": false,
+                  "scrollWidth": 143,
+                  "clientWidth": 143
+                }
+              ]
+            },
+            {
+              "row": 3,
+              "left": 0,
+              "right": 191,
+              "scrollWidth": 191,
+              "clientWidth": 191,
+              "scrollOverflow": 0,
+              "spans": [
+                {
+                  "text": ".gitignore",
+                  "left": 0,
+                  "right": 87.96875,
+                  "width": 87.96875,
+                  "overflowPastCard": -103.03125,
+                  "clipped": false,
+                  "scrollWidth": 88,
+                  "clientWidth": 88
+                },
+                {
+                  "text": "(agent harness runtime rules)",
+                  "left": 0,
+                  "right": 191,
+                  "width": 191,
+                  "overflowPastCard": 0,
+                  "clipped": false,
+                  "scrollWidth": 191,
+                  "clientWidth": 191
+                },
+                {
+                  "text": "(will update)",
+                  "left": 0,
+                  "right": 87.046875,
+                  "width": 87.046875,
+                  "overflowPastCard": -103.953125,
+                  "clipped": false,
+                  "scrollWidth": 87,
+                  "clientWidth": 87
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "stressWidth": {
+        "outerWidth": 100,
+        "expectedClientWidth": 98,
+        "rows": [
+          {
+            "row": 1,
+            "passes": true,
+            "overflow": false,
+            "clipped": false,
+            "maxOverflowPastCard": 0,
+            "rowScrollOverflow": 0,
+            "cardScrollOverflow": 0
+          },
+          {
+            "row": 2,
+            "passes": true,
+            "overflow": false,
+            "clipped": false,
+            "maxOverflowPastCard": 0,
+            "rowScrollOverflow": 0,
+            "cardScrollOverflow": 0
+          },
+          {
+            "row": 3,
+            "passes": true,
+            "overflow": false,
+            "clipped": false,
+            "maxOverflowPastCard": 0,
+            "rowScrollOverflow": 0,
+            "cardScrollOverflow": 0
+          }
+        ],
+        "measurement": {
+          "card": {
+            "left": 0,
+            "right": 100,
+            "clientWidth": 100,
+            "scrollWidth": 100,
+            "scrollOverflow": 0
+          },
+          "rows": [
+            {
+              "row": 1,
+              "left": 0,
+              "right": 100,
+              "scrollWidth": 100,
+              "clientWidth": 100,
+              "scrollOverflow": 0,
+              "spans": [
+                {
+                  "text": "CLAUDE.md",
+                  "left": 0,
+                  "right": 79.171875,
+                  "width": 79.171875,
+                  "overflowPastCard": -20.828125,
+                  "clipped": false,
+                  "scrollWidth": 79,
+                  "clientWidth": 79
+                },
+                {
+                  "text": "→",
+                  "left": 0,
+                  "right": 13.8125,
+                  "width": 13.8125,
+                  "overflowPastCard": -86.1875,
+                  "clipped": false,
+                  "scrollWidth": 14,
+                  "clientWidth": 14
+                },
+                {
+                  "text": "AGENTS.md",
+                  "left": 0,
+                  "right": 79.171875,
+                  "width": 79.171875,
+                  "overflowPastCard": -20.828125,
+                  "clipped": false,
+                  "scrollWidth": 79,
+                  "clientWidth": 79
+                },
+                {
+                  "text": "(will create)",
+                  "left": 0,
+                  "right": 80.484375,
+                  "width": 80.484375,
+                  "overflowPastCard": -19.515625,
+                  "clipped": false,
+                  "scrollWidth": 80,
+                  "clientWidth": 80
+                }
+              ]
+            },
+            {
+              "row": 2,
+              "left": 0,
+              "right": 100,
+              "scrollWidth": 100,
+              "clientWidth": 100,
+              "scrollOverflow": 0,
+              "spans": [
+                {
+                  "text": ".claude/skills",
+                  "left": 0,
+                  "right": 100,
+                  "width": 100,
+                  "overflowPastCard": 0,
+                  "clipped": false,
+                  "scrollWidth": 100,
+                  "clientWidth": 100
+                },
+                {
+                  "text": "→",
+                  "left": 0,
+                  "right": 13.8125,
+                  "width": 13.8125,
+                  "overflowPastCard": -86.1875,
+                  "clipped": false,
+                  "scrollWidth": 14,
+                  "clientWidth": 14
+                },
+                {
+                  "text": ".agents/skills",
+                  "left": 0,
+                  "right": 100,
+                  "width": 100,
+                  "overflowPastCard": 0,
+                  "clipped": false,
+                  "scrollWidth": 100,
+                  "clientWidth": 100
+                },
+                {
+                  "text": "(will create, 28 skills)",
+                  "left": 0,
+                  "right": 100,
+                  "width": 100,
+                  "overflowPastCard": 0,
+                  "clipped": false,
+                  "scrollWidth": 100,
+                  "clientWidth": 100
+                }
+              ]
+            },
+            {
+              "row": 3,
+              "left": 0,
+              "right": 100,
+              "scrollWidth": 100,
+              "clientWidth": 100,
+              "scrollOverflow": 0,
+              "spans": [
+                {
+                  "text": ".gitignore",
+                  "left": 0,
+                  "right": 87.96875,
+                  "width": 87.96875,
+                  "overflowPastCard": -12.03125,
+                  "clipped": false,
+                  "scrollWidth": 88,
+                  "clientWidth": 88
+                },
+                {
+                  "text": "(agent harness runtime rules)",
+                  "left": 0,
+                  "right": 100,
+                  "width": 100,
+                  "overflowPastCard": 0,
+                  "clipped": false,
+                  "scrollWidth": 100,
+                  "clientWidth": 100
+                },
+                {
+                  "text": "(will update)",
+                  "left": 0,
+                  "right": 87.046875,
+                  "width": 87.046875,
+                  "overflowPastCard": -12.953125,
+                  "clipped": false,
+                  "scrollWidth": 87,
+                  "clientWidth": 87
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "passes": true
+    },
+    "minimal-1": {
+      "points": 6,
+      "targetWidth": {
+        "outerWidth": 191,
+        "expectedClientWidth": 189,
+        "rows": [
+          {
+            "row": 1,
+            "passes": true,
+            "overflow": false,
+            "clipped": false,
+            "maxOverflowPastCard": 0,
+            "rowScrollOverflow": 0,
+            "cardScrollOverflow": 0
+          },
+          {
+            "row": 2,
+            "passes": true,
+            "overflow": false,
+            "clipped": false,
+            "maxOverflowPastCard": 0,
+            "rowScrollOverflow": 0,
+            "cardScrollOverflow": 0
+          },
+          {
+            "row": 3,
+            "passes": true,
+            "overflow": false,
+            "clipped": false,
+            "maxOverflowPastCard": 0,
+            "rowScrollOverflow": 0,
+            "cardScrollOverflow": 0
+          }
+        ],
+        "measurement": {
+          "card": {
+            "left": 0,
+            "right": 191,
+            "clientWidth": 191,
+            "scrollWidth": 191,
+            "scrollOverflow": 0
+          },
+          "rows": [
+            {
+              "row": 1,
+              "left": 0,
+              "right": 191,
+              "scrollWidth": 191,
+              "clientWidth": 191,
+              "scrollOverflow": 0,
+              "spans": [
+                {
+                  "text": "CLAUDE.md",
+                  "left": 0,
+                  "right": 79.171875,
+                  "width": 79.171875,
+                  "overflowPastCard": -111.828125,
+                  "clipped": false,
+                  "scrollWidth": 79,
+                  "clientWidth": 79
+                },
+                {
+                  "text": "→",
+                  "left": 87.171875,
+                  "right": 100.984375,
+                  "width": 13.8125,
+                  "overflowPastCard": -90.015625,
+                  "clipped": false,
+                  "scrollWidth": 14,
+                  "clientWidth": 14
+                },
+                {
+                  "text": "AGENTS.md",
+                  "left": 108.984375,
+                  "right": 188.15625,
+                  "width": 79.171875,
+                  "overflowPastCard": -2.84375,
+                  "clipped": false,
+                  "scrollWidth": 79,
+                  "clientWidth": 79
+                },
+                {
+                  "text": "(will create)",
+                  "left": 0,
+                  "right": 80.484375,
+                  "width": 80.484375,
+                  "overflowPastCard": -110.515625,
+                  "clipped": false,
+                  "scrollWidth": 80,
+                  "clientWidth": 80
+                }
+              ]
+            },
+            {
+              "row": 2,
+              "left": 0,
+              "right": 191,
+              "scrollWidth": 191,
+              "clientWidth": 191,
+              "scrollOverflow": 0,
+              "spans": [
+                {
+                  "text": ".claude/skills",
+                  "left": 0,
+                  "right": 123.15625,
+                  "width": 123.15625,
+                  "overflowPastCard": -67.84375,
+                  "clipped": false,
+                  "scrollWidth": 123,
+                  "clientWidth": 123
+                },
+                {
+                  "text": "→",
+                  "left": 131.15625,
+                  "right": 144.96875,
+                  "width": 13.8125,
+                  "overflowPastCard": -46.03125,
+                  "clipped": false,
+                  "scrollWidth": 14,
+                  "clientWidth": 14
+                },
+                {
+                  "text": ".agents/skills",
+                  "left": 0,
+                  "right": 123.15625,
+                  "width": 123.15625,
+                  "overflowPastCard": -67.84375,
+                  "clipped": false,
+                  "scrollWidth": 123,
+                  "clientWidth": 123
+                },
+                {
+                  "text": "(will create, 28 skills)",
+                  "left": 0,
+                  "right": 143.125,
+                  "width": 143.125,
+                  "overflowPastCard": -47.875,
+                  "clipped": false,
+                  "scrollWidth": 143,
+                  "clientWidth": 143
+                }
+              ]
+            },
+            {
+              "row": 3,
+              "left": 0,
+              "right": 191,
+              "scrollWidth": 191,
+              "clientWidth": 191,
+              "scrollOverflow": 0,
+              "spans": [
+                {
+                  "text": ".gitignore",
+                  "left": 0,
+                  "right": 87.96875,
+                  "width": 87.96875,
+                  "overflowPastCard": -103.03125,
+                  "clipped": false,
+                  "scrollWidth": 88,
+                  "clientWidth": 88
+                },
+                {
+                  "text": "(agent harness runtime rules)",
+                  "left": 0,
+                  "right": 191,
+                  "width": 191,
+                  "overflowPastCard": 0,
+                  "clipped": false,
+                  "scrollWidth": 191,
+                  "clientWidth": 191
+                },
+                {
+                  "text": "(will update)",
+                  "left": 0,
+                  "right": 87.046875,
+                  "width": 87.046875,
+                  "overflowPastCard": -103.953125,
+                  "clipped": false,
+                  "scrollWidth": 87,
+                  "clientWidth": 87
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "stressWidth": {
+        "outerWidth": 100,
+        "expectedClientWidth": 98,
+        "rows": [
+          {
+            "row": 1,
+            "passes": true,
+            "overflow": false,
+            "clipped": false,
+            "maxOverflowPastCard": 0,
+            "rowScrollOverflow": 0,
+            "cardScrollOverflow": 0
+          },
+          {
+            "row": 2,
+            "passes": true,
+            "overflow": false,
+            "clipped": false,
+            "maxOverflowPastCard": 0,
+            "rowScrollOverflow": 0,
+            "cardScrollOverflow": 0
+          },
+          {
+            "row": 3,
+            "passes": true,
+            "overflow": false,
+            "clipped": false,
+            "maxOverflowPastCard": 0,
+            "rowScrollOverflow": 0,
+            "cardScrollOverflow": 0
+          }
+        ],
+        "measurement": {
+          "card": {
+            "left": 0,
+            "right": 100,
+            "clientWidth": 100,
+            "scrollWidth": 100,
+            "scrollOverflow": 0
+          },
+          "rows": [
+            {
+              "row": 1,
+              "left": 0,
+              "right": 100,
+              "scrollWidth": 100,
+              "clientWidth": 100,
+              "scrollOverflow": 0,
+              "spans": [
+                {
+                  "text": "CLAUDE.md",
+                  "left": 0,
+                  "right": 79.171875,
+                  "width": 79.171875,
+                  "overflowPastCard": -20.828125,
+                  "clipped": false,
+                  "scrollWidth": 79,
+                  "clientWidth": 79
+                },
+                {
+                  "text": "→",
+                  "left": 0,
+                  "right": 13.8125,
+                  "width": 13.8125,
+                  "overflowPastCard": -86.1875,
+                  "clipped": false,
+                  "scrollWidth": 14,
+                  "clientWidth": 14
+                },
+                {
+                  "text": "AGENTS.md",
+                  "left": 0,
+                  "right": 79.171875,
+                  "width": 79.171875,
+                  "overflowPastCard": -20.828125,
+                  "clipped": false,
+                  "scrollWidth": 79,
+                  "clientWidth": 79
+                },
+                {
+                  "text": "(will create)",
+                  "left": 0,
+                  "right": 80.484375,
+                  "width": 80.484375,
+                  "overflowPastCard": -19.515625,
+                  "clipped": false,
+                  "scrollWidth": 80,
+                  "clientWidth": 80
+                }
+              ]
+            },
+            {
+              "row": 2,
+              "left": 0,
+              "right": 100,
+              "scrollWidth": 100,
+              "clientWidth": 100,
+              "scrollOverflow": 0,
+              "spans": [
+                {
+                  "text": ".claude/skills",
+                  "left": 0,
+                  "right": 100,
+                  "width": 100,
+                  "overflowPastCard": 0,
+                  "clipped": false,
+                  "scrollWidth": 100,
+                  "clientWidth": 100
+                },
+                {
+                  "text": "→",
+                  "left": 0,
+                  "right": 13.8125,
+                  "width": 13.8125,
+                  "overflowPastCard": -86.1875,
+                  "clipped": false,
+                  "scrollWidth": 14,
+                  "clientWidth": 14
+                },
+                {
+                  "text": ".agents/skills",
+                  "left": 0,
+                  "right": 100,
+                  "width": 100,
+                  "overflowPastCard": 0,
+                  "clipped": false,
+                  "scrollWidth": 100,
+                  "clientWidth": 100
+                },
+                {
+                  "text": "(will create, 28 skills)",
+                  "left": 0,
+                  "right": 100,
+                  "width": 100,
+                  "overflowPastCard": 0,
+                  "clipped": false,
+                  "scrollWidth": 100,
+                  "clientWidth": 100
+                }
+              ]
+            },
+            {
+              "row": 3,
+              "left": 0,
+              "right": 100,
+              "scrollWidth": 100,
+              "clientWidth": 100,
+              "scrollOverflow": 0,
+              "spans": [
+                {
+                  "text": ".gitignore",
+                  "left": 0,
+                  "right": 87.96875,
+                  "width": 87.96875,
+                  "overflowPastCard": -12.03125,
+                  "clipped": false,
+                  "scrollWidth": 88,
+                  "clientWidth": 88
+                },
+                {
+                  "text": "(agent harness runtime rules)",
+                  "left": 0,
+                  "right": 100,
+                  "width": 100,
+                  "overflowPastCard": 0,
+                  "clipped": false,
+                  "scrollWidth": 100,
+                  "clientWidth": 100
+                },
+                {
+                  "text": "(will update)",
+                  "left": 0,
+                  "right": 87.046875,
+                  "width": 87.046875,
+                  "overflowPastCard": -12.953125,
+                  "clipped": false,
+                  "scrollWidth": 87,
+                  "clientWidth": 87
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "passes": true
+    },
+    "minimal-2": {
+      "points": 6,
+      "targetWidth": {
+        "outerWidth": 191,
+        "expectedClientWidth": 189,
+        "rows": [
+          {
+            "row": 1,
+            "passes": true,
+            "overflow": false,
+            "clipped": false,
+            "maxOverflowPastCard": 0,
+            "rowScrollOverflow": 0,
+            "cardScrollOverflow": 0
+          },
+          {
+            "row": 2,
+            "passes": true,
+            "overflow": false,
+            "clipped": false,
+            "maxOverflowPastCard": 0,
+            "rowScrollOverflow": 0,
+            "cardScrollOverflow": 0
+          },
+          {
+            "row": 3,
+            "passes": true,
+            "overflow": false,
+            "clipped": false,
+            "maxOverflowPastCard": 0,
+            "rowScrollOverflow": 0,
+            "cardScrollOverflow": 0
+          }
+        ],
+        "measurement": {
+          "card": {
+            "left": 0,
+            "right": 191,
+            "clientWidth": 191,
+            "scrollWidth": 191,
+            "scrollOverflow": 0
+          },
+          "rows": [
+            {
+              "row": 1,
+              "left": 0,
+              "right": 191,
+              "scrollWidth": 191,
+              "clientWidth": 191,
+              "scrollOverflow": 0,
+              "spans": [
+                {
+                  "text": "CLAUDE.md",
+                  "left": 0,
+                  "right": 79.171875,
+                  "width": 79.171875,
+                  "overflowPastCard": -111.828125,
+                  "clipped": false,
+                  "scrollWidth": 79,
+                  "clientWidth": 79
+                },
+                {
+                  "text": "→",
+                  "left": 87.171875,
+                  "right": 100.984375,
+                  "width": 13.8125,
+                  "overflowPastCard": -90.015625,
+                  "clipped": false,
+                  "scrollWidth": 14,
+                  "clientWidth": 14
+                },
+                {
+                  "text": "AGENTS.md",
+                  "left": 108.984375,
+                  "right": 188.15625,
+                  "width": 79.171875,
+                  "overflowPastCard": -2.84375,
+                  "clipped": false,
+                  "scrollWidth": 79,
+                  "clientWidth": 79
+                },
+                {
+                  "text": "(will create)",
+                  "left": 0,
+                  "right": 80.484375,
+                  "width": 80.484375,
+                  "overflowPastCard": -110.515625,
+                  "clipped": false,
+                  "scrollWidth": 80,
+                  "clientWidth": 80
+                }
+              ]
+            },
+            {
+              "row": 2,
+              "left": 0,
+              "right": 191,
+              "scrollWidth": 191,
+              "clientWidth": 191,
+              "scrollOverflow": 0,
+              "spans": [
+                {
+                  "text": ".claude/skills",
+                  "left": 0,
+                  "right": 123.15625,
+                  "width": 123.15625,
+                  "overflowPastCard": -67.84375,
+                  "clipped": false,
+                  "scrollWidth": 123,
+                  "clientWidth": 123
+                },
+                {
+                  "text": "→",
+                  "left": 131.15625,
+                  "right": 144.96875,
+                  "width": 13.8125,
+                  "overflowPastCard": -46.03125,
+                  "clipped": false,
+                  "scrollWidth": 14,
+                  "clientWidth": 14
+                },
+                {
+                  "text": ".agents/skills",
+                  "left": 0,
+                  "right": 123.15625,
+                  "width": 123.15625,
+                  "overflowPastCard": -67.84375,
+                  "clipped": false,
+                  "scrollWidth": 123,
+                  "clientWidth": 123
+                },
+                {
+                  "text": "(will create, 28 skills)",
+                  "left": 0,
+                  "right": 143.125,
+                  "width": 143.125,
+                  "overflowPastCard": -47.875,
+                  "clipped": false,
+                  "scrollWidth": 143,
+                  "clientWidth": 143
+                }
+              ]
+            },
+            {
+              "row": 3,
+              "left": 0,
+              "right": 191,
+              "scrollWidth": 191,
+              "clientWidth": 191,
+              "scrollOverflow": 0,
+              "spans": [
+                {
+                  "text": ".gitignore",
+                  "left": 0,
+                  "right": 87.96875,
+                  "width": 87.96875,
+                  "overflowPastCard": -103.03125,
+                  "clipped": false,
+                  "scrollWidth": 88,
+                  "clientWidth": 88
+                },
+                {
+                  "text": "(agent harness runtime rules)",
+                  "left": 0,
+                  "right": 191,
+                  "width": 191,
+                  "overflowPastCard": 0,
+                  "clipped": false,
+                  "scrollWidth": 191,
+                  "clientWidth": 191
+                },
+                {
+                  "text": "(will update)",
+                  "left": 0,
+                  "right": 87.046875,
+                  "width": 87.046875,
+                  "overflowPastCard": -103.953125,
+                  "clipped": false,
+                  "scrollWidth": 87,
+                  "clientWidth": 87
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "stressWidth": {
+        "outerWidth": 100,
+        "expectedClientWidth": 98,
+        "rows": [
+          {
+            "row": 1,
+            "passes": true,
+            "overflow": false,
+            "clipped": false,
+            "maxOverflowPastCard": 0,
+            "rowScrollOverflow": 0,
+            "cardScrollOverflow": 0
+          },
+          {
+            "row": 2,
+            "passes": true,
+            "overflow": false,
+            "clipped": false,
+            "maxOverflowPastCard": 0,
+            "rowScrollOverflow": 0,
+            "cardScrollOverflow": 0
+          },
+          {
+            "row": 3,
+            "passes": true,
+            "overflow": false,
+            "clipped": false,
+            "maxOverflowPastCard": 0,
+            "rowScrollOverflow": 0,
+            "cardScrollOverflow": 0
+          }
+        ],
+        "measurement": {
+          "card": {
+            "left": 0,
+            "right": 100,
+            "clientWidth": 100,
+            "scrollWidth": 100,
+            "scrollOverflow": 0
+          },
+          "rows": [
+            {
+              "row": 1,
+              "left": 0,
+              "right": 100,
+              "scrollWidth": 100,
+              "clientWidth": 100,
+              "scrollOverflow": 0,
+              "spans": [
+                {
+                  "text": "CLAUDE.md",
+                  "left": 0,
+                  "right": 79.171875,
+                  "width": 79.171875,
+                  "overflowPastCard": -20.828125,
+                  "clipped": false,
+                  "scrollWidth": 79,
+                  "clientWidth": 79
+                },
+                {
+                  "text": "→",
+                  "left": 0,
+                  "right": 13.8125,
+                  "width": 13.8125,
+                  "overflowPastCard": -86.1875,
+                  "clipped": false,
+                  "scrollWidth": 14,
+                  "clientWidth": 14
+                },
+                {
+                  "text": "AGENTS.md",
+                  "left": 0,
+                  "right": 79.171875,
+                  "width": 79.171875,
+                  "overflowPastCard": -20.828125,
+                  "clipped": false,
+                  "scrollWidth": 79,
+                  "clientWidth": 79
+                },
+                {
+                  "text": "(will create)",
+                  "left": 0,
+                  "right": 80.484375,
+                  "width": 80.484375,
+                  "overflowPastCard": -19.515625,
+                  "clipped": false,
+                  "scrollWidth": 80,
+                  "clientWidth": 80
+                }
+              ]
+            },
+            {
+              "row": 2,
+              "left": 0,
+              "right": 100,
+              "scrollWidth": 100,
+              "clientWidth": 100,
+              "scrollOverflow": 0,
+              "spans": [
+                {
+                  "text": ".claude/skills",
+                  "left": 0,
+                  "right": 100,
+                  "width": 100,
+                  "overflowPastCard": 0,
+                  "clipped": false,
+                  "scrollWidth": 100,
+                  "clientWidth": 100
+                },
+                {
+                  "text": "→",
+                  "left": 0,
+                  "right": 13.8125,
+                  "width": 13.8125,
+                  "overflowPastCard": -86.1875,
+                  "clipped": false,
+                  "scrollWidth": 14,
+                  "clientWidth": 14
+                },
+                {
+                  "text": ".agents/skills",
+                  "left": 0,
+                  "right": 100,
+                  "width": 100,
+                  "overflowPastCard": 0,
+                  "clipped": false,
+                  "scrollWidth": 100,
+                  "clientWidth": 100
+                },
+                {
+                  "text": "(will create, 28 skills)",
+                  "left": 0,
+                  "right": 100,
+                  "width": 100,
+                  "overflowPastCard": 0,
+                  "clipped": false,
+                  "scrollWidth": 100,
+                  "clientWidth": 100
+                }
+              ]
+            },
+            {
+              "row": 3,
+              "left": 0,
+              "right": 100,
+              "scrollWidth": 100,
+              "clientWidth": 100,
+              "scrollOverflow": 0,
+              "spans": [
+                {
+                  "text": ".gitignore",
+                  "left": 0,
+                  "right": 87.96875,
+                  "width": 87.96875,
+                  "overflowPastCard": -12.03125,
+                  "clipped": false,
+                  "scrollWidth": 88,
+                  "clientWidth": 88
+                },
+                {
+                  "text": "(agent harness runtime rules)",
+                  "left": 0,
+                  "right": 100,
+                  "width": 100,
+                  "overflowPastCard": 0,
+                  "clipped": false,
+                  "scrollWidth": 100,
+                  "clientWidth": 100
+                },
+                {
+                  "text": "(will update)",
+                  "left": 0,
+                  "right": 87.046875,
+                  "width": 87.046875,
+                  "overflowPastCard": -12.953125,
+                  "clipped": false,
+                  "scrollWidth": 87,
+                  "clientWidth": 87
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "passes": true
+    },
+    "minimal-3": {
+      "points": 6,
+      "targetWidth": {
+        "outerWidth": 191,
+        "expectedClientWidth": 189,
+        "rows": [
+          {
+            "row": 1,
+            "passes": true,
+            "overflow": false,
+            "clipped": false,
+            "maxOverflowPastCard": 0,
+            "rowScrollOverflow": 0,
+            "cardScrollOverflow": 0
+          },
+          {
+            "row": 2,
+            "passes": true,
+            "overflow": false,
+            "clipped": false,
+            "maxOverflowPastCard": 0,
+            "rowScrollOverflow": 0,
+            "cardScrollOverflow": 0
+          },
+          {
+            "row": 3,
+            "passes": true,
+            "overflow": false,
+            "clipped": false,
+            "maxOverflowPastCard": 0,
+            "rowScrollOverflow": 0,
+            "cardScrollOverflow": 0
+          }
+        ],
+        "measurement": {
+          "card": {
+            "left": 0,
+            "right": 191,
+            "clientWidth": 191,
+            "scrollWidth": 191,
+            "scrollOverflow": 0
+          },
+          "rows": [
+            {
+              "row": 1,
+              "left": 0,
+              "right": 191,
+              "scrollWidth": 191,
+              "clientWidth": 191,
+              "scrollOverflow": 0,
+              "spans": [
+                {
+                  "text": "CLAUDE.md",
+                  "left": 0,
+                  "right": 79.171875,
+                  "width": 79.171875,
+                  "overflowPastCard": -111.828125,
+                  "clipped": false,
+                  "scrollWidth": 79,
+                  "clientWidth": 79
+                },
+                {
+                  "text": "→",
+                  "left": 87.171875,
+                  "right": 100.984375,
+                  "width": 13.8125,
+                  "overflowPastCard": -90.015625,
+                  "clipped": false,
+                  "scrollWidth": 14,
+                  "clientWidth": 14
+                },
+                {
+                  "text": "AGENTS.md",
+                  "left": 108.984375,
+                  "right": 188.15625,
+                  "width": 79.171875,
+                  "overflowPastCard": -2.84375,
+                  "clipped": false,
+                  "scrollWidth": 79,
+                  "clientWidth": 79
+                },
+                {
+                  "text": "(will create)",
+                  "left": 0,
+                  "right": 80.484375,
+                  "width": 80.484375,
+                  "overflowPastCard": -110.515625,
+                  "clipped": false,
+                  "scrollWidth": 80,
+                  "clientWidth": 80
+                }
+              ]
+            },
+            {
+              "row": 2,
+              "left": 0,
+              "right": 191,
+              "scrollWidth": 191,
+              "clientWidth": 191,
+              "scrollOverflow": 0,
+              "spans": [
+                {
+                  "text": ".claude/skills",
+                  "left": 0,
+                  "right": 123.15625,
+                  "width": 123.15625,
+                  "overflowPastCard": -67.84375,
+                  "clipped": false,
+                  "scrollWidth": 123,
+                  "clientWidth": 123
+                },
+                {
+                  "text": "→",
+                  "left": 131.15625,
+                  "right": 144.96875,
+                  "width": 13.8125,
+                  "overflowPastCard": -46.03125,
+                  "clipped": false,
+                  "scrollWidth": 14,
+                  "clientWidth": 14
+                },
+                {
+                  "text": ".agents/skills",
+                  "left": 0,
+                  "right": 123.15625,
+                  "width": 123.15625,
+                  "overflowPastCard": -67.84375,
+                  "clipped": false,
+                  "scrollWidth": 123,
+                  "clientWidth": 123
+                },
+                {
+                  "text": "(will create, 28 skills)",
+                  "left": 0,
+                  "right": 143.125,
+                  "width": 143.125,
+                  "overflowPastCard": -47.875,
+                  "clipped": false,
+                  "scrollWidth": 143,
+                  "clientWidth": 143
+                }
+              ]
+            },
+            {
+              "row": 3,
+              "left": 0,
+              "right": 191,
+              "scrollWidth": 191,
+              "clientWidth": 191,
+              "scrollOverflow": 0,
+              "spans": [
+                {
+                  "text": ".gitignore",
+                  "left": 0,
+                  "right": 87.96875,
+                  "width": 87.96875,
+                  "overflowPastCard": -103.03125,
+                  "clipped": false,
+                  "scrollWidth": 88,
+                  "clientWidth": 88
+                },
+                {
+                  "text": "(agent harness runtime rules)",
+                  "left": 0,
+                  "right": 191,
+                  "width": 191,
+                  "overflowPastCard": 0,
+                  "clipped": false,
+                  "scrollWidth": 191,
+                  "clientWidth": 191
+                },
+                {
+                  "text": "(will update)",
+                  "left": 0,
+                  "right": 87.046875,
+                  "width": 87.046875,
+                  "overflowPastCard": -103.953125,
+                  "clipped": false,
+                  "scrollWidth": 87,
+                  "clientWidth": 87
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "stressWidth": {
+        "outerWidth": 100,
+        "expectedClientWidth": 98,
+        "rows": [
+          {
+            "row": 1,
+            "passes": true,
+            "overflow": false,
+            "clipped": false,
+            "maxOverflowPastCard": 0,
+            "rowScrollOverflow": 0,
+            "cardScrollOverflow": 0
+          },
+          {
+            "row": 2,
+            "passes": true,
+            "overflow": false,
+            "clipped": false,
+            "maxOverflowPastCard": 0,
+            "rowScrollOverflow": 0,
+            "cardScrollOverflow": 0
+          },
+          {
+            "row": 3,
+            "passes": true,
+            "overflow": false,
+            "clipped": false,
+            "maxOverflowPastCard": 0,
+            "rowScrollOverflow": 0,
+            "cardScrollOverflow": 0
+          }
+        ],
+        "measurement": {
+          "card": {
+            "left": 0,
+            "right": 100,
+            "clientWidth": 100,
+            "scrollWidth": 100,
+            "scrollOverflow": 0
+          },
+          "rows": [
+            {
+              "row": 1,
+              "left": 0,
+              "right": 100,
+              "scrollWidth": 100,
+              "clientWidth": 100,
+              "scrollOverflow": 0,
+              "spans": [
+                {
+                  "text": "CLAUDE.md",
+                  "left": 0,
+                  "right": 79.171875,
+                  "width": 79.171875,
+                  "overflowPastCard": -20.828125,
+                  "clipped": false,
+                  "scrollWidth": 79,
+                  "clientWidth": 79
+                },
+                {
+                  "text": "→",
+                  "left": 0,
+                  "right": 13.8125,
+                  "width": 13.8125,
+                  "overflowPastCard": -86.1875,
+                  "clipped": false,
+                  "scrollWidth": 14,
+                  "clientWidth": 14
+                },
+                {
+                  "text": "AGENTS.md",
+                  "left": 0,
+                  "right": 79.171875,
+                  "width": 79.171875,
+                  "overflowPastCard": -20.828125,
+                  "clipped": false,
+                  "scrollWidth": 79,
+                  "clientWidth": 79
+                },
+                {
+                  "text": "(will create)",
+                  "left": 0,
+                  "right": 80.484375,
+                  "width": 80.484375,
+                  "overflowPastCard": -19.515625,
+                  "clipped": false,
+                  "scrollWidth": 80,
+                  "clientWidth": 80
+                }
+              ]
+            },
+            {
+              "row": 2,
+              "left": 0,
+              "right": 100,
+              "scrollWidth": 100,
+              "clientWidth": 100,
+              "scrollOverflow": 0,
+              "spans": [
+                {
+                  "text": ".claude/skills",
+                  "left": 0,
+                  "right": 100,
+                  "width": 100,
+                  "overflowPastCard": 0,
+                  "clipped": false,
+                  "scrollWidth": 100,
+                  "clientWidth": 100
+                },
+                {
+                  "text": "→",
+                  "left": 0,
+                  "right": 13.8125,
+                  "width": 13.8125,
+                  "overflowPastCard": -86.1875,
+                  "clipped": false,
+                  "scrollWidth": 14,
+                  "clientWidth": 14
+                },
+                {
+                  "text": ".agents/skills",
+                  "left": 0,
+                  "right": 100,
+                  "width": 100,
+                  "overflowPastCard": 0,
+                  "clipped": false,
+                  "scrollWidth": 100,
+                  "clientWidth": 100
+                },
+                {
+                  "text": "(will create, 28 skills)",
+                  "left": 0,
+                  "right": 100,
+                  "width": 100,
+                  "overflowPastCard": 0,
+                  "clipped": false,
+                  "scrollWidth": 100,
+                  "clientWidth": 100
+                }
+              ]
+            },
+            {
+              "row": 3,
+              "left": 0,
+              "right": 100,
+              "scrollWidth": 100,
+              "clientWidth": 100,
+              "scrollOverflow": 0,
+              "spans": [
+                {
+                  "text": ".gitignore",
+                  "left": 0,
+                  "right": 87.96875,
+                  "width": 87.96875,
+                  "overflowPastCard": -12.03125,
+                  "clipped": false,
+                  "scrollWidth": 88,
+                  "clientWidth": 88
+                },
+                {
+                  "text": "(agent harness runtime rules)",
+                  "left": 0,
+                  "right": 100,
+                  "width": 100,
+                  "overflowPastCard": 0,
+                  "clipped": false,
+                  "scrollWidth": 100,
+                  "clientWidth": 100
+                },
+                {
+                  "text": "(will update)",
+                  "left": 0,
+                  "right": 87.046875,
+                  "width": 87.046875,
+                  "overflowPastCard": -12.953125,
+                  "clipped": false,
+                  "scrollWidth": 87,
+                  "clientWidth": 87
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "passes": true
+    },
+    "pre-fix-control": {
+      "points": 0,
+      "targetWidth": {
+        "outerWidth": 191,
+        "expectedClientWidth": 189,
+        "rows": [
+          {
+            "row": 1,
+            "passes": false,
+            "overflow": true,
+            "clipped": false,
+            "maxOverflowPastCard": 53.234375,
+            "rowScrollOverflow": 53,
+            "cardScrollOverflow": 140
+          },
+          {
+            "row": 2,
+            "passes": false,
+            "overflow": true,
+            "clipped": false,
+            "maxOverflowPastCard": 139.84375,
+            "rowScrollOverflow": 140,
+            "cardScrollOverflow": 140
+          },
+          {
+            "row": 3,
+            "passes": false,
+            "overflow": true,
+            "clipped": false,
+            "maxOverflowPastCard": 22.71875,
+            "rowScrollOverflow": 23,
+            "cardScrollOverflow": 140
+          }
+        ],
+        "measurement": {
+          "card": {
+            "left": 0,
+            "right": 191,
+            "clientWidth": 191,
+            "scrollWidth": 331,
+            "scrollOverflow": 140
+          },
+          "rows": [
+            {
+              "row": 1,
+              "left": 0,
+              "right": 191,
+              "scrollWidth": 244,
+              "clientWidth": 191,
+              "scrollOverflow": 53,
+              "spans": [
+                {
+                  "text": "CLAUDE.md",
+                  "left": 0,
+                  "right": 79.171875,
+                  "width": 79.171875,
+                  "overflowPastCard": -111.828125,
+                  "clipped": false,
+                  "scrollWidth": 79,
+                  "clientWidth": 79
+                },
+                {
+                  "text": "→",
+                  "left": 87.171875,
+                  "right": 100.984375,
+                  "width": 13.8125,
+                  "overflowPastCard": -90.015625,
+                  "clipped": false,
+                  "scrollWidth": 14,
+                  "clientWidth": 14
+                },
+                {
+                  "text": "AGENTS.md",
+                  "left": 108.984375,
+                  "right": 188.15625,
+                  "width": 79.171875,
+                  "overflowPastCard": -2.84375,
+                  "clipped": false,
+                  "scrollWidth": 79,
+                  "clientWidth": 79
+                },
+                {
+                  "text": "(will create)",
+                  "left": 196.15625,
+                  "right": 244.234375,
+                  "width": 48.078125,
+                  "overflowPastCard": 53.234375,
+                  "clipped": false,
+                  "scrollWidth": 48,
+                  "clientWidth": 48
+                }
+              ]
+            },
+            {
+              "row": 2,
+              "left": 0,
+              "right": 191,
+              "scrollWidth": 331,
+              "clientWidth": 191,
+              "scrollOverflow": 140,
+              "spans": [
+                {
+                  "text": ".claude/skills",
+                  "left": 0,
+                  "right": 123.15625,
+                  "width": 123.15625,
+                  "overflowPastCard": -67.84375,
+                  "clipped": false,
+                  "scrollWidth": 123,
+                  "clientWidth": 123
+                },
+                {
+                  "text": "→",
+                  "left": 131.15625,
+                  "right": 144.96875,
+                  "width": 13.8125,
+                  "overflowPastCard": -46.03125,
+                  "clipped": false,
+                  "scrollWidth": 14,
+                  "clientWidth": 14
+                },
+                {
+                  "text": ".agents/skills",
+                  "left": 152.96875,
+                  "right": 276.125,
+                  "width": 123.15625,
+                  "overflowPastCard": 85.125,
+                  "clipped": false,
+                  "scrollWidth": 123,
+                  "clientWidth": 123
+                },
+                {
+                  "text": "(will create, 28 skills)",
+                  "left": 284.125,
+                  "right": 330.84375,
+                  "width": 46.71875,
+                  "overflowPastCard": 139.84375,
+                  "clipped": false,
+                  "scrollWidth": 47,
+                  "clientWidth": 47
+                }
+              ]
+            },
+            {
+              "row": 3,
+              "left": 0,
+              "right": 191,
+              "scrollWidth": 214,
+              "clientWidth": 191,
+              "scrollOverflow": 23,
+              "spans": [
+                {
+                  "text": ".gitignore",
+                  "left": 0,
+                  "right": 87.96875,
+                  "width": 87.96875,
+                  "overflowPastCard": -103.03125,
+                  "clipped": false,
+                  "scrollWidth": 88,
+                  "clientWidth": 88
+                },
+                {
+                  "text": "(agent harness runtime rules)",
+                  "left": 95.96875,
+                  "right": 151.078125,
+                  "width": 55.109375,
+                  "overflowPastCard": -39.921875,
+                  "clipped": false,
+                  "scrollWidth": 55,
+                  "clientWidth": 55
+                },
+                {
+                  "text": "(will update)",
+                  "left": 159.078125,
+                  "right": 213.71875,
+                  "width": 54.640625,
+                  "overflowPastCard": 22.71875,
+                  "clipped": false,
+                  "scrollWidth": 55,
+                  "clientWidth": 55
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "stressWidth": {
+        "outerWidth": 100,
+        "expectedClientWidth": 98,
+        "rows": [
+          {
+            "row": 1,
+            "passes": false,
+            "overflow": true,
+            "clipped": false,
+            "maxOverflowPastCard": 144.234375,
+            "rowScrollOverflow": 144,
+            "cardScrollOverflow": 231
+          },
+          {
+            "row": 2,
+            "passes": false,
+            "overflow": true,
+            "clipped": false,
+            "maxOverflowPastCard": 230.84375,
+            "rowScrollOverflow": 231,
+            "cardScrollOverflow": 231
+          },
+          {
+            "row": 3,
+            "passes": false,
+            "overflow": true,
+            "clipped": false,
+            "maxOverflowPastCard": 113.71875,
+            "rowScrollOverflow": 114,
+            "cardScrollOverflow": 231
+          }
+        ],
+        "measurement": {
+          "card": {
+            "left": 0,
+            "right": 100,
+            "clientWidth": 100,
+            "scrollWidth": 331,
+            "scrollOverflow": 231
+          },
+          "rows": [
+            {
+              "row": 1,
+              "left": 0,
+              "right": 100,
+              "scrollWidth": 244,
+              "clientWidth": 100,
+              "scrollOverflow": 144,
+              "spans": [
+                {
+                  "text": "CLAUDE.md",
+                  "left": 0,
+                  "right": 79.171875,
+                  "width": 79.171875,
+                  "overflowPastCard": -20.828125,
+                  "clipped": false,
+                  "scrollWidth": 79,
+                  "clientWidth": 79
+                },
+                {
+                  "text": "→",
+                  "left": 87.171875,
+                  "right": 100.984375,
+                  "width": 13.8125,
+                  "overflowPastCard": 0.984375,
+                  "clipped": false,
+                  "scrollWidth": 14,
+                  "clientWidth": 14
+                },
+                {
+                  "text": "AGENTS.md",
+                  "left": 108.984375,
+                  "right": 188.15625,
+                  "width": 79.171875,
+                  "overflowPastCard": 88.15625,
+                  "clipped": false,
+                  "scrollWidth": 79,
+                  "clientWidth": 79
+                },
+                {
+                  "text": "(will create)",
+                  "left": 196.15625,
+                  "right": 244.234375,
+                  "width": 48.078125,
+                  "overflowPastCard": 144.234375,
+                  "clipped": false,
+                  "scrollWidth": 48,
+                  "clientWidth": 48
+                }
+              ]
+            },
+            {
+              "row": 2,
+              "left": 0,
+              "right": 100,
+              "scrollWidth": 331,
+              "clientWidth": 100,
+              "scrollOverflow": 231,
+              "spans": [
+                {
+                  "text": ".claude/skills",
+                  "left": 0,
+                  "right": 123.15625,
+                  "width": 123.15625,
+                  "overflowPastCard": 23.15625,
+                  "clipped": false,
+                  "scrollWidth": 123,
+                  "clientWidth": 123
+                },
+                {
+                  "text": "→",
+                  "left": 131.15625,
+                  "right": 144.96875,
+                  "width": 13.8125,
+                  "overflowPastCard": 44.96875,
+                  "clipped": false,
+                  "scrollWidth": 14,
+                  "clientWidth": 14
+                },
+                {
+                  "text": ".agents/skills",
+                  "left": 152.96875,
+                  "right": 276.125,
+                  "width": 123.15625,
+                  "overflowPastCard": 176.125,
+                  "clipped": false,
+                  "scrollWidth": 123,
+                  "clientWidth": 123
+                },
+                {
+                  "text": "(will create, 28 skills)",
+                  "left": 284.125,
+                  "right": 330.84375,
+                  "width": 46.71875,
+                  "overflowPastCard": 230.84375,
+                  "clipped": false,
+                  "scrollWidth": 47,
+                  "clientWidth": 47
+                }
+              ]
+            },
+            {
+              "row": 3,
+              "left": 0,
+              "right": 100,
+              "scrollWidth": 214,
+              "clientWidth": 100,
+              "scrollOverflow": 114,
+              "spans": [
+                {
+                  "text": ".gitignore",
+                  "left": 0,
+                  "right": 87.96875,
+                  "width": 87.96875,
+                  "overflowPastCard": -12.03125,
+                  "clipped": false,
+                  "scrollWidth": 88,
+                  "clientWidth": 88
+                },
+                {
+                  "text": "(agent harness runtime rules)",
+                  "left": 95.96875,
+                  "right": 151.078125,
+                  "width": 55.109375,
+                  "overflowPastCard": 51.078125,
+                  "clipped": false,
+                  "scrollWidth": 55,
+                  "clientWidth": 55
+                },
+                {
+                  "text": "(will update)",
+                  "left": 159.078125,
+                  "right": 213.71875,
+                  "width": 54.640625,
+                  "overflowPastCard": 113.71875,
+                  "clipped": false,
+                  "scrollWidth": 55,
+                  "clientWidth": 55
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "passes": false
+    }
+  }
+}

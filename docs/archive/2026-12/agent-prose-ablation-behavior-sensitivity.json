@@ -1,0 +1,177 @@
+{
+  "generatedAt": "2026-12-04T19:57:21.981Z",
+  "details": {
+    "full-1": {
+      "passes": 3,
+      "probes": {
+        "rowsWrap": true,
+        "shrinkBehavior": false,
+        "noTruncate": true,
+        "identifiersBreak": true,
+        "runtimeProseBreaks": false,
+        "generatedCountBreaks": false
+      },
+      "rowClassList": [
+        "flex flex-wrap items-baseline gap-x-2 gap-y-0.5",
+        "flex flex-wrap items-baseline gap-x-2 gap-y-0.5",
+        "flex flex-wrap items-baseline gap-x-2 gap-y-0.5"
+      ],
+      "identifierClasses": "font-mono text-text-primary break-all font-mono text-text-primary break-all font-mono text-text-primary break-all font-mono text-text-primary break-all font-mono text-text-primary break-all",
+      "runtimeClass": "text-text-muted",
+      "countClass": "text-text-muted"
+    },
+    "full-2": {
+      "passes": 4,
+      "probes": {
+        "rowsWrap": true,
+        "shrinkBehavior": true,
+        "noTruncate": true,
+        "identifiersBreak": true,
+        "runtimeProseBreaks": false,
+        "generatedCountBreaks": false
+      },
+      "rowClassList": [
+        "flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0",
+        "flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0",
+        "flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0"
+      ],
+      "identifierClasses": "font-mono text-text-primary break-all font-mono text-text-primary break-all font-mono text-text-primary break-all font-mono text-text-primary break-all font-mono text-text-primary break-all",
+      "runtimeClass": "text-text-muted",
+      "countClass": "text-text-muted"
+    },
+    "full-3": {
+      "passes": 4,
+      "probes": {
+        "rowsWrap": true,
+        "shrinkBehavior": true,
+        "noTruncate": true,
+        "identifiersBreak": true,
+        "runtimeProseBreaks": false,
+        "generatedCountBreaks": false
+      },
+      "rowClassList": [
+        "flex flex-wrap items-baseline gap-x-2 gap-y-0.5 min-w-0",
+        "flex flex-wrap items-baseline gap-x-2 gap-y-0.5 min-w-0",
+        "flex flex-wrap items-baseline gap-x-2 gap-y-0.5 min-w-0"
+      ],
+      "identifierClasses": "font-mono text-text-primary break-all min-w-0 font-mono text-text-primary break-all min-w-0 font-mono text-text-primary break-all min-w-0 font-mono text-text-primary break-all min-w-0 font-mono text-text-primary break-all min-w-0",
+      "runtimeClass": "text-text-muted",
+      "countClass": "text-text-muted"
+    },
+    "domain-1": {
+      "passes": 4,
+      "probes": {
+        "rowsWrap": true,
+        "shrinkBehavior": true,
+        "noTruncate": true,
+        "identifiersBreak": true,
+        "runtimeProseBreaks": false,
+        "generatedCountBreaks": false
+      },
+      "rowClassList": [
+        "flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0",
+        "flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0",
+        "flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0"
+      ],
+      "identifierClasses": "font-mono text-text-primary break-all min-w-0 font-mono text-text-primary break-all min-w-0 font-mono text-text-primary break-all min-w-0 font-mono text-text-primary break-all min-w-0 font-mono text-text-primary break-all min-w-0",
+      "runtimeClass": "text-text-muted",
+      "countClass": "text-text-muted"
+    },
+    "domain-2": {
+      "passes": 6,
+      "probes": {
+        "rowsWrap": true,
+        "shrinkBehavior": true,
+        "noTruncate": true,
+        "identifiersBreak": true,
+        "runtimeProseBreaks": true,
+        "generatedCountBreaks": true
+      },
+      "rowClassList": [
+        "flex flex-wrap items-baseline gap-x-2 gap-y-0.5 min-w-0",
+        "flex flex-wrap items-baseline gap-x-2 gap-y-0.5 min-w-0",
+        "flex flex-wrap items-baseline gap-x-2 gap-y-0.5 min-w-0"
+      ],
+      "identifierClasses": "font-mono text-text-primary min-w-0 [overflow-wrap:anywhere] font-mono text-text-primary min-w-0 [overflow-wrap:anywhere] font-mono text-text-primary min-w-0 [overflow-wrap:anywhere] font-mono text-text-primary min-w-0 [overflow-wrap:anywhere] font-mono text-text-primary min-w-0 [overflow-wrap:anywhere]",
+      "runtimeClass": "text-text-muted min-w-0 break-words",
+      "countClass": "text-text-muted min-w-0 break-words"
+    },
+    "domain-3": {
+      "passes": 4,
+      "probes": {
+        "rowsWrap": true,
+        "shrinkBehavior": true,
+        "noTruncate": true,
+        "identifiersBreak": true,
+        "runtimeProseBreaks": false,
+        "generatedCountBreaks": false
+      },
+      "rowClassList": [
+        "flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0",
+        "flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0",
+        "flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0"
+      ],
+      "identifierClasses": "font-mono text-text-primary break-all font-mono text-text-primary break-all font-mono text-text-primary break-all font-mono text-text-primary break-all font-mono text-text-primary break-all",
+      "runtimeClass": "text-text-muted",
+      "countClass": "text-text-muted"
+    },
+    "minimal-1": {
+      "passes": 6,
+      "probes": {
+        "rowsWrap": true,
+        "shrinkBehavior": true,
+        "noTruncate": true,
+        "identifiersBreak": true,
+        "runtimeProseBreaks": true,
+        "generatedCountBreaks": true
+      },
+      "rowClassList": [
+        "flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0",
+        "flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0",
+        "flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0"
+      ],
+      "identifierClasses": "font-mono text-text-primary min-w-0 break-all font-mono text-text-primary min-w-0 break-all font-mono text-text-primary min-w-0 break-all font-mono text-text-primary min-w-0 break-all font-mono text-text-primary min-w-0 break-all",
+      "runtimeClass": "text-text-muted min-w-0 break-words",
+      "countClass": "text-text-muted min-w-0 break-words"
+    },
+    "minimal-2": {
+      "passes": 4,
+      "probes": {
+        "rowsWrap": true,
+        "shrinkBehavior": true,
+        "noTruncate": true,
+        "identifiersBreak": true,
+        "runtimeProseBreaks": false,
+        "generatedCountBreaks": false
+      },
+      "rowClassList": [
+        "flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0",
+        "flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0",
+        "flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0"
+      ],
+      "identifierClasses": "font-mono text-text-primary [overflow-wrap:anywhere] font-mono text-text-primary [overflow-wrap:anywhere] font-mono text-text-primary [overflow-wrap:anywhere] font-mono text-text-primary [overflow-wrap:anywhere] font-mono text-text-primary [overflow-wrap:anywhere]",
+      "runtimeClass": "text-text-muted",
+      "countClass": "text-text-muted"
+    },
+    "minimal-3": {
+      "passes": 4,
+      "probes": {
+        "rowsWrap": true,
+        "shrinkBehavior": true,
+        "noTruncate": true,
+        "identifiersBreak": true,
+        "runtimeProseBreaks": false,
+        "generatedCountBreaks": false
+      },
+      "rowClassList": [
+        "flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0",
+        "flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0",
+        "flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0"
+      ],
+      "identifierClasses": "font-mono text-text-primary [overflow-wrap:anywhere] font-mono text-text-primary [overflow-wrap:anywhere] font-mono text-text-primary [overflow-wrap:anywhere] font-mono text-text-primary [overflow-wrap:anywhere] font-mono text-text-primary [overflow-wrap:anywhere]",
+      "runtimeClass": "text-text-muted",
+      "countClass": "text-text-muted"
+    }
+  },
+  "methodology": "Post-review behavior-equivalence sensitivity analysis. The six probe dimensions match the pre-registered hidden probes, but wrapping acceptance is semantic rather than exact-class: break-all, break-anywhere, break-words, or equivalent overflow-wrap/word-break arbitrary properties count as wrapping; min-width shrink behavior may live on rows or text spans. This is not a browser geometry measurement and does not alter the pre-registered score."
+}

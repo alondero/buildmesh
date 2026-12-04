@@ -5,7 +5,7 @@ repository instructions, skills, hooks, check commands, CI and tests, plus
 product harness adapters, capability generation, launch wrappers, transcript
 observation, checkpoints, Circuit persistence/recovery and review contracts.
 The resulting repository harness is documented in
-[Development harness](development-harness.md).
+[Development harness](../../agents/development-harness.md).
 
 ## Evidence and limits
 
@@ -53,12 +53,12 @@ would duplicate those controls.
 ## Product work still required
 
 1. **Verify the implementation worktree.**
-   [jobs.rs](../../src-tauri/src/services/circuit_worker/jobs.rs) resolves
+   [jobs.rs](../../../src-tauri/src/services/circuit_worker/jobs.rs) resolves
    DeterministicVerification at `mesh.path`, while implementation agents can
    own distinct worktrees. Before integrating repository receipts into product
    completion, resolve and bind the actual source worktree and revision.
 2. **Replace boolean verification with durable typed evidence.**
-   [circuit_worker/mod.rs](../../src-tauri/src/services/circuit_worker/mod.rs)
+   [circuit_worker/mod.rs](../../../src-tauri/src/services/circuit_worker/mod.rs)
    discards output and returns false for ordinary failure, missing tools and a
    fixed 120-second timeout. Extend the existing ledger/stepper with typed
    outcomes, commands, deadlines and retained diagnostics. Preserve saved graph
@@ -70,7 +70,7 @@ would duplicate those controls.
    provider's product completion. Teach the existing finish/reviewer flow to
    consume appropriate worktree-bound evidence before publication/review.
 4. **Keep finish scope bounded.**
-   [finish.rs](../../src-tauri/src/circuit/finish.rs) requests full suites and
+   [finish.rs](../../../src-tauri/src/circuit/finish.rs) requests full suites and
    repairable baseline fixes. Align future product prompts with selected checks
    and avoid unrelated repairs. Store reviewer findings with source revision so
    subsequent reviewers assess fixes without rediscovering the entire history.
@@ -81,7 +81,7 @@ would duplicate those controls.
    checks. Capture native format fixtures rather than invented envelopes.
 
 The suggested existing Git-ref checkpoint premise was historical:
-[migrations.rs](../../src-tauri/src/db/migrations.rs) drops the old product
+[migrations.rs](../../../src-tauri/src/db/migrations.rs) drops the old product
 checkpoint table at schema v12. Product evidence checkpoints are not restorable
 code snapshots. The new developer checkpoint command records committed Git
 refs under task identity; it does not add product rollback UI or automatic
