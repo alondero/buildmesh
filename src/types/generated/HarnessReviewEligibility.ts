@@ -38,6 +38,7 @@ export interface HarnessReviewEligibility {
   is_plain_terminal: boolean;
   requires_attention_hook: boolean;
   supports_passive_turn_watcher: boolean;
+  supports_native_turn_pull: boolean;
   supports_result_file_handoff: boolean;
 }
 
@@ -74,96 +75,112 @@ export const HARNESS_REVIEW_ELIGIBILITY_CATALOG = {
     "agy": {
       "is_plain_terminal": false,
       "requires_attention_hook": true,
+      "supports_native_turn_pull": false,
       "supports_passive_turn_watcher": false,
       "supports_result_file_handoff": true
     },
     "anthropic": {
       "is_plain_terminal": false,
       "requires_attention_hook": true,
+      "supports_native_turn_pull": false,
       "supports_passive_turn_watcher": false,
       "supports_result_file_handoff": true
     },
     "cline": {
       "is_plain_terminal": false,
       "requires_attention_hook": true,
+      "supports_native_turn_pull": false,
       "supports_passive_turn_watcher": false,
       "supports_result_file_handoff": true
     },
     "codex": {
       "is_plain_terminal": false,
       "requires_attention_hook": true,
+      "supports_native_turn_pull": true,
       "supports_passive_turn_watcher": false,
       "supports_result_file_handoff": true
     },
     "commandcode": {
       "is_plain_terminal": false,
       "requires_attention_hook": false,
+      "supports_native_turn_pull": false,
       "supports_passive_turn_watcher": true,
       "supports_result_file_handoff": true
     },
     "cursor": {
       "is_plain_terminal": false,
       "requires_attention_hook": true,
+      "supports_native_turn_pull": false,
       "supports_passive_turn_watcher": false,
       "supports_result_file_handoff": true
     },
     "devin": {
       "is_plain_terminal": false,
       "requires_attention_hook": true,
+      "supports_native_turn_pull": false,
       "supports_passive_turn_watcher": false,
       "supports_result_file_handoff": true
     },
     "dsh": {
       "is_plain_terminal": false,
       "requires_attention_hook": false,
+      "supports_native_turn_pull": false,
       "supports_passive_turn_watcher": false,
       "supports_result_file_handoff": true
     },
     "freebuff": {
       "is_plain_terminal": false,
       "requires_attention_hook": false,
+      "supports_native_turn_pull": false,
       "supports_passive_turn_watcher": false,
       "supports_result_file_handoff": true
     },
     "grok": {
       "is_plain_terminal": false,
       "requires_attention_hook": true,
+      "supports_native_turn_pull": false,
       "supports_passive_turn_watcher": false,
       "supports_result_file_handoff": true
     },
     "kimi": {
       "is_plain_terminal": false,
       "requires_attention_hook": true,
+      "supports_native_turn_pull": false,
       "supports_passive_turn_watcher": false,
       "supports_result_file_handoff": true
     },
     "mcode": {
       "is_plain_terminal": false,
       "requires_attention_hook": true,
+      "supports_native_turn_pull": false,
       "supports_passive_turn_watcher": false,
       "supports_result_file_handoff": true
     },
     "muse": {
       "is_plain_terminal": false,
       "requires_attention_hook": false,
+      "supports_native_turn_pull": false,
       "supports_passive_turn_watcher": true,
       "supports_result_file_handoff": true
     },
     "opencode2": {
       "is_plain_terminal": false,
       "requires_attention_hook": true,
+      "supports_native_turn_pull": false,
       "supports_passive_turn_watcher": false,
       "supports_result_file_handoff": true
     },
     "perch": {
       "is_plain_terminal": false,
       "requires_attention_hook": false,
+      "supports_native_turn_pull": true,
       "supports_passive_turn_watcher": false,
       "supports_result_file_handoff": true
     },
     "terminal": {
       "is_plain_terminal": true,
       "requires_attention_hook": false,
+      "supports_native_turn_pull": false,
       "supports_passive_turn_watcher": false,
       "supports_result_file_handoff": false
     }

@@ -115,6 +115,9 @@ trait DeliveryIo {
     fn write(&self, bytes: &[u8], stamp: &str) -> Result<Option<String>, InputWriteError>;
     fn activity(&self) -> observation::Activity;
     fn output(&self, since: u64) -> observation::Snapshot;
+    fn raw_output(&self, since: u64) -> String {
+        self.output(since).text
+    }
     fn receipt_accepted(&self) -> Option<bool>;
     fn prepare_receipt(&self, _prompt: &PreparedPrompt) -> Result<(), String> {
         Ok(())
@@ -152,6 +155,9 @@ impl DeliveryIo for LiveDelivery<'_> {
     }
     fn output(&self, since: u64) -> observation::Snapshot {
         self.output.snapshot(since, self.now())
+    }
+    fn raw_output(&self, since: u64) -> String {
+        self.output.raw_snapshot(since)
     }
     fn receipt_accepted(&self) -> Option<bool> {
         self.receipt
@@ -285,15 +291,21 @@ fn wait_ready(
     loop {
         check_owner(io, request, stamp)?;
         let output = io.output(0);
+        let startup_text = matches!(
+            request.mode,
+            DeliveryMode::OrdinaryStartup | DeliveryMode::VerifiedStartup
+        )
+        .then(|| io.raw_output(0));
+        let startup_tail = startup_text.as_deref().unwrap_or_default();
         let ready = match request.mode {
             DeliveryMode::OrdinaryStartup => {
                 output
                     .activity
                     .quiet
                     .is_some_and(|quiet| quiet.as_millis() >= MIN_QUIET_MS)
-                    && adapter.ready_for_initial_prompt(&output.text)
+                    && adapter.ready_for_initial_prompt(startup_tail)
             }
-            DeliveryMode::VerifiedStartup => adapter.ready_for_initial_prompt(&output.text),
+            DeliveryMode::VerifiedStartup => adapter.ready_for_initial_prompt(startup_tail),
             DeliveryMode::Prefilled => output.activity.quiet.is_some_and(|quiet| {
                 ready_to_submit(
                     &normalize_for_match(&output.text),

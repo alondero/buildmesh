@@ -814,6 +814,10 @@ pub trait AgentProvider: Send + Sync {
         false
     }
 
+    fn effort_override_via_session_api(&self) -> bool {
+        false
+    }
+
     fn background_model_args(&self, model: &str) -> Vec<String> {
         self.model_args(model)
     }

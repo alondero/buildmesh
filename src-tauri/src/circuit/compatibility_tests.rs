@@ -349,6 +349,7 @@ fn evaluate_opencode_without_attention_hook_emits_reason() {
         attention_capability: crate::agent::capabilities::AttentionCapability::None,
         background_inference: None,
         supports_passive_turn_watcher: false,
+        supports_native_turn_pull: false,
         supports_result_file_handoff: false,
         produces_readable_transcript: false,
         supports_model_override: true,
@@ -434,13 +435,9 @@ fn evaluate_commandcode_with_passive_watcher_is_allowed() {
     assert!(result.reasons.is_empty());
 }
 
-/// Freebuff, Perch and DeepSeek Harness have neither an attention hook nor a
-/// passive turn watcher. Issue #1816 refused them; they now complete a turn
-/// through the result file every Circuit prompt asks them for, so both the
-/// Autopilot gate and the reviewer gate accept them as file-only harnesses.
 #[test]
 fn evaluate_allows_hookless_harnesses_through_result_file_handoff() {
-    for harness in ["freebuff", "perch", "dsh"] {
+    for harness in ["freebuff", "dsh"] {
         let caps = lookup_capabilities(harness).unwrap_or_else(|| panic!("{harness} known"));
         assert!(!caps.requires_attention_hook, "{harness} must lack a hook");
         assert!(
@@ -481,6 +478,25 @@ fn evaluate_allows_hookless_harnesses_through_result_file_handoff() {
             allowed.reasons
         );
     }
+}
+
+#[test]
+fn perch_native_turn_pull_is_a_lifecycle_signal() {
+    let caps = lookup_capabilities("perch").expect("perch known");
+    assert!(!caps.requires_attention_hook);
+    assert!(!caps.supports_passive_turn_watcher);
+    assert!(caps.supports_native_turn_pull);
+    assert!(harness_has_lifecycle_signal(&caps));
+    assert!(!completes_by_result_file_only(&caps));
+    let result = evaluate(CircuitCompatibilityInput {
+        resolved_spawn_option: "perch",
+        resolved_harness_id: "perch",
+        capabilities: Some(caps),
+        mesh_use_worktree: true,
+        explicit_circuit_provider: false,
+    });
+    assert!(result.allowed, "{:?}", result.reasons);
+    assert_eq!(reviewer_harness_reason("perch"), None);
 }
 
 /// Every agent harness Buildmesh ships can be asked for a result file; only
@@ -610,6 +626,7 @@ fn evaluate_allows_missing_prefill_when_attention_is_available() {
         attention_capability: crate::agent::capabilities::AttentionCapability::None,
         background_inference: None,
         supports_passive_turn_watcher: false,
+        supports_native_turn_pull: false,
         supports_result_file_handoff: false,
         produces_readable_transcript: true,
         supports_model_override: true,
@@ -762,6 +779,7 @@ fn evaluate_combines_harness_and_mesh_reasons() {
         attention_capability: crate::agent::capabilities::AttentionCapability::None,
         background_inference: None,
         supports_passive_turn_watcher: false,
+        supports_native_turn_pull: false,
         supports_result_file_handoff: false,
         produces_readable_transcript: true,
         supports_model_override: true,

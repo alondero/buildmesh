@@ -53,6 +53,18 @@ impl OutputObservation {
         }
     }
 
+    pub(super) fn raw_snapshot(&self, since: u64) -> String {
+        let output = self.0.lock().unwrap();
+        let retained_start = output.bytes.saturating_sub(output.tail.len() as u64);
+        let mut start = since
+            .saturating_sub(retained_start)
+            .min(output.tail.len() as u64) as usize;
+        while !output.tail.is_char_boundary(start) {
+            start += 1;
+        }
+        output.tail[start..].to_string()
+    }
+
     /// Cursor and quiet time require no text allocation or ANSI cleaning.
     pub(super) fn activity(&self, now: Instant) -> Activity {
         self.0.lock().unwrap().activity(now)

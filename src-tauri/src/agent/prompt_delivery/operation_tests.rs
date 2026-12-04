@@ -1,5 +1,5 @@
 use super::*;
-use crate::agent::provider::adapters::{ANTHROPIC, CODEX, MUSE};
+use crate::agent::provider::adapters::{ANTHROPIC, CODEX, MUSE, PERCH};
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 
@@ -117,9 +117,34 @@ impl DeliveryIo for ScriptedIo {
     fn output(&self, since: u64) -> observation::Snapshot {
         self.output.snapshot(since, self.now())
     }
+    fn raw_output(&self, since: u64) -> String {
+        self.output.raw_snapshot(since)
+    }
     fn receipt_accepted(&self) -> Option<bool> {
         self.receipt.get()
     }
+}
+
+#[test]
+fn perch_startup_readiness_uses_the_raw_bracketed_paste_mode() {
+    let prompt = PreparedPrompt::for_adapter(1, &PERCH, "one\ntwo");
+    let io = ScriptedIo::new(vec![
+        (250, Event::Output("splash\x1b[?2004h".into())),
+        (700, Event::Output("[Pasted text #1]".into())),
+    ]);
+    io.acknowledge.set(true);
+    let result = io.run(
+        &PERCH,
+        &prompt,
+        DeliveryMode::VerifiedStartup,
+        ObservationRequirement::Required,
+    );
+    assert_eq!(result.stop, None, "{result:?}");
+    assert_eq!(
+        io.writes.borrow()[0],
+        b"\x1b[200~one\rtwo\x1b[201~".to_vec(),
+        "the composer readiness mode must gate the bracketed prompt paste"
+    );
 }
 
 #[test]

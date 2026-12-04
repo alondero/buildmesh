@@ -27,7 +27,8 @@
       "supports_passive_turn_watcher": false,
       "supports_prefill": false,
       "supports_result_file_handoff": false,
-      "supports_resume": false
+      "supports_resume": false,
+      "supports_native_turn_pull": false
     },
     "color": "#5b6472",
     "group_key": "terminal",
@@ -67,7 +68,8 @@
       "supports_passive_turn_watcher": false,
       "supports_prefill": true,
       "supports_result_file_handoff": true,
-      "supports_resume": true
+      "supports_resume": true,
+      "supports_native_turn_pull": false
     },
     "color": "#5b6472",
     "configuration": {
@@ -116,7 +118,8 @@
       "supports_passive_turn_watcher": false,
       "supports_prefill": true,
       "supports_result_file_handoff": true,
-      "supports_resume": true
+      "supports_resume": true,
+      "supports_native_turn_pull": false
     },
     "color": "#5b6472",
     "group_key": "claude",
@@ -156,7 +159,8 @@
       "supports_passive_turn_watcher": false,
       "supports_prefill": true,
       "supports_result_file_handoff": true,
-      "supports_resume": true
+      "supports_resume": true,
+      "supports_native_turn_pull": false
     },
     "color": "#5b6472",
     "group_key": "codex",

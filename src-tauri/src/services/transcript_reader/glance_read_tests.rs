@@ -55,6 +55,10 @@ fn every_wired_file_reader_serves_a_glance_from_its_fixture() {
             TranscriptFormat::Cline,
             fixture("cline", "cline_messages.json"),
         ),
+        (
+            TranscriptFormat::Perch,
+            fixture("perch", "perch_thread.json"),
+        ),
     ];
     for (format, path) in cases {
         let glance = read_glance_at(format, &path, "session")
@@ -191,4 +195,21 @@ fn a_long_session_is_read_through_a_bounded_window() {
     let glance = read_glance_at(TranscriptFormat::ClaudeCode, &path, "s").unwrap();
     assert_eq!(glance.last_prompt.as_deref(), Some("latest task"));
     assert_eq!(glance.last_message.as_deref(), Some("On it."));
+}
+
+#[test]
+fn perch_glance_names_wire_tool_activity() {
+    let path = fixture("perch", "perch_thread.json");
+    let glance = read_glance_at(TranscriptFormat::Perch, &path, "thread-fixture").unwrap();
+    assert_eq!(
+        glance.last_prompt.as_deref(),
+        Some("Inspect the circuit handoff")
+    );
+    assert_eq!(
+        glance.last_message.as_deref(),
+        Some("The handoff is ready and verified.")
+    );
+    assert_eq!(glance.tool_calls_since_prompt, 1);
+    assert_eq!(glance.activity[0].tool, "bash");
+    assert_eq!(glance.activity[0].target.as_deref(), Some("npm test"));
 }

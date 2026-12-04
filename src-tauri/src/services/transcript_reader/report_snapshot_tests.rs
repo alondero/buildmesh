@@ -2345,3 +2345,44 @@ fn bump_modified(path: &Path) {
     file.set_times(fs::FileTimes::new().set_modified(modified))
         .unwrap();
 }
+
+#[test]
+fn perch_idle_document_is_a_finished_report() {
+    let path =
+        crate::services::transcript_reader::test_support::fixture("perch", "perch_thread.json");
+    let snapshot = read_file(&path, TranscriptFormat::Perch).unwrap();
+    assert_eq!(snapshot.text, "The handoff is ready and verified.");
+    assert!(snapshot.turn_finished);
+    assert_eq!(
+        snapshot.published_at_ms,
+        chrono::DateTime::parse_from_rfc3339("2026-04-23T12:00:00.000Z")
+            .unwrap()
+            .timestamp_millis()
+    );
+}
+
+#[test]
+fn perch_busy_or_malformed_documents_are_not_finished_reports() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("thread.json");
+    let idle = fs::read_to_string(crate::services::transcript_reader::test_support::fixture(
+        "perch",
+        "perch_thread.json",
+    ))
+    .unwrap();
+    let busy = idle.replace(
+        "\"cwd\":",
+        "\"inFlightTurn\": {\"prompt\":\"work\"},
+  \"cwd\":",
+    );
+    fs::write(&path, busy).unwrap();
+    assert_eq!(
+        read_file(&path, TranscriptFormat::Perch).unwrap_err(),
+        ReportReadError::NoNativeCompletion
+    );
+    fs::write(&path, "{not json").unwrap();
+    assert_eq!(
+        read_file(&path, TranscriptFormat::Perch).unwrap_err(),
+        ReportReadError::MalformedRecord
+    );
+}
