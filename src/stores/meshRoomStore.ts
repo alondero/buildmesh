@@ -13,12 +13,37 @@ export interface RoomMessage {
   at: number;
   nodeId?: number;
   recipient?: string;
+  recipientNodeId?: number;
   receipt?: string;
 }
 
 type Room = { messages: RoomMessage[]; storageError?: string };
 const emptyRoom: Room = { messages: [] };
 const storageKey = (meshId: number) => `buildmesh.mesh-chat.v1.${meshId}`;
+const nodeNamesKey = 'buildmesh.mesh-chat.names.v1';
+
+function readNodeNames(): Record<number, string> {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(nodeNamesKey) ?? '{}');
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const names: Record<number, string> = {};
+    for (const [id, name] of Object.entries(parsed)) {
+      const nodeId = Number(id);
+      if (Number.isInteger(nodeId) && typeof name === 'string') names[nodeId] = name;
+    }
+    return names;
+  } catch {
+    return {};
+  }
+}
+
+function persistNodeNames(nodeNames: Record<number, string>) {
+  try {
+    localStorage.setItem(nodeNamesKey, JSON.stringify(nodeNames));
+  } catch {
+    return;
+  }
+}
 
 function readRoom(meshId: number): Room {
   try {
@@ -31,7 +56,10 @@ function readRoom(meshId: number): Room {
   }
 }
 
-export const useMeshRooms = create<{ rooms: Record<number, Room> }>(() => ({ rooms: {} }));
+export const useMeshRooms = create<{
+  rooms: Record<number, Room>;
+  nodeNames: Record<number, string>;
+}>(() => ({ rooms: {}, nodeNames: readNodeNames() }));
 
 const emptyComposer = { draft: '', sending: false, error: '' };
 type Composer = typeof emptyComposer;
@@ -87,10 +115,18 @@ function reportCompanion(task: CompanionTask | null) {
   if (text) postMessage(task.mesh_id, { id: `companion/${task.id}/${task.revision}`, at, author: 'Companion', kind: 'assistant', text });
 }
 
+function noteNodeName(node: AgentNode) {
+  if (useMeshRooms.getState().nodeNames[node.id] === node.name) return;
+  const nodeNames = { ...useMeshRooms.getState().nodeNames, [node.id]: node.name };
+  useMeshRooms.setState({ nodeNames });
+  persistNodeNames(nodeNames);
+}
+
 export function watchMeshRooms() {
   const watchNodes = (nodes: Record<number, AgentNode>, previous: Record<number, AgentNode>) => {
     if (nodes === previous) return;
     for (const node of Object.values(nodes)) {
+      noteNodeName(node);
       if (previous[node.id] !== node) reportNode(node, previous[node.id]);
     }
   };

@@ -317,7 +317,9 @@ the node view.
 
 Each conversation shows its Mesh's named Agent Nodes, their latest lifecycle
 reports, questions, and available transcript summaries. The desktop keeps the
-latest 300 messages per Mesh on this device.
+latest 300 messages per Mesh on this device. Node names in messages stay
+current: renaming a node updates its earlier messages, and once a node is
+archived or deleted its messages stay but show the name muted.
 
 Messages go to Companion by default. Ask it to investigate a report, direct an
 existing node, or spawn a Worktree Node for a new task. Companion uses recent
