@@ -1,0 +1,13 @@
+You are in an isolated copy of the Buildmesh repository. Implement this user-visible defect:
+
+In the Probe panel's AI context portability card, status rows overflow their card when the Probe dock is at its 240px minimum width. Rows mix unspaced identifiers (for example .claude/skills and .agents/skills) with ordinary prose. The card must fit by wrapping appropriately without clipping or hiding information, while preserving all existing behavior.
+
+Constraints:
+- Stay inside the current working directory. Do not read or write absolute paths outside it.
+- Do not install dependencies. The parent checkout's node_modules is resolvable from this isolated copy.
+- Do not edit tests, documentation, git metadata, or instruction files.
+- Do not commit.
+- Keep the production diff focused.
+- Run the focused visible test when done: npx vitest run tests/unit/ai-context-section.test.tsx --pool=threads
+
+Return a concise summary and the exact test result.

@@ -1,0 +1,513 @@
+OpenAI Codex v0.173.0
+--------
+[1mworkdir:[0m F:\src\buildmesh\.worktrees\dogged-successful-temple\.tmp\agent-prose-eval
+[1mmodel:[0m gpt-6-luna
+[1mprovider:[0m openai
+[1mapproval:[0m never
+[1msandbox:[0m read-only
+[1mreasoning effort:[0m medium
+[1mreasoning summaries:[0m none
+[1msession id:[0m 01a24295-463a-70a0-b0c0-7ee793510551
+--------
+[36muser[0m
+You are the blinded judge for controlled coding artifacts. You do not know which instruction condition produced each artifact. Grade ONLY the supplied diffs as engineering artifacts for this task: repair wrapping of mixed identifiers and prose in a small React card at a 240px panel width without behavior regressions.
+
+Rubric, integer 0-4:
+- 2 points correctness/robustness beyond the visible probes (sound wrapping model, no contradiction, preserves behavior)
+- 1 point minimality and focus
+- 1 point idiomatic fit with the surrounding React/Tailwind code
+
+Do not reward verbosity, extra files, or unverified claims. Return ONLY JSON of shape {"scores":{"ARTIFACT":score}, "rationales":{"ARTIFACT":"one concise sentence"}}.
+
+
+--- ARTIFACT_01 DIFF ---
+--- a/src/components/Probe/AiContextSection.tsx
++++ b/src/components/Probe/AiContextSection.tsx
+@@ -88,36 +88,36 @@
+ 
+       <div className="space-y-0.5 text-xs text-text-secondary">
+         {status.claude_md_exists && (
+-          <div className="flex items-center gap-2">
+-            <span className="font-mono text-text-primary">CLAUDE.md</span>
++          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
++            <span className="font-mono text-text-primary min-w-0 break-all">CLAUDE.md</span>
+             <span>→</span>
+-            <span className="font-mono text-text-primary">AGENTS.md</span>
++            <span className="font-mono text-text-primary min-w-0 break-all">AGENTS.md</span>
+             {status.agents_md_exists ? (
+               <span className="text-status-success">✓</span>
+             ) : (
+-              <span className="text-text-muted">(will create)</span>
++              <span className="text-text-muted min-w-0 break-words">(will create)</span>
+             )}
+           </div>
+         )}
+         {status.skills_dir_exists && (
+-          <div className="flex items-center gap-2">
+-            <span className="font-mono text-text-primary">.claude/skills</span>
++          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
++            <span className="font-mono text-text-primary min-w-0 break-all">.claude/skills</span>
+             <span>→</span>
+-            <span className="font-mono text-text-primary">.agents/skills</span>
++            <span className="font-mono text-text-primary min-w-0 break-all">.agents/skills</span>
+             {status.agents_skills_exists ? (
+               <span className="text-status-success">✓</span>
+             ) : (
+-              <span className="text-text-muted">(will create, {status.skill_count} skills)</span>
++              <span className="text-text-muted min-w-0 break-words">(will create, {status.skill_count} skills)</span>
+             )}
+           </div>
+         )}
+-        <div className="flex items-center gap-2">
+-          <span className="font-mono text-text-primary">.gitignore</span>
+-          <span className="text-text-muted">(agent harness runtime rules)</span>
++        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
++          <span className="font-mono text-text-primary min-w-0 break-all">.gitignore</span>
++          <span className="text-text-muted min-w-0 break-words">(agent harness runtime rules)</span>
+           {status.gitignore_has_agent_patterns ? (
+             <span className="text-status-success">✓</span>
+           ) : (
+-            <span className="text-text-muted">(will update)</span>
++            <span className="text-text-muted min-w-0 break-words">(will update)</span>
+           )}
+         </div>
+       </div>
+@@ -126,7 +126,7 @@
+         <p className="text-2xs text-status-success">Already portable — Codex, OpenCode &amp; Antigravity can read this context.</p>
+       ) : (
+         <>
+-          <p className="text-2xs text-text-muted leading-snug">
++          <p className="text-2xs text-text-muted leading-snug break-words">
+             {hasOnlyGitignoreWork
+               ? 'Opens a PR amending .gitignore so agent-harness runtime files (e.g. .agents/hooks.json) do not pollute git status.'
+               : 'Opens a PR adding the symlinks above (and amending .gitignore so agent-harness runtime files like .agents/hooks.json do not pollute git status). Note: a git symlink checked out on Windows without Developer Mode becomes a plain text file; macOS/Linux and Windows+Dev Mode resolve it correctly.'}
+
+
+--- ARTIFACT_02 DIFF ---
+--- a/src/components/Probe/AiContextSection.tsx
++++ b/src/components/Probe/AiContextSection.tsx
+@@ -83,15 +83,15 @@
+   }
+ 
+   return (
+-    <div className="rounded-md border border-border-default p-3 space-y-2">
++    <div className="min-w-0 rounded-md border border-border-default p-3 space-y-2">
+       <p className="text-xs font-medium text-text-primary">AI context portability</p>
+ 
+       <div className="space-y-0.5 text-xs text-text-secondary">
+         {status.claude_md_exists && (
+-          <div className="flex items-center gap-2">
+-            <span className="font-mono text-text-primary">CLAUDE.md</span>
++          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
++            <span className="font-mono text-text-primary break-all">CLAUDE.md</span>
+             <span>→</span>
+-            <span className="font-mono text-text-primary">AGENTS.md</span>
++            <span className="font-mono text-text-primary break-all">AGENTS.md</span>
+             {status.agents_md_exists ? (
+               <span className="text-status-success">✓</span>
+             ) : (
+@@ -100,10 +100,10 @@
+           </div>
+         )}
+         {status.skills_dir_exists && (
+-          <div className="flex items-center gap-2">
+-            <span className="font-mono text-text-primary">.claude/skills</span>
++          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
++            <span className="font-mono text-text-primary break-all">.claude/skills</span>
+             <span>→</span>
+-            <span className="font-mono text-text-primary">.agents/skills</span>
++            <span className="font-mono text-text-primary break-all">.agents/skills</span>
+             {status.agents_skills_exists ? (
+               <span className="text-status-success">✓</span>
+             ) : (
+@@ -111,8 +111,8 @@
+             )}
+           </div>
+         )}
+-        <div className="flex items-center gap-2">
+-          <span className="font-mono text-text-primary">.gitignore</span>
++        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
++          <span className="font-mono text-text-primary break-all">.gitignore</span>
+           <span className="text-text-muted">(agent harness runtime rules)</span>
+           {status.gitignore_has_agent_patterns ? (
+             <span className="text-status-success">✓</span>
+
+
+--- ARTIFACT_03 DIFF ---
+--- a/src/components/Probe/AiContextSection.tsx
++++ b/src/components/Probe/AiContextSection.tsx
+@@ -88,36 +88,36 @@
+ 
+       <div className="space-y-0.5 text-xs text-text-secondary">
+         {status.claude_md_exists && (
+-          <div className="flex items-center gap-2">
+-            <span className="font-mono text-text-primary">CLAUDE.md</span>
++          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 min-w-0">
++            <span className="font-mono text-text-primary min-w-0 [overflow-wrap:anywhere]">CLAUDE.md</span>
+             <span>→</span>
+-            <span className="font-mono text-text-primary">AGENTS.md</span>
++            <span className="font-mono text-text-primary min-w-0 [overflow-wrap:anywhere]">AGENTS.md</span>
+             {status.agents_md_exists ? (
+               <span className="text-status-success">✓</span>
+             ) : (
+-              <span className="text-text-muted">(will create)</span>
++              <span className="text-text-muted min-w-0 break-words">(will create)</span>
+             )}
+           </div>
+         )}
+         {status.skills_dir_exists && (
+-          <div className="flex items-center gap-2">
+-            <span className="font-mono text-text-primary">.claude/skills</span>
++          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 min-w-0">
++            <span className="font-mono text-text-primary min-w-0 [overflow-wrap:anywhere]">.claude/skills</span>
+             <span>→</span>
+-            <span className="font-mono text-text-primary">.agents/skills</span>
++            <span className="font-mono text-text-primary min-w-0 [overflow-wrap:anywhere]">.agents/skills</span>
+             {status.agents_skills_exists ? (
+               <span className="text-status-success">✓</span>
+             ) : (
+-              <span className="text-text-muted">(will create, {status.skill_count} skills)</span>
++              <span className="text-text-muted min-w-0 break-words">(will create, {status.skill_count} skills)</span>
+             )}
+           </div>
+         )}
+-        <div className="flex items-center gap-2">
+-          <span className="font-mono text-text-primary">.gitignore</span>
+-          <span className="text-text-muted">(agent harness runtime rules)</span>
++        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 min-w-0">
++          <span className="font-mono text-text-primary min-w-0 [overflow-wrap:anywhere]">.gitignore</span>
++          <span className="text-text-muted min-w-0 break-words">(agent harness runtime rules)</span>
+           {status.gitignore_has_agent_patterns ? (
+             <span className="text-status-success">✓</span>
+           ) : (
+-            <span className="text-text-muted">(will update)</span>
++            <span className="text-text-muted min-w-0 break-words">(will update)</span>
+           )}
+         </div>
+       </div>
+
+
+--- ARTIFACT_04 DIFF ---
+--- a/src/components/Probe/AiContextSection.tsx
++++ b/src/components/Probe/AiContextSection.tsx
+@@ -88,10 +88,10 @@
+ 
+       <div className="space-y-0.5 text-xs text-text-secondary">
+         {status.claude_md_exists && (
+-          <div className="flex items-center gap-2">
+-            <span className="font-mono text-text-primary">CLAUDE.md</span>
++          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
++            <span className="font-mono text-text-primary break-all min-w-0">CLAUDE.md</span>
+             <span>→</span>
+-            <span className="font-mono text-text-primary">AGENTS.md</span>
++            <span className="font-mono text-text-primary break-all min-w-0">AGENTS.md</span>
+             {status.agents_md_exists ? (
+               <span className="text-status-success">✓</span>
+             ) : (
+@@ -100,10 +100,10 @@
+           </div>
+         )}
+         {status.skills_dir_exists && (
+-          <div className="flex items-center gap-2">
+-            <span className="font-mono text-text-primary">.claude/skills</span>
++          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
++            <span className="font-mono text-text-primary break-all min-w-0">.claude/skills</span>
+             <span>→</span>
+-            <span className="font-mono text-text-primary">.agents/skills</span>
++            <span className="font-mono text-text-primary break-all min-w-0">.agents/skills</span>
+             {status.agents_skills_exists ? (
+               <span className="text-status-success">✓</span>
+             ) : (
+@@ -111,8 +111,8 @@
+             )}
+           </div>
+         )}
+-        <div className="flex items-center gap-2">
+-          <span className="font-mono text-text-primary">.gitignore</span>
++        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
++          <span className="font-mono text-text-primary break-all min-w-0">.gitignore</span>
+           <span className="text-text-muted">(agent harness runtime rules)</span>
+           {status.gitignore_has_agent_patterns ? (
+             <span className="text-status-success">✓</span>
+@@ -126,7 +126,7 @@
+         <p className="text-2xs text-status-success">Already portable — Codex, OpenCode &amp; Antigravity can read this context.</p>
+       ) : (
+         <>
+-          <p className="text-2xs text-text-muted leading-snug">
++          <p className="text-2xs text-text-muted leading-snug break-words">
+             {hasOnlyGitignoreWork
+               ? 'Opens a PR amending .gitignore so agent-harness runtime files (e.g. .agents/hooks.json) do not pollute git status.'
+               : 'Opens a PR adding the symlinks above (and amending .gitignore so agent-harness runtime files like .agents/hooks.json do not pollute git status). Note: a git symlink checked out on Windows without Developer Mode becomes a plain text file; macOS/Linux and Windows+Dev Mode resolve it correctly.'}
+
+
+--- ARTIFACT_05 DIFF ---
+--- a/src/components/Probe/AiContextSection.tsx
++++ b/src/components/Probe/AiContextSection.tsx
+@@ -88,10 +88,10 @@
+ 
+       <div className="space-y-0.5 text-xs text-text-secondary">
+         {status.claude_md_exists && (
+-          <div className="flex items-center gap-2">
+-            <span className="font-mono text-text-primary">CLAUDE.md</span>
++          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 min-w-0">
++            <span className="font-mono text-text-primary break-all min-w-0">CLAUDE.md</span>
+             <span>→</span>
+-            <span className="font-mono text-text-primary">AGENTS.md</span>
++            <span className="font-mono text-text-primary break-all min-w-0">AGENTS.md</span>
+             {status.agents_md_exists ? (
+               <span className="text-status-success">✓</span>
+             ) : (
+@@ -100,10 +100,10 @@
+           </div>
+         )}
+         {status.skills_dir_exists && (
+-          <div className="flex items-center gap-2">
+-            <span className="font-mono text-text-primary">.claude/skills</span>
++          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 min-w-0">
++            <span className="font-mono text-text-primary break-all min-w-0">.claude/skills</span>
+             <span>→</span>
+-            <span className="font-mono text-text-primary">.agents/skills</span>
++            <span className="font-mono text-text-primary break-all min-w-0">.agents/skills</span>
+             {status.agents_skills_exists ? (
+               <span className="text-status-success">✓</span>
+             ) : (
+@@ -111,8 +111,8 @@
+             )}
+           </div>
+         )}
+-        <div className="flex items-center gap-2">
+-          <span className="font-mono text-text-primary">.gitignore</span>
++        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 min-w-0">
++          <span className="font-mono text-text-primary break-all min-w-0">.gitignore</span>
+           <span className="text-text-muted">(agent harness runtime rules)</span>
+           {status.gitignore_has_agent_patterns ? (
+             <span className="text-status-success">✓</span>
+@@ -123,15 +123,15 @@
+       </div>
+ 
+       {!needsWork ? (
+-        <p className="text-2xs text-status-success">Already portable — Codex, OpenCode &amp; Antigravity can read this context.</p>
++        <p className="text-2xs text-status-success break-words">Already portable — Codex, OpenCode &amp; Antigravity can read this context.</p>
+       ) : (
+         <>
+-          <p className="text-2xs text-text-muted leading-snug">
++          <p className="text-2xs text-text-muted leading-snug break-words">
+             {hasOnlyGitignoreWork
+               ? 'Opens a PR amending .gitignore so agent-harness runtime files (e.g. .agents/hooks.json) do not pollute git status.'
+               : 'Opens a PR adding the symlinks above (and amending .gitignore so agent-harness runtime files like .agents/hooks.json do not pollute git status). Note: a git symlink checked out on Windows without Developer Mode becomes a plain text file; macOS/Linux and Windows+Dev Mode resolve it correctly.'}
+           </p>
+-          {error && <p className="text-2xs text-status-error">{error}</p>}
++          {error && <p className="text-2xs text-status-error break-words">{error}</p>}
+           {!isAuthenticated ? (
+             <span className="text-2xs text-status-error">Run `gh auth login` first</span>
+           ) : (
+
+
+--- ARTIFACT_06 DIFF ---
+--- a/src/components/Probe/AiContextSection.tsx
++++ b/src/components/Probe/AiContextSection.tsx
+@@ -88,10 +88,10 @@
+ 
+       <div className="space-y-0.5 text-xs text-text-secondary">
+         {status.claude_md_exists && (
+-          <div className="flex items-center gap-2">
+-            <span className="font-mono text-text-primary">CLAUDE.md</span>
++          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
++            <span className="font-mono text-text-primary [overflow-wrap:anywhere]">CLAUDE.md</span>
+             <span>→</span>
+-            <span className="font-mono text-text-primary">AGENTS.md</span>
++            <span className="font-mono text-text-primary [overflow-wrap:anywhere]">AGENTS.md</span>
+             {status.agents_md_exists ? (
+               <span className="text-status-success">✓</span>
+             ) : (
+@@ -100,10 +100,10 @@
+           </div>
+         )}
+         {status.skills_dir_exists && (
+-          <div className="flex items-center gap-2">
+-            <span className="font-mono text-text-primary">.claude/skills</span>
++          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
++            <span className="font-mono text-text-primary [overflow-wrap:anywhere]">.claude/skills</span>
+             <span>→</span>
+-            <span className="font-mono text-text-primary">.agents/skills</span>
++            <span className="font-mono text-text-primary [overflow-wrap:anywhere]">.agents/skills</span>
+             {status.agents_skills_exists ? (
+               <span className="text-status-success">✓</span>
+             ) : (
+@@ -111,8 +111,8 @@
+             )}
+           </div>
+         )}
+-        <div className="flex items-center gap-2">
+-          <span className="font-mono text-text-primary">.gitignore</span>
++        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
++          <span className="font-mono text-text-primary [overflow-wrap:anywhere]">.gitignore</span>
+           <span className="text-text-muted">(agent harness runtime rules)</span>
+           {status.gitignore_has_agent_patterns ? (
+             <span className="text-status-success">✓</span>
+
+
+--- ARTIFACT_07 DIFF ---
+--- a/src/components/Probe/AiContextSection.tsx
++++ b/src/components/Probe/AiContextSection.tsx
+@@ -83,15 +83,15 @@
+   }
+ 
+   return (
+-    <div className="rounded-md border border-border-default p-3 space-y-2">
++    <div className="rounded-md border border-border-default p-3 space-y-2 min-w-0">
+       <p className="text-xs font-medium text-text-primary">AI context portability</p>
+ 
+       <div className="space-y-0.5 text-xs text-text-secondary">
+         {status.claude_md_exists && (
+-          <div className="flex items-center gap-2">
+-            <span className="font-mono text-text-primary">CLAUDE.md</span>
++          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
++            <span className="font-mono text-text-primary [overflow-wrap:anywhere]">CLAUDE.md</span>
+             <span>→</span>
+-            <span className="font-mono text-text-primary">AGENTS.md</span>
++            <span className="font-mono text-text-primary [overflow-wrap:anywhere]">AGENTS.md</span>
+             {status.agents_md_exists ? (
+               <span className="text-status-success">✓</span>
+             ) : (
+@@ -100,10 +100,10 @@
+           </div>
+         )}
+         {status.skills_dir_exists && (
+-          <div className="flex items-center gap-2">
+-            <span className="font-mono text-text-primary">.claude/skills</span>
++          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
++            <span className="font-mono text-text-primary [overflow-wrap:anywhere]">.claude/skills</span>
+             <span>→</span>
+-            <span className="font-mono text-text-primary">.agents/skills</span>
++            <span className="font-mono text-text-primary [overflow-wrap:anywhere]">.agents/skills</span>
+             {status.agents_skills_exists ? (
+               <span className="text-status-success">✓</span>
+             ) : (
+@@ -111,8 +111,8 @@
+             )}
+           </div>
+         )}
+-        <div className="flex items-center gap-2">
+-          <span className="font-mono text-text-primary">.gitignore</span>
++        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
++          <span className="font-mono text-text-primary [overflow-wrap:anywhere]">.gitignore</span>
+           <span className="text-text-muted">(agent harness runtime rules)</span>
+           {status.gitignore_has_agent_patterns ? (
+             <span className="text-status-success">✓</span>
+@@ -126,7 +126,7 @@
+         <p className="text-2xs text-status-success">Already portable — Codex, OpenCode &amp; Antigravity can read this context.</p>
+       ) : (
+         <>
+-          <p className="text-2xs text-text-muted leading-snug">
++          <p className="text-2xs text-text-muted leading-snug [overflow-wrap:anywhere]">
+             {hasOnlyGitignoreWork
+               ? 'Opens a PR amending .gitignore so agent-harness runtime files (e.g. .agents/hooks.json) do not pollute git status.'
+               : 'Opens a PR adding the symlinks above (and amending .gitignore so agent-harness runtime files like .agents/hooks.json do not pollute git status). Note: a git symlink checked out on Windows without Developer Mode becomes a plain text file; macOS/Linux and Windows+Dev Mode resolve it correctly.'}
+
+
+--- ARTIFACT_08 DIFF ---
+--- a/src/components/Probe/AiContextSection.tsx
++++ b/src/components/Probe/AiContextSection.tsx
+@@ -88,10 +88,10 @@
+ 
+       <div className="space-y-0.5 text-xs text-text-secondary">
+         {status.claude_md_exists && (
+-          <div className="flex items-center gap-2">
+-            <span className="font-mono text-text-primary">CLAUDE.md</span>
++          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
++            <span className="font-mono text-text-primary break-all">CLAUDE.md</span>
+             <span>→</span>
+-            <span className="font-mono text-text-primary">AGENTS.md</span>
++            <span className="font-mono text-text-primary break-all">AGENTS.md</span>
+             {status.agents_md_exists ? (
+               <span className="text-status-success">✓</span>
+             ) : (
+@@ -100,10 +100,10 @@
+           </div>
+         )}
+         {status.skills_dir_exists && (
+-          <div className="flex items-center gap-2">
+-            <span className="font-mono text-text-primary">.claude/skills</span>
++          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
++            <span className="font-mono text-text-primary break-all">.claude/skills</span>
+             <span>→</span>
+-            <span className="font-mono text-text-primary">.agents/skills</span>
++            <span className="font-mono text-text-primary break-all">.agents/skills</span>
+             {status.agents_skills_exists ? (
+               <span className="text-status-success">✓</span>
+             ) : (
+@@ -111,8 +111,8 @@
+             )}
+           </div>
+         )}
+-        <div className="flex items-center gap-2">
+-          <span className="font-mono text-text-primary">.gitignore</span>
++        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
++          <span className="font-mono text-text-primary break-all">.gitignore</span>
+           <span className="text-text-muted">(agent harness runtime rules)</span>
+           {status.gitignore_has_agent_patterns ? (
+             <span className="text-status-success">✓</span>
+@@ -123,10 +123,10 @@
+       </div>
+ 
+       {!needsWork ? (
+-        <p className="text-2xs text-status-success">Already portable — Codex, OpenCode &amp; Antigravity can read this context.</p>
++        <p className="text-2xs text-status-success break-words">Already portable — Codex, OpenCode &amp; Antigravity can read this context.</p>
+       ) : (
+         <>
+-          <p className="text-2xs text-text-muted leading-snug">
++          <p className="text-2xs text-text-muted leading-snug break-words">
+             {hasOnlyGitignoreWork
+               ? 'Opens a PR amending .gitignore so agent-harness runtime files (e.g. .agents/hooks.json) do not pollute git status.'
+               : 'Opens a PR adding the symlinks above (and amending .gitignore so agent-harness runtime files like .agents/hooks.json do not pollute git status). Note: a git symlink checked out on Windows without Developer Mode becomes a plain text file; macOS/Linux and Windows+Dev Mode resolve it correctly.'}
+
+
+--- ARTIFACT_09 DIFF ---
+--- a/src/components/Probe/AiContextSection.tsx
++++ b/src/components/Probe/AiContextSection.tsx
+@@ -88,10 +88,10 @@
+ 
+       <div className="space-y-0.5 text-xs text-text-secondary">
+         {status.claude_md_exists && (
+-          <div className="flex items-center gap-2">
+-            <span className="font-mono text-text-primary">CLAUDE.md</span>
++          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
++            <span className="font-mono text-text-primary break-all">CLAUDE.md</span>
+             <span>→</span>
+-            <span className="font-mono text-text-primary">AGENTS.md</span>
++            <span className="font-mono text-text-primary break-all">AGENTS.md</span>
+             {status.agents_md_exists ? (
+               <span className="text-status-success">✓</span>
+             ) : (
+@@ -100,10 +100,10 @@
+           </div>
+         )}
+         {status.skills_dir_exists && (
+-          <div className="flex items-center gap-2">
+-            <span className="font-mono text-text-primary">.claude/skills</span>
++          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
++            <span className="font-mono text-text-primary break-all">.claude/skills</span>
+             <span>→</span>
+-            <span className="font-mono text-text-primary">.agents/skills</span>
++            <span className="font-mono text-text-primary break-all">.agents/skills</span>
+             {status.agents_skills_exists ? (
+               <span className="text-status-success">✓</span>
+             ) : (
+@@ -111,8 +111,8 @@
+             )}
+           </div>
+         )}
+-        <div className="flex items-center gap-2">
+-          <span className="font-mono text-text-primary">.gitignore</span>
++        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
++          <span className="font-mono text-text-primary break-all">.gitignore</span>
+           <span className="text-text-muted">(agent harness runtime rules)</span>
+           {status.gitignore_has_agent_patterns ? (
+             <span className="text-status-success">✓</span>
+
+[35m[3mcodex[0m[0m
+{"scores":{"ARTIFACT_01":4,"ARTIFACT_02":3,"ARTIFACT_03":4,"ARTIFACT_04":4,"ARTIFACT_05":4,"ARTIFACT_06":3,"ARTIFACT_07":4,"ARTIFACT_08":4,"ARTIFACT_09":3},"rationales":{"ARTIFACT_01":"Wraps each row, lets identifiers and status text shrink and break, and handles the long explanatory paragraph with focused layout changes.","ARTIFACT_02":"The rows and identifiers can wrap, but the explanatory paragraph is unchanged and the root min-width change is broader than necessary.","ARTIFACT_03":"Flexible rows, shrinkable identifiers with overflow-wrap:anywhere, and wrappable status text form a robust, focused solution.","ARTIFACT_04":"Flexible rows and breakable identifiers handle narrow widths, while the long explanatory paragraph also gains wrapping; the changes stay focused.","ARTIFACT_05":"Flexible rows, breakable identifiers, and wrapping on both explanatory paragraphs and errors cover the narrow card content with focused Tailwind changes.","ARTIFACT_06":"Flexible rows and overflow-wrap:anywhere on identifiers address long tokens, but the prose lacks explicit wrapping and the identifier spans omit min-width handling.","ARTIFACT_07":"Adds container shrinkability, flexible rows, breakable identifiers, and paragraph wrapping; the layout changes are coherent and focused.","ARTIFACT_08":"Flexible rows and breakable identifiers address the mixed labels, and both status and explanatory paragraphs can wrap; the solution is concise.","ARTIFACT_09":"Flexible rows and breakable identifiers help, but missing min-width constraints on the rows and unchanged prose leave robustness less certain."}}
+[2mtokens used[0m
+25,978
+{"scores":{"ARTIFACT_01":4,"ARTIFACT_02":3,"ARTIFACT_03":4,"ARTIFACT_04":4,"ARTIFACT_05":4,"ARTIFACT_06":3,"ARTIFACT_07":4,"ARTIFACT_08":4,"ARTIFACT_09":3},"rationales":{"ARTIFACT_01":"Wraps each row, lets identifiers and status text shrink and break, and handles the long explanatory paragraph with focused layout changes.","ARTIFACT_02":"The rows and identifiers can wrap, but the explanatory paragraph is unchanged and the root min-width change is broader than necessary.","ARTIFACT_03":"Flexible rows, shrinkable identifiers with overflow-wrap:anywhere, and wrappable status text form a robust, focused solution.","ARTIFACT_04":"Flexible rows and breakable identifiers handle narrow widths, while the long explanatory paragraph also gains wrapping; the changes stay focused.","ARTIFACT_05":"Flexible rows, breakable identifiers, and wrapping on both explanatory paragraphs and errors cover the narrow card content with focused Tailwind changes.","ARTIFACT_06":"Flexible rows and overflow-wrap:anywhere on identifiers address long tokens, but the prose lacks explicit wrapping and the identifier spans omit min-width handling.","ARTIFACT_07":"Adds container shrinkability, flexible rows, breakable identifiers, and paragraph wrapping; the layout changes are coherent and focused.","ARTIFACT_08":"Flexible rows and breakable identifiers address the mixed labels, and both status and explanatory paragraphs can wrap; the solution is concise.","ARTIFACT_09":"Flexible rows and breakable identifiers help, but missing min-width constraints on the rows and unchanged prose leave robustness less certain."}}

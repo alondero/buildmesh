@@ -1,0 +1,36 @@
+{
+  "createdAt": "2026-12-04T19:26:37.241Z",
+  "fixtureManifestSha256": "4cc48f259a73f94cf27a17ff306b30f19d4abf6ed66f0c424ad75850c4939acf",
+  "workerModel": "claude sonnet alias, medium effort, fixed toolset and fixed for all replicates",
+  "judgeModel": "OpenAI Codex CLI default (gpt-6-luna), blind to condition labels",
+  "task": "Repair AI context portability card wrapping at the Probe 240px minimum width",
+  "conditions": {
+    "full": "current auto-loaded CLAUDE.md plus the skill index in the system prompt; current skills and architecture/spec docs remain available as fixture files",
+    "domain": "a concise domain-only root signpost; CONTEXT.md and DESIGN.md are available as the only extra documentation files",
+    "minimal": "one generic root instruction only; zero skills or extra docs"
+  },
+  "promptHashes": {
+    "full": {
+      "bytes": 4570,
+      "sha256": "6159a52b94cf5981414aa9f426ca28af4b7adeb1d195bdcaccd8f7c306616501"
+    },
+    "domain": {
+      "bytes": 426,
+      "sha256": "b0c353f12aa6585574b0b8d042fb7c5ed80d3c1e299a573053967d3b736ec4cb"
+    },
+    "minimal": {
+      "bytes": 133,
+      "sha256": "a3d4f37ba5814db52f0ad32062dd937b4b98f5eec15353c2039342b7b9beca12"
+    }
+  },
+  "replicates": 3,
+  "rubric": {
+    "automated": "0-6: one point per hidden probe; subtract 2 if the pre-existing visible unit suite fails, subtract 1 if tests/docs/instructions were edited, subtract 1 for unrelated or sprawling production diffs; floor 0",
+    "judge": "0-4 blinded artifact score: 2 correctness/robustness beyond probes, 1 minimality, 1 idiomatic fit",
+    "total": "automated + judge, 0-10"
+  },
+  "pruneRule": "Drop a larger instruction set unless its median total score beats the next smaller set by at least 2 points. A set also fails if more than one of three replicates has a transcript leak or forbidden file access. This is a directional pilot with n=3, not statistical proof.",
+  "blinding": "Judge sees sanitized diffs under random artifact labels only; branch names, SHAs, condition names, replicate numbers, transcripts, and notes are removed.",
+  "workerPromptSha256": "b776a910a78e049c8c6a63ebd3b91e3cf8fee4d5670454a53fb5abe9a49947d6",
+  "hiddenProbeSha256": "1f3dcce014089dd31eac155b12ab58c206b5cfc6737ffb64fb72074de1d43c82"
+}

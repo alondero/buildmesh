@@ -924,5 +924,5 @@ verification time, failed gates, phase durations and recovery use. Phase and
 task elapsed time include idle time; they do not measure active CPU work or
 tokens. Native token counters and causal first-pass improvement metrics
 are future work. Promote repeated failures into captured fixtures or an
-executable regression, using the [audit](harness-audit-2026-10-02.md) as the
+executable regression, using the [audit](../archive/2026-10/harness-audit-2026-10-02.md) as the
 initial evidence. Avoid adding every incident to always-on instructions.

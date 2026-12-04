@@ -46,10 +46,10 @@ const DOC_HUB_LINKS = [
 // (docs/development/*, docs/adr/*, docs/specs/*) are deliberately unbounded --
 // they are read by section on demand (issue #2045).
 export const ALWAYS_LOADED_DOC_BUDGETS = {
-  'CLAUDE.md': 4 * 1024,
+  'CLAUDE.md': 2560,
   'CONTEXT.md': 48 * 1024,
   'docs/agents/engineering.md': 4 * 1024,
-  'docs/knowledge-primer.md': 16 * 1024,
+  'docs/knowledge-primer.md': 10 * 1024,
 };
 
 // The plain filesystem walk, kept for the skill corpus (tracked tooling rather
@@ -240,6 +240,30 @@ function formatKilobytes(bytes) {
   return `${Math.round((bytes / 1024) * 10) / 10} KB`;
 }
 
+export const KNOWLEDGE_PRIMER_ANTI_PATTERN_BUDGET = 2800;
+
+export function checkKnowledgePrimerCompression({
+  root = repoRoot,
+  budget = KNOWLEDGE_PRIMER_ANTI_PATTERN_BUDGET,
+} = {}) {
+  const path = resolve(root, 'docs', 'knowledge-primer.md');
+  if (!existsSync(path)) return ['docs/knowledge-primer.md is missing'];
+  const markdown = readFileSync(path, 'utf8');
+  const match = /^## .*anti-patterns?[^\n]*\n/im.exec(markdown);
+  if (!match) return [];
+  const sectionStart = match.index + match[0].length;
+  const remainder = markdown.slice(sectionStart);
+  const nextHeading = remainder.search(/^## /m);
+  const section = nextHeading === -1 ? remainder : remainder.slice(0, nextHeading);
+  const bytes = Buffer.byteLength(section, 'utf8');
+  if (bytes <= budget) return [];
+  return [
+    `docs/knowledge-primer.md anti-pattern section is ${formatKilobytes(bytes)}, over its `
+      + `${formatKilobytes(budget)} budget. Move detail to the owner document or executable regression; `
+      + 'keep only compressed routing here.',
+  ];
+}
+
 // A repository path quoted in backticks is invisible to the Markdown link
 // checker, so moving a file leaves a stale pointer behind that no gate notices.
 // The signal is specific: a backticked docs/ path that no longer exists at the
@@ -289,6 +313,58 @@ function isSkillRepoPath(token) {
 
 export function collectSkillFiles(root = repoRoot) {
   return walkMarkdown(resolve(root, '.claude', 'skills'));
+}
+
+export const SKILL_DESCRIPTION_BUDGET = 240;
+
+export function checkSkillMetadata({ root = repoRoot, files = collectSkillFiles(root) } = {}) {
+  const failures = [];
+  const descriptions = new Map();
+  for (const source of files) {
+    const relativePath = relative(root, source).replaceAll('\\', '/');
+    const markdown = readFileSync(source, 'utf8');
+    const frontmatter = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(markdown)?.[1];
+    if (!frontmatter) {
+      failures.push(`${relativePath}: skill is missing YAML frontmatter`);
+      continue;
+    }
+    const name = /^name:\s*(\S+)\s*$/m.exec(frontmatter)?.[1];
+    const description = /^description:\s*(.+?)\s*$/m.exec(frontmatter)?.[1];
+    const directory = relativePath.split('/').at(-2);
+    if (!name) failures.push(`${relativePath}: skill frontmatter is missing name`);
+    else if (name !== directory) {
+      failures.push(`${relativePath}: skill name "${name}" does not match directory "${directory}"`);
+    }
+    if (!description) {
+      failures.push(`${relativePath}: skill frontmatter is missing description`);
+    } else {
+      const bytes = Buffer.byteLength(description, 'utf8');
+      if (bytes > SKILL_DESCRIPTION_BUDGET) {
+        failures.push(`${relativePath}: skill description is ${bytes} bytes, over its ${SKILL_DESCRIPTION_BUDGET}-byte budget`);
+      }
+      const key = description.toLowerCase().replace(/\s+/g, ' ').trim();
+      if (descriptions.has(key)) {
+        failures.push(`${relativePath}: skill description duplicates ${descriptions.get(key)}`);
+      } else descriptions.set(key, relativePath);
+    }
+  }
+  return failures;
+}
+
+
+export function checkActiveAgentDocsEvergreen({ root = repoRoot, files = collectMarkdownFiles(root) } = {}) {
+  const failures = [];
+  for (const source of files) {
+    const relativePath = relative(root, source).replaceAll('\\', '/');
+    if (!relativePath.startsWith('docs/agents/')) continue;
+    const name = relativePath.split('/').at(-1);
+    if (!/(?:^gh\d+-summary|(?:audit|summary))(?:-\d{4}-\d{2}-\d{2})?\.md$/i.test(name)) continue;
+    failures.push(
+      `${relativePath}: one-off audit/summary records do not belong in active agent instructions; `
+      + 'move the evidence record to docs/archive or delete it once superseded',
+    );
+  }
+  return failures;
 }
 
 // Task-recipe skills name the files an agent must open. A backticked path
@@ -418,7 +494,10 @@ export function checkDocumentation({ root = repoRoot, files = collectMarkdownFil
   for (const failure of checkLocalLinks({ root, files })) add('local-links', failure);
   for (const failure of checkBacktickedRepoPaths({ root, files })) add('stale-pointer', failure);
   for (const failure of checkAlwaysLoadedBudgets({ root })) add('read-cost', failure);
+  for (const failure of checkSkillMetadata({ root })) add('skill-metadata', failure);
   for (const failure of checkSkillPaths({ root })) add('skill-path', failure);
+  for (const failure of checkKnowledgePrimerCompression({ root })) add('primer-compression', failure);
+  for (const failure of checkActiveAgentDocsEvergreen({ root, files })) add('agent-doc-evergreen', failure);
   return failures;
 }
 
