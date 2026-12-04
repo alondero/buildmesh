@@ -1,13 +1,17 @@
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 import { compile } from 'tailwindcss';
 import { chromium } from 'playwright';
 
 const ids=['full-1','full-2','full-3','domain-1','domain-2','domain-3','minimal-1','minimal-2','minimal-3'];
-const runRoot='.tmp/agent-prose-eval/runs';
-const tailwindRoot='F:/src/buildmesh/node_modules/tailwindcss';
+const scriptDir=dirname(fileURLToPath(import.meta.url));
+const artifactRoot=join(scriptDir,'agent-prose-ablation-artifacts');
+const requireModule=createRequire(import.meta.url);
+const tailwindIndexPath=requireModule.resolve('tailwindcss/index.css');
+const tailwindRoot=dirname(tailwindIndexPath);
 const sha256=(text)=>createHash('sha256').update(text).digest('hex');
 function spanClass(source,text){
  for(const match of source.matchAll(/<span className="([^"]*)">([\s\S]*?)<\/span>/g)) if(match[2].includes(text)) return match[1];
@@ -37,11 +41,11 @@ function candidatesFor(input){
 }
 const sources={};
 for(const id of ids){
- const source=readFileSync(join(runRoot,id,'src/components/Probe/AiContextSection.tsx'),'utf8');
- sources[id]={origin:`${runRoot}/${id}/src/components/Probe/AiContextSection.tsx`,sha256:sha256(source),input:extract(source)};
+ const source=readFileSync(join(artifactRoot,id,'AiContextSection.tsx'),'utf8');
+ sources[id]={origin:`agent-prose-ablation-artifacts/${id}/AiContextSection.tsx`,sha256:sha256(source),input:extract(source)};
 }
-const controlSource=execFileSync('git',['show','378e6eb9d451205aff79f2a2a7a71a0fdea2e23f:src/components/Probe/AiContextSection.tsx'],{encoding:'utf8'});
-sources['pre-fix-control']={origin:'git:378e6eb9d451205aff79f2a2a7a71a0fdea2e23f:src/components/Probe/AiContextSection.tsx',sha256:sha256(controlSource),input:extract(controlSource)};
+const controlSource=readFileSync(join(artifactRoot,'pre-fix-control','AiContextSection.tsx'),'utf8');
+sources['pre-fix-control']={origin:'agent-prose-ablation-artifacts/pre-fix-control/AiContextSection.tsx (copied from git commit 378e6eb9d451205aff79f2a2a7a71a0fdea2e23f)',sha256:sha256(controlSource),input:extract(controlSource)};
 const candidates=[...new Set(Object.values(sources).flatMap(({input})=>candidatesFor(input)))];
 const compiler=await compile('@import "tailwindcss";',{loadStylesheet:async()=>({path:`${tailwindRoot}/index.css`,base:tailwindRoot,content:readFileSync(`${tailwindRoot}/index.css`,'utf8')})});
 const css=compiler.build(candidates);
@@ -84,5 +88,5 @@ for(const [id,record] of Object.entries(sources)){
 }
 await browser.close();
 const output={generatedAt:new Date().toISOString(),method:{kind:'reduced-DOM browser geometry harness',browser:'Chromium',browserVersion,headless:true,css:'Tailwind CSS v4 utilities generated from the exact class candidates extracted from each artifact component; project color tokens do not affect layout and are absent',cardModel:'outer width 191px with 1px borders yields clientWidth 189px, matching the post-fix issue measurement at the 240px Probe dock; stress outer width 100px yields clientWidth 98px',scoring:'six binary row checks: three rows at target width plus the same three rows at stress width; a row passes only when no text rectangle extends past the card border box, row/card scroll overflow is at most one pixel, and no text is ellipsized or clipped',limitation:'This harness reconstructs the three static status rows from classes extracted out of each artifact instead of rendering the full React component. It measures the layout behavior of the exact extracted class placements, not unrelated component behavior.'},sources:Object.fromEntries(Object.entries(sources).map(([id,record])=>[id,{origin:record.origin,sha256:record.sha256,extractedRows:record.input.rows,extractedSpans:record.input.spans,renderedHtml:record.input.html}])),candidates,cssSha256:sha256(css),results};
-writeFileSync('.tmp/agent-prose-eval/geometry-probe-reproducible.json',JSON.stringify(output,null,2));
+writeFileSync(join(scriptDir,'agent-prose-ablation-geometry-probe.json'),JSON.stringify(output,null,2));
 console.log(JSON.stringify(Object.fromEntries(Object.entries(results).map(([id,result])=>[id,result.points])),null,2));

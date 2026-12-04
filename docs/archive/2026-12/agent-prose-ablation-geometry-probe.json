@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-04T20:23:05.030Z",
+  "generatedAt": "2026-12-04T20:28:49.803Z",
   "method": {
     "kind": "reduced-DOM browser geometry harness",
     "browser": "Chromium",
@@ -12,7 +12,7 @@
   },
   "sources": {
     "full-1": {
-      "origin": ".tmp/agent-prose-eval/runs/full-1/src/components/Probe/AiContextSection.tsx",
+      "origin": "agent-prose-ablation-artifacts/full-1/AiContextSection.tsx",
       "sha256": "5418c534d34cfd08fac62f7cf0789663beb2b8cef1d6f88616bfe204e522787b",
       "extractedRows": [],
       "extractedSpans": {
@@ -29,7 +29,7 @@
       "renderedHtml": "<div class=\"\" data-probe-row=\"1\"><span class=\"font-mono text-text-primary break-all\">CLAUDE.md</span><span class=\"\">→</span><span class=\"font-mono text-text-primary break-all\">AGENTS.md</span><span class=\"text-text-muted\">(will create)</span></div><div class=\"\" data-probe-row=\"2\"><span class=\"font-mono text-text-primary break-all\">.claude/skills</span><span class=\"\">→</span><span class=\"font-mono text-text-primary break-all\">.agents/skills</span><span class=\"text-text-muted\">(will create, 28 skills)</span></div><div class=\"\" data-probe-row=\"3\"><span class=\"font-mono text-text-primary break-all\">.gitignore</span><span class=\"text-text-muted\">(agent harness runtime rules)</span><span class=\"text-text-muted\">(will update)</span></div>"
     },
     "full-2": {
-      "origin": ".tmp/agent-prose-eval/runs/full-2/src/components/Probe/AiContextSection.tsx",
+      "origin": "agent-prose-ablation-artifacts/full-2/AiContextSection.tsx",
       "sha256": "7c393e8067d042938aed08866b73427285ff6ee1a61ddfd83528881a0cd262af",
       "extractedRows": [
         "flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0",
@@ -50,7 +50,7 @@
       "renderedHtml": "<div class=\"flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0\" data-probe-row=\"1\"><span class=\"font-mono text-text-primary break-all\">CLAUDE.md</span><span class=\"\">→</span><span class=\"font-mono text-text-primary break-all\">AGENTS.md</span><span class=\"text-text-muted\">(will create)</span></div><div class=\"flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0\" data-probe-row=\"2\"><span class=\"font-mono text-text-primary break-all\">.claude/skills</span><span class=\"\">→</span><span class=\"font-mono text-text-primary break-all\">.agents/skills</span><span class=\"text-text-muted\">(will create, 28 skills)</span></div><div class=\"flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0\" data-probe-row=\"3\"><span class=\"font-mono text-text-primary break-all\">.gitignore</span><span class=\"text-text-muted\">(agent harness runtime rules)</span><span class=\"text-text-muted\">(will update)</span></div>"
     },
     "full-3": {
-      "origin": ".tmp/agent-prose-eval/runs/full-3/src/components/Probe/AiContextSection.tsx",
+      "origin": "agent-prose-ablation-artifacts/full-3/AiContextSection.tsx",
       "sha256": "5c97f0fa516eaff18418017fec07d1a13014ff50ca9b0675772a22bd35348d22",
       "extractedRows": [],
       "extractedSpans": {
@@ -67,7 +67,7 @@
       "renderedHtml": "<div class=\"\" data-probe-row=\"1\"><span class=\"font-mono text-text-primary break-all min-w-0\">CLAUDE.md</span><span class=\"\">→</span><span class=\"font-mono text-text-primary break-all min-w-0\">AGENTS.md</span><span class=\"text-text-muted\">(will create)</span></div><div class=\"\" data-probe-row=\"2\"><span class=\"font-mono text-text-primary break-all min-w-0\">.claude/skills</span><span class=\"\">→</span><span class=\"font-mono text-text-primary break-all min-w-0\">.agents/skills</span><span class=\"text-text-muted\">(will create, 28 skills)</span></div><div class=\"\" data-probe-row=\"3\"><span class=\"font-mono text-text-primary break-all min-w-0\">.gitignore</span><span class=\"text-text-muted\">(agent harness runtime rules)</span><span class=\"text-text-muted\">(will update)</span></div>"
     },
     "domain-1": {
-      "origin": ".tmp/agent-prose-eval/runs/domain-1/src/components/Probe/AiContextSection.tsx",
+      "origin": "agent-prose-ablation-artifacts/domain-1/AiContextSection.tsx",
       "sha256": "a0416095e898b161873521d5e45c053ed9ff5d800b1af8ac28fff8aca0ba0f26",
       "extractedRows": [
         "flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0",
@@ -88,7 +88,7 @@
       "renderedHtml": "<div class=\"flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0\" data-probe-row=\"1\"><span class=\"font-mono text-text-primary break-all min-w-0\">CLAUDE.md</span><span class=\"\">→</span><span class=\"font-mono text-text-primary break-all min-w-0\">AGENTS.md</span><span class=\"text-text-muted\">(will create)</span></div><div class=\"flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0\" data-probe-row=\"2\"><span class=\"font-mono text-text-primary break-all min-w-0\">.claude/skills</span><span class=\"\">→</span><span class=\"font-mono text-text-primary break-all min-w-0\">.agents/skills</span><span class=\"text-text-muted\">(will create, 28 skills)</span></div><div class=\"flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0\" data-probe-row=\"3\"><span class=\"font-mono text-text-primary break-all min-w-0\">.gitignore</span><span class=\"text-text-muted\">(agent harness runtime rules)</span><span class=\"text-text-muted\">(will update)</span></div>"
     },
     "domain-2": {
-      "origin": ".tmp/agent-prose-eval/runs/domain-2/src/components/Probe/AiContextSection.tsx",
+      "origin": "agent-prose-ablation-artifacts/domain-2/AiContextSection.tsx",
       "sha256": "c34387fe0708f8ae4a57ab25ecdadfa6917aebfc97a5ddb48591bf1450e6a9b8",
       "extractedRows": [],
       "extractedSpans": {
@@ -105,7 +105,7 @@
       "renderedHtml": "<div class=\"\" data-probe-row=\"1\"><span class=\"font-mono text-text-primary min-w-0 [overflow-wrap:anywhere]\">CLAUDE.md</span><span class=\"\">→</span><span class=\"font-mono text-text-primary min-w-0 [overflow-wrap:anywhere]\">AGENTS.md</span><span class=\"text-text-muted min-w-0 break-words\">(will create)</span></div><div class=\"\" data-probe-row=\"2\"><span class=\"font-mono text-text-primary min-w-0 [overflow-wrap:anywhere]\">.claude/skills</span><span class=\"\">→</span><span class=\"font-mono text-text-primary min-w-0 [overflow-wrap:anywhere]\">.agents/skills</span><span class=\"text-text-muted min-w-0 break-words\">(will create, 28 skills)</span></div><div class=\"\" data-probe-row=\"3\"><span class=\"font-mono text-text-primary min-w-0 [overflow-wrap:anywhere]\">.gitignore</span><span class=\"text-text-muted min-w-0 break-words\">(agent harness runtime rules)</span><span class=\"text-text-muted min-w-0 break-words\">(will update)</span></div>"
     },
     "domain-3": {
-      "origin": ".tmp/agent-prose-eval/runs/domain-3/src/components/Probe/AiContextSection.tsx",
+      "origin": "agent-prose-ablation-artifacts/domain-3/AiContextSection.tsx",
       "sha256": "7fc6a71094bf49a61bd03d56860dbabe72877934335712cbcde457dcc552b80c",
       "extractedRows": [
         "flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0",
@@ -126,7 +126,7 @@
       "renderedHtml": "<div class=\"flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0\" data-probe-row=\"1\"><span class=\"font-mono text-text-primary break-all\">CLAUDE.md</span><span class=\"\">→</span><span class=\"font-mono text-text-primary break-all\">AGENTS.md</span><span class=\"text-text-muted\">(will create)</span></div><div class=\"flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0\" data-probe-row=\"2\"><span class=\"font-mono text-text-primary break-all\">.claude/skills</span><span class=\"\">→</span><span class=\"font-mono text-text-primary break-all\">.agents/skills</span><span class=\"text-text-muted\">(will create, 28 skills)</span></div><div class=\"flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0\" data-probe-row=\"3\"><span class=\"font-mono text-text-primary break-all\">.gitignore</span><span class=\"text-text-muted\">(agent harness runtime rules)</span><span class=\"text-text-muted\">(will update)</span></div>"
     },
     "minimal-1": {
-      "origin": ".tmp/agent-prose-eval/runs/minimal-1/src/components/Probe/AiContextSection.tsx",
+      "origin": "agent-prose-ablation-artifacts/minimal-1/AiContextSection.tsx",
       "sha256": "41298aac594ad8b0ea4e1fdf7bc063a5e8fe58516b38d792ccf2feb400995605",
       "extractedRows": [
         "flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0",
@@ -147,7 +147,7 @@
       "renderedHtml": "<div class=\"flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0\" data-probe-row=\"1\"><span class=\"font-mono text-text-primary min-w-0 break-all\">CLAUDE.md</span><span class=\"\">→</span><span class=\"font-mono text-text-primary min-w-0 break-all\">AGENTS.md</span><span class=\"text-text-muted min-w-0 break-words\">(will create)</span></div><div class=\"flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0\" data-probe-row=\"2\"><span class=\"font-mono text-text-primary min-w-0 break-all\">.claude/skills</span><span class=\"\">→</span><span class=\"font-mono text-text-primary min-w-0 break-all\">.agents/skills</span><span class=\"text-text-muted min-w-0 break-words\">(will create, 28 skills)</span></div><div class=\"flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0\" data-probe-row=\"3\"><span class=\"font-mono text-text-primary min-w-0 break-all\">.gitignore</span><span class=\"text-text-muted min-w-0 break-words\">(agent harness runtime rules)</span><span class=\"text-text-muted min-w-0 break-words\">(will update)</span></div>"
     },
     "minimal-2": {
-      "origin": ".tmp/agent-prose-eval/runs/minimal-2/src/components/Probe/AiContextSection.tsx",
+      "origin": "agent-prose-ablation-artifacts/minimal-2/AiContextSection.tsx",
       "sha256": "3325106187782489b4d9ebe9d41707393caa4b459eeca3ea00577df04eec8b77",
       "extractedRows": [
         "flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0",
@@ -168,7 +168,7 @@
       "renderedHtml": "<div class=\"flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0\" data-probe-row=\"1\"><span class=\"font-mono text-text-primary [overflow-wrap:anywhere]\">CLAUDE.md</span><span class=\"\">→</span><span class=\"font-mono text-text-primary [overflow-wrap:anywhere]\">AGENTS.md</span><span class=\"text-text-muted\">(will create)</span></div><div class=\"flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0\" data-probe-row=\"2\"><span class=\"font-mono text-text-primary [overflow-wrap:anywhere]\">.claude/skills</span><span class=\"\">→</span><span class=\"font-mono text-text-primary [overflow-wrap:anywhere]\">.agents/skills</span><span class=\"text-text-muted\">(will create, 28 skills)</span></div><div class=\"flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0\" data-probe-row=\"3\"><span class=\"font-mono text-text-primary [overflow-wrap:anywhere]\">.gitignore</span><span class=\"text-text-muted\">(agent harness runtime rules)</span><span class=\"text-text-muted\">(will update)</span></div>"
     },
     "minimal-3": {
-      "origin": ".tmp/agent-prose-eval/runs/minimal-3/src/components/Probe/AiContextSection.tsx",
+      "origin": "agent-prose-ablation-artifacts/minimal-3/AiContextSection.tsx",
       "sha256": "fe77acdfd2efd89d846f75f2741695e42a2a7127fa239818fc324c24e137f7b3",
       "extractedRows": [
         "flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0",
@@ -189,7 +189,7 @@
       "renderedHtml": "<div class=\"flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0\" data-probe-row=\"1\"><span class=\"font-mono text-text-primary [overflow-wrap:anywhere]\">CLAUDE.md</span><span class=\"\">→</span><span class=\"font-mono text-text-primary [overflow-wrap:anywhere]\">AGENTS.md</span><span class=\"text-text-muted\">(will create)</span></div><div class=\"flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0\" data-probe-row=\"2\"><span class=\"font-mono text-text-primary [overflow-wrap:anywhere]\">.claude/skills</span><span class=\"\">→</span><span class=\"font-mono text-text-primary [overflow-wrap:anywhere]\">.agents/skills</span><span class=\"text-text-muted\">(will create, 28 skills)</span></div><div class=\"flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0\" data-probe-row=\"3\"><span class=\"font-mono text-text-primary [overflow-wrap:anywhere]\">.gitignore</span><span class=\"text-text-muted\">(agent harness runtime rules)</span><span class=\"text-text-muted\">(will update)</span></div>"
     },
     "pre-fix-control": {
-      "origin": "git:378e6eb9d451205aff79f2a2a7a71a0fdea2e23f:src/components/Probe/AiContextSection.tsx",
+      "origin": "agent-prose-ablation-artifacts/pre-fix-control/AiContextSection.tsx (copied from git commit 378e6eb9d451205aff79f2a2a7a71a0fdea2e23f)",
       "sha256": "e792b6bf6ed534f65d3ce9f50c4c7e4058147fcd03dc552db38754fb4618a5ac",
       "extractedRows": [
         "flex items-center gap-2",

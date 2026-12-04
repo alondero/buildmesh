@@ -1,0 +1,15 @@
+{
+  "note": "The archived judge artifacts are evidence records. Their visible content is unchanged; only trailing spaces at line ends were removed to satisfy the repository whitespace gate.",
+  "files": {
+    "docs/archive/2026-12/agent-prose-ablation-judge-input.txt": {
+      "sha256BeforeWhitespaceNormalization": "c9ccef2d85d09f8e7579ecfbdb9267629b9e724c6d11ce1df2acbdc54caed6d2",
+      "normalization": "Trailing horizontal whitespace was removed at line ends so the repository whitespace gate can pass. No non-whitespace bytes were changed.",
+      "sha256AfterWhitespaceNormalization": "2043fbb14cc207ae79bad84d2185af05718352337527a8b5aa610672a384b1ab"
+    },
+    "docs/archive/2026-12/agent-prose-ablation-judge-log.txt": {
+      "sha256BeforeWhitespaceNormalization": "85eb0699d9822d2ad04ce2ff1eaa1b7708f3ec5be42369eaf921773ad08e3e2f",
+      "normalization": "Trailing horizontal whitespace was removed at line ends so the repository whitespace gate can pass. No non-whitespace bytes were changed.",
+      "sha256AfterWhitespaceNormalization": "5fc3f910d6b07496e38090d990a06755fae57a38ac92f73e0b5106bd1a59f874"
+    }
+  }
+}

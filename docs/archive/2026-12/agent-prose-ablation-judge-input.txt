@@ -12,7 +12,7 @@ Do not reward verbosity, extra files, or unverified claims. Return ONLY JSON of 
 --- a/src/components/Probe/AiContextSection.tsx
 +++ b/src/components/Probe/AiContextSection.tsx
 @@ -88,36 +88,36 @@
- 
+
        <div className="space-y-0.5 text-xs text-text-secondary">
          {status.claude_md_exists && (
 -          <div className="flex items-center gap-2">
@@ -76,12 +76,12 @@ Do not reward verbosity, extra files, or unverified claims. Return ONLY JSON of 
 +++ b/src/components/Probe/AiContextSection.tsx
 @@ -83,15 +83,15 @@
    }
- 
+
    return (
 -    <div className="rounded-md border border-border-default p-3 space-y-2">
 +    <div className="min-w-0 rounded-md border border-border-default p-3 space-y-2">
        <p className="text-xs font-medium text-text-primary">AI context portability</p>
- 
+
        <div className="space-y-0.5 text-xs text-text-secondary">
          {status.claude_md_exists && (
 -          <div className="flex items-center gap-2">
@@ -125,7 +125,7 @@ Do not reward verbosity, extra files, or unverified claims. Return ONLY JSON of 
 --- a/src/components/Probe/AiContextSection.tsx
 +++ b/src/components/Probe/AiContextSection.tsx
 @@ -88,36 +88,36 @@
- 
+
        <div className="space-y-0.5 text-xs text-text-secondary">
          {status.claude_md_exists && (
 -          <div className="flex items-center gap-2">
@@ -179,7 +179,7 @@ Do not reward verbosity, extra files, or unverified claims. Return ONLY JSON of 
 --- a/src/components/Probe/AiContextSection.tsx
 +++ b/src/components/Probe/AiContextSection.tsx
 @@ -88,10 +88,10 @@
- 
+
        <div className="space-y-0.5 text-xs text-text-secondary">
          {status.claude_md_exists && (
 -          <div className="flex items-center gap-2">
@@ -232,7 +232,7 @@ Do not reward verbosity, extra files, or unverified claims. Return ONLY JSON of 
 --- a/src/components/Probe/AiContextSection.tsx
 +++ b/src/components/Probe/AiContextSection.tsx
 @@ -88,10 +88,10 @@
- 
+
        <div className="space-y-0.5 text-xs text-text-secondary">
          {status.claude_md_exists && (
 -          <div className="flex items-center gap-2">
@@ -272,7 +272,7 @@ Do not reward verbosity, extra files, or unverified claims. Return ONLY JSON of 
              <span className="text-status-success">✓</span>
 @@ -123,15 +123,15 @@
        </div>
- 
+
        {!needsWork ? (
 -        <p className="text-2xs text-status-success">Already portable — Codex, OpenCode &amp; Antigravity can read this context.</p>
 +        <p className="text-2xs text-status-success break-words">Already portable — Codex, OpenCode &amp; Antigravity can read this context.</p>
@@ -295,7 +295,7 @@ Do not reward verbosity, extra files, or unverified claims. Return ONLY JSON of 
 --- a/src/components/Probe/AiContextSection.tsx
 +++ b/src/components/Probe/AiContextSection.tsx
 @@ -88,10 +88,10 @@
- 
+
        <div className="space-y-0.5 text-xs text-text-secondary">
          {status.claude_md_exists && (
 -          <div className="flex items-center gap-2">
@@ -340,12 +340,12 @@ Do not reward verbosity, extra files, or unverified claims. Return ONLY JSON of 
 +++ b/src/components/Probe/AiContextSection.tsx
 @@ -83,15 +83,15 @@
    }
- 
+
    return (
 -    <div className="rounded-md border border-border-default p-3 space-y-2">
 +    <div className="rounded-md border border-border-default p-3 space-y-2 min-w-0">
        <p className="text-xs font-medium text-text-primary">AI context portability</p>
- 
+
        <div className="space-y-0.5 text-xs text-text-secondary">
          {status.claude_md_exists && (
 -          <div className="flex items-center gap-2">
@@ -398,7 +398,7 @@ Do not reward verbosity, extra files, or unverified claims. Return ONLY JSON of 
 --- a/src/components/Probe/AiContextSection.tsx
 +++ b/src/components/Probe/AiContextSection.tsx
 @@ -88,10 +88,10 @@
- 
+
        <div className="space-y-0.5 text-xs text-text-secondary">
          {status.claude_md_exists && (
 -          <div className="flex items-center gap-2">
@@ -438,7 +438,7 @@ Do not reward verbosity, extra files, or unverified claims. Return ONLY JSON of 
              <span className="text-status-success">✓</span>
 @@ -123,10 +123,10 @@
        </div>
- 
+
        {!needsWork ? (
 -        <p className="text-2xs text-status-success">Already portable — Codex, OpenCode &amp; Antigravity can read this context.</p>
 +        <p className="text-2xs text-status-success break-words">Already portable — Codex, OpenCode &amp; Antigravity can read this context.</p>
@@ -455,7 +455,7 @@ Do not reward verbosity, extra files, or unverified claims. Return ONLY JSON of 
 --- a/src/components/Probe/AiContextSection.tsx
 +++ b/src/components/Probe/AiContextSection.tsx
 @@ -88,10 +88,10 @@
- 
+
        <div className="space-y-0.5 text-xs text-text-secondary">
          {status.claude_md_exists && (
 -          <div className="flex items-center gap-2">

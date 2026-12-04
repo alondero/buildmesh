@@ -363,6 +363,8 @@
       "fullVsDomain": 0,
       "domainVsMinimal": 0,
       "fullVsMinimal": 0
-    }
+    },
+    "artifactComponents": "agent-prose-ablation-artifacts/",
+    "evidenceNormalization": "agent-prose-ablation-evidence-normalization.json"
   }
 }
