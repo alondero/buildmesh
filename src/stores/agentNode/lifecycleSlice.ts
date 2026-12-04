@@ -48,7 +48,7 @@ export function createLifecycleSlice(set: SetAgentNodeState, get: GetAgentNodeSt
     // second spawn_agent while this one is in flight. Issue #1384 —
     // optimistic patch goes through `nodesById` so other entries keep
     // their identity.
-    if (['idle', 'error', 'suspended'].includes(node.status)) {
+    if (['idle', 'error', 'suspended', 'lost'].includes(node.status)) {
       set((state) => {
         const hasErr = state.nodeErrors[nodeId] !== undefined;
         let nextErrors = state.nodeErrors;

@@ -2,8 +2,9 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
-const { focusNodeMock } = vi.hoisted(() => ({
+const { focusNodeMock, apiSpawnAgentMock } = vi.hoisted(() => ({
   focusNodeMock: vi.fn(),
+  apiSpawnAgentMock: vi.fn(),
 }));
 
 vi.mock('@dnd-kit/core', () => ({
@@ -25,9 +26,19 @@ vi.mock('../../src/components/AgentNodeView/nodeDrag', () => ({
 vi.mock('../../src/lib/navigation', () => ({
   focusNode: focusNodeMock,
 }));
+vi.mock('../../src/lib/tauri/agent', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/lib/tauri/agent')>();
+  return {
+    ...actual,
+    spawnAgent: apiSpawnAgentMock,
+  };
+});
 
 import { NodeCard } from '../../src/components/AgentNodeView/NodeCard';
 import { useAgentNodeStore, type AgentNode } from '../../src/stores/agentNodeStore';
+
+const realSpawnAgent = useAgentNodeStore.getState().spawnAgent;
+const realRestartFreshAgent = useAgentNodeStore.getState().restartFreshAgent;
 
 function makeNode(overrides: Partial<AgentNode> = {}): AgentNode {
   return {
@@ -156,5 +167,44 @@ describe('NodeCard status overlay', () => {
 
     expect(screen.getByText('Closing…')).toBeTruthy();
     expect(screen.queryByTestId('node-terminal-overlay')).toBeNull();
+  });
+
+  it('re-shows overlay on a new error after the node leaves and re-enters overlay state', async () => {
+    const user = userEvent.setup();
+    renderCard(makeNode({ id: 5, status: 'error' }), { 5: 'First error' });
+
+    await user.click(screen.getByRole('button', { name: 'Show terminal' }));
+    expect(screen.queryByTestId('node-terminal-overlay')).toBeNull();
+
+    act(() => {
+      useAgentNodeStore.setState({
+        nodesById: { 5: makeNode({ id: 5, status: 'spawning' }) },
+      });
+    });
+    expect(screen.queryByTestId('node-terminal-overlay')).toBeNull();
+
+    act(() => {
+      useAgentNodeStore.setState({
+        nodesById: { 5: makeNode({ id: 5, status: 'error' }) },
+        nodeErrors: { 5: 'Second error' },
+      });
+    });
+    expect(screen.getByTestId('node-terminal-overlay')).toBeTruthy();
+    expect(screen.getByText('Second error')).toBeTruthy();
+  });
+
+  it('transitions lost node through spawning to error and records nodeErrors on restart failure', async () => {
+    apiSpawnAgentMock.mockRejectedValueOnce(new Error('binary missing'));
+    useAgentNodeStore.setState({
+      nodesById: { 5: makeNode({ id: 5, status: 'lost', cli_session_id: null }) },
+      nodeIds: [5],
+      spawnAgent: realSpawnAgent,
+      restartFreshAgent: realRestartFreshAgent,
+    });
+
+    await expect(useAgentNodeStore.getState().restartFreshAgent(5)).rejects.toThrow('binary missing');
+    const state = useAgentNodeStore.getState();
+    expect(state.nodesById[5]?.status).toBe('error');
+    expect(state.nodeErrors[5]).toContain('binary missing');
   });
 });

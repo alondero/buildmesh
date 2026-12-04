@@ -305,6 +305,12 @@ export const useAgentNodeStore = create<AgentNodeState>((set, get) => {
       // Only a snapshot that is actually applied counts as a newer write for
       // in-flight satellite reads to defer to.
       if (!ownershipsStale) circuitOwnershipsRevision += 1;
+      const prevErrors = get().nodeErrors;
+      const nextErrors: Record<number, string> = {};
+      for (const [rawId, msg] of Object.entries(prevErrors)) {
+        const id = Number(rawId);
+        if (newById[id]?.status === 'error') nextErrors[id] = msg;
+      }
       set({
         nodesById: newById,
         nodeIds: newIds,
@@ -312,6 +318,7 @@ export const useAgentNodeStore = create<AgentNodeState>((set, get) => {
         semanticTurns: !Array.isArray(semanticTurns)
           ? get().semanticTurns
           : Object.fromEntries(semanticTurns.map((turn) => [turn.node_id, turn])),
+        nodeErrors: nextErrors,
         loading: false,
       });
       // Success stamps the freshness clock `refreshIfStale` reads. A

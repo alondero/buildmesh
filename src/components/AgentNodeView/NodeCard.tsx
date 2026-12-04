@@ -1,5 +1,5 @@
 import { useDraggable, useDroppable } from '@dnd-kit/core';
-import { memo, Suspense, lazy, useMemo, useState, type KeyboardEvent } from 'react';
+import { memo, Suspense, lazy, useEffect, useMemo, useState, type KeyboardEvent } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAgentNodeStore } from '../../stores/agentNodeStore';
 import { selectedActivityMember } from '../../hooks/useScope';
@@ -122,6 +122,11 @@ function NodeCardView({ nodeId, memberIds: memberIdsProp, isActive, onActivate, 
   const spawnAgent = useAgentNodeStore((s) => s.spawnAgent);
   const restartFreshAgent = useAgentNodeStore((s) => s.restartFreshAgent);
   const nodeError = useAgentNodeStore((s) => s.nodeErrors[selectedId]);
+  useEffect(() => {
+    if (dismissedOverlayKey !== null && (!node || !isOverlayStatus(node.status))) {
+      setDismissedOverlayKey(null);
+    }
+  }, [dismissedOverlayKey, node]);
   // dnd-kit hooks (useDraggable / useDroppable) MUST run unconditionally.
   // They internally call React hooks; placing them after the early-return
   // would skip them on the re-render where the node was just removed

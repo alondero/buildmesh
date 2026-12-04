@@ -24,6 +24,13 @@ const SECONDARY_BTN =
 const QUIET_BTN =
   'min-h-[24px] rounded-md px-2 py-1 text-xs text-text-secondary transition-colors hover:bg-bg-card-hover hover:text-text-primary disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-accent-cyan';
 
+interface OverlayAction {
+  kind: 'resume' | 'fresh';
+  label: string;
+  busyLabel: string;
+  run: () => Promise<void>;
+}
+
 export function NodeTerminalOverlay({
   node,
   errorMessage,
@@ -52,6 +59,14 @@ export function NodeTerminalOverlay({
   let title: string;
   let description: string;
   let toneClass: string;
+  const actions: OverlayAction[] = [];
+
+  const freshAction: OverlayAction = {
+    kind: 'fresh',
+    label: 'Start fresh',
+    busyLabel: 'Starting…',
+    run: onRestartFresh,
+  };
 
   if (node.status === 'error') {
     title = hasSessionId ? 'Agent stopped with an error' : 'Agent failed to start';
@@ -59,16 +74,33 @@ export function NodeTerminalOverlay({
       ? errorMessage
       : 'The agent process exited or could not start. Retry to launch again or inspect node details.';
     toneClass = 'border-status-error/40';
+    actions.push({
+      kind: 'resume',
+      label: hasSessionId ? 'Resume' : 'Retry',
+      busyLabel: hasSessionId ? 'Resuming…' : 'Retrying…',
+      run: onResume,
+    });
+    if (hasSessionId) actions.push(freshAction);
   } else if (node.status === 'lost') {
     title = 'Session lost';
     description = 'This node stopped without a recoverable session identity.';
     toneClass = 'border-status-error/40';
+    actions.push(freshAction);
   } else {
     title = 'Session suspended';
     description = canResume
       ? 'Resume this agent where it left off, or start a fresh session.'
       : 'No saved session ID was captured for this node. Start a fresh session to continue.';
     toneClass = 'border-accent-violet/40';
+    if (canResume) {
+      actions.push({
+        kind: 'resume',
+        label: 'Resume',
+        busyLabel: 'Resuming…',
+        run: onResume,
+      });
+    }
+    actions.push(freshAction);
   }
 
   return (
@@ -86,75 +118,17 @@ export function NodeTerminalOverlay({
         </p>
 
         <div className="mt-4 flex flex-wrap items-center gap-2">
-          {node.status === 'error' && (
-            <>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void runAction('resume', onResume)}
-                className={PRIMARY_BTN}
-              >
-                {busyAction === 'resume'
-                  ? (hasSessionId ? 'Resuming…' : 'Retrying…')
-                  : (hasSessionId ? 'Resume' : 'Retry')}
-              </button>
-              {hasSessionId && (
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void runAction('fresh', onRestartFresh)}
-                  className={SECONDARY_BTN}
-                >
-                  {busyAction === 'fresh' ? 'Starting…' : 'Start fresh'}
-                </button>
-              )}
-            </>
-          )}
-
-          {node.status === 'suspended' && (
-            <>
-              {canResume ? (
-                <>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void runAction('resume', onResume)}
-                    className={PRIMARY_BTN}
-                  >
-                    {busyAction === 'resume' ? 'Resuming…' : 'Resume'}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void runAction('fresh', onRestartFresh)}
-                    className={SECONDARY_BTN}
-                  >
-                    {busyAction === 'fresh' ? 'Starting…' : 'Start fresh'}
-                  </button>
-                </>
-              ) : (
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void runAction('fresh', onRestartFresh)}
-                  className={PRIMARY_BTN}
-                >
-                  {busyAction === 'fresh' ? 'Starting…' : 'Start fresh'}
-                </button>
-              )}
-            </>
-          )}
-
-          {node.status === 'lost' && (
+          {actions.map((action, index) => (
             <button
+              key={action.kind}
               type="button"
               disabled={busy}
-              onClick={() => void runAction('fresh', onRestartFresh)}
-              className={PRIMARY_BTN}
+              onClick={() => void runAction(action.kind, action.run)}
+              className={index === 0 ? PRIMARY_BTN : SECONDARY_BTN}
             >
-              {busyAction === 'fresh' ? 'Starting…' : 'Start fresh'}
+              {busyAction === action.kind ? action.busyLabel : action.label}
             </button>
-          )}
+          ))}
 
           <button
             type="button"
