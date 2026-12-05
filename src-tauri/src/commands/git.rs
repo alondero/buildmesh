@@ -738,6 +738,13 @@ enum ComputedMeshGitRow {
     Health(usize, (Option<MeshHealth>, Option<String>)),
 }
 
+enum MeshGitWorkItem {
+    Branch(usize, String),
+    Health(usize, i64),
+}
+
+const MAX_MESH_GIT_STATE_BATCH_WORKERS: usize = 8;
+
 fn lexical_path_key(path: &str) -> String {
     lexical_path_key_for_platform(path, cfg!(target_os = "windows"))
 }
@@ -812,31 +819,49 @@ pub(crate) fn get_mesh_git_state_batch_blocking_with_rows(
 
     if total > 0 {
         let (tx, rx) = std::sync::mpsc::channel();
+        let work = unique_paths
+            .iter()
+            .enumerate()
+            .map(|(index, path)| MeshGitWorkItem::Branch(index, path.clone()))
+            .chain(
+                unique_mesh_ids
+                    .iter()
+                    .enumerate()
+                    .map(|(index, mesh_id)| MeshGitWorkItem::Health(index, *mesh_id)),
+            )
+            .collect::<std::collections::VecDeque<_>>();
+        let work = std::sync::Arc::new(std::sync::Mutex::new(work));
         std::thread::scope(|scope| {
-            for (index, path) in unique_paths.iter().enumerate() {
+            for _ in 0..total.min(MAX_MESH_GIT_STATE_BATCH_WORKERS) {
                 let tx = tx.clone();
                 let topology = topology.clone();
-                scope.spawn(move || {
-                    let computed =
-                        match get_git_branch_status_blocking_with_topology(path.clone(), &topology)
-                        {
-                            Ok(status) => (status, None),
-                            Err(error) => (None, Some(error)),
-                        };
-                    let _ = tx.send(ComputedMeshGitRow::Branch(index, computed));
-                });
-            }
-            for (index, mesh_id) in unique_mesh_ids.iter().enumerate() {
-                let tx = tx.clone();
-                let topology = topology.clone();
+                let work = work.clone();
                 scope.spawn(move || {
                     let _worker = worker_setup.map(|setup| setup());
-                    let computed = match get_mesh_health_blocking_with_topology(*mesh_id, &topology)
-                    {
-                        Ok(health) => (Some(health), None),
-                        Err(error) => (None, Some(error)),
-                    };
-                    let _ = tx.send(ComputedMeshGitRow::Health(index, computed));
+                    loop {
+                        let item = work.lock().unwrap().pop_front();
+                        let Some(item) = item else { break };
+                        match item {
+                            MeshGitWorkItem::Branch(index, path) => {
+                                let computed = match get_git_branch_status_blocking_with_topology(
+                                    path, &topology,
+                                ) {
+                                    Ok(status) => (status, None),
+                                    Err(error) => (None, Some(error)),
+                                };
+                                let _ = tx.send(ComputedMeshGitRow::Branch(index, computed));
+                            }
+                            MeshGitWorkItem::Health(index, mesh_id) => {
+                                let computed = match get_mesh_health_blocking_with_topology(
+                                    mesh_id, &topology,
+                                ) {
+                                    Ok(health) => (Some(health), None),
+                                    Err(error) => (None, Some(error)),
+                                };
+                                let _ = tx.send(ComputedMeshGitRow::Health(index, computed));
+                            }
+                        }
+                    }
                 });
             }
             drop(tx);

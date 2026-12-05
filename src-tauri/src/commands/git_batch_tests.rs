@@ -168,3 +168,44 @@ fn posix_backslashes_are_filename_characters_in_batch_keys() {
         crate::commands::git::lexical_path_key_for_platform("/tmp/mesh/child", false)
     );
 }
+
+#[test]
+fn mesh_git_state_batch_workers_are_bounded() {
+    let _db = crate::db::test_support::isolated();
+    let dir = TestDir::new("mesh-git-state-batch-worker-bound");
+    let mesh_ids = (0..12)
+        .map(|index| {
+            let path = dir
+                .sibling(&format!("missing-{index}"))
+                .to_string_lossy()
+                .into_owned();
+            crate::db::create_mesh("batch worker bound", &path)
+                .unwrap()
+                .id
+        })
+        .collect::<Vec<_>>();
+    let starts = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let counted = starts.clone();
+    let handle = _db.handle();
+    let setup = move || {
+        counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let handle = handle.clone();
+        Box::new(crate::db::test_support::adopt(&handle)) as Box<dyn std::any::Any>
+    };
+
+    let batch = crate::commands::git::get_mesh_git_state_batch_blocking_with_rows(
+        &crate::git::topology::TopologyCache::default(),
+        vec![],
+        mesh_ids,
+        None,
+        Some(&setup),
+    )
+    .expect("missing meshes remain per-row failures");
+
+    assert_eq!(batch.mesh_healths.len(), 12);
+    assert!(
+        starts.load(std::sync::atomic::Ordering::SeqCst) <= 8,
+        "batch workers must stay bounded, got {}",
+        starts.load(std::sync::atomic::Ordering::SeqCst)
+    );
+}
