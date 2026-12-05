@@ -26,8 +26,8 @@ describe('IPC diagnostics', () => {
     expect(report).not.toHaveBeenCalled();
     vi.advanceTimersByTime(1);
     expect(report).toHaveBeenCalledWith([
-      { command: 'poll', latency: [[3, 2]], errors: 1, total_ms: 5, max_ms: 2.9, request_bytes: 25, response_bytes: 39 },
-      { command: 'fetch', latency: [[1024, 1]], errors: 0, total_ms: 701, max_ms: 701, request_bytes: 44, response_bytes: 55 },
+      { command: 'poll', latency: [[3, 2]], delivery_latency: [], callback_latency: [], post_callback_latency: [], errors: 1, total_ms: 5, max_ms: 2.9, request_bytes: 25, response_bytes: 39 },
+      { command: 'fetch', latency: [[1024, 1]], delivery_latency: [], callback_latency: [], post_callback_latency: [], errors: 0, total_ms: 701, max_ms: 701, request_bytes: 44, response_bytes: 55 },
     ]);
     vi.advanceTimersByTime(10_000);
     expect(report).toHaveBeenCalledTimes(1);
@@ -59,7 +59,9 @@ describe('IPC diagnostics', () => {
     vi.useFakeTimers();
     startIpcMetrics();
     await expect(_invoke('list_pending_worktree_removals')).resolves.toBeNull();
-    expect(invoke).toHaveBeenCalledWith('list_pending_worktree_removals');
+    expect(invoke).toHaveBeenCalledWith('list_pending_worktree_removals', undefined, {
+      headers: expect.objectContaining({ 'x-buildmesh-ipc-sent-ms': expect.stringMatching(/^\d+$/) }),
+    });
     vi.advanceTimersByTime(10_000);
     expect(invoke).toHaveBeenCalledWith('report_ipc_metrics', {
       rows: [expect.objectContaining({

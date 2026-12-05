@@ -5,18 +5,58 @@ const REPORT_INTERVAL_MS = 10_000;
 const SLOW_MS = 250;
 const WARNING_INTERVAL_MS = 60_000;
 
-type Measurements = Omit<IpcCommandMetrics, 'command' | 'latency'> & {
+type Measurements = Omit<
+  IpcCommandMetrics,
+  'command' | 'latency' | 'delivery_latency' | 'callback_latency' | 'post_callback_latency'
+> & {
   latency: Map<number, number>;
+  deliveryLatency: Map<number, number>;
+  callbackLatency: Map<number, number>;
+  postCallbackLatency: Map<number, number>;
 };
+
+export type IpcResponseSegments = {
+  deliveryMs?: number;
+  callbackMs?: number;
+  postCallbackMs?: number;
+};
+
+function latencyBucket(elapsed: number): number {
+  return elapsed <= 512 ? Math.ceil(elapsed) : 2 ** Math.min(31, Math.ceil(Math.log2(elapsed)));
+}
+
+function addLatency(map: Map<number, number>, elapsed: number | undefined): void {
+  if (elapsed === undefined || !Number.isFinite(elapsed)) return;
+  const bucket = latencyBucket(Math.max(0, elapsed));
+  map.set(bucket, (map.get(bucket) ?? 0) + 1);
+}
 
 export class IpcMetrics {
   private commands = new Map<string, Measurements>();
   private lastWarning = new Map<string, number>();
 
-  record(cmd: string, elapsed: number, now: number, failed: boolean, request: number, response: number): boolean {
+  record(
+    cmd: string,
+    elapsed: number,
+    now: number,
+    failed: boolean,
+    request: number,
+    response: number,
+    segments: IpcResponseSegments = {},
+  ): boolean {
     let row = this.commands.get(cmd);
     if (!row) {
-      row = { errors: 0, total_ms: 0, max_ms: 0, request_bytes: 0, response_bytes: 0, latency: new Map() };
+      row = {
+        errors: 0,
+        total_ms: 0,
+        max_ms: 0,
+        request_bytes: 0,
+        response_bytes: 0,
+        latency: new Map(),
+        deliveryLatency: new Map(),
+        callbackLatency: new Map(),
+        postCallbackLatency: new Map(),
+      };
       this.commands.set(cmd, row);
     }
     row.errors += Number(failed);
@@ -24,8 +64,10 @@ export class IpcMetrics {
     row.max_ms = Math.max(row.max_ms, elapsed);
     row.request_bytes += request;
     row.response_bytes += response;
-    const bucket = elapsed <= 512 ? Math.ceil(elapsed) : 2 ** Math.min(31, Math.ceil(Math.log2(elapsed)));
-    row.latency.set(bucket, (row.latency.get(bucket) ?? 0) + 1);
+    addLatency(row.latency, elapsed);
+    addLatency(row.deliveryLatency, segments.deliveryMs);
+    addLatency(row.callbackLatency, segments.callbackMs);
+    addLatency(row.postCallbackLatency, segments.postCallbackMs);
 
     if (elapsed <= SLOW_MS || now - (this.lastWarning.get(cmd) ?? -Infinity) < WARNING_INTERVAL_MS) {
       return false;
@@ -35,11 +77,17 @@ export class IpcMetrics {
   }
 
   drain(): IpcCommandMetrics[] {
-    const batch = Array.from(this.commands, ([command, row]) => ({
-      ...row,
-      command,
-      latency: [...row.latency],
-    }));
+    const batch = Array.from(this.commands, ([command, row]) => {
+      const { latency, deliveryLatency, callbackLatency, postCallbackLatency, ...measurements } = row;
+      return {
+        ...measurements,
+        command,
+        latency: [...latency],
+        delivery_latency: [...deliveryLatency],
+        callback_latency: [...callbackLatency],
+        post_callback_latency: [...postCallbackLatency],
+      };
+    });
     this.commands.clear();
     return batch;
   }

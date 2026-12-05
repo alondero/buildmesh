@@ -7,6 +7,11 @@
 //! uninitialized or read another test's rows. The shipped binary has no
 //! isolated install to capture, so the capture is a no-op in production.
 
+use crossbeam_channel::{Receiver, Sender};
+use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::sync::LazyLock;
+use std::time::Instant;
+
 /// What [`capture_test_db`] carries across the offload hop. In production it is
 /// the unit type; under `cfg(test)` it is the movable database handle.
 #[cfg(test)]
@@ -48,6 +53,173 @@ fn adopt_test_db(_handle: CapturedTestDb) -> AdoptedTestDb {
     None
 }
 
+const GIT_WORKERS: usize = 4;
+const CONTROL_WORKERS: usize = 2;
+
+type LaneJob = Box<dyn FnOnce() + Send>;
+
+struct Lane {
+    sender: Sender<LaneJob>,
+}
+
+impl Lane {
+    fn new(name: &'static str, workers: usize) -> Self {
+        let (sender, receiver) = crossbeam_channel::unbounded::<LaneJob>();
+        for worker in 0..workers {
+            let receiver: Receiver<LaneJob> = receiver.clone();
+            std::thread::Builder::new()
+                .name(format!("buildmesh-{name}-{worker}"))
+                .spawn(move || {
+                    while let Ok(job) = receiver.recv() {
+                        job();
+                    }
+                })
+                .unwrap_or_else(|error| panic!("failed to spawn {name} blocking worker: {error}"));
+        }
+        Self { sender }
+    }
+}
+
+static GIT_LANE: LazyLock<Lane> = LazyLock::new(|| Lane::new("git-ipc", GIT_WORKERS));
+static CONTROL_LANE: LazyLock<Lane> = LazyLock::new(|| Lane::new("control-ipc", CONTROL_WORKERS));
+
+#[derive(Clone, Copy)]
+enum BlockingLane {
+    Git,
+    Control,
+    General,
+}
+
+impl BlockingLane {
+    fn metrics_name(self) -> &'static str {
+        match self {
+            Self::Git => "git",
+            Self::Control => "control",
+            Self::General => "general",
+        }
+    }
+}
+
+fn lane_for(label: &str) -> BlockingLane {
+    if label == "write_to_agent_signal" {
+        return BlockingLane::Control;
+    }
+    if matches!(
+        label,
+        "clone_mesh_repo"
+            | "companion_create_node"
+            | "companion_issues"
+            | "companion_open_issues"
+            | "companion_pulls"
+            | "cross_runtime_git"
+            | "create_ai_context_portability_pr"
+            | "create_pr_for_node_source"
+            | "delete_branches"
+            | "delete_worktrees"
+            | "create_agent_node"
+            | "create_mesh"
+            | "create_test_mesh"
+            | "delete_agent_node"
+            | "delete_mesh"
+            | "diff_file_against_head"
+            | "diff_files"
+            | "diff_node_against_base"
+            | "diff_node_counts_against_base"
+            | "diff_node_file_against_base"
+            | "free_base_branch"
+            | "get_current_branch"
+            | "get_default_branch"
+            | "get_git_branch_status"
+            | "get_git_prune_info"
+            | "get_git_status"
+            | "get_git_summary"
+            | "get_worktree_close_safety"
+            | "get_github_url_for_mesh"
+            | "get_mesh_git_static"
+            | "get_mesh_health"
+            | "get_open_pr_for_node"
+            | "get_open_pr_remote_state_for_node"
+            | "get_pr_files"
+            | "get_pr_mergeability"
+            | "get_prs_mergeability"
+            | "get_repo_issues"
+            | "get_repo_labels"
+            | "get_repo_pulls"
+            | "git_sync"
+            | "drain_pending_removals"
+            | "http_create_node"
+            | "http_list_pulls"
+            | "http_spawn_issue"
+            | "http_spawn_pull_request"
+            | "import_discovered_agent_node"
+            | "merge_pr"
+            | "node_changed_files"
+            | "node_changed_summary"
+            | "prune_remote_tracking"
+            | "restore_mesh_to_base"
+            | "retry_worktree_cleanup"
+            | "spawn_issue_agent_mesh"
+            | "spawn_new_agent_impl_create"
+            | "revert_file"
+            | "set_issue_label"
+            | "stage_file"
+    ) {
+        BlockingLane::Git
+    } else {
+        BlockingLane::General
+    }
+}
+
+fn spawn_lane<T, E, F>(
+    lane: &'static Lane,
+    lane_name: &'static str,
+    label: &'static str,
+    f: F,
+) -> tokio::sync::oneshot::Receiver<Result<T, E>>
+where
+    F: FnOnce() -> Result<T, E> + Send + 'static,
+    T: Send + 'static,
+    E: Send + 'static,
+{
+    let handle = capture_test_db();
+    let (done, receiver) = tokio::sync::oneshot::channel();
+    let queued_at = Instant::now();
+    let job = Box::new(move || {
+        let started_at = Instant::now();
+        let queue_ms = queued_at.elapsed().as_secs_f64() * 1000.0;
+        let result = catch_unwind(AssertUnwindSafe(move || {
+            let _adopted = adopt_test_db(handle);
+            f()
+        }));
+        let execute_ms = started_at.elapsed().as_secs_f64() * 1000.0;
+        crate::diagnostics::ipc::record_blocking_sample(label, lane_name, queue_ms, execute_ms);
+        match result {
+            Ok(result) => {
+                let _ = done.send(result);
+            }
+            Err(panic) => {
+                let panic = panic
+                    .downcast_ref::<&str>()
+                    .map(|message| (*message).to_string())
+                    .or_else(|| panic.downcast_ref::<String>().cloned())
+                    .unwrap_or_else(|| "unknown panic".to_string());
+                tracing::error!(
+                    "blocking task panicked: label={} lane={} panic={}",
+                    label,
+                    lane_name,
+                    panic
+                );
+                drop(done);
+            }
+        }
+    });
+    if lane.sender.send(job).is_err() {
+        drop(receiver);
+        unreachable!("blocking lane workers are never dropped");
+    }
+    receiver
+}
+
 /// Run a synchronous operation on Tauri's blocking pool while preserving the
 /// string error contract used by command and background-service boundaries.
 pub(crate) async fn run_blocking<T, F>(label: &'static str, f: F) -> Result<T, String>
@@ -55,13 +227,28 @@ where
     F: FnOnce() -> Result<T, String> + Send + 'static,
     T: Send + 'static,
 {
-    let handle = capture_test_db();
-    tauri::async_runtime::spawn_blocking(move || {
-        let _adopted = adopt_test_db(handle);
-        f()
-    })
-    .await
-    .map_err(|error| format!("{label} task failed: {error}"))?
+    match lane_for(label) {
+        BlockingLane::Git => spawn_lane(&GIT_LANE, BlockingLane::Git.metrics_name(), label, f)
+            .await
+            .map_err(|error| format!("{label} task failed: {error}"))?,
+        BlockingLane::Control => spawn_lane(
+            &CONTROL_LANE,
+            BlockingLane::Control.metrics_name(),
+            label,
+            f,
+        )
+        .await
+        .map_err(|error| format!("{label} task failed: {error}"))?,
+        BlockingLane::General => {
+            let handle = capture_test_db();
+            tauri::async_runtime::spawn_blocking(move || {
+                let _adopted = adopt_test_db(handle);
+                f()
+            })
+            .await
+            .map_err(|error| format!("{label} task failed: {error}"))?
+        }
+    }
 }
 
 /// Same pool, but the caller keeps its own error type.
@@ -86,13 +273,33 @@ where
     T: Send + 'static,
     E: Send + 'static + From<String>,
 {
-    let handle = capture_test_db();
-    match tauri::async_runtime::spawn_blocking(move || {
-        let _adopted = adopt_test_db(handle);
-        f()
-    })
-    .await
-    {
+    let outcome = match lane_for(label) {
+        BlockingLane::Git => {
+            spawn_lane(&GIT_LANE, BlockingLane::Git.metrics_name(), label, f).await
+        }
+        BlockingLane::Control => {
+            spawn_lane(
+                &CONTROL_LANE,
+                BlockingLane::Control.metrics_name(),
+                label,
+                f,
+            )
+            .await
+        }
+        BlockingLane::General => {
+            let handle = capture_test_db();
+            match tauri::async_runtime::spawn_blocking(move || {
+                let _adopted = adopt_test_db(handle);
+                f()
+            })
+            .await
+            {
+                Ok(result) => return result,
+                Err(error) => return Err(E::from(format!("{label} task failed: {error}"))),
+            }
+        }
+    };
+    match outcome {
         Ok(result) => result,
         Err(error) => Err(E::from(format!("{label} task failed: {error}"))),
     }
@@ -141,3 +348,6 @@ mod tests {
         assert_ne!(converted, crate::read_outcome::Unavailable::Absent);
     }
 }
+
+#[cfg(test)]
+mod lane_tests;

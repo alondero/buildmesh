@@ -22,6 +22,7 @@ import { logFrontend } from '../frontendLog';
 import { shapeArgs } from '../ipcShape';
 import { IpcMetrics, payloadBytes, scheduleIpcReports } from '../diagnostics/ipcMetrics';
 import { isTauriRuntime } from './webview';
+import { beginIpcInvocation, finishIpcInvocation, installIpcTiming, ipcTraceHeaders } from './ipcTiming';
 
 /** Truncate the error text so a chatty backend reply doesn't flood the log. */
 const ERROR_TEXT_CAP = 200;
@@ -35,6 +36,7 @@ export function recentInFlightCommands(): string[] {
 
 export function startIpcMetrics(): void {
   if (metrics || !isTauriRuntime()) return;
+  installIpcTiming();
   metrics = new IpcMetrics();
   scheduleIpcReports(metrics, (rows) => {
     void _rawInvoke('report_ipc_metrics', { rows }).catch(() => {});
@@ -62,10 +64,13 @@ export async function _invoke<T>(
   let finished: number | undefined;
   let failed = false;
   let response: unknown;
+  const trace = collector ? beginIpcInvocation(started) : undefined;
   try {
-    const result = args === undefined
-      ? await _rawInvoke<T>(cmd)
-      : await _rawInvoke<T>(cmd, args);
+    const result = await (trace
+      ? _rawInvoke<T>(cmd, args, { headers: ipcTraceHeaders(trace) })
+      : args === undefined
+        ? _rawInvoke<T>(cmd)
+        : _rawInvoke<T>(cmd, args));
     response = result;
     return result;
   } catch (err) {
@@ -88,7 +93,8 @@ export async function _invoke<T>(
     if (collector) {
       const now = finished ?? performance.now();
       const elapsed = now - started;
-      if (collector.record(cmd, elapsed, now, failed, requestBytes, payloadBytes(response))) {
+      const segments = trace ? finishIpcInvocation(trace, now) : undefined;
+      if (collector.record(cmd, elapsed, now, failed, requestBytes, payloadBytes(response), segments)) {
         logFrontend('warn', `slow operation operation=ipc_command command=${cmd} elapsed_ms=${elapsed.toFixed(1)} threshold_ms=250 failed=${failed}`);
       }
     }
