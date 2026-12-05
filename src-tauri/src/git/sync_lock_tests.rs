@@ -297,3 +297,110 @@ fn timeout_variant_acquires_when_holder_releases_in_time() {
     );
     holder.join().unwrap();
 }
+
+// ── coalesced variants (issue #2969) ─────────────────────────────────────────
+//
+// The plain lock *queues* a second caller for the same repository behind
+// the first — a duplicate fetch. The coalesced variants share the
+// in-flight execution instead: no duplicate fetch for the same mesh.
+
+/// Two concurrent callers for one key run the work once and both receive
+/// its result. The leader signals from inside the closure and blocks on
+/// a channel, so the second caller provably arrives mid-flight; the
+/// waiter count proves it joined rather than led.
+#[test]
+fn coalesced_callers_share_one_execution() {
+    const KEY: &str = "mesh://coalesced-shared";
+    let runs = Arc::new(AtomicUsize::new(0));
+    let (entered_tx, entered_rx) = mpsc::channel::<()>();
+    let (release_tx, release_rx) = mpsc::channel::<()>();
+
+    let leader_runs = Arc::clone(&runs);
+    let leader = thread::spawn(move || {
+        with_mesh_sync_lock_coalesced(KEY, move || {
+            leader_runs.fetch_add(1, Ordering::SeqCst);
+            entered_tx.send(()).unwrap();
+            release_rx.recv().unwrap();
+            7_i32
+        })
+    });
+    entered_rx
+        .recv_timeout(Duration::from_secs(5))
+        .expect("leader never entered the coalesced section");
+
+    let joiner_runs = Arc::clone(&runs);
+    let joiner = thread::spawn(move || {
+        with_mesh_sync_lock_coalesced(KEY, move || {
+            joiner_runs.fetch_add(1, Ordering::SeqCst);
+            9_i32
+        })
+    });
+
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while waiter_count(KEY) < 1 {
+        assert!(Instant::now() < deadline, "joiner never coalesced");
+        thread::sleep(Duration::from_millis(5));
+    }
+
+    release_tx.send(()).unwrap();
+    assert_eq!(leader.join().unwrap(), 7);
+    assert_eq!(
+        joiner.join().unwrap(),
+        7,
+        "the joiner receives the leader's result, not its own closure's"
+    );
+    assert_eq!(
+        runs.load(Ordering::SeqCst),
+        1,
+        "the work ran exactly once for two concurrent callers"
+    );
+}
+
+/// Coalescing is in-flight only: a caller that arrives after completion
+/// leads a fresh execution rather than reading a cached result.
+#[test]
+fn coalesced_sequential_calls_run_each_time() {
+    const KEY: &str = "mesh://coalesced-sequential";
+    let runs = Arc::new(AtomicUsize::new(0));
+    for _ in 0..2 {
+        let runs = Arc::clone(&runs);
+        let value = with_mesh_sync_lock_coalesced(KEY, move || {
+            runs.fetch_add(1, Ordering::SeqCst);
+            42_i32
+        });
+        assert_eq!(value, 42);
+    }
+    assert_eq!(runs.load(Ordering::SeqCst), 2);
+}
+
+/// The bounded coalesced variant gives up (closure not run) while a
+/// non-coalesced holder owns the key past the deadline — the spawn
+/// path's existing contract, extended to the coalescing entry point.
+#[test]
+fn timeout_coalesced_gives_up_while_the_key_is_held() {
+    const KEY: &str = "mesh://coalesced-held";
+    let (started_tx, started_rx) = mpsc::channel::<()>();
+    let (release_tx, release_rx) = mpsc::channel::<()>();
+    let holder = thread::spawn(move || {
+        with_mesh_sync_lock(KEY, || {
+            started_tx.send(()).unwrap();
+            release_rx.recv().unwrap();
+        });
+    });
+    started_rx
+        .recv_timeout(Duration::from_secs(5))
+        .expect("holder never acquired the lock");
+
+    let runs = Arc::new(AtomicUsize::new(0));
+    let runs_inner = Arc::clone(&runs);
+    let result =
+        try_with_mesh_sync_lock_timeout_coalesced(KEY, Duration::from_millis(150), move || {
+            runs_inner.fetch_add(1, Ordering::SeqCst);
+            1_i32
+        });
+    assert!(result.is_none(), "must give up while the lock is held");
+    assert_eq!(runs.load(Ordering::SeqCst), 0, "the closure must not run");
+
+    release_tx.send(()).unwrap();
+    holder.join().unwrap();
+}

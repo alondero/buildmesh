@@ -202,7 +202,18 @@ pub async fn prune_remote_tracking(worktree_path: String) -> Result<String, Stri
 /// sharing coordination across linked worktrees and sibling Meshes.
 fn locked_prune_remote_tracking(worktree_path: &str) -> Result<String, String> {
     let host_path = to_host_path(worktree_path);
-    crate::git::sync_lock::with_mesh_sync_lock(worktree_path, || {
+    crate::git::sync_lock::with_mesh_sync_lock_coalesced(worktree_path, || {
+        // Issue #2969: `fetch --prune` is a network fetch — foreground
+        // admission through the gate, coalesced per repository.
+        let Some(_permit) = crate::git::fetch_gate::global_gate().acquire(
+            crate::git::fetch_gate::FetchPriority::Foreground,
+            std::time::Duration::from_secs(300),
+        ) else {
+            return Err(
+                "another fetch is already running; prune deferred — try again in a moment"
+                    .to_string(),
+            );
+        };
         // `run_command_with_timeout` (not a bare `.output()`) — this is a
         // network-facing fetch under the sync lock; a half-open connection
         // would otherwise wedge the blocking-pool thread AND the lock

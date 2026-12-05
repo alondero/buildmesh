@@ -94,6 +94,12 @@ pub(crate) fn record_bg_sync_failure(class: FetchFailureClass, elapsed: Duration
         FetchFailureClass::Permanent => {
             crate::diagnostics::record_bg_sync_permanent_failure(elapsed);
         }
+        FetchFailureClass::Timeout => {
+            crate::diagnostics::record_bg_sync_timeout_failure(elapsed);
+        }
+        FetchFailureClass::Network => {
+            crate::diagnostics::record_bg_sync_network_failure(elapsed);
+        }
         FetchFailureClass::Transient => {
             crate::diagnostics::record_bg_sync_transient_failure(elapsed);
         }
@@ -452,9 +458,17 @@ pub fn start_background_worker(app: tauri::AppHandle) {
                     if background_sync_allowed(
                         &mesh.path,
                         |path| {
+                            // Issue #2969: a Mesh in timeout/network
+                            // backoff is paused exactly like a permanent
+                            // failure — checked before the attempt clock
+                            // and the repository probe, so a backing-off
+                            // Mesh costs two map lookups per tick.
                             !crate::git::fetch_failure::allows_attempt(
                                 path,
                                 &permanent_failure_fingerprint(mesh.id, &mesh.base_ref),
+                            ) || !crate::git::fetch_failure::allows_transient_attempt(
+                                path,
+                                Instant::now(),
                             )
                         },
                         |path| {
@@ -488,6 +502,19 @@ pub fn start_background_worker(app: tauri::AppHandle) {
                                     );
                                     crate::services::warm_pool::on_fetch_completed(mesh.id);
                                 }
+                            }
+                            Err(e) if matches!(e, crate::git::sync::FetchError::Busy(_)) => {
+                                // Issue #2969: admission control deferred
+                                // this sync — the fetch gate is full, or a
+                                // sync for this repository is already in
+                                // flight. Not an attempt: no counter, no
+                                // attempt stamp, no backoff record. The
+                                // next tick retries.
+                                tracing::debug!(
+                                    "pool_worker: background sync for mesh {} deferred: {:?}",
+                                    mesh.id,
+                                    e
+                                );
                             }
                             Err(e) => {
                                 let elapsed = sync_started.elapsed();
@@ -561,6 +588,47 @@ pub fn start_background_worker(app: tauri::AppHandle) {
                                             BACKGROUND_SYNC_INTERVAL.as_secs(),
                                             e
                                         );
+                                    }
+                                    crate::git::fetch_failure::FetchFailureClass::Timeout
+                                    | crate::git::fetch_failure::FetchFailureClass::Network => {
+                                        // Issue #2969: repeated deadline /
+                                        // transport failures back off on the
+                                        // graduated schedule (3m, 6m, 12m,
+                                        // 24m, capped 30m) instead of paying
+                                        // a wedged subprocess every interval.
+                                        // Reported on the first failure and
+                                        // on each escalation, then quiet —
+                                        // a Mesh that stays unreachable
+                                        // produces a handful of lines.
+                                        let reason = crate::git::fetch_failure::fetch_failure_reason(&e);
+                                        let report = crate::git::fetch_failure::record_transient_failure(
+                                            &mesh.path,
+                                            class,
+                                            Instant::now(),
+                                        );
+                                        if let Some(report) = report {
+                                            if report.first {
+                                                tracing::warn!(
+                                                    "pool_worker: background sync for mesh {} failed repeatedly ({}): {}; retrying in {}s",
+                                                    mesh.id,
+                                                    if class == crate::git::fetch_failure::FetchFailureClass::Timeout {
+                                                        "timeout"
+                                                    } else {
+                                                        "network"
+                                                    },
+                                                    reason,
+                                                    report.interval.as_secs()
+                                                );
+                                            } else if report.interval_changed {
+                                                tracing::info!(
+                                                    "pool_worker: background sync for mesh {} still failing (attempt {}): {}; retrying in {}s",
+                                                    mesh.id,
+                                                    report.failures,
+                                                    reason,
+                                                    report.interval.as_secs()
+                                                );
+                                            }
+                                        }
                                     }
                                 }
                             }
