@@ -439,6 +439,7 @@ dependencies = [
  "base64 0.23.1",
  "buildmesh_macros",
  "chrono",
+ "crossbeam-channel",
  "difference-rs",
  "futures-util",
  "git2",

@@ -219,15 +219,10 @@ pub async fn get_open_pr_remote_state_for_node(node_id: i64) -> Result<OpenPrRem
 /// pay for the GitHubClient construction that the other `commands::pr`
 /// functions do.
 ///
-/// Sync `#[command]` (not `async`) — `github_url_for_path` only does
-/// local git2 work, so the bounded tokio worker pool doesn't need to
-/// carry this. Matches the lesson in
-/// `[[buildmesh-overnight-freeze-reqwest-no-timeout]]`: keep
-/// synchronous local work off the async pool. If a future call site
-/// needs to hit the GitHub HTTP API for the URL (e.g. resolving a
-/// redirect to a renamed repo), the new path must go through
-/// `GitHubClient` with a `reqwest::Client` that has a real timeout.
 #[command]
-pub fn get_github_url_for_mesh(mesh_id: i64) -> Result<Option<String>, String> {
-    crate::services::github::repository::get_github_url_for_mesh(mesh_id)
+pub async fn get_github_url_for_mesh(mesh_id: i64) -> Result<Option<String>, String> {
+    crate::commands::run_blocking("get_github_url_for_mesh", move || {
+        crate::services::github::repository::get_github_url_for_mesh(mesh_id)
+    })
+    .await
 }

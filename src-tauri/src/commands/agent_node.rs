@@ -318,24 +318,28 @@ pub async fn delete_agent_node(
 /// blocker, so a worktree that stays blocked doesn't raise a toast on every
 /// drain. The event now carries the evidence the frontend needs to act.
 pub fn drain_pending_removals(app: tauri::AppHandle) {
-    tauri::async_runtime::spawn_blocking(move || {
-        for blocked in services::agent_node::process_pending_removals() {
-            if !blocked.notify {
-                continue;
+    tauri::async_runtime::spawn(async move {
+        let _ = crate::commands::run_blocking("drain_pending_removals", move || {
+            for blocked in services::agent_node::process_pending_removals() {
+                if !blocked.notify {
+                    continue;
+                }
+                let _ = app.emit_ipc(
+                    "worktree-cleanup-failed",
+                    WorktreeCleanupFailedPayload {
+                        node_name: blocked.removal.node_name,
+                        worktree_path: blocked.removal.worktree_path,
+                        error: blocked.removal.last_error.unwrap_or_default(),
+                        operation: blocked.removal.last_operation.unwrap_or_default(),
+                        attempt_count: blocked.removal.attempt_count,
+                        last_attempt_at: blocked.removal.last_attempt_at,
+                        retry_not_before: blocked.removal.retry_not_before,
+                    },
+                );
             }
-            let _ = app.emit_ipc(
-                "worktree-cleanup-failed",
-                WorktreeCleanupFailedPayload {
-                    node_name: blocked.removal.node_name,
-                    worktree_path: blocked.removal.worktree_path,
-                    error: blocked.removal.last_error.unwrap_or_default(),
-                    operation: blocked.removal.last_operation.unwrap_or_default(),
-                    attempt_count: blocked.removal.attempt_count,
-                    last_attempt_at: blocked.removal.last_attempt_at,
-                    retry_not_before: blocked.removal.retry_not_before,
-                },
-            );
-        }
+            Ok::<(), String>(())
+        })
+        .await;
     });
 }
 

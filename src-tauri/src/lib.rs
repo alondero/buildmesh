@@ -175,6 +175,7 @@ pub fn run() {
     // resolved (the port needs the app-data profile, which needs the app's
     // own path resolver), and the port has to be resolved before the app
     // *runs*, because running it is what creates the window.
+    #[rustfmt::skip]
     let app = tauri::Builder::default()
         .manage(crate::companion::CompanionState::default())
         .manage(crate::services::gh_auth_cache::GhAuthCache::new())
@@ -262,7 +263,7 @@ pub fn run() {
                 Err(instance_guard::StartupError::Body(error)) => Err(error),
             }
         })
-        .invoke_handler(tauri::generate_handler![
+        .invoke_handler(crate::diagnostics::ipc::instrumented_handler(Box::new(tauri::generate_handler![
             commands::companion::companion_execute_prompt,
             commands::companion::companion_get_active_task,
             commands::companion::companion_cancel_task,
@@ -654,7 +655,8 @@ pub fn run() {
             commands::opencode_oauth::revoke_opencode_console,
             commands::opencode_oauth::get_opencode_console_status,
             commands::opencode_oauth::set_opencode_console_workspace,
-        ])
+        ]
+        )))
         .build(context)
         .expect("error while building tauri application");
 
