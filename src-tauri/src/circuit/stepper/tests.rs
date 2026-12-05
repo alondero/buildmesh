@@ -3273,7 +3273,7 @@ fn missing_result_file_gets_two_reminders_per_attempt_then_is_unverified() {
         vec![Effect::ContinueAgentTurn {
             node_id: "classify".into(),
             target_agent_id: 900,
-        prompt: "Save your final report, ending with the required result line, to C:/runs/run-42/classify-attempt1.result.md now using UTF-8 (overwrite it). The file is missing, blank, not valid UTF-8, or lacks a valid required result line. In Windows PowerShell, use Set-Content -Encoding UTF8. Do not redo the work.".into(),
+        prompt: "The result file C:/runs/run-42/classify-attempt1.result.md is missing, blank, not valid UTF-8, or lacks a valid required result line. If any assigned work, verification, or delegated/background work is unfinished, continue it now and do not write the result file yet. Once the phase is completely finished, save your final report, ending with the required result line, to C:/runs/run-42/classify-attempt1.result.md using UTF-8 (overwrite it). In Windows PowerShell, use Set-Content -Encoding UTF8. Do not redo completed work.".into(),
         }]
     );
     assert_eq!(
