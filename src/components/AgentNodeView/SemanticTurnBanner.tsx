@@ -35,7 +35,15 @@ export function SemanticTurnBanner({ turn, isActive, onResolve, onFinish }: Sema
   const submit = (data: string | null) => {
     if (submitting) return;
     setSubmitting(true);
-    void Promise.resolve(data === null ? onFinish() : onResolve(data));
+    void (async () => {
+      try {
+        await (data === null ? onFinish() : onResolve(data));
+      } finally {
+        setSubmitting(false);
+      }
+    })().catch((error) => {
+      console.error('[SemanticTurnBanner] resolution failed:', error);
+    });
   };
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (!isActive || submitting || event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
