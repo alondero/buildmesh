@@ -5,13 +5,6 @@
 //! Non-Git paths retain their supplied key. Pool inventory remains per Mesh.
 //! Call on blocking threads outside DB connections. Spawn paths use the bounded
 //! variant to avoid waiting indefinitely behind manual synchronization.
-//!
-//! Issue #2969 adds coalescing: for network fetch paths, a caller that finds a
-//! sync already in flight for the same repository shares that execution's
-//! result instead of queueing a second fetch behind it. The plain
-//! `with_mesh_sync_lock` is unchanged for non-fetch callers (worktree
-//! creation still serializes by queueing, because two `worktree add`s must
-//! not run at once).
 
 use once_cell::sync::Lazy;
 use std::collections::HashMap;
@@ -24,13 +17,8 @@ use std::sync::{Arc, Condvar, Mutex};
 static MESH_LOCKS: Lazy<Mutex<HashMap<String, Arc<Mutex<()>>>>> =
     Lazy::new(|| Mutex::new(HashMap::new()));
 
-/// Per-repository in-flight sync state (issue #2969). The leader runs the
-/// fetch; joiners wait on the condvar and read the shared result. The
-/// leader publishes the result before it clears `running`, so a waiter that
-/// observes `running == false` always sees a `result`.
 struct InFlight<R> {
     running: bool,
-    /// Set for every joiner that arrived while `running` was true.
     joiner_count: usize,
     result: Option<R>,
 }
@@ -85,7 +73,7 @@ fn in_flight_entry(mesh_path: &str) -> InFlightBox {
 /// - Call from a `spawn_blocking` thread (the inner work is a shell-out
 ///   to `git fetch` / `git pull --ff-only`); holding this lock across an
 ///   `.await` would block a tokio worker.
-#[allow(dead_code)] // retained for non-fetch callers/tests; production fetch paths use coalesced variants (issue #2969)
+#[allow(dead_code)]
 pub fn with_mesh_sync_lock<F, R>(mesh_path: &str, f: F) -> R
 where
     F: FnOnce() -> R,
@@ -128,16 +116,8 @@ where
     }
 }
 
-/// Run `f` as the one in-flight sync for this repository, or share the
-/// result of the sync already in flight (issue #2969).
 ///
-/// The leader holds the per-repo mutex while running `f`, so coalesced
-/// fetches stay mutually exclusive with non-coalesced lock users (e.g.
-/// worktree creation). Joiners wait on a condvar and clone the leader's
-/// result, so N callers produce one fetch. Coalescing is in-flight only —
-/// a caller that arrives after completion leads a fresh execution.
 ///
-/// `R: Clone` because a shared outcome must be handed to every joiner.
 pub fn with_mesh_sync_lock_coalesced<F, R>(mesh_path: &str, f: F) -> R
 where
     F: FnOnce() -> R,
@@ -202,13 +182,6 @@ where
     }
 }
 
-/// Coalescing with a wait budget (issue #2969). Returns `None` when the
-/// caller gives up before it can lead or before the leader publishes.
-///
-/// - If a sync is already in flight: wait up to `timeout` for its result.
-/// - If no sync is in flight: wait up to `timeout` for the per-repo mutex,
-///   then become the leader and run `f` (the execution itself is not
-///   bounded here — the caller's own fetch timeout bounds it).
 pub fn try_with_mesh_sync_lock_timeout_coalesced<F, R>(
     mesh_path: &str,
     timeout: std::time::Duration,
