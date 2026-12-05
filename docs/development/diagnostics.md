@@ -236,16 +236,32 @@ evidence; a reloaded window is not.
 
 | File | What it is |
 |---|---|
-| `trace.json` | the raw CDP trace events (5 s by default) |
-| `summary.json` | the machine-readable summary: compositor self time per event name, the page probe, the build stamp |
+| `trace-events-*.json` | the raw CDP trace events (5 s by default), streamed into bounded chunks that are each valid JSON arrays |
+| `trace-manifest.json` | the trace format version, capture start/end, process versions, selected categories, chunk and truncation/drop accounting, and the partial-failure marker |
+| `summary.json` | the machine-readable summary: compositor self time per event name, the page probe, the build stamp, and the trace artifact manifest |
 | `README.md` | the same content, readable |
 | `renderer.log` | the latest renderer (frontend) lines from `buildmesh.log` |
 | `diag.log` | the latest `DIAG` lines from `diagnostics.log` |
 
 The raw trace is the big one — five seconds of a busy compositor is tens of
-megabytes of JSON. It is the evidence, so it stays; when the folder is too
-big to hand over, `summary.json` and `README.md` carry the findings on their
-own.
+megabytes of JSON. It is the evidence, so it stays; the writer streams it as
+the CDP batches arrive rather than serializing the whole trace in one string.
+A chunk rolls over at 64 MiB, a single event at 1 MiB, and a single string at
+65,536 characters. An overlong string is shortened in place and carries a
+textual `…[truncated N chars]` suffix. When the whole event still exceeds the
+event bound, the writer keeps its primitive trace identity, replaces its
+payload with a structured `args.buildmeshDiagCapture` truncation marker, and
+leaves the chunk valid instead of breaking the capture.
+When the folder is too big to hand over, `summary.json` and `README.md`
+carry the findings on their own.
+
+`trace-manifest.json` is written before tracing starts with
+`partial: true`, then atomically replaced at the end. A capture that is
+interrupted after a clean shutdown of the writer keeps the events already
+written, closes the current chunk as valid JSON, and records the failure in
+`errors` and `partialReason`. Readers that do not recognize the manifest's
+`format`/`formatVersion` must reject it explicitly rather than treating a
+chunked v2 bundle as the former single-file array.
 
 The trace uses the DevTools Performance panel's own categories — `cc`,
 `viz`, `benchmark`, `toplevel`, `blink`, `animation`, `gpu` and the
@@ -274,8 +290,9 @@ line, so the bundle names the build that produced it.
 ### Verifying a capture
 
 The capture needs a real window with the port open, so it is not a unit
-test. The parts that can be tested are tested: the trace summary, the option
-resolution, the build stamp and the page picker in
+test. The parts that can be tested are tested: the trace summary, streaming
+artifact chunking, event bounds, interruption markers, manifest validation,
+the option resolution, the build stamp and the page picker in
 `tests/unit/diag-capture.test.ts`; the port resolution rules in
 `src-tauri/src/diagnostics/cdp_tests.rs`; and the command's wire shape in
 `src-tauri/src/commands/devtools_tests.rs`.
