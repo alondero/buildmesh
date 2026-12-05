@@ -4,6 +4,15 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
+fn gate_stats(gate: &FetchGate) -> (usize, usize, usize) {
+    let state = gate.lock_state();
+    (
+        state.running_total(),
+        state.waiting_foreground,
+        state.waiting_background,
+    )
+}
+
 #[test]
 fn concurrent_fetches_cannot_exceed_the_cap() {
     const CAP: usize = 2;
@@ -40,12 +49,12 @@ fn concurrent_fetches_cannot_exceed_the_cap() {
     }
 
     let deadline = Instant::now() + Duration::from_secs(5);
-    while gate.stats().0 < CAP {
+    while gate_stats(&gate).0 < CAP {
         assert!(Instant::now() < deadline, "cap never filled");
         thread::sleep(Duration::from_millis(5));
     }
     assert_eq!(
-        gate.stats().0,
+        gate_stats(&gate).0,
         CAP,
         "exactly the cap is running while the holders hold"
     );
@@ -59,7 +68,11 @@ fn concurrent_fetches_cannot_exceed_the_cap() {
     for handle in handles {
         handle.join().expect("holder thread panicked");
     }
-    assert_eq!(gate.stats().0, 0, "every permit returns its slot on drop");
+    assert_eq!(
+        gate_stats(&gate).0,
+        0,
+        "every permit returns its slot on drop"
+    );
     assert!(
         peak.load(Ordering::SeqCst) <= CAP,
         "peak in-flight {} exceeded the cap {}",
@@ -92,11 +105,11 @@ fn a_waiting_foreground_caller_is_admitted_before_a_waiting_background_one() {
     });
 
     let deadline = Instant::now() + Duration::from_secs(5);
-    while !(gate.stats().1 == 1 && gate.stats().2 == 1) {
+    while !(gate_stats(&gate).1 == 1 && gate_stats(&gate).2 == 1) {
         assert!(
             Instant::now() < deadline,
             "waiters never queued: {:?}",
-            gate.stats()
+            gate_stats(&gate)
         );
         thread::sleep(Duration::from_millis(5));
     }
@@ -153,7 +166,7 @@ fn a_timed_out_wait_leaves_no_queue_residue() {
         "the wait must expire while the slot is held"
     );
     assert_eq!(
-        gate.stats(),
+        gate_stats(&gate),
         (1, 0, 0),
         "the expired waiter must leave the queue"
     );
