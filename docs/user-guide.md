@@ -252,10 +252,12 @@ there.
 
 ## Open tools from the title bar
 
-Use **More** at the right of the title bar to open **Project Files**,
-**Agent Changes**, **Project Settings**, **Repository**, **GitHub Issues**,
-**GitHub Pull Requests**, **Circuits**, **Agent History**, or **Notes** in the
-inspector.
+Select **Inspect** at the right of the title bar to open the inspector, and
+select it again to close it. Reopening returns to the tool you last had open.
+To choose a specific tool first, open **More** at the right of the title bar
+and choose **Project Files**, **Agent Changes**, **Project Settings**,
+**Repository**, **GitHub Issues**, **GitHub Pull Requests**, **Circuits**,
+**Agent History**, or **Notes** in the inspector.
 More and the command palette's empty search show compact rows with a name and
 icon. The highlighted row marks the current choice; hover a tool for optional
 help. In the palette, Up/Down move through the rows and wrap at either end;
