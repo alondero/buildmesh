@@ -135,6 +135,7 @@ fn lane_for(label: &str) -> BlockingLane {
             | "get_git_summary"
             | "get_worktree_close_safety"
             | "get_github_url_for_mesh"
+            | "get_mesh_git_state_batch"
             | "get_mesh_git_static"
             | "get_mesh_health"
             | "get_open_pr_for_node"
