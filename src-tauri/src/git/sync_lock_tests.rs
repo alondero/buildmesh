@@ -306,10 +306,6 @@ fn timeout_variant_acquires_when_holder_releases_in_time() {
     holder.join().unwrap();
 }
 
-/// Two concurrent callers for one key run the work once and both receive
-/// its result. The leader signals from inside the closure and blocks on
-/// a channel, so the second caller provably arrives mid-flight; the
-/// waiter count proves it joined rather than led.
 #[test]
 fn coalesced_callers_share_one_execution() {
     const KEY: &str = "mesh://coalesced-shared";
@@ -358,8 +354,6 @@ fn coalesced_callers_share_one_execution() {
     );
 }
 
-/// Coalescing is in-flight only: a caller that arrives after completion
-/// leads a fresh execution rather than reading a cached result.
 #[test]
 fn coalesced_sequential_calls_run_each_time() {
     const KEY: &str = "mesh://coalesced-sequential";
@@ -375,9 +369,6 @@ fn coalesced_sequential_calls_run_each_time() {
     assert_eq!(runs.load(Ordering::SeqCst), 2);
 }
 
-/// The bounded coalesced variant gives up (closure not run) while a
-/// non-coalesced holder owns the key past the deadline — the spawn
-/// path's existing contract, extended to the coalescing entry point.
 #[test]
 fn timeout_coalesced_gives_up_while_the_key_is_held() {
     const KEY: &str = "mesh://coalesced-held";
