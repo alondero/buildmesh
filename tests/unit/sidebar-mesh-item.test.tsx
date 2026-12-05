@@ -227,6 +227,14 @@ function renderMeshItem(overrides: Partial<Props> = {}) {
 }
 
 describe('MeshItem', () => {
+  it('uses static-limit copy in collapsed node status tooltips', () => {
+    const node = makeNode({ provider: 'perch', signal_health: 'unavailable' });
+    renderMeshItem({ nodeClusters: [loneCluster(node)] });
+    const dot = document.querySelector('span[title^="node-a — "]');
+    expect(dot?.getAttribute('title')).toContain('Live status is limited for this harness');
+    expect(dot?.getAttribute('title')).not.toContain('Restarting the node');
+  });
+
   beforeEach(() => {
     // Reset the file-scoped openUrl mock between tests so a per-test
     // `mockImplementationOnce` from a sibling doesn't leak into the

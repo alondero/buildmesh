@@ -5,6 +5,7 @@ import type { HarnessLoginStatus } from '../../lib/tauri/provider';
 import { loginUnavailableReason } from './HarnessLoginMenu';
 import { ProviderIcon } from './ProviderIcon';
 import type { GroupedProviderMenuProps } from './GroupedProviderMenu';
+import { hasLimitedLiveStatus } from '../../lib/status';
 
 type SpawnChoice = {
   key: string;
@@ -16,6 +17,7 @@ type SpawnChoice = {
   icon: string;
   unavailable?: string | null;
   warning?: string | null;
+  limitedLiveStatus?: boolean;
 };
 
 function findChoices(query: string, parents: SpawnOption[], recipes: SpawnOption[], logins: HarnessLoginStatus[], decorate?: GroupedProviderMenuProps['decorate']): SpawnChoice[] {
@@ -27,11 +29,12 @@ function findChoices(query: string, parents: SpawnOption[], recipes: SpawnOption
   };
   for (const parent of parents) {
     const icon = parent.provider_id ?? parent.harness_id;
+    const limitedLiveStatus = hasLimitedLiveStatus(parent.capabilities);
     const addChoice = (row: Omit<SpawnChoice, 'key' | 'icon'>, rowIcon = icon) => {
       const key = JSON.stringify([row.providerId, row.configurationId, row.loginId]);
       add({ ...row, key, icon: rowIcon });
     };
-    addChoice({ providerId: parent.id, label: parent.label, unavailable: parent.unavailable_reason, warning: parent.verification_warning });
+    addChoice({ providerId: parent.id, label: parent.label, unavailable: parent.unavailable_reason, warning: parent.verification_warning, limitedLiveStatus });
 
     const addRecipes = (login?: HarnessLoginStatus) => {
       for (const row of recipes) {
@@ -45,6 +48,7 @@ function findChoices(query: string, parents: SpawnOption[], recipes: SpawnOption
           context: login ? `${parent.label} · ${login.label}` : parent.label,
           unavailable: row.unavailable_reason ?? decorate?.(row).unavailable_reason,
           warning: row.verification_warning,
+          limitedLiveStatus,
         }, row.provider_id ?? icon);
       }
     };
@@ -55,7 +59,7 @@ function findChoices(query: string, parents: SpawnOption[], recipes: SpawnOption
     }
     for (const login of harnessLogins) {
       const unavailable = loginUnavailableReason(login);
-      addChoice({ providerId: parent.id, loginId: login.id, label: login.label, context: parent.label, unavailable: unavailable ?? parent.unavailable_reason });
+      addChoice({ providerId: parent.id, loginId: login.id, label: login.label, context: parent.label, unavailable: unavailable ?? parent.unavailable_reason, limitedLiveStatus });
       if (!unavailable) addRecipes(login);
     }
   }
@@ -184,7 +188,7 @@ export function SpawnChoiceSearch({
         ref={index === activeIndex ? activeRef : undefined}
         role="option"
         aria-label={choice.context ? `${choice.label} ${choice.context}` : choice.label}
-        aria-describedby={choice.unavailable || choice.warning ? `${listId}-${index}-reason` : undefined}
+        aria-describedby={choice.unavailable || choice.warning || choice.limitedLiveStatus ? `${listId}-${index}-reason` : undefined}
         aria-selected={index === activeIndex}
         aria-disabled={Boolean(choice.unavailable)}
         onMouseDown={event => event.preventDefault()}
@@ -195,9 +199,10 @@ export function SpawnChoiceSearch({
         <span className="min-w-0 break-words">
           <span className="block">{choice.label}</span>
           {choice.context && <span className="block text-text-secondary">{choice.context}</span>}
-          {(choice.unavailable || choice.warning) && <span id={`${listId}-${index}-reason`}>
+          {(choice.unavailable || choice.warning || choice.limitedLiveStatus) && <span id={`${listId}-${index}-reason`}>
             {choice.unavailable && <span className="block text-text-secondary">{choice.unavailable}</span>}
             {choice.warning && <span className="block text-status-warning">{choice.warning}</span>}
+            {choice.limitedLiveStatus && <span className="block text-text-secondary">Limited live status</span>}
           </span>}
         </span>
       </li>)}

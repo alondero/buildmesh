@@ -4,6 +4,7 @@ import type { SpawnOption } from '../../lib/groups';
 import type { HarnessLoginStatus } from '../../lib/tauri/provider';
 import { SpawnConfigurationMenu } from './SpawnConfigurationMenu';
 import { flyoutAnchorRect, placeFlyout, type FlyoutPlacement } from './flyoutPlacement';
+import { hasLimitedLiveStatus } from '../../lib/status';
 
 /** Why an additional login cannot launch yet, or `undefined` when it can. */
 export function loginUnavailableReason(login: HarnessLoginStatus): string | undefined {
@@ -59,6 +60,7 @@ export function HarnessLoginMenu({ option, anchor, keyboard, logins, configurati
   }, [keyboard]);
 
   const close = () => { onClose(); anchor.focus({ preventScroll: true }); };
+  const limitedLiveStatus = hasLimitedLiveStatus(option.capabilities);
   const rowClass = (index: number) => `min-w-0 flex-1 px-3 py-1.5 text-left text-xs focus:outline-none ${
     index === active ? 'bg-bg-selection text-text-primary' : 'text-text-primary'}`;
 
@@ -134,6 +136,7 @@ export function HarnessLoginMenu({ option, anchor, keyboard, logins, configurati
                 {/* The full reason (where to sign in) rides the row's title. */}
                 {unavailable && <span className="block text-text-muted">Not signed in</span>}
                 {login.same_account_as && <span className="block whitespace-normal text-status-warning">Same ChatGPT account as {login.same_account_as}</span>}
+                {limitedLiveStatus && <span className="block text-text-muted">Limited live status</span>}
               </button>
               {!unavailable && <button type="button" tabIndex={-1} aria-label={`${login.label} configurations`}
                 aria-haspopup="menu" aria-expanded={submenu?.login.id === login.id}

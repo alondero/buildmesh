@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getNodeStatusConfig, isSignalHealthProblem, nodeInputContext, nodeInputRequest, signalHealthNote } from '../../src/lib/status';
+import { getNodeStatusConfig, isSignalHealthProblem, nodeInputContext, signalCapabilitiesForNode, nodeInputRequest, signalHealthNote } from '../../src/lib/status';
 import type { LifecycleChangedPayload } from '../../src/types/generated/LifecycleChangedPayload';
 
 const observation = (overrides: Partial<LifecycleChangedPayload> = {}): LifecycleChangedPayload => ({
@@ -89,6 +89,15 @@ describe('signal health presentation', () => {
     expect(isSignalHealthProblem(health)).toBe(expected);
   });
 
+  it('does not treat unavailable live status as a node fault when the harness has no observer', () => {
+    const limited = { requires_attention_hook: false, supports_passive_turn_watcher: false, is_plain_terminal: false };
+    const observed = { ...limited, requires_attention_hook: true };
+
+    expect(isSignalHealthProblem('unavailable', limited)).toBe(false);
+    expect(isSignalHealthProblem('unavailable', observed)).toBe(true);
+    expect(isSignalHealthProblem('degraded', limited)).toBe(true);
+  });
+
   it('treats an unknown health as no problem rather than a fault', () => {
     expect(isSignalHealthProblem(null)).toBe(false);
     expect(isSignalHealthProblem(undefined)).toBe(false);
@@ -105,7 +114,7 @@ describe('signal health presentation', () => {
   it('keeps a real fault in the tooltip without a live observation', () => {
     const node = { status: 'idle' as const, lifecycle: null, signal_health: 'unavailable' as const };
     const config = getNodeStatusConfig(node);
-    expect(config.title).toContain('No status signal is reaching Buildmesh');
+    expect(config.title).toContain('Live status is not reaching Buildmesh');
     expect(config.label).toBe('Idle');
   });
 
@@ -113,7 +122,40 @@ describe('signal health presentation', () => {
   // `degraded` means a signal arrived unreadable, `unavailable` means none does.
   it('distinguishes the two faults in their copy', () => {
     expect(signalHealthNote('degraded')).toContain('arrived but could not be interpreted');
-    expect(signalHealthNote('unavailable')).toContain('No status signal is reaching Buildmesh');
+    expect(signalHealthNote('unavailable')).toContain('Live status is not reaching Buildmesh');
     expect(signalHealthNote('degraded')).not.toBe(signalHealthNote('unavailable'));
+  });
+
+
+  it('resolves capabilities from the launch option before falling back to its harness', () => {
+    const limited = { requires_attention_hook: false, supports_passive_turn_watcher: false, is_plain_terminal: false };
+    const observed = { ...limited, requires_attention_hook: true };
+    const providers = [
+      { id: 'perch', harness_id: 'perch', capabilities: limited },
+      { id: 'perch:route', harness_id: 'perch', capabilities: limited },
+    ];
+    expect(signalCapabilitiesForNode({ provider: 'perch:route' }, providers)).toBe(limited);
+    expect(signalCapabilitiesForNode({ provider: 'missing', launch_configuration: { resolved: { harness: { id: 'perch' } } } }, providers)).toBe(limited);
+    expect(isSignalHealthProblem('unavailable', observed)).toBe(true);
+  });
+
+
+  it('uses the harness catalog when current provider rows are unavailable', () => {
+    expect(isSignalHealthProblem('unavailable', signalCapabilitiesForNode({ provider: 'perch' }, undefined))).toBe(false);
+    expect(isSignalHealthProblem('unavailable', signalCapabilitiesForNode({ provider: 'perch' }, []))).toBe(false);
+    expect(isSignalHealthProblem('unavailable', signalCapabilitiesForNode({ provider: 'perch:route' }, []))).toBe(false);
+    expect(isSignalHealthProblem('unavailable', signalCapabilitiesForNode({ provider: 'custom-perch', launch_configuration: { resolved: { harness: { id: 'custom-perch', harness: 'perch' } } } }, []))).toBe(false);
+    expect(isSignalHealthProblem('unavailable', signalCapabilitiesForNode({ provider: 'perch' }, [{ id: 'perch', harness_id: 'perch' }]))).toBe(false);
+    expect(isSignalHealthProblem('unavailable', signalCapabilitiesForNode({ provider: 'perch' }, [{ id: 'perch', harness_id: 'perch', capabilities: { supports_passive_turn_watcher: false } }]))).toBe(false);
+  });
+
+  it('does not describe a plain terminal as a limited agent-status harness', () => {
+    const terminal = { requires_attention_hook: false, supports_passive_turn_watcher: false, is_plain_terminal: true };
+    expect(signalHealthNote('unavailable', terminal)).toBeUndefined();
+  });
+
+  it('explains a static live-status limit without turning it into a fault', () => {
+    const limited = { requires_attention_hook: false, supports_passive_turn_watcher: false, is_plain_terminal: false };
+    expect(signalHealthNote('unavailable', limited)).toBe('Live status is limited for this harness; use the terminal or transcript.');
   });
 });

@@ -339,7 +339,7 @@ export default function CaptureIdea({
           <option value="">Mesh default</option>
           {launchGroups(choices).map(({ id, label, choices: rows }) => <optgroup key={id} label={label}>
             {rows.map((p) => <option key={p.id} value={p.id} disabled={!!p.unavailableReason}>
-              {p.label}{p.unavailableReason ? ` — ${p.unavailableReason}` : ''}
+              {p.label}{p.unavailableReason ? ` — ${p.unavailableReason}` : ''}{p.limitedLiveStatus ? ' — Limited live status' : ''}
             </option>)}
           </optgroup>)}
         </select>

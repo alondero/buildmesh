@@ -2,6 +2,7 @@
  * configuration compatibility and the fields carried by launch requests. */
 import type { Mesh, Provider } from "./api";
 import { offeredUnderLogin } from "../lib/launchSelection";
+import { hasLimitedLiveStatus } from "../lib/status";
 
 /**
  * The label for a launch that resolves the mesh's own default.
@@ -29,6 +30,7 @@ export type LaunchChoice = {
   loginLabel?: string;
   unavailableReason?: string;
   warning?: string;
+  limitedLiveStatus?: boolean;
 };
 
 /** Preserve server order and filter by the launch context's prompt requirement.
@@ -42,6 +44,7 @@ export function launchChoices(providers: Provider[], { needsPrompt = true, inclu
     .flatMap((row) => {
       const configuration = row.configuration;
       const native = providers.find((p) => p.harness_id === row.harness_id && !p.configuration && !p.is_proxied);
+      const capabilities = row.capabilities ?? native?.capabilities;
       const base: LaunchChoice = {
         id: row.id,
         harnessId: row.group_key ?? row.harness_id,
@@ -51,6 +54,7 @@ export function launchChoices(providers: Provider[], { needsPrompt = true, inclu
         ...(configuration ? { configurationId: configuration.id } : {}),
         ...(row.unavailable_reason ? { unavailableReason: row.unavailable_reason } : {}),
         ...(row.verification_warning ? { warning: row.verification_warning } : {}),
+        ...(hasLimitedLiveStatus(capabilities) ? { limitedLiveStatus: true } : {}),
       };
       const logins = native?.logins ?? [];
       if (logins.length < 2) return [base];

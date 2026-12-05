@@ -1,4 +1,4 @@
-﻿import {
+import {
   act,
   fireEvent,
   render,
@@ -19,7 +19,7 @@ const mesh = { id: 1, name: "Buildmesh" } as Mesh;
 const provider = {
   id: "anthropic",
   label: "Claude Code",
-  capabilities: { supports_prefill: true, accepts_initial_prompt: true },
+  capabilities: { supports_prefill: true, accepts_initial_prompt: true, requires_attention_hook: true, supports_passive_turn_watcher: false, is_plain_terminal: false },
 } as Provider;
 const node = {
   id: 7,
@@ -382,6 +382,24 @@ describe("mobile work details", () => {
   });
 });
 
+
+it('shows a static live-status limit in work details without a fault warning', async () => {
+  const limitedNode = { ...node, provider: 'perch', signal_health: 'unavailable' } as AgentNode;
+  vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(response(
+    url === '/api/providers'
+      ? [{ ...provider, id: 'perch', label: 'Perch', capabilities: { requires_attention_hook: false, supports_passive_turn_watcher: false, is_plain_terminal: false } }]
+      : url === '/api/nodes'
+        ? [limitedNode]
+        : url.includes('/pulls')
+          ? emptyPulls
+          : { ticket: 'test' },
+  ))));
+  render(<NodeOverview node={limitedNode} visitId={1} onBack={vi.fn()} onTerminal={vi.fn()}
+    onChanges={vi.fn()} onAuthFailed={vi.fn()} />);
+  expect(await screen.findByText('Limited live status')).toBeTruthy();
+  expect(Array.from(document.querySelectorAll('.health-note')).some((el) => el.textContent?.includes('Live status'))).toBe(false);
+});
+
 it("surfaces errors and degraded signals before normal work, and filters work by mesh", async () => {
   vi.stubGlobal(
     "WebSocket",
@@ -393,6 +411,7 @@ it("surfaces errors and degraded signals before normal work, and filters work by
     { ...node, status: "awaiting_input" },
     { ...node, id: 8, mesh_id: 2, name: "Deploy Preview", status: "error" },
     { ...node, id: 9, name: "Missing signals", signal_health: "unavailable" },
+    { ...node, id: 10, provider: "perch", name: "Limited status", signal_health: "unavailable" },
   ];
   vi.stubGlobal(
     "fetch",
@@ -404,7 +423,7 @@ it("surfaces errors and degraded signals before normal work, and filters work by
             : url === "/api/meshes"
               ? [mesh, { ...mesh, id: 2, name: "Website" }]
               : url === "/api/providers"
-                ? [provider]
+                ? [provider, { ...provider, id: "perch", label: "Perch", capabilities: { requires_attention_hook: false, supports_passive_turn_watcher: false, is_plain_terminal: false } }]
                 : { ticket: "test" },
         ),
       ),
@@ -434,6 +453,9 @@ it("surfaces errors and degraded signals before normal work, and filters work by
   expect(
     screen.getByRole("region", { name: "Problems" }).textContent,
   ).toContain("Missing signals");
+  expect(
+    screen.getByRole("region", { name: "Problems" }).textContent,
+  ).not.toContain("Limited status");
   fireEvent.click(screen.getByRole("button", { name: "Work", exact: true }));
   fireEvent.change(screen.getByLabelText("Search work"), {
     target: { value: "nothing matches" },
