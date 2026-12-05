@@ -115,8 +115,8 @@ impl FetchGate {
         }
     }
 
-    // allow-test-in-production: read-only test assertion over gate counters.
     #[cfg(test)]
+    // allow-test-in-production: read-only test assertion over gate counters.
     pub fn stats(&self) -> (usize, usize, usize) {
         let state = self.lock_state();
         (
