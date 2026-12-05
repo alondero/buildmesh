@@ -35,11 +35,6 @@ fn a_missing_remote_ref_is_a_permanent_failure() {
     );
 }
 
-/// Issue #2969 splits the old transient bucket: deadline shapes are
-/// `Timeout`, transport shapes are `Network`, and both earn the graduated
-/// backoff — while still never reading as permanent. The first case is
-/// the incident's exact shape (`pool_worker` logged repeated
-/// `git fetch timed out after 30s` for meshes 89, 92, 103).
 #[test]
 fn a_fetch_timeout_is_a_transient_failure() {
     for reason in [
@@ -485,8 +480,6 @@ fn the_permanent_failure_pauses_the_mesh_and_offers_the_default_branch() {
     );
 }
 
-/// The documented schedule: 3m, 6m, 12m, 24m, capped at 30m — and a
-/// success puts the Mesh straight back to the base interval.
 #[test]
 fn repeated_timeouts_back_off_on_the_documented_schedule_and_recover_on_success() {
     let mesh = "/probe/mesh/transient-backoff";
@@ -540,9 +533,6 @@ fn repeated_timeouts_back_off_on_the_documented_schedule_and_recover_on_success(
     assert_eq!(restarted.interval, TRANSIENT_BASE_INTERVAL);
 }
 
-/// Non-deadline, non-transport transient failures keep the fixed cadence
-/// and never enter the backoff registry — an unrecognised failure must
-/// not silently stop a Mesh's sync.
 #[test]
 fn other_transient_failures_do_not_escalate() {
     let mesh = "/probe/mesh/transient-other";
@@ -556,8 +546,6 @@ fn other_transient_failures_do_not_escalate() {
     );
 }
 
-/// Admission deferrals never ran a fetch, so they classify as plain
-/// transient and earn no backoff on either registry.
 #[test]
 fn a_busy_deferral_is_neither_permanent_nor_backed_off() {
     let error = crate::git::sync::FetchError::Busy("deferred".to_string());

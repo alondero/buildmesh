@@ -4,9 +4,6 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-/// The capacity cannot exceed the configured total, however many callers
-/// ask at once — the issue #2969 acceptance fixture: several slow/hung
-/// fetches must never exceed the cap.
 #[test]
 fn concurrent_fetches_cannot_exceed_the_cap() {
     const CAP: usize = 2;
@@ -71,9 +68,6 @@ fn concurrent_fetches_cannot_exceed_the_cap() {
     );
 }
 
-/// A waiting foreground caller is admitted before a waiting background
-/// caller when a slot frees — interactive work keeps priority over
-/// background retries (issue #2969 acceptance).
 #[test]
 fn a_waiting_foreground_caller_is_admitted_before_a_waiting_background_one() {
     let gate = FetchGate::with_capacities(1, 1);
@@ -131,8 +125,6 @@ fn a_waiting_foreground_caller_is_admitted_before_a_waiting_background_one() {
     bg.join().expect("background waiter panicked");
 }
 
-/// Background admissions are capped below the total even when slots are
-/// free, so one mesh's periodic sync cannot crowd out foreground work.
 #[test]
 fn background_admissions_stop_at_the_background_share() {
     let gate = FetchGate::with_capacities(3, 1);
@@ -149,8 +141,6 @@ fn background_admissions_stop_at_the_background_share() {
     );
 }
 
-/// A bounded foreground wait that expires returns no permit (the caller
-/// degrades through its best-effort path) and leaves no queue residue.
 #[test]
 fn a_timed_out_wait_leaves_no_queue_residue() {
     let gate = FetchGate::with_capacities(1, 1);
@@ -169,8 +159,6 @@ fn a_timed_out_wait_leaves_no_queue_residue() {
     );
 }
 
-/// The environment override parses defensively: garbage, zero and huge
-/// values fall back to the default rather than uncapping the gate.
 #[test]
 fn the_concurrency_override_is_clamped() {
     assert_eq!(parse_fetch_concurrency(None), DEFAULT_FETCH_CONCURRENCY);

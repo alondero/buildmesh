@@ -85,13 +85,6 @@ pub enum FetchError {
     /// failure, or `origin` was removed between the no-remote check
     /// and the fetch). Carries stderr for the toast.
     FetchFailed(String),
-    /// Admission control (issue #2969) turned this caller away before any
-    /// fetch ran: the fetch-concurrency gate was full for the whole wait
-    /// budget, or — on the background path — another sync for this
-    /// repository is already in flight and the caller coalesced onto a
-    /// deferred result. Carries the human-readable reason for the toast.
-    /// Distinct from `FetchFailed` so no caller mistakes "never ran" for
-    /// "the remote refused us" (and no backoff registry records it).
     Busy(String),
 }
 
@@ -195,24 +188,31 @@ pub(crate) enum SyncOutcome {
     /// reported as `UpToDate`: that reads as "verified in sync", which would
     /// resolve attention cards and clear failure badges for a mesh nobody
     /// checked. Carries the git2 error.
-    ComparisonFailed { reason: String },
+    ComparisonFailed {
+        reason: String,
+    },
     /// Fetched and fast-forwarded `new_commits` commits onto the
     /// current branch.
-    Synced { new_commits: u32 },
+    Synced {
+        new_commits: u32,
+    },
     /// Fetched `new_commits` commits but the fast-forward was rejected
     /// (local history has diverged from upstream). The spawn still
     /// proceeds from the local HEAD; callers surface a warning so the
     /// user can decide what to do.
-    FetchedButDiverged { new_commits: u32, reason: String },
+    FetchedButDiverged {
+        new_commits: u32,
+        reason: String,
+    },
     /// `git fetch` itself failed (most commonly: no network, auth
     /// failure, or remote deleted between the has-remote check and
     /// the fetch). Carries stderr.
-    FetchFailed { reason: String },
-    /// Admission control (issue #2969) deferred this sync before it ran:
-    /// the fetch-concurrency gate stayed full for the wait budget. The
-    /// manual Sync surface reports it as busy rather than failed — the
-    /// remote was never asked.
-    Busy { reason: String },
+    FetchFailed {
+        reason: String,
+    },
+    Busy {
+        reason: String,
+    },
     /// `git pull --ff-only` (Step 6) timed out — distinct from
     /// [`FetchedButDiverged`] (pull RAN and was rejected) and from
     /// [`FetchFailed`] (the FETCH step failed, no commits arrived).
@@ -223,7 +223,10 @@ pub(crate) enum SyncOutcome {
     /// N but diverged" (issue #762 review — pre-#762 the pull path
     /// only had spawn-failure / non-zero-exit; the timeout made the
     /// diverged variant misclassify a network hang).
-    PullTimedOut { new_commits: u32, reason: String },
+    PullTimedOut {
+        new_commits: u32,
+        reason: String,
+    },
     /// The path isn't a usable git repository. Unusual — a Mesh
     /// without a repo is a misconfiguration — but spawn / sync
     /// proceed anyway since the worker's behaviour on a non-repo
@@ -1204,13 +1207,6 @@ pub async fn locked_fetch_origin(
 /// pointless there). Follows the `*_blocking` core + thin async wrapper
 /// convention (see *Command Threading* in the knowledge primer).
 ///
-/// Issue #2969 admission: background work never queues. It takes a
-/// background fetch-gate slot only if one is free and no foreground
-/// caller is waiting, and it coalesces with a zero wait — if a sync
-/// for this repository is already in flight the worker defers to the
-/// next tick instead of parking its thread behind a fetch it would
-/// only duplicate. A deferral is `FetchError::Busy` and stamps
-/// nothing, so the next tick retries at once.
 /// Stamps the per-Mesh fetch-freshness registry on every call: the attempt
 /// unconditionally (so the background worker rate-limits retries when
 /// offline), the success only when the fetch actually reached the remote

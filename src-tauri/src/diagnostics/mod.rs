@@ -111,13 +111,7 @@ pub static BG_SYNC_PERMANENT_FAILURES: AtomicU64 = AtomicU64::new(0);
 /// Self-healing — the next attempt on the normal schedule may well succeed —
 /// but a climbing count while the machine grinds points at the network path.
 pub static BG_SYNC_TRANSIENT_FAILURES: AtomicU64 = AtomicU64::new(0);
-/// Background syncs that hit their subprocess deadline (issue #2969).
-/// A climbing count with `fail_trans` climbing alongside it is the
-/// wedged-remote signature: the Mesh now backs off (3m → capped 30m), so
-/// the rate, not just the total, is the tell.
 pub static BG_SYNC_TIMEOUT_FAILURES: AtomicU64 = AtomicU64::new(0);
-/// Background syncs that failed in transport — DNS, connect, reset, TLS
-/// (issue #2969). Backs off on the same schedule as the timeouts.
 pub static BG_SYNC_NETWORK_FAILURES: AtomicU64 = AtomicU64::new(0);
 /// Wall-clock of the most recent background sync fetch, in milliseconds
 /// (gauge, not monotonic — overwritten each sync).
@@ -168,19 +162,12 @@ pub fn record_bg_sync_transient_failure(elapsed: Duration) {
     BG_SYNC_TRANSIENT_FAILURES.fetch_add(1, Ordering::Relaxed);
 }
 
-/// Record a background-sync failure that hit its subprocess deadline
-/// (issue #2969). Counted separately so the DIAG line can show whether
-/// the transient failures are deadlines (a wedged remote path) or
-/// transport errors; `fail_trans` remains their sum with the plain
-/// transient failures.
 #[inline]
 pub fn record_bg_sync_timeout_failure(elapsed: Duration) {
     stamp_bg_sync_attempt(elapsed);
     BG_SYNC_TIMEOUT_FAILURES.fetch_add(1, Ordering::Relaxed);
 }
 
-/// Record a background-sync failure in transport — DNS, connect, reset,
-/// TLS (issue #2969).
 #[inline]
 pub fn record_bg_sync_network_failure(elapsed: Duration) {
     stamp_bg_sync_attempt(elapsed);
@@ -273,9 +260,7 @@ struct Sample {
     pub bg_sync_permanent_failures: u64,
     /// Background-sync failures the next attempt may fix (offline / timeout).
     pub bg_sync_transient_failures: u64,
-    /// Deadline failures among the transient ones (issue #2969).
     pub bg_sync_timeout_failures: u64,
-    /// Transport failures among the transient ones (issue #2969).
     pub bg_sync_network_failures: u64,
     pub bg_sync_last_ms: u64,
     pub git_timeouts: u64,
