@@ -306,12 +306,6 @@ fn timeout_variant_acquires_when_holder_releases_in_time() {
     holder.join().unwrap();
 }
 
-// ── coalesced variants (issue #2969) ─────────────────────────────────────────
-//
-// The plain lock *queues* a second caller for the same repository behind
-// the first — a duplicate fetch. The coalesced variants share the
-// in-flight execution instead: no duplicate fetch for the same mesh.
-
 /// Two concurrent callers for one key run the work once and both receive
 /// its result. The leader signals from inside the closure and blocks on
 /// a channel, so the second caller provably arrives mid-flight; the

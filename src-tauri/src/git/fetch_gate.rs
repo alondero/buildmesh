@@ -235,10 +235,6 @@ impl FetchGate {
     fn lock_state(&self) -> std::sync::MutexGuard<'_, GateState> {
         match self.state.lock() {
             Ok(guard) => guard,
-            // A poisoned lock means a prior holder panicked mid-transition;
-            // the counters have no cross-field invariant a panic could
-            // leave broken beyond the one transition it interrupted, and
-            // wedging the gate forever is worse than recovering.
             Err(poisoned) => poisoned.into_inner(),
         }
     }

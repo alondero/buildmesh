@@ -169,8 +169,6 @@ where
         }
     }
 
-    // Become the leader. Hold the per-repo mutex so this coalesced sync
-    // excludes non-coalesced lock users too.
     let arc_mutex = lock_arc(mesh_path);
     let _guard = match arc_mutex.lock() {
         Ok(g) => g,
@@ -252,17 +250,13 @@ where
             }
         }
     }
-    // No in-flight sync: respect the budget while acquiring the mutex,
-    // then lead a coalesced execution.
     drop(state);
     let arc_mutex = lock_arc(mesh_path);
     loop {
         match arc_mutex.try_lock() {
             Ok(_guard) => {
-                // Re-check: another thread may have just become leader.
                 let mut state = lock_or_recover(&entry.0);
                 if state.running {
-                    // Join the leader instead of running a duplicate.
                     drop(_guard);
                     state.joiner_count += 1;
                     loop {
@@ -296,8 +290,6 @@ where
                 state.joiner_count = 0;
                 state.result = None;
                 drop(state);
-                // Run outside the in-flight mutex but while holding the
-                // per-repo mutex so a non-coalesced caller also waits.
                 let result = catch_unwind(AssertUnwindSafe(f));
                 let mut state = lock_or_recover(&entry.0);
                 match result {
@@ -358,7 +350,6 @@ where
         }
     }
 }
-
 
 #[cfg(test)]
 #[path = "sync_lock_tests.rs"]

@@ -485,8 +485,6 @@ fn the_permanent_failure_pauses_the_mesh_and_offers_the_default_branch() {
     );
 }
 
-// ── transient (timeout / network) backoff (issue #2969) ─────────────────────
-
 /// The documented schedule: 3m, 6m, 12m, 24m, capped at 30m — and a
 /// success puts the Mesh straight back to the base interval.
 #[test]
@@ -511,7 +509,6 @@ fn repeated_timeouts_back_off_on_the_documented_schedule_and_recover_on_success(
         "the failing fetch must not run again straight away"
     );
 
-    // Each further failure doubles from its own attempt time.
     let mut at = base + first.interval;
     let mut interval = first.interval;
     for expected_failures in 2..=5 {
@@ -532,8 +529,6 @@ fn repeated_timeouts_back_off_on_the_documented_schedule_and_recover_on_success(
         "still paused right up to the capped boundary"
     );
 
-    // Recovery: a successful fetch clears the record, and the next
-    // failure starts the schedule again at its base.
     assert!(record_success(mesh), "there was a record to clear");
     assert!(
         allows_transient_attempt(mesh, base),

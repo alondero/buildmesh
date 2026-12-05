@@ -202,12 +202,6 @@ pub fn classify_fetch_failure(reason: &str) -> FetchFailureClass {
     {
         FetchFailureClass::Permanent
     } else if lower.contains("timed out") || lower.contains("timeout") {
-        // Our own deadline ("git fetch timed out after 30s", from
-        // `process_util::run_command_with_timeout`) and git's transport
-        // deadline ("Connection timed out") alike. Checked before the
-        // network markers so "Failed to connect …: Timed out" is a
-        // timeout — it is the deadline shape, and it is the one that
-        // costs a full subprocess budget per attempt.
         FetchFailureClass::Timeout
     } else if NETWORK_MARKERS.iter().any(|marker| lower.contains(marker)) {
         FetchFailureClass::Network
@@ -221,8 +215,6 @@ pub fn classify_fetch_failure(reason: &str) -> FetchFailureClass {
 pub fn classify_fetch_error(error: &crate::git::sync::FetchError) -> FetchFailureClass {
     match error {
         crate::git::sync::FetchError::FetchFailed(reason) => classify_fetch_failure(reason),
-        // Admission control turned this caller away before any fetch ran
-        // (issue #2969); there is no failure to classify or back off on.
         crate::git::sync::FetchError::Busy(_) => FetchFailureClass::Transient,
         // A repository that does not open is a LOCAL condition — an
         // unmounted drive, a folder mid-rename — and it can come back on
@@ -538,25 +530,9 @@ pub fn record_permanent_failure(
 pub fn record_success(mesh_path: &str) -> bool {
     let key = mesh_key(mesh_path);
     let permanent = with_records(|map| map.remove(&key).is_some());
-    // Issue #2969: a fetch that reached the remote also ends a timeout /
-    // network backoff — the next failure starts the schedule again at its
-    // base interval rather than resuming where the last episode left off.
     let transient = with_transient_records(|map| map.remove(&key).is_some());
     permanent || transient
 }
-
-// ── Transient (timeout / network) backoff (issue #2969) ────────────────────
-//
-// The permanent registry above pauses a Mesh for hours because a retry is
-// expected to keep failing. A timeout or a transport failure is the
-// opposite bet — the next attempt may well succeed — but the 2026-12-04
-// incident showed the cost of betting on it at a fixed three-minute
-// cadence: 56 Git subprocess timeouts, the same meshes timing out at
-// 30 s an attempt for the rest of the session. So repeated deadline /
-// transport failures earn a graduated pause instead: the documented
-// schedule is 3 min, 6 min, 12 min, 24 min, then capped at 30 min, and a
-// successful fetch resets it to the base. Other transient failures keep
-// the fixed cadence and never enter this registry.
 
 /// The wait after a Mesh's first consecutive timeout / network failure.
 /// Mirrors `pool_worker::BACKGROUND_SYNC_INTERVAL` (three minutes): the

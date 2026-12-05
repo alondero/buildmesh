@@ -332,8 +332,6 @@ pub(crate) fn locked_fetch_pr_head(
         project_root,
         crate::git::sync::SPAWN_SYNC_LOCK_TIMEOUT,
         || {
-            // Issue #2969: a network fetch like any other — foreground
-            // admission through the gate, coalesced per repository.
             let Some(_permit) = crate::git::fetch_gate::global_gate().acquire(
                 crate::git::fetch_gate::FetchPriority::Foreground,
                 crate::git::sync::SPAWN_SYNC_LOCK_TIMEOUT,

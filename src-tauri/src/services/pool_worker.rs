@@ -458,11 +458,6 @@ pub fn start_background_worker(app: tauri::AppHandle) {
                     if background_sync_allowed(
                         &mesh.path,
                         |path| {
-                            // Issue #2969: a Mesh in timeout/network
-                            // backoff is paused exactly like a permanent
-                            // failure — checked before the attempt clock
-                            // and the repository probe, so a backing-off
-                            // Mesh costs two map lookups per tick.
                             !crate::git::fetch_failure::allows_attempt(
                                 path,
                                 &permanent_failure_fingerprint(mesh.id, &mesh.base_ref),
@@ -504,12 +499,6 @@ pub fn start_background_worker(app: tauri::AppHandle) {
                                 }
                             }
                             Err(e) if matches!(e, crate::git::sync::FetchError::Busy(_)) => {
-                                // Issue #2969: admission control deferred
-                                // this sync — the fetch gate is full, or a
-                                // sync for this repository is already in
-                                // flight. Not an attempt: no counter, no
-                                // attempt stamp, no backoff record. The
-                                // next tick retries.
                                 tracing::debug!(
                                     "pool_worker: background sync for mesh {} deferred: {:?}",
                                     mesh.id,
@@ -591,15 +580,6 @@ pub fn start_background_worker(app: tauri::AppHandle) {
                                     }
                                     crate::git::fetch_failure::FetchFailureClass::Timeout
                                     | crate::git::fetch_failure::FetchFailureClass::Network => {
-                                        // Issue #2969: repeated deadline /
-                                        // transport failures back off on the
-                                        // graduated schedule (3m, 6m, 12m,
-                                        // 24m, capped 30m) instead of paying
-                                        // a wedged subprocess every interval.
-                                        // Reported on the first failure and
-                                        // on each escalation, then quiet —
-                                        // a Mesh that stays unreachable
-                                        // produces a handful of lines.
                                         let reason = crate::git::fetch_failure::fetch_failure_reason(&e);
                                         let report = crate::git::fetch_failure::record_transient_failure(
                                             &mesh.path,

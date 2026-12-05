@@ -584,9 +584,6 @@ fn sync_outcome_to_git_sync_result(outcome: crate::git::sync::SyncOutcome) -> Gi
             status: GitSyncStatus::Partial,
         },
         SyncOutcome::Busy { reason } => GitSyncResult {
-            // Issue #2969: admission control deferred the sync before it
-            // ran. Reported as failed-but-never-asked: the reason already
-            // says another fetch is running, and the user can retry.
             fetched: false,
             pulled: false,
             new_commits: 0,
