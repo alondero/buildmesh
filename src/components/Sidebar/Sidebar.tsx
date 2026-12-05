@@ -42,10 +42,6 @@ const KEYBOARD_SENSOR_OPTIONS = { coordinateGetter: sortableKeyboardCoordinates 
 // so the band-empty initial state shares one reference like `EMPTY_CLUSTERS`.
 const EMPTY_SORTABLE_IDS: number[] = [];
 
-// The mesh row's colour bar doubles as the reorder handle (click = colour
-// picker, drag = reorder), so a press must travel 5px before a drag activates
-// and the click passes through to the picker. Module-level for the same
-// referential stability `KEYBOARD_SENSOR_OPTIONS` above needs (issue #1748).
 const POINTER_SENSOR_OPTIONS = { activationConstraint: { distance: 5 } };
 
 export function Sidebar() {
@@ -218,17 +214,6 @@ export function Sidebar() {
     reorderMeshes(active.id as number, overIndex);
   }, [meshes, reorderMeshes]);
 
-  // Issue #727 — register KeyboardSensor alongside the default
-  // PointerSensor so the mesh-reorder drag handle is operable from the
-  // keyboard. `sortableKeyboardCoordinates` (from `@dnd-kit/sortable`)
-  // walks the active row across siblings on ArrowUp/Down — the generic
-  // defaultCoordinateGetter would translate freely, which doesn't fit a
-  // vertical list. Space picks up the focused bar, Arrow keys move, Escape
-  // drops the item back where it started (Enter opens the colour picker
-  // instead, per `MeshItem`'s keydown split). PointerSensor carries a 5px
-  // activation distance so a click on the same bar reaches the picker; a
-  // drag starts after 5px of travel, and clicks elsewhere on the row still
-  // select the mesh.
   const sensors = useSensors(
     useSensor(PointerSensor, POINTER_SENSOR_OPTIONS),
     useSensor(KeyboardSensor, KEYBOARD_SENSOR_OPTIONS),
@@ -318,17 +303,20 @@ export function Sidebar() {
           <div className="p-2">
             <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
               <SortableContext items={sortableMeshIds} strategy={verticalListSortingStrategy}>
-                {/* Issue #1939 — meshes with at least one open node form
-                    the top band; every other mesh follows below, dimmed,
-                    in manual drag order. The band carries no label: a
-                    mesh's position in the list is the affordance, so the
-                    list spends no vertical space on a heading that names
-                    what the ordering already shows. One scroll container
-                    throughout. */}
                 {activeMeshes.length > 0
                   ? (
                     <>
                       {activeMeshes.map(mesh => renderMeshRow(mesh, false))}
+                      {inactiveMeshes.length > 0 && (
+                        <div
+                          data-mesh-band-divider="inactive"
+                          className="mx-1 my-2 flex items-center gap-2"
+                        >
+                          <span aria-hidden="true" className="h-px flex-1 bg-border-subtle" />
+                          <span className="text-2xs font-medium uppercase tracking-wide text-text-muted">Inactive meshes</span>
+                          <span aria-hidden="true" className="h-px flex-1 bg-border-subtle" />
+                        </div>
+                      )}
                       {inactiveMeshes.map(mesh => renderMeshRow(mesh, true))}
                     </>
                   )

@@ -722,10 +722,12 @@ On narrow windows, terminal cards keep a readable width and the grid scrolls
 within the workspace. Selecting an offscreen card brings it into view. The
 sidebar and inspector yield space to keep the workspace available.
 
-Each mesh is a card. The card's left edge is a full-height colour bar that does
-two jobs: click it to change the mesh colour, drag it to reorder the mesh. From
-the keyboard, <kbd>Enter</kbd> opens the colour picker and <kbd>Space</kbd> picks
-the card up for reordering, so both jobs stay reachable without a mouse.
+Each mesh is a card. The card's left rail has two separate controls: the colour
+swatch changes the mesh colour, and the dotted grip below it reorders the mesh.
+From the keyboard, activate the swatch with <kbd>Enter</kbd> or <kbd>Space</kbd>
+to open the colour picker. On the grip, <kbd>Space</kbd> or <kbd>Enter</kbd>
+picks the card up, the arrow keys move it, the same key drops it, and
+<kbd>Escape</kbd> cancels the move.
 
 The mesh name is the card's select control: <kbd>Tab</kbd> reaches it and
 <kbd>Enter</kbd> or <kbd>Space</kbd> switches the canvas to that mesh, the same
@@ -787,14 +789,15 @@ says the last sync did not finish, while `↓N` reports the last confirmed count
 
 Meshes that currently have at least one open agent node sit at the top of
 the sidebar, in your own drag order; every other mesh follows below, dimmed,
-in the same manual order. The order is the signal — there is no heading above
-the top group. Nothing is hidden — all meshes stay visible and every row keeps
-its spawn control, so a mesh with nothing open is still a working row you can
-spawn from.
+in the same manual order. When both groups are present, a thin **Inactive
+meshes** boundary marks where the lower group begins. Nothing is hidden — all
+meshes stay visible and every row keeps its spawn control, so a mesh with
+nothing open is still a working row you can spawn from.
 
-Opening the first node in a mesh moves it to the top; closing or archiving its
-last node returns it to its manual position. Dragging a mesh only changes your
-manual arrangement — it never changes whether the mesh sits at the top.
+Opening the first node in a mesh moves it above that boundary; closing or
+archiving its last node returns it to its manual position below the boundary.
+Dragging a mesh only changes your manual arrangement — it never changes
+whether the mesh sits at the top.
 
 ## Paste into a terminal
 

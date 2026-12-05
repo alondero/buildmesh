@@ -79,11 +79,6 @@ interface MeshItemProps {
   /** A spawn for this mesh is in flight — the `+ ▾` cluster shows
    *  "Spawning…" and disables to prevent duplicate nodes. */
   isSpawning: boolean;
-  /** Issue #1939 — the mesh sits in the sidebar's inactive band (no open
-   *  nodes). Presentational only: dimmed text with the colour bar
-   *  suppressed. Structure, height, and every affordance (spawn, reorder,
-   *  context menu) are unchanged. Optional so existing call sites are
-   *  unaffected; absent means active. */
   dimmed?: boolean;
   providerList: SpawnOption[];
   onSelectMesh: (id: number) => void;
@@ -172,11 +167,6 @@ function MeshItemView({
   onOpenWorktreesProbe,
 }: MeshItemProps) {
   const chatActive = useUIStore(s => isSelected && s.viewMode === 'chat');
-  // The colour bar IS the reorder handle (click = picker, drag = reorder)
-  // through the same dnd-kit context the sidebar provides. The 5px
-  // pointer-sensor grace in `Sidebar` lets clicks pass through; the
-  // press-position guard in `handleBarClick` swallows the stray click a
-  // real drag leaves behind.
   const {
     setNodeRef,
     transform,
@@ -185,49 +175,6 @@ function MeshItemView({
     attributes,
     listeners,
   } = useSortable({ id: mesh.id });
-  // Click-vs-drag on the bar: AT-style activation (`detail === 0`, no pointer
-  // sequence) always opens the picker, so a stale press record can never
-  // affect it; a mouse release within 5px of the recorded press is a picker
-  // click; anything further travelled means a drag just ran and the trailing
-  // click is swallowed. The record needs no clearing: the next pointerdown
-  // always overwrites it, and a bar click with no recorded press cannot be a
-  // drag remnant (a real press always precedes it). Every branch stops
-  // propagation — the swallowed branch must not bubble up and select the mesh.
-  // (jsdom + userEvent cannot drive clicks through attached dnd-kit
-  // activators, so the click path is covered by fireEvent-sequence tests here
-  // and by a real CDP click in the dev-view steps.)
-  const pressPos = useRef<{ x: number; y: number } | null>(null);
-
-  const handleBarClick = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (e.detail === 0) {
-      setRecolorOpen(true);
-      return;
-    }
-    const start = pressPos.current;
-    pressPos.current = null;
-    if (!start) {
-      setRecolorOpen(true);
-      return;
-    }
-    if (Math.hypot(e.clientX - start.x, e.clientY - start.y) <= 5) {
-      setRecolorOpen(true);
-    }
-  };
-  // Keyboard parity for the merged bar. dnd-kit's KeyboardSensor claims
-  // Enter and Space as its pickup keys, so Enter is intercepted here to
-  // open the picker (what the pre-merge round swatch button did) and every
-  // other key is chained straight to the sensor activator — Space still
-  // picks the row up for keyboard reordering.
-  const handleBarKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      e.stopPropagation();
-      setRecolorOpen(true);
-      return;
-    }
-    listeners?.onKeyDown?.(e);
-  };
   const meshColor = useMemo(() => getMeshColor(mesh.id, mesh.color), [mesh.id, mesh.color]);
   const [recolorOpen, setRecolorOpen] = useState(false);
   const cardRef = useRef<HTMLDivElement | null>(null);
@@ -617,35 +564,43 @@ function MeshItemView({
         }`}
       >
         <div className="flex items-stretch gap-2">
-          {/* The vertical bar is picker AND reorder handle: click opens the
-              colour picker, drag reorders the mesh. Hover fattens the bar and
-              shows the grab cursor so the handle reads with no extra chrome. */}
-          <button
-            type="button"
-            {...attributes}
-            {...listeners}
-            onPointerDown={(e) => {
-              // Chain the sensor activator, then record the press for the
-              // click-vs-drag guard in `handleBarClick`.
-              listeners?.onPointerDown?.(e);
-              pressPos.current = { x: e.clientX, y: e.clientY };
-            }}
-            onKeyDown={handleBarKeyDown}
-            onClick={handleBarClick}
-            title={`Drag to reorder ${mesh.name} · click or Enter to change mesh colour`}
-            aria-label={`Change mesh colour for ${mesh.name} — Enter to open, Space to pick up for reordering`}
-            // Issue #727, same documented trade as the pre-merge drag
-            // handle: announce the bar as "sortable" (a positional item that
-            // can be reordered) rather than dnd-kit's default "draggable".
-            aria-roledescription="sortable"
-            className="group/bar flex w-[24px] shrink-0 cursor-grab active:cursor-grabbing items-center justify-center rounded-md hover:bg-bg-card-hover self-stretch"
-          >
-            <span
-              aria-hidden="true"
-              style={{ backgroundColor: dimmed ? 'transparent' : meshColor.hex }}
-              className={`w-[3px] self-stretch rounded-sm border border-border-strong transition-[width] group-hover/bar:w-[6px] ${dimmed ? 'opacity-30' : ''}`}
-            />
-          </button>
+          <div className="flex w-[24px] shrink-0 flex-col items-center justify-center gap-1 self-stretch py-0.5">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setRecolorOpen(true);
+              }}
+              title={`Change mesh colour for ${mesh.name}`}
+              aria-label={`Change mesh colour for ${mesh.name}`}
+              className="grid min-h-[24px] min-w-[24px] place-items-center rounded-md p-0 hover:bg-bg-card-hover"
+            >
+              <span
+                aria-hidden="true"
+                style={{ backgroundColor: meshColor.hex }}
+                className={`h-[18px] w-[6px] rounded-sm border border-border-strong ${dimmed ? 'opacity-40' : ''}`}
+              />
+            </button>
+            <button
+              type="button"
+              {...attributes}
+              {...listeners}
+              onClick={(e) => e.stopPropagation()}
+              title={`Drag to reorder ${mesh.name}`}
+              aria-label={`Reorder ${mesh.name}`}
+              aria-roledescription="sortable"
+              className="grid min-h-[24px] min-w-[24px] cursor-grab place-items-center rounded-md p-0 text-text-muted hover:bg-bg-card-hover hover:text-text-secondary active:cursor-grabbing"
+            >
+              <svg aria-hidden="true" width="10" height="16" viewBox="0 0 10 16" fill="currentColor">
+                <circle cx="2.5" cy="2.5" r="1.25" />
+                <circle cx="7.5" cy="2.5" r="1.25" />
+                <circle cx="2.5" cy="8" r="1.25" />
+                <circle cx="7.5" cy="8" r="1.25" />
+                <circle cx="2.5" cy="13.5" r="1.25" />
+                <circle cx="7.5" cy="13.5" r="1.25" />
+              </svg>
+            </button>
+          </div>
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
               {/* Issue #2464 — the mesh title IS the row's select control.

@@ -274,8 +274,8 @@ open this destination instead of mounting a library inside the Spawn Menu.
 The Mesh row context menu also opens Prompts for that Mesh.
 
 Mesh and Agent Probe headers use the resolved Mesh's colour for an 8% tint
-and a 3px indicator stretching along the subject row, matching the sidebar;
-text retains the standard theme tokens.
+and a 3px indicator stretching along the subject row, matching the sidebar's
+mesh-colour identity; text retains the standard theme tokens.
 Host and unresolved Mesh headers stay neutral. Empty Mesh-lens destinations
 offer an inline selector that enters the chosen Mesh, following the same
 navigation contract as the sidebar.
