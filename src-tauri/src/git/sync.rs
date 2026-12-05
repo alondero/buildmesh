@@ -1099,11 +1099,6 @@ pub(crate) fn locked_do_sync(
     remote: &str,
     branch: Option<&str>,
 ) -> SyncOutcome {
-    // Issue #2969: coalesce onto an in-flight sync for this repository
-    // instead of queueing a second fetch behind it, and admit through the
-    // fetch gate as foreground work. The gate wait is bounded at twice
-    // the manual fetch timeout; a caller still turned away reports
-    // `Busy` rather than running an over-cap fetch.
     let outcome = crate::git::sync_lock::with_mesh_sync_lock_coalesced(mesh_path, || {
         let Some(_permit) = crate::git::fetch_gate::global_gate().acquire(
             crate::git::fetch_gate::FetchPriority::Foreground,
@@ -1152,9 +1147,6 @@ pub async fn locked_fetch_origin(
             &mesh_path,
             SPAWN_SYNC_LOCK_TIMEOUT,
             || {
-                // Issue #2969: the leader admits through the fetch gate
-                // as foreground work; joiners coalesce onto its result
-                // instead of queueing a duplicate fetch for this mesh.
                 let Some(_permit) = crate::git::fetch_gate::global_gate().acquire(
                     crate::git::fetch_gate::FetchPriority::Foreground,
                     SPAWN_SYNC_LOCK_TIMEOUT,
@@ -1173,8 +1165,6 @@ pub async fn locked_fetch_origin(
             // the fetch must record both attempt + (when reached) success,
             // matching the policy `stamp_fetch_freshness` enforces. The error
             // arm is consulted too — a repo that became unopenable after a
-            // completed fetch still refreshed upstream. Busy means no fetch
-            // ran, so stamp nothing (no attempt, no backoff side effect).
             let busy = matches!(inner, Err(FetchError::Busy(_)));
             if !busy {
                 stamp_fetch_freshness(&mesh_path, &fetched_ok_of(inner));

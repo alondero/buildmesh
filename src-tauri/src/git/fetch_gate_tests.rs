@@ -1,12 +1,3 @@
-// Sibling test suite for the owning module. The suite lives in its own
-// file so the production module keeps only the declaration below — the
-// repo's rust-test-layout gate requires it.
-//
-// These tests assert *mechanisms* (counters, channel rendezvous), not
-// wall-clock budgets (issue #2049): every wait is a `recv_timeout` on a
-// channel the peer sends on, with a generous bound that only expires on a
-// genuine deadlock.
-
 use super::*;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
@@ -38,7 +29,6 @@ fn concurrent_fetches_cannot_exceed_the_cap() {
             };
             let now_inside = in_flight.fetch_add(1, Ordering::SeqCst) + 1;
             peak.fetch_max(now_inside, Ordering::SeqCst);
-            // Hold the permit until the test releases everyone.
             let mut released = release.0.lock().unwrap();
             while !*released {
                 let (guard, _) = release
@@ -52,8 +42,6 @@ fn concurrent_fetches_cannot_exceed_the_cap() {
         }));
     }
 
-    // Deterministic settle: poll the gate's own stats until both slots are
-    // taken (the mechanism), rather than guessing a sleep duration.
     let deadline = Instant::now() + Duration::from_secs(5);
     while gate.stats().0 < CAP {
         assert!(Instant::now() < deadline, "cap never filled");
@@ -88,7 +76,6 @@ fn concurrent_fetches_cannot_exceed_the_cap() {
 /// background retries (issue #2969 acceptance).
 #[test]
 fn a_waiting_foreground_caller_is_admitted_before_a_waiting_background_one() {
-    // Total 1: the slot is the whole contest.
     let gate = FetchGate::with_capacities(1, 1);
     let holder = gate
         .try_acquire(FetchPriority::Foreground)
@@ -110,7 +97,6 @@ fn a_waiting_foreground_caller_is_admitted_before_a_waiting_background_one() {
         }
     });
 
-    // Both waiters queued (mechanism poll on the gate's own counters).
     let deadline = Instant::now() + Duration::from_secs(5);
     while !(gate.stats().1 == 1 && gate.stats().2 == 1) {
         assert!(
@@ -121,7 +107,6 @@ fn a_waiting_foreground_caller_is_admitted_before_a_waiting_background_one() {
         thread::sleep(Duration::from_millis(5));
     }
 
-    // A fresh background try must also defer behind the waiting foreground.
     assert!(
         gate.try_acquire(FetchPriority::Background).is_none(),
         "background work must not jump a waiting foreground caller"
