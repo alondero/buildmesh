@@ -1,19 +1,3 @@
-/**
- * Issue #1939 — Mesh sidebar: meshes with open agent nodes sort into a
- * labelled top band.
- *
- * The real `Sidebar` renders against seeded mesh + agent-node stores and
- * the assertions target only what a user can observe: the order in which
- * mesh names appear, the absence of a band label, the weight difference
- * between an active and an inactive row, and that inactive rows keep their
- * spawn affordance. No partition signature, memo boundary, or component
- * internal is asserted on.
- *
- * Shares the mock shape of `sidebar-render-count.test.tsx` (per-file
- * mocks; async per-mesh hooks pinned so no background fetch can move a
- * row mid-assertion). `useProviderList` stays real and the tests settle
- * it before asserting.
- */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, act, waitFor, cleanup, fireEvent } from '@testing-library/react';
 import type { ComponentProps } from 'react';
@@ -178,23 +162,33 @@ describe('Sidebar mesh bands (issue #1939)', () => {
     expect(screen.queryByText('epsilon-archived')).toBeNull();
   });
 
-  it('renders no band label; the ordering and the row weight carry the distinction', async () => {
+  it('renders a compact inactive-band boundary between the active and inactive rows', async () => {
     render(<Sidebar />);
     await settleSidebar();
 
-    // The list spends no vertical space on a heading. A mesh's position is
-    // the affordance, so the label that used to name the band is gone.
-    expect(screen.queryByText('Active')).toBeNull();
+    const boundary = screen.getByText('Inactive meshes');
+    expect(boundary).toBeTruthy();
 
-    // What the label named is carried by the rows themselves: the mesh with
-    // an open node is at full weight, the quiet one below it is dimmed.
+    const sequence = Array.from(document.querySelectorAll('[id^="mesh-item-name-"], [data-mesh-band-divider]')).map(
+      (el) => el instanceof HTMLElement && el.dataset.meshBandDivider ? 'boundary' : el.textContent,
+    );
+    expect(sequence).toEqual([
+      'mesh-beta',
+      'mesh-delta',
+      'mesh-zeta',
+      'boundary',
+      'mesh-alpha',
+      'mesh-gamma',
+      'mesh-epsilon',
+    ]);
+
     const active = document.getElementById('mesh-item-name-2')!;   // mesh-beta, one open node
     const inactive = document.getElementById('mesh-item-name-1')!; // mesh-alpha, no open node
     expect(active.className).toContain('text-text-primary');
     expect(inactive.className).toContain('text-text-muted');
   });
 
-  it('renders no label when no mesh has an open node, keeping manual order', async () => {
+  it('renders no boundary label when no mesh has an open node, keeping manual order', async () => {
     seed(MESHES, [makeNode(5, 'only-archived', 'archived')]);
     render(<Sidebar />);
     await waitFor(() => expect(screen.getByText('mesh-alpha')).toBeTruthy());
@@ -202,12 +196,31 @@ describe('Sidebar mesh bands (issue #1939)', () => {
       await act(async () => {});
     }
 
-    expect(screen.queryByText('Active')).toBeNull();
+    expect(screen.queryByText('Inactive meshes')).toBeNull();
     // With no active mesh anywhere there is no band to distinguish, so no
     // row is dimmed either — the whole list is the manual order.
     for (const id of [1, 2, 3, 4, 5, 6]) {
       expect(document.getElementById(`mesh-item-name-${id}`)!.className).toContain('text-text-primary');
     }
+    expect(meshOrder()).toEqual([
+      'mesh-alpha',
+      'mesh-beta',
+      'mesh-gamma',
+      'mesh-delta',
+      'mesh-epsilon',
+      'mesh-zeta',
+    ]);
+  });
+
+  it('renders no boundary label when every mesh has an open node', async () => {
+    seed(MESHES, MESHES.map((mesh, index) => makeNode(mesh.id, `node-${index}`)));
+    render(<Sidebar />);
+    await waitFor(() => expect(screen.getByText('mesh-alpha')).toBeTruthy());
+    for (let i = 0; i < 10; i++) {
+      await act(async () => {});
+    }
+
+    expect(screen.queryByText('Inactive meshes')).toBeNull();
     expect(meshOrder()).toEqual([
       'mesh-alpha',
       'mesh-beta',

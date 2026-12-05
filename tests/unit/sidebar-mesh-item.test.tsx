@@ -113,14 +113,6 @@ type Props = React.ComponentProps<typeof MeshItem>;
 // is not what the isolation test measures.
 const SORTABLE_IDS = [MESH.id];
 
-/**
- * The clickable header inside this mesh's card — the card root's single
- * direct child div (colour bar + text column + spawn form), and the
- * element the context menu is anchored to. Reached through the mesh-name
- * button so it stays unambiguous; the pre-fold-in row carried a
- * `border-l-3` left accent to hook onto and this one has the
- * `data-mesh-card` seam instead.
- */
 function headerEl(): HTMLElement {
   const header = screen.getByText('my-mesh').closest('div[data-mesh-card] > div');
   if (!header) throw new Error('mesh header div not found');
@@ -138,14 +130,12 @@ function meshTitleEl(): HTMLElement {
   return title as HTMLElement;
 }
 
-/**
- * The colour bar — BOTH the recolour picker and the dnd-kit reorder
- * handle (the separate `⋮⋮` glyph and the round swatch were folded into
- * it). Looked up by regex prefix everywhere the name is only a locator;
- * the exact accessible name is pinned by its own test below.
- */
-function colourBar(name = 'my-mesh') {
-  return screen.getByRole('button', { name: new RegExp(`^Change mesh colour for ${name} `) });
+function colourSwatch(name = 'my-mesh') {
+  return screen.getByRole('button', { name: `Change mesh colour for ${name}` });
+}
+
+function dragHandle(name = 'my-mesh') {
+  return screen.getByRole('button', { name: `Reorder ${name}` });
 }
 
 interface MockObserverRecord {
@@ -335,12 +325,11 @@ describe('MeshItem', () => {
     expect(launchMeshRootActionMock).toHaveBeenCalledWith(mesh, { kind: 'build' });
   });
 
-  it('renders the mesh name and a drag handle', () => {
+  it('renders the mesh name with separate recolour and drag controls', () => {
     renderMeshItem();
     expect(screen.getByText('my-mesh')).toBeTruthy();
-    // The colour bar is the reorder handle — the separate `⋮⋮` glyph is
-    // gone, so the handle is found through the bar's title.
-    expect(screen.getByTitle('Drag to reorder my-mesh · click or Enter to change mesh colour')).toBeTruthy();
+    expect(colourSwatch()).toBeTruthy();
+    expect(screen.getByTitle('Drag to reorder my-mesh')).toBeTruthy();
   });
 
   it('defers mesh git lookups until the row intersects the viewport', async () => {
@@ -553,12 +542,18 @@ describe('MeshItem', () => {
   // so these assertions pin the class contract that produces the rendered
   // result; `tests/integration/ui-shot-compact-controls.steps.mjs` measures
   // the real bounds in Chromium.
-  it('gives the mesh title and the expand toggle a 24px minimum target in both dimensions (#2774)', () => {
+  it('gives the mesh title, rail controls and the expand toggle a 24px minimum target in both dimensions (#2774)', () => {
     renderMeshItem();
     const title = meshTitleEl();
     const titleClasses = title.className.split(/\s+/);
     expect(titleClasses).toContain('min-h-[24px]');
     expect(titleClasses).toContain('min-w-[24px]');
+
+    for (const control of [colourSwatch(), dragHandle()]) {
+      const classes = control.className.split(/\s+/);
+      expect(classes).toContain('min-h-[24px]');
+      expect(classes).toContain('min-w-[24px]');
+    }
 
     const expand = screen.getByRole('button', { name: 'Show agents for my-mesh' });
     const expandClasses = expand.className.split(/\s+/);
@@ -1160,10 +1155,7 @@ describe('MeshItem', () => {
     expect(screen.getByLabelText(/^Sync failed for /)).toBeTruthy();
   });
 
-  // The card's header: dots + count (no textual status), the colour bar
-  // that is both picker and reorder handle, and the expand/collapse
-  // contract.
-  describe('card header, dots line and colour bar', () => {
+  describe('card header, dots line and rail controls', () => {
     it('renders the mesh name with dots and a count, and no textual status labels', () => {
       renderMeshItem({ nodeClusters: [loneCluster(makeNode())] });
       expect(screen.getByText('my-mesh')).toBeTruthy();
@@ -1193,90 +1185,69 @@ describe('MeshItem', () => {
       expect(screen.getByText('node-b')).toBeTruthy();
     });
 
-    it('makes the colour bar both picker and reorder handle', () => {
+    it('separates the colour swatch from the sortable drag grip', () => {
       renderMeshItem();
-      // One element, two gestures: the accessible name and the tooltip
-      // both carry the merge, so neither gesture is undiscoverable.
-      const bar = screen.getByRole('button', { name: 'Change mesh colour for my-mesh — Enter to open, Space to pick up for reordering' });
-      expect(bar.title).toBe('Drag to reorder my-mesh · click or Enter to change mesh colour');
+      const swatch = colourSwatch();
+      const grip = dragHandle();
+
+      expect(swatch).not.toBe(grip);
+      expect(swatch.title).toBe('Change mesh colour for my-mesh');
+      expect(swatch.getAttribute('aria-roledescription')).toBeNull();
+      expect(swatch.getAttribute('aria-describedby')).toBeNull();
+      expect(swatch.getAttribute('aria-pressed')).toBeNull();
+
+      expect(grip.title).toBe('Drag to reorder my-mesh');
+      expect(grip.getAttribute('aria-roledescription')).toBe('sortable');
+      expect(grip.getAttribute('aria-describedby')).toBeTruthy();
     });
 
-    it('keeps the header out of the tab order and announces the bar as sortable', () => {
+    it('keeps the header out of the tab order and announces only the grip as sortable', () => {
       renderMeshItem({ nodeClusters: [loneCluster(makeNode())] });
-      const bar = colourBar();
-      expect(bar.getAttribute('aria-roledescription')).toBe('sortable');
+      const grip = dragHandle();
+      expect(grip.getAttribute('aria-roledescription')).toBe('sortable');
+      expect(colourSwatch().getAttribute('aria-roledescription')).toBeNull();
       // The header is a plain clickable div, not a widget: no role would
       // make the buttons nested inside it invalid descendants. It also
       // carries no tabindex — issue #2464 removed the old `tabIndex={-1}`,
       // which made the header a focusable-but-inert stop (Enter and Space
       // on it had no effect). The mesh title is the row's select control.
-      const header = bar.closest('[data-mesh-card]')?.firstElementChild;
+      const header = grip.closest('[data-mesh-card]')?.firstElementChild;
       expect(header?.getAttribute('tabindex')).toBeNull();
       expect(header?.getAttribute('role')).toBeNull();
     });
 
-    it('opens the picker on a mouse press-and-release in place', () => {
+    it('opens the picker when the colour swatch is clicked', () => {
       renderMeshItem();
-      const bar = colourBar();
-      fireEvent.pointerDown(bar, { clientX: 10, clientY: 10 });
-      fireEvent.click(bar, { clientX: 10, clientY: 10, detail: 1 });
+      fireEvent.click(colourSwatch(), { detail: 1 });
       expect(screen.getByText('Colour for my-mesh')).toBeTruthy();
     });
 
-    it('swallows the trailing click after the pointer travelled (a drag ran)', () => {
+    it('opens the picker from the colour swatch keyboard activation without arming reorder', async () => {
       renderMeshItem();
-      const bar = colourBar();
-      fireEvent.pointerDown(bar, { clientX: 10, clientY: 10 });
-      // A real mouse click carries detail >= 1 (fireEvent defaults to 0, which
-      // is the keyboard/AT path and must open).
-      fireEvent.click(bar, { clientX: 60, clientY: 10, detail: 1 });
+      const swatch = colourSwatch();
+      swatch.focus();
+      await userEvent.keyboard('{Enter}');
+
+      expect(screen.getByText('Colour for my-mesh')).toBeTruthy();
+      expect(dragHandle().getAttribute('aria-pressed')).not.toBe('true');
+    });
+
+    it('keeps the picker closed through a travelled press and trailing click on the drag grip', () => {
+      renderMeshItem();
+      const grip = dragHandle();
+      fireEvent.pointerDown(grip, { clientX: 10, clientY: 10 });
+      fireEvent.pointerUp(grip, { clientX: 60, clientY: 10 });
+      fireEvent.click(grip, { clientX: 60, clientY: 10, detail: 1 });
       expect(screen.queryByText('Colour for my-mesh')).toBeNull();
     });
 
-    it('does not open the picker after a real drag sequence ending on the bar', () => {
-      // pointerup always precedes click in a browser: the press record must
-      // survive it, or the distance check can never run.
-      renderMeshItem();
-      const bar = colourBar();
-      fireEvent.pointerDown(bar, { clientX: 10, clientY: 10 });
-      fireEvent.pointerUp(bar, { clientX: 60, clientY: 10 });
-      fireEvent.click(bar, { clientX: 60, clientY: 10, detail: 1 });
-      expect(screen.queryByText('Colour for my-mesh')).toBeNull();
-    });
-
-    it('does not select the mesh on the trailing click of a travelled press', () => {
+    it('does not select the mesh when the drag grip is clicked', () => {
       const { props } = renderMeshItem();
-      const bar = colourBar();
-      fireEvent.pointerDown(bar, { clientX: 10, clientY: 10 });
-      fireEvent.click(bar, { clientX: 60, clientY: 10, detail: 1 });
+      fireEvent.click(dragHandle(), { detail: 1 });
       expect(props.onSelectMesh).not.toHaveBeenCalled();
     });
 
-    it('opens the picker on AT activation even after an off-target travelled press', () => {
-      renderMeshItem();
-      const bar = colourBar();
-      fireEvent.pointerDown(bar, { clientX: 100, clientY: 100 });
-      fireEvent.pointerUp(document.body, { clientX: 400, clientY: 100 });
-      expect(screen.queryByText('Colour for my-mesh')).toBeNull();
-      fireEvent.click(bar, { detail: 0 });
-      expect(screen.getByText('Colour for my-mesh')).toBeTruthy();
-    });
-
-    it('splits Enter (open the picker) from Space (dnd-kit pickup) on the bar', () => {
-      // dnd-kit's KeyboardSensor claims BOTH Space and Enter as pickup
-      // keys, so the row intercepts Enter to open the colour picker (what
-      // the pre-merge round swatch button did) and chains every other key
-      // — Space included — straight to the sensor activator.
-      renderMeshItem();
-      const bar = colourBar();
-
-      fireEvent.keyDown(bar, { key: 'Enter', code: 'Enter' });
-      expect(screen.getByText('Colour for my-mesh')).toBeTruthy();
-      // Enter is NOT a drag pickup: the sensor never saw the key.
-      expect(bar.getAttribute('aria-pressed')).not.toBe('true');
-    });
-
-    it('leaves Space to the reorder sensor and does not open the picker', async () => {
+    it('leaves Space on the drag grip to the reorder sensor and does not open the picker', async () => {
       // The keyboard-drag sequence itself (pickup → ArrowDown → drop) is
       // covered in the `keyboard drag handle a11y` suite below, which
       // mounts the multi-row harness the sensor needs an `over` target
@@ -1284,10 +1255,10 @@ describe('MeshItem', () => {
       // "open the picker", otherwise a keyboard user reordering a mesh
       // gets a modal in the face.
       const { props } = renderMeshItem();
-      const bar = colourBar();
+      const grip = dragHandle();
 
-      fireEvent.keyDown(bar, { key: ' ', code: 'Space' });
-      expect(bar.getAttribute('aria-pressed')).toBe('true');
+      fireEvent.keyDown(grip, { key: ' ', code: 'Space' });
+      expect(grip.getAttribute('aria-pressed')).toBe('true');
       await waitFor(() => expect(screen.queryByText('Colour for my-mesh')).toBeNull());
       // A pickup must not select the mesh either.
       expect(props.onSelectMesh).not.toHaveBeenCalled();
@@ -1300,7 +1271,7 @@ describe('MeshItem', () => {
       // breaking later tests in this file that tab between controls.
       await new Promise((r) => setTimeout(r, 0));
       fireEvent.keyDown(document, { key: 'Escape', code: 'Escape' });
-      expect(bar.getAttribute('aria-pressed')).not.toBe('true');
+      expect(grip.getAttribute('aria-pressed')).not.toBe('true');
     });
 
     it('expands when heat arrives after mount, but yields to a manual collapse', async () => {
@@ -1829,9 +1800,11 @@ describe('MeshItem', () => {
       expect(header.getAttribute('role')).toBeNull();
     });
 
-    it('is reached by Tab right after the colour bar', async () => {
+    it('is reached by Tab after the colour swatch and drag grip', async () => {
       renderMeshItem();
-      colourBar().focus();
+      colourSwatch().focus();
+      await userEvent.tab();
+      expect(document.activeElement).toBe(dragHandle());
       await userEvent.tab();
       expect(document.activeElement).toBe(meshTitleEl());
     });
@@ -1872,9 +1845,8 @@ describe('MeshItem', () => {
       renderMeshItem({ nodeClusters: [loneCluster(makeNode())] });
       const title = meshTitleEl();
       // Each secondary action stays a separate button rather than a mode
-      // of the title: the colour bar reorders/paints the mesh, the dots
-      // line expands the agents.
-      expect(colourBar()).not.toBe(title);
+      expect(colourSwatch()).not.toBe(title);
+      expect(dragHandle()).not.toBe(title);
       expect(screen.getByRole('button', { name: 'Show agents for my-mesh' })).not.toBe(title);
     });
 
@@ -1887,16 +1859,6 @@ describe('MeshItem', () => {
   });
 });
 
-// Issue #727 — keyboard a11y for the mesh-reorder drag handle. The
-// handle is the colour bar, which the row folds together with the
-// recolour picker: dnd-kit's `KeyboardSensor` is wired in via
-// `useSensors` in Sidebar.tsx, but the row intercepts Enter for the
-// picker, so Space is the pickup key. Here we mount a minimal
-// sibling-rows harness so the tests can fire Space/ArrowDown/Escape
-// against a real sortable list (the single-row `<DndContext>` above
-// would otherwise have no `over` target). The harness emits
-// `onDragEnd` like the real Sidebar so the reorder contract stays
-// honest.
 describe('MeshItem — keyboard drag handle a11y (issue #727)', () => {
   afterEach(() => cleanup());
 
@@ -1904,10 +1866,8 @@ describe('MeshItem — keyboard drag handle a11y (issue #727)', () => {
   const MESH_B: Mesh = { ...MESH, id: 2, name: 'mesh-b' };
   const MESH_C: Mesh = { ...MESH, id: 3, name: 'mesh-c' };
 
-  /** The merged colour-bar handle of the named row — the element the
-   *  sensor's `onKeyDown` activator is attached to. */
   function handleFor(name: string) {
-    return screen.getByRole('button', { name: new RegExp(`^Change mesh colour for ${name} `) });
+    return screen.getByRole('button', { name: `Reorder ${name}` });
   }
 
   /**
@@ -1988,11 +1948,6 @@ describe('MeshItem — keyboard drag handle a11y (issue #727)', () => {
     // finalises the move via `onDragEnd`. The reorder is committed
     // through the same `onReorder` callback Sidebar wires to
     // `reorderMeshes` in production.
-    //
-    // Space, not Enter: the merged bar spends Enter on the colour
-    // picker (see the Enter/Space split tests in the suite above), so
-    // the sensor's other pickup key is the one left for reordering.
-    //
     // Activation fires on the handle's React `onKeyDown` listener.
     // After activation, dnd-kit attaches the document-level listener
     // via `setTimeout(...)` to avoid the same keydown both activating
@@ -2048,16 +2003,14 @@ describe('MeshItem — keyboard drag handle a11y (issue #727)', () => {
     expect(onReorder).toHaveBeenCalledWith([2, 1, 3]);
   });
 
-  it('opens the colour picker on Enter instead of picking the row up', () => {
-    // The same key the sensor would claim as a pickup is spent on the
-    // picker: this is the regression guard for the merge, not a duplicate
-    // of the picker test above — here it runs in the full 3-row harness
+  it('opens the colour picker from the separate swatch without picking the row up', async () => {
     // where a pickup WOULD have an `over` target to move to.
     render(<SidebarHarness onReorder={() => {}} />);
     const handle = handleFor('mesh-a');
-    handle.focus();
+    const swatch = screen.getByRole('button', { name: 'Change mesh colour for mesh-a' });
+    swatch.focus();
 
-    fireEvent.keyDown(handle, { key: 'Enter', code: 'Enter' });
+    await userEvent.keyboard('{Enter}');
 
     expect(screen.getByText('Colour for mesh-a')).toBeTruthy();
     expect(handle.getAttribute('aria-pressed')).not.toBe('true');

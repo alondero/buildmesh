@@ -141,14 +141,13 @@ for (const size of [{ width: 900, height: 600 }, { width: 1280, height: 800 }, {
         await page.addInitScript(theme => localStorage.setItem('buildmesh.theme', theme), theme);
         await page.goto('/');
         await page.mouse.move(size.width - 1, size.height - 1);
-        // The mesh colour bar is both the picker and the reorder handle, so its
-    // accessible name carries both gestures.
-    const colour = page.getByRole('button', { name: /^Change mesh colour for / });
+        const colour = page.getByRole('button', { name: /^Change mesh colour for / });
+        const reorder = page.getByRole('button', { name: /^Reorder / });
         const resume = page.getByRole('button', { name: `Resume ${SMOKE_NODE_NAME}`, exact: true });
         const restart = page.getByRole('button', { name: 'Restart failed-node', exact: true });
         const close = page.getByRole('button', { name: `Delete ${SMOKE_NODE_NAME}`, exact: true });
         const disclosure = page.getByRole('button', { name: 'Choose provider', exact: true });
-        for (const control of [colour, resume, restart, close, disclosure]) {
+        for (const control of [colour, reorder, resume, restart, close, disclosure]) {
           await expect(control).toBeVisible();
           const bounds = await control.boundingBox();
           expect(bounds?.width).toBeGreaterThanOrEqual(24);
