@@ -440,6 +440,22 @@ fn read_file_cached(
     if last.role != "assistant" || !last.tool_calls.is_empty() {
         return Err(E::WorkInProgress);
     }
+    if format == TranscriptFormat::CommandCode {
+        let latest_activity = lines.iter().rev().find_map(|line| {
+            let value = serde_json::from_str::<serde_json::Value>(line).ok()?;
+            let message = value.get("message")?;
+            crate::services::transcript_reader::adapters::commandcode::commandcode_message_activity(
+                message,
+            )
+        });
+        if latest_activity
+            != Some(
+                crate::services::transcript_reader::adapters::commandcode::CommandCodeMessageActivity::AssistantResponse,
+            )
+        {
+            return Err(E::WorkInProgress);
+        }
+    }
     let mut companion = None;
     let turn_finished = match format {
         TranscriptFormat::Grok => {
@@ -472,10 +488,7 @@ fn read_file_cached(
             true
         }
         TranscriptFormat::CommandCode => {
-            if !crate::services::commandcode_watcher::report_turn_finished(&lines) {
-                return Err(E::NoNativeCompletion);
-            }
-            true
+            crate::services::commandcode_turns::report_turn_finished(&lines)
         }
         _ => false,
     };

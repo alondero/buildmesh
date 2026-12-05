@@ -1138,8 +1138,8 @@ mod tests {
         assert_eq!(commandcode.harness_id, "commandcode");
         assert!(commandcode.supports_resume);
         assert!(commandcode.auto_resume_on_startup);
-        assert!(!commandcode.requires_attention_hook);
-        assert!(commandcode.supports_passive_turn_watcher);
+        assert!(commandcode.requires_attention_hook);
+        assert!(!commandcode.supports_passive_turn_watcher);
         assert!(commandcode.produces_readable_transcript);
         assert!(commandcode.supports_model_override);
         assert!(commandcode.supports_effort_override);

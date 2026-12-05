@@ -135,14 +135,7 @@ fn unknown_harness_never_borrows_a_mapping_or_reads_a_transcript() {
         assert!(result.session_id.is_none());
         assert!(result.native_hook.is_none());
     }
-    for provider in [
-        "terminal",
-        "freebuff",
-        "dsh",
-        "muse",
-        "commandcode",
-        "perch",
-    ] {
+    for provider in ["terminal", "freebuff", "dsh", "muse", "perch"] {
         let result = normalizers::normalize(Some(&payload), provider, |_| {
             panic!("hookless strategy cannot reconcile")
         });

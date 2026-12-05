@@ -14,7 +14,7 @@ pub mod circuit_worker;
 pub mod cline_session;
 pub mod codex_session;
 pub mod commandcode_session;
-pub mod commandcode_watcher;
+pub mod commandcode_turns;
 pub mod coordinator_ledger_maintenance;
 pub mod create_operation;
 /// The device-session expiry sweep (issue #589): deletes paired-device rows

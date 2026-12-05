@@ -26,6 +26,18 @@ struct Normalizer {
     classify: ClassifyHook,
 }
 
+fn classify_commandcode(
+    payload: &HookPayload,
+    detail: crate::agent::session_lifecycle::HookSignalDetail,
+    _count_pending: &mut dyn FnMut(&Path) -> Option<usize>,
+) -> Classified {
+    match payload.event().as_str() {
+        "stop" => Classified::ready(detail),
+        "sessionstart" => ignore(detail),
+        _ => unavailable(detail),
+    }
+}
+
 fn dispatch(provider: &str) -> Option<Normalizer> {
     Some(match provider {
         "claude" | "claude_code" | "anthropic" => Normalizer {
@@ -35,6 +47,10 @@ fn dispatch(provider: &str) -> Option<Normalizer> {
         "codex" => Normalizer {
             parse: codex::parse,
             classify: codex::classify,
+        },
+        "commandcode" => Normalizer {
+            parse: claude::parse,
+            classify: classify_commandcode,
         },
         "cline" => Normalizer {
             parse: cline::parse,
@@ -303,44 +319,5 @@ fn provider_for_selection(
 }
 
 #[cfg(test)]
-mod resolution_tests {
-    use super::*;
-    #[test]
-    fn unknown_node_provider_reaches_the_unavailable_strategy() {
-        for selected in ["unknown-harness", "unknown-harness:model-account", ""] {
-            let provider = provider_for_selection(selected, |_| None);
-            let result = normalize(
-                Some(&serde_json::json!({"hook_event_name":"Stop"})),
-                &provider,
-                |_| panic!("unknown provider must not reconcile"),
-            );
-            assert_eq!(
-                result.classified.detail.kind,
-                Some(crate::agent::session_lifecycle::LifecycleKind::SignalUnavailable)
-            );
-        }
-    }
-
-    #[test]
-    fn known_profile_and_composite_options_use_their_actual_harness() {
-        assert_eq!(
-            provider_for_selection("claude:minimax", |_| None),
-            "anthropic"
-        );
-        assert_eq!(
-            provider_for_selection("codex:model-account", |_| None),
-            "codex"
-        );
-        assert_eq!(
-            provider_for_selection("custom", |id| {
-                assert_eq!(id, "custom");
-                Some("grok".into())
-            }),
-            "grok"
-        );
-        assert_eq!(
-            provider_for_selection("custom", |_| Some("unknown-executor".into())),
-            "unknown-executor"
-        );
-    }
-}
+#[path = "resolution_tests.rs"]
+mod tests;

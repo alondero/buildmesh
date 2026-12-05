@@ -124,7 +124,7 @@ for an attention mechanism.
 **Passive watcher** (option 2). A native hook is impossible (no registration surface), and
 the MSP serve plane is a different architecture. The interactive TUI's durable session log
 already carries the turn boundary, so `services::muse_watcher` tails it (mirroring
-`commandcode_watcher`) and publishes a Node Turn on each `run/terminal` record. Muse keeps
+the former Command Code watcher) and publishes a Node Turn on each `run/terminal` record. Muse keeps
 `requires_attention_hook == false` and `attention_capability == None`; it now sets
 `supports_passive_turn_watcher == true`.
 

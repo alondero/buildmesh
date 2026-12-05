@@ -178,7 +178,8 @@ in `src-tauri/src/agent/provider/adapters/` remain the source of truth.
 | Cursor | Native hooks with background evidence | Turn completion and background work |
 | MiniMax Code | Plugin completion hook plus transcript evidence | Turn completion, `ask_user` questions, background work and interrupts; no permission signal under its pinned Full Access launch |
 | Cline | Native completion hook | Turn completion only is advertised; do not extrapolate request support |
-| Command Code / Meta Muse | Passive session-log watchers | Supported terminal-turn evidence; watcher activation is not proof that a record arrived |
+| Command Code | Native `Stop` hook | Turn completion; no question, permission or child-work coverage is claimed |
+| Meta Muse | Passive session-log watcher | Supported terminal-turn evidence; watcher activation is not proof that a record arrived |
 | DeepSeek Harness / Freebuff / Perch / Terminal | No supported lifecycle observer declared | Process lifecycle only. For agent harnesses this is a static limitation, disclosed at launch and on the node without a fault badge; Terminal is plain shell capability rather than a limitation. Inside a Circuit, an agent harness reaches Ready when its owed [result file](circuit-session-observation.md#result-file-turn-completion) settles |
 
 Regression tests exercise route normalization and request/child ordering, lifecycle
@@ -188,7 +189,7 @@ terminal-state regressions were observed failing before their fixes.
 
 This work does not establish measured delivery reliability for every installed
 CLI/version/platform. Existing adapters vary: Claude and Codex have native hooks;
-OpenCode has a plugin stream; Muse and Command Code use passive logs; several
+OpenCode has a plugin stream; Muse uses a passive log; several
 others expose only completion. Terminal, Freebuff, and unvalidated DeepSeek
 profiles cannot report all four AI states. Their capability gaps must remain
 visible. Older callbacks without optional identity fields remain best-effort;

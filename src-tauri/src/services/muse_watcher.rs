@@ -22,9 +22,6 @@
 //!   "kind":"run","run_id":"<uuid>","event":{"kind":"terminal","terminal":"completed","reason":null,"turn_duration_ms":1027}}}
 //! ```
 //!
-//! `event.kind == "terminal"` is the `turn/completed` fact. This watcher tails
-//! that file and publishes a Node Turn on each terminal record, giving Muse the
-//! same turn signal the Command Code transcript watcher provides.
 //!
 //! The same log also records the durable `userInput/*` facts, which arrive as
 //! run-scoped events and pair strictly by `prompt_id`:

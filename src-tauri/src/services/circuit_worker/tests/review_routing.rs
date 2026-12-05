@@ -474,17 +474,6 @@ fn review_handoff_repeats_feedback_until_explicit_approval_for_new_and_saved_pre
         };
         advance(&mut view, &CircuitEvent::Triggered);
         advance(&mut view, &CircuitEvent::Tick(capacity));
-        let mut tracker = crate::services::commandcode_watcher::TurnTracker::default();
-        let native_report = |text: &str| {
-            serde_json::json!({"type":"message", "id":"entry", "message": {
-            "role":"assistant", "content":[{"type":"text", "text":text}],
-            "meta":{"source":"model", "messageId":text}}})
-            .to_string()
-        };
-        assert_eq!(
-            tracker.observe_transcript_line(&native_report("Implementation report")),
-            Some(crate::services::commandcode_watcher::TerminalTransition::TurnCompleted)
-        );
         let classification = classify_gate_report(
             &view,
             "await_source",
@@ -626,14 +615,6 @@ fn review_handoff_repeats_feedback_until_explicit_approval_for_new_and_saved_pre
             view.context = CircuitContext::from_json(&view.context.to_json().unwrap()).unwrap();
             advance(&mut view, &CircuitEvent::Tick(capacity));
             let fixes = "Fixes made; some optional tests remain.";
-            assert_eq!(
-                tracker.observe_transcript_line(r#"{"type":"user_turn"}"#),
-                None
-            );
-            assert_eq!(
-                tracker.observe_transcript_line(&native_report(fixes)),
-                Some(crate::services::commandcode_watcher::TerminalTransition::TurnCompleted)
-            );
             let classification =
                 classify_gate_report(&view, "await_fixes", SessionStatus::Ready, fixes, |_| None);
             scheduled = advance_with_report_evidence(
