@@ -359,17 +359,6 @@ where
     }
 }
 
-/// Test-only view of the coalescing map: how many callers are waiting on
-/// the in-flight result for `mesh_path`.
-// allow-test-in-production: read-only test assertion over the in-flight coalescing map.
-#[cfg(test)]
-pub(crate) fn waiter_count(mesh_path: &str) -> usize {
-    let repository_key = crate::git::project::coordination_key(mesh_path);
-    let map = lock_or_recover(&IN_FLIGHT_SYNCS);
-    map.get(&repository_key)
-        .map(|entry| lock_or_recover(&entry.0).joiner_count)
-        .unwrap_or(0)
-}
 
 #[cfg(test)]
 #[path = "sync_lock_tests.rs"]

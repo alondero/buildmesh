@@ -8,6 +8,14 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
+fn waiter_count(mesh_path: &str) -> usize {
+    let repository_key = crate::git::project::coordination_key(mesh_path);
+    let map = lock_or_recover(&IN_FLIGHT_SYNCS);
+    map.get(&repository_key)
+        .map(|entry| lock_or_recover(&entry.0).joiner_count)
+        .unwrap_or(0)
+}
+
 /// Same-key calls serialize: N=10 concurrent callers each sleep 50 ms,
 /// and the wallclock must be ≥ N*50ms (with scheduling slack, well
 /// above 50ms). This is the headline regression test for issue #652 —
