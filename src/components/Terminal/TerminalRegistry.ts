@@ -287,6 +287,7 @@ export class TerminalRegistry {
 
     const previousContainer = inst.attachedContainer;
     inst.attachedContainer = container;
+    this.writer.setAttached(nodeId, true);
 
     // Issue #2833 — the renderer health line counts terminal attach and
     // detach activity. Counted at the single point where a terminal becomes
@@ -357,6 +358,7 @@ export class TerminalRegistry {
     inst.resizeScheduler.detach();
     inst.term.element?.remove();
     inst.attachedContainer = null;
+    this.writer.setAttached(nodeId, false);
     terminalWebglPool.release(`agent:${nodeId}`);
     // Issue #2833 — the matching detach counter.
     bumpRendererActivity('terminal_detach');

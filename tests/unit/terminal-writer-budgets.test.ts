@@ -31,6 +31,15 @@ describe('TerminalWriter budgets (issue #2018)', () => {
     cbs.forEach(cb => cb());
   }
 
+  function flushUntilDrained(nodeId: number): void {
+    let guard = 0;
+    do {
+      flush();
+      guard++;
+    } while (writer.queuedChunks(nodeId) > 0 && guard < 100);
+    expect(writer.queuedChunks(nodeId)).toBe(0);
+  }
+
   /** A chunk guaranteed to take the rAF path rather than the fast path. */
   function rafChunk(marker = 'x'): string {
     return `${marker}${'y'.repeat(INTERACTIVE_FAST_PATH_BYTES)}`;
@@ -79,9 +88,9 @@ describe('TerminalWriter budgets (issue #2018)', () => {
       );
       chunks.forEach(chunk => writer.append(1, chunk));
 
-      flush();
-      expect(writeFn).toHaveBeenCalledOnce();
-      const written = writeFn.mock.calls[0][0] as string;
+      flushUntilDrained(1);
+      expect(writeFn.mock.calls.length).toBeGreaterThan(1);
+      const written = writeFn.mock.calls.map(call => call[0] as string).join('');
       expect(written).toBe(chunks.slice(chunks.length - MAX_PENDING_CHUNKS).join(''));
     });
 
@@ -168,13 +177,14 @@ describe('TerminalWriter budgets (issue #2018)', () => {
       for (let i = 0; i < MAX_PENDING_CHUNKS; i++) writer.append(1, new Uint8Array(64).fill(103));
       expect(writer.queuedChunks(1)).toBe(MAX_PENDING_CHUNKS);
 
-      flush();
-      expect(writeFn).toHaveBeenCalledOnce();
-      const written = writeFn.mock.calls[0][0];
-      expect(written).toBeInstanceOf(Uint8Array);
-      expect((written as Uint8Array).byteLength).toBe(MAX_PENDING_CHUNKS * 64);
+      flushUntilDrained(1);
+      const writtenCalls = writeFn.mock.calls.map(call => call[0]);
+      expect(writtenCalls.length).toBeGreaterThan(1);
+      expect(writtenCalls.every(written => written instanceof Uint8Array)).toBe(true);
+      const writtenLength = writtenCalls.reduce((total, written) => total + (written as Uint8Array).byteLength, 0);
+      expect(writtenLength).toBe(MAX_PENDING_CHUNKS * 64);
       // Every byte is from the surviving window: the evicted one is absent.
-      expect(written.every((byte: number) => byte === 103)).toBe(true);
+      expect(writtenCalls.every(written => (written as Uint8Array).every(byte => byte === 103))).toBe(true);
     });
 
     it('passes a single queued chunk through without copying it', () => {
@@ -445,9 +455,9 @@ describe('TerminalWriter budgets (issue #2018)', () => {
       expect(scheduledCallbacks).toHaveLength(1);
 
       // Restore.
-      flush();
-      expect(writeFn).toHaveBeenCalledOnce();
-      const written = writeFn.mock.calls[0][0] as string;
+      flushUntilDrained(1);
+      expect(writeFn.mock.calls.length).toBeGreaterThan(1);
+      const written = writeFn.mock.calls.map(call => call[0] as string).join('');
       expect(written.endsWith(line(total - 1))).toBe(true);
       expect(writer.queuedChunks(1)).toBe(0);
       expect(writer.pendingBytes(1)).toBe(0);
