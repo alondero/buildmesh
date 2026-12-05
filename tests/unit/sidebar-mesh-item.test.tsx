@@ -334,12 +334,10 @@ describe('MeshItem', () => {
 
   it('defers mesh git lookups until the row intersects the viewport', async () => {
     const intersections = installIntersectionObserverMock();
-    vi.mocked(invoke).mockImplementation((cmd: string) => {
-      if (cmd === 'get_git_branch_status') {
-        return Promise.resolve({ name: 'main', ahead: 0, behind: 2, short_sha: 'abc1234' });
-      }
-      if (cmd === 'get_mesh_health') {
-        return Promise.resolve({
+    vi.mocked(invoke).mockImplementation((cmd: string, args?: { branchPaths?: string[]; meshIds?: number[] }) => {
+      if (cmd === 'get_mesh_git_state_batch') {
+        const status = { name: 'main', ahead: 0, behind: 2, short_sha: 'abc1234' };
+        const health = {
           is_dirty: false,
           is_drifted: true,
           unpushed_ahead: 0,
@@ -348,6 +346,10 @@ describe('MeshItem', () => {
           current_branch: 'feature/x',
           current_short_sha: 'abc1234',
           authenticated: false,
+        };
+        return Promise.resolve({
+          branch_statuses: (args?.branchPaths ?? []).map((path) => ({ path, status, error: null })),
+          mesh_healths: (args?.meshIds ?? []).map((mesh_id) => ({ mesh_id, health, error: null })),
         });
       }
       if (cmd === 'get_github_url_for_mesh') return Promise.resolve('https://github.com/example/repo');
@@ -360,7 +362,7 @@ describe('MeshItem', () => {
     });
 
     const gitCalls = () => vi.mocked(invoke).mock.calls.filter(([cmd]) =>
-      cmd === 'get_git_branch_status' || cmd === 'get_mesh_health' || cmd === 'get_github_url_for_mesh');
+      cmd === 'get_mesh_git_state_batch' || cmd === 'get_github_url_for_mesh');
     expect(gitCalls()).toEqual([]);
 
     const card = document.querySelector(`[data-mesh-card="${MESH.id}"]`);
@@ -371,10 +373,9 @@ describe('MeshItem', () => {
 
     await screen.findByTitle('2 commits behind upstream');
     await screen.findByLabelText('Mesh health issue for my-mesh');
-    await waitFor(() => expect(gitCalls().map(([cmd]) => cmd)).toEqual([
-      'get_git_branch_status',
-      'get_mesh_health',
+    await waitFor(() => expect(gitCalls().map(([cmd]) => cmd).sort()).toEqual([
       'get_github_url_for_mesh',
+      'get_mesh_git_state_batch',
     ]));
   });
 
