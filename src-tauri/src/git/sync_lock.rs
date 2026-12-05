@@ -85,6 +85,7 @@ fn in_flight_entry(mesh_path: &str) -> InFlightBox {
 /// - Call from a `spawn_blocking` thread (the inner work is a shell-out
 ///   to `git fetch` / `git pull --ff-only`); holding this lock across an
 ///   `.await` would block a tokio worker.
+#[allow(dead_code)] // retained for non-fetch callers/tests; production fetch paths use coalesced variants (issue #2969)
 pub fn with_mesh_sync_lock<F, R>(mesh_path: &str, f: F) -> R
 where
     F: FnOnce() -> R,
@@ -360,6 +361,7 @@ where
 
 /// Test-only view of the coalescing map: how many callers are waiting on
 /// the in-flight result for `mesh_path`.
+// allow-test-in-production: read-only test assertion over the in-flight coalescing map.
 #[cfg(test)]
 pub(crate) fn waiter_count(mesh_path: &str) -> usize {
     let repository_key = crate::git::project::coordination_key(mesh_path);
