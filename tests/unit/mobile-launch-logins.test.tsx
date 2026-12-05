@@ -24,6 +24,19 @@ const response = (body: unknown) => new Response(JSON.stringify(body));
 afterEach(() => { vi.unstubAllGlobals(); localStorage.clear(); });
 
 describe('phone login choices', () => {
+
+  it('discloses limited live status in sheet and Capture launch choices', () => {
+    const perch = {
+      ...native,
+      id: 'perch', label: 'Perch', harness_id: 'perch', group_key: 'perch', logins: undefined,
+      capabilities: { accepts_initial_prompt: true, requires_attention_hook: false, supports_passive_turn_watcher: false, is_plain_terminal: false },
+    } as Provider;
+    const choices = launchChoices([perch]);
+    render(<SpawnMenuSheet label="Launch" choices={choices} error={null} onClose={vi.fn()} onChoose={vi.fn()} />);
+    expect(screen.getByRole('button', { name: /Perch/ }).textContent).toContain('Limited live status');
+    render(<CaptureIdea meshes={[{ id: 3, name: 'Repo' } as Mesh]} providers={[perch]} onStarted={vi.fn()} onAuthFailed={vi.fn()} />);
+    expect(screen.getByRole('option', { name: /Limited live status/ })).toBeTruthy();
+  });
   it('defaults a fresh Capture visit to the first available launch and retains an explicit unavailable choice', () => {
     const unavailable = { ...native, id: 'missing', harness_id: 'missing', group_key: 'missing', logins: undefined, unavailable_reason: 'Executable missing' };
     const props = { meshes: [{ id: 3, name: 'Repo' } as Mesh], providers: [unavailable, native], onStarted: vi.fn(), onAuthFailed: vi.fn() };
@@ -79,14 +92,20 @@ describe('phone login choices', () => {
   });
 
   it('sends a built-in reviewer login and omits it when a saved Circuit owns the reviewer', async () => {
+    const perch = {
+      ...native,
+      id: 'perch', label: 'Perch', harness_id: 'perch', group_key: 'perch', logins: undefined,
+      capabilities: { requires_attention_hook: false, supports_passive_turn_watcher: false, is_plain_terminal: false, supports_result_file_handoff: true },
+    } as Provider;
     const fetcher = vi.fn((url: string, init?: RequestInit) => Promise.resolve(response(init?.method === 'POST'
-      ? { ok: true, run_id: 7 } : url === '/api/providers' ? providers
+      ? { ok: true, run_id: 7 } : url === '/api/providers' ? [...providers, perch]
         : [{ circuit_id: null, name: 'Built-in Review Blueprint' }, { circuit_id: 9, name: 'Team review' }])));
     vi.stubGlobal('fetch', fetcher);
     render(<StartReview nodeId={17} onAuthFailed={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Start review…' }));
     const picker = await screen.findByLabelText('Reviewer launch configuration');
     await screen.findByRole('option', { name: 'launch/work · Work', exact: true });
+    expect(screen.getByRole('option', { name: 'Perch — Limited live status', exact: true })).toBeTruthy();
     fireEvent.change(picker, { target: { value: loginChoiceId('launch/work', 'work') } });
     fireEvent.click(screen.getByRole('button', { name: 'Start review', exact: true }));
     await screen.findByText('Review started. An existing live run is kept.');

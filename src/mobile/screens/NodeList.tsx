@@ -24,7 +24,7 @@ import { usePullToRefresh } from "../usePullToRefresh";
 // `PULL_REFRESH_THRESHOLD_PX` from the hook in this file.
 
 import CaptureIdea from "./CaptureIdea";
-import { isSignalHealthProblem, nodeInputRequest } from "../../lib/status";
+import { isSignalHealthProblem, nodeInputRequest, signalCapabilitiesForNode } from "../../lib/status";
 
 type Props = {
   onOpenNode: (node: AgentNode, prompt?: string) => void;
@@ -256,7 +256,7 @@ export default function NodeList({
   const problemNodes = visibleNodes.filter(
     (n) =>
       n.status === "error" ||
-      (n.status !== "awaiting_input" && isSignalHealthProblem(n.signal_health)),
+      (n.status !== "awaiting_input" && isSignalHealthProblem(n.signal_health, signalCapabilitiesForNode(n, providers))),
   );
   const runningCount = visibleNodes.filter(
     (n) => n.status === "running",

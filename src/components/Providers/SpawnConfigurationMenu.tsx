@@ -33,6 +33,7 @@ function belongsToHarness(configuration: SpawnConfiguration, harnessId: string):
 }
 
 import { offeredUnderLogin } from '../../lib/launchSelection';
+import { hasLimitedLiveStatus } from '../../lib/status';
 export { offeredUnderLogin } from '../../lib/launchSelection';
 
 function SortableMenuConfigurationRow({
@@ -49,6 +50,7 @@ function SortableMenuConfigurationRow({
   onSelect,
   onEdit,
   onClone,
+  limitedLiveStatus,
 }: {
   value: SpawnConfiguration;
   unavailable?: string;
@@ -63,6 +65,7 @@ function SortableMenuConfigurationRow({
   onSelect: (altKey: boolean) => void;
   onEdit: () => void;
   onClone: () => void;
+  limitedLiveStatus?: boolean;
 }) {
   const { setNodeRef, transform, transition, isDragging, attributes, listeners } = useSortable({
     id: value.id,
@@ -87,6 +90,7 @@ function SortableMenuConfigurationRow({
         onClick={(e) => { if (!unavailable) onSelect(e.altKey); }}
       >
         {value.name}{unavailable && <span className="block text-text-muted">{unavailable}</span>}
+        {limitedLiveStatus && <span className="block text-text-muted">Limited live status</span>}
       </button>
       <button
         type="button"
@@ -423,6 +427,7 @@ export function SpawnConfigurationMenu({ option, anchor, keyboard, configuration
   ];
   const menuIndex = new Map(menuEntries.map((entry, index) => [entry.id, index]));
   const defaultsUnavailable = (decorate?.(option) ?? option).unavailable_reason;
+  const limitedLiveStatus = hasLimitedLiveStatus(option.capabilities);
   return createPortal(
     <div
       ref={panel}
@@ -505,7 +510,7 @@ export function SpawnConfigurationMenu({ option, anchor, keyboard, configuration
         <div role="menu" aria-label={login ? `${option.label} ${login.label} configurations` : `${option.label} configurations`}>
           <button type="button" role="menuitem" data-menu-index={menuIndex.get('defaults')} tabIndex={activeMenuIndex === menuIndex.get('defaults') ? 0 : -1} className={menuClass}
             aria-disabled={Boolean(defaultsUnavailable)} title={defaultsUnavailable}
-            onClick={(e) => { if (!defaultsUnavailable) select(option.id, e.altKey); }}>Spawn with defaults</button>
+            onClick={(e) => { if (!defaultsUnavailable) select(option.id, e.altKey); }}>Spawn with defaults{limitedLiveStatus && <span className="block text-text-muted">Limited live status</span>}</button>
           {!loaded && !error && <p role="presentation" className="px-3 py-1.5 text-xs text-text-muted">Loading configurations…</p>}
           {loaded && configurations.length === 0 && <p role="presentation" className="px-3 py-1.5 text-xs text-text-muted">No saved configurations</p>}
           <DndContext
@@ -533,6 +538,7 @@ export function SpawnConfigurationMenu({ option, anchor, keyboard, configuration
                     onSelect={(altKey) => select(value.spawn_option_id, altKey, value.id)}
                     onEdit={() => openDraft(value)}
                     onClone={() => openDraft(cloneConfiguration(value))}
+                    limitedLiveStatus={limitedLiveStatus}
                   />
                 );
               })}

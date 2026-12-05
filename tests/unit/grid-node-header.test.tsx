@@ -6,7 +6,8 @@ import { useMeshStore, type Mesh } from '../../src/stores/meshStore';
 import { useUIStore } from '../../src/stores/uiStore';
 
 // Irrelevant to chip styling — stub it.
-vi.mock('../../src/hooks/useProviderList', () => ({ useProviderList: () => [], __resetSharedProviderListForTests: () => {} }));
+const { providerListMock } = vi.hoisted(() => ({ providerListMock: vi.fn(() => []) }));
+vi.mock('../../src/hooks/useProviderList', () => ({ useProviderList: providerListMock, __resetSharedProviderListForTests: () => {} }));
 vi.mock('../../src/components/BuildRun/BuildRunDropdown', () => ({
   BuildRunDropdown: () => null,
 }));
@@ -113,6 +114,7 @@ describe('GridNodeHeader contextual information and actions', () => {
     useMeshStore.setState({ meshesById: new Map([[MESH.id, MESH]]), selectedMeshId: MESH.id });
     useUIStore.setState({ viewMode: 'mesh', probeOpen: false, probeTab: 'files', pendingCircuitRunFocus: null });
     summaryMock.mockReturnValue({ total: 6, added: 3, modified: 2, deleted: 1 });
+    providerListMock.mockReturnValue([]);
     prMock.mockReturnValue(null);
     telemetryMock.mockReturnValue(null);
     openInFileManagerMock.mockClear();
@@ -126,15 +128,29 @@ describe('GridNodeHeader contextual information and actions', () => {
     render(<GridNodeHeader nodeId={NODE.id} onBuildRun={() => {}} />);
     const dot = screen.getByRole('img', { name: 'Running' });
     expect(dot.getAttribute('title')).toContain('not confirmed yet');
-    expect(screen.queryByRole('img', { name: /Signal/ })).toBeNull();
+    expect(screen.queryByRole('img', { name: /Status unavailable/ })).toBeNull();
   });
 
   it('keeps a broken signal badged and its own fault in the tooltip', () => {
     seedAgentNodes([{ ...NODE, signal_health: 'unavailable' }], NODE.id);
     render(<GridNodeHeader nodeId={NODE.id} onBuildRun={() => {}} />);
-    expect(screen.getByRole('img', { name: 'Attention signal unavailable' })).toBeTruthy();
-    expect(screen.getByRole('img', { name: 'Running' }).getAttribute('title')).toContain('No status signal is reaching Buildmesh');
+    expect(screen.getByRole('img', { name: 'Status unavailable' })).toBeTruthy();
+    expect(screen.getByRole('img', { name: 'Running' }).getAttribute('title')).toContain('Live status is not reaching Buildmesh');
   });
+
+  it('does not badge unavailable live status when the harness has no observer', () => {
+    providerListMock.mockReturnValue([{
+      id: 'anthropic',
+      harness_id: 'anthropic',
+      capabilities: { requires_attention_hook: false, supports_passive_turn_watcher: false, is_plain_terminal: false },
+    }]);
+    seedAgentNodes([{ ...NODE, signal_health: 'unavailable' }], NODE.id);
+    render(<GridNodeHeader nodeId={NODE.id} onBuildRun={() => {}} />);
+    expect(screen.queryByRole('img', { name: 'Status unavailable' })).toBeNull();
+    expect(screen.getByRole('img', { name: 'Running' }).getAttribute('title')).toContain('Live status is limited for this harness');
+    expect(document.querySelector('svg title')?.textContent?.trim()).toBe('anthropic: limited live status');
+  });
+
   it('keeps metadata available on demand without repeating it in the title', () => {
     render(<GridNodeHeader nodeId={NODE.id} onBuildRun={() => {}} />);
     const header = screen.getByTestId('grid-node-header');
@@ -220,7 +236,7 @@ describe('GridNodeHeader contextual information and actions', () => {
     render(<GridNodeHeader nodeId={NODE.id} onBuildRun={() => {}} />);
 
     expect(screen.getByText('No session')).toBeTruthy();
-    expect(screen.getByRole('img', { name: 'Attention signal unavailable' })).toBeTruthy();
+    expect(screen.getByRole('img', { name: 'Status unavailable' })).toBeTruthy();
   });
 
   it('keeps git summary additions, modifications, and deletions semantically coloured in details', () => {

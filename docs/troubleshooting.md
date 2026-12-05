@@ -377,9 +377,11 @@ child or background work is still pending. Questions and approvals have separate
 labels. These observations survive reconnects; the mobile agent overview shows
 the last observation time and event source.
 
-`Signal degraded` means a callback could not be interpreted reliably.
-`Signal unavailable` means setup failed or the harness has no supported observer.
-If Codex repeatedly shows `Signal degraded` during tool use on Windows, older
+`Status unreliable` means a live status update could not be interpreted reliably.
+`Status unavailable` means a harness that supports live status is not delivering
+it for this node. If the harness has no live-status observer, Buildmesh instead
+treats that as a capability limit and discloses it without a warning badge.
+If Codex repeatedly shows `Status unreliable` during tool use on Windows, older
 Buildmesh callbacks could corrupt non-ASCII text before delivering it. Update
 Buildmesh and restart affected Codex nodes to refresh their launch-time hooks.
 A subsequent accepted lifecycle callback clears the warning.

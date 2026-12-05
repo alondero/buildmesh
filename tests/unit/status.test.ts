@@ -91,7 +91,7 @@ describe('lifecycleNodePatch', () => {
     expect(shown.label).toBe('Running');
     expect(patch).toEqual({ status: 'running', lifecycle: promotion });
     expect(patch).not.toHaveProperty('signal_health');
-    expect(getNodeStatusConfig({ ...stuck, ...patch }).title).toContain('Status reporting is not confirmed yet');
+    expect(getNodeStatusConfig({ ...stuck, ...patch }).title).toContain('Live status is not confirmed yet');
     expect(getNodeStatusConfig({ ...stuck, ...patch }).title).toContain('Last observed');
   });
 

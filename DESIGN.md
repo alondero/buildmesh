@@ -251,9 +251,11 @@ File-diff status letters (A/M/D/R/?) map to green/amber/red/violet/muted via
 **Signal health** (`signal_health` on the node) is a separate layer from status:
 `ok` (an observation was accepted), `degraded` (a callback arrived but could not
 be interpreted), `unavailable` (setup failed, or the harness declares no
-observer), and `unverified` (installed, not yet observed). Only
-`isSignalHealthProblem` — `degraded` and `unavailable` — earns a title-bar
-badge. `unverified` is a statement about the *absence* of evidence, so it is
+observer), and `unverified` (installed, not yet observed). Only actionable
+signal-health problems earn a title-bar badge: `degraded` always does;
+`unavailable` does when the harness supports live status but this node is not
+receiving it. `unavailable` on a harness with no observer is a static capability
+limit, so it is disclosed neutrally rather than badged as a node fault. `unverified` is a statement about the *absence* of evidence, so it is
 carried in the status tooltip (`signalHealthNote`) and never in a list's problem
 bucket. Treating "not yet known" as a warning trains users to ignore amber.
 
@@ -517,8 +519,10 @@ never invents a colour outside the status/accent tables.
 user can act on. `unverified` signal health — hooks installed, nothing observed
 yet — is the normal state of a healthy session between turns, so it gets no
 badge and no problem-bucket placement; it rides in the status dot's tooltip
-instead. Reserve the amber warning glyph for `degraded` and `unavailable`
-signal health and for a genuinely lost conversation. The shared predicate is
+instead. Reserve the amber warning glyph for `degraded` signal health,
+`unavailable` signal health on a harness that supports live status, and a
+genuinely lost conversation. A static lack of live-status support uses quiet
+capability disclosure instead of warning treatment. The shared predicate is
 `isSignalHealthProblem` in `src/lib/status.ts` — desktop and mobile must both
 use it so a node is never badged on one client and sorted as healthy on the
 other.

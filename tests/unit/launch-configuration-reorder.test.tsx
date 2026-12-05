@@ -74,7 +74,7 @@ const agyOption: SpawnOption = {
     harness_id: 'agy',
     supports_resume: true,
     auto_resume_on_startup: true,
-    requires_attention_hook: false,
+    requires_attention_hook: true,
     produces_readable_transcript: true,
     supports_passive_turn_watcher: false,
     attention_capability: { kind: 'none' },

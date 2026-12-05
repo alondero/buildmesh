@@ -25,7 +25,7 @@ import { useClickOutside } from '../../hooks/useClickOutside';
 import { useAriaMenu } from '../../hooks/useAriaMenu';
 import { focusWithoutScroll, useSubmenu } from '../../hooks/useSubmenu';
 import { dropdownId } from '../../lib/dropdownId';
-import { getNodeStatusConfig, needsAgentAttention } from '../../lib/status';
+import { getNodeStatusConfig, needsAgentAttention, signalCapabilitiesForNode } from '../../lib/status';
 import { NodeCluster } from './NodeCluster';
 import type { NodeActivityCluster } from '../../lib/nodeActivities';
 import { NodeCreationForm } from './NodeCreationForm';
@@ -689,7 +689,7 @@ function MeshItemView({
               {members.length > 0 ? (
                 <span role="img" aria-label={dotSummary} className="inline-flex items-center gap-[3px]">
                   {members.map((node) => {
-                    const config = getNodeStatusConfig(node);
+                    const config = getNodeStatusConfig(node, signalCapabilitiesForNode(node, providerList));
                     return (
                       <span
                         key={node.id}

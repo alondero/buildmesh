@@ -42,6 +42,19 @@ function activeChoice() {
 }
 
 describe('shared launch choice search', () => {
+
+  it('carries a static live-status limit into search results', async () => {
+    const perch = {
+      ...harness('perch', 'Perch'),
+      capabilities: { requires_attention_hook: false, supports_passive_turn_watcher: false, is_plain_terminal: false },
+    } as SpawnOption;
+    const user = userEvent.setup();
+    render(<GroupedProviderMenu providers={[perch]} onSelect={vi.fn()} />);
+    await user.type(searchBox(), 'perch');
+    const option = screen.getByRole('option', { name: 'Perch' });
+    expect(option.textContent).toContain('Limited live status');
+    expect(option.getAttribute('aria-describedby')).toBeTruthy();
+  });
   beforeEach(__resetHarnessLoginsForTests);
 
   it('types from a browse row and selects the exact configuration, parent and login', async () => {
