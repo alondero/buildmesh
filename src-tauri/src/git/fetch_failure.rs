@@ -62,29 +62,12 @@ pub enum FetchFailureClass {
     /// or the remote itself — changes: the remote has no such branch, the
     /// remote is gone, or the credentials are refused.
     Permanent,
-    /// The fetch hit its subprocess deadline (issue #2969): the remote or
-    /// the path to it did not answer in time. Usually transient, but a
-    /// remote that times out on every attempt is this Mesh's normal state
-    /// until it recovers, so repeated timeouts back off instead of paying
-    /// a wedged subprocess every three minutes.
     Timeout,
-    /// The transport failed before or during the fetch — DNS, connect,
-    /// reset, TLS (issue #2969). Like a timeout it may clear on its own,
-    /// so it shares the graduated backoff; a network that is down for an
-    /// hour should not cost a fetch attempt every three minutes either.
     Network,
-    /// Another recognisable-as-retryable failure that is neither a
-    /// deadline nor a transport error — local lock contention, a
-    /// repository that does not open right now, a message this module
-    /// does not recognise. Keeps the fixed background-sync cadence: the
-    /// pre-#2832 behaviour, preserved so an unrecognised failure never
-    /// silently stops a Mesh's sync.
     Transient,
 }
 
 impl FetchFailureClass {
-    /// Whether repeated failures of this class earn the graduated
-    /// transient backoff (`record_transient_failure`).
     pub fn backs_off_transiently(self) -> bool {
         matches!(self, Self::Timeout | Self::Network)
     }
@@ -160,20 +143,7 @@ fn names_a_missing_repository(reason: &str) -> bool {
 /// `fatal: unable to access 'https://…': The requested URL returned error:
 /// 403` is a refused repository, not a flaky network.
 ///
-/// A deadline is its own class, and so is a transport failure (issue
-/// #2969): both are shapes where the *next* attempt may well succeed, but
-/// where repeating at the fixed cadence while the condition persists is
-/// pure waste — each attempt holds a subprocess tree until its deadline.
-/// Everything else — local contention and a message this function does
-/// not recognise alike — stays `Transient`, the pre-#2832 behaviour, so an
-/// unrecognised failure must not silently stop a Mesh's sync.
-/// stderr fragments that mean the transport itself failed (issue #2969).
 ///
-/// Matched only after the permanent markers and the deadline shapes, so a
-/// refusal behind a transport prefix still reads as permanent and a
-/// connect timeout still reads as a timeout. Deliberately the common curl
-/// / git transport wordings; an unrecognised transport failure falls back
-/// to `Transient` and keeps the fixed cadence rather than guessing.
 const NETWORK_MARKERS: &[&str] = &[
     "could not resolve host",
     "name or service not known",
@@ -523,7 +493,6 @@ pub fn record_permanent_failure(
 }
 
 /// Record a successful fetch: the Mesh's permanent-failure record is over.
-///
 /// A fetch that reached the remote proves the permanent condition is gone,
 /// so the Mesh's next background sync runs on the normal schedule instead
 /// of waiting out a backoff that does not apply.
@@ -534,17 +503,10 @@ pub fn record_success(mesh_path: &str) -> bool {
     permanent || transient
 }
 
-/// The wait after a Mesh's first consecutive timeout / network failure.
-/// Mirrors `pool_worker::BACKGROUND_SYNC_INTERVAL` (three minutes): the
-/// first failure still retries on the normal background cadence, and the
-/// backoff only bites from the second consecutive failure on.
 pub const TRANSIENT_BASE_INTERVAL: Duration = Duration::from_secs(3 * 60);
 
-/// The longest the transient backoff ever waits between two attempts.
 pub const TRANSIENT_MAX_INTERVAL: Duration = Duration::from_secs(30 * 60);
 
-/// The interval to wait after the `failures`-th consecutive timeout /
-/// network failure: 3 min, 6 min, 12 min, 24 min, then capped at 30 min.
 pub fn transient_interval_for(failures: u32) -> Duration {
     if failures <= 1 {
         return TRANSIENT_BASE_INTERVAL;
@@ -557,35 +519,21 @@ pub fn transient_interval_for(failures: u32) -> Duration {
     Duration::from_secs(seconds)
 }
 
-/// One Mesh's timeout / network failure record.
 #[derive(Debug, Clone)]
 pub struct TransientFailure {
-    /// Consecutive timeout / network failures since the last success.
     pub failures: u32,
-    /// How long the next attempt has to wait.
     pub interval: Duration,
-    /// When the next attempt may run.
     pub next_attempt: Instant,
 }
 
-/// What a recorded transient failure means for the caller's log line.
 #[derive(Debug, Clone, Copy)]
 pub struct TransientFailureReport {
-    /// `true` for the Mesh's first timeout / network failure since its
-    /// last success — the line that tells the operator the Mesh is now
-    /// backing off rather than failing silently every interval.
     pub first: bool,
-    /// `true` when the retry interval changed. Once the interval reaches
-    /// [`TRANSIENT_MAX_INTERVAL`] it stops changing, so retries after
-    /// that are silent: the escalation has already been reported.
     pub interval_changed: bool,
-    /// How many consecutive timeout / network failures have now happened.
     pub failures: u32,
-    /// How long until the next attempt.
     pub interval: Duration,
 }
 
-/// The per-Mesh timeout / network failure records.
 static TRANSIENT_FAILURES: Lazy<Mutex<HashMap<String, TransientFailure>>> =
     Lazy::new(|| Mutex::new(HashMap::new()));
 
@@ -596,8 +544,6 @@ fn with_transient_records<R>(f: impl FnOnce(&mut HashMap<String, TransientFailur
     }
 }
 
-/// Whether `mesh_path` may attempt a background fetch right now given its
-/// timeout / network history. A Mesh with no record is always allowed.
 pub fn allows_transient_attempt(mesh_path: &str, now: Instant) -> bool {
     let key = mesh_key(mesh_path);
     with_transient_records(|map| match map.get(&key) {
@@ -606,9 +552,6 @@ pub fn allows_transient_attempt(mesh_path: &str, now: Instant) -> bool {
     })
 }
 
-/// Record a timeout / network failure and return the report the caller
-/// should log. `None` for classes that do not back off (`Permanent` owns
-/// its own registry; other `Transient` shapes keep the fixed cadence).
 pub fn record_transient_failure(
     mesh_path: &str,
     class: FetchFailureClass,
