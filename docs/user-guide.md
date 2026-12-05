@@ -817,6 +817,12 @@ Click the message or **Open agent** to go directly to that agent's terminal
 and input controls, including when it is in another Mesh or a reviewer tab.
 The notification includes the question when the harness supplies it.
 
+When the agent card shows a resolution banner for a permission request,
+command confirmation, or finished turn, use its buttons or focus the banner
+itself and press the key in its label. Bare Y, N, and Enter keystrokes in the
+terminal remain terminal input, so answer prompts there as the harness presented
+them.
+
 If the toast has disappeared, open the title-bar bell and find the request
 under **Needs attention**. **Open agent** works there too, including after
 restarting Buildmesh. Opening a request marks the notification read; it stays

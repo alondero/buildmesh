@@ -1,5 +1,5 @@
 import { useDraggable, useDroppable } from '@dnd-kit/core';
-import { memo, Suspense, lazy, useEffect, useMemo, useState, type KeyboardEvent } from 'react';
+import { memo, Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAgentNodeStore } from '../../stores/agentNodeStore';
 import { selectedActivityMember } from '../../hooks/useScope';
@@ -181,25 +181,6 @@ function NodeCardView({ nodeId, memberIds: memberIdsProp, isActive, onActivate, 
     closeUtility(nodeId, id);
   };
 
-  // Y/N/Enter shortcut handler for semantic attention. The keyboard
-  // listener is attached via React's `onKeyDown` so React's synthetic
-  // event system handles delegation — we don't manually bind a document
-  // listener. The `node` reference is safe to read here because the
-  // early-return above guarantees it.
-  const handleNodeKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (!cardActive || showingUtility || !semanticTurn || event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
-    const target = event.target as HTMLElement;
-    if (!target.classList.contains('xterm-helper-textarea')) return;
-    const key = event.key.toLowerCase();
-    if (semanticTurn.kind === 'turn_finished' && key === 'enter') {
-      event.preventDefault();
-      void clearAttention(node.id);
-    } else if (semanticTurn.kind !== 'turn_finished' && (key === 'y' || key === 'n' || key === 'enter')) {
-      event.preventDefault();
-      void writeToAgent(node.id, key === 'n' ? 'n\r' : 'y\r');
-    }
-  };
-
   // `animate-border-pulse` draws its ring in the padding, where the border
   // would be, and animates only the ring's opacity, not the card's paint.
   const borderClass = members.some(n => n.status === 'awaiting_input')
@@ -219,7 +200,6 @@ function NodeCardView({ nodeId, memberIds: memberIdsProp, isActive, onActivate, 
         else if (current && members.some(n => n.id === current.nodeId)) choose(current.nodeId, current.utility);
         else choose(selectedId, showingUtility);
       }}
-      onKeyDown={handleNodeKeyDown}
       className={`relative flex-1 flex flex-col bg-bg-card rounded-sm overflow-hidden group transition-[color,background-color,border-color,opacity] ${borderClass} ${isDragging ? 'opacity-40' : ''}`}
     >
       <GridNodeHeader
@@ -250,8 +230,8 @@ function NodeCardView({ nodeId, memberIds: memberIdsProp, isActive, onActivate, 
         <SemanticTurnBanner
           turn={semanticTurn}
           isActive={cardActive}
-          onResolve={(data) => { void writeToAgent(node.id, data); }}
-          onFinish={() => { void clearAttention(node.id); }}
+          onResolve={(data) => writeToAgent(node.id, data)}
+          onFinish={() => clearAttention(node.id)}
         />
       )}
       <div role={hasTabs ? 'tabpanel' : undefined} id={`activity-panel-${nodeId}`}
