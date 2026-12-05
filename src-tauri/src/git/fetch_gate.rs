@@ -115,6 +115,7 @@ impl FetchGate {
         }
     }
 
+    #[cfg(test)]
     pub fn stats(&self) -> (usize, usize, usize) {
         let state = self.lock_state();
         (

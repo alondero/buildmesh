@@ -116,8 +116,6 @@ where
     }
 }
 
-///
-///
 pub fn with_mesh_sync_lock_coalesced<F, R>(mesh_path: &str, f: F) -> R
 where
     F: FnOnce() -> R,
