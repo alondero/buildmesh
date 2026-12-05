@@ -14,6 +14,10 @@ mod status_bench;
 mod status_counts;
 
 #[cfg(test)]
+#[path = "git_batch_tests.rs"]
+mod batch_tests;
+
+#[cfg(test)]
 mod tests {
     #[test]
     fn scoped_project_status_stage_and_revert_use_repository_paths() {

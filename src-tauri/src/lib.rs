@@ -178,6 +178,7 @@ pub fn run() {
     let app = tauri::Builder::default()
         .manage(crate::companion::CompanionState::default())
         .manage(crate::services::gh_auth_cache::GhAuthCache::new())
+        .manage(crate::git::topology::TopologyCache::default())
         // Durable last-known Usage Meter readings (ADR-0037). Resolves the app
         // data dir lazily per call, since `manage` runs before `setup()`.
         .manage(crate::services::usage::last_known::UsageLastKnownCache::new())
@@ -553,6 +554,7 @@ pub fn run() {
             commands::git::get_default_branch,
             commands::git::git_sync,
             commands::git::get_mesh_health,
+            commands::git::get_mesh_git_state_batch,
             commands::git::get_mesh_git_static,
             commands::git::restore_mesh_to_base,
             commands::git::free_base_branch,

@@ -8,6 +8,7 @@ use std::time::Duration;
 use git2::Repository;
 
 use crate::git::primitives;
+use crate::git::topology::TopologyCache;
 use crate::models::{HoldingWorktree, MeshHealth};
 use crate::process_util::git_command;
 
@@ -111,6 +112,14 @@ fn finalize_branch(local: &str) -> Option<String> {
 /// command fills it in via `find_base_branch_holder` (which needs the
 /// agent-node active-paths list, not available here).
 pub(crate) fn compute_mesh_health(repo: &Repository, base_ref: &str) -> Result<MeshHealth, String> {
+    compute_mesh_health_with_topology(repo, base_ref, &TopologyCache::default())
+}
+
+pub(crate) fn compute_mesh_health_with_topology(
+    repo: &Repository,
+    base_ref: &str,
+    topology: &TopologyCache,
+) -> Result<MeshHealth, String> {
     let local_base_branch = parse_local_branch(base_ref);
 
     // Read HEAD state. `head()` errors on an unborn HEAD (no commits yet).
@@ -144,6 +153,7 @@ pub(crate) fn compute_mesh_health(repo: &Repository, base_ref: &str) -> Result<M
         repo,
         current_branch.as_deref(),
         local_base_branch.as_deref(),
+        topology,
     );
     let is_drifted = compute_is_drifted(
         repo,
@@ -184,6 +194,7 @@ fn compute_unpushed(
     repo: &Repository,
     current_branch: Option<&str>,
     local_base_branch: Option<&str>,
+    topology: &TopologyCache,
 ) -> (bool, u32) {
     let Some(branch) = current_branch else {
         return (false, 0);
@@ -203,7 +214,7 @@ fn compute_unpushed(
                 if let (Some(head_oid), Some(up_oid)) =
                     (repo.head().ok().and_then(|h| h.target()), up_ref.target())
                 {
-                    if let Ok((ahead, _)) = primitives::ahead_behind(repo, head_oid, up_oid) {
+                    if let Ok((ahead, _)) = topology.ahead_behind(repo, head_oid, up_oid) {
                         return (true, ahead);
                     }
                 }
@@ -225,7 +236,7 @@ fn compute_unpushed(
             if b == h {
                 return (false, 0);
             }
-            if let Ok((ahead, _)) = primitives::ahead_behind(repo, h, b) {
+            if let Ok((ahead, _)) = topology.ahead_behind(repo, h, b) {
                 return (false, ahead);
             }
         }
@@ -331,10 +342,20 @@ fn base_branch_holder_path(
         for wt_name in names.iter().filter_map(|name| name.ok().flatten()) {
             if let Ok(wt) = repo.find_worktree(wt_name) {
                 let path = wt.path();
-                if let Ok(wt_repo) = Repository::open(path) {
-                    if primitives::head_branch_name(&wt_repo).as_deref() == Some(local_base_branch)
-                    {
-                        return Some(path.to_path_buf());
+                match linked_worktree_head_branch(repo, wt_name) {
+                    Some(branch) => {
+                        if branch.as_deref() == Some(local_base_branch) {
+                            return Some(path.to_path_buf());
+                        }
+                    }
+                    None => {
+                        if let Ok(wt_repo) = Repository::open(path) {
+                            if primitives::head_branch_name(&wt_repo).as_deref()
+                                == Some(local_base_branch)
+                            {
+                                return Some(path.to_path_buf());
+                            }
+                        }
                     }
                 }
             }
@@ -343,19 +364,32 @@ fn base_branch_holder_path(
     None
 }
 
-/// The whole mesh-health snapshot for the repository at `host_path`.
-///
-/// One open for the snapshot and its holder refinement — the holder lookup
-/// needs the same repository, and the command layer must not hold a
-/// `Repository` to get there (issue #2526).
-pub(crate) fn mesh_health_at(
+fn linked_worktree_head_branch(repo: &Repository, worktree_name: &str) -> Option<Option<String>> {
+    let head_path = repo
+        .commondir()
+        .join("worktrees")
+        .join(worktree_name)
+        .join("HEAD");
+    let contents = std::fs::read_to_string(head_path).ok()?;
+    let head = contents.lines().next()?.trim();
+    if let Some(branch) = head.strip_prefix("ref: refs/heads/") {
+        return Some(Some(branch.to_string()));
+    }
+    if head.starts_with("ref: ") || git2::Oid::from_str(head).is_ok() {
+        return Some(None);
+    }
+    None
+}
+
+pub(crate) fn mesh_health_at_with_topology(
     host_path: &str,
     base_ref: &str,
     active_paths: impl FnOnce() -> Result<Vec<String>, String>,
+    topology: &TopologyCache,
 ) -> Result<MeshHealth, String> {
     let repo = primitives::open_at(host_path)
         .map_err(|e| format!("failed to open repo at {}: {}", host_path, e))?;
-    let mut health = compute_mesh_health(&repo, base_ref)?;
+    let mut health = compute_mesh_health_with_topology(&repo, base_ref, topology)?;
     let holder_path = health
         .local_base_branch
         .as_deref()

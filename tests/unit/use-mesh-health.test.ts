@@ -64,10 +64,23 @@ function callsTo(cmd: string): number {
   return mockInvoke.mock.calls.filter((c) => c[0] === cmd).length;
 }
 
+let healthPayload = HEALTH_A;
+
 beforeEach(() => {
   focusCb = null;
+  healthPayload = HEALTH_A;
   mockInvoke.mockReset();
-  mockInvoke.mockResolvedValue(HEALTH_A);
+  mockInvoke.mockImplementation((cmd: string, args?: { meshIds?: number[] }) => {
+    if (cmd !== 'get_mesh_git_state_batch') return Promise.resolve(undefined);
+    return Promise.resolve({
+      branch_statuses: [],
+      mesh_healths: (args?.meshIds ?? []).map((mesh_id) => ({
+        mesh_id,
+        health: healthPayload,
+        error: null,
+      })),
+    });
+  });
 });
 
 // Restore the per-test `Date.now` spies (the freshness-window jumps) so a
@@ -86,7 +99,10 @@ describe('useMeshHealth — dual-key shape integration', () => {
   it('fetches MeshHealth on mount, keyed by meshId', async () => {
     const { result } = renderHook(() => useMeshHealth(7, MESH_PATH));
     await waitFor(() => expect(result.current.health).toEqual(HEALTH_A));
-    expect(mockInvoke).toHaveBeenCalledWith('get_mesh_health', { meshId: 7 });
+    expect(mockInvoke).toHaveBeenCalledWith(
+      'get_mesh_git_state_batch',
+      expect.objectContaining({ branchPaths: [], meshIds: [7] }),
+    );
   });
 
   // The dual-key shape: subscription is on a different `path` than the
@@ -95,7 +111,7 @@ describe('useMeshHealth — dual-key shape integration', () => {
   it('refetches (not serves stale) when GIT_CHANGED fires for the watched path', async () => {
     const { result } = renderHook(() => useMeshHealth(7, MESH_PATH));
     await waitFor(() => expect(result.current.health).toEqual(HEALTH_A));
-    expect(callsTo('get_mesh_health')).toBe(1);
+    expect(callsTo('get_mesh_git_state_batch')).toBe(1);
 
     // The Mesh drifted (HEAD moved to feature/x, 3 commits unpushed).
     // Jump Date.now() past the client's freshness window (see
@@ -103,13 +119,13 @@ describe('useMeshHealth — dual-key shape integration', () => {
     // immediate-refetch path — inside the window, bus events are absorbed
     // into a trailing refetch (same pattern as use-open-pr.test.ts).
     vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 10_000);
-    mockInvoke.mockResolvedValue(HEALTH_DRIFTED);
+    healthPayload = HEALTH_DRIFTED;
     await act(async () => {
       await emit('git-changed', { path: MESH_PATH });
     });
 
     await waitFor(() => expect(result.current.health).toEqual(HEALTH_DRIFTED));
-    expect(callsTo('get_mesh_health')).toBe(2);
+    expect(callsTo('get_mesh_git_state_batch')).toBe(2);
   });
 
   // Regression for issue #304: the file_watcher emits the worktree
@@ -121,14 +137,14 @@ describe('useMeshHealth — dual-key shape integration', () => {
   it('refetches when GIT_CHANGED fires for a worktree subdir of the mesh', async () => {
     const { result } = renderHook(() => useMeshHealth(7, MESH_PATH));
     await waitFor(() => expect(result.current.health).toEqual(HEALTH_A));
-    expect(callsTo('get_mesh_health')).toBe(1);
+    expect(callsTo('get_mesh_git_state_batch')).toBe(1);
 
     // Jump Date.now() past the client's freshness window (see
     // minRefetchIntervalMs) so this test keeps asserting the
     // immediate-refetch path — inside the window, bus events are absorbed
     // into a trailing refetch (same pattern as use-open-pr.test.ts).
     vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 10_000);
-    mockInvoke.mockResolvedValue(HEALTH_DRIFTED);
+    healthPayload = HEALTH_DRIFTED;
     await act(async () => {
       await emit('git-changed', {
         path: WORKTREE_PATH,
@@ -136,7 +152,7 @@ describe('useMeshHealth — dual-key shape integration', () => {
       });
     });
 
-    await waitFor(() => expect(callsTo('get_mesh_health')).toBe(2));
+    await waitFor(() => expect(callsTo('get_mesh_git_state_batch')).toBe(2));
     expect(result.current.health).toEqual(HEALTH_DRIFTED);
   });
 
@@ -153,7 +169,7 @@ describe('useMeshHealth — dual-key shape integration', () => {
     // immediate-refetch path — inside the window, bus events are absorbed
     // into a trailing refetch (same pattern as use-open-pr.test.ts).
     vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 10_000);
-    mockInvoke.mockResolvedValue(HEALTH_DRIFTED);
+    healthPayload = HEALTH_DRIFTED;
     await act(async () => {
       await emit('git-changed', {
         path: '\\\\wsl$\\Ubuntu\\home\\user\\repo\\.claude\\worktrees\\gentle-fox',
@@ -161,7 +177,7 @@ describe('useMeshHealth — dual-key shape integration', () => {
       });
     });
 
-    await waitFor(() => expect(callsTo('get_mesh_health')).toBe(2));
+    await waitFor(() => expect(callsTo('get_mesh_git_state_batch')).toBe(2));
   });
 
   // The dual-key hook + `refetchOnFocus: true` combination: when the
@@ -172,16 +188,16 @@ describe('useMeshHealth — dual-key shape integration', () => {
   it('refetches when the window regains focus (refetchOnFocus: true)', async () => {
     const { result } = renderHook(() => useMeshHealth(7, MESH_PATH));
     await waitFor(() => expect(result.current.health).toEqual(HEALTH_A));
-    expect(callsTo('get_mesh_health')).toBe(1);
+    expect(callsTo('get_mesh_git_state_batch')).toBe(1);
 
     // A focus listener was registered via `getCurrentWindow().onFocusChanged`.
     expect(focusCb).not.toBeNull();
 
-    mockInvoke.mockResolvedValue(HEALTH_DRIFTED);
+    healthPayload = HEALTH_DRIFTED;
     await act(async () => {
       focusCb?.({ payload: true });
     });
-    await waitFor(() => expect(callsTo('get_mesh_health')).toBe(2));
+    await waitFor(() => expect(callsTo('get_mesh_git_state_batch')).toBe(2));
     expect(result.current.health).toEqual(HEALTH_DRIFTED);
 
     // Losing focus does NOT refetch.
@@ -189,7 +205,7 @@ describe('useMeshHealth — dual-key shape integration', () => {
       focusCb?.({ payload: false });
     });
     await new Promise((r) => setTimeout(r, 0));
-    expect(callsTo('get_mesh_health')).toBe(2);
+    expect(callsTo('get_mesh_git_state_batch')).toBe(2);
   });
 
   // A GIT_CHANGED for a DIFFERENT path must NOT refetch this hook's
@@ -198,13 +214,13 @@ describe('useMeshHealth — dual-key shape integration', () => {
   it('does NOT refetch when GIT_CHANGED fires for an unrelated path', async () => {
     const { result } = renderHook(() => useMeshHealth(7, MESH_PATH));
     await waitFor(() => expect(result.current.health).toEqual(HEALTH_A));
-    expect(callsTo('get_mesh_health')).toBe(1);
+    expect(callsTo('get_mesh_git_state_batch')).toBe(1);
 
     await act(async () => {
       await emit('git-changed', { path: 'X:\\other-repo' });
     });
     await new Promise((r) => setTimeout(r, 0));
-    expect(callsTo('get_mesh_health')).toBe(1);
+    expect(callsTo('get_mesh_git_state_batch')).toBe(1);
     expect(result.current.health).toEqual(HEALTH_A);
   });
 
@@ -231,7 +247,52 @@ describe('useMeshHealth — dual-key shape integration', () => {
       await emit('git-changed', { path: MESH_PATH });
     });
     await new Promise((r) => setTimeout(r, 0));
-    expect(callsTo('get_mesh_health')).toBe(1);
+    expect(callsTo('get_mesh_git_state_batch')).toBe(1);
+  });
+
+
+  it('refetches when GIT_CHANGED fires under the custom effective worktree container', async () => {
+    const customDir = 'X:/custom/mesh-nodes';
+    mockInvoke.mockImplementation((cmd: string, args?: { meshIds?: number[] }) => {
+      if (cmd === 'get_worktree_directory_config') {
+        return Promise.resolve({
+          effective_directory: customDir,
+          source: 'mesh',
+          mesh_override: customDir,
+          app_default: '.worktrees',
+        });
+      }
+      if (cmd !== 'get_mesh_git_state_batch') return Promise.resolve(undefined);
+      return Promise.resolve({
+        branch_statuses: [],
+        mesh_healths: (args?.meshIds ?? []).map((mesh_id) => ({
+          mesh_id,
+          health: healthPayload,
+          error: null,
+        })),
+      });
+    });
+
+    const { result } = renderHook(() => useMeshHealth(7, MESH_PATH));
+    await waitFor(() => expect(result.current.health).toEqual(HEALTH_A));
+    await waitFor(() => expect(mockInvoke).toHaveBeenCalledWith(
+      'get_worktree_directory_config',
+      { meshId: 7 },
+    ));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 10_000);
+    healthPayload = HEALTH_DRIFTED;
+    await act(async () => {
+      await emit('git-changed', {
+        path: `${customDir}/gentle-fox`,
+        internal_path: `${customDir}/gentle-fox`,
+      });
+    });
+
+    await waitFor(() => expect(result.current.health).toEqual(HEALTH_DRIFTED));
   });
 
   // Sanity check that the `refresh()` handle is exposed (matches the
@@ -239,13 +300,13 @@ describe('useMeshHealth — dual-key shape integration', () => {
   it('exposes a refresh() handle that re-invokes the IPC', async () => {
     const { result } = renderHook(() => useMeshHealth(7, MESH_PATH));
     await waitFor(() => expect(result.current.health).toEqual(HEALTH_A));
-    expect(callsTo('get_mesh_health')).toBe(1);
+    expect(callsTo('get_mesh_git_state_batch')).toBe(1);
 
-    mockInvoke.mockResolvedValue(HEALTH_DRIFTED);
+    healthPayload = HEALTH_DRIFTED;
     await act(async () => {
       result.current.refresh();
     });
-    await waitFor(() => expect(callsTo('get_mesh_health')).toBe(2));
+    await waitFor(() => expect(callsTo('get_mesh_git_state_batch')).toBe(2));
     expect(result.current.health).toEqual(HEALTH_DRIFTED);
   });
 });
