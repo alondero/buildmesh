@@ -21,6 +21,14 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 
+fn mesh_health_at(
+    host_path: &str,
+    base_ref: &str,
+    active_paths: impl FnOnce() -> Result<Vec<String>, String>,
+) -> Result<MeshHealth, String> {
+    mesh_health_at_with_topology(host_path, base_ref, active_paths, &TopologyCache::default())
+}
+
 /// Unique temp directory with RAII cleanup on drop. Tracks any sibling
 /// "outer" directories it created (for worktrees that must live outside
 /// the root to keep the root's working tree clean for the dirty/unpushed
@@ -493,6 +501,24 @@ fn hostage_detected_when_linked_worktree_holds_base_branch() {
     let h = holder.unwrap();
     assert!(h.path.contains("wt-main"));
     assert!(!h.is_active);
+}
+
+#[test]
+fn hostage_scan_reads_linked_worktree_head_metadata_without_opening_the_worktree() {
+    let mut td = TempDir::new();
+    let repo = init_repo(td.path());
+    move_root_off_main(&repo);
+    let wt_path = td.outer("wt-metadata-only");
+    add_worktree_on_branch(&repo, &wt_path, "main");
+
+    fs::remove_dir_all(&wt_path).unwrap();
+
+    let holder = find_base_branch_holder(&repo, "main", &[]);
+    assert!(
+        holder.is_some(),
+        "the admin HEAD metadata still records main as checked out"
+    );
+    assert!(holder.unwrap().path.contains("wt-metadata-only"));
 }
 
 #[test]

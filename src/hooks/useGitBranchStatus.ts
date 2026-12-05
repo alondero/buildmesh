@@ -1,13 +1,14 @@
 import { createPathKeyedCache } from '../lib/pathInvalidatedCache';
 import { usePathInvalidatedQuery } from './usePathInvalidatedQuery';
-import { getGitBranchStatus, type GitBranchStatus } from '../lib/tauri';
+import { type GitBranchStatus } from '../lib/tauri';
+import { meshGitStateBatcher } from '../lib/meshGitStateBatch';
 
 // Module-level shared client, keyed by repo path. `MeshItem` (mesh root) and
 // the 🌳 Worktree Manager tab (node path) both read through this hook, so
 // two views of the same path dedupe onto one fetch + one GIT_CHANGED
 // subscription.
 const branchStatusClient = createPathKeyedCache<GitBranchStatus>({
-  fetcher: getGitBranchStatus,
+  fetcher: (path) => meshGitStateBatcher.branchStatus(path),
   name: 'gitBranchStatus',
   // Ahead/behind + short-SHA walk. Branch state changes far less often than
   // file contents, but every agent file-write fires GIT_CHANGED — 3s bounds

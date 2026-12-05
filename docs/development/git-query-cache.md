@@ -16,6 +16,35 @@ That shared singleton is process-lifetime state. This document is the
 contract for how much of it buildmesh keeps, and for how fresh a value read
 out of it is allowed to be.
 
+## Sidebar batch fan-in and backend topology cache
+
+Branch-status and mesh-health freshness still belong to the path-keyed cache
+clients below. `src/lib/meshGitStateBatch.ts` sits underneath those clients
+and owns only IPC fan-in: reads requested in the same JavaScript turn are
+coalesced into one `get_mesh_git_state_batch` call, then distributed back to
+the row that asked. Duplicate keys share one in-flight row. The batch wire
+carries per-row `error` values so one missing repository or mesh cannot fail
+its siblings; a malformed or legacy batch response degrades to the original
+per-row commands rather than subtracting Git state from the sidebar.
+
+The batch command computes duplicate lexical key spellings once while returning
+one row for every requested key spelling, because those spellings remain
+distinct cache keys in the frontend. Rows are computed on independent worker
+threads and streamed over the command's row channel as each one finishes, so a
+slow repository does not hold back unrelated rows; the final response remains
+the complete batch for legacy-type consumers and missing-row checks. Per-row
+`null` and error semantics are the same as the individual commands. Its
+injectable `TopologyCache` memoizes ahead/behind graph walks keyed by commit
+object IDs only when the repository has no shallow, graft, or replace-ref
+state; those mutable topology inputs always bypass the cache. Mutable facts —
+HEAD, refs, dirty state, upstream configuration, and worktree metadata — are
+read fresh on every query, so focus refreshes and external Git operations do
+not depend on a time-based backend cache for correctness. The base-branch-holder
+scan reads each linked worktree's administrative HEAD metadata first and
+falls back to opening that one worktree only when the metadata is missing or
+malformed; it no longer opens every linked worktree repository for every
+mesh-health refresh.
+
 ## Three independent clocks
 
 A key's freshness is not one setting. Three distinct mechanisms, often with

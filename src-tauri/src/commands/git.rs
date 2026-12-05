@@ -16,7 +16,7 @@ use crate::services::gh_auth_cache::GhAuthCache;
 
 use crate::db;
 use crate::env::to_host_path;
-use crate::git::{health, index, primitives, state};
+use crate::git::{health, index, primitives, state, topology::TopologyCache};
 use crate::models::MeshHealth;
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -127,12 +127,50 @@ pub(crate) fn get_git_branch_status_blocking(
     let Ok(Some(status)) = state::branch_status_at(&path) else {
         return Ok(None);
     };
-    Ok(Some(GitBranchStatus {
+    Ok(Some(branch_status_wire(status)))
+}
+
+fn get_git_branch_status_blocking_with_topology(
+    path: String,
+    topology: &TopologyCache,
+) -> Result<Option<GitBranchStatus>, String> {
+    let Ok(Some(status)) = state::branch_status_at_with_topology(&path, topology) else {
+        return Ok(None);
+    };
+    Ok(Some(branch_status_wire(status)))
+}
+
+fn branch_status_wire(status: state::BranchStatus) -> GitBranchStatus {
+    GitBranchStatus {
         name: status.name,
         ahead: status.ahead,
         behind: status.behind,
         short_sha: status.short_sha,
-    }))
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "MeshGitBranchStatusEntry.ts")]
+pub struct MeshGitBranchStatusEntry {
+    pub path: String,
+    pub status: Option<GitBranchStatus>,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "MeshGitHealthEntry.ts")]
+pub struct MeshGitHealthEntry {
+    #[ts(as = "i32")]
+    pub mesh_id: i64,
+    pub health: Option<MeshHealth>,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "MeshGitStateBatch.ts")]
+pub struct MeshGitStateBatch {
+    pub branch_statuses: Vec<MeshGitBranchStatusEntry>,
+    pub mesh_healths: Vec<MeshGitHealthEntry>,
 }
 
 /// Get git status for a directory — returns list of changed files with per-file
@@ -640,17 +678,29 @@ pub async fn get_mesh_health(mesh_id: i64) -> Result<MeshHealth, String> {
 
 /// Sync core for [`get_mesh_health`].
 pub(crate) fn get_mesh_health_blocking(mesh_id: i64) -> Result<MeshHealth, String> {
+    get_mesh_health_blocking_with_topology(mesh_id, &TopologyCache::default())
+}
+
+fn get_mesh_health_blocking_with_topology(
+    mesh_id: i64,
+    topology: &TopologyCache,
+) -> Result<MeshHealth, String> {
     let mesh =
         db::get_mesh_by_id(mesh_id).map_err(|e| format!("mesh {} not found: {}", mesh_id, e))?;
     let host_path = to_host_path(&mesh.path);
 
-    let mut snapshot = health::mesh_health_at(&host_path, &mesh.base_ref, || {
-        let nodes = crate::git::project::repository_nodes(
-            &mesh.path,
-            db::list_agent_nodes().map_err(|e| format!("failed to list agent nodes: {e}"))?,
-        )?;
-        Ok(crate::git::project::active_paths(&nodes))
-    })
+    let mut snapshot = health::mesh_health_at_with_topology(
+        &host_path,
+        &mesh.base_ref,
+        || {
+            let nodes = crate::git::project::repository_nodes(
+                &mesh.path,
+                db::list_agent_nodes().map_err(|e| format!("failed to list agent nodes: {e}"))?,
+            )?;
+            Ok(crate::git::project::active_paths(&nodes))
+        },
+        topology,
+    )
     .map_err(|e| {
         crate::services::mesh_folder::mark_if_missing_or_not_a_repository(&mesh.path, e)
     })?;
@@ -659,6 +709,217 @@ pub(crate) fn get_mesh_health_blocking(mesh_id: i64) -> Result<MeshHealth, Strin
     // something they have to find in the log.
     snapshot.pool_fill_failure = crate::services::warm_pool::fill_failure_for_mesh(mesh_id);
     Ok(snapshot)
+}
+
+const MAX_MESH_GIT_STATE_BATCH_KEYS: usize = 1024;
+
+#[command]
+pub async fn get_mesh_git_state_batch(
+    cache: tauri::State<'_, TopologyCache>,
+    branch_paths: Vec<String>,
+    mesh_ids: Vec<i64>,
+    on_rows: tauri::ipc::Channel<MeshGitStateBatch>,
+) -> Result<MeshGitStateBatch, String> {
+    let cache = cache.inner().clone();
+    crate::commands::run_blocking("get_mesh_git_state_batch", move || {
+        get_mesh_git_state_batch_blocking_with_rows(
+            &cache,
+            branch_paths,
+            mesh_ids,
+            Some(&on_rows),
+            None,
+        )
+    })
+    .await
+}
+
+enum ComputedMeshGitRow {
+    Branch(usize, (Option<GitBranchStatus>, Option<String>)),
+    Health(usize, (Option<MeshHealth>, Option<String>)),
+}
+
+fn lexical_path_key(path: &str) -> String {
+    lexical_path_key_for_platform(path, cfg!(target_os = "windows"))
+}
+
+pub(crate) fn lexical_path_key_for_platform(path: &str, windows_separators: bool) -> String {
+    let host = to_host_path(path);
+    if windows_separators {
+        host.trim_end_matches(['/', '\\']).replace('\\', "/")
+    } else {
+        host.trim_end_matches('/').to_string()
+    }
+}
+
+pub(crate) fn get_mesh_git_state_batch_blocking_with_rows(
+    topology: &TopologyCache,
+    branch_paths: Vec<String>,
+    mesh_ids: Vec<i64>,
+    row_channel: Option<&tauri::ipc::Channel<MeshGitStateBatch>>,
+    worker_setup: Option<&(dyn Fn() -> Box<dyn std::any::Any> + Send + Sync)>,
+) -> Result<MeshGitStateBatch, String> {
+    if branch_paths.len() > MAX_MESH_GIT_STATE_BATCH_KEYS
+        || mesh_ids.len() > MAX_MESH_GIT_STATE_BATCH_KEYS
+    {
+        return Err(format!(
+            "mesh Git-state batch is limited to {} keys per kind",
+            MAX_MESH_GIT_STATE_BATCH_KEYS
+        ));
+    }
+
+    let mut path_indexes = std::collections::HashMap::new();
+    let mut unique_paths = Vec::new();
+    let mut branch_groups: Vec<Vec<String>> = Vec::new();
+    let branch_path_indexes: Vec<usize> = branch_paths
+        .iter()
+        .map(|path| {
+            let normalized = lexical_path_key(path);
+            *path_indexes.entry(normalized).or_insert_with(|| {
+                unique_paths.push(path.clone());
+                branch_groups.push(Vec::new());
+                unique_paths.len() - 1
+            })
+        })
+        .collect();
+    for (path, index) in branch_paths.iter().zip(&branch_path_indexes) {
+        branch_groups[*index].push(path.clone());
+    }
+
+    let mut mesh_id_indexes = std::collections::HashMap::new();
+    let mut unique_mesh_ids = Vec::new();
+    let mut mesh_groups: Vec<Vec<i64>> = Vec::new();
+    let mesh_row_indexes: Vec<usize> = mesh_ids
+        .iter()
+        .map(|mesh_id| {
+            *mesh_id_indexes.entry(*mesh_id).or_insert_with(|| {
+                unique_mesh_ids.push(*mesh_id);
+                mesh_groups.push(Vec::new());
+                unique_mesh_ids.len() - 1
+            })
+        })
+        .collect();
+    for (mesh_id, index) in mesh_ids.iter().zip(&mesh_row_indexes) {
+        mesh_groups[*index].push(*mesh_id);
+    }
+
+    let branch_len = unique_paths.len();
+    let health_len = unique_mesh_ids.len();
+    let total = branch_len + health_len;
+    let mut computed_branches: Vec<Option<(Option<GitBranchStatus>, Option<String>)>> =
+        vec![None; branch_len];
+    let mut computed_healths: Vec<Option<(Option<MeshHealth>, Option<String>)>> =
+        vec![None; health_len];
+
+    if total > 0 {
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::scope(|scope| {
+            for (index, path) in unique_paths.iter().enumerate() {
+                let tx = tx.clone();
+                let topology = topology.clone();
+                scope.spawn(move || {
+                    let computed =
+                        match get_git_branch_status_blocking_with_topology(path.clone(), &topology)
+                        {
+                            Ok(status) => (status, None),
+                            Err(error) => (None, Some(error)),
+                        };
+                    let _ = tx.send(ComputedMeshGitRow::Branch(index, computed));
+                });
+            }
+            for (index, mesh_id) in unique_mesh_ids.iter().enumerate() {
+                let tx = tx.clone();
+                let topology = topology.clone();
+                scope.spawn(move || {
+                    let _worker = worker_setup.map(|setup| setup());
+                    let computed = match get_mesh_health_blocking_with_topology(*mesh_id, &topology)
+                    {
+                        Ok(health) => (Some(health), None),
+                        Err(error) => (None, Some(error)),
+                    };
+                    let _ = tx.send(ComputedMeshGitRow::Health(index, computed));
+                });
+            }
+            drop(tx);
+
+            for _ in 0..total {
+                let computed = rx
+                    .recv()
+                    .map_err(|_| "mesh Git-state batch worker disconnected".to_string())?;
+                match computed {
+                    ComputedMeshGitRow::Branch(index, result) => {
+                        computed_branches[index] = Some(result.clone());
+                        if let Some(channel) = row_channel {
+                            let branch_statuses = branch_groups[index]
+                                .iter()
+                                .map(|path| MeshGitBranchStatusEntry {
+                                    path: path.clone(),
+                                    status: result.0.clone(),
+                                    error: result.1.clone(),
+                                })
+                                .collect();
+                            let _ = channel.send(MeshGitStateBatch {
+                                branch_statuses,
+                                mesh_healths: Vec::new(),
+                            });
+                        }
+                    }
+                    ComputedMeshGitRow::Health(index, result) => {
+                        computed_healths[index] = Some(result.clone());
+                        if let Some(channel) = row_channel {
+                            let mesh_healths = mesh_groups[index]
+                                .iter()
+                                .map(|mesh_id| MeshGitHealthEntry {
+                                    mesh_id: *mesh_id,
+                                    health: result.0.clone(),
+                                    error: result.1.clone(),
+                                })
+                                .collect();
+                            let _ = channel.send(MeshGitStateBatch {
+                                branch_statuses: Vec::new(),
+                                mesh_healths,
+                            });
+                        }
+                    }
+                }
+            }
+            Ok::<(), String>(())
+        })?;
+    }
+
+    let branch_statuses = branch_paths
+        .into_iter()
+        .zip(branch_path_indexes)
+        .map(|(path, index)| {
+            let (status, error) = computed_branches[index]
+                .clone()
+                .expect("branch row computed before batch completion");
+            MeshGitBranchStatusEntry {
+                path,
+                status,
+                error,
+            }
+        })
+        .collect();
+
+    let mesh_healths = mesh_ids
+        .into_iter()
+        .zip(mesh_row_indexes)
+        .map(|(mesh_id, index)| {
+            let (health, error) = computed_healths[index]
+                .clone()
+                .expect("health row computed before batch completion");
+            MeshGitHealthEntry {
+                mesh_id,
+                health,
+                error,
+            }
+        })
+        .collect();
+
+    Ok(MeshGitStateBatch {
+        branch_statuses,
+        mesh_healths,
+    })
 }
 
 /// Restore the Mesh root to its Base Ref. Guarded by the same

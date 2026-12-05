@@ -1,3 +1,4 @@
+import { Channel } from '@tauri-apps/api/core';
 import { _invoke } from './_invoke';
 import type { BranchInfo } from '../../types/generated/BranchInfo';
 import type { DiffCounts } from '../../types/generated/DiffCounts';
@@ -11,6 +12,7 @@ import type { GitRepoPruneInfo } from '../../types/generated/GitRepoPruneInfo';
 import type { GitSummary } from '../../types/generated/GitSummary';
 import type { GitSyncResult } from '../../types/generated/GitSyncResult';
 import type { HoldingWorktree } from '../../types/generated/HoldingWorktree';
+import type { MeshGitStateBatch } from '../../types/generated/MeshGitStateBatch';
 import type { MeshGitStatic } from '../../types/generated/MeshGitStatic';
 import type { MeshHealth } from '../../types/generated/MeshHealth';
 import type { PoolFillFailure } from '../../types/generated/PoolFillFailure';
@@ -122,6 +124,20 @@ export type { GitBranchStatus };
 
 export const getGitBranchStatus = (path: string) =>
   _invoke<GitBranchStatus | null>('get_git_branch_status', { path });
+
+export const getMeshGitStateBatch = (
+  branchPaths: string[],
+  meshIds: number[],
+  onRows?: (batch: MeshGitStateBatch) => void,
+) => {
+  const rowChannel = new Channel<MeshGitStateBatch>();
+  rowChannel.onmessage = (batch) => onRows?.(batch);
+  return _invoke<MeshGitStateBatch>('get_mesh_git_state_batch', {
+    branchPaths,
+    meshIds,
+    onRows: rowChannel,
+  });
+};
 
 export type { GitSummary };
 

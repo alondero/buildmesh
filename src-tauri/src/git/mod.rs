@@ -25,6 +25,7 @@ pub mod state;
 pub(crate) mod status_stats;
 pub mod sync;
 pub mod sync_lock;
+pub mod topology;
 pub mod tree;
 mod trust;
 pub mod worktree;
