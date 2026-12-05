@@ -170,8 +170,11 @@ of resolving a neighbour. See
 for the destination mapping and mixed-ownership decisions, and
 [`docs/adr/0041-disclosure-over-capture.md`](../adr/0041-disclosure-over-capture.md) for why ADR-0029's pinning mandate was reversed in favour of disclosure (issue #2073). Issue #1375 moved
 Probe navigation title-bar-first — a command palette plus an on-demand
-inspector with no rail — but the lens contract itself is unchanged; see
-[`docs/adr/0030-titlebar-navigation-on-demand-inspector.md`](../adr/0030-titlebar-navigation-on-demand-inspector.md).
+inspector with no per-destination rail. Issue #2959 restored one labelled
+Inspect toggle in the title bar so the closed panel is discoverable, without
+restoring that rail; the lens contract continues to apply. See
+[`docs/adr/0030-titlebar-navigation-on-demand-inspector.md`](../adr/0030-titlebar-navigation-on-demand-inspector.md)
+and [`docs/adr/0066-single-inspector-toggle.md`](../adr/0066-single-inspector-toggle.md).
 ADR-0032 added a working-set tab strip *inside* the open inspector
 (`ProbeToolRail`, MRU-capped, ⊞ opens its grouped tool picker) for fast
 alternation; it renders only while the panel is open and adds no reopen

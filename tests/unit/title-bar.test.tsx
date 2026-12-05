@@ -124,6 +124,20 @@ beforeEach(() => {
 });
 
 describe('TitleBar (bespoke window chrome)', () => {
+  it('opens the inspector with one visible title-bar click and closes it again', async () => {
+    await renderTitleBar();
+    const openButton = screen.getByRole('button', { name: 'Open inspector' });
+    expect(openButton.textContent).toContain('Inspect');
+    expect(openButton.getAttribute('aria-expanded')).toBe('false');
+
+    fireEvent.click(openButton);
+    expect(useUIStore.getState()).toMatchObject({ probeOpen: true, probeTab: 'files' });
+    const closeButton = screen.getByRole('button', { name: 'Close inspector' });
+    expect(closeButton.getAttribute('aria-expanded')).toBe('true');
+
+    fireEvent.click(closeButton);
+    expect(useUIStore.getState().probeOpen).toBe(false);
+  });
   it('places the notifications bell directly before Zoom and toggles its Probe destination', async () => {
     await renderTitleBar();
     const bell = screen.getByRole('button', { name: 'Open Notifications' });

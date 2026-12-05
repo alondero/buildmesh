@@ -85,6 +85,15 @@ export function UsageIcon({ className }: IconProps) {
   );
 }
 
+export function InspectorIcon({ className }: IconProps) {
+  return (
+    <Svg className={className}>
+      <rect width="18" height="18" x="3" y="3" rx="2" />
+      <path d="M15 3v18" />
+    </Svg>
+  );
+}
+
 /** Lucide `git-fork` — Worktree Manager (branches + linked worktrees). */
 export function WorktreesIcon({ className }: IconProps) {
   return (

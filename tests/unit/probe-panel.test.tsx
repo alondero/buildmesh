@@ -166,10 +166,7 @@ describe('ProbePanel', () => {
     });
   });
 
-  it('renders nothing when closed — no rail, sidebar, or Probe button (issue #1375)', () => {
-    // The on-demand inspector model: closed means GONE. Reopening happens
-    // through the palette, the title-bar Usage action, and contextual
-    // entries — none of which live in this component.
+  it('renders nothing when closed — no rail, sidebar, or in-panel reopen control (issue #1375)', () => {
     const { container } = render(<ProbePanel />);
     expect(container.childElementCount).toBe(0);
     expect(screen.queryByRole('region', { name: 'Probe panel' })).toBeNull();
