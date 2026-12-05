@@ -85,6 +85,14 @@ pub enum FetchError {
     /// failure, or `origin` was removed between the no-remote check
     /// and the fetch). Carries stderr for the toast.
     FetchFailed(String),
+    /// Admission control (issue #2969) turned this caller away before any
+    /// fetch ran: the fetch-concurrency gate was full for the whole wait
+    /// budget, or — on the background path — another sync for this
+    /// repository is already in flight and the caller coalesced onto a
+    /// deferred result. Carries the human-readable reason for the toast.
+    /// Distinct from `FetchFailed` so no caller mistakes "never ran" for
+    /// "the remote refused us" (and no backoff registry records it).
+    Busy(String),
 }
 
 impl FetchError {
@@ -97,7 +105,7 @@ impl FetchError {
             Self::RepoUnusable {
                 fetch_completed, ..
             } => *fetch_completed,
-            Self::FetchFailed(_) => false,
+            Self::FetchFailed(_) | Self::Busy(_) => false,
         }
     }
 }
@@ -200,6 +208,11 @@ pub(crate) enum SyncOutcome {
     /// failure, or remote deleted between the has-remote check and
     /// the fetch). Carries stderr.
     FetchFailed { reason: String },
+    /// Admission control (issue #2969) deferred this sync before it ran:
+    /// the fetch-concurrency gate stayed full for the wait budget. The
+    /// manual Sync surface reports it as busy rather than failed — the
+    /// remote was never asked.
+    Busy { reason: String },
     /// `git pull --ff-only` (Step 6) timed out — distinct from
     /// [`FetchedButDiverged`] (pull RAN and was rejected) and from
     /// [`FetchFailed`] (the FETCH step failed, no commits arrived).
@@ -998,6 +1011,7 @@ pub fn fetch_origin(project_root: &str, base_ref: &str) -> Result<FetchOutcome, 
                 reason,
             }
         }
+        SyncOutcome::Busy { reason } => return Err(FetchError::Busy(reason)),
         SyncOutcome::FetchFailed { reason } => return Err(FetchError::FetchFailed(reason)),
         SyncOutcome::RepoUnusable {
             reason,
@@ -1085,13 +1099,28 @@ pub(crate) fn locked_do_sync(
     remote: &str,
     branch: Option<&str>,
 ) -> SyncOutcome {
-    let outcome = crate::git::sync_lock::with_mesh_sync_lock(mesh_path, || {
+    // Issue #2969: coalesce onto an in-flight sync for this repository
+    // instead of queueing a second fetch behind it, and admit through the
+    // fetch gate as foreground work. The gate wait is bounded at twice
+    // the manual fetch timeout; a caller still turned away reports
+    // `Busy` rather than running an over-cap fetch.
+    let outcome = crate::git::sync_lock::with_mesh_sync_lock_coalesced(mesh_path, || {
+        let Some(_permit) = crate::git::fetch_gate::global_gate().acquire(
+            crate::git::fetch_gate::FetchPriority::Foreground,
+            Duration::from_secs(600),
+        ) else {
+            return SyncOutcome::Busy {
+                reason: "another fetch is already running; try Sync again in a moment".to_string(),
+            };
+        };
         do_sync(host_path, remote, branch, MANUAL_FETCH_TIMEOUT)
     });
     // Stamp the per-Mesh fetch-freshness registry so a spawn shortly after
     // a manual Sync click skips its own fetch (the user just synced — the
     // refs can't be fresher). Keyed on `mesh_path`, matching the lock key.
-    stamp_fetch_freshness(mesh_path, &outcome.fetched_ok());
+    if !matches!(outcome, SyncOutcome::Busy { .. }) {
+        stamp_fetch_freshness(mesh_path, &outcome.fetched_ok());
+    }
     outcome
 }
 
@@ -1119,10 +1148,24 @@ pub async fn locked_fetch_origin(
         // held at the deadline) maps to `FetchFailed`, which the spawn
         // orchestrator already surfaces as a non-fatal `mesh-sync-warning`
         // toast and then proceeds from local HEAD (ADR 0001).
-        crate::git::sync_lock::try_with_mesh_sync_lock_timeout(
+        crate::git::sync_lock::try_with_mesh_sync_lock_timeout_coalesced(
             &mesh_path,
             SPAWN_SYNC_LOCK_TIMEOUT,
-            || fetch_origin(&mesh_path, &base_ref),
+            || {
+                // Issue #2969: the leader admits through the fetch gate
+                // as foreground work; joiners coalesce onto its result
+                // instead of queueing a duplicate fetch for this mesh.
+                let Some(_permit) = crate::git::fetch_gate::global_gate().acquire(
+                    crate::git::fetch_gate::FetchPriority::Foreground,
+                    SPAWN_SYNC_LOCK_TIMEOUT,
+                ) else {
+                    return Err(FetchError::Busy(format!(
+                        "fetch capacity limit reached (waited {}s)",
+                        SPAWN_SYNC_LOCK_TIMEOUT.as_secs()
+                    )));
+                };
+                fetch_origin(&mesh_path, &base_ref)
+            },
         )
         .inspect(|inner| {
             // Stamp the per-Mesh fetch-freshness registry from the bounded-
@@ -1130,8 +1173,12 @@ pub async fn locked_fetch_origin(
             // the fetch must record both attempt + (when reached) success,
             // matching the policy `stamp_fetch_freshness` enforces. The error
             // arm is consulted too — a repo that became unopenable after a
-            // completed fetch still refreshed upstream.
-            stamp_fetch_freshness(&mesh_path, &fetched_ok_of(inner));
+            // completed fetch still refreshed upstream. Busy means no fetch
+            // ran, so stamp nothing (no attempt, no backoff side effect).
+            let busy = matches!(inner, Err(FetchError::Busy(_)));
+            if !busy {
+                stamp_fetch_freshness(&mesh_path, &fetched_ok_of(inner));
+            }
         })
         .unwrap_or_else(|| {
             tracing::warn!(
@@ -1167,9 +1214,13 @@ pub async fn locked_fetch_origin(
 /// pointless there). Follows the `*_blocking` core + thin async wrapper
 /// convention (see *Command Threading* in the knowledge primer).
 ///
-/// Uses the unbounded `with_mesh_sync_lock` — the worker thread is the one
-/// doing the sync, so it has nothing to queue against (a second concurrent
-/// attempt on the same mesh is rate-limited by `should_background_sync`).
+/// Issue #2969 admission: background work never queues. It takes a
+/// background fetch-gate slot only if one is free and no foreground
+/// caller is waiting, and it coalesces with a zero wait — if a sync
+/// for this repository is already in flight the worker defers to the
+/// next tick instead of parking its thread behind a fetch it would
+/// only duplicate. A deferral is `FetchError::Busy` and stamps
+/// nothing, so the next tick retries at once.
 /// Stamps the per-Mesh fetch-freshness registry on every call: the attempt
 /// unconditionally (so the background worker rate-limits retries when
 /// offline), the success only when the fetch actually reached the remote
@@ -1178,10 +1229,26 @@ pub fn locked_fetch_origin_blocking(
     mesh_path: &str,
     base_ref: &str,
 ) -> Result<FetchOutcome, FetchError> {
-    let result =
-        crate::git::sync_lock::with_mesh_sync_lock(mesh_path, || fetch_origin(mesh_path, base_ref));
-    stamp_fetch_freshness(mesh_path, &fetched_ok_of(&result));
-    result
+    let Some(_permit) = crate::git::fetch_gate::global_gate()
+        .try_acquire(crate::git::fetch_gate::FetchPriority::Background)
+    else {
+        return Err(FetchError::Busy(
+            "background fetch deferred: fetch concurrency limit reached".to_string(),
+        ));
+    };
+    match crate::git::sync_lock::try_with_mesh_sync_lock_timeout_coalesced(
+        mesh_path,
+        Duration::ZERO,
+        || fetch_origin(mesh_path, base_ref),
+    ) {
+        Some(inner) => {
+            stamp_fetch_freshness(mesh_path, &fetched_ok_of(&inner));
+            inner
+        }
+        None => Err(FetchError::Busy(
+            "another sync for this mesh is already running; background sync deferred".to_string(),
+        )),
+    }
 }
 
 /// Stamp the per-Mesh fetch-freshness registry from a sync outcome's

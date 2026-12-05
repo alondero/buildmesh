@@ -5,16 +5,72 @@
 //! Non-Git paths retain their supplied key. Pool inventory remains per Mesh.
 //! Call on blocking threads outside DB connections. Spawn paths use the bounded
 //! variant to avoid waiting indefinitely behind manual synchronization.
+//!
+//! Issue #2969 adds coalescing: for network fetch paths, a caller that finds a
+//! sync already in flight for the same repository shares that execution's
+//! result instead of queueing a second fetch behind it. The plain
+//! `with_mesh_sync_lock` is unchanged for non-fetch callers (worktree
+//! creation still serializes by queueing, because two `worktree add`s must
+//! not run at once).
 
 use once_cell::sync::Lazy;
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
+use std::sync::{Arc, Condvar, Mutex};
 
 /// Process-global map from repository identity to its sync mutex.
 /// Outer `Mutex` only guards map mutation; the inner `Arc<Mutex<()>>` is
 /// the actual contention point.
 static MESH_LOCKS: Lazy<Mutex<HashMap<String, Arc<Mutex<()>>>>> =
     Lazy::new(|| Mutex::new(HashMap::new()));
+
+/// Per-repository in-flight sync state (issue #2969). The leader runs the
+/// fetch; joiners wait on the condvar and read the shared result. The
+/// leader publishes the result before it clears `running`, so a waiter that
+/// observes `running == false` always sees a `result`.
+struct InFlight<R> {
+    running: bool,
+    /// Set for every joiner that arrived while `running` was true.
+    joiner_count: usize,
+    result: Option<R>,
+}
+
+type InFlightBox = Arc<(Mutex<InFlight<Box<dyn std::any::Any + Send>>>, Condvar)>;
+
+static IN_FLIGHT_SYNCS: Lazy<Mutex<HashMap<String, InFlightBox>>> =
+    Lazy::new(|| Mutex::new(HashMap::new()));
+
+fn lock_or_recover<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    match mutex.lock() {
+        Ok(guard) => guard,
+        Err(poisoned) => poisoned.into_inner(),
+    }
+}
+
+fn lock_arc(mesh_path: &str) -> Arc<Mutex<()>> {
+    let repository_key = crate::git::project::coordination_key(mesh_path);
+    let mut map = lock_or_recover(&MESH_LOCKS);
+    map.entry(repository_key)
+        .or_insert_with(|| Arc::new(Mutex::new(())))
+        .clone()
+}
+
+fn in_flight_entry(mesh_path: &str) -> InFlightBox {
+    let repository_key = crate::git::project::coordination_key(mesh_path);
+    let mut map = lock_or_recover(&IN_FLIGHT_SYNCS);
+    map.entry(repository_key)
+        .or_insert_with(|| {
+            Arc::new((
+                Mutex::new(InFlight {
+                    running: false,
+                    joiner_count: 0,
+                    result: None,
+                }),
+                Condvar::new(),
+            ))
+        })
+        .clone()
+}
 
 /// Run `f` under the per-Mesh sync lock for `mesh_path`. Blocking: callers
 /// wait their turn rather than being skipped, because a skipped fetch
@@ -33,52 +89,17 @@ pub fn with_mesh_sync_lock<F, R>(mesh_path: &str, f: F) -> R
 where
     F: FnOnce() -> R,
 {
-    // Get-or-insert the per-Mesh Arc<Mutex<()>>. The outer lock is held
-    // for microseconds (one HashMap lookup or insert); the heavy lifting
-    // happens on the inner lock, which is what callers actually contend on.
-    let repository_key = crate::git::project::coordination_key(mesh_path);
-    let arc_mutex = {
-        let mut map = match MESH_LOCKS.lock() {
-            Ok(g) => g,
-            Err(poisoned) => poisoned.into_inner(),
-        };
-        // `entry().or_insert_with` keeps the lookup-or-insert atomic so two
-        // concurrent first-time callers for the same Mesh don't race to
-        // allocate two distinct mutexes.
-        map.entry(repository_key.clone())
-            .or_insert_with(|| Arc::new(Mutex::new(())))
-            .clone()
-    };
-
-    // Acquire the per-Mesh lock. Blocking — a skipped fetch is wrong here
-    // (see module docs). Poison recovery matches `try_with_fill_lock`.
+    let arc_mutex = lock_arc(mesh_path);
     let _guard = match arc_mutex.lock() {
         Ok(g) => g,
         Err(poisoned) => poisoned.into_inner(),
     };
-
     f()
 }
 
 /// Like [`with_mesh_sync_lock`], but gives up after `timeout` instead of
 /// waiting indefinitely. Returns `Some(f())` if the lock was acquired
 /// within the deadline, `None` if the current holder didn't release in time.
-///
-/// Why this exists: the spawn-time auto-sync and the PR-head fetch used to
-/// wait *unboundedly* on this lock. A manual Sync click (`git_sync` — up to
-/// 300s fetch timeout plus 300s pull timeout under the same lock) or a
-/// wedged remote could therefore stall each new-node spawn on that mesh
-/// for many minutes: the "new nodes take minutes or fail to start" failure
-/// mode. The spawn path's sync is best-effort by contract (ADR 0001:
-/// always proceed from local HEAD on any sync failure), so a bounded wait
-/// that degrades to the existing `mesh-sync-warning` toast is strictly
-/// better than queueing behind a stuck sync.
-///
-/// `std::sync::Mutex` has no timed lock on stable, so this polls
-/// `try_lock` on a 100ms tick — the same pattern (and justification) as
-/// `process_util::run_command_with_timeout`. Callers run on the blocking
-/// pool, so sleeping the polling thread is fine. Poison recovery matches
-/// [`with_mesh_sync_lock`].
 pub fn try_with_mesh_sync_lock_timeout<F, R>(
     mesh_path: &str,
     timeout: std::time::Duration,
@@ -87,24 +108,11 @@ pub fn try_with_mesh_sync_lock_timeout<F, R>(
 where
     F: FnOnce() -> R,
 {
-    let repository_key = crate::git::project::coordination_key(mesh_path);
-    let arc_mutex = {
-        let mut map = match MESH_LOCKS.lock() {
-            Ok(g) => g,
-            Err(poisoned) => poisoned.into_inner(),
-        };
-        map.entry(repository_key.clone())
-            .or_insert_with(|| Arc::new(Mutex::new(())))
-            .clone()
-    };
-
+    let arc_mutex = lock_arc(mesh_path);
     let deadline = std::time::Instant::now() + timeout;
     loop {
         match arc_mutex.try_lock() {
             Ok(_guard) => return Some(f()),
-            // A poisoned lock means a prior holder panicked mid-sync; the
-            // guarded unit `()` has no state to corrupt, so proceed — same
-            // policy as the blocking acquire above.
             Err(std::sync::TryLockError::Poisoned(poisoned)) => {
                 let _guard = poisoned.into_inner();
                 return Some(f());
@@ -117,6 +125,248 @@ where
             }
         }
     }
+}
+
+/// Run `f` as the one in-flight sync for this repository, or share the
+/// result of the sync already in flight (issue #2969).
+///
+/// The leader holds the per-repo mutex while running `f`, so coalesced
+/// fetches stay mutually exclusive with non-coalesced lock users (e.g.
+/// worktree creation). Joiners wait on a condvar and clone the leader's
+/// result, so N callers produce one fetch. Coalescing is in-flight only —
+/// a caller that arrives after completion leads a fresh execution.
+///
+/// `R: Clone` because a shared outcome must be handed to every joiner.
+pub fn with_mesh_sync_lock_coalesced<F, R>(mesh_path: &str, f: F) -> R
+where
+    F: FnOnce() -> R,
+    R: Clone + Send + 'static,
+{
+    let entry = in_flight_entry(mesh_path);
+    let mut state = lock_or_recover(&entry.0);
+    if state.running {
+        state.joiner_count += 1;
+        loop {
+            match entry.1.wait(state) {
+                Ok(guard) => state = guard,
+                Err(poisoned) => state = poisoned.into_inner(),
+            }
+            if !state.running {
+                let out = state
+                    .result
+                    .as_ref()
+                    .expect("coalesced sync result missing")
+                    .downcast_ref::<R>()
+                    .expect("coalesced sync result type mismatch")
+                    .clone();
+                state.joiner_count = state.joiner_count.saturating_sub(1);
+                if state.joiner_count == 0 {
+                    state.result = None;
+                }
+                return out;
+            }
+        }
+    }
+
+    // Become the leader. Hold the per-repo mutex so this coalesced sync
+    // excludes non-coalesced lock users too.
+    let arc_mutex = lock_arc(mesh_path);
+    let _guard = match arc_mutex.lock() {
+        Ok(g) => g,
+        Err(poisoned) => poisoned.into_inner(),
+    };
+    state.running = true;
+    state.joiner_count = 0;
+    state.result = None;
+    drop(state);
+
+    let result = catch_unwind(AssertUnwindSafe(f));
+
+    let mut state = lock_or_recover(&entry.0);
+    match result {
+        Ok(value) => {
+            state.result = Some(Box::new(value.clone()) as Box<dyn std::any::Any + Send>);
+            state.running = false;
+            if state.joiner_count == 0 {
+                state.result = None;
+            }
+            entry.1.notify_all();
+            value
+        }
+        Err(payload) => {
+            state.running = false;
+            state.result = None;
+            entry.1.notify_all();
+            drop(state);
+            resume_unwind(payload);
+        }
+    }
+}
+
+/// Coalescing with a wait budget (issue #2969). Returns `None` when the
+/// caller gives up before it can lead or before the leader publishes.
+///
+/// - If a sync is already in flight: wait up to `timeout` for its result.
+/// - If no sync is in flight: wait up to `timeout` for the per-repo mutex,
+///   then become the leader and run `f` (the execution itself is not
+///   bounded here — the caller's own fetch timeout bounds it).
+pub fn try_with_mesh_sync_lock_timeout_coalesced<F, R>(
+    mesh_path: &str,
+    timeout: std::time::Duration,
+    f: F,
+) -> Option<R>
+where
+    F: FnOnce() -> R,
+    R: Clone + Send + 'static,
+{
+    let entry = in_flight_entry(mesh_path);
+    let deadline = std::time::Instant::now() + timeout;
+    let mut state = lock_or_recover(&entry.0);
+    if state.running {
+        state.joiner_count += 1;
+        loop {
+            if !state.running {
+                let out = state
+                    .result
+                    .as_ref()
+                    .expect("coalesced sync result missing")
+                    .downcast_ref::<R>()
+                    .expect("coalesced sync result type mismatch")
+                    .clone();
+                state.joiner_count = state.joiner_count.saturating_sub(1);
+                if state.joiner_count == 0 {
+                    state.result = None;
+                }
+                return Some(out);
+            }
+            let now = std::time::Instant::now();
+            if now >= deadline {
+                state.joiner_count = state.joiner_count.saturating_sub(1);
+                return None;
+            }
+            let slice = (deadline - now).min(std::time::Duration::from_millis(50));
+            match entry.1.wait_timeout(state, slice) {
+                Ok((guard, _)) => state = guard,
+                Err(poisoned) => state = poisoned.into_inner().0,
+            }
+        }
+    }
+    // No in-flight sync: respect the budget while acquiring the mutex,
+    // then lead a coalesced execution.
+    drop(state);
+    let arc_mutex = lock_arc(mesh_path);
+    loop {
+        match arc_mutex.try_lock() {
+            Ok(_guard) => {
+                // Re-check: another thread may have just become leader.
+                let mut state = lock_or_recover(&entry.0);
+                if state.running {
+                    // Join the leader instead of running a duplicate.
+                    drop(_guard);
+                    state.joiner_count += 1;
+                    loop {
+                        if !state.running {
+                            let out = state
+                                .result
+                                .as_ref()
+                                .expect("coalesced sync result missing")
+                                .downcast_ref::<R>()
+                                .expect("coalesced sync result type mismatch")
+                                .clone();
+                            state.joiner_count = state.joiner_count.saturating_sub(1);
+                            if state.joiner_count == 0 {
+                                state.result = None;
+                            }
+                            return Some(out);
+                        }
+                        let now = std::time::Instant::now();
+                        if now >= deadline {
+                            state.joiner_count = state.joiner_count.saturating_sub(1);
+                            return None;
+                        }
+                        let slice = (deadline - now).min(std::time::Duration::from_millis(50));
+                        match entry.1.wait_timeout(state, slice) {
+                            Ok((guard, _)) => state = guard,
+                            Err(poisoned) => state = poisoned.into_inner().0,
+                        }
+                    }
+                }
+                state.running = true;
+                state.joiner_count = 0;
+                state.result = None;
+                drop(state);
+                // Run outside the in-flight mutex but while holding the
+                // per-repo mutex so a non-coalesced caller also waits.
+                let result = catch_unwind(AssertUnwindSafe(f));
+                let mut state = lock_or_recover(&entry.0);
+                match result {
+                    Ok(value) => {
+                        state.result =
+                            Some(Box::new(value.clone()) as Box<dyn std::any::Any + Send>);
+                        state.running = false;
+                        if state.joiner_count == 0 {
+                            state.result = None;
+                        }
+                        entry.1.notify_all();
+                        return Some(value);
+                    }
+                    Err(payload) => {
+                        state.running = false;
+                        state.result = None;
+                        entry.1.notify_all();
+                        drop(state);
+                        resume_unwind(payload);
+                    }
+                }
+            }
+            Err(std::sync::TryLockError::Poisoned(poisoned)) => {
+                let _guard = poisoned.into_inner();
+                let mut state = lock_or_recover(&entry.0);
+                state.running = true;
+                state.joiner_count = 0;
+                state.result = None;
+                drop(state);
+                let result = catch_unwind(AssertUnwindSafe(f));
+                let mut state = lock_or_recover(&entry.0);
+                match result {
+                    Ok(value) => {
+                        state.result =
+                            Some(Box::new(value.clone()) as Box<dyn std::any::Any + Send>);
+                        state.running = false;
+                        if state.joiner_count == 0 {
+                            state.result = None;
+                        }
+                        entry.1.notify_all();
+                        return Some(value);
+                    }
+                    Err(payload) => {
+                        state.running = false;
+                        state.result = None;
+                        entry.1.notify_all();
+                        drop(state);
+                        resume_unwind(payload);
+                    }
+                }
+            }
+            Err(std::sync::TryLockError::WouldBlock) => {
+                if std::time::Instant::now() >= deadline {
+                    return None;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+        }
+    }
+}
+
+/// Test-only view of the coalescing map: how many callers are waiting on
+/// the in-flight result for `mesh_path`.
+#[cfg(test)]
+pub(crate) fn waiter_count(mesh_path: &str) -> usize {
+    let repository_key = crate::git::project::coordination_key(mesh_path);
+    let map = lock_or_recover(&IN_FLIGHT_SYNCS);
+    map.get(&repository_key)
+        .map(|entry| lock_or_recover(&entry.0).joiner_count)
+        .unwrap_or(0)
 }
 
 #[cfg(test)]

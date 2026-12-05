@@ -62,11 +62,32 @@ pub enum FetchFailureClass {
     /// or the remote itself — changes: the remote has no such branch, the
     /// remote is gone, or the credentials are refused.
     Permanent,
-    /// The network, the load or a lock was the problem: a timeout, a DNS
-    /// failure, a reset connection, an unreachable host, a TLS failure, or
-    /// another git process holding the index or a ref. The same request may
-    /// well succeed on the next attempt.
+    /// The fetch hit its subprocess deadline (issue #2969): the remote or
+    /// the path to it did not answer in time. Usually transient, but a
+    /// remote that times out on every attempt is this Mesh's normal state
+    /// until it recovers, so repeated timeouts back off instead of paying
+    /// a wedged subprocess every three minutes.
+    Timeout,
+    /// The transport failed before or during the fetch — DNS, connect,
+    /// reset, TLS (issue #2969). Like a timeout it may clear on its own,
+    /// so it shares the graduated backoff; a network that is down for an
+    /// hour should not cost a fetch attempt every three minutes either.
+    Network,
+    /// Another recognisable-as-retryable failure that is neither a
+    /// deadline nor a transport error — local lock contention, a
+    /// repository that does not open right now, a message this module
+    /// does not recognise. Keeps the fixed background-sync cadence: the
+    /// pre-#2832 behaviour, preserved so an unrecognised failure never
+    /// silently stops a Mesh's sync.
     Transient,
+}
+
+impl FetchFailureClass {
+    /// Whether repeated failures of this class earn the graduated
+    /// transient backoff (`record_transient_failure`).
+    pub fn backs_off_transiently(self) -> bool {
+        matches!(self, Self::Timeout | Self::Network)
+    }
 }
 
 /// stderr fragments that mean "a retry is expected to keep failing".
@@ -139,10 +160,39 @@ fn names_a_missing_repository(reason: &str) -> bool {
 /// `fatal: unable to access 'https://…': The requested URL returned error:
 /// 403` is a refused repository, not a flaky network.
 ///
-/// Everything else is transient: the timeout, network and local-contention
-/// shapes, and a message this function does not recognise alike. The
-/// pre-#2832 behaviour is to retry, so an unrecognised failure must not
-/// silently stop a Mesh's sync.
+/// A deadline is its own class, and so is a transport failure (issue
+/// #2969): both are shapes where the *next* attempt may well succeed, but
+/// where repeating at the fixed cadence while the condition persists is
+/// pure waste — each attempt holds a subprocess tree until its deadline.
+/// Everything else — local contention and a message this function does
+/// not recognise alike — stays `Transient`, the pre-#2832 behaviour, so an
+/// unrecognised failure must not silently stop a Mesh's sync.
+/// stderr fragments that mean the transport itself failed (issue #2969).
+///
+/// Matched only after the permanent markers and the deadline shapes, so a
+/// refusal behind a transport prefix still reads as permanent and a
+/// connect timeout still reads as a timeout. Deliberately the common curl
+/// / git transport wordings; an unrecognised transport failure falls back
+/// to `Transient` and keeps the fixed cadence rather than guessing.
+const NETWORK_MARKERS: &[&str] = &[
+    "could not resolve host",
+    "name or service not known",
+    "failed to connect",
+    "couldn't connect",
+    "connection reset",
+    "connection refused",
+    "connection aborted",
+    "connection closed",
+    "remote end hung up",
+    "network is unreachable",
+    "no route to host",
+    "recv failure",
+    "send failure",
+    "early eof",
+    "unexpected disconnect",
+    "broken pipe",
+];
+
 pub fn classify_fetch_failure(reason: &str) -> FetchFailureClass {
     let lower = reason.to_ascii_lowercase();
     if names_a_missing_repository(reason)
@@ -151,6 +201,16 @@ pub fn classify_fetch_failure(reason: &str) -> FetchFailureClass {
             .any(|marker| lower.contains(marker))
     {
         FetchFailureClass::Permanent
+    } else if lower.contains("timed out") || lower.contains("timeout") {
+        // Our own deadline ("git fetch timed out after 30s", from
+        // `process_util::run_command_with_timeout`) and git's transport
+        // deadline ("Connection timed out") alike. Checked before the
+        // network markers so "Failed to connect …: Timed out" is a
+        // timeout — it is the deadline shape, and it is the one that
+        // costs a full subprocess budget per attempt.
+        FetchFailureClass::Timeout
+    } else if NETWORK_MARKERS.iter().any(|marker| lower.contains(marker)) {
+        FetchFailureClass::Network
     } else {
         FetchFailureClass::Transient
     }
@@ -161,6 +221,9 @@ pub fn classify_fetch_failure(reason: &str) -> FetchFailureClass {
 pub fn classify_fetch_error(error: &crate::git::sync::FetchError) -> FetchFailureClass {
     match error {
         crate::git::sync::FetchError::FetchFailed(reason) => classify_fetch_failure(reason),
+        // Admission control turned this caller away before any fetch ran
+        // (issue #2969); there is no failure to classify or back off on.
+        crate::git::sync::FetchError::Busy(_) => FetchFailureClass::Transient,
         // A repository that does not open is a LOCAL condition — an
         // unmounted drive, a folder mid-rename — and it can come back on
         // its own, so it stays on the transient schedule.
@@ -172,6 +235,7 @@ pub fn classify_fetch_error(error: &crate::git::sync::FetchError) -> FetchFailur
 pub fn fetch_failure_reason(error: &crate::git::sync::FetchError) -> String {
     match error {
         crate::git::sync::FetchError::FetchFailed(reason) => reason.clone(),
+        crate::git::sync::FetchError::Busy(reason) => reason.clone(),
         crate::git::sync::FetchError::RepoUnusable { reason, .. } => reason.clone(),
     }
 }
@@ -473,7 +537,134 @@ pub fn record_permanent_failure(
 /// of waiting out a backoff that does not apply.
 pub fn record_success(mesh_path: &str) -> bool {
     let key = mesh_key(mesh_path);
-    with_records(|map| map.remove(&key).is_some())
+    let permanent = with_records(|map| map.remove(&key).is_some());
+    // Issue #2969: a fetch that reached the remote also ends a timeout /
+    // network backoff — the next failure starts the schedule again at its
+    // base interval rather than resuming where the last episode left off.
+    let transient = with_transient_records(|map| map.remove(&key).is_some());
+    permanent || transient
+}
+
+// ── Transient (timeout / network) backoff (issue #2969) ────────────────────
+//
+// The permanent registry above pauses a Mesh for hours because a retry is
+// expected to keep failing. A timeout or a transport failure is the
+// opposite bet — the next attempt may well succeed — but the 2026-12-04
+// incident showed the cost of betting on it at a fixed three-minute
+// cadence: 56 Git subprocess timeouts, the same meshes timing out at
+// 30 s an attempt for the rest of the session. So repeated deadline /
+// transport failures earn a graduated pause instead: the documented
+// schedule is 3 min, 6 min, 12 min, 24 min, then capped at 30 min, and a
+// successful fetch resets it to the base. Other transient failures keep
+// the fixed cadence and never enter this registry.
+
+/// The wait after a Mesh's first consecutive timeout / network failure.
+/// Mirrors `pool_worker::BACKGROUND_SYNC_INTERVAL` (three minutes): the
+/// first failure still retries on the normal background cadence, and the
+/// backoff only bites from the second consecutive failure on.
+pub const TRANSIENT_BASE_INTERVAL: Duration = Duration::from_secs(3 * 60);
+
+/// The longest the transient backoff ever waits between two attempts.
+pub const TRANSIENT_MAX_INTERVAL: Duration = Duration::from_secs(30 * 60);
+
+/// The interval to wait after the `failures`-th consecutive timeout /
+/// network failure: 3 min, 6 min, 12 min, 24 min, then capped at 30 min.
+pub fn transient_interval_for(failures: u32) -> Duration {
+    if failures <= 1 {
+        return TRANSIENT_BASE_INTERVAL;
+    }
+    let exponent = (failures - 1).min(32);
+    let seconds = TRANSIENT_BASE_INTERVAL
+        .as_secs()
+        .saturating_mul(1u64 << exponent)
+        .min(TRANSIENT_MAX_INTERVAL.as_secs());
+    Duration::from_secs(seconds)
+}
+
+/// One Mesh's timeout / network failure record.
+#[derive(Debug, Clone)]
+pub struct TransientFailure {
+    /// Consecutive timeout / network failures since the last success.
+    pub failures: u32,
+    /// How long the next attempt has to wait.
+    pub interval: Duration,
+    /// When the next attempt may run.
+    pub next_attempt: Instant,
+}
+
+/// What a recorded transient failure means for the caller's log line.
+#[derive(Debug, Clone, Copy)]
+pub struct TransientFailureReport {
+    /// `true` for the Mesh's first timeout / network failure since its
+    /// last success — the line that tells the operator the Mesh is now
+    /// backing off rather than failing silently every interval.
+    pub first: bool,
+    /// `true` when the retry interval changed. Once the interval reaches
+    /// [`TRANSIENT_MAX_INTERVAL`] it stops changing, so retries after
+    /// that are silent: the escalation has already been reported.
+    pub interval_changed: bool,
+    /// How many consecutive timeout / network failures have now happened.
+    pub failures: u32,
+    /// How long until the next attempt.
+    pub interval: Duration,
+}
+
+/// The per-Mesh timeout / network failure records.
+static TRANSIENT_FAILURES: Lazy<Mutex<HashMap<String, TransientFailure>>> =
+    Lazy::new(|| Mutex::new(HashMap::new()));
+
+fn with_transient_records<R>(f: impl FnOnce(&mut HashMap<String, TransientFailure>) -> R) -> R {
+    match TRANSIENT_FAILURES.lock() {
+        Ok(mut map) => f(&mut map),
+        Err(poisoned) => f(&mut poisoned.into_inner()),
+    }
+}
+
+/// Whether `mesh_path` may attempt a background fetch right now given its
+/// timeout / network history. A Mesh with no record is always allowed.
+pub fn allows_transient_attempt(mesh_path: &str, now: Instant) -> bool {
+    let key = mesh_key(mesh_path);
+    with_transient_records(|map| match map.get(&key) {
+        None => true,
+        Some(record) => now >= record.next_attempt,
+    })
+}
+
+/// Record a timeout / network failure and return the report the caller
+/// should log. `None` for classes that do not back off (`Permanent` owns
+/// its own registry; other `Transient` shapes keep the fixed cadence).
+pub fn record_transient_failure(
+    mesh_path: &str,
+    class: FetchFailureClass,
+    now: Instant,
+) -> Option<TransientFailureReport> {
+    if !class.backs_off_transiently() {
+        return None;
+    }
+    let key = mesh_key(mesh_path);
+    Some(with_transient_records(|map| {
+        let previous = map.get(&key);
+        let failures = previous.map(|record| record.failures + 1).unwrap_or(1);
+        let interval = transient_interval_for(failures);
+        let first = previous.is_none();
+        let interval_changed = previous
+            .map(|record| record.interval != interval)
+            .unwrap_or(true);
+        map.insert(
+            key,
+            TransientFailure {
+                failures,
+                interval,
+                next_attempt: now + interval,
+            },
+        );
+        TransientFailureReport {
+            first,
+            interval_changed,
+            failures,
+            interval,
+        }
+    }))
 }
 
 #[cfg(test)]
