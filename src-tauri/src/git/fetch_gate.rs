@@ -115,17 +115,6 @@ impl FetchGate {
         }
     }
 
-    #[cfg(test)]
-    // allow-test-in-production: read-only test assertion over gate counters.
-    pub fn stats(&self) -> (usize, usize, usize) {
-        let state = self.lock_state();
-        (
-            state.running_total(),
-            state.waiting_foreground,
-            state.waiting_background,
-        )
-    }
-
     fn take_slot(state: &mut GateState, priority: FetchPriority) {
         match priority {
             FetchPriority::Foreground => state.running_foreground += 1,
