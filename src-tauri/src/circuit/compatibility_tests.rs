@@ -411,14 +411,11 @@ fn evaluate_opencode_with_worktree_disabled_is_only_worktree_reason() {
     ));
 }
 
-/// Command Code's transcript watcher supplies the same terminal turn
-/// signal that hook-backed harnesses provide, so no native hook script is
-/// required for an Autopilot loop.
 #[test]
-fn evaluate_commandcode_with_passive_watcher_is_allowed() {
+fn evaluate_commandcode_with_native_stop_hook_is_allowed() {
     let caps = lookup_capabilities("commandcode").expect("commandcode known");
     assert!(caps.supports_prefill);
-    assert!(!caps.requires_attention_hook);
+    assert!(caps.requires_attention_hook);
     assert!(!caps.is_plain_terminal);
     let result = evaluate(CircuitCompatibilityInput {
         resolved_spawn_option: "commandcode",
@@ -429,7 +426,7 @@ fn evaluate_commandcode_with_passive_watcher_is_allowed() {
     });
     assert!(
         result.allowed,
-        "Command Code watcher should allow Autopilot: {:?}",
+        "Command Code Stop hook should allow Autopilot: {:?}",
         result.reasons
     );
     assert!(result.reasons.is_empty());
@@ -840,23 +837,17 @@ fn compute_for_mesh_uses_explicit_when_present() {
     assert!(result.explicit_circuit_provider);
 }
 
-/// Command Code has no native hook, but its backend-owned transcript
-/// watcher emits the same terminal turn signals. The Tauri-command seam
-/// must therefore allow it for an Autopilot Mesh.
 #[test]
-fn compute_for_mesh_allows_commandcode_via_passive_watcher() {
+fn compute_for_mesh_allows_commandcode_via_native_stop_hook() {
     let result = compute_for_mesh(Some("commandcode"), None, None, true);
     assert!(
         result.allowed,
-        "Command Code watcher should allow Autopilot: {:?}",
+        "Command Code Stop hook should allow Autopilot: {:?}",
         result.reasons
     );
     assert_eq!(result.resolved_harness_id.as_deref(), Some("commandcode"));
 }
 
-/// Issue #1709: Muse has no native hook, but its backend-owned session-log
-/// watcher emits the same terminal turn signals as Command Code's, so the
-/// Tauri-command seam must allow it for an Autopilot Mesh.
 #[test]
 fn compute_for_mesh_allows_muse_via_passive_watcher() {
     let result = compute_for_mesh(Some("muse"), None, None, true);

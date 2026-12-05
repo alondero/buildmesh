@@ -889,7 +889,7 @@ The current built-in catalog is:
 | Kimi Code | Yes | Hook | Needs Kimi Code 0.27.0 or newer; has no transcript reader |
 | MiniMax Code | Yes | Hook | Reports completed turns and clears attention when another prompt starts; supports session model selection, no effort override; launched in Full Access |
 | DeepSeek Harness | Yes | None | Use the terminal for progress when no signal is available. Circuits use its result file (below) |
-| Command Code | Yes | Passive watcher | Transcript-based lifecycle support is available. If typing does nothing, see [Command Code does not accept typing](troubleshooting.md#command-code-does-not-accept-typing) |
+| Command Code | Yes | Hook | Needs Command Code 0.26.22 or newer for its Stop hook. If typing does nothing, see [Command Code does not accept typing](troubleshooting.md#command-code-does-not-accept-typing) |
 | Freebuff | Yes | None | Model and effort overrides are not available. Circuits use its result file (below) |
 | Cline | Yes | Hook | Needs Cline 3.0.62 or newer. Manage providers with `cline auth`; Buildmesh injects account credentials at spawn |
 | Meta Muse | Yes | Passive watcher | Native on Windows since v1.3.0; WSL guest otherwise. Reasoning effort is available as `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`, or `ultra` |
@@ -941,13 +941,13 @@ the updated terminal runtime.
 
 ## Attention hooks Buildmesh installs on disk
 
-Ten harnesses report their attention signal as **Hook** in the table above.
+Eleven harnesses report their attention signal as **Hook** in the table above.
 Buildmesh implements that signal by writing a hook into the harness's own
 configuration before the agent starts. The hook is what lets a node show that it
 is waiting for you, instead of going quiet until you read its terminal.
 
 Claude Code's hook is written when you add the project and refreshed each time
-one of its nodes starts; the other nine appear the first time you start a node
+one of its nodes starts; the other ten appear the first time you start a node
 with that harness. Nothing is written for a harness whose signal is **Passive
 watcher** or **None**, and no hook file exists before you add the project or
 start a node from Buildmesh.
@@ -962,6 +962,7 @@ start a node from Buildmesh.
 | Grok Code | `.grok/hooks/buildmesh-attention.json` | Your user profile |
 | Kimi Code | `config.toml` in its configuration home | Configuration home |
 | MiniMax Code | `.claude-plugin/plugin.json` in its plugin directory | Configuration home |
+| Command Code | `settings.json` | Configuration home |
 | Cline | `TaskComplete.ps1` or `TaskComplete.sh` under `hooks/` | Configuration home |
 | Devin | `.devin/hooks.v1.json` | Project directory |
 
@@ -972,10 +973,11 @@ worktree node). Buildmesh therefore passes Codex's callbacks as per-launch
 configuration and removes its own older entries from any `hooks.json` it finds.
 
 *Configuration home* means the harness's own config directory — normally
-`~/.kimi-code` for Kimi Code, `~/.minimax` for MiniMax Code, and `~/.cline` for
-Cline, unless you point that profile somewhere else in **Settings → Providers**
-or the harness honours its own environment override (`$KIMI_CODE_HOME`,
-`$MINIMAX_DATA_DIR`, `$CLINE_DIR`). For a node running inside WSL, Codex, Kimi
+`~/.kimi-code` for Kimi Code, `~/.minimax` for MiniMax Code,
+`~/.commandcode` for Command Code, and `~/.cline` for Cline. For Kimi Code,
+MiniMax Code and Cline you can point that profile somewhere else in
+**Settings → Providers** or the harness can honour its own environment override
+(`$KIMI_CODE_HOME`, `$MINIMAX_DATA_DIR`, `$CLINE_DIR`). For a node running inside WSL, Codex, Kimi
 Code, MiniMax Code, and Cline resolve those paths inside the guest; the rest are
 written on the host.
 

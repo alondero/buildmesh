@@ -414,7 +414,9 @@ deliberate: your file is left exactly as it was rather than replaced.
 
 - Open the file named in the node's error. For Claude Code it is
   `.claude/settings.local.json` in the project directory; Codex uses
-  `.codex/config.toml` and Kimi Code a `config.toml` in its configuration home.
+  `.codex/config.toml`, Kimi Code a `config.toml` in its configuration home,
+  and Command Code `settings.json` under `~/.commandcode` (or the guest
+  equivalent for a WSL node).
 - Repair the file's syntax, or delete the file to let Buildmesh recreate it with
   just its own entry.
 - Restart the node. The write is retried and the status mark clears when a

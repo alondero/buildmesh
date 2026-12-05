@@ -137,9 +137,11 @@ identity and stable report snapshot; an unusable candidate yields a typed blocke
 with precise text in step context/history. Do not spend classifier calls on a
 report that cannot bind. Reconciliation continues for Unverified steps and can
 use validated native turn completion despite stale Running display state.
-Codex, Muse and Command Code report snapshots can carry that native completion
-fact; other adapters retain their supported observation paths. No generic
-terminal silence rule invents completion or background ownership.
+Codex and Muse report snapshots can carry that native completion fact;
+Command Code does not expose that fact in its inspected native-v3 transcript,
+so its native Stop hook supplies lifecycle and the transcript supplies report
+content. Other adapters retain their supported observation paths. No
+generic terminal silence rule invents completion or background ownership.
 
 ### Only a blocker a person must clear raises a checkpoint
 
@@ -276,10 +278,10 @@ Circuit policy, and an adapter cannot authorize progression. There is no
 | Reconciliation | The bounded yielded-report budget | Watchdog wait observation |
 | Passive watcher | The transcript watcher a recovered node must reattach | `restart` |
 
-Today Claude Code and Antigravity declare hooks, Codex declares hooks and a
-rollout pull, Perch declares a thread-document pull, Command Code and Muse
-declare a passive watcher, OpenCode declares hooks for its native subagent
-(child) sessions only. Harnesses without one of those lifecycle declarations,
+Today Claude Code, Antigravity and Command Code declare hooks, Codex declares
+hooks and a rollout pull, Perch declares a thread-document pull, Muse declares
+a passive watcher, and OpenCode declares hooks for its native subagent (child)
+sessions only. Harnesses without one of those lifecycle declarations,
 including MiniMax Code, Grok and Cline at the time of writing, stay unwired so
 their missing evidence stays explicit. A harness with no lifecycle at all
 completes its Circuit turns through

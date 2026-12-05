@@ -5,4 +5,4 @@
  * lifecycle when no native hook exists, and that must be re-attached after a
  * restart.
  */
-export type PassiveWatcher = "command_code" | "muse";
+export type PassiveWatcher = "muse";

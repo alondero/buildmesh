@@ -287,7 +287,13 @@
     "commandcode": {
       "accepts_initial_prompt": true,
       "attention_capability": {
-        "kind": "none"
+        "events": [
+          "turn_completed"
+        ],
+        "kind": "hook",
+        "launch_mode": "skip_permissions",
+        "min_version": "0.26.22",
+        "trust": null
       },
       "auto_resume_on_startup": true,
       "available_on": [
@@ -327,14 +333,14 @@
         }
       ],
       "produces_readable_transcript": true,
-      "requires_attention_hook": false,
+      "requires_attention_hook": true,
       "supports_agent": false,
       "supports_effort_override": true,
       "supports_extra_args": true,
       "supports_model_effort_discovery": true,
       "supports_model_override": true,
       "supports_native_turn_pull": false,
-      "supports_passive_turn_watcher": true,
+      "supports_passive_turn_watcher": false,
       "supports_prefill": true,
       "supports_result_file_handoff": true,
       "supports_resume": true

@@ -61,19 +61,16 @@ fn observer_node(provider: &str, session: Option<&str>) -> crate::models::AgentN
     }
 }
 
-/// Issue #1794: Muse delivers its turn signal through the passive watcher,
-/// so recovery must dispatch a Muse watcher — not only Command Code's.
 #[test]
-fn observer_restart_dispatches_muse_and_commandcode_only() {
+fn observer_restart_dispatches_muse_only() {
     assert_eq!(
         observer_restart(&observer_node("muse", Some("sid"))),
         Some(PassiveWatcher::Muse)
     );
     assert_eq!(
         observer_restart(&observer_node("commandcode", Some("sid"))),
-        Some(PassiveWatcher::CommandCode)
+        None
     );
-    // A harness with an attention hook needs no passive watcher.
     assert_eq!(
         observer_restart(&observer_node("claude", Some("sid"))),
         None
@@ -94,14 +91,10 @@ fn recovery_restarts_a_dropped_muse_watcher() {
     crate::services::muse_watcher::stop(node.id);
 
     let mut muse_starts = Vec::new();
-    restart_passive_observer_with(
-        &node,
-        |_, _| panic!("a muse node must not start the Command Code watcher"),
-        |session_id, _| {
-            muse_starts.push(session_id.to_string());
-            Ok(())
-        },
-    )
+    restart_passive_observer_with(&node, |session_id, _| {
+        muse_starts.push(session_id.to_string());
+        Ok(())
+    })
     .unwrap();
     assert_eq!(
         muse_starts,
@@ -109,8 +102,6 @@ fn recovery_restarts_a_dropped_muse_watcher() {
     );
 }
 
-/// Issue #1794: muse-bound agents must be walked by the recovery pass even
-/// when they are only a step's borrowed agent, matching Command Code.
 #[test]
 fn observer_recovery_covers_a_running_muse_agent() {
     let muse_agent = 9_860_778;
