@@ -539,12 +539,15 @@ issue-driven review flow run the same loop:
    squash and merge the pull request. It marks a draft ready, rebases its
    branch onto the base branch the pull request targets, resolves the merge
    conflicts that rebase produces in favour of the reviewed work, pushes the
-   rebased branch, and waits for required checks before merging. It stops and
-   reports instead of merging only if a check genuinely fails on the code, a
-   conflict cannot be resolved without changing what the reviewer approved, or
-   the merge stays blocked for any other reason. The circuit then finishes and
-   hands the agent back to you. The agent stays open, so read its report to
-   confirm the merge.
+   rebased branch, and waits for required checks before merging. A failing
+   required check is first treated as repair work: the agent investigates the
+   failure and may correct mechanical or behavior-preserving problems within
+   the approved scope without weakening the check. It stops and reports instead
+   of merging only if every repair would materially change what the reviewer
+   approved, a conflict cannot be resolved without changing that work, or
+   permissions, branch protection or an unsafe revision prevent the merge. The
+   circuit then finishes and hands the agent back to you. The agent stays open,
+   so read its report to confirm the merge.
 
 Legacy Autopilot controls are removed. Existing nodes, worktrees and history are
 retained, and the previous global agent cap and custom wrap-up template are carried
