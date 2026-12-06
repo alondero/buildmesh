@@ -1102,7 +1102,12 @@ pub(crate) fn locked_do_sync(
     remote: &str,
     branch: Option<&str>,
 ) -> SyncOutcome {
-    let outcome = crate::git::sync_lock::with_mesh_sync_lock_coalesced(mesh_path, || {
+    let op_key = format!(
+        "do_sync:{}:{}",
+        remote,
+        branch.unwrap_or("*")
+    );
+    let outcome = crate::git::sync_lock::with_mesh_sync_lock_coalesced(mesh_path, &op_key, || {
         let Some(_permit) = crate::git::fetch_gate::global_gate().acquire(
             crate::git::fetch_gate::FetchPriority::Foreground,
             Duration::from_secs(600),
@@ -1146,8 +1151,10 @@ pub async fn locked_fetch_origin(
         // held at the deadline) maps to `FetchFailed`, which the spawn
         // orchestrator already surfaces as a non-fatal `mesh-sync-warning`
         // toast and then proceeds from local HEAD (ADR 0001).
+        let op_key = format!("fetch_origin:{base_ref}");
         crate::git::sync_lock::try_with_mesh_sync_lock_timeout_coalesced(
             &mesh_path,
+            &op_key,
             SPAWN_SYNC_LOCK_TIMEOUT,
             || {
                 let Some(_permit) = crate::git::fetch_gate::global_gate().acquire(
@@ -1222,13 +1229,18 @@ pub fn locked_fetch_origin_blocking(
             "background fetch deferred: fetch concurrency limit reached".to_string(),
         ));
     };
+    let op_key = format!("fetch_origin:{base_ref}");
     match crate::git::sync_lock::try_with_mesh_sync_lock_timeout_coalesced(
         mesh_path,
+        &op_key,
         Duration::ZERO,
         || fetch_origin(mesh_path, base_ref),
     ) {
         Some(inner) => {
-            stamp_fetch_freshness(mesh_path, &fetched_ok_of(&inner));
+            let busy = matches!(inner, Err(FetchError::Busy(_)));
+            if !busy {
+                stamp_fetch_freshness(mesh_path, &fetched_ok_of(&inner));
+            }
             inner
         }
         None => Err(FetchError::Busy(

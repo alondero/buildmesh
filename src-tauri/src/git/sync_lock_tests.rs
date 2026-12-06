@@ -1,5 +1,5 @@
-// Sibling test suite for the owning module. The suite lives in its own
-// file so the production module keeps only the declaration below — the
+﻿// Sibling test suite for the owning module. The suite lives in its own
+// file so the production module keeps only the declaration below â€” the
 // repo's rust-test-layout gate requires it.
 
 use super::*;
@@ -8,24 +8,32 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-fn waiter_count(mesh_path: &str) -> usize {
+fn waiter_count(mesh_path: &str, op_key: &str) -> usize {
     let repository_key = crate::git::project::coordination_key(mesh_path);
+    let key = format!("{repository_key}\0{op_key}");
     let map = lock_or_recover(&IN_FLIGHT_SYNCS);
-    map.get(&repository_key)
-        .map(|entry| lock_or_recover(&entry.0).joiner_count)
+    map.get(&key)
+        .map(|entry| {
+            let state = lock_or_recover(entry);
+            state
+                .round
+                .as_ref()
+                .map(|round| *lock_or_recover(&round.joiners))
+                .unwrap_or(0)
+        })
         .unwrap_or(0)
 }
 
 /// Same-key calls serialize: N=10 concurrent callers each sleep 50 ms,
-/// and the wallclock must be ≥ N*50ms (with scheduling slack, well
-/// above 50ms). This is the headline regression test for issue #652 —
+/// and the wallclock must be â‰¥ N*50ms (with scheduling slack, well
+/// above 50ms). This is the headline regression test for issue #652 â€”
 /// without the lock, 10 parallel spawn_blocking threads would each take
 /// ~50ms and finish in ~50ms; with the lock they must serialize.
 ///
 /// The concurrency assertion uses the return value of `fetch_add` (the
 /// value *before* our increment) as the "currently inside" count:
 /// if we were alone on entry, the previous value is 0; if another
-/// thread is still inside, the previous value is ≥ 1. (A naive
+/// thread is still inside, the previous value is â‰¥ 1. (A naive
 /// `fetch_add(1)` followed by `load()` would conflate cumulative
 /// increments with concurrency and false-fail even on a working lock.)
 #[test]
@@ -63,7 +71,7 @@ fn same_key_serializes_concurrent_callers() {
     }
     let elapsed = start.elapsed();
 
-    // All threads exited cleanly — in_flight must be back to 0.
+    // All threads exited cleanly â€” in_flight must be back to 0.
     assert_eq!(in_flight.load(Ordering::SeqCst), 0);
 
     // Serialization bound: N sleeps of SLEEP_MS each. Allow a small
@@ -100,7 +108,7 @@ fn same_key_serializes_concurrent_callers() {
 /// first thread waiting for a peer that is still blocked on the mutex,
 /// so the wait times out and reports the regression instead of hanging
 /// the runner. That still catches the regression this targets (a
-/// per-Mesh map replaced by a single global mutex) — `Ok` is
+/// per-Mesh map replaced by a single global mutex) â€” `Ok` is
 /// unreachable when the two critical sections do not overlap.
 #[test]
 fn different_keys_run_in_parallel() {
@@ -186,7 +194,7 @@ fn poisoned_lock_is_recovered_on_next_call() {
 
     // Spawn a thread that panics inside the closure with this key.
     // We deliberately do NOT use `assert!(false)` here so the panic
-    // doesn't pollute the test output — `panic!` produces a single
+    // doesn't pollute the test output â€” `panic!` produces a single
     // line in the test log.
     let result = thread::spawn(move || {
         with_mesh_sync_lock(key, || {
@@ -208,12 +216,12 @@ fn poisoned_lock_is_recovered_on_next_call() {
     });
     assert!(
         ran,
-        "closure did not run after a poisoned lock — recovery broken"
+        "closure did not run after a poisoned lock â€” recovery broken"
     );
 }
 
 /// `with_mesh_sync_lock` returns whatever the closure returns. Cheap
-/// smoke test — the type plumbing is `FnOnce -> R`, and we want to
+/// smoke test â€” the type plumbing is `FnOnce -> R`, and we want to
 /// confirm the generic signature round-trips a non-`()` value.
 #[test]
 fn returns_closure_value() {
@@ -224,7 +232,7 @@ fn returns_closure_value() {
     assert_eq!(s, "hello");
 }
 
-// ── try_with_mesh_sync_lock_timeout (bounded spawn-path wait) ──────────
+// â”€â”€ try_with_mesh_sync_lock_timeout (bounded spawn-path wait) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 /// Uncontended: the closure runs and its value round-trips.
 #[test]
@@ -244,7 +252,7 @@ fn timeout_variant_gives_up_when_holder_outlives_deadline() {
     let (started_tx, started_rx) = std::sync::mpsc::channel::<()>();
     let (release_tx, release_rx) = std::sync::mpsc::channel::<()>();
 
-    // Holder: takes the lock and keeps it until told to release —
+    // Holder: takes the lock and keeps it until told to release â€”
     // stands in for a wedged manual `git_sync`.
     let holder = thread::spawn(move || {
         with_mesh_sync_lock(KEY, || {
@@ -279,7 +287,7 @@ fn timeout_variant_gives_up_when_holder_outlives_deadline() {
 }
 
 /// A caller that starts while the lock is held but whose deadline
-/// outlives the holder acquires once the holder releases — the bounded
+/// outlives the holder acquires once the holder releases â€” the bounded
 /// wait is a wait, not a `try_lock`-or-skip.
 #[test]
 fn timeout_variant_acquires_when_holder_releases_in_time() {
@@ -289,7 +297,7 @@ fn timeout_variant_acquires_when_holder_releases_in_time() {
     let holder = thread::spawn(move || {
         with_mesh_sync_lock(KEY, || {
             started_tx.send(()).unwrap();
-            // Short hold — well inside the waiter's deadline.
+            // Short hold â€” well inside the waiter's deadline.
             thread::sleep(Duration::from_millis(200));
         });
     });
@@ -309,13 +317,14 @@ fn timeout_variant_acquires_when_holder_releases_in_time() {
 #[test]
 fn coalesced_callers_share_one_execution() {
     const KEY: &str = "mesh://coalesced-shared";
+    const OP: &str = "sync";
     let runs = Arc::new(AtomicUsize::new(0));
     let (entered_tx, entered_rx) = mpsc::channel::<()>();
     let (release_tx, release_rx) = mpsc::channel::<()>();
 
     let leader_runs = Arc::clone(&runs);
     let leader = thread::spawn(move || {
-        with_mesh_sync_lock_coalesced(KEY, move || {
+        with_mesh_sync_lock_coalesced(KEY, OP, move || {
             leader_runs.fetch_add(1, Ordering::SeqCst);
             entered_tx.send(()).unwrap();
             release_rx.recv().unwrap();
@@ -328,14 +337,14 @@ fn coalesced_callers_share_one_execution() {
 
     let joiner_runs = Arc::clone(&runs);
     let joiner = thread::spawn(move || {
-        with_mesh_sync_lock_coalesced(KEY, move || {
+        with_mesh_sync_lock_coalesced(KEY, OP, move || {
             joiner_runs.fetch_add(1, Ordering::SeqCst);
             9_i32
         })
     });
 
     let deadline = Instant::now() + Duration::from_secs(5);
-    while waiter_count(KEY) < 1 {
+    while waiter_count(KEY, OP) < 1 {
         assert!(Instant::now() < deadline, "joiner never coalesced");
         thread::sleep(Duration::from_millis(5));
     }
@@ -357,10 +366,11 @@ fn coalesced_callers_share_one_execution() {
 #[test]
 fn coalesced_sequential_calls_run_each_time() {
     const KEY: &str = "mesh://coalesced-sequential";
+    const OP: &str = "sync";
     let runs = Arc::new(AtomicUsize::new(0));
     for _ in 0..2 {
         let runs = Arc::clone(&runs);
-        let value = with_mesh_sync_lock_coalesced(KEY, move || {
+        let value = with_mesh_sync_lock_coalesced(KEY, OP, move || {
             runs.fetch_add(1, Ordering::SeqCst);
             42_i32
         });
@@ -372,6 +382,7 @@ fn coalesced_sequential_calls_run_each_time() {
 #[test]
 fn timeout_coalesced_gives_up_while_the_key_is_held() {
     const KEY: &str = "mesh://coalesced-held";
+    const OP: &str = "sync";
     let (started_tx, started_rx) = mpsc::channel::<()>();
     let (release_tx, release_rx) = mpsc::channel::<()>();
     let holder = thread::spawn(move || {
@@ -387,7 +398,7 @@ fn timeout_coalesced_gives_up_while_the_key_is_held() {
     let runs = Arc::new(AtomicUsize::new(0));
     let runs_inner = Arc::clone(&runs);
     let result =
-        try_with_mesh_sync_lock_timeout_coalesced(KEY, Duration::from_millis(150), move || {
+        try_with_mesh_sync_lock_timeout_coalesced(KEY, OP, Duration::from_millis(150), move || {
             runs_inner.fetch_add(1, Ordering::SeqCst);
             1_i32
         });
@@ -396,4 +407,154 @@ fn timeout_coalesced_gives_up_while_the_key_is_held() {
 
     release_tx.send(()).unwrap();
     holder.join().unwrap();
+}
+
+#[test]
+fn coalesced_different_op_keys_do_not_share_execution_or_types() {
+    const KEY: &str = "mesh://coalesced-hetero";
+    let runs_a = Arc::new(AtomicUsize::new(0));
+    let runs_b = Arc::new(AtomicUsize::new(0));
+    let (entered_tx, entered_rx) = mpsc::channel::<()>();
+    let (release_tx, release_rx) = mpsc::channel::<()>();
+
+    let runs_a_leader = Arc::clone(&runs_a);
+    let leader = thread::spawn(move || {
+        with_mesh_sync_lock_coalesced(KEY, "op:a", move || {
+            runs_a_leader.fetch_add(1, Ordering::SeqCst);
+            entered_tx.send(()).unwrap();
+            release_rx.recv().unwrap();
+            11_i32
+        })
+    });
+    entered_rx
+        .recv_timeout(Duration::from_secs(5))
+        .expect("leader never entered op:a");
+
+    // Same repo key serializes different op_keys. Release leader, then verify the
+    // other op executes its own closure with its own type/result (not coalesced).
+    release_tx.send(()).unwrap();
+    assert_eq!(leader.join().unwrap(), 11);
+
+    let runs_b_other = Arc::clone(&runs_b);
+    let other = thread::spawn(move || {
+        with_mesh_sync_lock_coalesced(KEY, "op:b", move || {
+            runs_b_other.fetch_add(1, Ordering::SeqCst);
+            "ok".to_string()
+        })
+    });
+
+    assert_eq!(other.join().unwrap(), "ok");
+    assert_eq!(runs_a.load(Ordering::SeqCst), 1);
+    assert_eq!(runs_b.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn coalesced_distinct_pr_ref_ops_both_execute() {
+    const KEY: &str = "mesh://coalesced-pr-refs";
+    let runs = Arc::new(AtomicUsize::new(0));
+    let (entered_tx, entered_rx) = mpsc::channel::<()>();
+    let (release_tx, release_rx) = mpsc::channel::<()>();
+
+    let runs_1 = Arc::clone(&runs);
+    let first = thread::spawn(move || {
+        with_mesh_sync_lock_coalesced(KEY, "fetch_pr_head:::/refs/pull/1/head", move || {
+            runs_1.fetch_add(1, Ordering::SeqCst);
+            entered_tx.send(()).unwrap();
+            release_rx.recv().unwrap();
+            true
+        })
+    });
+    entered_rx
+        .recv_timeout(Duration::from_secs(5))
+        .expect("first PR fetch never entered");
+
+    // Same repo key serializes operations; distinct PR ref op_keys must each run.
+    release_tx.send(()).unwrap();
+    assert!(first.join().unwrap());
+
+    let runs_2 = Arc::clone(&runs);
+    let second = thread::spawn(move || {
+        with_mesh_sync_lock_coalesced(KEY, "fetch_pr_head:::/refs/pull/2/head", move || {
+            runs_2.fetch_add(1, Ordering::SeqCst);
+            true
+        })
+    });
+
+    assert!(second.join().unwrap());
+    assert_eq!(runs.load(Ordering::SeqCst), 2, "each distinct PR ref must fetch");
+}
+
+#[test]
+fn coalesced_leader_panic_does_not_panic_joiner() {
+    const KEY: &str = "mesh://coalesced-panic";
+    const OP: &str = "sync";
+    let (entered_tx, entered_rx) = mpsc::channel::<()>();
+    let (release_tx, release_rx) = mpsc::channel::<()>();
+
+    let leader = thread::spawn(move || {
+        let _ = with_mesh_sync_lock_coalesced(KEY, OP, move || -> i32 {
+            entered_tx.send(()).unwrap();
+            release_rx.recv().unwrap();
+            panic!("boom");
+        });
+    });
+    entered_rx
+        .recv_timeout(Duration::from_secs(5))
+        .expect("leader never entered");
+
+    let joiner = thread::spawn(move || {
+        with_mesh_sync_lock_coalesced(KEY, OP, || 99_i32)
+    });
+
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while waiter_count(KEY, OP) < 1 {
+        assert!(Instant::now() < deadline, "joiner never started waiting");
+        thread::sleep(Duration::from_millis(5));
+    }
+
+    release_tx.send(()).unwrap();
+    assert!(leader.join().is_err(), "leader should panic");
+    let joiner_result = joiner.join().expect("joiner must not panic on leader panic");
+    assert_eq!(joiner_result, 99);
+}
+
+#[test]
+fn coalesced_slow_joiner_does_not_steal_next_round_result() {
+    const KEY: &str = "mesh://coalesced-rounds";
+    const OP: &str = "sync";
+    let (entered1_tx, entered1_rx) = mpsc::channel::<()>();
+    let (release1_tx, release1_rx) = mpsc::channel::<()>();
+    let (entered2_tx, entered2_rx) = mpsc::channel::<()>();
+    let (release2_tx, release2_rx) = mpsc::channel::<()>();
+
+    let leader1 = thread::spawn(move || {
+        with_mesh_sync_lock_coalesced(KEY, OP, move || {
+            entered1_tx.send(()).unwrap();
+            release1_rx.recv().unwrap();
+            1_i32
+        })
+    });
+    entered1_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+
+    let joiner1 = thread::spawn(move || with_mesh_sync_lock_coalesced(KEY, OP, || 100_i32));
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while waiter_count(KEY, OP) < 1 {
+        assert!(Instant::now() < deadline, "joiner1 never started waiting");
+        thread::sleep(Duration::from_millis(5));
+    }
+
+    release1_tx.send(()).unwrap();
+    assert_eq!(leader1.join().unwrap(), 1);
+
+    let leader2 = thread::spawn(move || {
+        with_mesh_sync_lock_coalesced(KEY, OP, move || {
+            entered2_tx.send(()).unwrap();
+            release2_rx.recv().unwrap();
+            2_i32
+        })
+    });
+    entered2_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+    release2_tx.send(()).unwrap();
+    assert_eq!(leader2.join().unwrap(), 2);
+    assert_eq!(joiner1.join().unwrap(), 1, "joiner must receive its own round's result");
 }
