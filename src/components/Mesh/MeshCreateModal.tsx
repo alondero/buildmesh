@@ -1,16 +1,35 @@
 import { formatError } from '../../lib/errorUtils';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Modal, ModalCloseButton } from '../shared/Modal';
 import { MeshColorPicker } from './MeshColorPicker';
+import { MeshCreateExplainer } from './MeshCreateExplainer';
+import { MeshCreateSettings, type PortabilityOffer } from './MeshCreateSettings';
 import { MeshCreateFailurePanel } from './MeshCreateFailurePanel';
+import { useSpawnOptionLabel } from '../Providers/SpawnOptionPicker';
 import { enterMesh } from '../../lib/navigation';
 import { useMeshStore } from '../../stores/meshStore';
 import { useCloneActivityStore } from '../../stores/cloneActivityStore';
 import { addToast } from '../../stores/toastStore';
-import { pickMeshFolder } from '../../lib/tauri';
+import {
+  canCutWorktrees,
+  checkGhAuth,
+  detectAiContext,
+  getAppPreferences,
+  listProviders,
+  pickMeshFolder,
+  type ProviderInfo,
+} from '../../lib/tauri';
 import { defaultMeshColor } from '../../lib/meshColors';
 import { joinDisplayPath, repoNameFromInput } from '../../lib/githubRepo';
 import { classifyMeshCreateFailure } from '../../lib/meshCreateFailure';
+import {
+  applyMeshCreateSettings,
+  DEFAULT_MESH_CREATE_SETTINGS,
+  portabilityWork,
+  type MeshCreateSettings as MeshCreateSettingsValue,
+  type MeshCreateSettingsOutcome,
+} from '../../lib/meshCreateSettings';
+import type { Mesh } from '../../types/generated/Mesh';
 import type { PickedFolder } from '../../types/generated/PickedFolder';
 
 interface MeshCreateModalProps {
@@ -50,6 +69,12 @@ const PICKER_BUTTON =
   'px-3 py-1.5 text-xs text-text-secondary hover:text-text-primary hover:bg-bg-card-hover border border-border-strong rounded-md transition-colors disabled:opacity-50';
 const PATH_PREVIEW =
   'mt-1.5 text-xs font-mono text-text-secondary bg-bg-card border border-border-subtle rounded-md px-2 py-1 break-all';
+const TAB_BUTTON =
+  'flex-1 rounded-md px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed ';
+const TAB_ACTIVE = 'bg-accent-cyan/15 text-accent-cyan';
+const TAB_IDLE = 'text-text-secondary hover:text-text-primary';
+
+const EXPLAINER_ID = 'mesh-create-explainer';
 
 /**
  * The "New mesh" modal. Two sources:
@@ -111,6 +136,68 @@ export function MeshCreateModal({ onClose, defaultColor }: MeshCreateModalProps)
     cloneOperationId ? (s.operations.find((op) => op.id === cloneOperationId) ?? null) : null
   );
   const cloning = cloneOperation?.status === 'running';
+
+  const [settings, setSettings] = useState<MeshCreateSettingsValue>(DEFAULT_MESH_CREATE_SETTINGS);
+  const [canCut, setCanCut] = useState<boolean | null>(null);
+  const [portability, setPortability] = useState<PortabilityOffer>({ kind: 'none' });
+  const [providers, setProviders] = useState<ProviderInfo[]>([]);
+  const [appWideDefault, setAppWideDefault] = useState('claude');
+  const [finishing, setFinishing] = useState(false);
+  const settingsRef = useRef(settings);
+  useEffect(() => {
+    settingsRef.current = settings;
+  }, [settings]);
+  const inspectToken = useRef(0);
+
+  const inspectFolder = useCallback(async (path: string) => {
+    const token = ++inspectToken.current;
+    setCanCut(null);
+    setPortability({ kind: 'none' });
+    setSettings((previous) => ({ ...previous, openPortabilityPr: false }));
+
+    const capability = await canCutWorktrees(path).catch(() => false);
+    if (inspectToken.current !== token) return;
+    setCanCut(capability);
+    setSettings((previous) => ({
+      ...previous,
+      useWorktree: capability,
+      derivedUseWorktree: capability,
+    }));
+    if (!capability) return;
+
+    const status = await detectAiContext(path).catch(() => null);
+    if (inspectToken.current !== token || !status) return;
+    const work = portabilityWork(status);
+    if (!work.needed) return;
+    const authenticated = await checkGhAuth().catch(() => false);
+    if (inspectToken.current !== token) return;
+    setPortability(authenticated ? { kind: 'available', summary: work.summary } : { kind: 'none' });
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    listProviders()
+      .then((next) => {
+        if (!cancelled) setProviders(Array.isArray(next) ? next : []);
+      })
+      .catch(() => {
+        if (!cancelled) setProviders([]);
+      });
+    getAppPreferences()
+      .then((preferences) => {
+        if (cancelled) return;
+        const value = preferences.default_provider?.trim();
+        setAppWideDefault(value && value.length > 0 ? value : 'claude');
+      })
+      .catch(() => {
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const appWideDefaultLabel = useSpawnOptionLabel(providers, appWideDefault) ?? appWideDefault;
+
   // Issue #2463: initial focus targets the folder picker, the first required
   // step of either flow. The submit button cannot take focus at mount — it is
   // disabled until the form is complete, and `.focus()` on a disabled button
@@ -181,15 +268,19 @@ export function MeshCreateModal({ onClose, defaultColor }: MeshCreateModalProps)
   const canSubmit = source === 'open' ? !!folder : !!repoName && !!parent;
   // The open-folder flow is a single quick IPC; the clone flow is a long
   // backend operation with its own owner.
-  const busy = source === 'open' ? creating : cloning;
+  const busy = source === 'open' ? creating || finishing : cloning || finishing;
   const primaryLabel =
     source === 'open'
       ? creating
         ? 'Creating…'
-        : 'Create mesh'
+        : finishing
+          ? 'Applying settings…'
+          : 'Create mesh'
       : cloning
         ? 'Cloning…'
-        : 'Clone mesh';
+        : finishing
+          ? 'Applying settings…'
+          : 'Clone mesh';
   // While a clone runs, dismissing this dialog HIDES the progress — the
   // clone keeps running. The button must not say "Cancel", because nothing
   // here cancels anything (issue #2795).
@@ -201,6 +292,18 @@ export function MeshCreateModal({ onClose, defaultColor }: MeshCreateModalProps)
     // Drop any failure from the other source so a stale message can't sit
     // above a form it does not describe.
     setFailure(null);
+    setSettings({ ...DEFAULT_MESH_CREATE_SETTINGS });
+    if (next === 'clone') {
+      inspectToken.current += 1;
+      setCanCut(true);
+      setPortability({ kind: 'unknown' });
+    } else if (folder) {
+      void inspectFolder(folder.path);
+    } else {
+      inspectToken.current += 1;
+      setCanCut(null);
+      setPortability({ kind: 'none' });
+    }
   };
 
   const handleChooseFolder = async () => {
@@ -212,7 +315,10 @@ export function MeshCreateModal({ onClose, defaultColor }: MeshCreateModalProps)
       // selection (if any) untouched rather than clearing it.
       if (picked) {
         if (source === 'clone') setParent(picked);
-        else setFolder(picked);
+        else {
+          setFolder(picked);
+          void inspectFolder(picked.path);
+        }
       }
     } catch (e) {
       setFailure({ message: formatError(e) });
@@ -226,8 +332,39 @@ export function MeshCreateModal({ onClose, defaultColor }: MeshCreateModalProps)
     }
   };
 
+  const reportSettings = useCallback((outcome: MeshCreateSettingsOutcome, meshName: string) => {
+    if (outcome.portabilityPrUrl) {
+      addToast('New mesh', 'Portability PR opened: ' + outcome.portabilityPrUrl, 'success');
+    } else if (outcome.portabilityPrSkipped) {
+      addToast('New mesh', 'No portability changes were needed for this repository.', 'info');
+    }
+    if (outcome.failures.length > 0) {
+      addToast(
+        'New mesh',
+        meshName + ' was created, but not every setting was applied: ' + outcome.failures.join('; '),
+        'error',
+      );
+    }
+  }, []);
+
+  const finishSetup = useCallback(
+    async (mesh: Mesh) => {
+      setFinishing(true);
+      const outcome = await applyMeshCreateSettings(mesh.id, settingsRef.current);
+      reportSettings(outcome, mesh.name);
+      if (!stillMounted.current) {
+        addToast('New mesh', 'Created ' + mesh.name, 'success');
+        return;
+      }
+      setFinishing(false);
+      enterMesh(mesh.id);
+      onClose();
+    },
+    [onClose, reportSettings],
+  );
+
   const handleCreate = async () => {
-    if (!folder || creating || createInFlight.current) return;
+    if (!folder || creating || finishing || createInFlight.current) return;
     // Capture the submitted target up front so the request — and the report
     // of its outcome — is pinned to exactly what the user confirmed.
     const target = folder;
@@ -248,16 +385,15 @@ export function MeshCreateModal({ onClose, defaultColor }: MeshCreateModalProps)
       // silent success would leave an unexplained mesh in the sidebar and a
       // silent failure would be lost entirely (issue #2794).
       if ('mesh' in result) {
-        addToast('New mesh', `Opened ${target.name}`, 'success');
+        addToast('New mesh', 'Opened ' + target.name, 'success');
       } else {
-        addToast('New mesh', `Couldn't create the mesh: ${result.error}`, 'error');
+        addToast('New mesh', "Couldn't create the mesh: " + result.error, 'error');
       }
       return;
     }
     setCreating(false);
     if ('mesh' in result) {
-      enterMesh(result.mesh.id);
-      onClose();
+      await finishSetup(result.mesh);
       return;
     }
     // The draft survives the failure: the folder and the colour stay on
@@ -306,24 +442,43 @@ export function MeshCreateModal({ onClose, defaultColor }: MeshCreateModalProps)
     if (handledOperationId.current === cloneOperation.id) return;
     handledOperationId.current = cloneOperation.id;
     if (cloneOperation.status === 'succeeded') {
-      if (cloneOperation.meshId !== null) enterMesh(cloneOperation.meshId);
-      onClose();
+      const meshId = cloneOperation.meshId;
+      if (meshId === null) {
+        onClose();
+        return;
+      }
+      void (async () => {
+        const mesh = useMeshStore.getState().meshesById.get(meshId);
+        if (mesh) {
+          await finishSetup(mesh);
+          return;
+        }
+        addToast(
+          'New mesh',
+          'The mesh was created, but its project settings could not be applied.',
+          'error',
+        );
+        enterMesh(meshId);
+        onClose();
+      })();
     } else {
       // The clone failed. The backend's own message is shown in the failure
       // panel, next to the operation that failed.
       setFailure({ message: cloneOperation.error ?? 'Clone failed. See logs for details.' });
     }
-  }, [cloneOperation, onClose]);
+  }, [cloneOperation, onClose, finishSetup]);
 
   return (
     <Modal
       onClose={onClose}
       labelledBy="mesh-create-title"
+      describedBy={EXPLAINER_ID}
       maxWidth="max-w-md"
+      className="p-6 max-h-[85vh] flex flex-col overflow-hidden"
       closeOnBackdrop={false}
       defaultFocusRef={folderButtonRef}
     >
-      <div className="flex items-start justify-between mb-4">
+      <div className="flex items-start justify-between mb-4 shrink-0">
         <h2 id="mesh-create-title" className="text-sm font-semibold text-text-primary">
           New mesh
         </h2>
@@ -332,22 +487,21 @@ export function MeshCreateModal({ onClose, defaultColor }: MeshCreateModalProps)
         <ModalCloseButton onClose={onClose} label={hidingProgress ? 'Hide progress' : 'Close'} />
       </div>
 
+      <div className="flex-1 min-h-0 overflow-y-auto" data-testid="mesh-create-body">
+      <MeshCreateExplainer id={EXPLAINER_ID} />
+
       {/* Source */}
       <div
         role="group"
         aria-label="Mesh source"
-        className="mb-4 flex gap-1 rounded-md border border-border-subtle bg-bg-card p-0.5"
+        className="mb-2 flex gap-1 rounded-md border border-border-subtle bg-bg-card p-0.5"
       >
         <button
           type="button"
           aria-pressed={source === 'open'}
           onClick={() => switchSource('open')}
           disabled={busy}
-          className={`flex-1 rounded-md px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
-            source === 'open'
-              ? 'bg-accent-cyan/15 text-accent-cyan'
-              : 'text-text-secondary hover:text-text-primary'
-          }`}
+          className={TAB_BUTTON + (source === 'open' ? TAB_ACTIVE : TAB_IDLE)}
         >
           Open folder
         </button>
@@ -356,15 +510,16 @@ export function MeshCreateModal({ onClose, defaultColor }: MeshCreateModalProps)
           aria-pressed={source === 'clone'}
           onClick={() => switchSource('clone')}
           disabled={busy}
-          className={`flex-1 rounded-md px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
-            source === 'clone'
-              ? 'bg-accent-cyan/15 text-accent-cyan'
-              : 'text-text-secondary hover:text-text-primary'
-          }`}
+          className={TAB_BUTTON + (source === 'clone' ? TAB_ACTIVE : TAB_IDLE)}
         >
           Clone from GitHub
         </button>
       </div>
+      <p className="mb-4 text-2xs text-text-secondary" data-testid="mesh-create-source-hint">
+        {source === 'open'
+          ? 'Recommended for a repository you already have. Buildmesh uses that folder as the mesh root; agents work in their own worktrees of it.'
+          : 'Recommended for trying Buildmesh, or for a repository that is not on this machine yet. Buildmesh clones it into the folder you choose below.'}
+      </p>
 
       {source === 'open' ? (
         <>
@@ -411,7 +566,7 @@ export function MeshCreateModal({ onClose, defaultColor }: MeshCreateModalProps)
         <>
           {/* Repository */}
           <div className="mb-4">
-            <label htmlFor="mesh-clone-repo" className={`block ${SECTION_LABEL}`}>
+            <label htmlFor="mesh-clone-repo" className={'block ' + SECTION_LABEL}>
               Repository
             </label>
             <input
@@ -459,7 +614,8 @@ export function MeshCreateModal({ onClose, defaultColor }: MeshCreateModalProps)
               <>
                 <p className={PATH_PREVIEW}>{destination}</p>
                 <p className="mt-1.5 text-2xs text-text-muted">
-                  Cloned into a new {repoName} folder here.
+                  Cloned into a new {repoName} folder here. Agents then work in their own worktrees
+                  of that clone; this folder is only where it lands.
                 </p>
               </>
             ) : (
@@ -473,11 +629,32 @@ export function MeshCreateModal({ onClose, defaultColor }: MeshCreateModalProps)
         </>
       )}
 
-      {/* Colour */}
-      <div className="mb-5">
-        <div id="mesh-create-color-label" className={SECTION_LABEL}>
-          Colour
-        </div>
+      <MeshCreateSettings
+        canCutWorktrees={source === 'clone' ? true : canCut}
+        useWorktree={settings.useWorktree}
+        onUseWorktreeChange={(next) => setSettings((previous) => ({ ...previous, useWorktree: next }))}
+        worktreeMode={settings.worktreeMode}
+        onWorktreeModeChange={(next) => setSettings((previous) => ({ ...previous, worktreeMode: next }))}
+        baseRef={settings.baseRef}
+        onBaseRefChange={(next) => setSettings((previous) => ({ ...previous, baseRef: next }))}
+        providers={providers}
+        defaultProvider={settings.defaultProvider}
+        onDefaultProviderChange={(next) =>
+          setSettings((previous) => ({ ...previous, defaultProvider: next }))
+        }
+        appWideDefaultLabel={appWideDefaultLabel}
+        portability={portability}
+        openPortabilityPr={settings.openPortabilityPr}
+        onPortabilityChange={(next) =>
+          setSettings((previous) => ({ ...previous, openPortabilityPr: next }))
+        }
+        disabled={busy}
+      />
+
+      <div className="mb-5 flex items-center gap-3">
+        <span id="mesh-create-color-label" className="text-2xs uppercase tracking-wide text-text-muted">
+          Colour <span className="normal-case">(optional)</span>
+        </span>
         <MeshColorPicker value={color} onChange={setColor} labelId="mesh-create-color-label" />
       </div>
 
@@ -504,7 +681,9 @@ export function MeshCreateModal({ onClose, defaultColor }: MeshCreateModalProps)
         </>
       )}
 
-      <div className="flex justify-end gap-2">
+      </div>
+
+      <div className="flex justify-end gap-2 shrink-0 pt-4">
         {/* Before submitting, this button starts no operation and cancels
             nothing — "Cancel" is honest there. Once a clone is running the
             same gesture only hides the progress, so the label changes with

@@ -29,6 +29,7 @@ interface ModalProps {
   onClose: () => void;
   /** id of the heading element inside the modal (preferred accessible name). */
   labelledBy?: string;
+  describedBy?: string;
   /** Fallback accessible name when there is no heading to point at. */
   ariaLabel?: string;
   /** Tailwind max-width class for the panel. */
@@ -138,6 +139,7 @@ function initialFocusTarget(
 export function Modal({
   onClose,
   labelledBy,
+  describedBy,
   ariaLabel,
   maxWidth = 'max-w-sm',
   className = 'p-6',
@@ -449,6 +451,7 @@ export function Modal({
         role="dialog"
         aria-modal="true"
         aria-labelledby={labelledBy}
+        aria-describedby={describedBy}
         aria-label={ariaLabel}
         tabIndex={-1}
         onKeyDown={trapTab}

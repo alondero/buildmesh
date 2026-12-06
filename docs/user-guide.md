@@ -167,9 +167,22 @@ details. Press **?** outside a terminal or text field for keyboard shortcuts.
    points at a repository already on disk; **Clone from GitHub** takes an
    `owner/repo` or github.com URL, clones it into a new subfolder under a parent
    folder you pick, and creates the Mesh from the clone in one step. Confirm that
-   Git can read the repository and that the base ref is the one you expect. A
-   folder with no Git repository behind it is still a usable Mesh — it just starts
-   with **Use worktree** off, because there is no repository to cut worktrees from.
+   Git can read the repository and that the base ref is the one you expect.
+
+   The dialog explains what a Mesh is and where agents write before it asks for
+   a repository: in a Git repository each agent gets its own isolated worktree,
+   and without one agents work directly in the folder you pick. **Project
+   settings** are offered at the same moment — **Isolated worktrees**, an
+   **Advanced worktree options** disclosure for the starting point and worktree
+   mode, the **Default provider** new agents start with, and, when the repository
+   has Claude context that is not fully mirrored yet — `AGENTS.md`,
+   `.agents/skills` or the agent-harness `.gitignore` block — and `gh` is signed
+   in, an opt-in **Open a portability pull request now**. Each of these is the same setting
+   Project Settings owns, so it can be changed later in the same place. A folder
+   with no Git repository behind it is still a usable Mesh: **Isolated
+   worktrees** is offered only for a folder that can cut them, so it starts off
+   and agents work in that folder itself.
+
    The New mesh dialog opens with keyboard focus on **Choose folder…**, the step
    it cannot continue without, so you can pick a folder and submit without
    reaching for the mouse. If creating the Mesh fails, the dialog shows the

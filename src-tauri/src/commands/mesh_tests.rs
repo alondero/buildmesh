@@ -9,7 +9,8 @@
 #[cfg(test)]
 mod tests {
     use crate::commands::mesh::{
-        clone_target_into_mesh, first_error_line, resolve_clone_destination,
+        can_cut_worktrees_blocking, clone_target_into_mesh, first_error_line,
+        resolve_clone_destination,
     };
     use crate::services::github::CloneTarget;
 
@@ -216,5 +217,68 @@ mod tests {
             !parent.join("ghost-repo").exists(),
             "a failed clone must not leave a partial tree behind"
         );
+    }
+
+    #[test]
+    fn can_cut_worktrees_answers_what_creation_will_decide() {
+        let temp = tempfile::tempdir().unwrap();
+
+        let plain = temp.path().join("plain");
+        std::fs::create_dir(&plain).unwrap();
+        assert!(
+            !can_cut_worktrees_blocking(&plain.to_string_lossy()),
+            "a folder outside any working tree cannot cut worktrees"
+        );
+
+        let missing = temp.path().join("missing");
+        assert!(
+            !can_cut_worktrees_blocking(&missing.to_string_lossy()),
+            "a missing folder cannot cut worktrees"
+        );
+
+        let bare = temp.path().join("bare.git");
+        std::fs::create_dir(&bare).unwrap();
+        assert!(run_git(&bare, &["init", "-q", "--bare"]), "git init --bare");
+        assert!(
+            !can_cut_worktrees_blocking(&bare.to_string_lossy()),
+            "a bare repository cannot cut worktrees"
+        );
+
+        let repo = temp.path().join("repo");
+        std::fs::create_dir(&repo).unwrap();
+        fixture_source_repo(&repo);
+        assert!(
+            can_cut_worktrees_blocking(&repo.to_string_lossy()),
+            "a working repository can cut worktrees"
+        );
+        let sub = repo.join("packages").join("app");
+        std::fs::create_dir_all(&sub).unwrap();
+        assert!(
+            can_cut_worktrees_blocking(&sub.to_string_lossy()),
+            "a subfolder of a working repository resolves to that repository"
+        );
+    }
+
+    #[test]
+    fn a_mesh_created_from_an_asked_folder_keeps_the_asked_answer() {
+        let _db = ensure_db();
+
+        let temp = tempfile::tempdir().unwrap();
+        let repo = temp.path().join("repo");
+        std::fs::create_dir(&repo).unwrap();
+        fixture_source_repo(&repo);
+        let plain = temp.path().join("plain");
+        std::fs::create_dir(&plain).unwrap();
+
+        for (path, asked) in [(&repo, true), (&plain, false)] {
+            let path_str = path.to_string_lossy().to_string();
+            assert_eq!(can_cut_worktrees_blocking(&path_str), asked);
+            let mesh = crate::commands::mesh::create_mesh_blocking("asked", &path_str, None)
+                .expect("creating a mesh over a readable folder must succeed");
+            assert_eq!(
+                mesh.use_worktree, asked,
+                "the created row must carry the answer the dialog was given for {path_str}"
+            );
+        }
     }
 }
