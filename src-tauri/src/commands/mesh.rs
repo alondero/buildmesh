@@ -113,6 +113,18 @@ pub async fn create_mesh(
     .await
 }
 
+pub(crate) fn can_cut_worktrees_blocking(path: &str) -> bool {
+    crate::git::project::can_cut_worktrees(path)
+}
+
+#[command]
+pub async fn can_cut_worktrees(path: String) -> Result<bool, String> {
+    crate::commands::run_blocking("can_cut_worktrees", move || {
+        Ok(can_cut_worktrees_blocking(&path))
+    })
+    .await
+}
+
 /// Sync core for [`create_mesh`], which [`add_mesh`] and the tests also use.
 /// The worktree default is decided here — the one place every open-folder
 /// creation passes through — and deliberately *not* inside `db::create_mesh*`,

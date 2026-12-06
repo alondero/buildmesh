@@ -425,6 +425,79 @@ without a GitHub origin produce an empty list. WSL ownership trust is an exact
 `safe.directory` entry in Windows Git configuration, independent of GitHub
 authentication (see [troubleshooting](../troubleshooting.md#github-feeds-fail-for-a-wsl-mesh)).
 
+### Creation-time settings in the New mesh dialog (issue #2988)
+
+The dialog states what a Mesh is and where agents write **before** it asks for a
+repository, and that explanation is the dialog's accessible description
+(`MeshCreateExplainer`, wired through the shared `Modal`'s `describedBy` prop).
+The referenced node is the always-visible summary only: a directly referenced
+element contributes its hidden descendants too, so pointing `describedBy` at the
+whole section would make a screen reader read the collapsed `Learn more` list.
+It then offers the Project Settings whose consequences matter at the moment of
+commitment, and writes them through the IPC Project Settings already calls
+(`src/lib/meshCreateSettings.ts`); there is no creation-only settings path, so a
+user who changes their mind edits the same setting in the same place later.
+
+- **Isolated worktrees** is gated on `commands::mesh::can_cut_worktrees`
+  (`canCutWorktrees` in `src/lib/tauri/mesh.ts`) — the predicate creation itself
+  asks. `update_mesh_use_worktree` deliberately does not re-check it, so offering
+  "on" for a folder the provisioner cannot cut from would promise isolation the
+  provisioner then refuses when a node spawns. `false` is the conservative answer
+  and covers a missing folder, a bare repository, and a folder outside any working
+  tree. The command
+  is read-only and runs on the blocking pool, because `resolve` canonicalises the
+  path and reads git metadata; its sync core exists so a test can drive the
+  predicate without a Tauri runtime.
+- **Only differences from creation are written.** Creation already derives
+  `use_worktree` from the folder, so a matching choice sends no writes
+  (`writes nothing when every choice matches what creation decided`). A
+  difference writes the flag *and* the warm-pool target, because creation writes
+  `pre_spawn_pool_size` from the same decision and leaving the pool behind would
+  break the invariant that a worktree-disabled mesh has an empty pool. Worktree
+  mode is written only for `detached` (creation leaves the column unset, which
+  reads as `branched`), and the base ref only for `head` — the clone flow
+  resolves the repository's real default branch, and overwriting it with an
+  `origin/main` literal would land the new mesh as a drifted root. Both writes
+  also require isolated worktrees to be on: the Advanced options are hidden
+  while they are off, so a choice made earlier must not be applied — it would
+  write `.claude/settings.json` into a folder no Agent Node worktree will ever
+  use. Picking a folder that cannot cut worktrees returns those two choices to
+  their defaults as well.
+- **The portability PR is offered only when it can succeed**: the folder can cut
+  worktrees (a PR pushes a branch), `portabilityWork` finds something to mirror,
+  and `check_gh_auth` is true. The clone flow has no repository on disk to
+  inspect before the clone lands, so its opt-in says what it depends on rather
+  than pretending to know — and it names every file the PR can add, because
+  `gitignore_update_for_portability` also writes an agent-harness `.gitignore`
+  block when HEAD has none.
+- **"Nothing to port" is an outcome, not a failed setting.** The opt-in is
+  conditional, and `create_ai_context_portability_pr` rejects an empty commit
+  with that message; the dialog reports it as information
+  (`portabilityPrSkipped`) instead of telling the user a setting failed.
+- **Head writes into the folder.** `update_worktree_base_ref` stores the choice
+  in `.claude/settings.json` under the mesh root, so the disclosure under
+  **Starting point** says so rather than letting the explanation's "agents do
+  not write in your checkout" stand unqualified.
+- **A refused write does not abandon the rest.** The mesh already exists, so every
+  setting is attempted and each failure is reported as a partial success
+  (`attempts every setting even when one fails, and reports each failure`).
+- The clone flow outlives the dialog, so its completion path reads the committed
+  settings from a ref rather than from a stale render's closure, and acts on each
+  operation's outcome once, guarded by a per-operation ref.
+- **A created mesh is always announced.** Dismissing the dialog while the
+  settings are still being applied (the portability push alone can take minutes)
+  must not leave an unexplained mesh in the sidebar, so the completion path
+  toasts the result; the clone fallback for a mesh the store does not hold says
+  that the settings were not applied.
+- The colour picker stays, subordinated to one optional row after the decisions it
+  does not affect. The dialog is bounded at 85vh with a single owned body
+  scroller, so the primary action stays reachable on a short window.
+
+`tests/unit/mesh-create-modal.test.tsx` routes IPC by command name rather than an
+ordered `mockResolvedValueOnce` queue: a rejected command also makes the IPC
+chokepoint call `log_frontend`, and the dialog's own background reads would
+consume an ordered queue's answers.
+
 ## Configuration saves reject, they never resolve silently
 
 Every Project Settings field saves through `meshSettingsStore`'s `save`, which routes

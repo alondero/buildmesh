@@ -298,6 +298,7 @@ pub fn run() {
             // Mesh (renamed from `*_project` to `*_mesh`).
             commands::mesh::add_mesh,
             commands::mesh::pick_mesh_folder,
+            commands::mesh::can_cut_worktrees,
             commands::mesh::create_mesh,
             commands::mesh::clone_mesh_repo,
             commands::mesh::update_mesh_color,
