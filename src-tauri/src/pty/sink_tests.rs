@@ -258,6 +258,61 @@ fn device_attributes_query_split_at_reattach_is_not_completed_as_late_input() {
 }
 
 #[test]
+fn second_reattach_after_split_non_query_sequence_does_not_duplicate_prefix() {
+    let first_received = Arc::new(Mutex::new(Vec::new()));
+    let second_received = Arc::new(Mutex::new(Vec::new()));
+    let third_received = Arc::new(Mutex::new(Vec::new()));
+    let sink = OutputSink::new();
+    sink.set(collecting_channel(&first_received));
+    sink.send_owned(b"before-\x1b[31".to_vec());
+
+    sink.set(collecting_channel(&second_received));
+    sink.send_owned(b"mred\x1b[0m-after".to_vec());
+    sink.set(collecting_channel(&third_received));
+
+    assert_eq!(
+        &*third_received.lock().unwrap(),
+        b"before-\x1b[31mred\x1b[0m-after"
+    );
+}
+
+#[test]
+fn second_reattach_after_split_terminal_query_does_not_invent_escape_sequence() {
+    let first_received = Arc::new(Mutex::new(Vec::new()));
+    let second_received = Arc::new(Mutex::new(Vec::new()));
+    let third_received = Arc::new(Mutex::new(Vec::new()));
+    let sink = OutputSink::new();
+    sink.set(collecting_channel(&first_received));
+    sink.send_owned(b"before\x1b[".to_vec());
+
+    sink.set(collecting_channel(&second_received));
+    sink.send_owned(b"cafter".to_vec());
+    sink.set(collecting_channel(&third_received));
+
+    assert_eq!(&*third_received.lock().unwrap(), b"beforeafter");
+}
+
+#[test]
+fn multi_chunk_incomplete_sequence_is_appended_to_continuity_once() {
+    let first_received = Arc::new(Mutex::new(Vec::new()));
+    let second_received = Arc::new(Mutex::new(Vec::new()));
+    let third_received = Arc::new(Mutex::new(Vec::new()));
+    let sink = OutputSink::new();
+    sink.set(collecting_channel(&first_received));
+    sink.send_owned(b"before\x1b]10;r".to_vec());
+
+    sink.set(collecting_channel(&second_received));
+    sink.send_owned(b"ed".to_vec());
+    sink.send_owned(b"\x07after".to_vec());
+    sink.set(collecting_channel(&third_received));
+
+    assert_eq!(
+        &*third_received.lock().unwrap(),
+        b"before\x1b]10;red\x07after"
+    );
+}
+
+#[test]
 fn output_after_a_dead_channel_is_retained_for_reattach() {
     let second_received = Arc::new(Mutex::new(Vec::new()));
     let sink = OutputSink::new();

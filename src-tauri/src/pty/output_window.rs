@@ -104,6 +104,19 @@ impl OutputWindow {
     /// Only the dedicated PTY batcher waits here. Its bounded sync_channel then
     /// backpressures the reader and the OS PTY; no task or unbounded queue is spawned.
     pub(super) fn send(&self, data: Vec<u8>, is_current: &dyn Fn() -> bool) {
+        self.send_inner(data, None, is_current);
+    }
+
+    pub(super) fn send_filtered(
+        &self,
+        data: Vec<u8>,
+        wire: Vec<u8>,
+        is_current: &dyn Fn() -> bool,
+    ) {
+        self.send_inner(data, Some(wire), is_current);
+    }
+
+    fn send_inner(&self, data: Vec<u8>, wire: Option<Vec<u8>>, is_current: &dyn Fn() -> bool) {
         let mut state = self.state.lock();
         // Ownership waits use the same cancellable condition as credit waits.
         // A retired producer must not park behind a different live producer.
@@ -116,7 +129,7 @@ impl OutputWindow {
         state.sending = true;
         self.continuity.append(&data);
         // Preserve the original allocation for ordinary echoes and batches.
-        let mut remainder = data;
+        let mut remainder = wire.unwrap_or(data);
         while !remainder.is_empty() && !state.closed {
             while !state.closed
                 && is_current()

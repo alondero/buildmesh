@@ -84,10 +84,10 @@ fn first_number(params: &[u8]) -> Option<u32> {
 fn csi_is_query(params: &[u8], intermediates: &[u8], final_byte: u8) -> bool {
     match final_byte {
         b'c' => {
+            let prefixed = matches!(params.first(), Some(&b'>') | Some(&b'='))
+                && (params.len() == 1 || first_number(&params[1..]).is_some());
             intermediates.is_empty()
-                && (params.is_empty()
-                    || first_number(params).is_some()
-                    || (params.first() == Some(&b'>') && first_number(&params[1..]).is_some()))
+                && (params.is_empty() || first_number(params).is_some() || prefixed)
         }
         b'n' => intermediates.is_empty() && matches!(params, b"5" | b"6" | b"?6"),
         b'p' => intermediates == b"$",

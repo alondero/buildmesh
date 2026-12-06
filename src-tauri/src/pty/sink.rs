@@ -95,17 +95,17 @@ impl LiveOutput {
     }
 
     fn send(&self, data: Vec<u8>, is_current: &dyn Fn() -> bool) {
-        let data = {
+        let wire = {
             let mut prefix = self.pending_terminal_query_prefix.lock();
             if !is_current() {
                 return;
             }
             if prefix.is_empty() {
-                data
+                None
             } else {
                 let mut candidate = std::mem::take(&mut *prefix);
-                candidate.extend(data);
-                match scan_sequence(&candidate) {
+                candidate.extend_from_slice(&data);
+                Some(match scan_sequence(&candidate) {
                     SequenceScan::Complete { len, query } => {
                         if query {
                             candidate[len..].to_vec()
@@ -118,16 +118,20 @@ impl LiveOutput {
                             candidate
                         } else {
                             *prefix = candidate;
-                            return;
+                            Vec::new()
                         }
                     }
                     SequenceScan::NotSequence => candidate,
-                }
+                })
             }
         };
         // Filtering owns only a short CPU section. Never retain its mutex
         // while waiting for another producer or frontend decode credit.
-        self.window.send(data, is_current);
+        if let Some(wire) = wire {
+            self.window.send_filtered(data, wire, is_current);
+        } else {
+            self.window.send(data, is_current);
+        }
     }
 }
 

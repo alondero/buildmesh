@@ -18,6 +18,14 @@ fn terminal_query_sequences_are_dropped_without_touching_neighbouring_output() {
 }
 
 #[test]
+fn secondary_and_tertiary_device_attributes_queries_are_dropped() {
+    assert_eq!(filtered(b"\x1b[>ckeep"), b"keep");
+    assert_eq!(filtered(b"\x1b[>0ckeep"), b"keep");
+    assert_eq!(filtered(b"\x1b[=ckeep"), b"keep");
+    assert_eq!(filtered(b"\x1b[=0ckeep"), b"keep");
+}
+
+#[test]
 fn visual_escape_sequences_and_incomplete_tails_are_preserved() {
     assert_eq!(filtered(b"a\x1b[31mred\x1b[0m"), b"a\x1b[31mred\x1b[0m");
     assert_eq!(
