@@ -13,9 +13,11 @@
 //! [`BUILD_RUN`] are two independent maps of the same [`OutputSink`]
 //! type.
 
+use super::continuity::ContinuityBuffer;
 use super::output_window::OutputWindow;
+use super::terminal_query::{filter_terminal_queries, scan_sequence, SequenceScan};
 use once_cell::sync::Lazy;
-use parking_lot::RwLock;
+use parking_lot::{Condvar, Mutex, RwLock};
 use std::collections::{HashMap, VecDeque};
 use std::sync::{
     atomic::{AtomicBool, Ordering},
@@ -28,61 +30,73 @@ use tauri::ipc::{Channel, InvokeResponseBody};
 /// because xterm's scrollback cannot retain more anyway.
 const PENDING_CAP: usize = 4 * 1024 * 1024;
 
-const BUFFERED_COLOUR_QUERIES: [&[u8]; 4] = [
-    b"\x1b]10;?\x07",
-    b"\x1b]10;?\x1b\\",
-    b"\x1b]11;?\x07",
-    b"\x1b]11;?\x1b\\",
-];
+const TERMINAL_QUERY_PREFIX_CAP: usize = 4 * 1024;
 
-fn filter_buffered_colour_queries(pending: &[u8]) -> (Vec<u8>, Vec<u8>) {
-    let mut replay = Vec::with_capacity(pending.len());
-    let mut index = 0;
+struct SendInflight {
+    count: Mutex<usize>,
+    empty: Condvar,
+}
 
-    while index < pending.len() {
-        let remaining = &pending[index..];
-        if let Some(query) = BUFFERED_COLOUR_QUERIES
-            .iter()
-            .find(|query| remaining.starts_with(query))
-        {
-            index += query.len();
-            continue;
-        }
-
-        if BUFFERED_COLOUR_QUERIES
-            .iter()
-            .any(|query| query.len() > remaining.len() && query.starts_with(remaining))
-        {
-            return (replay, remaining.to_vec());
-        }
-
-        replay.push(pending[index]);
-        index += 1;
+impl SendInflight {
+    fn new() -> Arc<Self> {
+        Arc::new(Self {
+            count: Mutex::new(0),
+            empty: Condvar::new(),
+        })
     }
 
-    (replay, Vec::new())
+    fn guard(self: &Arc<Self>) -> SendInflightGuard {
+        *self.count.lock() += 1;
+        SendInflightGuard {
+            inflight: Arc::clone(self),
+        }
+    }
+
+    fn wait_for_empty(&self) {
+        let mut count = self.count.lock();
+        while *count > 0 {
+            self.empty.wait(&mut count);
+        }
+    }
+}
+
+struct SendInflightGuard {
+    inflight: Arc<SendInflight>,
+}
+
+impl Drop for SendInflightGuard {
+    fn drop(&mut self) {
+        let mut count = self.inflight.count.lock();
+        *count -= 1;
+        if *count == 0 {
+            self.inflight.empty.notify_all();
+        }
+    }
 }
 
 struct LiveOutput {
     window: OutputWindow,
-    pending_colour_query_prefix: parking_lot::Mutex<Vec<u8>>,
+    pending_terminal_query_prefix: Mutex<Vec<u8>>,
+    inflight: Arc<SendInflight>,
 }
 
 impl LiveOutput {
     fn new(
         channel: Channel<InvokeResponseBody>,
-        pending_colour_query_prefix: Vec<u8>,
+        pending_terminal_query_prefix: Vec<u8>,
         replay: Vec<u8>,
+        continuity: Arc<ContinuityBuffer>,
     ) -> Self {
         Self {
-            window: OutputWindow::new(channel, replay),
-            pending_colour_query_prefix: parking_lot::Mutex::new(pending_colour_query_prefix),
+            window: OutputWindow::new(channel, replay, continuity),
+            pending_terminal_query_prefix: Mutex::new(pending_terminal_query_prefix),
+            inflight: SendInflight::new(),
         }
     }
 
     fn send(&self, data: Vec<u8>, is_current: &dyn Fn() -> bool) {
         let data = {
-            let mut prefix = self.pending_colour_query_prefix.lock();
+            let mut prefix = self.pending_terminal_query_prefix.lock();
             if !is_current() {
                 return;
             }
@@ -91,19 +105,23 @@ impl LiveOutput {
             } else {
                 let mut candidate = std::mem::take(&mut *prefix);
                 candidate.extend(data);
-                if let Some(query) = BUFFERED_COLOUR_QUERIES
-                    .iter()
-                    .find(|query| candidate.starts_with(query))
-                {
-                    candidate[query.len()..].to_vec()
-                } else if BUFFERED_COLOUR_QUERIES
-                    .iter()
-                    .any(|query| query.starts_with(&candidate))
-                {
-                    *prefix = candidate;
-                    return;
-                } else {
-                    candidate
+                match scan_sequence(&candidate) {
+                    SequenceScan::Complete { len, query } => {
+                        if query {
+                            candidate[len..].to_vec()
+                        } else {
+                            candidate
+                        }
+                    }
+                    SequenceScan::Incomplete => {
+                        if candidate.len() > TERMINAL_QUERY_PREFIX_CAP {
+                            candidate
+                        } else {
+                            *prefix = candidate;
+                            return;
+                        }
+                    }
+                    SequenceScan::NotSequence => candidate,
                 }
             }
         };
@@ -130,12 +148,14 @@ enum SinkState {
 /// Per-session slot the batcher clones at spawn time.
 pub struct OutputSink {
     inner: RwLock<SinkState>,
+    continuity: Arc<ContinuityBuffer>,
 }
 
 impl OutputSink {
     pub fn new() -> Self {
         Self {
             inner: RwLock::new(SinkState::Pending(VecDeque::new())),
+            continuity: Arc::new(ContinuityBuffer::new()),
         }
     }
 
@@ -149,11 +169,15 @@ impl OutputSink {
         if !is_current() {
             return;
         }
-        let live = {
+        let (live, _inflight) = {
             let mut inner = self.inner.write();
             match &mut *inner {
-                SinkState::Live(live) => Arc::clone(live),
+                SinkState::Live(live) => {
+                    let inflight = live.inflight.guard();
+                    (Arc::clone(live), inflight)
+                }
                 SinkState::Pending(buf) => {
+                    self.continuity.append(&data);
                     buf.extend(data);
                     while buf.len() > PENDING_CAP {
                         buf.pop_front();
@@ -182,13 +206,14 @@ impl OutputSink {
 
     pub(crate) fn set(&self, channel: Channel<InvokeResponseBody>) {
         let mut inner = self.inner.write();
-        let (pending, live_prefix): (Vec<u8>, Vec<u8>) = match &mut *inner {
+        let (buffered, live_prefix): (Vec<u8>, Vec<u8>) = match &mut *inner {
             SinkState::Pending(buf) => (std::mem::take(buf).into(), Vec::new()),
             SinkState::Live(live) => {
                 live.window.close();
+                live.inflight.wait_for_empty();
                 (
-                    Vec::new(),
-                    std::mem::take(&mut *live.pending_colour_query_prefix.lock()),
+                    self.continuity.snapshot(),
+                    std::mem::take(&mut *live.pending_terminal_query_prefix.lock()),
                 )
             }
             // Closed is a terminal state (terminal disposed or node
@@ -197,16 +222,17 @@ impl OutputSink {
             // caller here is a stale reference. Drop the channel.
             SinkState::Closed => return,
         };
-        let (replay, replay_prefix) = filter_buffered_colour_queries(&pending);
-        let pending_colour_query_prefix = if live_prefix.is_empty() {
+        let (replay, replay_prefix) = filter_terminal_queries(&buffered);
+        let pending_terminal_query_prefix = if live_prefix.is_empty() {
             replay_prefix
         } else {
             live_prefix
         };
         let live = Arc::new(LiveOutput::new(
             channel,
-            pending_colour_query_prefix,
+            pending_terminal_query_prefix,
             replay,
+            Arc::clone(&self.continuity),
         ));
         live.window.start();
         *inner = SinkState::Live(live);

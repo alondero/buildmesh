@@ -420,6 +420,24 @@ describe('TerminalRegistry', () => {
       expect(inst!.attachedContainer).toBeNull();
     });
 
+    it('re-attaches a pane without re-subscribing the persistent terminal output channel', async () => {
+      const first = document.createElement('div');
+      const second = document.createElement('div');
+      const inst = await registry.attach(1, first);
+      expect(inst).not.toBeNull();
+      vi.mocked(invoke).mockClear();
+
+      registry.detach(1);
+      const reattached = await registry.attach(1, second);
+
+      expect(reattached).toBe(inst);
+      expect(
+        vi.mocked(invoke).mock.calls.filter(([command]) =>
+          command === 'subscribe_agent_output' || command === 'unsubscribe_agent_output'
+        ),
+      ).toEqual([]);
+    });
+
     it('detach is safe for non-existent node', () => {
       expect(() => registry.detach(999)).not.toThrow();
     });

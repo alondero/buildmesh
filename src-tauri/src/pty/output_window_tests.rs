@@ -10,7 +10,14 @@ fn fixture() -> (Arc<OutputWindow>, mpsc::Receiver<Vec<u8>>) {
         }
         Ok(())
     });
-    (Arc::new(OutputWindow::new(channel, Vec::new())), rx)
+    (
+        Arc::new(OutputWindow::new(
+            channel,
+            Vec::new(),
+            Arc::new(crate::pty::continuity::ContinuityBuffer::new()),
+        )),
+        rx,
+    )
 }
 
 #[test]
@@ -67,6 +74,7 @@ fn replay_and_oversized_live_batches_share_the_same_window() {
             Ok(())
         }),
         vec![1; FRAME_BYTES * 10],
+        Arc::new(crate::pty::continuity::ContinuityBuffer::new()),
     ));
     window.start();
     let producer = Arc::clone(&window);
@@ -125,6 +133,7 @@ fn channel_send_failure_closes_the_window_instead_of_waiting_forever() {
     let window = OutputWindow::new(
         Channel::new(|_| Err(tauri::Error::FailedToReceiveMessage)),
         Vec::new(),
+        Arc::new(crate::pty::continuity::ContinuityBuffer::new()),
     );
     for _ in 0..WINDOW_FRAMES + 1 {
         window.send(vec![1], &|| true);

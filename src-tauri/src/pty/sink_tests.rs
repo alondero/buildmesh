@@ -83,7 +83,7 @@ fn circuit_pending_colour_osc_prefix_survives_channel_replacement() {
     assert_eq!(&*first_received.lock().unwrap(), b"before");
     assert_eq!(
         &*second_received.lock().unwrap(),
-        b"\x1b]10;rgb:abab/cdcd/efef\x07after"
+        b"before\x1b]10;rgb:abab/cdcd/efef\x07after"
     );
 }
 
@@ -105,6 +105,220 @@ fn send_after_subscribe_goes_to_channel_without_cloning_per_chunk() {
     sink.send_owned(b"ab".to_vec());
     sink.send_owned(b"cd".to_vec());
     assert_eq!(&*received.lock().unwrap(), b"abcd");
+}
+
+#[test]
+fn reattached_live_agent_channel_replays_recent_output_before_new_bytes() {
+    let first_received = Arc::new(Mutex::new(Vec::new()));
+    let second_received = Arc::new(Mutex::new(Vec::new()));
+    let id = 9_000_209;
+    AGENT.register(id, collecting_channel(&first_received));
+    let reader = AGENT.ensure(id);
+    reader.send_owned(b"echo before-reload\r\n".to_vec());
+    assert_eq!(&*first_received.lock().unwrap(), b"echo before-reload\r\n");
+
+    AGENT.register(id, collecting_channel(&second_received));
+    assert_eq!(&*second_received.lock().unwrap(), b"echo before-reload\r\n");
+
+    reader.send_owned(b"after-reattach\r\n".to_vec());
+    assert_eq!(
+        &*second_received.lock().unwrap(),
+        b"echo before-reload\r\nafter-reattach\r\n"
+    );
+    assert_eq!(&*first_received.lock().unwrap(), b"echo before-reload\r\n");
+    AGENT.unregister(id);
+}
+
+#[test]
+fn reattach_after_pending_flush_replays_pre_subscription_output() {
+    let first_received = Arc::new(Mutex::new(Vec::new()));
+    let second_received = Arc::new(Mutex::new(Vec::new()));
+    let sink = OutputSink::new();
+    sink.send_owned(b"boot before first attach\r\n".to_vec());
+    sink.set(collecting_channel(&first_received));
+    assert_eq!(
+        &*first_received.lock().unwrap(),
+        b"boot before first attach\r\n"
+    );
+
+    sink.set(collecting_channel(&second_received));
+    assert_eq!(
+        &*second_received.lock().unwrap(),
+        b"boot before first attach\r\n"
+    );
+}
+
+#[test]
+fn reattach_replay_and_live_bytes_preserve_split_ansi_order() {
+    let first_received = Arc::new(Mutex::new(Vec::new()));
+    let second_received = Arc::new(Mutex::new(Vec::new()));
+    let sink = OutputSink::new();
+    sink.set(collecting_channel(&first_received));
+    sink.send_owned(b"before-\x1b[31".to_vec());
+
+    sink.set(collecting_channel(&second_received));
+    sink.send_owned(b"mred\x1b[0m-after".to_vec());
+
+    assert_eq!(
+        &*second_received.lock().unwrap(),
+        b"before-\x1b[31mred\x1b[0m-after"
+    );
+}
+
+#[test]
+fn complete_colour_query_is_not_replayed_as_late_input() {
+    let first_received = Arc::new(Mutex::new(Vec::new()));
+    let second_received = Arc::new(Mutex::new(Vec::new()));
+    let sink = OutputSink::new();
+    sink.set(collecting_channel(&first_received));
+    sink.send_owned(b"before\x1b]10;?\x07after".to_vec());
+
+    sink.set(collecting_channel(&second_received));
+
+    assert_eq!(&*second_received.lock().unwrap(), b"beforeafter");
+}
+
+#[test]
+fn device_attributes_query_is_not_replayed_as_late_input() {
+    let first_received = Arc::new(Mutex::new(Vec::new()));
+    let second_received = Arc::new(Mutex::new(Vec::new()));
+    let sink = OutputSink::new();
+    sink.set(collecting_channel(&first_received));
+    sink.send_owned(b"before\x1b[cafter".to_vec());
+
+    sink.set(collecting_channel(&second_received));
+
+    assert_eq!(&*second_received.lock().unwrap(), b"beforeafter");
+}
+
+#[test]
+fn live_query_after_completed_replay_prefix_reaches_xterm() {
+    let first_received = Arc::new(Mutex::new(Vec::new()));
+    let second_received = Arc::new(Mutex::new(Vec::new()));
+    let sink = OutputSink::new();
+    sink.set(collecting_channel(&first_received));
+    sink.send_owned(b"before[".to_vec());
+
+    sink.set(collecting_channel(&second_received));
+    sink.send_owned(b"cafter[c".to_vec());
+
+    assert_eq!(&*second_received.lock().unwrap(), b"beforeafter[c");
+}
+
+#[test]
+fn split_live_query_after_completed_replay_prefix_reaches_xterm() {
+    let first_received = Arc::new(Mutex::new(Vec::new()));
+    let second_received = Arc::new(Mutex::new(Vec::new()));
+    let sink = OutputSink::new();
+    sink.set(collecting_channel(&first_received));
+    sink.send_owned(b"before[".to_vec());
+
+    sink.set(collecting_channel(&second_received));
+    sink.send_owned(b"c[".to_vec());
+    sink.send_owned(b"c".to_vec());
+
+    assert_eq!(&*second_received.lock().unwrap(), b"before[c");
+}
+
+#[test]
+fn unterminated_terminal_query_carryover_is_bounded_and_flushed() {
+    let first_received = Arc::new(Mutex::new(Vec::new()));
+    let second_received = Arc::new(Mutex::new(Vec::new()));
+    let sink = OutputSink::new();
+    sink.set(collecting_channel(&first_received));
+    sink.send_owned(b"before]52;".to_vec());
+
+    sink.set(collecting_channel(&second_received));
+    assert_eq!(&*second_received.lock().unwrap(), b"before");
+
+    sink.send_owned(vec![b'x'; super::TERMINAL_QUERY_PREFIX_CAP + 1]);
+
+    assert_eq!(
+        second_received.lock().unwrap().as_slice(),
+        [
+            b"before]52;".as_slice(),
+            vec![b'x'; super::TERMINAL_QUERY_PREFIX_CAP + 1].as_slice()
+        ]
+        .concat()
+    );
+}
+
+#[test]
+fn device_attributes_query_split_at_reattach_is_not_completed_as_late_input() {
+    let first_received = Arc::new(Mutex::new(Vec::new()));
+    let second_received = Arc::new(Mutex::new(Vec::new()));
+    let sink = OutputSink::new();
+    sink.set(collecting_channel(&first_received));
+    sink.send_owned(b"before\x1b[".to_vec());
+
+    sink.set(collecting_channel(&second_received));
+    sink.send_owned(b"cafter".to_vec());
+
+    assert_eq!(&*second_received.lock().unwrap(), b"beforeafter");
+}
+
+#[test]
+fn output_after_a_dead_channel_is_retained_for_reattach() {
+    let second_received = Arc::new(Mutex::new(Vec::new()));
+    let sink = OutputSink::new();
+    sink.set(Channel::new(|_| Err(tauri::Error::FailedToReceiveMessage)));
+    sink.send_owned(b"before-dead".to_vec());
+    sink.send_owned(b"-while-hidden".to_vec());
+
+    sink.set(collecting_channel(&second_received));
+
+    assert_eq!(
+        &*second_received.lock().unwrap(),
+        b"before-dead-while-hidden"
+    );
+}
+
+#[test]
+fn reattach_waits_for_a_credit_blocked_producer_and_replays_its_accepted_bytes() {
+    let first_received = Arc::new(Mutex::new(Vec::new()));
+    let second_received = Arc::new(Mutex::new(Vec::new()));
+    let sink = Arc::new(OutputSink::new());
+    sink.set(collecting_channel(&first_received));
+    for _ in 0..super::super::output_window::WINDOW_FRAMES {
+        sink.send_owned(vec![1]);
+    }
+
+    let producer_sink = Arc::clone(&sink);
+    let producer = std::thread::spawn(move || {
+        producer_sink.send_owned(b"in-flight".to_vec());
+    });
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while sink.continuity.snapshot().len() < super::super::output_window::WINDOW_FRAMES + 9 {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the blocked producer did not accept its batch into continuity"
+        );
+        std::thread::yield_now();
+    }
+
+    sink.set(collecting_channel(&second_received));
+    producer.join().unwrap();
+
+    let mut expected = vec![1; super::super::output_window::WINDOW_FRAMES];
+    expected.extend_from_slice(b"in-flight");
+    assert_eq!(&*second_received.lock().unwrap(), &expected);
+}
+
+#[test]
+fn continuity_replay_is_bounded_to_the_recent_tail() {
+    let first_received = Arc::new(Mutex::new(Vec::new()));
+    let second_received = Arc::new(Mutex::new(Vec::new()));
+    let sink = OutputSink::new();
+    sink.set(collecting_channel(&first_received));
+    let payload: Vec<u8> = (0..(super::super::continuity::CONTINUITY_CAP + 8192) as u32)
+        .map(|index| ((index % 94) + 32) as u8)
+        .collect();
+    sink.send_owned(payload.clone());
+
+    sink.set(collecting_channel(&second_received));
+
+    let expected_tail = &payload[payload.len() - super::super::continuity::CONTINUITY_CAP..];
+    assert_eq!(second_received.lock().unwrap().as_slice(), expected_tail);
 }
 
 #[test]
@@ -281,7 +495,7 @@ fn pending_buffer_single_chunk_larger_than_cap_keeps_only_its_tail() {
     let id = 9_000_208;
     let sink = OutputSink::new();
     let big: Vec<u8> = (0..(PENDING_CAP * 2) as u32)
-        .map(|i| (i & 0xFF) as u8)
+        .map(|i| ((i % 94) + 32) as u8)
         .collect();
     sink.send_owned(big.clone());
 
