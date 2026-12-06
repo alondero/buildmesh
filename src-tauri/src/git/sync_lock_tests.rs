@@ -409,7 +409,6 @@ fn timeout_coalesced_gives_up_while_the_key_is_held() {
     holder.join().unwrap();
 }
 
-
 #[test]
 fn coalesced_different_op_keys_do_not_share_execution_or_types() {
     const KEY: &str = "mesh://coalesced-hetero";
@@ -479,7 +478,11 @@ fn coalesced_distinct_pr_ref_ops_both_execute() {
     });
 
     assert!(second.join().unwrap());
-    assert_eq!(runs.load(Ordering::SeqCst), 2, "each distinct PR ref must fetch");
+    assert_eq!(
+        runs.load(Ordering::SeqCst),
+        2,
+        "each distinct PR ref must fetch"
+    );
 }
 
 #[test]
@@ -510,7 +513,9 @@ fn coalesced_leader_panic_does_not_panic_joiner() {
 
     release_tx.send(()).unwrap();
     assert!(leader.join().is_err(), "leader should panic");
-    let joiner_result = joiner.join().expect("joiner must not panic on leader panic");
+    let joiner_result = joiner
+        .join()
+        .expect("joiner must not panic on leader panic");
     assert_eq!(joiner_result, 99);
 }
 
@@ -552,5 +557,9 @@ fn coalesced_slow_joiner_does_not_steal_next_round_result() {
     entered2_rx.recv_timeout(Duration::from_secs(5)).unwrap();
     release2_tx.send(()).unwrap();
     assert_eq!(leader2.join().unwrap(), 2);
-    assert_eq!(joiner1.join().unwrap(), 1, "joiner must receive its own round's result");
+    assert_eq!(
+        joiner1.join().unwrap(),
+        1,
+        "joiner must receive its own round's result"
+    );
 }

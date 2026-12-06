@@ -1102,11 +1102,7 @@ pub(crate) fn locked_do_sync(
     remote: &str,
     branch: Option<&str>,
 ) -> SyncOutcome {
-    let op_key = format!(
-        "do_sync:{}:{}",
-        remote,
-        branch.unwrap_or("*")
-    );
+    let op_key = format!("do_sync:{}:{}", remote, branch.unwrap_or("*"));
     let outcome = crate::git::sync_lock::with_mesh_sync_lock_coalesced(mesh_path, &op_key, || {
         let Some(_permit) = crate::git::fetch_gate::global_gate().acquire(
             crate::git::fetch_gate::FetchPriority::Foreground,

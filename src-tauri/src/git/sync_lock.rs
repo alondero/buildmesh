@@ -240,7 +240,9 @@ where
             Ok(value) => {
                 publish_round(
                     &round,
-                    RoundResult::Value(Arc::new(value.clone()) as Arc<dyn std::any::Any + Send + Sync>),
+                    RoundResult::Value(
+                        Arc::new(value.clone()) as Arc<dyn std::any::Any + Send + Sync>
+                    ),
                 );
                 let mut state = lock_or_recover(&entry);
                 state.running = false;
@@ -275,7 +277,8 @@ where
         let mut state = lock_or_recover(&entry);
         if let Some(round) = state.round.clone() {
             if state.running {
-                let Some(remaining) = deadline.checked_duration_since(std::time::Instant::now()) else {
+                let Some(remaining) = deadline.checked_duration_since(std::time::Instant::now())
+                else {
                     return None;
                 };
                 {

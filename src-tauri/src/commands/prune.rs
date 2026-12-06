@@ -202,33 +202,37 @@ pub async fn prune_remote_tracking(worktree_path: String) -> Result<String, Stri
 /// sharing coordination across linked worktrees and sibling Meshes.
 fn locked_prune_remote_tracking(worktree_path: &str) -> Result<String, String> {
     let host_path = to_host_path(worktree_path);
-    crate::git::sync_lock::with_mesh_sync_lock_coalesced(worktree_path, "prune_remote_tracking", || {
-        let Some(_permit) = crate::git::fetch_gate::global_gate().acquire(
-            crate::git::fetch_gate::FetchPriority::Foreground,
-            std::time::Duration::from_secs(300),
-        ) else {
-            return Err(
-                "another fetch is already running; prune deferred — try again in a moment"
-                    .to_string(),
-            );
-        };
-        let mut prune_builder = crate::process_util::git_command();
-        prune_builder
-            .args(["fetch", "--prune"])
-            .current_dir(&host_path);
-        let output = crate::process_util::run_command_with_timeout(
-            prune_builder,
-            "git fetch --prune",
-            std::time::Duration::from_secs(300),
-        )?;
+    crate::git::sync_lock::with_mesh_sync_lock_coalesced(
+        worktree_path,
+        "prune_remote_tracking",
+        || {
+            let Some(_permit) = crate::git::fetch_gate::global_gate().acquire(
+                crate::git::fetch_gate::FetchPriority::Foreground,
+                std::time::Duration::from_secs(300),
+            ) else {
+                return Err(
+                    "another fetch is already running; prune deferred — try again in a moment"
+                        .to_string(),
+                );
+            };
+            let mut prune_builder = crate::process_util::git_command();
+            prune_builder
+                .args(["fetch", "--prune"])
+                .current_dir(&host_path);
+            let output = crate::process_util::run_command_with_timeout(
+                prune_builder,
+                "git fetch --prune",
+                std::time::Duration::from_secs(300),
+            )?;
 
-        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
-        if output.status.success() {
-            Ok(stderr)
-        } else {
-            Err(stderr)
-        }
-    })
+            let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+            if output.status.success() {
+                Ok(stderr)
+            } else {
+                Err(stderr)
+            }
+        },
+    )
 }
 
 #[cfg(test)]
