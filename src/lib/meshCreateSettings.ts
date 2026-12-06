@@ -82,11 +82,13 @@ export async function applyMeshCreateSettings(
       updateMeshPoolSize(meshId, settings.useWorktree ? 1 : 0),
     );
   }
-  if (settings.worktreeMode === 'detached') {
-    await attempt('Worktree mode', () => updateMeshColumn(meshId, 'worktree_mode', 'detached'));
-  }
-  if (settings.baseRef === 'head') {
-    await attempt('Starting point', () => updateWorktreeBaseRef(meshId, 'head'));
+  if (settings.useWorktree) {
+    if (settings.worktreeMode === 'detached') {
+      await attempt('Worktree mode', () => updateMeshColumn(meshId, 'worktree_mode', 'detached'));
+    }
+    if (settings.baseRef === 'head') {
+      await attempt('Starting point', () => updateWorktreeBaseRef(meshId, 'head'));
+    }
   }
   if (settings.defaultProvider !== '') {
     await attempt('Default provider', () =>

@@ -1237,4 +1237,77 @@ describe('explaining the mesh before asking for a repository (issue #2988)', () 
     ).toBeTruthy();
     expect(screen.getByText(/\(optional\)/)).toBeTruthy();
   });
+
+  it('does not apply worktree options chosen before worktrees were turned off', async () => {
+    routeInvoke({
+      pick_mesh_folder: () => ({ path: '/repos/app', name: 'app' }),
+      create_mesh: () => ({ ...CLONED_MESH, id: 9, name: 'app', path: '/repos/app' }),
+    });
+    const onClose = vi.fn();
+    render(<MeshCreateModal onClose={onClose} />);
+    fireEvent.click(screen.getByRole('button', { name: /choose folder/i }));
+    await screen.findByText('/repos/app');
+    await waitFor(() =>
+      expect((screen.getByLabelText('Isolated worktrees') as HTMLInputElement).disabled).toBe(false)
+    );
+
+    fireEvent.click(screen.getByText('Advanced worktree options'));
+    fireEvent.click(screen.getByLabelText(/Head —/));
+    fireEvent.click(screen.getByLabelText(/Detached —/));
+    fireEvent.click(screen.getByLabelText('Isolated worktrees'));
+    fireEvent.click(screen.getByRole('button', { name: /^create mesh$/i }));
+
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(mockInvoke).toHaveBeenCalledWith('update_mesh_use_worktree', {
+      meshId: 9,
+      useWorktree: false,
+    });
+    expect(mockInvoke.mock.calls.filter(([cmd]) => cmd === 'update_worktree_base_ref')).toHaveLength(0);
+    expect(
+      mockInvoke.mock.calls.filter(
+        ([cmd, args]) =>
+          cmd === 'update_mesh_column' && (args as { column?: string }).column === 'worktree_mode',
+      ),
+    ).toHaveLength(0);
+  });
+
+  it('does not apply worktree options carried over to a folder that cannot cut worktrees', async () => {
+    let capability = true;
+    let folder = { path: '/repos/app', name: 'app' };
+    routeInvoke({
+      pick_mesh_folder: () => folder,
+      can_cut_worktrees: () => capability,
+      create_mesh: () => ({ ...CLONED_MESH, id: 9, name: 'notes', path: '/notes' }),
+    });
+    const onClose = vi.fn();
+    render(<MeshCreateModal onClose={onClose} />);
+    fireEvent.click(screen.getByRole('button', { name: /choose folder/i }));
+    await screen.findByText('/repos/app');
+    await waitFor(() =>
+      expect((screen.getByLabelText('Isolated worktrees') as HTMLInputElement).disabled).toBe(false)
+    );
+
+    fireEvent.click(screen.getByText('Advanced worktree options'));
+    fireEvent.click(screen.getByLabelText(/Head —/));
+    fireEvent.click(screen.getByLabelText(/Detached —/));
+
+    capability = false;
+    folder = { path: '/notes', name: 'notes' };
+    fireEvent.click(screen.getByRole('button', { name: /change folder/i }));
+    await screen.findByText('/notes');
+    await waitFor(() =>
+      expect((screen.getByLabelText('Isolated worktrees') as HTMLInputElement).disabled).toBe(true)
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /^create mesh$/i }));
+
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(mockInvoke.mock.calls.filter(([cmd]) => cmd === 'update_worktree_base_ref')).toHaveLength(0);
+    expect(
+      mockInvoke.mock.calls.filter(
+        ([cmd, args]) =>
+          cmd === 'update_mesh_column' && (args as { column?: string }).column === 'worktree_mode',
+      ),
+    ).toHaveLength(0);
+  });
 });

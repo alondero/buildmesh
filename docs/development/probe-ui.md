@@ -457,7 +457,12 @@ user who changes their mind edits the same setting in the same place later.
   mode is written only for `detached` (creation leaves the column unset, which
   reads as `branched`), and the base ref only for `head` — the clone flow
   resolves the repository's real default branch, and overwriting it with an
-  `origin/main` literal would land the new mesh as a drifted root.
+  `origin/main` literal would land the new mesh as a drifted root. Both writes
+  also require isolated worktrees to be on: the Advanced options are hidden
+  while they are off, so a choice made earlier must not be applied — it would
+  write `.claude/settings.json` into a folder no Agent Node worktree will ever
+  use. Picking a folder that cannot cut worktrees returns those two choices to
+  their defaults as well.
 - **The portability PR is offered only when it can succeed**: the folder can cut
   worktrees (a PR pushes a branch), `portabilityWork` finds something to mirror,
   and `check_gh_auth` is true. The clone flow has no repository on disk to

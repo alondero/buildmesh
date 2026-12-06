@@ -162,6 +162,10 @@ export function MeshCreateModal({ onClose, defaultColor }: MeshCreateModalProps)
       ...previous,
       useWorktree: capability,
       derivedUseWorktree: capability,
+      worktreeMode: capability
+        ? previous.worktreeMode
+        : DEFAULT_MESH_CREATE_SETTINGS.worktreeMode,
+      baseRef: capability ? previous.baseRef : DEFAULT_MESH_CREATE_SETTINGS.baseRef,
     }));
     if (!capability) return;
 

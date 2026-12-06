@@ -85,6 +85,32 @@ describe('applyMeshCreateSettings', () => {
     });
   });
 
+  it('ignores the worktree mode and starting point when worktrees are off', async () => {
+    const outcome = await applyMeshCreateSettings(
+      9,
+      settings({
+        useWorktree: false,
+        derivedUseWorktree: true,
+        worktreeMode: 'detached',
+        baseRef: 'head',
+        defaultProvider: 'codex',
+      }),
+    );
+
+    expect(outcome.failures).toEqual([]);
+    expect(commands()).not.toContain('update_worktree_base_ref');
+    expect(
+      mockInvoke.mock.calls.filter(
+        ([cmd, args]) =>
+          cmd === 'update_mesh_column' && (args as { column?: string }).column === 'worktree_mode',
+      ),
+    ).toHaveLength(0);
+    expect(mockInvoke).toHaveBeenCalledWith('update_mesh_column', {
+      meshId: 9,
+      column: 'default_provider',
+      value: 'codex',
+    });
+  });
   it('writes the default provider only when one was chosen', async () => {
     await applyMeshCreateSettings(9, settings({ defaultProvider: '' }));
     expect(commands()).toEqual([]);
@@ -107,8 +133,8 @@ describe('applyMeshCreateSettings', () => {
     const outcome = await applyMeshCreateSettings(
       9,
       settings({
-        useWorktree: false,
-        derivedUseWorktree: true,
+        useWorktree: true,
+        derivedUseWorktree: false,
         worktreeMode: 'detached',
         baseRef: 'head',
         defaultProvider: 'codex',
