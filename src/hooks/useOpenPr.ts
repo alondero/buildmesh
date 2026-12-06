@@ -87,6 +87,25 @@ export function refreshOpenPrByPath(gitPath: string): void {
 }
 
 /**
+ * One live open-PR lookup for a node, through the shared `useOpenPr` cache.
+ *
+ * Mesh Chat has no PR pill of its own, so its slow poll calls this to
+ * announce a newly created pull request in the mesh room. Sharing
+ * `prClient` means a mounted `useOpenPr` subscriber and the room read one
+ * cache entry instead of issuing two GitHub requests, and concurrent
+ * fetches dedupe. `refresh` is not gated by the cache's freshness window
+ * (only `GIT_CHANGED` is), so the caller owns the cadence — poll no faster
+ * than the pill's 60s window.
+ *
+ * Resolves `null` when there is no open PR and when the lookup fails; a
+ * transient GitHub failure is not a PR state.
+ */
+export async function lookupOpenPrForNode(nodeId: number): Promise<OpenPr | null> {
+  const lookup = await prClient.refresh(nodeId);
+  return lookup?.pr ?? null;
+}
+
+/**
  * Same as `refreshOpenPrByPath`, plus an explicit `invalidate(nodeId)` so
  * the node's cache entry is dropped even when no `useOpenPr` instance for
  * it is currently mounted (`notifyByPath` only reaches live subscribers, so

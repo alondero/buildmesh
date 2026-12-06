@@ -3,7 +3,9 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { MeshChat } from '../../src/components/Mesh/MeshChat';
 import { useMeshStore } from '../../src/stores/meshStore';
 import { useCompanionStore } from '../../src/stores/companionStore';
-import { useMeshRooms, postMessage, updateComposer, watchMeshRooms } from '../../src/stores/meshRoomStore';
+import { useMeshRooms, postMessage, reportPullRequest, updateComposer, watchMeshRooms } from '../../src/stores/meshRoomStore';
+import { resetPathInvalidatedCacheForTests } from '../../src/lib/pathInvalidatedCache';
+import type { OpenPr } from '../../src/lib/tauri/github';
 import { useAgentNodeStore } from '../../src/stores/agentNodeStore';
 import { useUIStore } from '../../src/stores/uiStore';
 import { seedAgentNodes } from './helpers/seedAgentNodes';
@@ -20,6 +22,11 @@ const executeCompanionPrompt = vi.hoisted(() => vi.fn());
 vi.mock('../../src/lib/tauri/agentNode', async importOriginal => ({
   ...(await importOriginal<typeof import('../../src/lib/tauri/agentNode')>()),
   getNodeGlance: vi.fn(async () => ({ transcript: null, observed_at_ms: 0 })),
+}));
+const getOpenPrForNode = vi.hoisted(() => vi.fn());
+vi.mock('../../src/lib/tauri/github', async importOriginal => ({
+  ...(await importOriginal<typeof import('../../src/lib/tauri/github')>()),
+  getOpenPrForNode,
 }));
 vi.mock('../../src/lib/tauri/companion', () => ({
   getCompanionTask: vi.fn(async () => null),
@@ -367,6 +374,34 @@ describe('MeshChat node identity', () => {
     } finally {
       unwatch();
     }
+  });
+});
+
+describe('MeshChat pull request reports', () => {
+  const pullRequest = (overrides: Partial<OpenPr> = {}): OpenPr => ({
+    number: 42, title: 'Fix the parser', url: 'https://github.com/alondero/buildmesh/pull/42',
+    draft: false, head_ref: 'fix-parser', head_sha: '', head_repo_owner: '', head_repo_clone_url: '', ...overrides,
+  });
+
+  beforeEach(() => {
+    resetPathInvalidatedCacheForTests();
+    getOpenPrForNode.mockReset().mockResolvedValue({ pr: null, remote_state: 'github' });
+  });
+
+  it('reports an open pull request as one chat line', async () => {
+    getOpenPrForNode.mockImplementation(async (nodeId: number) => nodeId === 2
+      ? { pr: pullRequest(), remote_state: 'github' }
+      : { pr: null, remote_state: 'github' });
+    render(<MeshChat />);
+    await waitFor(() => expect(screen.getByText(
+      /Pull request #42 is open: Fix the parser — https:\/\/github\.com\/alondero\/buildmesh\/pull\/42/)).toBeTruthy());
+  });
+
+  it('does not repeat the line for the same pull request', () => {
+    const node = makeAgentNode({ id: 2, mesh_id: 1, position: 0, name: 'fix-terminal-blank', provider: 'claude' });
+    reportPullRequest(node, pullRequest());
+    reportPullRequest(node, pullRequest());
+    expect(useMeshRooms.getState().rooms[1].messages.filter(m => m.id === 'pr/2/42')).toHaveLength(1);
   });
 });
 
