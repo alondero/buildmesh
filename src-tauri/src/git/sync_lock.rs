@@ -277,10 +277,7 @@ where
         let mut state = lock_or_recover(&entry);
         if let Some(round) = state.round.clone() {
             if state.running {
-                let Some(remaining) = deadline.checked_duration_since(std::time::Instant::now())
-                else {
-                    return None;
-                };
+                let remaining = deadline.checked_duration_since(std::time::Instant::now())?;
                 {
                     let mut joiners = lock_or_recover(&round.joiners);
                     *joiners += 1;
