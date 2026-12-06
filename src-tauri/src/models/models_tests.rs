@@ -376,15 +376,16 @@ fn provider_capabilities_split_correctly() {
         .adapter()
         .descriptor()
         .requires_attention_hook());
-    // Issue #1437: Freebuff is an interactive TUI harness with session resumption
-    // via --continue but no model override (the interactive TUI does not accept
-    // --model). Pinning the matrix so a future adapter change trips this test.
     assert!(Provider::Freebuff.adapter().descriptor().supports_resume);
     assert!(
-        !Provider::Freebuff
+        Provider::Freebuff
             .adapter()
             .descriptor()
             .supports_model_override
+    );
+    assert_ne!(
+        Provider::Freebuff.adapter().descriptor().effort_control,
+        crate::agent::capabilities::EffortControlKind::None
     );
     assert!(!Provider::Freebuff
         .adapter()

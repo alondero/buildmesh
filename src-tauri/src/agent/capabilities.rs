@@ -703,6 +703,9 @@ pub const CLINE_EFFORT_ALLOWED: &[&str] = &["none", "low", "medium", "high", "xh
 pub const PERCH_EFFORT_ALLOWED: &[&str] =
     &["off", "low", "medium", "high", "xhigh", "max", "ultra"];
 
+pub const FREEBUFF_EFFORT_ALLOWED: &[&str] =
+    &["minimal", "low", "medium", "high", "xhigh", "max", "ultra"];
+
 /// The closed vocabulary Muse Code's `--reasoning-effort <EFFORT>` accepts
 /// (issue #1704). Verified against the installed `Muse Code 1.3.0
 /// (1.3.0-R3401.1)` — `muse --help` prints "Meta reasoning effort:
@@ -1170,13 +1173,21 @@ mod tests {
         assert!(freebuff.auto_resume_on_startup);
         assert!(!freebuff.requires_attention_hook);
         assert!(!freebuff.produces_readable_transcript);
-        assert!(!freebuff.supports_model_override);
-        assert!(!freebuff.supports_effort_override);
+        assert!(freebuff.supports_model_override);
+        assert!(freebuff.supports_effort_override);
         assert!(freebuff.supports_extra_args);
         assert!(!freebuff.supports_prefill);
         assert!(freebuff.accepts_initial_prompt);
         assert!(!freebuff.is_plain_terminal);
-        assert_eq!(freebuff.effort_control, EffortControlKind::None);
+        assert_eq!(
+            freebuff.effort_control,
+            EffortControlKind::Closed {
+                allowed: FREEBUFF_EFFORT_ALLOWED
+                    .iter()
+                    .map(|s| s.to_string())
+                    .collect(),
+            }
+        );
         assert_eq!(
             freebuff.available_on,
             vec![

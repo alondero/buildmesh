@@ -976,6 +976,20 @@ pub fn claude_dir() -> PathBuf {
     }
 }
 
+pub fn freebuff_dir() -> PathBuf {
+    let home = env::var("USERPROFILE")
+        .ok()
+        .filter(|home| !home.is_empty())
+        .or_else(|| env::var("HOME").ok().filter(|home| !home.is_empty()))
+        .unwrap_or_else(|| {
+            format!(
+                r"C:\Users\{}",
+                env::var("USERNAME").unwrap_or_else(|_| "Public".into())
+            )
+        });
+    PathBuf::from(home).join(".config").join("manicode")
+}
+
 pub fn perch_dir() -> PathBuf {
     match current_env() {
         Environment::Wsl => {
