@@ -583,6 +583,13 @@ fn sync_outcome_to_git_sync_result(outcome: crate::git::sync::SyncOutcome) -> Gi
             ),
             status: GitSyncStatus::Partial,
         },
+        SyncOutcome::Busy { reason } => GitSyncResult {
+            fetched: false,
+            pulled: false,
+            new_commits: 0,
+            message: format!("Fetch deferred: {}", reason),
+            status: GitSyncStatus::Failed,
+        },
         SyncOutcome::FetchFailed { reason } => GitSyncResult {
             fetched: false,
             pulled: false,

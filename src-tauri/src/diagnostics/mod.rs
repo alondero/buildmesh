@@ -111,6 +111,8 @@ pub static BG_SYNC_PERMANENT_FAILURES: AtomicU64 = AtomicU64::new(0);
 /// Self-healing — the next attempt on the normal schedule may well succeed —
 /// but a climbing count while the machine grinds points at the network path.
 pub static BG_SYNC_TRANSIENT_FAILURES: AtomicU64 = AtomicU64::new(0);
+pub static BG_SYNC_TIMEOUT_FAILURES: AtomicU64 = AtomicU64::new(0);
+pub static BG_SYNC_NETWORK_FAILURES: AtomicU64 = AtomicU64::new(0);
 /// Wall-clock of the most recent background sync fetch, in milliseconds
 /// (gauge, not monotonic — overwritten each sync).
 pub static BG_SYNC_LAST_MS: AtomicU64 = AtomicU64::new(0);
@@ -158,6 +160,18 @@ pub fn record_bg_sync_permanent_failure(elapsed: Duration) {
 pub fn record_bg_sync_transient_failure(elapsed: Duration) {
     stamp_bg_sync_attempt(elapsed);
     BG_SYNC_TRANSIENT_FAILURES.fetch_add(1, Ordering::Relaxed);
+}
+
+#[inline]
+pub fn record_bg_sync_timeout_failure(elapsed: Duration) {
+    stamp_bg_sync_attempt(elapsed);
+    BG_SYNC_TIMEOUT_FAILURES.fetch_add(1, Ordering::Relaxed);
+}
+
+#[inline]
+pub fn record_bg_sync_network_failure(elapsed: Duration) {
+    stamp_bg_sync_attempt(elapsed);
+    BG_SYNC_NETWORK_FAILURES.fetch_add(1, Ordering::Relaxed);
 }
 
 pub(crate) fn record_git_subprocess_timeout(operation: &'static str, timeout: Duration) {
@@ -246,6 +260,8 @@ struct Sample {
     pub bg_sync_permanent_failures: u64,
     /// Background-sync failures the next attempt may fix (offline / timeout).
     pub bg_sync_transient_failures: u64,
+    pub bg_sync_timeout_failures: u64,
+    pub bg_sync_network_failures: u64,
     pub bg_sync_last_ms: u64,
     pub git_timeouts: u64,
     pub webview2_failures: u64,
@@ -297,7 +313,7 @@ fn format_line(s: &Sample) -> String {
     let mut line = format!(
         "DIAG uptime_s={} rss_mb={} priv_mb={} handles={} threads={} child_procs={} \
          watchers={} pty={} pty_qmsg={} pty_qbytes={} git_changed={}(+{}/{:.1}ps) \
-         bg_sync=att:{}/adv:{}/fail_perm:{}/fail_trans:{}/last_ms:{} git_timeouts={} db_pool={} \
+         bg_sync=att:{}/adv:{}/fail_perm:{}/fail_trans:{}/fail_timeout:{}/fail_net:{}/last_ms:{} git_timeouts={} db_pool={} \
          webview2_failures={} log_bytes_per_min={:.0}",
         s.uptime_secs,
         vitals.working_set_bytes / (1024 * 1024),
@@ -315,7 +331,11 @@ fn format_line(s: &Sample) -> String {
         s.bg_sync_attempts,
         s.bg_sync_advanced,
         s.bg_sync_permanent_failures,
-        s.bg_sync_transient_failures,
+        s.bg_sync_transient_failures
+            + s.bg_sync_timeout_failures
+            + s.bg_sync_network_failures,
+        s.bg_sync_timeout_failures,
+        s.bg_sync_network_failures,
         s.bg_sync_last_ms,
         s.git_timeouts,
         db_pool,
@@ -493,6 +513,8 @@ fn run_sampler(log_dir: std::path::PathBuf, interval: Duration, build_fields: &s
             bg_sync_advanced: BG_SYNC_ADVANCED.load(Ordering::Relaxed),
             bg_sync_permanent_failures: BG_SYNC_PERMANENT_FAILURES.load(Ordering::Relaxed),
             bg_sync_transient_failures: BG_SYNC_TRANSIENT_FAILURES.load(Ordering::Relaxed),
+            bg_sync_timeout_failures: BG_SYNC_TIMEOUT_FAILURES.load(Ordering::Relaxed),
+            bg_sync_network_failures: BG_SYNC_NETWORK_FAILURES.load(Ordering::Relaxed),
             bg_sync_last_ms: BG_SYNC_LAST_MS.load(Ordering::Relaxed),
             git_timeouts: GIT_SUBPROCESS_TIMEOUTS.load(Ordering::Relaxed),
             #[cfg(windows)]

@@ -164,3 +164,41 @@ The DIAG line splits the two failure kinds —
 `bg_sync=att:N/adv:N/fail_perm:N/fail_trans:N/last_ms:N` — so a climbing
 `fail_perm` reads as a misconfigured Mesh while a climbing `fail_trans`
 reads as the network.
+
+## Amendment (2026-12-05): fetch admission — cap, coalescing, timeout backoff
+
+Issue #2969: repeated 30-second fetch timeouts across several meshes (56
+Git subprocess timeouts in the 2026-12-04 hub session, seven concurrent
+Git child processes at the sample) with no isolation between them. Three
+mechanisms, all admitted at the existing locked-sync seam:
+
+1. **A process-wide fetch gate** (`git::fetch_gate`). At most
+   `BUILDMESH_FETCH_CONCURRENCY` network fetches run at once (default 3),
+   and at most a third of those (at least one) may be background work.
+   Foreground callers — spawn auto-sync, the PR-head fetch, manual Sync,
+   prune — wait boundedly and are admitted ahead of waiting background
+   callers; background callers (the pool worker) never wait: a full gate
+   defers them to the next tick, recording nothing. Local operations
+   (`worktree add`, status) never take a permit.
+2. **Per-repository coalescing** (`git::sync_lock` coalesced variants).
+   A caller that arrives while a sync for its repository is in flight
+   shares that execution's result instead of queueing a duplicate fetch
+   behind it. The plain lock is unchanged for non-fetch users (worktree
+   creation still serializes by queueing).
+3. **Failure-class-aware transient backoff** (`git::fetch_failure`).
+   Deadline (`Timeout`) and transport (`Network`) failures are now
+   distinct classes from the residual `Transient`. Repeated timeouts or
+   transport failures pause the Mesh's background sync on a graduated
+   schedule — 3 min, 6 min, 12 min, 24 min, capped at 30 min — reset by
+   the next successful fetch. The first failure still retries on the
+   normal three-minute cadence; the escalation is logged once per step
+   and then goes quiet. `fail_trans` remains the sum of the three
+   transient kinds; `fail_timeout` and `fail_net` split it on the DIAG
+   line.
+
+Foreground control-plane priority is unchanged and layered: the #2979
+blocking lanes keep terminal control signals off the Git lane entirely,
+and within fetch admission a waiting foreground caller blocks new
+background admissions. A deferral at any layer is `FetchError::Busy` /
+`SyncOutcome::Busy`, never a fetch failure, so it stamps no attempt and
+arms no backoff.
