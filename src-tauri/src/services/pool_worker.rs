@@ -589,7 +589,7 @@ pub fn start_background_worker(app: tauri::AppHandle) {
                                         if let Some(report) = report {
                                             if report.first {
                                                 tracing::warn!(
-                                                    "pool_worker: background sync for mesh {} failed repeatedly ({}): {}; retrying in {}s",
+                                                    "pool_worker: background sync for mesh {} failed ({}): {}; retrying in {}s",
                                                     mesh.id,
                                                     if class == crate::git::fetch_failure::FetchFailureClass::Timeout {
                                                         "timeout"
