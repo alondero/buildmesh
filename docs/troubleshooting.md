@@ -331,6 +331,21 @@ A spawn that fails before the harness starts leaves the node red. The reason
 arrives as a **Spawn** toast (prefixed with `Node <id>: `), and the reason
 itself is stored with the node's lifecycle record, so it survives a restart.
 
+A spawn started from the canvas Spawn Menu does not end on an empty canvas: the
+dialog stays open while the agent starts, and when the spawn fails it keeps the
+reason on screen with the recovery actions. **Retry** repeats the spawn with the
+same provider, in the location **Spawn location** shows. **Spawn in mesh root**
+starts a new node without a worktree — the usual repair when the worktree could
+not be prepared. When the node was created and only the agent failed to launch,
+**Retry launch** restarts that node instead, so no second node is created, and
+**Spawn location** is locked because the node keeps the location it was created
+in. **Spawn in mesh root** is still offered in that state, and it starts a
+second node in the mesh root; the failed node keeps its own error surface.
+
+The dialog waits up to 30 seconds for the agent to start. If nothing has
+reported back by then, the dialog closes and the node's own surfaces carry the
+failure: the **Spawn** toast and the node's entry in the sidebar.
+
 If the reason starts with **Project folder unavailable**, check that the Mesh's
 project folder can be opened in File Explorer or your file manager. Restore any
 disconnected drive or network mapping, then retry the node. A missing mapped

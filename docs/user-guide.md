@@ -1079,6 +1079,12 @@ with **Use worktree** off, and its nodes work in that folder directly, because
 there is no repository to cut a worktree from. Run `git init` in the folder, or
 turn the setting back on in Project Settings, to give it worktrees.
 
+The Spawn Menu that opens on the canvas states where the agent will land. Its
+**Spawn location** radio pair starts on the Mesh's own **Use worktree** setting
+and switches a single spawn to the other mode: **Worktree** gives the agent its
+own checkout, **Mesh root** starts it in the Mesh folder. The switch applies to
+that spawn only, so the Mesh keeps its setting.
+
 New worktrees and the pre-spawn warm pool use `<mesh>/.worktrees/<name>`.
 Change the application default in **Settings → General → Worktree directory**,
 or override it per Mesh in **Project Settings → Worktree strategy**. Relative
