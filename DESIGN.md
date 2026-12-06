@@ -240,7 +240,9 @@ not just its colour, names the Circuit state: violet comet = piloting, amber
 half ring = waiting, red dashed ring = needs attention, green closed ring =
 done, no ring = not piloted. Rules that keep it accessible: the comet silhouette
 belongs to *piloting* alone; the circle (not the ring) pulses; every comet
-shares one clock; with `prefers-reduced-motion` the comet parks at 12 o'clock
+shares one clock and steps at 10 frames per second (`steps(32)` per 3.2 s
+turn: a smooth orbit made the GPU process composite the window every vsync on
+a 120 Hz display); with `prefers-reduced-motion` the comet parks at 12 o'clock
 over a stronger track; the glyph has one combined accessible name; and when it
 is a button its target is 24px without changing layout. Behaviour and rationale:
 `docs/specs/circuit-node-indicators.md`.

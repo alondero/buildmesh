@@ -3,6 +3,7 @@ import type { CircuitNodePresentation } from '../../lib/circuitNodePresentation'
 import type { StatusGlyphShape } from '../../lib/status';
 import {
   COMET_PERIOD_MS,
+  COMET_TIMING_FUNCTION,
   glyphLabel,
   glyphTitle,
   orbitFor,
@@ -69,7 +70,11 @@ function Comet({ colorClass }: { colorClass: string }) {
   return (
     <span
       className={`node-glyph-comet pointer-events-none absolute inset-0 ${colorClass}`}
-      style={{ animationDuration: `${COMET_PERIOD_MS}ms`, animationDelay: `${sharedClockDelayMs(mountedAt)}ms` }}
+      style={{
+        animationDuration: `${COMET_PERIOD_MS}ms`,
+        animationTimingFunction: COMET_TIMING_FUNCTION,
+        animationDelay: `${sharedClockDelayMs(mountedAt)}ms`,
+      }}
     >
       <svg viewBox="0 0 24 24" className="block h-full w-full">
         <Arc start={-120} length={120} width={1.3} opacity={0.22} />

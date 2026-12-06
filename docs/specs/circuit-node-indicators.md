@@ -50,10 +50,12 @@ not introduce a third such pair.
 
 The orbit shapes are chosen so every Circuit state differs in outline, not
 just colour. The comet silhouette (tapering tail and star head) belongs to
-Active alone. The comet turns once every 3.2 seconds and every comet shares one
-page-wide clock, so a grid of piloted nodes moves in step. With
-`prefers-reduced-motion` the comet parks at 12 o'clock over a stronger track,
-which still differs from every parked ring.
+Active alone. The comet turns once every 3.2 seconds in 32 steps, so each
+comet changes position 10 times a second. Every comet takes its delay from one
+page-wide clock, so a grid of piloted nodes moves in step to within the few
+frames each animation takes to start. With `prefers-reduced-motion` the comet
+parks at 12 o'clock over a stronger track, which still differs from every
+parked ring.
 
 The glyph has one accessible name that joins the node status and the Circuit
 state (`Running. Circuit active`) and a tooltip that adds the Circuit detail.
@@ -81,6 +83,7 @@ event or remount.
   cancellation, and unknown ownership.
 - Component tests cover the orbit shape for each presentation, the combined
   accessible name and tooltip, the single fixed-size glyph box, the click seal
-  on the action button, the shared comet clock, the reduced-motion stylesheet
+  on the action button, the shared comet clock and its 10 frames-per-second
+  ceiling, the reduced-motion stylesheet
   rule, and shared header/sidebar behavior.
 - Listener and cache tests cover Circuit state refresh and PR cache invalidation.
