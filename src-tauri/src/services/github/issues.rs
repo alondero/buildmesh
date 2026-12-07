@@ -237,6 +237,10 @@ static MARKDOWN_CODE_RE: Lazy<Regex> = Lazy::new(|| {
 /// is allocation-free apart from the `cleaned` join in the
 /// short-circuit above.
 pub fn parse_blocked_by(body: &str) -> Vec<i64> {
+    parse_blocked_by_for(body, None)
+}
+
+pub fn parse_blocked_by_for(body: &str, repo: Option<&str>) -> Vec<i64> {
     if body.is_empty() {
         return Vec::new();
     }
@@ -308,6 +312,9 @@ pub fn parse_blocked_by(body: &str) -> Vec<i64> {
         // carries the number we want.
         let m = cap.get(1).or_else(|| cap.get(2));
         if let Some(m) = m {
+            if cap.get(1).is_some() && !url_references_repo(&stripped, m.start(), repo) {
+                continue;
+            }
             if let Ok(n) = m.as_str().parse::<i64>() {
                 if !result.contains(&n) {
                     result.push(n);
@@ -317,6 +324,38 @@ pub fn parse_blocked_by(body: &str) -> Vec<i64> {
     }
 
     result
+}
+
+pub fn repo_slug_of_issue_url(url: &str) -> Option<String> {
+    let lower = url.to_ascii_lowercase();
+    let rest = &url[lower.find("github.com/")? + "github.com/".len()..];
+    let mut parts = rest.split('/');
+    let owner = parts.next().filter(|s| !s.is_empty())?;
+    let name = parts.next().filter(|s| !s.is_empty())?;
+    if parts.next()? != "issues" {
+        return None;
+    }
+    Some(format!("{owner}/{name}"))
+}
+
+fn issue_url_token(text: &str, at: usize) -> &str {
+    let is_sep = |c: char| {
+        c.is_whitespace() || matches!(c, '(' | ')' | '<' | '>' | '"' | '\'' | ',')
+    };
+    let start = text[..at].rfind(is_sep).map_or(0, |i| i + 1);
+    let end = text[at..].find(is_sep).map_or(text.len(), |i| at + i);
+    text[start..end].trim_end_matches('.')
+}
+
+fn url_references_repo(text: &str, at: usize, repo: Option<&str>) -> bool {
+    let token = issue_url_token(text, at);
+    if token.starts_with('/') {
+        return true;
+    }
+    match (repo_slug_of_issue_url(token), repo) {
+        (Some(found), Some(local)) => found.eq_ignore_ascii_case(local),
+        _ => true,
+    }
 }
 
 impl GitHubClient {
@@ -962,6 +1001,31 @@ Some closing paragraph.";
 *   [Issue C #483](https://github.com/x/y/issues/483)
 ";
         assert_eq!(parse_blocked_by(body), vec![481, 482, 483]);
+    }
+
+    #[test]
+    fn parse_blocked_by_for_drops_a_blocker_from_another_repository() {
+        let body = "**Blocked by**\n----------\n\n*   [Upstream fix #481](https://github.com/other/repo/issues/481)\n";
+        assert!(parse_blocked_by_for(body, Some("alondero/buildmesh")).is_empty());
+    }
+
+    #[test]
+    fn parse_blocked_by_for_keeps_bare_and_local_references() {
+        let body = "**Blocked by**\n----------\n\n*   #12\n*   [Local #481](https://github.com/alondero/buildmesh/issues/481)\n*   /issues/9\n";
+        assert_eq!(
+            parse_blocked_by_for(body, Some("alondero/buildmesh")),
+            vec![12, 481, 9]
+        );
+    }
+
+    #[test]
+    fn repo_slug_of_issue_url_reads_owner_and_name() {
+        assert_eq!(
+            repo_slug_of_issue_url("https://github.com/alondero/buildmesh/issues/481").as_deref(),
+            Some("alondero/buildmesh")
+        );
+        assert_eq!(repo_slug_of_issue_url("https://github.com/alondero/buildmesh/pull/4"), None);
+        assert_eq!(repo_slug_of_issue_url("/issues/481"), None);
     }
 
     #[test]
