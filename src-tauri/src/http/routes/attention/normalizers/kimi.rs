@@ -71,7 +71,8 @@ pub(super) fn classify(
         "sessionstart" => ignore(detail),
         "userpromptsubmit" | "permissionresult" | "elicitationresult" => running(detail),
         "permissionrequest" => permission(detail),
-        "stopfailure" | "interrupt" => failure(detail),
+        "stopfailure" => failure(detail),
+        "interrupt" => interrupted(detail),
         "stop" => completion(payload, detail, count_pending),
         _ => unavailable(detail),
     }

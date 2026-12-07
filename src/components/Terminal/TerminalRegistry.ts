@@ -29,6 +29,7 @@ import { decodeBase64Bytes } from '../../lib/base64';
 import { bumpRendererActivity } from '../../lib/diagnostics/rendererHealthCounters';
 import { setTheme, type ThemeName } from '../../lib/theme';
 import { TerminalResizeScheduler } from './TerminalResizeScheduler';
+import { measureGlyphs } from './charSizeService';
 import { createWin32InputModeTracker, encodeWin32InputModeKey, type Win32InputModeTracker } from '../../lib/win32InputMode';
 
 export interface TerminalInstance {
@@ -138,9 +139,7 @@ class PendingCreation {
 }
 
 function measureAndFit(inst: TerminalInstance): void {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const charSizeService = (inst.term as any)['_core']?.['_charSizeService'];
-  charSizeService?.measure();
+  measureGlyphs(inst.term);
   inst.fitAddon.fit();
 }
 
