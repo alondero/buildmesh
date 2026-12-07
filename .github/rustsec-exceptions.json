@@ -42,30 +42,12 @@
       "reviewBy": "2027-01-15"
     },
     {
-      "id": "RUSTSEC-2024-0429",
-      "crate": "glib",
-      "version": "0.18.5",
-      "kind": "unsound",
-      "owner": "maintainers (transitive, GTK3 runtime)",
-      "rationale": "Unsound Iterator/DoubleEndedIterator impls in glib::VariantStrIter. glib is pulled in transitively by the GTK3 stack Tauri links on Linux; Buildmesh does not call VariantStrIter, and the crate cannot be upgraded without a Tauri GTK4 migration.",
-      "reviewBy": "2027-01-15"
-    },
-    {
       "id": "RUSTSEC-2025-0141",
       "crate": "bincode",
       "version": "1.3.3",
       "kind": "unmaintained",
       "owner": "maintainers (transitive)",
       "rationale": "bincode 1.x is unmaintained. It is reached transitively through Tauri and tauri-plugin-updater. The app's own persisted state uses SQLite and JSON, not bincode, so the unmaintained crate is not on a path this repository controls; a major-version bump belongs to the Tauri upgrade.",
-      "reviewBy": "2027-01-15"
-    },
-    {
-      "id": "RUSTSEC-2024-0370",
-      "crate": "proc-macro-error",
-      "version": "1.0.4",
-      "kind": "unmaintained",
-      "owner": "maintainers (transitive, build-time)",
-      "rationale": "proc-macro-error is unmaintained and is a build-time-only macro helper in the transitive graph. It cannot affect a shipped artifact's run-time behaviour.",
       "reviewBy": "2027-01-15"
     },
     {
