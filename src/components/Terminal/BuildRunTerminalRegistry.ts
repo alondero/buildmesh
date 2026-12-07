@@ -6,6 +6,7 @@ import { createTerminalOptions } from './terminalConfig';
 import { terminalWebglPool } from './WebglRendererPool';
 import { TerminalWriter } from './TerminalWriter';
 import { TerminalResizeScheduler } from './TerminalResizeScheduler';
+import { measureGlyphs } from './charSizeService';
 import { decodeBase64Bytes } from '../../lib/base64';
 import {
   bumpRendererActivity,
@@ -134,9 +135,7 @@ function payloadToBytes(payload: string | BuildRunOutputPayload): string | Uint8
 }
 
 function measureAndFit(inst: BuildRunInstance): void {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const charSizeService = (inst.term as any)['_core']?.['_charSizeService'];
-  charSizeService?.measure();
+  measureGlyphs(inst.term);
   inst.fitAddon.fit();
 }
 
