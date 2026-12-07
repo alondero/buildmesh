@@ -128,10 +128,6 @@ pub(crate) fn minimax_usage(api_key: &str) -> UsageOutcome {
             c.get("https://api.minimax.io/v1/token_plan/remains")
                 .header("Authorization", auth)
         },
-        // The provider reports quota windows only. MiniMax publishes no
-        // Bearer-key endpoint for the pay-as-you-go cash balance -- it is
-        // visible only in the web console (issue #2849) -- so the meter
-        // never invents a `balance`.
         |body| {
             let (windows, detail) = parse_minimax_response(body)?;
             Ok(UsageReading {
