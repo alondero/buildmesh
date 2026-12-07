@@ -122,3 +122,24 @@ fn freebuff_dir_falls_back_to_the_home_config_directory_for_an_empty_override() 
     );
     assert_eq!(resolved, home.join(".config").join("manicode"));
 }
+
+#[test]
+fn cline_db_path_appends_canonical_suffix_to_cline_dir_home() {
+    let cline_dir: std::ffi::OsString = r"C:\cline-home".into();
+    let path = cline_db_path_with_resolver(EnvType::Windows, "", move |key| {
+        (key == "CLINE_DIR").then(|| cline_dir.clone())
+    })
+    .expect("CLINE_DIR must resolve to a Cline DB path");
+    let expected = std::path::PathBuf::from(r"C:\cline-home")
+        .join("data")
+        .join("db")
+        .join("sessions.db");
+    assert_eq!(
+        path, expected,
+        "windows DB path must end in data/db/sessions.db"
+    );
+    assert!(
+        path.ends_with("data/db/sessions.db") || path.ends_with(r"data\db\sessions.db"),
+        "DB path must carry the data/db/sessions.db suffix regardless of separator"
+    );
+}

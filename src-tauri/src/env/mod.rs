@@ -890,53 +890,6 @@ mod tests {
         );
     }
 
-    /// Issue #1774: `cline_db_path_for_env` must always append the
-    /// authoritative `data/db/sessions.db` suffix onto whatever home
-    /// the spawn-aware resolver picked (override or `~/.cline`). The
-    /// SQLite store is the canonical capture source — `~/.cline/data/
-    /// sessions/<id>/` is the fallback. If the suffix drifts, the
-    /// capture poller silently reads the wrong file.
-    #[test]
-    fn cline_db_path_for_env_appends_canonical_suffix() {
-        use crate::models::EnvType;
-        // Windows path: bare-home derivation, suffix must still apply.
-        //
-        // Issue #1775 review: the wrapper reads the live process env, and
-        // `cline_dir()` now honours `CLINE_DIR` — so the expectation must account
-        // for both that and the host branch, or a developer who exports the
-        // override (or runs `cargo test` in a WSL guest) sees a spurious failure.
-        // Rebuilt from raw env vars, independently of the resolver.
-        let base = match std::env::var("CLINE_DIR")
-            .ok()
-            .map(|value| value.trim().to_string())
-            .filter(|value| !value.is_empty())
-        {
-            Some(dir) => std::path::PathBuf::from(dir),
-            None => match current_env() {
-                Environment::Wsl => std::env::var("HOME")
-                    .map(std::path::PathBuf::from)
-                    .unwrap_or_else(|_| std::path::PathBuf::from("/root"))
-                    .join(".cline"),
-                Environment::Windows => std::env::var("USERPROFILE")
-                    .or_else(|_| std::env::var("HOME"))
-                    .map(std::path::PathBuf::from)
-                    .unwrap_or_else(|_| std::path::PathBuf::from(r"C:\Users\Public"))
-                    .join(".cline"),
-            },
-        };
-        let path = cline_db_path_for_env(EnvType::Windows, "")
-            .expect("windows home must resolve to a Cline DB path");
-        let expected = base.join("data").join("db").join("sessions.db");
-        assert_eq!(
-            path, expected,
-            "windows DB path must end in data/db/sessions.db"
-        );
-        assert!(
-            path.ends_with("data/db/sessions.db") || path.ends_with("data\\db\\sessions.db"),
-            "DB path must carry the data/db/sessions.db suffix regardless of separator"
-        );
-    }
-
     /// Round 1 review: `CLINE_DATA_DIR` IS the data directory (per
     /// `cline --help`); the DB sits under it directly. The override
     /// must NOT double up the `data/` prefix or the SQLite open lands
