@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Classifier answers</title>
+<style>
+  :root { color-scheme: light dark; --line: #8884; --accent: #3b82f6; }
+  body { font: 14px/1.5 system-ui, sans-serif; margin: 0; display: grid; grid-template-columns: 260px 1fr; height: 100vh; }
+  nav { border-right: 1px solid var(--line); overflow: auto; }
+  nav button { display: block; width: 100%; text-align: left; padding: 6px 12px; border: 0; background: none; font: inherit; cursor: pointer; color: inherit; }
+  nav button.current { background: #3b82f622; }
+  nav .done { opacity: .55; }
+  main { overflow: auto; padding: 16px 24px; }
+  h1 { font-size: 16px; margin: 0 0 4px; }
+  .meta { color: #888; font-size: 12px; }
+  pre { white-space: pre-wrap; word-break: break-word; border: 1px solid var(--line); padding: 12px; border-radius: 6px; max-height: 45vh; overflow: auto; font-size: 12.5px; }
+  .votes span { display: inline-block; margin-right: 16px; }
+  .options { display: grid; gap: 8px; margin: 12px 0; }
+  .options button { text-align: left; padding: 8px 12px; border: 1px solid var(--line); border-radius: 6px; background: none; color: inherit; font: inherit; cursor: pointer; }
+  .options button:hover, .options button:focus { border-color: var(--accent); }
+  .options button.chosen { border-color: var(--accent); background: #3b82f622; }
+  .options b { font-family: ui-monospace, monospace; }
+  input { width: 100%; padding: 6px; font: inherit; box-sizing: border-box; }
+</style>
+</head>
+<body>
+<nav id="list"></nav>
+<main id="main">Loading…</main>
+<script>
+let queue = [], index = 0;
+const chosen = {};
+const list = document.getElementById('list');
+const main = document.getElementById('main');
+const esc = (text) => String(text ?? '').replace(/[&<>"]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+
+function renderList() {
+  list.innerHTML = `<div class="meta" style="padding:8px 12px">${Object.keys(chosen).length} of ${queue.length} answered</div>` +
+    queue.map((item, i) => `<button data-i="${i}" class="${i === index ? 'current' : ''} ${chosen[item.case_id] ? 'done' : ''}">${chosen[item.case_id] ? '✓' : '·'} ${esc(item.question)} · ${esc(item.reason)}</button>`).join('');
+  list.querySelectorAll('button').forEach((b) => b.onclick = () => { index = +b.dataset.i; render(); });
+}
+
+function render() {
+  renderList();
+  const item = queue[index];
+  if (!item) { main.textContent = 'Nothing to review.'; return; }
+  const votes = Object.entries(item.votes).map(([backend, v]) =>
+    `<span><b>${esc(backend)}</b>: ${esc(v.verdict ?? 'failed')}${v.probability != null ? ` (${(v.probability * 100).toFixed(0)}%)` : ''}</span>`).join('');
+  main.innerHTML = `
+    <h1>${index + 1} / ${queue.length} · ${esc(item.question)} ${item.reason === 'audit' ? '· spot-check of an agreed answer: ' + esc(item.agreed) : item.agreed ? '· reopened: earlier runs agreed on ' + esc(item.agreed) : ''}</h1>
+    <div class="meta">Run ${item.origin.run_id}, step ${esc(item.origin.step_id)}, ${esc(item.origin.observed_at)}; recorded ${esc(item.origin.recorded)}; case ${esc(item.case_id)}</div>
+    <p>${esc(item.instructions)}</p>
+    <pre>${esc(item.report)}</pre>
+    <div class="votes">${votes}</div>
+    <div class="options">${item.options.map((o, i) =>
+      `<button data-token="${o.token}" class="${chosen[item.case_id] === o.token ? 'chosen' : ''}"><b>${i + 1}. ${o.token}</b> — ${esc(o.criterion)}</button>`).join('')}</div>
+    <input id="note" placeholder="Optional note (why), saved with the answer">
+    <p class="meta">Keys: 1–${item.options.length} choose and move on · ← → move · Choosing again replaces the earlier answer.</p>`;
+  main.querySelectorAll('.options button').forEach((b) => b.onclick = () => choose(b.dataset.token));
+}
+
+async function choose(token) {
+  const item = queue[index];
+  const note = document.getElementById('note').value;
+  const response = await fetch('/api/answer', {method: 'POST', headers: {'X-Classifier-Eval': '1'}, body: JSON.stringify({case_id: item.case_id, answer: token, note})});
+  if (!response.ok) {
+    const text = await response.text();
+    let message = text;
+    try { message = JSON.parse(text).error ?? text; } catch {}
+    alert(`Not saved: ${message}`);
+    return;
+  }
+  chosen[item.case_id] = token;
+  if (index < queue.length - 1) index++;
+  render();
+}
+
+document.addEventListener('keydown', (event) => {
+  if (event.target.tagName === 'INPUT') return;
+  const item = queue[index];
+  if (event.key === 'ArrowRight' && index < queue.length - 1) { index++; render(); }
+  else if (event.key === 'ArrowLeft' && index > 0) { index--; render(); }
+  else if (item && /^[1-9]$/.test(event.key) && item.options[+event.key - 1]) choose(item.options[+event.key - 1].token);
+});
+
+fetch('/api/queue').then((r) => r.json()).then((items) => { queue = items; render(); });
+</script>
+</body>
+</html>

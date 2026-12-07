@@ -242,6 +242,7 @@ owner document per subsystem, reachable from the
 | [windows.md](windows.md) | Windows, WSL paths, frameless window, shortcuts |
 | [startup-and-profiles.md](startup-and-profiles.md) | Startup, profiles, crash recovery, environment detection |
 | [circuits.md](circuits.md) | Autopilot circuits |
+| [classifier-eval.md](classifier-eval.md) | Measure Circuit classifier rule and model changes against past reports |
 | [remote-access.md](remote-access.md) | Coordinator API, LAN/VPN exposure |
 | [state-recovery.md](state-recovery.md) | Snapshot, export, integrity check, restore |
 | [rust-conventions.md](rust-conventions.md) | DB, threading, caches, pattern guards, wire types |
