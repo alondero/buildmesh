@@ -1303,33 +1303,6 @@ mod tests {
     }
 
     #[test]
-    fn validate_rejects_two_outcomes_from_one_step_into_one_node() {
-        let g = CircuitGraph {
-            version: CIRCUIT_GRAPH_VERSION,
-            blueprint: None,
-            nodes: vec![
-                node("review", CircuitNodeKind::Manual),
-                node("fix", CircuitNodeKind::Manual),
-            ],
-            edges: vec![
-                CircuitEdge {
-                    from: "review".into(),
-                    to: "fix".into(),
-                    condition: EdgeCondition::OnOutcome(StepOutcome::Completed),
-                },
-                CircuitEdge {
-                    from: "review".into(),
-                    to: "fix".into(),
-                    condition: EdgeCondition::OnOutcome(StepOutcome::Working),
-                },
-            ],
-        };
-        let error = g.validate().unwrap_err();
-        assert!(error.contains("can never start"), "{error}");
-        assert!(error.contains("review -> fix"), "{error}");
-    }
-
-    #[test]
     fn validate_rejects_self_loops() {
         let g = CircuitGraph {
             version: 1,
@@ -2015,3 +1988,7 @@ mod has_ancestor_matching_tests {
         assert_eq!(CIRCUIT_GRAPH_VERSION, 3);
     }
 }
+
+#[cfg(test)]
+#[path = "model_tests.rs"]
+mod model_tests;
