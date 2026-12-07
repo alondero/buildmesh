@@ -49,9 +49,6 @@ fn the_job_is_terminated_even_when_no_pid_is_known() {
     let _ = child.wait();
 }
 
-/// Windows resolves `git` through the MSYS shim that ships with Git for Windows,
-/// which changes path handling and quoting. Prefer the native `cmd\git.exe` when
-/// the resolved program sits in `<root>/usr/bin` or `<root>/mingw64/bin`.
 #[test]
 fn prefers_the_native_git_over_the_msys_shim() {
     let shim = std::path::PathBuf::from("/git/usr/bin/git");
