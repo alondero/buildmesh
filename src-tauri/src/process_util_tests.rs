@@ -63,6 +63,6 @@ fn prefers_the_native_git_over_the_msys_shim() {
         prefer_native_git(already_native.clone(), &|_| true),
         already_native
     );
-    let unix_git = std::path::PathBuf::from("/usr/bin/git");
-    assert_eq!(prefer_native_git(unix_git.clone(), &|_| true), unix_git);
+    let plain_git = std::path::PathBuf::from("/opt/git/bin/git");
+    assert_eq!(prefer_native_git(plain_git.clone(), &|_| true), plain_git);
 }
