@@ -976,6 +976,34 @@ pub fn claude_dir() -> PathBuf {
     }
 }
 
+pub fn freebuff_dir() -> PathBuf {
+    if let Some(xdg) = env::var_os("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .filter(|dir| !dir.as_os_str().is_empty())
+    {
+        return xdg.join("manicode");
+    }
+    match current_env() {
+        Environment::Wsl => {
+            if let Ok(home) = env::var("HOME") {
+                PathBuf::from(home).join(".config").join("manicode")
+            } else {
+                PathBuf::from("/root/.config/manicode")
+            }
+        }
+        Environment::Windows => {
+            if let Ok(home) = env::var("USERPROFILE") {
+                PathBuf::from(home).join(".config").join("manicode")
+            } else if let Ok(home) = env::var("HOME") {
+                PathBuf::from(home).join(".config").join("manicode")
+            } else {
+                let user = env::var("USERNAME").unwrap_or_else(|_| "Public".to_string());
+                PathBuf::from(format!(r"C:\Users\{user}\.config\manicode"))
+            }
+        }
+    }
+}
+
 pub fn perch_dir() -> PathBuf {
     match current_env() {
         Environment::Wsl => {

@@ -514,7 +514,16 @@ export const HARNESS_CATALOG = {
       "background_inference": null,
       "default_permission_mode": null,
       "effort_control": {
-        "kind": "none"
+        "allowed": [
+          "minimal",
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max",
+          "ultra"
+        ],
+        "kind": "closed"
       },
       "harness_id": "freebuff",
       "is_plain_terminal": false,
@@ -522,10 +531,10 @@ export const HARNESS_CATALOG = {
       "produces_readable_transcript": false,
       "requires_attention_hook": false,
       "supports_agent": false,
-      "supports_effort_override": false,
+      "supports_effort_override": true,
       "supports_extra_args": true,
       "supports_model_effort_discovery": false,
-      "supports_model_override": false,
+      "supports_model_override": true,
       "supports_native_turn_pull": false,
       "supports_passive_turn_watcher": false,
       "supports_prefill": false,
