@@ -4,6 +4,7 @@ import { useAgentNodeStore, type AgentNode } from './agentNodeStore';
 import { useMeshStore } from './meshStore';
 import { useCompanionStore } from './companionStore';
 import type { CompanionTask } from '../types/generated/CompanionTask';
+import type { OpenPr } from '../lib/tauri/github';
 
 export interface RoomMessage {
   id: string;
@@ -90,6 +91,17 @@ export function postMessage(meshId: number, message: RoomMessage) {
     storageError = 'Chat history could not be saved on this device.';
   }
   useMeshRooms.setState(s => ({ rooms: { ...s.rooms, [meshId]: { messages, storageError } } }));
+}
+
+export function reportPullRequest(node: AgentNode, pr: OpenPr): void {
+  postMessage(node.mesh_id, {
+    id: `pr/${node.id}/${pr.number}`,
+    at: Date.now(),
+    author: node.name,
+    nodeId: node.id,
+    kind: 'node',
+    text: `Pull request #${pr.number} is open${pr.draft ? ' (draft)' : ''}: ${pr.title} — ${pr.url}`,
+  });
 }
 
 function reportNode(node: AgentNode, previous?: AgentNode) {

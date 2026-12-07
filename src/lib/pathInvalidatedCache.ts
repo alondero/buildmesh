@@ -194,6 +194,7 @@ export interface PathKeyedClient<V> {
    * need to distinguish "uncached" from "cached null" should check the
    * return value directly. */
   read(key: string): V | null | undefined;
+  fetchedAt(key: string): number | undefined;
   /** Fetches the value for `key`, deduping with any concurrent caller. On
    * rejection, the cache is left untouched and the in-flight is cleared; the
    * returned promise resolves to `null` so callers can `await` without
@@ -251,6 +252,7 @@ export interface DualKeyClient<K, V> {
   /** Returns the cached value for `key`, or `undefined` if no entry exists.
    * A cached `null` is returned as `null` (not `undefined`). */
   read(key: K): V | null | undefined;
+  fetchedAt(key: K): number | undefined;
   /** Fetches the value for `key`, deduping with any concurrent caller. On
    * rejection, the cache is left untouched and the in-flight is cleared.
    * The thrown error is recorded per key — see `lastError(key)`. Issue #342. */
@@ -558,6 +560,7 @@ interface InternalClient<K, V> {
   /** Returns the cached value for `key`, or `undefined` if no entry exists.
    * A cached `null` is returned as `null` (not `undefined`). */
   read(key: K): V | null | undefined;
+  fetchedAt(key: K): number | undefined;
   /** Fetches the value for `key`, deduping with any concurrent caller. On
    * rejection, the cache is left untouched and the in-flight is cleared. */
   refresh(key: K): Promise<V | null>;
@@ -832,6 +835,11 @@ function createInternalClient<K, V>(
       return values.get(key) ?? null;
     },
 
+    fetchedAt(key) {
+      expireIfStale(key);
+      return lastFetchedAt.get(key);
+    },
+
     refresh(key) {
       const inFlight = pending.get(key);
       if (inFlight) return inFlight;
@@ -1073,14 +1081,10 @@ export function createDualKeyCache<K, V>(
   const { fetcher, name = 'pathInvalidatedCache', minRefetchIntervalMs, inactiveEntryTtlMs, maxInactiveEntries, stopOnError, refetchIntervalFor } = options;
   const internal = createInternalClient<K, V>(fetcher, name, minRefetchIntervalMs, inactiveEntryTtlMs, maxInactiveEntries, stopOnError, refetchIntervalFor);
 
-  // The `subscribe` and `subscribeOn` members are intentionally NOT
-  // exposed on the dual-key public type — `subscribeByPath` is the only
-  // public subscription method. `read`/`refresh`/`lastError`/`invalidate`/
-  // `notifyByPath` come straight from the internal client. Issue #342 adds
-  // `lastError`; #780 adds `notifyByPath`.
-  const { read, refresh, lastError, invalidate, subscribeOn, notifyByPath } = internal;
+  const { read, fetchedAt, refresh, lastError, invalidate, subscribeOn, notifyByPath } = internal;
   return {
     read,
+    fetchedAt,
     refresh,
     lastError,
     invalidate,
