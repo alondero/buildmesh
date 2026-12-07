@@ -8,6 +8,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act } from "react";
 import {
+  MAX_FLUSH_BYTES,
   MAX_INFLIGHT_WRITES,
   MAX_PENDING_BYTES,
   MAX_PENDING_CHUNKS,
@@ -121,17 +122,35 @@ describe("Android terminal xterm write backlog (issue #2765)", () => {
     expect(writer.pendingBytes(id)).toBe(MAX_PENDING_BYTES);
 
     const heldBytes = writer.pendingBytes(id);
-    act(() => {
-      pendingParses.shift()?.();
-    });
-    act(() => flushRaf());
+    const drainedPayloads: Uint8Array[] = [];
+    let guard = 0;
+    while (writer.pendingBytes(id) > 0 && guard < 100) {
+      const writesBefore = term.write.mock.calls.length;
+      act(() => {
+        pendingParses.shift()?.();
+      });
+      act(() => flushRaf());
+      expect(term.write.mock.calls.length).toBe(writesBefore + 1);
+      const drained = term.write.mock.calls.at(-1)?.[0] as Uint8Array;
+      expect(drained.byteLength).toBeLessThanOrEqual(MAX_FLUSH_BYTES);
+      drainedPayloads.push(drained);
+      guard++;
+    }
 
-    expect(term.write).toHaveBeenCalledTimes(MAX_INFLIGHT_WRITES + 1);
-    const drained = term.write.mock.calls.at(-1)?.[0] as Uint8Array;
-    expect(drained.byteLength).toBe(heldBytes);
+    expect(writer.pendingBytes(id)).toBe(0);
+    expect(drainedPayloads.reduce((total, payload) => total + payload.byteLength, 0)).toBe(heldBytes);
+    const drained = new Uint8Array(heldBytes);
+    let offset = 0;
+    for (const payload of drainedPayloads) {
+      drained.set(payload, offset);
+      offset += payload.byteLength;
+    }
     const queuedFrames = MAX_PENDING_BYTES / FRAME_BYTES;
     expect(drained[0]).toBe((frames - queuedFrames) & 0xff);
     expect(drained[drained.byteLength - 1]).toBe((frames - 1) & 0xff);
+    for (let frameIndex = 0; frameIndex < queuedFrames; frameIndex++) {
+      expect(drained[frameIndex * FRAME_BYTES]).toBe((frames - queuedFrames + frameIndex) & 0xff);
+    }
   });
 
   it("still writes a decoded frame and reports modes when that parse finishes", () => {

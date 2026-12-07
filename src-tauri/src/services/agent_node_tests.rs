@@ -1,11 +1,5 @@
 //! Tests for `services::agent_node`.
 //!
-//! Split out of `src-tauri/src/services/agent_node.rs` by issue #2451. The conventions this
-//! layout depends on — why the module keeps the name `tests`, and why every
-//! `#[path]` module needs an entry in `RUST_PATH_INCLUDES` — are
-//! documented once in `docs/development/rust-conventions.md`, under *Rust unit
-//! tests live in sibling `*_tests.rs` files*.
-//!
 //! Run with: cd src-tauri && cargo test services::agent_node::tests
 
 use super::*;
@@ -1002,6 +996,196 @@ fn create_returns_node_with_source_pr_none() {
 }
 
 #[test]
+fn create_preserves_an_authored_display_name_with_a_safe_worktree_identity() {
+    let _db = crate::db::test_support::isolated();
+    let mesh_id = fresh_mesh();
+
+    let node = create(NodeCreateParams {
+        mesh_id,
+        path: "/tmp/buildmesh_invariant_test",
+        branch: "main",
+        provider: Some("terminal"),
+        source_issue: None,
+        source_pr: None,
+        source_pr_pinned_sha: None,
+        use_worktree_override: Some(true),
+        name_override: Some("My agent"),
+        head_repo_owner: None,
+        head_repo_clone_url: None,
+        configuration: None,
+        initial_prompt: None,
+        operation: None,
+    })
+    .expect("an authored display name must not reject circuit creation");
+
+    assert_eq!(node.name, "My agent");
+    assert_eq!(node.worktree_name.as_deref(), Some("my-agent"));
+    assert!(
+        node.worktree_path
+            .as_deref()
+            .is_some_and(|path| path.ends_with("/.worktrees/my-agent")),
+        "unexpected worktree path: {:?}",
+        node.worktree_path
+    );
+}
+
+#[test]
+fn create_sanitizes_a_path_like_display_name_out_of_the_worktree_identity() {
+    let _db = crate::db::test_support::isolated();
+    let mesh_id = fresh_mesh();
+
+    let node = create(NodeCreateParams {
+        mesh_id,
+        path: "/tmp/buildmesh_invariant_test",
+        branch: "main",
+        provider: Some("terminal"),
+        source_issue: None,
+        source_pr: None,
+        source_pr_pinned_sha: None,
+        use_worktree_override: Some(true),
+        name_override: Some("../outside"),
+        head_repo_owner: None,
+        head_repo_clone_url: None,
+        configuration: None,
+        initial_prompt: None,
+        operation: None,
+    })
+    .expect("a display name outside slug form must still create");
+
+    assert_eq!(node.name, "../outside");
+    assert_eq!(node.worktree_name.as_deref(), Some("outside"));
+    assert!(
+        node.worktree_path
+            .as_deref()
+            .is_some_and(|path| path.ends_with("/.worktrees/outside")),
+        "path-like display text must not escape the worktree directory: {:?}",
+        node.worktree_path
+    );
+}
+
+#[test]
+fn create_disambiguates_a_sanitized_worktree_identity_without_changing_the_display_name() {
+    let _db = crate::db::test_support::isolated();
+    let mesh_id = fresh_mesh();
+    let params = |name| NodeCreateParams {
+        mesh_id,
+        path: "/tmp/buildmesh_invariant_test",
+        branch: "main",
+        provider: Some("terminal"),
+        source_issue: None,
+        source_pr: None,
+        source_pr_pinned_sha: None,
+        use_worktree_override: Some(true),
+        name_override: Some(name),
+        head_repo_owner: None,
+        head_repo_clone_url: None,
+        configuration: None,
+        initial_prompt: None,
+        operation: None,
+    };
+
+    let first = create(params("My agent")).expect("first node");
+    let second = create(params("My agent")).expect("second node");
+
+    assert_eq!(first.worktree_name.as_deref(), Some("my-agent"));
+    assert_eq!(second.name, "My agent");
+    assert_eq!(second.worktree_name.as_deref(), Some("my-agent-2"));
+    assert!(
+        second
+            .worktree_path
+            .as_deref()
+            .is_some_and(|path| path.ends_with("/.worktrees/my-agent-2")),
+        "unexpected disambiguated worktree path: {:?}",
+        second.worktree_path
+    );
+}
+
+#[test]
+fn create_reserves_worktree_identity_across_meshes() {
+    let _db = crate::db::test_support::isolated();
+    let first_mesh = fresh_mesh();
+    let second_mesh = fresh_mesh();
+    let params = |mesh_id| NodeCreateParams {
+        mesh_id,
+        path: "/tmp/buildmesh_invariant_test",
+        branch: "main",
+        provider: Some("terminal"),
+        source_issue: None,
+        source_pr: None,
+        source_pr_pinned_sha: None,
+        use_worktree_override: Some(true),
+        name_override: Some("My agent"),
+        head_repo_owner: None,
+        head_repo_clone_url: None,
+        configuration: None,
+        initial_prompt: None,
+        operation: None,
+    };
+
+    let first = create(params(first_mesh)).expect("first mesh node");
+    let second = create(params(second_mesh)).expect("second mesh node");
+
+    assert_eq!(first.worktree_name.as_deref(), Some("my-agent"));
+    assert_eq!(second.worktree_name.as_deref(), Some("my-agent-2"));
+}
+
+#[test]
+fn create_disambiguates_an_already_slug_shaped_display_name_without_changing_it() {
+    let _db = crate::db::test_support::isolated();
+    let mesh_id = fresh_mesh();
+    let params = || NodeCreateParams {
+        mesh_id,
+        path: "/tmp/buildmesh_invariant_test",
+        branch: "main",
+        provider: Some("terminal"),
+        source_issue: None,
+        source_pr: None,
+        source_pr_pinned_sha: None,
+        use_worktree_override: Some(true),
+        name_override: Some("implement"),
+        head_repo_owner: None,
+        head_repo_clone_url: None,
+        configuration: None,
+        initial_prompt: None,
+        operation: None,
+    };
+
+    let first = create(params()).expect("first node");
+    let second = create(params()).expect("second node");
+
+    assert_eq!(first.worktree_name.as_deref(), Some("implement"));
+    assert_eq!(second.name, "implement");
+    assert_eq!(second.worktree_name.as_deref(), Some("implement-2"));
+}
+#[test]
+fn create_allows_display_name_override_for_a_root_node() {
+    let _db = crate::db::test_support::isolated();
+    let mesh_id = fresh_mesh();
+
+    let node = create(NodeCreateParams {
+        mesh_id,
+        path: "/tmp/buildmesh_invariant_test",
+        branch: "main",
+        provider: Some("terminal"),
+        source_issue: None,
+        source_pr: None,
+        source_pr_pinned_sha: None,
+        use_worktree_override: Some(false),
+        name_override: Some("Deploy staging"),
+        head_repo_owner: None,
+        head_repo_clone_url: None,
+        configuration: None,
+        initial_prompt: None,
+        operation: None,
+    })
+    .expect("root node display names are not filesystem segments");
+
+    assert_eq!(node.name, "Deploy staging");
+    assert_eq!(node.worktree_name, None);
+    assert_eq!(node.worktree_path, None);
+}
+
+#[test]
 fn create_pending_returns_node_with_source_pr_none_and_pending_status() {
     // `create_pending` is the fast stage-1 of the two-stage issue-spawn
     // flow — it must also persist `source_pr = None` so stage-2's
@@ -1762,6 +1946,50 @@ fn blank_worktree_name_on_create_stores_no_path() {
     assert_eq!(node.worktree_name.as_deref(), Some("   "));
     assert_eq!(node.worktree_path, None);
     assert!(node.use_worktree);
+}
+
+#[test]
+fn blank_worktree_name_in_a_scoped_project_stores_no_path() {
+    let _db = crate::db::test_support::isolated();
+    let root = TempDir::new();
+    init_repo(root.path());
+    let scoped = root.path().join("family").join("parents");
+    fs::create_dir_all(&scoped).unwrap();
+    let scoped_path = scoped.to_string_lossy().to_string();
+    assert_eq!(
+        crate::git::project::resolve(&scoped_path)
+            .expect("fixture must resolve as a scoped project")
+            .relative_folder,
+        "family/parents"
+    );
+    let mesh_id = crate::db::create_mesh("scoped-blank", &scoped_path)
+        .expect("scoped mesh")
+        .id;
+
+    let node = create_blocking(
+        NodeCreateParams {
+            mesh_id,
+            path: "",
+            branch: "main",
+            provider: Some("anthropic"),
+            source_issue: None,
+            source_pr: None,
+            source_pr_pinned_sha: None,
+            use_worktree_override: Some(true),
+            name_override: Some("   "),
+            head_repo_owner: None,
+            head_repo_clone_url: None,
+            configuration: None,
+            initial_prompt: None,
+            operation: None,
+        },
+        false,
+    )
+    .expect("a scoped whitespace name still creates");
+
+    assert_eq!(node.name, "   ");
+    assert_eq!(node.worktree_name.as_deref(), Some("   "));
+    assert_eq!(node.worktree_path, None);
 }
 
 #[test]

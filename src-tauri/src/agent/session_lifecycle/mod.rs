@@ -88,9 +88,10 @@
 //! SessionLifecycleSink, …)` — easy to test with a fake sink.
 
 use crate::db;
+use crate::diagnostics::ipc::IpcEmitter;
 use crate::models::SessionStatus;
 use serde::Serialize;
-use tauri::{AppHandle, Emitter};
+use tauri::AppHandle;
 use ts_rs::TS;
 
 /// Terminal statuses a recovery/error/input write must never resurrect
@@ -604,7 +605,7 @@ impl SessionLifecycleSink for AppSessionLifecycleSink<'_> {
             .as_ref()
             .and_then(|turn| serde_json::to_string(turn).ok());
         let _ = db::persist_semantic_turn(node_id, encoded.as_deref());
-        let _ = self.app.emit(
+        let _ = self.app.emit_ipc(
             "attention-needed",
             AttentionNeededPayload {
                 session_id: node_id,
@@ -615,7 +616,7 @@ impl SessionLifecycleSink for AppSessionLifecycleSink<'_> {
 
     fn emit_attention_cleared(&self, node_id: i64) {
         let _ = db::persist_semantic_turn(node_id, None);
-        let _ = self.app.emit(
+        let _ = self.app.emit_ipc(
             "attention-cleared",
             AttentionClearedPayload {
                 session_id: node_id,
@@ -632,7 +633,7 @@ impl SessionLifecycleSink for AppSessionLifecycleSink<'_> {
     }
 
     fn emit_resume_failed(&self, node_id: i64, reason: &str) {
-        let _ = self.app.emit(
+        let _ = self.app.emit_ipc(
             "resume-failed",
             ResumeFailedPayload {
                 node_id,
@@ -643,7 +644,7 @@ impl SessionLifecycleSink for AppSessionLifecycleSink<'_> {
 
     fn emit_lifecycle_changed(&self, payload: LifecycleChangedPayload) {
         // Desktop: Tauri event bus reaches only the webview.
-        let _ = self.app.emit("agent-lifecycle", &payload);
+        let _ = self.app.emit_ipc("agent-lifecycle", &payload);
         // Mobile: the same wire shape fanned into the /ws/events broadcast.
         // `http::events` already depends on `session_lifecycle` types; the
         // reverse reference is a legal Rust module cycle (the two modules

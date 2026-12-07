@@ -41,7 +41,7 @@ export function setWorktreeCloseActionResolverForTests(resolver?: WorktreeCloseA
 /// neither may resurrect it by writing stale containers.
 type RowRemoval = Pick<
   AgentNodeState,
-  'nodesById' | 'nodeIds' | 'activeNodeId' | 'semanticTurns'
+  'nodesById' | 'nodeIds' | 'activeNodeId' | 'semanticTurns' | 'nodeErrors'
 >;
 
 function withoutRow(state: AgentNodeState, id: number): RowRemoval | null {
@@ -53,11 +53,14 @@ function withoutRow(state: AgentNodeState, id: number): RowRemoval | null {
   // id returns, but id stability is enforced by the DB autoincrement.
   const semanticTurns = { ...state.semanticTurns };
   delete semanticTurns[id];
+  const nodeErrors = { ...state.nodeErrors };
+  delete nodeErrors[id];
   return {
     nodesById,
     nodeIds: state.nodeIds.filter((nodeId) => nodeId !== id),
     activeNodeId: state.activeNodeId === id ? null : state.activeNodeId,
     semanticTurns,
+    nodeErrors,
   };
 }
 

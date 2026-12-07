@@ -1,77 +1,191 @@
 import { expect, test } from '@playwright/test';
 import { buildInitScript, defaultFixtures } from '../../scripts/ui-mock/tauri-mock.mjs';
 
-test('mesh rooms keep named reports, questions, direct messages and Companion tasks together', async ({ page }, testInfo) => {
-  await page.addInitScript(buildInitScript({
-    ...defaultFixtures, get_mesh_health: null,
-    companion_get_active_task: null,
-    get_node_glance: { transcript: null },
-  }, {
-    handover_to_agent: ({ targetNodeId, text, meshId }) => {
-      if (meshId !== 1 || targetNodeId !== 2 || text !== 'Use the existing parser.') throw new Error('Wrong delivery');
+const roomFixtures = {
+  ...defaultFixtures,
+  list_agent_nodes: defaultFixtures.list_agent_nodes.map((node: { status: string }) =>
+    node.status === 'idle' ? { ...node, status: 'running' } : node),
+  get_mesh_health: null,
+  get_node_glance: { transcript: null },
+  companion_get_active_task: null,
+};
+
+function recordingOverrides() {
+  return {
+    handover_to_agent: ({ targetNodeId, text, meshId }: { targetNodeId: number; text: string; meshId: number }) => {
+      (window as unknown as { __handovers: unknown[] }).__handovers ??= [];
+      (window as unknown as { __handovers: unknown[] }).__handovers.push({ targetNodeId, text, meshId });
     },
-    companion_execute_prompt: ({ prompt, meshId, roomContext }) => {
+    companion_execute_prompt: ({ prompt, meshId, roomContext }: { prompt: string; meshId: number; roomContext: string }) => {
       if (meshId !== 1 || !roomContext.includes('Use the existing parser.')) throw new Error('Wrong room context');
       const questionText = 'Which parser should I use?\n- Existing parser\n- New parser';
       if (!JSON.parse(roomContext).some((message: { text: string }) => message.text === questionText)) throw new Error('Missing formatted choices');
-      return { id: 'room-task', revision: 1, generation: 1, mesh_id: meshId, prompt, status: 'completed',
+      const count = ((window as unknown as { __companionCalls?: number }).__companionCalls ?? 0) + 1;
+      (window as unknown as { __companionCalls: number }).__companionCalls = count;
+      return { id: `room-task-${count}`, revision: 1, generation: 1, mesh_id: meshId, prompt, status: 'completed',
         steps: [], confirmation: null, response: 'Parser work assigned.', navigation: null, error: null };
     },
-  }));
+  };
+}
+
+test('Mesh Chat fills the canvas and keeps messages with the selected mesh across reloads', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.addInitScript(buildInitScript(roomFixtures, recordingOverrides()));
   await page.goto('/');
-  await page.getByRole('button', { name: 'Open mesh chat for buildmesh', exact: true }).click();
+  const workspace = page.getByTestId('terminal-workspace');
+  const grid = workspace.getByTestId('grid-scroll-viewport');
+  const chat = workspace.getByRole('region', { name: 'Mesh Chat' });
+  const viewSelector = page.getByTestId('view-selector');
+  const sidebarMesh = (id: number) => page.locator(`#mesh-item-name-${id}`);
+  await expect(grid).toBeVisible();
+  await viewSelector.click();
+  await page.getByTestId('view-selector-mode-chat').click();
+  await expect(chat.getByRole('button', { name: 'Choose mesh' })).toBeVisible();
+  await page.getByTestId('scope-picker-mesh-1').click();
+  await expect(viewSelector).toHaveAttribute('aria-label', 'Mesh Chat · buildmesh');
+  await expect(sidebarMesh(1)).toHaveAttribute('aria-current', 'true');
+  await expect(grid).toHaveCount(0);
+  expect(await chat.boundingBox()).toEqual(await workspace.boundingBox());
   const log = page.getByRole('log', { name: 'buildmesh messages' });
   await expect(log.getByText('fix-terminal-blank', { exact: true })).toBeVisible();
   await expect(log.getByText('diff-panel-refactor', { exact: true })).toBeVisible();
-  await page.getByRole('navigation', { name: 'Mesh channels' }).getByRole('button', { name: 'playground' }).click();
+  await sidebarMesh(2).click();
+  await expect(viewSelector).toHaveAttribute('aria-label', 'Mesh Chat · playground');
   await expect(page.getByRole('log').getByText('scratch', { exact: true }).first()).toBeVisible();
   await page.evaluate(() => window.__BUILDMESH_MOCK__.emit('agent-lifecycle', {
     session_id: 2, status: 'awaiting_input', kind: 'question_requested', timestamp: new Date().toISOString(),
     message: 'Which parser should I use?', request: { choices: ['Existing parser', 'New parser'] },
   }));
   await expect(page.getByRole('log')).not.toContainText('Which parser');
-  await page.getByRole('navigation', { name: 'Mesh channels' }).getByRole('button', { name: 'buildmesh' }).click();
+  await sidebarMesh(1).click();
   const question = log.getByRole('article').filter({ hasText: 'Which parser should I use?' });
   await expect(question).toContainText(/Which parser should I use\?\n- Existing parser\n- New parser/);
-  await question.getByRole('button', { name: 'Reply to diff-panel-refactor' }).click();
   const input = page.getByRole('textbox', { name: 'Message', exact: true });
-  await input.fill('Use the existing parser.');
+
+  await question.getByRole('button', { name: 'Reply to diff-panel-refactor' }).click();
+  await expect(input).toHaveValue('@diff-panel-refactor ');
+  await input.pressSequentially('Use the existing parser.');
   await input.press('Enter');
   await expect(log).toContainText('Use the existing parser.');
-  await page.getByLabel('Message recipient').selectOption('assistant');
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __handovers: { targetNodeId: number; text: string }[] }).__handovers))
+    .toEqual([{ targetNodeId: 2, text: 'Use the existing parser.', meshId: 1 }]);
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __companionCalls?: number }).__companionCalls ?? 0)).toBe(0);
+
+  await input.click();
+  await input.pressSequentially('@');
+  const menu = page.getByTestId('mesh-chat-mention-menu');
+  await expect(menu).toBeVisible();
+  await expect(menu).toContainText('Companion');
+  await expect(menu).toContainText('fix-terminal-blank');
+  await expect(menu).toContainText('diff-panel-refactor');
+  const menuBox = await menu.boundingBox();
+  const formBox = await chat.locator('form').boundingBox();
+  expect(menuBox).not.toBeNull();
+  expect(formBox).not.toBeNull();
+  expect(menuBox!.y + menuBox!.height).toBeLessThanOrEqual(formBox!.y + 2);
+  await input.press('ArrowDown');
+  await input.press('Enter');
+  await expect(input).toHaveValue('@fix-terminal-blank ');
+  await expect(menu).toHaveCount(0);
+  await input.fill('');
+
+  await input.fill('@fix-terminal-blank @diff-panel-refactor sync both');
+  await input.press('Enter');
+  await expect.poll(() => page.evaluate(() =>
+    (window as unknown as { __handovers: { targetNodeId: number; text: string }[] }).__handovers.slice(-2)))
+    .toEqual([
+      { targetNodeId: 1, text: 'sync both', meshId: 1 },
+      { targetNodeId: 2, text: 'sync both', meshId: 1 },
+    ]);
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __companionCalls?: number }).__companionCalls ?? 0)).toBe(0);
+
+  await input.fill('@Companion look at the fleet');
+  await input.press('Enter');
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __companionCalls?: number }).__companionCalls ?? 0)).toBe(1);
+
   await input.fill('Spawn a node to review that parser.');
   await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __companionCalls?: number }).__companionCalls ?? 0)).toBe(2);
   await expect(log).toContainText('Parser work assigned.');
-  await page.getByRole('dialog', { name: 'Mesh chat' }).screenshot({ path: testInfo.outputPath('mesh-chat.png') });
+  await chat.screenshot({ path: testInfo.outputPath('mesh-chat.png') });
+  await sidebarMesh(2).click();
   await page.reload();
-  await page.getByRole('button', { name: 'Open mesh chat for buildmesh', exact: true }).click();
+  await expect(viewSelector).toHaveAttribute('aria-label', 'Mesh Chat · playground');
+  await expect(page.getByRole('log', { name: 'playground messages' })).not.toContainText('parser');
+  await sidebarMesh(1).click();
   await expect(log).toContainText('Parser work assigned.');
   await expect(log).toContainText('Use the existing parser.');
-  await page.getByRole('navigation', { name: 'Mesh channels' }).getByRole('button', { name: 'playground' }).click();
-  await expect(page.getByRole('log')).not.toContainText('parser');
+  await viewSelector.click();
+  await page.getByTestId('view-selector-mode-mesh').click();
+  await expect(viewSelector).toHaveAttribute('aria-label', 'Mesh Grid · buildmesh');
+  await expect(grid).toBeVisible();
+  await expect(chat).toHaveCount(0);
+});
+
+test('clicking a node name in Mesh Chat opens that node in Single view', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.addInitScript(buildInitScript(roomFixtures));
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Open mesh chat for buildmesh', exact: true }).click();
+  const log = page.getByRole('log', { name: 'buildmesh messages' });
+  const author = log.getByRole('button', { name: 'diff-panel-refactor', exact: true }).first();
+  await expect(author).toBeVisible();
+
+  await author.click();
+
+  await expect(page.getByTestId('view-selector')).toHaveAttribute('aria-label', 'Single · diff-panel-refactor · buildmesh');
+  await expect(page.locator('[data-node-card-id="2"]')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Mesh Chat' })).toHaveCount(0);
 });
 
 test('a delayed node rejection and a new transcript stay with their room', async ({ page }) => {
-  await page.addInitScript(buildInitScript({
-    ...defaultFixtures, get_mesh_health: null, companion_get_active_task: null, get_node_glance: { transcript: null },
-  }, {
+  await page.addInitScript(buildInitScript(roomFixtures, {
     handover_to_agent: async () => {
       await new Promise(resolve => setTimeout(resolve, 500));
       throw new Error('Node disconnected');
     },
   }));
   await page.goto('/');
-  await page.getByRole('button', { name: 'Open mesh chat for buildmesh', exact: true }).click();
-  const channels = page.getByRole('navigation', { name: 'Mesh channels' });
-  await page.getByLabel('Message recipient').selectOption('2');
-  await page.getByRole('textbox', { name: 'Message', exact: true }).fill('Keep this draft');
+  const openChat = page.getByRole('button', { name: 'Open mesh chat for buildmesh', exact: true });
+  await openChat.click();
+  await expect(openChat).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('textbox', { name: 'Message', exact: true }).fill('@diff-panel-refactor Keep this draft');
   await page.getByRole('button', { name: 'Send', exact: true }).click();
-  await channels.getByRole('button', { name: 'playground' }).click();
-  await channels.getByRole('button', { name: 'buildmesh' }).click();
+  await page.locator('#mesh-item-name-2').click();
+  await page.locator('#mesh-item-name-1').click();
   await expect(page.getByRole('alert').filter({ hasText: 'Node disconnected' })).toBeVisible();
-  await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toHaveValue('Keep this draft');
+  await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toHaveValue('@diff-panel-refactor Keep this draft');
   await page.evaluate(() => window.__BUILDMESH_MOCK__.on('get_node_glance', {
     observed_at_ms: Date.now(), transcript: { message_after_prompt: true, last_message: 'Parser patch is ready.' },
   }));
   await expect(page.getByRole('log')).toContainText('Parser patch is ready.', { timeout: 20000 });
+  await page.locator('#node-item-name-2').click();
+  await expect(page.getByTestId('view-selector')).toHaveAttribute('aria-label', 'Mesh Grid · buildmesh');
+  await expect(page.getByTestId('grid-scroll-viewport')).toBeVisible();
+});
+
+test('a project file diff opens over Chat and returns to the same conversation', async ({ page }) => {
+  await page.addInitScript(buildInitScript({
+    ...roomFixtures,
+    get_git_status: { files: [{ path: 'parser.ts', status: 'modified', additions: 1, deletions: 0 }], total: 1, summary: { total: 1, added: 0, modified: 1, deleted: 0 } },
+    diff_file_against_head: { files: [] },
+    list_directory: { name: 'buildmesh', path: '/repo/buildmesh', is_dir: true, children: [] },
+  }));
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Open mesh chat for buildmesh', exact: true }).click();
+  const workspace = page.getByTestId('terminal-workspace');
+  const input = workspace.getByRole('textbox', { name: 'Message', exact: true });
+  await input.fill('Review the parser');
+
+  await page.locator('#mesh-item-name-1').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Tools' }).hover();
+  await page.getByRole('menuitem', { name: 'Project Files' }).click();
+  const probe = page.getByRole('region', { name: 'Probe panel' });
+  await probe.getByRole('button', { name: /parser\.ts/ }).click();
+  const diff = workspace.getByRole('dialog', { name: 'Uncommitted changes vs HEAD' });
+  await expect(diff).toBeVisible();
+  await diff.getByRole('button', { name: 'Back to Chat' }).click();
+  await expect(diff).toHaveCount(0);
+  await expect(workspace.getByRole('log', { name: 'buildmesh messages' })).toBeVisible();
+  await expect(input).toHaveValue('Review the parser');
 });

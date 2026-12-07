@@ -46,8 +46,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
+use crate::diagnostics::ipc::IpcEmitter;
 use once_cell::sync::Lazy;
-use tauri::{AppHandle, Emitter};
+use tauri::AppHandle;
 
 use crate::circuit::capacity;
 use crate::circuit::model::{CircuitGraph, CircuitNodeKind, StepOutcome as GraphStepOutcome};
@@ -416,9 +417,6 @@ pub fn wake_circuit_worker() {
     // allow-test-in-production: enable tests count this wake on the calling thread
     WAKE_CALLS.with(|count| count.set(count.get() + 1));
     wake_circuit_worker_on(&*wake::WAKE, wake::WakeKind::External);
-    #[cfg(test)]
-    // allow-test-in-production: output-wake tests count a wake only when this function runs.
-    crate::circuit::evaluator::note_worker_wake();
 }
 
 /// Wake the circuit worker over `channel`.
@@ -471,7 +469,19 @@ fn park_until_circuit_wake(wake: &impl wake::WakeChannel, timeout: Duration) -> 
 /// The worker calls this once per loop. A notify that arrived while the
 /// thread was not waiting stays true until this take.
 pub(crate) fn take_pending_wake() -> bool {
-    wake::WakeChannel::take_external(&*wake::WAKE)
+    let pending = wake::WakeChannel::take_external(&*wake::WAKE);
+    if pending {
+        wake::record_admitted_wake();
+    }
+    pending
+}
+
+pub(crate) fn diagnostic_counts() -> (u64, u64, u64) {
+    (
+        wake::passes(),
+        wake::admitted_wakes(),
+        wake::self_work_records(),
+    )
 }
 
 /// Start the dedicated Circuit worker thread. Called once from Tauri
@@ -490,10 +500,6 @@ pub(crate) fn take_pending_wake() -> bool {
 /// [`lock_circuit_worker_static`] (issue #1224); this worker just needs
 /// the panic boundary.
 pub fn start_circuit_worker(app: AppHandle) {
-    // PTY output notifies through this same flag, but a burst must not
-    // run the five passes below once per 8 KiB read. The coalescer delivers
-    // the at-most-once-per-250 ms deferred wake while this thread is in
-    // `park_until_circuit_wake`.
     crate::circuit::evaluator::start_output_wake_coalescer();
     std::thread::Builder::new()
         .name("circuit-worker".to_string())
@@ -551,11 +557,6 @@ pub fn start_circuit_worker(app: AppHandle) {
                     });
                 });
                 pace.record();
-                // An external wake during the passes above is still set.
-                // Parking returns at once so the next iteration does not sit
-                // out the 2s tick. PTY output wakes at most once per node per
-                // 250 ms, so an early return does not spin one pass per read.
-                // `woke` is what the interval schedule re-reads on.
                 let (woke, _timed_out) = park_until_circuit_wake(&*wake::WAKE, TICK_INTERVAL);
                 condvar_woke = woke;
             }
@@ -599,6 +600,7 @@ struct PassPace {
     self_work: u64,
     /// When the current window opened.
     opened: Option<Instant>,
+    admitted_start: Option<u64>,
 }
 
 /// How long a pacing window lasts.
@@ -625,17 +627,24 @@ impl PassPace {
         wake::record_pass();
         self.self_work += wake::WakeChannel::take_self_work(&*wake::WAKE);
         let now = Instant::now();
-        let opened = *self.opened.get_or_insert(now);
+        let admitted_total = wake::admitted_wakes();
+        if self.opened.is_none() {
+            self.opened = Some(now);
+            self.admitted_start = Some(admitted_total);
+        }
+        let opened = self.opened.expect("pacing window opened");
         self.passes += 1;
         if now.saturating_duration_since(opened) < PACE_WINDOW {
             return;
         }
         let counted = self.passes;
         let self_work = self.self_work;
+        let admitted = admitted_total.saturating_sub(self.admitted_start.unwrap_or(admitted_total));
         let expected = (PACE_WINDOW.as_secs() / TICK_INTERVAL.as_secs()).max(1);
         self.passes = 0;
         self.self_work = 0;
         self.opened = Some(now);
+        self.admitted_start = Some(admitted_total);
         let ceiling = expected.saturating_mul(PACE_HEADROOM);
         if !is_runaway_window(counted, self_work, ceiling) {
             return;
@@ -645,13 +654,11 @@ impl PassPace {
             .map(|(site, count)| format!("{site}={count}"))
             .collect::<Vec<_>>()
             .join(", ");
-        // A report, not a conclusion: the counts say the worker ran far more
-        // passes than its tick allows, and that most of them were its own
-        // work. Which site kept the loop hot is what the breakdown is for.
         tracing::warn!(
             "circuits: worker ran {counted} passes in {}s (expected about {expected}, \
-             {self_work} of them self-work) — check whether a wake the worker raised itself \
-             is re-arming its park (issue #2831). Total passes: {}. Top wake sources: {breakdown}",
+             {admitted} admitted external wakes, {self_work} self-work records) — passes, \
+             admitted wakes and completed-job records are separate quantities (issues #2831, #2904). \
+             Total passes: {}. Top wake sources: {breakdown}",
             PACE_WINDOW.as_secs(),
             wake::passes(),
         );
@@ -820,7 +827,7 @@ fn run_pass(app: &AppHandle) -> Vec<ObservedRun> {
                             e
                         );
                     } else {
-                        let _ = app.emit(
+                        let _ = app.emit_ipc(
                             "circuit-run-updated",
                             CircuitRunUpdatedPayload {
                                 run_id: active.run.id,
@@ -930,7 +937,7 @@ fn drive_run(
                 None,
                 &[op],
             );
-            let _ = app.emit(
+            let _ = app.emit_ipc(
                 "circuit-run-updated",
                 CircuitRunUpdatedPayload {
                     run_id: active.run.id,
@@ -953,7 +960,7 @@ fn drive_run(
                 None,
                 &[op],
             );
-            let _ = app.emit(
+            let _ = app.emit_ipc(
                 "circuit-run-updated",
                 CircuitRunUpdatedPayload {
                     run_id: active.run.id,
@@ -1042,7 +1049,7 @@ fn drive_run(
             .map_err(TransitionPersistFailure::into_message)?;
             close_run_agents(&view);
             crate::circuit::evaluator::unregister(source);
-            let _ = app.emit(
+            let _ = app.emit_ipc(
                 "circuit-run-updated",
                 CircuitRunUpdatedPayload {
                     run_id: active.run.id,
@@ -1096,7 +1103,7 @@ fn drive_run(
                 if let Some(source) = active.run.source_agent_node_id {
                     crate::circuit::evaluator::unregister(source);
                 }
-                let _ = app.emit(
+                let _ = app.emit_ipc(
                     "circuit-run-updated",
                     CircuitRunUpdatedPayload {
                         run_id: active.run.id,
@@ -1177,7 +1184,7 @@ fn drive_run(
                         || outcome.context_changed
                         || outcome_changed)
                 {
-                    let _ = emit_app.emit(
+                    let _ = emit_app.emit_ipc(
                         "circuit-run-updated",
                         CircuitRunUpdatedPayload {
                             run_id: active.run.id,
@@ -1198,7 +1205,7 @@ fn drive_run(
                 || transition.context_changed
                 || turn_boundary_changed)
         {
-            let _ = app.emit(
+            let _ = app.emit_ipc(
                 "circuit-run-updated",
                 CircuitRunUpdatedPayload {
                     run_id: active.run.id,
@@ -1214,7 +1221,7 @@ fn drive_run(
             // The one terminal emit, after `close_run_agents` has archived the
             // run's remaining agents — so the frontend resync observes the
             // retired rows instead of racing the sweep.
-            let _ = app.emit(
+            let _ = app.emit_ipc(
                 "circuit-run-updated",
                 CircuitRunUpdatedPayload {
                     run_id: active.run.id,
@@ -1696,7 +1703,7 @@ fn retry_failed_cleanup(app: &AppHandle) {
                     continue;
                 };
                 if let Err(error) = archive_failed_circuit_agent(id, &claim, |run_id, state| {
-                    let _ = app.emit(
+                    let _ = app.emit_ipc(
                         "circuit-run-updated",
                         CircuitRunUpdatedPayload { run_id, state },
                     );
@@ -2098,7 +2105,7 @@ fn fail_run_step(
         }],
     )
     .map_err(|e| e.to_string())?;
-    let _ = app.emit(
+    let _ = app.emit_ipc(
         "circuit-run-updated",
         CircuitRunUpdatedPayload {
             run_id: *run_id,
@@ -2168,7 +2175,7 @@ fn apply_quiet_classifier_failures(app: &AppHandle, failures: Vec<QuietClassifie
                 persist_transition_checked(run.id, view, transition)
             }) {
                 Ok(_) => {
-                    let _ = app.emit(
+                    let _ = app.emit_ipc(
                         "circuit-run-updated",
                         CircuitRunUpdatedPayload {
                             run_id: run.id,
@@ -2200,7 +2207,7 @@ pub struct CircuitRunUpdatedPayload {
 /// mobile HTTP routes share this with the desktop commands.
 pub fn emit_run_updated(app: Option<&AppHandle>, run_id: i64, state: &str) {
     if let Some(app) = app {
-        let _ = app.emit(
+        let _ = app.emit_ipc(
             "circuit-run-updated",
             CircuitRunUpdatedPayload {
                 run_id,

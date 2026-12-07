@@ -49,6 +49,7 @@ import { pathToFileURL } from 'node:url';
 import { drainBounded } from './ci/run-guarded.mjs';
 import { exactTestBatches, listedUnitTests, partitionUnitTests, readShards, repoRoot } from './ci/rust-shards.mjs';
 import { rustFailures } from './harness-test-failures.mjs';
+import { localRustFlags } from './rust-local-rustflags.mjs';
 
 // FNV-1a 64-bit of the manifest directory. src-tauri/build.rs hashes
 // CARGO_MANIFEST_DIR with the same function and bakes it into the library
@@ -158,8 +159,8 @@ export function snapshotExecutables(executables, destDir) {
 const crateDir = path.join(repoRoot, 'src-tauri');
 
 // The `[env]` table of the crate's cargo config: simple `KEY = "value"` lines.
-function cargoConfigEnv() {
-  const configPath = path.join(crateDir, '.cargo', 'config.toml');
+export function cargoConfigEnv(manifestDir = crateDir) {
+  const configPath = path.join(manifestDir, '.cargo', 'config.toml');
   if (!fs.existsSync(configPath)) return {};
   const values = {};
   let inEnv = false;
@@ -172,13 +173,10 @@ function cargoConfigEnv() {
   return values;
 }
 
-// Cargo itself gets the caller's environment unchanged: build scripts re-run
-// when their environment changes, so adding variables here would rebuild
-// dependencies and invalidate the cache for ordinary cargo runs.
-const cargoEnv = { ...process.env, CARGO_TERM_COLOR: 'never' };
+const cargoEnv = { ...process.env, ...localRustFlags(), CARGO_TERM_COLOR: 'never' };
 delete cargoEnv.BUILDMESH_PREFILL;
 // What `cargo test` gives a test binary it runs.
-const testEnv = { ...cargoEnv, ...cargoConfigEnv(), CARGO_MANIFEST_DIR: crateDir };
+const testEnv = { ...cargoEnv, ...cargoConfigEnv(crateDir), CARGO_MANIFEST_DIR: crateDir };
 
 // How long a finished child's output is still collected after it exits. Long
 // enough for the last of its output to cross the pipe, short enough that a
@@ -235,6 +233,7 @@ export async function compileOwnedTestBinaries(crateDir, { targetDir, env = proc
   const manifestDir = path.resolve(crateDir);
   const owner = token ?? artifactOwnerToken(manifestDir);
   const compileEnv = { ...env, CARGO_TERM_COLOR: 'never' };
+  compileEnv.BUILDMESH_TEST_ARTIFACT_OWNER = '1';
   if (targetDir) compileEnv.CARGO_TARGET_DIR = targetDir;
   delete compileEnv.BUILDMESH_PREFILL;
   const ownedDir = snapshotDir ?? path.join(manifestDir, '.owned-test-binaries');

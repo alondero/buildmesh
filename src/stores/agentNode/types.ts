@@ -12,6 +12,12 @@ export interface SpawnAgentOptions {
   /// First-turn prompt (issue #1413). Non-empty wins over `fresh` /
   /// resume and becomes `SpawnAgentIntent.loop`.
   prefill?: string;
+  startupCommand?: string;
+}
+
+export interface MeshRootLaunchOptions {
+  nameOverride?: string;
+  startupCommand?: string;
 }
 
 export interface AgentNodeState {
@@ -31,6 +37,7 @@ export interface AgentNodeState {
   // Node spawned by one run resolves to the same run id shown in its header.
   circuitOwnerships: Record<number, CircuitAgentOwnership>;
   semanticTurns: Record<number, SemanticTurnPayload>;
+  nodeErrors: Record<number, string>;
   activeNodeId: number | null;
   loading: boolean;
   error: string | null;
@@ -73,7 +80,7 @@ export interface AgentNodeState {
   /// purges it — presence must not guard a removal (issue #1073
   /// pattern: a skipped fetch must never leave event state unapplied).
   refreshIfStale: (nodeIds?: number[]) => Promise<void>;
-  createAgentNode: (meshId: number, name: string, path: string, branch: string, provider?: string, useWorktree?: boolean, configurationId?: string, initialPrompt?: string, loginId?: string) => Promise<AgentNode>;
+  createAgentNode: (meshId: number, name: string, path: string, branch: string, provider?: string, useWorktree?: boolean, configurationId?: string, initialPrompt?: string, loginId?: string, nameOverride?: string) => Promise<AgentNode>;
   /// Insert a node the backend just created but that did not come back through
   /// `createAgentNode` (e.g. `create_pr_node`'s reviewer sibling). Insert-if-
   /// absent: the `node-created` listener's async `fetchAgentNodes` may have
@@ -93,7 +100,7 @@ export interface AgentNodeState {
   /// auto-spawn is skipped because the node is already `spawning`.
   /// Omitted / whitespace means Fresh (Terminal auto-spawns as before).
   /// `loginId` is the Harness Login picked in the spawn menu's login submenu.
-  selectProviderForMesh: (meshId: number, meshName: string, meshPath: string, providerId: string, useWorktree?: boolean, initialPrompt?: string, configurationId?: string, loginId?: string, onCreated?: (node: AgentNode) => void) => Promise<AgentNode>;
+  selectProviderForMesh: (meshId: number, meshName: string, meshPath: string, providerId: string, useWorktree?: boolean, initialPrompt?: string, configurationId?: string, loginId?: string, onCreated?: (node: AgentNode) => void, launchOptions?: MeshRootLaunchOptions) => Promise<AgentNode>;
   deleteAgentNode: (id: number) => Promise<void>;
   /// Backend-driven retirement. The Circuit worker's `CloseAgentNode` effect
   /// and cancelled-run cleanup delete the row directly and emit `node-deleted`;
@@ -168,6 +175,7 @@ export interface AgentNodeState {
   /// `fetchAgentNodes` fan-out. The implementation carries the reasoning.
   refreshCircuitOwnerships: () => Promise<void>;
   setSemanticTurn: (id: number, turn: SemanticTurnPayload | null) => void;
+  setNodeError: (id: number, error: string | null) => void;
   /// Issue #1530 — publish (or clear) one session's stalled-input state, as
   /// reported by the transport's ordered retry buffer. Scoped by `nodeId` so
   /// parallel agents cannot withdraw each other's badges.

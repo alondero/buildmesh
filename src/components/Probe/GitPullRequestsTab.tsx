@@ -109,6 +109,7 @@ import { ProbeTabBody } from './ProbeTabBody';
 import { FeedCompletenessNote } from './FeedCompletenessNote';
 import type { GitHubPageCompleteness } from '../../types/generated/GitHubPageCompleteness';
 import { ProbeToolbar } from './ProbeToolbar';
+import { ProbeFilterSegments } from './ProbeChoiceStrip';
 import { SafeLink } from '../shared/SafeLink';
 import {
   EmptyState,
@@ -721,24 +722,9 @@ export function GitPullRequestsTab() {
             >
               View on GitHub
             </SafeLink>
-            {/* Open / Closed segmented toggle */}
-            <div className="flex shrink-0 rounded-md overflow-hidden border border-border-subtle">
-              {(['open', 'closed'] as const).map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  onClick={() => setStateFilter(s)}
-                  aria-pressed={stateFilter === s}
-                  className={`px-2 py-0.5 text-2xs font-medium capitalize transition-colors ${
-                    stateFilter === s
-                      ? 'bg-accent-cyan/20 text-accent-cyan'
-                      : 'text-text-muted hover:text-text-secondary hover:bg-bg-card'
-                  }`}
-                >
-                  {s}
-                </button>
-              ))}
-            </div>
+            <ProbeFilterSegments label="Pull request state"
+              items={[{ id: 'open', label: 'Open' }, { id: 'closed', label: 'Closed' }]}
+              value={stateFilter} onChange={setStateFilter} />
           </>
         }
       >

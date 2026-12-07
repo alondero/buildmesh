@@ -1,15 +1,16 @@
 import { createDualKeyCache } from '../lib/pathInvalidatedCache';
 import { usePathInvalidatedQuery } from './usePathInvalidatedQuery';
 import { useWorktreeEffectiveDir } from './useWorktreeEffectiveDir';
-import { getMeshHealth, type MeshHealth } from '../lib/tauri';
-import { isMeshFolderMissing } from '../lib/meshFolder';
+import { type MeshHealth } from '../lib/tauri';
+import { meshGitStateBatcher } from '../lib/meshGitStateBatch';
+import { isMeshGitUnavailable } from '../lib/meshFolder';
 
 // Module-level shared client (keyed by meshId, with a separate git path
 // the GIT_CHANGED subscription matches). The sidebar `!` badge and the
 // 🌳 Worktree Manager tab's HealthBlock both read from this hook; they
 // share one cache + one GIT_CHANGED subscription through the primitive.
 const healthClient = createDualKeyCache<number, MeshHealth>({
-  fetcher: getMeshHealth,
+  fetcher: (meshId) => meshGitStateBatcher.meshHealth(meshId),
   name: 'useMeshHealth',
   // The health snapshot walks the mesh root AND every worktree (drift,
   // hostage, dirty, ahead checks) — the most expensive GIT_CHANGED consumer
@@ -22,7 +23,7 @@ const healthClient = createDualKeyCache<number, MeshHealth>({
   // worktrees keep firing GIT_CHANGED — each one used to be a fresh
   // failing IPC call. Stop refetching until the mesh is re-pointed or the
   // user asks for a refresh.
-  stopOnError: isMeshFolderMissing,
+  stopOnError: isMeshGitUnavailable,
 });
 
 /**

@@ -26,9 +26,11 @@
 
 import { chromium } from '@playwright/test';
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { dirname, resolve, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { JSDOM } from 'jsdom';
+
+const requireScriptDependency = createRequire(import.meta.url);
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -36,6 +38,8 @@ const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const COMPACT = 'docs/brand/b3-relay-icon.svg';
 const LOCKUP_ON_DARK = 'docs/brand/b3-relay-lockup-dark.svg';
 const LOCKUP_ON_LIGHT = 'docs/brand/b3-relay-lockup-light.svg';
+const SOCIAL_PREVIEW_OUT = 'docs/brand/social-preview.png';
+const SOCIAL_PREVIEW_SCREENSHOT = 'docs/media/v1.4.0/grid.png';
 
 /** Verbatim copies of COMPACT, for the two bundles that need a served path. */
 const SVG_COPIES = ['src/assets/logo.svg', 'mobile/public/favicon.svg'];
@@ -55,12 +59,21 @@ const ANDROID_SVG_ATTRIBUTES = new Map(Object.entries({
   rect: ['x', 'y', 'width', 'height', 'rx', ...PAINT_ATTRIBUTES],
 }).map(([name, attributes]) => [name, new Set(attributes)]));
 
+function parseSvg(svgMarkup) {
+  if (typeof DOMParser !== 'undefined') {
+    return { document: new DOMParser().parseFromString(svgMarkup, 'image/svg+xml'), close: () => {} };
+  }
+  const { JSDOM } = requireScriptDependency('jsdom');
+  const dom = new JSDOM(svgMarkup, { contentType: 'image/svg+xml' });
+  return { document: dom.window.document, close: () => dom.window.close() };
+}
+
 /** Untransformed paths, circles and rounded rects with solid six-digit hex paint
  *  or none. Reject other SVG paint features rather than silently changing art. */
 export function androidVector(svgMarkup, source, monochrome = false) {
-  const dom = new JSDOM(svgMarkup, { contentType: 'image/svg+xml' });
+  const dom = parseSvg(svgMarkup);
   try {
-    const svg = dom.window.document.documentElement;
+    const svg = dom.document.documentElement;
     const area = element => Number(element.getAttribute('width')) * Number(element.getAttribute('height'));
     const plate = monochrome ? [...svg.querySelectorAll('rect[rx]')].sort((a, b) => area(b) - area(a))[0] : null;
     const [, , width, height] = svg.getAttribute('viewBox').split(/\s+/).map(Number);
@@ -100,7 +113,7 @@ export function androidVector(svgMarkup, source, monochrome = false) {
     visit(svg);
     return `<!-- Generated from ${source} by npm run brand:build; do not edit by hand. -->\n<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="${width}dp" android:height="${height}dp" android:viewportWidth="${width}" android:viewportHeight="${height}">\n${paths.join('\n')}\n</vector>\n`;
   } finally {
-    dom.window.close();
+    dom.close();
   }
 }
 
@@ -128,7 +141,7 @@ const JOBS = [
 ];
 
 const FONTS =
-  'https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&display=swap';
+  'https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap';
 
 function pageFor(svgMarkup, [width, height]) {
   return `<!doctype html>
@@ -142,6 +155,171 @@ function pageFor(svgMarkup, [width, height]) {
   #shot > svg { display: block; width: 100%; height: 100%; }
 </style>
 </head><body><div id="shot">${svgMarkup}</div></body></html>`;
+}
+
+function socialPreviewPage(lockupSvg, screenshotDataUri) {
+  return `<!doctype html>
+<html><head><meta charset="utf-8" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="${FONTS}" rel="stylesheet" />
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: #0a0a0e;
+    font-family: 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  #shot {
+    position: relative;
+    width: 1280px;
+    height: 640px;
+    overflow: hidden;
+    background:
+      radial-gradient(680px 420px at 14% 18%, rgba(0, 212, 255, 0.14), transparent 70%),
+      radial-gradient(620px 440px at 86% 82%, rgba(34, 197, 94, 0.12), transparent 70%),
+      radial-gradient(500px 360px at 66% 24%, rgba(139, 92, 246, 0.12), transparent 70%),
+      #0a0a0e;
+    display: flex;
+    align-items: center;
+    padding: 52px 0 52px 60px;
+    gap: 44px;
+  }
+  .grid-bg {
+    position: absolute;
+    inset: 0;
+    background-image:
+      linear-gradient(to right, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    mask-image: radial-gradient(ellipse 85% 85% at 50% 50%, #000 35%, transparent 100%);
+    pointer-events: none;
+  }
+  .left {
+    position: relative;
+    z-index: 2;
+    flex: 0 0 520px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    height: 100%;
+    padding: 8px 0;
+  }
+  .lockup {
+    width: 280px;
+    height: auto;
+  }
+  .lockup svg {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  .copy {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+  h1 {
+    margin: 0;
+    font-size: 52px;
+    font-weight: 800;
+    line-height: 1.06;
+    letter-spacing: -0.035em;
+    color: #f1f5f9;
+  }
+  h1 .accent {
+    background: linear-gradient(90deg, #00d4ff 0%, #22c55e 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .sub {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 400;
+    line-height: 1.48;
+    color: #94a3b8;
+    max-width: 490px;
+  }
+  .pills {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 7px 12px;
+    border-radius: 999px;
+    background: rgba(22, 22, 29, 0.9);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    font-weight: 500;
+    color: #cbd5e1;
+    white-space: nowrap;
+  }
+  .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+  }
+  .dot.cyan { background: #00d4ff; box-shadow: 0 0 8px rgba(0, 212, 255, 0.7); }
+  .dot.green { background: #22c55e; box-shadow: 0 0 8px rgba(34, 197, 94, 0.7); }
+  .dot.violet { background: #8b5cf6; box-shadow: 0 0 8px rgba(139, 92, 246, 0.7); }
+  .right {
+    position: relative;
+    z-index: 2;
+    flex: 1;
+    height: 100%;
+    display: flex;
+    align-items: center;
+  }
+  .window {
+    width: 760px;
+    height: 516px;
+    border-radius: 14px;
+    overflow: hidden;
+    background: #101116;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow:
+      0 28px 70px rgba(0, 0, 0, 0.65),
+      0 0 0 1px rgba(0, 212, 255, 0.08);
+    transform: perspective(1400px) rotateY(-4deg) rotateX(1deg);
+    transform-origin: left center;
+  }
+  .window img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: left top;
+  }
+</style>
+</head><body>
+  <div id="shot">
+    <div class="grid-bg"></div>
+    <div class="left">
+      <div class="lockup">${lockupSvg}</div>
+      <div class="copy">
+        <h1>Run AI coding agents <span class="accent">side by side.</span></h1>
+        <p class="sub">Persistent xterm.js terminals, Git worktree isolation, and a tiled grid for Claude Code, Codex, Antigravity &amp; more.</p>
+      </div>
+      <div class="pills">
+        <span class="pill"><span class="dot cyan"></span>Windows · macOS</span>
+        <span class="pill"><span class="dot green"></span>Git Worktrees</span>
+        <span class="pill"><span class="dot violet"></span>Tauri · Rust · React</span>
+      </div>
+    </div>
+    <div class="right">
+      <div class="window">
+        <img src="${screenshotDataUri}" alt="Buildmesh agent grid" />
+      </div>
+    </div>
+  </div>
+</body></html>`;
 }
 
 /** Write the canonical mark to each served path, with a do-not-edit banner. */
@@ -174,6 +352,23 @@ async function rasterise() {
       await page.locator('#shot').screenshot({ path: outPath, omitBackground: true });
       console.log(`  ${job.out}  ${job.size[0]}x${job.size[1]}  <- ${job.src}`);
     }
+
+    const lockupSvg = readFileSync(resolve(repoRoot, LOCKUP_ON_DARK), 'utf8');
+    const shotBase64 = readFileSync(resolve(repoRoot, SOCIAL_PREVIEW_SCREENSHOT)).toString('base64');
+    await page.setViewportSize({ width: 1280, height: 640 });
+    await page.setContent(
+      socialPreviewPage(lockupSvg, `data:image/png;base64,${shotBase64}`),
+      { waitUntil: 'load' },
+    );
+    await page.evaluate(() => document.fonts.ready);
+    await page.evaluate(() => Promise.all([
+      document.fonts.load('800 52px Geist'),
+      document.fonts.load('500 12px "JetBrains Mono"'),
+    ]));
+    const socialOutPath = resolve(repoRoot, SOCIAL_PREVIEW_OUT);
+    mkdirSync(dirname(socialOutPath), { recursive: true });
+    await page.locator('#shot').screenshot({ path: socialOutPath });
+    console.log(`  ${SOCIAL_PREVIEW_OUT}  1280x640  <- ${LOCKUP_ON_DARK} + ${SOCIAL_PREVIEW_SCREENSHOT}`);
   } finally {
     // A failed job must not leak a Chromium process.
     await browser.close();

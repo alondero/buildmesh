@@ -24,7 +24,7 @@ import { useTextScale } from '../../hooks/useTextScale';
 import { LazyAppSettingsModal, LazyRemoteAccessModal } from '../lazySurfaces';
 import { useUIStore } from '../../stores/uiStore';
 import { SHORTCUT_CATALOG, shortcutLabel } from '../../lib/shortcutCatalog';
-import { UsageIcon } from '../Probe/probeIcons';
+import { InspectorIcon, UsageIcon } from '../Probe/probeIcons';
 
 /**
  * Bespoke window chrome for the frameless window (`decorations: false`).
@@ -192,6 +192,22 @@ function UsageButton() {
       label="Usage"
       active={usageActive}
       icon={<UsageIcon className="h-4 w-4 shrink-0" />}
+    />
+  );
+}
+
+function InspectorButton() {
+  const probeOpen = useUIStore((s) => s.probeOpen);
+  return (
+    <HeaderPillButton
+      testId="titlebar-inspector"
+      ariaLabel={probeOpen ? 'Close inspector' : 'Open inspector'}
+      ariaExpanded={probeOpen}
+      onClick={() => useUIStore.getState().toggleProbe()}
+      title={probeOpen ? 'Close inspector' : 'Open inspector'}
+      label="Inspect"
+      active={probeOpen}
+      icon={<InspectorIcon className="h-4 w-4 shrink-0" />}
     />
   );
 }
@@ -529,7 +545,7 @@ export function TitleBar() {
           ) : (
             <ViewSelector />
           )}
-          <GridControls hidden={viewMode === 'single'} />
+          <GridControls hidden={viewMode === 'single' || viewMode === 'chat'} />
         </div>
 
         {/* Centre cell — the #1375 command field. Non-draggable so clicks
@@ -563,6 +579,7 @@ export function TitleBar() {
                 />
               </>
             )}
+            <InspectorButton />
             {/* Inspector tools without a dedicated title-bar button share
                 this disclosure and the palette's labels and iconography;
                 below the utilities tier it also carries the four pills

@@ -69,12 +69,22 @@ impl AgentProcessRegistry {
     /// actual usage is observable, and it must fall back to zero once the
     /// writers drain (issue #1530).
     pub fn input_queue_totals(&self) -> (usize, u64) {
-        self.inner
-            .iter()
-            .fold((0, 0), |(messages, bytes), (_, agent)| {
-                let (agent_messages, agent_bytes) = agent.input_queue();
-                (messages + agent_messages, bytes + agent_bytes)
-            })
+        let mut messages = 0;
+        let mut bytes = 0;
+        let mut oldest = None;
+        for (session_id, agent) in self.inner.iter() {
+            let (agent_messages, agent_bytes, agent_oldest) = agent.queue.snapshot_with_oldest();
+            messages += agent_messages;
+            bytes += agent_bytes;
+            if let Some(queued) = agent_oldest {
+                let entry = (queued, session_id);
+                oldest = Some(oldest.map_or(entry, |previous| entry.min(previous)));
+            }
+        }
+        if let Some((queued, session_id)) = oldest {
+            crate::diagnostics::slow::warn_pty_queue(session_id, queued.elapsed());
+        }
+        (messages, bytes)
     }
 
     pub(super) fn write_input_with_framing(

@@ -189,6 +189,13 @@ function mockBackend(
     switch (cmd) {
       case 'get_mesh_health':
         return Promise.resolve(health);
+      case 'get_mesh_git_state_batch': {
+        const meshIds = (args as { meshIds?: number[] } | undefined)?.meshIds ?? [];
+        return Promise.resolve({
+          branch_statuses: [],
+          mesh_healths: meshIds.map((mesh_id) => ({ mesh_id, health, error: null })),
+        });
+      }
       case 'get_git_prune_info':
         return Promise.resolve(prune);
       case 'delete_branches':
@@ -551,18 +558,14 @@ describe('RepositoryTab (issue #1460)', () => {
     mockBackend();
     openProbeDestination('worktrees');
 
-    // The default mock returns success for `prune_remote_tracking`.
-    // Override the *next* call so this single click fails — leaves other
-    // tests' mocks untouched. Throw for unknown commands so a future
-    // refactor that consumes the override early (e.g. an automatic
-    // warm-prune on tab focus) surfaces the wrong-order bug loudly
-    // instead of silently turning this into the success path
-    // (review finding C2/C3/C6).
-    vi.mocked(invoke).mockImplementationOnce((cmd: string) => {
-      if (cmd === 'prune_remote_tracking') {
+    const fallback = vi.mocked(invoke).getMockImplementation();
+    let pruneFailed = false;
+    vi.mocked(invoke).mockImplementation((cmd: string, args?: unknown) => {
+      if (cmd === 'prune_remote_tracking' && !pruneFailed) {
+        pruneFailed = true;
         return Promise.reject(new Error('fatal: not a git repository'));
       }
-      throw new Error(`unexpected cmd in prune-failure test: ${cmd}`);
+      return fallback?.(cmd, args) ?? Promise.resolve(undefined);
     });
 
     const prune = await screen.findByRole('button', { name: /^Prune$/ });

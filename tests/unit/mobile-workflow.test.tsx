@@ -1,4 +1,4 @@
-﻿import {
+import {
   act,
   fireEvent,
   render,
@@ -10,14 +10,16 @@ import CaptureIdea from "../../src/mobile/screens/CaptureIdea";
 import NodeOverview from "../../src/mobile/screens/NodeOverview";
 import NodeList from "../../src/mobile/screens/NodeList";
 import type { AgentNode, Mesh, Provider } from "../../src/mobile/api";
-import type { GitHubPullRequestFeed } from '../../src/types/generated/GitHubPullRequestFeed';
-const emptyPulls: GitHubPullRequestFeed = { items: [], completeness: { returned: 0, pages_fetched: 0, complete: true, incomplete_reason: null, reported_total: null }, next_cursor: null };
+import startPending from '../../android/app/src/test/resources/mobile-wire/create_node_outcome_start_pending.json';
+import startFailed from '../../android/app/src/test/resources/mobile-wire/create_node_outcome_start_failed.json';
+import { pullRequestFeed } from './helpers/pullRequestFeed';
+const emptyPulls = pullRequestFeed();
 
 const mesh = { id: 1, name: "Buildmesh" } as Mesh;
 const provider = {
   id: "anthropic",
   label: "Claude Code",
-  capabilities: { supports_prefill: true, accepts_initial_prompt: true },
+  capabilities: { supports_prefill: true, accepts_initial_prompt: true, requires_attention_hook: true, supports_passive_turn_watcher: false, is_plain_terminal: false },
 } as Provider;
 const node = {
   id: 7,
@@ -182,21 +184,17 @@ describe("mobile idea capture", () => {
     expect(secondKey).not.toBe(firstKey);
   });
 
-  it("reports a committed-but-unstarted node instead of implying nothing happened", async () => {
+  it.each([
+    { status: 202, outcome: startPending, reason: "App not ready yet" },
+    { status: 207, outcome: startFailed, reason: "claude CLI not found" },
+  ])("keeps the committed node reachable after HTTP $status", async ({ status, outcome, reason }) => {
     // Issue #2331: the node row exists, so the user must be told that and
     // offered the node — the old copy was identical to a "nothing happened"
     // failure, which invited a duplicate retry.
     const cb = callbacks();
     vi.stubGlobal(
       "fetch",
-      vi.fn().mockResolvedValue(
-        response({
-          outcome: "start_failed",
-          node,
-          operation_key: "op-1",
-          start_error: "claude CLI not found on PATH",
-        }),
-      ),
+      vi.fn().mockResolvedValue(response(outcome, status)),
     );
     render(<CaptureIdea meshes={[mesh]} providers={[provider]} {...cb} />);
     fireEvent.change(screen.getByLabelText("Your idea"), {
@@ -206,14 +204,14 @@ describe("mobile idea capture", () => {
 
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("Node created but not started");
-    expect(alert.textContent).toContain("claude CLI not found on PATH");
+    expect(alert.textContent).toContain(reason);
     // Staying on this screen is deliberate: `onStarted` navigates away and
     // would take the reason with it.
     expect(cb.onStarted).not.toHaveBeenCalled();
     const open = screen.getByText("Open the node");
     expect(open).toBeTruthy();
     fireEvent.click(open);
-    expect(cb.onStarted).toHaveBeenCalledWith(node);
+    expect(cb.onStarted).toHaveBeenCalledWith(outcome.node);
     // The draft is cleared: the work exists, re-sending it would duplicate it.
     expect(localStorage.getItem("buildmesh_mobile_idea")).toBeNull();
   });
@@ -384,6 +382,24 @@ describe("mobile work details", () => {
   });
 });
 
+
+it('shows a static live-status limit in work details without a fault warning', async () => {
+  const limitedNode = { ...node, provider: 'perch', signal_health: 'unavailable' } as AgentNode;
+  vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(response(
+    url === '/api/providers'
+      ? [{ ...provider, id: 'perch', label: 'Perch', capabilities: { requires_attention_hook: false, supports_passive_turn_watcher: false, is_plain_terminal: false } }]
+      : url === '/api/nodes'
+        ? [limitedNode]
+        : url.includes('/pulls')
+          ? emptyPulls
+          : { ticket: 'test' },
+  ))));
+  render(<NodeOverview node={limitedNode} visitId={1} onBack={vi.fn()} onTerminal={vi.fn()}
+    onChanges={vi.fn()} onAuthFailed={vi.fn()} />);
+  expect(await screen.findByText('Limited live status')).toBeTruthy();
+  expect(Array.from(document.querySelectorAll('.health-note')).some((el) => el.textContent?.includes('Live status'))).toBe(false);
+});
+
 it("surfaces errors and degraded signals before normal work, and filters work by mesh", async () => {
   vi.stubGlobal(
     "WebSocket",
@@ -395,6 +411,7 @@ it("surfaces errors and degraded signals before normal work, and filters work by
     { ...node, status: "awaiting_input" },
     { ...node, id: 8, mesh_id: 2, name: "Deploy Preview", status: "error" },
     { ...node, id: 9, name: "Missing signals", signal_health: "unavailable" },
+    { ...node, id: 10, provider: "perch", name: "Limited status", signal_health: "unavailable" },
   ];
   vi.stubGlobal(
     "fetch",
@@ -406,7 +423,7 @@ it("surfaces errors and degraded signals before normal work, and filters work by
             : url === "/api/meshes"
               ? [mesh, { ...mesh, id: 2, name: "Website" }]
               : url === "/api/providers"
-                ? [provider]
+                ? [provider, { ...provider, id: "perch", label: "Perch", capabilities: { requires_attention_hook: false, supports_passive_turn_watcher: false, is_plain_terminal: false } }]
                 : { ticket: "test" },
         ),
       ),
@@ -436,6 +453,9 @@ it("surfaces errors and degraded signals before normal work, and filters work by
   expect(
     screen.getByRole("region", { name: "Problems" }).textContent,
   ).toContain("Missing signals");
+  expect(
+    screen.getByRole("region", { name: "Problems" }).textContent,
+  ).not.toContain("Limited status");
   fireEvent.click(screen.getByRole("button", { name: "Work", exact: true }));
   fireEvent.change(screen.getByLabelText("Search work"), {
     target: { value: "nothing matches" },

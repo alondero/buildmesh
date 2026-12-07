@@ -69,6 +69,10 @@ function readChannelBody(message: ChannelResponse) {
 
 type PtyOutputCommand = 'subscribe_agent_output' | 'subscribe_build_run_output';
 
+const ACK_BATCH_MS = 16;
+const ACK_BATCH_FRAMES = 32;
+const ACK_BATCH_BYTES = 128 * 1024;
+
 interface OutputSubscription {
   channelId: number;
   cancel: () => void;
@@ -99,13 +103,21 @@ export function subscribeRawPtyOutput(
   let reading = false;
   let sequence = 0;
   let acknowledged = 0;
+  let pendingBytes = 0;
   let acknowledging = false;
   let ackScheduled = false;
+  let ackTimer: ReturnType<typeof setTimeout> | undefined;
   let cancelBody: (() => void) | null = null;
   const isBuildRun = command === 'subscribe_build_run_output';
   const unsubscribe = isBuildRun ? 'unsubscribe_build_run_output' : 'unsubscribe_agent_output';
+  const clearAckTimer = () => {
+    if (ackTimer === undefined) return;
+    clearTimeout(ackTimer);
+    ackTimer = undefined;
+  };
   const cancel = () => {
     consumer = null;
+    clearAckTimer();
     queue = [];
     cancelBody?.();
     cancelBody = null;
@@ -121,10 +133,12 @@ export function subscribeRawPtyOutput(
     void _invoke(unsubscribe, { sessionId, channelId: channel.id }).catch(() => {});
   };
   const acknowledge = () => {
+    clearAckTimer();
     ackScheduled = false;
     if (!consumer || acknowledging || sequence === acknowledged) return;
     acknowledging = true;
     const completed = sequence;
+    pendingBytes = 0;
     void _invoke('acknowledge_pty_output', {
       sessionId, channelId: channel.id, sequence: completed, buildRun: isBuildRun,
     }).then(() => {
@@ -136,13 +150,23 @@ export function subscribeRawPtyOutput(
   };
   const scheduleAck = () => {
     if (ackScheduled || acknowledging) return;
-    ackScheduled = true;
-    queueMicrotask(acknowledge);
+    if (
+      document.visibilityState === 'hidden' ||
+      sequence - acknowledged >= ACK_BATCH_FRAMES ||
+      pendingBytes >= ACK_BATCH_BYTES
+    ) {
+      clearAckTimer();
+      ackScheduled = true;
+      queueMicrotask(acknowledge);
+    } else {
+      ackTimer ??= setTimeout(acknowledge, ACK_BATCH_MS);
+    }
   };
   const deliver = (bytes: Uint8Array) => {
     if (!consumer) return;
     consumer(bytes);
     sequence++;
+    pendingBytes += bytes.byteLength;
     scheduleAck();
   };
   const drain = async () => {

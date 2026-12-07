@@ -225,6 +225,12 @@ pub(crate) fn read(
     node_path: &str,
 ) -> Result<ReportSnapshot, ReportReadError> {
     use ReportReadError as E;
+    if format == TranscriptFormat::Devin {
+        let path = locate_transcript(format, session_id, node_path)
+            .filter(|path| path.is_file())
+            .ok_or(E::NoTranscript)?;
+        return read_devin(&path, session_id);
+    }
     if format == TranscriptFormat::OpenCode2 {
         // Resolve the env-aware SQLite store, then read it. The resolve/read
         // split mirrors `read_opencode_tail` and lets the store-backed read be
@@ -356,6 +362,38 @@ fn read_file_cached(
     if let Some(snapshot) = cache.get(&key, &stamp) {
         return Ok(snapshot);
     }
+    if format == TranscriptFormat::Perch {
+        let text = fs::read_to_string(path).map_err(|_| E::Unreadable)?;
+        if serde_json::from_str::<serde_json::Value>(&text).is_err() {
+            return Err(E::MalformedRecord);
+        }
+        let completion =
+            super::readers::perch::completed_turn(&text).ok_or(E::NoNativeCompletion)?;
+        let report = super::readers::perch::assistant_report_document(&text).ok_or(E::NoReport)?;
+        let preview = super::types::truncate(&report, super::types::MAX_TURN_TEXT);
+        let revision = super::file::assistant_revision(
+            &completion.completed_at_ms.to_string(),
+            &preview,
+            &report,
+        );
+        let snapshot = ReportSnapshot {
+            text: crate::secret_scrubber::SecretScrubber::scrub(&report),
+            revision,
+            published_at_ms: completion.completed_at_ms,
+            turn_finished: true,
+            source: ReportSource::File {
+                path: path.into(),
+                length: stamp.length,
+                modified: stamp.modified,
+                companion: None,
+            },
+        };
+        if snapshot.is_current() {
+            cache.put(key, stamp, snapshot.clone());
+            return Ok(snapshot);
+        }
+        return Err(E::ChangedDuringRead);
+    }
     let mut file = fs::File::open(path).map_err(|_| E::Unreadable)?;
     if metadata.len() == 0 {
         return Err(E::NoReport);
@@ -402,6 +440,22 @@ fn read_file_cached(
     if last.role != "assistant" || !last.tool_calls.is_empty() {
         return Err(E::WorkInProgress);
     }
+    if format == TranscriptFormat::CommandCode {
+        let latest_activity = lines.iter().rev().find_map(|line| {
+            let value = serde_json::from_str::<serde_json::Value>(line).ok()?;
+            let message = value.get("message")?;
+            crate::services::transcript_reader::adapters::commandcode::commandcode_message_activity(
+                message,
+            )
+        });
+        if latest_activity
+            != Some(
+                crate::services::transcript_reader::adapters::commandcode::CommandCodeMessageActivity::AssistantResponse,
+            )
+        {
+            return Err(E::WorkInProgress);
+        }
+    }
     let mut companion = None;
     let turn_finished = match format {
         TranscriptFormat::Grok => {
@@ -434,10 +488,7 @@ fn read_file_cached(
             true
         }
         TranscriptFormat::CommandCode => {
-            if !crate::services::commandcode_watcher::report_turn_finished(&lines) {
-                return Err(E::NoNativeCompletion);
-            }
-            true
+            crate::services::commandcode_turns::report_turn_finished(&lines)
         }
         _ => false,
     };

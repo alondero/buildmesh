@@ -15,7 +15,8 @@
 //! export names do not move), the offload onto the blocking pool, and the
 //! flattening of a typed failure into the Tauri wire's `String`.
 
-use tauri::{command, AppHandle, Emitter};
+use crate::diagnostics::ipc::IpcEmitter;
+use tauri::{command, AppHandle};
 
 use crate::circuit::model::{trigger_kind_to_node_kind, validate_circuit_request, CircuitGraph};
 pub use crate::circuit::model::{CircuitBlueprintKind, CircuitTriggerKind};
@@ -133,7 +134,7 @@ pub fn dismiss_all_circuit_run_attention(app: AppHandle, mesh_id: i64) -> Result
     let changed =
         crate::db::dismiss_all_circuit_run_attention(mesh_id).map_err(|e| e.to_string())?;
     if changed > 0 {
-        let _ = app.emit(
+        let _ = app.emit_ipc(
             "circuit-runs-attention-dismissed",
             crate::services::circuit_worker::CircuitRunAttentionDismissedPayload {
                 mesh_id,
@@ -437,6 +438,26 @@ pub fn cancel_circuit_runs(app: AppHandle, run_ids: Vec<i64>) -> Result<(), Stri
 #[command]
 pub fn delete_circuit(app: AppHandle, circuit_id: i64) -> Result<(), String> {
     crate::services::circuit_control::delete_circuit(Some(&app), circuit_id)
+}
+
+#[command]
+pub async fn queue_circuit_prompt(
+    app: AppHandle,
+    mesh_id: i64,
+    prompt: String,
+    circuit_id: Option<i64>,
+) -> Result<AutopilotCircuitRun, String> {
+    crate::blocking::run_blocking("queue_circuit_prompt", move || {
+        let preferences = crate::preferences::load()?;
+        crate::services::circuit_control::queue_prompt(
+            Some(&app),
+            mesh_id,
+            &prompt,
+            circuit_id,
+            &preferences,
+        )
+    })
+    .await
 }
 
 /// Trigger Now: mint a fresh `pending` run with a `manual:<unix-ms>`

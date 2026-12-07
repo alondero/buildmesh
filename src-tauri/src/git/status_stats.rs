@@ -1,7 +1,7 @@
 //! Exact counts for simple, unfiltered deltas without retaining patch lines.
 //! Other deltas stay with libgit2, including its attributes and size policy.
 use git2::{AttrCheckFlags, Delta, DiffDelta, DiffOptions, FileMode, Repository};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::Read;
 
 /// Test-only counters for the line-stat fast path (issue #2526).
@@ -73,13 +73,8 @@ pub(crate) fn delta_counts(repo: &Repository, diff: &git2::Diff<'_>, idx: usize)
     }
 }
 
-/// One delta of a diff, with the facts every changed-file view needs.
-///
-/// The walk that produces these is the **single** place a changed file's
-/// line counts are computed (issue #2526). The Changed Files Section and the
-/// Node Change Set read the same walk, so they cannot disagree.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct DeltaView {
+pub(crate) struct DeltaEntry {
     /// The change kind: `added`, `deleted`, `renamed`, `untracked` or
     /// `modified`.
     pub status: &'static str,
@@ -87,18 +82,10 @@ pub(crate) struct DeltaView {
     pub path: String,
     /// The previous path, for a rename.
     pub old_path: Option<String>,
-    /// Lines added.
-    pub additions: usize,
-    /// Lines deleted.
-    pub deletions: usize,
 }
 
-/// Walk every delta of a diff once, with its line counts.
-pub(crate) fn walk_deltas(repo: &Repository, diff: &git2::Diff<'_>) -> Vec<DeltaView> {
-    #[cfg(test)]
-    // allow-test-in-production: the counter's writer, called from the one delta walk it counts.
-    status_metrics::diff();
-    let mut views = Vec::new();
+pub(crate) fn delta_entries(diff: &git2::Diff<'_>) -> Vec<DeltaEntry> {
+    let mut entries = Vec::with_capacity(diff.deltas().len());
     for idx in 0..diff.deltas().len() {
         let Some(delta) = diff.get_delta(idx) else {
             continue;
@@ -116,16 +103,13 @@ pub(crate) fn walk_deltas(repo: &Repository, diff: &git2::Diff<'_>) -> Vec<Delta
         } else {
             None
         };
-        let (additions, deletions) = delta_counts(repo, diff, idx);
-        views.push(DeltaView {
+        entries.push(DeltaEntry {
             status,
             path: rel,
             old_path,
-            additions,
-            deletions,
         });
     }
-    views
+    entries
 }
 
 /// The line counts of a walked diff, keyed by **both** the old and the new
@@ -134,22 +118,47 @@ pub(crate) fn walk_deltas(repo: &Repository, diff: &git2::Diff<'_>) -> Vec<Delta
 /// Keying on both sides is what lets a deleted file (whose delta carries the
 /// path on its old side) and an added file (new side) both be found by a
 /// lookup on the path the caller knows.
-pub(crate) fn line_stats_map(deltas: &[DeltaView]) -> HashMap<String, (usize, usize)> {
+pub(crate) fn counts_for_paths(
+    repo: &Repository,
+    diff: &git2::Diff<'_>,
+    paths: &HashSet<String>,
+) -> HashMap<String, (usize, usize)> {
+    #[cfg(test)]
+    // allow-test-in-production: the counter's writer, called from the one delta walk it counts.
+    status_metrics::diff();
     let mut stats: HashMap<String, (usize, usize)> = HashMap::new();
-    for delta in deltas {
-        let counts = (delta.additions, delta.deletions);
-        for path in [Some(delta.path.as_str()), delta.old_path.as_deref()]
+    for idx in 0..diff.deltas().len() {
+        let Some(delta) = diff.get_delta(idx) else {
+            continue;
+        };
+        let Some(path) = delta.new_file().path().or_else(|| delta.old_file().path()) else {
+            continue;
+        };
+        let rel = path.to_string_lossy().into_owned();
+        if !paths.contains(&rel) {
+            continue;
+        }
+        let status = super::diff::delta_status_str(delta.status());
+        let old_path = if status == "renamed" {
+            delta
+                .old_file()
+                .path()
+                .map(|old| old.to_string_lossy().into_owned())
+        } else {
+            None
+        };
+        let counts = delta_counts(repo, diff, idx);
+        for key in [Some(rel.as_str()), old_path.as_deref()]
             .into_iter()
             .flatten()
         {
-            stats.insert(path.to_string(), counts);
+            stats.insert(key.to_string(), counts);
         }
     }
     stats
 }
 
 /// The diff options every changed-file view shares.
-///
 /// `show_untracked_content` is what makes a brand-new file's lines countable
 /// as additions instead of an empty patch, and it is the reason the
 /// Changed Files Section and the Node Change Set agree about an untracked

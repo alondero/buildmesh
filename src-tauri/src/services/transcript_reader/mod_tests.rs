@@ -61,6 +61,10 @@ fn transcript_format_for_harness_routes_each_format() {
         TranscriptFormat::for_harness("cline"),
         Some(TranscriptFormat::Cline)
     );
+    assert_eq!(
+        TranscriptFormat::for_harness("devin"),
+        Some(TranscriptFormat::Devin)
+    );
     for id in ["anthropic", "claude"] {
         assert_eq!(
             TranscriptFormat::for_harness(id),

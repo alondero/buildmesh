@@ -16,8 +16,6 @@
 //! * Per-mesh target: `meshes.pre_spawn_pool_size` (schema v22, issue #611).
 //!   `0` disables the pool for the mesh; `1..=5` is the target the worker
 //!   fills to. Configured via the Worktrees Probe's ConfigurationCard
-//!   (issue #611). Manual spawns adopt the preassigned slug as the node
-//!   name (zero rename overhead). A successful claim triggers a background
 //!   refill so the pool re-fills before the next spawn.
 //! * Issue / PR spawns are NOT claimed — they would need a `git worktree
 //!   move` rename (~50ms), and the user-facing benefit is dwarfed by the
@@ -74,6 +72,7 @@
 //! when count ≤ target.
 
 use crate::db;
+use crate::diagnostics::ipc::IpcEmitter;
 use crate::session_naming::on_spawn;
 use once_cell::sync::Lazy;
 #[cfg(test)]
@@ -82,7 +81,6 @@ use std::collections::HashSet;
 use std::path::Path;
 use std::sync::Mutex;
 use std::time::Instant;
-use tauri::Emitter;
 
 use super::warm_pool_backoff::FillBackoff;
 
@@ -103,7 +101,7 @@ pub const POOL_COUNT_CHANGED_EVENT: &str = "pool-count-changed";
 /// unconditional end-of-pass emit would wake the listener every idle tick
 /// (~2s) for no reason.
 pub fn emit_pool_changed(app: &tauri::AppHandle, mesh_id: i64) {
-    let _ = app.emit(POOL_COUNT_CHANGED_EVENT, mesh_id);
+    let _ = app.emit_ipc(POOL_COUNT_CHANGED_EVENT, mesh_id);
 }
 
 /// A `filling` / `refreshing` row younger than this is assumed to belong to a
@@ -427,9 +425,6 @@ pub fn forget_after_spawn(id: i64) {
 
 /// Compose the directory-name slug for a warm entry. Used by the worker (and
 /// by tests). It's a plain `session_naming::on_spawn` slug — deliberately NOT
-/// prefixed — so a manual spawn can adopt it as BOTH the node's display name
-/// and its worktree directory with zero rename (issue #609: directory name ==
-/// node name). Pool entries are distinguished from live worktrees by the
 /// `warm_worktrees` DB table, not by their on-disk name.
 pub(crate) fn fresh_slug() -> String {
     on_spawn()

@@ -206,7 +206,7 @@ describe('below 1700px: one labelled View selector', () => {
     expect(selector().getAttribute('aria-expanded')).toBe('true');
     const views = within(panel).getByRole('group', { name: 'View' });
     const rows = within(views).getAllByRole('button');
-    expect(rows.map(row => row.textContent)).toEqual(['Single', 'Mesh Grid', 'Pinned', 'All Nodes']);
+    expect(rows.map(row => row.textContent)).toEqual(['Single', 'Mesh Grid', 'Mesh Chat', 'Pinned', 'All Nodes']);
     expect(within(views).getByRole('button', { name: 'All Nodes' }).getAttribute('aria-pressed')).toBe('true');
     expect(within(views).getByRole('button', { name: 'Pinned' }).getAttribute('aria-pressed')).toBe('false');
     // Colour is never the only signal: the active row carries a check glyph
@@ -411,7 +411,7 @@ describe('utilities fold into More below 1700px', () => {
 });
 
 describe('1700–1999px: labelled segments and labelled utility pills', () => {
-  it('renders the four segments, the scope picker and the utilities in the bar', async () => {
+  it('renders the view segments, the scope picker and the utilities in the bar', async () => {
     await renderAt(1700);
     expect(screen.getByRole('group', { name: /view mode/i })).toBeTruthy();
     expect(screen.getByTestId('scope-indicator')).toBeTruthy();
@@ -422,7 +422,7 @@ describe('1700–1999px: labelled segments and labelled utility pills', () => {
     expect(within(openMore()).queryByRole('button', { name: /Usage/ })).toBeNull();
   });
 
-  it('marks the scope control as a dropdown so it cannot read as a fifth view mode', async () => {
+  it('marks the scope control as a dropdown to distinguish it from the view modes', async () => {
     await renderAt(1700);
     const scope = screen.getByTestId('scope-indicator');
     expect(scope.querySelector('[data-testid="scope-indicator-chevron"]')).toBeTruthy();

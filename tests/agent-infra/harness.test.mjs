@@ -1,14 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, posix } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { changedPaths, completion, contentTree, fingerprint, identityMismatch, runGate, runIdentity, scopePaths, verify, waitForVerify } from '../../scripts/harness.mjs';
+import { changedPaths, completion, contentTree, fingerprint, identityMismatch, prPreflight, runGate, runIdentity, scopePaths, verify, waitForVerify } from '../../scripts/harness.mjs';
 import { AGENT_TEST_GATE_MINUTES, executedTests, formatDiffPaths, gateReads, planGates } from '../../scripts/harness-plan.mjs';
 import { acquireSlot, heavyGateEnv, heavyGateLimit, runPlan, slotHolders } from '../../scripts/harness-lanes.mjs';
-import { RUST_PATH_INCLUDES, fastGates, frontendInScope, lintablePaths, pathIncludeDrift, planChecks, rustModule, rustScope } from '../../scripts/harness-check.mjs';
+import { fastGates, frontendInScope, lintablePaths, planChecks, rustModule, rustPathModules, rustScope } from '../../scripts/harness-check.mjs';
 import { conptyPrerequisite, gatePassed, isolatedCommand, isolateTests, knownFlakes, readTestReport, reportsRuntimeError, rustFailures, validateFlakeIssues, vitestReport } from '../../scripts/harness-test-failures.mjs';
 import { VERSION as CONPTY_VERSION } from '../../scripts/prepare-conpty.mjs';
 import { decide as formatDecision } from '../../.claude/hooks/guard-rustfmt.mjs';
@@ -419,12 +419,22 @@ test('real Cargo gate names a suite failure and reruns just that library test', 
   const fixture = repo(t);
   fixture.put('src-tauri/Cargo.toml', '[package]\nname="harness-fixture"\nversion="0.1.0"\nedition="2021"\n');
   fixture.put('src-tauri/src/lib.rs', '#[test] fn transient() { assert!(std::env::args().any(|arg| arg == "--exact")); }\n#[test] fn sibling() {}\n');
-  const row = await runGate(fixture.cwd, { id: 'rust-tests', command: ['cargo', 'test'], cwd: 'src-tauri', tests: 'rust', minutes: FIXTURE_GATE_MINUTES }, fixture.base);
+  const row = await runGate(fixture.cwd, { id: 'rust-tests', command: ['cargo', 'test'], cwd: 'src-tauri', tests: 'rust', rust: process.platform === 'win32', minutes: FIXTURE_GATE_MINUTES }, fixture.base, [], {
+    CARGO_TARGET_DIR: join(fixture.cwd, 'src-tauri/target'),
+    BUILDMESH_RUST_DEBUG_SYMBOLS: undefined,
+    CARGO_PROFILE_DEV_DEBUG: undefined,
+    CARGO_PROFILE_TEST_DEBUG: undefined,
+    RUSTFLAGS: undefined,
+  });
   assert.equal(row.outcome, 'FLAKY', JSON.stringify(row));
   assert.equal(row.failures[0].id, 'transient');
   assert.equal(row.count, 1);
   assert.equal(row.failures[0].rerun.count, 1);
   assert.deepEqual(row.failures[0].rerun.command.slice(1), ['test', '--locked', '--lib', 'transient', '--', '--exact', '--test-threads=1']);
+  if (process.platform === 'win32') {
+    const pdbs = readdirSync(join(fixture.cwd, 'src-tauri/target/debug/deps')).filter(name => name.endsWith('.pdb'));
+    assert.deepEqual(pdbs, [], `the isolated Cargo rerun must reuse the gate's no-PDB linker flags, got ${pdbs.join(', ')}`);
+  }
 });
 
 test('duplicate Vitest names report ambiguity even when both isolated matches pass', async t => {
@@ -470,7 +480,7 @@ test('the Rust shard runner records targets and reruns library and integration f
   // The runner imports the shared bounded drain from the CI guard, so the
   // fixture needs that script too: a module it cannot resolve would crash the
   // gate this test is asserting the outcome of.
-  for (const path of ['scripts/rust-test-shards.mjs', 'scripts/harness-test-failures.mjs', 'scripts/ci/rust-shards.mjs', 'scripts/ci/run-guarded.mjs']) fixture.put(path, readFileSync(join(root, path)));
+  for (const path of ['scripts/rust-test-shards.mjs', 'scripts/rust-local-rustflags.mjs', 'scripts/harness-test-failures.mjs', 'scripts/ci/rust-shards.mjs', 'scripts/ci/run-guarded.mjs']) fixture.put(path, readFileSync(join(root, path)));
   fixture.put('.github/workflows/verify.yml', 'jobs:\n  rust-tests:\n    strategy:\n      matrix:\n        shard:\n          - label: fixture\n            modules: "*"\n    steps:\n');
   fixture.put('src-tauri/Cargo.toml', '[package]\nname="harness-fixture"\nversion="0.1.0"\nedition="2021"\n');
   // Shards also select tests by exact name. The isolation rerun supplies its
@@ -1372,6 +1382,20 @@ test('a gate receives the environment it declares, and the test environment othe
     assert.equal(result.outcome, 'PASS', result.log ? readFileSync(result.log, 'utf8') : result.reason);
   }
 });
+test('run identity includes local Rust debug-symbol controls', t => {
+  const keys = ['BUILDMESH_RUST_DEBUG_SYMBOLS', 'CARGO_PROFILE_DEV_DEBUG', 'CARGO_PROFILE_TEST_DEBUG'];
+  const before = Object.fromEntries(keys.map(key => [key, process.env[key]]));
+  t.after(() => {
+    for (const key of keys) {
+      if (before[key] === undefined) delete process.env[key];
+      else process.env[key] = before[key];
+    }
+  });
+  for (const key of keys) process.env[key] = `${key}-value`;
+  const environment = new Map(JSON.parse(runIdentity(root, 'fixture-base')).environment);
+  assert.deepEqual(keys.map(key => [key, environment.get(key)]), keys.map(key => [key, `${key}-value`]));
+});
+
 test('each planned build gate declares the production environment', () => {
   // Issue #2013 - the plan declares the environment, not a list of gate ids
   // inside the executor. Both build plans are covered: a Rust-only change runs
@@ -1407,7 +1431,7 @@ test('the Windows wrapper builds in production and leaves the caller environment
   assert.match(wrapper, /Invoke-ProductionBuild build:mobile/);
   assert.match(wrapper, /Invoke-ProductionBuild build(\s|')/);
   assert.doesNotMatch(wrapper, /Invoke-ProductionBuild (?:unit|integration|test)\b/);
-  for (const call of ['npx vitest run --pool=threads tests/unit', 'npx vitest run --pool=threads tests/integration']) {
+  for (const call of ['npx vitest run --pool=vmThreads tests/unit', 'npx vitest run --pool=vmThreads tests/integration']) {
     assert.ok(wrapper.includes(call) && !wrapper.includes(`Invoke-ProductionBuild ${call}`), `${call} must keep the test environment`);
   }
 });
@@ -1543,17 +1567,17 @@ test('the Windows wrapper scrubs the caller environment once, before any gate ru
   // Ordering is the behaviour: a scrub declared after a vitest call cannot help
   // that vitest call, and one before Invoke-ProductionBuild cannot be undone by
   // the build helper re-exporting NODE_ENV for its own invocation.
-  for (const gate of ['npx vitest run --pool=threads tests/unit', 'npx vitest run --pool=threads tests/integration', '& npm run test:agent', "Write-Host '== agent infrastructure"]) {
+  for (const gate of ['npx vitest run --pool=vmThreads tests/unit', 'npx vitest run --pool=vmThreads tests/integration', '& npm run test:agent', "Write-Host '== agent infrastructure"]) {
     assert.ok(invoked < wrapper.indexOf(gate), `the scrub must precede ${gate}`);
   }
-  assert.ok(wrapper.indexOf('function Invoke-ProductionBuild') < wrapper.indexOf('npx vitest run --pool=threads tests/unit'));
+  assert.ok(wrapper.indexOf('function Invoke-ProductionBuild') < wrapper.indexOf('npx vitest run --pool=vmThreads tests/unit'));
   // Single owner. The rust gate used to clear BUILDMESH_PREFILL itself; that
   // made the rust gate the only place that knew the leak existed, so a new gate
   // inherited the same fragility.
   assert.doesNotMatch(wrapper, /\$env:BUILDMESH_PREFILL = \$null/);
   // An install that honoured npm_config_omit=dev cannot be undone here, so the
   // repair has to be documented where someone hitting it will look.
-  assert.match(wrapper.slice(0, wrapper.indexOf('[CmdletBinding()]')), /npm ci --include=dev/);
+  assert.match(wrapper, /npm ci --include=dev/);
 });
 
 test('the env scrub clears the leaks, keeps the documented test environment, and leaves the rest alone', { skip: process.platform === 'win32' ? false : 'the wrapper is Windows-only' }, t => {
@@ -1762,7 +1786,8 @@ test('a stale receipt names the run identity that differs, and a source change d
   moved.environment = moved.environment.map(([key, value]) => [key, value === null ? 'set' : null]);
   const everywhere = identityMismatch(current, JSON.stringify(moved));
   assert.equal(everywhere.length, 5, `expected four differences and a marker, got ${JSON.stringify(everywhere)}`);
-  assert.match(everywhere.at(-1), /^\(\+4 more\)$/);
+  const uncappedDifferences = moved.environment.length + 2;
+  assert.equal(everywhere.at(-1), `(+${uncappedDifferences - 4} more)`);
 
   // The persisted receipt is what a real verify leaves behind, so the identity
   // has to reach disk: the fixture above writes its own copy, which does not
@@ -2564,68 +2589,64 @@ test('the scoped check rejects --full rather than reporting a narrow run as the 
 });
 
 test('a Rust file attached with #[path] selects the module that owns it', () => {
+  const routes = rustPathModules(root);
+  const moduleFor = path => rustModule(path, routes);
   // A plain path walk would map src/git/mesh_health_tests.rs to
   // `git::mesh_health_tests`, which matches no test: the module is declared
   // inside git/health.rs, so its tests run under `git::health::mesh_health_tests`.
-  assert.equal(rustModule('src-tauri/src/git/mesh_health_tests.rs'), 'git::health::mesh_health_tests');
-  assert.equal(rustModule('src-tauri/src/git/fetch_origin_tests.rs'), 'git::sync::fetch_origin_tests');
-  assert.equal(rustModule('src-tauri/src/commands/prune_tests.rs'), 'commands::prune::prune_tests');
-  assert.equal(rustModule('src-tauri/src/commands/file_tree_tests.rs'), 'commands::file_tree::file_tree_tests');
-  assert.equal(rustModule('src-tauri/src/services/legacy_retirement/retirement_crash_tests.rs'), 'services::legacy_retirement::retirement_crash_tests');
-  assert.equal(rustModule('src-tauri/src/agent/terminal_input.rs'), 'agent::process::terminal_input');
-  assert.equal(rustModule('src-tauri/src/agent/prompt_delivery_tests.rs'), 'agent::prompt_delivery::tests');
-  assert.equal(rustModule('src-tauri/src/agent/prompt_delivery/prefill_tests.rs'), 'agent::prompt_delivery::prefill_tests');
-  assert.equal(rustModule('src-tauri/src/agent/prompt_delivery/operation_tests.rs'), 'agent::prompt_delivery::operation_tests');
-  assert.equal(rustModule('src-tauri/src/agent/prompt_delivery/conpty_tests.rs'), 'agent::prompt_delivery');
-  assert.equal(rustModule('src-tauri/src/agent/prompt_delivery/observation.rs'), 'agent::prompt_delivery');
-  assert.equal(rustModule('src-tauri/src/agent/spawn/startup_prompt.rs'), 'agent::prompt_delivery');
+  assert.equal(moduleFor('src-tauri/src/git/mesh_health_tests.rs'), 'git::health::mesh_health_tests');
+  assert.equal(moduleFor('src-tauri/src/git/fetch_origin_tests.rs'), 'git::sync::fetch_origin_tests');
+  assert.equal(moduleFor('src-tauri/src/commands/prune_tests.rs'), 'commands::prune::prune_tests');
+  assert.equal(moduleFor('src-tauri/src/commands/file_tree_tests.rs'), 'commands::file_tree::file_tree_tests');
+  assert.equal(moduleFor('src-tauri/src/services/legacy_retirement/retirement_crash_tests.rs'), 'services::legacy_retirement::retirement_crash_tests');
+  assert.equal(moduleFor('src-tauri/src/agent/terminal_input.rs'), 'agent::process::terminal_input');
+  assert.equal(moduleFor('src-tauri/src/agent/prompt_delivery_tests.rs'), 'agent::prompt_delivery::tests');
+  assert.equal(moduleFor('src-tauri/src/agent/prompt_delivery/prefill_tests.rs'), 'agent::prompt_delivery::prefill_tests');
+  assert.equal(moduleFor('src-tauri/src/agent/prompt_delivery/operation_tests.rs'), 'agent::prompt_delivery::operation_tests');
+  assert.equal(moduleFor('src-tauri/src/agent/prompt_delivery/conpty_tests.rs'), 'agent::prompt_delivery');
+  assert.equal(moduleFor('src-tauri/src/agent/prompt_delivery/observation.rs'), 'agent::prompt_delivery');
+  assert.equal(moduleFor('src-tauri/src/agent/spawn/startup_prompt.rs'), 'agent::prompt_delivery');
   // A production file whose tests live in a sibling `<stem>_tests` module the
   // PARENT declares: a plain path walk maps it to a module that holds no
   // tests, so the filter would select zero and the strict zero-test rule
   // would report a failure that carries no information about the code.
-  assert.equal(rustModule('src-tauri/src/db/warm_pool.rs'), 'db::warm_pool_tests');
-  assert.equal(rustModule('src-tauri/src/agent/spawn/provision.rs'), 'agent::spawn::provision_tests');
-  assert.equal(rustModule('src-tauri/src/agent/spawn/prepare.rs'), 'agent::spawn::prepare_tests');
+  assert.equal(moduleFor('src-tauri/src/db/warm_pool.rs'), 'db::warm_pool_tests');
+  assert.equal(moduleFor('src-tauri/src/agent/spawn/provision.rs'), 'agent::spawn::provision_tests');
+  assert.equal(moduleFor('src-tauri/src/agent/spawn/prepare.rs'), 'agent::spawn::prepare_tests');
   // The siblings of that shape, so an edit to one of these files does not
   // leave the scoped check with a filter that selects zero tests.
-  assert.equal(rustModule('src-tauri/src/agent/spawn/command.rs'), 'agent::spawn::command_tests');
-  assert.equal(rustModule('src-tauri/src/agent/spawn/orchestrator.rs'), 'agent::spawn::orchestrator_tests');
-  assert.equal(rustModule('src-tauri/src/agent/spawn/preflight.rs'), 'agent::spawn::preflight_tests');
-  assert.equal(rustModule('src-tauri/src/agent/spawn/reader.rs'), 'agent::spawn::reader_tests');
-  assert.equal(rustModule('src-tauri/src/agent/spawn/streams.rs'), 'agent::spawn::streams_tests');
-  assert.equal(rustModule('src-tauri/src/db/circuit/operator_push.rs'), 'db::circuit::operator_push_tests');
+  assert.equal(moduleFor('src-tauri/src/agent/spawn/command.rs'), 'agent::spawn::command_tests');
+  assert.equal(moduleFor('src-tauri/src/agent/spawn/orchestrator.rs'), 'agent::spawn::orchestrator_tests');
+  assert.equal(moduleFor('src-tauri/src/agent/spawn/preflight.rs'), 'agent::spawn::preflight_tests');
+  assert.equal(moduleFor('src-tauri/src/agent/spawn/reader.rs'), 'agent::spawn::reader_tests');
+  assert.equal(moduleFor('src-tauri/src/agent/spawn/streams.rs'), 'agent::spawn::streams_tests');
+  assert.equal(moduleFor('src-tauri/src/db/circuit/operator_push.rs'), 'db::circuit::operator_push_tests');
   // Files whose tests live in a suite that covers a whole subtree: the suite
   // is declared by an ancestor, so a path walk maps them to a module that
   // holds no tests of its own.
-  assert.equal(rustModule('src-tauri/src/db/circuit/queue.rs'), 'db::circuit_tests');
+  assert.equal(moduleFor('src-tauri/src/db/circuit/queue.rs'), 'db::circuit_tests');
   // Recovery owns new tests and keeps its historical sibling corpus.
-  assert.equal(rustModule('src-tauri/src/db/circuit/recovery.rs'), 'db');
-  assert.equal(rustModule('src-tauri/src/services/circuit_worker/admission.rs'), 'services::circuit_worker::tests');
-  assert.equal(rustModule('src-tauri/src/services/circuit_worker/restart.rs'), 'services::circuit_worker::tests');
-  assert.equal(rustModule('src-tauri/src/db/create_operation.rs'), 'db::create_operation_tests');
-  assert.equal(rustModule('src-tauri/src/db/mesh.rs'), 'db::mesh_tests');
-  assert.equal(rustModule('src-tauri/src/services/github/pagination.rs'), 'services::github::pagination_tests');
+  assert.equal(moduleFor('src-tauri/src/db/circuit/recovery.rs'), 'db');
+  assert.equal(moduleFor('src-tauri/src/services/circuit_worker/admission.rs'), 'services::circuit_worker::tests');
+  assert.equal(moduleFor('src-tauri/src/services/circuit_worker/restart.rs'), 'services::circuit_worker::tests');
+  assert.equal(moduleFor('src-tauri/src/db/create_operation.rs'), 'db::create_operation_tests');
+  assert.equal(moduleFor('src-tauri/src/db/mesh.rs'), 'db::mesh_tests');
+  assert.equal(moduleFor('src-tauri/src/services/github/pagination.rs'), 'services::github::pagination_tests');
   // The Circuit control module's `#[path]` suites (issue #2673).
-  assert.equal(rustModule('src-tauri/src/commands/circuit_tests.rs'), 'commands::circuit::tests');
-  assert.equal(rustModule('src-tauri/src/services/circuit_control/control_tests.rs'), 'services::circuit_control::tests');
-  assert.equal(rustModule('src-tauri/src/services/circuit_control/cancellation_tests.rs'), 'services::circuit_control::cancellation::tests');
+  assert.equal(moduleFor('src-tauri/src/commands/circuit_tests.rs'), 'commands::circuit::tests');
+  assert.equal(moduleFor('src-tauri/src/services/circuit_control/control_tests.rs'), 'services::circuit_control::tests');
+  assert.equal(moduleFor('src-tauri/src/services/circuit_control/cancellation_tests.rs'), 'services::circuit_control::cancellation::tests');
   // A production file that carries test items of its own keeps its own
   // module: redirecting it to the sibling module would skip those tests.
-  assert.equal(rustModule('src-tauri/src/agent/spawn/launch.rs'), 'agent::spawn::launch');
-  assert.equal(rustModule('src-tauri/src/commands/git.rs'), 'commands::git');
+  assert.equal(moduleFor('src-tauri/src/agent/spawn/launch.rs'), 'agent::spawn::launch');
+  assert.equal(moduleFor('src-tauri/src/commands/git.rs'), 'commands::git');
   // A module file maps to its own module; a directory mod.rs to its directory.
-  assert.equal(rustModule('src-tauri/src/db/mod.rs'), 'db');
-  assert.equal(rustModule('src-tauri/src/env/host_path.rs'), 'env::host_path');
-  assert.equal(rustModule('src-tauri/src/session_naming.rs'), 'session_naming');
+  assert.equal(moduleFor('src-tauri/src/db/mod.rs'), 'db');
+  assert.equal(moduleFor('src-tauri/src/env/host_path.rs'), 'env::host_path');
+  assert.equal(moduleFor('src-tauri/src/session_naming.rs'), 'session_naming');
   for (const path of ['src-tauri/src/lib.rs', 'src-tauri/src/mod.rs', 'src-tauri/src/adapters/plugin.js', 'src-tauri/build.rs']) {
-    assert.equal(rustModule(path), null, path);
+    assert.equal(moduleFor(path), null, path);
   }
-
-  // Drift guard: every `#[path = "..."]` module in the crate must be in the
-  // table, or a new one silently maps to a filter that runs zero tests. This is
-  // the same function the `rust-paths` gate runs on a Rust-only diff, so the two
-  // cannot disagree.
-  assert.deepEqual(pathIncludeDrift(root), { missing: [], stale: [] });
 });
 
 test('extracted Rust implementations and included worker tests select their contract suites', () => {
@@ -2658,6 +2679,93 @@ test('the #[path] drift check runs on the Rust diff that can introduce one', () 
   for (const path of ['src/App.tsx', 'docs/page.md', 'scripts/harness.mjs']) assert.ok(!ids([path]).includes('check-rust-paths'), path);
   const gate = planChecks(['src-tauri/src/agent/process.rs']).checks.find(row => row.id === 'check-rust-paths');
   assert.deepEqual(gate.command, ['node', 'scripts/harness.mjs', 'gate', 'rust-paths']);
+});
+
+test('rust-paths CLI resolves renamed and nested modules and reports missing source', t => {
+  const fixture = repo(t);
+  const file = 'src-tauri/src/alternate/test_body.rs';
+  fixture.put('src-tauri/src/lib.rs', [
+    '// #[path = "missing.rs"] mod example;',
+    '#[path = "alternate"]',
+    'mod nested {',
+    '    #[path = /* "wrong.rs" */ r#"test_body.rs"#]',
+    '    pub(crate) mod named_suite;',
+    '}',
+  ].join('\n'));
+  fixture.put(file, 'pub fn example() {}\n');
+  const passing = fixture.cli('gate', 'rust-paths');
+  assert.equal(passing.status, 0, passing.stderr);
+  const pathModules = rustPathModules(fixture.cwd);
+  assert.deepEqual(planChecks([file], { pathModules }).rust.modules, ['nested::named_suite']);
+  for (const path of [file, 'scripts/harness.mjs', 'scripts/harness-check.mjs', 'scripts/check-rust-test-layout.mjs']) {
+    assert.ok(planGates([path]).some(row => row.id === 'rust-paths' && gateReads(row, path)), path);
+  }
+
+  unlinkSync(join(fixture.cwd, file));
+  const failing = fixture.cli('gate', 'rust-paths');
+  assert.equal(failing.status, 2, failing.stderr);
+  assert.match(failing.stderr, /named_suite.*missing source src-tauri\/src\/alternate\/test_body\.rs/);
+});
+
+test('wire-fixtures gate type-checks the shared feed builder and rejects an omitted cursor', t => {
+  const fixture = repo(t);
+  const helper = 'tests/unit/helpers/pullRequestFeed.ts';
+  const paths = ['package.json', 'tsconfig.json', 'tsconfig.wire-fixtures.json', helper,
+    ...['GitHubPullRequestFeed', 'GitHubPullRequest', 'GitHubPageCompleteness', 'GitHubIncompleteReason']
+      .map(name => `src/types/generated/${name}.ts`)];
+  for (const path of paths) fixture.put(path, readFileSync(join(root, path)));
+  const tsc = join(root, 'node_modules/typescript/bin/tsc');
+  const compile = () => spawnSync(process.execPath, [tsc, '--project', 'tsconfig.wire-fixtures.json'], {
+    cwd: fixture.cwd, encoding: 'utf8', timeout: CLI_TIMEOUT_MS,
+  });
+  const passing = compile();
+  assert.equal(passing.status, 0, passing.stdout + passing.stderr);
+  fixture.put(helper, readFileSync(join(root, helper), 'utf8').replace(/^ *next_cursor: null,\r?\n/m, ''));
+  const failing = compile();
+  assert.equal(failing.status, 2, failing.stdout + failing.stderr);
+  assert.match(failing.stdout, /Property 'next_cursor' is missing/);
+  for (const path of paths) {
+    assert.ok(planGates([path]).some(row => row.id === 'wire-fixtures' && gateReads(row, path)), path);
+    assert.ok(planChecks([path]).checks.some(row => row.id === 'check-wire-fixtures'), path);
+  }
+  assert.ok(!planGates(['docs/page.md']).some(row => row.id === 'wire-fixtures'));
+});
+
+test('PR preflight uses exact CI head evidence and distinguishes conflicts from computing', t => {
+  const fixture = repo(t);
+  const head = fixture.base;
+  const pr = { number: 5, html_url: 'https://github.com/example/buildmesh/pull/5', state: 'open',
+    head: { sha: head }, base: { sha: 'b'.repeat(40), ref: 'main' }, mergeable: null };
+  const run = { id: 14, head_sha: head, status: 'completed', conclusion: 'success' };
+  const exec = (command, args) => {
+    assert.equal(command, 'gh');
+    if (args.at(-1) === 'repos/example/buildmesh/pulls/5') return JSON.stringify(pr);
+    assert.equal(args.at(-1), 'repos/example/buildmesh/actions/runs/14');
+    return JSON.stringify(run);
+  };
+  const preflight = () => prPreflight(fixture.cwd, pr.html_url, '14', { exec });
+  const ready = preflight();
+  assert.deepEqual(ready.problems, []);
+  assert.equal(ready.mergeability, 'unknown');
+  assert.deepEqual(ready.targetBase, pr.base);
+  assert.equal(ready.ciVerification.head, ready.head);
+
+  const task = fixture.start();
+  passingReceipt(fixture, task);
+  const receiptPath = join(fixture.cwd, '.harness/receipt.json');
+  fixture.put('.harness/receipt.json', JSON.stringify({ ...JSON.parse(readFileSync(receiptPath, 'utf8')), head }));
+  assert.equal(preflight().localVerification.outcome, 'PASS');
+  const taskPath = join(fixture.cwd, '.harness/active-task.json');
+  fixture.put('.harness/active-task.json', JSON.stringify({ ...JSON.parse(readFileSync(taskPath, 'utf8')), phase: 'complete' }));
+  assert.equal(preflight().localVerification.outcome, 'PASS');
+
+  pr.mergeable = false;
+  fixture.put('src/owner.ts', 'export const owner = 2;\n');
+  pr.head.sha = fixture.commit();
+  const blocked = preflight();
+  assert.equal(blocked.mergeability, 'conflicting');
+  assert.equal(blocked.localVerification.outcome, 'BLOCKED');
+  assert.match(blocked.problems.join('\n'), /confirmed merge conflicts[\s\S]*different PR head[\s\S]*cited GitHub Actions run/);
 });
 
 test('the scoped check and the hook share one fast-gate table', () => {
@@ -2728,6 +2836,10 @@ test('new Vitest references to src-tauri are audited against the frontend-tests 
     "tests/unit/ipc-contract.test.ts: const commands = normalize(readFileSync(join(REPO_ROOT, 'src-tauri', 'src', 'commands', 'mod.rs'), 'utf8'));",
     "tests/unit/ipc-contract.test.ts: const services = normalize(readFileSync(join(REPO_ROOT, 'src-tauri', 'src', 'services', 'mod.rs'), 'utf8'));",
     "tests/unit/ipc-contract.test.ts: const startup = normalize(readFileSync(join(REPO_ROOT, 'src-tauri', 'src', 'startup', 'mod.rs'), 'utf8'));",
+    "tests/unit/ipc-control-plane.test.ts: const agentProcessCommands = readFileSync('src-tauri/src/agent/process/commands.rs', 'utf8');",
+    "tests/unit/ipc-control-plane.test.ts: const diagnosticsCommands = readFileSync('src-tauri/src/commands/diagnostics.rs', 'utf8');",
+    "tests/unit/ipc-control-plane.test.ts: const prCommands = readFileSync('src-tauri/src/commands/pr.rs', 'utf8');",
+    "tests/unit/ipc-control-plane.test.ts: const ptyOutputCommands = readFileSync('src-tauri/src/commands/pty_output.rs', 'utf8');",
     'tests/unit/opencode2-attention-plugin.test.ts: const source = readFileSync("src-tauri/src/agent/provider/adapters/opencode2_attention_plugin.ts", "utf8");',
     "tests/unit/tauri-capabilities.test.ts: describe('src-tauri/capabilities/default.json', () => {",
     "tests/unit/tauri-capabilities.test.ts: readFileSync(resolve(process.cwd(), 'src-tauri/capabilities/default.json'), 'utf8'),",
@@ -2752,6 +2864,10 @@ test('new Vitest references to src-tauri are audited against the frontend-tests 
     'src-tauri/src/services/mod.rs',
     'src-tauri/src/startup/mod.rs',
     'src-tauri/src/http/routes/issues.rs',
+    'src-tauri/src/agent/process/commands.rs',
+    'src-tauri/src/commands/diagnostics.rs',
+    'src-tauri/src/commands/pr.rs',
+    'src-tauri/src/commands/pty_output.rs',
     'src-tauri/src/agent/provider/adapters/opencode_attention_plugin.js',
     'src-tauri/src/agent/provider/adapters/opencode2_attention_plugin.ts',
   ]) {

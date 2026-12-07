@@ -1,3 +1,4 @@
+import { Channel } from '@tauri-apps/api/core';
 import { _invoke } from './_invoke';
 import type { BranchInfo } from '../../types/generated/BranchInfo';
 import type { DiffCounts } from '../../types/generated/DiffCounts';
@@ -11,6 +12,7 @@ import type { GitRepoPruneInfo } from '../../types/generated/GitRepoPruneInfo';
 import type { GitSummary } from '../../types/generated/GitSummary';
 import type { GitSyncResult } from '../../types/generated/GitSyncResult';
 import type { HoldingWorktree } from '../../types/generated/HoldingWorktree';
+import type { MeshGitStateBatch } from '../../types/generated/MeshGitStateBatch';
 import type { MeshGitStatic } from '../../types/generated/MeshGitStatic';
 import type { MeshHealth } from '../../types/generated/MeshHealth';
 import type { PoolFillFailure } from '../../types/generated/PoolFillFailure';
@@ -21,6 +23,7 @@ import type { WorktreeCleanupDismissalResult } from '../../types/generated/Workt
 import type { RestoreResult } from '../../types/generated/RestoreResult';
 import type { WorktreeInfo } from '../../types/generated/WorktreeInfo';
 import type { GitStatus } from '../../types/generated/GitStatus';
+import type { ChangedFileList } from '../../types/generated/ChangedFileList';
 
 export type DiffLineType = 'context' | 'add' | 'remove';
 
@@ -110,17 +113,31 @@ export type { DiffCounts };
  * hunks; the centre diff overlay loads a single file only after the user
  * chooses it. */
 export const nodeChangedFiles = (nodeId: number) =>
-  _invoke<GitStatus[]>('node_changed_files', { nodeId });
+  _invoke<ChangedFileList>('node_changed_files', { nodeId });
 
-export type { GitStatus };
+export type { GitStatus, ChangedFileList };
 
 export const getGitStatus = (path: string) =>
-  _invoke<GitStatus[]>('get_git_status', { path });
+  _invoke<ChangedFileList>('get_git_status', { path });
 
 export type { GitBranchStatus };
 
 export const getGitBranchStatus = (path: string) =>
   _invoke<GitBranchStatus | null>('get_git_branch_status', { path });
+
+export const getMeshGitStateBatch = (
+  branchPaths: string[],
+  meshIds: number[],
+  onRows?: (batch: MeshGitStateBatch) => void,
+) => {
+  const rowChannel = new Channel<MeshGitStateBatch>();
+  rowChannel.onmessage = (batch) => onRows?.(batch);
+  return _invoke<MeshGitStateBatch>('get_mesh_git_state_batch', {
+    branchPaths,
+    meshIds,
+    onRows: rowChannel,
+  });
+};
 
 export type { GitSummary };
 

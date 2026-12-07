@@ -207,6 +207,14 @@ export const setProxiedProviderOrder = async (
   }
 };
 
+export const setProviderAccountOrder = async (order: string[]): Promise<void> => {
+  try {
+    await _invoke<void>('set_provider_account_order', { order });
+  } finally {
+    setProviderListPromise(null);
+  }
+};
+
 // ----- Provider accounts -------------------------------------------------
 
 export const getProviderAccounts = () =>

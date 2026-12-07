@@ -38,6 +38,7 @@ import {
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const action = fs.readFileSync(path.join(repoRoot, '.github', 'actions', 'install-linux-build-deps', 'action.yml'), 'utf8');
+const verifyWorkflow = fs.readFileSync(path.join(repoRoot, '.github', 'workflows', 'verify.yml'), 'utf8');
 
 /** A line of `apt-get install --print-uris` output. */
 function uriLine(name, size = 1024) {
@@ -177,6 +178,22 @@ test('the cache is saved unless the exact set is already stored', () => {
   assert.match(condition, /cache-hit\s*!=\s*'true'/, `the save step must write the entry unless the exact set is already stored, got: ${condition}`);
   assert.doesNotMatch(condition, /cache-matched-key/, '`cache-matched-key` is set for a fallback hit too, so it cannot stand in for "the exact set is stored"');
 });
+
+test('artifact-only Rust shards install runtime libraries rather than the compile toolchain', () => {
+  const shardStart = verifyWorkflow.indexOf('\n  rust-tests:\n');
+  const nonshardStart = verifyWorkflow.indexOf('\n  rust-nonshard:\n');
+  assert.ok(shardStart > -1 && nonshardStart > shardStart, 'verify.yml no longer has a separate Rust shard job');
+  const shards = verifyWorkflow.slice(shardStart, nonshardStart);
+  assert.match(shards, /uses: \.\/\.github\/actions\/install-linux-build-deps[\s\S]*?runtime-only: ['"]?true/, 'the artifact-consuming shards must opt into the runtime-only package set');
+  assert.match(action, /runtime-only:/, 'the composite action has no runtime-only input');
+  assert.match(action, /libwebkit2gtk-4\.1-0/, 'the runtime set must provide the WebKit library the prebuilt test binary loads');
+  const runtimeList = action.match(/RUNTIME_PACKAGES="([^"]+)"/)?.[1] ?? '';
+  assert.ok(runtimeList, 'the runtime package list is not defined once under RUNTIME_PACKAGES');
+  for (const compileOnly of ['build-essential', 'libwebkit2gtk-4.1-dev', 'lld', 'patchelf']) {
+    assert.ok(!runtimeList.split(/\s+/).includes(compileOnly), `${compileOnly} is compile tooling, not a runtime library`);
+  }
+});
+
 
 test('the package list is defined once and shared with the install', () => {
   // Two copies of the package list drift, and the resolved set then names

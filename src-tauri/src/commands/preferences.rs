@@ -6,6 +6,7 @@
 //! `save` round-trip + optional `app.emit`. They run on Tauri's IPC
 //! worker, NOT the bounded tokio pool. Issue #1380 review point 4.
 
+use crate::diagnostics::ipc::IpcEmitter;
 use crate::preferences::resolver::cascade::{
     apply_capability_mask, field_inputs, harness_config_str,
 };
@@ -16,7 +17,7 @@ use crate::preferences::{
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use tauri::{command, AppHandle, Emitter};
+use tauri::{command, AppHandle};
 use ts_rs::TS;
 
 /// Read the persisted buildmesh-wide preferences. Always returns a value —
@@ -58,7 +59,7 @@ pub fn get_preferences_health() -> Result<PreferencesHealth, String> {
 #[command]
 pub fn restore_preferences_backup(app: AppHandle) -> Result<RecoveryOutcome, String> {
     let outcome = preferences::restore_backup()?;
-    let _ = app.emit("provider-list-changed", ());
+    let _ = app.emit_ipc("provider-list-changed", ());
     Ok(outcome)
 }
 
@@ -71,7 +72,7 @@ pub fn restore_preferences_backup(app: AppHandle) -> Result<RecoveryOutcome, Str
 #[command]
 pub fn reset_app_preferences(app: AppHandle) -> Result<RecoveryOutcome, String> {
     let outcome = preferences::reset()?;
-    let _ = app.emit("provider-list-changed", ());
+    let _ = app.emit_ipc("provider-list-changed", ());
     Ok(outcome)
 }
 
@@ -296,7 +297,7 @@ pub fn set_app_worktree_directory(app: AppHandle, directory: Option<String>) -> 
     preferences::save(prefs)?;
     // Notify first (`None` = every inheriting mesh may have moved), then
     // enqueue the rebuild — both read the committed preferences.
-    let _ = app.emit(
+    let _ = app.emit_ipc(
         crate::commands::mesh_properties::WORKTREE_DIR_CHANGED_EVENT,
         Option::<i64>::None,
     );
@@ -346,7 +347,7 @@ pub fn get_worktree_directory_config(mesh_id: i64) -> Result<WorktreeDirectoryCo
 #[command]
 pub fn set_harness_order(app: AppHandle, order: Vec<String>) -> Result<(), String> {
     preferences::set_harness_order(order)?;
-    let _ = app.emit("provider-list-changed", ());
+    let _ = app.emit_ipc("provider-list-changed", ());
     Ok(())
 }
 
@@ -371,7 +372,14 @@ pub fn set_proxied_provider_order(
     provider_ids: Vec<String>,
 ) -> Result<(), String> {
     preferences::set_proxied_provider_order(harness_id, provider_ids)?;
-    let _ = app.emit("provider-list-changed", ());
+    let _ = app.emit_ipc("provider-list-changed", ());
+    Ok(())
+}
+
+#[command]
+pub fn set_provider_account_order(app: AppHandle, order: Vec<String>) -> Result<(), String> {
+    preferences::set_provider_account_order(order)?;
+    let _ = app.emit_ipc("provider-list-changed", ());
     Ok(())
 }
 
@@ -445,7 +453,7 @@ pub fn upsert_provider_account(app: AppHandle, account: ProviderAccount) -> Resu
         crate::services::usage::invalidate_cache();
         harnesses
     };
-    let _ = app.emit("provider-list-changed", ());
+    let _ = app.emit_ipc("provider-list-changed", ());
     for harness_id in codex_harnesses {
         schedule_pairing_verification(app.clone(), harness_id, account_id.clone());
     }
@@ -474,7 +482,7 @@ pub async fn create_custom_provider(
     })
     .await?;
     crate::services::usage::invalidate_cache();
-    let _ = app.emit("provider-list-changed", ());
+    let _ = app.emit_ipc("provider-list-changed", ());
     if surface == preferences::ApiSurface::OpenAI {
         let option =
             crate::agent::provider::SpawnOptionId::from(configuration.spawn_option_id.as_str());
@@ -498,7 +506,7 @@ pub fn remove_provider_account(app: AppHandle, id: String) -> Result<(), String>
     preferences::remove_provider_account(&mut prefs, &id);
     preferences::save(prefs)?;
     crate::services::usage::invalidate_cache();
-    let _ = app.emit("provider-list-changed", ());
+    let _ = app.emit_ipc("provider-list-changed", ());
     Ok(())
 }
 
@@ -554,11 +562,11 @@ trait PairingVerificationEvents {
 
 impl PairingVerificationEvents for AppHandle {
     fn verification_changed(&self, record: &PairingVerification) {
-        let _ = self.emit("pairing-verification-changed", record);
+        let _ = self.emit_ipc("pairing-verification-changed", record);
     }
 
     fn provider_list_changed(&self) {
-        let _ = self.emit("provider-list-changed", ());
+        let _ = self.emit_ipc("provider-list-changed", ());
     }
 }
 
@@ -771,7 +779,7 @@ pub fn attach_proxied_provider(
         crate::services::usage::invalidate_cache();
         surface == preferences::ApiSurface::OpenAI
     };
-    let _ = app.emit("provider-list-changed", ());
+    let _ = app.emit_ipc("provider-list-changed", ());
     if should_verify {
         schedule_pairing_verification(app, harness_id, provider_id);
     }
@@ -820,7 +828,7 @@ pub fn update_provider_pairing(
         preferences::save(prefs)?;
         should_verify
     };
-    let _ = app.emit("provider-list-changed", ());
+    let _ = app.emit_ipc("provider-list-changed", ());
     if should_verify {
         schedule_pairing_verification(app, harness_id, provider_id);
     }
@@ -838,7 +846,7 @@ pub fn remove_provider_pairing(
     let mut prefs = preferences::load()?;
     preferences::remove_provider_pairing(&mut prefs, &harness_id, &provider_id);
     preferences::save(prefs)?;
-    let _ = app.emit("provider-list-changed", ());
+    let _ = app.emit_ipc("provider-list-changed", ());
     Ok(())
 }
 

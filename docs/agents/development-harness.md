@@ -7,7 +7,7 @@ it does not change their state machine or automatically publish anything.
 
 ## Start and resume
 
-Run from the intended worktree with Git, Node/npm, and installed dependencies.
+Run from the intended worktree with Git, Node/npm, Bun, and installed dependencies.
 Rust checks also require Cargo and the Tauri platform dependencies. Browser
 smoke requires `npx playwright install chromium`. Windows worktree setup is
 documented in [Worktree setup](#worktree-setup).
@@ -210,9 +210,11 @@ On Windows, run Rust checks through `scripts/rust-test-shards.mjs` or
 absolute Cargo target (`link-deps --cargo-target`) reuses dependencies and
 satisfies the git gates (ADR 0044).
 Cargo can otherwise report a different worktree's same-name test binary as
-fresh; the runner checks the worktree stamp, rebuilds this repository's packages
-when needed, and copies binaries out before running them. A task-local
-`CARGO_TARGET_DIR` avoids that package rebuild when worktrees verify concurrently.
+fresh; the runner opts test compilation into the worktree stamp, checks it,
+rebuilds this repository's packages when needed, and copies binaries out before
+running them. Ordinary release builds do not carry the stamp, so their unchanged
+package artifacts remain reusable across worktrees. A task-local `CARGO_TARGET_DIR`
+avoids that package rebuild when worktrees verify concurrently.
 
 ## Isolated review checks
 
@@ -324,10 +326,12 @@ It is deliberately weaker than `verify`, which stays the completion gate:
   An edit to `tests/agent-infra/**`, `tests/e2e/**` or `tests/lint-fixtures/**`
   does not start Vitest, because those tests are not in the Vitest run and
   `vitest --changed` would select nothing.
-- It runs the `#[path]` guard because a Rust-only diff is exactly the one that
-  skips `agent-tests`, where the guard otherwise lives. `agent-tests` and the
-  `rust-paths` gate call the same `pathIncludeDrift` function, so they cannot
-  disagree about the table.
+- It derives the scope for a Rust `#[path]` module from the declaration. The
+  `rust-paths` gate checks that the included source and its route resolve
+  before Cargo starts. Explicit routes still cover shared suites, non-Rust
+  inputs and platform-gated suites that need a runnable parent.
+- Edits to the shared PR-feed fixture builder, its TypeScript project or
+  generated wire types run `npm run check:wire-fixtures`.
 
 ## Verify and finish
 
@@ -490,8 +494,9 @@ full hash are two identities for one commit, and both sides of the
 `binding-drift` comparison use the resolved one (issue #2350).
 
 That identity also covers the environment the gates ran in — `NODE_OPTIONS`,
-`RUSTFLAGS`, `CARGO_TARGET_DIR`, `CC`, `CXX` and `TS_RS_EXPORT_DIR` — so a
-receipt describes one run rather than one tree. Keeping `CARGO_TARGET_DIR` in
+`RUSTFLAGS`, `BUILDMESH_RUST_DEBUG_SYMBOLS`, `CARGO_PROFILE_DEV_DEBUG`,
+`CARGO_PROFILE_TEST_DEBUG`, `CARGO_TARGET_DIR`, `CC`, `CXX` and
+`TS_RS_EXPORT_DIR` — so a receipt describes one run rather than one tree. Keeping `CARGO_TARGET_DIR` in
 it is a deliberate call, not an oversight: the variable redirects build output,
 so the harness treats a change to it as a change of run and asks for
 verification again (issue #2377). Verifying under one target directory and
@@ -919,5 +924,5 @@ verification time, failed gates, phase durations and recovery use. Phase and
 task elapsed time include idle time; they do not measure active CPU work or
 tokens. Native token counters and causal first-pass improvement metrics
 are future work. Promote repeated failures into captured fixtures or an
-executable regression, using the [audit](harness-audit-2026-10-02.md) as the
+executable regression, using the [audit](../archive/2026-10/harness-audit-2026-10-02.md) as the
 initial evidence. Avoid adding every incident to always-on instructions.

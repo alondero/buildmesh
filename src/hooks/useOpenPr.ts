@@ -1,13 +1,27 @@
+import { useEffect } from 'react';
 import { createDualKeyCache } from '../lib/pathInvalidatedCache';
 import { usePathInvalidatedQuery } from './usePathInvalidatedQuery';
-import { getOpenPrForNode, type OpenPr } from '../lib/tauri';
+import {
+  getOpenPrForNode,
+  getOpenPrRemoteStateForNode,
+  type OpenPr,
+  type OpenPrLookup,
+  type OpenPrRemoteState,
+} from '../lib/tauri';
 
 // Module-level shared client (keyed by nodeId, with a separate git path
 // the GIT_CHANGED subscription matches). Multiple `useOpenPr` instances
 // for the same nodeId dedup their fetches via the primitive's pending
 // map; instances for different nodeIds each have their own cache entry,
 // sharing the bus-level GIT_CHANGED subscription.
-const prClient = createDualKeyCache<number, OpenPr>({
+const NORMAL_REFETCH_INTERVAL_MS = 60_000;
+const PERMANENT_NEGATIVE_REFETCH_INTERVAL_MS = 24 * 60 * 60_000;
+const REMOTE_REPROBE_INTERVAL_MS = 60_000;
+
+const isPermanentNegativeRemote = (state: OpenPrRemoteState | undefined) =>
+  state === 'missing' || state === 'non_github';
+
+const prClient = createDualKeyCache<number, OpenPrLookup>({
   fetcher: getOpenPrForNode,
   name: 'useOpenPr',
   // Every agent file-write fires GIT_CHANGED, but the fetcher is a live
@@ -17,7 +31,10 @@ const prClient = createDualKeyCache<number, OpenPr>({
   // Manual `refresh()`/`invalidate()` are not gated, so buildmesh's own
   // spawn / create / merge flows force an immediate re-fetch (issues #780,
   // #1004).
-  minRefetchIntervalMs: 60_000,
+  refetchIntervalFor: (_lastReadMs, lookup) =>
+    isPermanentNegativeRemote(lookup?.remote_state)
+      ? PERMANENT_NEGATIVE_REFETCH_INTERVAL_MS
+      : NORMAL_REFETCH_INTERVAL_MS,
 });
 
 /**
@@ -43,35 +60,43 @@ export function useOpenPr(nodeId: number, gitPath: string | null): {
     nodeId,
     gitPath,
   );
-  return { pr: data, loading, refresh };
+  const remoteState = data?.remote_state;
+
+  useEffect(() => {
+    if (!isPermanentNegativeRemote(remoteState)) return;
+    let cancelled = false;
+    const probe = () => {
+      getOpenPrRemoteStateForNode(nodeId)
+        .then((state) => {
+          if (!cancelled && state === 'github') refresh();
+        })
+        .catch(() => undefined);
+    };
+    const timer = setInterval(probe, REMOTE_REPROBE_INTERVAL_MS);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [nodeId, remoteState, refresh]);
+
+  return { pr: data?.pr ?? null, loading, refresh };
 }
 
-/**
- * Force-invalidate the Open PR cache for every subscriber whose git
- * path matches `gitPath`, bypassing the 60s `minRefetchIntervalMs`
- * freshness window on bus-driven refetch.
- *
- * Use after buildmesh's own write-paths that change a node's PR state
- * (the Probe Panel's `merge_pr` flow is the current caller — issue
- * #780). Without this, the Open PR chip in `GridNodeHeader` would lag
- * up to 60s waiting for the freshness window to expire before
- * re-fetching, even though GitHub's response has already flipped to
- * `null`.
- *
- * The match-by-path is sufficient because each `useOpenPr` instance
- * subscribes to its own node's resolved `gitPath` (`getNodeGitPath`).
- * The Probe Panel passes the merged PR's head-ref-owning node's
- * `getNodeGitPath(node)` to scope the invalidation to exactly that
- * chip. Callback-only subscribers on the same path (from
- * `subscribeGitPathInvalidation`) also fire.
- *
- * Symmetric to the hook's `refresh()` — both drop the freshness stamp
- * + trigger a re-fetch — but doesn't require a hook instance to be
- * mounted. Caller only needs to know the node's `gitPath`, which the
- * Probe Panel derives from `agentNodes` filtered by branch match.
- */
 export function refreshOpenPrByPath(gitPath: string): void {
   prClient.notifyByPath(gitPath);
+}
+
+export async function lookupOpenPrForNode(nodeId: number): Promise<OpenPr | null> {
+  const cached = prClient.read(nodeId);
+  const fetchedAt = prClient.fetchedAt(nodeId);
+  if (cached !== undefined && fetchedAt !== undefined) {
+    const interval = isPermanentNegativeRemote(cached?.remote_state)
+      ? PERMANENT_NEGATIVE_REFETCH_INTERVAL_MS
+      : NORMAL_REFETCH_INTERVAL_MS;
+    if (Date.now() - fetchedAt < interval) return cached?.pr ?? null;
+  }
+  const lookup = await prClient.refresh(nodeId);
+  return lookup?.pr ?? null;
 }
 
 /**

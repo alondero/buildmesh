@@ -9,6 +9,9 @@ export type TerminalWriteData = string | Uint8Array;
  */
 type WriteFn = (data: TerminalWriteData, done?: () => void) => void;
 type SchedulerFn = (cb: () => void) => void;
+type HiddenSchedulerFn = (cb: () => void) => void;
+
+export const HIDDEN_FLUSH_INTERVAL_MS = 250;
 
 /**
  * Cap on unflushed bytes buffered per node. The flush scheduler is
@@ -55,6 +58,8 @@ export const MAX_PENDING_CHUNKS = 4096;
  */
 export const MAX_INFLIGHT_WRITES = 4;
 
+export const MAX_FLUSH_BYTES = 128 * 1024;
+
 /**
  * Maximum payload size that takes the interactive fast path (issue #1122).
  * A single-byte keystroke echo lands here: the writer ships it straight to
@@ -93,6 +98,8 @@ interface BufferEntry {
   head: number;
   pendingBytes: number;
   frameRequested: boolean;
+  hiddenFlushScheduled: boolean;
+  attached: boolean;
   /** Payloads handed to xterm that have not reported parse completion. */
   inFlight: number;
   /** True when the registered sink reports parse completion via `done`. */
@@ -105,6 +112,13 @@ interface BufferEntry {
  * evictions, so eviction stays O(1) per chunk (issue #2018).
  */
 const COMPACT_AFTER = 1024;
+
+function compactEntry(entry: BufferEntry): void {
+  if (entry.head >= COMPACT_AFTER && entry.head * 2 >= entry.chunks.length) {
+    entry.chunks = entry.chunks.slice(entry.head);
+    entry.head = 0;
+  }
+}
 
 function byteLength(data: TerminalWriteData): number {
   return typeof data === 'string' ? data.length : data.byteLength;
@@ -204,6 +218,34 @@ function releaseAll(entry: BufferEntry): void {
   entry.pendingBytes = 0;
 }
 
+function flushChunkCount(entry: BufferEntry): number {
+  let count = 0;
+  let bytes = 0;
+  for (let index = entry.head; index < entry.chunks.length; index++) {
+    const size = byteLength(entry.chunks[index]);
+    if (count > 0 && bytes + size > MAX_FLUSH_BYTES) break;
+    bytes += size;
+    count++;
+  }
+  return count;
+}
+
+function consumeFlushedChunks(entry: BufferEntry, count: number): void {
+  if (count === entry.chunks.length - entry.head) {
+    releaseAll(entry);
+    return;
+  }
+  let flushedBytes = 0;
+  for (let offset = 0; offset < count; offset++) {
+    const index = entry.head + offset;
+    flushedBytes += byteLength(entry.chunks[index]);
+    entry.chunks[index] = EVICTED;
+  }
+  entry.head += count;
+  entry.pendingBytes -= flushedBytes;
+  compactEntry(entry);
+}
+
 interface FlushOptions {
   /** Called when a budgeted payload finishes parsing (see `flushFrame`). */
   onComplete?: () => void;
@@ -215,10 +257,10 @@ interface FlushOptions {
 }
 
 function flushEntry(entry: BufferEntry, writeFn: WriteFn | undefined, options: FlushOptions = {}): void {
-  const count = entry.chunks.length - entry.head;
+  const count = flushChunkCount(entry);
   if (count === 0 || !writeFn) return;
   const chunks = coalesceChunks(entry.chunks, entry.head, count);
-  releaseAll(entry);
+  consumeFlushedChunks(entry, count);
   for (const chunk of chunks) {
     if (!entry.completionAware || options.budget === false) {
       writeFn(chunk);
@@ -315,9 +357,16 @@ export class TerminalWriter {
   private entries = new Map<number, BufferEntry>();
   private writeFns = new Map<number, WriteFn>();
   private scheduler: SchedulerFn;
+  private hiddenScheduler: HiddenSchedulerFn;
 
-  constructor(scheduler: SchedulerFn = (cb) => requestAnimationFrame(cb)) {
+  constructor(
+    scheduler: SchedulerFn = (cb) => requestAnimationFrame(cb),
+    hiddenScheduler: HiddenSchedulerFn = (cb) => {
+      setTimeout(cb, HIDDEN_FLUSH_INTERVAL_MS);
+    },
+  ) {
     this.scheduler = scheduler;
+    this.hiddenScheduler = hiddenScheduler;
   }
 
   register(nodeId: number, writeFn: WriteFn, options: TerminalWriterOptions = {}): void {
@@ -326,10 +375,21 @@ export class TerminalWriter {
       head: 0,
       pendingBytes: 0,
       frameRequested: false,
+      hiddenFlushScheduled: false,
+      attached: true,
       inFlight: 0,
       completionAware: options.completionAware === true,
     });
     this.writeFns.set(nodeId, writeFn);
+  }
+
+  setAttached(nodeId: number, attached: boolean): void {
+    const entry = this.entries.get(nodeId);
+    if (!entry || entry.attached === attached) return;
+    entry.attached = attached;
+    if (entry.chunks.length > entry.head) {
+      this.scheduleFlush(nodeId, entry);
+    }
   }
 
   unregister(nodeId: number): void {
@@ -360,7 +420,7 @@ export class TerminalWriter {
       count--;
       entry.pendingBytes -= byteLength(dropped);
     }
-    this.compact(entry);
+    compactEntry(entry);
     // Fast path: a single small interactive echo (issue #1122) goes
     // straight to xterm. Without this, the chain is
     //   `agent-output` event → TerminalWriter rAF → term.write →
@@ -385,6 +445,7 @@ export class TerminalWriter {
     // bulk backlog. At most INTERACTIVE_FAST_PATH_BYTES per echo, it cannot
     // itself become a backlog.
     if (
+      entry.attached &&
       entry.pendingBytes <= INTERACTIVE_FAST_PATH_BYTES &&
       count === 1 &&
       !entry.frameRequested &&
@@ -396,28 +457,26 @@ export class TerminalWriter {
     this.scheduleFlush(nodeId, entry);
   }
 
-  /**
-   * Reclaim the evicted prefix once it dominates the backing store, so the
-   * array cannot grow past roughly twice the live window. `slice` also covers
-   * the fully-drained case (an empty result), so no separate branch is needed.
-   */
-  private compact(entry: BufferEntry): void {
-    if (entry.head >= COMPACT_AFTER && entry.head * 2 >= entry.chunks.length) {
-      entry.chunks = entry.chunks.slice(entry.head);
-      entry.head = 0;
-    }
-  }
-
   private scheduleFlush(nodeId: number, entry: BufferEntry): void {
-    if (entry.frameRequested) return;
-    entry.frameRequested = true;
-    this.scheduler(() => this.flushFrame(nodeId, entry));
+    if (entry.attached) {
+      if (entry.frameRequested) return;
+      entry.frameRequested = true;
+      this.scheduler(() => this.flushFrame(nodeId, entry, 'visible'));
+      return;
+    }
+    if (entry.frameRequested || entry.hiddenFlushScheduled) return;
+    entry.hiddenFlushScheduled = true;
+    this.hiddenScheduler(() => this.flushFrame(nodeId, entry, 'hidden'));
   }
 
-  private flushFrame(nodeId: number, entry: BufferEntry): void {
+  private flushFrame(nodeId: number, entry: BufferEntry, kind: 'visible' | 'hidden'): void {
     // Cleared first so an append landing during the flush can request a fresh
     // frame.
-    entry.frameRequested = false;
+    if (kind === 'visible') {
+      entry.frameRequested = false;
+    } else {
+      entry.hiddenFlushScheduled = false;
+    }
     if (this.entries.get(nodeId) !== entry) return;
     if (entry.completionAware && entry.inFlight >= MAX_INFLIGHT_WRITES) {
       // xterm is still parsing. Return WITHOUT re-arming: `onComplete` below
@@ -437,6 +496,9 @@ export class TerminalWriter {
         }
       },
     });
+    if (!entry.completionAware && this.entries.get(nodeId) === entry && entry.chunks.length > entry.head) {
+      this.scheduleFlush(nodeId, entry);
+    }
   }
 
   has(nodeId: number): boolean {

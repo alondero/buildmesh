@@ -1,62 +1,4 @@
 #requires -Version 5.1
-<#
-.SYNOPSIS
-  One command for a trustworthy green bar on Windows / inside a git worktree.
-
-.DESCRIPTION
-  Raw `cargo test` / `vitest` silently misbehave in this repo's Windows worktrees.
-  This wrapper bakes in the workarounds that are otherwise tribal knowledge (and
-  that weaker models repeatedly forget), so the result you see is the truth:
-
-    * Builds dist/mobile/ first — a fresh worktree has no dist/ (it's gitignored),
-      and the Rust test `mobile_assets_include_built_index_html` rust-embeds
-      dist/mobile/index.html, so `cargo test` panics without it.
-    * Scrubs the environment an agent shell leaks (issue #1426), and prints the
-      names it cleared. NODE_ENV=production is the load-bearing one: React's
-      production build exports no `act`, so every .tsx test fails with
-      `React.act is not a function`.
-    * Runs vitest with --pool=threads — the default forks pool silently times out
-      every worker in a worktree and reports PASS(0) FAIL(0) exit 0 (false green).
-    * Runs the Rust suite through scripts/rust-test-shards.mjs. The runner
-      compiles inside src-tauri, so ts-rs keeps bindings under
-      src/types/generated, and a shared src-tauri/target cannot execute
-      another worktree's test binary (issue #2339).
-
-  A leaked npm_config_omit=dev has usually already done its damage before this
-  script runs: `npm ci` / `npm install` honour it and install no devDependencies,
-  leaving a worktree without vite, vitest, jsdom or typescript. That repair
-  cannot be made from here — reinstall the worktree with `npm ci --include=dev`.
-
-  Situational escalations NOT applied by default (add the flag if you hit them):
-    -CleanRust         cargo clean -p buildmesh first (incremental stale binary:
-                       new #[test] fns don't run, count looks unchanged)
-    -SerialRust        one libtest thread per process. Diagnostic only, not a
-                       fix: every DB-backed test installs its own database for
-                       its own thread (issue #2048), so the suite is
-                       parallel-safe. Reach for this to tell an ordering-
-                       dependent failure (a process-global keyed by an id that
-                       two tests can now share) apart from a real one.
-
-.PARAMETER Target
-  unit | integration | rust | docs | all | all-ts  (default: all)
-
-  all    = agent checks + frontend build + unit + integration + Rust shards
-           (the default green bar; integration added in issue #1257 to
-           match the GitHub Actions quality job)
-  all-ts = unit vitest + integration vitest + npm run build (full TS
-           green bar, mirrors the TS gates the GitHub Actions quality job
-           runs on PRs — local parity with CI without spending 13
-           minutes on a Rust build)
-  docs   = documentation contract tests, local-link/anchor validation, and
-           source-to-documentation drift checks
-
-.EXAMPLE
-  scripts\check.ps1                 # full green bar (mobile build + unit + integration + rust)
-  scripts\check.ps1 unit            # just the TS unit suite, correct pool
-  scripts\check.ps1 rust -SerialRust
-  scripts\check.ps1 all-ts          # full TS gates (unit + integration + build)
-  scripts\check.ps1 docs            # documentation contract only
-#>
 [CmdletBinding()]
 param(
   [ValidateSet('unit', 'integration', 'rust', 'docs', 'all', 'all-ts')]
@@ -188,7 +130,7 @@ function Ensure-MobileBuilt {
 }
 
 function Invoke-Unit {
-  Write-Host '== unit (vitest --pool=threads) ==' -ForegroundColor Cyan
+  Write-Host '== unit (vitest --pool=vmThreads) ==' -ForegroundColor Cyan
   Push-Location $repo
   # PowerShell 5.1 promotes any stderr line from a native exe (vitest's child
   # node) into a NativeCommandError record. Under the script-wide
@@ -202,7 +144,7 @@ function Invoke-Unit {
   $prevPref = $ErrorActionPreference
   try {
     $ErrorActionPreference = 'Continue'
-    & npx vitest run --pool=threads tests/unit
+    & npx vitest run --pool=vmThreads tests/unit
   } finally {
     $ErrorActionPreference = $prevPref
     Pop-Location
@@ -214,14 +156,12 @@ function Invoke-Integration {
   # Issue #1257 — the jsdom integration suite (terminal container
   # reuse/reparenting, focus guardian, auto-spawn) ships and is
   # maintained, but used to only run when a developer remembered.
-  # CI now gates it; this gives the same gate locally. No Tauri runtime
-  # required — same `--pool=threads` rationale as Invoke-Unit.
-  Write-Host '== integration (vitest --pool=threads) ==' -ForegroundColor Cyan
+  Write-Host '== integration (vitest --pool=vmThreads) ==' -ForegroundColor Cyan
   Push-Location $repo
   $prevPref = $ErrorActionPreference
   try {
     $ErrorActionPreference = 'Continue'
-    & npx vitest run --pool=threads tests/integration
+    & npx vitest run --pool=vmThreads tests/integration
   } finally {
     $ErrorActionPreference = $prevPref
     Pop-Location

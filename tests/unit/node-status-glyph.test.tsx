@@ -8,9 +8,11 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { NodeStatusGlyph } from '../../src/components/shared/NodeStatusGlyph';
 import { STATUS_CONFIG } from '../../src/lib/status';
 import {
+  COMET_PERIOD_MS,
   glyphLabel,
   glyphTitle,
   orbitFor,
+  sharedClockDelayMs,
 } from '../../src/lib/nodeStatusGlyph';
 import type { CircuitNodePresentation } from '../../src/lib/circuitNodePresentation';
 
@@ -178,6 +180,39 @@ describe('NodeStatusGlyph', () => {
       render(<NodeStatusGlyph {...base} circuit={ACTIVE} />);
       expect(screen.queryByRole('button')).toBeNull();
     });
+  });
+});
+
+describe('comet frame rate', () => {
+  const MAX_COMET_FPS = 10;
+
+  function cometStyle(): CSSStyleDeclaration {
+    const { container } = render(<NodeStatusGlyph {...base} circuit={ACTIVE} />);
+    const comet = container.querySelector<HTMLElement>('.node-glyph-comet');
+    expect(comet).toBeTruthy();
+    return comet!.style;
+  }
+
+  it(`advances in discrete steps at no more than ${MAX_COMET_FPS} frames per second`, () => {
+    const style = cometStyle();
+    const steps = /^steps\((\d+)(?:,\s*(?:end|jump-end))?\)$/.exec(style.animationTimingFunction);
+    expect(steps, `timing function was "${style.animationTimingFunction}"`).toBeTruthy();
+    const periodMs = Number.parseFloat(style.animationDuration);
+    const framesPerSecond = Number(steps![1]) / (periodMs / 1000);
+    expect(framesPerSecond).toBeGreaterThan(0);
+    expect(framesPerSecond).toBeLessThanOrEqual(MAX_COMET_FPS);
+  });
+
+  it('uses the shared-clock duration and delay', () => {
+    vi.spyOn(performance, 'now').mockReturnValue(5000);
+    const style = cometStyle();
+    expect(style.animationDuration).toBe(`${COMET_PERIOD_MS}ms`);
+    expect(style.animationDelay).toBe(`${sharedClockDelayMs(5000)}ms`);
+  });
+
+  it('leaves the timing function to the component, not a competing stylesheet rule', () => {
+    const cometRule = /\.node-glyph-comet\s*\{([^}]*)\}/.exec(APP_CSS)?.[1] ?? '';
+    expect(cometRule).not.toMatch(/animation-timing-function/);
   });
 });
 

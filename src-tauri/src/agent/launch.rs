@@ -302,7 +302,9 @@ pub(super) fn default_prepare<A: AgentProvider + ?Sized>(
             recipe.base_args.extend(adapter.agent_args(agent));
         }
     }
-    if !matches!(capabilities.effort_control, EffortControlKind::None) {
+    if !matches!(capabilities.effort_control, EffortControlKind::None)
+        && !adapter.effort_override_via_session_api()
+    {
         let model_encodes_effort = input
             .config
             .model

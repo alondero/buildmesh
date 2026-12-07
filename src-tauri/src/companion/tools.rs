@@ -1,5 +1,6 @@
 //! Bounded tools over the existing coordinator and spawn services.
 use super::CompanionState;
+use crate::diagnostics::ipc::IpcEmitter;
 use crate::{
     blocking::run_blocking,
     coordinator::{enrichment, node_digest},
@@ -7,7 +8,7 @@ use crate::{
 };
 use serde::Deserialize;
 use serde_json::{json, Value};
-use tauri::{AppHandle, Emitter};
+use tauri::AppHandle;
 use tokio::sync::watch;
 
 #[derive(Debug, Deserialize)]
@@ -482,7 +483,7 @@ async fn spawn_issue(
         Ok((node, intent))
     })
     .await?;
-    let _ = app.emit(
+    let _ = app.emit_ipc(
         "node-created",
         crate::commands::agent::NodeCreatedPayload { id: node.id },
     );

@@ -9,13 +9,13 @@ use super::reader::SpawnTimer;
 use super::wire::{emit_provider_error, emit_provider_warning};
 use super::{MeshSyncOutcome, MeshSyncWarningPayload};
 use crate::agent::session_lifecycle::SessionLifecycleSink as _;
+use crate::diagnostics::ipc::IpcEmitter;
 use crate::env;
 use crate::git::worktree::provision::{
     fork_remote_alias, locked_fetch_pr_head, provision_for_spawn, read_origin_ref_sha,
-    AppHandleSink, ProvisionHooks, SpawnContext, SpawnSource,
+    ProvisionHooks, SpawnContext, SpawnSource, WarmPoolSink,
 };
 use crate::models::{AgentNode, EnvType, Provider};
-use tauri::Emitter;
 
 /// Git/workspace inputs for this phase. Launch knobs (PTY size, prefill,
 /// cascade overrides) stay on [`super::launch::LaunchParams`].
@@ -199,7 +199,8 @@ pub(super) fn emit_sync_outcome_event(
                 message,
             })
         }
-        Err(crate::git::sync::FetchError::FetchFailed(reason)) => {
+        Err(crate::git::sync::FetchError::FetchFailed(reason))
+        | Err(crate::git::sync::FetchError::Busy(reason)) => {
             // The most common case: network down. We don't try to
             // distinguish "no network" from "auth failure" — both look
             // the same to `git fetch`. The user knows whether they
@@ -231,7 +232,7 @@ pub(super) fn emit_sync_outcome_event(
         }
     };
     if let Some(payload) = payload {
-        let _ = app.emit("mesh-sync-warning", payload);
+        let _ = app.emit_ipc("mesh-sync-warning", payload);
     }
 }
 
@@ -397,7 +398,7 @@ pub(super) async fn provision_workspace(
                                 message,
                                 session_id,
                             );
-                            let _ = app.emit(
+                            let _ = app.emit_ipc(
                                 "mesh-sync-warning",
                                 MeshSyncWarningPayload {
                                     node_id: session_id,
@@ -450,7 +451,7 @@ pub(super) async fn provision_workspace(
                     } else {
                         MeshSyncOutcome::PrHeadUnfetchable
                     };
-                    let _ = app.emit(
+                    let _ = app.emit_ipc(
                         "mesh-sync-warning",
                         MeshSyncWarningPayload {
                             node_id: session_id,
@@ -506,10 +507,7 @@ pub(super) async fn provision_workspace(
         ref_advanced_for_pool,
         pool_was_drained_by_this_spawn,
     };
-    let provision_sink = AppHandleSink {
-        app: app.clone(),
-        warm_claim,
-    };
+    let provision_sink = WarmPoolSink { warm_claim };
     timer.checkpoint("before_provision");
     let provision_result = tokio::task::spawn_blocking(move || {
         provision_for_spawn(provision_ctx, &provision_hooks, &provision_sink)

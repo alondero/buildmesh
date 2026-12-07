@@ -11,25 +11,31 @@ Terminal grids retain 300px-wide panes and scroll inside their workspace when
 the grid cannot fit; selecting a node brings its card into view without changing
 the grid's row topology or saved proportions.
 
-The canvas exposes four **View Modes** (wayfinder #982; state model #983; rendering #986) — Single plus the Mesh Grid, Pinned and All Nodes grids. Filtered (#1609) was a fifth mode until #2683 made search a narrowing of the chosen scope instead of a mode of its own. The active mode is a pure UI string-literal union — no backend serialises it. `deriveScope` in `src/lib/viewModes.ts` is the pure definition of the effective scope: the View Mode, the anchoring Mesh or none, whether the scope is Mesh-scoped, the visible and pre-filter node counts, and the Mesh the focused node contributes. `resolveSingleNode` is the Single-mode fallback (the active node, then the first node of the grid Single was entered from, then any node only when no filters are active).
+The canvas exposes five **View Modes** (wayfinder #982; state model #983; rendering #986): Single, Mesh Chat, and the Mesh Grid, Pinned and All Nodes grids. Search narrows the selected grid's scope. The active mode is a desktop UI string-literal union. `deriveScope` in `src/lib/viewModes.ts` is the pure definition of the effective scope: the View Mode, the anchoring Mesh or none, whether the scope is Mesh-scoped, the visible and pre-filter node counts, and the Mesh the focused node contributes. `resolveSingleNode` is the Single-mode fallback (the active node, then the first node of the grid Single was entered from, then any node only when no filters are active).
 
 React surfaces read that answer through `useScope` (`src/hooks/useScope.ts`). The hook is the only place that joins View Mode, the selected Mesh, and the active Agent Node for the scope question, and it delegates to those two functions instead of restating them. Keyboard traversal calls `readScope`, the same assembly against the current store snapshot. Mesh names are opt-in (`useScope({ meshNames: true })`) so a rename re-renders the title-bar scope indicator and not the terminal grid. Two rules that are not the grid scope live in the same module: `diffLensDiverged` closes a diff when the focused node or the selected Mesh leaves the lens the diff was opened on, and `selectedActivityMember` chooses which member a Node Activity card shows. Card selections stay a per-card subscription, so a utility toggle does not re-render every scope consumer. The grid render, the canvas empty state's counts, keyboard traversal (#987), the title-bar scope indicator, and unit tests therefore cannot disagree about the scope (#2071).
 
 - **single** — Solo the active node; subsumes the old maximize toggle. Escape returns to the grid mode `single` was entered from.
 - **mesh** — Scope to the sidebar-selected Mesh, and nothing else. There is no fallback chain: with no Mesh selected, Mesh Grid is an explicit empty state rather than a guessed Mesh, because silently showing the focused node's Mesh (or the first loaded Mesh) shows a scope the user never chose. Entering Mesh Grid with no Mesh selected opens the Mesh picker. Mesh selection is sticky — re-clicking the highlighted Mesh is a no-op while the canvas is already that Mesh's grid, and returns the canvas to that Mesh's grid from Pinned/Single (#2072).
 - **pinned** — Cross-mesh filter over `is_pinned`; deliberately never touches `selectedMeshId`.
+- **chat** — Show the selected Mesh's conversation in the canvas. The sidebar
+  and title bar picker switch the Mesh in place. With no selection, opening
+  Mesh Chat asks for one. Selecting a node in the sidebar opens its grid,
+  clicking a node author in the conversation solos that node in Single view,
+  and a saved Chat view restores with its Mesh on relaunch.
 - **all** — Every loaded node, across every mesh. All Nodes carries a one-way invariant: `viewMode === 'all'` requires `selectedMeshId === null`. `setViewMode` enforces this transition directly so callers remain side-effect-free.
 Search and the provider/status filters narrow the chosen Mesh, Pinned, or All Nodes scope. The title bar keeps that scope visible and offers search and reset. Single preserves the grid scope and filters it was entered from. Ctrl/Cmd+F returns from Single to that grid and focuses search; Ctrl/Cmd+Alt+G cycles Mesh, Pinned, and All Nodes.
 
 On first launch after this change, saved Filtered mode becomes All Nodes and retains its active filters, preserving cross-Mesh results. Filters saved while another mode was active were dormant and are cleared during migration; sorting is retained. Subsequent searches persist across reloads. The Mesh selection and the active Agent Node are persisted WITH the View Mode as one versioned navigation snapshot (#2793), so a relaunch restores the scope the user left; Mesh Grid still asks for a Mesh when there is nothing to restore, and never widens the scope on its own.
 
-The four-segment control is the bespoke `ViewModeSwitcher` in the title bar (below 1700px a single labelled `ViewSelector` names the View Mode and scope and holds both pickers, #2421; that tier is a JS tier, so it scales with the interface text size — 2550px at 150%); the adjacent scope indicator names that scope (the Mesh, or an honest cross-Mesh label carrying an Agent Node count) and doubles as the Mesh picker, so choosing a Mesh is one write that moves the canvas and the Mesh-owned Probe destinations together (#2074, #2077). The count in that label is the NARROWED count — how many Agent Nodes the current filters leave visible — and the scope's own size appears only as the denominator on the Filters control beside it, which counts "3/12"; the bar's "All meshes · 3 nodes" says "3 are visible". Deleting the Mesh the canvas was showing announces the move (#2076).
+The `ViewModeSwitcher` in the title bar shows the available views (below 1700px a single labelled `ViewSelector` names the View Mode and scope and holds both pickers, #2421; that tier is a JS tier, so it scales with the interface text size — 2550px at 150%). The adjacent scope indicator doubles as the Mesh picker, so choosing a Mesh moves the canvas and the Mesh-owned Probe destinations together (#2074, #2077). In grid modes, the node count reflects the current filters, and the Filters control shows the total, such as "3/12". Deleting the Mesh the canvas was showing announces the move (#2076).
 
 `src/lib/navigation.ts` owns desktop navigation across the mesh, agent activity,
 View Mode and Probe stores. `focusNode` can keep the current grid, follow the
 node into its mesh, or solo it; following a node from Single preserves the
-selected grid and its return mode. `enterMesh` restores the chosen mesh grid,
-optionally focusing a node and opening a Probe destination. `revealRun` selects
+selected grid and its return mode. `enterMesh` opens the chosen Mesh's chat
+when Chat is active and otherwise opens its grid. It can also focus a node
+and open a Probe destination. `revealRun` selects
 the owning mesh before requesting the run in Circuits. Store setters retain
 local invariants, including All Nodes clearing mesh selection; mesh selection
 no longer drives View Mode through a cross-store subscription. Lifecycle
@@ -82,9 +88,8 @@ The rules the plan keeps:
 - **Never guess a subject.** A deleted Mesh is dropped, never replaced with
   another repository; a deleted or archived Agent Node is dropped, never
   replaced with the first node that happens to be there.
-- **Land somewhere useful.** A Mesh Grid whose Mesh is gone lands in All
-  Nodes — a Mesh Grid with no Mesh selected is the empty workspace this issue
-  is about. Single whose node is gone lands in the grid Single was entered
+- **Land somewhere useful.** Mesh Grid and Mesh Chat land in All Nodes if
+  their saved Mesh is gone. Single whose node is gone lands in the grid Single was entered
   from. The loss is announced through the scope notice, which names what is
   gone and points at the scope label in the title bar as the way to choose
   again.
@@ -165,8 +170,11 @@ of resolving a neighbour. See
 for the destination mapping and mixed-ownership decisions, and
 [`docs/adr/0041-disclosure-over-capture.md`](../adr/0041-disclosure-over-capture.md) for why ADR-0029's pinning mandate was reversed in favour of disclosure (issue #2073). Issue #1375 moved
 Probe navigation title-bar-first — a command palette plus an on-demand
-inspector with no rail — but the lens contract itself is unchanged; see
-[`docs/adr/0030-titlebar-navigation-on-demand-inspector.md`](../adr/0030-titlebar-navigation-on-demand-inspector.md).
+inspector with no per-destination rail. Issue #2959 restored one labelled
+Inspect toggle in the title bar so the closed panel is discoverable, without
+restoring that rail; the lens contract continues to apply. See
+[`docs/adr/0030-titlebar-navigation-on-demand-inspector.md`](../adr/0030-titlebar-navigation-on-demand-inspector.md)
+and [`docs/adr/0066-single-inspector-toggle.md`](../adr/0066-single-inspector-toggle.md).
 ADR-0032 added a working-set tab strip *inside* the open inspector
 (`ProbeToolRail`, MRU-capped, ⊞ opens its grouped tool picker) for fast
 alternation; it renders only while the panel is open and adds no reopen
@@ -189,6 +197,16 @@ recency affects eviction only. The Files subview is persisted independently
 of the session-only working set. Agent History reads all database nodes,
 including archived rows; reopen restores Suspended without spawning and adopts
 the returned row into the live store. See [ADR 0039](../adr/0039-desktop-audit-navigation-and-readiness.md).
+
+Mutually exclusive choice inside a destination — view navigation or data
+filtering — renders through the Probe Choice Strip
+(`src/components/Probe/ProbeChoiceStrip.tsx`, [ADR 0064](../adr/0064-probe-choice-strip-two-form-grammar.md)):
+Probe View Tabs for navigation (Project Settings sections, Circuit views,
+the grouped destinations above) and Probe Filter Segments for in-view data
+choices (Pull Requests open/closed, the Agent History mode pair below).
+Destinations declare items as data; the module owns semantics, keyboard
+behavior, painting and narrow-width adaptation, so these controls cannot
+drift apart again.
 
 Agent History's two modes — the Lifecycle list and the discovered-sessions list —
 share one destination but not one toolbar. The Lifecycle mode owns the header's
@@ -259,8 +277,8 @@ open this destination instead of mounting a library inside the Spawn Menu.
 The Mesh row context menu also opens Prompts for that Mesh.
 
 Mesh and Agent Probe headers use the resolved Mesh's colour for an 8% tint
-and a 3px indicator stretching along the subject row, matching the sidebar;
-text retains the standard theme tokens.
+and a 3px indicator stretching along the subject row, matching the sidebar's
+mesh-colour identity; text retains the standard theme tokens.
 Host and unresolved Mesh headers stay neutral. Empty Mesh-lens destinations
 offer an inline selector that enters the chosen Mesh, following the same
 navigation contract as the sidebar.
@@ -406,6 +424,79 @@ Unreadable repositories propagate errors to both feeds; only readable repos
 without a GitHub origin produce an empty list. WSL ownership trust is an exact
 `safe.directory` entry in Windows Git configuration, independent of GitHub
 authentication (see [troubleshooting](../troubleshooting.md#github-feeds-fail-for-a-wsl-mesh)).
+
+### Creation-time settings in the New mesh dialog (issue #2988)
+
+The dialog states what a Mesh is and where agents write **before** it asks for a
+repository, and that explanation is the dialog's accessible description
+(`MeshCreateExplainer`, wired through the shared `Modal`'s `describedBy` prop).
+The referenced node is the always-visible summary only: a directly referenced
+element contributes its hidden descendants too, so pointing `describedBy` at the
+whole section would make a screen reader read the collapsed `Learn more` list.
+It then offers the Project Settings whose consequences matter at the moment of
+commitment, and writes them through the IPC Project Settings already calls
+(`src/lib/meshCreateSettings.ts`); there is no creation-only settings path, so a
+user who changes their mind edits the same setting in the same place later.
+
+- **Isolated worktrees** is gated on `commands::mesh::can_cut_worktrees`
+  (`canCutWorktrees` in `src/lib/tauri/mesh.ts`) — the predicate creation itself
+  asks. `update_mesh_use_worktree` deliberately does not re-check it, so offering
+  "on" for a folder the provisioner cannot cut from would promise isolation the
+  provisioner then refuses when a node spawns. `false` is the conservative answer
+  and covers a missing folder, a bare repository, and a folder outside any working
+  tree. The command
+  is read-only and runs on the blocking pool, because `resolve` canonicalises the
+  path and reads git metadata; its sync core exists so a test can drive the
+  predicate without a Tauri runtime.
+- **Only differences from creation are written.** Creation already derives
+  `use_worktree` from the folder, so a matching choice sends no writes
+  (`writes nothing when every choice matches what creation decided`). A
+  difference writes the flag *and* the warm-pool target, because creation writes
+  `pre_spawn_pool_size` from the same decision and leaving the pool behind would
+  break the invariant that a worktree-disabled mesh has an empty pool. Worktree
+  mode is written only for `detached` (creation leaves the column unset, which
+  reads as `branched`), and the base ref only for `head` — the clone flow
+  resolves the repository's real default branch, and overwriting it with an
+  `origin/main` literal would land the new mesh as a drifted root. Both writes
+  also require isolated worktrees to be on: the Advanced options are hidden
+  while they are off, so a choice made earlier must not be applied — it would
+  write `.claude/settings.json` into a folder no Agent Node worktree will ever
+  use. Picking a folder that cannot cut worktrees returns those two choices to
+  their defaults as well.
+- **The portability PR is offered only when it can succeed**: the folder can cut
+  worktrees (a PR pushes a branch), `portabilityWork` finds something to mirror,
+  and `check_gh_auth` is true. The clone flow has no repository on disk to
+  inspect before the clone lands, so its opt-in says what it depends on rather
+  than pretending to know — and it names every file the PR can add, because
+  `gitignore_update_for_portability` also writes an agent-harness `.gitignore`
+  block when HEAD has none.
+- **"Nothing to port" is an outcome, not a failed setting.** The opt-in is
+  conditional, and `create_ai_context_portability_pr` rejects an empty commit
+  with that message; the dialog reports it as information
+  (`portabilityPrSkipped`) instead of telling the user a setting failed.
+- **Head writes into the folder.** `update_worktree_base_ref` stores the choice
+  in `.claude/settings.json` under the mesh root, so the disclosure under
+  **Starting point** says so rather than letting the explanation's "agents do
+  not write in your checkout" stand unqualified.
+- **A refused write does not abandon the rest.** The mesh already exists, so every
+  setting is attempted and each failure is reported as a partial success
+  (`attempts every setting even when one fails, and reports each failure`).
+- The clone flow outlives the dialog, so its completion path reads the committed
+  settings from a ref rather than from a stale render's closure, and acts on each
+  operation's outcome once, guarded by a per-operation ref.
+- **A created mesh is always announced.** Dismissing the dialog while the
+  settings are still being applied (the portability push alone can take minutes)
+  must not leave an unexplained mesh in the sidebar, so the completion path
+  toasts the result; the clone fallback for a mesh the store does not hold says
+  that the settings were not applied.
+- The colour picker stays, subordinated to one optional row after the decisions it
+  does not affect. The dialog is bounded at 85vh with a single owned body
+  scroller, so the primary action stays reachable on a short window.
+
+`tests/unit/mesh-create-modal.test.tsx` routes IPC by command name rather than an
+ordered `mockResolvedValueOnce` queue: a rejected command also makes the IPC
+chokepoint call `log_frontend`, and the dialog's own background reads would
+consume an ordered queue's answers.
 
 ## Configuration saves reject, they never resolve silently
 
@@ -589,6 +680,98 @@ list" contract by following the cursor server-side. Closed pages also use a sepa
 query without `mergeable`, `mergeStateStatus`, `reviewDecision` or
 `statusCheckRollup`: those rows are read-only in the panel, and those fields are the
 expensive part of each page.
+
+## Changed-file lists are windowed (issue #2929)
+
+The three surfaces that list changed files — the Probe's Agent Changes tab,
+the centre diff overlay's file-nav drawer, and the FileTree's Changed Files
+section — render a window of rows, not one row per changed file. A node that
+changed ~20k files used to produce one DOM row per file, which took the
+renderer to ~58,900 nodes and frames over a second long (the incident behind
+#2917).
+
+`src/components/shared/ChangedFileList.tsx` owns the windowing, and the
+geometry lives in `src/lib/changedFileWindow.ts` so one rule decides how many
+rows a list may render. The list renders the rows its scroll viewport can show
+plus an overscan, and a spacer carries the list's full height, so the
+scrollbar spans the whole list (`tests/unit/changed-file-list.test.tsx` pins
+the spacer height against the row count).
+
+Four things the window owns, each of which a plain `files.map` did not have
+to think about:
+
+- **The row height is measured, not assumed.** Each surface declares an
+  estimate, and the list measures the first rendered row and corrects it. The
+  measurement follows the accessibility text scale, which moves the row's line
+  box at runtime; a stale height would overlap the rows.
+- **The header offset.** A sticky header sits above the row area inside the
+  scroll container, so the row area starts that far down the content. The
+  list measures the header's own height, and a row scrolled into view lands
+  below it rather than underneath it — scrolling down puts the row's bottom
+  at the viewport's bottom edge, and scrolling up puts the row's top at the
+  header's bottom edge, so no row comes to rest behind the header.
+- **The selected row.** A row outside the window is not in the DOM, so
+  the list scrolls the selected path into view itself. The scroll waits for
+  the measured geometry, and a later refresh of the file list does not yank
+  the viewport back to it. A reset of the list (a new `resetKey`) scrolls the
+  selected row back into view too, because the reset moves it out of the
+  window again.
+- **Keyboard navigation.** Arrow keys and Home/End move between rows across
+  the edge of the rendered window, scrolling the next row in before it takes
+  the focus.
+
+A surface that owns its scroll container owns the window with it. The Changed
+Files section sits inside the Project Files tab's body, so it takes a bounded
+height of its own instead of pushing the file tree below it out of reach.
+
+The contract each surface keeps: a click opens the diff, the selected file is
+highlighted, the status badge and the +/- counts render as before, and the
+Agent Changes summary header keeps counting the files in the changeset
+(`tests/unit/agent-changes-tab.test.tsx` pins the badge, the counts and the
+header). A windowed list says how much of it is on screen ("Showing 1–N of M
+files").
+
+Two windows are in play on these surfaces, and they are not the same one.
+This section describes the **row** window — how many rows the DOM holds.
+Above it sits the **data** window: the changed-file read itself returns at
+most 1,000 rows and the true total beside them, so a 20k-file changeset
+arrives as "Showing 1000 of 20000 files changed" and the row window renders
+a few dozen of those 1,000. The data window is issue #2928; its contract
+lives in [ADR 0063](../adr/0063-bound-the-changed-file-reads.md) and in
+[Git query cache](git-query-cache.md#bounded-changed-file-reads).
+
+The drawer's rows carry their own bottom border rather than sitting in a
+`divide-y` list: a windowed list's last rendered row is not the list's last
+row, and a separator that follows the last child would leave a gap in the
+line at the bottom of the window.
+
+The browser check that measures the bound:
+
+```powershell
+node scripts/ui-shot.mjs --mock --serve --steps tests/integration/ui-shot-changed-file-window.steps.mjs --out .tmp/changed-file-window.png
+```
+
+A synthetic 20k-file changeset renders 29 rows in the Agent Changes tab and 21
+in the Changed Files section, against a document of a few hundred nodes rather
+than tens of thousands.
+
+The renderer-retention regression deliberately returns all 20,000 rows to the
+renderer even though the backend data window is smaller, then uses CDP and the
+operating system to compare DOM nodes, layout objects, JavaScript heap and
+renderer private bytes before opening the tab, while it is open, and after
+leaving it:
+
+```powershell
+npx playwright test tests/e2e/changed-file-renderer-memory-verify-smoke.spec.ts --project=verify-smoke
+```
+
+Process memory matters because the incident's JavaScript heap stayed small:
+the rows can leave the document and the heap while Chromium still retains
+native DOM/layout allocations. In the fixed tree the test renders only the
+visible window and the renderer returns to its baseline; with the row window
+removed it reproduces the incident shape — hundreds of thousands of live CDP
+nodes in the open view, a renderer private-bytes peak approaching 1 GiB in
+the test browser, and a native-memory step after the tab closes.
 
 ## Probe Panel shell (scroll ownership + narrow width)
 The panel and keyed destination wrapper are layout-only, with `min-h-0`,

@@ -34,6 +34,9 @@ import { getOrderableHarnesses } from './harnessOrder';
  * only native Agent Harnesses plus any user-defined custom harness profile.
  */
 
+export const DRAG_HANDLE_CLASS =
+  'text-text-muted hover:text-text-secondary cursor-grab active:cursor-grabbing text-2xs select-none shrink-0 focus:outline-none focus-visible:ring-1 focus-visible:ring-accent-cyan rounded-sm disabled:opacity-50';
+
 /** Pure: move `activeId` to where `overId` sits, returning the new id order.
  *  Exposed so the reorder math can be unit-tested without simulating a drag
  *  (jsdom can't fire real pointer drags through dnd-kit). */
@@ -77,7 +80,7 @@ function HarnessRow({ provider, disabled }: { provider: ProviderInfo; disabled: 
         aria-roledescription="sortable"
         aria-disabled={disabled || undefined}
         aria-label={`Reorder ${provider.label}`}
-        className="text-text-muted hover:text-text-secondary cursor-grab active:cursor-grabbing text-2xs select-none focus:outline-none focus-visible:ring-1 focus-visible:ring-accent-cyan rounded-sm disabled:opacity-50"
+        className={DRAG_HANDLE_CLASS}
         title={disabled ? 'Settings must be recovered before the order can change' : 'Drag to reorder'}
       >
         ⋮⋮

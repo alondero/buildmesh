@@ -1,6 +1,8 @@
 ﻿import { describe, it, expect, beforeEach } from 'vitest';
 import { nextAwaitingNodeId, jumpToNextAwaitingNode } from '../../src/lib/awaitingInputShortcuts';
 import { useAgentNodeStore } from '../../src/stores/agentNodeStore';
+import { useMeshStore } from '../../src/stores/meshStore';
+import { useUIStore } from '../../src/stores/uiStore';
 import type { AgentNode } from '../../src/types/generated/AgentNode';
 import type { SessionStatus } from '../../src/types/generated/SessionStatus';
 import { seedAgentNodes } from './helpers/seedAgentNodes';
@@ -169,6 +171,19 @@ describe('awaitingInputShortcuts — nextAwaitingNodeId (issue #64)', () => {
       ], 1);
     expect(nextAwaitingNodeId()).toBe(6);
   });
+});
+
+it('opens the waiting node in the selected chat mesh even when another mesh has focus', () => {
+  seedAgentNodes([
+    makeNode({ id: 1, mesh_id: 1, position: 0, status: 'awaiting_input' }),
+    makeNode({ id: 2, mesh_id: 2, position: 0, status: 'awaiting_input' }),
+  ], 1);
+  useMeshStore.setState({ selectedMeshId: 2 });
+  useUIStore.setState({ viewMode: 'chat' });
+
+  expect(jumpToNextAwaitingNode()).toBe(2);
+  expect(useAgentNodeStore.getState().activeNodeId).toBe(2);
+  expect(useUIStore.getState().viewMode).toBe('mesh');
 });
 
 describe('jumpToNextAwaitingNode (issue #64 — mutating entry point)', () => {

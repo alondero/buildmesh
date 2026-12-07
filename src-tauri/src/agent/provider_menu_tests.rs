@@ -1,11 +1,5 @@
 //! Tests for `agent::provider_menu`.
 //!
-//! Split out of `src-tauri/src/agent/provider_menu.rs` by issue #2451. The conventions this
-//! layout depends on — why the module keeps the name `tests`, and why every
-//! `#[path]` module needs an entry in `RUST_PATH_INCLUDES` — are
-//! documented once in `docs/development/rust-conventions.md`, under *Rust unit
-//! tests live in sibling `*_tests.rs` files*.
-//!
 //! Run with: cd src-tauri && cargo test agent::provider_menu::tests
 
 use super::*;
@@ -510,6 +504,7 @@ fn caps_all_false(id: &str) -> crate::agent::capabilities::HarnessCapabilities {
         attention_capability: crate::agent::capabilities::AttentionCapability::None,
         background_inference: None,
         supports_passive_turn_watcher: false,
+        supports_native_turn_pull: false,
         supports_result_file_handoff: false,
         produces_readable_transcript: false,
         supports_model_override: false,

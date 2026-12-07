@@ -270,7 +270,12 @@ fn circuit_continuation_requires_an_explicit_classification() {
     assert_eq!(parse_classification("Do not CONTINUE"), None);
     assert_eq!(parse_classification("NOT CONTINUE"), None);
     let prompt = circuit_classify_prompt("I will implement the remaining change next.");
-    assert!(prompt.contains("Never classify these as CONTINUE"));
+    assert!(prompt.contains("incorrectly calls itself blocked"));
+    assert!(prompt.contains("failing check, incomplete verification"));
+    assert!(prompt.contains("no mergeable or reviewable change"));
+    assert!(prompt.contains("in a publication or review handoff"));
+    assert!(prompt.contains("non-obvious product or scope decision"));
+    assert!(!prompt.contains("Never classify these as CONTINUE"));
 }
 
 #[test]
@@ -573,16 +578,66 @@ fn circuit_registration_buffers_output_and_unregister_drops_it() {
 
 // ── output wake floor (issue #2764) ─────────────────────────────────────
 //
-// The count moves only when `wake_circuit_worker` runs on this thread.
-// The worker then runs its five passes once per wakeup and parks on the
-// wake flag (`start_circuit_worker`). A flood that stays at one wake per
-// 250 ms window keeps the pass rate on that cadence.
-//
 // Node ids are negative so they stay outside the positive 100_000-id
 // blocks `db::test_support` hands to isolated databases.
 
 #[test]
-fn output_wake_flood_is_once_per_window_instead_of_once_per_read() {
+fn continuous_output_waits_for_its_trailing_edge_before_waking_the_worker() {
+    let id = -910_2904;
+    register_circuit(id);
+    let t0 = Instant::now();
+    for i in 0..200 {
+        on_output_at(id, "chunk", t0 + Duration::from_millis(i));
+    }
+    assert_eq!(
+        output_wake_count(id),
+        0,
+        "a stream whose output is still arriving must not keep admitting full worker passes (issue #2904)"
+    );
+    assert!(
+        !deliver_due_output_wake(id, t0 + Duration::from_millis(448)),
+        "the trailing-edge window opens 250 ms after the final chunk"
+    );
+    assert!(
+        deliver_due_output_wake(id, t0 + Duration::from_millis(449)),
+        "the completed burst is observed once its trailing edge arrives"
+    );
+    assert_eq!(output_wake_count(id), 1);
+    unregister(id);
+}
+
+#[test]
+fn simultaneous_output_bursts_share_one_worker_wake() {
+    let left = -910_2905;
+    let right = -910_2906;
+    register_circuit(left);
+    register_circuit(right);
+    let t0 = Instant::now();
+    on_output_at(left, "COMPLETED", t0);
+    on_output_at(right, "COMPLETED", t0 + Duration::from_millis(1));
+    let now = t0 + Duration::from_millis(251);
+    let before = crate::services::circuit_worker::wake_circuit_worker_calls();
+    let delivered = deliver_due_output_wake_batch(
+        &[
+            (left, t0 + OUTPUT_WAKE_FLOOR),
+            (right, t0 + Duration::from_millis(1) + OUTPUT_WAKE_FLOOR),
+        ],
+        now,
+    );
+    assert_eq!(delivered, 2, "both nodes' trailing output is observed");
+    assert_eq!(
+        crate::services::circuit_worker::wake_circuit_worker_calls() - before,
+        1,
+        "redundant output observations must not scale full worker passes with node count (issue #2904)"
+    );
+    assert_eq!(output_wake_count(left), 1);
+    assert_eq!(output_wake_count(right), 1);
+    unregister(left);
+    unregister(right);
+}
+
+#[test]
+fn output_wake_flood_is_once_per_burst_instead_of_once_per_read() {
     let id = -910_2764;
     register_circuit(id);
     let t0 = Instant::now();
@@ -591,25 +646,30 @@ fn output_wake_flood_is_once_per_window_instead_of_once_per_read() {
     }
     assert_eq!(
         output_wake_count(id),
-        1,
-        "200 reads in one window must notify the worker once"
+        0,
+        "200 reads in one burst must not notify the worker while output is still moving"
     );
     assert_eq!(cleaned_tail(id).len(), 200 * "chunk".len());
-    on_output_at(id, "boundary", t0 + OUTPUT_WAKE_FLOOR);
+    let trailing_edge = t0 + OUTPUT_WAKE_FLOOR + Duration::from_micros(199);
+    assert!(deliver_due_output_wake(id, trailing_edge));
+    assert_eq!(output_wake_count(id), 1);
+
+    on_output_at(id, "boundary", trailing_edge + Duration::from_millis(1));
     assert_eq!(
         output_wake_count(id),
-        2,
-        "a chunk on the floor notifies immediately"
+        1,
+        "the next burst waits for its own trailing edge"
     );
-    assert!(
-        !deliver_due_output_wake(id, t0 + OUTPUT_WAKE_FLOOR),
-        "that notify cancels the deferred wake for the same window"
-    );
+    assert!(deliver_due_output_wake(
+        id,
+        trailing_edge + Duration::from_millis(1) + OUTPUT_WAKE_FLOOR
+    ));
+    assert_eq!(output_wake_count(id), 2);
     unregister(id);
 }
 
 #[test]
-fn output_wake_yield_inside_the_floor_is_delivered_when_the_window_ends() {
+fn output_wake_yield_extends_the_trailing_edge_until_output_stops() {
     let id = -910_2765;
     register_circuit(id);
     let t0 = Instant::now();
@@ -617,43 +677,45 @@ fn output_wake_yield_inside_the_floor_is_delivered_when_the_window_ends() {
     on_output_at(id, "COMPLETED yield", t0 + Duration::from_millis(249));
     assert_eq!(
         output_wake_count(id),
-        1,
-        "the yield is inside the open window"
+        0,
+        "the yield is part of the same output burst"
     );
     assert!(
-        !deliver_due_output_wake(id, t0 + Duration::from_millis(249)),
-        "the deferred wake waits until the floor"
+        !deliver_due_output_wake(id, t0 + Duration::from_millis(498)),
+        "the trailing edge is 250 ms after the final chunk"
     );
     assert!(
-        deliver_due_output_wake(id, t0 + OUTPUT_WAKE_FLOOR),
-        "a trailing yield is observed at the end of the 250 ms window"
+        deliver_due_output_wake(id, t0 + Duration::from_millis(499)),
+        "the completed yield is observed once output has stopped"
     );
-    assert_eq!(output_wake_count(id), 2);
-    // The wake that closed the window starts the next one. A chunk on that
-    // instant is deferred, and dropping the node cancels it.
-    on_output_at(id, "again", t0 + OUTPUT_WAKE_FLOOR);
-    assert_eq!(output_wake_count(id), 2);
+    assert_eq!(output_wake_count(id), 1);
+    on_output_at(id, "again", t0 + Duration::from_millis(500));
     unregister(id);
     assert!(!deliver_due_output_wake(
         id,
-        t0 + OUTPUT_WAKE_FLOOR + OUTPUT_WAKE_FLOOR
+        t0 + Duration::from_millis(750)
     ));
-    assert_eq!(output_wake_count(id), 2);
+    assert_eq!(output_wake_count(id), 1);
 }
 
 #[test]
-fn output_wake_quiet_yield_wakes_the_worker_immediately() {
+fn output_wake_quiet_yield_wakes_after_its_trailing_edge() {
     let id = -910_2766;
     register_circuit(id);
     let t0 = Instant::now();
     on_output_at(id, "COMPLETED", t0);
+    assert_eq!(output_wake_count(id), 0);
+    assert!(!deliver_due_output_wake(
+        id,
+        t0 + OUTPUT_WAKE_FLOOR - Duration::from_millis(1)
+    ));
+    assert!(deliver_due_output_wake(id, t0 + OUTPUT_WAKE_FLOOR));
     assert_eq!(output_wake_count(id), 1);
-    assert!(!deliver_due_output_wake(id, t0 + OUTPUT_WAKE_FLOOR));
     unregister(id);
 }
 
 #[test]
-fn output_wake_one_nodes_flood_does_not_postpone_another_nodes_yield() {
+fn output_wake_one_nodes_burst_does_not_drop_another_nodes_yield() {
     let busy = -910_2767;
     let quiet = -910_2768;
     register_circuit(busy);
@@ -662,63 +724,108 @@ fn output_wake_one_nodes_flood_does_not_postpone_another_nodes_yield() {
     on_output_at(busy, "chunk", t0);
     on_output_at(busy, "chunk", t0 + Duration::from_millis(1));
     on_output_at(quiet, "COMPLETED", t0 + Duration::from_millis(1));
+    let due = t0 + Duration::from_millis(1) + OUTPUT_WAKE_FLOOR;
+    assert!(deliver_due_output_wake(busy, due));
+    assert!(deliver_due_output_wake(quiet, due));
     assert_eq!(output_wake_count(busy), 1);
-    assert_eq!(
-        output_wake_count(quiet),
-        1,
-        "another node's open window does not delay this yield"
-    );
+    assert_eq!(output_wake_count(quiet), 1);
     unregister(busy);
     unregister(quiet);
 }
 
 #[test]
-fn output_wake_delivery_keeps_a_deadline_armed_for_the_next_window() {
+fn output_wake_delivery_preserves_a_rearmed_trailing_edge() {
     let id = -910_2769;
     register_circuit(id);
     let t0 = Instant::now();
     on_output_at(id, "working", t0);
     on_output_at(id, "more", t0 + Duration::from_millis(1));
-    let claimed = t0 + OUTPUT_WAKE_FLOOR;
-    // The reader armed the next window after this delivery had already
-    // decided the open one was due. The hub now holds that later deadline.
-    let next = claimed + OUTPUT_WAKE_FLOOR;
-    lock_output_wake_hub().deadlines.insert(id, next);
+    let stale_claim = t0 + OUTPUT_WAKE_FLOOR;
+    let next = t0 + Duration::from_millis(1) + OUTPUT_WAKE_FLOOR;
     assert!(
-        deliver_due_output_wake(id, claimed),
-        "the open window's wake is still delivered"
+        !deliver_due_output_wake(id, stale_claim),
+        "a rearmed trailing edge is not delivered early"
     );
     assert_eq!(
         lock_output_wake_hub().deadlines.get(&id).copied(),
         Some(next),
-        "finishing that wake must leave the next window armed"
+        "the newer trailing edge remains armed"
     );
+    assert!(deliver_due_output_wake(id, next));
+    assert!(!lock_output_wake_hub().deadlines.contains_key(&id));
     unregister(id);
 }
 
 #[test]
-fn output_wake_hub_holds_the_deferred_deadline_until_it_is_due() {
+fn output_wake_hub_holds_the_trailing_edge_until_it_is_due() {
     let id = -910_2770;
     register_circuit(id);
     let t0 = Instant::now();
     on_output_at(id, "working", t0);
-    assert!(!lock_output_wake_hub().deadlines.contains_key(&id));
-    on_output_at(id, "COMPLETED", t0 + Duration::from_millis(1));
     assert_eq!(
         lock_output_wake_hub().deadlines.get(&id).copied(),
         Some(t0 + OUTPUT_WAKE_FLOOR)
     );
-    assert!(!deliver_due_output_wake(
-        id,
-        t0 + Duration::from_millis(249)
-    ));
+    on_output_at(id, "COMPLETED", t0 + Duration::from_millis(1));
+    let due = t0 + Duration::from_millis(1) + OUTPUT_WAKE_FLOOR;
     assert_eq!(
         lock_output_wake_hub().deadlines.get(&id).copied(),
-        Some(t0 + OUTPUT_WAKE_FLOOR),
+        Some(due)
+    );
+    assert!(!deliver_due_output_wake(id, due - Duration::from_millis(1)));
+    assert_eq!(
+        lock_output_wake_hub().deadlines.get(&id).copied(),
+        Some(due),
         "an early look leaves the armed deadline in place"
     );
-    assert!(deliver_due_output_wake(id, t0 + OUTPUT_WAKE_FLOOR));
+    assert!(deliver_due_output_wake(id, due));
     assert!(!lock_output_wake_hub().deadlines.contains_key(&id));
-    assert_eq!(output_wake_count(id), 2);
+    assert_eq!(output_wake_count(id), 1);
     unregister(id);
+}
+
+#[test]
+fn output_wake_batches_share_one_global_floor() {
+    let t0 = Instant::now();
+    assert_eq!(output_batch_wait(None, t0), Duration::ZERO);
+    assert_eq!(
+        output_batch_wait(Some(t0), t0 + Duration::from_millis(100)),
+        Duration::from_millis(150)
+    );
+    assert_eq!(
+        output_batch_wait(Some(t0), t0 + OUTPUT_WAKE_FLOOR),
+        Duration::ZERO
+    );
+}
+
+#[test]
+fn output_wake_hub_holds_a_second_batch_until_the_delivery_completion_floor() {
+    let mut hub = OutputWakeHub {
+        deadlines: std::collections::HashMap::new(),
+        last_batch: None,
+    };
+    let t0 = Instant::now();
+    hub.deadlines.insert(-910_2907, t0);
+    let first = hub
+        .take_due_batch(t0)
+        .expect("the first due batch is admitted");
+    assert_eq!(first, vec![(-910_2907, t0)]);
+
+    hub.note_batch_completed(t0 + Duration::from_millis(20), 1);
+    hub.deadlines
+        .insert(-910_2908, t0 + Duration::from_millis(30));
+    assert!(
+        hub.take_due_batch(t0 + Duration::from_millis(250))
+            .is_none(),
+        "a delivery completing at +20 ms holds the next admission until +270 ms"
+    );
+    assert_eq!(
+        hub.wait_duration(t0 + Duration::from_millis(250)),
+        Duration::from_millis(20)
+    );
+    assert!(
+        hub.take_due_batch(t0 + Duration::from_millis(270))
+            .is_some(),
+        "the second batch is admitted once the completion floor arrives"
+    );
 }

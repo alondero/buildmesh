@@ -321,6 +321,7 @@ pub struct HarnessCapabilities {
     /// Whether the harness has a passive transcript watcher that supplies
     /// standard turn lifecycle signals when no native attention hook exists.
     pub supports_passive_turn_watcher: bool,
+    pub supports_native_turn_pull: bool,
     /// Whether a Circuit can learn that this harness finished a turn from the
     /// result file its prompt asks for (issue #2134's handoff file). Every
     /// agent harness can write a file, so this is the turn signal of last
@@ -628,6 +629,7 @@ pub fn capabilities_for<A: AgentProvider + ?Sized>(adapter: &A) -> HarnessCapabi
     let default_permission_mode = descriptor.default_permission_mode();
     let requires_attention_hook = descriptor.requires_attention_hook();
     let supports_passive_turn_watcher = descriptor.supports_passive_turn_watcher();
+    let supports_native_turn_pull = descriptor.circuit_observation.native_pull().is_some();
     let supports_result_file_handoff = descriptor.supports_result_file_handoff();
     let accepts_initial_prompt = descriptor.accepts_initial_prompt();
 
@@ -641,6 +643,7 @@ pub fn capabilities_for<A: AgentProvider + ?Sized>(adapter: &A) -> HarnessCapabi
         requires_attention_hook,
         attention_capability: descriptor.attention_capability.clone(),
         supports_passive_turn_watcher,
+        supports_native_turn_pull,
         supports_result_file_handoff,
         produces_readable_transcript: descriptor.produces_readable_transcript,
         supports_model_override: descriptor.supports_model_override,
@@ -699,6 +702,9 @@ pub const CLINE_EFFORT_ALLOWED: &[&str] = &["none", "low", "medium", "high", "xh
 /// The closed vocabulary Perch's `--effort` flag accepts (perchai-cli 2.4.116).
 pub const PERCH_EFFORT_ALLOWED: &[&str] =
     &["off", "low", "medium", "high", "xhigh", "max", "ultra"];
+
+pub const FREEBUFF_EFFORT_ALLOWED: &[&str] =
+    &["minimal", "low", "medium", "high", "xhigh", "max", "ultra"];
 
 /// The closed vocabulary Muse Code's `--reasoning-effort <EFFORT>` accepts
 /// (issue #1704). Verified against the installed `Muse Code 1.3.0
@@ -1135,8 +1141,8 @@ mod tests {
         assert_eq!(commandcode.harness_id, "commandcode");
         assert!(commandcode.supports_resume);
         assert!(commandcode.auto_resume_on_startup);
-        assert!(!commandcode.requires_attention_hook);
-        assert!(commandcode.supports_passive_turn_watcher);
+        assert!(commandcode.requires_attention_hook);
+        assert!(!commandcode.supports_passive_turn_watcher);
         assert!(commandcode.produces_readable_transcript);
         assert!(commandcode.supports_model_override);
         assert!(commandcode.supports_effort_override);
@@ -1167,13 +1173,21 @@ mod tests {
         assert!(freebuff.auto_resume_on_startup);
         assert!(!freebuff.requires_attention_hook);
         assert!(!freebuff.produces_readable_transcript);
-        assert!(!freebuff.supports_model_override);
-        assert!(!freebuff.supports_effort_override);
+        assert!(freebuff.supports_model_override);
+        assert!(freebuff.supports_effort_override);
         assert!(freebuff.supports_extra_args);
         assert!(!freebuff.supports_prefill);
         assert!(freebuff.accepts_initial_prompt);
         assert!(!freebuff.is_plain_terminal);
-        assert_eq!(freebuff.effort_control, EffortControlKind::None);
+        assert_eq!(
+            freebuff.effort_control,
+            EffortControlKind::Closed {
+                allowed: FREEBUFF_EFFORT_ALLOWED
+                    .iter()
+                    .map(|s| s.to_string())
+                    .collect(),
+            }
+        );
         assert_eq!(
             freebuff.available_on,
             vec![
@@ -1294,16 +1308,14 @@ mod tests {
             ]
         );
 
-        // Perch is an interactive CLI. Resume is `--thread` on a fresh spawn
-        // and on resume. Effort is the closed `--effort` vocabulary. There is
-        // no attention hook, transcript reader, or prefill.
         let perch = perch_caps();
         assert_eq!(perch.harness_id, "perch");
         assert!(perch.supports_resume);
         assert!(perch.auto_resume_on_startup);
         assert!(!perch.requires_attention_hook);
         assert!(!perch.supports_passive_turn_watcher);
-        assert!(!perch.produces_readable_transcript);
+        assert!(perch.supports_native_turn_pull);
+        assert!(perch.produces_readable_transcript);
         assert!(perch.supports_model_override);
         assert!(perch.supports_effort_override);
         assert!(perch.supports_extra_args);
@@ -1331,7 +1343,7 @@ mod tests {
         assert!(devin.auto_resume_on_startup);
         assert!(devin.requires_attention_hook);
         assert!(!devin.supports_passive_turn_watcher);
-        assert!(!devin.produces_readable_transcript);
+        assert!(devin.produces_readable_transcript);
         assert!(devin.supports_model_override);
         assert!(!devin.supports_effort_override);
         assert!(devin.supports_extra_args);

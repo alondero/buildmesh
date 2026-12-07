@@ -11,7 +11,7 @@ use crate::db::circuit::step_recovery::{RecoveryAction, RecoveryRequest};
 use crate::db::circuit::CircuitStepOp;
 use crate::models::{EnvType, SessionStatus};
 
-use super::{approve_step, cancel_run, record_outcome, recover_run, start_review};
+use super::{approve_step, cancel_run, queue_prompt, record_outcome, recover_run, start_review};
 
 /// A step write, in the shape the worker's commit takes.
 fn step(node_id: &str, status: &str, attempt: i32, error: Option<&str>) -> CircuitStepOp {
@@ -224,4 +224,212 @@ fn starting_a_review_refuses_an_agent_that_is_not_alive() {
         .expect_err("a stopped agent cannot start a review");
 
     assert!(error.contains("Resume the agent"), "{error}");
+}
+
+fn create_mesh(label: &str) -> crate::models::Mesh {
+    crate::db::create_mesh(label, &format!("/tmp/{}-{}", label, std::process::id())).unwrap()
+}
+
+fn enabled_review_circuit(mesh_id: i64, name: &str) -> crate::models::AutopilotCircuit {
+    let graph =
+        crate::circuit::model::CircuitGraph::issue_driven_autopilot_review("ready-for-agent");
+    let circuit =
+        crate::db::create_autopilot_circuit(mesh_id, name, "", &graph.to_json().unwrap()).unwrap();
+    crate::db::set_autopilot_circuit_enabled(circuit.id, true).unwrap();
+    crate::db::get_autopilot_circuit(circuit.id)
+        .unwrap()
+        .unwrap()
+}
+
+#[test]
+fn queueing_a_prompt_uses_the_sole_enabled_review_circuit_and_joins_the_mesh_queue() {
+    let _db = crate::db::test_support::isolated();
+    let mesh = create_mesh("prompt-queue");
+    let review = enabled_review_circuit(mesh.id, "Autopilot review");
+    let preferences = crate::preferences::AppPreferences::default();
+
+    let graph = crate::circuit::model::CircuitGraph::walking_skeleton("summarise");
+    let other = crate::db::create_autopilot_circuit(
+        mesh.id,
+        "Walking skeleton",
+        "",
+        &graph.to_json().unwrap(),
+    )
+    .unwrap();
+    crate::services::circuit_trigger::trigger_circuit_now(other.id, &preferences).unwrap();
+
+    let prompt = "Add a small undo button to the Queue tab.";
+    let run = queue_prompt(None, mesh.id, prompt, None, &preferences)
+        .expect("the sole enabled review circuit is selected automatically");
+
+    assert_eq!(run.circuit_id, review.id);
+    assert_eq!(run.mesh_id, mesh.id);
+    assert_eq!(run.state, "pending");
+    assert!(
+        run.trigger_identity.starts_with("prompt:"),
+        "queued prompts need their own dedupe identity: {}",
+        run.trigger_identity
+    );
+
+    let queue = crate::db::list_queued_circuit_runs(mesh.id).unwrap();
+    assert_eq!(queue.len(), 2);
+    assert_eq!(
+        queue[1].0.id, run.id,
+        "the prompt queues behind existing work"
+    );
+
+    let context = crate::circuit::context::CircuitContext::from_json(&run.context_json).unwrap();
+    assert_eq!(context.get("prompt.text"), Some(prompt));
+    assert_eq!(context.get("issue.prefill"), Some(prompt));
+    assert_eq!(context.get("issue.body"), Some(prompt));
+    assert_eq!(context.get("issue.number"), None);
+    assert_eq!(
+        context.get("autopilot.collaborator_gate"),
+        Some("auto"),
+        "a user-authored prompt is already trusted and must not park on the GitHub gate"
+    );
+    let finish = context.get("autopilot.finish_prompt").unwrap_or("");
+    assert!(
+        !finish.is_empty(),
+        "the run carries the full review wrap-up"
+    );
+    assert!(
+        !finish.contains("Closes #"),
+        "a prompt has no GitHub issue to close: {finish}"
+    );
+
+    let overview = crate::db::circuit::overview::overview(run.id).unwrap();
+    assert!(
+        overview.graph.is_issue_driven_autopilot_review(),
+        "the run pins the full implement/review circuit graph"
+    );
+}
+
+#[test]
+fn queueing_a_blank_prompt_is_refused() {
+    let _db = crate::db::test_support::isolated();
+    let mesh = create_mesh("prompt-blank");
+    enabled_review_circuit(mesh.id, "Autopilot review");
+    let preferences = crate::preferences::AppPreferences::default();
+
+    let error = queue_prompt(None, mesh.id, "  \n\t", None, &preferences)
+        .expect_err("blank prompts cannot become circuit work");
+
+    assert!(error.contains("prompt"), "{error}");
+    assert!(crate::db::list_queued_circuit_runs(mesh.id)
+        .unwrap()
+        .is_empty());
+}
+
+#[test]
+fn queueing_requires_an_enabled_issue_review_circuit() {
+    let _db = crate::db::test_support::isolated();
+    let mesh = create_mesh("prompt-none");
+    let preferences = crate::preferences::AppPreferences::default();
+
+    let error = queue_prompt(None, mesh.id, "Do work", None, &preferences)
+        .expect_err("there is no eligible review circuit");
+
+    assert!(error.contains("no enabled"), "{error}");
+}
+
+#[test]
+fn queueing_with_multiple_review_circuits_requires_an_explicit_choice() {
+    let _db = crate::db::test_support::isolated();
+    let mesh = create_mesh("prompt-many");
+    let first = enabled_review_circuit(mesh.id, "Review one");
+    enabled_review_circuit(mesh.id, "Review two");
+    let preferences = crate::preferences::AppPreferences::default();
+
+    let error = queue_prompt(None, mesh.id, "Do work", None, &preferences)
+        .expect_err("automatic assignment is ambiguous");
+    assert!(error.contains("more than one"), "{error}");
+
+    let run = queue_prompt(None, mesh.id, "Do work", Some(first.id), &preferences)
+        .expect("an explicit eligible circuit resolves the ambiguity");
+    assert_eq!(run.circuit_id, first.id);
+}
+
+#[test]
+fn queueing_rejects_disabled_non_review_and_foreign_circuits() {
+    let _db = crate::db::test_support::isolated();
+    let mesh = create_mesh("prompt-target");
+    let foreign_mesh = create_mesh("prompt-foreign");
+    let disabled = enabled_review_circuit(mesh.id, "Disabled review");
+    crate::db::set_autopilot_circuit_enabled(disabled.id, false).unwrap();
+    let foreign = enabled_review_circuit(foreign_mesh.id, "Foreign review");
+    let graph = crate::circuit::model::CircuitGraph::walking_skeleton("summarise");
+    let non_review = crate::db::create_autopilot_circuit(
+        mesh.id,
+        "Walking skeleton",
+        "",
+        &graph.to_json().unwrap(),
+    )
+    .unwrap();
+    crate::db::set_autopilot_circuit_enabled(non_review.id, true).unwrap();
+    let preferences = crate::preferences::AppPreferences::default();
+
+    for (circuit, expected) in [
+        (disabled.id, "disabled"),
+        (foreign.id, "does not belong"),
+        (non_review.id, "issue review"),
+    ] {
+        let error = queue_prompt(None, mesh.id, "Do work", Some(circuit), &preferences)
+            .expect_err("the explicit circuit must be eligible for prompt automation");
+        assert!(
+            error.contains(expected),
+            "expected {expected:?} in {error:?}"
+        );
+    }
+}
+
+#[test]
+fn queueing_a_prompt_validates_and_reloads_on_the_writer_connection() {
+    let _db = crate::db::test_support::isolated();
+    let mesh = create_mesh("prompt-writer");
+    enabled_review_circuit(mesh.id, "Autopilot review");
+    let preferences = crate::preferences::AppPreferences::default();
+    let before = crate::db::reader_pool_stats().unwrap().checkouts;
+
+    queue_prompt(None, mesh.id, "Do work", None, &preferences)
+        .expect("the sole enabled review circuit accepts the prompt");
+
+    let after = crate::db::reader_pool_stats().unwrap().checkouts;
+    assert_eq!(
+        before, after,
+        "circuit validation and the run reload must stay on the writer connection"
+    );
+}
+
+#[test]
+fn queueing_rejects_preset_and_deleted_explicit_circuits_by_name() {
+    let _db = crate::db::test_support::isolated();
+    let mesh = create_mesh("prompt-explicit-state");
+    let preset = enabled_review_circuit(mesh.id, "Preset review");
+    crate::db::write_conn()
+        .execute(
+            "UPDATE autopilot_circuits SET is_preset = 1 WHERE id = ?1",
+            [preset.id],
+        )
+        .unwrap();
+    let deleted = enabled_review_circuit(mesh.id, "Deleted review");
+    crate::db::delete_autopilot_circuit(deleted.id).unwrap();
+    let preferences = crate::preferences::AppPreferences::default();
+
+    let preset_error = queue_prompt(None, mesh.id, "Do work", Some(preset.id), &preferences)
+        .expect_err("a preset circuit is not user-authored review automation");
+    assert!(
+        preset_error.contains("user-authored"),
+        "expected the preset refusal in {preset_error:?}"
+    );
+
+    let deleted_error = queue_prompt(None, mesh.id, "Do work", Some(deleted.id), &preferences)
+        .expect_err("a deleted circuit cannot accept new work");
+    assert!(
+        deleted_error.contains("no longer exists"),
+        "expected the deletion refusal in {deleted_error:?}"
+    );
+    assert!(crate::db::list_queued_circuit_runs(mesh.id)
+        .unwrap()
+        .is_empty());
 }

@@ -21,6 +21,14 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 
+fn mesh_health_at(
+    host_path: &str,
+    base_ref: &str,
+    active_paths: impl FnOnce() -> Result<Vec<String>, String>,
+) -> Result<MeshHealth, String> {
+    mesh_health_at_with_topology(host_path, base_ref, active_paths, &TopologyCache::default())
+}
+
 /// Unique temp directory with RAII cleanup on drop. Tracks any sibling
 /// "outer" directories it created (for worktrees that must live outside
 /// the root to keep the root's working tree clean for the dirty/unpushed
@@ -496,6 +504,24 @@ fn hostage_detected_when_linked_worktree_holds_base_branch() {
 }
 
 #[test]
+fn hostage_scan_reads_linked_worktree_head_metadata_without_opening_the_worktree() {
+    let mut td = TempDir::new();
+    let repo = init_repo(td.path());
+    move_root_off_main(&repo);
+    let wt_path = td.outer("wt-metadata-only");
+    add_worktree_on_branch(&repo, &wt_path, "main");
+
+    fs::remove_dir_all(&wt_path).unwrap();
+
+    let holder = find_base_branch_holder(&repo, "main", &[]);
+    assert!(
+        holder.is_some(),
+        "the admin HEAD metadata still records main as checked out"
+    );
+    assert!(holder.unwrap().path.contains("wt-metadata-only"));
+}
+
+#[test]
 fn hostage_clear_when_root_holds_base_branch() {
     // The repo root (main worktree) sitting on the Base Ref is the
     // HEALTHY, desired state — never a hostage. A hostage is specifically a
@@ -557,6 +583,50 @@ fn hostage_is_none_when_no_worktree_holds_base_branch() {
     checkout_branch(&repo, "feat/x");
     let holder = find_base_branch_holder(&repo, "main", &[]);
     assert!(holder.is_none());
+}
+
+#[test]
+fn mesh_health_resolves_active_paths_only_when_a_linked_worktree_holds_base() {
+    let mut td = TempDir::new();
+    let repo = init_repo(td.path());
+    move_root_off_main(&repo);
+    let root = td.path().to_string_lossy().into_owned();
+
+    let health = mesh_health_at(&root, "main", || {
+        panic!("no holder needs an activity check")
+    })
+    .unwrap();
+    assert!(health.base_branch_holder.is_none());
+
+    let worktree = td.outer("wt-health");
+    add_worktree_on_branch(&repo, &worktree, "main");
+    let health = mesh_health_at(&root, "main", || {
+        Ok(vec![worktree.to_string_lossy().into_owned()])
+    })
+    .unwrap();
+    assert!(health.base_branch_holder.unwrap().is_active);
+
+    let health = mesh_health_at(&root, "main", || Ok(Vec::new())).unwrap();
+    assert!(!health.base_branch_holder.unwrap().is_active);
+}
+
+#[test]
+fn mesh_health_does_not_scan_linked_worktrees_when_root_is_on_base() {
+    let mut td = TempDir::new();
+    let repo = init_repo(td.path());
+    create_branch_at_head(&repo, "feat-worktree");
+    let worktree = td.outer("wt-feature");
+    add_worktree_on_branch(&repo, &worktree, "feat-worktree");
+    let worktree_admin_head = td.path().join(".git/worktrees/feat-worktree/HEAD");
+    fs::write(worktree_admin_head, "ref: refs/heads/main\n").unwrap();
+    let root = td.path().to_string_lossy().into_owned();
+
+    let health = mesh_health_at(&root, "main", || {
+        panic!("a root already on base has no hostage lookup to annotate")
+    })
+    .unwrap();
+
+    assert!(health.base_branch_holder.is_none());
 }
 
 /// Regression for #621: a Worktree Node whose linked worktree holds the

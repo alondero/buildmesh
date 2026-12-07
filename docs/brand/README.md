@@ -65,6 +65,7 @@ paths; `brand:build` does not produce them.
 | `docs/brand/b3-relay-lockup-dark.svg` | Source — lockup for dark surfaces |
 | `docs/brand/b3-relay-lockup-light.svg` | Source — lockup for light surfaces |
 | `docs/brand/wordmark-on-*.png` | Generated — README hero (`prefers-color-scheme`) |
+| `docs/brand/social-preview.png` | Generated — 1280×640 GitHub / X social preview card |
 | `src/assets/logo.svg` | Generated — copy of the compact mark for the desktop bundle |
 | `src/assets/logo.png` | Generated — same, PNG fallback for the favicon |
 | `src/assets/apple-touch-icon.png` | Generated — iOS home screen |

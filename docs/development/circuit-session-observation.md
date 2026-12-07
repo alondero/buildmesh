@@ -137,9 +137,11 @@ identity and stable report snapshot; an unusable candidate yields a typed blocke
 with precise text in step context/history. Do not spend classifier calls on a
 report that cannot bind. Reconciliation continues for Unverified steps and can
 use validated native turn completion despite stale Running display state.
-Codex, Muse and Command Code report snapshots can carry that native completion
-fact; other adapters retain their supported observation paths. No generic
-terminal silence rule invents completion or background ownership.
+Codex and Muse report snapshots can carry that native completion fact;
+Command Code does not expose that fact in its inspected native-v3 transcript,
+so its native Stop hook supplies lifecycle and the transcript supplies report
+content. Other adapters retain their supported observation paths. No
+generic terminal silence rule invents completion or background ownership.
 
 ### Only a blocker a person must clear raises a checkpoint
 
@@ -276,12 +278,14 @@ Circuit policy, and an adapter cannot authorize progression. There is no
 | Reconciliation | The bounded yielded-report budget | Watchdog wait observation |
 | Passive watcher | The transcript watcher a recovered node must reattach | `restart` |
 
-Today Claude Code and Antigravity declare hooks, Codex declares hooks and a
-rollout pull, Command Code and Muse declare a passive watcher, OpenCode declares
-hooks for its native subagent (child) sessions only, and every other harness
-(including MiniMax Code, Grok and Cline) is unwired, so its missing evidence
-stays explicit. A harness with no lifecycle at all completes its Circuit turns
-through [result-file turn completion](#result-file-turn-completion).
+Today Claude Code, Antigravity and Command Code declare hooks, Codex declares
+hooks and a rollout pull, Perch declares a thread-document pull, Muse declares
+a passive watcher, and OpenCode declares hooks for its native subagent (child)
+sessions only. Harnesses without one of those lifecycle declarations,
+including MiniMax Code, Grok and Cline at the time of writing, stay unwired so
+their missing evidence stays explicit. A harness with no lifecycle at all
+completes its Circuit turns through
+[result-file turn completion](#result-file-turn-completion).
 
 Declaring hooks does not by itself declare a foreground source. `HookPush`
 carries a `foreground` flag naming whether its parser reports the foreground
@@ -321,11 +325,20 @@ after restart reads it with that same declaration. The operator diagnostics
 inspected version and platform. Adding a harness means declaring a strategy in
 its adapter, not editing the worker.
 
+Perch has no hook or passive watcher. Its native pull reads the atomically
+rewritten `~/.perch/threads/<scope>/<thread-id>.json` document: a completion
+is admitted only when `inFlightTurn` is absent or null, the document's latest
+assistant text is the report, and the ordinary input/session/file-stability
+fences still bind it to the current submission. The document carries no owned
+child/background registry or per-turn token, so ownership stays explicitly
+uncovered and turn identity is session-fenced rather than authoritative.
+
 ## Result-file turn completion
 
 A harness with no attention hook, no passive watcher and no native pull
-(DeepSeek Harness, Freebuff, Perch) cannot tell a Circuit that its turn ended.
-It still writes files, so the [handoff file](circuits.md) a result contract
+(DeepSeek Harness and Freebuff) has no native mechanism wired in Buildmesh to
+tell a Circuit that its turn ended. Such a harness still writes files, so the
+[handoff file](circuits.md) a result contract
 already asks for is its turn signal. `HarnessCapabilities::supports_result_file_handoff`
 is true for every agent harness (only the plain shell cannot be asked), and
 `circuit::compatibility::harness_has_turn_signal` counts it, so the Autopilot

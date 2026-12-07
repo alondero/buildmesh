@@ -1,11 +1,5 @@
 //! Tests for the process-tree kill seam in `process_util`.
 //!
-//! Split out of `src-tauri/src/process_util.rs` by issue #2220. The conventions this
-//! layout depends on — why every `#[path]` module needs an entry in
-//! `RUST_PATH_INCLUDES` — are documented once in
-//! `docs/development/rust-conventions.md`, under *Rust unit tests live in sibling
-//! `*_tests.rs` files*.
-//!
 //! Run with: cd src-tauri && cargo test process_util::process_util_tests
 
 use super::*;

@@ -19,12 +19,35 @@ const REVIEW_PROMPT: &str = "Circuit result contract: finish your final review r
     Choose the verdict from the current round. Treat earlier reports, verdicts, and fix reports as review history.\n\
     Put findings, reviewed revision, and verification before the result line. Do not quote or repeat the result line in examples, code blocks, or progress updates. \
     Emit it once your review and all delegated/background work have finished or you have established a BLOCKED reason.";
-const HANDOFF_PROMPT: &str = "Circuit result contract: finish your final fixes report with exactly one plain-text line: BUILDMESH_HANDOFF_V1: READY or BUILDMESH_HANDOFF_V1: BLOCKED (choose one). READY means this fix round and all delegated/background work have finished and are ready for independent review; it does not mean approved. BLOCKED means you need a person to proceed. Explain changes, verification, disagreements or blockers before that line. Do not quote or repeat the result line in examples, code blocks, or progress updates.";
-const PUBLISH_PROMPT: &str = "Circuit result contract: finish your final publication report with exactly one plain-text line: BUILDMESH_HANDOFF_V1: READY or BUILDMESH_HANDOFF_V1: BLOCKED (choose one). READY means your work is committed and pushed and has an open pull request, ready for independent review; it does not mean approved. BLOCKED means you need a person to proceed. Give the pull request URL or the blocker before that line. Do not quote or repeat the result line in examples, code blocks, or progress updates.";
-const ISSUE_HANDOFF_PROMPT: &str = "Circuit result contract: finish your final report for this assigned phase (implementation, wrap-up/publication, or review fixes) with exactly one plain-text line: BUILDMESH_HANDOFF_V1: READY or BUILDMESH_HANDOFF_V1: BLOCKED (choose one). READY means all instructions for this phase and all delegated/background work have finished; the next circuit gate may proceed. It does not mean independently reviewed or approved. BLOCKED means you need a person to proceed. Explain changes, verification and any blockers before that line. Do not quote or repeat the result line in examples, code blocks, or progress updates. Emit it only in the final report.";
+const HANDOFF_BLOCKED_POLICY: &str = "BLOCKED is not a progress status. Independent review and approval are later circuit gates; never wait for them before READY. Choose BLOCKED only when there is no mergeable or reviewable change, when missing permission or access stops all progress, or when a person must make a non-obvious product or scope decision. Never choose BLOCKED because implementation, fixes, verification, or delegated/background work is incomplete, because a check failed, or because you found a problem you can fix; do not write either result line and continue that work instead.";
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ResultContract {
+    Review,
+    Handoff,
+    Publish,
+    IssueHandoff,
+}
+
+impl ResultContract {
+    fn text(self) -> String {
+        match self {
+            Self::Review => REVIEW_PROMPT.to_owned(),
+            Self::Handoff => format!(
+                "Circuit result contract: finish your final fixes report with exactly one plain-text line: BUILDMESH_HANDOFF_V1: READY or BUILDMESH_HANDOFF_V1: BLOCKED (choose one). READY means this fix round and all delegated/background work have finished and are ready for independent review; it does not mean approved. {HANDOFF_BLOCKED_POLICY} Explain changes, verification, disagreements or blockers before that line. Do not quote or repeat the result line in examples, code blocks, or progress updates."
+            ),
+            Self::Publish => format!(
+                "Circuit result contract: finish your final publication report with exactly one plain-text line: BUILDMESH_HANDOFF_V1: READY or BUILDMESH_HANDOFF_V1: BLOCKED (choose one). READY means your work is committed and pushed and has an open pull request, ready for independent review; it does not mean approved. {HANDOFF_BLOCKED_POLICY} If there is no publishable change only because the assigned work is unfinished and the next step is clear, continue that work before publishing. Give the pull request URL or the blocker before that line. Do not quote or repeat the result line in examples, code blocks, or progress updates."
+            ),
+            Self::IssueHandoff => format!(
+                "Circuit result contract: finish your final report for this assigned phase (implementation, wrap-up/publication, or review fixes) with exactly one plain-text line: BUILDMESH_HANDOFF_V1: READY or BUILDMESH_HANDOFF_V1: BLOCKED (choose one). READY means all instructions for this phase and all delegated/background work have finished; the next circuit gate may proceed. It does not mean independently reviewed or approved. {HANDOFF_BLOCKED_POLICY} Explain changes, verification and any blockers before that line. Do not quote or repeat the result line in examples, code blocks, or progress updates. Emit it only in the final report."
+            ),
+        }
+    }
+}
 
 const REVIEWED_COMMIT: &str = "Reviewed commit: ";
-const PR_METADATA_CHECK: &str = "Before publishing or handing the PR back for review, compare its title and description with the full change against its target base and the verification you actually ran. Check the proposed text before opening a new PR. For an existing PR, read the current title and body and update any stale text, preserving applicable issue links. Verify the published title and description on GitHub before reporting READY.";
+const PR_METADATA_CHECK: &str = "Before publishing or handing the PR back for review, compare its title and description with the full change against its target base and the verification you actually ran. Check the proposed text before opening a new PR. For an existing PR, read the current title and body and update any stale text, preserving applicable issue links. Verify the published title and description on GitHub before reporting READY. If this repository provides the Buildmesh development harness, run `npm run harness -- pr-preflight <PR URL>` from the implementation checkout and add `--ci-run <id>` if citing a GitHub Actions run. Resolve any reported problems before handoff.";
 
 fn is_review(view: &RunView, node_id: &str) -> bool {
     is_reviewer_verdict_gate(view, node_id) || spawn::is_review_spawn_step(view, node_id)
@@ -63,15 +86,15 @@ fn reprompts_reviewer(view: &RunView, node_id: &str) -> bool {
 }
 
 /// The result contract a dispatch to this node carries, if any.
-fn suffix(view: &RunView, node_id: &str, prompt: &str) -> Option<&'static str> {
+fn suffix(view: &RunView, node_id: &str, prompt: &str) -> Option<ResultContract> {
     if spawn::is_review_spawn_step(view, node_id) || reprompts_reviewer(view, node_id) {
-        Some(REVIEW_PROMPT)
+        Some(ResultContract::Review)
     } else if node_id == "feedback" && awaits_review_turn(view, "await_fixes") {
-        Some(HANDOFF_PROMPT)
+        Some(ResultContract::Handoff)
     } else if node_id == "publish" && awaits_review_turn(view, "await_publish") {
-        Some(PUBLISH_PROMPT)
+        Some(ResultContract::Publish)
     } else if is_issue_handoff(view, node_id) && !prompt.trim().is_empty() {
-        Some(ISSUE_HANDOFF_PROMPT)
+        Some(ResultContract::IssueHandoff)
     } else {
         None
     }
@@ -85,7 +108,7 @@ pub(super) fn prompt(view: &RunView, node_id: &str, prompt: &str) -> String {
     };
     let mut dispatched = prompt.to_owned();
     let issue_review = RunLineage::is_issue_review(|key| view.context.get(key), &view.graph);
-    if suffix == REVIEW_PROMPT {
+    if suffix == ResultContract::Review {
         if issue_review {
             let pr_url = view
                 .context
@@ -133,9 +156,9 @@ pub(super) fn prompt(view: &RunView, node_id: &str, prompt: &str) -> String {
                 }
             }
         }
-    } else if suffix == PUBLISH_PROMPT
-        || suffix == HANDOFF_PROMPT
-        || (suffix == ISSUE_HANDOFF_PROMPT
+    } else if suffix == ResultContract::Publish
+        || suffix == ResultContract::Handoff
+        || (suffix == ResultContract::IssueHandoff
             && matches!(node_id, "finish" | "wrapup_correction" | "follow_feedback"))
     {
         dispatched.push_str("\n\n");
@@ -144,7 +167,7 @@ pub(super) fn prompt(view: &RunView, node_id: &str, prompt: &str) -> String {
         }
         dispatched.push_str(PR_METADATA_CHECK);
     }
-    format!("{dispatched}\n\n{suffix}")
+    format!("{}\n\n{}", dispatched, suffix.text())
 }
 
 fn reviewed_commit(output: &str) -> Option<&str> {

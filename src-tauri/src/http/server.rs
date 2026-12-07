@@ -10,7 +10,7 @@
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::OnceLock;
 
-use tauri::Emitter;
+use crate::diagnostics::ipc::IpcEmitter;
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::TcpListener;
 use tokio::sync::watch;
@@ -124,7 +124,7 @@ async fn apply_binding(port_offset: u16) {
     // fan a callback out to (issue #2343).
     instances::publish(skeleton_port);
     if let Some(app) = state::app_handle() {
-        let _ = app.emit(
+        let _ = app.emit_ipc(
             "remote-access-port",
             serde_json::json!({ "port": skeleton_port }),
         );

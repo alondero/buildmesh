@@ -30,7 +30,7 @@ import { addToast } from '../../stores/toastStore';
 import { classifySyncResult, noteSyncOutcome, outcomeOf, raiseSyncAttention, reportSyncError, SYNC_PROVIDER } from '../../lib/meshSyncFeedback';
 import * as api from '../../lib/tauri';
 import { useAgentNodeStore } from '../../stores/agentNodeStore';
-import { enterMesh, focusNode } from '../../lib/navigation';
+import { enterMesh, enterMeshChat, focusNode } from '../../lib/navigation';
 import { useUIStore } from '../../stores/uiStore';
 import { PROBE_TAB_DEFINITIONS, PROBE_TAB_ORDER } from '../../lib/probeContext';
 import { requestIssueNavigation } from '../../lib/omnibar/issueNavigation';
@@ -68,6 +68,9 @@ export function runOmnibarCommand(id: string, ctx: OmnibarActionContext): boolea
     // own special case.
     case 'view-all':
       ctx.setViewMode(id.slice('view-'.length) as ViewMode);
+      return true;
+    case 'view-chat':
+      enterMeshChat();
       return true;
     case 'view-mesh': {
       // #2070 review — this case used to re-inline the Mesh fallback chain

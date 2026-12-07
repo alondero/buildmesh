@@ -3,7 +3,8 @@
 use std::collections::HashSet;
 use std::path::Path;
 
-use tauri::{AppHandle, Emitter};
+use crate::diagnostics::ipc::IpcEmitter;
+use tauri::AppHandle;
 
 use crate::agent::spawn::ExplicitSpawnOverrides;
 use crate::circuit::model::CircuitNodeKind;
@@ -224,16 +225,7 @@ pub(super) fn is_review_spawn_step(view: &RunView, node_id: &str) -> bool {
         })
 }
 
-/// The initial name for a Circuit step's new agent node. An authored step
-/// name wins, except on the built-in review preset. `None` lets
 /// `create_pending` pick a random name, which the LLM later renames from the
-/// node's first turns. A name built from the issue or PR
-/// shows what the node is for from the moment it appears, and a non-default
-/// name skips the LLM rename. The name is also the worktree directory and
-/// branch, so `taken` disambiguates against sibling nodes in the same mesh,
-/// such as a Probe-spawned `gh{N}` node. A respawn of a dead step agent is
-/// disambiguated against its predecessor too: two rows must never share one
-/// worktree directory.
 pub(super) fn circuit_step_node_name(
     view: &RunView,
     node_id: &str,
@@ -247,9 +239,10 @@ pub(super) fn circuit_step_node_name(
         .is_local_preset()
         && is_review_spawn_step(view, node_id);
     let authored = authored.filter(|_| !preset_reviewer);
-    let base = if let Some(name) = authored.and_then(non_empty_trim) {
-        name.to_string()
-    } else if is_review_spawn_step(view, node_id) {
+    if let Some(name) = authored.and_then(non_empty_trim) {
+        return Some(name.to_string());
+    }
+    let base = if is_review_spawn_step(view, node_id) {
         let issue_title = view.context.get("issue.title").unwrap_or("");
         if let Some(pr) = context_number(view, "pr.number") {
             let pr_title = view.context.get("pr.title").unwrap_or(issue_title);
@@ -705,6 +698,34 @@ pub(super) fn spawn_step_agent_from(
     spawn_step_agent_with(Some(store), app, run_id, mesh_id, view, node_id)
 }
 
+fn is_prompt_driven_issue_review(view: &RunView) -> bool {
+    view.context.get("prompt.text").is_some()
+        && view.graph.effective_blueprint()
+            == crate::circuit::model::CircuitBlueprintKind::IssueDrivenAutopilotReview
+}
+
+pub(super) fn circuit_spawn_worktree_policy(
+    view: &RunView,
+    source_issue: Option<i64>,
+) -> crate::agent::spawn::WorktreePolicy {
+    if source_issue.is_some()
+        || is_prompt_driven_issue_review(view)
+        || crate::circuit::lineage::RunLineage::decode(|key| view.context.get(key))
+            .is_local_preset()
+    {
+        crate::agent::spawn::WorktreePolicy::ForceBranched
+    } else {
+        crate::agent::spawn::WorktreePolicy::RespectMesh
+    }
+}
+
+pub(super) fn circuit_spawn_requires_compatibility_gate(
+    view: &RunView,
+    source_issue: Option<i64>,
+) -> bool {
+    source_issue.is_some() || is_prompt_driven_issue_review(view)
+}
+
 /// The spawn itself, over an optional store.
 ///
 /// `None` means no profile is known: every handoff degrades to the inline
@@ -849,14 +870,7 @@ fn spawn_step_agent_with(
     };
     let prompt_delivery =
         crate::agent::launch::initial_prompt_delivery(launch_harness, &resolved_prompt);
-    let worktree_policy = if source_issue.is_some()
-        || crate::circuit::lineage::RunLineage::decode(|key| view.context.get(key))
-            .is_local_preset()
-    {
-        WorktreePolicy::ForceBranched
-    } else {
-        WorktreePolicy::RespectMesh
-    };
+    let worktree_policy = circuit_spawn_worktree_policy(view, source_issue);
     let use_worktree_override = match worktree_policy {
         WorktreePolicy::ForceBranched => Some(true),
         WorktreePolicy::RespectMesh => None,
@@ -867,7 +881,7 @@ fn spawn_step_agent_with(
     // before a pending Agent Node row is created. Manual circuits remain a
     // general-purpose graph feature and are intentionally not subject to the
     // Circuit compatibility gate.
-    if source_issue.is_some() {
+    if circuit_spawn_requires_compatibility_gate(view, source_issue) {
         let verdict = crate::circuit::compatibility::compute_for_mesh(
             Some(launch_harness),
             mesh.default_provider.as_deref(),
@@ -965,7 +979,7 @@ fn spawn_step_agent_with(
             }
             crate::circuit::evaluator::register_circuit(new_node.id);
             crate::circuit::evaluator::note_turn_start(new_node.id);
-            let _ = app.emit(
+            let _ = app.emit_ipc(
                 "node-created",
                 crate::commands::agent::NodeCreatedPayload { id: new_node.id },
             );
@@ -1048,7 +1062,7 @@ fn spawn_step_agent_with(
     crate::circuit::evaluator::register_circuit(node.id);
     crate::circuit::evaluator::note_turn_start(node.id);
 
-    let _ = app.emit(
+    let _ = app.emit_ipc(
         "node-created",
         crate::commands::agent::NodeCreatedPayload { id: node.id },
     );

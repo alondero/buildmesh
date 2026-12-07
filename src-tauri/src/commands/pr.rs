@@ -12,14 +12,15 @@ pub(crate) use crate::services::github::feeds::{
 };
 pub use crate::services::github::pr_workflow::PrSourceError;
 pub(crate) use crate::services::github::pr_workflow::{
-    get_current_branch_blocking, get_open_pr_for_node_blocking, merge_pr_blocking,
+    get_current_branch_blocking, get_open_pr_for_node_blocking,
+    get_open_pr_remote_state_for_node_blocking, merge_pr_blocking,
 };
 
 pub(crate) use crate::services::github::repository::resolve_github_owner_repo;
 
 use crate::services::github::wire::{
-    CreatePrResult, GitHubIssueFeed, GitHubPullRequestFeed, OpenPr, PrFileFeed, PrMergeability,
-    PrMergeabilityEntry,
+    CreatePrResult, GitHubIssueFeed, GitHubPullRequestFeed, OpenPrLookup, OpenPrRemoteState,
+    PrFileFeed, PrMergeability, PrMergeabilityEntry,
 };
 use tauri::command;
 
@@ -194,18 +195,18 @@ pub async fn get_current_branch(session_id: i64) -> Result<String, String> {
 }
 
 /// Find the open PR for the branch an agent node is working on, if any.
-///
-/// Returns `Ok(None)` (silent — no error) when:
-///   - the node is `Archived` (closed; chip should hide, no point hitting GitHub)
-///   - the path is not a git repo or the branch is unborn (detached HEAD with no name)
-///   - there's no GitHub auth token (chip simply stays hidden)
-///   - GitHub has no open PR for that branch (the common case)
-///
-/// Returns `Err(_)` only for true internal failures (DB lookup blows up, etc.).
 #[command]
-pub async fn get_open_pr_for_node(node_id: i64) -> Result<Option<OpenPr>, String> {
+pub async fn get_open_pr_for_node(node_id: i64) -> Result<OpenPrLookup, String> {
     crate::commands::run_blocking("get_open_pr_for_node", move || {
         get_open_pr_for_node_blocking(node_id)
+    })
+    .await
+}
+
+#[command]
+pub async fn get_open_pr_remote_state_for_node(node_id: i64) -> Result<OpenPrRemoteState, String> {
+    crate::commands::run_blocking("get_open_pr_remote_state_for_node", move || {
+        get_open_pr_remote_state_for_node_blocking(node_id)
     })
     .await
 }
@@ -218,15 +219,10 @@ pub async fn get_open_pr_for_node(node_id: i64) -> Result<Option<OpenPr>, String
 /// pay for the GitHubClient construction that the other `commands::pr`
 /// functions do.
 ///
-/// Sync `#[command]` (not `async`) — `github_url_for_path` only does
-/// local git2 work, so the bounded tokio worker pool doesn't need to
-/// carry this. Matches the lesson in
-/// `[[buildmesh-overnight-freeze-reqwest-no-timeout]]`: keep
-/// synchronous local work off the async pool. If a future call site
-/// needs to hit the GitHub HTTP API for the URL (e.g. resolving a
-/// redirect to a renamed repo), the new path must go through
-/// `GitHubClient` with a `reqwest::Client` that has a real timeout.
 #[command]
-pub fn get_github_url_for_mesh(mesh_id: i64) -> Result<Option<String>, String> {
-    crate::services::github::repository::get_github_url_for_mesh(mesh_id)
+pub async fn get_github_url_for_mesh(mesh_id: i64) -> Result<Option<String>, String> {
+    crate::commands::run_blocking("get_github_url_for_mesh", move || {
+        crate::services::github::repository::get_github_url_for_mesh(mesh_id)
+    })
+    .await
 }

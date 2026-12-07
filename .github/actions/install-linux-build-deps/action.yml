@@ -10,10 +10,12 @@ description: >-
   far less memory and time than GNU ld.
 
   Nine jobs per Rust pull request pay this step (the compile, seven shards, and
-  the non-shard pass), so the .deb set is cached and apt unpacks it instead of
-  re-downloading it every time (issue #2046). The set is about 200 packages and
-  68-78 MB on Ubuntu 26.04 depending on the runner image, which is why a cache
-  that does not work is not a small inefficiency but the whole setup cost.
+  the non-shard pass), so each .deb set is cached and apt unpacks it instead of
+  re-downloading it every time (issue #2046). The compile set is about 200
+  packages and 68-78 MB on Ubuntu 26.04 depending on the runner image. Jobs
+  that only execute the prebuilt test artifact use the smaller runtime-only
+  set; jobs that compile or link keep the development set. A cache that does
+  not work is not a small inefficiency but the whole setup cost.
 
 inputs:
   update-timeout-minutes:
@@ -38,6 +40,12 @@ inputs:
       whole set needs a different one from a job whose cache entry is already
       warm.
     default: '20'
+  runtime-only:
+    description: >-
+      Install only the shared libraries a prebuilt test binary loads. Use this
+      solely in jobs that execute the Rust test artifact and never compile or
+      link Rust code.
+    default: 'false'
 
 runs:
   using: composite
@@ -99,7 +107,14 @@ runs:
         # step through the environment. Two copies would drift, and the
         # resolved set would then name packages the install never asks for —
         # a cache key that never matches anything.
-        APT_PACKAGES="build-essential curl file libayatana-appindicator3-dev librsvg2-dev libssl-dev libwebkit2gtk-4.1-dev libxdo-dev lld patchelf wget"
+        LINK_PACKAGES="build-essential curl file libayatana-appindicator3-dev librsvg2-dev libssl-dev libwebkit2gtk-4.1-dev libxdo-dev lld patchelf wget"
+        RUNTIME_PACKAGES="libayatana-appindicator3-1 librsvg2-2 libwebkit2gtk-4.1-0 libxdo3"
+        if [ "${{ inputs.runtime-only }}" = "true" ]; then
+          SELECTED_PACKAGES="$RUNTIME_PACKAGES"
+        else
+          SELECTED_PACKAGES="$LINK_PACKAGES"
+        fi
+        APT_PACKAGES="$SELECTED_PACKAGES"
         echo "APT_PACKAGES=$APT_PACKAGES" >> "$GITHUB_ENV"
 
         # A flaky mirror must fail the step, not burn the job cap in silence:

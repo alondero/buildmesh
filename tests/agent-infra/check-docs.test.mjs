@@ -11,8 +11,10 @@ import {
   checkAlwaysLoadedBudgets,
   checkBacktickedRepoPaths,
   checkDocumentation,
+  checkSkillMetadata,
   checkSkillPaths,
   checkDocumentationImpact,
+  checkKnowledgePrimerCompression,
   checkLocalLinks,
   changedFilesSince,
   collectMarkdownFiles,
@@ -156,6 +158,22 @@ test('versioned release notes must end with a newline', () => {
   }
 });
 
+test('one-off audit and issue-summary records do not live in active agent instructions', () => {
+  const fixtureRoot = mkdtempSync(join(tmpdir(), 'buildmesh-agent-doc-evergreen-'));
+  try {
+    mkdirSync(join(fixtureRoot, 'docs', 'agents'), { recursive: true });
+    for (const name of ['gh1234-summary.md', 'infrastructure-audit.md', 'harness-audit-2026-10-02.md']) {
+      writeFileSync(join(fixtureRoot, 'docs', 'agents', name), '# Record\n\nStatus: archived\n');
+    }
+    const failures = checkDocumentation({ root: fixtureRoot })
+      .filter((failure) => /gh1234-summary|infrastructure-audit|harness-audit-2026-10-02/.test(failure));
+    assert.equal(failures.length, 3, failures.join('\n'));
+    assert.ok(failures.every((failure) => failure.includes('docs/archive')), failures.join('\n'));
+  } finally {
+    rmSync(fixtureRoot, { recursive: true, force: true });
+  }
+});
+
 test('documentation impact requires a relevant page or a reasoned exemption', () => {
   assert.equal(checkDocumentationImpact({ changedFiles: ['src/App.tsx'] }).length, 1);
   assert.equal(checkDocumentationImpact({
@@ -206,8 +224,9 @@ test('always-loaded documents stay inside their read-cost budget', () => {
     assert.ok(ALWAYS_LOADED_DOC_BUDGETS[path] <= 4 * 1024, `${path} stays a short entrypoint`);
   }
   assert.ok(
-    ALWAYS_LOADED_DOC_BUDGETS['docs/knowledge-primer.md'] < 32 * 1024,
-    'the primer budget must stay far below the size it was split from',
+    ALWAYS_LOADED_DOC_BUDGETS['CLAUDE.md'] <= 2560
+      && ALWAYS_LOADED_DOC_BUDGETS['docs/knowledge-primer.md'] <= 10 * 1024,
+    'the primer budget must stay compressed after enforced anti-pattern detail moved out',
   );
 });
 
@@ -273,6 +292,42 @@ test('documents outside the archive declare a status; archived history is exempt
   }
 });
 
+test('the primer anti-pattern section is a compressed index, not a duplicate manual', () => {
+  const failures = checkKnowledgePrimerCompression({ root });
+  assert.deepEqual(failures, [], failures.join('\n'));
+
+  const fixtureRoot = mkdtempSync(join(tmpdir(), 'buildmesh-primer-compression-'));
+  try {
+    mkdirSync(join(fixtureRoot, 'docs'), { recursive: true });
+    writeFileSync(
+      join(fixtureRoot, 'docs', 'knowledge-primer.md'),
+      `# Primer\n\n## Anti-Patterns (DO NOT do)\n\n${'- A detailed duplication of an owner document, with rationale and history.\n'.repeat(40)}`,
+    );
+    const fixtureFailures = checkKnowledgePrimerCompression({ root: fixtureRoot });
+    assert.equal(fixtureFailures.length, 1, fixtureFailures.join('\n'));
+    assert.match(fixtureFailures[0], /anti-pattern section is .* over its .* budget/);
+    assert.match(fixtureFailures[0], /owner document or executable regression/);
+  } finally {
+    rmSync(fixtureRoot, { recursive: true, force: true });
+  }
+});
+
+test('the anti-pattern budget stops at the next primer heading', () => {
+  const fixtureRoot = mkdtempSync(join(tmpdir(), 'buildmesh-primer-routing-budget-'));
+  try {
+    mkdirSync(join(fixtureRoot, 'docs'), { recursive: true });
+    writeFileSync(
+      join(fixtureRoot, 'docs', 'knowledge-primer.md'),
+      '# Primer\n\n## Enforced anti-patterns\n\nCompressed routing only.\n\n## Later reference section\n\n'
+        + '- Detailed duplicated guidance that belongs in an owner document.\n'.repeat(50),
+    );
+    const failures = checkKnowledgePrimerCompression({ root: fixtureRoot, budget: 500 });
+    assert.deepEqual(failures, [], 'detail in a later section must not count against the anti-pattern budget');
+  } finally {
+    rmSync(fixtureRoot, { recursive: true, force: true });
+  }
+});
+
 test('the primer routes each area to an owner document that exists', () => {
   const primer = readFileSync(join(root, 'docs', 'knowledge-primer.md'), 'utf8');
   const rows = [...primer.matchAll(/^\| (?!Area)(.+?) \| \[([\w.-]+\.md)\]\(development\/([\w.-]+\.md)\) \|/gm)];
@@ -333,6 +388,31 @@ test('archived records may name paths as they were when written', () => {
 
 test('the real repository has no stale backticked pointers left by the split', () => {
   assert.deepEqual(checkBacktickedRepoPaths({ root }), []);
+});
+
+test('skill descriptions stay short, unique enough to route, and match their directory', () => {
+  assert.deepEqual(checkSkillMetadata({ root }), [], checkSkillMetadata({ root }).join('\n'));
+
+  const fixtureRoot = mkdtempSync(join(tmpdir(), 'buildmesh-skill-metadata-'));
+  try {
+    const skillDir = join(fixtureRoot, '.claude', 'skills', 'example');
+    mkdirSync(skillDir, { recursive: true });
+    writeFileSync(join(skillDir, 'SKILL.md'), [
+      '---',
+      'name: wrong-name',
+      `description: ${'x'.repeat(241)}`,
+      '---',
+      '',
+      '# Example',
+    ].join('\n'));
+
+    const failures = checkSkillMetadata({ root: fixtureRoot });
+    assert.equal(failures.length, 2, failures.join('\n'));
+    assert.ok(failures.some((failure) => failure.includes('name "wrong-name" does not match directory "example"')));
+    assert.ok(failures.some((failure) => failure.includes('description is 241 bytes, over its 240-byte budget')));
+  } finally {
+    rmSync(fixtureRoot, { recursive: true, force: true });
+  }
 });
 
 test('a task-recipe skill cannot name a repository path that does not exist', () => {

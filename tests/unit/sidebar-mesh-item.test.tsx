@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, cleanup, act } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, cleanup, act, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { invoke } from '@tauri-apps/api/core';
 import { emit } from '@tauri-apps/api/event';
@@ -27,6 +27,7 @@ import { useMeshStore } from '../../src/stores/meshStore';
 import { useUIStore } from '../../src/stores/uiStore';
 import type { SpawnOption } from '../../src/lib/groups';
 import type { NodeActivityCluster } from '../../src/lib/nodeActivities';
+import { PROBE_TAB_DEFINITIONS, PROBE_TAB_ORDER } from '../../src/lib/probeContext';
 
 // `@tauri-apps/plugin-opener`'s `openUrl` shells out to the OS. Mock it
 // at file scope so the new "View on GitHub" click test (and any
@@ -40,6 +41,14 @@ const { openUrlMock } = vi.hoisted(() => ({
 vi.mock('@tauri-apps/plugin-opener', () => ({
   openUrl: openUrlMock,
 }));
+
+const { launchMeshRootActionMock } = vi.hoisted(() => ({
+  launchMeshRootActionMock: vi.fn().mockResolvedValue(undefined),
+}));
+vi.mock('../../src/lib/meshCommands', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/lib/meshCommands')>();
+  return { ...actual, launchMeshRootAction: launchMeshRootActionMock };
+});
 
 // Row-body execution counter for the #1748 memo tests below, mirroring
 // the CountingNodeItem seam in sidebar-render-count.test.tsx: the mocked
@@ -68,6 +77,7 @@ const MESH: Mesh = {
   created_at: '2026-01-01',
   scratchpad: '',
   sandbox: false,
+  custom_commands: [],
 };
 
 const PROVIDERS: SpawnOption[] = [
@@ -103,14 +113,6 @@ type Props = React.ComponentProps<typeof MeshItem>;
 // is not what the isolation test measures.
 const SORTABLE_IDS = [MESH.id];
 
-/**
- * The clickable header inside this mesh's card — the card root's single
- * direct child div (colour bar + text column + spawn form), and the
- * element the context menu is anchored to. Reached through the mesh-name
- * button so it stays unambiguous; the pre-fold-in row carried a
- * `border-l-3` left accent to hook onto and this one has the
- * `data-mesh-card` seam instead.
- */
 function headerEl(): HTMLElement {
   const header = screen.getByText('my-mesh').closest('div[data-mesh-card] > div');
   if (!header) throw new Error('mesh header div not found');
@@ -128,14 +130,64 @@ function meshTitleEl(): HTMLElement {
   return title as HTMLElement;
 }
 
-/**
- * The colour bar — BOTH the recolour picker and the dnd-kit reorder
- * handle (the separate `⋮⋮` glyph and the round swatch were folded into
- * it). Looked up by regex prefix everywhere the name is only a locator;
- * the exact accessible name is pinned by its own test below.
- */
-function colourBar(name = 'my-mesh') {
-  return screen.getByRole('button', { name: new RegExp(`^Change mesh colour for ${name} `) });
+function colourSwatch(name = 'my-mesh') {
+  return screen.getByRole('button', { name: `Change mesh colour for ${name}` });
+}
+
+function dragHandle(name = 'my-mesh') {
+  return screen.getByRole('button', { name: `Reorder ${name}` });
+}
+
+interface MockObserverRecord {
+  callback: IntersectionObserverCallback;
+  elements: Set<Element>;
+  observer: IntersectionObserver;
+}
+
+function installIntersectionObserverMock() {
+  const records: MockObserverRecord[] = [];
+  class MockIntersectionObserver {
+    readonly root = null;
+    readonly rootMargin = '0px';
+    readonly thresholds = [0];
+    private readonly record: MockObserverRecord;
+
+    constructor(callback: IntersectionObserverCallback) {
+      this.record = {
+        callback,
+        elements: new Set<Element>(),
+        observer: this as unknown as IntersectionObserver,
+      };
+      records.push(this.record);
+    }
+
+    observe(element: Element) {
+      this.record.elements.add(element);
+    }
+
+    unobserve(element: Element) {
+      this.record.elements.delete(element);
+    }
+
+    disconnect() {
+      this.record.elements.clear();
+    }
+
+    takeRecords(): IntersectionObserverEntry[] {
+      return [];
+    }
+  }
+  vi.stubGlobal('IntersectionObserver', MockIntersectionObserver);
+  return {
+    trigger(element: Element, isIntersecting: boolean) {
+      for (const record of records) {
+        if (!record.elements.has(element)) continue;
+        record.callback([
+          { isIntersecting, target: element } as IntersectionObserverEntry,
+        ], record.observer);
+      }
+    },
+  };
 }
 
 function renderMeshItem(overrides: Partial<Props> = {}) {
@@ -148,15 +200,7 @@ function renderMeshItem(overrides: Partial<Props> = {}) {
     onSelectMesh: vi.fn(),
     onNewNode: vi.fn(),
     onSelectProvider: vi.fn(),
-    onOpenFilesProbe: vi.fn(),
-    onOpenPropertiesProbe: vi.fn(),
     onOpenWorktreesProbe: vi.fn(),
-    // Issue #378 — the right-click "GitHub Issues" / "Archive" entries route
-    // through the Probe Panel via the new probe-tab handlers. The legacy
-    // `onOpenGitHubIssues` / `onOpenSessionBrowser` props are gone; the
-    // modal components stay on disk but no consumer wires them up.
-    onOpenIssuesProbe: vi.fn(),
-    onOpenSessionHistoryProbe: vi.fn(),
     // Paired agents are clustered by Node Activity in `Sidebar` (via
     // `clusterActivityNodes`) and handed down as clusters, so a mesh with no
     // pairings passes an empty cluster list rather than a flat node list.
@@ -183,6 +227,14 @@ function renderMeshItem(overrides: Partial<Props> = {}) {
 }
 
 describe('MeshItem', () => {
+  it('uses static-limit copy in collapsed node status tooltips', () => {
+    const node = makeNode({ provider: 'perch', signal_health: 'unavailable' });
+    renderMeshItem({ nodeClusters: [loneCluster(node)] });
+    const dot = document.querySelector('span[title^="node-a — "]');
+    expect(dot?.getAttribute('title')).toContain('Live status is limited for this harness');
+    expect(dot?.getAttribute('title')).not.toContain('Restarting the node');
+  });
+
   beforeEach(() => {
     // Reset the file-scoped openUrl mock between tests so a per-test
     // `mockImplementationOnce` from a sibling doesn't leak into the
@@ -190,6 +242,8 @@ describe('MeshItem', () => {
     // assertion failure). Mirrors git-issues-tab.test.tsx:124-126.
     openUrlMock.mockReset();
     openUrlMock.mockResolvedValue(undefined);
+    launchMeshRootActionMock.mockReset();
+    launchMeshRootActionMock.mockResolvedValue(undefined);
     // Reset the global `invoke` mock implementation so per-test
     // `mockImplementation` calls (e.g. the URL-returning mock the
     // "View on GitHub" tests install) don't leak into the next
@@ -221,15 +275,257 @@ describe('MeshItem', () => {
   // wrong element. The PR-tab test file does the same. Mirrors
   // git-pull-requests-tab.test.tsx:181-183.
   afterEach(() => {
+    vi.unstubAllGlobals();
     cleanup();
   });
 
-  it('renders the mesh name and a drag handle', () => {
+  it('orders mesh-root actions after Open Folder and before Tools', () => {
+    const mesh = {
+      ...MESH,
+      build_command: 'npm run build',
+      root_build_command: 'cargo build',
+      run_command: 'npm run dev',
+      root_run_command: null,
+      custom_commands: [
+        { name: 'Pull latest', command: 'git pull' },
+        { name: 'Test', command: 'npm test' },
+      ],
+    } as Mesh;
+    renderMeshItem({ mesh });
+    fireEvent.contextMenu(headerEl());
+
+    const labels = screen.getAllByRole('menuitem').map((item) => item.textContent);
+    expect(labels.slice(0, 8)).toEqual([
+      'Open Folder in File Explorer',
+      '›Open terminal at mesh root',
+      '›Build',
+      '›Run',
+      '›Pull latest',
+      '›Test',
+      '⋯Manage commands…',
+      'Tools▸',
+    ]);
+  });
+
+  it('shows terminal and Manage commands even without configured commands', () => {
+    renderMeshItem();
+    fireEvent.contextMenu(headerEl());
+
+    expect(screen.getByRole('menuitem', { name: /Open terminal at mesh root/ })).toBeTruthy();
+    expect(screen.getByRole('menuitem', { name: /Manage commands…/ })).toBeTruthy();
+    expect(screen.queryByRole('menuitem', { name: /^Build$/ })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: /^Run$/ })).toBeNull();
+  });
+
+  it('launches the matching root action when a command row is clicked', async () => {
+    const mesh = {
+      ...MESH,
+      root_build_command: 'cargo build',
+      build_command: null,
+      run_command: null,
+      custom_commands: [],
+    } as Mesh;
+    renderMeshItem({ mesh });
+    fireEvent.contextMenu(headerEl());
+
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Build' }));
+
+    expect(launchMeshRootActionMock).toHaveBeenCalledWith(mesh, { kind: 'build' });
+  });
+
+  it('renders the mesh name with separate recolour and drag controls', () => {
     renderMeshItem();
     expect(screen.getByText('my-mesh')).toBeTruthy();
-    // The colour bar is the reorder handle — the separate `⋮⋮` glyph is
-    // gone, so the handle is found through the bar's title.
-    expect(screen.getByTitle('Drag to reorder my-mesh · click or Enter to change mesh colour')).toBeTruthy();
+    expect(colourSwatch()).toBeTruthy();
+    expect(screen.getByTitle('Drag to reorder my-mesh')).toBeTruthy();
+  });
+
+  it('defers mesh git lookups until the row intersects the viewport', async () => {
+    const intersections = installIntersectionObserverMock();
+    vi.mocked(invoke).mockImplementation((cmd: string, args?: { branchPaths?: string[]; meshIds?: number[] }) => {
+      if (cmd === 'get_mesh_git_state_batch') {
+        const status = { name: 'main', ahead: 0, behind: 2, short_sha: 'abc1234' };
+        const health = {
+          is_dirty: false,
+          is_drifted: true,
+          unpushed_ahead: 0,
+          base_branch_holder: null,
+          local_base_branch: 'main',
+          current_branch: 'feature/x',
+          current_short_sha: 'abc1234',
+          authenticated: false,
+        };
+        return Promise.resolve({
+          branch_statuses: (args?.branchPaths ?? []).map((path) => ({ path, status, error: null })),
+          mesh_healths: (args?.meshIds ?? []).map((mesh_id) => ({ mesh_id, health, error: null })),
+        });
+      }
+      if (cmd === 'get_github_url_for_mesh') return Promise.resolve('https://github.com/example/repo');
+      return Promise.resolve({});
+    });
+
+    renderMeshItem();
+    await act(async () => {
+      await new Promise(resolve => setTimeout(resolve, 0));
+    });
+
+    const gitCalls = () => vi.mocked(invoke).mock.calls.filter(([cmd]) =>
+      cmd === 'get_mesh_git_state_batch' || cmd === 'get_github_url_for_mesh');
+    expect(gitCalls()).toEqual([]);
+
+    const card = document.querySelector(`[data-mesh-card="${MESH.id}"]`);
+    expect(card).not.toBeNull();
+    await act(async () => {
+      intersections.trigger(card as Element, true);
+    });
+
+    await screen.findByTitle('2 commits behind upstream');
+    await screen.findByLabelText('Mesh health issue for my-mesh');
+    await waitFor(() => expect(gitCalls().map(([cmd]) => cmd).sort()).toEqual([
+      'get_github_url_for_mesh',
+      'get_mesh_git_state_batch',
+    ]));
+  });
+
+  it('defers a sync completion received offscreen until the row becomes visible again', async () => {
+    const intersections = installIntersectionObserverMock();
+    let behind = 2;
+    vi.mocked(invoke).mockImplementation((cmd: string) => {
+      if (cmd === 'get_git_branch_status') {
+        return Promise.resolve({ name: 'main', ahead: 0, behind, short_sha: 'abc1234' });
+      }
+      return Promise.resolve({});
+    });
+
+    renderMeshItem();
+    const card = document.querySelector(`[data-mesh-card="${MESH.id}"]`) as Element;
+    await act(async () => {
+      intersections.trigger(card, true);
+    });
+    await screen.findByTitle('2 commits behind upstream');
+    const branchReads = () => vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === 'get_git_branch_status').length;
+    const readsBeforeSync = branchReads();
+
+    await act(async () => {
+      intersections.trigger(card, false);
+    });
+    await act(async () => {
+      reportMeshSync({ name: MESH.name, path: MESH.path }, {
+        fetched: true,
+        pulled: true,
+        new_commits: 2,
+        message: 'Pulled 2 new commits',
+        status: 'synced',
+      });
+      await new Promise(resolve => setTimeout(resolve, 0));
+    });
+    expect(branchReads()).toBe(readsBeforeSync);
+
+    behind = 1;
+    await act(async () => {
+      intersections.trigger(card, true);
+    });
+    await waitFor(() => expect(branchReads()).toBeGreaterThan(readsBeforeSync));
+    await screen.findByTitle('1 commit behind upstream');
+  });
+
+  it('does not let an older deferred sync completion erase a newer offscreen warning', async () => {
+    const intersections = installIntersectionObserverMock();
+    renderMeshItem();
+    const card = document.querySelector(`[data-mesh-card="${MESH.id}"]`) as Element;
+
+    await act(async () => {
+      reportMeshSync({ name: MESH.name, path: MESH.path }, {
+        fetched: true,
+        pulled: true,
+        new_commits: 2,
+        message: 'Pulled 2 new commits',
+        status: 'synced',
+      });
+    });
+    await act(async () => {
+      await emit('mesh-sync-warning', {
+        node_id: 10,
+        mesh_path: MESH.path,
+        outcome: 'fetch_failed',
+        new_commits: null,
+        pr_number: null,
+        head_ref: null,
+        expected_sha: null,
+        actual_sha: null,
+        fallback_base_ref: null,
+        head_repo_owner: null,
+        head_repo_clone_url: null,
+        message: 'fetch failed: network down',
+      });
+    });
+
+    await act(async () => {
+      intersections.trigger(card, true);
+    });
+    await screen.findByLabelText(/^Sync failed for /);
+  });
+
+  it('lets a newer deferred verified completion clear an older offscreen warning', async () => {
+    const intersections = installIntersectionObserverMock();
+    renderMeshItem();
+    const card = document.querySelector(`[data-mesh-card="${MESH.id}"]`) as Element;
+
+    await act(async () => {
+      await emit('mesh-sync-warning', {
+        node_id: 10,
+        mesh_path: MESH.path,
+        outcome: 'fetch_failed',
+        new_commits: null,
+        pr_number: null,
+        head_ref: null,
+        expected_sha: null,
+        actual_sha: null,
+        fallback_base_ref: null,
+        head_repo_owner: null,
+        head_repo_clone_url: null,
+        message: 'fetch failed: network down',
+      });
+    });
+    await act(async () => {
+      reportMeshSync({ name: MESH.name, path: MESH.path }, {
+        fetched: true,
+        pulled: true,
+        new_commits: 2,
+        message: 'Pulled 2 new commits',
+        status: 'synced',
+      });
+      await new Promise(resolve => setTimeout(resolve, 0));
+    });
+
+    await act(async () => {
+      intersections.trigger(card, true);
+      await new Promise(resolve => setTimeout(resolve, 0));
+    });
+    expect(screen.queryByLabelText(/^Sync failed for /)).toBeNull();
+  });
+
+  it('keeps View on GitHub stable when its open menu scrolls offscreen', async () => {
+    const intersections = installIntersectionObserverMock();
+    vi.mocked(invoke).mockImplementation((cmd: string) => {
+      if (cmd === 'get_github_url_for_mesh') return Promise.resolve('https://github.com/acme/my-mesh');
+      return Promise.resolve({});
+    });
+
+    renderMeshItem();
+    const card = document.querySelector(`[data-mesh-card="${MESH.id}"]`) as Element;
+    await act(async () => {
+      intersections.trigger(card, true);
+    });
+    fireEvent.contextMenu(screen.getByText('my-mesh'));
+    await screen.findByText('View on GitHub');
+
+    await act(async () => {
+      intersections.trigger(card, false);
+      await new Promise(resolve => setTimeout(resolve, 0));
+    });
+
+    expect(screen.getByText('View on GitHub')).toBeTruthy();
   });
 
   it('applies the selected styling only when selected', async () => {
@@ -255,12 +551,18 @@ describe('MeshItem', () => {
   // so these assertions pin the class contract that produces the rendered
   // result; `tests/integration/ui-shot-compact-controls.steps.mjs` measures
   // the real bounds in Chromium.
-  it('gives the mesh title and the expand toggle a 24px minimum target in both dimensions (#2774)', () => {
+  it('gives the mesh title, rail controls and the expand toggle a 24px minimum target in both dimensions (#2774)', () => {
     renderMeshItem();
     const title = meshTitleEl();
     const titleClasses = title.className.split(/\s+/);
     expect(titleClasses).toContain('min-h-[24px]');
     expect(titleClasses).toContain('min-w-[24px]');
+
+    for (const control of [colourSwatch(), dragHandle()]) {
+      const classes = control.className.split(/\s+/);
+      expect(classes).toContain('min-h-[24px]');
+      expect(classes).toContain('min-w-[24px]');
+    }
 
     const expand = screen.getByRole('button', { name: 'Show agents for my-mesh' });
     const expandClasses = expand.className.split(/\s+/);
@@ -304,69 +606,28 @@ describe('MeshItem', () => {
     expect(props.onActivateNode).toHaveBeenCalledWith(10);
   });
 
-  it('opens a context menu with periphery actions on right-click', () => {
+  it('opens the clicked mesh directory in the native file manager', async () => {
+    useMeshStore.setState({ selectedMeshId: 99 });
     renderMeshItem();
-    fireEvent.contextMenu(screen.getByText('my-mesh'));
-    expect(screen.getByText('Properties')).toBeTruthy();
-    expect(screen.getByText('File Explorer')).toBeTruthy();
-    expect(screen.getByText('GitHub Issues')).toBeTruthy();
-    expect(screen.getByText('Archive')).toBeTruthy();
+    fireEvent.contextMenu(meshTitleEl());
+
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Open Folder in File Explorer' }));
+
+    expect(invoke).toHaveBeenCalledWith('open_in_file_manager', { path: MESH.path });
+    expect(useMeshStore.getState().selectedMeshId).toBe(99);
+    expect(screen.queryByRole('menu')).toBeNull();
   });
 
-  it('invokes the matching handler when a context-menu action is chosen', async () => {
-    const { props } = renderMeshItem();
-    fireEvent.contextMenu(screen.getByText('my-mesh'));
-    await userEvent.click(screen.getByText('GitHub Issues'));
-    expect(props.onOpenIssuesProbe).toHaveBeenCalledWith(3);
-  });
+  it('reports when the mesh folder cannot be opened', async () => {
+    vi.mocked(invoke).mockImplementation(cmd => cmd === 'open_in_file_manager'
+      ? Promise.reject('Path does not exist')
+      : Promise.resolve({}));
+    renderMeshItem();
+    fireEvent.contextMenu(meshTitleEl());
 
-  it('routes the right-click "GitHub Issues" entry to the Probe Panel (issue #378)', async () => {
-    // Issue #378 — the "GitHub Issues" right-click item used to mount
-    // the legacy `GitHubIssuesModal` via `onOpenGitHubIssues`. After the
-    // port it calls `onOpenIssuesProbe`, which Sidebar wires to
-    // `openProbeTab('issues')`.
-    const { props } = renderMeshItem();
-    fireEvent.contextMenu(screen.getByText('my-mesh'));
-    await userEvent.click(screen.getByText('GitHub Issues'));
-    expect(props.onOpenIssuesProbe).toHaveBeenCalledTimes(1);
-    expect(props.onOpenIssuesProbe).toHaveBeenCalledWith(3);
-  });
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Open Folder in File Explorer' }));
 
-  it('routes the right-click "Archive" entry to the Probe Panel (issue #378)', async () => {
-    // Issue #378 — the "Archive" (formerly "Previous Agent Nodes")
-    // right-click item used to mount the legacy `SessionBrowserModal`
-    // via `onOpenSessionBrowser`. After the port it calls
-    // `onOpenSessionHistoryProbe`, which Sidebar wires to
-    // `openProbeTab('sessions')`. The button shows the short "Archive"
-    // label with a longer "Archived Nodes" tooltip.
-    const { props } = renderMeshItem();
-    fireEvent.contextMenu(screen.getByText('my-mesh'));
-    await userEvent.click(screen.getByText('Archive'));
-    expect(props.onOpenSessionHistoryProbe).toHaveBeenCalledTimes(1);
-    expect(props.onOpenSessionHistoryProbe).toHaveBeenCalledWith(3);
-  });
-
-  it('opens the probe panel on the files tab when "File Explorer" is chosen (#376, #2459)', async () => {
-    // Issue #376 — the "File Explorer" right-click item used to call the
-    // legacy `onToggleFileExplorer` (which opened FileExplorerPanel in the
-    // SessionView left pane). After the port it calls `onOpenFilesProbe`.
-    // Issue #2459 — the id is the load-bearing part: the handler used to take
-    // none, so an unselected Mesh's menu entry opened Project Files for
-    // whichever Mesh was already active. The row must name its own Mesh.
-    const { props } = renderMeshItem();
-    fireEvent.contextMenu(screen.getByText('my-mesh'));
-    await userEvent.click(screen.getByText('File Explorer'));
-    expect(props.onOpenFilesProbe).toHaveBeenCalledTimes(1);
-    expect(props.onOpenFilesProbe).toHaveBeenCalledWith(3);
-  });
-
-  it('routes the right-click "Properties" entry to the Probe Panel (issue #375)', async () => {
-    // The legacy right-rail drawer is no longer triggered from the
-    // sidebar — the click now opens the Probe Panel on the ⚙️ tab.
-    const { props } = renderMeshItem();
-    fireEvent.contextMenu(screen.getByText('my-mesh'));
-    await userEvent.click(screen.getByText('Properties'));
-    expect(props.onOpenPropertiesProbe).toHaveBeenCalledWith(3);
+    expect(useToastStore.getState().toasts[0]?.message).toContain('Could not open the folder for my-mesh. Path does not exist');
   });
 
   it('routes the drift `!` badge to the Worktree Manager probe (issue #767)', async () => {
@@ -903,10 +1164,7 @@ describe('MeshItem', () => {
     expect(screen.getByLabelText(/^Sync failed for /)).toBeTruthy();
   });
 
-  // The card's header: dots + count (no textual status), the colour bar
-  // that is both picker and reorder handle, and the expand/collapse
-  // contract.
-  describe('card header, dots line and colour bar', () => {
+  describe('card header, dots line and rail controls', () => {
     it('renders the mesh name with dots and a count, and no textual status labels', () => {
       renderMeshItem({ nodeClusters: [loneCluster(makeNode())] });
       expect(screen.getByText('my-mesh')).toBeTruthy();
@@ -936,90 +1194,69 @@ describe('MeshItem', () => {
       expect(screen.getByText('node-b')).toBeTruthy();
     });
 
-    it('makes the colour bar both picker and reorder handle', () => {
+    it('separates the colour swatch from the sortable drag grip', () => {
       renderMeshItem();
-      // One element, two gestures: the accessible name and the tooltip
-      // both carry the merge, so neither gesture is undiscoverable.
-      const bar = screen.getByRole('button', { name: 'Change mesh colour for my-mesh — Enter to open, Space to pick up for reordering' });
-      expect(bar.title).toBe('Drag to reorder my-mesh · click or Enter to change mesh colour');
+      const swatch = colourSwatch();
+      const grip = dragHandle();
+
+      expect(swatch).not.toBe(grip);
+      expect(swatch.title).toBe('Change mesh colour for my-mesh');
+      expect(swatch.getAttribute('aria-roledescription')).toBeNull();
+      expect(swatch.getAttribute('aria-describedby')).toBeNull();
+      expect(swatch.getAttribute('aria-pressed')).toBeNull();
+
+      expect(grip.title).toBe('Drag to reorder my-mesh');
+      expect(grip.getAttribute('aria-roledescription')).toBe('sortable');
+      expect(grip.getAttribute('aria-describedby')).toBeTruthy();
     });
 
-    it('keeps the header out of the tab order and announces the bar as sortable', () => {
+    it('keeps the header out of the tab order and announces only the grip as sortable', () => {
       renderMeshItem({ nodeClusters: [loneCluster(makeNode())] });
-      const bar = colourBar();
-      expect(bar.getAttribute('aria-roledescription')).toBe('sortable');
+      const grip = dragHandle();
+      expect(grip.getAttribute('aria-roledescription')).toBe('sortable');
+      expect(colourSwatch().getAttribute('aria-roledescription')).toBeNull();
       // The header is a plain clickable div, not a widget: no role would
       // make the buttons nested inside it invalid descendants. It also
       // carries no tabindex — issue #2464 removed the old `tabIndex={-1}`,
       // which made the header a focusable-but-inert stop (Enter and Space
       // on it had no effect). The mesh title is the row's select control.
-      const header = bar.closest('[data-mesh-card]')?.firstElementChild;
+      const header = grip.closest('[data-mesh-card]')?.firstElementChild;
       expect(header?.getAttribute('tabindex')).toBeNull();
       expect(header?.getAttribute('role')).toBeNull();
     });
 
-    it('opens the picker on a mouse press-and-release in place', () => {
+    it('opens the picker when the colour swatch is clicked', () => {
       renderMeshItem();
-      const bar = colourBar();
-      fireEvent.pointerDown(bar, { clientX: 10, clientY: 10 });
-      fireEvent.click(bar, { clientX: 10, clientY: 10, detail: 1 });
+      fireEvent.click(colourSwatch(), { detail: 1 });
       expect(screen.getByText('Colour for my-mesh')).toBeTruthy();
     });
 
-    it('swallows the trailing click after the pointer travelled (a drag ran)', () => {
+    it('opens the picker from the colour swatch keyboard activation without arming reorder', async () => {
       renderMeshItem();
-      const bar = colourBar();
-      fireEvent.pointerDown(bar, { clientX: 10, clientY: 10 });
-      // A real mouse click carries detail >= 1 (fireEvent defaults to 0, which
-      // is the keyboard/AT path and must open).
-      fireEvent.click(bar, { clientX: 60, clientY: 10, detail: 1 });
+      const swatch = colourSwatch();
+      swatch.focus();
+      await userEvent.keyboard('{Enter}');
+
+      expect(screen.getByText('Colour for my-mesh')).toBeTruthy();
+      expect(dragHandle().getAttribute('aria-pressed')).not.toBe('true');
+    });
+
+    it('keeps the picker closed through a travelled press and trailing click on the drag grip', () => {
+      renderMeshItem();
+      const grip = dragHandle();
+      fireEvent.pointerDown(grip, { clientX: 10, clientY: 10 });
+      fireEvent.pointerUp(grip, { clientX: 60, clientY: 10 });
+      fireEvent.click(grip, { clientX: 60, clientY: 10, detail: 1 });
       expect(screen.queryByText('Colour for my-mesh')).toBeNull();
     });
 
-    it('does not open the picker after a real drag sequence ending on the bar', () => {
-      // pointerup always precedes click in a browser: the press record must
-      // survive it, or the distance check can never run.
-      renderMeshItem();
-      const bar = colourBar();
-      fireEvent.pointerDown(bar, { clientX: 10, clientY: 10 });
-      fireEvent.pointerUp(bar, { clientX: 60, clientY: 10 });
-      fireEvent.click(bar, { clientX: 60, clientY: 10, detail: 1 });
-      expect(screen.queryByText('Colour for my-mesh')).toBeNull();
-    });
-
-    it('does not select the mesh on the trailing click of a travelled press', () => {
+    it('does not select the mesh when the drag grip is clicked', () => {
       const { props } = renderMeshItem();
-      const bar = colourBar();
-      fireEvent.pointerDown(bar, { clientX: 10, clientY: 10 });
-      fireEvent.click(bar, { clientX: 60, clientY: 10, detail: 1 });
+      fireEvent.click(dragHandle(), { detail: 1 });
       expect(props.onSelectMesh).not.toHaveBeenCalled();
     });
 
-    it('opens the picker on AT activation even after an off-target travelled press', () => {
-      renderMeshItem();
-      const bar = colourBar();
-      fireEvent.pointerDown(bar, { clientX: 100, clientY: 100 });
-      fireEvent.pointerUp(document.body, { clientX: 400, clientY: 100 });
-      expect(screen.queryByText('Colour for my-mesh')).toBeNull();
-      fireEvent.click(bar, { detail: 0 });
-      expect(screen.getByText('Colour for my-mesh')).toBeTruthy();
-    });
-
-    it('splits Enter (open the picker) from Space (dnd-kit pickup) on the bar', () => {
-      // dnd-kit's KeyboardSensor claims BOTH Space and Enter as pickup
-      // keys, so the row intercepts Enter to open the colour picker (what
-      // the pre-merge round swatch button did) and chains every other key
-      // — Space included — straight to the sensor activator.
-      renderMeshItem();
-      const bar = colourBar();
-
-      fireEvent.keyDown(bar, { key: 'Enter', code: 'Enter' });
-      expect(screen.getByText('Colour for my-mesh')).toBeTruthy();
-      // Enter is NOT a drag pickup: the sensor never saw the key.
-      expect(bar.getAttribute('aria-pressed')).not.toBe('true');
-    });
-
-    it('leaves Space to the reorder sensor and does not open the picker', async () => {
+    it('leaves Space on the drag grip to the reorder sensor and does not open the picker', async () => {
       // The keyboard-drag sequence itself (pickup → ArrowDown → drop) is
       // covered in the `keyboard drag handle a11y` suite below, which
       // mounts the multi-row harness the sensor needs an `over` target
@@ -1027,10 +1264,10 @@ describe('MeshItem', () => {
       // "open the picker", otherwise a keyboard user reordering a mesh
       // gets a modal in the face.
       const { props } = renderMeshItem();
-      const bar = colourBar();
+      const grip = dragHandle();
 
-      fireEvent.keyDown(bar, { key: ' ', code: 'Space' });
-      expect(bar.getAttribute('aria-pressed')).toBe('true');
+      fireEvent.keyDown(grip, { key: ' ', code: 'Space' });
+      expect(grip.getAttribute('aria-pressed')).toBe('true');
       await waitFor(() => expect(screen.queryByText('Colour for my-mesh')).toBeNull());
       // A pickup must not select the mesh either.
       expect(props.onSelectMesh).not.toHaveBeenCalled();
@@ -1043,7 +1280,7 @@ describe('MeshItem', () => {
       // breaking later tests in this file that tab between controls.
       await new Promise((r) => setTimeout(r, 0));
       fireEvent.keyDown(document, { key: 'Escape', code: 'Escape' });
-      expect(bar.getAttribute('aria-pressed')).not.toBe('true');
+      expect(grip.getAttribute('aria-pressed')).not.toBe('true');
     });
 
     it('expands when heat arrives after mount, but yields to a manual collapse', async () => {
@@ -1206,48 +1443,35 @@ describe('MeshItem', () => {
       fireEvent.keyDown(document, { key });
     }
 
-    /**
-     * Stub the menu's `getBoundingClientRect` so it tracks the rendered
-     * inline `top`/`left`. This keeps the stub honest across re-renders
-     * (a clamped value that the stub still reports as overflowing would
-     * send the `useLayoutEffect` into a setState loop).
-     */
-    function stubRect(menu: HTMLElement, width = 200, height = 220) {
-      menu.getBoundingClientRect = function (this: HTMLElement) {
-        const left = parseFloat(this.style.left || '0');
-        const top = parseFloat(this.style.top || '0');
-        return {
-          width,
-          height,
-          top,
-          left,
-          right: left + width,
-          bottom: top + height,
-          x: left,
-          y: top,
-          toJSON() { return {}; },
-        } as DOMRect;
-      };
+    function stubMenuSize(menu: HTMLElement, width = 200, height = 220) {
+      Object.defineProperties(menu, {
+        offsetWidth: { value: width },
+        offsetHeight: { value: height },
+      });
     }
 
     it('marks the menu container with role="menu" and each item with role="menuitem"', () => {
-      // The mock returns no `get_github_url_for_mesh` resolution, so
-      // the new "View on GitHub" item is conditionally hidden — the
-      // menu shape stays at the pre-#758 5-item form. A follow-up
-      // test pins the 6-item form when the URL is available.
       renderMeshItem();
       openContextMenu();
-      const menu = document.querySelector('[role="menu"]')!;
-      expect(menu).toBeTruthy();
-      // Always-present destinations and actions in render order.
-      const items = document.querySelectorAll('[role="menuitem"]');
-      expect(items).toHaveLength(6);
-      expect(items[0].textContent).toMatch(/Properties/);
-      expect(items[1].textContent).toMatch(/File Explorer/);
-      expect(items[2].textContent).toMatch(/Force sync from upstream/);
-      expect(items[3].textContent).toMatch(/Archive/);
-      expect(items[4].textContent).toMatch(/GitHub Issues/);
-      expect(items[5].textContent).toMatch(/Prompts/);
+      const menu = screen.getByRole('menu', { name: 'my-mesh' });
+      expect(within(menu).getAllByRole('menuitem').map(item => item.textContent)).toEqual([
+        'Open Folder in File Explorer', '›Open terminal at mesh root', '⋯Manage commands…', 'Tools▸', 'Force sync from upstream',
+      ]);
+    });
+
+    it('uses the Probe labels and icons for Mesh tools and the former Archive entry', async () => {
+      renderMeshItem();
+      openContextMenu();
+      await userEvent.click(screen.getByRole('menuitem', { name: 'Tools' }));
+      const menu = screen.getByRole('menu', { name: 'Tools' });
+      const tabs = PROBE_TAB_ORDER.filter(tab => PROBE_TAB_DEFINITIONS[tab].lens === 'mesh' || tab === 'sessions');
+      expect(within(menu).getAllByRole('menuitem')).toHaveLength(tabs.length);
+      for (const tab of tabs) {
+        const { label, icon: Icon } = PROBE_TAB_DEFINITIONS[tab];
+        const item = within(menu).getByRole('menuitem', { name: label });
+        const { container } = render(<Icon className={item.querySelector('svg')?.getAttribute('class') ?? ''} />);
+        expect(item.querySelector('svg')).toEqual(container.firstElementChild);
+      }
     });
 
     it('paints menu rows with the contrasting hover surface, not bg-bg-card', () => {
@@ -1270,6 +1494,7 @@ describe('MeshItem', () => {
       useUIStore.setState({ probeOpen: false, viewMode: 'all' });
       renderMeshItem();
       openContextMenu();
+      await userEvent.click(screen.getByRole('menuitem', { name: 'Tools' }));
       await userEvent.click(screen.getByRole('menuitem', { name: 'Prompts' }));
       expect(useMeshStore.getState().selectedMeshId).toBe(MESH.id);
       expect(useUIStore.getState().probeTab).toBe('prompts');
@@ -1277,7 +1502,7 @@ describe('MeshItem', () => {
       expect(useUIStore.getState().viewMode).toBe('mesh');
     });
 
-    it('adds a "View on GitHub" item as the 7th menuitem when the mesh has a GitHub origin', async () => {
+    it('adds a "View on GitHub" item when the mesh has a GitHub origin', async () => {
       // Wire `get_github_url_for_mesh` to resolve a URL so the
       // conditional render in MeshItem shows the new item. The test
       // also re-asserts the base items in render order so a future
@@ -1295,14 +1520,8 @@ describe('MeshItem', () => {
       // to mount — `findByText` is the async query that retries.
       await screen.findByText('View on GitHub');
       const items = document.querySelectorAll('[role="menuitem"]');
-      expect(items).toHaveLength(7);
-      expect(items[0].textContent).toMatch(/Properties/);
-      expect(items[1].textContent).toMatch(/File Explorer/);
-      expect(items[2].textContent).toMatch(/Force sync from upstream/);
-      expect(items[3].textContent).toMatch(/Archive/);
-      expect(items[4].textContent).toMatch(/GitHub Issues/);
-      expect(items[5].textContent).toMatch(/Prompts/);
-      expect(items[6].textContent).toMatch(/View on GitHub/);
+      expect(items).toHaveLength(6);
+      expect(items[5].textContent).toBe('View on GitHub');
     });
 
     it('hides "View on GitHub" when the mesh has no GitHub origin (returns null)', async () => {
@@ -1327,7 +1546,7 @@ describe('MeshItem', () => {
         expect(screen.queryByText('View on GitHub')).toBeNull();
       });
       const items = document.querySelectorAll('[role="menuitem"]');
-      expect(items).toHaveLength(6);
+      expect(items).toHaveLength(5);
     });
 
     it('clicking "View on GitHub" opens the resolved URL via openUrl', async () => {
@@ -1398,6 +1617,34 @@ describe('MeshItem', () => {
       pressKey('ArrowDown');
       await waitFor(() => expect(document.activeElement).toBe(items[1]));
       expect(items[1].getAttribute('tabindex')).toBe('0');
+    });
+
+    it('keeps Tools open when keyboard focus enters during the hover close delay', async () => {
+      vi.useFakeTimers();
+      try {
+        renderMeshItem();
+        await act(async () => {});
+        openContextMenu();
+        pressKey('ArrowDown');
+        pressKey('ArrowDown');
+        pressKey('ArrowDown');
+        const trigger = screen.getByRole('menuitem', { name: 'Tools' });
+        expect(document.activeElement).toBe(trigger);
+        fireEvent.pointerOver(trigger);
+        fireEvent.mouseEnter(trigger);
+        const submenu = screen.getByRole('menu', { name: 'Tools' });
+
+        fireEvent.mouseLeave(trigger);
+        fireEvent.keyDown(trigger, { key: 'ArrowRight' });
+        const files = within(submenu).getByRole('menuitem', { name: 'Project Files' });
+        expect(document.activeElement).toBe(files);
+        act(() => vi.advanceTimersByTime(120));
+
+        expect(trigger.getAttribute('aria-expanded')).toBe('true');
+        expect(document.activeElement).toBe(files);
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it('Escape closes the menu and returns focus to the mesh title (#735, #837, #2464)', async () => {
@@ -1502,11 +1749,7 @@ describe('MeshItem', () => {
       openContextMenu(950, 100);
       const menu = document.querySelector('[role="menu"]') as HTMLElement;
       expect(menu).toBeTruthy();
-      stubRect(menu);
-      // Re-dispatch contextmenu at the same coords so contextMenu state
-      // updates and the useLayoutEffect re-measures (the dep is the
-      // `contextMenu` object reference). The rect stub derives its
-      // left/top from the inline style, so it tracks each re-render.
+      stubMenuSize(menu);
       fireEvent.contextMenu(screen.getByText('my-mesh'), { clientX: 950, clientY: 100 });
       // After clamping, with viewport 1024 and MARGIN=4:
       //   overX = 1150 - 1020 = 130, nextX = 950 - 130 = 820.
@@ -1522,7 +1765,7 @@ describe('MeshItem', () => {
       openContextMenu(100, 700);
       const menu = document.querySelector('[role="menu"]') as HTMLElement;
       expect(menu).toBeTruthy();
-      stubRect(menu);
+      stubMenuSize(menu);
       fireEvent.contextMenu(screen.getByText('my-mesh'), { clientX: 100, clientY: 700 });
       // After clamping, with viewport 768 and MARGIN=4:
       //   overY = 920 - 764 = 156, nextY = 700 - 156 = 544.
@@ -1538,7 +1781,7 @@ describe('MeshItem', () => {
       openContextMenu(50, 50);
       const menu = document.querySelector('[role="menu"]') as HTMLElement;
       expect(menu).toBeTruthy();
-      stubRect(menu);
+      stubMenuSize(menu);
       const before = { top: menu.style.top, left: menu.style.left };
       fireEvent.contextMenu(screen.getByText('my-mesh'), { clientX: 50, clientY: 50 });
       // Let any potential re-render settle before reading the style.
@@ -1566,9 +1809,11 @@ describe('MeshItem', () => {
       expect(header.getAttribute('role')).toBeNull();
     });
 
-    it('is reached by Tab right after the colour bar', async () => {
+    it('is reached by Tab after the colour swatch and drag grip', async () => {
       renderMeshItem();
-      colourBar().focus();
+      colourSwatch().focus();
+      await userEvent.tab();
+      expect(document.activeElement).toBe(dragHandle());
       await userEvent.tab();
       expect(document.activeElement).toBe(meshTitleEl());
     });
@@ -1609,9 +1854,8 @@ describe('MeshItem', () => {
       renderMeshItem({ nodeClusters: [loneCluster(makeNode())] });
       const title = meshTitleEl();
       // Each secondary action stays a separate button rather than a mode
-      // of the title: the colour bar reorders/paints the mesh, the dots
-      // line expands the agents.
-      expect(colourBar()).not.toBe(title);
+      expect(colourSwatch()).not.toBe(title);
+      expect(dragHandle()).not.toBe(title);
       expect(screen.getByRole('button', { name: 'Show agents for my-mesh' })).not.toBe(title);
     });
 
@@ -1624,16 +1868,6 @@ describe('MeshItem', () => {
   });
 });
 
-// Issue #727 — keyboard a11y for the mesh-reorder drag handle. The
-// handle is the colour bar, which the row folds together with the
-// recolour picker: dnd-kit's `KeyboardSensor` is wired in via
-// `useSensors` in Sidebar.tsx, but the row intercepts Enter for the
-// picker, so Space is the pickup key. Here we mount a minimal
-// sibling-rows harness so the tests can fire Space/ArrowDown/Escape
-// against a real sortable list (the single-row `<DndContext>` above
-// would otherwise have no `over` target). The harness emits
-// `onDragEnd` like the real Sidebar so the reorder contract stays
-// honest.
 describe('MeshItem — keyboard drag handle a11y (issue #727)', () => {
   afterEach(() => cleanup());
 
@@ -1641,10 +1875,8 @@ describe('MeshItem — keyboard drag handle a11y (issue #727)', () => {
   const MESH_B: Mesh = { ...MESH, id: 2, name: 'mesh-b' };
   const MESH_C: Mesh = { ...MESH, id: 3, name: 'mesh-c' };
 
-  /** The merged colour-bar handle of the named row — the element the
-   *  sensor's `onKeyDown` activator is attached to. */
   function handleFor(name: string) {
-    return screen.getByRole('button', { name: new RegExp(`^Change mesh colour for ${name} `) });
+    return screen.getByRole('button', { name: `Reorder ${name}` });
   }
 
   /**
@@ -1685,11 +1917,7 @@ describe('MeshItem — keyboard drag handle a11y (issue #727)', () => {
                 onSelectMesh={vi.fn()}
                 onNewNode={vi.fn()}
                 onSelectProvider={vi.fn()}
-                onOpenFilesProbe={vi.fn()}
-                onOpenPropertiesProbe={vi.fn()}
                 onOpenWorktreesProbe={vi.fn()}
-                onOpenIssuesProbe={vi.fn()}
-                onOpenSessionHistoryProbe={vi.fn()}
                 nodeClusters={[]}
                 onActivateNode={vi.fn()}
                 onDeleteNode={vi.fn()}
@@ -1729,11 +1957,6 @@ describe('MeshItem — keyboard drag handle a11y (issue #727)', () => {
     // finalises the move via `onDragEnd`. The reorder is committed
     // through the same `onReorder` callback Sidebar wires to
     // `reorderMeshes` in production.
-    //
-    // Space, not Enter: the merged bar spends Enter on the colour
-    // picker (see the Enter/Space split tests in the suite above), so
-    // the sensor's other pickup key is the one left for reordering.
-    //
     // Activation fires on the handle's React `onKeyDown` listener.
     // After activation, dnd-kit attaches the document-level listener
     // via `setTimeout(...)` to avoid the same keydown both activating
@@ -1789,16 +2012,14 @@ describe('MeshItem — keyboard drag handle a11y (issue #727)', () => {
     expect(onReorder).toHaveBeenCalledWith([2, 1, 3]);
   });
 
-  it('opens the colour picker on Enter instead of picking the row up', () => {
-    // The same key the sensor would claim as a pickup is spent on the
-    // picker: this is the regression guard for the merge, not a duplicate
-    // of the picker test above — here it runs in the full 3-row harness
+  it('opens the colour picker from the separate swatch without picking the row up', async () => {
     // where a pickup WOULD have an `over` target to move to.
     render(<SidebarHarness onReorder={() => {}} />);
     const handle = handleFor('mesh-a');
-    handle.focus();
+    const swatch = screen.getByRole('button', { name: 'Change mesh colour for mesh-a' });
+    swatch.focus();
 
-    fireEvent.keyDown(handle, { key: 'Enter', code: 'Enter' });
+    await userEvent.keyboard('{Enter}');
 
     expect(screen.getByText('Colour for mesh-a')).toBeTruthy();
     expect(handle.getAttribute('aria-pressed')).not.toBe('true');

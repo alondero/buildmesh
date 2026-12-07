@@ -1,11 +1,5 @@
 //! Tests for `services::transcript_reader::report_snapshot`.
 //!
-//! Split out of `src-tauri/src/services/transcript_reader/report_snapshot.rs` by issue #2451. The conventions this
-//! layout depends on — why the module keeps the name `tests`, and why every
-//! `#[path]` module needs an entry in `RUST_PATH_INCLUDES` — are
-//! documented once in `docs/development/rust-conventions.md`, under *Rust unit
-//! tests live in sibling `*_tests.rs` files*.
-//!
 //! Run with: cd src-tauri && cargo test services::transcript_reader::report_snapshot::tests
 
 use super::*;
@@ -1652,7 +1646,7 @@ fn file_report_cases() -> Vec<FileReportCase> {
                 harness: "commandcode", format: TranscriptFormat::CommandCode,
                 shape: "commandcode ~/.commandcode/projects/<slug>/<session>.jsonl",
                 valid: vec![r#"{"type":"message","timestamp":"2026-09-25T12:00:00Z","message":{"role":"assistant","content":"Done."}}"#.into()],
-                text: "Done.", published_at_ms: 1_790_337_600_000, turn_finished: true,
+                text: "Done.", published_at_ms: 1_790_337_600_000, turn_finished: false,
                 shape_changed: r#"{"type":"message","message":{"role":"assistant"}}"#,
                 unfinished: r#"{"type":"message","timestamp":"2026-09-25T12:00:00Z","message":{"role":"user","content":"keep going"}}"#,
             },
@@ -2350,4 +2344,73 @@ fn bump_modified(path: &Path) {
     let file = fs::OpenOptions::new().write(true).open(path).unwrap();
     file.set_times(fs::FileTimes::new().set_modified(modified))
         .unwrap();
+}
+
+#[test]
+fn perch_idle_document_is_a_finished_report() {
+    let path =
+        crate::services::transcript_reader::test_support::fixture("perch", "perch_thread.json");
+    let snapshot = read_file(&path, TranscriptFormat::Perch).unwrap();
+    assert_eq!(snapshot.text, "The handoff is ready and verified.");
+    assert!(snapshot.turn_finished);
+    assert_eq!(
+        snapshot.published_at_ms,
+        chrono::DateTime::parse_from_rfc3339("2026-04-23T12:00:00.000Z")
+            .unwrap()
+            .timestamp_millis()
+    );
+}
+
+#[test]
+fn perch_busy_or_malformed_documents_are_not_finished_reports() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("thread.json");
+    let idle = fs::read_to_string(crate::services::transcript_reader::test_support::fixture(
+        "perch",
+        "perch_thread.json",
+    ))
+    .unwrap();
+    let busy = idle.replace(
+        "\"cwd\":",
+        "\"inFlightTurn\": {\"prompt\":\"work\"},
+  \"cwd\":",
+    );
+    fs::write(&path, busy).unwrap();
+    assert_eq!(
+        read_file(&path, TranscriptFormat::Perch).unwrap_err(),
+        ReportReadError::NoNativeCompletion
+    );
+    fs::write(&path, "{not json").unwrap();
+    assert_eq!(
+        read_file(&path, TranscriptFormat::Perch).unwrap_err(),
+        ReportReadError::MalformedRecord
+    );
+}
+
+#[test]
+fn perch_report_revision_is_position_anchored_when_text_repeats() {
+    let dir = tempfile::tempdir().unwrap();
+    let original = fs::read_to_string(crate::services::transcript_reader::test_support::fixture(
+        "perch",
+        "perch_thread.json",
+    ))
+    .unwrap();
+    let first_path = dir.path().join("first.json");
+    let second_path = dir.path().join("second.json");
+    fs::write(&first_path, &original).unwrap();
+    fs::write(
+        &second_path,
+        original.replace("2026-04-23T12:00:00.000Z", "2026-04-23T12:01:00.000Z"),
+    )
+    .unwrap();
+    let first = read_file(&first_path, TranscriptFormat::Perch).unwrap();
+    let second = read_file(&second_path, TranscriptFormat::Perch).unwrap();
+    assert_eq!(first.text, second.text);
+    assert_ne!(first.revision, second.revision);
+    assert_eq!(
+        first.revision,
+        assistant_report_from_file(&first_path, TranscriptFormat::Perch)
+            .unwrap()
+            .revision
+    );
 }

@@ -12,6 +12,8 @@ import { StrictMode } from "react";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
+import startPending from '../../android/app/src/test/resources/mobile-wire/create_node_outcome_start_pending.json';
+import startFailed from '../../android/app/src/test/resources/mobile-wire/create_node_outcome_start_failed.json';
 import NodeList from "../../src/mobile/screens/NodeList";
 import type {
   AgentNode,
@@ -1678,20 +1680,11 @@ describe("NodeList", () => {
 
   // Issue #2331 review finding 3: quick-create set an error and then navigated,
   // which unmounts NodeList and drops the message before it is ever seen.
-  it("quick-create keeps a committed-but-unstarted node visible instead of navigating away", async () => {
-    const { fetch, mesh, provider } = quickCreateFetch([
-      {
-        ok: true,
-        status: 207,
-        json: async () => ({
-          outcome: "start_failed",
-          node: QUICK_NODE,
-          operation_key: "op-1",
-          start_error: "claude CLI not found on PATH",
-        }),
-      },
-    ]);
-    vi.stubGlobal("fetch", fetch);
+  it.each([
+    { status: 202, outcome: startPending, reason: "App not ready yet" },
+    { status: 207, outcome: startFailed, reason: "claude CLI not found" },
+  ])("quick-create keeps the committed node reachable after HTTP $status", async ({ status, outcome, reason }) => {
+    const { mesh, provider } = quickCreateFetch([Response.json(outcome, { status })]);
     const onOpenNode = vi.fn();
     render(
       <NodeList
@@ -1708,11 +1701,11 @@ describe("NodeList", () => {
 
     const toast = await screen.findByTestId("create-error");
     expect(toast.textContent).toContain("Node created but not started");
-    expect(toast.textContent).toContain("claude CLI not found on PATH");
+    expect(toast.textContent).toContain(reason);
     expect(onOpenNode).not.toHaveBeenCalled();
     // The node is reachable, just not by an unmounting navigation.
     fireEvent.click(screen.getByText("Open"));
-    expect(onOpenNode).toHaveBeenCalledWith(QUICK_NODE);
+    expect(onOpenNode).toHaveBeenCalledWith(outcome.node);
   });
 
   it("pauses the 5s poll while document.hidden and refreshes on becoming visible (issue #1261)", async () => {
@@ -1969,6 +1962,22 @@ describe("NodeList", () => {
           group_key: "claude",
         },
         {
+          id: "perch",
+          label: "Perch",
+          color: "#777",
+          icon: "P",
+          resumable: true,
+          harness_id: "perch",
+          provider_id: null,
+          is_proxied: false,
+          group_key: "perch",
+          capabilities: {
+            requires_attention_hook: false,
+            supports_passive_turn_watcher: false,
+            is_plain_terminal: false,
+          } as Provider["capabilities"],
+        },
+        {
           id: "launch/claude:minimax-prod",
           label: "MiniMax Pro Account",
           color: "#1d7cfc",
@@ -2013,6 +2022,7 @@ describe("NodeList", () => {
     // Harness grouping: the recipe is discoverable inside the parent.
     expect(screen.getByRole("region", { name: "Claude Code" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "MiniMax Pro Account" })).toBeTruthy();
+    expect(screen.getByTestId("provider-perch").textContent).toContain("Limited live status");
   });
 
   it("NodeRow badge consumes the live listProviders() payload (issue #328)", async () => {

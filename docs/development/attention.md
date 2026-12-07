@@ -253,8 +253,10 @@ no hook/event flag, so its turn signal comes from `services::muse_watcher`,
 which tails the durable
 `~/.local/share/muse/sessions/…/session.jsonl` run boundaries (`runtime.session`
 records with `payload.kind == "run"` and `event.kind == "terminal"`) and
-publishes each as a Node Turn — a passive watcher like Command Code's, with
-`requires_attention_hook = false` and `attention_capability = None`. (Muse 1.3.0
+publishes each as a Node Turn — a passive watcher, with
+`requires_attention_hook = false` and `attention_capability = None`. Command
+Code instead uses its native `Stop` hook on 0.26.22 and newer; its transcript
+supplies report content but is not the live completion boundary. (Muse 1.3.0
 does ship a claude-compatible plugin hook surface, but it is gated behind an
 explicit `muse plugins approve` into a global plugin cache, and the node-local
 `--scope project` install is refused until the workspace is trusted — issue
@@ -339,8 +341,9 @@ on a blocking worker. JSONL readers inspect the first 1 MiB, Cline reads its
 document, and OpenCode queries its first 50 message rows. Devin reads the first
 message marked as user input in the captured session's local database. The
 configured naming backend receives up to four secret-scrubbed, role-labelled
-messages with 4,000-byte text previews. Codex AGENTS.md injections and
-MiniMax's leading reminder wrappers are filtered before truncation.
+messages with 4,000-byte text previews. Codex AGENTS.md injections, MiniMax's
+leading programmatic-tool-calling control paragraph, and MiniMax's leading
+reminder wrappers are filtered before truncation.
 
 An accepted prompt submission, work-resumed hook, or Node Turn can schedule
 naming. Starting a run with a launch prompt or resuming a conversation can

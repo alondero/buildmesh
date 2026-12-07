@@ -593,10 +593,8 @@ fn a_writer_thread_that_errors_releases_the_remaining_queue_accounting() {
     // Two buffers, accounted for as the enqueue side would: the first is
     // released as the thread takes it off the channel, the second is still
     // queued when the thread bails out of the first write.
-    tx.try_send(vec![1u8; 10]).unwrap();
-    tx.try_send(vec![2u8; 20]).unwrap();
-    queue.reserve(10);
-    queue.reserve(20);
+    queue.send(&tx, vec![1u8; 10]).unwrap();
+    queue.send(&tx, vec![2u8; 20]).unwrap();
     assert_eq!(
         queue.snapshot(),
         (2, 30),
@@ -623,8 +621,7 @@ fn a_writer_thread_that_errors_releases_the_remaining_queue_accounting() {
 fn a_writer_thread_that_exits_cleanly_also_zeroes_the_gauge() {
     let queue = std::sync::Arc::new(crate::agent::process::InputQueueGauge::default());
     let (tx, rx) = std::sync::mpsc::sync_channel::<Vec<u8>>(8);
-    tx.try_send(vec![3u8; 7]).unwrap();
-    queue.reserve(7);
+    queue.send(&tx, vec![3u8; 7]).unwrap();
     drop(tx); // the `close_input` shape
     super::process::pty_writer_thread(
         7_778,

@@ -9,10 +9,11 @@
 //! `MspTransport::events()` notification. Tests feed recorded NDJSON
 //! fixtures into [`MuseTelemetryStore`] and assert the public snapshot.
 
+use crate::diagnostics::ipc::IpcEmitter;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
-use tauri::{AppHandle, Emitter};
+use tauri::AppHandle;
 use ts_rs::TS;
 
 /// Tauri event emitted when a node's observed telemetry snapshot changes.
@@ -440,7 +441,7 @@ pub fn ingest_line(
     };
     if let Some(ref snap) = snapshot {
         if let Some(app) = APP.get() {
-            let _ = app.emit(MUSE_SESSION_TELEMETRY_EVENT, snap);
+            let _ = app.emit_ipc(MUSE_SESSION_TELEMETRY_EVENT, snap);
         }
     }
     snapshot

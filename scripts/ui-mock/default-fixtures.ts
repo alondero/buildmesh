@@ -21,8 +21,8 @@ import type { SpawnConfiguration } from '../../src/types/generated/SpawnConfigur
 import type { HarnessLoginStatus } from '../../src/types/generated/HarnessLoginStatus';
 import type { LaunchTarget } from '../../src/types/generated/LaunchTarget';
 import type { OpenCodeConsoleStatus } from '../../src/types/generated/OpenCodeConsoleStatus';
-import type { OpenPr } from '../../src/types/generated/OpenPr';
-import type { GitStatus } from '../../src/types/generated/GitStatus';
+import type { OpenPrLookup } from '../../src/types/generated/OpenPrLookup';
+import type { ChangedFileList } from '../../src/types/generated/ChangedFileList';
 import type { SavedPrompt } from '../../src/types/generated/SavedPrompt';
 
 /** Fresh wire responses for each browser, checked by the root tsc gate. */
@@ -33,7 +33,7 @@ export function buildDefaultFixtures() {
     use_worktree: true, worktree_mode: 'perNode', default_provider: null,
     base_ref: 'origin/main', scratchpad: '', sandbox: false,
     pre_spawn_pool_size: 1, color: null, root_build_command: null, root_run_command: null,
-    circuit_run_capacity: 2, worktree_directory: null,
+    circuit_run_capacity: 2, worktree_directory: null, custom_commands: [],
   };
 
   const nodeDefaults = {
@@ -141,7 +141,8 @@ export function buildDefaultFixtures() {
       supports_resume: true, auto_resume_on_startup: true,
       requires_attention_hook: true,
       attention_capability: { kind: 'hook', events: ['turn_completed'], launch_mode: 'skip_permissions', trust: null, min_version: null },
-      supports_passive_turn_watcher: false, supports_result_file_handoff: true,
+      supports_passive_turn_watcher: false, supports_native_turn_pull: false,
+      supports_result_file_handoff: true,
       produces_readable_transcript: true,
       supports_model_override: true, supports_model_effort_discovery: false, supports_agent: false, supports_effort_override: true,
       supports_extra_args: true, supports_prefill: true, accepts_initial_prompt: true, is_plain_terminal: false,
@@ -177,7 +178,7 @@ export function buildDefaultFixtures() {
       companion: { launch_configuration: null, spawn_limit: 1 },
       default_provider: 'anthropic', reviewer_provider: null,
       minimax_api_key: null, google_cloud_project: null,
-      harness_profiles: [], provider_accounts: [], harness_order: [],
+      harness_profiles: [], provider_accounts: [], provider_account_order: [], harness_order: [],
       provider_pairings: [], pairing_verifications: [], proxied_provider_order: [],
       ad0025_account_pairings_migrated: true, naming_provider: null,
       circuit_agent_pool_size: null, circuit_classifier_provider: null,
@@ -214,8 +215,10 @@ export function buildDefaultFixtures() {
     auto_resume_agent_nodes: [] as number[],
     is_agent_running: false,
     is_attention_pending: false,
-    get_git_status: [] satisfies GitStatus[],
-    get_open_pr_for_node: null as OpenPr | null,
+    get_git_status: {
+      files: [], total: 0, summary: { total: 0, added: 0, modified: 0, deleted: 0 },
+    } satisfies ChangedFileList,
+    get_open_pr_for_node: { pr: null, remote_state: 'unknown' } satisfies OpenPrLookup,
     get_mesh_pool_count: 0,
   };
 }

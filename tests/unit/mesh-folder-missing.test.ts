@@ -4,7 +4,13 @@ import { invoke } from '@tauri-apps/api/core';
 import { emit } from '@tauri-apps/api/event';
 import { useMeshHealth } from '../../src/hooks/useMeshHealth';
 import { resetPathInvalidatedCacheForTests } from '../../src/lib/pathInvalidatedCache';
-import { MESH_FOLDER_MISSING, isMeshFolderMissing } from '../../src/lib/meshFolder';
+import {
+  MESH_FOLDER_MISSING,
+  MESH_REPOSITORY_MISSING,
+  isMeshFolderMissing,
+  isMeshGitUnavailable,
+  isMeshRepositoryMissing,
+} from '../../src/lib/meshFolder';
 
 // Force the helper to behave as on Windows so the slash-normalization
 // branches in `pathMatchesGitEvent` run regardless of the host running the
@@ -54,10 +60,23 @@ function callsTo(cmd: string): number {
   return mockInvoke.mock.calls.filter((c) => c[0] === cmd).length;
 }
 
+let healthError: string | null = null;
+
 beforeEach(() => {
   focusCb = null;
+  healthError = null;
   mockInvoke.mockReset();
-  mockInvoke.mockResolvedValue(HEALTH);
+  mockInvoke.mockImplementation((cmd: string, args?: { meshIds?: number[] }) => {
+    if (cmd !== 'get_mesh_git_state_batch') return Promise.resolve({});
+    return Promise.resolve({
+      branch_statuses: [],
+      mesh_healths: (args?.meshIds ?? []).map((mesh_id) => ({
+        mesh_id,
+        health: healthError ? null : HEALTH,
+        error: healthError,
+      })),
+    });
+  });
   // The health client is module-level and shared, so the stop recorded by one
   // test would otherwise leak into the next.
   resetPathInvalidatedCacheForTests();
@@ -87,16 +106,29 @@ describe('the mesh-folder-missing marker', () => {
   });
 });
 
+describe('the mesh-repository-missing marker', () => {
+  it('matches the Rust-side constant', () => {
+    expect(MESH_REPOSITORY_MISSING).toBe('MESH_REPOSITORY_MISSING:');
+  });
+
+  it('recognises the marker and combines it with the folder-missing stop predicate', () => {
+    expect(isMeshRepositoryMissing(new Error(`${MESH_REPOSITORY_MISSING} no working repository`))).toBe(true);
+    expect(isMeshGitUnavailable(`${MESH_REPOSITORY_MISSING} no working repository`)).toBe(true);
+    expect(isMeshGitUnavailable(`${MESH_FOLDER_MISSING} no such folder`)).toBe(true);
+    expect(isMeshGitUnavailable('database is locked')).toBe(false);
+  });
+});
+
 describe('a mesh whose folder no longer exists', () => {
   // Issue #2602: the frontend used to keep asking — a `git-changed` event for
   // a sibling worktree, a window focus, a remount — and each ask cost a
   // failing IPC round-trip and a pair of log lines. About 140 failures per
   // mesh in five hours.
   it('produces one failure per refresh instead of a continuous stream', async () => {
-    mockInvoke.mockRejectedValue(`${MESH_FOLDER_MISSING} no working repository`);
+    healthError = `${MESH_FOLDER_MISSING} no working repository`;
 
     const { result } = renderHook(() => useMeshHealth(7, MESH_PATH));
-    await waitFor(() => expect(callsTo('get_mesh_health')).toBe(1));
+    await waitFor(() => expect(callsTo('get_mesh_git_state_batch')).toBe(1));
 
     // A sibling worktree changes: the container survived, so the watcher
     // keeps firing. Each of these used to be a fresh failing call.
@@ -113,51 +145,51 @@ describe('a mesh whose folder no longer exists', () => {
     });
     await new Promise((r) => setTimeout(r, 0));
 
-    expect(callsTo('get_mesh_health')).toBe(
+    expect(callsTo('get_mesh_git_state_batch')).toBe(
       1,
       'a mesh whose folder is gone must not be refetched on the app’s own initiative',
     );
   });
 
   it('still refetches when the user asks for it', async () => {
-    mockInvoke.mockRejectedValue(`${MESH_FOLDER_MISSING} no working repository`);
+    healthError = `${MESH_FOLDER_MISSING} no working repository`;
 
     const { result } = renderHook(() => useMeshHealth(7, MESH_PATH));
-    await waitFor(() => expect(callsTo('get_mesh_health')).toBe(1));
+    await waitFor(() => expect(callsTo('get_mesh_git_state_batch')).toBe(1));
 
     await act(async () => {
       result.current.refresh();
     });
-    await waitFor(() => expect(callsTo('get_mesh_health')).toBe(2));
+    await waitFor(() => expect(callsTo('get_mesh_git_state_batch')).toBe(2));
 
     // And the second failure stops the stream again.
     await act(async () => {
       await emit('git-changed', { path: WORKTREE_PATH, internal_path: WORKTREE_PATH });
     });
     await new Promise((r) => setTimeout(r, 0));
-    expect(callsTo('get_mesh_health')).toBe(2);
+    expect(callsTo('get_mesh_git_state_batch')).toBe(2);
   });
 
   it('keeps refetching a mesh whose folder is there but whose read failed', async () => {
     // A failure that might fix itself must keep the surface live — the stop
     // is for folders that are gone, not for transient errors.
-    mockInvoke.mockRejectedValue('database is locked');
+    healthError = 'database is locked';
 
     renderHook(() => useMeshHealth(7, MESH_PATH));
-    await waitFor(() => expect(callsTo('get_mesh_health')).toBe(1));
+    await waitFor(() => expect(callsTo('get_mesh_git_state_batch')).toBe(1));
 
     await act(async () => {
       await emit('git-changed', { path: WORKTREE_PATH, internal_path: WORKTREE_PATH });
     });
-    await waitFor(() => expect(callsTo('get_mesh_health')).toBe(2));
+    await waitFor(() => expect(callsTo('get_mesh_git_state_batch')).toBe(2));
   });
 
   it('resumes on its own once the folder is back', async () => {
-    mockInvoke.mockRejectedValueOnce(`${MESH_FOLDER_MISSING} no working repository`);
-    mockInvoke.mockResolvedValue(HEALTH);
+    healthError = `${MESH_FOLDER_MISSING} no working repository`;
 
     const { result } = renderHook(() => useMeshHealth(7, MESH_PATH));
-    await waitFor(() => expect(callsTo('get_mesh_health')).toBe(1));
+    await waitFor(() => expect(callsTo('get_mesh_git_state_batch')).toBe(1));
+    healthError = null;
 
     // The user refreshes; the folder is back, so the read succeeds.
     await act(async () => {
@@ -169,6 +201,36 @@ describe('a mesh whose folder no longer exists', () => {
     await act(async () => {
       await emit('git-changed', { path: WORKTREE_PATH, internal_path: WORKTREE_PATH });
     });
-    await waitFor(() => expect(callsTo('get_mesh_health')).toBe(3));
+    await waitFor(() => expect(callsTo('get_mesh_git_state_batch')).toBe(3));
+  });
+});
+
+describe('a mesh whose folder exists but is not a git repository', () => {
+  it('stops automatic health refetches but still refreshes manually', async () => {
+    healthError = `${MESH_REPOSITORY_MISSING} no working repository`;
+
+    const first = renderHook(() => useMeshHealth(7, MESH_PATH));
+    await waitFor(() => expect(callsTo('get_mesh_git_state_batch')).toBe(1));
+
+    for (let i = 0; i < 3; i++) {
+      await act(async () => {
+        await emit('git-changed', { path: WORKTREE_PATH, internal_path: WORKTREE_PATH });
+      });
+    }
+    await act(async () => {
+      focusCb?.({ payload: true });
+    });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(callsTo('get_mesh_git_state_batch')).toBe(1);
+
+    first.unmount();
+    const second = renderHook(() => useMeshHealth(7, MESH_PATH));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(callsTo('get_mesh_git_state_batch')).toBe(1);
+
+    await act(async () => {
+      second.result.current.refresh();
+    });
+    await waitFor(() => expect(callsTo('get_mesh_git_state_batch')).toBe(2));
   });
 });

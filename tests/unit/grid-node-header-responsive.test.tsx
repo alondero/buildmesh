@@ -249,7 +249,7 @@ describe('GridNodeHeader width contracts', () => {
     seedAgentNodes([{ ...NODE, status: 'suspended', cli_session_id: null, signal_health: 'unavailable' }], NODE.id);
     const { root } = renderHeader(HEADER_TIER_BREAKPOINTS.compact - 1);
     expect(root.querySelector('[aria-label="Missing session ID"]')).toBeTruthy();
-    expect(root.querySelector('[aria-label="Attention signal unavailable"]')).toBeTruthy();
+    expect(root.querySelector('[aria-label="Status unavailable"]')).toBeTruthy();
     fireResize(root, HEADER_TIER_BREAKPOINTS.compact + 1);
     expect(root.textContent).toContain('No session');
     expect(root.textContent).not.toContain('Missing session ID');

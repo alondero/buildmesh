@@ -8,6 +8,7 @@ import { useMeshStore, type Mesh } from '../../src/stores/meshStore';
 import { useAgentNodeStore, type AgentNode } from '../../src/stores/agentNodeStore';
 import type { DiffResult, FileNode, GitStatus } from '../../src/lib/tauri';
 import { seedAgentNodes } from './helpers/seedAgentNodes';
+import { changedFileList } from './helpers/changedFileList';
 /**
  * Issue #2024 rank 6 - the GitHub feed commands return `{ items, completeness }`
  * rather than a bare array, so a truncated read can be stated instead of
@@ -155,20 +156,17 @@ describe('ProbePanel', () => {
     });
     vi.mocked(invoke).mockImplementation((cmd: string) => {
       if (cmd === 'get_provider_meters' || cmd === 'get_provider_accounts') return Promise.resolve([]);
-      if (cmd === 'get_git_status') return Promise.resolve(FILES);
+      if (cmd === 'get_git_status') return Promise.resolve(changedFileList(FILES));
       if (cmd === 'list_directory') return Promise.resolve(TREE);
       if (cmd === 'diff_file_against_head') return Promise.resolve(DIFF);
       if (cmd === 'diff_node_against_base') return Promise.resolve(DIFF);
-      if (cmd === 'node_changed_files') return Promise.resolve(FILES);
+      if (cmd === 'node_changed_files') return Promise.resolve(changedFileList(FILES));
       if (cmd === 'get_git_branch_status') return Promise.resolve(null);
       return Promise.resolve({});
     });
   });
 
-  it('renders nothing when closed — no rail, sidebar, or Probe button (issue #1375)', () => {
-    // The on-demand inspector model: closed means GONE. Reopening happens
-    // through the palette, the title-bar Usage action, and contextual
-    // entries — none of which live in this component.
+  it('renders nothing when closed — no rail, sidebar, or in-panel reopen control (issue #1375)', () => {
     const { container } = render(<ProbePanel />);
     expect(container.childElementCount).toBe(0);
     expect(screen.queryByRole('region', { name: 'Probe panel' })).toBeNull();

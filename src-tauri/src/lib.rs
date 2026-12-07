@@ -34,6 +34,8 @@ pub mod worktree_blockers;
 
 #[cfg(test)]
 mod artifact_owner;
+#[cfg(test)]
+mod lib_tests;
 
 use tauri::Manager;
 
@@ -75,8 +77,9 @@ pub fn run() {
             .map(|l| format!("{}:{}:{}", l.file(), l.line(), l.column()))
             .unwrap_or_else(|| "unknown".to_string());
         let line = format!(
-            "[{}] msg={} loc={}",
+            "[{}] git_sha={} msg={} loc={}",
             chrono::Utc::now().to_rfc3339(),
+            env!("GIT_SHA"),
             msg,
             loc
         );
@@ -172,9 +175,11 @@ pub fn run() {
     // resolved (the port needs the app-data profile, which needs the app's
     // own path resolver), and the port has to be resolved before the app
     // *runs*, because running it is what creates the window.
+    #[rustfmt::skip]
     let app = tauri::Builder::default()
         .manage(crate::companion::CompanionState::default())
         .manage(crate::services::gh_auth_cache::GhAuthCache::new())
+        .manage(crate::git::topology::TopologyCache::default())
         // Durable last-known Usage Meter readings (ADR-0037). Resolves the app
         // data dir lazily per call, since `manage` runs before `setup()`.
         .manage(crate::services::usage::last_known::UsageLastKnownCache::new())
@@ -258,7 +263,7 @@ pub fn run() {
                 Err(instance_guard::StartupError::Body(error)) => Err(error),
             }
         })
-        .invoke_handler(tauri::generate_handler![
+        .invoke_handler(crate::diagnostics::ipc::instrumented_handler(Box::new(tauri::generate_handler![
             commands::companion::companion_execute_prompt,
             commands::companion::companion_get_active_task,
             commands::companion::companion_cancel_task,
@@ -293,6 +298,7 @@ pub fn run() {
             // Mesh (renamed from `*_project` to `*_mesh`).
             commands::mesh::add_mesh,
             commands::mesh::pick_mesh_folder,
+            commands::mesh::can_cut_worktrees,
             commands::mesh::create_mesh,
             commands::mesh::clone_mesh_repo,
             commands::mesh::update_mesh_color,
@@ -334,6 +340,7 @@ pub fn run() {
             commands::preferences::set_app_pr_spawn_prompt,
             commands::preferences::set_harness_order,
             commands::preferences::set_proxied_provider_order,
+            commands::preferences::set_provider_account_order,
             commands::preferences::get_provider_accounts,
             commands::preferences::get_provider_accounts_with_preferences_keys,
             commands::preferences::get_keyed_first_class_catalog,
@@ -478,6 +485,7 @@ pub fn run() {
             commands::circuit::cancel_circuit_runs,
             commands::circuit::move_circuit_run,
             commands::circuit::reorder_circuit_queue,
+            commands::circuit::queue_circuit_prompt,
             commands::circuit::trigger_circuit_now,
             commands::circuit::trigger_circuit_from_node,
             commands::circuit::list_circuit_runs,
@@ -509,6 +517,7 @@ pub fn run() {
             commands::mesh_properties::get_mesh_properties,
             commands::mesh_properties::update_mesh_name,
             commands::mesh_properties::update_mesh_column,
+            commands::mesh_properties::update_mesh_custom_commands,
             commands::mesh_properties::update_worktree_base_ref,
             commands::mesh_properties::remove_worktree_base_ref,
             commands::mesh_properties::update_mesh_use_worktree,
@@ -547,6 +556,7 @@ pub fn run() {
             commands::git::get_default_branch,
             commands::git::git_sync,
             commands::git::get_mesh_health,
+            commands::git::get_mesh_git_state_batch,
             commands::git::get_mesh_git_static,
             commands::git::restore_mesh_to_base,
             commands::git::free_base_branch,
@@ -565,6 +575,8 @@ pub fn run() {
             // Resolved absolute log locations (issue #1525) so the Boot Error
             // Panel can name a real path instead of "buildmesh.log".
             commands::diagnostics::get_diagnostic_paths,
+            commands::diagnostics::renderer_heartbeat,
+            commands::diagnostics::report_ipc_metrics,
             commands::diagnostics::reset_renderer_frame_pipeline,
             // The opt-in DevTools (CDP) port this process opened (issue
             // #2836), so the UI can say out loud that a local process can
@@ -584,6 +596,7 @@ pub fn run() {
             commands::agent::create_pr_node,
             commands::pr::get_repo_issues,
             commands::pr::get_open_pr_for_node,
+            commands::pr::get_open_pr_remote_state_for_node,
             commands::pr::get_repo_pulls,
             commands::pr::get_pr_mergeability,
             commands::pr::get_prs_mergeability,
@@ -643,7 +656,8 @@ pub fn run() {
             commands::opencode_oauth::revoke_opencode_console,
             commands::opencode_oauth::get_opencode_console_status,
             commands::opencode_oauth::set_opencode_console_workspace,
-        ])
+        ]
+        )))
         .build(context)
         .expect("error while building tauri application");
 
@@ -678,6 +692,9 @@ pub fn run() {
             }
             tauri::RunEvent::Exit => {
                 tracing::info!("App exit complete");
+                if let Some(bootstrap) = startup::installed() {
+                    bootstrap.flush_log_repeats();
+                }
                 // Stop advertising this instance's port: a sibling's next
                 // harness spawn should not fan a callback out to a port
                 // nothing answers on (issue #2343).
@@ -954,8 +971,8 @@ fn run_profile_startup(
 
     let detection_app = app.handle().clone();
     agent::detection::start_versioned_detection(move || {
-        use tauri::Emitter;
-        let _ = detection_app.emit("provider-list-changed", ());
+        use crate::diagnostics::ipc::IpcEmitter;
+        let _ = detection_app.emit_ipc("provider-list-changed", ());
     });
 
     if let Err(error) = services::agent_node::migrate_launch_history() {
@@ -1022,13 +1039,13 @@ fn run_profile_startup(
     commands::agent_node::drain_pending_removals(app.handle().clone());
 
     // Log window creation and set title with git commit
-    let git_sha = env!("GIT_SHA");
     if let Some(window) = app.get_webview_window("main") {
-        // The prefix is shared with `instance_guard`, which matches on it to
-        // find this window when a second launch is forwarded here (issue #1521).
-        let title = format!("{}{}", instance_guard::MAIN_WINDOW_TITLE_PREFIX, git_sha);
+        let title = main_window_title();
         window.set_title(&title).ok();
         tracing::info!("Main window found, ready to load content: {}", title);
+        diagnostics::heartbeat::start(&window);
+        #[cfg(windows)]
+        diagnostics::webview2::subscribe(&window);
     } else {
         tracing::warn!("Main window not found during setup");
     }
@@ -1120,7 +1137,7 @@ fn run_profile_startup(
     // dedicated, size-bounded `logs/diagnostics.log` the user can hand
     // back after a session degrades. Off the hot path; opt out with
     // `BUILDMESH_DIAG=0`, retune with `BUILDMESH_DIAG_INTERVAL_MS`.
-    diagnostics::start_sampler(log_dir.clone());
+    diagnostics::start_sampler(log_dir.clone(), app.get_webview_window("main"));
 
     // Issue #2836 — the DevTools port was resolved before the app was built
     // (the window had to exist before the setting could be read), so the log
@@ -1147,8 +1164,14 @@ fn run_profile_startup(
         let timestamp = chrono::Utc::now().to_rfc3339();
         let backtrace = std::backtrace::Backtrace::capture();
         let panic_msg = format!(
-            "[{}] PANIC in thread '{}' ({:?}): {} at {}\nBacktrace:\n{}",
-            timestamp, thread, thread_id, msg, location, backtrace
+            "[{}] PANIC in thread '{}' ({:?}): {} at {} git_sha={}\nBacktrace:\n{}",
+            timestamp,
+            thread,
+            thread_id,
+            msg,
+            location,
+            env!("GIT_SHA"),
+            backtrace
         );
         eprintln!("{}", panic_msg);
         if let Ok(mut file) = std::fs::OpenOptions::new()
@@ -1217,6 +1240,21 @@ static USER_CLOSE_REQUESTED: std::sync::atomic::AtomicBool =
 pub(crate) fn cancel_close_request() {
     USER_CLOSE_REQUESTED.store(false, std::sync::atomic::Ordering::SeqCst);
     diagnostics::clear_expected_exit();
+}
+
+fn main_window_title() -> String {
+    let dirty = if env!("GIT_SHA").ends_with("-dirty") {
+        "-dirty"
+    } else {
+        ""
+    };
+    format!(
+        "{}{} ({}{})",
+        instance_guard::MAIN_WINDOW_TITLE_PREFIX,
+        env!("CARGO_PKG_VERSION"),
+        env!("BUILDMESH_GIT_SHA_SHORT"),
+        dirty
+    )
 }
 
 /// Mark a user-initiated teardown that bypasses `CloseRequested`

@@ -936,6 +936,38 @@ describe('useAgentNodeStore', () => {
       expect(useAgentNodeStore.getState().activeNodeId).toBe(42);
     });
 
+    it('creates a named root terminal and submits a mesh command intent', async () => {
+      const newNode = {
+        id: 45, mesh_id: 7, name: 'Build', path: '/p', branch: 'main',
+        env: 'windows', provider: 'terminal', status: 'idle', created_at: '',
+        use_worktree: false, position: 0,
+      };
+      mockInvoke.mockImplementation((cmd: string) => {
+        if (cmd === 'create_agent_node') return Promise.resolve(newNode);
+        if (cmd === 'spawn_agent') return Promise.resolve(undefined);
+        if (cmd === 'list_agent_nodes') return Promise.resolve([{ ...newNode, status: 'running' }]);
+        return Promise.resolve(undefined);
+      });
+
+      await useAgentNodeStore.getState().selectProviderForMesh(
+        7, 'm', '/p', 'terminal', false,
+        undefined, undefined, undefined, undefined,
+        { nameOverride: 'Build', startupCommand: 'npm run build' },
+      );
+
+      expect(mockInvoke).toHaveBeenCalledWith('create_agent_node', expect.objectContaining({
+        useWorktree: false,
+        nameOverride: 'Build',
+      }));
+      expect(mockInvoke).toHaveBeenCalledWith('spawn_agent', {
+        request: expect.objectContaining({
+          sessionId: 45,
+          provider: 'terminal',
+          intent: { type: 'command', command: 'npm run build' },
+        }),
+      });
+    });
+
     it('does not spawn when the initial prompt is whitespace-only', async () => {
       const newNode = {
         id: 44, mesh_id: 7, name: 'm', path: '/p', branch: 'main',

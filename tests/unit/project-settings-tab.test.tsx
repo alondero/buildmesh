@@ -87,6 +87,7 @@ const MESH_CONFIG = {
   autopilot_concurrency_limit: 2,
   autopilot_provider: null,
   autopilot_action_on_success: null,
+  custom_commands: [],
 };
 
 /** Capability descriptor for the test fixtures — every native row in
@@ -233,6 +234,7 @@ function mockBackend(
           authenticated: false,
         });
       case 'update_mesh_column':
+      case 'update_mesh_custom_commands':
       case 'update_mesh_sandbox':
       case 'update_mesh_pool_size':
       case 'update_mesh_worktree_directory':
@@ -254,10 +256,7 @@ function mockBackend(
           ? Promise.reject(new Error('mock: update_mesh_name rejected'))
           : Promise.resolve();
       case 'list_meshes':
-        // `useMeshStore.deleteMesh` refetches the mesh list after deletion.
-        // The default branch returns a list-shaped value so the .map() in
-        // `fetchMeshes` doesn't blow up when the refetch runs.
-        return Promise.resolve([]);
+        return Promise.resolve([MESH]);
       case 'git_sync':
       case 'get_git_branch_status':
         return Promise.resolve({});
@@ -283,6 +282,10 @@ beforeEach(() => {
 // Load the lazy Probe tab chunks up front so rendering a tab does not wait on disk.
 beforeAll(preloadProbeTabs, 60_000);
 
+function selectSettingsTab(label: string) {
+  fireEvent.click(screen.getByRole('tab', { name: label }));
+}
+
 describe('ProjectSettingsTab (issue #1460)', () => {
   it('renders the config form when the âš™ï¸ tab is open and a mesh is selected', async () => {
     openProbeDestination('properties');
@@ -299,10 +302,41 @@ describe('ProjectSettingsTab (issue #1460)', () => {
     // arrives with the async provider list).
     expect(await screen.findByLabelText('Name', {}, loadedFieldQuery)).toBeTruthy();
     expect(await screen.findByLabelText('Directory', {}, loadedFieldQuery)).toBeTruthy();
+    selectSettingsTab('Agents');
     expect(await screen.findByLabelText('Default provider', {}, loadedFieldQuery)).toBeTruthy();
+    selectSettingsTab('Commands');
     expect(await screen.findByLabelText('Project preset', {}, loadedFieldQuery)).toBeTruthy();
     expect(await screen.findByLabelText(/^Build command/, {}, loadedFieldQuery)).toBeTruthy();
     expect(await screen.findByLabelText(/^Run command/, {}, loadedFieldQuery)).toBeTruthy();
+  });
+
+  it('edits and saves a custom mesh command inline', async () => {
+    mockBackend({
+      meshConfig: {
+        ...MESH_CONFIG,
+        custom_commands: [{ name: 'Pull latest', command: 'git pull' }],
+      },
+    });
+    openProbeDestination('properties');
+    selectSettingsTab('Commands');
+
+    const name = (await screen.findByLabelText('Custom command 1 name')) as HTMLInputElement;
+    const command = screen.getByLabelText('Custom command 1 command') as HTMLInputElement;
+    expect(name.value).toBe('Pull latest');
+    expect(command.value).toBe('git pull');
+    expect(screen.getByTestId('add-custom-command')).toBeTruthy();
+    const row = screen.getByTestId('custom-command-row');
+    expect(row.className).toContain('flex-wrap');
+    expect(name.className).toContain('min-w-0');
+    expect(command.className).toContain('min-w-0');
+
+    fireEvent.change(command, { target: { value: 'git pull && npm run build' } });
+    await userEvent.click(screen.getByRole('button', { name: 'Save custom command 1' }));
+
+    await waitFor(() => expect(vi.mocked(invoke)).toHaveBeenCalledWith('update_mesh_custom_commands', {
+      meshId: 42,
+      commands: [{ name: 'Pull latest', command: 'git pull && npm run build' }],
+    }));
   });
 
   it('shows the active tab label in the probe header', async () => {
@@ -329,9 +363,10 @@ describe('ProjectSettingsTab (issue #1460)', () => {
     expect(screen.queryByRole('button', { name: /Delete Selected/i })).toBeNull();
     expect(screen.queryByTestId('repository-health-section')).toBeNull();
     expect(screen.queryByTestId('repository-cleanup-section')).toBeNull();
-    // ...and the worktree strategy it DOES own is present, so the negative
-    // assertions above are about maintenance, not about a stripped form.
-    expect(screen.queryByLabelText('Use worktree')).toBeTruthy();
+    selectSettingsTab('Worktrees');
+    expect(await screen.findByLabelText('Use worktree')).toBeTruthy();
+    expect(screen.queryByText(/Branches & Worktrees/i)).toBeNull();
+    expect(screen.queryByRole('button', { name: /Delete Selected/i })).toBeNull();
     // The Delete Mesh button IS supposed to come back (it lived on the
     // legacy drawer's footer) — now in the labelled danger zone. See the
     // `Delete Mesh danger zone` describe block below.
@@ -344,6 +379,7 @@ describe('ProjectSettingsTab (issue #1460)', () => {
     expect(name.value).toBe('demo');
 
     // Awaited lookups — see the note in the config-form test above.
+    selectSettingsTab('Commands');
     const build = (await screen.findByLabelText(/^Build command/)) as HTMLInputElement;
     expect(build.value).toBe('npm run build');
 
@@ -351,6 +387,7 @@ describe('ProjectSettingsTab (issue #1460)', () => {
     expect(run.value).toBe('npm run dev');
 
     // The Default provider picker shows the stored selection's label.
+    selectSettingsTab('Agents');
     const provider = await screen.findByLabelText('Default provider');
     expect(provider.textContent).toContain('Anthropic');
   });
@@ -359,6 +396,7 @@ describe('ProjectSettingsTab (issue #1460)', () => {
     const user = userEvent.setup();
     openProbeDestination('properties');
 
+    selectSettingsTab('Agents');
     const trigger = await screen.findByLabelText('Default provider');
     await user.click(trigger);
 
@@ -375,6 +413,7 @@ describe('ProjectSettingsTab (issue #1460)', () => {
   it('saves Build/Run on blur', async () => {
     const user = userEvent.setup();
     openProbeDestination('properties');
+    selectSettingsTab('Commands');
 
     const build = (await screen.findByLabelText(/^Build command/)) as HTMLInputElement;
     await user.clear(build);
@@ -394,6 +433,7 @@ describe('ProjectSettingsTab (issue #1460)', () => {
   it('renders the optional Root build/run command fields with a fallback hint', async () => {
     openProbeDestination('properties');
 
+    selectSettingsTab('Commands');
     const rootBuild = (await screen.findByLabelText(/^Root build command/)) as HTMLInputElement;
     const rootRun = screen.getByLabelText(/^Root run command/) as HTMLInputElement;
     expect(rootBuild).toBeTruthy();
@@ -422,6 +462,7 @@ describe('ProjectSettingsTab (issue #1460)', () => {
     });
     openProbeDestination('properties');
 
+    selectSettingsTab('Commands');
     const rootBuild = (await screen.findByLabelText(/^Root build command/)) as HTMLInputElement;
     const rootRun = screen.getByLabelText(/^Root run command/) as HTMLInputElement;
     expect(rootBuild.value).toBe('cargo build --workspace');
@@ -432,6 +473,7 @@ describe('ProjectSettingsTab (issue #1460)', () => {
     const user = userEvent.setup();
     openProbeDestination('properties');
 
+    selectSettingsTab('Commands');
     const rootBuild = (await screen.findByLabelText(/^Root build command/)) as HTMLInputElement;
     await user.clear(rootBuild);
     await user.type(rootBuild, 'cargo build --workspace');
@@ -465,6 +507,7 @@ describe('ProjectSettingsTab (issue #1460)', () => {
     const user = userEvent.setup();
     openProbeDestination('properties');
 
+    selectSettingsTab('Commands');
     const build = (await screen.findByLabelText(/^Build command/)) as HTMLInputElement;
     const run = (await screen.findByLabelText(/^Run command/)) as HTMLInputElement;
 
@@ -527,6 +570,7 @@ describe('ProjectSettingsTab (issue #1460)', () => {
     const user = userEvent.setup();
     openProbeDestination('properties');
 
+    selectSettingsTab('Commands');
     const preset = (await screen.findByLabelText('Project preset')) as HTMLSelectElement;
     await user.selectOptions(preset, 'rust');
 
@@ -537,6 +581,7 @@ describe('ProjectSettingsTab (issue #1460)', () => {
       const columns = calls.map(([, args]) => (args as { column: string }).column);
       expect(columns).toContain('build_command');
       expect(columns).toContain('run_command');
+      expect(invoke).toHaveBeenCalledWith('list_meshes');
     });
   });
 
@@ -552,6 +597,7 @@ describe('ProjectSettingsTab (issue #1460)', () => {
   it('renders the Sandbox toggle as an editable checkbox when the dev gate is open', async () => {
     mockBackend({ sandboxDevMode: true });
     openProbeDestination('properties');
+    selectSettingsTab('Agents');
     const sandbox = (await screen.findByLabelText(/Sandbox agent processes/)) as HTMLInputElement;
     expect(sandbox.type).toBe('checkbox');
     expect(sandbox.disabled).toBe(false);
@@ -563,6 +609,7 @@ describe('ProjectSettingsTab (issue #1460)', () => {
   it('hides the Sandbox toggle when the developer gate is closed (release default)', async () => {
     mockBackend({ sandboxDevMode: false });
     openProbeDestination('properties');
+    selectSettingsTab('Agents');
     await screen.findByLabelText('Default provider');
     expect(screen.queryByLabelText(/Sandbox agent processes/)).toBeNull();
   });
@@ -588,6 +635,7 @@ describe('ProjectSettingsTab (issue #1460)', () => {
       return Promise.resolve({});
     });
     openProbeDestination('properties');
+    selectSettingsTab('Agents');
     const sandbox = (await screen.findByLabelText(/Sandbox agent processes/)) as HTMLInputElement;
     expect(sandbox.checked).toBe(true);
   });
@@ -597,6 +645,7 @@ describe('ProjectSettingsTab (issue #1460)', () => {
     mockBackend({ sandboxDevMode: true });
     openProbeDestination('properties');
 
+    selectSettingsTab('Agents');
     const sandbox = (await screen.findByLabelText(/Sandbox agent processes/)) as HTMLInputElement;
     expect(sandbox.checked).toBe(true);
     await user.click(sandbox);
@@ -617,6 +666,7 @@ describe('ProjectSettingsTab (issue #1460)', () => {
     openProbeDestination('properties');
     // Regex matches both "Sandbox agent processes" and the old
     // "Sandbox agent processes (macOS only)" accessible names.
+    selectSettingsTab('Agents');
     const sandboxes = await screen.findAllByLabelText(/Sandbox agent processes/);
     expect(sandboxes).toHaveLength(1);
   });
@@ -950,6 +1000,7 @@ describe('ProjectSettingsTab — save feedback (issue #729)', () => {
     const user = userEvent.setup();
     openProbeDestination('properties');
 
+    selectSettingsTab('Commands');
     const build = (await screen.findByLabelText(/^Build command/)) as HTMLInputElement;
     await user.clear(build);
     await user.type(build, 'cargo build --release');
@@ -971,6 +1022,7 @@ describe('ProjectSettingsTab — save feedback (issue #729)', () => {
     const user = userEvent.setup();
     rejectNextBuildWrite('boom-build-save');
     openProbeDestination('properties');
+    selectSettingsTab('Commands');
 
     const build = (await screen.findByLabelText(/^Build command/)) as HTMLInputElement;
     expect(build.value).toBe('npm run build');
@@ -1002,6 +1054,7 @@ describe('ProjectSettingsTab — save feedback (issue #729)', () => {
     rejectNextBuildWrite('boom-leak-test');
     openProbeDestination('properties');
 
+    selectSettingsTab('Commands');
     const build = (await screen.findByLabelText(/^Build command/)) as HTMLInputElement;
     await user.clear(build);
     await user.type(build, 'cargo build --fail');
@@ -1060,6 +1113,7 @@ describe('ProjectSettingsTab — save feedback (issue #729)', () => {
     });
 
     openProbeDestination('properties');
+    selectSettingsTab('Commands');
     const build = (await screen.findByLabelText(/^Build command/)) as HTMLInputElement;
     await user.clear(build);
     await user.type(build, 'mesh-a-edit');
@@ -1114,6 +1168,7 @@ describe('ProjectSettingsTab — save feedback (issue #729)', () => {
     });
 
     openProbeDestination('properties');
+    selectSettingsTab('Worktrees');
     await user.click(await screen.findByLabelText('Use worktree'));
 
     // Switch projects before the delayed rejection lands.
@@ -1134,6 +1189,7 @@ describe('ProjectSettingsTab — save feedback (issue #729)', () => {
     rejectNextBuildWrite('first-failure');
     openProbeDestination('properties');
 
+    selectSettingsTab('Commands');
     const build = (await screen.findByLabelText(/^Build command/)) as HTMLInputElement;
     await user.clear(build);
     await user.type(build, 'fail-then-succeed');
@@ -1179,25 +1235,203 @@ describe('ProjectSettingsTab — save feedback (issue #729)', () => {
  * column.
  */
 describe('ProjectSettingsTab — section structure (issue #1460)', () => {
-  it('renders the labelled sections in configuration order, danger zone last', async () => {
+  it('renders the four tabs in order inside a labelled tablist, General selected by default', async () => {
     openProbeDestination('properties');
+    await screen.findByTestId('project-settings-general');
 
-    const general = await screen.findByTestId('project-settings-general');
-    const runtime = await screen.findByTestId('project-settings-runtime');
-    const buildRun = await screen.findByTestId('project-settings-build-run');
-    const strategy = await screen.findByTestId('project-settings-worktree-strategy');
-    const danger = await screen.findByTestId('project-settings-danger-zone');
+    const tablist = screen.getByRole('tablist', { name: 'Project settings sections' });
+    const tabs = within(tablist).getAllByRole('tab');
+    expect(tabs.map((t) => t.textContent)).toEqual(['General', 'Agents', 'Commands', 'Worktrees']);
 
-    expect([
-      [general.getAttribute('aria-label'), runtime.getAttribute('aria-label'), buildRun.getAttribute('aria-label'), strategy.getAttribute('aria-label'), danger.getAttribute('aria-label')],
-    ]).toEqual([['General', 'Agent runtime', 'Build and run', 'Worktree strategy', 'Danger zone']]);
+    expect(tabs[0].getAttribute('aria-selected')).toBe('true');
+    expect(tabs[0].tabIndex).toBe(0);
+    for (const tab of tabs.slice(1)) {
+      expect(tab.getAttribute('aria-selected')).toBe('false');
+      expect(tab.tabIndex).toBe(-1);
+    }
+    expect(screen.getByTestId('project-settings-general')).toBeTruthy();
+    expect(screen.getByTestId('project-settings-danger-zone')).toBeTruthy();
+    expect(screen.queryByTestId('project-settings-runtime')).toBeNull();
+    expect(screen.queryByTestId('project-settings-build-run')).toBeNull();
+    expect(screen.queryByTestId('project-settings-custom-commands')).toBeNull();
+    expect(screen.queryByTestId('project-settings-worktree-strategy')).toBeNull();
 
-    // Document order must match reading order — assert the DOM order, not
-    // just that the nodes exist, or a re-ordered form would still pass.
-    const inOrder = [general, runtime, buildRun, strategy, danger].every(
-      (node, i, all) => i === 0 || (all[i - 1].compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
+    for (const tab of tabs) {
+      expect(tab.getAttribute('aria-controls')).toBe('project-settings-panel');
+    }
+    expect(screen.getByTestId('project-settings-body').getAttribute('aria-labelledby')).toBe('project-settings-tab-general');
+  });
+
+  it('clicking each tab shows only that tab\'s sections and updates the tab/panel wiring', async () => {
+    openProbeDestination('properties');
+    await screen.findByTestId('project-settings-general');
+
+    selectSettingsTab('Agents');
+    expect(screen.getByTestId('project-settings-runtime')).toBeTruthy();
+    expect(screen.queryByTestId('project-settings-general')).toBeNull();
+    expect(screen.queryByTestId('project-settings-danger-zone')).toBeNull();
+    expect(screen.queryByTestId('project-settings-build-run')).toBeNull();
+    expect(screen.queryByTestId('project-settings-worktree-strategy')).toBeNull();
+    expect(screen.getByRole('tab', { name: 'Agents' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('tab', { name: 'General' }).getAttribute('aria-selected')).toBe('false');
+    expect(screen.getByTestId('project-settings-body').getAttribute('aria-labelledby')).toBe('project-settings-tab-agents');
+
+    selectSettingsTab('Commands');
+    const buildRun = screen.getByTestId('project-settings-build-run');
+    const customCommands = screen.getByTestId('project-settings-custom-commands');
+    expect(
+      (buildRun.compareDocumentPosition(customCommands) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
+    ).toBe(true);
+    expect(screen.queryByTestId('project-settings-runtime')).toBeNull();
+    expect(screen.getByTestId('project-settings-body').getAttribute('aria-labelledby')).toBe('project-settings-tab-commands');
+
+    selectSettingsTab('Worktrees');
+    expect(screen.getByTestId('project-settings-worktree-strategy')).toBeTruthy();
+    expect(screen.queryByTestId('project-settings-build-run')).toBeNull();
+    expect(screen.getByTestId('project-settings-body').getAttribute('aria-labelledby')).toBe('project-settings-tab-worktrees');
+
+    selectSettingsTab('General');
+    expect(screen.getByTestId('project-settings-general')).toBeTruthy();
+    expect(screen.getByTestId('project-settings-danger-zone')).toBeTruthy();
+    expect(screen.getByTestId('project-settings-body').getAttribute('aria-labelledby')).toBe('project-settings-tab-general');
+  });
+
+  it('renders the AI context portability card on the Agents tab when Claude context is detected', async () => {
+    vi.mocked(invoke).mockImplementation((cmd: string) => {
+      if (cmd === 'get_mesh_properties') return Promise.resolve(MESH_CONFIG);
+      if (cmd === 'list_providers') return Promise.resolve([]);
+      if (cmd === 'detect_mesh_project')
+        return Promise.resolve({ preset_id: null, label: null, node_scripts: null });
+      if (cmd === 'detect_ai_context')
+        return Promise.resolve({
+          claude_md_exists: true,
+          agents_md_exists: false,
+          skills_dir_exists: true,
+          skill_count: 2,
+          agents_skills_exists: false,
+        });
+      if (cmd === 'get_mesh_health')
+        return Promise.resolve({
+          is_dirty: false, is_drifted: false, unpushed_ahead: 0,
+          base_branch_holder: null, local_base_branch: 'main',
+          current_branch: 'main', current_short_sha: 'abc1234', authenticated: false,
+        });
+      return Promise.resolve({});
+    });
+    openProbeDestination('properties');
+    await screen.findByTestId('project-settings-general');
+    expect(screen.queryByTestId('ai-context-card')).toBeNull();
+
+    selectSettingsTab('Agents');
+    expect(await screen.findByTestId('ai-context-card')).toBeTruthy();
+    expect(screen.getByTestId('project-settings-runtime')).toBeTruthy();
+  });
+
+  it('navigates the tablist with ArrowRight/ArrowLeft/Home/End, wrapping and moving focus', async () => {
+    openProbeDestination('properties');
+    await screen.findByTestId('project-settings-general');
+
+    const tablist = screen.getByRole('tablist', { name: 'Project settings sections' });
+
+    fireEvent.keyDown(tablist, { key: 'ArrowRight' });
+    expect(screen.getByRole('tab', { name: 'Agents' }).getAttribute('aria-selected')).toBe('true');
+    expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Agents' }));
+
+    fireEvent.keyDown(tablist, { key: 'ArrowLeft' });
+    expect(screen.getByRole('tab', { name: 'General' }).getAttribute('aria-selected')).toBe('true');
+    expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'General' }));
+
+    fireEvent.keyDown(tablist, { key: 'ArrowLeft' });
+    expect(screen.getByRole('tab', { name: 'Worktrees' }).getAttribute('aria-selected')).toBe('true');
+    expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Worktrees' }));
+
+    fireEvent.keyDown(tablist, { key: 'ArrowRight' });
+    expect(screen.getByRole('tab', { name: 'General' }).getAttribute('aria-selected')).toBe('true');
+
+    fireEvent.keyDown(tablist, { key: 'End' });
+    expect(screen.getByRole('tab', { name: 'Worktrees' }).getAttribute('aria-selected')).toBe('true');
+    expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Worktrees' }));
+    fireEvent.keyDown(tablist, { key: 'Home' });
+    expect(screen.getByRole('tab', { name: 'General' }).getAttribute('aria-selected')).toBe('true');
+    expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'General' }));
+  });
+
+  it('honours the scroll-ownership contract: one scroller, pinned tablist outside it', async () => {
+    openProbeDestination('properties');
+    const root = await screen.findByTestId('project-settings-tab');
+
+    expect(root.className).not.toMatch(/overflow/);
+
+    const body = screen.getByTestId('project-settings-body');
+    expect(body.className).toContain('overflow-y-auto');
+    expect(body.className).toContain('overflow-x-hidden');
+    const scrollers = Array.from(root.querySelectorAll('*')).filter(
+      (el) => (el as HTMLElement).className?.toString().includes('overflow-y-auto'),
     );
-    expect(inOrder).toBe(true);
+    expect(scrollers).toHaveLength(1);
+
+    const tablist = screen.getByRole('tablist', { name: 'Project settings sections' });
+    expect(body.contains(tablist)).toBe(false);
+  });
+
+  it('keeps an unblurred draft when switching tabs away and back', async () => {
+    const user = userEvent.setup();
+    openProbeDestination('properties');
+    selectSettingsTab('Commands');
+
+    const build = (await screen.findByLabelText(/^Build command/)) as HTMLInputElement;
+    await user.clear(build);
+    fireEvent.change(build, { target: { value: 'draft-not-saved' } });
+    expect(build.value).toBe('draft-not-saved');
+
+    selectSettingsTab('General');
+    expect(screen.queryByLabelText(/^Build command/)).toBeNull();
+
+    selectSettingsTab('Commands');
+    const restored = (await screen.findByLabelText(/^Build command/)) as HTMLInputElement;
+    expect(restored.value).toBe('draft-not-saved');
+  });
+
+  it('keeps the pinned SaveIndicator visible outside the scroller across tab switches', async () => {
+    const user = userEvent.setup();
+    let armed = true;
+    vi.mocked(invoke).mockImplementation((cmd: string) => {
+      if (armed && cmd === 'update_mesh_column') {
+        armed = false;
+        return Promise.reject(new Error('boom-pinned-save'));
+      }
+      if (cmd === 'list_providers') return Promise.resolve([]);
+      if (cmd === 'get_mesh_properties') return Promise.resolve(MESH_CONFIG);
+      if (cmd === 'detect_mesh_project')
+        return Promise.resolve({ preset_id: null, label: null, node_scripts: null });
+      if (cmd === 'detect_ai_context')
+        return Promise.resolve({
+          claude_md_exists: false, agents_md_exists: false, skills_dir_exists: false,
+          skill_count: 0, agents_skills_exists: false,
+        });
+      if (cmd === 'get_mesh_health')
+        return Promise.resolve({
+          is_dirty: false, is_drifted: false, unpushed_ahead: 0,
+          base_branch_holder: null, local_base_branch: 'main',
+          current_branch: 'main', current_short_sha: 'abc1234', authenticated: false,
+        });
+      if (cmd === 'list_meshes') return Promise.resolve([]);
+      return Promise.resolve({});
+    });
+    openProbeDestination('properties');
+    selectSettingsTab('Commands');
+
+    const build = (await screen.findByLabelText(/^Build command/)) as HTMLInputElement;
+    await user.clear(build);
+    await user.type(build, 'failing-write');
+    fireEvent.blur(build);
+
+    expect(await screen.findByText(/Save failed.*boom-pinned-save/)).toBeTruthy();
+
+    selectSettingsTab('General');
+    const failure = screen.getByText(/Save failed.*boom-pinned-save/);
+    expect(failure).toBeTruthy();
+    expect(screen.getByTestId('project-settings-body').contains(failure)).toBe(false);
   });
 
   it('places each existing field in the section that describes it', async () => {
@@ -1211,10 +1445,12 @@ describe('ProjectSettingsTab — section structure (issue #1460)', () => {
     expect(within(general).getByLabelText('Name')).toBeTruthy();
     expect(within(general).getByLabelText('Directory')).toBeTruthy();
 
+    selectSettingsTab('Agents');
     const runtime = screen.getByTestId('project-settings-runtime');
     expect(within(runtime).getByLabelText('Default provider')).toBeTruthy();
     expect(within(runtime).getByLabelText(/Sandbox agent processes/i)).toBeTruthy();
 
+    selectSettingsTab('Commands');
     const buildRun = screen.getByTestId('project-settings-build-run');
     expect(within(buildRun).getByLabelText(/^Build command/i)).toBeTruthy();
     expect(within(buildRun).getByLabelText(/^Run command/i)).toBeTruthy();
@@ -1222,6 +1458,7 @@ describe('ProjectSettingsTab — section structure (issue #1460)', () => {
     expect(within(buildRun).getByLabelText(/^Root run command/i)).toBeTruthy();
     // The worktree strategy is its own section, not a tail on Build and run.
     expect(within(buildRun).queryByLabelText('Use worktree')).toBeNull();
+    selectSettingsTab('Worktrees');
     expect(within(screen.getByTestId('project-settings-worktree-strategy')).getByLabelText('Use worktree')).toBeTruthy();
   });
 
@@ -1251,6 +1488,7 @@ describe('ProjectSettingsTab — worktree strategy (moved from the Worktree Mana
       },
     });
     openProbeDestination('properties');
+    selectSettingsTab('Worktrees');
 
     const useWorktree = (await screen.findByLabelText('Use worktree')) as HTMLInputElement;
     expect(useWorktree.checked).toBe(true);
@@ -1270,6 +1508,7 @@ describe('ProjectSettingsTab — worktree strategy (moved from the Worktree Mana
   it('toggling use-worktree calls update_mesh_use_worktree and collapses the radios', async () => {
     const user = userEvent.setup();
     openProbeDestination('properties');
+    selectSettingsTab('Worktrees');
 
     const useWorktree = await screen.findByLabelText('Use worktree');
     await user.click(useWorktree);
@@ -1288,6 +1527,7 @@ describe('ProjectSettingsTab — worktree strategy (moved from the Worktree Mana
     const user = userEvent.setup();
     openProbeDestination('properties');
 
+    selectSettingsTab('Worktrees');
     await user.click(await screen.findByLabelText(/Head/));
 
     await waitFor(() => {
@@ -1302,6 +1542,7 @@ describe('ProjectSettingsTab — worktree strategy (moved from the Worktree Mana
     const user = userEvent.setup();
     openProbeDestination('properties');
 
+    selectSettingsTab('Worktrees');
     await user.click(await screen.findByLabelText(/^Detached/));
 
     await waitFor(() => {
@@ -1317,6 +1558,7 @@ describe('ProjectSettingsTab — worktree strategy (moved from the Worktree Mana
     mockBackend({ meshConfig: { ...MESH_CONFIG, worktree_mode: null } });
     openProbeDestination('properties');
 
+    selectSettingsTab('Worktrees');
     const branched = (await screen.findByLabelText(/^Branched/)) as HTMLInputElement;
     expect(branched.checked).toBe(true);
   });
@@ -1326,6 +1568,7 @@ describe('ProjectSettingsTab — worktree strategy (moved from the Worktree Mana
     mockBackend({ saveUseWorktreeFails: true });
     openProbeDestination('properties');
 
+    selectSettingsTab('Worktrees');
     const useWorktree = (await screen.findByLabelText('Use worktree')) as HTMLInputElement;
     expect(useWorktree.checked).toBe(true);
     await user.click(useWorktree);
@@ -1341,6 +1584,7 @@ describe('ProjectSettingsTab — worktree strategy (moved from the Worktree Mana
     mockBackend({ meshConfig: { ...MESH_CONFIG, pre_spawn_pool_size: 0 }, poolCount: 0 });
     openProbeDestination('properties');
 
+    selectSettingsTab('Worktrees');
     await screen.findByLabelText('Use worktree');
     expect(screen.queryByTestId('pool-status')).toBeNull();
   });
@@ -1349,6 +1593,7 @@ describe('ProjectSettingsTab — worktree strategy (moved from the Worktree Mana
     mockBackend({ meshConfig: { ...MESH_CONFIG, pre_spawn_pool_size: 3 }, poolCount: 2 });
     openProbeDestination('properties');
 
+    selectSettingsTab('Worktrees');
     const badge = await screen.findByTestId('pool-status');
     expect(badge.textContent).toContain('2 / 3 ready');
     // A11y: the full sentence is the accessible name, not the placeholder.
@@ -1358,6 +1603,7 @@ describe('ProjectSettingsTab — worktree strategy (moved from the Worktree Mana
   it('re-fetches the pool count when pool-count-changed fires', async () => {
     mockBackend({ meshConfig: { ...MESH_CONFIG, pre_spawn_pool_size: 3 }, poolCount: 1 });
     openProbeDestination('properties');
+    selectSettingsTab('Worktrees');
     expect((await screen.findByTestId('pool-status-text')).textContent).toContain('1 / 3');
 
     // A claim or a refill in the pool worker fires this event; the badge must
@@ -1383,6 +1629,7 @@ describe('ProjectSettingsTab — worktree strategy (moved from the Worktree Mana
     });
     openProbeDestination('properties');
 
+    selectSettingsTab('Worktrees');
     const input = (await screen.findByLabelText('Worktree directory')) as HTMLInputElement;
     expect(input.value).toBe('wt/here');
     // The effective path is backend-authoritative, not a TS re-spelling.
@@ -1396,6 +1643,7 @@ describe('ProjectSettingsTab — worktree strategy (moved from the Worktree Mana
     mockBackend({ meshConfig: { ...MESH_CONFIG, worktree_directory: null } });
     openProbeDestination('properties');
 
+    selectSettingsTab('Worktrees');
     await screen.findByLabelText('Worktree directory');
     const effective = (await screen.findByText(/Effective:/)).textContent ?? '';
     expect(effective).toContain('(inherited)');
@@ -1406,6 +1654,7 @@ describe('ProjectSettingsTab — worktree strategy (moved from the Worktree Mana
     const user = userEvent.setup();
     openProbeDestination('properties');
 
+    selectSettingsTab('Worktrees');
     const input = (await screen.findByLabelText('Worktree directory')) as HTMLInputElement;
     expect(input.value).toBe('');
 

@@ -62,7 +62,7 @@ attention_capability: AttentionCapability,
  * Whether the harness has a passive transcript watcher that supplies
  * standard turn lifecycle signals when no native attention hook exists.
  */
-supports_passive_turn_watcher: boolean, 
+supports_passive_turn_watcher: boolean, supports_native_turn_pull: boolean, 
 /**
  * Whether a Circuit can learn that this harness finished a turn from the
  * result file its prompt asks for (issue #2134's handoff file). Every

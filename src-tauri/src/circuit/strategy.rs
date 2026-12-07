@@ -169,7 +169,6 @@ pub enum FinalReportSource {
 #[ts(export, export_to = "ObservationPassiveWatcher.ts")]
 #[serde(rename_all = "snake_case")]
 pub enum PassiveWatcher {
-    CommandCode,
     Muse,
 }
 
@@ -527,7 +526,7 @@ mod tests {
     }
 
     #[test]
-    fn only_claude_antigravity_and_codex_wire_a_circuit_foreground_source_today() {
+    fn only_the_declared_harnesses_wire_a_circuit_foreground_source() {
         // Guards against silently widening authority. Exactly these harnesses
         // report the foreground turn. OpenCode declares hooks too, but its
         // parser reports child sessions only (issue #2636), so it must not
@@ -551,6 +550,8 @@ mod tests {
                 ("anthropic", PushKind::Hooks, PullKind::None),
                 ("agy", PushKind::Hooks, PullKind::None),
                 ("codex", PushKind::Hooks, PullKind::NativeTurnCompletion),
+                ("commandcode", PushKind::Hooks, PullKind::None),
+                ("perch", PushKind::None, PullKind::NativeTurnCompletion),
             ]
         );
         let foreground: Vec<&str> = Provider::all()
@@ -563,7 +564,10 @@ mod tests {
             })
             .map(|p| p.adapter().id())
             .collect();
-        assert_eq!(foreground, vec!["anthropic", "agy", "codex"]);
+        assert_eq!(
+            foreground,
+            vec!["anthropic", "agy", "codex", "commandcode", "perch"]
+        );
         for id in ["opencode2", "grok", "mcode", "cline"] {
             assert!(!for_stored(id).has_foreground_source(), "{id}");
         }

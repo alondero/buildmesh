@@ -349,6 +349,7 @@ fn evaluate_opencode_without_attention_hook_emits_reason() {
         attention_capability: crate::agent::capabilities::AttentionCapability::None,
         background_inference: None,
         supports_passive_turn_watcher: false,
+        supports_native_turn_pull: false,
         supports_result_file_handoff: false,
         produces_readable_transcript: false,
         supports_model_override: true,
@@ -410,14 +411,11 @@ fn evaluate_opencode_with_worktree_disabled_is_only_worktree_reason() {
     ));
 }
 
-/// Command Code's transcript watcher supplies the same terminal turn
-/// signal that hook-backed harnesses provide, so no native hook script is
-/// required for an Autopilot loop.
 #[test]
-fn evaluate_commandcode_with_passive_watcher_is_allowed() {
+fn evaluate_commandcode_with_native_stop_hook_is_allowed() {
     let caps = lookup_capabilities("commandcode").expect("commandcode known");
     assert!(caps.supports_prefill);
-    assert!(!caps.requires_attention_hook);
+    assert!(caps.requires_attention_hook);
     assert!(!caps.is_plain_terminal);
     let result = evaluate(CircuitCompatibilityInput {
         resolved_spawn_option: "commandcode",
@@ -428,19 +426,15 @@ fn evaluate_commandcode_with_passive_watcher_is_allowed() {
     });
     assert!(
         result.allowed,
-        "Command Code watcher should allow Autopilot: {:?}",
+        "Command Code Stop hook should allow Autopilot: {:?}",
         result.reasons
     );
     assert!(result.reasons.is_empty());
 }
 
-/// Freebuff, Perch and DeepSeek Harness have neither an attention hook nor a
-/// passive turn watcher. Issue #1816 refused them; they now complete a turn
-/// through the result file every Circuit prompt asks them for, so both the
-/// Autopilot gate and the reviewer gate accept them as file-only harnesses.
 #[test]
 fn evaluate_allows_hookless_harnesses_through_result_file_handoff() {
-    for harness in ["freebuff", "perch", "dsh"] {
+    for harness in ["freebuff", "dsh"] {
         let caps = lookup_capabilities(harness).unwrap_or_else(|| panic!("{harness} known"));
         assert!(!caps.requires_attention_hook, "{harness} must lack a hook");
         assert!(
@@ -481,6 +475,25 @@ fn evaluate_allows_hookless_harnesses_through_result_file_handoff() {
             allowed.reasons
         );
     }
+}
+
+#[test]
+fn perch_native_turn_pull_is_a_lifecycle_signal() {
+    let caps = lookup_capabilities("perch").expect("perch known");
+    assert!(!caps.requires_attention_hook);
+    assert!(!caps.supports_passive_turn_watcher);
+    assert!(caps.supports_native_turn_pull);
+    assert!(harness_has_lifecycle_signal(&caps));
+    assert!(!completes_by_result_file_only(&caps));
+    let result = evaluate(CircuitCompatibilityInput {
+        resolved_spawn_option: "perch",
+        resolved_harness_id: "perch",
+        capabilities: Some(caps),
+        mesh_use_worktree: true,
+        explicit_circuit_provider: false,
+    });
+    assert!(result.allowed, "{:?}", result.reasons);
+    assert_eq!(reviewer_harness_reason("perch"), None);
 }
 
 /// Every agent harness Buildmesh ships can be asked for a result file; only
@@ -610,6 +623,7 @@ fn evaluate_allows_missing_prefill_when_attention_is_available() {
         attention_capability: crate::agent::capabilities::AttentionCapability::None,
         background_inference: None,
         supports_passive_turn_watcher: false,
+        supports_native_turn_pull: false,
         supports_result_file_handoff: false,
         produces_readable_transcript: true,
         supports_model_override: true,
@@ -762,6 +776,7 @@ fn evaluate_combines_harness_and_mesh_reasons() {
         attention_capability: crate::agent::capabilities::AttentionCapability::None,
         background_inference: None,
         supports_passive_turn_watcher: false,
+        supports_native_turn_pull: false,
         supports_result_file_handoff: false,
         produces_readable_transcript: true,
         supports_model_override: true,
@@ -822,23 +837,17 @@ fn compute_for_mesh_uses_explicit_when_present() {
     assert!(result.explicit_circuit_provider);
 }
 
-/// Command Code has no native hook, but its backend-owned transcript
-/// watcher emits the same terminal turn signals. The Tauri-command seam
-/// must therefore allow it for an Autopilot Mesh.
 #[test]
-fn compute_for_mesh_allows_commandcode_via_passive_watcher() {
+fn compute_for_mesh_allows_commandcode_via_native_stop_hook() {
     let result = compute_for_mesh(Some("commandcode"), None, None, true);
     assert!(
         result.allowed,
-        "Command Code watcher should allow Autopilot: {:?}",
+        "Command Code Stop hook should allow Autopilot: {:?}",
         result.reasons
     );
     assert_eq!(result.resolved_harness_id.as_deref(), Some("commandcode"));
 }
 
-/// Issue #1709: Muse has no native hook, but its backend-owned session-log
-/// watcher emits the same terminal turn signals as Command Code's, so the
-/// Tauri-command seam must allow it for an Autopilot Mesh.
 #[test]
 fn compute_for_mesh_allows_muse_via_passive_watcher() {
     let result = compute_for_mesh(Some("muse"), None, None, true);

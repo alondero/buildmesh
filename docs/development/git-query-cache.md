@@ -16,6 +16,35 @@ That shared singleton is process-lifetime state. This document is the
 contract for how much of it buildmesh keeps, and for how fresh a value read
 out of it is allowed to be.
 
+## Sidebar batch fan-in and backend topology cache
+
+Branch-status and mesh-health freshness still belong to the path-keyed cache
+clients below. `src/lib/meshGitStateBatch.ts` sits underneath those clients
+and owns only IPC fan-in: reads requested in the same JavaScript turn are
+coalesced into one `get_mesh_git_state_batch` call, then distributed back to
+the row that asked. Duplicate keys share one in-flight row. The batch wire
+carries per-row `error` values so one missing repository or mesh cannot fail
+its siblings; a malformed or legacy batch response degrades to the original
+per-row commands rather than subtracting Git state from the sidebar.
+
+The batch command computes duplicate lexical key spellings once while returning
+one row for every requested key spelling, because those spellings remain
+distinct cache keys in the frontend. Rows are computed on independent worker
+threads and streamed over the command's row channel as each one finishes, so a
+slow repository does not hold back unrelated rows; the final response remains
+the complete batch for legacy-type consumers and missing-row checks. Per-row
+`null` and error semantics are the same as the individual commands. Its
+injectable `TopologyCache` memoizes ahead/behind graph walks keyed by commit
+object IDs only when the repository has no shallow, graft, or replace-ref
+state; those mutable topology inputs always bypass the cache. Mutable facts —
+HEAD, refs, dirty state, upstream configuration, and worktree metadata — are
+read fresh on every query, so focus refreshes and external Git operations do
+not depend on a time-based backend cache for correctness. The base-branch-holder
+scan reads each linked worktree's administrative HEAD metadata first and
+falls back to opening that one worktree only when the metadata is missing or
+malformed; it no longer opens every linked worktree repository for every
+mesh-health refresh.
+
 ## Three independent clocks
 
 A key's freshness is not one setting. Three distinct mechanisms, often with
@@ -30,6 +59,63 @@ very different values, decide what a caller sees:
 The rate window is *not* a freshness guarantee. It bounds how often an
 invalidating event may be honoured; the value it serves afterwards is a
 freshness question, which is the TTL's job.
+
+The rate window may also be **adaptive**. A client can pass
+`refetchIntervalFor` — a function of the last read's duration and the cached
+value — and the primitive uses its answer in place of `minRefetchIntervalMs`.
+A fixed window is right for a small repository and wrong for a large one: a
+read that took seconds must not be re-armed two seconds later, or each read
+overlaps the next and a git worker stays saturated. The changed-file
+clients use the duration; see
+[Bounded changed-file reads](#bounded-changed-file-reads). The window applies
+to the bus-driven path only: the primitive's imperative `refresh()` reads
+the value without consulting it.
+
+### Permanent-negative open-PR lookups
+
+`get_open_pr_for_node` returns an `OpenPrLookup` rather than a bare optional
+PR. Its `remote_state` distinguishes a GitHub-capable `origin` from the two
+stable local negatives — no `origin` and a non-GitHub `origin` — and from
+`unknown`, which covers states the lookup cannot classify (for example an
+unreadable repository or an archived node). `useOpenPr` keeps the normal
+one-minute bus-driven window for GitHub-capable and unknown states, but
+stretches the window to one day after a stable negative: no amount of file
+editing inside the worktree can create the missing remote, so the normal
+freshness cycle must not keep paying for the GitHub lookup.
+
+Mesh Chat's room poll reads that same `prClient` entry rather than calling
+`get_open_pr_for_node` directly. It asks the cache when the entry was fetched
+(`client.fetchedAt`) and serves the value while the window that applies to it
+— one minute, or one day after a stable negative — has not elapsed. The stamp
+belongs to the shared cache, so closing and reopening the chat, or switching
+meshes, does not restart it, and the room's faster transcript tick costs no
+GitHub request between windows.
+
+Recovery is deliberately not another expensive poll. While a stable-negative
+entry is mounted, `useOpenPr` probes `get_open_pr_remote_state_for_node` once
+a minute. That command reads only local repository configuration and performs
+no GitHub client construction or network I/O. When the probe observes a
+GitHub-capable remote, the hook calls the cache's explicit `refresh()` path;
+explicit invalidation through `refreshOpenPrByPath` /
+`invalidateOpenPrForNode` likewise bypasses the stretched window. A probe
+result of `missing`, `non_github`, or `unknown` leaves the entry quarantined.
+
+### Write-path invalidation for the open-PR chip
+
+buildmesh's own write-paths can change a node's PR state without any
+file edit landing near the worktree: merging a PR in the Probe Panel
+flips the open-PR answer immediately. `refreshOpenPrByPath(gitPath)`
+force-invalidates every subscriber whose git path matches, bypassing
+whatever freshness window the entry is in, so the chip cannot lag
+behind the merge (issue #780). `invalidateOpenPrForNode(nodeId, gitPath)`
+adds an explicit cache-entry drop for the case where no `useOpenPr`
+instance is mounted: `notifyByPath` reaches only live subscribers, so
+on its own a stamped stale entry would be served the next time the
+header mounts. Spawn and Circuit OpenPr completion go through that
+form (issue #1004). Both are imperative `refresh()` equivalents — they
+drop the freshness stamp rather than waiting out the window — which is
+why they keep working unchanged against the stretched permanent-negative
+window.
 
 ## Active keys are pinned
 
@@ -62,6 +148,18 @@ entry is retired **when it is read**, not by a sweep timer.
 The consequence to keep in mind: a key off screen is only guaranteed to be
 at most `inactiveEntryTtlMs` stale, not fresh. Set the TTL to the staleness
 you are willing to display.
+
+The sidebar uses that contract deliberately. Mesh rows stay mounted for
+ordering and drag-and-drop even when they are outside the scroll viewport,
+but `MeshItem` observes the row's viewport intersection and passes `null`
+keys to its branch, health, and GitHub-url hooks while the row is offscreen.
+The caches therefore treat those rows as inactive subscribers instead of
+keeping the offscreen portion of the mounted list pinned and bus-refreshed.
+When the row scrolls
+back into view, the normal `read` contract applies: a revisit inside the TTL
+is a cache hit, and a revisit past it refetches. Browsers without
+`IntersectionObserver` keep the previous eager behavior rather than losing
+the badges.
 
 A key with a request still in flight is never TTL-retired by `read`. The
 hook reads the cache *before* it subscribes, so retiring a running fetch
@@ -135,10 +233,11 @@ Wrapper hooks in `src/hooks/` pass these four states through instead of
 narrowing them. `useChangedFiles` returns `files: GitStatus[] | null` rather
 than defaulting to `[]`, because an empty list *is* the clean-repo answer —
 defaulting to it is what let a failed status fetch render as "No changes".
-`useGitSummary` keeps `summary: GitSummary | null` for panel-visibility
-compatibility and adds `unavailable` / `stale` alongside it. When you add a
-consumer, read the error channel; do not re-derive availability from an empty
-value.
+It also returns `total` and `truncated`, so a consumer can tell a short list
+from a complete one without re-deriving it. `useGitSummary` keeps
+`summary: GitSummary | null` for panel-visibility compatibility and adds
+`unavailable` / `stale` alongside it. When you add a consumer, read the error
+channel; do not re-derive availability from an empty value.
 
 Derive a wrapper's `unavailable` / `stale` flags from the value the consumer
 actually renders, not from the raw cached `data`. A wrapper that projects its
@@ -191,9 +290,11 @@ The two cleanup kinds are deliberately different, and the difference matters:
 
 `commands::git::get_git_status_blocking` owns each status observation. It
 first builds the ordered, ignore-filtered rows from libgit2 status, including
-the queried project's `project_path` projection. An empty list skips the
-HEAD-to-workdir line diff. A nonempty list keeps that diff HEAD-relative,
-so staged and unstaged changes are combined rather than summed.
+the queried project's `project_path` projection, and stops at the read's
+ceiling (see [Bounded changed-file reads](#bounded-changed-file-reads)). An
+empty list skips the HEAD-to-workdir line diff. A nonempty list keeps that
+diff HEAD-relative, so staged and unstaged changes are combined rather than
+summed.
 
 `git::status_stats` counts large, simple regular-file deltas without storing patch
 lines: additions/untracked files, deletions, and byte-prefix append/truncate
@@ -223,6 +324,143 @@ The overlap benchmark found that summary's extra walk was small compared
 with status's line-count work. Keeping it independent avoids making a cheap
 summary wait for line statistics or introducing a second freshness policy.
 
+### Bounded changed-file reads
+
+Before issue #2928 a changed-file read counted the lines of each file it
+listed. Counting a file's lines is a content patch over that file's content,
+so the cost is linear in the changeset at roughly 3 ms per file. Measured on
+a synthetic 20,200-file changeset (20,000 untracked + 200 modified files),
+the read took **63 seconds** and returned 1.65 MB of JSON. The frontend
+refetched that read on a two-second window (`minRefetchIntervalMs: 2_000`)
+while the agent kept writing, so one agent turn could saturate the blocking
+git worker for minutes.
+
+The measurement that chose the fix: enumerating the same changeset's
+**paths and statuses** cost 79 ms. Rename detection (`find_similar`) added
+9 ms, and `show_untracked_content` cost nothing measurable. The cost sat in
+the per-file content patch, not in the enumeration and not in the rename
+detection. `Diff::foreach` measured no faster than the index walk (11.2 s
+against 10.9 s on a 6,000-delta rename-shaped changeset), because the patch
+is generated either way. That is why the fix bounds the counting instead of
+dropping rename detection or the untracked-content option.
+
+So the read now **enumerates every changed file and counts a bounded window
+of them** (`git::state::MAX_CHANGED_FILES`, 1,000). `git::status_stats::delta_entries`
+walks every delta of the diff and takes its path and status; the counting
+walk then touches only the deltas inside the window:
+
+- The rows are a **prefix of the full list, by path** for the change set
+  (`git::state::changed_file_list_in` sorts the deltas by path and takes the
+  first 1,000), and in the status walk's own order for the working-tree
+  status. A bounded list is a prefix of the full one rather than a
+  reordering of it.
+- The bound is on the **counting**, not on the enumeration. Both reads still
+  walk every changed file — the status walk through libgit2's status, the
+  change set through a diff built with `show_untracked_content`, which loads
+  an untracked file's content so its lines can be counted. That enumeration
+  is what the 79 ms figure above measures, and it is a cost the bound does
+  not remove: dropping `show_untracked_content` would change what an
+  untracked file counts as.
+- **Every reported count is exact.** `git::status_stats::delta_counts`
+  computes a file's count the same way it did before the bound, so no count
+  is estimated, sampled or approximated: a file inside the window carries
+  its true line counts, and a file outside it carries no count at all rather
+  than a wrong one. `git::state::tests::the_changed_file_list_is_bounded_by_the_ceiling`
+  asserts exactly that over a 1,005-file changeset.
+- The response carries the **true total** and a **summary folded over every
+  changed file**, not over the window (`git::state::summarize_statuses`).
+  A header that says "212 files changed" is true of the whole changeset
+  even when 1,000 rows are listed.
+
+Two details the wire shape does not carry on its own. The `summary`
+field follows the policy of the read that produced it: the working-tree
+status folds the statuses git reports (`git::state::summarize`), while the
+change set folds the change kinds with the one change-set counting policy
+(`git::state::summarize_statuses`, where an untracked file counts as
+added). A consumer that needs one policy must know which read it called.
+And the doc comments on the affected Rust items are the base's own wording,
+restored verbatim because ADR 0061's ratchet forbids new comment text in a
+changed file: they describe the read, not the window. The window's contract
+is this section and ADR 0063.
+
+The wire shape is `ChangedFileList` (`files`, `total`, `summary`). The mobile
+route `/api/agents/{id}/git/status` keeps its **array** body — the React
+Native and Kotlin clients parse `it.objects()` and read a numeric
+`additions` — and reports the truncation in the
+`X-Buildmesh-Changed-Files-Total` and
+`X-Buildmesh-Changed-Files-Truncated` headers instead.
+
+The React Native client reads those headers. `gitStatus` in
+`src/mobile/api.ts` returns a window (`files`, `total`, `truncated`), and the
+mobile Changes screen renders "Showing the first N of M changed files."
+when the list is a window. Its aggregate `+/-−` in the subtitle comes from
+`/git/summary`, which is folded over every changed file, so that number
+stays true of the whole changeset even when the list is a window.
+
+The Android client does not read them yet, and that gap is deliberate rather
+than silent. `BuildmeshApi.get` returns the response body only — the OkHttp
+headers never reach the screen — so the native Changes screen still lists
+the window as if it were the whole change set. The follow-up is one read:
+`BuildmeshApi` would surface the response headers, or the screen would read
+`/git/summary`'s `total`, and then render the same "Showing the first N of M
+changed files." line. The Android build needs an Android SDK, so that change
+could not be compiled or tested in the environment this bound was written
+in, and it is left for a change that can build it.
+
+The surfaces say so when the list is a window. The Probe's Agent Changes
+list renders "Showing N of M files changed"; the FileTree's Changed Files
+section renders "Showing the first N of M changed files." with an N/M
+badge; the Agent Node's diff navigation drawer renders "Showing N of M", and
+the FileTree's status list, the worktree-close dialog and the mobile
+Changes screen say which window they show as well. The aggregate `+/−` total
+is **hidden** when the list is truncated, because a partial sum presented as
+the whole is exactly the "silently wrong" outcome the bound exists to
+prevent. Per-row counts stay exact and stay visible.
+
+The refetch window is **adaptive** rather than fixed: a read that took
+seconds is not re-armed two seconds later. `refetchIntervalFor` scales the
+`GIT_CHANGED`-driven window by the last read's duration (2 s below a 1 s
+read, 15 s below a 10 s read, 60 s above), so the refetch rate stays
+proportional to the cost of the read. The 1 s floor is what the bound's own
+benchmark needs: the 20,000-file read takes about 2.1 s, so it lands in the
+15 s window rather than the old 2 s one. The window applies to the
+bus-driven path only: `pathInvalidatedCache`'s imperative `refresh()` reads
+the value without consulting it, because the caller asked for that read.
+
+The regression coverage for all of this is
+`tests/unit/changed-files-window.test.tsx`: the window buckets, a bus
+refetch that is suppressed inside the scaled window and honoured after it, a
+manual `refresh()` that is not gated by the window, and the "Showing N of
+M" text on the Changed Files section, the Agent Changes list and the diff
+navigation drawer. `tests/unit/worktree-close-dialog.test.tsx` pins the
+window text on the close dialog, whose confirmation names the files that
+"Remove anyway" would discard. The Rust side pins the bound itself for
+both reads (`git::state::tests::the_changed_file_list_is_bounded_by_the_ceiling`
+for the change set and `the_status_list_is_bounded_by_the_ceiling` for the
+working-tree status) and the rename display
+(`a_moved_file_still_reads_as_one_renamed_row`).
+
+One changed-file read is still unbounded, and it is not one of the two this
+bound covers: the turn-finished banner's totals
+(`diff::engine::diff_counts_against_base`) read and count every changed
+file's content, because those two numbers are meant to describe the whole
+change set. Bounding it would turn them into a partial sum, which is the
+outcome this bound exists to prevent, so it stays whole and is recorded here
+as the follow-up.
+
+`src-tauri/src/git/state_bench_tests.rs` is the benchmark that pins this. It
+builds a ~20,000-file changeset and prints
+`CHANGED_FILES_BENCH files=… rows=… total=… elapsed_ms=…`. Run it with
+`cd src-tauri && cargo test --lib git::state::bench -- --ignored --nocapture`.
+The recorded measurement is `files=20000 rows=1000 total=20000
+elapsed_ms=2075.3` — 2.1 s against the 63 s it replaced; reproductions on
+the same machine measured 2.2-2.4 s. The benchmark asserts an absolute
+ceiling of 5 s on that read, so the budget is enforced by the test rather
+than described in prose. The bench is `#[ignore]`d, so no CI lane runs that
+wall-clock assertion; what the lanes do run is the window bound itself —
+1,000 rows, exact counts and the true total, asserted by the two Rust tests
+above.
+
 ### Reproducing the status benchmark
 
 Build mobile assets, then run `node scripts/bench-git-status.mjs
@@ -241,6 +479,16 @@ worktrees with 10 MiB untracked text each. Status/summary overlap is measured
 for both the many-file and multi-worktree cases using per-round barriers.
 Results include per-read latency, row and line totals, status/diff/patch
 invocations, and Windows peak committed private memory and working set.
+`rows` is the true number of changed files; `counted_rows` is how many of them
+the bounded read reported rows for, and the line totals are the sum over those
+rows.
+
+The Windows memory figures read the current process through the pseudo handle
+`-1`, and the counter struct carries the EX private-usage field. The same
+Win32 symbol is bound twice in the crate's test build — once for this
+benchmark and once for the diff-engine benchmark — so the two declarations
+must keep the same field layout: rustc's `clashing_extern_declarations` lint
+rejects a second binding whose struct differs, even in test-only code.
 Other platforms report memory as unavailable; Rust allocator counts alone
 would omit libgit2's C allocations.
 The 10 MiB case also measures an interior edit that uses native fallback.
@@ -269,3 +517,8 @@ compares counts against the native patch implementation, and checks that
 clean reads and simple deltas avoid diff/patch work. Existing Git command
 tests cover ignored Windows junctions, project-folder actions and worktree
 isolation.
+
+`git::state::tests` pins the bound itself: a 1,005-file changeset reports
+1,000 rows with a `total` of 1,005, an exact count on every reported row and
+a summary over all 1,005 files; a staged move still reads as one `renamed`
+row carrying its `old_path`.

@@ -88,15 +88,264 @@ fn capabilities_descriptor_shape() {
     assert!(!caps.supports_prefill);
     assert!(caps.accepts_initial_prompt);
     assert!(caps.supports_extra_args);
-    assert!(!caps.supports_model_override);
-    assert!(!caps.supports_effort_override);
+    assert!(caps.supports_model_override);
+    assert!(caps.supports_effort_override);
     assert!(!caps.requires_attention_hook);
     assert!(!caps.produces_readable_transcript);
     assert!(!caps.is_plain_terminal);
     assert_eq!(
         caps.effort_control,
-        crate::agent::capabilities::EffortControlKind::None
+        crate::agent::capabilities::EffortControlKind::Closed {
+            allowed: crate::agent::capabilities::FREEBUFF_EFFORT_ALLOWED
+                .iter()
+                .map(|level| level.to_string())
+                .collect(),
+        }
     );
+}
+
+#[test]
+fn model_and_effort_never_reach_argv() {
+    let config = ResolvedAgentConfig {
+        model: Some("z-ai/glm-5.3-flash".into()),
+        effort: Some("low".into()),
+        extra_args: None,
+        permission_mode: None,
+        agent: None,
+    };
+    let prepared = FREEBUFF.prepare_launch(HarnessLaunchInput {
+        routing: None,
+        node_id: None,
+        platform: Platform::Windows,
+        runtime: EnvType::Windows,
+        session: SessionIdModeRef::Assign("fresh-uuid-101"),
+        config: &config,
+        prefill: None,
+        sandbox: false,
+    });
+    assert_eq!(
+        prepared.recipe.base_args,
+        vec!["--continue", "fresh-uuid-101"],
+        "Freebuff has no model/effort flags; the pick travels in settings.json"
+    );
+}
+
+#[test]
+fn model_override_rejects_flags_and_newlines() {
+    assert!(FREEBUFF
+        .validate_model_override("deepseek/deepseek-v4-flash")
+        .is_ok());
+    assert!(FREEBUFF.validate_model_override("").is_err());
+    assert!(FREEBUFF.validate_model_override("--model").is_err());
+    assert!(FREEBUFF.validate_model_override("glm\nflash").is_err());
+}
+
+#[test]
+fn seeded_settings_merge_the_pick_and_preserve_user_preferences() {
+    let temp = tempfile::tempdir().unwrap();
+    let canonical = temp.path().join("canonical");
+    let generated = temp.path().join("generated");
+    std::fs::create_dir_all(&canonical).unwrap();
+    std::fs::write(
+        canonical.join("settings.json"),
+        r#"{"mode":"DEFAULT","adsEnabled":true,"freebuffModel":"deepseek/deepseek-v4-flash","freebuffModelKey":"m-8db1ccbba6","freebuffReasoningEfforts":{"deepseek/deepseek-v4-flash":"high"}}"#,
+    )
+    .unwrap();
+    std::fs::write(
+        canonical.join("credentials.json"),
+        r#"{"default":{"authToken":"t"}}"#,
+    )
+    .unwrap();
+    std::fs::write(canonical.join("device-key.json"), r#"{"key":"k"}"#).unwrap();
+
+    super::prepare_settings_dir(
+        &generated,
+        Some(&canonical),
+        Some("z-ai/glm-5.3-flash"),
+        Some("low"),
+        None,
+    )
+    .unwrap();
+
+    let settings: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(generated.join("settings.json")).unwrap())
+            .unwrap();
+    assert_eq!(settings["mode"], "DEFAULT");
+    assert_eq!(settings["adsEnabled"], true);
+    assert_eq!(settings["freebuffModel"], "z-ai/glm-5.3-flash");
+    assert_eq!(
+        settings["freebuffReasoningEfforts"]["z-ai/glm-5.3-flash"],
+        "low"
+    );
+    assert_eq!(
+        settings["freebuffReasoningEfforts"]["deepseek/deepseek-v4-flash"], "high",
+        "a per-model effort map from the user's settings must survive the merge"
+    );
+    assert!(
+        settings.get("freebuffModelKey").is_none(),
+        "a stale catalog-row key must not outlive an explicit model id"
+    );
+    assert!(generated.join("credentials.json").is_file());
+    assert!(generated.join("device-key.json").is_file());
+
+    super::prepare_settings_dir(&generated, Some(&canonical), None, None, None).unwrap();
+    let cleared: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(generated.join("settings.json")).unwrap())
+            .unwrap();
+    assert_eq!(
+        cleared["freebuffModel"], "deepseek/deepseek-v4-flash",
+        "clearing the override must fall back to the user's own pick, not keep the last seeded model"
+    );
+    assert!(
+        cleared["freebuffReasoningEfforts"]
+            .get("z-ai/glm-5.3-flash")
+            .is_none(),
+        "the seeded effort entry must not outlive the override"
+    );
+}
+
+#[test]
+fn clearing_an_override_drops_the_seeded_pick_without_canonical_settings() {
+    let temp = tempfile::tempdir().unwrap();
+    let canonical = temp.path().join("canonical");
+    std::fs::create_dir_all(&canonical).unwrap();
+
+    for (label, canonical) in [
+        ("existing canonical directory", Some(&canonical)),
+        ("missing canonical directory", None),
+    ] {
+        let generated = temp.path().join(label.replace(' ', "_"));
+        super::prepare_settings_dir(
+            &generated,
+            canonical.map(|dir| dir.as_path()),
+            Some("z-ai/glm-5.3-flash"),
+            Some("low"),
+            None,
+        )
+        .unwrap();
+        super::prepare_settings_dir(
+            &generated,
+            canonical.map(|dir| dir.as_path()),
+            None,
+            None,
+            None,
+        )
+        .unwrap();
+
+        let cleared: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string(generated.join("settings.json")).unwrap(),
+        )
+        .unwrap();
+        assert!(
+            cleared.get("freebuffModel").is_none(),
+            "{label}: clearing the override must not resurrect the seeded model"
+        );
+        assert!(
+            cleared.get("freebuffReasoningEfforts").is_none(),
+            "{label}: the seeded effort must not survive clearing the override"
+        );
+    }
+}
+
+#[test]
+fn unreadable_canonical_settings_surface_the_io_error() {
+    let temp = tempfile::tempdir().unwrap();
+    let canonical = temp.path().join("canonical");
+    let generated = temp.path().join("generated");
+    std::fs::create_dir_all(canonical.join("settings.json")).unwrap();
+
+    let error = super::prepare_settings_dir(&generated, Some(&canonical), None, None, None)
+        .expect_err("a canonical settings.json that cannot be read must not be swallowed");
+    assert_ne!(error.kind(), std::io::ErrorKind::NotFound);
+}
+
+#[test]
+fn effort_seeds_against_the_copied_model_when_only_effort_is_overridden() {
+    let temp = tempfile::tempdir().unwrap();
+    let canonical = temp.path().join("canonical");
+    let generated = temp.path().join("generated");
+    std::fs::create_dir_all(&canonical).unwrap();
+    std::fs::write(
+        canonical.join("settings.json"),
+        r#"{"freebuffModel":"z-ai/glm-5.3-flash"}"#,
+    )
+    .unwrap();
+
+    super::prepare_settings_dir(&generated, Some(&canonical), None, Some("high"), None).unwrap();
+
+    let settings: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(generated.join("settings.json")).unwrap())
+            .unwrap();
+    assert_eq!(settings["freebuffModel"], "z-ai/glm-5.3-flash");
+    assert_eq!(
+        settings["freebuffReasoningEfforts"]["z-ai/glm-5.3-flash"],
+        "high"
+    );
+}
+
+#[test]
+fn resume_carries_the_most_recent_chat_into_a_new_node_directory() {
+    let temp = tempfile::tempdir().unwrap();
+    let canonical = temp.path().join("canonical");
+    let generated = temp.path().join("generated");
+    let chats = canonical.join("projects").join("repo").join("chats");
+    for (name, body) in [
+        ("2026-01-01T00-00-00.000Z", "older"),
+        ("2026-02-02T00-00-00.000Z", "newer"),
+    ] {
+        std::fs::create_dir_all(chats.join(name)).unwrap();
+        std::fs::write(chats.join(name).join("chat-messages.json"), body).unwrap();
+    }
+
+    super::prepare_settings_dir(
+        &generated,
+        Some(&canonical),
+        Some("z-ai/glm-5.3-flash"),
+        None,
+        Some("repo"),
+    )
+    .unwrap();
+
+    let copied = generated
+        .join("projects")
+        .join("repo")
+        .join("chats")
+        .join("2026-02-02T00-00-00.000Z")
+        .join("chat-messages.json");
+    assert_eq!(std::fs::read_to_string(copied).unwrap(), "newer");
+    assert!(
+        !generated
+            .join("projects")
+            .join("repo")
+            .join("chats")
+            .join("2026-01-01T00-00-00.000Z")
+            .exists(),
+        "only the most recent chat is carried over"
+    );
+}
+
+#[test]
+fn freebuff_config_dir_is_translated_for_wsl() {
+    let resolved = crate::env::ResolvedPath {
+        host_path: "wsl".into(),
+        spawn_path: "/home/u/repo".into(),
+        raw_path: "/home/u/repo".into(),
+        env_type: EnvType::Wsl,
+    };
+    assert_eq!(
+        super::settings_env_value(
+            &resolved,
+            std::path::Path::new(r"C:\Users\u\AppData\Roaming\freebuff-settings\7")
+        ),
+        "/mnt/c/Users/u/AppData/Roaming/freebuff-settings/7"
+    );
+}
+
+#[test]
+fn project_name_reads_both_path_separators() {
+    assert_eq!(super::project_name(r"F:\src\repo"), Some("repo".into()));
+    assert_eq!(super::project_name("/home/u/repo/"), Some("repo".into()));
+    assert_eq!(super::project_name(""), None);
 }
 
 #[test]

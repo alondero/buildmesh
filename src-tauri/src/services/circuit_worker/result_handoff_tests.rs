@@ -161,7 +161,7 @@ fn written_at_ignores_a_missing_or_blank_file() {
 fn file_only_harnesses_are_the_ones_without_a_lifecycle() {
     for (selection, expected) in [
         ("freebuff", true),
-        ("perch", true),
+        ("perch", false),
         ("dsh", true),
         ("freebuff:some-account", true),
         ("claude", false),

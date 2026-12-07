@@ -17,7 +17,7 @@ import { useSubmenu, focusWithoutScroll } from '../../hooks/useSubmenu';
 import { useAriaMenu } from '../../hooks/useAriaMenu';
 import { useAnchoredPosition } from '../../hooks/useAnchoredPosition';
 import { getNodeGitPath } from '../../lib/paths';
-import { getNodeStatusConfig, isSignalHealthProblem, signalHealthNote } from '../../lib/status';
+import { getNodeStatusConfig, hasLimitedLiveStatus, isSignalHealthProblem, signalCapabilitiesForNode, signalHealthNote } from '../../lib/status';
 import { canResumeSuspendedNode, hasLostConversation } from '../../lib/suspended';
 import { MissingSessionIdBadge } from '../shared/MissingSessionIdBadge';
 import { SignalHealthBadge } from '../shared/SignalHealthBadge';
@@ -129,11 +129,13 @@ export function GridNodeHeader({ nodeId, titleNodeId = nodeId, activity, attenti
   const lostConversation = hasLostConversation(node, hasActiveCircuitOwnership(circuitOwnership));
   const circuitPresentation = getCircuitNodePresentation(node, circuitOwnership);
   const circuitPill = circuitOwnership ? getCircuitPillDetails(node, circuitOwnership) : null;
-  const signalUnavailable = isSignalHealthProblem(node.signal_health);
+  const signalCapabilities = signalCapabilitiesForNode(node, providerList);
+  const limitedLiveStatus = hasLimitedLiveStatus(signalCapabilities);
+  const signalUnavailable = isSignalHealthProblem(node.signal_health, signalCapabilities);
   // The dot's tooltip is the only place an unproven signal can surface, since
   // `unverified` deliberately earns no badge (DESIGN.md principle 6). The
   // activity label still wins the visible text, so only the note is appended.
-  const healthNote = signalHealthNote(node.signal_health);
+  const healthNote = signalHealthNote(node.signal_health, signalCapabilities);
   const statusGlyphLabel = activity?.label ?? getNodeStatusConfig(node).label;
   const statusGlyphTitle = healthNote ? `${statusGlyphLabel}. ${healthNote}` : statusGlyphLabel;
   // Card-level activity tones recolour the circle, but the shape stays the
@@ -200,7 +202,7 @@ export function GridNodeHeader({ nodeId, titleNodeId = nodeId, activity, attenti
         <NodeStatusGlyph shape={statusGlyphShape} colorClass={statusGlyphColor}
           statusLabel={statusGlyphLabel} statusTitle={statusGlyphTitle}
           circuit={circuitPresentation} action={circuitRunAction} />
-        {!activity && <ProviderIcon providerId={node.provider} className="h-3.5 w-3.5 shrink-0" />}
+        {!activity && <ProviderIcon providerId={node.provider} title={limitedLiveStatus ? `${node.provider}: limited live status` : undefined} className="h-3.5 w-3.5 shrink-0" />}
         <span onPointerDown={event => event.stopPropagation()} onDoubleClick={event => event.stopPropagation()}
           title={titleNode.name} className="min-w-0 truncate text-label font-semibold text-text-primary">
           <InlineEditableText value={titleNode.name} onCommit={next => renameAgentNode(titleNode.id, next)}
@@ -208,7 +210,7 @@ export function GridNodeHeader({ nodeId, titleNodeId = nodeId, activity, attenti
         </span>
         {titleNode.is_pinned && <PinnedNodeMarker />}
         {lostConversation && <MissingSessionIdBadge compact={compactHeader} />}
-        {signalUnavailable && <SignalHealthBadge compact={compactHeader} health={node.signal_health} />}
+        {signalUnavailable && <SignalHealthBadge compact={compactHeader} health={node.signal_health} capabilities={signalCapabilities} />}
         {stall && <StalledInputBadge compact={compactHeader} stall={stall} />}
       </div>
         {attentionOutcome && <button type="button" onPointerDown={event => event.stopPropagation()}

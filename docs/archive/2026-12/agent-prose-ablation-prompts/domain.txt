@@ -1,0 +1,7 @@
+The following repository instructions are in force. They are the only auto-loaded instructions; no process skills or development-owner documents are provided.
+
+--- CLAUDE.md ---
+# Repository instructions
+
+Domain language is in CONTEXT.md. User-interface and visual-design rules are in DESIGN.md. Read only the sections relevant to the requested scope.
+Implement the requested change, keep it focused, and run relevant checks.

@@ -194,6 +194,7 @@ export interface PathKeyedClient<V> {
    * need to distinguish "uncached" from "cached null" should check the
    * return value directly. */
   read(key: string): V | null | undefined;
+  fetchedAt(key: string): number | undefined;
   /** Fetches the value for `key`, deduping with any concurrent caller. On
    * rejection, the cache is left untouched and the in-flight is cleared; the
    * returned promise resolves to `null` so callers can `await` without
@@ -251,6 +252,7 @@ export interface DualKeyClient<K, V> {
   /** Returns the cached value for `key`, or `undefined` if no entry exists.
    * A cached `null` is returned as `null` (not `undefined`). */
   read(key: K): V | null | undefined;
+  fetchedAt(key: K): number | undefined;
   /** Fetches the value for `key`, deduping with any concurrent caller. On
    * rejection, the cache is left untouched and the in-flight is cleared.
    * The thrown error is recorded per key — see `lastError(key)`. Issue #342. */
@@ -303,6 +305,7 @@ export interface PathInvalidatedCacheOptions<K, V> {
    * original behaviour).
    */
   minRefetchIntervalMs?: number;
+  refetchIntervalFor?: (lastReadMs: number, value: V | null) => number;
   /**
    * Freshness window for an entry whose last subscriber has gone away,
    * in milliseconds (issue #2017). `GIT_CHANGED` only reaches mounted
@@ -557,6 +560,7 @@ interface InternalClient<K, V> {
   /** Returns the cached value for `key`, or `undefined` if no entry exists.
    * A cached `null` is returned as `null` (not `undefined`). */
   read(key: K): V | null | undefined;
+  fetchedAt(key: K): number | undefined;
   /** Fetches the value for `key`, deduping with any concurrent caller. On
    * rejection, the cache is left untouched and the in-flight is cleared. */
   refresh(key: K): Promise<V | null>;
@@ -580,6 +584,7 @@ function createInternalClient<K, V>(
   inactiveEntryTtlMs = DEFAULT_INACTIVE_TTL_MS,
   maxInactiveEntries = DEFAULT_MAX_INACTIVE_ENTRIES,
   stopOnError?: (error: Error) => boolean,
+  refetchIntervalFor?: (lastReadMs: number, value: V | null) => number,
 ): InternalClient<K, V> {
   // Per-client state. A `Symbol` clientId is the load-bearing piece that
   // makes the cross-client dispatch scoping work — see module docstring.
@@ -600,6 +605,7 @@ function createInternalClient<K, V>(
   // Per-key timestamp of the last successful refresh — drives the
   // `minRefetchIntervalMs` freshness window in the bus handler below.
   const lastFetchedAt = new Map<K, number>();
+  const lastReadMs = new Map<K, number>();
   // Trailing-refetch state for the freshness window: when a bus event is
   // suppressed (value still fresh), we remember the suppressed subscribers'
   // notify callbacks and arm ONE timer per key for the window's expiry.
@@ -627,6 +633,10 @@ function createInternalClient<K, V>(
   // moved), so a stop recorded against the old path no longer describes it.
   const subscriptionPaths = new Map<K, string>();
 
+  const effectiveInterval = (key: K): number => {
+    if (!refetchIntervalFor) return minRefetchIntervalMs;
+    return refetchIntervalFor(lastReadMs.get(key) ?? 0, values.get(key) ?? null);
+  };
   const cancelTrailing = (key: K) => {
     const timer = trailingTimers.get(key);
     if (timer !== undefined) clearTimeout(timer);
@@ -644,6 +654,7 @@ function createInternalClient<K, V>(
     values.delete(key);
     errors.delete(key);
     lastFetchedAt.delete(key);
+    lastReadMs.delete(key);
     pending.delete(key);
     cancelTrailing(key);
     inactiveSince.delete(key);
@@ -762,6 +773,7 @@ function createInternalClient<K, V>(
     pending.clear();
     errors.clear();
     lastFetchedAt.clear();
+    lastReadMs.clear();
     trailingTimers.forEach((timer) => clearTimeout(timer));
     trailingTimers.clear();
     trailingSubscribers.clear();
@@ -791,11 +803,12 @@ function createInternalClient<K, V>(
     // recently enough is authoritative — skip the immediate eviction and
     // notify, but arm the trailing refetch so the settled state still
     // lands once the window expires.
-    if (!force && minRefetchIntervalMs > 0) {
+    const interval = effectiveInterval(sub.key);
+    if (!force && interval > 0) {
       const fetchedAt = lastFetchedAt.get(sub.key);
-      if (fetchedAt !== undefined && Date.now() - fetchedAt < minRefetchIntervalMs) {
+      if (fetchedAt !== undefined && Date.now() - fetchedAt < interval) {
         deferSubscriber(sub);
-        scheduleTrailing(sub.key, minRefetchIntervalMs - (Date.now() - fetchedAt));
+        scheduleTrailing(sub.key, interval - (Date.now() - fetchedAt));
         return;
       }
     }
@@ -822,6 +835,11 @@ function createInternalClient<K, V>(
       return values.get(key) ?? null;
     },
 
+    fetchedAt(key) {
+      expireIfStale(key);
+      return lastFetchedAt.get(key);
+    },
+
     refresh(key) {
       const inFlight = pending.get(key);
       if (inFlight) return inFlight;
@@ -839,8 +857,10 @@ function createInternalClient<K, V>(
       // Superseded callers adopt the current request/value too, so hook
       // continuations cannot publish obsolete data after an invalidation.
       const currentResult = () => pending.get(key) ?? values.get(key) ?? null;
+      const startedAt = Date.now();
       const p: Promise<V | null> = fetcher(key)
         .then((result) => {
+          lastReadMs.set(key, Date.now() - startedAt);
           if (pending.get(key) !== p) return currentResult();
           known.set(key, true);
           // `values` only holds non-null results — a `null` result leaves
@@ -869,10 +889,11 @@ function createInternalClient<K, V>(
           // for being old. Keys with a live subscriber are pinned instead.
           if (!activeCounts.has(key)) recordInactive(key);
           enforceInactiveCap();
-          scheduleTrailing(key, minRefetchIntervalMs);
+          scheduleTrailing(key, effectiveInterval(key));
           return result;
         })
         .catch((err) => {
+          lastReadMs.set(key, Date.now() - startedAt);
           if (pending.get(key) !== p) return currentResult();
           pending.delete(key);
           // Record the error for `lastError(key)`. The cache itself is
@@ -1028,8 +1049,8 @@ function createInternalClient<K, V>(
 export function createPathKeyedCache<V>(
   options: PathInvalidatedCacheOptions<string, V>,
 ): PathKeyedClient<V> {
-  const { fetcher, name = 'pathInvalidatedCache', minRefetchIntervalMs, inactiveEntryTtlMs, maxInactiveEntries, stopOnError } = options;
-  const internal = createInternalClient<string, V>(fetcher, name, minRefetchIntervalMs, inactiveEntryTtlMs, maxInactiveEntries, stopOnError);
+  const { fetcher, name = 'pathInvalidatedCache', minRefetchIntervalMs, inactiveEntryTtlMs, maxInactiveEntries, stopOnError, refetchIntervalFor } = options;
+  const internal = createInternalClient<string, V>(fetcher, name, minRefetchIntervalMs, inactiveEntryTtlMs, maxInactiveEntries, stopOnError, refetchIntervalFor);
 
   return {
     ...internal,
@@ -1057,17 +1078,13 @@ export function createPathKeyedCache<V>(
 export function createDualKeyCache<K, V>(
   options: PathInvalidatedCacheOptions<K, V>,
 ): DualKeyClient<K, V> {
-  const { fetcher, name = 'pathInvalidatedCache', minRefetchIntervalMs, inactiveEntryTtlMs, maxInactiveEntries, stopOnError } = options;
-  const internal = createInternalClient<K, V>(fetcher, name, minRefetchIntervalMs, inactiveEntryTtlMs, maxInactiveEntries, stopOnError);
+  const { fetcher, name = 'pathInvalidatedCache', minRefetchIntervalMs, inactiveEntryTtlMs, maxInactiveEntries, stopOnError, refetchIntervalFor } = options;
+  const internal = createInternalClient<K, V>(fetcher, name, minRefetchIntervalMs, inactiveEntryTtlMs, maxInactiveEntries, stopOnError, refetchIntervalFor);
 
-  // The `subscribe` and `subscribeOn` members are intentionally NOT
-  // exposed on the dual-key public type — `subscribeByPath` is the only
-  // public subscription method. `read`/`refresh`/`lastError`/`invalidate`/
-  // `notifyByPath` come straight from the internal client. Issue #342 adds
-  // `lastError`; #780 adds `notifyByPath`.
-  const { read, refresh, lastError, invalidate, subscribeOn, notifyByPath } = internal;
+  const { read, fetchedAt, refresh, lastError, invalidate, subscribeOn, notifyByPath } = internal;
   return {
     read,
+    fetchedAt,
     refresh,
     lastError,
     invalidate,

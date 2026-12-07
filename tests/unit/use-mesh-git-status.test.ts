@@ -33,12 +33,26 @@ const DEFAULT_SNAPSHOT = {
   default_branch: 'main',
 };
 
+const EMPTY_WINDOW = {
+  files: [],
+  total: 0,
+  truncated: false,
+  summary: { total: 0, added: 0, modified: 0, deleted: 0 },
+};
+
+const STATUS_WINDOW = {
+  files: [{ path: 'a.ts', status: 'modified', additions: 1, deletions: 0 }],
+  total: 5,
+  truncated: true,
+  summary: { total: 5, added: 0, modified: 5, deleted: 0 },
+};
+
 beforeEach(() => {
   mockInvoke.mockReset();
   mockInvoke.mockImplementation((cmd: string) => {
     switch (cmd) {
       case 'get_mesh_git_static': return Promise.resolve(DEFAULT_SNAPSHOT);
-      case 'get_git_status': return Promise.resolve([]);
+      case 'get_git_status': return Promise.resolve(STATUS_WINDOW);
       default: return Promise.resolve(undefined);
     }
   });
@@ -63,6 +77,9 @@ describe('useMeshGitStatus', () => {
     expect(result.current?.isAuthenticated).toBe(true);
     expect(result.current?.defaultBranch).toBe('main');
     expect(callsTo('get_git_status')).toBe(1);
+    expect(result.current?.files).toEqual(STATUS_WINDOW.files);
+    expect(result.current?.total).toBe(5);
+    expect(result.current?.truncated).toBe(true);
     // Issue #348: the static trio is one IPC, not three.
     expect(callsTo('get_mesh_git_static')).toBe(1);
   });
@@ -145,7 +162,7 @@ describe('useMeshGitStatus', () => {
       // get_git_status: shouldn't be called during this test (static
       // effect only calls `refresh()` after the snapshot resolves), but
       // return [] defensively in case a stale call slips through.
-      if (cmd === 'get_git_status') return Promise.resolve([]);
+      if (cmd === 'get_git_status') return Promise.resolve(EMPTY_WINDOW);
       return Promise.resolve(undefined);
     });
 
@@ -191,7 +208,7 @@ describe('useMeshGitStatus', () => {
           default_branch: 'main',
         });
       }
-      if (cmd === 'get_git_status') return Promise.resolve([]);
+      if (cmd === 'get_git_status') return Promise.resolve(EMPTY_WINDOW);
       return Promise.resolve(undefined);
     });
 
@@ -234,7 +251,7 @@ describe('useMeshGitStatus', () => {
         return Promise.resolve(DEFAULT_SNAPSHOT);
       }
       if (cmd === 'get_git_status') {
-        return Promise.resolve([]);
+        return Promise.resolve(EMPTY_WINDOW);
       }
       return Promise.resolve(undefined);
     });
@@ -262,13 +279,13 @@ describe('useMeshGitStatus', () => {
     expect(result.current).toBeNull();
   });
 
-  it('keeps the panel open when get_git_status returns an empty array (NOT an error)', async () => {
+  it('keeps the panel open when get_git_status returns an empty list (NOT an error)', async () => {
     // The whole point of the error field: a legitimate empty list is
     // a SUCCESS — the repo IS a git repo, it just has no uncommitted
     // changes. The panel must render with `files: []`, not collapse.
     mockInvoke.mockImplementation((cmd: string) => {
       if (cmd === 'get_mesh_git_static') return Promise.resolve(DEFAULT_SNAPSHOT);
-      if (cmd === 'get_git_status') return Promise.resolve([]);
+      if (cmd === 'get_git_status') return Promise.resolve(EMPTY_WINDOW);
       return Promise.resolve(undefined);
     });
 

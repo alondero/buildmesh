@@ -1,13 +1,5 @@
 //! Tests for the GitHub issue / pull-request workflows.
 //!
-//! Moved here from `src-tauri/src/commands/pr_tests.rs` by issue #2236, so
-//! each test sits with the function it covers: the feeds in `feeds.rs`, the
-//! PR workflows in `pr_workflow.rs`, the repository identity in
-//! `repository.rs`, and the wire shapes in `wire.rs`. The conventions this
-//! layout depends on — why the module keeps the name `tests`, and why every
-//! `#[path]` module needs an entry in `RUST_PATH_INCLUDES` — are documented
-//! once in `docs/development/rust-conventions.md`, under *Rust unit tests live
-//! in sibling `*_tests.rs` files*.
 //!
 //! Run with: cd src-tauri && cargo test services::github::pr_tests
 
@@ -896,9 +888,76 @@ fn repo_info_returns_none_owner_repo_for_non_github_origin() {
     assert!(info.remote_url.is_some());
     // but owner_repo is None — `parse_owner_repo` is GitHub-specific
     assert!(info.owner_repo.is_none());
+    assert_eq!(open_pr_remote_state(&info), OpenPrRemoteState::NonGithub);
     // and the public accessor surfaces the original error wording
     let err = info.owner_repo().unwrap_err();
     assert!(err.contains("unrecognized remote URL"), "got: {}", err);
+}
+
+#[test]
+fn open_pr_lookup_marks_missing_origin_without_touching_github() {
+    let _db = ensure_pr_blocking_db();
+    let (tmp, _mesh_id, node_id) = make_mesh_root_and_node(
+        "https://github.com/test-owner/test-repo.git",
+        "main",
+        "agent/no-origin",
+        "origin/main",
+    );
+    let repo = Repository::open(tmp.path()).expect("repo");
+    repo.remote_delete("origin").expect("delete origin");
+
+    let lookup = get_open_pr_for_node_blocking(node_id).expect("lookup succeeds locally");
+    assert!(lookup.pr.is_none());
+    assert_eq!(lookup.remote_state, OpenPrRemoteState::Missing);
+    assert_eq!(
+        get_open_pr_remote_state_for_node_blocking(node_id).expect("remote probe"),
+        OpenPrRemoteState::Missing,
+    );
+}
+
+#[test]
+fn open_pr_lookup_marks_non_github_origin_without_touching_github() {
+    let _db = ensure_pr_blocking_db();
+    let (_tmp, _mesh_id, node_id) = make_mesh_root_and_node(
+        "https://gitlab.com/test-owner/test-repo.git",
+        "main",
+        "agent/non-github",
+        "origin/main",
+    );
+
+    let lookup = get_open_pr_for_node_blocking(node_id).expect("lookup succeeds locally");
+    assert!(lookup.pr.is_none());
+    assert_eq!(lookup.remote_state, OpenPrRemoteState::NonGithub);
+}
+
+#[test]
+fn open_pr_remote_probe_missing_node_is_an_error() {
+    let _db = ensure_pr_blocking_db();
+    assert!(get_open_pr_remote_state_for_node_blocking(999_999).is_err());
+}
+
+#[test]
+fn open_pr_remote_probe_observes_a_newly_added_github_remote() {
+    let _db = ensure_pr_blocking_db();
+    let (tmp, _mesh_id, node_id) = make_mesh_root_and_node(
+        "https://github.com/test-owner/test-repo.git",
+        "main",
+        "agent/add-origin",
+        "origin/main",
+    );
+    let repo = Repository::open(tmp.path()).expect("repo");
+    repo.remote_delete("origin").expect("delete origin");
+    assert_eq!(
+        get_open_pr_remote_state_for_node_blocking(node_id).expect("remote probe"),
+        OpenPrRemoteState::Missing,
+    );
+
+    repo.remote("origin", "https://github.com/test-owner/test-repo.git")
+        .expect("add origin");
+    assert_eq!(
+        get_open_pr_remote_state_for_node_blocking(node_id).expect("remote probe"),
+        OpenPrRemoteState::Github,
+    );
 }
 
 // ----- github_url_for_path (Issue: View on GitHub context-menu item) -----
@@ -912,6 +971,21 @@ fn repo_info_returns_none_owner_repo_for_non_github_origin() {
 //   - No origin at all → `None` (the menu item is hidden)
 // Plus a sanity check on the `.git` suffix and SSH form, mirroring
 // the existing `parse_owner_repo` tests at lines 1092–1112.
+
+#[test]
+fn github_url_for_mesh_marks_a_folder_that_is_not_a_repository() {
+    let _db = db::test_support::isolated();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().to_string_lossy().into_owned();
+    let mesh = db::create_mesh("non-repository origin", &path).unwrap();
+
+    let err = get_github_url_for_mesh(mesh.id).unwrap_err();
+
+    assert!(
+        err.starts_with("MESH_REPOSITORY_MISSING:"),
+        "origin resolution must carry the quarantine marker, got: {err}"
+    );
+}
 
 #[test]
 fn github_url_for_path_https_origin() {

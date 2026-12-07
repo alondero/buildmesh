@@ -37,34 +37,36 @@ describe('Probe group navigation', () => {
       .toEqual(['review', 'usage', 'issues']);
   });
 
-  it('Files buttons expose selection, baselines and keyboard navigation', () => {
+  it('Files tabs wire selection, baselines and keyboard navigation into the store', () => {
     render(<RelatedTools />);
-    const group = screen.getByRole('group', { name: 'Files & changes views' });
-    const explorer = within(group).getByRole('button', { name: 'Explorer' });
-    const changes = within(group).getByRole('button', { name: 'Agent changes' });
-    expect(explorer.getAttribute('aria-pressed')).toBe('true');
+    const group = screen.getByRole('tablist', { name: 'Files & changes views' });
+    const explorer = within(group).getByRole('tab', { name: 'Explorer' });
+    const changes = within(group).getByRole('tab', { name: 'Agent changes' });
+    expect(explorer.getAttribute('aria-selected')).toBe('true');
+    expect(explorer.getAttribute('aria-controls')).toBeNull();
     expect(screen.getByTestId('files-baseline').textContent).toBe('Working tree vs HEAD · Repository scope');
     explorer.focus(); fireEvent.keyDown(explorer, { key: 'ArrowRight' });
     expect(document.activeElement).toBe(changes);
-    expect(changes.getAttribute('aria-pressed')).toBe('true');
+    expect(useUIStore.getState().probeTab).toBe('review');
+    expect(changes.getAttribute('aria-selected')).toBe('true');
     expect(screen.getByTestId('files-baseline').textContent).toBe('Agent changes vs merge base (origin/trunk) · Agent scope');
     fireEvent.keyDown(changes, { key: 'Home' }); expect(document.activeElement).toBe(explorer);
     fireEvent.keyDown(explorer, { key: 'End' }); expect(document.activeElement).toBe(changes);
     fireEvent.keyDown(changes, { key: 'ArrowRight' }); expect(document.activeElement).toBe(explorer);
     fireEvent.keyDown(explorer, { key: 'ArrowLeft' }); expect(document.activeElement).toBe(changes);
     act(() => useUIStore.getState().openProbeTab('files'));
-    expect(explorer.getAttribute('aria-pressed')).toBe('true');
+    expect(explorer.getAttribute('aria-selected')).toBe('true');
   });
 
   it('GitHub subviews preserve exact destinations and omit Files comparison prose', () => {
     useUIStore.getState().openProbeTab('issues');
     render(<RelatedTools />);
-    const group = screen.getByRole('group', { name: 'GitHub views' });
-    fireEvent.click(within(group).getByRole('button', { name: 'Pull requests' }));
+    const group = screen.getByRole('tablist', { name: 'GitHub views' });
+    fireEvent.click(within(group).getByRole('tab', { name: 'Pull requests' }));
     expect(useUIStore.getState().probeTab).toBe('pulls');
     expect(screen.queryByTestId('files-baseline')).toBeNull();
     act(() => useUIStore.getState().openProbeTab('issues'));
-    expect(within(group).getByRole('button', { name: 'Issues' }).getAttribute('aria-pressed')).toBe('true');
+    expect(within(group).getByRole('tab', { name: 'Issues' }).getAttribute('aria-selected')).toBe('true');
   });
 
   it('initializes a fresh UI store with the saved Files subview', async () => {

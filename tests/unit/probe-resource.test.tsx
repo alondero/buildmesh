@@ -6,6 +6,7 @@ import { createProbeResource, useProbeResource, type ProbeLoader } from '../../s
 import { preloadProbeTabs } from './helpers/preloadProbeTabs';
 import { useChangedFiles } from '../../src/hooks/useChangedFiles';
 import { useAgentChangedFiles } from '../../src/hooks/useAgentChangedFiles';
+import { changedFileList } from './helpers/changedFileList';
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -138,8 +139,8 @@ describe('Probe resource authority', () => {
 
 it('routes production path-cache reads through the registered loaders', async () => {
   const files = [{ path: 'changed.ts', status: 'modified' as const, additions: 1, deletions: 0 }];
-  const projectRead = vi.spyOn(PROBE_TAB_DEFINITIONS.files, 'load').mockResolvedValue(files);
-  const agentRead = vi.spyOn(PROBE_TAB_DEFINITIONS.review, 'load').mockResolvedValue(files);
+  const projectRead = vi.spyOn(PROBE_TAB_DEFINITIONS.files, 'load').mockResolvedValue(changedFileList(files));
+  const agentRead = vi.spyOn(PROBE_TAB_DEFINITIONS.review, 'load').mockResolvedValue(changedFileList(files));
   const { result } = renderHook(() => ({
     project: useChangedFiles('/registry-cache-wiring'),
     agent: useAgentChangedFiles(999_2530, '/registry-cache-wiring/agent'),

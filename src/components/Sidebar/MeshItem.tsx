@@ -7,10 +7,12 @@ import type { Mesh } from '../../stores/meshStore';
 import { useAgentNodeStore, type AgentNode } from '../../stores/agentNodeStore';
 import { getMeshColor } from '../../lib/meshColors';
 import { enterMesh } from '../../lib/navigation';
-import { PromptsIcon } from '../Probe/probeIcons';
-import type { MeshHealth } from '../../lib/tauri';
+import { PROBE_TAB_DEFINITIONS } from '../../lib/probeContext';
+import { LayoutGridIcon } from '../Probe/probeIcons';
+import { TOOL_DISCOVERY_TILES } from '../CommandOmnibar/toolDiscovery';
+import { openInFileManager, type MeshHealth } from '../../lib/tauri';
 import { runMeshSync, useMeshSyncCompletion } from '../../lib/meshSyncFeedback';
-import { useToastStore } from '../../stores/toastStore';
+import { addToast, useToastStore } from '../../stores/toastStore';
 import {
   concernsMeshPath,
   subscribeMeshSyncWarnings,
@@ -18,17 +20,34 @@ import {
 import { useGitBranchStatus } from '../../hooks/useGitBranchStatus';
 import { useMeshHealth } from '../../hooks/useMeshHealth';
 import { useMeshGitHubUrl } from '../../hooks/useMeshGitHubUrl';
+import { useElementVisibility } from '../../hooks/useElementVisibility';
 import { useClickOutside } from '../../hooks/useClickOutside';
 import { useAriaMenu } from '../../hooks/useAriaMenu';
+import { focusWithoutScroll, useSubmenu } from '../../hooks/useSubmenu';
 import { dropdownId } from '../../lib/dropdownId';
-import { getNodeStatusConfig, needsAgentAttention } from '../../lib/status';
+import { getNodeStatusConfig, needsAgentAttention, signalCapabilitiesForNode } from '../../lib/status';
 import { NodeCluster } from './NodeCluster';
 import type { NodeActivityCluster } from '../../lib/nodeActivities';
 import { NodeCreationForm } from './NodeCreationForm';
-import { useMeshRooms } from '../../stores/meshRoomStore';
+import { useUIStore } from '../../stores/uiStore';
 import { MeshRecolorModal } from '../Mesh/MeshRecolorModal';
 import type { SpawnOption } from '../../lib/groups';
 import { OpenExternalIcon } from '../shared/OpenExternalIcon';
+import { FolderOpenIcon } from '../shared/FolderOpenIcon';
+import { formatError } from '../../lib/errorUtils';
+import {
+  effectiveRootBuildCommand,
+  effectiveRootRunCommand,
+  launchMeshRootAction,
+  meshRootActionLabel,
+  type MeshRootCommandAction,
+} from '../../lib/meshCommands';
+
+const MESH_TOOL_TABS = TOOL_DISCOVERY_TILES.map(tile => tile.tab).filter(tab =>
+  PROBE_TAB_DEFINITIONS[tab].lens === 'mesh' || tab === 'sessions',
+);
+const MENU_ROW_CLASS = 'w-full text-left px-3 py-1.5 text-label text-text-secondary hover:bg-bg-card-hover flex items-center gap-2';
+const MENU_ICON_CLASS = 'size-3.5 shrink-0';
 
 /// Build the tooltip text for the sidebar drift `!` badge. Lists the
 /// reasons in priority order — hostage first (it blocks a restore), then
@@ -60,22 +79,11 @@ interface MeshItemProps {
   /** A spawn for this mesh is in flight — the `+ ▾` cluster shows
    *  "Spawning…" and disables to prevent duplicate nodes. */
   isSpawning: boolean;
-  /** Issue #1939 — the mesh sits in the sidebar's inactive band (no open
-   *  nodes). Presentational only: dimmed text with the colour bar
-   *  suppressed. Structure, height, and every affordance (spawn, reorder,
-   *  context menu) are unchanged. Optional so existing call sites are
-   *  unaffected; absent means active. */
   dimmed?: boolean;
   providerList: SpawnOption[];
   onSelectMesh: (id: number) => void;
   onNewNode: (mesh: Mesh) => void;
   onSelectProvider: (mesh: Mesh, providerId: string, useWorktree?: boolean, configurationId?: string, loginId?: string) => void;
-  // Issue #376: opens the unified Probe Panel on the 📁 (Project Files) tab
-  // for this mesh. Replaces the legacy `onToggleFileExplorer` prop, which
-  // toggled the deleted SessionView left-pane `FileExplorerPanel`.
-  // Issue #2459: carries the Mesh id like every sibling Probe destination, so
-  // the menu entry scopes the canvas to the Mesh that was right-clicked.
-  onOpenFilesProbe: (meshId: number) => void;
   /** Paired agents share one Node Activity card, and the sidebar clusters them
    *  under a connector rail so the pairing is visible here too. Derived in
    *  `Sidebar` from the same `activityRootId` resolver the grid uses (via
@@ -85,22 +93,7 @@ interface MeshItemProps {
   nodeClusters: NodeActivityCluster[];
   onActivateNode: (id: number) => void;
   onDeleteNode: (e: React.MouseEvent, nodeId: number) => void;
-  // Issue #378: opens the Probe Panel on the 🐙 Git Issues tab for this
-  // mesh. Replaces the legacy `onOpenGitHubIssues` prop, which mounted
-  // the deleted `GitHubIssuesModal`.
-  onOpenIssuesProbe: (meshId: number) => void;
-  // Issue #378: opens the Probe Panel on the 🕒 Session History tab.
-  // Replaces the legacy `onOpenSessionBrowser` prop, which mounted the
-  // deleted `SessionBrowserModal`.
-  onOpenSessionHistoryProbe: (meshId: number) => void;
   getDefaultProvider: (meshId: number) => Promise<string>;
-  /**
-   * Issue #375 — the right-click "Properties" item jumps to the Probe
-   * Panel on the ⚙️ Mesh Properties tab. The handler is responsible for
-   * selecting the mesh (so `useProbeContext` resolves to the right row)
-   * before flipping the probe open.
-   */
-  onOpenPropertiesProbe: (meshId: number) => void;
   /**
    * Issue #767 — the drift `!` badge routes to the 🌳 Worktree Manager
    * tab (where the HealthBlock + Restore/Free actions live), not to
@@ -143,10 +136,6 @@ function areMeshItemPropsEqual(previous: MeshItemProps, next: MeshItemProps): bo
     && previous.onSelectMesh === next.onSelectMesh
     && previous.onNewNode === next.onNewNode
     && previous.onSelectProvider === next.onSelectProvider
-    && previous.onOpenFilesProbe === next.onOpenFilesProbe
-    && previous.onOpenIssuesProbe === next.onOpenIssuesProbe
-    && previous.onOpenSessionHistoryProbe === next.onOpenSessionHistoryProbe
-    && previous.onOpenPropertiesProbe === next.onOpenPropertiesProbe
     && previous.onOpenWorktreesProbe === next.onOpenWorktreesProbe
     && previous.onActivateNode === next.onActivateNode
     && previous.onDeleteNode === next.onDeleteNode
@@ -171,21 +160,13 @@ function MeshItemView({
   onSelectMesh,
   onNewNode,
   onSelectProvider,
-  onOpenFilesProbe,
   nodeClusters,
   onActivateNode,
   onDeleteNode,
-  onOpenIssuesProbe,
-  onOpenSessionHistoryProbe,
   getDefaultProvider,
-  onOpenPropertiesProbe,
   onOpenWorktreesProbe,
 }: MeshItemProps) {
-  // The colour bar IS the reorder handle (click = picker, drag = reorder)
-  // through the same dnd-kit context the sidebar provides. The 5px
-  // pointer-sensor grace in `Sidebar` lets clicks pass through; the
-  // press-position guard in `handleBarClick` swallows the stray click a
-  // real drag leaves behind.
+  const chatActive = useUIStore(s => isSelected && s.viewMode === 'chat');
   const {
     setNodeRef,
     transform,
@@ -194,53 +175,18 @@ function MeshItemView({
     attributes,
     listeners,
   } = useSortable({ id: mesh.id });
-  // Click-vs-drag on the bar: AT-style activation (`detail === 0`, no pointer
-  // sequence) always opens the picker, so a stale press record can never
-  // affect it; a mouse release within 5px of the recorded press is a picker
-  // click; anything further travelled means a drag just ran and the trailing
-  // click is swallowed. The record needs no clearing: the next pointerdown
-  // always overwrites it, and a bar click with no recorded press cannot be a
-  // drag remnant (a real press always precedes it). Every branch stops
-  // propagation — the swallowed branch must not bubble up and select the mesh.
-  // (jsdom + userEvent cannot drive clicks through attached dnd-kit
-  // activators, so the click path is covered by fireEvent-sequence tests here
-  // and by a real CDP click in the dev-view steps.)
-  const pressPos = useRef<{ x: number; y: number } | null>(null);
-
-  const handleBarClick = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (e.detail === 0) {
-      setRecolorOpen(true);
-      return;
-    }
-    const start = pressPos.current;
-    pressPos.current = null;
-    if (!start) {
-      setRecolorOpen(true);
-      return;
-    }
-    if (Math.hypot(e.clientX - start.x, e.clientY - start.y) <= 5) {
-      setRecolorOpen(true);
-    }
-  };
-  // Keyboard parity for the merged bar. dnd-kit's KeyboardSensor claims
-  // Enter and Space as its pickup keys, so Enter is intercepted here to
-  // open the picker (what the pre-merge round swatch button did) and every
-  // other key is chained straight to the sensor activator — Space still
-  // picks the row up for keyboard reordering.
-  const handleBarKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      e.stopPropagation();
-      setRecolorOpen(true);
-      return;
-    }
-    listeners?.onKeyDown?.(e);
-  };
   const meshColor = useMemo(() => getMeshColor(mesh.id, mesh.color), [mesh.id, mesh.color]);
   const [recolorOpen, setRecolorOpen] = useState(false);
-  const { branchStatus, refresh: refreshBranchStatus } = useGitBranchStatus(mesh.path);
-  const { health } = useMeshHealth(mesh.id, mesh.path);
+  const cardRef = useRef<HTMLDivElement | null>(null);
+  const cardVisible = useElementVisibility(cardRef);
+  const setCardRef = useCallback((element: HTMLDivElement | null) => {
+    cardRef.current = element;
+    setNodeRef(element);
+  }, [setNodeRef]);
+  const gitPath = cardVisible ? mesh.path : null;
+  const gitMeshId = cardVisible ? mesh.id : null;
+  const { branchStatus, refresh: refreshBranchStatus } = useGitBranchStatus(gitPath);
+  const { health } = useMeshHealth(gitMeshId, gitPath);
   const behind = branchStatus?.behind ?? 0;
 
   // Flat, de-duplicated member list across clusters (a node appears once —
@@ -362,13 +308,18 @@ function MeshItemView({
   // refresh.
   const completion = useMeshSyncCompletion(s => s.completions[mesh.path]);
   const lastHandled = useRef(0);
+  const pendingBranchStatusRefresh = useRef(false);
   useEffect(() => {
     const revision = completion?.revision ?? 0;
-    if (revision === lastHandled.current) return;
-    lastHandled.current = revision;
-    if (completion?.verified) setSpawnSyncFailed(false);
-    if (completion?.refsMayHaveChanged) refreshBranchStatus();
-  }, [completion, refreshBranchStatus]);
+    if (revision !== lastHandled.current) {
+      lastHandled.current = revision;
+      if (completion?.verified) setSpawnSyncFailed(false);
+      if (completion?.refsMayHaveChanged) pendingBranchStatusRefresh.current = true;
+    }
+    if (!cardVisible || !pendingBranchStatusRefresh.current) return;
+    pendingBranchStatusRefresh.current = false;
+    refreshBranchStatus();
+  }, [cardVisible, completion, refreshBranchStatus]);
 
   // One sync path behind both entry points: the failure badge in the header
   // and "Force sync from upstream" in the context menu. Both now report the
@@ -408,12 +359,36 @@ function MeshItemView({
   // Space on it had no effect, which is the trap the issue reports.
   const meshTitleRef = useRef<HTMLButtonElement>(null);
   const [activeIndex, setActiveIndex] = useState(0);
-  // View on GitHub — only shown when the mesh's `origin` resolves to a
-  // github.com URL. The hook fires the IPC on mount so by the time the
-  // user right-clicks the value is in the cache; non-GitHub meshes get
-  // `url === null` and the menu item is simply not rendered.
-  const { url: githubUrl } = useMeshGitHubUrl(mesh.id, mesh.path);
-  const itemCount = 6 + (githubUrl ? 1 : 0);
+  const toolsTriggerRef = useRef<HTMLButtonElement>(null);
+  const toolsMenuId = `mesh-tools-${mesh.id}`;
+  const tools = useSubmenu({ disabled: false, itemCount: MESH_TOOL_TABS.length });
+  const { submenuOpen, submenuRef } = tools;
+  const { url: githubUrl } = useMeshGitHubUrl(gitMeshId, gitPath);
+  const [menuGithubUrl, setMenuGithubUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (contextMenu && githubUrl) setMenuGithubUrl(githubUrl);
+  }, [contextMenu, githubUrl]);
+
+  const rootActions = useMemo<MeshRootCommandAction[]>(() => {
+    const actions: MeshRootCommandAction[] = [{ kind: 'terminal' }];
+    if (effectiveRootBuildCommand(mesh)) actions.push({ kind: 'build' });
+    if (effectiveRootRunCommand(mesh)) actions.push({ kind: 'run' });
+    for (const command of mesh.custom_commands ?? []) actions.push({ kind: 'custom', command });
+    return actions;
+  }, [mesh]);
+  const manageCommandsIndex = 1 + rootActions.length;
+  const toolsMenuIndex = manageCommandsIndex + 1;
+  const syncMenuIndex = toolsMenuIndex + 1;
+  const githubMenuIndex = syncMenuIndex + 1;
+
+  const runRootAction = async (action: MeshRootCommandAction) => {
+    closeContextMenu();
+    try {
+      await launchMeshRootAction(mesh, action);
+    } catch (error) {
+      addToast('Mesh command', `Could not start ${meshRootActionLabel(action)}. ${formatError(error)}`);
+    }
+  };
 
   // Issue #735 — close the menu and return focus to the row. Used by
   // Escape and any menuitem click so the user's focus stays predictable
@@ -426,8 +401,47 @@ function MeshItemView({
   // row.
   const closeContextMenu = () => {
     const trigger = meshTitleRef.current;
+    tools.closeSubmenu();
     setContextMenu(null);
     requestAnimationFrame(() => trigger?.focus({ preventScroll: true }));
+  };
+
+  const closeTools = () => {
+    tools.closeSubmenu();
+    focusWithoutScroll(toolsTriggerRef.current);
+  };
+
+  const handleToolsKeys = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    switch (event.key) {
+      case 'ArrowLeft':
+      case 'Escape':
+        closeTools();
+        break;
+      case 'ArrowDown':
+      case 'ArrowUp':
+        tools.stepSubmenuFocus(event.key === 'ArrowDown' ? 1 : -1);
+        break;
+      case 'Home':
+      case 'End': {
+        const items = submenuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]');
+        if (items) focusWithoutScroll(items[event.key === 'Home' ? 0 : items.length - 1]);
+        break;
+      }
+      default:
+        return;
+    }
+    if (tools.submenuContainsFocus()) document.activeElement?.scrollIntoView?.({ block: 'nearest' });
+    event.preventDefault();
+    event.stopPropagation();
+  };
+
+  const openMeshFolder = async () => {
+    closeContextMenu();
+    try {
+      await openInFileManager(mesh.path);
+    } catch (error) {
+      addToast('Mesh', `Could not open the folder for ${mesh.name}. ${String(error)}`);
+    }
   };
 
   // Issue #837 — the WAI-ARIA keyboard handler + auto-focus on open
@@ -438,7 +452,7 @@ function MeshItemView({
   // trigger-focus return is the only thing left here.
   useAriaMenu({
     rootRef: menuRef,
-    itemCount,
+    itemSelector: ':scope > [role="menuitem"], :scope > [role="presentation"] > [role="menuitem"]',
     activeIndex,
     setActiveIndex,
     onClose: closeContextMenu,
@@ -474,23 +488,36 @@ function MeshItemView({
     if (!contextMenu) return;
     const el = menuRef.current;
     if (!el) return;
-    const rect = el.getBoundingClientRect();
     const vw = window.innerWidth;
     const vh = window.innerHeight;
     const MARGIN = 4;
-    // Compute the deltas needed to bring the rect inside the viewport;
-    // only apply when an actual overflow exists.
-    const overX = rect.right - (vw - MARGIN);
-    const overY = rect.bottom - (vh - MARGIN);
-    if (overX <= 0 && overY <= 0) return;
-    const nextX = Math.max(MARGIN, contextMenu.x - (overX > 0 ? overX : 0));
-    const nextY = Math.max(MARGIN, contextMenu.y - (overY > 0 ? overY : 0));
-    // No-op guard — without this, a stubbed `getBoundingClientRect` that
-    // doesn't track the rendered position can put us in an infinite setState
-    // loop (effect re-fires because the state object identity changes).
+    const nextX = Math.max(MARGIN, Math.min(contextMenu.x, vw - el.offsetWidth - MARGIN));
+    const nextY = Math.max(MARGIN, Math.min(contextMenu.y, vh - el.offsetHeight - MARGIN));
     if (nextX === contextMenu.x && nextY === contextMenu.y) return;
     setContextMenu({ x: nextX, y: nextY });
-  }, [contextMenu]);
+  }, [contextMenu, menuGithubUrl]);
+
+  useLayoutEffect(() => {
+    const submenu = submenuRef.current;
+    const wrapper = toolsTriggerRef.current?.parentElement;
+    const menu = menuRef.current;
+    if (!contextMenu || !submenu || !wrapper || !menu) return;
+
+    const position = () => {
+      const margin = 4;
+      const x = contextMenu.x + menu.clientLeft + wrapper.offsetLeft;
+      const y = contextMenu.y + menu.clientTop + wrapper.offsetTop;
+      const maxX = window.innerWidth - submenu.offsetWidth - margin;
+      const maxY = window.innerHeight - submenu.offsetHeight - margin;
+      const right = x + wrapper.offsetWidth;
+      const preferredX = right <= maxX ? right : x - submenu.offsetWidth;
+      submenu.style.left = `${Math.max(margin, Math.min(preferredX, maxX)) - x}px`;
+      submenu.style.top = `${Math.max(margin, Math.min(y, maxY)) - y}px`;
+    };
+    position();
+    window.addEventListener('resize', position);
+    return () => window.removeEventListener('resize', position);
+  }, [contextMenu, menuGithubUrl, submenuOpen, submenuRef]);
 
   const dotSummary = useMemo(() => {
     if (members.length === 0) return 'No agents yet';
@@ -508,7 +535,7 @@ function MeshItemView({
 
   return (
     <div
-      ref={setNodeRef}
+      ref={setCardRef}
       style={style}
       // Stable seam for the sidebar's row-level tests and e2e steps.
       data-mesh-card={mesh.id}
@@ -528,6 +555,8 @@ function MeshItemView({
         onClick={() => onSelectMesh(mesh.id)}
         onContextMenu={(e) => {
           e.preventDefault();
+          tools.closeSubmenu();
+          setMenuGithubUrl(githubUrl);
           setContextMenu({ x: e.clientX, y: e.clientY });
         }}
         className={`rounded-lg px-1.5 pt-1.5 pb-1 cursor-pointer transition-colors ${
@@ -535,35 +564,43 @@ function MeshItemView({
         }`}
       >
         <div className="flex items-stretch gap-2">
-          {/* The vertical bar is picker AND reorder handle: click opens the
-              colour picker, drag reorders the mesh. Hover fattens the bar and
-              shows the grab cursor so the handle reads with no extra chrome. */}
-          <button
-            type="button"
-            {...attributes}
-            {...listeners}
-            onPointerDown={(e) => {
-              // Chain the sensor activator, then record the press for the
-              // click-vs-drag guard in `handleBarClick`.
-              listeners?.onPointerDown?.(e);
-              pressPos.current = { x: e.clientX, y: e.clientY };
-            }}
-            onKeyDown={handleBarKeyDown}
-            onClick={handleBarClick}
-            title={`Drag to reorder ${mesh.name} · click or Enter to change mesh colour`}
-            aria-label={`Change mesh colour for ${mesh.name} — Enter to open, Space to pick up for reordering`}
-            // Issue #727, same documented trade as the pre-merge drag
-            // handle: announce the bar as "sortable" (a positional item that
-            // can be reordered) rather than dnd-kit's default "draggable".
-            aria-roledescription="sortable"
-            className="group/bar flex w-[24px] shrink-0 cursor-grab active:cursor-grabbing items-center justify-center rounded-md hover:bg-bg-card-hover self-stretch"
-          >
-            <span
-              aria-hidden="true"
-              style={{ backgroundColor: dimmed ? 'transparent' : meshColor.hex }}
-              className={`w-[3px] self-stretch rounded-sm border border-border-strong transition-[width] group-hover/bar:w-[6px] ${dimmed ? 'opacity-30' : ''}`}
-            />
-          </button>
+          <div className="flex w-[24px] shrink-0 flex-col items-center justify-center gap-1 self-stretch py-0.5">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setRecolorOpen(true);
+              }}
+              title={`Change mesh colour for ${mesh.name}`}
+              aria-label={`Change mesh colour for ${mesh.name}`}
+              className="grid min-h-[24px] min-w-[24px] place-items-center rounded-md p-0 hover:bg-bg-card-hover"
+            >
+              <span
+                aria-hidden="true"
+                style={{ backgroundColor: meshColor.hex }}
+                className={`h-[18px] w-[6px] rounded-sm border border-border-strong ${dimmed ? 'opacity-40' : ''}`}
+              />
+            </button>
+            <button
+              type="button"
+              {...attributes}
+              {...listeners}
+              onClick={(e) => e.stopPropagation()}
+              title={`Drag to reorder ${mesh.name}`}
+              aria-label={`Reorder ${mesh.name}`}
+              aria-roledescription="sortable"
+              className="grid min-h-[24px] min-w-[24px] cursor-grab place-items-center rounded-md p-0 text-text-muted hover:bg-bg-card-hover hover:text-text-secondary active:cursor-grabbing"
+            >
+              <svg aria-hidden="true" width="10" height="16" viewBox="0 0 10 16" fill="currentColor">
+                <circle cx="2.5" cy="2.5" r="1.25" />
+                <circle cx="7.5" cy="2.5" r="1.25" />
+                <circle cx="2.5" cy="8" r="1.25" />
+                <circle cx="7.5" cy="8" r="1.25" />
+                <circle cx="2.5" cy="13.5" r="1.25" />
+                <circle cx="7.5" cy="13.5" r="1.25" />
+              </svg>
+            </button>
+          </div>
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
               {/* Issue #2464 — the mesh title IS the row's select control.
@@ -652,7 +689,7 @@ function MeshItemView({
               {members.length > 0 ? (
                 <span role="img" aria-label={dotSummary} className="inline-flex items-center gap-[3px]">
                   {members.map((node) => {
-                    const config = getNodeStatusConfig(node);
+                    const config = getNodeStatusConfig(node, signalCapabilitiesForNode(node, providerList));
                     return (
                       <span
                         key={node.id}
@@ -674,8 +711,9 @@ function MeshItemView({
           </div>
           <div className="flex min-w-0 max-w-1/2 shrink-0 flex-col items-end justify-center">
             <button type="button" title={`Open mesh chat for ${mesh.name}`} aria-label={`Open mesh chat for ${mesh.name}`}
-              onClick={e => { e.stopPropagation(); useMeshRooms.setState({ openId: mesh.id }); }}
-              className="grid h-6 w-6 shrink-0 place-items-center rounded-md text-text-secondary hover:bg-bg-card-hover hover:text-accent-cyan">
+              aria-pressed={chatActive}
+              onClick={e => { e.stopPropagation(); enterMesh(mesh.id, { view: 'chat' }); }}
+              className={`grid min-h-[24px] min-w-[24px] shrink-0 place-items-center rounded-md hover:bg-bg-card-hover hover:text-accent-cyan ${chatActive ? 'text-accent-cyan' : 'text-text-secondary'}`}>
               <svg aria-hidden width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">
                 <path d="M20 15a3 3 0 0 1-3 3H9l-5 3V6a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3z" /><path d="M8 8h8M8 12h6" />
               </svg>
@@ -742,41 +780,114 @@ function MeshItemView({
           // potentially-repositioned coordinates.
           role="menu"
           aria-labelledby={`mesh-item-name-${mesh.id}`}
-          className="fixed bg-bg-overlay border border-border-default rounded-md shadow-md animate-scale-in origin-top-left z-[100] py-1 min-w-[180px]"
+          className="fixed bg-bg-overlay border border-border-default rounded-md shadow-md animate-scale-in origin-top-left z-[100] py-1 min-w-[180px] max-w-[calc(100vw-8px)]"
           style={{ top: contextMenu.y, left: contextMenu.x }}
+          onFocus={(e) => {
+            if (!toolsTriggerRef.current?.parentElement?.contains(e.target)) tools.closeSubmenu();
+          }}
           onMouseDown={(e) => e.stopPropagation()}
           onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); }}
         >
           <button
-            // Roving tabindex — only the active item is in the Tab order.
             role="menuitem"
             tabIndex={activeIndex === 0 ? 0 : -1}
-            onClick={() => { closeContextMenu(); onOpenPropertiesProbe(mesh.id); }}
-            className="w-full text-left px-3 py-1.5 text-label text-text-secondary hover:bg-bg-card-hover flex items-center gap-2"
+            onClick={() => void openMeshFolder()}
+            className={MENU_ROW_CLASS}
           >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <circle cx="12" cy="12" r="3"/>
-              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
-            </svg>
-            Properties
+            <FolderOpenIcon className={MENU_ICON_CLASS} />
+            Open Folder in File Explorer
           </button>
+          {rootActions.map((action, index) => (
+            <button
+              key={`${action.kind}:${action.kind === 'custom' ? action.command.name : index}`}
+              role="menuitem"
+              tabIndex={activeIndex === index + 1 ? 0 : -1}
+              onClick={() => void runRootAction(action)}
+              className={MENU_ROW_CLASS}
+            >
+              <span aria-hidden="true" className={`${MENU_ICON_CLASS} text-center`}>›</span>
+              {action.kind === 'terminal' ? 'Open terminal at mesh root' : meshRootActionLabel(action)}
+            </button>
+          ))}
           <button
             role="menuitem"
-            tabIndex={activeIndex === 1 ? 0 : -1}
-            onClick={() => { closeContextMenu(); onOpenFilesProbe(mesh.id); }}
-            className="w-full text-left px-3 py-1.5 text-label text-text-secondary hover:bg-bg-card-hover flex items-center gap-2"
+            tabIndex={activeIndex === manageCommandsIndex ? 0 : -1}
+            onClick={() => {
+              closeContextMenu();
+              enterMesh(mesh.id, { probeTab: 'properties' });
+            }}
+            className={MENU_ROW_CLASS}
           >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>
-            </svg>
-            File Explorer
+            <span aria-hidden="true" className={`${MENU_ICON_CLASS} text-center`}>⋯</span>
+            Manage commands…
           </button>
+          <div
+            role="presentation"
+            className="relative"
+            onPointerOver={tools.onPointerOver}
+            onMouseEnter={tools.onMouseEnter}
+            onMouseLeave={() => {
+              if (!tools.submenuContainsFocus()) tools.onMouseLeave();
+            }}
+          >
+            <button
+              ref={toolsTriggerRef}
+              id={`${toolsMenuId}-trigger`}
+              role="menuitem"
+              aria-haspopup="menu"
+              aria-expanded={submenuOpen}
+              aria-controls={submenuOpen ? toolsMenuId : undefined}
+              tabIndex={activeIndex === toolsMenuIndex ? 0 : -1}
+              onFocus={() => setActiveIndex(toolsMenuIndex)}
+              onClick={tools.openSubmenuViaKeyboard}
+              onKeyDown={(e) => {
+                if (e.key === 'ArrowRight') {
+                  e.preventDefault();
+                  tools.openSubmenuViaKeyboard();
+                } else if (e.key === 'ArrowLeft' && submenuOpen) {
+                  e.preventDefault();
+                  closeTools();
+                }
+              }}
+              className={MENU_ROW_CLASS}
+            >
+              <LayoutGridIcon className={MENU_ICON_CLASS} />
+              Tools
+              <span aria-hidden="true" className="ml-auto">▸</span>
+            </button>
+            {submenuOpen && (
+              <div
+                ref={submenuRef}
+                id={toolsMenuId}
+                role="menu"
+                aria-labelledby={`${toolsMenuId}-trigger`}
+                onKeyDown={handleToolsKeys}
+                className="absolute z-10 w-max max-w-[calc(100vw-8px)] max-h-[calc(100vh-8px)] overflow-y-auto bg-bg-overlay border border-border-default rounded-md shadow-md py-1"
+              >
+                {MESH_TOOL_TABS.map(tab => {
+                  const { icon: Icon, label } = PROBE_TAB_DEFINITIONS[tab];
+                  return (
+                    <button
+                      key={tab}
+                      role="menuitem"
+                      tabIndex={-1}
+                      className={MENU_ROW_CLASS}
+                      onClick={() => { closeContextMenu(); enterMesh(mesh.id, { probeTab: tab }); }}
+                    >
+                      <Icon className={MENU_ICON_CLASS} />
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
           <button
             role="menuitem"
-            tabIndex={activeIndex === 2 ? 0 : -1}
+            tabIndex={activeIndex === syncMenuIndex ? 0 : -1}
             onClick={() => { closeContextMenu(); void handleSync(); }}
             disabled={syncing}
-            className="w-full text-left px-3 py-1.5 text-label text-text-secondary hover:bg-bg-card-hover flex items-center gap-2 disabled:opacity-50"
+            className={`${MENU_ROW_CLASS} disabled:opacity-50`}
           >
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={syncing ? 'animate-spin' : ''}>
               <polyline points="23 4 23 10 17 10"/>
@@ -786,60 +897,17 @@ function MeshItemView({
             </svg>
             {syncing ? 'Syncing…' : 'Force sync from upstream'}
           </button>
-          <button
-            role="menuitem"
-            tabIndex={activeIndex === 3 ? 0 : -1}
-            onClick={() => { closeContextMenu(); onOpenSessionHistoryProbe(mesh.id); }}
-            title="Archived Nodes"
-            className="w-full text-left px-3 py-1.5 text-label text-text-secondary hover:bg-bg-card-hover flex items-center gap-2"
-          >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <circle cx="12" cy="12" r="10"/>
-              <polyline points="12 6 12 12 16 14"/>
-            </svg>
-            Archive
-          </button>
-          <button
-            role="menuitem"
-            tabIndex={activeIndex === 4 ? 0 : -1}
-            onClick={() => { closeContextMenu(); onOpenIssuesProbe(mesh.id); }}
-            className="w-full text-left px-3 py-1.5 text-label text-text-secondary hover:bg-bg-card-hover flex items-center gap-2"
-          >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <circle cx="12" cy="12" r="10"/>
-              <line x1="12" y1="8" x2="12" y2="16"/>
-              <line x1="8" y1="12" x2="16" y2="12"/>
-            </svg>
-            GitHub Issues
-          </button>
-          <button
-            role="menuitem"
-            tabIndex={activeIndex === 5 ? 0 : -1}
-            onClick={() => { closeContextMenu(); enterMesh(mesh.id, { probeTab: 'prompts' }); }}
-            className="w-full text-left px-3 py-1.5 text-label text-text-secondary hover:bg-bg-card-hover flex items-center gap-2"
-          >
-            <PromptsIcon className="h-3.5 w-3.5" />
-            Prompts
-          </button>
-          {/* "View on GitHub" — only rendered when the mesh has a
-              github.com origin (conditional render so non-GitHub meshes
-              keep their 6-item menu and the keyboard-nav count in
-              `itemCount` stays accurate). The icon is the shared
-              external-link mark. The click goes through `openUrl()` per
-              the knowledge primer's anti-pattern note (Tauri 2 silently
-              drops `target="_blank"` without an explicit capability we
-              don't grant). */}
-          {githubUrl && (
+          {menuGithubUrl && (
             <button
               role="menuitem"
-              tabIndex={activeIndex === 6 ? 0 : -1}
+              tabIndex={activeIndex === githubMenuIndex ? 0 : -1}
               onClick={() => {
                 closeContextMenu();
-                openUrl(githubUrl).catch(console.error);
+                openUrl(menuGithubUrl).catch(console.error);
               }}
-              className="w-full text-left px-3 py-1.5 text-label text-text-secondary hover:bg-bg-card-hover flex items-center gap-2"
+              className={MENU_ROW_CLASS}
             >
-              <OpenExternalIcon className="h-[14px] w-[14px] shrink-0" />
+              <OpenExternalIcon className={MENU_ICON_CLASS} />
               View on GitHub
             </button>
           )}

@@ -6,12 +6,16 @@
 //! Run with: cd src-tauri && cargo test git::tests
 
 #[cfg(test)]
-#[path = "git_status_bench.rs"]
+#[path = "git_status_bench_tests.rs"]
 mod status_bench;
 
 #[cfg(test)]
 #[path = "git_status_counts_tests.rs"]
 mod status_counts;
+
+#[cfg(test)]
+#[path = "git_batch_tests.rs"]
+mod batch_tests;
 
 #[cfg(test)]
 mod tests {
@@ -35,7 +39,7 @@ mod tests {
             .join("family/parents")
             .to_string_lossy()
             .to_string();
-        let status = get_git_status_blocking(selected.clone()).unwrap();
+        let status = get_git_status_blocking(selected.clone()).unwrap().files;
         assert_eq!(
             status
                 .iter()
@@ -411,7 +415,8 @@ mod tests {
         let statuses = crate::commands::git::get_git_status_blocking(
             _repo.path().to_string_lossy().into_owned(),
         )
-        .unwrap();
+        .unwrap()
+        .files;
         assert!(
             statuses.is_empty(),
             "the junctioned cache/ must not be listed as a changed file: {statuses:?}"
@@ -826,7 +831,8 @@ mod tests {
         let statuses = crate::commands::git::get_git_status_blocking(
             _repo.path().to_string_lossy().into_owned(),
         )
-        .unwrap();
+        .unwrap()
+        .files;
 
         let entry = find_status(&statuses, "new.txt");
         assert_eq!(entry.status, "added");
@@ -847,7 +853,8 @@ mod tests {
         let statuses = crate::commands::git::get_git_status_blocking(
             _repo.path().to_string_lossy().into_owned(),
         )
-        .unwrap();
+        .unwrap()
+        .files;
 
         let entry = find_status(&statuses, "edit.txt");
         assert_eq!(entry.status, "modified");
@@ -868,7 +875,8 @@ mod tests {
         let statuses = crate::commands::git::get_git_status_blocking(
             _repo.path().to_string_lossy().into_owned(),
         )
-        .unwrap();
+        .unwrap()
+        .files;
 
         let entry = find_status(&statuses, "gone.txt");
         assert_eq!(entry.status, "deleted");
@@ -884,7 +892,8 @@ mod tests {
         let statuses = crate::commands::git::get_git_status_blocking(
             _repo.path().to_string_lossy().into_owned(),
         )
-        .unwrap();
+        .unwrap()
+        .files;
 
         assert!(
             statuses.is_empty(),
@@ -1236,6 +1245,38 @@ mod tests {
         assert_eq!(
             snapshot.default_branch, "main",
             "non-repo path falls back to main, mirroring get_default_branch's open-failed branch"
+        );
+    }
+
+    #[test]
+    fn git_summary_marks_a_folder_that_is_not_a_repository() {
+        let dir = TempGitRepo::new();
+        fs::create_dir_all(dir.path()).unwrap();
+
+        let err = crate::commands::git::get_git_summary_blocking(
+            dir.path().to_string_lossy().into_owned(),
+        )
+        .unwrap_err();
+
+        assert!(
+            err.starts_with("MESH_REPOSITORY_MISSING:"),
+            "an existing folder with no git repository must carry the quarantine marker, got: {err}"
+        );
+    }
+
+    #[test]
+    fn mesh_health_marks_a_folder_that_is_not_a_repository() {
+        let _db = crate::db::test_support::isolated();
+        let dir = TempGitRepo::new();
+        fs::create_dir_all(dir.path()).unwrap();
+        let path = dir.path().to_string_lossy().into_owned();
+        let mesh = crate::db::create_mesh("non-repository health", &path).unwrap();
+
+        let err = crate::commands::git::get_mesh_health_blocking(mesh.id).unwrap_err();
+
+        assert!(
+            err.starts_with("MESH_REPOSITORY_MISSING:"),
+            "mesh health must carry the quarantine marker, got: {err}"
         );
     }
 

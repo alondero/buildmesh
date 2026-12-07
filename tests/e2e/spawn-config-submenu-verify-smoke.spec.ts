@@ -42,7 +42,7 @@ const capabilities = {
   background_inference: null,
   supports_resume: true,
   auto_resume_on_startup: true,
-  requires_attention_hook: false,
+  requires_attention_hook: true,
   attention_capability: { kind: 'none' },
   supports_passive_turn_watcher: false,
   produces_readable_transcript: true,

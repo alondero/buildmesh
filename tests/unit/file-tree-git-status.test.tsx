@@ -22,6 +22,7 @@ vi.mock('../../src/stores/toastStore', () => ({
   dismissToast: vi.fn(),
 }));
 import { addToast } from '../../src/stores/toastStore';
+import { changedFileList } from './helpers/changedFileList';
 
 const mockAddToast = vi.mocked(addToast);
 
@@ -54,7 +55,7 @@ const DIFF: DiffResult = { files: [{ path: 'src/app.ts', hunks: [] }] };
 function mockBackend() {
   vi.mocked(invoke).mockImplementation((cmd: string) => {
     if (cmd === 'list_directory') return Promise.resolve(TREE);
-    if (cmd === 'get_git_status') return Promise.resolve(STATUS);
+    if (cmd === 'get_git_status') return Promise.resolve(changedFileList(STATUS));
     if (cmd === 'diff_file_against_head') return Promise.resolve(DIFF);
     return Promise.resolve({});
   });
@@ -72,7 +73,7 @@ describe('FileTree git status reconciliation', () => {
     let statuses: GitStatus[] = [changed];
     vi.mocked(invoke).mockImplementation(cmd => {
       if (cmd === 'list_directory') return Promise.resolve(tree);
-      if (cmd === 'get_git_status') return Promise.resolve(statuses);
+      if (cmd === 'get_git_status') return Promise.resolve(changedFileList(statuses));
       if (cmd === 'diff_file_against_head') return Promise.resolve(DIFF);
       return Promise.resolve(null);
     });
@@ -172,7 +173,7 @@ describe('FileTree git status reconciliation', () => {
     ];
     vi.mocked(invoke).mockImplementation((cmd: string) => {
       if (cmd === 'list_directory') return Promise.resolve(TREE);
-      if (cmd === 'get_git_status') return Promise.resolve(UPDATED_STATUS);
+      if (cmd === 'get_git_status') return Promise.resolve(changedFileList(UPDATED_STATUS));
       if (cmd === 'diff_file_against_head') return Promise.resolve(DIFF);
       return Promise.resolve({});
     });
@@ -205,7 +206,7 @@ describe('FileTree git status reconciliation', () => {
   it('rolls back the optimistic selection when diff_file_against_head rejects', async () => {
     vi.mocked(invoke).mockImplementation((cmd: string) => {
       if (cmd === 'list_directory') return Promise.resolve(TREE);
-      if (cmd === 'get_git_status') return Promise.resolve(STATUS);
+      if (cmd === 'get_git_status') return Promise.resolve(changedFileList(STATUS));
       // Reject the diff load — the realistic case (worktree lock,
       // oversized binary, transient git error).
       if (cmd === 'diff_file_against_head') return Promise.reject(new Error('worktree lock'));

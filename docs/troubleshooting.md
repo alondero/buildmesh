@@ -331,6 +331,23 @@ A spawn that fails before the harness starts leaves the node red. The reason
 arrives as a **Spawn** toast (prefixed with `Node <id>: `), and the reason
 itself is stored with the node's lifecycle record, so it survives a restart.
 
+A spawn started from the canvas Spawn Menu does not end on an empty canvas: the
+dialog stays open while the agent starts, and when the spawn fails it keeps the
+reason on screen with the recovery actions. **Retry** repeats the spawn with the
+same provider, in the location **Spawn location** shows. **Spawn in mesh root**
+starts a new node without a worktree — the usual repair when the worktree could
+not be prepared. When the node was created and only the agent failed to launch,
+**Retry launch** restarts that node instead, so no second node is created, and
+**Spawn location** is locked because the node keeps the location it was created
+in. **Spawn in mesh root** is still offered in that state, and it starts a
+second node in the mesh root; the failed node keeps its own error surface. The
+dialog stays open while a relaunch runs, and a relaunch that fails again is
+reported here with the same recovery actions.
+
+The dialog waits up to 30 seconds for the agent to start. If nothing has
+reported back by then, the dialog closes and the node's own surfaces carry the
+failure: the **Spawn** toast and the node's entry in the sidebar.
+
 If the reason starts with **Project folder unavailable**, check that the Mesh's
 project folder can be opened in File Explorer or your file manager. Restore any
 disconnected drive or network mapping, then retry the node. A missing mapped
@@ -377,9 +394,11 @@ child or background work is still pending. Questions and approvals have separate
 labels. These observations survive reconnects; the mobile agent overview shows
 the last observation time and event source.
 
-`Signal degraded` means a callback could not be interpreted reliably.
-`Signal unavailable` means setup failed or the harness has no supported observer.
-If Codex repeatedly shows `Signal degraded` during tool use on Windows, older
+`Status unreliable` means a live status update could not be interpreted reliably.
+`Status unavailable` means a harness that supports live status is not delivering
+it for this node. If the harness has no live-status observer, Buildmesh instead
+treats that as a capability limit and discloses it without a warning badge.
+If Codex repeatedly shows `Status unreliable` during tool use on Windows, older
 Buildmesh callbacks could corrupt non-ASCII text before delivering it. Update
 Buildmesh and restart affected Codex nodes to refresh their launch-time hooks.
 A subsequent accepted lifecycle callback clears the warning.
@@ -412,7 +431,9 @@ deliberate: your file is left exactly as it was rather than replaced.
 
 - Open the file named in the node's error. For Claude Code it is
   `.claude/settings.local.json` in the project directory; Codex uses
-  `.codex/config.toml` and Kimi Code a `config.toml` in its configuration home.
+  `.codex/config.toml`, Kimi Code a `config.toml` in its configuration home,
+  and Command Code `settings.json` under `~/.commandcode` (or the guest
+  equivalent for a WSL node).
 - Repair the file's syntax, or delete the file to let Buildmesh recreate it with
   just its own entry.
 - Restart the node. The write is retried and the status mark clears when a
@@ -427,6 +448,27 @@ expected to fail or never run — install Git for Windows (or another bash) and
 restart the node. This shell choice is also why the hook file
 (`.devin/hooks.v1.json`) carries POSIX syntax; do not rewrite the callback
 into cmd.exe or PowerShell syntax by hand.
+
+## Devin has no readable transcript
+
+Buildmesh reads Devin's local SQLite session store, not the terminal rendering.
+The store is `cli/sessions.db` under Devin's data directory: `%APPDATA%\devin`
+on Windows, `$HOME/Library/Application Support/devin` on macOS, and
+`$XDG_DATA_HOME/devin` or `~/.local/share/devin` on Linux. Inside WSL,
+Buildmesh resolves the guest `~/.local/share/devin` default; if the guest uses
+a custom XDG data home, point `DEVIN_SESSIONS_DIR` or `CHISEL_SESSION_DB` at
+that guest store.
+
+- `no_session` means Buildmesh has not captured the node's Devin session id.
+  Restart or resume the node from Buildmesh so its session poller can capture
+  it.
+- `no_transcript` means the store or that session row is missing. Confirm the
+  CLI is the same installation the node uses, and check whether
+  `DEVIN_SESSIONS_DIR` or `CHISEL_SESSION_DB` points at another store.
+- `unreadable` or `shape_changed` can mean the database is locked, corrupted,
+  or written by a newer Devin shape. Restart the node once; if it persists,
+  report it with the Devin version and the exact reason. Do not attach the
+  database or unredacted transcript contents.
 
 ## Codex reports “Hook failed”
 
@@ -873,6 +915,35 @@ credentials in `buildmesh.log` before they are written: API keys, bearer
 tokens, private keys, pairing links, and values logged under credential-like
 names. Prompts and local paths are still in the file, so read it before you
 upload it.
+
+## Buildmesh freezes or closes unexpectedly
+
+Check the active profile's `logs/buildmesh.log` for `UI hang` or
+`WebView2 ProcessFailed`. Include the timestamp, `git_sha`, and the action
+you were taking when reporting the failure. The
+[diagnostics reference](development/diagnostics.md#crash-and-hang-records)
+describes the records and where to find the renderer timeline.
+
+### Capture a native crash dump on Windows
+
+Windows Error Reporting can keep up to five minidumps for Buildmesh in
+`%LOCALAPPDATA%\CrashDumps`, under the account that ran the app. From a
+Buildmesh source checkout, run this in an administrator PowerShell before
+reproducing the crash.
+
+```powershell
+.\scripts\configure-crash-dumps.ps1
+```
+
+The script registers `buildmesh.exe` by executable name for all users on
+this computer. Add `-Dev` for `buildmesh-dev.exe`. After a native crash,
+look for `buildmesh.exe.<pid>.dmp` or `buildmesh-dev.exe.<pid>.dmp`. Add `-Disable`
+with the same executable selection to remove the registration. Existing
+dumps stay in the folder.
+
+A dump can contain private process data. Keep it local unless you have a
+private channel for sharing it. Buildmesh does not upload these files.
+[Microsoft LocalDumps documentation](https://learn.microsoft.com/en-us/windows/win32/wer/collecting-user-mode-dumps)
 
 ## Buildmesh shows a startup error and never opens
 

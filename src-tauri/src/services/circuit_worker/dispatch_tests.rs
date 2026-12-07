@@ -658,7 +658,7 @@ fn inject_pty_effect_claims_then_writes_the_prompt() {
 /// owes one. A harness with hooks keeps the contract-only behaviour.
 #[test]
 fn inject_pty_asks_a_file_only_harness_for_a_result_file() {
-    for (provider, owes_result) in [("freebuff", true), ("perch", true), ("grok", false)] {
+    for (provider, owes_result) in [("freebuff", true), ("perch", false), ("grok", false)] {
         let scratch = Scratch::new();
         // The profile this case owns: the brief and the turn marker the
         // dispatch path stages live under it (issue #1482).

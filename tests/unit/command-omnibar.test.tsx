@@ -147,6 +147,7 @@ function options(): HTMLElement[] {
 function viewModeForRow(rowText: string): string {
   if (rowText.includes('Single')) return 'single';
   if (rowText.includes('Mesh Grid')) return 'mesh';
+  if (rowText.includes('Mesh Chat')) return 'chat';
   if (rowText.includes('Pinned')) return 'pinned';
   if (rowText.includes('All Nodes')) return 'all';
   throw new Error(`Unexpected view row text: ${rowText}`);

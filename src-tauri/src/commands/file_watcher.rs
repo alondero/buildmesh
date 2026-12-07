@@ -1,13 +1,14 @@
 //! File system watcher using notify crate
 
 use crate::db;
+use crate::diagnostics::ipc::IpcEmitter;
 use crate::env;
 use notify::{Config, Event, RecommendedWatcher, RecursiveMode, Watcher};
 use std::collections::HashMap;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use tauri::{command, Emitter};
+use tauri::command;
 
 static WATCHERS: once_cell::sync::Lazy<Arc<Mutex<HashMap<i64, RecommendedWatcher>>>> =
     once_cell::sync::Lazy::new(|| Arc::new(Mutex::new(HashMap::new())));
@@ -117,7 +118,7 @@ pub fn watch_agent_node(node_id: i64, app_handle: tauri::AppHandle) -> Result<()
             .spawn(move || {
                 run_coalescer(rx, EMIT_INTERVAL, || {
                     crate::diagnostics::record_git_changed_emit();
-                    let _ = app_handle.emit(
+                    let _ = app_handle.emit_ipc(
                         "git-changed",
                         serde_json::json!({
                             "path": &watch_path,
@@ -155,7 +156,7 @@ pub fn watch_agent_node(node_id: i64, app_handle: tauri::AppHandle) -> Result<()
         // Emit an immediate GIT_CHANGED so any pre-existing uncommitted changes
         // are reflected without waiting for the next file write.
         crate::diagnostics::record_git_changed_emit();
-        let _ = app_handle_outer.emit(
+        let _ = app_handle_outer.emit_ipc(
             "git-changed",
             serde_json::json!({
                 "path": &watch_path,

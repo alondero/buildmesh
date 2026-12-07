@@ -240,7 +240,9 @@ not just its colour, names the Circuit state: violet comet = piloting, amber
 half ring = waiting, red dashed ring = needs attention, green closed ring =
 done, no ring = not piloted. Rules that keep it accessible: the comet silhouette
 belongs to *piloting* alone; the circle (not the ring) pulses; every comet
-shares one clock; with `prefers-reduced-motion` the comet parks at 12 o'clock
+shares one clock and steps at 10 frames per second (`steps(32)` per 3.2 s
+turn: a smooth orbit made the GPU process composite the window every vsync on
+a 120 Hz display); with `prefers-reduced-motion` the comet parks at 12 o'clock
 over a stronger track; the glyph has one combined accessible name; and when it
 is a button its target is 24px without changing layout. Behaviour and rationale:
 `docs/specs/circuit-node-indicators.md`.
@@ -251,9 +253,11 @@ File-diff status letters (A/M/D/R/?) map to green/amber/red/violet/muted via
 **Signal health** (`signal_health` on the node) is a separate layer from status:
 `ok` (an observation was accepted), `degraded` (a callback arrived but could not
 be interpreted), `unavailable` (setup failed, or the harness declares no
-observer), and `unverified` (installed, not yet observed). Only
-`isSignalHealthProblem` — `degraded` and `unavailable` — earns a title-bar
-badge. `unverified` is a statement about the *absence* of evidence, so it is
+observer), and `unverified` (installed, not yet observed). Only actionable
+signal-health problems earn a title-bar badge: `degraded` always does;
+`unavailable` does when the harness supports live status but this node is not
+receiving it. `unavailable` on a harness with no observer is a static capability
+limit, so it is disclosed neutrally rather than badged as a node fault. `unverified` is a statement about the *absence* of evidence, so it is
 carried in the status tooltip (`signalHealthNote`) and never in a list's problem
 bucket. Treating "not yet known" as a warning trains users to ignore amber.
 
@@ -477,6 +481,33 @@ it is updated too.
   `.chip-btn` (hairline chip). Touch targets are ≥ 44×44px — flex-center the
   glyph inside an explicit box, don't pad your way to the size.
 
+### Probe selection controls
+
+Mutually exclusive choice inside a Probe destination renders through one
+module — the Probe Choice Strip (`src/components/Probe/ProbeChoiceStrip.tsx`,
+ADR-0064) — and what the selection *means* picks its form:
+
+- **Probe View Tabs** switch what the panel shows (in-destination views,
+  grouped destinations). Tabs semantics, automatic activation, wrap-around
+  arrows with Home/End. The active tab carries the accent recipe —
+  `bg-accent-cyan/15 border-accent-cyan/40 text-text-primary` — because
+  navigation is the primary act of a Probe; inactive tabs keep a transparent
+  border so selection never resizes the strip. Labels render at `text-label`
+  because a tab label is a functional label, never microcopy. Items may
+  declare a glyph-only presentation (the label becomes the accessible name
+  and tooltip); glyph items trail the text items behind a hairline divider.
+- **Probe Filter Segments** reshape the data within the current view without
+  navigating. Radio semantics in one connected segmented control, and a quiet
+  neutral active state (`bg-bg-card text-text-primary`) — a filter never
+  wears the navigation accent, because recolouring it as navigation taught
+  the user the wrong meaning (the pre-ADR-0064 Pull Requests open/closed
+  filter did exactly that).
+
+Callers declare items as data and never write ARIA or selection class lists;
+the module owns roles, roving focus, keyboard behavior, painting, hit targets
+and narrow-width wrapping, and `ProbeViewTabPanel` owns the panel half of the
+tab/panel relationship as the destination's one scrolling body.
+
 ### Pills, badges, chips
 
 Status/PR pills are **translucent-fill chips**: 10% status-colour background,
@@ -490,8 +521,10 @@ never invents a colour outside the status/accent tables.
 user can act on. `unverified` signal health — hooks installed, nothing observed
 yet — is the normal state of a healthy session between turns, so it gets no
 badge and no problem-bucket placement; it rides in the status dot's tooltip
-instead. Reserve the amber warning glyph for `degraded` and `unavailable`
-signal health and for a genuinely lost conversation. The shared predicate is
+instead. Reserve the amber warning glyph for `degraded` signal health,
+`unavailable` signal health on a harness that supports live status, and a
+genuinely lost conversation. A static lack of live-status support uses quiet
+capability disclosure instead of warning treatment. The shared predicate is
 `isSignalHealthProblem` in `src/lib/status.ts` — desktop and mobile must both
 use it so a node is never badged on one client and sorted as healthy on the
 other.

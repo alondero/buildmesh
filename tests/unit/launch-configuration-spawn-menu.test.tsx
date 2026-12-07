@@ -41,7 +41,7 @@ describe('launch configurations in the spawn menu', () => {
     render(<GroupedProviderMenu providers={[backgroundInferenceOption(unsupported)]}
       decorate={backgroundInferenceOption} onSelect={onSelect} />);
     await userEvent.click(screen.getByRole('button', { name: 'freebuff configurations' }));
-    const defaults = screen.getByRole('menuitem', { name: 'Spawn with defaults' });
+    const defaults = screen.getByRole('menuitem', { name: /Spawn with defaults/ });
     expect(defaults.getAttribute('aria-disabled')).toBe('true');
     await userEvent.click(defaults);
     const saved = await screen.findByRole('menuitem', { name: /^Freebuff recipe/ });

@@ -382,8 +382,8 @@ pub struct AgentNode {
     pub launch_configuration: Option<crate::preferences::spawn_configurations::SpawnConfiguration>,
     pub status: SessionStatus,
     pub cli_session_id: Option<String>, // Opaque ID from the agent CLI
-    pub worktree_name: Option<String>, // git worktree name (same as name for claude-backed providers)
-    pub use_worktree: bool,            // true = commands run in worktree, false = repo root
+    pub worktree_name: Option<String>,
+    pub use_worktree: bool, // true = commands run in worktree, false = repo root
     /// Whether the user has pinned this node for the Pinned Grid view
     /// (wayfinder #982). Persisted so a pinned node survives app restarts
     /// and stays in the user's focus set across sessions. Independent of

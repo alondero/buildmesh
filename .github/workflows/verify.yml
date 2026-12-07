@@ -84,6 +84,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
+          filter: blob:none
 
       - name: Classify the changed paths
         id: classify
@@ -115,6 +116,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
 
       - name: Check every manifest agrees on one version
         run: node scripts/check-manifest-versions.mjs
@@ -160,6 +164,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
 
       # The two dependency-free checks come first, before anything that compiles.
       # They need no install and finish in seconds, so an unpinned action or a
@@ -247,6 +254,9 @@ jobs:
       # no dependencies, and skipping it is the point of the job being seconds.)
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
 
       - name: Refuse to pass unless the frontend branch is fully green
         run: node scripts/ci/quality-gate.mjs
@@ -281,23 +291,29 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
+          filter: blob:none
 
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: "22"
-          cache: "npm"
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
 
       # `npm ci` must precede every step that loads a dependency. `test:lint`
       # runs the ESLint fixture verifier in-process, and on a clean runner it
       # died with ERR_MODULE_NOT_FOUND for 'eslint' when this step sat below it
       # (issue #1520). Cheap gates first, expensive build after.
       - name: Install frontend dependencies
-        run: npm ci
+        uses: ./.github/actions/install-frontend-deps
 
       - name: Check agent infrastructure and changed-code rules
         env:
           AGENT_DIFF_BASE: ${{ github.event.pull_request.base.sha || github.event.before || 'HEAD' }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           # test:agent runs check-agent-diff; test:readme runs the
           # README drift gate's in-memory tests; test:lint runs the
@@ -363,10 +379,12 @@ jobs:
       - name: ESLint fixtures verifier (issue #1542)
         run: npm run lint:fixtures
 
-      # Typecheck the frontend against the committed bindings and build the
-      # desktop + mobile bundles the budget gate below measures. `npm run build`
-      # runs `tsc` itself, so this step is just `npm run build` (no separate
-      # `tsc --noEmit`).
+      - name: Type-check generated PR feed fixtures
+        run: npm run check:wire-fixtures
+
+      - name: Validate Rust scoped test declarations
+        run: node scripts/harness.mjs gate rust-paths
+
       - name: Build desktop + mobile bundles
         run: npm run build
 
@@ -448,13 +466,13 @@ jobs:
       matrix:
         leg:
           - label: unit 1/2
-            args: "--pool=threads --shard=1/2 tests/unit"
+            args: "--pool=vmThreads --shard=1/2 tests/unit"
             browser: "false"
           - label: unit 2/2
-            args: "--pool=threads --shard=2/2 tests/unit"
+            args: "--pool=vmThreads --shard=2/2 tests/unit"
             browser: "false"
           - label: integration
-            args: "--pool=threads tests/integration"
+            args: "--pool=vmThreads tests/integration"
             browser: "true"
 
     steps:
@@ -467,16 +485,16 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
+          filter: blob:none
 
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: "22"
-          cache: "npm"
 
       # `npm ci` is a dependency of `npx vitest`, and of the browser install.
       - name: Install frontend dependencies
-        run: npm ci
+        uses: ./.github/actions/install-frontend-deps
 
       # The browser build is ~170 MB and the pinned Playwright version is what
       # selects it, so cache on the lockfile that pins that version: this leg
@@ -504,11 +522,6 @@ jobs:
         if: ${{ matrix.leg.browser == 'true' }}
         run: npx playwright install --with-deps chromium
 
-      # One vitest boot per leg over the files that leg owns. `--pool=threads`
-      # is required; the default forks pool silently times out inside CI's
-      # container and reports PASS(0) FAIL(0) exit 0, the same false-green we
-      # hit in worktrees (issue #1257). The suite directory is explicit (no
-      # `vitest run` default) so a new suite dir can't sneak in.
       - name: Run the ${{ matrix.leg.label }} vitest leg
         run: npx vitest run ${{ matrix.leg.args }}
 
@@ -534,20 +547,6 @@ jobs:
     # Codex dispatch smoke. A lost runner is caught well before this cap.
     timeout-minutes: 90
     env:
-      # `CARGO_BUILD_JOBS` is deliberately absent, and must stay absent. Cargo
-      # defaults it to the runner's core count (4 on ubuntu-latest, measured by
-      # the `nproc` below), so naming it here buys nothing — but rust-cache
-      # hashes every `CARGO*`/`RUST*` variable into its cache key, so setting it
-      # *only* here gave this job a different key from all seven shards and the
-      # non-shard pass. Measured on run 38000250072: this job restored
-      # `...-65c564bd-47ff76ef` and wrote its compile to that entry, while every
-      # other Rust job restored `...-ecb08f1d-47ff76ef`. The shared entry the
-      # compile was supposed to publish was therefore read by nobody: all eight
-      # downstream jobs recompiled the crate anyway (~39s here, ~59s per shard).
-      # The old `CARGO_BUILD_JOBS: "1"` was a memory-pressure workaround; the 8
-      # GB swapfile below plus the lower-peak linker is the real fix, and cargo
-      # already parallelises across the runner's four cores without being told.
-      #
       # Debug symbols are the bulk of this crate's build output and buy a
       # pass/fail test run nothing. They also cost memory and link time.
       CARGO_PROFILE_DEV_DEBUG: "0"
@@ -562,6 +561,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
 
       # Tauri 2 on Linux links against webkit2gtk-4.1, librsvg2, libayatana-
       # appindicator3, libxdo, OpenSSL, and (for RUSTFLAGS above) lld even when
@@ -582,72 +584,18 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: "22"
-          cache: "npm"
 
       - name: Install frontend dependencies
-        run: npm ci
+        uses: ./.github/actions/install-frontend-deps
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@89b12181fb390509a0842a86cc55eeb8eb928c1d # stable
 
-      # Cache the expensive Linux test build once. The shards and the bindings
-      # job restore this instead of rebuilding; the platform smoke jobs
-      # deliberately do not persist OS-specific target directories.
-      #
-      # `shared-key` is what keeps that to *one* cache entry. By default
-      # rust-cache keys on the job id, so the compile, the shards, and the
-      # non-shard pass each saved their own ~590 MB copy of the same dependency
-      # artifacts — nine jobs, and on a Cargo.lock bump every one of them a
-      # fresh entry. The repository sits at 9.98 GB of GitHub's 10 GB cache
-      # budget, so that duplication is what evicts the very entries that make
-      # this job's compile 54s instead of minutes (issue #2046). One key means
-      # one entry: the first job to finish saves it and the rest no-op.
-      #
-      # `shared-key` is necessary but NOT sufficient, and that is the trap this
-      # step sat in until issue #2046's second pass. rust-cache also folds a
-      # hash of every `CARGO*`/`RUST*` variable into the key, so two jobs only
-      # share an entry when those match as well — and this job's env had one the
-      # shards did not (`CARGO_BUILD_JOBS`). It still *reported* a hit, so nothing
-      # failed: it saved `...-65c564bd-47ff76ef` while all eight downstream jobs
-      # read `...-ecb08f1d-47ff76ef`, and each of them recompiled the crate. The
-      # env blocks above are now identical across the three jobs and
-      # `tests/agent-infra/rust-cache-key.test.mjs` fails the build if they drift.
       - name: Cache Rust build
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: "src-tauri -> target"
           shared-key: linux-rust-target
-
-      # Record the runner's disk and memory budget, drop the image's unused
-      # toolchains, and add swap. Uploaded as an artifact rather than only
-      # printed: a runner that dies mid-build never flushes its log, which is
-      # exactly how the first attempts of issue #1520 lost their evidence.
-      - name: Prepare the runner (disk cleanup + swap)
-        run: |
-          {
-            echo "=== before ==="
-            df -h /
-            free -h
-            nproc
-          } | tee runner-budget.txt
-          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost "$AGENT_TOOLSDIRECTORY"
-          sudo fallocate -l 8G /mnt/buildmesh-swap || sudo dd if=/dev/zero of=/mnt/buildmesh-swap bs=1M count=8192 status=none
-          sudo chmod 600 /mnt/buildmesh-swap
-          sudo mkswap /mnt/buildmesh-swap
-          sudo swapon /mnt/buildmesh-swap
-          {
-            echo "=== after image cleanup + swap ==="
-            df -h /
-            free -h
-          } | tee -a runner-budget.txt
-
-      - name: Upload the runner budget report
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: rust-build-runner-budget
-          path: runner-budget.txt
-          retention-days: 7
 
       # Only `dist/mobile` has to exist before the compile:
       # rust-embed folds it into the test binary
@@ -663,9 +611,8 @@ jobs:
       - name: Build the mobile bundle
         run: npm run build:mobile
 
-      - name: Compile the Rust test binaries
-        run: cargo test --locked --no-run
-        working-directory: src-tauri
+      - name: Compile and package the Rust test binaries
+        run: node scripts/ci/package-rust-test-binaries.mjs
 
       # Validate exact top-level ownership against the compiled test list.
       # The wildcard shard claims names outside the explicitly owned modules.
@@ -693,6 +640,13 @@ jobs:
         with:
           name: mobile-dist
           path: dist/mobile
+          retention-days: 1
+
+      - name: Upload the Rust test binaries
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rust-test-binaries
+          path: src-tauri/test-binaries
           retention-days: 1
 
       # Manual runs additionally exercise the real CLI contract at a known
@@ -738,23 +692,6 @@ jobs:
   # more now that the groups are cheap. Revisit if the slowest shard grows
   # past the setup cost again.
   #
-  # The job cap is the price of a lost runner: the guard below cannot fire on
-  # a runner that is gone, so the job waits out `timeout-minutes` before the
-  # CI retry can re-run it. The October 2026 `services` losses were this
-  # shape for a specific reason: cancelling a verification shelled out to
-  # procps `kill -KILL -<pid>`, and Ubuntu 24.04's kill keeps only the first
-  # digit of a negative id. A pid starting with 1 becomes -1, which signals
-  # every process the runner user can kill, including the runner agent, so
-  # the guard never runs. `process_util::kill_process_group` calls kill(2)
-  # with the whole id instead. At 40 minutes each of the five lost `services`
-  # runners in October 2026 held its run for 45-60 minutes.
-  #
-  # Raising the shard cap from 15 to 30 doubles what a lost runner costs the
-  # run before the CI retry can act, and that is the trade: a setup that can
-  # legitimately take sixteen minutes does not fit in fifteen. 30 is still
-  # well under the 40-minute cap whose five lost `services` runners held
-  # their run for 45-60 minutes.
-  #
   # The cap is the sum of the setup and the guard, and both halves are real
   # numbers rather than assumptions. The setup is the composite action's own
   # deadlines -- five minutes for `apt-get update`, two for the resolution
@@ -782,24 +719,6 @@ jobs:
     needs: rust-build
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    env:
-      # These must stay *identical* to `rust-build`'s and `rust-nonshard`'s, and
-      # that set is now exactly these four variables. Two separate things depend
-      # on it: cargo's own fingerprint (a differing RUSTFLAGS or profile-debug
-      # value forces every shard to recompile the crate the previous job just
-      # built), and rust-cache's cache key, which hashes every `CARGO*`/`RUST*`
-      # variable in the environment. A variable present here but absent in
-      # `rust-build` splits the one shared entry into two and silently throws
-      # away that job's compile — which is exactly what `CARGO_BUILD_JOBS` did
-      # (issue #2046). `tests/agent-infra/rust-cache-key.test.mjs` gates the set
-      # so the two jobs cannot drift apart again.
-      #
-      # No swapfile here, so these jobs must not raise their own link peak; they
-      # normally only run the prebuilt binary anyway.
-      CARGO_PROFILE_DEV_DEBUG: "0"
-      CARGO_PROFILE_TEST_DEBUG: "0"
-      CARGO_INCREMENTAL: "0"
-      RUSTFLAGS: "-C link-arg=-fuse-ld=lld"
     strategy:
       fail-fast: false
       matrix:
@@ -822,6 +741,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
 
       - uses: ./.github/actions/install-linux-build-deps
         with:
@@ -832,19 +754,16 @@ jobs:
           # had to fetch the whole set would not finish inside the job cap
           # anyway, and a diagnostic beats a cancelled job.
           install-timeout-minutes: 6
+          runtime-only: true
 
-      - name: Setup Rust
-        uses: dtolnay/rust-toolchain@89b12181fb390509a0842a86cc55eeb8eb928c1d # stable
-
-      # Warm cache from `rust-build`, which compiled the same targets. The
-      # shared key is `rust-build`'s: one entry for the whole Rust branch, so
-      # seven shards do not each keep a private copy of the same artifacts
-      # (issue #2046).
-      - name: Cache Rust build
-        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - name: Restore the Rust test binaries
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          workspaces: src-tauri -> target
-          shared-key: linux-rust-target
+          name: rust-test-binaries
+          path: src-tauri/test-binaries
+
+      - name: Make the Rust test binaries executable
+        run: chmod -R +x src-tauri/test-binaries/bin
 
       - name: Restore the built mobile assets
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -925,6 +844,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
 
       - uses: ./.github/actions/install-linux-build-deps
         with:
@@ -932,14 +854,29 @@ jobs:
           # .deb set is already cached and the install only unpacks it.
           install-timeout-minutes: 6
 
+      - name: Detect runnable Rust doctests
+        id: rust-doctests
+        run: echo "runnable=$(node scripts/ci/rust-doctests.mjs src-tauri/src)" >> "$GITHUB_OUTPUT"
+
       - name: Setup Rust
+        if: steps.rust-doctests.outputs.runnable == 'true'
         uses: dtolnay/rust-toolchain@89b12181fb390509a0842a86cc55eeb8eb928c1d # stable
 
       - name: Cache Rust build
+        if: steps.rust-doctests.outputs.runnable == 'true'
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: src-tauri -> target
           shared-key: linux-rust-target
+
+      - name: Restore the Rust test binaries
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rust-test-binaries
+          path: src-tauri/test-binaries
+
+      - name: Make the Rust test binaries executable
+        run: chmod -R +x src-tauri/test-binaries/bin
 
       - name: Restore the built mobile assets
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -962,7 +899,7 @@ jobs:
             --kill-grace-seconds 30 \
             --log cargo-http-fuzz.log \
             --label "The HTTP request fuzz smoke" \
-            -- cargo test --locked --lib http::fuzz -- --nocapture
+            -- node "$GITHUB_WORKSPACE/scripts/ci/run-rust-fuzz-smoke.mjs"
         working-directory: src-tauri
 
       # The matrix above runs every Rust unit test, and the coverage gate
@@ -972,6 +909,8 @@ jobs:
       # TS_RS_EXPORT_DIR here, so the crate's own .cargo/config.toml applies
       # and the bindings land in src/types/generated/.
       - name: Run Rust export, documentation, and integration tests
+        env:
+          RUNNABLE_DOCTESTS: ${{ steps.rust-doctests.outputs.runnable }}
         run: |
           # The same tested guard as the shards
           # (scripts/ci/run-guarded.mjs), at the 45-minute deadline this
@@ -985,13 +924,10 @@ jobs:
             --log cargo-nonshard-tests.log \
             --label "Rust export, documentation, and integration tests" \
             -- bash -euo pipefail -c '
-              cargo test --locked --lib export_bindings
-              cargo test --locked --doc
-              for test_file in tests/*.rs; do
-                test_target="${test_file##*/}"
-                test_target="${test_target%.rs}"
-                cargo test --locked --test "$test_target"
-              done
+              node "$GITHUB_WORKSPACE/scripts/ci/run-rust-nonshard.mjs"
+              if [ "$RUNNABLE_DOCTESTS" = true ]; then
+                cargo test --locked --doc
+              fi
             '
         working-directory: src-tauri
 
@@ -1117,15 +1053,17 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
 
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: "22"
-          cache: "npm"
 
       - name: Install frontend dependencies
-        run: npm ci
+        uses: ./.github/actions/install-frontend-deps
 
       # The browser build is ~170 MB and the pinned Playwright version is what
       # selects it, so cache on the lockfile that pins that version: this job
@@ -1197,12 +1135,14 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
 
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: "22"
-          cache: "npm"
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@89b12181fb390509a0842a86cc55eeb8eb928c1d # stable
@@ -1228,7 +1168,7 @@ jobs:
           cache-targets: ${{ matrix.os == 'windows-latest' }}
 
       - name: Install frontend dependencies
-        run: npm ci
+        uses: ./.github/actions/install-frontend-deps
 
       # Compile and link the real Tauri application on each remaining host,
       # including the frontend beforeBuildCommand, without spending time or
@@ -1264,25 +1204,11 @@ jobs:
   macos-candidate-audit-test:
     name: macOS candidate audit and Intel bundle names
     needs: changes
-    # A cold native Tauri build costs about twelve minutes, and it is the
-    # whole pull-request critical path when Rust changed (measured p50 14
-    # minutes over the first attempts of 8–14 Nov 2026). The compile, not
-    # the DMG, is that time. rust-cache restores the dependency artifacts
-    # and works around the macOS cache corruption itself, so this job no
-    # longer stays cold on purpose.
-    #
-    # A pull request must not save the cache. GitHub keeps a pull-request
-    # cache private to that pull request, and the repository is already at
-    # its 10 GB cap from copies no other pull request can read. Only a run
-    # on `main` publishes a cache every pull request can restore. Pushes
-    # and the weekly schedule are those runs; a pull request only restores.
-    # The first push after a lockfile change pays the cold build once.
-    #
     # Debug info is off for the same reason as the platform smoke: the
     # bundle-name check does not read symbols, and they dominate the link
     # and the cache entry.
-    if: (github.event_name == 'pull_request' && needs.changes.outputs.rust != 'false') || (github.event_name != 'pull_request' && github.ref == 'refs/heads/main')
-    runs-on: macos-15-intel
+    if: (github.event_name == 'pull_request' && needs.changes.outputs.rust != 'false') || (github.event_name != 'pull_request' && (github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main'))
+    runs-on: macos-15
     timeout-minutes: 35
     env:
       CARGO_PROFILE_DEV_DEBUG: "0"
@@ -1292,12 +1218,14 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
 
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: "22"
-          cache: "npm"
 
       - name: Run the native candidate audit CLI success path
         run: node --test tests/agent-infra/macos-candidate-audit.test.mjs
@@ -1316,11 +1244,11 @@ jobs:
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: "src-tauri -> target"
-          shared-key: macos-intel-audit
+          shared-key: macos-intel-cross-audit
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Install frontend dependencies
-        run: npm ci
+        uses: ./.github/actions/install-frontend-deps
 
       - name: Generate a disposable updater signing key
         shell: bash

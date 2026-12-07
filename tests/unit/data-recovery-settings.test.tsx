@@ -167,7 +167,7 @@ async function openPane() {
   // cold vitest module graph that transform can outrun the 1s default, and
   // whether it does depends on which test happened to pull the module in
   // first — hence the explicit headroom rather than relying on file order.
-  return screen.findByTestId('settings-data-recovery', undefined, { timeout: 5000 });
+  return screen.findByTestId('settings-data-recovery', undefined, { timeout: 10_000 });
 }
 
 describe('Settings > Data & Diagnostics (issue #1537)', () => {

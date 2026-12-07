@@ -47,6 +47,8 @@ pub enum TranscriptFormat {
     Mcode,
     OpenCode2,
     Cline,
+    Devin,
+    Perch,
 }
 
 impl TranscriptFormat {
@@ -63,6 +65,8 @@ impl TranscriptFormat {
             "mcode" => Some(Self::Mcode),
             "opencode" | "opencode2" => Some(Self::OpenCode2),
             "cline" => Some(Self::Cline),
+            "devin" => Some(Self::Devin),
+            "perch" => Some(Self::Perch),
             _ => None,
         }
     }
@@ -81,6 +85,8 @@ fn reader(format: TranscriptFormat) -> &'static dyn TranscriptReader {
         TranscriptFormat::Mcode => &McodeAdapter,
         TranscriptFormat::OpenCode2 => &OpenCode2Adapter,
         TranscriptFormat::Cline => &ClineAdapter,
+        TranscriptFormat::Devin => &DevinAdapter,
+        TranscriptFormat::Perch => &PerchAdapter,
     }
 }
 

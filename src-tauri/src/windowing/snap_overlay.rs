@@ -28,9 +28,10 @@
 
 use std::sync::Once;
 
+use crate::diagnostics::ipc::IpcEmitter;
 use anyhow::{Context, Result};
 use parking_lot::Mutex;
-use tauri::{Emitter, WebviewWindow};
+use tauri::WebviewWindow;
 use windows_sys::Win32::{
     Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, RECT, WPARAM},
     Graphics::Gdi::{GetStockObject, NULL_BRUSH},
@@ -321,7 +322,7 @@ fn emit_event(overlay: HWND, event: &str) {
     };
 
     if let Some(window) = window {
-        let _ = window.emit(event, ());
+        let _ = window.emit_ipc(event, ());
     }
 }
 

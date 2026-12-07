@@ -1,5 +1,20 @@
 import { vi } from 'vitest';
 import { cleanup, configure } from '@testing-library/react';
+import {
+  ReadableStream as NodeReadableStream,
+  TransformStream as NodeTransformStream,
+  WritableStream as NodeWritableStream,
+} from 'node:stream/web';
+
+for (const [name, value] of Object.entries({
+  ReadableStream: NodeReadableStream,
+  TransformStream: NodeTransformStream,
+  WritableStream: NodeWritableStream,
+})) {
+  if ((globalThis as Record<string, unknown>)[name] === undefined) {
+    Object.defineProperty(globalThis, name, { value, writable: true, configurable: true });
+  }
+}
 
 // Async-query budget (issues #1520, #2539)
 

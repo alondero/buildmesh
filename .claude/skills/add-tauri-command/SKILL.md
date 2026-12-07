@@ -26,6 +26,6 @@ Do not copy a file listed under `docs/development/module-map.md#seam-debt`. Thos
 
 From the worktree root, with `NODE_ENV=test`:
 
-`npx vitest run tests/unit/ipc-contract.test.ts tests/unit/tauri-ipc-seam.test.ts tests/unit/async-command-blocking.test.ts --pool=threads`
+`npx vitest run tests/unit/ipc-contract.test.ts tests/unit/tauri-ipc-seam.test.ts tests/unit/async-command-blocking.test.ts`
 
 Rust behaviour: from `src-tauri/`, `cargo test --lib <module>`. Build `dist/mobile` first (`npm run build:mobile`) when that directory is missing.

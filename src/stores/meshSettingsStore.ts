@@ -3,7 +3,7 @@ import { create } from 'zustand';
 import * as api from '../lib/tauri';
 import { getEffectiveWorktreeDir } from '../lib/paths';
 import { useMeshStore } from './meshStore';
-import type { AppPreferences, MeshRow, WorktreeDirectoryConfig } from '../lib/tauri';
+import type { AppPreferences, MeshCommand, MeshRow, WorktreeDirectoryConfig } from '../lib/tauri';
 import type { DetectedProject, ProjectPreset } from '../lib/projectPresets';
 
 /**
@@ -103,6 +103,7 @@ export interface MeshSettingsForm {
   rootRunCommand: string;
   defaultProvider: string;
   sandbox: boolean;
+  customCommands: MeshCommand[];
 }
 
 /** The worktree-strategy controls, as the form holds them. */
@@ -203,6 +204,7 @@ interface MeshSettingsState {
   save: (field: SettingsField, value: string | number | boolean) => Promise<void>;
   /** Fill Build/Run from a project preset — one round-trip of latency, not two. */
   applyPreset: (preset: ProjectPreset) => Promise<void>;
+  saveCustomCommands: (commands: MeshCommand[]) => Promise<void>;
   /** Re-read the effective worktree directory (the app default moved
    *  elsewhere, issue #1519). */
   refreshWorktreeDirectory: () => Promise<void>;
@@ -229,6 +231,7 @@ const INITIAL_FORM: MeshSettingsForm = {
   rootRunCommand: '',
   defaultProvider: '',
   sandbox: false,
+  customCommands: [],
 };
 
 const INITIAL_STRATEGY: WorktreeStrategyDraft = {
@@ -311,21 +314,25 @@ export const useMeshSettingsStore = create<MeshSettingsState>((set, get) => {
   // failed" that describes a project the user is no longer looking at.
   const ownsForm = (saveMeshId: number) => get().meshId === saveMeshId;
 
-  const runFormSave = async (saveMeshId: number, op: () => Promise<void>) => {
-    if (get().loadedMeshId !== saveMeshId || get().loading || get().loadError !== null) return;
+  const runFormSave = async (saveMeshId: number, op: () => Promise<void>): Promise<boolean> => {
+    if (get().loadedMeshId !== saveMeshId || get().loading || get().loadError !== null) return false;
     startSave();
     try {
       await op();
-      if (!ownsForm(saveMeshId)) return;
+      if (!ownsForm(saveMeshId)) return false;
       saveSucceeded();
+      return true;
     } catch (e) {
       // `console.error` preserves the audit trail in buildmesh.log for the
       // dev / bug-report path; the rendered banner shows the same message.
       console.error('Project setting save failed:', e);
-      if (!ownsForm(saveMeshId)) return;
+      if (!ownsForm(saveMeshId)) return false;
       saveFailed(e);
+      return false;
     }
   };
+
+  const refreshMeshSnapshot = () => useMeshStore.getState().refreshMeshes();
 
   /** Same guard, but the failure lands in the section-local `strategyError`.
    *  Resolves to whether the write landed, so a caller can gate a follow-up
@@ -440,6 +447,7 @@ export const useMeshSettingsStore = create<MeshSettingsState>((set, get) => {
             rootRunCommand: config.root_run_command ?? '',
             defaultProvider: config.default_provider ?? '',
             sandbox: config.sandbox,
+            customCommands: config.custom_commands ?? [],
           },
           strategy: {
             useWorktree: config.use_worktree,
@@ -485,30 +493,38 @@ export const useMeshSettingsStore = create<MeshSettingsState>((set, get) => {
           );
           return;
         }
-        case 'buildCommand':
+        case 'buildCommand': {
           set((state) => ({ form: { ...state.form, buildCommand: text } }));
-          await runFormSave(saveMeshId, () =>
-            api.updateMeshColumn(saveMeshId, 'build_command', text),
-          );
+          await runFormSave(saveMeshId, async () => {
+            await api.updateMeshColumn(saveMeshId, 'build_command', text);
+            await refreshMeshSnapshot();
+          });
           return;
-        case 'runCommand':
+        }
+        case 'runCommand': {
           set((state) => ({ form: { ...state.form, runCommand: text } }));
-          await runFormSave(saveMeshId, () =>
-            api.updateMeshColumn(saveMeshId, 'run_command', text),
-          );
+          await runFormSave(saveMeshId, async () => {
+            await api.updateMeshColumn(saveMeshId, 'run_command', text);
+            await refreshMeshSnapshot();
+          });
           return;
-        case 'rootBuildCommand':
+        }
+        case 'rootBuildCommand': {
           set((state) => ({ form: { ...state.form, rootBuildCommand: text } }));
-          await runFormSave(saveMeshId, () =>
-            api.updateMeshColumn(saveMeshId, 'root_build_command', text),
-          );
+          await runFormSave(saveMeshId, async () => {
+            await api.updateMeshColumn(saveMeshId, 'root_build_command', text);
+            await refreshMeshSnapshot();
+          });
           return;
-        case 'rootRunCommand':
+        }
+        case 'rootRunCommand': {
           set((state) => ({ form: { ...state.form, rootRunCommand: text } }));
-          await runFormSave(saveMeshId, () =>
-            api.updateMeshColumn(saveMeshId, 'root_run_command', text),
-          );
+          await runFormSave(saveMeshId, async () => {
+            await api.updateMeshColumn(saveMeshId, 'root_run_command', text);
+            await refreshMeshSnapshot();
+          });
           return;
+        }
         case 'defaultProvider':
           set((state) => ({ form: { ...state.form, defaultProvider: text } }));
           await runFormSave(saveMeshId, () =>
@@ -613,6 +629,18 @@ export const useMeshSettingsStore = create<MeshSettingsState>((set, get) => {
           api.updateMeshColumn(saveMeshId, 'build_command', preset.build),
           api.updateMeshColumn(saveMeshId, 'run_command', preset.run),
         ]);
+        await refreshMeshSnapshot();
+      });
+    },
+
+    saveCustomCommands: async (commands) => {
+      const saveMeshId = get().meshId;
+      if (saveMeshId === null) return;
+      set((state) => ({ form: { ...state.form, customCommands: commands } }));
+      const persistable = commands.filter((row) => row.name.trim() !== '' || row.command.trim() !== '');
+      await runFormSave(saveMeshId, async () => {
+        await api.updateMeshCustomCommands(saveMeshId, persistable);
+        await refreshMeshSnapshot();
       });
     },
 

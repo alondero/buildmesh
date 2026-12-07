@@ -15,5 +15,5 @@ export default {
   })),
   list_pending_worktree_removals: [],
   list_directory: { name: 'buildmesh', path: '/home/user/buildmesh', is_dir: true, children: [] },
-  node_changed_files: [],
+  node_changed_files: { files: [], total: 0, summary: { total: 0, added: 0, modified: 0, deleted: 0 } },
 };

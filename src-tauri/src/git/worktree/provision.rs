@@ -5,7 +5,6 @@
 //! builds a [`SpawnContext`] from mesh-row + node-row + optional warm-pool
 //! claim reads, hands it to [`provision_for_spawn`], and matches the
 //! [`ProvisionOutcome`] to drive the post-spawn bookkeeping
-//! (`forget_after_spawn`, name adoption, status writes).
 //!
 //! ## The four branches
 //!
@@ -29,8 +28,6 @@
 //!   mesh's `worktree_mode`, and `.worktreeinclude` is re-applied so the
 //!   agent sees the live source files, not the stale prewarm snapshot
 //!   (issue #639 gap 1). `entry` is what the caller hands to
-//!   `forget_after_spawn` AND uses as the source for the manual name
-//!   adoption (overwrites the node's stage-1 throwaway slug).
 //! - **`Created { host_path, elapsed_ms }`** — no warm entry (empty pool
 //!   or non-warm-eligible spawn). The cold path's
 //!   [`create_git_worktree`] runs `git worktree add -b <branch> <base_ref>`
@@ -72,8 +69,6 @@
 //! - its 2026-06-13 amendment — the `git worktree add` shell-out exception
 //! - its 2026-06-27 amendment — this module's creation
 //! - `CONTEXT.md` — Spawn Context / Spawn Source vocabulary
-
-use tauri::Emitter as _;
 
 // ─── Fetch helpers (PR-spawn head fetch + fork remote registration) ───────
 
@@ -328,19 +323,29 @@ pub(crate) fn locked_fetch_pr_head(
     head_repo_owner: Option<&str>,
     head_repo_clone_url: Option<&str>,
 ) -> bool {
-    // Bounded wait, matching `locked_fetch_origin`: a PR spawn must not
-    // queue for minutes behind a wedged manual sync holding this mesh's
-    // lock. On timeout we return `false`, which the spawn orchestrator
-    // already handles as "head unfetchable" — it falls back to the mesh's
-    // base_ref and raises the `pr_head_unfetchable` toast (ADR 0001).
-    crate::git::sync_lock::try_with_mesh_sync_lock_timeout(
+    let op_key = format!(
+        "fetch_pr_head:{}:{}:{}",
+        head_repo_owner.unwrap_or(""),
+        head_repo_clone_url.unwrap_or(""),
+        head_ref
+    );
+    crate::git::sync_lock::try_with_mesh_sync_lock_timeout_coalesced(
         project_root,
+        &op_key,
         crate::git::sync::SPAWN_SYNC_LOCK_TIMEOUT,
-        || match (head_repo_owner, head_repo_clone_url) {
-            (Some(owner), Some(clone_url)) => {
-                fetch_fork_head(project_root, owner, clone_url, head_ref)
+        || {
+            let Some(_permit) = crate::git::fetch_gate::global_gate().acquire(
+                crate::git::fetch_gate::FetchPriority::Foreground,
+                crate::git::sync::SPAWN_SYNC_LOCK_TIMEOUT,
+            ) else {
+                return false;
+            };
+            match (head_repo_owner, head_repo_clone_url) {
+                (Some(owner), Some(clone_url)) => {
+                    fetch_fork_head(project_root, owner, clone_url, head_ref)
+                }
+                _ => fetch_single_ref(project_root, head_ref),
             }
-            _ => fetch_single_ref(project_root, head_ref),
         },
     )
     .unwrap_or_else(|| {
@@ -601,15 +606,6 @@ pub struct ProvisionHooks {
     pub pool_was_drained_by_this_spawn: bool,
 }
 
-/// Side-effect surface for post-provision work. The provisioner is the only
-/// caller; the methods map 1:1 to the two events that follow a successful
-/// outcome — the Manual-only name adoption (Issue/PR keep their own
-/// `gh{N}-`/`pr{N}-` name) and the optional pool-refresh/refill thread.
-///
-/// Trait rather than direct `AppHandle` so tests assert side effects without
-/// standing up a Tauri test context. The semantic naming (`on_*`) names the
-/// what-happened; the production impl builds the wire payload (`NodeRenamed`)
-/// and the per-mesh maintenance thread from those arguments.
 pub(crate) trait ProvisionSink: Sync {
     /// Return a refused manual upgrade to the pool without adopting its slug.
     fn return_warm_row(
@@ -628,24 +624,6 @@ pub(crate) trait ProvisionSink: Sync {
     /// when the directory has become the agent's worktree.
     fn forget_warm_row(&self, id: i64);
 
-    /// Adopt the pool's pre-assigned slug onto a Manual node: persist it as
-    /// the row's identity (`name` AND `worktree_name` AND `worktree_path`,
-    /// one write — see `db::adopt_manual_pool_slug_with_path`) AND announce
-    /// via `node-renamed` so the
-    /// frontend's optimistic stage-1 row re-labels. Three consequences of one
-    /// decision — kept as a single trait method because they must be
-    /// atomic-ish: a partial application leaves either the on-disk name, the
-    /// in-memory one, or the close path's removal target out of sync. The
-    /// last of those is what leaked worktrees in #1080.
-    ///
-    /// Called for every Manual spawn that *claimed* a warm entry, whichever
-    /// on-disk outcome it reached; Issue/PR spawns keep their own
-    /// `gh{N}-`/`pr{N}-` identity per CONTEXT.md *Spawn Source*.
-    ///
-    /// Issue #1519: also persists the exact resolved `worktree_path` (raw
-    /// form) so the close path derives its removal directory from the
-    /// configured location, not the stage-1 throwaway. `None` preserves the
-    /// legacy fallback (pre-#1519 rows).
     fn adopt_manual_slug(&self, node_id: i64, slug: &str, worktree_path: Option<&str>);
 
     /// Schedule the single post-spawn pool-maintenance task. Called only
@@ -655,19 +633,7 @@ pub(crate) trait ProvisionSink: Sync {
     fn on_pool_maintenance_required(&self, mesh_id: i64, do_refresh: bool, do_refill: bool);
 }
 
-/// Production sink: emits via `AppHandle::emit`, writes through the DB,
-/// and spawns the maintenance thread via `std::thread::spawn`. Owns a clone
-/// of the AppHandle so the provisioner's `&dyn ProvisionSink` parameter is
-/// lifetime-free.
-///
-/// All DB-touching methods gate on `db::is_initialized()` — when the DB
-/// is not initialised (e.g. a unit test that doesn't spin one up) the
-/// sink is a no-op for the DB side of each method. This keeps the
-/// provisioner itself free of `is_initialized` checks; if the seam needs
-/// to add a new DB side effect in the future, the sink owns where the
-/// gate lives.
-pub(crate) struct AppHandleSink {
-    pub(crate) app: tauri::AppHandle,
+pub(crate) struct WarmPoolSink {
     /// The pool-agnostic claim seam (issue #2533). The sink reaches the
     /// pre-spawn pool through this consumer-owned interface rather than by
     /// naming the pool's module — that is what keeps the dependency direction
@@ -675,7 +641,7 @@ pub(crate) struct AppHandleSink {
     pub(crate) warm_claim: Box<dyn super::warm::WarmClaim>,
 }
 
-impl ProvisionSink for AppHandleSink {
+impl ProvisionSink for WarmPoolSink {
     fn return_warm_row(
         &self,
         entry: &super::warm::ClaimedWarmEntry,
@@ -694,36 +660,17 @@ impl ProvisionSink for AppHandleSink {
     }
 
     fn adopt_manual_slug(&self, node_id: i64, slug: &str, worktree_path: Option<&str>) {
-        // DB write first; emit on success only. A failed DB write leaves
-        // the row's identity stale, which the next manual rename (or
-        // stage-2 reconcile) can correct — but a stale `node-renamed` emit
-        // would also re-label the frontend's optimistic stage-1 row to a
-        // value the DB doesn't carry, which is the harder case to undo.
-        //
-        // `adopt_manual_pool_slug_with_path` writes `name`, `worktree_name`
-        // AND `worktree_path` together (issue #1519). Do NOT narrow this to
-        // a name-only update: the close path derives its removal directory
-        // from `worktree_name`/`worktree_path`, so a name-only adoption
-        // silently leaks the worktree on every close (#1080).
         if crate::db::is_initialized() {
             if let Err(e) =
                 crate::db::adopt_manual_pool_slug_with_path(node_id, slug, worktree_path)
             {
                 tracing::warn!(
-                    "AppHandleSink::adopt_manual_slug: DB write failed for node {} ({}); \
-                     skipping the node-renamed emit so the frontend can't re-label to a value the DB doesn't carry",
-                    node_id, e
+                    "WarmPoolSink::adopt_manual_slug: DB write failed for node {} ({})",
+                    node_id,
+                    e
                 );
-                return;
             }
         }
-        let _ = self.app.emit(
-            "node-renamed",
-            crate::session_naming::NodeRenamedPayload {
-                node_id,
-                name: slug.to_string(),
-            },
-        );
     }
 
     fn on_pool_maintenance_required(&self, mesh_id: i64, do_refresh: bool, do_refill: bool) {
@@ -754,7 +701,6 @@ impl ProvisionSink for AppHandleSink {
 /// `host_path` is carried on every variant so the caller can drive the rest
 /// of the spawn (PTY open, sandbox dispatch) without re-deriving it. `entry`
 /// is only present on the warm outcomes; the caller uses it to drive the
-/// post-spawn `forget_after_spawn` and name-adoption bookkeeping. `elapsed_ms`
 /// is the wall-clock cost of the worktree-doing branch; `Reused` is the
 /// no-op short-circuit and carries no timing (the elapsed value would just be
 /// `Path::exists()`'s negligible cost).
@@ -780,13 +726,6 @@ pub enum ProvisionOutcome {
         host_path: String,
         elapsed_ms: u64,
     },
-    /// Manual spawn adopted a warm entry in place — the pool's pre-assigned
-    /// slug is the node's name; `git checkout -b <branch>` aligned the
-    /// worktree's mode with the mesh's `worktree_mode` and re-applied
-    /// `.worktreeinclude`. `entry` is the claim the caller hands to
-    /// `warm_pool::forget_after_spawn` AND uses as the source for the manual
-    /// name adoption (the warm entry's `preassigned_name` overwrites the
-    /// node's stage-1 throwaway slug).
     Upgraded {
         entry: super::warm::ClaimedWarmEntry,
         host_path: String,
@@ -802,7 +741,6 @@ pub enum ProvisionOutcome {
 /// `Reused` / `Adopted` / `Upgraded` / `Created`; the orchestrator reads
 /// only `host_path` (for command construction) and the per-branch elapsed
 /// timing (for the spawn_timer log) — the post-success bookkeeping
-/// (`forget_after_spawn`, Manual name adoption, `post_spawn_maintenance`
 /// trigger) is owned by this function and dispatches through [`ProvisionSink`].
 ///
 /// Issue/PR warm failures use the ownership-aware cold fallback. A refused
@@ -877,10 +815,6 @@ pub fn provision_for_spawn(
 
     let warm_result: Result<Option<ProvisionOutcome>, (String, super::warm::ClaimedWarmEntry)> =
         if let Some(entry) = warm_entry_for_cleanup {
-            // Manual spawns adopt the pool's pre-assigned slug (it's the node's
-            // `worktree_name` by the time this fn runs — see orchestrator's
-            // pre-call rename); Issue/PR spawns keep the node's own deterministic
-            // `gh{N}-`/`pr{N}-` name.
             let branch_name = ctx
                 .node
                 .worktree_name
@@ -1093,11 +1027,6 @@ pub fn provision_for_spawn(
 
     Ok(outcome)
 }
-
-// Note: production callers should prefer `AppHandleSink` (owning an
-// `AppHandle`) over passing `&NullSink` so the side-effect surface is
-// explicit at the call site. `NullSink` is the test-time escape hatch
-// for fixtures that don't exercise post-success hooks.
 
 #[cfg(test)]
 #[path = "provision_tests.rs"]

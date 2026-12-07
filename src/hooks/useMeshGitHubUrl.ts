@@ -15,7 +15,7 @@
 import { createDualKeyCache } from '../lib/pathInvalidatedCache';
 import { usePathInvalidatedQuery } from './usePathInvalidatedQuery';
 import { getGitHubUrlForMesh } from '../lib/tauri';
-import { isMeshFolderMissing } from '../lib/meshFolder';
+import { isMeshGitUnavailable } from '../lib/meshFolder';
 
 const urlClient = createDualKeyCache<number, string | null>({
   fetcher: getGitHubUrlForMesh,
@@ -25,7 +25,7 @@ const urlClient = createDualKeyCache<number, string | null>({
   // worktrees keep firing GIT_CHANGED — each one used to be a fresh
   // failing IPC call. Stop refetching until the mesh is re-pointed or the
   // user asks for a refresh.
-  stopOnError: isMeshFolderMissing,
+  stopOnError: isMeshGitUnavailable,
 });
 
 /**

@@ -8,6 +8,7 @@ import { useHarnessLogins } from '../../hooks/useHarnessLogins';
 import { HarnessLoginMenu } from './HarnessLoginMenu';
 import { SpawnChoiceSearch } from './SpawnChoiceSearch';
 import { useUIStore } from '../../stores/uiStore';
+import { hasLimitedLiveStatus } from '../../lib/status';
 
 export interface GroupedProviderMenuProps {
   /** Frontend view of the Spawn Menu (ADR-0016). Already in harness
@@ -247,10 +248,11 @@ export function GroupedProviderMenu({
                 tabIndex={flatIndexById.get(option.id) === activeIndex ? 0 : -1}
                 data-spawn-id={option.id} data-spawn-harness={option.harness_id}
                 aria-label={option.unavailable_reason ? option.label : [option.label, option.verification_warning].filter(Boolean).join(' — ')}
+                aria-description={!option.is_proxied && !option.configuration && hasLimitedLiveStatus(option.capabilities) ? 'Limited live status' : undefined}
                 aria-haspopup={configurable(option) ? 'menu' : undefined}
                 aria-expanded={configurable(option) ? submenu?.option.id === option.id : undefined}
                 aria-disabled={Boolean(option.unavailable_reason)}
-                title={option.unavailable_reason ?? option.verification_warning ?? undefined}
+                title={option.unavailable_reason ?? option.verification_warning ?? (!option.is_proxied && !option.configuration && hasLimitedLiveStatus(option.capabilities) ? 'Live status is limited for this harness' : undefined)}
                 onClick={(e) => { e.stopPropagation(); if (!option.unavailable_reason) pick(option.id, e.altKey); }}
                 onMouseEnter={(e) => { if (!editing.current) e.currentTarget.focus({ preventScroll: true }); }}
                 onFocus={() => syncCaretToFocus(option.id)}
@@ -272,6 +274,7 @@ export function GroupedProviderMenu({
               >
                 <ProviderIcon providerId={option.provider_id ?? option.harness_id} className="h-3.5 w-3.5 shrink-0" />
                 <span className="min-w-0 flex-1"><span className="block truncate">{option.label}</span>{option.unavailable_reason && <span className="block whitespace-normal text-text-secondary">{option.unavailable_reason}</span>}{option.verification_warning && <span className="block whitespace-normal text-status-warning">{option.verification_warning}</span>}</span>
+                {!option.is_proxied && !option.configuration && hasLimitedLiveStatus(option.capabilities) && <span aria-hidden="true" className="shrink-0 text-2xs text-text-muted">Limited status</span>}
               </button>
               {configurable(option) && <button type="button" tabIndex={-1} aria-label={choosesLogin(option) ? `${option.label} logins` : `${option.label} configurations`}
                 aria-haspopup="menu" aria-expanded={submenu?.option.id === option.id}

@@ -420,8 +420,54 @@ describe('TerminalRegistry', () => {
       expect(inst!.attachedContainer).toBeNull();
     });
 
+    it('re-attaches a pane without re-subscribing the persistent terminal output channel', async () => {
+      const first = document.createElement('div');
+      const second = document.createElement('div');
+      const inst = await registry.attach(1, first);
+      expect(inst).not.toBeNull();
+      vi.mocked(invoke).mockClear();
+
+      registry.detach(1);
+      const reattached = await registry.attach(1, second);
+
+      expect(reattached).toBe(inst);
+      expect(
+        vi.mocked(invoke).mock.calls.filter(([command]) =>
+          command === 'subscribe_agent_output' || command === 'unsubscribe_agent_output'
+        ),
+      ).toEqual([]);
+    });
+
     it('detach is safe for non-existent node', () => {
       expect(() => registry.detach(999)).not.toThrow();
+    });
+
+    it('throttles detached output instead of parsing it at frame cadence', async () => {
+      vi.useFakeTimers();
+      try {
+        const container = document.createElement('div');
+        const inst = await registry.attach(1, container);
+        vi.runOnlyPendingTimers();
+        const writeSpy = vi.mocked(inst!.term.write);
+        writeSpy.mockClear();
+        const subscribeCall = vi.mocked(invoke).mock.calls.find(
+          ([command]) => command === 'subscribe_agent_output',
+        );
+        expect(subscribeCall).toBeDefined();
+        const { onChunk } = subscribeCall![1] as {
+          onChunk: { onmessage: (message: unknown) => void };
+        };
+
+        registry.detach(1);
+        onChunk.onmessage(new Uint8Array(64).fill(65));
+        vi.advanceTimersByTime(100);
+        expect(writeSpy).not.toHaveBeenCalled();
+
+        vi.advanceTimersByTime(200);
+        expect(writeSpy).toHaveBeenCalledTimes(1);
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it('coalesces a quiet container-resize burst into one terminal fit', async () => {

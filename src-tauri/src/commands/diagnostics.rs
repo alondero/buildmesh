@@ -21,6 +21,13 @@ use serde::Serialize;
 use tauri::command;
 use ts_rs::TS;
 
+use crate::diagnostics::ipc::{record_commands, IpcCommandMetrics};
+
+#[command]
+pub fn report_ipc_metrics(rows: Vec<IpcCommandMetrics>) {
+    record_commands(rows);
+}
+
 /// The absolute diagnostic locations for the running process.
 ///
 /// Generated to `src/types/generated/DiagnosticPaths.ts`; the frontend imports
@@ -54,6 +61,13 @@ pub fn get_diagnostic_paths() -> Result<DiagnosticPaths, String> {
         "Buildmesh's diagnostic paths are not available in this process".to_string()
     })?;
     Ok(DiagnosticPaths::from_resolved(&paths))
+}
+
+#[command]
+pub fn renderer_heartbeat(webview: tauri::Webview, visible: bool, ipc_in_flight: Vec<String>) {
+    if webview.label() == "main" {
+        crate::diagnostics::heartbeat::receive(visible, ipc_in_flight);
+    }
 }
 
 impl DiagnosticPaths {

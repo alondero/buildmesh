@@ -20,8 +20,8 @@ export function focusNode(nodeId: number, options: NodeFocusOptions = {}): boole
 
   const ui = useUIStore.getState();
   if (options.view === 'mesh' && (ui.viewMode !== 'single' || options.scope === 'node')
-    && useMeshStore.getState().selectedMeshId !== node.mesh_id) {
-    enterMesh(node.mesh_id);
+    && (ui.viewMode === 'chat' || useMeshStore.getState().selectedMeshId !== node.mesh_id)) {
+    enterMesh(node.mesh_id, { view: 'mesh' });
   } else if (options.view === 'single') {
     if (options.scope !== 'current' && useMeshStore.getState().selectedMeshId !== node.mesh_id) {
       enterMesh(node.mesh_id);
@@ -33,8 +33,7 @@ export function focusNode(nodeId: number, options: NodeFocusOptions = {}): boole
   return true;
 }
 
-/** Re-entering the selected mesh restores its grid, including from Single. */
-export function enterMesh(meshId: number, options: { probeTab?: ProbeTab; nodeId?: number } = {}): boolean {
+export function enterMesh(meshId: number, options: { probeTab?: ProbeTab; nodeId?: number; view?: 'mesh' | 'chat' } = {}): boolean {
   if (options.nodeId !== undefined) {
     const node = useAgentNodeStore.getState().nodesById[options.nodeId];
     if (!node || node.status === 'archived' || node.mesh_id !== meshId) return false;
@@ -44,9 +43,15 @@ export function enterMesh(meshId: number, options: { probeTab?: ProbeTab; nodeId
     useMeshStore.getState().selectMesh(meshId);
   }
   const ui = useUIStore.getState();
-  ui.setViewMode('mesh');
+  ui.setViewMode(options.view ?? (ui.viewMode === 'chat' && options.nodeId === undefined ? 'chat' : 'mesh'));
   if (options.probeTab) ui.openProbeTab(options.probeTab);
   return true;
+}
+
+export function enterMeshChat(): void {
+  const ui = useUIStore.getState();
+  ui.setViewMode('chat');
+  if (useMeshStore.getState().selectedMeshId === null) ui.requestOpenScopePicker();
 }
 
 /** Scope the Circuits snapshot before requesting a run within it. */

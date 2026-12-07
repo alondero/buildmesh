@@ -140,8 +140,13 @@ wrap-up and feedback phases: `BUILDMESH_HANDOFF_V1: READY` or `BLOCKED`. A valid
 result advances its matching report gate without calling the Circuit classifier,
 after the same session, input, freshness and known-work checks. READY means the
 assigned phase is ready for its next gate; independent review still decides
-approval. Older reports without a result use the configured classifier, and an
-exhausted classifier budget still requires an explicit evidence recheck.
+approval. BLOCKED is not a progress status: it means there is no mergeable or
+reviewable change, missing permission or access stops all progress, or a person
+must make a non-obvious product or scope decision. Unfinished implementation,
+fixes, verification or background work should produce no result line; the missing
+result reminder continues that work. Older reports without a result use the
+configured classifier, and an exhausted classifier budget still requires an
+explicit evidence recheck.
 
 A person can move a stuck agent step on by hand from the Overview tab. This is
 for a step Autopilot is still waiting on when the person knows better: the
@@ -183,9 +188,12 @@ stable. The All sessions menu remains available when the card is narrow.
 
 Both flows review a published pull request. The title-bar preset first asks the
 source to commit, push and open a pull request (`publish`), and waits for that
-turn's `BUILDMESH_HANDOFF_V1` result; a blocked publication waits for a person to
-approve continuing. The issue-driven blueprint already requires the
-implementer's pull request before its reviewer is spawned.
+turn's `BUILDMESH_HANDOFF_V1` result. Publication is blocked only when there is
+nothing publishable, access or permission prevents publication, or a person must
+make a non-obvious product decision; unfinished source work is continued instead.
+A valid blocked publication waits for a person to approve continuing. The
+issue-driven blueprint already requires the implementer's pull request before
+its reviewer is spawned.
 
 Review findings are returned through the circuit run's existing feedback step
 to the source agent, which commits and pushes its fixes. The source's terminal
@@ -209,11 +217,13 @@ commit's own workflow run, and only then squash-merges. The hand-off
 authorises the rebase and the conflict resolution explicitly, because an agent
 told only to *report* a conflict reads that as unauthorised and stops. The
 boundary is explicit too: a conflict that cannot be resolved without changing
-what the reviewer approved is reported instead of merged. The rebase rewrites
-the approved commits, so a branch protection rule that dismisses a stale
-approval leaves the merge blocked; that is the "the merge stays blocked for
-any other reason" stop condition, and the agent reports it. The run completes
-once that prompt is delivered: it does not wait for the merge.
+what the reviewer approved is reported instead of merged. A failing required
+check is repair work within the approved scope before it can be a stop reason;
+the agent must diagnose and correct mechanical or behavior-preserving failures
+without weakening the check. The rebase rewrites the approved commits, so a
+branch protection rule that dismisses a stale approval can still prevent the
+merge, and the agent reports it. The run completes once that prompt is
+delivered: it does not wait for the merge.
 
 The issue-driven blueprint then verifies the merge instead of trusting the
 report: `merge_wait` classifies the implementer's turn and `merge_verify`
@@ -442,7 +452,8 @@ circuit outcomes, not agent lifecycle statuses. Circuit reviewer prompts now
 ask for a
 final `BUILDMESH_REVIEW_V1: APPROVE`, `REQUEST_CHANGES`, or `BLOCKED` line
 (the prefix is required for each value). Fix feedback in the node-review preset
-asks for `BUILDMESH_HANDOFF_V1: READY` or `BLOCKED`. Valid result lines route
+asks for `BUILDMESH_HANDOFF_V1: READY` or `BLOCKED`, with the same narrow
+BLOCKED meaning as the issue-driven phases. Valid result lines route
 without another model call; malformed or conflicting result lines cannot approve.
 The full report still carries findings and verification. Legacy free-form reports
 reuse the configured Autopilot classifier and existing verdict fallback.

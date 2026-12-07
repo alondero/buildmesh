@@ -4,6 +4,7 @@ import { useAgentNodeStore, type AgentNode } from './agentNodeStore';
 import { useMeshStore } from './meshStore';
 import { useCompanionStore } from './companionStore';
 import type { CompanionTask } from '../types/generated/CompanionTask';
+import type { OpenPr } from '../lib/tauri/github';
 
 export interface RoomMessage {
   id: string;
@@ -13,12 +14,37 @@ export interface RoomMessage {
   at: number;
   nodeId?: number;
   recipient?: string;
+  recipientNodeId?: number;
   receipt?: string;
 }
 
 type Room = { messages: RoomMessage[]; storageError?: string };
 const emptyRoom: Room = { messages: [] };
 const storageKey = (meshId: number) => `buildmesh.mesh-chat.v1.${meshId}`;
+const nodeNamesKey = 'buildmesh.mesh-chat.names.v1';
+
+function readNodeNames(): Record<number, string> {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(nodeNamesKey) ?? '{}');
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const names: Record<number, string> = {};
+    for (const [id, name] of Object.entries(parsed)) {
+      const nodeId = Number(id);
+      if (Number.isInteger(nodeId) && typeof name === 'string') names[nodeId] = name;
+    }
+    return names;
+  } catch {
+    return {};
+  }
+}
+
+function persistNodeNames(nodeNames: Record<number, string>) {
+  try {
+    localStorage.setItem(nodeNamesKey, JSON.stringify(nodeNames));
+  } catch {
+    return;
+  }
+}
 
 function readRoom(meshId: number): Room {
   try {
@@ -31,9 +57,12 @@ function readRoom(meshId: number): Room {
   }
 }
 
-export const useMeshRooms = create<{ rooms: Record<number, Room>; openId: number | null }>(() => ({ openId: null, rooms: {} }));
+export const useMeshRooms = create<{
+  rooms: Record<number, Room>;
+  nodeNames: Record<number, string>;
+}>(() => ({ rooms: {}, nodeNames: readNodeNames() }));
 
-const emptyComposer = { target: 'assistant', draft: '', sending: false, error: '' };
+const emptyComposer = { draft: '', sending: false, error: '' };
 type Composer = typeof emptyComposer;
 const useComposers = create<{ byMesh: Record<number, Composer> }>(() => ({ byMesh: {} }));
 export const useComposer = (meshId: number) => useComposers(s => s.byMesh[meshId] ?? emptyComposer);
@@ -64,6 +93,17 @@ export function postMessage(meshId: number, message: RoomMessage) {
   useMeshRooms.setState(s => ({ rooms: { ...s.rooms, [meshId]: { messages, storageError } } }));
 }
 
+export function reportPullRequest(node: AgentNode, pr: OpenPr): void {
+  postMessage(node.mesh_id, {
+    id: `pr/${node.id}/${pr.number}`,
+    at: Date.now(),
+    author: node.name,
+    nodeId: node.id,
+    kind: 'node',
+    text: `Pull request #${pr.number} is open${pr.draft ? ' (draft)' : ''}: ${pr.title} — ${pr.url}`,
+  });
+}
+
 function reportNode(node: AgentNode, previous?: AgentNode) {
   const event = node.lifecycle?.status === node.status ? node.lifecycle : undefined;
   const previousEvent = previous?.lifecycle;
@@ -87,10 +127,18 @@ function reportCompanion(task: CompanionTask | null) {
   if (text) postMessage(task.mesh_id, { id: `companion/${task.id}/${task.revision}`, at, author: 'Companion', kind: 'assistant', text });
 }
 
+function noteNodeName(node: AgentNode) {
+  if (useMeshRooms.getState().nodeNames[node.id] === node.name) return;
+  const nodeNames = { ...useMeshRooms.getState().nodeNames, [node.id]: node.name };
+  useMeshRooms.setState({ nodeNames });
+  persistNodeNames(nodeNames);
+}
+
 export function watchMeshRooms() {
   const watchNodes = (nodes: Record<number, AgentNode>, previous: Record<number, AgentNode>) => {
     if (nodes === previous) return;
     for (const node of Object.values(nodes)) {
+      noteNodeName(node);
       if (previous[node.id] !== node) reportNode(node, previous[node.id]);
     }
   };
@@ -104,10 +152,10 @@ export function watchMeshRooms() {
     if (s.meshes === previous.meshes) return;
     for (const mesh of previous.meshes) {
       if (s.meshesById.has(mesh.id)) continue;
-      const { rooms, openId } = useMeshRooms.getState();
+      const { rooms } = useMeshRooms.getState();
       const nextRooms = { ...rooms };
       delete nextRooms[mesh.id];
-      useMeshRooms.setState({ rooms: nextRooms, openId: openId === mesh.id ? null : openId });
+      useMeshRooms.setState({ rooms: nextRooms });
       const drafts = { ...useComposers.getState().byMesh };
       delete drafts[mesh.id];
       useComposers.setState({ byMesh: drafts });

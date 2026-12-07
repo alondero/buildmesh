@@ -3,8 +3,13 @@ import { diffFileAgainstHead, type DiffResult } from '../../lib/tauri';
 import { useChangedFiles } from '../../hooks/useChangedFiles';
 import { fileDiffStatusMeta } from '../../lib/status';
 import { ChangedFileRow } from './ChangedFileRow';
+import { ChangedFileList } from '../shared/ChangedFileList';
 import { addToast } from '../../stores/toastStore';
 import { formatError } from '../../lib/errorUtils';
+
+const ROW_HEIGHT = 20;
+
+const LIST_MAX_HEIGHT = 'max-h-64';
 
 /** Lucide chevron-right, rotated 90° when the section is expanded.
  *  Matches the FileTree rows' chevron — keeps the probe body's expand
@@ -48,7 +53,7 @@ export function ChangedFilesSection({
   // went stale until remount). Issue #2328: the hook now reports the three
   // outcomes separately instead of collapsing "nothing known" into `[]`, so a
   // failed status fetch can no longer render as a confident "No changes".
-  const { files, loading, error, stale, refresh } = useChangedFiles(rootPath || null);
+  const { files, total, truncated, loading, error, stale, refresh } = useChangedFiles(rootPath || null);
   const [expanded, setExpanded] = useState(true);
 
   // get_git_status returns paths relative to the repo root, which is exactly
@@ -97,14 +102,21 @@ export function ChangedFilesSection({
               ? 'Change status unavailable'
               : stale
                 ? 'Last known change count — the latest refresh failed'
-                : undefined
+                : truncated
+                  ? `Showing the first ${files.length} of ${total} changed files`
+                  : undefined
           }
         >
-          {files === null ? '—' : files.length}
+          {files === null ? '—' : truncated ? `${files.length}/${total}` : files.length}
         </span>
       </button>
       {expanded && (
         <div className="pb-1">
+          {truncated && files !== null && (
+            <div className="px-3 py-1.5 text-text-muted text-xs">
+              Showing the first {files.length} of {total} changed files.
+            </div>
+          )}
           {/* Last known rows are still useful after a background refresh
               fails, but they must not read as current. The label plus Retry
               lives here rather than in the toast stream so it stays attached
@@ -145,24 +157,30 @@ export function ChangedFilesSection({
           ) : files.length === 0 ? (
             <div className="px-3 py-1.5 text-text-muted text-xs">No changes</div>
           ) : (
-            files.map((file) => {
-              const meta = fileDiffStatusMeta(file.status);
-              return (
-              <button
-                key={file.path}
-                onClick={() => handleClick(file.path)}
-                title={file.path}
-                className={`
-                  w-full flex items-center gap-2 px-2 py-0.5 text-xs font-mono text-left
-                  hover:bg-bg-card transition-colors
-                  ${selectedFile === file.path ? 'bg-bg-overlay' : ''}
-                `}
-                style={{ paddingLeft: 20 }}
-              >
-                <ChangedFileRow file={file} meta={meta} />
-              </button>
-              );
-            })
+            <ChangedFileList
+              files={files}
+              estimatedRowHeight={ROW_HEIGHT}
+              selectedPath={selectedFile}
+              resetKey={rootPath}
+              className={`${LIST_MAX_HEIGHT} min-h-0 overflow-y-auto overflow-x-hidden`}
+              renderRow={(file) => {
+                const meta = fileDiffStatusMeta(file.status);
+                return (
+                  <button
+                    onClick={() => handleClick(file.path)}
+                    title={file.path}
+                    className={`
+                      w-full flex items-center gap-2 px-2 py-0.5 text-xs font-mono text-left
+                      hover:bg-bg-card transition-colors
+                      ${selectedFile === file.path ? 'bg-bg-overlay' : ''}
+                    `}
+                    style={{ paddingLeft: 20 }}
+                  >
+                    <ChangedFileRow file={file} meta={meta} />
+                  </button>
+                );
+              }}
+            />
           )}
         </div>
       )}

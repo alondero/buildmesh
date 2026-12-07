@@ -5,13 +5,14 @@
 //! change to the login list through `provider-list-changed` so the spawn menu
 //! and the Usage tab re-read it.
 
-use tauri::{command, Emitter};
+use crate::diagnostics::ipc::IpcEmitter;
+use tauri::command;
 
 use crate::preferences::harness_logins::HarnessLogin;
 use crate::services::harness_logins::{self as service, HarnessLoginStatus, SignInState};
 
 fn announce(app: &tauri::AppHandle) {
-    let _ = app.emit("provider-list-changed", ());
+    let _ = app.emit_ipc("provider-list-changed", ());
 }
 
 fn required(value: &str, what: &str) -> Result<String, String> {

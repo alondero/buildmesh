@@ -218,9 +218,8 @@ then only checks that `Quality (Linux)`, `Rust build (compile)`, every shard, th
 non-shard pass, and `Detect changes` all succeeded, so it certifies a fully
 green tree without adding a serial stage of its own. The old shape queued
 everything behind one ~10-minute frontend job; this one does not. `Rust build
-(compile)` compiles every Rust test binary once — with `lld` and a runner
-swapfile in place of the old single-threaded `CARGO_BUILD_JOBS=1` — and the
-shards restore that cache instead of rebuilding.
+(compile)` compiles the Rust test binaries with `lld` before the shards
+start.
 
 `Quality (Linux)` keeps its name and does no work: the static gates and the
 vitest suites run as parallel jobs, because one `vitest run tests/unit
@@ -308,7 +307,7 @@ exactly the cap, which is the condition in which a job is cancelled with
 neither a log nor a conclusion.
 
 Raising the caps is not free: the cap is what a *lost* runner costs the run
-before the CI retry can act, so a shard now waits out thirty minutes instead
+before the failure is reported, so a shard now waits out thirty minutes instead
 of fifteen, and the non-shard pass seventy-five instead of sixty. That is the
 price of a setup that can legitimately take sixteen minutes, and thirty is
 still well under the forty-minute cap whose five lost `services` runners
@@ -361,16 +360,45 @@ the apt `.deb` entry is ~73 MB, and a pull-request merge ref cannot read
 another pull request's entry, so each Rust-touching pull request leaves one of
 its own behind. Two changes keep the budget sustainable:
 
-- The Linux Rust jobs share one rust-cache entry (`shared-key:
-  linux-rust-target`) instead of one per job id. They were saving nine
-  near-identical ~590 MB copies of the same dependency artifacts — rust-cache
-  never stores the workspace crate, so the duplication bought nothing.
+- `rust-build` compiles the workspace test executables once, packages them as
+  the short-lived `rust-test-binaries` artifact, and the shards plus the
+  non-shard pass download that artifact instead of restoring the Cargo target
+  cache. rust-cache excludes workspace crates by default, and a written
+  GitHub cache entry is immutable, so restoring the target directory cannot
+  carry this commit's freshly compiled workspace executables downstream. The
+  artifact carries the one thing that commit actually needs: the executables.
+- `rust-build` keeps a dependency-only rust-cache entry (`shared-key:
+  linux-rust-target`) so its own compile can reuse previously built dependency
+  artifacts. The non-shard pass restores that entry only when the repository has
+  a runnable doctest; `scripts/ci/rust-doctests.mjs` scans the Rust doc
+  comments conservatively, treats unknown fence forms as runnable, and skips
+  `cargo test --doc` only when there are no doctests to execute. Text, JSON,
+  and `ignore` examples are not executable doctests, so skipping their empty
+  run hides no test result.
 - The apt `.deb` set (`.github/actions/install-linux-build-deps`) and the
   Playwright browser build are cached. apt keeps them in
   `Dir::Cache::archives`, which the composite action redirects into the
   workspace, so this uses apt's own supported mechanism: on a hit apt still
   resolves and verifies every package and runs its maintainer scripts, and only
   the transfer is skipped.
+
+Frontend dependencies use the same publish-from-main rule through
+`.github/actions/install-frontend-deps`: the cache key names the operating
+system, architecture, Node major and `package-lock.json`, and the cached content
+is `node_modules` itself rather than npm's download cache. An exact hit only
+validates the installed tree (`npm ls --all`); a partial hit is repaired with
+`npm install`, and an empty one is built with `npm ci`. The install fails if it
+rewrites `package.json` or `package-lock.json`, because either rewrite means the
+lockfile was not reproducible. Only `refs/heads/main` saves the exact entry, so
+pull requests can read the seeded cache while the main-only save condition keeps
+their private merge refs from adding per-pull-request copies. `setup-node`'s separate `cache: npm` entries
+are deliberately absent: they cost roughly 70 MB per platform to cache the
+input tarballs again after `node_modules` is already cached.
+
+The workflow checkouts are blobless full-history clones (`filter: blob:none`
+with `fetch-depth: 0`), not shallow clones. Git lazily fetches the blobs the
+checkout needs while retaining the commit and tag history the tests and release
+guards read.
 
 The apt cache key names the **package set**, not the composite action's own
 file. `apt-get install --print-uris` resolves the install without fetching
@@ -469,22 +497,26 @@ smoke` targets (a one-off check does not justify three persistent target
 caches).
 
 The Intel bundle-name job is the macOS leg that does keep dependency
-artifacts. `macos-candidate-audit-test` runs on `macos-15-intel` and uses
-rust-cache with `shared-key: macos-intel-audit`. That key is not
+artifacts. `macos-candidate-audit-test` runs on `macos-15` (Apple Silicon)
+and cross-compiles `x86_64-apple-darwin`. It uses rust-cache with
+`shared-key: macos-intel-cross-audit`. That key is not
 `linux-rust-target`: a Darwin target directory must not restore over the
-Linux entry. rust-cache works around the macOS target-directory corruption
-that keeps the platform-smoke leg uncached, and this job stores dependency
-artifacts only. rust-cache does not store the workspace crate, so a source
-change still compiles it.
+Linux entry. It is also not the retired native-Intel key: build scripts and
+proc macros are compiled for the host architecture, so an Intel-host cache is
+not a valid Apple Silicon-host cache. rust-cache works around the macOS
+target-directory corruption that keeps the platform-smoke leg uncached, and
+this job stores dependency artifacts only. rust-cache does not store the
+workspace crate, so a source change still compiles it.
 
 A pull request restores that entry and must not save one. GitHub keeps a
 pull-request cache private to that pull request, and this repository is
 already at the 10 GB cap, so a private copy would evict an entry another
 pull request can read. `save-if` is `github.ref == 'refs/heads/main'`. The
-job also runs when the event is not a pull request and the ref is
-`refs/heads/main` — a push to `main`, the weekly schedule, and a manual
-dispatch on `main` — because those runs are the ones allowed to publish the
-entry. A tag push does not match that ref. The first push after a lockfile
+job also runs on a manual branch dispatch so the cross-compile is exercised
+before a pull request, but only non-pull-request runs on `refs/heads/main` —
+a push to `main`, the weekly schedule, and a manual dispatch on `main` — are
+allowed to publish the entry. A tag push does not match that ref. The first
+push after a lockfile
 change pays the cold build once. Debug symbols are off
 (`CARGO_PROFILE_DEV_DEBUG`, `CARGO_PROFILE_TEST_DEBUG`, and
 `CARGO_INCREMENTAL` are `0`): the job checks bundle file names, and the
@@ -515,17 +547,10 @@ scheduled run has no pull request to turn red. Its concurrency group is keyed
 by event name, so a push to `main` cannot cancel a weekly run and suppress the
 alert it would have raised.
 
-Infra flakiness clears itself, too: whenever a Build run ends unsuccessfully,
-and every 15 minutes as a backstop, `.github/workflows/ci-retry.yml` runs
-`scripts/ci/retry-failed-runs.mjs`, which re-runs the failed jobs of at most
-three Build runs — first attempts only, less than six hours
-old, the newest run for their event and head branch, and for pull requests
-only while the PR is still open. It never retries a second time, so a
-genuinely broken tree stays red instead of being re-rolled until it goes
-green, and `--failed` means a blip in one shard re-runs that shard rather than
-the whole fan-out. A lost runner reports nothing until its job cap expires, so
-the Rust shards cap at 15 minutes: that cap, not the retry, is what a lost
-shard runner costs.
+Build failures are not automatically rerun. A failure stays attached to the
+attempt that produced it, so a red run is evidence to diagnose rather than a
+signal to re-roll. A lost runner can stay invisible until its job cap
+expires; that cap is what a lost shard runner costs.
 
 `WSL Codex profile contract (opt-in)` is `workflow_dispatch`-only. It runs a
 `#[ignore]`d test that needs a real WSL guest, and a hosted Windows image ships

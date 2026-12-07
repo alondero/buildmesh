@@ -4,13 +4,13 @@ description: Capability contract and subscription usage meter for the Perch CLI 
 metadata:
   type: reference
   harness: perch
-  verified_cli_version: 2.4.116
+  verified_cli_version: 2.4.147
 ---
 
 # Perch harness and subscription usage
 
 Audience: maintainers changing the Perch adapter or its usage meter.
-Status: current against perchai-cli 2.4.116 on 2026-10-24.
+Status: launch, transcript and prompt-delivery evidence current against perchai-cli 2.4.147 on 2026-12-04; hosted allowance evidence is from 2.4.116 on 2026-10-24.
 
 Perch is both an interactive coding CLI and a subscription. Buildmesh launches
 the interactive `perch` process, resumes it with the thread id it minted, and
@@ -22,8 +22,10 @@ token refresh does not delete the saved session.
 
 Verified against:
 
-- Installed `perchai-cli` 2.4.116 (`dist/perch.mjs`). `perch --version` and
-  `perch --help` are unknown flags; the version is the package's `package.json`.
+- Installed `perchai-cli` 2.4.147 (`dist/perch.mjs` and a live Windows PTY).
+  `perch --version` and `perch --help` are unknown flags; the version is the
+  package's `package.json` and appears in the interactive footer. The usage
+  meter account-shape evidence below was first verified in 2.4.116.
 - Public docs: [Using the CLI](https://www.perchai.app/docs/using-perch/cli),
   [Starter plan](https://www.perchai.app/docs/plans/starter),
   [Pro plan](https://www.perchai.app/docs/plans/pro), and
@@ -41,8 +43,10 @@ use synthetic fixtures.
 ## Launch
 
 `perch` opens a terminal UI and does not take a positional prompt. `perch run`
-exits after one request, so it is not the durable node. Prefill stays off.
-There is no one-shot background recipe.
+exits after one request, so it is not the durable node. The interactive parser
+rejects `--model` and `--effort`: those flags belong to `perch run`, not to the
+interactive session. Prefill therefore stays off in the CLI-argument sense; a
+Buildmesh prompt is typed into the live PTY instead.
 
 | Platform | Spawn |
 |---|---|
@@ -55,22 +59,81 @@ WSL cross-runtime probing.
 
 A fresh unattended launch is `--permission take_the_wheel --thread <id>`.
 Prompt mode is `--thread <id>` with no permission flag, so the CLI keeps the
-saved human session. The default in Buildmesh is unattended. Model and effort,
-when set, follow as `--model` plus one argument and `--effort` plus one level.
-A model value such as `standard 1m` is a single argument. Empty values, a
-leading `-`, and CR or LF are rejected.
+saved human session. The default in Buildmesh is unattended. Extra CLI
+arguments from a saved configuration are forwarded. Empty model values, a
+leading `-`, and CR or LF are rejected before launch.
+
+Interactive model and effort are durable settings, not argv. Perch reads
+`<settings>/cli-settings.json`, where `<settings>` is
+`PERCH_CLI_SETTINGS_DIR` or `~/.perch`. Buildmesh prepares a per-node settings
+directory, copies the user's existing `cli-settings.json` when one exists, and
+then applies the Launch Configuration:
+
+- roost tier spellings `standard`, `standard 1m`, `pro`, `pro 1m`/`max` map to
+  Perch's internal `standard`, `standard_max`, `pro`, and `pro_max` values in
+  `roostChoice`; choosing a tier clears `manualModelOptionId`;
+- any other non-empty model string is passed through as `manualModelOptionId`;
+- effort is written as `effort.level`, preserving `effort.orchestration` and
+  unrelated user settings;
+- when neither model nor effort is configured, the generated file is removed
+  and Perch reads its ordinary user settings.
 
 The closed effort set is `off`, `low`, `medium`, `high`, `xhigh`, `max`, and
 `ultra`. The CLI also has `--thinking`. Buildmesh does not pass it.
 
 Buildmesh mints the thread id and passes `--thread` on both a fresh spawn and
 a resume. Auto-resume on startup is on. Perch does not print the id for later
-capture. Thread files live under `~/.perch/threads/` (overridable with
-`PERCH_CLI_STATE_DIR`). Buildmesh does not poll them.
+capture. Thread files live under `~/.perch/threads/<user-scope>/` (the threads
+root is overridable with `PERCH_CLI_STATE_DIR`).
 
-There is no attention hook, no passive turn watcher, and no transcript reader.
-Extra CLI arguments from a saved configuration are forwarded. A Perch node can
-resume its process, and it does not appear in the archived-node picker.
+Interactive input evidence from a live Windows PTY on 2.4.147:
+
+- the composer is live once Perch enables bracketed paste with the terminal
+  mode `ESC [ ? 2004 h`; the footer then shows the signed-in account and
+  version;
+- a bracketed paste sent 150 ms after spawn, before that mode appeared, was
+  still buffered and rendered in the composer — nevertheless Buildmesh waits
+  for the mode so typed delivery is ordered behind the interactive UI rather
+  than the splash;
+- inside that paste, CR line endings became separate composer lines
+  (`early alpha probe` and `early beta probe`). LF is not reliable through
+  Windows ConPTY, so Buildmesh converts multiline prompt newlines to CR for
+  Perch just as a manual xterm.js paste does;
+- large pastes can collapse to a `[Pasted text #N]` chip. The chip is not the
+  prompt text, so Perch keeps the generic timing/activity paste gate rather
+  than a full-text rendered gate.
+
+## Transcript and Circuit observation
+
+Perch atomically rewrites one whole JSON document per thread at
+`~/.perch/threads/<user-scope>/<thread-id>.json`. The useful shapes verified
+in real 2.4.147 documents are:
+
+- `recentMessages`: durable user/assistant dialogue entries with `role` and
+  `text`;
+- `threadSession.threadWireMessages`: OpenAI-style wire messages. User and
+  assistant messages carry string `content`; assistant tool use is in
+  `tool_calls[].function`, whose `arguments` is itself a JSON-encoded string;
+  tool results are separate `role: "tool"` messages;
+- `inFlightTurn`: present as an object while a turn is running, and null or
+  absent after the completed turn is published;
+- `updatedAt`: an RFC 3339 publication time.
+
+Buildmesh's reader prefers the wire messages for Node Glance activity, filters
+background/agent notices out of the user prompt, caps tool-call input, and
+falls back to `recentMessages` for older or simpler documents. A completed
+turn requires an idle document, uses `updatedAt` as its completion time, and
+uses the latest assistant text as the native report. Perch exposes no owned
+child/background registry and no per-turn token. The reader therefore derives
+only a publication-distinct completion revision (`<thread-id>:<updated-ms>`);
+Circuits treat turn identity as session-fenced, not authoritative. The native
+pull still has the ordinary input, session-incarnation, submit-time and
+file-stability fences, so a stale idle document cannot complete a newer prompt.
+Ownership remains explicitly uncovered.
+
+There is no attention hook and no passive turn watcher. Extra CLI arguments
+from a saved configuration are forwarded. A Perch node can resume its process,
+and it does not appear in the archived-node picker.
 
 ## Published allowances
 

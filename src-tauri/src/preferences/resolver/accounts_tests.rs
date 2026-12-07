@@ -342,3 +342,131 @@ fn set_account_key_if_absent_only_fills_an_empty_key() {
     assert!(wrote);
     assert_eq!(prefs.provider_accounts[0].api_key.as_deref(), Some("fresh"));
 }
+
+#[test]
+fn provider_accounts_follow_the_stored_order() {
+    with_store(|store| {
+        store
+            .update(|prefs| {
+                prefs.provider_account_order = vec!["codex".to_string(), "anthropic".to_string()];
+            })
+            .unwrap();
+
+        let accounts = crate::preferences::provider_accounts_from(store);
+        let ids: Vec<&str> = accounts.iter().map(|account| account.id.as_str()).collect();
+        let codex = ids.iter().position(|id| *id == "codex").unwrap();
+        let anthropic = ids.iter().position(|id| *id == "anthropic").unwrap();
+        assert!(codex < anthropic, "the stored order wins: {ids:?}");
+        let agy = ids.iter().position(|id| *id == "agy").unwrap();
+        assert!(
+            codex < agy,
+            "an account outside the stored order follows the listed ones: {ids:?}"
+        );
+    });
+}
+
+#[test]
+fn provider_accounts_keep_the_merge_order_without_a_stored_order() {
+    with_store(|store| {
+        let accounts = crate::preferences::provider_accounts_from(store);
+        let ids: Vec<&str> = accounts.iter().map(|account| account.id.as_str()).collect();
+        let anthropic = ids.iter().position(|id| *id == "anthropic").unwrap();
+        let codex = ids.iter().position(|id| *id == "codex").unwrap();
+        assert!(
+            anthropic < codex,
+            "an unset order leaves the catalog order alone: {ids:?}"
+        );
+    });
+}
+
+#[test]
+fn set_provider_account_order_persists_the_new_order() {
+    with_store(|store| {
+        crate::preferences::set_provider_account_order_in(
+            store,
+            vec!["grok".to_string(), "codex".to_string()],
+        )
+        .unwrap();
+
+        assert_eq!(
+            store.load().unwrap().provider_account_order,
+            vec!["grok".to_string(), "codex".to_string()]
+        );
+
+        let accounts = crate::preferences::provider_accounts_from(store);
+        let ids: Vec<&str> = accounts.iter().map(|account| account.id.as_str()).collect();
+        let grok = ids.iter().position(|id| *id == "grok").unwrap();
+        let codex = ids.iter().position(|id| *id == "codex").unwrap();
+        assert!(grok < codex, "the persisted order drives the list: {ids:?}");
+    });
+}
+
+#[test]
+fn set_provider_account_order_drops_a_repeated_id() {
+    with_store(|store| {
+        crate::preferences::set_provider_account_order_in(
+            store,
+            vec!["codex".to_string(), "codex".to_string()],
+        )
+        .unwrap();
+
+        assert_eq!(
+            store.load().unwrap().provider_account_order,
+            vec!["codex".to_string()]
+        );
+    });
+}
+
+#[test]
+fn set_provider_account_order_drops_an_unknown_account_id() {
+    with_store(|store| {
+        crate::preferences::set_provider_account_order_in(
+            store,
+            vec!["not-a-provider".to_string(), "codex".to_string()],
+        )
+        .unwrap();
+
+        assert_eq!(
+            store.load().unwrap().provider_account_order,
+            vec!["codex".to_string()]
+        );
+    });
+}
+
+#[test]
+fn set_provider_account_order_keeps_the_slot_of_a_missing_account() {
+    with_store(|store| {
+        crate::preferences::set_provider_account_order_in(
+            store,
+            vec!["grok".to_string(), "codex".to_string()],
+        )
+        .unwrap();
+
+        crate::preferences::set_provider_account_order_in(store, vec!["codex".to_string()])
+            .unwrap();
+
+        assert_eq!(
+            store.load().unwrap().provider_account_order,
+            vec!["grok".to_string(), "codex".to_string()]
+        );
+    });
+}
+
+#[test]
+fn set_provider_account_order_fills_a_released_slot_with_an_account_added_after_the_last_reorder() {
+    with_store(|store| {
+        crate::preferences::set_provider_account_order_in(store, vec!["codex".to_string()])
+            .unwrap();
+
+        crate::preferences::set_provider_account_order_in(
+            store,
+            vec!["anthropic".to_string(), "codex".to_string()],
+        )
+        .unwrap();
+
+        assert_eq!(
+            store.load().unwrap().provider_account_order,
+            vec!["anthropic".to_string(), "codex".to_string()]
+        );
+    });
+}

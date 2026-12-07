@@ -55,6 +55,9 @@ const SEED_CONFIG: MeshRow = {
   sandbox: true,
   pre_spawn_pool_size: 3,
   worktree_directory: null,
+  custom_commands: [
+    { name: 'Pull and build', command: 'git pull && npm run build' },
+  ],
 };
 
 const SEED_DETECTED: DetectedProject = {
@@ -128,6 +131,7 @@ function resetSession() {
       rootRunCommand: '',
       defaultProvider: '',
       sandbox: false,
+      customCommands: [],
     },
     strategy: {
       useWorktree: true,
@@ -189,6 +193,7 @@ describe('load', () => {
       rootRunCommand: 'cargo run',
       defaultProvider: 'anthropic',
       sandbox: true,
+      customCommands: SEED_CONFIG.custom_commands,
     });
     expect(strategy.useWorktree).toBe(false);
     expect(strategy.baseRef).toBe('head');
@@ -344,6 +349,27 @@ describe('load', () => {
   });
 });
 
+describe('custom commands', () => {
+  it('loads and saves the full ordered command list, dropping blank draft rows', async () => {
+    await loadSeedMesh();
+    expect(useMeshSettingsStore.getState().form.customCommands).toEqual(SEED_CONFIG.custom_commands);
+
+    await useMeshSettingsStore.getState().saveCustomCommands([
+      { name: 'Test', command: 'npm test' },
+      { name: '', command: '' },
+      { name: 'Pull and build', command: 'git pull && npm run build' },
+    ]);
+
+    expect(mockInvoke).toHaveBeenCalledWith('update_mesh_custom_commands', {
+      meshId: 11,
+      commands: [
+        { name: 'Test', command: 'npm test' },
+        { name: 'Pull and build', command: 'git pull && npm run build' },
+      ],
+    });
+  });
+});
+
 describe('save — mesh-switch guard (issue #2242)', () => {
   it('reports a successful save for the current project', async () => {
     await loadSeedMesh();
@@ -391,6 +417,20 @@ describe('save — mesh-switch guard (issue #2242)', () => {
     expect(state.status).toBe('idle');
     expect(state.statusError).toBeNull();
     expect(state.form.buildCommand).toBe(SEED_CONFIG.build_command);
+    expect(mockInvoke).toHaveBeenCalledWith('list_meshes');
+  });
+
+  it('surfaces a mesh snapshot refresh failure after a successful write', async () => {
+    await loadSeedMesh({
+      update_mesh_column: Promise.resolve(undefined),
+      list_meshes: Promise.reject(new Error('sqlite busy')),
+    });
+
+    await useMeshSettingsStore.getState().save('buildCommand', 'npm run build:prod');
+
+    const state = useMeshSettingsStore.getState();
+    expect(state.status).toBe('error');
+    expect(state.statusError).toBe('sqlite busy');
   });
 
   it('drops a save that rejects after the user switched projects, keeping the log', async () => {

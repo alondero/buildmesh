@@ -52,6 +52,7 @@ function LoadedCircuitEditor({
   const [error, setError] = useState<string | null>(null);
   // Bumped after saves so a stale graph_json refetches.
   const [version, setVersion] = useState(0);
+  const chatOpen = useUIStore(s => s.viewMode === 'chat');
 
   const load = useCallback(async () => {
     try {
@@ -94,7 +95,7 @@ function LoadedCircuitEditor({
       <div className="absolute inset-0 z-40 flex flex-col items-center justify-center gap-2 bg-bg-base" data-testid="circuit-editor-overlay">
         <p className="text-sm text-status-error">{error}</p>
         <button type="button" onClick={onClose} className="px-2 py-1 rounded-md bg-accent-cyan/15 text-accent-cyan text-xs">
-          Back to Terminals
+          {chatOpen ? 'Back to Chat' : 'Back to Terminals'}
         </button>
       </div>
     );

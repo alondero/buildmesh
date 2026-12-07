@@ -35,24 +35,36 @@ fn a_missing_remote_ref_is_a_permanent_failure() {
     );
 }
 
-/// The issue is explicit that the timeouts must stay transient: they look
-/// like the network or the load, and the same request may well succeed
-/// next time.
 #[test]
 fn a_fetch_timeout_is_a_transient_failure() {
     for reason in [
         "git fetch timed out after 30s",
         "fatal: unable to access 'https://example.com/x.git/': Failed to connect to example.com port 443: Timed out",
+    ] {
+        assert_eq!(
+            classify_fetch_failure(reason),
+            FetchFailureClass::Timeout,
+            "a deadline failure must classify as Timeout: {reason}"
+        );
+    }
+    for reason in [
         "fatal: unable to access 'https://example.com/x.git/': Could not resolve host: example.com",
         "fatal: unable to access 'https://example.com/x.git/': Recv failure: Connection reset by peer",
         "fatal: unable to access 'https://example.com/x.git/': The remote end hung up unexpectedly",
     ] {
         assert_eq!(
             classify_fetch_failure(reason),
-            FetchFailureClass::Transient,
-            "a network/timeout failure must keep the normal retry schedule: {reason}"
+            FetchFailureClass::Network,
+            "a transport failure must classify as Network: {reason}"
         );
     }
+    assert!(
+        FetchFailureClass::Timeout.backs_off_transiently()
+            && FetchFailureClass::Network.backs_off_transiently()
+            && !FetchFailureClass::Transient.backs_off_transiently()
+            && !FetchFailureClass::Permanent.backs_off_transiently(),
+        "only deadline and transport failures earn the graduated backoff"
+    );
 }
 
 /// Refused credentials are permanent too — the same token is still refused
@@ -466,4 +478,77 @@ fn the_permanent_failure_pauses_the_mesh_and_offers_the_default_branch() {
         parent.join("README.md").exists(),
         "the failed fetch must not touch the working tree"
     );
+}
+
+#[test]
+fn repeated_timeouts_back_off_on_the_documented_schedule_and_recover_on_success() {
+    let mesh = "/probe/mesh/transient-backoff";
+    let base = Instant::now();
+
+    assert_eq!(transient_interval_for(1), Duration::from_secs(3 * 60));
+    assert_eq!(transient_interval_for(2), Duration::from_secs(6 * 60));
+    assert_eq!(transient_interval_for(3), Duration::from_secs(12 * 60));
+    assert_eq!(transient_interval_for(4), Duration::from_secs(24 * 60));
+    assert_eq!(transient_interval_for(5), TRANSIENT_MAX_INTERVAL);
+    assert_eq!(transient_interval_for(50), TRANSIENT_MAX_INTERVAL);
+
+    let first = record_transient_failure(mesh, FetchFailureClass::Timeout, base)
+        .expect("a timeout backs off");
+    assert!(first.first, "the first timeout is the one to report");
+    assert_eq!(first.failures, 1);
+    assert_eq!(first.interval, TRANSIENT_BASE_INTERVAL);
+    assert!(
+        !allows_transient_attempt(mesh, base + Duration::from_secs(10)),
+        "the failing fetch must not run again straight away"
+    );
+
+    let mut at = base + first.interval;
+    let mut interval = first.interval;
+    for expected_failures in 2..=5 {
+        assert!(
+            allows_transient_attempt(mesh, at),
+            "the attempt resumes once the backoff has elapsed"
+        );
+        let report = record_transient_failure(mesh, FetchFailureClass::Timeout, at)
+            .expect("a timeout backs off");
+        assert_eq!(report.failures, expected_failures);
+        assert_eq!(report.interval, transient_interval_for(expected_failures));
+        at += report.interval;
+        interval = report.interval;
+    }
+    assert_eq!(interval, TRANSIENT_MAX_INTERVAL, "the schedule caps at 30m");
+    assert!(
+        !allows_transient_attempt(mesh, at - Duration::from_secs(1)),
+        "still paused right up to the capped boundary"
+    );
+
+    assert!(record_success(mesh), "there was a record to clear");
+    assert!(
+        allows_transient_attempt(mesh, base),
+        "a recovered mesh is not paused"
+    );
+    let restarted = record_transient_failure(mesh, FetchFailureClass::Network, base)
+        .expect("a network failure backs off");
+    assert!(restarted.first, "the schedule restarts after a success");
+    assert_eq!(restarted.interval, TRANSIENT_BASE_INTERVAL);
+}
+
+#[test]
+fn other_transient_failures_do_not_escalate() {
+    let mesh = "/probe/mesh/transient-other";
+    assert!(
+        record_transient_failure(mesh, FetchFailureClass::Transient, Instant::now()).is_none(),
+        "a plain transient failure keeps the fixed schedule"
+    );
+    assert!(
+        allows_transient_attempt(mesh, Instant::now()),
+        "nothing was recorded, so nothing pauses the mesh"
+    );
+}
+
+#[test]
+fn a_busy_deferral_is_neither_permanent_nor_backed_off() {
+    let error = crate::git::sync::FetchError::Busy("deferred".to_string());
+    assert_eq!(classify_fetch_error(&error), FetchFailureClass::Transient);
+    assert_eq!(fetch_failure_reason(&error), "deferred");
 }

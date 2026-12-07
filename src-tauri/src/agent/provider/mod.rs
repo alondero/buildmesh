@@ -645,6 +645,10 @@ pub trait AgentProvider: Send + Sync {
         true
     }
 
+    fn startup_readiness_uses_raw_output(&self) -> bool {
+        false
+    }
+
     /// How the paste gate confirms a staged multiline prompt for this
     /// harness (issue #2061). Only harnesses whose composer redraws a
     /// pasted prompt opt into the rendered gate; of those, only harnesses
@@ -811,6 +815,10 @@ pub trait AgentProvider: Send + Sync {
 
     /// Some TUIs apply a model to durable session state before launch.
     fn model_override_via_session_api(&self) -> bool {
+        false
+    }
+
+    fn effort_override_via_session_api(&self) -> bool {
         false
     }
 

@@ -1,37 +1,64 @@
-import { lazy, Suspense, useEffect, useMemo, useRef } from 'react';
+import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { handoverToAgent } from '../../lib/tauri/agent';
 import { getNodeGlance } from '../../lib/tauri/agentNode';
 import { formatError } from '../../lib/errorUtils';
+import { focusAgentNode } from '../../lib/focusAgentNode';
+import { getNodeStatusConfig } from '../../lib/status';
+import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { useAllAgentNodes, useAgentNodeStore } from '../../stores/agentNodeStore';
+import type { AgentNode } from '../../types/generated/AgentNode';
 import { useMeshStore, type Mesh } from '../../stores/meshStore';
 import { companionRunning, useCompanionStore } from '../../stores/companionStore';
-import { loadRoom, postMessage, updateComposer, useComposer, useMeshRooms, useRoom } from '../../stores/meshRoomStore';
-import { Modal, ModalCloseButton } from '../shared/Modal';
+import { loadRoom, postMessage, reportPullRequest, updateComposer, useComposer, useMeshRooms, useRoom, type RoomMessage } from '../../stores/meshRoomStore';
+import { lookupOpenPrForNode } from '../../hooks/useOpenPr';
+import { useUIStore } from '../../stores/uiStore';
+import {
+  buildMentionTargets, filterMentionTargets, findMentionTrigger, insertMention, prependMention,
+  resolveMessageTargets, type MentionTarget,
+} from './meshChatMentions';
 
 const CompanionResponse = lazy(() => import('../CommandOmnibar/CompanionResponse'));
-const selectRoom = (id: number | null) => useMeshRooms.setState({ openId: id });
+
+const TRANSCRIPT_POLL_INTERVAL_MS = 8000;
 
 function useRoomTranscripts(meshId: number) {
   useEffect(() => {
     let active = true;
     let timer: ReturnType<typeof setTimeout>;
+    async function reportTranscript(node: AgentNode) {
+      try {
+        const glance = await getNodeGlance(node.id);
+        const transcript = glance.transcript;
+        if (!active || !transcript?.message_after_prompt || !transcript.last_message) return;
+        const latest = [...(useMeshRooms.getState().rooms[meshId]?.messages ?? [])].reverse()
+          .find(m => m.nodeId === node.id && m.id.startsWith('transcript/'));
+        if (latest?.text === transcript.last_message) return;
+        const at = transcript.updated_at_ms ?? glance.observed_at_ms;
+        postMessage(meshId, { id: `transcript/${node.id}/${at}`, at: glance.observed_at_ms, author: node.name,
+          nodeId: node.id, kind: 'node', text: transcript.last_message });
+      } catch { return; }
+    }
+    async function reportOpenPr(node: AgentNode) {
+      if (node.status === 'archived') return;
+      const pr = await lookupOpenPrForNode(node.id);
+      if (!active || document.hidden || !pr) return;
+      const current = useAgentNodeStore.getState().nodesById[node.id];
+      if (!current || current.mesh_id !== meshId || current.status === 'archived') return;
+      reportPullRequest(current, pr);
+    }
     async function refresh() {
-      for (const node of useAgentNodeStore.getState().getAgentNodes()) {
-        if (!active || document.hidden) break;
-        if (node.mesh_id !== meshId) continue;
-        try {
-          const glance = await getNodeGlance(node.id);
-          const transcript = glance.transcript;
-          if (!active || !transcript?.message_after_prompt || !transcript.last_message) continue;
-          const latest = [...(useMeshRooms.getState().rooms[meshId]?.messages ?? [])].reverse()
-            .find(m => m.nodeId === node.id && m.id.startsWith('transcript/'));
-          if (latest?.text === transcript.last_message) continue;
-          const at = transcript.updated_at_ms ?? glance.observed_at_ms;
-          postMessage(meshId, { id: `transcript/${node.id}/${at}`, at: glance.observed_at_ms, author: node.name,
-            nodeId: node.id, kind: 'node', text: transcript.last_message });
-        } catch { continue; }
+      const nodes = useAgentNodeStore.getState().getAgentNodes();
+      if (active && !document.hidden) {
+        for (const node of nodes) {
+          if (node.mesh_id === meshId) void reportOpenPr(node);
+        }
+        for (const node of nodes) {
+          if (!active || document.hidden) break;
+          if (node.mesh_id !== meshId) continue;
+          await reportTranscript(node);
+        }
       }
-      if (active) timer = setTimeout(() => void refresh(), 8000);
+      if (active) timer = setTimeout(() => void refresh(), TRANSCRIPT_POLL_INTERVAL_MS);
     }
     void refresh();
     return () => { active = false; clearTimeout(timer); };
@@ -41,117 +68,249 @@ function useRoomTranscripts(meshId: number) {
 function Conversation({ mesh }: { mesh: Mesh }) {
   const nodes = useAllAgentNodes();
   const members = useMemo(() => nodes.filter(n => n.mesh_id === mesh.id), [mesh.id, nodes]);
+  const nodeById = useMemo(() => new Map(nodes.map(n => [n.id, n])), [nodes]);
+  const nodeNames = useMeshRooms(s => s.nodeNames);
+  const displayAuthor = (m: RoomMessage): string => {
+    if (m.nodeId === undefined) return m.author;
+    return nodeById.get(m.nodeId)?.name ?? nodeNames[m.nodeId] ?? m.author;
+  };
+  const displayRecipient = (m: RoomMessage): string | undefined => {
+    if (m.recipient === undefined) return undefined;
+    if (m.recipientNodeId === undefined) return m.recipient;
+    return nodeById.get(m.recipientNodeId)?.name ?? nodeNames[m.recipientNodeId] ?? m.recipient;
+  };
+  const mentionTargets = useMemo(() => buildMentionTargets(members), [members]);
   const room = useRoom(mesh.id);
   const task = useCompanionStore(s => s.task);
   const taskError = useCompanionStore(s => s.error);
   const starting = useCompanionStore(s => s.starting);
   const ownTask = task?.mesh_id === mesh.id ? task : null;
   useRoomTranscripts(mesh.id);
-  const { target, draft, sending, error } = useComposer(mesh.id);
+  const { draft, sending, error } = useComposer(mesh.id);
   const update = (patch: Parameters<typeof updateComposer>[1]) => updateComposer(mesh.id, patch);
   const input = useRef<HTMLTextAreaElement>(null);
   const log = useRef<HTMLDivElement>(null);
   const atBottom = useRef(true);
   const busy = starting || companionRunning(task);
-  const recipient = members.find(n => String(n.id) === target);
-  const canSend = !!draft.trim() && !sending && (target === 'assistant' ? !busy : !!recipient);
+  const [caret, setCaret] = useState(0);
+  const [focused, setFocused] = useState(false);
+  const [dismissedStart, setDismissedStart] = useState<number | null>(null);
+  const [highlight, setHighlight] = useState(0);
+  const mentionMenuId = useId();
+  const optionRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const optionId = (id: string) => `${mentionMenuId}-${id}`;
+  const trigger = focused && !sending ? findMentionTrigger(draft, caret) : null;
+  const triggerKey = trigger ? `${trigger.start}:${trigger.query}` : '';
+  useEffect(() => { setHighlight(0); }, [triggerKey]);
+  useEffect(() => {
+    if (trigger === null && dismissedStart !== null) setDismissedStart(null);
+    else if (trigger !== null && dismissedStart !== null && trigger.start !== dismissedStart) setDismissedStart(null);
+  }, [trigger, dismissedStart]);
+  const triggerQuery = trigger?.query ?? null;
+  const matches = useMemo(() => (triggerQuery !== null ? filterMentionTargets(mentionTargets, triggerQuery) : []), [mentionTargets, triggerQuery]);
+  const menuOpen = trigger !== null && trigger.start !== dismissedStart && matches.length > 0;
+  const activeIndex = menuOpen ? Math.min(highlight, matches.length - 1) : -1;
+  useEffect(() => {
+    if (activeIndex >= 0) optionRefs.current[activeIndex]?.scrollIntoView?.({ block: 'nearest' });
+  }, [activeIndex]);
+  const resolved = useMemo(() => resolveMessageTargets(draft, mentionTargets), [draft, mentionTargets]);
+  const needsCompanion = resolved.recipients.some(r => r.kind === 'assistant');
+  const canSend = !!resolved.body && !sending && (!needsCompanion || !busy);
+  useEscapeKey(() => { if (trigger) setDismissedStart(trigger.start); }, menuOpen);
   useEffect(() => { loadRoom(mesh.id); }, [mesh.id]);
   useEffect(() => {
     if (atBottom.current && log.current) log.current.scrollTop = log.current.scrollHeight;
   }, [room.messages, ownTask?.revision]);
 
+  function pickMention(item: MentionTarget) {
+    if (!trigger) return;
+    const next = insertMention(draft, trigger, item);
+    update({ draft: next.text });
+    setCaret(next.caret);
+    setDismissedStart(trigger.start);
+    requestAnimationFrame(() => {
+      input.current?.focus();
+      input.current?.setSelectionRange(next.caret, next.caret);
+    });
+  }
+
   async function send() {
     if (!canSend) return;
-    const text = draft.trim();
+    const body = resolved.body;
     const sentAt = Date.now();
     update({ sending: true, error: '' });
     atBottom.current = true;
+    const failed: { target: MentionTarget; message: string }[] = [];
     try {
-      if (target === 'assistant') {
-        const context = room.messages.slice(-12).map(m => ({ author: m.author, to: m.recipient, text: m.text.slice(-400) }));
-        const ok = await useCompanionStore.getState().execute(text, mesh.id, JSON.stringify(context));
-        if (!ok) throw new Error(useCompanionStore.getState().error || 'Companion is working on another request.');
-      } else {
-        if (!recipient || useAgentNodeStore.getState().nodesById[recipient.id]?.mesh_id !== mesh.id) {
-          throw new Error('The selected node is no longer in this mesh.');
+      for (const target of resolved.recipients) {
+        try {
+          if (target.kind === 'assistant') {
+            const messages = useMeshRooms.getState().rooms[mesh.id]?.messages ?? room.messages;
+            const context = messages.slice(-12).map(m => ({ author: displayAuthor(m), to: displayRecipient(m), text: m.text.slice(-400) }));
+            const ok = await useCompanionStore.getState().execute(body, mesh.id, JSON.stringify(context));
+            if (!ok) throw new Error(useCompanionStore.getState().error || 'Companion is working on another request.');
+          } else {
+            if (useAgentNodeStore.getState().nodesById[target.nodeId]?.mesh_id !== mesh.id) {
+              throw new Error('The selected node is no longer in this mesh.');
+            }
+            const receipt = await handoverToAgent(target.nodeId, body, mesh.id);
+            postMessage(mesh.id, { id: crypto.randomUUID(), at: sentAt, author: 'You', kind: 'user',
+              recipient: target.name, recipientNodeId: target.kind === 'node' ? target.nodeId : undefined,
+              receipt: receipt ?? undefined, text: body });
+          }
+        } catch (cause) {
+          failed.push({ target, message: formatError(cause) });
         }
-        const receipt = await handoverToAgent(recipient.id, text, mesh.id);
-        postMessage(mesh.id, { id: crypto.randomUUID(), at: sentAt, author: 'You', kind: 'user', receipt: receipt ?? undefined, recipient: recipient.name, text });
       }
-      update({ draft: '' });
-    } catch (cause) { update({ error: formatError(cause) }); }
-    finally { update({ sending: false }); }
+      if (failed.length === 0) {
+        update({ draft: '' });
+      } else if (failed.length === resolved.recipients.length) {
+        update({ error: failed.length === 1 ? failed[0].message : failed.map(f => `${f.target.name}: ${f.message}`).join('; ') });
+      } else {
+        update({
+          draft: `${failed.map(f => `@${f.target.name}`).join(' ')} ${body}`,
+          error: failed.map(f => `${f.target.name}: ${f.message}`).join('; '),
+        });
+      }
+    } finally { update({ sending: false }); }
   }
 
-  return <section className="flex min-w-0 flex-1 flex-col">
-    <header className="flex items-center justify-between gap-3 border-b border-border-subtle px-5 py-3">
-      <div className="min-w-0"><h2 className="truncate text-base font-semibold text-text-primary"><span className="mr-2 text-text-muted">#</span>{mesh.name}</h2>
-        <p className="text-xs text-text-muted">Mesh chat · {members.length} {members.length === 1 ? 'node' : 'nodes'}</p></div>
-      <ModalCloseButton onClose={() => selectRoom(null)} />
-    </header>
-    <div ref={log} role="log" aria-label={`${mesh.name} messages`} aria-live="polite" className="min-h-0 flex-1 overflow-y-auto px-5 py-4"
-      onScroll={e => { const el = e.currentTarget; atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48; }}>
-      {!room.messages.length && <p className="my-6 text-sm text-text-secondary">Start the conversation with Companion. New nodes will report here as they work.</p>}
-      {room.messages.map((m, index) => {
-        const date = new Date(m.at);
-        const day = date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
-        const newDay = !index || date.toDateString() !== new Date(room.messages[index - 1].at).toDateString();
-        return <div key={m.id}>
-          {newDay && <div className="my-3 flex items-center gap-3 text-xs text-text-muted"><hr className="flex-1 border-border-subtle" />{day}<hr className="flex-1 border-border-subtle" /></div>}
-          <article className="flex gap-3 py-2">
-            <span aria-hidden className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg text-xs font-semibold ${m.kind === 'assistant' ? 'bg-accent-violet/15 text-accent-violet-strong' : m.kind === 'user' ? 'bg-bg-card-hover text-text-primary' : 'bg-accent-cyan/10 text-accent-cyan'}`}>{m.kind === 'assistant' ? '✦' : m.author.slice(0, 2).toUpperCase()}</span>
-            <div className="min-w-0 flex-1"><div className="flex flex-wrap items-baseline gap-x-2">
-              <strong className="break-all text-sm text-text-primary">{m.author}</strong>
-              {m.recipient && <span className="break-all text-xs text-text-muted">to {m.recipient}</span>}
-              <time dateTime={date.toISOString()} className="text-2xs text-text-muted">{date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time>
-              {members.some(n => n.id === m.nodeId && n.provider !== 'terminal') && <button type="button" className="text-xs text-text-secondary hover:text-accent-cyan" aria-label={`Reply to ${m.author}`}
-                onClick={() => { update({ target: String(m.nodeId) }); input.current?.focus(); }}>Reply</button>}
-            </div><div className="whitespace-pre-wrap break-words text-sm text-text-secondary">{m.kind === 'assistant'
-              ? <Suspense fallback={m.text}><CompanionResponse response={m.text} meshId={mesh.id} onNavigate={() => selectRoom(null)} /></Suspense> : m.text}</div>{m.receipt && <p className="text-xs text-status-warning">{m.receipt}</p>}</div>
-          </article>
-        </div>;
-      })}
-    </div>
-    {ownTask && taskError && <p role="alert" className="px-4 text-xs text-status-error">{taskError}</p>}
-    {room.storageError && <p role="alert" className="px-4 text-xs text-status-warning">{room.storageError}</p>}
-    {companionRunning(ownTask) && <div className="flex flex-wrap items-center gap-3 px-5 py-2 text-xs text-accent-violet-strong">
-      <span role="status">{ownTask?.steps.slice(-1)[0] || 'Companion is working…'}</span>
-      {ownTask?.confirmation && <button type="button" onClick={() => void useCompanionStore.getState().respond(true)}>Confirm action</button>}
-      <button type="button" onClick={() => void useCompanionStore.getState().cancel()}>Cancel task</button>
-    </div>}
-    <form className="m-4 mt-1 rounded-lg border border-border-default bg-bg-card focus-within:border-accent-cyan" onSubmit={e => { e.preventDefault(); void send(); }}>
-      <textarea ref={input} value={draft} disabled={sending} rows={2} aria-label="Message" placeholder={`Message ${recipient?.name ?? 'Companion'}…`}
-        className="block w-full resize-none bg-transparent px-3 pt-3 text-sm text-text-primary outline-none"
-        onChange={e => update({ draft: e.target.value })} onKeyDown={e => {
-          if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); }
-        }} />
-      {error && <p role="alert" className="px-3 text-xs text-status-error">{error}</p>}
-      {busy && !ownTask && target === 'assistant' && <p role="status" className="px-3 text-xs text-text-muted">Companion is busy with another request.</p>}
-      <div className="flex items-center justify-between gap-2 p-2">
-        <label className="flex min-w-0 items-center gap-1 text-xs text-text-secondary">To
-          <select aria-label="Message recipient" className="min-w-0 rounded-md bg-bg-card px-1 py-1" value={target} disabled={sending} onChange={e => update({ target: e.target.value })}>
-            <option value="assistant">✦ Companion</option>
-            {members.filter(n => n.provider !== 'terminal').map(n => <option key={n.id} value={n.id}>{n.name}</option>)}
-            {target !== 'assistant' && !recipient && <option value={target}>Node unavailable</option>}
-          </select></label>
-        <button type="submit" disabled={!canSend} className="rounded-md bg-accent-cyan px-4 py-1 text-sm font-semibold text-bg-base disabled:opacity-40">{sending ? 'Sending…' : 'Send'}</button>
+  return <section aria-label="Mesh Chat" className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+    <header className="shrink-0 border-b border-border-subtle px-5 py-3">
+      <div className="flex flex-wrap items-baseline gap-x-3">
+        <h2 className="min-w-0 truncate text-base font-semibold text-text-primary" title={mesh.name}>{mesh.name}</h2>
+        <p className="text-xs text-text-secondary">{members.length} {members.length === 1 ? 'node' : 'nodes'}</p>
       </div>
-    </form>
+    </header>
+    <div ref={log} role="log" aria-label={`${mesh.name} messages`} aria-live="polite" className="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden px-5 py-4"
+      onScroll={e => { const el = e.currentTarget; atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48; }}>
+      <div className="mt-auto w-full shrink-0">
+        {!room.messages.length && <p className="my-6 text-sm text-text-secondary">Start the conversation with Companion. New nodes will report here as they work.</p>}
+        {room.messages.map((m, index) => {
+          const date = new Date(m.at);
+          const day = date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+          const newDay = !index || date.toDateString() !== new Date(room.messages[index - 1].at).toDateString();
+          const authorNode = m.nodeId !== undefined ? nodeById.get(m.nodeId) : undefined;
+          const authorActive = authorNode !== undefined && authorNode.status !== 'archived';
+          const authorGone = m.nodeId !== undefined && !authorActive;
+          const authorName = displayAuthor(m);
+          const recipientName = displayRecipient(m);
+          return <div key={m.id}>
+            {newDay && <div className="my-3 flex items-center gap-3 text-xs text-text-muted"><hr className="flex-1 border-border-subtle" />{day}<hr className="flex-1 border-border-subtle" /></div>}
+            <article className="flex gap-3 py-2">
+              <span aria-hidden className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg text-xs font-semibold ${m.kind === 'assistant' ? 'bg-accent-violet/15 text-accent-violet-strong' : m.kind === 'user' ? 'bg-bg-card-hover text-text-primary' : authorGone ? 'bg-bg-card-hover text-text-muted' : 'bg-accent-cyan/10 text-accent-cyan'}`}>{m.kind === 'assistant' ? '✦' : authorName.slice(0, 2).toUpperCase()}</span>
+              <div className="min-w-0 flex-1"><div className="flex flex-wrap items-baseline gap-x-2">
+                {authorNode && authorActive
+                  ? <button type="button" title={`Open ${authorName}`} className="min-w-[24px] break-all text-left text-sm font-semibold leading-6 text-text-primary hover:text-accent-cyan hover:underline focus-visible:outline focus-visible:outline-1 focus-visible:outline-accent-cyan"
+                    onClick={() => { focusAgentNode(authorNode.id); }}>{authorName}</button>
+                  : <strong className={`break-all text-sm ${authorGone ? 'text-text-muted' : 'text-text-primary'}`}
+                      title={authorGone ? 'This node is no longer active' : undefined}>{authorName}</strong>}
+                {recipientName && <span className="break-all text-xs text-text-muted">to {recipientName}</span>}
+                <time dateTime={date.toISOString()} className="text-2xs text-text-muted">{date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time>
+                {members.some(n => n.id === m.nodeId && n.provider !== 'terminal') && <button type="button" className="text-xs text-text-secondary hover:text-accent-cyan" aria-label={`Reply to ${authorName}`}
+                  onClick={() => {
+                    const replyNode = members.find(n => n.id === m.nodeId && n.provider !== 'terminal');
+                    if (!replyNode) return;
+                    const next = prependMention(draft, { id: String(replyNode.id), name: replyNode.name }, mentionTargets);
+                    update({ draft: next });
+                    setCaret(next.length);
+                    setDismissedStart(null);
+                    requestAnimationFrame(() => {
+                      input.current?.focus();
+                      input.current?.setSelectionRange(next.length, next.length);
+                    });
+                  }}>Reply</button>}
+              </div><div className="whitespace-pre-wrap break-words text-sm text-text-secondary">{m.kind === 'assistant'
+                ? <Suspense fallback={m.text}><CompanionResponse response={m.text} meshId={mesh.id} /></Suspense> : m.text}</div>{m.receipt && <p className="text-xs text-status-warning">{m.receipt}</p>}</div>
+            </article>
+          </div>;
+        })}
+      </div>
+    </div>
+    <div className="shrink-0 px-5 pb-4">
+      <div className="w-full">
+        {ownTask && taskError && <p role="alert" className="px-4 text-xs text-status-error">{taskError}</p>}
+        {room.storageError && <p role="alert" className="px-4 text-xs text-status-warning">{room.storageError}</p>}
+        {companionRunning(ownTask) && <div className="flex flex-wrap items-center gap-3 px-5 py-2 text-xs text-accent-violet-strong">
+          <span role="status">{ownTask?.steps.slice(-1)[0] || 'Companion is working…'}</span>
+          {ownTask?.confirmation && <button type="button" onClick={() => void useCompanionStore.getState().respond(true)}>Confirm action</button>}
+          <button type="button" onClick={() => void useCompanionStore.getState().cancel()}>Cancel task</button>
+        </div>}
+        <div className="relative mt-1">
+          {menuOpen && <ul id={mentionMenuId} role="listbox" aria-label="Tag a node or Companion" data-testid="mesh-chat-mention-menu"
+            className="absolute bottom-full left-0 right-0 z-30 mb-1.5 max-h-56 overflow-y-auto rounded-lg border border-border-default bg-bg-overlay py-1 shadow-lg">
+            {matches.map((item, idx) => {
+              const status = item.kind === 'node' ? getNodeStatusConfig({ status: item.status, signal_health: null }) : null;
+              return <li key={item.id} role="presentation">
+              <button ref={el => { optionRefs.current[idx] = el; }} id={optionId(item.id)} type="button" role="option" aria-selected={idx === activeIndex}
+                className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm ${idx === activeIndex ? 'bg-bg-selection text-text-primary' : 'text-text-secondary hover:bg-bg-card-hover hover:text-text-primary'}`}
+                onMouseDown={e => e.preventDefault()} onMouseEnter={() => setHighlight(idx)} onClick={() => pickMention(item)}>
+                {item.kind === 'assistant'
+                  ? <><span aria-hidden className="text-accent-violet-strong">✦</span>
+                      <span className="min-w-0 truncate font-medium text-text-primary">Companion</span>
+                      <span className="ml-auto shrink-0 text-xs text-text-muted">AI assistant</span></>
+                  : <><span aria-hidden className={`h-2 w-2 shrink-0 rounded-full ${status!.bgColor}`} />
+                      <span className="min-w-0 truncate font-medium text-text-primary">{item.name}</span>
+                      <span className="ml-auto shrink-0 text-xs text-text-muted">{status!.label}</span></>}
+              </button>
+            </li>;})}
+          </ul>}
+          <form className="rounded-lg border border-border-default bg-bg-card focus-within:border-accent-cyan" onSubmit={e => { e.preventDefault(); void send(); }}>
+            <textarea ref={input} value={draft} disabled={sending} rows={2} aria-label="Message" placeholder="Message Companion, or type @ to tag a node…"
+              aria-autocomplete="list" aria-expanded={menuOpen} aria-controls={menuOpen ? mentionMenuId : undefined}
+              aria-activedescendant={menuOpen && activeIndex >= 0 ? optionId(matches[activeIndex].id) : undefined}
+              className="block w-full resize-none bg-transparent px-3 pt-3 text-sm text-text-primary outline-none"
+              onFocus={() => { setFocused(true); setCaret(input.current?.selectionStart ?? 0); }}
+              onBlur={() => setFocused(false)}
+              onChange={e => { update({ draft: e.target.value }); setCaret(e.target.selectionStart ?? 0); }}
+              onSelect={e => setCaret(e.currentTarget.selectionStart ?? 0)}
+              onClick={e => setCaret(e.currentTarget.selectionStart ?? 0)}
+              onKeyUp={e => setCaret(e.currentTarget.selectionStart ?? 0)}
+              onKeyDown={e => {
+                if (e.nativeEvent.isComposing) return;
+                if (menuOpen) {
+                  if (e.key === 'ArrowDown') { e.preventDefault(); setHighlight((activeIndex + 1) % matches.length); return; }
+                  if (e.key === 'ArrowUp') { e.preventDefault(); setHighlight((activeIndex - 1 + matches.length) % matches.length); return; }
+                  if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Tab') {
+                    e.preventDefault();
+                    const item = matches[activeIndex];
+                    if (item) pickMention(item);
+                    return;
+                  }
+                }
+                if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(); }
+              }} />
+            {error && <p role="alert" className="px-3 text-xs text-status-error">{error}</p>}
+            {busy && !ownTask && needsCompanion && <p role="status" className="px-3 text-xs text-text-muted">Companion is busy with another request.</p>}
+            <div className="flex items-center justify-between gap-2 p-2">
+              {resolved.tagged.length === 0
+                ? <p className="min-w-0 truncate text-xs text-text-secondary">To <span className="font-medium text-accent-violet-strong">✦ Companion</span> · type <span className="font-mono text-text-primary">@</span> to tag</p>
+                : <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-text-secondary" aria-label="Message recipients"><span>To</span>
+                    {resolved.recipients.map(r => <span key={r.id} className={r.kind === 'assistant'
+                      ? 'rounded-md bg-accent-violet/15 px-1.5 py-0.5 font-medium text-accent-violet-strong'
+                      : 'rounded-md bg-accent-cyan/10 px-1.5 py-0.5 font-medium text-text-primary'}>{r.kind === 'assistant' ? '✦ Companion' : `@${r.name}`}</span>)}
+                  </div>}
+              <button type="submit" disabled={!canSend} className="rounded-md bg-accent-cyan px-4 py-1 text-sm font-semibold text-bg-base disabled:opacity-40">{sending ? 'Sending…' : 'Send'}</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
   </section>;
 }
 
 export function MeshChat() {
-  const openId = useMeshRooms(s => s.openId);
-  const meshes = useMeshStore(s => s.meshes);
-  const mesh = meshes.find(m => m.id === openId);
-  if (!mesh) return null;
-  return <Modal ariaLabel="Mesh chat" maxWidth="max-w-4xl" onClose={() => selectRoom(null)} className="flex h-[min(80vh,720px)] overflow-hidden">
-    <nav aria-label="Mesh channels" className="hidden w-44 shrink-0 overflow-y-auto border-r border-border-subtle bg-bg-card p-3 sm:block">
-      <h2 className="mb-3 px-2 text-sm font-semibold text-text-primary">Channels</h2>
-      {meshes.map(m => <button type="button" key={m.id} aria-current={m.id === mesh.id ? 'page' : undefined}
-        className={`mb-1 flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm ${m.id === mesh.id ? 'bg-accent-cyan/10 text-accent-cyan' : 'text-text-secondary hover:bg-bg-card-hover'}`}
-        onClick={() => selectRoom(m.id)}><span aria-hidden>#</span><span className="truncate">{m.name}</span></button>)}
-    </nav>
-    <Conversation key={mesh.id} mesh={mesh} />
-  </Modal>;
+  const mesh = useMeshStore(s => s.selectedMeshId === null ? undefined : s.meshesById.get(s.selectedMeshId));
+  const hasMeshes = useMeshStore(s => s.meshes.length > 0);
+  const openScopePicker = useUIStore(s => s.requestOpenScopePicker);
+  const openCreateMesh = useUIStore(s => s.openCreateMesh);
+  if (mesh) return <Conversation key={mesh.id} mesh={mesh} />;
+
+  return <section aria-label="Mesh Chat" className="flex flex-1 flex-col items-center justify-center gap-3 p-5">
+    <p className="text-sm text-text-secondary">{hasMeshes ? 'Choose a mesh to open its conversation.' : 'Create a mesh to start chatting.'}</p>
+    <button type="button" onClick={hasMeshes ? openScopePicker : openCreateMesh}
+      className="min-h-6 rounded-md border border-border-default px-3 py-1 text-sm text-text-primary hover:bg-bg-card-hover">
+      {hasMeshes ? 'Choose mesh' : 'New mesh'}
+    </button>
+  </section>;
 }

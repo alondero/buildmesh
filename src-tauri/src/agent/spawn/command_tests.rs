@@ -899,12 +899,12 @@ fn capability_recipe_coherence() {
             crate::agent::capabilities::EffortControlKind::None
         );
         assert_eq!(
-            has_effort_flag,
+            has_effort_flag || adapter.effort_override_via_session_api(),
             has_effort_vocab,
             "effort-flag / effort_control mismatch for {}: \
                  recipe has effort flag = {}, caps.effort_control != None = {}; args = {:?}",
             adapter.id(),
-            has_effort_flag,
+            has_effort_flag || adapter.effort_override_via_session_api(),
             has_effort_vocab,
             args
         );

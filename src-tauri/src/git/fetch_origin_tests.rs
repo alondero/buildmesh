@@ -38,6 +38,58 @@ fn set_local_origin(host_path: &Path, origin_path: &Path) {
     set_local_remote(host_path, "origin", origin_path);
 }
 
+#[test]
+fn narrowed_fetch_advances_tracking_ref_with_a_large_tag_report() {
+    use std::fmt::Write as _;
+
+    let fixture = tempfile::tempdir().unwrap();
+    let upstream_path = fixture.path().join("upstream");
+    let checkout_path = fixture.path().join("checkout");
+    std::fs::create_dir(&upstream_path).unwrap();
+    let upstream = init_repo_with_commit(&upstream_path, &[("README.md", "upstream\n")]);
+    let commit = upstream.head().unwrap().target().unwrap();
+    upstream
+        .reference("refs/heads/main", commit, true, "test")
+        .unwrap();
+
+    let mut packed_refs = String::new();
+    let tag_count = 400;
+    let tag_suffix = "x".repeat(160);
+    for index in 0..tag_count {
+        writeln!(
+            packed_refs,
+            "{commit} refs/tags/test-{index:04}-{tag_suffix}",
+        )
+        .unwrap();
+    }
+    std::fs::write(upstream.path().join("packed-refs"), packed_refs).unwrap();
+
+    let checkout = git2::Repository::init(&checkout_path).unwrap();
+    checkout
+        .remote("origin", upstream_path.to_str().unwrap())
+        .unwrap();
+    checkout
+        .config()
+        .unwrap()
+        .set_str("core.hooksPath", "no-test-hooks")
+        .unwrap();
+    let result = super::do_fetch_only(
+        checkout_path.to_str().unwrap(),
+        "origin",
+        Some("main"),
+        super::SPAWN_FETCH_TIMEOUT,
+    );
+    assert!(
+        result.is_ok(),
+        "narrowed fetch with a large tag report failed: {result:?}"
+    );
+    assert_eq!(
+        checkout.refname_to_id("refs/remotes/origin/main").unwrap(),
+        commit
+    );
+    assert_eq!(checkout.tag_names(None).unwrap().len(), tag_count);
+}
+
 // ── Issue #213 acceptance criteria ─────────────────────────────────────────
 
 /// Acceptance criterion (issue #213, retargeted 2026-07-17 and 2026-09): the

@@ -39,11 +39,11 @@
 //! debounce and backoff are unit-testable without sleeping, mirroring
 //! `warm_pool`'s dependency-injected `reconcile_warm_entries`.
 
+use crate::diagnostics::ipc::IpcEmitter;
 use once_cell::sync::Lazy;
 use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
-use tauri::Emitter;
 
 use crate::git::fetch_failure::FetchFailureClass;
 
@@ -93,6 +93,12 @@ pub(crate) fn record_bg_sync_failure(class: FetchFailureClass, elapsed: Duration
     match class {
         FetchFailureClass::Permanent => {
             crate::diagnostics::record_bg_sync_permanent_failure(elapsed);
+        }
+        FetchFailureClass::Timeout => {
+            crate::diagnostics::record_bg_sync_timeout_failure(elapsed);
+        }
+        FetchFailureClass::Network => {
+            crate::diagnostics::record_bg_sync_network_failure(elapsed);
         }
         FetchFailureClass::Transient => {
             crate::diagnostics::record_bg_sync_transient_failure(elapsed);
@@ -455,6 +461,9 @@ pub fn start_background_worker(app: tauri::AppHandle) {
                             !crate::git::fetch_failure::allows_attempt(
                                 path,
                                 &permanent_failure_fingerprint(mesh.id, &mesh.base_ref),
+                            ) || !crate::git::fetch_failure::allows_transient_attempt(
+                                path,
+                                Instant::now(),
                             )
                         },
                         |path| {
@@ -488,6 +497,13 @@ pub fn start_background_worker(app: tauri::AppHandle) {
                                     );
                                     crate::services::warm_pool::on_fetch_completed(mesh.id);
                                 }
+                            }
+                            Err(e) if matches!(e, crate::git::sync::FetchError::Busy(_)) => {
+                                tracing::debug!(
+                                    "pool_worker: background sync for mesh {} deferred: {:?}",
+                                    mesh.id,
+                                    e
+                                );
                             }
                             Err(e) => {
                                 let elapsed = sync_started.elapsed();
@@ -561,6 +577,38 @@ pub fn start_background_worker(app: tauri::AppHandle) {
                                             BACKGROUND_SYNC_INTERVAL.as_secs(),
                                             e
                                         );
+                                    }
+                                    crate::git::fetch_failure::FetchFailureClass::Timeout
+                                    | crate::git::fetch_failure::FetchFailureClass::Network => {
+                                        let reason = crate::git::fetch_failure::fetch_failure_reason(&e);
+                                        let report = crate::git::fetch_failure::record_transient_failure(
+                                            &mesh.path,
+                                            class,
+                                            Instant::now(),
+                                        );
+                                        if let Some(report) = report {
+                                            if report.first {
+                                                tracing::warn!(
+                                                    "pool_worker: background sync for mesh {} failed ({}): {}; retrying in {}s",
+                                                    mesh.id,
+                                                    if class == crate::git::fetch_failure::FetchFailureClass::Timeout {
+                                                        "timeout"
+                                                    } else {
+                                                        "network"
+                                                    },
+                                                    reason,
+                                                    report.interval.as_secs()
+                                                );
+                                            } else if report.interval_changed {
+                                                tracing::info!(
+                                                    "pool_worker: background sync for mesh {} still failing (attempt {}): {}; retrying in {}s",
+                                                    mesh.id,
+                                                    report.failures,
+                                                    reason,
+                                                    report.interval.as_secs()
+                                                );
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -638,7 +686,7 @@ fn surface_permanent_sync_failure(
         reason,
     );
     tracing::warn!("pool_worker: {}", message);
-    let _ = app.emit(
+    let _ = app.emit_ipc(
         "mesh-sync-warning",
         MeshSyncWarningPayload {
             // The warning is about a Mesh, not about a Node — no Node

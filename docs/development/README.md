@@ -48,8 +48,8 @@ see [desktop interaction and theme polish](../archive/2026-10/desktop-polish-202
 ## Local development
 
 Prerequisites are Node.js 22.22.2+ (22.x), 24.15.0+ (24.x), or 26+ with npm,
-Rust stable, Git, and the Tauri 2 platform dependencies. Optional WSL2 and `gh`
-are needed only for the features that use them.
+Bun 1.4.4, Rust stable, Git, and the Tauri 2 platform dependencies. Optional
+WSL2 and `gh` are needed only for the features that use them.
 
 ```powershell
 npm install
@@ -92,6 +92,48 @@ recovery. Focused commands below remain useful during iteration.
 without pretending that a code linter can judge prose quality. CI passes
 `--base <commit>` to the same script to require documentation or a reasoned
 `docs: none — <reason>` exemption for behavior-sensitive diffs.
+
+### Windows check script
+
+`scripts\check.ps1` is the Windows green-bar wrapper. Its targets are `unit`,
+`integration`, `rust`, `docs`, `all-ts`, and the default `all`; the matrix above
+says which product areas those cover. The wrapper builds `dist/mobile` before
+Rust, pins the Git for Windows tools ahead of incompatible MSYS copies, clears
+leaked agent-shell environment variables, runs Vitest with the configured
+`vmThreads` pool, and runs Rust through `scripts/rust-test-shards.mjs` so the
+test binary belongs to the current worktree.
+
+`-CleanRust` removes this package's Cargo artifacts first when a stale
+incremental binary is suspected. `-SerialRust` is a diagnostic single-thread
+mode, not the normal correctness setting. If `npm_config_omit=dev` already
+produced an install without Vite, Vitest, jsdom, or TypeScript, reinstall with
+`npm ci --include=dev`; clearing the variable afterwards cannot restore the
+missing packages.
+
+### Verification resource shape
+
+The frontend test configuration uses Vitest `vmThreads` so each file keeps a
+separate module registry and a fresh jsdom environment while the worker
+threads themselves are reused. `scripts\check.ps1` uses the same pool rather
+than overriding it. The worker count is half the machine and virtual-machine
+workers recycle at 256 MB; do not trade this for `isolate: false`, which
+changes mock and module visibility between files. The `verify-smoke` Playwright project caps browser
+workers at six, or half the machine when that is lower. Its title-bar width
+ladder resizes one browser session through the width matrix rather than
+reloading the application for every width; keep new width cases in that ladder
+unless they need independent browser state.
+
+Local Rust dev and test profiles set `debug = 0`. On Windows the shard
+runner and verification harness also pass `/DEBUG:NONE` to the MSVC linker;
+`debug = 0` alone does not stop rustc from requesting a program database. A
+small host probe produced a 1.1 MB PDB without that linker flag and no PDB
+with it. Direct Cargo commands outside those entrypoints still use Cargo's
+normal output. `BUILDMESH_RUST_DEBUG_SYMBOLS=1` only permits PDB emission;
+because the profiles still set `debug = 0`, it does not restore compiler
+debuginfo. For source-level debugging use the matching Cargo profile override
+as well: `CARGO_PROFILE_DEV_DEBUG=2` for dev-profile builds, or
+`CARGO_PROFILE_TEST_DEBUG=2` for test binaries. Any of these settings disables
+the linker opt-out.
 
 A change is not mergeable until the required status checks on `main` have run, so
 CI gates every merge. Their names, what each one covers, the release gate, and

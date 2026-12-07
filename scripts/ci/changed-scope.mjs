@@ -47,6 +47,7 @@ const DOCS_FILES = /^(?:[^/]+\.md|LICENSE|NOTICE(?:\.[^/]+)?|\.gitignore|\.gitat
 // These exact paths can change Rust gate selection, execution, or build inputs:
 const RUST_TOOLING_FILES = new Set([
   '.github/workflows/verify.yml', // Owns the shard matrix and the checks that validate it.
+  '.github/actions/install-linux-build-deps/action.yml',
   'scripts/harness.mjs', // Executes gates and decides which results are accepted.
   'scripts/harness-plan.mjs', // Selects gates, commands and their input sets.
   'scripts/harness-check.mjs', // Selects the fast Rust module tests.
@@ -56,9 +57,16 @@ const RUST_TOOLING_FILES = new Set([
   'scripts/ci/changed-scope.mjs', // Selects CI's Rust graph.
   'scripts/ci/run-guarded.mjs', // Supervises CI and local Rust processes.
   'scripts/rust-test-shards.mjs', // Compiles and executes the Rust test targets.
+  'scripts/rust-local-rustflags.mjs',
   'scripts/ci/rust-shards.mjs', // Partitions the discovered unit-test names.
   'scripts/check-rust-shard-coverage.mjs', // Validates the plan against libtest.
   'scripts/ci/run-rust-shard.mjs',
+  'scripts/ci/run-rust-nonshard.mjs',
+  'scripts/ci/run-rust-fuzz-smoke.mjs',
+  'scripts/ci/rust-test-artifact.mjs',
+  'scripts/ci/package-rust-test-binaries.mjs',
+  'scripts/ci/rust-doctests.mjs',
+  'scripts/ci/apt-package-set-key.mjs',
   'scripts/harness-test-failures.mjs', // Parses Rust failures and accepts reruns.
   'scripts/prepare-conpty.mjs', // build.rs runs it to stage the Windows runtime.
   'scripts/conpty-LICENSE.txt', // Input copied by prepare-conpty during the build.

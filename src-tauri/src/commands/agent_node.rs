@@ -1,12 +1,13 @@
 //! Agent Node management commands
 
 use crate::db;
+use crate::diagnostics::ipc::IpcEmitter;
 use crate::git::worktree::WorktreeCloseSafety;
 use crate::models::{AgentNode, PendingWorktreeRemoval};
 use crate::services;
 use crate::worktree_blockers::BlockingProcess;
 use serde::Serialize;
-use tauri::{command, Emitter};
+use tauri::command;
 use ts_rs::TS;
 
 /// Payload of the `worktree-cleanup-failed` Tauri event. Emitted by
@@ -79,6 +80,8 @@ pub struct CreateAgentNodeRequest {
     /// Harness Login picked from the spawn menu's login submenu (Codex).
     #[serde(default)]
     login_id: Option<String>,
+    #[serde(default)]
+    name_override: Option<String>,
 }
 
 /// Create a new agent node.
@@ -101,6 +104,7 @@ pub async fn create_agent_node(
         configuration_id,
         initial_prompt,
         login_id,
+        name_override,
     } = payload.into_inner();
     // Offload: create locks SQLite, touches the filesystem, and may run
     // git worktree operations (issue #1380).
@@ -113,6 +117,7 @@ pub async fn create_agent_node(
             configuration_id.as_deref(),
             initial_prompt.as_deref(),
             login_id.as_deref(),
+            name_override.as_deref(),
         )
     })
     .await
@@ -144,11 +149,13 @@ pub(crate) fn create_agent_node_blocking_from(
         configuration_id,
         initial_prompt,
         None,
+        None,
     )
 }
 
 /// [`create_agent_node_blocking`] with the Harness Login picked in the spawn
 /// menu. `None` keeps the configuration's pinned login, else the default.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn create_agent_node_with_login_blocking(
     mesh_id: i64,
     branch: &str,
@@ -157,6 +164,7 @@ pub(crate) fn create_agent_node_with_login_blocking(
     configuration_id: Option<&str>,
     initial_prompt: Option<&str>,
     login_id: Option<&str>,
+    name_override: Option<&str>,
 ) -> Result<AgentNode, String> {
     let store = crate::preferences::ambient_store()?;
     create_agent_node_with_login_blocking_from(
@@ -168,6 +176,7 @@ pub(crate) fn create_agent_node_with_login_blocking(
         configuration_id,
         initial_prompt,
         login_id,
+        name_override,
     )
 }
 
@@ -187,6 +196,7 @@ pub(crate) fn create_agent_node_with_login_blocking_from(
     configuration_id: Option<&str>,
     initial_prompt: Option<&str>,
     login_id: Option<&str>,
+    name_override: Option<&str>,
 ) -> Result<AgentNode, String> {
     let option = provider.unwrap_or("anthropic");
     let configuration = crate::preferences::spawn_configurations::resolve_menu_selection_from(
@@ -207,7 +217,7 @@ pub(crate) fn create_agent_node_with_login_blocking_from(
             source_pr: None,
             source_pr_pinned_sha: None,
             use_worktree_override: use_worktree,
-            name_override: None,
+            name_override,
             head_repo_owner: None,
             head_repo_clone_url: None,
             configuration: configuration.as_ref(),
@@ -308,24 +318,28 @@ pub async fn delete_agent_node(
 /// blocker, so a worktree that stays blocked doesn't raise a toast on every
 /// drain. The event now carries the evidence the frontend needs to act.
 pub fn drain_pending_removals(app: tauri::AppHandle) {
-    tauri::async_runtime::spawn_blocking(move || {
-        for blocked in services::agent_node::process_pending_removals() {
-            if !blocked.notify {
-                continue;
+    tauri::async_runtime::spawn(async move {
+        let _ = crate::commands::run_blocking("drain_pending_removals", move || {
+            for blocked in services::agent_node::process_pending_removals() {
+                if !blocked.notify {
+                    continue;
+                }
+                let _ = app.emit_ipc(
+                    "worktree-cleanup-failed",
+                    WorktreeCleanupFailedPayload {
+                        node_name: blocked.removal.node_name,
+                        worktree_path: blocked.removal.worktree_path,
+                        error: blocked.removal.last_error.unwrap_or_default(),
+                        operation: blocked.removal.last_operation.unwrap_or_default(),
+                        attempt_count: blocked.removal.attempt_count,
+                        last_attempt_at: blocked.removal.last_attempt_at,
+                        retry_not_before: blocked.removal.retry_not_before,
+                    },
+                );
             }
-            let _ = app.emit(
-                "worktree-cleanup-failed",
-                WorktreeCleanupFailedPayload {
-                    node_name: blocked.removal.node_name,
-                    worktree_path: blocked.removal.worktree_path,
-                    error: blocked.removal.last_error.unwrap_or_default(),
-                    operation: blocked.removal.last_operation.unwrap_or_default(),
-                    attempt_count: blocked.removal.attempt_count,
-                    last_attempt_at: blocked.removal.last_attempt_at,
-                    retry_not_before: blocked.removal.retry_not_before,
-                },
-            );
-        }
+            Ok::<(), String>(())
+        })
+        .await;
     });
 }
 
@@ -552,7 +566,7 @@ pub async fn rename_agent_node(
     })
     .await?;
 
-    let _ = app.emit(
+    let _ = app.emit_ipc(
         "node-renamed",
         crate::session_naming::NodeRenamedPayload {
             node_id,

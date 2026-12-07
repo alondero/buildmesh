@@ -87,6 +87,14 @@ _Avoid_: spawn kind, spawn type, spawn trigger (these miss the runtime-vs-menu d
 The ownership perspective of a Probe destination: **Host** for machine-wide provider and account state, **Mesh** for one repository workspace and its configuration, or **Agent** for one Agent Node's changes and history. A lens names what the destination is about; a focused Agent Node may still provide a secondary working-tree view for the Mesh-owned File Explorer Panel. A destination either reads the machine or follows the current Mesh or Agent Node selection — it never holds a captured subject of its own, so the selection is the only thing that decides what a destination is about and the inspector names the subject rather than offering a way to freeze it.
 _Avoid_: active context, Probe scope (both are too vague about ownership).
 
+**Probe View Tabs**:
+A mutually exclusive navigation choice inside a Probe destination: which view the panel shows — whether an in-destination view (Project Settings sections, Circuits Activity/Queue/History/Manage) or a grouped destination (Files/Agent Changes, Issues/Pull Requests). Distinct from **Probe Filter Segments**: view tabs change what the panel is showing, never the data within a view.
+_Avoid_: sub-tabs, view switcher, "tabs" unqualified (ambiguous with the working-set tab strip and **View Mode**).
+
+**Probe Filter Segments**:
+A mutually exclusive choice that reshapes the data within the current Probe view (Pull Requests open/closed, Agent History lifecycle/discovered) without navigating anywhere. Distinct from **Probe View Tabs**: filter segments change what the data within a view is, never what the panel is showing.
+_Avoid_: filter buttons, toggle group, mode switch.
+
 
 **Mesh**:
 A project workspace scoped to a selected local folder. That folder may be a Git repository root, a subfolder of its nearest containing repository, or a filesystem-only folder for agents without worktree isolation. Different folder scopes can share one repository while remaining separate Meshes.
@@ -149,6 +157,10 @@ _Avoid_: Modified files list
 **Node Change Set**:
 The set of files an **Agent Node** changed since it branched from its **Base Ref** — committed *and* uncommitted work — diffed against the merge-base of the node's `HEAD` and `base_ref` (ADR-0005). One baseline resolves it (`resolve_base_tree`), and both readers hang off that one seam: the file-list (`node_changed_files` / `node_changed_summary`) and the per-file diff (`diff_node_file_against_base`), so a node's mobile Changes tree, its header counts, and its tapped diffs always agree on what "changed" means. Distinct from the HEAD-relative working-tree status the desktop **Changed Files Section** shows for an arbitrary path.
 _Avoid_: diff set, review set, changed files (ambiguous with the desktop HEAD-relative view).
+
+**Changed-file window**:
+The bounded list a changed-file read returns when a changeset is larger than the read's ceiling (1,000 files): the first files of the changeset, each with its **exact** line counts, beside the **true total** of changed files and a summary folded over every changed file. The window is a prefix of the full list rather than a reordering, and a count is not estimated — a file outside the window carries no count rather than a wrong one. Surfaces that show one say which window they show — "Showing N of M files changed" or "Showing the first N of M changed files." — and hide the aggregate line total, because a partial sum presented as the whole would be silently wrong. Issue #2928; the contract lives in [Git query cache](docs/development/git-query-cache.md#bounded-changed-file-reads).
+_Avoid_: truncation, limit, page (it is a window over one changeset, not pagination).
 
 **Drifted root**:
 A Mesh whose root HEAD is not on the Base Ref's branch (e.g. the user parked the root on `feat/x` and forgot) — or is detached on a non-base commit. Surfaces as an amber `!` badge in the sidebar; one-click fix is "Restore root to base" in the mesh properties panel.
@@ -237,7 +249,7 @@ A harness with no hook or watcher is asked for a result file on every Circuit pr
 _Avoid_: prompt file, result file, attachment
 
 **Node Digest**:
-A coordinator-facing read summary of a single Agent Node answering "what's going on, and does it need feedback?". Layered: an always-available spine from Buildmesh's own DB (lifecycle `status`, "needs feedback" = `awaiting_input`) enriched, for harnesses with a wired transcript reader (currently Claude Code/Claude-compatible profiles, Codex, Cursor, AGY, Grok, and Command Code), with semantic content read from the agent's on-disk JSONL transcript. Non-supporting providers, or a transcript that fails to parse, degrade to the spine with the enrichment explicitly flagged unavailable (never silently omitted). Muse nodes may additionally carry **Observed Session Telemetry** when MSP token/context events have been ingested; that layer is omitted when there are no observations and is never a Usage Meter. The rendered terminal/TUI is deliberately **not** a digest source.
+A coordinator-facing read summary of a single Agent Node answering "what's going on, and does it need feedback?". Layered: an always-available spine from Buildmesh's own DB (lifecycle `status`, "needs feedback" = `awaiting_input`) enriched, for harnesses with a wired transcript reader, with semantic content read from the agent's on-disk transcript store. Non-supporting providers, or a transcript that fails to parse, degrade to the spine with the enrichment explicitly flagged unavailable (never silently omitted). Muse nodes may additionally carry **Observed Session Telemetry** when MSP token/context events have been ingested; that layer is omitted when there are no observations and is never a Usage Meter. The rendered terminal/TUI is deliberately **not** a digest source.
 _Avoid_: Node summary, status payload, snapshot
 
 **Node Glance**:

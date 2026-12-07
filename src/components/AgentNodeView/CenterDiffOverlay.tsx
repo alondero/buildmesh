@@ -47,9 +47,9 @@ import {
   nodeChangedFiles,
   stageFile,
   revertFile,
+  type ChangedFileList,
   type DiffResult,
   type FileDiff,
-  type GitStatus,
 } from '../../lib/tauri';
 import { useUIStore, type DiffContext } from '../../stores/uiStore';
 import { useMeshStore } from '../../stores/meshStore';
@@ -321,11 +321,10 @@ function CenterHeadBaseDiff({ diff, closeDiff, parentLabel }: DiffBranchProps) {
   // Stage/Revert bumps it and forces the drawer to refetch — the
   // previous shape had the drawer showing stale M/A/D badges until the
   // user manually closed + reopened it (issue #1374 review feedback).
-  const fetchAllFiles = useCallback((): Promise<GitStatus[]> => {
-    if (diff.source === 'base' && diff.nodeId !== null) {
-      return nodeChangedFiles(diff.nodeId);
-    }
-    return getGitStatus(diff.rootPath);
+  const fetchAllFiles = useCallback((): Promise<ChangedFileList> => {
+    return diff.source === 'base' && diff.nodeId !== null
+      ? nodeChangedFiles(diff.nodeId)
+      : getGitStatus(diff.rootPath);
     // `drawerVersion` is intentionally NOT a dep: it's never read here.
     // The refetch on Stage/Revert is driven by the parent passing
     // `refreshKey={drawerVersion}` to this overlay, which re-mounts the

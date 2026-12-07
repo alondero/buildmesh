@@ -178,6 +178,11 @@ export function buildInitScript(fixtures, handlers = defaultHandlers, { ignoredC
       callbacks[id] = (payload) => { if (once) delete callbacks[id]; cb(payload); };
       return id;
     },
+    runCallback(id, payload) {
+      const callback = callbacks[id];
+      if (!callback) throw new Error('[tauri-mock] Unknown IPC callback: ' + id);
+      callback(payload);
+    },
     unregisterCallback(id) { delete callbacks[id]; },
     convertFileSrc(path) { return path; },
   };

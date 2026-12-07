@@ -85,6 +85,15 @@ export function UsageIcon({ className }: IconProps) {
   );
 }
 
+export function InspectorIcon({ className }: IconProps) {
+  return (
+    <Svg className={className}>
+      <rect width="18" height="18" x="3" y="3" rx="2" />
+      <path d="M15 3v18" />
+    </Svg>
+  );
+}
+
 /** Lucide `git-fork` — Worktree Manager (branches + linked worktrees). */
 export function WorktreesIcon({ className }: IconProps) {
   return (
@@ -161,14 +170,40 @@ export function CompassIcon({ className }: IconProps) {
   );
 }
 
-/** Lucide `workflow` — Autopilot Circuits (spec #1205). Reads as the
- *  trigger-action graph the circuit blueprint serialises. */
 export function CircuitsIcon({ className }: IconProps) {
   return (
     <Svg className={className}>
-      <rect width="8" height="8" x="3" y="3" rx="2" />
-      <path d="M7 11v4a2 2 0 0 0 2 2h4" />
-      <rect width="8" height="8" x="13" y="13" rx="2" />
+      <rect width="6" height="6" x="2" y="2" rx="1.75" />
+      <path d="M8 5H16" />
+      <rect width="6" height="6" x="16" y="2" rx="1.75" />
+      <path d="M19 8V16" />
+      <rect width="6" height="6" x="16" y="16" rx="1.75" />
+    </Svg>
+  );
+}
+
+export function CircuitHistoryIcon({ className }: IconProps) {
+  return (
+    <Svg className={className}>
+      <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+      <path d="M3 3v5h5" />
+      <path d="M12 7v5l4 2" />
+    </Svg>
+  );
+}
+
+export function CircuitManageIcon({ className }: IconProps) {
+  return (
+    <Svg className={className}>
+      <line x1="21" x2="14" y1="4" y2="4" />
+      <line x1="10" x2="3" y1="4" y2="4" />
+      <line x1="21" x2="12" y1="12" y2="12" />
+      <line x1="8" x2="3" y1="12" y2="12" />
+      <line x1="21" x2="16" y1="20" y2="20" />
+      <line x1="12" x2="3" y1="20" y2="20" />
+      <line x1="14" x2="14" y1="2" y2="6" />
+      <line x1="8" x2="8" y1="10" y2="14" />
+      <line x1="16" x2="16" y1="18" y2="22" />
     </Svg>
   );
 }

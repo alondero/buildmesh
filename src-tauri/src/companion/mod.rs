@@ -2,9 +2,10 @@
 pub mod runner;
 pub mod tools;
 
+use crate::diagnostics::ipc::IpcEmitter;
 use serde::{Deserialize, Serialize};
 use std::sync::{Arc, Mutex};
-use tauri::{AppHandle, Emitter};
+use tauri::AppHandle;
 use tokio::sync::watch;
 use ts_rs::TS;
 
@@ -163,7 +164,7 @@ impl CompanionState {
             task.snapshot.revision += 1;
             task.snapshot.clone()
         };
-        let _ = app.emit(event, snapshot);
+        let _ = app.emit_ipc(event, snapshot);
     }
 
     pub fn cancel(&self, id: &str) -> Result<CompanionTask, String> {
@@ -221,7 +222,7 @@ impl CompanionState {
             task.snapshot.revision += 1;
             task.snapshot.clone()
         };
-        let _ = app.emit("companion://confirmation-needed", snapshot);
+        let _ = app.emit_ipc("companion://confirmation-needed", snapshot);
         let approved = receiver.await.unwrap_or(false);
         self.update(app, id, "companion://step", |t| {
             if t.status != "cancelling" {

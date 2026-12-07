@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "threadId": "thread-fixture",
+  "recentMessages": [
+    {
+      "id": "cli-msg-1",
+      "kind": "text",
+      "role": "user",
+      "text": "Inspect the circuit handoff",
+      "createdAt": "2026-04-23T11:59:00.000Z"
+    },
+    {
+      "id": "cli-msg-2",
+      "kind": "text",
+      "role": "assistant",
+      "text": "The handoff is ready and verified.",
+      "createdAt": "2026-04-23T12:00:00.000Z"
+    }
+  ],
+  "contextSnapshot": null,
+  "threadSession": {
+    "threadId": "thread-fixture",
+    "threadWireMessages": [
+      {
+        "role": "user",
+        "content": "Inspect the circuit handoff"
+      },
+      {
+        "role": "assistant",
+        "content": "Checking the workspace.",
+        "tool_calls": [
+          {
+            "id": "tool-1",
+            "type": "function",
+            "function": {
+              "name": "bash",
+              "arguments": "{\"command\":\"npm test\"}"
+            }
+          }
+        ]
+      },
+      {
+        "role": "tool",
+        "content": "{\"ok\":true,\"stdout\":\"pass\"}"
+      },
+      {
+        "role": "assistant",
+        "content": "The handoff is ready and verified."
+      }
+    ]
+  },
+  "cwd": "F:/src/project",
+  "updatedAt": "2026-04-23T12:00:00.000Z"
+}

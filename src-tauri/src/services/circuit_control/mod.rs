@@ -31,6 +31,7 @@
 mod cancellation;
 mod catalog;
 mod operator;
+mod prompts;
 mod review;
 
 pub use cancellation::{cancel_run, cancel_run_for_agent_close, cancel_runs, delete_circuit};
@@ -41,6 +42,7 @@ pub use catalog::{
 pub use operator::{
     approve_step, pause_run, push_step, record_outcome, recover_run, resume_run, set_round_limit,
 };
+pub use prompts::queue_prompt;
 pub use review::{continue_review, start_review};
 
 #[cfg(test)]

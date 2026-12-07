@@ -47,7 +47,9 @@ let useAgentNodeStore: typeof UseAgentNodeStore;
 function replyWith(value: unknown) {
   mockInvoke.mockImplementation(async (command: string) => command === 'list_agent_nodes'
     ? Object.values(useAgentNodeStore.getState().nodesById)
-    : command.startsWith('list_') ? [] : value);
+    : command.startsWith('list_') ? []
+    : command === 'get_open_pr_for_node' ? { pr: value, remote_state: 'github' }
+    : value);
 }
 
 beforeEach(async () => {
@@ -75,8 +77,10 @@ async function attachListeners(node: AgentNode = makeNode()) {
 
 describe('node cache invalidation (issue #1004)', () => {
 
-  it('refetches the open PR when a Circuit OpenPr action completes', async () => {
-    mockInvoke.mockResolvedValue(null);
+  it('refetches the open PR when a Circuit OpenPr action completes, even after a permanent-negative result', async () => {
+    mockInvoke.mockImplementation(async (command: string) => command === 'get_open_pr_for_node'
+      ? { pr: null, remote_state: 'missing' }
+      : null);
     const { result } = renderHook(() => useOpenPr(7, GIT_PATH));
     await waitFor(() => expect(mockInvoke).toHaveBeenCalledWith('get_open_pr_for_node', { nodeId: 7 }));
     expect(result.current.pr).toBeNull();

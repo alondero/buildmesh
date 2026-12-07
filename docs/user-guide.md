@@ -9,6 +9,7 @@ programs for you.
 - [The mental model](#the-mental-model)
 - [Install and authenticate a harness](#install-and-authenticate-a-harness)
   - [Add a custom API provider](#add-a-custom-api-provider)
+  - [Reorder the Accounts list](#reorder-the-accounts-list)
 - [Your first session](#your-first-session)
 - [Resize panes with the keyboard](#resize-panes-with-the-keyboard)
 - [Open tools from the title bar](#open-tools-from-the-title-bar)
@@ -129,6 +130,18 @@ background tasks; edit the tier mappings there to use different models.
 Choose **Credentials only — configure later** to save just the account and key.
 You can attach the account to another harness later and reuse the credential.
 
+### Reorder the Accounts list
+
+The provider cards in **Settings → Providers** can be reordered. Drag a card by
+the handle on its left, or focus that handle and use the arrow keys (Space picks
+it up, Space drops it). The order is saved and is the order the **Usage** tab in
+the side panel lists its meters in.
+
+The default order is the built-in catalogue order, with accounts you add listed
+after the built-in ones. To go back to it, delete the `provider_account_order`
+list from `preferences.json`. A provider you remove keeps its slot, so it comes
+back in the same place if you add it again.
+
 ## Your first session
 
 Choose **New mesh** in the empty workspace to add your first repository.
@@ -154,9 +167,22 @@ details. Press **?** outside a terminal or text field for keyboard shortcuts.
    points at a repository already on disk; **Clone from GitHub** takes an
    `owner/repo` or github.com URL, clones it into a new subfolder under a parent
    folder you pick, and creates the Mesh from the clone in one step. Confirm that
-   Git can read the repository and that the base ref is the one you expect. A
-   folder with no Git repository behind it is still a usable Mesh — it just starts
-   with **Use worktree** off, because there is no repository to cut worktrees from.
+   Git can read the repository and that the base ref is the one you expect.
+
+   The dialog explains what a Mesh is and where agents write before it asks for
+   a repository: in a Git repository each agent gets its own isolated worktree,
+   and without one agents work directly in the folder you pick. **Project
+   settings** are offered at the same moment — **Isolated worktrees**, an
+   **Advanced worktree options** disclosure for the starting point and worktree
+   mode, the **Default provider** new agents start with, and, when the repository
+   has Claude context that is not fully mirrored yet — `AGENTS.md`,
+   `.agents/skills` or the agent-harness `.gitignore` block — and `gh` is signed
+   in, an opt-in **Open a portability pull request now**. Each of these is the same setting
+   Project Settings owns, so it can be changed later in the same place. A folder
+   with no Git repository behind it is still a usable Mesh: **Isolated
+   worktrees** is offered only for a folder that can cut them, so it starts off
+   and agents work in that folder itself.
+
    The New mesh dialog opens with keyboard focus on **Choose folder…**, the step
    it cannot continue without, so you can pick a folder and submit without
    reaching for the mouse. If creating the Mesh fails, the dialog shows the
@@ -189,6 +215,10 @@ details. Press **?** outside a terminal or text field for keyboard shortcuts.
 Changed files open the in-app diff from either list. Unchanged files in the
 File Tree open in your configured editor. If a diff cannot load, an error
 appears and the file is not presented as successfully reviewed.
+
+A long list of changed files loads a window of rows at a time. The line under
+the list says how many of the changed files are on screen, and scrolling or the
+arrow keys reach the rest.
 
 Closing an active node that runs in the repository root asks for confirmation.
 **Cancel** keeps the session and any scheduled prompt; **Close session** stops
@@ -235,10 +265,12 @@ there.
 
 ## Open tools from the title bar
 
-Use **More** at the right of the title bar to open **Project Files**,
-**Agent Changes**, **Project Settings**, **Repository**, **GitHub Issues**,
-**GitHub Pull Requests**, **Circuits**, **Agent History**, or **Notes** in the
-inspector.
+Select **Inspect** at the right of the title bar to open the inspector, and
+select it again to close it. Reopening returns to the tool you last had open.
+To choose a specific tool first, open **More** at the right of the title bar
+and choose **Project Files**, **Agent Changes**, **Project Settings**,
+**Repository**, **GitHub Issues**, **GitHub Pull Requests**, **Circuits**,
+**Agent History**, or **Notes** in the inspector.
 More and the command palette's empty search show compact rows with a name and
 icon. The highlighted row marks the current choice; hover a tool for optional
 help. In the palette, Up/Down move through the rows and wrap at either end;
@@ -291,17 +323,35 @@ are in, and each view has its own **Refresh**.
 
 ## Mesh chat
 
-Open the speech bubble beside a Mesh in the sidebar. Each channel shows that
-Mesh's named Agent Nodes, their latest lifecycle reports, questions, and available
-transcript summaries. Switch channels using the list on the left. The desktop
-keeps the latest 300 messages per Mesh on this device.
+Choose **Mesh Chat** from the title bar's view selector, or use the speech
+bubble beside a Mesh in the sidebar. Chat fills the same workspace as Mesh Grid:
+the header, transcript and composer use the workspace's full width rather than
+a centered narrow column. Select another Mesh in the sidebar or title bar to
+switch conversations. Choose **Mesh Grid** or open an Agent Node to return to
+the node view.
+
+Each conversation shows its Mesh's named Agent Nodes, their latest lifecycle
+reports, questions, available transcript summaries, and a line when one of
+the nodes has an open pull request. The desktop keeps the
+latest 300 messages per Mesh on this device. Node names in messages stay
+current: renaming a node updates its earlier messages, and once a node is
+archived or deleted its messages stay but show the name muted.
 
 Messages go to Companion by default. Ask it to investigate a report, direct an
 existing node, or spawn a Worktree Node for a new task. Companion uses recent
 messages for context and scopes its tools to the channel's Mesh. Confirm or
-cancel an action in the channel when prompted. To message a node directly,
-choose its name under **To** or use **Reply** beside its report. Enter sends
-the message and Shift+Enter adds a line.
+cancel an action in the channel when prompted.
+
+To message one or more nodes directly, type `@` in the message box. A menu
+opens above the chat bar listing Companion and the non-terminal nodes in the
+Mesh; keep typing to filter, move with the arrow keys, and pick with Enter,
+Tab, or the mouse. Escape dismisses the menu. A message with one or more `@`
+tags goes **only** to the tagged recipients — tag several nodes to fan out, or
+add `@Companion` explicitly when the assistant should join in. The footer
+under the message box shows who will receive the message. Mentions in
+the middle of a sentence stay part of the text; leading tags are stripped
+before delivery. Use **Reply** beside a node's report to insert its `@` tag
+automatically. Enter sends the message and Shift+Enter adds a line.
 
 ## Coordinate agents with Companion
 
@@ -448,6 +498,14 @@ first, so a mesh with a backlog or a failed run does not read as an all-clear �
 asking for attention is unavailable, the summary says so instead of reporting
 an empty mesh.
 
+The **Queue** view also accepts free-text prompts. Write the task and choose
+**Queue prompt** to turn it into a pending full review run. With one enabled
+issue-review circuit Buildmesh assigns that circuit automatically; when several
+are enabled, choose the circuit in the composer. If none is enabled, the composer
+explains the missing prerequisite. Prompt runs wait in the unified admission
+queue with the other pending circuit runs shown there, so the same drag handles,
+keyboard reordering, top/bottom controls and cancellation actions apply to them.
+
 Agent steps use their explicit launch configuration, then the mesh default, then
 the application default. Review agents use their configured reviewer selection.
 Settings > Providers > **Circuit classifier provider** selects the background
@@ -495,12 +553,15 @@ issue-driven review flow run the same loop:
    squash and merge the pull request. It marks a draft ready, rebases its
    branch onto the base branch the pull request targets, resolves the merge
    conflicts that rebase produces in favour of the reviewed work, pushes the
-   rebased branch, and waits for required checks before merging. It stops and
-   reports instead of merging only if a check genuinely fails on the code, a
-   conflict cannot be resolved without changing what the reviewer approved, or
-   the merge stays blocked for any other reason. The circuit then finishes and
-   hands the agent back to you. The agent stays open, so read its report to
-   confirm the merge.
+   rebased branch, and waits for required checks before merging. A failing
+   required check is first treated as repair work: the agent investigates the
+   failure and may correct mechanical or behavior-preserving problems within
+   the approved scope without weakening the check. It stops and reports instead
+   of merging only if every repair would materially change what the reviewer
+   approved, a conflict cannot be resolved without changing that work, or
+   permissions, branch protection or an unsafe revision prevent the merge. The
+   circuit then finishes and hands the agent back to you. The agent stays open,
+   so read its report to confirm the merge.
 
 Legacy Autopilot controls are removed. Existing nodes, worktrees and history are
 retained, and the previous global agent cap and custom wrap-up template are carried
@@ -680,10 +741,12 @@ On narrow windows, terminal cards keep a readable width and the grid scrolls
 within the workspace. Selecting an offscreen card brings it into view. The
 sidebar and inspector yield space to keep the workspace available.
 
-Each mesh is a card. The card's left edge is a full-height colour bar that does
-two jobs: click it to change the mesh colour, drag it to reorder the mesh. From
-the keyboard, <kbd>Enter</kbd> opens the colour picker and <kbd>Space</kbd> picks
-the card up for reordering, so both jobs stay reachable without a mouse.
+Each mesh is a card. The card's left rail has two separate controls: the colour
+swatch changes the mesh colour, and the dotted grip below it reorders the mesh.
+From the keyboard, activate the swatch with <kbd>Enter</kbd> or <kbd>Space</kbd>
+to open the colour picker. On the grip, <kbd>Space</kbd> or <kbd>Enter</kbd>
+picks the card up, the arrow keys move it, the same key drops it, and
+<kbd>Escape</kbd> cancels the move.
 
 The mesh name is the card's select control: <kbd>Tab</kbd> reaches it and
 <kbd>Enter</kbd> or <kbd>Space</kbd> switches the canvas to that mesh, the same
@@ -706,12 +769,12 @@ start an agent with the default launch configuration. The button shows the
 harness icon; hover or focus it to reveal the configuration name. Long names
 shorten with an ellipsis to fit narrow sidebars; the tooltip shows the full name.
 The empty-mesh status stays on one line so revealing the name keeps the button
-in place. Right-click the card for Properties, File Explorer, Force sync from
-upstream, Archive, GitHub Issues, and — for a mesh with a GitHub origin — View
-on GitHub. Every entry acts on the mesh whose card you right-clicked: picking
-Properties, File Explorer, Archive, or GitHub Issues on a mesh you are not
-currently in also switches the canvas to that mesh, so the destination you land
-on is scoped to the mesh you pointed at.
+in place. Right-click the card and choose **Open Folder in File Explorer** to
+open that mesh's directory in your system file manager. **Tools** opens Probe
+destinations such as **Project Files**, **Project Settings**, **GitHub Issues**,
+and **Agent History**. Choosing a tool also switches the canvas to the mesh
+you right-clicked. **Force sync from upstream** and, for meshes with a GitHub
+origin, **View on GitHub** are on the main menu.
 
 Forcing a sync always reports back, one way or another. A toast says what
 happened: how many commits were pulled, that the mesh was already up to date,
@@ -745,14 +808,15 @@ says the last sync did not finish, while `↓N` reports the last confirmed count
 
 Meshes that currently have at least one open agent node sit at the top of
 the sidebar, in your own drag order; every other mesh follows below, dimmed,
-in the same manual order. The order is the signal — there is no heading above
-the top group. Nothing is hidden — all meshes stay visible and every row keeps
-its spawn control, so a mesh with nothing open is still a working row you can
-spawn from.
+in the same manual order. When both groups are present, a thin **Inactive
+meshes** boundary marks where the lower group begins. Nothing is hidden — all
+meshes stay visible and every row keeps its spawn control, so a mesh with
+nothing open is still a working row you can spawn from.
 
-Opening the first node in a mesh moves it to the top; closing or archiving its
-last node returns it to its manual position. Dragging a mesh only changes your
-manual arrangement — it never changes whether the mesh sits at the top.
+Opening the first node in a mesh moves it above that boundary; closing or
+archiving its last node returns it to its manual position below the boundary.
+Dragging a mesh only changes your manual arrangement — it never changes
+whether the mesh sits at the top.
 
 ## Paste into a terminal
 
@@ -771,6 +835,12 @@ When a Circuit agent needs your input, its toast names the agent and Mesh.
 Click the message or **Open agent** to go directly to that agent's terminal
 and input controls, including when it is in another Mesh or a reviewer tab.
 The notification includes the question when the harness supplies it.
+
+When the agent card shows a resolution banner for a permission request,
+command confirmation, or finished turn, use its buttons or focus the banner
+itself and press the key in its label. Bare Y, N, and Enter keystrokes in the
+terminal remain terminal input, so answer prompts there as the harness presented
+them.
 
 If the toast has disappeared, open the title-bar bell and find the request
 under **Needs attention**. **Open agent** works there too, including after
@@ -836,12 +906,12 @@ The current built-in catalog is:
 | Kimi Code | Yes | Hook | Needs Kimi Code 0.27.0 or newer; has no transcript reader |
 | MiniMax Code | Yes | Hook | Reports completed turns and clears attention when another prompt starts; supports session model selection, no effort override; launched in Full Access |
 | DeepSeek Harness | Yes | None | Use the terminal for progress when no signal is available. Circuits use its result file (below) |
-| Command Code | Yes | Passive watcher | Transcript-based lifecycle support is available. If typing does nothing, see [Command Code does not accept typing](troubleshooting.md#command-code-does-not-accept-typing) |
+| Command Code | Yes | Hook | Needs Command Code 0.26.22 or newer for its Stop hook. If typing does nothing, see [Command Code does not accept typing](troubleshooting.md#command-code-does-not-accept-typing) |
 | Freebuff | Yes | None | Model and effort overrides are not available. Circuits use its result file (below) |
 | Cline | Yes | Hook | Needs Cline 3.0.62 or newer. Manage providers with `cline auth`; Buildmesh injects account credentials at spawn |
 | Meta Muse | Yes | Passive watcher | Native on Windows since v1.3.0; WSL guest otherwise. Reasoning effort is available as `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`, or `ultra` |
 | Perch | Yes | None | Interactive CLI. Model and effort overrides are available; there is no transcript reader. Circuits use its result file (below) |
-| Devin | Yes | Hook | Native CLI (`devin`). Supports model override and interactive prefill; validated against devin 3000.14.30821 |
+| Devin | Yes | Hook | Native CLI (`devin`). Supports model override, interactive prefill, and transcript-backed digest and glance; validated against devin 3000.14.30821 |
 | Terminal | No | None | A plain shell; closing the app loses its live process |
 
 A harness with no attention signal can still run Autopilot Circuits, as the
@@ -888,13 +958,13 @@ the updated terminal runtime.
 
 ## Attention hooks Buildmesh installs on disk
 
-Ten harnesses report their attention signal as **Hook** in the table above.
+Eleven harnesses report their attention signal as **Hook** in the table above.
 Buildmesh implements that signal by writing a hook into the harness's own
 configuration before the agent starts. The hook is what lets a node show that it
 is waiting for you, instead of going quiet until you read its terminal.
 
 Claude Code's hook is written when you add the project and refreshed each time
-one of its nodes starts; the other nine appear the first time you start a node
+one of its nodes starts; the other ten appear the first time you start a node
 with that harness. Nothing is written for a harness whose signal is **Passive
 watcher** or **None**, and no hook file exists before you add the project or
 start a node from Buildmesh.
@@ -909,6 +979,7 @@ start a node from Buildmesh.
 | Grok Code | `.grok/hooks/buildmesh-attention.json` | Your user profile |
 | Kimi Code | `config.toml` in its configuration home | Configuration home |
 | MiniMax Code | `.claude-plugin/plugin.json` in its plugin directory | Configuration home |
+| Command Code | `settings.json` | Configuration home |
 | Cline | `TaskComplete.ps1` or `TaskComplete.sh` under `hooks/` | Configuration home |
 | Devin | `.devin/hooks.v1.json` | Project directory |
 
@@ -919,10 +990,11 @@ worktree node). Buildmesh therefore passes Codex's callbacks as per-launch
 configuration and removes its own older entries from any `hooks.json` it finds.
 
 *Configuration home* means the harness's own config directory — normally
-`~/.kimi-code` for Kimi Code, `~/.minimax` for MiniMax Code, and `~/.cline` for
-Cline, unless you point that profile somewhere else in **Settings → Providers**
-or the harness honours its own environment override (`$KIMI_CODE_HOME`,
-`$MINIMAX_DATA_DIR`, `$CLINE_DIR`). For a node running inside WSL, Codex, Kimi
+`~/.kimi-code` for Kimi Code, `~/.minimax` for MiniMax Code,
+`~/.commandcode` for Command Code, and `~/.cline` for Cline. For Kimi Code,
+MiniMax Code and Cline you can point that profile somewhere else in
+**Settings → Providers** or the harness can honour its own environment override
+(`$KIMI_CODE_HOME`, `$MINIMAX_DATA_DIR`, `$CLINE_DIR`). For a node running inside WSL, Codex, Kimi
 Code, MiniMax Code, and Cline resolve those paths inside the guest; the rest are
 written on the host.
 
@@ -1008,6 +1080,12 @@ with **Use worktree** off, and its nodes work in that folder directly, because
 there is no repository to cut a worktree from. Run `git init` in the folder, or
 turn the setting back on in Project Settings, to give it worktrees.
 
+The Spawn Menu that opens on the canvas states where the agent will land. Its
+**Spawn location** radio pair starts on the Mesh's own **Use worktree** setting
+and switches a single spawn to the other mode: **Worktree** gives the agent its
+own checkout, **Mesh root** starts it in the Mesh folder. The switch applies to
+that spawn only, so the Mesh keeps its setting.
+
 New worktrees and the pre-spawn warm pool use `<mesh>/.worktrees/<name>`.
 Change the application default in **Settings → General → Worktree directory**,
 or override it per Mesh in **Project Settings → Worktree strategy**. Relative
@@ -1032,16 +1110,15 @@ Two separate views cover everything you can do to a Mesh, and they never mix:
 where you repair or clean it up. Open either from the command palette, or from
 the **More** disclosure at the right of the title bar.
 
-**Project Settings** is grouped so you can tell at a glance what kind of
-change you are making:
+**Project Settings** is split into four tabs so you can tell at a glance what
+kind of change you are making:
 
-| Section | Use it for |
+| Tab | Use it for |
 |---|---|
-| General | The project's display name and its directory on disk |
-| Agent runtime | The default provider and whether agents run sandboxed |
-| Build and run | Build and Run commands, plus optional Root overrides and project presets |
-| Worktree strategy | Whether new nodes get a worktree, the starting point and mode, the pre-spawn warm pool, and the worktree directory |
-| Danger zone | Deleting the project |
+| General | The project's display name and its directory on disk, plus the danger zone for deleting the project |
+| Agents | The default provider, whether agents run sandboxed, and AI context portability |
+| Commands | Build and Run commands, optional Root overrides, project presets, and custom mesh commands |
+| Worktrees | Whether new nodes get a worktree, the starting point and mode, the pre-spawn warm pool, and the worktree directory |
 
 Everything here applies to the project root. A focused node's worktree is a
 different path, and these settings never change it retroactively.
@@ -1532,6 +1609,14 @@ detected project preset. Optional Root Build and Root Run commands execute from
 the Mesh root; leaving them blank falls back to the ordinary commands. Build
 and Run use separate utility processes from agent processes and do not survive
 an app restart.
+
+The Mesh sidebar context menu offers **Open terminal at mesh root** at any time,
+plus **Build** and **Run** when the effective root commands are configured. These
+actions create a fresh Terminal node at the Mesh root even when the Mesh normally
+uses worktrees. Project Settings can also hold up to ten custom one-line commands;
+each appears in the menu in creation order and opens the same kind of interactive
+terminal with that command submitted. Command output and exit status stay in the
+terminal. Choose **Manage commands…** from the menu to edit the list.
 
 ## Remote access
 

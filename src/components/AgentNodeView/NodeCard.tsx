@@ -1,5 +1,5 @@
 import { useDraggable, useDroppable } from '@dnd-kit/core';
-import { memo, Suspense, lazy, useMemo, useState, type KeyboardEvent } from 'react';
+import { memo, Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAgentNodeStore } from '../../stores/agentNodeStore';
 import { selectedActivityMember } from '../../hooks/useScope';
@@ -11,6 +11,8 @@ import { GridNodeHeader } from './GridNodeHeader';
 import { NodeDropCue } from './nodeDrag';
 import { SemanticTurnBanner } from './SemanticTurnBanner';
 import { NodeActivityTabs } from './NodeActivityTabs';
+import { NodeTerminalOverlay, isOverlayStatus } from './NodeTerminalOverlay';
+import { focusNode } from '../../lib/navigation';
 import { buildRunTerminalManager } from '../Terminal/BuildRunTerminalRegistry';
 import { useCircuitRunOverview } from '../Circuits/useCircuitRunOverview';
 import { overviewNeedsYou } from '../Circuits/runOverviewModel';
@@ -57,6 +59,7 @@ interface NodeCardProps {
 function NodeCardView({ nodeId, memberIds: memberIdsProp, isActive, onActivate, draggable = true }: NodeCardProps) {
   const [keyboardSelection, setKeyboardSelection] = useState<{ nodeId: number; utility: boolean } | null>(null);
   const [focusRequest, setFocusRequest] = useState(0);
+  const [dismissedOverlayKey, setDismissedOverlayKey] = useState<string | null>(null);
   const memberIds = memberIdsProp ?? [nodeId];
   const memberIdKey = memberIds.join(',');
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `memberIdKey` is the stable serialization of `memberIds`; keying the memo on the joined string instead of the array reference gives "stable identity when contents are equal" semantics. Re-keying on the raw `memberIds` would hand a new array reference to every consumer on every render and defeat the purpose of this memo.
@@ -116,6 +119,14 @@ function NodeCardView({ nodeId, memberIds: memberIdsProp, isActive, onActivate, 
   const showingOverview = runId !== null && !!selection?.overview;
   const writeToAgent = useAgentNodeStore((s) => s.writeToAgent);
   const clearAttention = useAgentNodeStore((s) => s.clearAttention);
+  const spawnAgent = useAgentNodeStore((s) => s.spawnAgent);
+  const restartFreshAgent = useAgentNodeStore((s) => s.restartFreshAgent);
+  const nodeError = useAgentNodeStore((s) => s.nodeErrors[selectedId]);
+  useEffect(() => {
+    if (dismissedOverlayKey !== null && (!node || !isOverlayStatus(node.status))) {
+      setDismissedOverlayKey(null);
+    }
+  }, [dismissedOverlayKey, node]);
   // dnd-kit hooks (useDraggable / useDroppable) MUST run unconditionally.
   // They internally call React hooks; placing them after the early-return
   // would skip them on the re-render where the node was just removed
@@ -170,25 +181,6 @@ function NodeCardView({ nodeId, memberIds: memberIdsProp, isActive, onActivate, 
     closeUtility(nodeId, id);
   };
 
-  // Y/N/Enter shortcut handler for semantic attention. The keyboard
-  // listener is attached via React's `onKeyDown` so React's synthetic
-  // event system handles delegation — we don't manually bind a document
-  // listener. The `node` reference is safe to read here because the
-  // early-return above guarantees it.
-  const handleNodeKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (!cardActive || showingUtility || !semanticTurn || event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
-    const target = event.target as HTMLElement;
-    if (!target.classList.contains('xterm-helper-textarea')) return;
-    const key = event.key.toLowerCase();
-    if (semanticTurn.kind === 'turn_finished' && key === 'enter') {
-      event.preventDefault();
-      void clearAttention(node.id);
-    } else if (semanticTurn.kind !== 'turn_finished' && (key === 'y' || key === 'n' || key === 'enter')) {
-      event.preventDefault();
-      void writeToAgent(node.id, key === 'n' ? 'n\r' : 'y\r');
-    }
-  };
-
   // `animate-border-pulse` draws its ring in the padding, where the border
   // would be, and animates only the ring's opacity, not the card's paint.
   const borderClass = members.some(n => n.status === 'awaiting_input')
@@ -208,7 +200,6 @@ function NodeCardView({ nodeId, memberIds: memberIdsProp, isActive, onActivate, 
         else if (current && members.some(n => n.id === current.nodeId)) choose(current.nodeId, current.utility);
         else choose(selectedId, showingUtility);
       }}
-      onKeyDown={handleNodeKeyDown}
       className={`relative flex-1 flex flex-col bg-bg-card rounded-sm overflow-hidden group transition-[color,background-color,border-color,opacity] ${borderClass} ${isDragging ? 'opacity-40' : ''}`}
     >
       <GridNodeHeader
@@ -239,13 +230,13 @@ function NodeCardView({ nodeId, memberIds: memberIdsProp, isActive, onActivate, 
         <SemanticTurnBanner
           turn={semanticTurn}
           isActive={cardActive}
-          onResolve={(data) => { void writeToAgent(node.id, data); }}
-          onFinish={() => { void clearAttention(node.id); }}
+          onResolve={(data) => writeToAgent(node.id, data)}
+          onFinish={() => clearAttention(node.id)}
         />
       )}
       <div role={hasTabs ? 'tabpanel' : undefined} id={`activity-panel-${nodeId}`}
         aria-labelledby={hasTabs ? (showingOverview ? `activity-${nodeId}-overview` : `activity-${nodeId}-${showingUtility ? 'utility' : 'agent'}-${selectedId}`) : undefined}
-        className="min-h-0 flex-1 flex flex-col overflow-hidden bg-black">
+        className="relative min-h-0 flex-1 flex flex-col overflow-hidden bg-black">
         {showingOverview ? (
           <Suspense fallback={<span className="flex-1 bg-bg-card p-3 text-xs text-text-muted">Loading the circuit run…</span>}>
             <CircuitRunOverview overview={runOverview.overview} error={runOverview.error}
@@ -261,7 +252,19 @@ function NodeCardView({ nodeId, memberIds: memberIdsProp, isActive, onActivate, 
               focusRequest={focusRequest} />
           </Suspense>
         ) : (
-          <AgentTerminal key={node.id} nodeId={node.id} provider={node.provider} focusOnAttach={focusOnAttach} focusRequest={focusRequest} />
+          <>
+            <AgentTerminal key={node.id} nodeId={node.id} provider={node.provider} focusOnAttach={focusOnAttach} focusRequest={focusRequest} />
+            {!isClosing && isOverlayStatus(node.status) && dismissedOverlayKey !== `${node.id}:${node.status}` && (
+              <NodeTerminalOverlay
+                node={node}
+                errorMessage={nodeError}
+                onResume={async () => { await spawnAgent(node.id, node.provider); }}
+                onRestartFresh={async () => { await restartFreshAgent(node.id); }}
+                onDetails={() => focusNode(node.id, { probeTab: 'properties' })}
+                onDismiss={() => setDismissedOverlayKey(`${node.id}:${node.status}`)}
+              />
+            )}
+          </>
         )}
       </div>
       {draggable && <NodeDropCue nodeId={nodeId} />}

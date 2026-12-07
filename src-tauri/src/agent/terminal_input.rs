@@ -1,6 +1,11 @@
 //! Streaming input accounting. Terminal replies are transported to the harness,
 //! but are not evidence that a human edited or submitted its prompt.
 
+use std::collections::VecDeque;
+use std::sync::mpsc::{SyncSender, TrySendError};
+use std::time::Instant;
+
+use parking_lot::Mutex;
 use ts_rs::TS;
 
 pub(super) const UNKNOWN_INPUT_BUFFER_LEN: usize = usize::MAX;
@@ -157,66 +162,61 @@ pub const PTY_INPUT_QUEUE_BYTE_CAPACITY: usize = 1024 * 1024;
 /// the enqueuer tracks it: the bound would otherwise be a constant nothing
 /// reads, and "queue byte usage is observable in diagnostics and returns to
 /// baseline" would have no source.
-///
-/// Cloned into the writer thread so the drain side can decrement after each
-/// `recv`. Reserve/release are single atomic RMWs, and every reservation is
-/// made under the per-agent `writer_tx` lock, so two concurrent enqueues can
-/// never both observe the same headroom.
 #[derive(Debug, Default)]
-pub struct InputQueueGauge {
-    queued_bytes: std::sync::atomic::AtomicU64,
-    queued_messages: std::sync::atomic::AtomicUsize,
+pub struct InputQueueGauge(Mutex<QueuedInput>);
+
+#[derive(Debug, Default)]
+struct QueuedInput {
+    bytes: usize,
+    enqueued: VecDeque<Instant>,
 }
 
 impl InputQueueGauge {
-    /// Does the queue have room for a `bytes`-long buffer right now?
-    ///
-    /// A buffer larger than the whole cap is admitted when the queue is
-    /// otherwise empty. This is what keeps the bound from becoming a deadlock
-    /// for a legitimate oversized paste: the alternative — rejecting it — would
-    /// mean no size of paste could ever be sent, and splitting it to fit would
-    /// destroy the whole-paste semantics of issue #1498.
     pub(super) fn admits(&self, bytes: usize) -> bool {
-        let queued = self.queued_bytes.load(std::sync::atomic::Ordering::Relaxed) as usize;
+        let queued = self.0.lock().bytes;
         queued == 0 || queued.saturating_add(bytes) <= PTY_INPUT_QUEUE_BYTE_CAPACITY
     }
 
-    /// Account for a buffer that is about to be handed to the channel. The
-    /// caller must hold the per-agent input lock so a rejected
-    /// [`Self::admits`] check and this reservation cannot interleave with
-    /// another enqueue.
-    pub fn reserve(&self, bytes: usize) {
-        self.queued_bytes
-            .fetch_add(bytes as u64, std::sync::atomic::Ordering::Relaxed);
-        self.queued_messages
-            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    pub(crate) fn send(
+        &self,
+        tx: &SyncSender<Vec<u8>>,
+        data: Vec<u8>,
+    ) -> Result<(), InputWriteError> {
+        let mut queued = self.0.lock();
+        let bytes = data.len();
+        let now = Instant::now();
+        tx.try_send(data).map_err(|err| match err {
+            TrySendError::Full(_) => InputWriteError::Backpressured,
+            TrySendError::Disconnected(_) => InputWriteError::Closed,
+        })?;
+        queued.bytes += bytes;
+        queued.enqueued.push_back(now);
+        Ok(())
     }
 
-    /// Undo a reservation whose `try_send` then failed, or hand a drained
-    /// buffer back once the writer has written it.
-    pub fn release(&self, bytes: usize) {
-        self.queued_bytes
-            .fetch_sub(bytes as u64, std::sync::atomic::Ordering::Relaxed);
-        self.queued_messages
-            .fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
+    pub fn release(&self, bytes: usize) -> Option<Instant> {
+        let mut queued = self.0.lock();
+        let enqueued = queued.enqueued.pop_front()?;
+        queued.bytes -= bytes;
+        Some(enqueued)
     }
 
-    /// Abandon every buffered byte — the sender is being dropped, so nothing
-    /// queued can ever be drained and the counters must not be inherited by a
-    /// later incarnation of the same session.
     pub fn reset(&self) {
-        self.queued_bytes
-            .store(0, std::sync::atomic::Ordering::Relaxed);
-        self.queued_messages
-            .store(0, std::sync::atomic::Ordering::Relaxed);
+        *self.0.lock() = QueuedInput::default();
     }
 
     /// `(queued_messages, queued_bytes)` for diagnostics.
     pub fn snapshot(&self) -> (usize, u64) {
+        let (messages, bytes, _) = self.snapshot_with_oldest();
+        (messages, bytes)
+    }
+
+    pub(super) fn snapshot_with_oldest(&self) -> (usize, u64, Option<Instant>) {
+        let queued = self.0.lock();
         (
-            self.queued_messages
-                .load(std::sync::atomic::Ordering::Relaxed),
-            self.queued_bytes.load(std::sync::atomic::Ordering::Relaxed),
+            queued.enqueued.len(),
+            queued.bytes as u64,
+            queued.enqueued.front().copied(),
         )
     }
 }

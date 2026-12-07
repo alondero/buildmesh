@@ -15,8 +15,7 @@ export type AppSettingsTab = 'general' | 'providers' | 'harnesses' | 'autopilot'
 
 export type { ProbeTab };
 
-// Canvas modes: Single and three grid scopes. Search narrows the chosen grid.
-export type ViewMode = 'single' | 'mesh' | 'pinned' | 'all';
+export type ViewMode = 'single' | 'mesh' | 'chat' | 'pinned' | 'all';
 
 // The Universal Command Omnibar's preselected palette mode (issue #1409 —
 // map #1371 Decision #2): 'files' is the default search (⌘/Ctrl+K),
@@ -28,10 +27,10 @@ export type OmnibarMode = 'files' | 'commands';
 
 // The grid modes 'single' can be entered from — `exitSingleMode()` returns
 // here. 'single' itself is never a valid return target.
-export type NonSingleViewMode = Exclude<ViewMode, 'single'>;
+export type GridViewMode = Exclude<ViewMode, 'single' | 'chat'>;
 
 const VIEW_MODE_STORAGE_KEY = 'buildmesh.view-mode';
-const VIEW_MODES: readonly ViewMode[] = ['single', 'mesh', 'pinned', 'all'];
+const VIEW_MODES: readonly ViewMode[] = ['single', 'mesh', 'chat', 'pinned', 'all'];
 
 // Boot value for `viewMode`: the persisted mode if it's present and valid,
 // else derived from the current mesh selection exactly as the pre-view-modes
@@ -411,7 +410,7 @@ interface UIState extends GridControls {
   // The grid mode 'single' was most recently entered from — the Escape /
   // restore path (`exitSingleMode`) returns here. Remembered by
   // `setViewMode` whenever a non-single mode is set.
-  lastNonSingleMode: NonSingleViewMode;
+  lastNonSingleMode: GridViewMode;
   // Switch the canvas View Mode. Idempotent: a same-mode call is a no-op
   // (no subscriber notification, no storage write).
   //
@@ -642,12 +641,6 @@ export const useUIStore = create<UIState>((set, get) => {
     openCloneProgress: (operationId) => set({ cloneProgressOperationId: operationId }),
     closeCloneProgress: () => set({ cloneProgressOperationId: null }),
 
-    // Idempotent "make this tab visible" — atomic `setProbeTab(tab) +
-    // probeOpen = true`. Call sites stay one-liners; the inspector's close
-    // button owns hiding (issue #1375 removed the always-visible rail, so
-    // there is no collapse affordance beyond it). The probe tabs (#376, #377,
-    // #378) all open via this action. Does not touch `activeDiffFile`: the
-    // diff overlay (#379) is independent of the active tab.
     openProbeTab: (tab) => {
       get().setProbeTab(tab);
       set({ probeOpen: true });
@@ -664,7 +657,7 @@ export const useUIStore = create<UIState>((set, get) => {
     viewMode: initialViewMode,
     // A boot straight into 'single' has no prior grid mode to remember —
     // 'all' is the neutral return target (matches the no-mesh-selected boot).
-    lastNonSingleMode: initialViewMode === 'single' ? 'all' : initialViewMode,
+    lastNonSingleMode: initialViewMode === 'single' ? 'all' : initialViewMode === 'chat' ? 'mesh' : initialViewMode,
 
     setViewMode: (mode) => {
       if (mode === 'all' && useMeshStore.getState().selectedMeshId !== null) {
@@ -673,7 +666,7 @@ export const useUIStore = create<UIState>((set, get) => {
       if (get().viewMode === mode) return;
       set({
         viewMode: mode,
-        lastNonSingleMode: mode === 'single' ? get().lastNonSingleMode : mode,
+        lastNonSingleMode: mode === 'single' ? get().lastNonSingleMode : mode === 'chat' ? 'mesh' : mode,
       });
       persistViewMode(mode);
       // Issue #2833 — the renderer health line counts view switches. Counted
@@ -749,7 +742,9 @@ export const useUIStore = create<UIState>((set, get) => {
     },
 
     focusScopedSearch: () => {
-      if (get().viewMode === 'single') get().exitSingleMode();
+      const mode = get().viewMode;
+      if (mode === 'single') get().exitSingleMode();
+      if (mode === 'chat') get().setViewMode('mesh');
       get().requestFocusGridSearch();
     },
   };

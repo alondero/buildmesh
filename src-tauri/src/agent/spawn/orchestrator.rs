@@ -18,7 +18,7 @@ use super::streams::start_streams;
 use super::{ExplicitSpawnOverrides, ResumeCause, SpawnIntent, SpawnOutcome, SpawnRequest};
 use crate::agent::session_lifecycle;
 use crate::db;
-use tauri::Emitter;
+use crate::diagnostics::ipc::IpcEmitter;
 
 pub(crate) use super::prepare::SpawnOptions;
 
@@ -113,7 +113,11 @@ pub(super) fn prepare_initial_prompt(
     let Some(prompt) = intent.initial_prompt() else {
         return Ok(None);
     };
-    if !provider.adapter().descriptor().accepts_initial_prompt() {
+    let is_mesh_command = matches!(intent, SpawnIntent::Command { .. });
+    if is_mesh_command && !provider.adapter().descriptor().is_plain_terminal {
+        return Err("Mesh commands require a Terminal harness".to_string());
+    }
+    if !provider.adapter().descriptor().accepts_initial_prompt() && !is_mesh_command {
         tracing::warn!(
             "spawn_with_intent: provider '{}' does not accept an initial prompt; skipping {} bytes",
             node.provider,
@@ -459,7 +463,7 @@ pub(crate) async fn spawn_with_intent_from(
                 super::startup_prompt::deliver_after_boot(app.clone(), node_id, provider, prompt);
             }
             let refreshed = db::get_agent_node_by_id(node_id).map_err(|e| e.to_string())?;
-            let _ = app.emit(
+            let _ = app.emit_ipc(
                 "node-spawn-completed",
                 crate::commands::agent::NodeSpawnCompletedPayload { node_id },
             );
@@ -502,7 +506,7 @@ fn report_spawn_failure(app: &tauri::AppHandle, node_id: i64, is_resume_intent: 
             reported = crate::commands::agent::unrecorded_failure(error, &write_error);
         }
     }
-    let _ = app.emit(
+    let _ = app.emit_ipc(
         "node-spawn-failed",
         crate::commands::agent::NodeSpawnFailedPayload {
             node_id,

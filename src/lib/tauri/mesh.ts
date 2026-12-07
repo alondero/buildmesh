@@ -16,6 +16,9 @@ export const addMesh = () =>
 export const pickMeshFolder = () =>
   _invoke<PickedFolder | null>('pick_mesh_folder');
 
+export const canCutWorktrees = (path: string) =>
+  _invoke<boolean>('can_cut_worktrees', { path });
+
 export const createMesh = (name: string, path: string, color?: string | null) =>
   _invoke<Mesh>('create_mesh', { name, path, color: color ?? null });
 
@@ -98,6 +101,11 @@ export const updateMeshColumn = (
   }
   return result;
 });
+
+export type { MeshCommand } from '../../types/generated/MeshCommand';
+
+export const updateMeshCustomCommands = (meshId: number, commands: import('../../types/generated/MeshCommand').MeshCommand[]) =>
+  _invoke<void>('update_mesh_custom_commands', { meshId, commands });
 
 export const updateMeshUseWorktree = (meshId: number, useWorktree: boolean) =>
   _invoke<void>('update_mesh_use_worktree', { meshId, useWorktree });

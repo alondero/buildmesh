@@ -60,10 +60,10 @@ test('the shard legs are 1..N over one N, so no file can fall between them', () 
   assert.deepEqual(indexes, Array.from({ length: sharded.length }, (_, at) => at + 1));
 });
 
-test('the legs keep the threads pool CI needs, and the browser belongs to the integration leg', () => {
+test('the legs keep the VM threads pool CI needs, and the browser belongs to the integration leg', () => {
   const body = jobBlock('quality-tests');
   for (const leg of readVitestLegs()) {
-    assert.match(leg.args, /--pool=threads/, `leg "${leg.label}" drops the threads pool (#1257)`);
+    assert.match(leg.args, /--pool=vmThreads/, `leg "${leg.label}" drops the VM threads pool (#1257)`);
     // `ui-shot.test.ts` is the only suite that calls `launchChromium`, and it
     // lives in tests/integration. A leg naming that directory has to install
     // the browser; a leg naming only tests/unit must not pay for one.
@@ -98,7 +98,7 @@ test('a matrix line the parser does not understand fails loudly instead of dropp
     '      matrix:',
     '        leg:',
     '          - label: unit 1/2',
-    '            args: "--pool=threads --shard=1/2 tests/unit"',
+    '            args: "--pool=vmThreads --shard=1/2 tests/unit"',
     '            browser: "true"',
     '          - label: broken',
     '            filter: "tests/unit"',
@@ -109,5 +109,21 @@ test('a matrix line the parser does not understand fails loudly instead of dropp
   assert.throws(
     () => readVitestLegs(['  quality-tests:', '    strategy:', '      matrix:', '        leg:', '          - label: leg one'].join('\n')),
     /has no args line/,
+  );
+});
+
+test('focused frontend test guidance does not override the configured VM threads pool', () => {
+  for (const file of ['CONTRIBUTING.md', '.claude/skills/add-setting/SKILL.md', '.claude/skills/add-tauri-command/SKILL.md']) {
+    const source = fs.readFileSync(path.join(repoRoot, file), 'utf8');
+    assert.doesNotMatch(source, /--pool=threads/, `${file} must not send agents back to the old threads override`);
+  }
+});
+
+test('the brand script does not statically enter jsdom\'s Node package graph under VM threads', () => {
+  const script = fs.readFileSync(path.join(repoRoot, 'scripts/generate-brand-assets.mjs'), 'utf8');
+  assert.doesNotMatch(
+    script,
+    /^import\s+(?:[^'"]+\s+from\s+)?['"]jsdom['"]/m,
+    'tests already run inside jsdom; statically importing the jsdom package makes Node 22 vmThreads load its ESM-only @exodus/bytes dependency through the CommonJS path',
   );
 });

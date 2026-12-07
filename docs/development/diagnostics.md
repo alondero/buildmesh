@@ -12,13 +12,188 @@ of what the WebView was doing.
 
 These answer different questions, and a slow hub usually needs more than one:
 
-- the **sampler** answers "what is this process holding?" — memory, handles,
-  threads, the PTY queue, the SQLite reader pool — in `logs/diagnostics.log`;
+- the **sampler** records native resource use and activity, including memory,
+  thread CPU, WebView2 CPU, the PTY queue and the SQLite reader pool, in
+  `logs/diagnostics.log`;
 - the **capture** answers "what is the renderer doing?" — the compositor
   trace, the layer and animation state, the heap, the frame gaps — from
   inside the WebView, where a reload would have destroyed it;
 - the **renderer health line** answers "what was the renderer doing, ten
   seconds ago?" — always, with no port open and no capture to run.
+
+## The native sample
+
+The native sampler writes a `DIAG` line about every five seconds by default.
+On Windows it takes one Toolhelp process snapshot per sample and enumerates
+threads only in Buildmesh and its WebView2 renderers.
+CPU percentages use the measured interval. A value of 100 represents one
+fully occupied logical CPU, so process totals and grouped threads can exceed
+100. A new or unreadable counter is reported as `na`.
+
+The sampler walks target threads with `NtGetNextThread`. It compares each
+process and thread with its previous creation time before calculating a
+delta, so a recycled Windows ID starts a new baseline. The WebView2 query
+uses the descendant's `--type` argument and retains only its classified
+process type. A reader that delays native log rotation can keep reading the
+active file while the sampler appends and retries.
+
+| Field | What it records |
+|---|---|
+| `thread_cpu` | Five busiest native threads or groups, with interval CPU percentage and total kernel plus user CPU seconds. Named threads include their thread ID. Unnamed threads share one entry. |
+| `webview_cpu` | Each live WebView2 descendant's process type, PID, CPU percentage and working set in MiB. Renderer entries also carry `Compositor` and `CrRendererMain` CPU percentages. |
+| `child_kinds` | Descendant counts for Git, PTY hosts, shells, known agent CLI executables, WebView2 and other executables. Windows can see a WSL launcher without seeing the Linux processes behind it. |
+| `circuit_worker` | Three separate rates: `passes_ps` counts completed worker passes, `admitted_wakes_ps` counts consumed external admissions that woke or were taken by the worker (multiple submitted requests can coalesce into one admission), and `self_work_ps` counts records of work produced by the worker itself, such as completed background jobs. Self-work records are not passes or wake admissions. |
+
+When the sampler starts it writes a `DIAG session_start` record. A new log
+generation begins with that record or a `DIAG build_stamp` record written at
+rotation.
+Both carry the full Git commit, Git describe string, Cargo package version,
+build timestamp in Unix seconds, active WebView2 runtime version, startup
+display scale, sample interval, and process ID. After an upgrade, earlier records in an
+existing log retain their own session marker.
+
+## Crash and hang records
+
+- On Windows, `buildmesh.log` records `WebView2 ProcessFailed` from the main
+  WebView2 instance, with the event kind, reason, exit code and process
+  description. Each event increments the session's `webview2_failures` total
+  in `diagnostics.log`. WebView2 can report an unresponsive renderer more than
+  once while it remains unresponsive.
+- The main renderer schedules heartbeats on a five-second timer and on
+  visibility changes. If a visible renderer goes more than 15 seconds
+  without a heartbeat, an independent native thread writes one
+  `UI hang: renderer heartbeat timed out` record to `buildmesh.log`. A
+  successful heartbeat rearms the monitor. On Windows, the thread reads
+  visibility and minimization from the native window. Other platforms use
+  the last document visibility. Monitoring starts after the first heartbeat.
+- The hang record includes the last received `RENDER_DIAG` line and up to 16
+  command names that were in flight at the last heartbeat. That snapshot
+  carries command names only. The two records and the panic logs include
+  `git_sha`. Set `BUILDMESH_DIAG=0` to disable WebView2 process and heartbeat
+  monitoring.
+
+The WebView2 subscription and its callback run on the controller's GUI
+thread. WebView2 retains the callback, which captures no app or controller
+handle. The kind comes from the base event interface, and each extra field
+is read independently when the extended interface is available.
+
+The heartbeat monitor reads the Windows window state without dispatching
+work to that thread. A long gap in the monitor's own checks starts a fresh
+grace period for cases like system suspend. The renderer health line is
+already scrubbed and bounded when the frontend log bridge passes it to the
+monitor.
+
+For a real-runtime check, launch an isolated dev profile with a DevTools
+port. Leave its window visible and wait for a line in
+`renderer-diagnostics.log`. Run the following in that window's DevTools
+console and look for one new hang record in the dev profile's
+`logs/buildmesh.log`.
+
+```js
+const end = performance.now() + 20_000;
+while (performance.now() < end) {}
+```
+
+On a fresh dev launch, end the renderer process belonging to that WebView2
+instance. Check for one `kind=RenderProcessExited` record and a one-count
+increase in `webview2_failures` on the next `DIAG` sample.
+
+To capture native crash dumps, follow the
+[Windows minidump setup](../troubleshooting.md#capture-a-native-crash-dump-on-windows)
+with `-Dev`. After an unhandled native crash in that dev profile, look for
+`buildmesh-dev.exe.<pid>.dmp` under `%LOCALAPPDATA%\CrashDumps`. Match the PID
+to `DIAG session_start` or the `WATCHDOG` exit record for the build stamp.
+
+## IPC traffic and slow operations
+
+The native sampler adds a `DIAG ipc` line to `logs/diagnostics.log` every 60
+seconds. `by_count` and `by_total_time` each show up to ten commands. Each
+entry includes completed calls, errors, p50/p99/max round-trip latency, total
+time, and request and response payload bytes. The desktop renderer sends a
+batch of numeric counters every ten seconds. Requests and responses are
+measured as UTF-8 JSON or raw binary payloads, excluding transport overhead.
+Percentiles use nearest rank over 1 ms buckets through 512 ms and power-of-two
+buckets thereafter. Maximum and total latency use the observed times.
+
+`events_by_count` shows up to ten native Tauri event names with emit counts and
+serialized payload bytes. One emit counts once even if multiple windows
+receive it. Command metrics cover the typed `_invoke` transport and event
+metrics cover Buildmesh's native Tauri emitter. `BUILDMESH_DIAG=0` turns off
+the native IPC summaries along with the resource sampler.
+
+The same line separates the round trip into phase histograms:
+
+| Field | Boundary measured |
+|---|---|
+| `backend_inbound` | Renderer send timestamp to the native invoke handler. This includes renderer-side pre-send queueing and inbound transport. |
+| `command_dispatch` | Time spent inside Tauri's command dispatcher. For a synchronous command this is the command body; for an async command it is normally only future construction and scheduling. |
+| `blocking_queue` / `blocking_execute` | Time a Git-lane or control-lane offload spent waiting for a worker, then running. Names are prefixed with `git:` or `control:`. |
+| `renderer_delivery` | Renderer invoke start to the start of the success/error callback. This is the transport-plus-backend delivery latency seen by that invocation. |
+| `renderer_callback` | Time spent executing Tauri's success/error callback itself. |
+| `renderer_post_callback` | Time after that callback before the `_invoke` promise continuation ran. This exposes renderer task-queue starvation separately from backend work. |
+
+These are windowed histograms, not a distributed trace join for one call. Read
+them together: a high `blocking_queue` with low `blocking_execute` means worker
+admission is the bottleneck; high `backend_inbound` or `renderer_delivery` with
+low backend phases points at IPC transport or synchronous dispatch; high
+`renderer_post_callback` points at renderer scheduling after the response has
+already arrived.
+
+The control-plane budget for `renderer_heartbeat`,
+`acknowledge_pty_output`, and the terminal keystroke path is p99 below 250 ms
+while expensive Git work is saturated. Two workloads cover different parts of
+that contract.
+
+`blocking::lane_tests::expensive_git_work_cannot_starve_control_plane_offloads`
+is the deterministic regression at the offload boundary. It admits 520
+Git-shaped blocking tasks, holds them, then exercises the acknowledgement,
+heartbeat, and keystroke fast-path components. Run it from `src-tauri` with
+`cargo test --lib blocking::lane_tests::expensive_git_work_cannot_starve_control_plane_offloads -- --nocapture`.
+This test is deliberately not a WebView transport test. With the lane split
+restored to the old shared-pool shape, it fails at the 250 ms control-plane
+timeout; with the control lane it passes in about a quarter of a second, most
+of which is the saturation-detection window.
+
+`scripts/probe-ipc-control-plane.mjs` is the real-runtime workload. Start an
+isolated dev profile with a DevTools port and run
+`node scripts/probe-ipc-control-plane.mjs 9237` from the repository root. The
+probe creates and cleans up a temporary mesh and terminal node on the current
+repository, starts 520 production `get_git_status` invocations against that
+repository, and samples the production heartbeat, terminal acknowledgement,
+and keystroke commands. It sends the same diagnostic trace headers as the
+typed frontend transport, so backend inbound, dispatch, Git queue/execute,
+and control queue/execute histograms are populated. Ordinary foreground app
+traffic in the same window populates the renderer-side histograms. Keep the
+app running until the next `DIAG ipc` line after the probe finishes, then
+inspect that line and check `logs/buildmesh.log` for renderer heartbeat
+timeouts. The probe itself asserts that the sampled control-plane commands
+stay below 250 ms and that the Git burst has no invocation errors.
+
+Look for `slow operation` WARN lines in `logs/buildmesh.log`. A slow
+operation can log once per call site every 60 seconds. The warning records
+the elapsed time and the caller or operation context.
+
+| Operation | Warns above |
+|---|---:|
+| SQLite reader lease, from grant to return | 100 ms |
+| Git subprocess | 2 s |
+| IPC round trip, rate-limited per command | 250 ms |
+| Queued PTY input, measured at dequeue or on a sampler tick while stalled | 500 ms |
+
+The `git_timeouts` field on the regular `DIAG` line counts deadline hits for
+Git subprocesses. Look for `Git subprocess deadline exceeded` in
+`logs/buildmesh.log` to identify the operation and its `timeout_ms` budget.
+The operation value comes from a fixed list such as `fetch`, `pull`, and
+`fetch_prune`. The runner uses temporary files for Git output, so a fetch that
+reports many tags can finish without waiting for a pipe reader.
+
+The tracing sink passes the first ten identical records at a call site within
+a 60-second window. It then counts suppressed copies and writes one summary
+with the message, repeat count, and elapsed time. The summary also flushes
+when a burst goes idle or the app exits normally. The regular `DIAG` line's
+`log_bytes_per_min` field uses actual bytes written to `buildmesh.log` over
+the last sample interval, scaled to a minute. It includes repeat summaries
+and tracks writes across rotation.
 
 ## The opt-in DevTools port
 
@@ -109,16 +284,32 @@ evidence; a reloaded window is not.
 
 | File | What it is |
 |---|---|
-| `trace.json` | the raw CDP trace events (5 s by default) |
-| `summary.json` | the machine-readable summary: compositor self time per event name, the page probe, the build stamp |
+| `trace-events-*.json` | the raw CDP trace events (5 s by default), streamed into bounded chunks that are each valid JSON arrays |
+| `trace-manifest.json` | the trace format version, capture start/end, process versions, selected categories, chunk and truncation/drop accounting, and the partial-failure marker |
+| `summary.json` | the machine-readable summary: compositor self time per event name, the page probe, the build stamp, and the trace artifact manifest |
 | `README.md` | the same content, readable |
 | `renderer.log` | the latest renderer (frontend) lines from `buildmesh.log` |
 | `diag.log` | the latest `DIAG` lines from `diagnostics.log` |
 
 The raw trace is the big one — five seconds of a busy compositor is tens of
-megabytes of JSON. It is the evidence, so it stays; when the folder is too
-big to hand over, `summary.json` and `README.md` carry the findings on their
-own.
+megabytes of JSON. It is the evidence, so it stays; the writer streams it as
+the CDP batches arrive rather than serializing the whole trace in one string.
+A chunk rolls over at 64 MiB, a single event at 1 MiB, and a single string at
+65,536 characters. An overlong string is shortened in place and carries a
+textual `…[truncated N chars]` suffix. When the whole event still exceeds the
+event bound, the writer keeps its primitive trace identity, replaces its
+payload with a structured `args.buildmeshDiagCapture` truncation marker, and
+leaves the chunk valid instead of breaking the capture.
+When the folder is too big to hand over, `summary.json` and `README.md`
+carry the findings on their own.
+
+`trace-manifest.json` is written before tracing starts with
+`partial: true`, then atomically replaced at the end. A capture that is
+interrupted after a clean shutdown of the writer keeps the events already
+written, closes the current chunk as valid JSON, and records the failure in
+`errors` and `partialReason`. Readers that do not recognize the manifest's
+`format`/`formatVersion` must reject it explicitly rather than treating a
+chunked v2 bundle as the former single-file array.
 
 The trace uses the DevTools Performance panel's own categories — `cc`,
 `viz`, `benchmark`, `toplevel`, `blink`, `animation`, `gpu` and the
@@ -141,14 +332,15 @@ frame gaps (the time between animation frames, sampled after the trace so
 the measurement does not disturb it), and the idle-gate state
 (`data-window-idle` on the root element — see
 [the idle animation gate](probe-ui.md)). The build stamp is the
-`git_sha` from the sampler's `DIAG session_start` line, so the bundle names
-the build that produced it.
+`git_sha` from the most recent `DIAG session_start` or `DIAG build_stamp`
+line, so the bundle names the build that produced it.
 
 ### Verifying a capture
 
 The capture needs a real window with the port open, so it is not a unit
-test. The parts that can be tested are tested: the trace summary, the option
-resolution, the build stamp and the page picker in
+test. The parts that can be tested are tested: the trace summary, streaming
+artifact chunking, event bounds, interruption markers, manifest validation,
+the option resolution, the build stamp and the page picker in
 `tests/unit/diag-capture.test.ts`; the port resolution rules in
 `src-tauri/src/diagnostics/cdp_tests.rs`; and the command's wire shape in
 `src-tauri/src/commands/devtools_tests.rs`.
