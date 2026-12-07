@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AgentNode, isAuthError, listNodes, sendNodeKeys } from "../api";
-import { getNodeStatusConfig, isSignalHealthProblem, lifecycleNodePatch, nodeInputContext, signalHealthNote } from "../../lib/status";
+import { AgentNode, Provider, isAuthError, listNodes, listProviders, sendNodeKeys } from "../api";
+import { getNodeStatusConfig, hasLimitedLiveStatus, isSignalHealthProblem, lifecycleNodePatch, nodeInputContext, signalCapabilitiesForNode, signalHealthNote } from "../../lib/status";
 import { AppBar } from "../ui";
 import { useVisibilityPolling } from "../useVisibilityPolling";
 import { useWsEvents } from "../useWsEvents";
@@ -57,6 +57,7 @@ export default function NodeOverview({
   ) => void;
 }) {
   const [node, setNode] = useState(initial);
+  const [providers, setProviders] = useState<Provider[]>([]);
   const [localDraft, setLocalDraft] = useState("");
   const draft = savedDraft ?? localDraft;
   const [localBusy, setLocalBusy] = useState(false);
@@ -119,6 +120,11 @@ export default function NodeOverview({
     },
     [initial.id, onAuthFailed, updateContext],
   );
+  useEffect(() => {
+    let cancelled = false;
+    listProviders().then((rows) => { if (!cancelled && Array.isArray(rows)) setProviders(rows); }).catch(() => undefined);
+    return () => { cancelled = true; };
+  }, []);
   useVisibilityPolling(refresh, 5000);
   useWsEvents((msg) => {
     if (msg.type === "agent-lifecycle" && msg.session_id === initial.id) {
@@ -136,7 +142,9 @@ export default function NodeOverview({
       updateContext(undefined);
     }
   }, onAuthFailed);
-  const status = getNodeStatusConfig(node);
+  const signalCapabilities = signalCapabilitiesForNode(node, providers);
+  const limitedLiveStatus = hasLimitedLiveStatus(signalCapabilities);
+  const status = getNodeStatusConfig(node, signalCapabilities);
   // The HTTP input endpoint caps the entire encoded JSON body at 1 KiB.
   const seq = `${draft.trim()}\r`;
   const fits = new TextEncoder().encode(JSON.stringify({ seq })).length <= 1024;
@@ -166,6 +174,7 @@ export default function NodeOverview({
         <span className="status-label" style={{ color: status.hex }}>
           {status.dot} {status.label}
         </span>
+        {limitedLiveStatus && <span className="limited-live-status">Limited live status</span>}
         <h1>{node.name}</h1>
         <p className="page-intro">
           {node.status === "error"
@@ -198,9 +207,9 @@ export default function NodeOverview({
           </section>
         )}
         {!missing && <NodeGlancePanel nodeId={node.id} onAuthFailed={onAuthFailed} />}
-        {isSignalHealthProblem(node.signal_health) && (
+        {isSignalHealthProblem(node.signal_health, signalCapabilities) && (
           <p className="health-note">
-            {signalHealthNote(node.signal_health)}
+            {signalHealthNote(node.signal_health, signalCapabilities)}
           </p>
         )}
         <dl className="work-context">

@@ -199,7 +199,8 @@ pub(super) fn emit_sync_outcome_event(
                 message,
             })
         }
-        Err(crate::git::sync::FetchError::FetchFailed(reason)) => {
+        Err(crate::git::sync::FetchError::FetchFailed(reason))
+        | Err(crate::git::sync::FetchError::Busy(reason)) => {
             // The most common case: network down. We don't try to
             // distinguish "no network" from "auth failure" — both look
             // the same to `git fetch`. The user knows whether they

@@ -1646,7 +1646,7 @@ fn file_report_cases() -> Vec<FileReportCase> {
                 harness: "commandcode", format: TranscriptFormat::CommandCode,
                 shape: "commandcode ~/.commandcode/projects/<slug>/<session>.jsonl",
                 valid: vec![r#"{"type":"message","timestamp":"2026-09-25T12:00:00Z","message":{"role":"assistant","content":"Done."}}"#.into()],
-                text: "Done.", published_at_ms: 1_790_337_600_000, turn_finished: true,
+                text: "Done.", published_at_ms: 1_790_337_600_000, turn_finished: false,
                 shape_changed: r#"{"type":"message","message":{"role":"assistant"}}"#,
                 unfinished: r#"{"type":"message","timestamp":"2026-09-25T12:00:00Z","message":{"role":"user","content":"keep going"}}"#,
             },

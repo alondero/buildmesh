@@ -52,25 +52,26 @@ fn finalize_new_mesh(
     db::get_mesh_by_id(mesh.id).map_err(|e| e.to_string())
 }
 
+fn pick_mesh_folder_blocking(app: tauri::AppHandle) -> Result<Option<PickedFolder>, String> {
+    tracing::debug!("pick_mesh_folder called");
+    let folder_path = app.dialog().file().blocking_pick_folder();
+    tracing::debug!("folder picker returned: {:?}", folder_path);
+    let Some(folder_path) = folder_path else {
+        return Ok(None);
+    };
+    let path = folder_path.to_string();
+    let name = folder_display_name(&folder_path, &path);
+    tracing::debug!("picked folder: {} ({})", path, name);
+    Ok(Some(PickedFolder { path, name }))
+}
+
 /// Open the native folder picker and return the chosen path + derived name,
 /// WITHOUT creating a mesh. The "New mesh" modal (location + colour) calls
 /// this so it can show the selection and let the user pick a colour before
 /// committing via `create_mesh`. Returns `None` when the user cancels.
 #[command]
 pub async fn pick_mesh_folder(app: tauri::AppHandle) -> Result<Option<PickedFolder>, String> {
-    crate::commands::run_blocking("pick_mesh_folder", move || {
-        tracing::debug!("pick_mesh_folder called");
-        let folder_path = app.dialog().file().blocking_pick_folder();
-        tracing::debug!("folder picker returned: {:?}", folder_path);
-        let Some(folder_path) = folder_path else {
-            return Ok(None);
-        };
-        let path = folder_path.to_string();
-        let name = folder_display_name(&folder_path, &path);
-        tracing::debug!("picked folder: {} ({})", path, name);
-        Ok(Some(PickedFolder { path, name }))
-    })
-    .await
+    crate::commands::run_blocking("pick_mesh_folder", move || pick_mesh_folder_blocking(app)).await
 }
 
 /// Add a mesh by opening a folder picker dialog. Retained for callers that
@@ -79,20 +80,15 @@ pub async fn pick_mesh_folder(app: tauri::AppHandle) -> Result<Option<PickedFold
 /// chosen in between.
 #[command]
 pub async fn add_mesh(app: tauri::AppHandle) -> Result<Mesh, String> {
-    crate::commands::run_blocking("add_mesh", move || {
-        tracing::debug!("add_mesh called");
-        let folder_path = app.dialog().file().blocking_pick_folder();
-        tracing::debug!("folder picker returned: {:?}", folder_path);
-        let folder_path = folder_path.ok_or("No folder selected")?;
+    let picked =
+        crate::commands::run_blocking("pick_mesh_folder", move || pick_mesh_folder_blocking(app))
+            .await?;
+    let PickedFolder { path, name } = picked.ok_or("No folder selected")?;
 
-        let path = folder_path.to_string();
-        tracing::debug!("selected path: {}", path);
-        let name = folder_display_name(&folder_path, &path);
-        tracing::debug!("mesh name: {}", name);
-
-        // Same creation path as the desktop "New mesh" flow (no colour here:
-        // the pick-and-create shortcut has no colour picker), so the worktree
-        // default is decided by one rule rather than per entrypoint.
+    // Same creation path as the desktop "New mesh" flow (no colour here:
+    // the pick-and-create shortcut has no colour picker), so the worktree
+    // default is decided by one rule rather than per entrypoint.
+    crate::commands::run_blocking("create_mesh", move || {
         create_mesh_blocking(&name, &path, None)
     })
     .await
@@ -113,6 +109,18 @@ pub async fn create_mesh(
 ) -> Result<Mesh, String> {
     crate::commands::run_blocking("create_mesh", move || {
         create_mesh_blocking(&name, &path, color.as_deref())
+    })
+    .await
+}
+
+pub(crate) fn can_cut_worktrees_blocking(path: &str) -> bool {
+    crate::git::project::can_cut_worktrees(path)
+}
+
+#[command]
+pub async fn can_cut_worktrees(path: String) -> Result<bool, String> {
+    crate::commands::run_blocking("can_cut_worktrees", move || {
+        Ok(can_cut_worktrees_blocking(&path))
     })
     .await
 }

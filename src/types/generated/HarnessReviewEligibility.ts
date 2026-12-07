@@ -102,9 +102,9 @@ export const HARNESS_REVIEW_ELIGIBILITY_CATALOG = {
     },
     "commandcode": {
       "is_plain_terminal": false,
-      "requires_attention_hook": false,
+      "requires_attention_hook": true,
       "supports_native_turn_pull": false,
-      "supports_passive_turn_watcher": true,
+      "supports_passive_turn_watcher": false,
       "supports_result_file_handoff": true
     },
     "cursor": {

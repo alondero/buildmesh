@@ -323,19 +323,29 @@ pub(crate) fn locked_fetch_pr_head(
     head_repo_owner: Option<&str>,
     head_repo_clone_url: Option<&str>,
 ) -> bool {
-    // Bounded wait, matching `locked_fetch_origin`: a PR spawn must not
-    // queue for minutes behind a wedged manual sync holding this mesh's
-    // lock. On timeout we return `false`, which the spawn orchestrator
-    // already handles as "head unfetchable" — it falls back to the mesh's
-    // base_ref and raises the `pr_head_unfetchable` toast (ADR 0001).
-    crate::git::sync_lock::try_with_mesh_sync_lock_timeout(
+    let op_key = format!(
+        "fetch_pr_head:{}:{}:{}",
+        head_repo_owner.unwrap_or(""),
+        head_repo_clone_url.unwrap_or(""),
+        head_ref
+    );
+    crate::git::sync_lock::try_with_mesh_sync_lock_timeout_coalesced(
         project_root,
+        &op_key,
         crate::git::sync::SPAWN_SYNC_LOCK_TIMEOUT,
-        || match (head_repo_owner, head_repo_clone_url) {
-            (Some(owner), Some(clone_url)) => {
-                fetch_fork_head(project_root, owner, clone_url, head_ref)
+        || {
+            let Some(_permit) = crate::git::fetch_gate::global_gate().acquire(
+                crate::git::fetch_gate::FetchPriority::Foreground,
+                crate::git::sync::SPAWN_SYNC_LOCK_TIMEOUT,
+            ) else {
+                return false;
+            };
+            match (head_repo_owner, head_repo_clone_url) {
+                (Some(owner), Some(clone_url)) => {
+                    fetch_fork_head(project_root, owner, clone_url, head_ref)
+                }
+                _ => fetch_single_ref(project_root, head_ref),
             }
-            _ => fetch_single_ref(project_root, head_ref),
         },
     )
     .unwrap_or_else(|| {

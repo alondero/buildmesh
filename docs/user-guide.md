@@ -167,9 +167,22 @@ details. Press **?** outside a terminal or text field for keyboard shortcuts.
    points at a repository already on disk; **Clone from GitHub** takes an
    `owner/repo` or github.com URL, clones it into a new subfolder under a parent
    folder you pick, and creates the Mesh from the clone in one step. Confirm that
-   Git can read the repository and that the base ref is the one you expect. A
-   folder with no Git repository behind it is still a usable Mesh — it just starts
-   with **Use worktree** off, because there is no repository to cut worktrees from.
+   Git can read the repository and that the base ref is the one you expect.
+
+   The dialog explains what a Mesh is and where agents write before it asks for
+   a repository: in a Git repository each agent gets its own isolated worktree,
+   and without one agents work directly in the folder you pick. **Project
+   settings** are offered at the same moment — **Isolated worktrees**, an
+   **Advanced worktree options** disclosure for the starting point and worktree
+   mode, the **Default provider** new agents start with, and, when the repository
+   has Claude context that is not fully mirrored yet — `AGENTS.md`,
+   `.agents/skills` or the agent-harness `.gitignore` block — and `gh` is signed
+   in, an opt-in **Open a portability pull request now**. Each of these is the same setting
+   Project Settings owns, so it can be changed later in the same place. A folder
+   with no Git repository behind it is still a usable Mesh: **Isolated
+   worktrees** is offered only for a folder that can cut them, so it starts off
+   and agents work in that folder itself.
+
    The New mesh dialog opens with keyboard focus on **Choose folder…**, the step
    it cannot continue without, so you can pick a folder and submit without
    reaching for the mouse. If creating the Mesh fails, the dialog shows the
@@ -540,12 +553,15 @@ issue-driven review flow run the same loop:
    squash and merge the pull request. It marks a draft ready, rebases its
    branch onto the base branch the pull request targets, resolves the merge
    conflicts that rebase produces in favour of the reviewed work, pushes the
-   rebased branch, and waits for required checks before merging. It stops and
-   reports instead of merging only if a check genuinely fails on the code, a
-   conflict cannot be resolved without changing what the reviewer approved, or
-   the merge stays blocked for any other reason. The circuit then finishes and
-   hands the agent back to you. The agent stays open, so read its report to
-   confirm the merge.
+   rebased branch, and waits for required checks before merging. A failing
+   required check is first treated as repair work: the agent investigates the
+   failure and may correct mechanical or behavior-preserving problems within
+   the approved scope without weakening the check. It stops and reports instead
+   of merging only if every repair would materially change what the reviewer
+   approved, a conflict cannot be resolved without changing that work, or
+   permissions, branch protection or an unsafe revision prevent the merge. The
+   circuit then finishes and hands the agent back to you. The agent stays open,
+   so read its report to confirm the merge.
 
 Legacy Autopilot controls are removed. Existing nodes, worktrees and history are
 retained, and the previous global agent cap and custom wrap-up template are carried
@@ -890,7 +906,7 @@ The current built-in catalog is:
 | Kimi Code | Yes | Hook | Needs Kimi Code 0.27.0 or newer; has no transcript reader |
 | MiniMax Code | Yes | Hook | Reports completed turns and clears attention when another prompt starts; supports session model selection, no effort override; launched in Full Access |
 | DeepSeek Harness | Yes | None | Use the terminal for progress when no signal is available. Circuits use its result file (below) |
-| Command Code | Yes | Passive watcher | Transcript-based lifecycle support is available. If typing does nothing, see [Command Code does not accept typing](troubleshooting.md#command-code-does-not-accept-typing) |
+| Command Code | Yes | Hook | Needs Command Code 0.26.22 or newer for its Stop hook. If typing does nothing, see [Command Code does not accept typing](troubleshooting.md#command-code-does-not-accept-typing) |
 | Freebuff | Yes | None | Model and effort overrides are not available. Circuits use its result file (below) |
 | Cline | Yes | Hook | Needs Cline 3.0.62 or newer. Manage providers with `cline auth`; Buildmesh injects account credentials at spawn |
 | Meta Muse | Yes | Passive watcher | Native on Windows since v1.3.0; WSL guest otherwise. Reasoning effort is available as `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`, or `ultra` |
@@ -942,13 +958,13 @@ the updated terminal runtime.
 
 ## Attention hooks Buildmesh installs on disk
 
-Ten harnesses report their attention signal as **Hook** in the table above.
+Eleven harnesses report their attention signal as **Hook** in the table above.
 Buildmesh implements that signal by writing a hook into the harness's own
 configuration before the agent starts. The hook is what lets a node show that it
 is waiting for you, instead of going quiet until you read its terminal.
 
 Claude Code's hook is written when you add the project and refreshed each time
-one of its nodes starts; the other nine appear the first time you start a node
+one of its nodes starts; the other ten appear the first time you start a node
 with that harness. Nothing is written for a harness whose signal is **Passive
 watcher** or **None**, and no hook file exists before you add the project or
 start a node from Buildmesh.
@@ -963,6 +979,7 @@ start a node from Buildmesh.
 | Grok Code | `.grok/hooks/buildmesh-attention.json` | Your user profile |
 | Kimi Code | `config.toml` in its configuration home | Configuration home |
 | MiniMax Code | `.claude-plugin/plugin.json` in its plugin directory | Configuration home |
+| Command Code | `settings.json` | Configuration home |
 | Cline | `TaskComplete.ps1` or `TaskComplete.sh` under `hooks/` | Configuration home |
 | Devin | `.devin/hooks.v1.json` | Project directory |
 
@@ -973,10 +990,11 @@ worktree node). Buildmesh therefore passes Codex's callbacks as per-launch
 configuration and removes its own older entries from any `hooks.json` it finds.
 
 *Configuration home* means the harness's own config directory — normally
-`~/.kimi-code` for Kimi Code, `~/.minimax` for MiniMax Code, and `~/.cline` for
-Cline, unless you point that profile somewhere else in **Settings → Providers**
-or the harness honours its own environment override (`$KIMI_CODE_HOME`,
-`$MINIMAX_DATA_DIR`, `$CLINE_DIR`). For a node running inside WSL, Codex, Kimi
+`~/.kimi-code` for Kimi Code, `~/.minimax` for MiniMax Code,
+`~/.commandcode` for Command Code, and `~/.cline` for Cline. For Kimi Code,
+MiniMax Code and Cline you can point that profile somewhere else in
+**Settings → Providers** or the harness can honour its own environment override
+(`$KIMI_CODE_HOME`, `$MINIMAX_DATA_DIR`, `$CLINE_DIR`). For a node running inside WSL, Codex, Kimi
 Code, MiniMax Code, and Cline resolve those paths inside the guest; the rest are
 written on the host.
 
@@ -1061,6 +1079,12 @@ One exception to that default: a Mesh over a folder with no Git repository start
 with **Use worktree** off, and its nodes work in that folder directly, because
 there is no repository to cut a worktree from. Run `git init` in the folder, or
 turn the setting back on in Project Settings, to give it worktrees.
+
+The Spawn Menu that opens on the canvas states where the agent will land. Its
+**Spawn location** radio pair starts on the Mesh's own **Use worktree** setting
+and switches a single spawn to the other mode: **Worktree** gives the agent its
+own checkout, **Mesh root** starts it in the Mesh folder. The switch applies to
+that spawn only, so the Mesh keeps its setting.
 
 New worktrees and the pre-spawn warm pool use `<mesh>/.worktrees/<name>`.
 Change the application default in **Settings → General → Worktree directory**,

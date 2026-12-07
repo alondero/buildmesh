@@ -170,14 +170,14 @@ export function CompassIcon({ className }: IconProps) {
   );
 }
 
-/** Lucide `workflow` — Autopilot Circuits (spec #1205). Reads as the
- *  trigger-action graph the circuit blueprint serialises. */
 export function CircuitsIcon({ className }: IconProps) {
   return (
     <Svg className={className}>
-      <rect width="8" height="8" x="3" y="3" rx="2" />
-      <path d="M7 11v4a2 2 0 0 0 2 2h4" />
-      <rect width="8" height="8" x="13" y="13" rx="2" />
+      <rect width="6" height="6" x="2" y="2" rx="1.75" />
+      <path d="M8 5H16" />
+      <rect width="6" height="6" x="16" y="2" rx="1.75" />
+      <path d="M19 8V16" />
+      <rect width="6" height="6" x="16" y="16" rx="1.75" />
     </Svg>
   );
 }

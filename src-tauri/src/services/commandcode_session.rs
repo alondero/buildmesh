@@ -210,12 +210,7 @@ pub(crate) fn find_historic_id_for_directory_in(
 
 /// Background poller: read Command Code's session directory until a fresh session
 /// created in this node's spawn window appears, then save `cli_session_id`.
-pub fn start_capture_poller(
-    node_id: i64,
-    spawn_directory: String,
-    env_type: EnvType,
-    app: tauri::AppHandle,
-) {
+pub fn start_capture_poller(node_id: i64, spawn_directory: String) {
     let generation = crate::db::session_started_at_ms(node_id).ok().flatten();
     tauri::async_runtime::spawn(async move {
         let Some(generation) = generation else {
@@ -257,24 +252,6 @@ pub fn start_capture_poller(
                         "commandcode session capture: stored {id} for node {node_id} (attempt {})",
                         attempt + 1
                     );
-                    let watcher_directory = spawn_directory.clone();
-                    let watcher_app = app.clone();
-                    let watcher_result =
-                        crate::blocking::run_blocking("commandcode watcher start", move || {
-                            crate::services::commandcode_watcher::start_for_session(
-                                node_id,
-                                &id,
-                                &watcher_directory,
-                                env_type,
-                                &watcher_app,
-                            )
-                        })
-                        .await;
-                    if let Err(error) = watcher_result {
-                        tracing::warn!(
-                            "commandcode watcher: could not start for node {node_id}: {error}"
-                        );
-                    }
                 }
                 return;
             }

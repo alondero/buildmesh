@@ -27,13 +27,6 @@ pub(super) fn release_run_evaluators(view: &RunView) {
     }
 }
 
-/// Which passive observer a recovered node needs, or `None` when its harness
-/// has no transcript watcher. Command Code (issue #1407) and Muse (issue #1709)
-/// deliver their turn signal through a transcript watcher rather than an
-/// attention hook, so a restarted circuit must reattach the matching watcher —
-/// recovering the identity alone leaves the node unobservable. The harness
-/// declares its watcher in its observation strategy; this is pure so the
-/// dispatch is unit-testable without an `AppHandle`.
 pub(super) fn observer_restart(node: &crate::models::AgentNode) -> Option<PassiveWatcher> {
     node.cli_session_id.as_deref().filter(|id| !id.is_empty())?;
     crate::circuit::strategy::for_agent(node).passive_watcher
@@ -44,7 +37,6 @@ pub(super) fn observer_restart(node: &crate::models::AgentNode) -> Option<Passiv
 /// testable without an `AppHandle` or a live backend.
 pub(super) fn restart_passive_observer_with(
     node: &crate::models::AgentNode,
-    start_commandcode: impl FnOnce(&str, &str) -> Result<(), String>,
     start_muse: impl FnOnce(&str, &str) -> Result<(), String>,
 ) -> Result<(), String> {
     let Some(restart) = observer_restart(node) else {
@@ -53,7 +45,6 @@ pub(super) fn restart_passive_observer_with(
     let session_id = node.cli_session_id.as_deref().unwrap_or_default();
     let path = crate::env::node_working_path(node).spawn_path;
     match restart {
-        PassiveWatcher::CommandCode => start_commandcode(session_id, &path),
         PassiveWatcher::Muse => start_muse(session_id, &path),
     }
 }
@@ -65,17 +56,9 @@ pub(super) fn restart_passive_observer(
     node: &crate::models::AgentNode,
     app: &AppHandle,
 ) -> Result<(), String> {
-    restart_passive_observer_with(
-        node,
-        |session_id, path| {
-            crate::services::commandcode_watcher::start_for_session(
-                node.id, session_id, path, node.env, app,
-            )
-        },
-        |session_id, path| {
-            crate::services::muse_watcher::start_for_session(node.id, session_id, path, app)
-        },
-    )
+    restart_passive_observer_with(node, |session_id, path| {
+        crate::services::muse_watcher::start_for_session(node.id, session_id, path, app)
+    })
 }
 
 pub(super) fn recover_run_observers(app: &AppHandle, view: &RunView) {

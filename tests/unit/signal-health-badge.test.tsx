@@ -32,14 +32,19 @@ describe('SignalHealthBadge', () => {
   });
 
   it('labels the expanded badge with the actual fault', () => {
-    expect(expandedLabel('degraded')).toBe('Signal degraded');
-    expect(expandedLabel('unavailable')).toBe('Signal unavailable');
+    expect(expandedLabel('degraded')).toBe('Status unreliable');
+    expect(expandedLabel('unavailable')).toBe('Status unavailable');
+  });
+
+  it('renders no node fault for a harness with no live-status observer', () => {
+    const limited = { requires_attention_hook: false, supports_passive_turn_watcher: false, is_plain_terminal: false };
+    expect(render(<SignalHealthBadge health="unavailable" capabilities={limited} />).container.querySelector('[role="img"]')).toBeNull();
   });
 
   it('points the tooltip at the specific fault, not generic advice', () => {
     const title = (health: SignalHealth) =>
       render(<SignalHealthBadge health={health} />).container.querySelector('[role="img"]')?.getAttribute('title');
     expect(title('degraded')).toContain('arrived but could not be interpreted');
-    expect(title('unavailable')).toContain('No status signal is reaching Buildmesh');
+    expect(title('unavailable')).toContain('Live status is not reaching Buildmesh');
   });
 });

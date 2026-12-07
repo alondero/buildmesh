@@ -30,6 +30,21 @@ It delegates to Tauri's `listen`, wraps the handler, and counts each
 list, down to the number of arguments — so a caller sees no difference, and
 the existing tests that assert on the mocked `listen` keep working.
 
+## Command timing transport
+
+`src/lib/tauri/ipcTiming.ts` is the command-side measurement companion. The
+typed `_invoke` chokepoint adds a send timestamp and a diagnostic invocation id
+to Tauri's supported invoke headers. `ipcTiming` observes the custom-protocol
+`fetch` only to correlate that id with Tauri's success/error callback ids, then
+wraps the entries already present in Tauri's exposed callback map. It does not
+replace `invoke`, `ipc`, `runCallback`, or the transport: commands continue to
+take the same custom-protocol or postMessage path. The wrappers let `_invoke`
+report delivery, callback-execution, and post-callback continuation latency. If
+the callback-map shape is absent or changes, or a platform skips the
+custom protocol, the command degrades to ordinary untimed invocation. Observer
+failures are caught so the command payload, response, and error semantics stay
+with Tauri rather than with the diagnostic wrapper.
+
 Counting at delivery, not at registration, is the point: a stream that
 subscribed and then received nothing must not report traffic.
 

@@ -76,6 +76,8 @@ fn sample_fixture() -> Sample {
         bg_sync_advanced: 2,
         bg_sync_permanent_failures: 1,
         bg_sync_transient_failures: 3,
+        bg_sync_timeout_failures: 2,
+        bg_sync_network_failures: 1,
         bg_sync_last_ms: 430,
         git_timeouts: 0,
         webview2_failures: 1,
@@ -134,7 +136,9 @@ fn format_line_renders_expected_fields() {
     // branch the remote does not have) is not self-healing on the retry
     // schedule — the worker pauses that Mesh's sync — so a climbing
     // `fail_perm` is a misconfiguration, while `fail_trans` is the network.
-    assert!(line.contains("bg_sync=att:12/adv:2/fail_perm:1/fail_trans:3/last_ms:430"));
+    assert!(line.contains(
+        "bg_sync=att:12/adv:2/fail_perm:1/fail_trans:6/fail_timeout:2/fail_net:1/last_ms:430"
+    ));
     assert!(line.contains("git_timeouts=0"));
     assert!(line.contains("log_bytes_per_min=12000"));
     // Issue #1533: the reader pool's saturation is on the line, so a pool

@@ -62,11 +62,15 @@ pub enum FetchFailureClass {
     /// or the remote itself — changes: the remote has no such branch, the
     /// remote is gone, or the credentials are refused.
     Permanent,
-    /// The network, the load or a lock was the problem: a timeout, a DNS
-    /// failure, a reset connection, an unreachable host, a TLS failure, or
-    /// another git process holding the index or a ref. The same request may
-    /// well succeed on the next attempt.
+    Timeout,
+    Network,
     Transient,
+}
+
+impl FetchFailureClass {
+    pub fn backs_off_transiently(self) -> bool {
+        matches!(self, Self::Timeout | Self::Network)
+    }
 }
 
 /// stderr fragments that mean "a retry is expected to keep failing".
@@ -139,10 +143,26 @@ fn names_a_missing_repository(reason: &str) -> bool {
 /// `fatal: unable to access 'https://…': The requested URL returned error:
 /// 403` is a refused repository, not a flaky network.
 ///
-/// Everything else is transient: the timeout, network and local-contention
-/// shapes, and a message this function does not recognise alike. The
-/// pre-#2832 behaviour is to retry, so an unrecognised failure must not
-/// silently stop a Mesh's sync.
+///
+const NETWORK_MARKERS: &[&str] = &[
+    "could not resolve host",
+    "name or service not known",
+    "failed to connect",
+    "couldn't connect",
+    "connection reset",
+    "connection refused",
+    "connection aborted",
+    "connection closed",
+    "remote end hung up",
+    "network is unreachable",
+    "no route to host",
+    "recv failure",
+    "send failure",
+    "early eof",
+    "unexpected disconnect",
+    "broken pipe",
+];
+
 pub fn classify_fetch_failure(reason: &str) -> FetchFailureClass {
     let lower = reason.to_ascii_lowercase();
     if names_a_missing_repository(reason)
@@ -151,6 +171,10 @@ pub fn classify_fetch_failure(reason: &str) -> FetchFailureClass {
             .any(|marker| lower.contains(marker))
     {
         FetchFailureClass::Permanent
+    } else if lower.contains("timed out") || lower.contains("timeout") {
+        FetchFailureClass::Timeout
+    } else if NETWORK_MARKERS.iter().any(|marker| lower.contains(marker)) {
+        FetchFailureClass::Network
     } else {
         FetchFailureClass::Transient
     }
@@ -161,6 +185,7 @@ pub fn classify_fetch_failure(reason: &str) -> FetchFailureClass {
 pub fn classify_fetch_error(error: &crate::git::sync::FetchError) -> FetchFailureClass {
     match error {
         crate::git::sync::FetchError::FetchFailed(reason) => classify_fetch_failure(reason),
+        crate::git::sync::FetchError::Busy(_) => FetchFailureClass::Transient,
         // A repository that does not open is a LOCAL condition — an
         // unmounted drive, a folder mid-rename — and it can come back on
         // its own, so it stays on the transient schedule.
@@ -172,6 +197,7 @@ pub fn classify_fetch_error(error: &crate::git::sync::FetchError) -> FetchFailur
 pub fn fetch_failure_reason(error: &crate::git::sync::FetchError) -> String {
     match error {
         crate::git::sync::FetchError::FetchFailed(reason) => reason.clone(),
+        crate::git::sync::FetchError::Busy(reason) => reason.clone(),
         crate::git::sync::FetchError::RepoUnusable { reason, .. } => reason.clone(),
     }
 }
@@ -467,13 +493,97 @@ pub fn record_permanent_failure(
 }
 
 /// Record a successful fetch: the Mesh's permanent-failure record is over.
-///
 /// A fetch that reached the remote proves the permanent condition is gone,
 /// so the Mesh's next background sync runs on the normal schedule instead
 /// of waiting out a backoff that does not apply.
 pub fn record_success(mesh_path: &str) -> bool {
     let key = mesh_key(mesh_path);
-    with_records(|map| map.remove(&key).is_some())
+    let permanent = with_records(|map| map.remove(&key).is_some());
+    let transient = with_transient_records(|map| map.remove(&key).is_some());
+    permanent || transient
+}
+
+pub const TRANSIENT_BASE_INTERVAL: Duration = Duration::from_secs(3 * 60);
+
+pub const TRANSIENT_MAX_INTERVAL: Duration = Duration::from_secs(30 * 60);
+
+pub fn transient_interval_for(failures: u32) -> Duration {
+    if failures <= 1 {
+        return TRANSIENT_BASE_INTERVAL;
+    }
+    let exponent = (failures - 1).min(32);
+    let seconds = TRANSIENT_BASE_INTERVAL
+        .as_secs()
+        .saturating_mul(1u64 << exponent)
+        .min(TRANSIENT_MAX_INTERVAL.as_secs());
+    Duration::from_secs(seconds)
+}
+
+#[derive(Debug, Clone)]
+pub struct TransientFailure {
+    pub failures: u32,
+    pub interval: Duration,
+    pub next_attempt: Instant,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct TransientFailureReport {
+    pub first: bool,
+    pub interval_changed: bool,
+    pub failures: u32,
+    pub interval: Duration,
+}
+
+static TRANSIENT_FAILURES: Lazy<Mutex<HashMap<String, TransientFailure>>> =
+    Lazy::new(|| Mutex::new(HashMap::new()));
+
+fn with_transient_records<R>(f: impl FnOnce(&mut HashMap<String, TransientFailure>) -> R) -> R {
+    match TRANSIENT_FAILURES.lock() {
+        Ok(mut map) => f(&mut map),
+        Err(poisoned) => f(&mut poisoned.into_inner()),
+    }
+}
+
+pub fn allows_transient_attempt(mesh_path: &str, now: Instant) -> bool {
+    let key = mesh_key(mesh_path);
+    with_transient_records(|map| match map.get(&key) {
+        None => true,
+        Some(record) => now >= record.next_attempt,
+    })
+}
+
+pub fn record_transient_failure(
+    mesh_path: &str,
+    class: FetchFailureClass,
+    now: Instant,
+) -> Option<TransientFailureReport> {
+    if !class.backs_off_transiently() {
+        return None;
+    }
+    let key = mesh_key(mesh_path);
+    Some(with_transient_records(|map| {
+        let previous = map.get(&key);
+        let failures = previous.map(|record| record.failures + 1).unwrap_or(1);
+        let interval = transient_interval_for(failures);
+        let first = previous.is_none();
+        let interval_changed = previous
+            .map(|record| record.interval != interval)
+            .unwrap_or(true);
+        map.insert(
+            key,
+            TransientFailure {
+                failures,
+                interval,
+                next_attempt: now + interval,
+            },
+        );
+        TransientFailureReport {
+            first,
+            interval_changed,
+            failures,
+            interval,
+        }
+    }))
 }
 
 #[cfg(test)]

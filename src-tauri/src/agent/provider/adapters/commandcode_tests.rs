@@ -143,8 +143,14 @@ fn supports_expected_capabilities() {
     );
     assert!(COMMANDCODE.descriptor().supports_extra_args);
     assert!(COMMANDCODE.descriptor().supports_prefill);
-    assert!(!COMMANDCODE.descriptor().requires_attention_hook());
+    assert!(COMMANDCODE.descriptor().requires_attention_hook());
     assert!(COMMANDCODE.descriptor().produces_readable_transcript);
+    match &COMMANDCODE.descriptor().attention_capability {
+        crate::agent::capabilities::AttentionCapability::Hook { min_version, .. } => {
+            assert_eq!(min_version.as_deref(), Some("0.26.22"));
+        }
+        other => panic!("Command Code must advertise its Stop hook: {other:?}"),
+    }
 }
 
 #[test]
@@ -157,7 +163,7 @@ fn capabilities_descriptor_matches() {
     assert!(caps.supports_effort_override);
     assert!(caps.supports_extra_args);
     assert!(caps.supports_prefill);
-    assert!(!caps.requires_attention_hook);
+    assert!(caps.requires_attention_hook);
     assert!(caps.produces_readable_transcript);
     assert!(!caps.is_plain_terminal);
     assert_eq!(
@@ -292,4 +298,73 @@ fn fresh_recipe_forwards_model_and_prompt_without_session_id() {
     assert!(!args
         .iter()
         .any(|a| a == "--session" || a == "--session-id" || a == "--resume"));
+}
+
+#[test]
+fn provisions_stop_hook_in_commandcode_settings_shape() {
+    let temp = tempfile::TempDir::new().unwrap();
+    let home = temp.path().join("cc-home");
+    std::fs::create_dir_all(&home).unwrap();
+    let project = temp.path().join("project");
+    std::fs::create_dir_all(&project).unwrap();
+    let path = project.to_string_lossy().into_owned();
+    let resolved = ResolvedPath {
+        host_path: path.clone(),
+        spawn_path: path.clone(),
+        raw_path: path,
+        env_type: EnvType::Windows,
+    };
+    let runtime = LaunchRuntime {
+        harness_home: Some(home.to_string_lossy().into_owned()),
+        ..Default::default()
+    };
+
+    std::fs::write(
+        home.join("settings.json"),
+        r#"{"model":"kept","hooks":{"Stop":[{"hooks":[{"type":"command","command":"echo user"}]}]}}"#,
+    )
+    .unwrap();
+    COMMANDCODE
+        .provision_attention_hooks(&resolved, &runtime, 0)
+        .unwrap();
+    COMMANDCODE
+        .provision_attention_hooks(&resolved, &runtime, 0)
+        .unwrap();
+
+    let settings: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(home.join("settings.json")).unwrap())
+            .unwrap();
+    assert_eq!(settings["model"], "kept");
+    let groups = settings["hooks"]["Stop"].as_array().expect("Stop groups");
+    let commands: Vec<&str> = groups
+        .iter()
+        .flat_map(|group| group["hooks"].as_array().into_iter().flatten())
+        .filter_map(|handler| handler["command"].as_str())
+        .collect();
+    assert!(commands.contains(&"echo user"));
+    assert!(
+        groups.iter().all(|group| group.get("matcher").is_none()),
+        "a matcher would prevent Command Code lifecycle hooks from firing"
+    );
+    let ours: Vec<&&str> = commands
+        .iter()
+        .filter(|command| command.contains("/api/attention/"))
+        .collect();
+    assert_eq!(ours.len(), 1, "re-provisioning must not duplicate ours");
+    let stop = groups
+        .iter()
+        .flat_map(|group| group["hooks"].as_array().into_iter().flatten())
+        .find(|handler| {
+            handler["command"]
+                .as_str()
+                .is_some_and(|command| command.contains("/api/attention/"))
+        })
+        .expect("Stop hook handler");
+    assert_eq!(stop["type"], "command");
+    let command = stop["command"].as_str().unwrap();
+    assert!(command.contains("BUILDMESH_SESSION_ID"));
+    assert!(
+        command.contains("--data-binary @-"),
+        "the hook must post Command Code's stdin payload rather than an empty body"
+    );
 }

@@ -2,6 +2,9 @@ import type { FileDiffStatus } from './tauri';
 import type { AgentNode } from '../types/generated/AgentNode';
 import type { LifecycleChangedPayload } from '../types/generated/LifecycleChangedPayload';
 import type { SignalHealth } from '../types/generated/SignalHealth';
+import type { HarnessCapabilities } from '../types/generated/HarnessCapabilities';
+import { HARNESS_REVIEW_ELIGIBILITY } from '../types/generated/HarnessReviewEligibility';
+import { harnessIdForProvider } from './harnessIdentity';
 
 /**
  * The circle drawn for a node status by `NodeStatusGlyph`. `dot` is the
@@ -181,12 +184,15 @@ export function lifecycleNodePatch(
 }
 
 /** One vocabulary for live events and reconnect snapshots on both clients. */
-export function getNodeStatusConfig(node: Pick<AgentNode, 'status' | 'lifecycle' | 'signal_health'>) {
+export function getNodeStatusConfig(
+  node: Pick<AgentNode, 'status' | 'lifecycle' | 'signal_health'>,
+  capabilities?: LiveStatusCapabilities | null,
+) {
   const config = getStatusConfig(node.status);
   const observation = node.lifecycle;
   // Absent unless there is something to add: a node with no signal-health note
   // keeps its exact previous title, so the clause never becomes stray punctuation.
-  const suffix = signalHealthNote(node.signal_health);
+  const suffix = signalHealthNote(node.signal_health, capabilities);
   const note = suffix ? `. ${suffix}` : '';
   if (!observation || observation.status !== node.status) return { ...config, title: `${config.label}${note}` };
   const labels: Partial<Record<typeof observation.kind, string>> = {
@@ -198,6 +204,65 @@ export function getNodeStatusConfig(node: Pick<AgentNode, 'status' | 'lifecycle'
   return { ...config, label, title: `${label}. Last observed ${observation.timestamp}${observation.provider_event ? ` (${observation.provider_event})` : ''}${note}` };
 }
 
+export type LiveStatusCapabilities = Pick<
+  HarnessCapabilities,
+  'requires_attention_hook' | 'supports_passive_turn_watcher' | 'is_plain_terminal'
+>;
+
+export function hasLimitedLiveStatus(capabilities: LiveStatusCapabilities | null | undefined): boolean {
+  return Boolean(
+    capabilities
+    && capabilities.requires_attention_hook === false
+    && capabilities.supports_passive_turn_watcher === false
+    && !capabilities.is_plain_terminal,
+  );
+}
+
+
+function completeLiveStatusCapabilities(
+  capabilities: LiveStatusCapabilities | null | undefined,
+): capabilities is LiveStatusCapabilities {
+  return Boolean(
+    capabilities
+    && typeof capabilities.requires_attention_hook === 'boolean'
+    && typeof capabilities.supports_passive_turn_watcher === 'boolean'
+    && typeof capabilities.is_plain_terminal === 'boolean',
+  );
+}
+
+type ProviderCapabilityRow = {
+  id: string;
+  harness_id?: string;
+  configuration?: unknown;
+  capabilities?: LiveStatusCapabilities | null;
+};
+
+export function signalCapabilitiesForNode(
+  node: Pick<AgentNode, 'provider' | 'launch_configuration'>,
+  providers: readonly ProviderCapabilityRow[] | undefined,
+): LiveStatusCapabilities | undefined {
+  const ids = [
+    node.provider,
+    node.launch_configuration?.spawn_option_id,
+    node.launch_configuration?.id,
+    node.launch_configuration?.resolved?.harness.id,
+    node.launch_configuration?.resolved?.harness.harness,
+  ].filter((id): id is string => Boolean(id));
+  for (const id of ids) {
+    const exact = providers?.find((provider) => provider.id === id);
+    if (completeLiveStatusCapabilities(exact?.capabilities)) return exact.capabilities;
+  }
+  for (const id of ids) {
+    const harness = providers?.find((provider) => provider.harness_id === id && !provider.configuration);
+    if (completeLiveStatusCapabilities(harness?.capabilities)) return harness.capabilities;
+  }
+  for (const id of ids) {
+    const canonical = harnessIdForProvider(id);
+    if (canonical) return HARNESS_REVIEW_ELIGIBILITY[canonical];
+  }
+  return undefined;
+}
+
 /**
  * Whether a node's status reporting has a problem the user can act on.
  *
@@ -206,15 +271,30 @@ export function getNodeStatusConfig(node: Pick<AgentNode, 'status' | 'lifecycle'
  * healthy session between turns. Painting it as a warning put an unactionable
  * amber glyph on every node. It stays available in the status tooltip instead.
  */
-export function isSignalHealthProblem(health: SignalHealth | null | undefined): health is 'degraded' | 'unavailable' {
-  return health === 'degraded' || health === 'unavailable';
+export function isSignalHealthProblem(
+  health: SignalHealth | null | undefined,
+  capabilities?: LiveStatusCapabilities | null,
+): health is 'degraded' | 'unavailable' {
+  if (health === 'degraded') return true;
+  if (health !== 'unavailable') return false;
+  if (capabilities == null) return true;
+  return capabilities.requires_attention_hook !== false || capabilities.supports_passive_turn_watcher !== false;
 }
 
 /** Tooltip clause describing signal health, or undefined when there is nothing to say. */
-export function signalHealthNote(health: SignalHealth | null | undefined): string | undefined {
-  if (health === 'degraded') return 'A status signal arrived but could not be interpreted; check the terminal for current activity.';
-  if (health === 'unavailable') return 'No status signal is reaching Buildmesh; watch the terminal directly.';
-  if (health === 'unverified') return 'Status reporting is not confirmed yet; the terminal is the source of truth.';
+export function signalHealthNote(
+  health: SignalHealth | null | undefined,
+  capabilities?: LiveStatusCapabilities | null,
+): string | undefined {
+  if (health === 'degraded') return 'A live status update arrived but could not be interpreted; use the terminal for current activity.';
+  if (health === 'unavailable') {
+    if (capabilities?.is_plain_terminal) return undefined;
+    if (capabilities && capabilities.requires_attention_hook === false && capabilities.supports_passive_turn_watcher === false) {
+      return 'Live status is limited for this harness; use the terminal or transcript.';
+    }
+    return 'Live status is not reaching Buildmesh; use the terminal. Restarting the node refreshes status reporting.';
+  }
+  if (health === 'unverified') return 'Live status is not confirmed yet; the terminal is the source of truth.';
   return undefined;
 }
 

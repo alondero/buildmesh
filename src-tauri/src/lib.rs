@@ -175,9 +175,11 @@ pub fn run() {
     // resolved (the port needs the app-data profile, which needs the app's
     // own path resolver), and the port has to be resolved before the app
     // *runs*, because running it is what creates the window.
+    #[rustfmt::skip]
     let app = tauri::Builder::default()
         .manage(crate::companion::CompanionState::default())
         .manage(crate::services::gh_auth_cache::GhAuthCache::new())
+        .manage(crate::git::topology::TopologyCache::default())
         // Durable last-known Usage Meter readings (ADR-0037). Resolves the app
         // data dir lazily per call, since `manage` runs before `setup()`.
         .manage(crate::services::usage::last_known::UsageLastKnownCache::new())
@@ -261,7 +263,7 @@ pub fn run() {
                 Err(instance_guard::StartupError::Body(error)) => Err(error),
             }
         })
-        .invoke_handler(tauri::generate_handler![
+        .invoke_handler(crate::diagnostics::ipc::instrumented_handler(Box::new(tauri::generate_handler![
             commands::companion::companion_execute_prompt,
             commands::companion::companion_get_active_task,
             commands::companion::companion_cancel_task,
@@ -296,6 +298,7 @@ pub fn run() {
             // Mesh (renamed from `*_project` to `*_mesh`).
             commands::mesh::add_mesh,
             commands::mesh::pick_mesh_folder,
+            commands::mesh::can_cut_worktrees,
             commands::mesh::create_mesh,
             commands::mesh::clone_mesh_repo,
             commands::mesh::update_mesh_color,
@@ -553,6 +556,7 @@ pub fn run() {
             commands::git::get_default_branch,
             commands::git::git_sync,
             commands::git::get_mesh_health,
+            commands::git::get_mesh_git_state_batch,
             commands::git::get_mesh_git_static,
             commands::git::restore_mesh_to_base,
             commands::git::free_base_branch,
@@ -652,7 +656,8 @@ pub fn run() {
             commands::opencode_oauth::revoke_opencode_console,
             commands::opencode_oauth::get_opencode_console_status,
             commands::opencode_oauth::set_opencode_console_workspace,
-        ])
+        ]
+        )))
         .build(context)
         .expect("error while building tauri application");
 

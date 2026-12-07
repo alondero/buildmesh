@@ -1,9 +1,3 @@
-//! The Claude-style hook request contract that Claude Code and Codex both
-//! deliver to the attention route. It is shared by those two adapters only:
-//! each declares its own strategy and calls [`parse`] with its own id, so the
-//! recorded provider (and therefore replay) always names the harness that
-//! parsed the hook. No other harness reaches this parser.
-
 use crate::circuit::observation::{HumanWaitKind as Kind, ObservedWorkFact as Fact};
 use crate::circuit::strategy::{submission_digest, NativeHook};
 use std::collections::BTreeSet;

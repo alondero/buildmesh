@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import type { AgentNode } from '../../stores/agentNodeStore';
 import { useAgentNodeStore } from '../../stores/agentNodeStore';
 import { SignalHealthBadge } from '../shared/SignalHealthBadge';
-import { getNodeStatusConfig, isSignalHealthProblem } from '../../lib/status';
+import { getNodeStatusConfig, hasLimitedLiveStatus, isSignalHealthProblem, signalCapabilitiesForNode } from '../../lib/status';
 import { canResumeSuspendedNode, hasLostConversation } from '../../lib/suspended';
 import { MissingSessionIdBadge } from '../shared/MissingSessionIdBadge';
 import { getMeshColor } from '../../lib/meshColors';
@@ -88,7 +88,9 @@ const GLANCE_OPEN_DELAY_MS = 500;
 const GLANCE_CLOSE_DELAY_MS = 150;
 
 function NodeItemView({ node, meshColor, providerList, onSelectNode, onDeleteNode }: NodeItemProps) {
-  const config = getNodeStatusConfig(node);
+  const signalCapabilities = signalCapabilitiesForNode(node, providerList);
+  const limitedLiveStatus = hasLimitedLiveStatus(signalCapabilities);
+  const config = getNodeStatusConfig(node, signalCapabilities);
   // Issue #1748 — the row owns its active bit (a per-id boolean) instead of
   // receiving `isActive` through `MeshItem`. Flipping the active node then
   // re-renders only the rows whose bit actually changed; every other row's
@@ -464,8 +466,8 @@ function NodeItemView({ node, meshColor, providerList, onSelectNode, onDeleteNod
         circuit={circuitPresentation}
       />
       {/* Issue #1364 §3 — node-level status-reporting fault (see GridNodeHeader). */}
-      {isSignalHealthProblem(node.signal_health) && <SignalHealthBadge compact health={node.signal_health} />}
-      <ProviderIcon providerId={node.provider} className="h-3 w-3 opacity-90" />
+      {isSignalHealthProblem(node.signal_health, signalCapabilities) && <SignalHealthBadge compact health={node.signal_health} capabilities={signalCapabilities} />}
+      <ProviderIcon providerId={node.provider} title={limitedLiveStatus ? `${node.provider}: limited live status` : undefined} className="h-3 w-3 opacity-90" />
       <InlineEditableText
         // `id` anchors the menu's `aria-labelledby` to a name-only
         // span (not the whole row, whose textContent would include

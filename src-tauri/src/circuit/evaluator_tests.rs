@@ -270,7 +270,12 @@ fn circuit_continuation_requires_an_explicit_classification() {
     assert_eq!(parse_classification("Do not CONTINUE"), None);
     assert_eq!(parse_classification("NOT CONTINUE"), None);
     let prompt = circuit_classify_prompt("I will implement the remaining change next.");
-    assert!(prompt.contains("Never classify these as CONTINUE"));
+    assert!(prompt.contains("incorrectly calls itself blocked"));
+    assert!(prompt.contains("failing check, incomplete verification"));
+    assert!(prompt.contains("no mergeable or reviewable change"));
+    assert!(prompt.contains("in a publication or review handoff"));
+    assert!(prompt.contains("non-obvious product or scope decision"));
+    assert!(!prompt.contains("Never classify these as CONTINUE"));
 }
 
 #[test]

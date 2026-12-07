@@ -103,7 +103,7 @@ export function StartReview({ nodeId, onAuthFailed, onBusyChange }: { nodeId: nu
             {reviewer && !selectedReviewer && <option value={reviewer} disabled>Previous reviewer unavailable</option>}
             {launchGroups(reviewerChoices).map(({ id, label, choices: rows }) => <optgroup key={id} label={label}>
               {rows.map((row) => <option key={row.id} value={row.id} disabled={!!row.unavailableReason}>
-                {row.label}{row.unavailableReason ? ` — ${row.unavailableReason}` : ''}
+                {row.label}{row.unavailableReason ? ` — ${row.unavailableReason}` : ''}{row.limitedLiveStatus ? ' — Limited live status' : ''}
               </option>)}
             </optgroup>)}
           </select></label>

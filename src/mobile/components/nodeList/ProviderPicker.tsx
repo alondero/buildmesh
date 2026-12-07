@@ -5,6 +5,7 @@ import { launchConfigurationApi } from '../../api';
 import { ProviderIcon } from '../../../components/Providers/ProviderIcon';
 import { Sheet } from '../../ui';
 import { launchChoices, launchGroups } from '../../spawnMenu';
+import { hasLimitedLiveStatus } from '../../../lib/status';
 import { LaunchConfigurations } from '../../../components/Providers/LaunchConfigurations';
 
 export function ProviderPicker({
@@ -59,6 +60,7 @@ export function ProviderPicker({
                 {choice.label}
                 {choice.unavailableReason && <small>{choice.unavailableReason}</small>}
                 {choice.warning && <small>{choice.warning}</small>}
+                {provider && !provider.configuration && !provider.is_proxied && hasLimitedLiveStatus(provider.capabilities) && <small>Limited live status</small>}
               </button>;
             })}
           </section>)}

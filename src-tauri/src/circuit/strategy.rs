@@ -169,7 +169,6 @@ pub enum FinalReportSource {
 #[ts(export, export_to = "ObservationPassiveWatcher.ts")]
 #[serde(rename_all = "snake_case")]
 pub enum PassiveWatcher {
-    CommandCode,
     Muse,
 }
 
@@ -551,6 +550,7 @@ mod tests {
                 ("anthropic", PushKind::Hooks, PullKind::None),
                 ("agy", PushKind::Hooks, PullKind::None),
                 ("codex", PushKind::Hooks, PullKind::NativeTurnCompletion),
+                ("commandcode", PushKind::Hooks, PullKind::None),
                 ("perch", PushKind::None, PullKind::NativeTurnCompletion),
             ]
         );
@@ -564,7 +564,10 @@ mod tests {
             })
             .map(|p| p.adapter().id())
             .collect();
-        assert_eq!(foreground, vec!["anthropic", "agy", "codex", "perch"]);
+        assert_eq!(
+            foreground,
+            vec!["anthropic", "agy", "codex", "commandcode", "perch"]
+        );
         for id in ["opencode2", "grok", "mcode", "cline"] {
             assert!(!for_stored(id).has_foreground_source(), "{id}");
         }

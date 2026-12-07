@@ -1,10 +1,12 @@
 pub mod batch;
 #[cfg(all(test, windows))]
 mod conpty_tests;
+mod continuity;
 pub mod lifecycle;
 mod output_window;
 mod registry;
 pub mod sink;
+mod terminal_query;
 pub use registry::PtyRegistry;
 
 use portable_pty::CommandBuilder;

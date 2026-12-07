@@ -331,6 +331,23 @@ A spawn that fails before the harness starts leaves the node red. The reason
 arrives as a **Spawn** toast (prefixed with `Node <id>: `), and the reason
 itself is stored with the node's lifecycle record, so it survives a restart.
 
+A spawn started from the canvas Spawn Menu does not end on an empty canvas: the
+dialog stays open while the agent starts, and when the spawn fails it keeps the
+reason on screen with the recovery actions. **Retry** repeats the spawn with the
+same provider, in the location **Spawn location** shows. **Spawn in mesh root**
+starts a new node without a worktree — the usual repair when the worktree could
+not be prepared. When the node was created and only the agent failed to launch,
+**Retry launch** restarts that node instead, so no second node is created, and
+**Spawn location** is locked because the node keeps the location it was created
+in. **Spawn in mesh root** is still offered in that state, and it starts a
+second node in the mesh root; the failed node keeps its own error surface. The
+dialog stays open while a relaunch runs, and a relaunch that fails again is
+reported here with the same recovery actions.
+
+The dialog waits up to 30 seconds for the agent to start. If nothing has
+reported back by then, the dialog closes and the node's own surfaces carry the
+failure: the **Spawn** toast and the node's entry in the sidebar.
+
 If the reason starts with **Project folder unavailable**, check that the Mesh's
 project folder can be opened in File Explorer or your file manager. Restore any
 disconnected drive or network mapping, then retry the node. A missing mapped
@@ -377,9 +394,11 @@ child or background work is still pending. Questions and approvals have separate
 labels. These observations survive reconnects; the mobile agent overview shows
 the last observation time and event source.
 
-`Signal degraded` means a callback could not be interpreted reliably.
-`Signal unavailable` means setup failed or the harness has no supported observer.
-If Codex repeatedly shows `Signal degraded` during tool use on Windows, older
+`Status unreliable` means a live status update could not be interpreted reliably.
+`Status unavailable` means a harness that supports live status is not delivering
+it for this node. If the harness has no live-status observer, Buildmesh instead
+treats that as a capability limit and discloses it without a warning badge.
+If Codex repeatedly shows `Status unreliable` during tool use on Windows, older
 Buildmesh callbacks could corrupt non-ASCII text before delivering it. Update
 Buildmesh and restart affected Codex nodes to refresh their launch-time hooks.
 A subsequent accepted lifecycle callback clears the warning.
@@ -412,7 +431,9 @@ deliberate: your file is left exactly as it was rather than replaced.
 
 - Open the file named in the node's error. For Claude Code it is
   `.claude/settings.local.json` in the project directory; Codex uses
-  `.codex/config.toml` and Kimi Code a `config.toml` in its configuration home.
+  `.codex/config.toml`, Kimi Code a `config.toml` in its configuration home,
+  and Command Code `settings.json` under `~/.commandcode` (or the guest
+  equivalent for a WSL node).
 - Repair the file's syntax, or delete the file to let Buildmesh recreate it with
   just its own entry.
 - Restart the node. The write is retried and the status mark clears when a

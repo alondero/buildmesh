@@ -91,3 +91,34 @@ fn devin_db_path_honours_the_binary_overrides() {
         .expect("file override must resolve");
     assert_eq!(path, std::path::PathBuf::from(r"D:\devin-state\daemon.db"));
 }
+
+#[test]
+fn freebuff_dir_honours_xdg_config_home_when_non_empty() {
+    let _env = crate::env::ENV_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let dir = tempfile::tempdir().unwrap();
+    let resolved = crate::env::with_env_vars(
+        &[("XDG_CONFIG_HOME", Some(dir.path().as_os_str()))],
+        freebuff_dir,
+    );
+    assert_eq!(resolved, dir.path().join("manicode"));
+}
+
+#[test]
+fn freebuff_dir_falls_back_to_the_home_config_directory_for_an_empty_override() {
+    let _env = crate::env::ENV_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path().join("home");
+    let resolved = crate::env::with_env_vars(
+        &[
+            ("XDG_CONFIG_HOME", Some(std::ffi::OsStr::new(""))),
+            ("USERPROFILE", Some(home.as_os_str())),
+            ("HOME", Some(home.as_os_str())),
+        ],
+        freebuff_dir,
+    );
+    assert_eq!(resolved, home.join(".config").join("manicode"));
+}

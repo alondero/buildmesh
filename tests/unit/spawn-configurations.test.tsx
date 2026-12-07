@@ -18,7 +18,7 @@ const option: SpawnOption = {
   is_proxied: false, group_key: 'codex', color: '', icon: '',
   capabilities: {
     harness_id: 'codex', supports_resume: true, auto_resume_on_startup: true,
-    requires_attention_hook: false, produces_readable_transcript: true,
+    requires_attention_hook: true, produces_readable_transcript: true,
     supports_passive_turn_watcher: false,
     attention_capability: { kind: 'none' },
     supports_model_override: true, supports_effort_override: true,
@@ -46,6 +46,16 @@ beforeEach(() => {
 });
 
 describe('Spawn configurations', () => {
+  it('carries a static live-status limit into default and saved-configuration rows', async () => {
+    const perch = { ...option, id: 'perch', label: 'Perch', harness_id: 'perch', group_key: 'perch', capabilities: { ...option.capabilities, requires_attention_hook: false, supports_passive_turn_watcher: false } };
+    const perchSaved = { ...saved, spawn_option_id: 'perch' };
+    vi.mocked(api.listProviders).mockResolvedValue([perch, { ...perch, id: perchSaved.id, label: perchSaved.name, configuration: perchSaved }]);
+    vi.mocked(api.listSpawnConfigurations).mockResolvedValue([perchSaved]);
+    render(<GroupedProviderMenu providers={[perch]} onSelect={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Perch configurations', exact: true }));
+    expect((await screen.findByRole('menuitem', { name: /Spawn with defaults/ })).textContent).toContain('Limited live status');
+    expect((await screen.findAllByRole('menuitem', { name: /Sol Max/ }))[0].textContent).toContain('Limited live status');
+  });
   it('creates a proxied configuration from the new-configuration submenu', async () => {
     const route = { harness_id: 'codex', provider_id: 'minimax', surface: 'openai' as const, base_url: 'https://api.minimax.io/v1',
       model_tiers: { default: 'MiniMax-M3', opus: null, fable: null, sonnet: null, haiku: null, small_fast: null } };

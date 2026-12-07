@@ -1962,6 +1962,22 @@ describe("NodeList", () => {
           group_key: "claude",
         },
         {
+          id: "perch",
+          label: "Perch",
+          color: "#777",
+          icon: "P",
+          resumable: true,
+          harness_id: "perch",
+          provider_id: null,
+          is_proxied: false,
+          group_key: "perch",
+          capabilities: {
+            requires_attention_hook: false,
+            supports_passive_turn_watcher: false,
+            is_plain_terminal: false,
+          } as Provider["capabilities"],
+        },
+        {
           id: "launch/claude:minimax-prod",
           label: "MiniMax Pro Account",
           color: "#1d7cfc",
@@ -2006,6 +2022,7 @@ describe("NodeList", () => {
     // Harness grouping: the recipe is discoverable inside the parent.
     expect(screen.getByRole("region", { name: "Claude Code" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "MiniMax Pro Account" })).toBeTruthy();
+    expect(screen.getByTestId("provider-perch").textContent).toContain("Limited live status");
   });
 
   it("NodeRow badge consumes the live listProviders() payload (issue #328)", async () => {

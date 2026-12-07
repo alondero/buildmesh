@@ -1600,7 +1600,7 @@ pub enum ResultReminderDecision {
 
 fn result_reminder_prompt(path: &str) -> String {
     format!(
-        "Save your final report, ending with the required result line, to {path} now using UTF-8 (overwrite it). The file is missing, blank, not valid UTF-8, or lacks a valid required result line. In Windows PowerShell, use Set-Content -Encoding UTF8. Do not redo the work."
+        "The result file {path} is missing, blank, not valid UTF-8, or lacks a valid required result line. If any assigned work, verification, or delegated/background work is unfinished, continue it now and do not write the result file yet. Once the phase is completely finished, save your final report, ending with the required result line, to {path} using UTF-8 (overwrite it). In Windows PowerShell, use Set-Content -Encoding UTF8. Do not redo completed work."
     )
 }
 

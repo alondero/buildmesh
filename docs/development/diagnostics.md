@@ -121,6 +121,54 @@ receive it. Command metrics cover the typed `_invoke` transport and event
 metrics cover Buildmesh's native Tauri emitter. `BUILDMESH_DIAG=0` turns off
 the native IPC summaries along with the resource sampler.
 
+The same line separates the round trip into phase histograms:
+
+| Field | Boundary measured |
+|---|---|
+| `backend_inbound` | Renderer send timestamp to the native invoke handler. This includes renderer-side pre-send queueing and inbound transport. |
+| `command_dispatch` | Time spent inside Tauri's command dispatcher. For a synchronous command this is the command body; for an async command it is normally only future construction and scheduling. |
+| `blocking_queue` / `blocking_execute` | Time a Git-lane or control-lane offload spent waiting for a worker, then running. Names are prefixed with `git:` or `control:`. |
+| `renderer_delivery` | Renderer invoke start to the start of the success/error callback. This is the transport-plus-backend delivery latency seen by that invocation. |
+| `renderer_callback` | Time spent executing Tauri's success/error callback itself. |
+| `renderer_post_callback` | Time after that callback before the `_invoke` promise continuation ran. This exposes renderer task-queue starvation separately from backend work. |
+
+These are windowed histograms, not a distributed trace join for one call. Read
+them together: a high `blocking_queue` with low `blocking_execute` means worker
+admission is the bottleneck; high `backend_inbound` or `renderer_delivery` with
+low backend phases points at IPC transport or synchronous dispatch; high
+`renderer_post_callback` points at renderer scheduling after the response has
+already arrived.
+
+The control-plane budget for `renderer_heartbeat`,
+`acknowledge_pty_output`, and the terminal keystroke path is p99 below 250 ms
+while expensive Git work is saturated. Two workloads cover different parts of
+that contract.
+
+`blocking::lane_tests::expensive_git_work_cannot_starve_control_plane_offloads`
+is the deterministic regression at the offload boundary. It admits 520
+Git-shaped blocking tasks, holds them, then exercises the acknowledgement,
+heartbeat, and keystroke fast-path components. Run it from `src-tauri` with
+`cargo test --lib blocking::lane_tests::expensive_git_work_cannot_starve_control_plane_offloads -- --nocapture`.
+This test is deliberately not a WebView transport test. With the lane split
+restored to the old shared-pool shape, it fails at the 250 ms control-plane
+timeout; with the control lane it passes in about a quarter of a second, most
+of which is the saturation-detection window.
+
+`scripts/probe-ipc-control-plane.mjs` is the real-runtime workload. Start an
+isolated dev profile with a DevTools port and run
+`node scripts/probe-ipc-control-plane.mjs 9237` from the repository root. The
+probe creates and cleans up a temporary mesh and terminal node on the current
+repository, starts 520 production `get_git_status` invocations against that
+repository, and samples the production heartbeat, terminal acknowledgement,
+and keystroke commands. It sends the same diagnostic trace headers as the
+typed frontend transport, so backend inbound, dispatch, Git queue/execute,
+and control queue/execute histograms are populated. Ordinary foreground app
+traffic in the same window populates the renderer-side histograms. Keep the
+app running until the next `DIAG ipc` line after the probe finishes, then
+inspect that line and check `logs/buildmesh.log` for renderer heartbeat
+timeouts. The probe itself asserts that the sampled control-plane commands
+stay below 250 ms and that the Git burst has no invocation errors.
+
 Look for `slow operation` WARN lines in `logs/buildmesh.log`. A slow
 operation can log once per call site every 60 seconds. The warning records
 the elapsed time and the caller or operation context.

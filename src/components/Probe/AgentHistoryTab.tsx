@@ -9,7 +9,7 @@ import { focusAgentNode } from '../../lib/focusAgentNode';
 import { listAgentHistory, reopenAgentNode } from '../../lib/tauri/history';
 import { formatError } from '../../lib/errorUtils';
 import { formatListTimestamp, parseSqliteTimestamp } from '../../lib/time';
-import { getNodeStatusConfig, STATUS_CONFIG } from '../../lib/status';
+import { getNodeStatusConfig, signalCapabilitiesForNode, STATUS_CONFIG } from '../../lib/status';
 import { ArchivedNodesTab } from './ArchivedNodesTab';
 import { ProbeTabBody } from './ProbeTabBody';
 import { ProbeFilterSegments } from './ProbeChoiceStrip';
@@ -240,7 +240,7 @@ export function AgentHistoryTab() {
       : <ProbeTabBody>
         {loading && history.length === 0 && live.length === 0 ? <LoadingState label="Loading agent history…" /> : nodes.length === 0 ? <p className="text-xs text-text-secondary">{error ? 'Agent history unavailable.' : search || scope || statusFilter ? 'No matching agents. Clear search or filters to see more.' : 'No agent history yet.'}</p>
           : <div className="space-y-2">{nodes.map(node => {
-            const config = getNodeStatusConfig(node);
+            const config = getNodeStatusConfig(node, signalCapabilitiesForNode(node, undefined));
             // Issue #2461 — `break-words`, not `break-all`: the label is prose
             // ("Created 3h ago") with word boundaries, and `break-all` split
             // the raw timestamp's trailing `Z` onto a line of its own.

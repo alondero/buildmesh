@@ -170,6 +170,45 @@ fn built_in_review_handoffs_check_metadata_and_use_current_findings_for_verdict(
     .is_err());
 }
 
+
+#[test]
+fn handoff_contracts_reserve_blocked_for_stoppages_only_a_person_can_clear() {
+    let assert_narrow_blocked_contract = |prompt: &str, role: &str| {
+        assert!(prompt.contains("BLOCKED is not a progress status"), "{role}");
+        assert!(prompt.contains("Independent review and approval are later circuit gates"), "{role}");
+        assert!(prompt.contains("no mergeable or reviewable change"), "{role}");
+        assert!(prompt.contains("missing permission or access stops all progress"), "{role}");
+        assert!(prompt.contains("non-obvious product or scope decision"), "{role}");
+        assert!(prompt.contains("implementation, fixes, verification, or delegated/background work is incomplete"), "{role}");
+        assert!(prompt.contains("because a check failed"), "{role}");
+        assert!(prompt.contains("a problem you can fix"), "{role}");
+        assert!(prompt.contains("continue that work instead"), "{role}");
+    };
+
+    let view = report_gate_view();
+    for role in ["implementer", "finish", "wrapup_correction", "follow_feedback"] {
+        assert_narrow_blocked_contract(
+            &report_contract::prompt(&view, role, "Do the assigned phase"),
+            role,
+        );
+    }
+
+    let mut local = report_gate_view();
+    local.graph = CircuitGraph::agent_review(None, None, 3);
+    local.context.set("source.review_preset", "1");
+    for role in ["publish", "feedback"] {
+        assert_narrow_blocked_contract(
+            &report_contract::prompt(&local, role, "Do the assigned phase"),
+            role,
+        );
+    }
+    let publish = report_contract::prompt(&local, "publish", "Publish the finished work");
+    assert!(
+        publish.contains("continue that work before publishing"),
+        "publish must treat unfinished assigned work as continuing work, not a blocked verdict"
+    );
+}
+
 #[test]
 fn structured_review_routes_without_classifier() {
     use crate::circuit::evaluator::Classification;
@@ -474,17 +513,6 @@ fn review_handoff_repeats_feedback_until_explicit_approval_for_new_and_saved_pre
         };
         advance(&mut view, &CircuitEvent::Triggered);
         advance(&mut view, &CircuitEvent::Tick(capacity));
-        let mut tracker = crate::services::commandcode_watcher::TurnTracker::default();
-        let native_report = |text: &str| {
-            serde_json::json!({"type":"message", "id":"entry", "message": {
-            "role":"assistant", "content":[{"type":"text", "text":text}],
-            "meta":{"source":"model", "messageId":text}}})
-            .to_string()
-        };
-        assert_eq!(
-            tracker.observe_transcript_line(&native_report("Implementation report")),
-            Some(crate::services::commandcode_watcher::TerminalTransition::TurnCompleted)
-        );
         let classification = classify_gate_report(
             &view,
             "await_source",
@@ -626,14 +654,6 @@ fn review_handoff_repeats_feedback_until_explicit_approval_for_new_and_saved_pre
             view.context = CircuitContext::from_json(&view.context.to_json().unwrap()).unwrap();
             advance(&mut view, &CircuitEvent::Tick(capacity));
             let fixes = "Fixes made; some optional tests remain.";
-            assert_eq!(
-                tracker.observe_transcript_line(r#"{"type":"user_turn"}"#),
-                None
-            );
-            assert_eq!(
-                tracker.observe_transcript_line(&native_report(fixes)),
-                Some(crate::services::commandcode_watcher::TerminalTransition::TurnCompleted)
-            );
             let classification =
                 classify_gate_report(&view, "await_fixes", SessionStatus::Ready, fixes, |_| None);
             scheduled = advance_with_report_evidence(

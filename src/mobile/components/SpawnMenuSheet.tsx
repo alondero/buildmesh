@@ -86,6 +86,7 @@ export function SpawnMenuSheet({
               {choice.label}
               {choice.unavailableReason && <small>{choice.unavailableReason}</small>}
               {choice.warning && <small>{choice.warning}</small>}
+              {choice.limitedLiveStatus && <small>Limited live status</small>}
             </button>
           ))}</section>)}
         </div>

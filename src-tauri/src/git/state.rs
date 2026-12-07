@@ -21,6 +21,7 @@ use std::collections::{HashMap, HashSet};
 use super::diff;
 use super::primitives;
 use super::status_stats;
+use super::topology::TopologyCache;
 
 /// Which baseline a read is relative to.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -265,12 +266,19 @@ pub fn changed_file_list_at(
 /// unborn HEAD, or a ref name that is not representable as UTF-8. All three
 /// mean "no branch", and the caller shows nothing either way.
 pub fn branch_status_at(host_path: &str) -> Result<Option<BranchStatus>, GitQueryError> {
+    branch_status_at_with_topology(host_path, &TopologyCache::default())
+}
+
+pub fn branch_status_at_with_topology(
+    host_path: &str,
+    topology: &TopologyCache,
+) -> Result<Option<BranchStatus>, GitQueryError> {
     let repo = primitives::open_at(host_path).map_err(GitQueryError::Open)?;
     let head = head_info(&repo);
     let Some(name) = head.branch else {
         return Ok(None);
     };
-    let Some((ahead, behind)) = ahead_behind_of(&repo, &name) else {
+    let Some((ahead, behind)) = ahead_behind_of(&repo, &name, topology) else {
         return Ok(Some(BranchStatus {
             name,
             ahead: 0,
@@ -314,10 +322,14 @@ fn head_info(repo: &Repository) -> HeadInfo {
 ///
 /// `None` when the branch has no upstream, or when the distance cannot be
 /// computed — both mean "not comparable", which the caller reads as zero.
-fn ahead_behind_of(repo: &Repository, branch: &str) -> Option<(u32, u32)> {
+fn ahead_behind_of(
+    repo: &Repository,
+    branch: &str,
+    topology: &TopologyCache,
+) -> Option<(u32, u32)> {
     let local = repo.head().ok()?.target()?;
     let upstream = primitives::upstream_oid_for_branch(repo, branch)?;
-    primitives::ahead_behind(repo, local, upstream).ok()
+    topology.ahead_behind(repo, local, upstream).ok()
 }
 
 /// The working-tree status walk, without the line counts.

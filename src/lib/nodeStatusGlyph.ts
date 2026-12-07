@@ -61,6 +61,10 @@ export function glyphTitle(
 /** One full turn of the comet. */
 export const COMET_PERIOD_MS = 3200;
 
+export const COMET_STEPS_PER_TURN = 32;
+
+export const COMET_TIMING_FUNCTION = `steps(${COMET_STEPS_PER_TURN}, end)`;
+
 /**
  * CSS animation delay that puts a comet on the page-wide clock. Every glyph
  * mounts at a different moment, so unsynchronised spinners would drift apart

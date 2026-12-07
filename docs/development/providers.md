@@ -131,6 +131,24 @@ statistics do not supply this daily percentage. Neither is projected as a cash
 balance or additional quota. The former Codebuff `/api/usage` route and
 `windows`/`earnedSessions` response assumption have been replaced.
 
+**Freebuff model and effort overrides.** The CLI has no `--model` or
+`--effort` flag; it reads both once at startup from `settings.json` in its
+config directory (`FREEBUFF_CONFIG_DIR`, default `~/.config/manicode`, or
+`$XDG_CONFIG_HOME/manicode` when that variable is set). The
+adapter gives each node that asks for an override a private config directory
+under the app-data root, seeds it from the user's real `settings.json` plus
+`credentials.json` and `device-key.json`, and points the child at it. The
+directory is sticky per node so `--continue` keeps reading the same
+`projects/<repo>/chats` store; the first time an existing node switches, the
+most recent chat directory is carried over. An effort override is keyed by
+model, so it uses the node's model override or else the model already in the
+user's settings; with neither, the effort alone is skipped. Freebuff silently
+drops a model id or effort its bundled catalog does not accept (the model
+default then applies), so the capability advertises the effort vocabulary but
+not the catalog — use `/model` in the CLI to see what the installed build
+offers. See
+`src-tauri/src/agent/provider/adapters/freebuff.rs`.
+
 **Perch subscription usage.** Perch owns its sign-in. The session file is
 `~/.perch/cli-auth-session.json`, or `$PERCH_CLI_AUTH_DIR/cli-auth-session.json`.
 On macOS the session lives in the login keychain (service `app.perchai.cli-auth`,
@@ -826,19 +844,19 @@ the two shared upserts. How much each adapter shares follows its document.
 Above those primitives, `src-tauri/src/agent/attention_hooks.rs` owns the
 attention-hook orchestration once (issue #2525): read, build the expected
 entries, compare, upsert, write atomically and report whether anything changed.
-AGY, Claude Code, Cursor and Grok declare their JSON shape — file, root key,
+AGY, Claude Code, Command Code, Cursor and Grok declare their JSON shape — file, root key,
 event list, matcher rules, handler shape and ownership anchors — as a
 `HookProvisioningSpec`; Kimi declares the TOML shape through the same
 `provision_attention_hooks` entry point, so a caller does not know which format
 its harness writes. The entry point takes the directory holding that file, which
 is the project's config directory for a workspace harness (`.cursor`, `.claude`,
-`.agents`) and the harness's own global config directory for Grok and Kimi, whose
-hook files live outside the project. The module also owns the idempotency
+`.agents`) and the harness's own global config directory for Grok, Kimi and Command Code,
+whose hook files live outside the project. The module also owns the idempotency
 comparison — including a missing required root entry such as Cursor's
 `"version": 1`, which is persisted even when the events already match — and the
 unreadable-file wording, so a policy fix lands once instead of once per copy.
 
-Claude Code, Cursor, Grok and mcode share all three: their entry is a member of
+Claude Code, Command Code, Cursor, Grok and mcode share all three: their entry is a member of
 an array of handlers or matcher groups, which is what `upsert_entry` and
 `upsert_matcher_group` are for. AGY, Muse and the workspace-trust stores share
 the read and the write but merge in their own way, because their entry is not a

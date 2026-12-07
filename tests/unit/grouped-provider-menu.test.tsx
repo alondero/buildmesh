@@ -54,6 +54,22 @@ const GroupedProviderMenu = (props: ComponentProps<typeof Menu>) =>
 afterEach(() => cleanup());
 
 describe('GroupedProviderMenu', () => {
+
+  it('discloses a static live-status limit on the native harness row', () => {
+    const limited = {
+      ...native('perch'),
+      capabilities: {
+        requires_attention_hook: false,
+        supports_passive_turn_watcher: false,
+        is_plain_terminal: false,
+      },
+    } as ProviderInfo;
+    render(<GroupedProviderMenu providers={[limited]} onSelect={() => {}} />);
+    const row = screen.getByRole('menuitem', { name: 'perch' });
+    expect(row.textContent).toContain('Limited status');
+    expect(row.getAttribute('title')).toBe('Live status is limited for this harness');
+    expect(row.getAttribute('aria-description')).toBe('Limited live status');
+  });
   it('renders one harness group per distinct group_key (issue #575)', () => {
     const providers = [
       native('claude'),

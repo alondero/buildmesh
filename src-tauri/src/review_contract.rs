@@ -45,6 +45,20 @@ pub(crate) fn merge_approved_pr(subject: &str, pr_argument: &str) -> String {
         If a conflict cannot be resolved without changing what the reviewer approved, stop and report why instead of merging. \
         Then wait for the required checks on the pushed commit: resolve the workflow run for that commit (`gh run list --commit <sha> --json databaseId`) and poll that run's jobs (`gh run view <run-id> --json status,conclusion,jobs`) until every job completes — do not use `gh pr checks --watch`, which aggregates superseded runs and can report stale pending entries. \
         Then squash-merge it (`gh pr merge{pr_argument} --squash`) and confirm the result (`gh pr view{pr_argument} --json state,mergedAt`). \
+        If a required check fails, investigate it and repair the failure within the approved scope: use the failing job logs and a local reproduction where practical; correct mechanical test, lint, type, or expectation mismatches and implementation defects that prevent the reviewed behavior from working; do not weaken, delete, or skip the check to make it pass; commit and push the repair, then wait for the replacement run. Do not stop merely because a required check failed. Stop and report why instead of merging only when every repair would materially change what the reviewer approved, when branch protection or missing permission prevents the merge, or when the required revision cannot be established safely. \
+        Report the merge result, including every conflict you resolved. The Circuit has finished and will not send further prompts to this session."
+    )
+}
+
+pub(crate) fn rebase_merge_prompt_before_check_repair(subject: &str, pr_argument: &str) -> String {
+    format!(
+        "The independent reviewer approved {subject}. Squash and merge it now: if it is still a draft, mark it ready for review (`gh pr ready{pr_argument}`). \
+        First bring your branch up to date with the base branch this pull request targets (usually `main`): read that branch with `gh pr view{pr_argument} --json baseRefName`, fetch it (`git fetch origin <base-branch>`), and rebase onto it (`git rebase origin/<base-branch>`). \
+        You are authorised to rebase the branch, to resolve the merge conflicts that the rebase produces, and to push the rebased branch (`git push --force-with-lease`). \
+        Resolve every conflict in favour of the approved work: keep the reviewed changes intact, take the base branch's version only where the two changes genuinely cannot be combined, and do not drop, weaken, or start new work. \
+        If a conflict cannot be resolved without changing what the reviewer approved, stop and report why instead of merging. \
+        Then wait for the required checks on the pushed commit: resolve the workflow run for that commit (`gh run list --commit <sha> --json databaseId`) and poll that run's jobs (`gh run view <run-id> --json status,conclusion,jobs`) until every job completes — do not use `gh pr checks --watch`, which aggregates superseded runs and can report stale pending entries. \
+        Then squash-merge it (`gh pr merge{pr_argument} --squash`) and confirm the result (`gh pr view{pr_argument} --json state,mergedAt`). \
         If a required check genuinely fails on the code, or the merge stays blocked for any other reason, stop and report why instead of merging. \
         Report the merge result, including every conflict you resolved. The Circuit has finished and will not send further prompts to this session."
     )
@@ -76,6 +90,7 @@ pub(crate) fn legacy_merge_prompts(subject: &str, pr_argument: &str) -> Vec<Stri
     vec![
         legacy_merge_prompt(subject, pr_argument),
         branch_sync_merge_prompt(subject, pr_argument),
+        rebase_merge_prompt_before_check_repair(subject, pr_argument),
     ]
 }
 
@@ -163,8 +178,20 @@ mod tests {
             "merge prompt must wait on the pushed commit's own workflow run, was: {prompt:?}"
         );
         assert!(
-            prompt.contains("genuinely fails on the code"),
-            "merge prompt must keep the stop condition for real check failures, was: {prompt:?}"
+            prompt.contains("investigate it and repair the failure within the approved scope"),
+            "merge prompt must make a failing required check repair work before it can be a blocker, was: {prompt:?}"
+        );
+        assert!(
+            prompt.contains("Do not stop merely because a required check failed"),
+            "merge prompt must not treat a failing check itself as blocked, was: {prompt:?}"
+        );
+        assert!(
+            prompt.contains("every repair would materially change what the reviewer approved"),
+            "merge prompt must reserve stopping for repairs outside the approved scope, was: {prompt:?}"
+        );
+        assert!(
+            !prompt.contains("If a required check genuinely fails on the code"),
+            "the first failing check must not end the merge turn, was: {prompt:?}"
         );
         assert!(
             !prompt.contains("gh pr update-branch"),
@@ -184,6 +211,15 @@ mod tests {
             legacy.contains(&branch_sync_merge_prompt(subject, "")),
             "the branch-update hand-off must stay upgradeable, was: {legacy:?}"
         );
+        let check_stopping_rebase = rebase_merge_prompt_before_check_repair(subject, "");
+        assert!(
+            check_stopping_rebase.contains("(`gh pr ready`). First bring"),
+            "the legacy rebase hand-off must keep its original single-space rendering, was: {check_stopping_rebase:?}"
+        );
+        assert!(
+            legacy.contains(&check_stopping_rebase),
+            "the check-stopping rebase hand-off must stay upgradeable, was: {legacy:?}"
+        );
         assert!(
             legacy.contains(&legacy_merge_prompt(subject, "")),
             "the first hand-off must stay upgradeable, was: {legacy:?}"
@@ -194,8 +230,8 @@ mod tests {
         );
         assert_eq!(
             legacy.len(),
-            2,
-            "exactly two hand-offs precede the rebase one"
+            3,
+            "exactly three hand-offs precede the check-repair rebase one"
         );
     }
 

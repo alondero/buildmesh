@@ -38,15 +38,83 @@
 //! Accepts `--model <name>` for model overrides, `--effort <low|medium|high>`
 //! for reasoning effort, and positional prompt text for prefill queries.
 
-use crate::agent::capabilities::{
-    EffortControlKind, PermissionModeOption, COMMANDCODE_EFFORT_ALLOWED, PERMISSION_MODE_UNATTENDED,
+use crate::agent::attention_hooks::{
+    provision_attention_hooks, EventMerge, EventRule, HandlerShape, HookFormat,
+    HookProvisioningSpec, JsonHookShape, Ownership,
 };
-use crate::agent::provider::{shell_for, AgentProvider, Platform, SpawnRecipe, UiMeta};
+use crate::agent::capabilities::{
+    AttentionCapability, AttentionLaunchMode, EffortControlKind, PermissionModeOption,
+    COMMANDCODE_EFFORT_ALLOWED, PERMISSION_MODE_UNATTENDED,
+};
+use crate::agent::provider::{
+    shell_for, AgentProvider, LaunchRuntime, Platform, SpawnRecipe, UiMeta,
+};
+use crate::agent::session_lifecycle::LifecycleKind;
+use crate::circuit::strategy::{
+    FinalReportSource, HookPush, ObservationStrategy, OwnedWorkCoverage, PullSource, PushSource,
+    ReconciliationPolicy, StrategyNotes, TurnIdentity,
+};
+use crate::env::ResolvedPath;
 // The recipe tests assert the shell each platform produces; nothing outside
 // `cfg(test)` names the type now that `shell_for` is shared.
 #[cfg(test)]
 use crate::agent::provider::WindowsShell;
 use crate::models::EnvType;
+use std::path::Path;
+
+const BUILDMESH_HOOK_ANCHORS: &[&str] =
+    &["/api/attention/", "BUILDMESH_PORT", "BUILDMESH_SESSION_ID"];
+
+fn hook_command(env_type: EnvType) -> String {
+    if env_type == EnvType::WindowsInterop {
+        if let Some(command) = crate::env::windows_attention_command(None) {
+            return command;
+        }
+    }
+    if cfg!(target_os = "windows") && env_type == EnvType::Windows {
+        "curl.exe -sf --connect-timeout 1 --max-time 2 -X POST -H \"Content-Type: application/json\" --data-binary @- http://localhost:%BUILDMESH_PORT%/api/attention/%BUILDMESH_SESSION_ID% >nul 2>nul || exit 0"
+            .to_string()
+    } else {
+        "curl -sf --connect-timeout 1 --max-time 2 -X POST -H 'Content-Type: application/json' --data-binary @- http://localhost:$BUILDMESH_PORT/api/attention/$BUILDMESH_SESSION_ID >/dev/null 2>/dev/null || true"
+            .to_string()
+    }
+}
+
+const COMMANDCODE_HOOKS: HookProvisioningSpec<'static> = HookProvisioningSpec {
+    harness: "commandcode",
+    file: "settings.json",
+    label: "Command Code settings.json",
+    command: "",
+    event_commands: &[],
+    format: HookFormat::Json(JsonHookShape {
+        root_key: Some("hooks"),
+        replace_root: false,
+        required_root: &[],
+        handler: HandlerShape::TypedCommand,
+        ownership: Ownership {
+            fields: &["command"],
+            anchors: BUILDMESH_HOOK_ANCHORS,
+        },
+        events: &[EventRule {
+            name: "Stop",
+            optional: false,
+            merge: EventMerge::MatcherGroup { matcher: None },
+        }],
+    }),
+};
+
+fn ensure_hooks(path: &Path, command: &str) -> Result<(), String> {
+    let target_dir = path
+        .parent()
+        .ok_or_else(|| "Command Code settings.json has no parent directory".to_string())?;
+    let spec = HookProvisioningSpec {
+        command,
+        ..COMMANDCODE_HOOKS
+    };
+    provision_attention_hooks(&spec, target_dir)
+        .map(|_| ())
+        .map_err(|error| error.to_string())
+}
 
 pub struct CommandCodeAdapter;
 pub static COMMANDCODE: CommandCodeAdapter = CommandCodeAdapter;
@@ -78,16 +146,42 @@ impl AgentProvider for CommandCodeAdapter {
 
     fn descriptor(&self) -> &'static crate::agent::capabilities::HarnessDescriptor {
         static DESCRIPTOR: std::sync::LazyLock<crate::agent::capabilities::HarnessDescriptor> =
-            std::sync::LazyLock::new(|| crate::agent::capabilities::HarnessDescriptor {
+            std::sync::LazyLock::new(|| {
+                crate::agent::capabilities::HarnessDescriptor {
                 supports_resume: true,
                 auto_resume_on_startup: true,
-                circuit_observation: {
-                    crate::circuit::strategy::ObservationStrategy {
-                        passive_watcher: Some(
-                            crate::circuit::strategy::PassiveWatcher::CommandCode,
+                attention_capability: AttentionCapability::Hook {
+                    events: vec![LifecycleKind::TurnCompleted],
+                    launch_mode: AttentionLaunchMode::SkipPermissions,
+                    trust: None,
+                    min_version: Some("0.26.22".into()),
+                },
+                circuit_observation: ObservationStrategy {
+                    push: PushSource::Hooks(HookPush {
+                        parse: |value| super::hook_contract::parse("commandcode", false, value),
+                        source: "commandcode_native_hook",
+                        request_source: "commandcode_request_hook",
+                        ownership_gap: Some(
+                            "Command Code exposes no child/background registry in its Stop hook",
                         ),
-                        ..crate::circuit::strategy::ObservationStrategy::UNWIRED
-                    }
+                        foreground: true,
+                    }),
+                    pull: PullSource::None,
+                    turn_identity: TurnIdentity::None,
+                    owned_work: OwnedWorkCoverage::Unavailable {
+                        reason: "Command Code exposes no child/background registry in its Stop hook",
+                    },
+                    final_report: FinalReportSource::TranscriptOrTerminal,
+                    reconciliation: ReconciliationPolicy {
+                        yielded_budget_ms: 30_000,
+                    },
+                    passive_watcher: None,
+                    notes: StrategyNotes {
+                        foreground: "Stop hook fires only after Command Code's internal continuation/follow-up loop settles; session-fenced with no per-turn token; live delivery unverified",
+                        owned_work: "Command Code exposes no child/background registry in its Stop hook",
+                        final_report: "Transcript or PTY text may inform interpretation; Stop carries no final report",
+                        reconciliation: "Durable Stop receipt replay with session and incarnation fences; input fencing is unavailable",
+                    },
                 },
                 produces_readable_transcript: true,
                 supports_model_override: true,
@@ -115,6 +209,7 @@ impl AgentProvider for CommandCodeAdapter {
         ]
                 },
                 ..Default::default()
+            }
             });
         &DESCRIPTOR
     }
@@ -208,12 +303,22 @@ impl AgentProvider for CommandCodeAdapter {
         ))
     }
 
-    fn on_spawn_activated(&self, node_id: i64) {
-        crate::services::commandcode_watcher::activate(node_id);
-    }
-
-    fn on_process_terminated(&self, node_id: i64) {
-        crate::services::commandcode_watcher::stop(node_id);
+    fn provision_attention_hooks(
+        &self,
+        resolved: &ResolvedPath,
+        runtime: &LaunchRuntime,
+        _node_id: i64,
+    ) -> Result<(), String> {
+        let env_type = crate::env::runtime_for_spawn_path(&resolved.spawn_path);
+        let home = match runtime.harness_home.as_deref() {
+            Some(home) => std::path::PathBuf::from(crate::env::to_host_path(home)),
+            None => crate::env::commandcode_dir_for_env(env_type, &resolved.spawn_path)
+                .map(|path| {
+                    std::path::PathBuf::from(crate::env::to_host_path(&path.to_string_lossy()))
+                })
+                .ok_or("could not resolve Command Code configuration home")?,
+        };
+        ensure_hooks(&home.join("settings.json"), &hook_command(env_type))
     }
 
     fn self_assigns_session_id(&self) -> bool {
@@ -228,15 +333,10 @@ impl AgentProvider for CommandCodeAdapter {
         &self,
         node_id: i64,
         spawn_path: &str,
-        env_type: EnvType,
-        app: &tauri::AppHandle,
+        _env_type: EnvType,
+        _app: &tauri::AppHandle,
     ) {
-        crate::services::commandcode_session::start_capture_poller(
-            node_id,
-            spawn_path.to_string(),
-            env_type,
-            app.clone(),
-        );
+        crate::services::commandcode_session::start_capture_poller(node_id, spawn_path.to_string());
     }
 
     fn recover_suspended_session_id(
@@ -252,35 +352,6 @@ impl AgentProvider for CommandCodeAdapter {
             anchor_ms,
             recorded_start,
         )
-    }
-
-    fn before_resume_spawn<'a>(
-        &'a self,
-        node_id: i64,
-        session_id: &str,
-        spawn_path: &str,
-        env_type: EnvType,
-        app: &'a tauri::AppHandle,
-    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + 'a>> {
-        let session_id = session_id.to_string();
-        let spawn_path = spawn_path.to_string();
-        let app = app.clone();
-        Box::pin(async move {
-            if let Err(error) =
-                crate::services::commandcode_watcher::start_for_resumed_session_async(
-                    node_id,
-                    &session_id,
-                    &spawn_path,
-                    env_type,
-                    app,
-                )
-                .await
-            {
-                tracing::warn!(
-                    "commandcode watcher: could not resume watch for node {node_id}: {error}"
-                );
-            }
-        })
     }
 
     fn resume_args(&self, id: &str) -> Vec<String> {

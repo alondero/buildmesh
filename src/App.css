@@ -564,7 +564,6 @@ body {
 .node-glyph-comet {
   will-change: transform;
   animation-name: node-glyph-orbit;
-  animation-timing-function: linear;
   animation-iteration-count: infinite;
 }
 
