@@ -51,6 +51,8 @@ pub(crate) fn get_repo_issues_filtered_blocking(
     }
     .map_err(|e| e.to_string())?;
 
+    let repo_slug = format!("{owner}/{repo}");
+
     let items = page
         .items
         .into_iter()
@@ -58,10 +60,11 @@ pub(crate) fn get_repo_issues_filtered_blocking(
             // Extract `blocked_by` BEFORE moving `issue.body` into the struct
             // literal (Rust's move checker rejects the borrow-after-move).
             // The parser is pure and bounded — see its doc comment.
-            let blocked_by: Vec<i32> = github::parse_blocked_by(&issue.body)
-                .into_iter()
-                .map(|n| n as i32)
-                .collect();
+            let blocked_by: Vec<i32> =
+                github::parse_blocked_by_for(&issue.body, Some(repo_slug.as_str()))
+                    .into_iter()
+                    .map(|n| n as i32)
+                    .collect();
             GitHubIssue {
                 number: issue.number,
                 title: issue.title,
