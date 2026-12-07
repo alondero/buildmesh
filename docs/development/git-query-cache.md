@@ -54,6 +54,14 @@ stretches the window to one day after a stable negative: no amount of file
 editing inside the worktree can create the missing remote, so the normal
 freshness cycle must not keep paying for the GitHub lookup.
 
+Mesh Chat's room poll reads that same `prClient` entry rather than calling
+`get_open_pr_for_node` directly. It asks the cache when the entry was fetched
+(`client.fetchedAt`) and serves the value while the window that applies to it
+— one minute, or one day after a stable negative — has not elapsed. The stamp
+belongs to the shared cache, so closing and reopening the chat, or switching
+meshes, does not restart it, and the room's faster transcript tick costs no
+GitHub request between windows.
+
 Recovery is deliberately not another expensive poll. While a stable-negative
 entry is mounted, `useOpenPr` probes `get_open_pr_remote_state_for_node` once
 a minute. That command reads only local repository configuration and performs

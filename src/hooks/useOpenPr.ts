@@ -87,20 +87,29 @@ export function refreshOpenPrByPath(gitPath: string): void {
 }
 
 /**
- * One live open-PR lookup for a node, through the shared `useOpenPr` cache.
+ * One open-PR lookup for a node, through the shared `useOpenPr` cache.
  *
- * Mesh Chat has no PR pill of its own, so its slow poll calls this to
- * announce a newly created pull request in the mesh room. Sharing
- * `prClient` means a mounted `useOpenPr` subscriber and the room read one
- * cache entry instead of issuing two GitHub requests, and concurrent
- * fetches dedupe. `refresh` is not gated by the cache's freshness window
- * (only `GIT_CHANGED` is), so the caller owns the cadence — poll no faster
- * than the pill's 60s window.
+ * Mesh Chat has no PR pill of its own, so its poll calls this to announce a
+ * newly created pull request in the mesh room. The lookup reads the shared
+ * cache entry first and only refreshes once the freshness window that applies
+ * to it has elapsed — one minute normally, one day after a permanent-negative
+ * remote (`missing` / `non_github`) — so the room costs no GitHub request
+ * while a mounted `useOpenPr` pill is keeping the same entry warm, and the
+ * cadence survives a chat remount because the stamp lives on the cache, not
+ * in the caller. Concurrent refreshes still dedupe.
  *
  * Resolves `null` when there is no open PR and when the lookup fails; a
  * transient GitHub failure is not a PR state.
  */
 export async function lookupOpenPrForNode(nodeId: number): Promise<OpenPr | null> {
+  const cached = prClient.read(nodeId);
+  const fetchedAt = prClient.fetchedAt(nodeId);
+  if (cached !== undefined && fetchedAt !== undefined) {
+    const interval = isPermanentNegativeRemote(cached?.remote_state)
+      ? PERMANENT_NEGATIVE_REFETCH_INTERVAL_MS
+      : NORMAL_REFETCH_INTERVAL_MS;
+    if (Date.now() - fetchedAt < interval) return cached?.pr ?? null;
+  }
   const lookup = await prClient.refresh(nodeId);
   return lookup?.pr ?? null;
 }

@@ -20,18 +20,11 @@ import {
 const CompanionResponse = lazy(() => import('../CommandOmnibar/CompanionResponse'));
 
 const TRANSCRIPT_POLL_INTERVAL_MS = 8000;
-// The open-PR lookup is a live GitHub API call; the room announces a new
-// pull request on the same once-a-minute cadence the node's PR pill uses,
-// not on every transcript tick.
-const PR_POLL_INTERVAL_MS = 60_000;
 
 function useRoomTranscripts(meshId: number) {
   useEffect(() => {
     let active = true;
     let timer: ReturnType<typeof setTimeout>;
-    // Last open-PR lookup per node. The transcript poll is the room's only
-    // clock, so it also carries the PR poll; this map throttles each node.
-    const prCheckedAt = new Map<number, number>();
     async function reportTranscript(node: AgentNode) {
       try {
         const glance = await getNodeGlance(node.id);
@@ -48,21 +41,33 @@ function useRoomTranscripts(meshId: number) {
       }
     }
     async function reportOpenPr(node: AgentNode) {
-      if (!active || Date.now() - (prCheckedAt.get(node.id) ?? 0) < PR_POLL_INTERVAL_MS) return;
-      prCheckedAt.set(node.id, Date.now());
-      try {
-        const pr = await lookupOpenPrForNode(node.id);
-        if (active && pr && node.mesh_id === meshId) reportPullRequest(node, pr);
-      } catch {
-        // Fails open like the PR pill: the next tick retries.
-      }
+      if (node.status === 'archived') return;
+      // `lookupOpenPrForNode` resolves `null` on failure and serves the shared
+      // cache inside its freshness window, so a repeated tick is free.
+      const pr = await lookupOpenPrForNode(node.id);
+      if (!active || document.hidden || !pr) return;
+      // Re-read after the await: the node may have been archived, deleted, or
+      // moved to another mesh while the lookup was in flight.
+      const current = useAgentNodeStore.getState().nodesById[node.id];
+      if (!current || current.mesh_id !== meshId || current.status === 'archived') return;
+      reportPullRequest(current, pr);
     }
     async function refresh() {
-      for (const node of useAgentNodeStore.getState().getAgentNodes()) {
-        if (!active || document.hidden) break;
-        if (node.mesh_id !== meshId) continue;
-        await reportTranscript(node);
-        await reportOpenPr(node);
+      const nodes = useAgentNodeStore.getState().getAgentNodes();
+      if (active && !document.hidden) {
+        // Open-PR lookups run beside the transcript walk instead of inside it:
+        // a slow GitHub response must not delay transcript lines for the rest
+        // of the mesh. The shared cache serves each node until its freshness
+        // window (60s, or a day after a permanent-negative remote) expires, so
+        // most ticks make no request, and in-flight lookups dedupe.
+        for (const node of nodes) {
+          if (node.mesh_id === meshId) void reportOpenPr(node);
+        }
+        for (const node of nodes) {
+          if (!active || document.hidden) break;
+          if (node.mesh_id !== meshId) continue;
+          await reportTranscript(node);
+        }
       }
       if (active) timer = setTimeout(() => void refresh(), TRANSCRIPT_POLL_INTERVAL_MS);
     }
