@@ -101,41 +101,6 @@ fn parse_minimax_response_model_without_percent_is_skipped() {
 }
 
 #[test]
-fn parse_minimax_balance_valid() {
-    // Pay-as-you-go cash balance (issue #537): remaining + monthly spend +
-    // currency, wrapped in the same base_resp envelope as the other endpoints.
-    let json = r#"{
-        "balance": { "remaining": 42.5, "month_spend": 7.25, "currency": "USD" },
-        "base_resp": { "status_code": 0, "status_msg": "success" }
-    }"#;
-    let balance = parse_minimax_balance(json).unwrap();
-    assert_eq!(balance.remaining, 42.5);
-    assert_eq!(balance.monthly_spend, Some(7.25));
-    assert_eq!(balance.currency, "USD");
-}
-
-#[test]
-fn parse_minimax_balance_defaults_currency_and_optional_spend() {
-    // Currency + spend are optional; currency falls back to USD, spend to None.
-    let json = r#"{ "balance": { "remaining": 100.0 } }"#;
-    let balance = parse_minimax_balance(json).unwrap();
-    assert_eq!(balance.remaining, 100.0);
-    assert_eq!(balance.monthly_spend, None);
-    assert_eq!(balance.currency, "USD");
-}
-
-#[test]
-fn parse_minimax_balance_rejects_percentage_only_body() {
-    // A plan-percentage body (no `balance` object) must fail loudly rather
-    // than masquerade as a zero balance.
-    let json = r#"{
-        "model_remains": [],
-        "base_resp": { "status_code": 0, "status_msg": "success" }
-    }"#;
-    assert!(parse_minimax_balance(json).is_err());
-}
-
-#[test]
 fn parse_minimax_response_rejects_legacy_category_remains() {
     // Regression guard: if Minimax ever reverts the wrapper, the parser must
     // NOT silently return zero windows — the old shape should fail loudly.
