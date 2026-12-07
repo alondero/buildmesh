@@ -547,7 +547,31 @@ impl CircuitGraph {
                 return Err(format!("node '{}' connects to itself", edge.from));
             }
         }
+        self.reject_unsatisfiable_outcome_edges()?;
         self.reject_unbounded_cycles()
+    }
+
+    fn reject_unsatisfiable_outcome_edges(&self) -> Result<(), String> {
+        for target in &self.nodes {
+            let mut seen: Vec<(&str, EdgeCondition)> = Vec::new();
+            for edge in self.edges.iter().filter(|edge| edge.to == target.id) {
+                if edge.condition == EdgeCondition::Always {
+                    continue;
+                }
+                if seen.contains(&(edge.from.as_str(), edge.condition)) {
+                    continue;
+                }
+                if seen.iter().any(|(from, _)| *from == edge.from.as_str()) {
+                    return Err(format!(
+                        "node '{}' can never start: '{} -> {}' is wired for more than one \
+                         outcome from the same step, and a step finishes with a single outcome",
+                        target.id, edge.from, target.id
+                    ));
+                }
+                seen.push((edge.from.as_str(), edge.condition));
+            }
+        }
+        Ok(())
     }
 
     /// Enumerate every simple directed cycle (Johnson-style: start at
@@ -1276,6 +1300,33 @@ mod tests {
             }],
         };
         assert!(g.validate().unwrap_err().contains("unknown target node"));
+    }
+
+    #[test]
+    fn validate_rejects_two_outcomes_from_one_step_into_one_node() {
+        let g = CircuitGraph {
+            version: CIRCUIT_GRAPH_VERSION,
+            blueprint: None,
+            nodes: vec![
+                node("review", CircuitNodeKind::Manual),
+                node("fix", CircuitNodeKind::Manual),
+            ],
+            edges: vec![
+                CircuitEdge {
+                    from: "review".into(),
+                    to: "fix".into(),
+                    condition: EdgeCondition::OnOutcome(StepOutcome::Completed),
+                },
+                CircuitEdge {
+                    from: "review".into(),
+                    to: "fix".into(),
+                    condition: EdgeCondition::OnOutcome(StepOutcome::Working),
+                },
+            ],
+        };
+        let error = g.validate().unwrap_err();
+        assert!(error.contains("can never start"), "{error}");
+        assert!(error.contains("review -> fix"), "{error}");
     }
 
     #[test]
