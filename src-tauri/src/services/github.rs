@@ -51,13 +51,15 @@ where
 }
 
 #[cfg(test)]
+mod issues_tests;
+#[cfg(test)]
 mod label_tests;
 #[cfg(test)]
 mod pagination_tests;
 #[cfg(test)]
 mod pr_tests;
 
-pub use issues::{parse_blocked_by, Issue};
+pub use issues::{parse_blocked_by, parse_blocked_by_for, repo_slug_of_issue_url, Issue};
 pub use pagination::GitHubPageCompleteness;
 pub use prs::{CollaboratorPermission, CreatePrRequest, PullRequest, PullRequestMergeState};
 pub use sync::{parse_clone_input, parse_owner_repo, CloneTarget, GitHubClient, GitHubError};
