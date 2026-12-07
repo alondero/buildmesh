@@ -40,6 +40,8 @@ struct Detectable {
     config_dirs: &'static [&'static str],
 }
 
+const CONFIG_CORROBORATED: &[&str] = &["dsh", "agy"];
+
 /// The tools we auto-detect. Claude Code backs the `anthropic` harness; the
 /// others map id-to-id onto their legacy [`crate::models::Provider`]. MiniMax
 /// is a `claude`-with-env redirect (no binary of its own), so it's configured
@@ -266,11 +268,12 @@ pub fn detect_profiles(
     DETECTABLE
         .iter()
         .filter_map(|d| {
+            let has_config = home.is_some_and(|h| d.config_dirs.iter().any(|c| exists(&h.join(c))));
             let executable = d
                 .binaries
                 .iter()
-                .find_map(|b| resolve_binary_on_path(b, path_dirs, exts, exists));
-            let has_config = home.is_some_and(|h| d.config_dirs.iter().any(|c| exists(&h.join(c))));
+                .find_map(|b| resolve_binary_on_path(b, path_dirs, exts, exists))
+                .filter(|_| has_config || !CONFIG_CORROBORATED.contains(&d.id));
             (executable.is_some() || has_config).then(|| HarnessProfile {
                 id: d.id.to_string(),
                 name: d.name.to_string(),
@@ -1181,8 +1184,15 @@ fn detect_wsl_profiles() -> Vec<HarnessProfile> {
         } else {
             tool.binaries[0]
         };
+        let config_guard = match (
+            CONFIG_CORROBORATED.contains(&tool.id),
+            tool.config_dirs.first(),
+        ) {
+            (true, Some(dir)) => format!(" && [ -d \"$HOME/{dir}\" ]"),
+            _ => String::new(),
+        };
         script.push_str(&format!(
-            "if command -v {binary} >/dev/null 2>&1; then printf 'buildmesh-harness:{}\\n'; fi; ",
+            "if command -v {binary} >/dev/null 2>&1{config_guard}; then printf 'buildmesh-harness:{}\\n'; fi; ",
             tool.id,
         ));
     }
@@ -1744,6 +1754,43 @@ mod tests {
         );
     }
 
+    #[test]
+    fn dsh_binary_without_deepseek_config_is_not_installed() {
+        let path_dirs = dirs(&["/usr/bin"]);
+        let home = PathBuf::from("/home/me");
+        let exists = fake_fs(&["/usr/bin/dsh"]);
+        let profiles = detect_profiles(&path_dirs, &[""], Some(&home), &exists);
+        assert!(
+            !profiles.iter().any(|p| p.id == "dsh"),
+            "a bare /usr/bin/dsh must NOT detect DeepSeek Harness; got {profiles:?}"
+        );
+    }
+
+    #[test]
+    fn dsh_binary_with_deepseek_config_is_installed() {
+        let path_dirs = dirs(&["/usr/bin"]);
+        let home = PathBuf::from("/home/me");
+        let exists = fake_fs(&["/usr/bin/dsh", "/home/me/.dsh"]);
+        let profiles = detect_profiles(&path_dirs, &[""], Some(&home), &exists);
+        let dsh = profiles
+            .iter()
+            .find(|p| p.id == "dsh")
+            .expect("dsh must be detected when its config dir exists");
+        assert_eq!(dsh.executable.as_deref(), Some(Path::new("/usr/bin/dsh")));
+    }
+
+    #[test]
+    fn agy_binary_without_antigravity_config_is_not_installed() {
+        let path_dirs = dirs(&["/usr/bin"]);
+        let home = PathBuf::from("/home/me");
+        let exists = fake_fs(&["/usr/bin/agy"]);
+        let profiles = detect_profiles(&path_dirs, &[""], Some(&home), &exists);
+        assert!(
+            !profiles.iter().any(|p| p.id == "agy"),
+            "a bare /usr/bin/agy must NOT detect Antigravity; got {profiles:?}"
+        );
+    }
+
     /// Command Code ships `~/.commandcode/` for config and auth credentials alongside the `cmdc`/`cmd` binary.
     #[test]
     fn commandcode_config_dir_alone_counts_as_installed() {
@@ -1966,8 +2013,10 @@ mod tests {
             "/bin/freebuff",
             "/bin/perch",
             "/bin/devin",
+            "/home/me/.dsh",
+            "/home/me/.gemini/antigravity-cli",
         ]);
-        let profiles = detect_profiles(&path_dirs, &[""], None, &exists);
+        let profiles = detect_profiles(&path_dirs, &[""], Some(Path::new("/home/me")), &exists);
         for p in &profiles {
             // from_db_str never errs; assert the harness isn't an accidental typo
             // by checking it round-trips to a non-default variant where expected.
