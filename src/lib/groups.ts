@@ -34,6 +34,7 @@ export type SpawnOption = Pick<
 > & {
   /** Tailwind class (e.g. `bg-blue-500`) derived from `id`. */
   color: string;
+  brandId?: string;
   capabilities?: ProviderInfo['capabilities'];
   configuration?: ProviderInfo['configuration'];
   unavailable_reason?: ProviderInfo['unavailable_reason'];
@@ -69,6 +70,7 @@ export function mapBackendProviders(backend: SpawnOption[]): SpawnOption[] {
     is_proxied: p.is_proxied,
     group_key: p.group_key,
     color: colorClassForProvider(p.provider_id ?? p.harness_id),
+    brandId: p.provider_id ?? p.harness_id,
   }));
 }
 

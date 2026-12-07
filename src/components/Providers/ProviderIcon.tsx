@@ -2,6 +2,7 @@ import { brandFor } from '../../lib/brandRegistry';
 
 interface ProviderIconProps {
   providerId: string;
+  brandId?: string | null;
   /** Tailwind size class, e.g. "h-3.5 w-3.5" for 14px. Defaults to 12px. */
   className?: string;
   /** Title for accessibility; defaults to the provider id. */
@@ -20,6 +21,7 @@ interface ProviderIconProps {
 
 export function ProviderIcon({
   providerId,
+  brandId,
   className = 'h-3 w-3',
   title,
   withBackground,
@@ -29,7 +31,7 @@ export function ProviderIcon({
   chipTestId,
 }: ProviderIconProps) {
   const label = title ?? providerId;
-  const brand = brandFor(providerId);
+  const brand = brandFor(providerId, brandId);
 
   const inner = (() => {
     if (brand?.icon.kind === 'inline') {

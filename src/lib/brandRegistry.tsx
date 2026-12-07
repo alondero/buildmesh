@@ -207,7 +207,9 @@ for (const { aliases = [], ...brand } of BRANDS) {
 }
 
 /** Resolve a native harness or Proxied Spawn Option id to brand identity. */
-export function brandFor(id: string): Brand | undefined {
+export function brandFor(id: string, canonicalBrandId?: string | null): Brand | undefined {
+  const explicit = canonicalBrandId ? BRAND_REGISTRY.get(canonicalBrandId) : undefined;
+  if (explicit) return explicit;
   const separator = id.indexOf(':');
   const brandId = separator === -1 ? id : id.slice(separator + 1);
   const direct = BRAND_REGISTRY.get(brandId);
