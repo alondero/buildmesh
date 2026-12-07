@@ -18,7 +18,7 @@
     },
     "pending": 0,
     "decision": "Ready",
-    "kind": null,
+    "kind": "turn_completed",
     "health": "ok"
   },
   {
