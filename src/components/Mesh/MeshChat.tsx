@@ -6,9 +6,11 @@ import { focusAgentNode } from '../../lib/focusAgentNode';
 import { getNodeStatusConfig } from '../../lib/status';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { useAllAgentNodes, useAgentNodeStore } from '../../stores/agentNodeStore';
+import type { AgentNode } from '../../types/generated/AgentNode';
 import { useMeshStore, type Mesh } from '../../stores/meshStore';
 import { companionRunning, useCompanionStore } from '../../stores/companionStore';
-import { loadRoom, postMessage, updateComposer, useComposer, useMeshRooms, useRoom, type RoomMessage } from '../../stores/meshRoomStore';
+import { loadRoom, postMessage, reportPullRequest, updateComposer, useComposer, useMeshRooms, useRoom, type RoomMessage } from '../../stores/meshRoomStore';
+import { lookupOpenPrForNode } from '../../hooks/useOpenPr';
 import { useUIStore } from '../../stores/uiStore';
 import {
   buildMentionTargets, filterMentionTargets, findMentionTrigger, insertMention, prependMention,
@@ -17,27 +19,46 @@ import {
 
 const CompanionResponse = lazy(() => import('../CommandOmnibar/CompanionResponse'));
 
+const TRANSCRIPT_POLL_INTERVAL_MS = 8000;
+
 function useRoomTranscripts(meshId: number) {
   useEffect(() => {
     let active = true;
     let timer: ReturnType<typeof setTimeout>;
+    async function reportTranscript(node: AgentNode) {
+      try {
+        const glance = await getNodeGlance(node.id);
+        const transcript = glance.transcript;
+        if (!active || !transcript?.message_after_prompt || !transcript.last_message) return;
+        const latest = [...(useMeshRooms.getState().rooms[meshId]?.messages ?? [])].reverse()
+          .find(m => m.nodeId === node.id && m.id.startsWith('transcript/'));
+        if (latest?.text === transcript.last_message) return;
+        const at = transcript.updated_at_ms ?? glance.observed_at_ms;
+        postMessage(meshId, { id: `transcript/${node.id}/${at}`, at: glance.observed_at_ms, author: node.name,
+          nodeId: node.id, kind: 'node', text: transcript.last_message });
+      } catch { return; }
+    }
+    async function reportOpenPr(node: AgentNode) {
+      if (node.status === 'archived') return;
+      const pr = await lookupOpenPrForNode(node.id);
+      if (!active || document.hidden || !pr) return;
+      const current = useAgentNodeStore.getState().nodesById[node.id];
+      if (!current || current.mesh_id !== meshId || current.status === 'archived') return;
+      reportPullRequest(current, pr);
+    }
     async function refresh() {
-      for (const node of useAgentNodeStore.getState().getAgentNodes()) {
-        if (!active || document.hidden) break;
-        if (node.mesh_id !== meshId) continue;
-        try {
-          const glance = await getNodeGlance(node.id);
-          const transcript = glance.transcript;
-          if (!active || !transcript?.message_after_prompt || !transcript.last_message) continue;
-          const latest = [...(useMeshRooms.getState().rooms[meshId]?.messages ?? [])].reverse()
-            .find(m => m.nodeId === node.id && m.id.startsWith('transcript/'));
-          if (latest?.text === transcript.last_message) continue;
-          const at = transcript.updated_at_ms ?? glance.observed_at_ms;
-          postMessage(meshId, { id: `transcript/${node.id}/${at}`, at: glance.observed_at_ms, author: node.name,
-            nodeId: node.id, kind: 'node', text: transcript.last_message });
-        } catch { continue; }
+      const nodes = useAgentNodeStore.getState().getAgentNodes();
+      if (active && !document.hidden) {
+        for (const node of nodes) {
+          if (node.mesh_id === meshId) void reportOpenPr(node);
+        }
+        for (const node of nodes) {
+          if (!active || document.hidden) break;
+          if (node.mesh_id !== meshId) continue;
+          await reportTranscript(node);
+        }
       }
-      if (active) timer = setTimeout(() => void refresh(), 8000);
+      if (active) timer = setTimeout(() => void refresh(), TRANSCRIPT_POLL_INTERVAL_MS);
     }
     void refresh();
     return () => { active = false; clearTimeout(timer); };

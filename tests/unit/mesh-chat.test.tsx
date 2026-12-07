@@ -3,7 +3,10 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { MeshChat } from '../../src/components/Mesh/MeshChat';
 import { useMeshStore } from '../../src/stores/meshStore';
 import { useCompanionStore } from '../../src/stores/companionStore';
-import { useMeshRooms, postMessage, updateComposer, watchMeshRooms } from '../../src/stores/meshRoomStore';
+import { useMeshRooms, postMessage, reportPullRequest, updateComposer, watchMeshRooms } from '../../src/stores/meshRoomStore';
+import { resetPathInvalidatedCacheForTests } from '../../src/lib/pathInvalidatedCache';
+import { lookupOpenPrForNode } from '../../src/hooks/useOpenPr';
+import type { OpenPr } from '../../src/lib/tauri/github';
 import { useAgentNodeStore } from '../../src/stores/agentNodeStore';
 import { useUIStore } from '../../src/stores/uiStore';
 import { seedAgentNodes } from './helpers/seedAgentNodes';
@@ -20,6 +23,11 @@ const executeCompanionPrompt = vi.hoisted(() => vi.fn());
 vi.mock('../../src/lib/tauri/agentNode', async importOriginal => ({
   ...(await importOriginal<typeof import('../../src/lib/tauri/agentNode')>()),
   getNodeGlance: vi.fn(async () => ({ transcript: null, observed_at_ms: 0 })),
+}));
+const getOpenPrForNode = vi.hoisted(() => vi.fn());
+vi.mock('../../src/lib/tauri/github', async importOriginal => ({
+  ...(await importOriginal<typeof import('../../src/lib/tauri/github')>()),
+  getOpenPrForNode,
 }));
 vi.mock('../../src/lib/tauri/companion', () => ({
   getCompanionTask: vi.fn(async () => null),
@@ -58,6 +66,7 @@ function inputBox() {
 
 beforeEach(() => {
   localStorage.clear();
+  getOpenPrForNode.mockReset().mockResolvedValue({ pr: null, remote_state: 'github' });
   handoverToAgent.mockReset().mockResolvedValue(null);
   executeCompanionPrompt.mockReset().mockImplementation(async (prompt: string, meshId?: number) =>
     companionTask({ prompt, mesh_id: meshId ?? null }));
@@ -367,6 +376,99 @@ describe('MeshChat node identity', () => {
     } finally {
       unwatch();
     }
+  });
+});
+
+describe('MeshChat pull request reports', () => {
+  const pullRequest = (overrides: Partial<OpenPr> = {}): OpenPr => ({
+    number: 42, title: 'Fix the parser', url: 'https://github.com/alondero/buildmesh/pull/42',
+    draft: false, head_ref: 'fix-parser', head_sha: '', head_repo_owner: '', head_repo_clone_url: '', ...overrides,
+  });
+
+  beforeEach(() => {
+    resetPathInvalidatedCacheForTests();
+    getOpenPrForNode.mockReset().mockResolvedValue({ pr: null, remote_state: 'github' });
+  });
+
+  it('reports an open pull request as one chat line', async () => {
+    getOpenPrForNode.mockImplementation(async (nodeId: number) => nodeId === 2
+      ? { pr: pullRequest(), remote_state: 'github' }
+      : { pr: null, remote_state: 'github' });
+    render(<MeshChat />);
+    await waitFor(() => expect(screen.getByText(
+      /Pull request #42 is open: Fix the parser — https:\/\/github\.com\/alondero\/buildmesh\/pull\/42/)).toBeTruthy());
+  });
+
+  it('does not repeat the line for the same pull request', () => {
+    const node = makeAgentNode({ id: 2, mesh_id: 1, position: 0, name: 'fix-terminal-blank', provider: 'claude' });
+    reportPullRequest(node, pullRequest());
+    reportPullRequest(node, pullRequest());
+    expect(useMeshRooms.getState().rooms[1].messages.filter(m => m.id === 'pr/2/42')).toHaveLength(1);
+  });
+
+  it('marks a draft pull request in the line', () => {
+    const node = makeAgentNode({ id: 2, mesh_id: 1, position: 0, name: 'fix-terminal-blank', provider: 'claude' });
+    reportPullRequest(node, pullRequest({ draft: true }));
+    expect(useMeshRooms.getState().rooms[1].messages.find(m => m.id === 'pr/2/42')?.text)
+      .toBe('Pull request #42 is open (draft): Fix the parser — https://github.com/alondero/buildmesh/pull/42');
+  });
+
+  it('serves the shared cache to a remounted chat instead of refetching', async () => {
+    getOpenPrForNode.mockImplementation(async (nodeId: number) => nodeId === 2
+      ? { pr: pullRequest(), remote_state: 'github' }
+      : { pr: null, remote_state: 'github' });
+    const first = render(<MeshChat />);
+    await waitFor(() => expect(getOpenPrForNode).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(
+      useMeshRooms.getState().rooms[1]?.messages.some(m => m.id === 'pr/2/42')).toBe(true));
+    const calls = getOpenPrForNode.mock.calls.length;
+
+    first.unmount();
+    render(<MeshChat />);
+
+    await act(async () => { await Promise.resolve(); });
+    expect(getOpenPrForNode.mock.calls.length).toBe(calls);
+    expect(useMeshRooms.getState().rooms[1].messages.filter(m => m.id === 'pr/2/42')).toHaveLength(1);
+  });
+
+  it('skips an archived node', () => {
+    seedAgentNodes([
+      makeAgentNode({ id: 2, mesh_id: 1, position: 0, name: 'gone', provider: 'claude', status: 'archived' }),
+    ]);
+    getOpenPrForNode.mockResolvedValue({ pr: pullRequest(), remote_state: 'github' });
+    render(<MeshChat />);
+    expect(getOpenPrForNode).not.toHaveBeenCalled();
+  });
+
+  it('reuses one cache entry inside the freshness window', async () => {
+    getOpenPrForNode.mockResolvedValue({ pr: pullRequest(), remote_state: 'github' });
+    expect(await lookupOpenPrForNode(2)).toEqual(pullRequest());
+    expect(await lookupOpenPrForNode(2)).toEqual(pullRequest());
+    expect(getOpenPrForNode).toHaveBeenCalledTimes(1);
+  });
+
+  it('looks a node up again once its cache entry leaves the freshness window', async () => {
+    getOpenPrForNode.mockResolvedValue({ pr: pullRequest(), remote_state: 'github' });
+    expect(await lookupOpenPrForNode(2)).toEqual(pullRequest());
+    const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 61_000);
+    try {
+      expect(await lookupOpenPrForNode(2)).toEqual(pullRequest());
+    } finally {
+      nowSpy.mockRestore();
+    }
+    expect(getOpenPrForNode).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps a permanent-negative remote cached for a day', async () => {
+    getOpenPrForNode.mockResolvedValue({ pr: null, remote_state: 'missing' });
+    expect(await lookupOpenPrForNode(2)).toBeNull();
+    const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 61_000);
+    try {
+      expect(await lookupOpenPrForNode(2)).toBeNull();
+    } finally {
+      nowSpy.mockRestore();
+    }
+    expect(getOpenPrForNode).toHaveBeenCalledTimes(1);
   });
 });
 
