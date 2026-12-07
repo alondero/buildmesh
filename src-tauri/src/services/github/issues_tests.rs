@@ -1,7 +1,3 @@
-//! Sibling tests for the cross-repository `Blocked by` filtering in
-//! `services::github::issues`.
-//!
-//! Run with: cd src-tauri && cargo test services::github::issues_tests
 use super::*;
 
 #[test]
