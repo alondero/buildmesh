@@ -66,9 +66,6 @@ function inputBox() {
 
 beforeEach(() => {
   localStorage.clear();
-  // Every MeshChat render polls its nodes' open PRs; an unconfigured mock
-  // would return `undefined` instead of a lookup and reject the fire-and-
-  // forget lookup chain.
   getOpenPrForNode.mockReset().mockResolvedValue({ pr: null, remote_state: 'github' });
   handoverToAgent.mockReset().mockResolvedValue(null);
   executeCompanionPrompt.mockReset().mockImplementation(async (prompt: string, meshId?: number) =>

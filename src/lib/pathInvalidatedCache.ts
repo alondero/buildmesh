@@ -194,12 +194,6 @@ export interface PathKeyedClient<V> {
    * need to distinguish "uncached" from "cached null" should check the
    * return value directly. */
   read(key: string): V | null | undefined;
-  /** Epoch-ms timestamp of `key`'s last successful fetch, or `undefined`
-   * when the key has no settled entry (never fetched, or retired on read
-   * past `inactiveEntryTtlMs`). A caller that drives its own poll — Mesh
-   * Chat's open-PR lookup — uses this to honour the same freshness window
-   * the bus path applies, without keeping a second clock that resets when
-   * the caller remounts. */
   fetchedAt(key: string): number | undefined;
   /** Fetches the value for `key`, deduping with any concurrent caller. On
    * rejection, the cache is left untouched and the in-flight is cleared; the
@@ -258,8 +252,6 @@ export interface DualKeyClient<K, V> {
   /** Returns the cached value for `key`, or `undefined` if no entry exists.
    * A cached `null` is returned as `null` (not `undefined`). */
   read(key: K): V | null | undefined;
-  /** Epoch-ms timestamp of `key`'s last successful fetch, or `undefined`
-   * when the key has no settled entry. See `PathKeyedClient.fetchedAt`. */
   fetchedAt(key: K): number | undefined;
   /** Fetches the value for `key`, deduping with any concurrent caller. On
    * rejection, the cache is left untouched and the in-flight is cleared.
@@ -568,8 +560,6 @@ interface InternalClient<K, V> {
   /** Returns the cached value for `key`, or `undefined` if no entry exists.
    * A cached `null` is returned as `null` (not `undefined`). */
   read(key: K): V | null | undefined;
-  /** Epoch-ms timestamp of `key`'s last successful fetch, or `undefined`
-   * when no settled entry exists. See `PathKeyedClient.fetchedAt`. */
   fetchedAt(key: K): number | undefined;
   /** Fetches the value for `key`, deduping with any concurrent caller. On
    * rejection, the cache is left untouched and the in-flight is cleared. */
@@ -846,9 +836,6 @@ function createInternalClient<K, V>(
     },
 
     fetchedAt(key) {
-      // Same lazy expiry as `read`: a retired entry reports no fetch time,
-      // so a caller gating on freshness refetches instead of trusting a
-      // stamp whose value it can no longer read.
       expireIfStale(key);
       return lastFetchedAt.get(key);
     },
@@ -1094,11 +1081,6 @@ export function createDualKeyCache<K, V>(
   const { fetcher, name = 'pathInvalidatedCache', minRefetchIntervalMs, inactiveEntryTtlMs, maxInactiveEntries, stopOnError, refetchIntervalFor } = options;
   const internal = createInternalClient<K, V>(fetcher, name, minRefetchIntervalMs, inactiveEntryTtlMs, maxInactiveEntries, stopOnError, refetchIntervalFor);
 
-  // The `subscribe` and `subscribeOn` members are intentionally NOT
-  // exposed on the dual-key public type — `subscribeByPath` is the only
-  // public subscription method. `read`/`fetchedAt`/`refresh`/`lastError`/
-  // `invalidate`/`notifyByPath` come straight from the internal client.
-  // Issue #342 adds `lastError`; #780 adds `notifyByPath`.
   const { read, fetchedAt, refresh, lastError, invalidate, subscribeOn, notifyByPath } = internal;
   return {
     read,

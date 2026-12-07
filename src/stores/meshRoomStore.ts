@@ -93,15 +93,6 @@ export function postMessage(meshId: number, message: RoomMessage) {
   useMeshRooms.setState(s => ({ rooms: { ...s.rooms, [meshId]: { messages, storageError } } }));
 }
 
-/**
- * Announce a pull request opened by one of a mesh's Agent Nodes in its room.
- *
- * The message id is keyed by node + PR number, so the slow poll that finds
- * the same PR again does nothing, a remount does not repeat the line, and
- * the next PR on the same node is still reported. The wording stays true
- * when the room is opened after the PR was created: the line reports that
- * the PR is open, not that this poll watched it happen.
- */
 export function reportPullRequest(node: AgentNode, pr: OpenPr): void {
   postMessage(node.mesh_id, {
     id: `pr/${node.id}/${pr.number}`,

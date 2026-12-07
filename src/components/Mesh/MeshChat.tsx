@@ -36,18 +36,12 @@ function useRoomTranscripts(meshId: number) {
         const at = transcript.updated_at_ms ?? glance.observed_at_ms;
         postMessage(meshId, { id: `transcript/${node.id}/${at}`, at: glance.observed_at_ms, author: node.name,
           nodeId: node.id, kind: 'node', text: transcript.last_message });
-      } catch {
-        // Transcript unavailable — nothing to report this tick.
-      }
+      } catch { return; }
     }
     async function reportOpenPr(node: AgentNode) {
       if (node.status === 'archived') return;
-      // `lookupOpenPrForNode` resolves `null` on failure and serves the shared
-      // cache inside its freshness window, so a repeated tick is free.
       const pr = await lookupOpenPrForNode(node.id);
       if (!active || document.hidden || !pr) return;
-      // Re-read after the await: the node may have been archived, deleted, or
-      // moved to another mesh while the lookup was in flight.
       const current = useAgentNodeStore.getState().nodesById[node.id];
       if (!current || current.mesh_id !== meshId || current.status === 'archived') return;
       reportPullRequest(current, pr);
@@ -55,11 +49,6 @@ function useRoomTranscripts(meshId: number) {
     async function refresh() {
       const nodes = useAgentNodeStore.getState().getAgentNodes();
       if (active && !document.hidden) {
-        // Open-PR lookups run beside the transcript walk instead of inside it:
-        // a slow GitHub response must not delay transcript lines for the rest
-        // of the mesh. The shared cache serves each node until its freshness
-        // window (60s, or a day after a permanent-negative remote) expires, so
-        // most ticks make no request, and in-flight lookups dedupe.
         for (const node of nodes) {
           if (node.mesh_id === meshId) void reportOpenPr(node);
         }
