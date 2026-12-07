@@ -218,27 +218,20 @@ fn prepare_settings_dir(
 ) -> std::io::Result<()> {
     std::fs::create_dir_all(dir)?;
     let created = !dir.join(SETTINGS_FILE).is_file();
-    if let Some(canonical) = canonical {
-        let source = canonical.join(SETTINGS_FILE);
-        if source.is_file() {
-            let _ = std::fs::copy(source, dir.join(SETTINGS_FILE));
-        }
-        if created {
-            if let Some(project) = carry_over_project {
-                copy_latest_chat(canonical, project, dir);
+    let mut settings = match canonical {
+        Some(canonical) => {
+            if created {
+                if let Some(project) = carry_over_project {
+                    copy_latest_chat(canonical, project, dir);
+                }
             }
+            for name in AUTH_FILES {
+                copy_if_missing_or_newer(&canonical.join(name), &dir.join(name));
+            }
+            read_base_settings(&canonical.join(SETTINGS_FILE))?
         }
-        for name in AUTH_FILES {
-            copy_if_missing_or_newer(&canonical.join(name), &dir.join(name));
-        }
-    }
-
-    let path = dir.join(SETTINGS_FILE);
-    let mut settings = std::fs::read_to_string(&path)
-        .ok()
-        .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
-        .filter(serde_json::Value::is_object)
-        .unwrap_or_else(|| serde_json::json!({}));
+        None => serde_json::json!({}),
+    };
     if let Some(model) = model {
         settings["freebuffModel"] = serde_json::Value::String(model.into());
         if let Some(object) = settings.as_object_mut() {
@@ -261,7 +254,18 @@ fn prepare_settings_dir(
                 serde_json::Value::String(effort.into());
         }
     }
-    write_settings(&path, &settings)
+    write_settings(&dir.join(SETTINGS_FILE), &settings)
+}
+
+fn read_base_settings(source: &Path) -> std::io::Result<serde_json::Value> {
+    match std::fs::read_to_string(source) {
+        Ok(text) => Ok(serde_json::from_str::<serde_json::Value>(&text)
+            .ok()
+            .filter(serde_json::Value::is_object)
+            .unwrap_or_else(|| serde_json::json!({}))),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(serde_json::json!({})),
+        Err(error) => Err(error),
+    }
 }
 
 fn write_settings(path: &Path, settings: &serde_json::Value) -> std::io::Result<()> {

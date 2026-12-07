@@ -977,17 +977,31 @@ pub fn claude_dir() -> PathBuf {
 }
 
 pub fn freebuff_dir() -> PathBuf {
-    let home = env::var("USERPROFILE")
-        .ok()
-        .filter(|home| !home.is_empty())
-        .or_else(|| env::var("HOME").ok().filter(|home| !home.is_empty()))
-        .unwrap_or_else(|| {
-            format!(
-                r"C:\Users\{}",
-                env::var("USERNAME").unwrap_or_else(|_| "Public".into())
-            )
-        });
-    PathBuf::from(home).join(".config").join("manicode")
+    if let Some(xdg) = env::var_os("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .filter(|dir| !dir.as_os_str().is_empty())
+    {
+        return xdg.join("manicode");
+    }
+    match current_env() {
+        Environment::Wsl => {
+            if let Ok(home) = env::var("HOME") {
+                PathBuf::from(home).join(".config").join("manicode")
+            } else {
+                PathBuf::from("/root/.config/manicode")
+            }
+        }
+        Environment::Windows => {
+            if let Ok(home) = env::var("USERPROFILE") {
+                PathBuf::from(home).join(".config").join("manicode")
+            } else if let Ok(home) = env::var("HOME") {
+                PathBuf::from(home).join(".config").join("manicode")
+            } else {
+                let user = env::var("USERNAME").unwrap_or_else(|_| "Public".to_string());
+                PathBuf::from(format!(r"C:\Users\{user}\.config\manicode"))
+            }
+        }
+    }
 }
 
 pub fn perch_dir() -> PathBuf {

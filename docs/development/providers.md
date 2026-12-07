@@ -133,16 +133,20 @@ balance or additional quota. The former Codebuff `/api/usage` route and
 
 **Freebuff model and effort overrides.** The CLI has no `--model` or
 `--effort` flag; it reads both once at startup from `settings.json` in its
-config directory (`FREEBUFF_CONFIG_DIR`, default `~/.config/manicode`). The
+config directory (`FREEBUFF_CONFIG_DIR`, default `~/.config/manicode`, or
+`$XDG_CONFIG_HOME/manicode` when that variable is set). The
 adapter gives each node that asks for an override a private config directory
 under the app-data root, seeds it from the user's real `settings.json` plus
 `credentials.json` and `device-key.json`, and points the child at it. The
 directory is sticky per node so `--continue` keeps reading the same
 `projects/<repo>/chats` store; the first time an existing node switches, the
-most recent chat directory is carried over. Freebuff silently drops a model id
-or effort its bundled catalog does not accept (the model default then
-applies), so the capability advertises the effort vocabulary but not the
-catalog — use `/model` in the CLI to see what the installed build offers. See
+most recent chat directory is carried over. An effort override is keyed by
+model, so it uses the node's model override or else the model already in the
+user's settings; with neither, the effort alone is skipped. Freebuff silently
+drops a model id or effort its bundled catalog does not accept (the model
+default then applies), so the capability advertises the effort vocabulary but
+not the catalog — use `/model` in the CLI to see what the installed build
+offers. See
 `src-tauri/src/agent/provider/adapters/freebuff.rs`.
 
 **Perch subscription usage.** Perch owns its sign-in. The session file is

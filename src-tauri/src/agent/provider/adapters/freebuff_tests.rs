@@ -205,6 +205,61 @@ fn seeded_settings_merge_the_pick_and_preserve_user_preferences() {
 }
 
 #[test]
+fn clearing_an_override_drops_the_seeded_pick_without_canonical_settings() {
+    let temp = tempfile::tempdir().unwrap();
+    let canonical = temp.path().join("canonical");
+    std::fs::create_dir_all(&canonical).unwrap();
+
+    for (label, canonical) in [
+        ("existing canonical directory", Some(&canonical)),
+        ("missing canonical directory", None),
+    ] {
+        let generated = temp.path().join(label.replace(' ', "_"));
+        super::prepare_settings_dir(
+            &generated,
+            canonical.map(|dir| dir.as_path()),
+            Some("z-ai/glm-5.3-flash"),
+            Some("low"),
+            None,
+        )
+        .unwrap();
+        super::prepare_settings_dir(
+            &generated,
+            canonical.map(|dir| dir.as_path()),
+            None,
+            None,
+            None,
+        )
+        .unwrap();
+
+        let cleared: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string(generated.join("settings.json")).unwrap(),
+        )
+        .unwrap();
+        assert!(
+            cleared.get("freebuffModel").is_none(),
+            "{label}: clearing the override must not resurrect the seeded model"
+        );
+        assert!(
+            cleared.get("freebuffReasoningEfforts").is_none(),
+            "{label}: the seeded effort must not survive clearing the override"
+        );
+    }
+}
+
+#[test]
+fn unreadable_canonical_settings_surface_the_io_error() {
+    let temp = tempfile::tempdir().unwrap();
+    let canonical = temp.path().join("canonical");
+    let generated = temp.path().join("generated");
+    std::fs::create_dir_all(canonical.join("settings.json")).unwrap();
+
+    let error = super::prepare_settings_dir(&generated, Some(&canonical), None, None, None)
+        .expect_err("a canonical settings.json that cannot be read must not be swallowed");
+    assert_ne!(error.kind(), std::io::ErrorKind::NotFound);
+}
+
+#[test]
 fn effort_seeds_against_the_copied_model_when_only_effort_is_overridden() {
     let temp = tempfile::tempdir().unwrap();
     let canonical = temp.path().join("canonical");
