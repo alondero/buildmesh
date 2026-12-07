@@ -9,8 +9,6 @@
 use crate::preferences::ProviderAccount;
 use crate::services::usage::adapter::{api_key_for, fetch_usage, UsageAdapter};
 use crate::services::usage::outcome::{ResponsePolicy, UsageOutcome, UsageReading};
-#[cfg(test)]
-use crate::services::usage::types::BillingBalance;
 use crate::services::usage::types::UsagePage;
 use crate::services::usage::types::{UsageError, UsageWindow};
 use serde::Deserialize;
@@ -112,31 +110,6 @@ fn parse_minimax_response(body: &str) -> Result<(Vec<UsageWindow>, Option<String
     Ok((windows, detail))
 }
 
-#[cfg(test)]
-fn parse_minimax_balance(body: &str) -> Result<BillingBalance, UsageError> {
-    #[derive(Deserialize)]
-    struct BalanceInfo {
-        // Required so a percentages-only (`token_plan/remains`) body fails loudly
-        // rather than silently reporting a zero balance.
-        remaining: f64,
-        #[serde(default)]
-        month_spend: Option<f64>,
-        #[serde(default)]
-        currency: Option<String>,
-    }
-    #[derive(Deserialize)]
-    struct Resp {
-        balance: BalanceInfo,
-    }
-    let resp: Resp = serde_json::from_str(body).map_err(|e| UsageError::Shape(e.to_string()))?;
-    Ok(BillingBalance {
-        remaining: resp.balance.remaining,
-        monthly_spend: resp.balance.month_spend,
-        // Default to USD when the provider omits a currency code.
-        currency: resp.balance.currency.unwrap_or_else(|| "USD".to_string()),
-    })
-}
-
 pub(crate) fn minimax_usage(api_key: &str) -> UsageOutcome {
     // Issue #1745 phase 2 step 1: minimax is the first provider migrated to
     // the outcome seam. Empty key → `NoCredential` (gate drops). Non-empty
@@ -155,8 +128,10 @@ pub(crate) fn minimax_usage(api_key: &str) -> UsageOutcome {
             c.get("https://api.minimax.io/v1/token_plan/remains")
                 .header("Authorization", auth)
         },
-        // The provider reports quota windows only; the balance lives on a
-        // second endpoint that no caller wires up yet.
+        // The provider reports quota windows only. MiniMax publishes no
+        // Bearer-key endpoint for the pay-as-you-go cash balance -- it is
+        // visible only in the web console (issue #2849) -- so the meter
+        // never invents a `balance`.
         |body| {
             let (windows, detail) = parse_minimax_response(body)?;
             Ok(UsageReading {
