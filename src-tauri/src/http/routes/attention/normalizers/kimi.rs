@@ -72,9 +72,6 @@ pub(super) fn classify(
         "userpromptsubmit" | "permissionresult" | "elicitationresult" => running(detail),
         "permissionrequest" => permission(detail),
         "stopfailure" => failure(detail),
-        // A user cancel (Esc) leaves the agent at its prompt, so the node is
-        // Ready rather than needing review (issue #2346). Same split as the
-        // Codex and Grok normalizers.
         "interrupt" => interrupted(detail),
         "stop" => completion(payload, detail, count_pending),
         _ => unavailable(detail),

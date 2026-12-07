@@ -1663,8 +1663,6 @@ fn a_cancelled_turn_is_ready_not_a_failure() {
             "opencode",
             serde_json::json!({"hook_event_name":"session.error","error":"MessageAbortedError"}),
         ),
-        // Kimi shares the Claude-compatible hook family, so its Esc reaches the
-        // classifier as `Interrupt` (issue #2346).
         ("kimi", serde_json::json!({"hook_event_name":"Interrupt"})),
     ] {
         let classified = classify(body.to_string().as_bytes(), provider, |_| Some(0));
