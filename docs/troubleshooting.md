@@ -340,7 +340,9 @@ not be prepared. When the node was created and only the agent failed to launch,
 **Retry launch** restarts that node instead, so no second node is created, and
 **Spawn location** is locked because the node keeps the location it was created
 in. **Spawn in mesh root** is still offered in that state, and it starts a
-second node in the mesh root; the failed node keeps its own error surface.
+second node in the mesh root; the failed node keeps its own error surface. The
+dialog stays open while a relaunch runs, and a relaunch that fails again is
+reported here with the same recovery actions.
 
 The dialog waits up to 30 seconds for the agent to start. If nothing has
 reported back by then, the dialog closes and the node's own surfaces carry the

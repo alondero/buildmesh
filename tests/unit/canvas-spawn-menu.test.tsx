@@ -301,6 +301,7 @@ describe('CanvasSpawnMenu spawn location (issue #2960)', () => {
     await waitFor(() => expect(selectSpy).toHaveBeenCalled());
     expect((screen.getByTestId('canvas-spawn-location-mesh-root') as HTMLInputElement).checked).toBe(true);
     expect((screen.getByTestId('canvas-spawn-location-worktree') as HTMLInputElement).checked).toBe(false);
+    expect(screen.getByTestId('canvas-spawn-location').textContent).toContain('Overriding the mesh default for this spawn.');
   });
 });
 
@@ -439,6 +440,100 @@ describe('CanvasSpawnMenu spawn failure recovery (issue #2960)', () => {
     expect(spawnSpy.mock.calls[0][2]).toEqual({ prefill: 'Fix the issue' });
   });
 
+  it('reports a failed relaunch inline instead of closing the dialog', async () => {
+    useMeshStore.setState({ meshes: [MESH], meshesById: new Map([[MESH.id, MESH]]) });
+    useUIStore.setState({ canvasSpawnMenuMeshId: MESH.id });
+    const selectSpy = vi.fn(async (...args: unknown[]) => {
+      const onCreated = args[8] as ((node: { id: number }) => void) | undefined;
+      onCreated?.({ id: 42 });
+      throw new Error('harness exited immediately');
+    });
+    const failedNode = { id: 42, status: 'error', use_worktree: true } as unknown as AgentNode;
+    const spawnSpy = vi.fn(async () => {
+      act(() => {
+        useAgentNodeStore.setState({
+          nodesById: { 42: { ...failedNode, status: 'spawning' } },
+          nodeIds: [42],
+          nodeErrors: {},
+        });
+      });
+      return undefined;
+    });
+    mockSelect(selectSpy, spawnSpy);
+    useAgentNodeStore.setState({ nodesById: { 42: failedNode }, nodeIds: [42], nodeErrors: { 42: 'git worktree add failed' } });
+
+    render(<CanvasSpawnMenu meshId={MESH.id} />);
+
+    fireEvent.click(screen.getByTestId('fake-spawn-pick'));
+    await screen.findByTestId('canvas-spawn-menu-error');
+
+    fireEvent.click(screen.getByTestId('canvas-spawn-menu-retry'));
+
+    await waitFor(() => expect(spawnSpy).toHaveBeenCalled());
+    expect(screen.queryByTestId('canvas-spawn-menu-error')).toBeNull();
+
+    await act(async () => {
+      useAgentNodeStore.setState({
+        nodesById: { 42: { ...failedNode, status: 'error' } },
+        nodeIds: [42],
+        nodeErrors: { 42: 'git worktree add failed again' },
+      });
+      await new Promise(resolve => setTimeout(resolve, 0));
+    });
+
+    const banner = await screen.findByTestId('canvas-spawn-menu-error');
+    expect(banner.textContent).toContain('git worktree add failed again');
+    expect(useUIStore.getState().canvasSpawnMenuMeshId).toBe(MESH.id);
+
+    fireEvent.click(screen.getByTestId('canvas-spawn-menu-retry'));
+
+    await waitFor(() => expect(spawnSpy).toHaveBeenCalledTimes(2));
+    expect(selectSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes the dialog when the relaunched node starts running', async () => {
+    useMeshStore.setState({ meshes: [MESH], meshesById: new Map([[MESH.id, MESH]]) });
+    useUIStore.setState({ canvasSpawnMenuMeshId: MESH.id });
+    const selectSpy = vi.fn(async (...args: unknown[]) => {
+      const onCreated = args[8] as ((node: { id: number }) => void) | undefined;
+      onCreated?.({ id: 42 });
+      throw new Error('harness exited immediately');
+    });
+    const failedNode = { id: 42, status: 'error', use_worktree: true } as unknown as AgentNode;
+    const spawnSpy = vi.fn(async () => {
+      act(() => {
+        useAgentNodeStore.setState({
+          nodesById: { 42: { ...failedNode, status: 'spawning' } },
+          nodeIds: [42],
+          nodeErrors: {},
+        });
+      });
+      return undefined;
+    });
+    mockSelect(selectSpy, spawnSpy);
+    useAgentNodeStore.setState({ nodesById: { 42: failedNode }, nodeIds: [42], nodeErrors: { 42: 'git worktree add failed' } });
+
+    render(<CanvasSpawnMenu meshId={MESH.id} />);
+
+    fireEvent.click(screen.getByTestId('fake-spawn-pick'));
+    await screen.findByTestId('canvas-spawn-menu-error');
+
+    fireEvent.click(screen.getByTestId('canvas-spawn-menu-retry'));
+
+    await waitFor(() => expect(spawnSpy).toHaveBeenCalled());
+
+    await act(async () => {
+      useAgentNodeStore.setState({
+        nodesById: { 42: { ...failedNode, status: 'running' } },
+        nodeIds: [42],
+        nodeErrors: {},
+      });
+      await new Promise(resolve => setTimeout(resolve, 0));
+    });
+
+    await waitFor(() => expect(useUIStore.getState().canvasSpawnMenuMeshId).toBeNull());
+  });
+
   it('reports the spawn in flight and ignores a second pick while it runs', async () => {
     useMeshStore.setState({ meshes: [MESH], meshesById: new Map([[MESH.id, MESH]]) });
     useUIStore.setState({ canvasSpawnMenuMeshId: MESH.id });
@@ -495,6 +590,7 @@ describe('CanvasSpawnMenu spawn failure recovery (issue #2960)', () => {
 
     await waitFor(() => expect(screen.getByTestId('canvas-spawn-menu-busy').textContent).toContain('Starting agent'));
     expect(useUIStore.getState().canvasSpawnMenuMeshId).toBe(MESH.id);
+    expect(screen.getByTestId('canvas-spawn-location').closest('[inert]')).not.toBeNull();
 
     await act(async () => {
       useAgentNodeStore.setState({
@@ -516,6 +612,7 @@ describe('CanvasSpawnMenu spawn failure recovery (issue #2960)', () => {
 
     await waitFor(() => expect(useUIStore.getState().canvasSpawnMenuMeshId).toBeNull());
     expect(screen.queryByTestId('canvas-spawn-menu-busy')).toBeNull();
+    expect(screen.getByTestId('canvas-spawn-location').closest('[inert]')).toBeNull();
   });
 
   it('starts a second node in the mesh root when the launch of the first one failed', async () => {

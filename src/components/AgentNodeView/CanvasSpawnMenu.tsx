@@ -179,9 +179,8 @@ export function CanvasSpawnMenu({ meshId }: CanvasSpawnMenuProps) {
       if (existingNodeId !== null) {
         const prompt = options?.initialPrompt?.trim() ?? '';
         await spawnAgent(existingNodeId, attempt.providerId, prompt ? { prefill: prompt } : {});
-        inFlightRef.current = false;
         setSpawning(false);
-        close();
+        setPendingLaunch({ nodeId: existingNodeId, attempt });
       } else {
         // The store owns creation, navigation and spawning; the canvas and
         // sidebar pass the same worktree override and initial prompt.
