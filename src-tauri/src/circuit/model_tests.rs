@@ -1,6 +1,3 @@
-//! Sibling tests for `circuit::model` validation added by issue #2093.
-//!
-//! Run with: cd src-tauri && cargo test circuit::model_tests
 use super::*;
 
 fn node(id: &str, kind: CircuitNodeKind) -> CircuitNode {
