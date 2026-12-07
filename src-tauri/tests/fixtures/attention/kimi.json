@@ -11,6 +11,17 @@
     "health": "ok"
   },
   {
+    "name": "Interrupt-user-cancel",
+    "payload": {
+      "hook_event_name": "Interrupt",
+      "session_id": "session_550e8400-e29b-41d4-a716-446655440000"
+    },
+    "pending": 0,
+    "decision": "Ready",
+    "kind": null,
+    "health": "ok"
+  },
+  {
     "name": "PermissionRequest-1",
     "payload": {
       "hook_event_name": "PermissionRequest",
