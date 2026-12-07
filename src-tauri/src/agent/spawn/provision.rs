@@ -134,9 +134,11 @@ pub(super) fn emit_sync_outcome_event(
             );
             return;
         }
-        Ok(crate::git::sync::FetchOutcome::UpToDate) => {
+        Ok(crate::git::sync::FetchOutcome::UpToDate)
+        | Ok(crate::git::sync::FetchOutcome::NoUpstream)
+        | Ok(crate::git::sync::FetchOutcome::ComparisonFailed { .. }) => {
             tracing::info!(
-                "provision_workspace: auto-sync up-to-date for session {}",
+                "provision_workspace: auto-sync up-to-date or unverified for session {}",
                 session_id
             );
             return;
@@ -267,6 +269,18 @@ pub(super) async fn provision_workspace(
         resolved,
     } = workspace;
     let adapter = provider.adapter();
+    let spawn_recency_path = node.path.clone();
+    if let Err(error) = crate::blocking::run_blocking("fetch_freshness", move || {
+        crate::git::fetch_freshness::note_spawn(&spawn_recency_path);
+        Ok::<(), String>(())
+    })
+    .await
+    {
+        tracing::warn!(
+            "provision_workspace: failed to record spawn recency: {}",
+            error
+        );
+    }
 
     // Set true when the spawn-time fetch advances the mesh's base ref, so the
     // single post-spawn pool-maintenance task at the end runs the ref-freshness
