@@ -69,6 +69,8 @@ The durable circuit architecture itself is in
 sampler, the opt-in DevTools port the hub window can open, and the
 `npm run diag:capture` bundle — what it records, and why the capture runs
 before any reload.
+Use the [diagnostic cleanup loop](agents/diagnostics.md) to investigate the
+highest-ranked finding from `npm run diag:report`.
 
 ## Documentation maintenance
 

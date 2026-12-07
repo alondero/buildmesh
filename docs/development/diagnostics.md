@@ -351,6 +351,57 @@ For a real capture, start the dev profile with a port
 `Scheduler::BeginImplFrame` and `TileManager::PrepareTiles`.
 
 
+## Ranked diagnostics report
+
+`npm run diag:report -- --profile hub --since 24h` scans retained
+`diagnostics.log`, `renderer-diagnostics.log`, `buildmesh.log`, and their
+numbered rotations. It reads the Circuit ledger in `buildmesh.db` using a
+read-only SQLite connection. `hub` is the default. `dev` checks
+`BUILDMESH_PROFILE_DIR`, the worktree's launcher record, then the standard dev
+profile. `--profile-dir PATH` overrides profile discovery. `--at` sets the end
+of the lookback for a saved log and database snapshot. With a live database,
+the command reads its current state. `--since` applies to the logs, so an
+ongoing Circuit problem can begin before the log lookback.
+
+Use `--help` to see the options and threshold keys. For example, save the
+following JSON in a file and pass it with `--thresholds PATH` to raise the
+checkout rate threshold while keeping the other defaults.
+
+```json
+{"poolCheckoutsPerSecond": 500}
+```
+
+Use `--json PATH` to write the same ranked results to a new file, or
+`--json -` with `npm run --silent` for machine-readable stdout. Missing input
+files and database read errors are reported in `warnings` and in the text
+output's stderr. A fresh profile may have no data yet, and older log evidence
+may have rotated out. A read of a live profile can overlap log rotation. Rerun
+if the report warns that a generation moved.
+
+| Signal | Default | What the report measures |
+| --- | --- | --- |
+| Renderer keyboard delay | p90 above 50 ms for over 10 min | Highest sampled input-delay p90 in a sustained stretch. Renderer reloads, missing keyboard measurements, and gaps over 30 s end a stretch. |
+| DB pool checkouts | Above 200/s for over 10 min | Checkout counter differences divided by measured wall-clock seconds. A restart, counter reset, or sampling gap ends a stretch. |
+| Log growth and repeats | Above 1 MB/min or 1,000 repeats/hour | Peak bytes in a rolling minute and peak occurrences of the same message in a rolling hour, including numbered rotations. Continuation lines contribute to byte counts. |
+| Mesh background sync | Over 10 failure records | Counts by mesh and logged reason. Permanent backoff can suppress retry records, so the count is a lower bound. |
+| Git subprocess timeouts | Over 5 in 5 min | Positive changes in the cumulative `git_timeouts` counter. |
+| Stalled Circuit runs | Over 24 h | Running runs grouped by mesh. The age is measured from the newest run update, step transition, step start, or step completion. |
+| Capacity-held Circuit runs | Over 1 h | Pending runs with capacity wait history. For older data, the report uses a matching retained admission-hold log line. |
+| WebView and renderer incidents | One record | Explicit `ProcessFailed` and UI hang records when present, and the renderer visibility recovery trigger. |
+| Native DIAG gaps and restarts | Over 30 s, or three configured sample intervals if longer | Gaps between observations in a session. A gap after the final DIAG sample requires evidence of later app activity. Subsequent session markers or a reset uptime indicate restarts. |
+
+The ranking puts user-visible renderer incidents first, followed by stalled
+Circuit runs, repeated mesh sync failures, repeated messages, capacity waits,
+checkout pressure, log growth, timeout bursts, and sampler interruptions.
+Findings within a check are ordered by measured value. For rolling and
+sustained checks, the dates describe the reported peak window or stretch.
+
+Current samples lack compositor CPU, named native thread CPU, DB lease p99,
+and per-kind child-process counts. The report leaves those checks pending
+until those measurements are logged.
+
+See the [agent cleanup loop](../agents/diagnostics.md) for using the ranked list.
+
 ## Renderer compositor recovery
 
 Issue #2830 is the long-session typing lag in which the WebView2 renderer's

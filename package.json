@@ -11,6 +11,7 @@
     "dev:bg": "node scripts/dev-server.mjs start",
     "dev:stop": "node scripts/dev-server.mjs stop",
     "diag:capture": "node scripts/diag-capture.mjs",
+    "diag:report": "node scripts/diag-report.mjs",
     "build": "bun check --no-pretty && npm run build:bundles",
     "build:bundles": "node scripts/build-bundles.mjs",
     "build:mobile": "vite build --mode mobile",
