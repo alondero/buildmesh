@@ -331,7 +331,8 @@ switch conversations. Choose **Mesh Grid** or open an Agent Node to return to
 the node view.
 
 Each conversation shows its Mesh's named Agent Nodes, their latest lifecycle
-reports, questions, and available transcript summaries. The desktop keeps the
+reports, questions, available transcript summaries, and a line when one of
+the nodes has an open pull request. The desktop keeps the
 latest 300 messages per Mesh on this device. Node names in messages stay
 current: renaming a node updates its earlier messages, and once a node is
 archived or deleted its messages stay but show the name muted.
