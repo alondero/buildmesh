@@ -35,7 +35,7 @@
  * surfaces can be open independently and the panel needs its own
  * click-outside scope.
  */
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { enterMesh } from '../../lib/navigation';
 import { Modal, ModalCloseButton } from '../shared/Modal';
 import { GroupedProviderMenu } from '../Providers/GroupedProviderMenu';
@@ -46,6 +46,9 @@ import { useUIStore } from '../../stores/uiStore';
 import { useProviderList } from '../../hooks/useProviderList';
 import { hasSpawnableAgent } from '../../lib/groups';
 import { PREREQUISITES_URL } from '../../lib/urls';
+import { formatError } from '../../lib/errorUtils';
+
+const LAUNCH_TIMEOUT_MS = 30_000;
 
 interface CanvasSpawnMenuProps {
   /** The mesh id the canvas empty state requested the spawn menu
@@ -56,6 +59,24 @@ interface CanvasSpawnMenuProps {
   meshId: number;
 }
 
+interface SpawnAttempt {
+  providerId: string;
+  useWorktree: boolean;
+  configurationId?: string;
+  loginId?: string;
+}
+
+interface SpawnFailure {
+  message: string;
+  attempt: SpawnAttempt;
+  nodeId: number | null;
+}
+
+interface PendingLaunch {
+  nodeId: number;
+  attempt: SpawnAttempt;
+}
+
 export function CanvasSpawnMenu({ meshId }: CanvasSpawnMenuProps) {
   const close = useUIStore((s) => s.closeCanvasSpawnMenu);
   // Hook selector, NOT `useMeshStore.getState()` inside the body —
@@ -63,9 +84,31 @@ export function CanvasSpawnMenu({ meshId }: CanvasSpawnMenuProps) {
   // row mutates between open and render (senior-review finding).
   const targetMesh = useMeshStore((s) => s.meshesById.get(meshId) ?? null);
   const selectProviderForMesh = useAgentNodeStore((s) => s.selectProviderForMesh);
+  const spawnAgent = useAgentNodeStore((s) => s.spawnAgent);
   const providerList = useProviderList();
   const options = useUIStore(s => s.canvasSpawnMenuOptions);
   const searchRef = useRef<HTMLInputElement>(null);
+
+  const [spawning, setSpawning] = useState(false);
+  const [failure, setFailure] = useState<SpawnFailure | null>(null);
+  const [locationOverride, setLocationOverride] = useState<boolean | null>(null);
+  const [pendingLaunch, setPendingLaunch] = useState<PendingLaunch | null>(null);
+  const createdNodeIdRef = useRef<number | null>(null);
+  const inFlightRef = useRef(false);
+  const retryRef = useRef<HTMLButtonElement>(null);
+  const busyRef = useRef<HTMLDivElement>(null);
+
+  const pendingNodeId = pendingLaunch?.nodeId ?? null;
+  const pendingStatus = useAgentNodeStore((s) => (
+    pendingNodeId === null ? undefined : s.nodesById[pendingNodeId]?.status
+  ));
+  const pendingError = useAgentNodeStore((s) => (
+    pendingNodeId === null ? undefined : s.nodeErrors[pendingNodeId]
+  ));
+  const failureNodeId = failure?.nodeId ?? null;
+  const failureNodeUseWorktree = useAgentNodeStore((s) => (
+    failureNodeId === null ? undefined : s.nodesById[failureNodeId]?.use_worktree
+  ));
 
   // The mesh disappeared between open request and render (delete /
   // refetch race). Reset the store flag and bail — the next open
@@ -80,43 +123,124 @@ export function CanvasSpawnMenu({ meshId }: CanvasSpawnMenuProps) {
     if (targetMesh === null) close();
   }, [targetMesh, close]);
 
+  useLayoutEffect(() => {
+    if (failure) retryRef.current?.focus();
+  }, [failure]);
+
+  useEffect(() => {
+    if (pendingLaunch === null) return;
+    if (pendingStatus === 'error') {
+      inFlightRef.current = false;
+      setFailure({
+        message: pendingError ?? 'The agent failed to start.',
+        attempt: pendingLaunch.attempt,
+        nodeId: pendingLaunch.nodeId,
+      });
+      setPendingLaunch(null);
+      return;
+    }
+    if (pendingStatus !== undefined && pendingStatus !== 'idle' && pendingStatus !== 'spawning') {
+      inFlightRef.current = false;
+      setPendingLaunch(null);
+      close();
+    }
+  }, [pendingLaunch, pendingStatus, pendingError, close]);
+
+  useEffect(() => {
+    if (pendingLaunch === null) return;
+    const timer = setTimeout(() => {
+      inFlightRef.current = false;
+      setPendingLaunch(null);
+      close();
+    }, LAUNCH_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [pendingLaunch, close]);
+
+  const busy = spawning || pendingLaunch !== null;
+
+  useLayoutEffect(() => {
+    if (busy) busyRef.current?.focus();
+  }, [busy]);
+
   if (targetMesh === null) return null;
 
-  const handleSelect = async (providerId: string, altKey: boolean, configurationId?: string, loginId?: string) => {
-    close();
-    // The `altKey` modifier on a spawn pick toggles the worktree
-    // override — Alt+click inverts the mesh's configured default,
-    // plain click honours it. Passing `altKey` directly would
-    // force every non-alt spawn to `useWorktree: false`, which
-    // silently spawns in the mesh root regardless of the user's
-    // repository configuration. Senior-review finding.
-    const useWorktree = altKey ? !targetMesh.use_worktree : targetMesh.use_worktree;
-    // The store owns creation, navigation and spawning; the canvas and
-    // sidebar pass the same worktree override and initial prompt.
+  const useWorktree = locationOverride ?? targetMesh.use_worktree;
+  const nodeExists = failure !== null && failure.nodeId !== null;
+  const radioLocation = failure !== null && failure.nodeId !== null
+    ? (failureNodeUseWorktree ?? failure.attempt.useWorktree)
+    : useWorktree;
+
+  const runSpawn = async (attempt: SpawnAttempt, existingNodeId: number | null) => {
+    if (inFlightRef.current) return;
+    inFlightRef.current = true;
+    setSpawning(true);
+    setFailure(null);
     try {
-      await selectProviderForMesh(
-        targetMesh.id,
-        targetMesh.name,
-        targetMesh.path,
-        providerId,
-        useWorktree,
-        options?.initialPrompt,
-        configurationId,
-        loginId,
-      );
+      if (existingNodeId !== null) {
+        const prompt = options?.initialPrompt?.trim() ?? '';
+        await spawnAgent(existingNodeId, attempt.providerId, prompt ? { prefill: prompt } : {});
+        setSpawning(false);
+        setPendingLaunch({ nodeId: existingNodeId, attempt });
+      } else {
+        // The store owns creation, navigation and spawning; the canvas and
+        // sidebar pass the same worktree override and initial prompt.
+        await selectProviderForMesh(
+          targetMesh.id,
+          targetMesh.name,
+          targetMesh.path,
+          attempt.providerId,
+          attempt.useWorktree,
+          options?.initialPrompt,
+          attempt.configurationId,
+          attempt.loginId,
+          node => { createdNodeIdRef.current = node.id; },
+        );
+        setSpawning(false);
+        const nodeId = createdNodeIdRef.current;
+        if (nodeId === null) {
+          inFlightRef.current = false;
+          close();
+          return;
+        }
+        setPendingLaunch({ nodeId, attempt });
+      }
     } catch (error) {
-      // The agentNodeStore selector swallows errors and surfaces
-      // them via `state.error` (per the IPC wrapper contract), but
-      // an awaited rejection here would still bubble as an
-      // unhandled promise — log via console.error so a test or a
-      // dev-tools surface can catch the failure mode without
-      // crashing the modal (it's already closed by the `close()`
-      // call above).
-      console.error('[CanvasSpawnMenu] selectProviderForMesh failed:', error);
+      inFlightRef.current = false;
+      setSpawning(false);
+      setFailure({ message: formatError(error), attempt, nodeId: createdNodeIdRef.current });
     }
   };
 
+  const handleSelect = async (providerId: string, altKey: boolean, configurationId?: string, loginId?: string) => {
+    if (inFlightRef.current) return;
+    const selectedLocation = altKey ? !useWorktree : useWorktree;
+    if (selectedLocation !== useWorktree) setLocationOverride(selectedLocation);
+    createdNodeIdRef.current = null;
+    await runSpawn({ providerId, useWorktree: selectedLocation, configurationId, loginId }, null);
+  };
+
+  const retrySpawn = async () => {
+    if (!failure || inFlightRef.current) return;
+    const nodeId = failure.nodeId;
+    const attempt = nodeId === null ? { ...failure.attempt, useWorktree } : failure.attempt;
+    createdNodeIdRef.current = nodeId;
+    await runSpawn(attempt, nodeId);
+  };
+
+  const spawnInMeshRoot = async () => {
+    if (!failure || inFlightRef.current) return;
+    setLocationOverride(false);
+    const attempt = { ...failure.attempt, useWorktree: false };
+    createdNodeIdRef.current = null;
+    await runSpawn(attempt, null);
+  };
+
   const noAgent = !hasSpawnableAgent(providerList);
+  const failureDetail = failure === null
+    ? ''
+    : nodeExists
+      ? 'The node was created and keeps the location it was created in.'
+      : `Retrying starts a fresh spawn in ${useWorktree ? 'a worktree' : 'the mesh root'}.`;
 
   return (
     <Modal
@@ -134,6 +258,49 @@ export function CanvasSpawnMenu({ meshId }: CanvasSpawnMenuProps) {
         <ModalCloseButton onClose={close} />
       </header>
       <div className="min-h-0 space-y-3 overflow-y-auto overscroll-contain px-4 py-3">
+        {failure && (
+          <div
+            role="alert"
+            data-testid="canvas-spawn-menu-error"
+            className="rounded-md border border-status-error/40 bg-status-error/10 px-3 py-2"
+          >
+            <p className="text-label font-medium text-status-error">Spawn failed</p>
+            <p className="mt-1 text-meta text-text-secondary wrap-anywhere">{failure.message}</p>
+            <p className="mt-1 text-2xs text-text-muted">{failureDetail}</p>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <button
+                ref={retryRef}
+                type="button"
+                onClick={() => { void retrySpawn(); }}
+                data-testid="canvas-spawn-menu-retry"
+                className="rounded-md border border-accent-cyan bg-bg-selection px-3 py-1.5 text-label font-medium text-text-primary hover:bg-bg-card-hover"
+              >
+                {nodeExists ? 'Retry launch' : 'Retry'}
+              </button>
+              {useWorktree && (
+                <button
+                  type="button"
+                  onClick={() => { void spawnInMeshRoot(); }}
+                  data-testid="canvas-spawn-menu-root-retry"
+                  className="rounded-md border border-border-strong px-3 py-1.5 text-label text-text-secondary hover:bg-bg-card-hover hover:text-text-primary"
+                >
+                  Spawn in mesh root
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+        {busy && (
+          <div
+            ref={busyRef}
+            role="status"
+            tabIndex={-1}
+            data-testid="canvas-spawn-menu-busy"
+            className="rounded-md border border-border-subtle bg-bg-card/60 px-3 py-2 text-label text-text-secondary outline-none"
+          >
+            {pendingLaunch === null ? 'Spawning…' : 'Starting agent…'}
+          </div>
+        )}
         {noAgent && (
           <div
             data-testid="canvas-spawn-menu-empty-state"
@@ -154,19 +321,55 @@ export function CanvasSpawnMenu({ meshId }: CanvasSpawnMenuProps) {
             </SafeLink>
           </div>
         )}
-        <button type="button" onClick={() => { close(); enterMesh(targetMesh.id, { probeTab: 'prompts' }); }}
-          className="min-h-8 w-full rounded-md border border-border-default px-3 py-2 text-left text-label text-text-primary hover:bg-bg-card-hover">
-          Choose a prompt…
-        </button>
-        <div className="rounded-md border border-border-default">
-          <GroupedProviderMenu
-            providers={providerList}
-            initialProviderId={options?.providerId}
-            searchRef={searchRef}
-            onSelect={handleSelect}
-            onClose={close}
-            closeOnTab={false}
-          />
+        <div className="space-y-3" aria-busy={busy} inert={busy ? true : undefined}>
+          <fieldset className="border-0 p-0 m-0" data-testid="canvas-spawn-location" disabled={nodeExists}>
+            <legend className="mb-1 text-xs text-text-muted">Spawn location</legend>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              <label className="flex cursor-pointer items-center gap-2 text-xs text-text-primary">
+                <input
+                  type="radio"
+                  name="canvas-spawn-location"
+                  checked={radioLocation}
+                  onChange={() => setLocationOverride(true)}
+                  data-testid="canvas-spawn-location-worktree"
+                  className="accent-accent-cyan"
+                />
+                <span>Worktree</span>
+              </label>
+              <label className="flex cursor-pointer items-center gap-2 text-xs text-text-primary">
+                <input
+                  type="radio"
+                  name="canvas-spawn-location"
+                  checked={!radioLocation}
+                  onChange={() => setLocationOverride(false)}
+                  data-testid="canvas-spawn-location-mesh-root"
+                  className="accent-accent-cyan"
+                />
+                <span>Mesh root</span>
+              </label>
+            </div>
+            <p className="mt-1 text-2xs text-text-muted">
+              {nodeExists
+                ? 'This node keeps its location.'
+                : locationOverride !== null && locationOverride !== targetMesh.use_worktree
+                  ? 'Overriding the mesh default for this spawn.'
+                  : `Following the mesh default (${targetMesh.use_worktree ? 'worktree' : 'mesh root'}).`}
+            </p>
+          </fieldset>
+          <button type="button" onClick={() => { close(); enterMesh(targetMesh.id, { probeTab: 'prompts' }); }}
+            className="min-h-8 w-full rounded-md border border-border-default px-3 py-2 text-left text-label text-text-primary hover:bg-bg-card-hover">
+            Choose a prompt…
+          </button>
+          <div className="rounded-md border border-border-default">
+            <GroupedProviderMenu
+              providers={providerList}
+              initialProviderId={options?.providerId}
+              searchRef={searchRef}
+              onSelect={handleSelect}
+              onClose={close}
+              closeOnTab={false}
+            />
+          </div>
         </div>
       </div>
     </Modal>
