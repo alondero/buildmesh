@@ -5,9 +5,6 @@ import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-// Load SQLite through `require` rather than a static import: Vite's test
-// transform cannot resolve `node:sqlite` on Node 22, where it is a runtime
-// builtin that is missing from the bundler's static builtin list.
 const require = createRequire(import.meta.url);
 const { DatabaseSync } = require('node:sqlite') as typeof import('node:sqlite');
 
