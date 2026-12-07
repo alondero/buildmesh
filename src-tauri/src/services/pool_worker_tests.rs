@@ -4,6 +4,13 @@
 
 use super::*;
 
+fn quiet_streak(path: &str) -> u32 {
+    let key = crate::git::project::coordination_key(path);
+    crate::git::fetch_freshness::quiet_fetch_streak_for_key(&key)
+}
+
+const DORMANT: Duration = Duration::MAX;
+
 // ---- time-parameterised test seams (issue #751) ----
 //
 // Mirrors of `note_activity_for_mesh` / `idle_duration_for_mesh` that
@@ -274,29 +281,29 @@ fn note_activity_for_mesh_ignores_invalid_mesh_ids() {
 fn background_sync_fires_for_a_never_attempted_mesh() {
     // `fetch_freshness::time_since_attempt` returns Duration::MAX for a
     // mesh with no recorded attempt — the first idle tick must sync it.
-    assert!(should_background_sync(Duration::MAX));
+    assert!(should_background_sync(Duration::MAX, 0, DORMANT));
 }
 
 #[test]
 fn background_sync_respects_the_interval() {
     assert!(
-        !should_background_sync(Duration::from_secs(10)),
+        !should_background_sync(Duration::from_secs(10), 0, DORMANT),
         "a mesh attempted 10s ago must NOT be re-fetched — one attempt per interval"
     );
     assert!(
-        !should_background_sync(BACKGROUND_SYNC_INTERVAL - Duration::from_secs(1)),
+        !should_background_sync(
+            BACKGROUND_SYNC_INTERVAL - Duration::from_secs(1),
+            0,
+            DORMANT
+        ),
         "just inside the interval still waits"
     );
     assert!(
-        should_background_sync(BACKGROUND_SYNC_INTERVAL),
+        should_background_sync(BACKGROUND_SYNC_INTERVAL, 0, DORMANT),
         "at the interval boundary the sync fires"
     );
 }
 
-/// The whole point of the background sync is that its cadence fits
-/// inside the spawn path's freshness TTL with margin: if the interval
-/// ever grew past the TTL, a steadily-idle mesh would oscillate between
-/// fresh and stale and spawns would randomly pay the fetch again.
 #[test]
 fn background_sync_interval_fits_inside_the_spawn_fetch_ttl() {
     assert!(
@@ -499,6 +506,79 @@ fn usable_due_mesh_runs_the_fetch_without_a_double_stamp() {
         "the fetch path stamps its own attempt — stamping here too would \
          restart the interval it just consumed"
     );
+}
+
+#[test]
+fn quiet_background_syncs_back_off_to_thirty_minutes() {
+    assert_eq!(background_sync_interval_for(0), BACKGROUND_SYNC_INTERVAL);
+    assert_eq!(background_sync_interval_for(1), Duration::from_secs(360));
+    assert_eq!(background_sync_interval_for(2), Duration::from_secs(720));
+    assert_eq!(background_sync_interval_for(3), Duration::from_secs(1440));
+    assert_eq!(background_sync_interval_for(4), Duration::from_secs(1800));
+    assert_eq!(background_sync_interval_for(20), Duration::from_secs(1800));
+    assert!(!should_background_sync(
+        BACKGROUND_SYNC_INTERVAL,
+        1,
+        DORMANT
+    ));
+    assert!(should_background_sync(Duration::from_secs(360), 1, DORMANT));
+    assert!(!should_background_sync(
+        Duration::from_secs(1799),
+        4,
+        DORMANT
+    ));
+    assert!(should_background_sync(
+        Duration::from_secs(1800),
+        4,
+        DORMANT
+    ));
+}
+
+#[test]
+fn recent_spawn_activity_keeps_a_quiet_repository_on_the_fast_cadence() {
+    let quiet_streak_at_cap = 20;
+    assert!(!should_background_sync(
+        BACKGROUND_SYNC_INTERVAL - Duration::from_secs(1),
+        quiet_streak_at_cap,
+        Duration::from_secs(60),
+    ));
+    assert!(should_background_sync(
+        BACKGROUND_SYNC_INTERVAL,
+        quiet_streak_at_cap,
+        Duration::from_secs(60),
+    ));
+    assert!(!should_background_sync(
+        Duration::from_secs(1700),
+        quiet_streak_at_cap,
+        BACKGROUND_SYNC_ACTIVE_WINDOW,
+    ));
+    assert!(should_background_sync(
+        Duration::from_secs(1800),
+        quiet_streak_at_cap,
+        BACKGROUND_SYNC_ACTIVE_WINDOW,
+    ));
+}
+
+#[test]
+fn a_background_fetch_that_advances_the_ref_restores_the_fast_cadence() {
+    let path = "/probe/mesh/quiets-reset";
+    let reset = crate::git::fetch_freshness::record_background_fetch_success(path, false);
+    assert!(!reset);
+    assert_eq!(quiet_streak(path), 1);
+    crate::git::fetch_freshness::record_background_fetch_success(path, false);
+    assert_eq!(quiet_streak(path), 2);
+    assert!(!should_background_sync(
+        BACKGROUND_SYNC_INTERVAL,
+        2,
+        DORMANT
+    ));
+    let reset = crate::git::fetch_freshness::record_background_fetch_success(path, true);
+    assert!(
+        reset,
+        "an advancing fetch must report that it reset the quiet streak"
+    );
+    assert_eq!(quiet_streak(path), 0);
+    assert!(should_background_sync(BACKGROUND_SYNC_INTERVAL, 0, DORMANT));
 }
 
 // ---- next_tick (adaptive backoff, issue #634) ----
