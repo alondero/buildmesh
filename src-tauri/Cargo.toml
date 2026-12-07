@@ -161,7 +161,7 @@ ts-rs = { version = "12", features = ["chrono-impl"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 webview2-com = "0.39"
-windows-core = "0.62"
+windows-core = "0.101"
 
 # `Win32_NetworkManagement_IpHelper` backs `http::interface_rank`; the rest back
 # `windowing::snap_overlay`, the native child HWND that makes Windows 11 offer
@@ -181,7 +181,7 @@ windows-core = "0.62"
 # block on every failure path. That surface cannot use a Tauri command or the
 # dialog plugin — it runs inside `setup`, before the event loop has started
 # and before the database exists, which is the whole reason it exists.
-windows-sys = { version = "0.61", features = [
+windows-sys = { version = "0.101", features = [
     "Win32_Foundation",
     "Win32_Graphics_Gdi",
     "Win32_NetworkManagement_IpHelper",

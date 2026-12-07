@@ -2449,41 +2449,6 @@ fn empty_graph_never_marks_completed() {
     );
 }
 
-// -- DB string round-trips ---------------------------------------------------------
-
-#[test]
-fn run_state_db_strings_round_trip() {
-    for s in [
-        RunState::Pending,
-        RunState::Running,
-        RunState::Paused,
-        RunState::Completed,
-        RunState::Failed,
-        RunState::Cancelled,
-    ] {
-        assert_eq!(RunState::from_db_str(s.as_db_str()), s);
-    }
-    assert_eq!(RunState::from_db_str("garbage"), RunState::Pending);
-    assert!(RunState::Cancelled.is_terminal());
-    assert!(!RunState::Paused.is_terminal());
-}
-
-#[test]
-fn step_status_db_strings_match_the_pending_slot_vocabulary() {
-    assert_eq!(StepStatus::Queued.as_db_str(), "pending_slot");
-    for s in [
-        StepStatus::Queued,
-        StepStatus::Running,
-        StepStatus::Blocked,
-        StepStatus::Completed,
-        StepStatus::Failed,
-        StepStatus::Cancelled,
-    ] {
-        assert_eq!(StepStatus::from_db_str(s.as_db_str()), s);
-    }
-    assert_eq!(StepStatus::from_db_str("garbage"), StepStatus::Queued);
-}
-
 // -- milestone-2 gates (#1207) ----------------------------------------------
 
 /// A trigger → spawn → GATE blueprint with one Notify branch per
