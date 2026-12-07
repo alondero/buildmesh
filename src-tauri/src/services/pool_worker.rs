@@ -63,22 +63,32 @@ pub(crate) const TICK_FAST: Duration = Duration::from_secs(2);
 /// (a stale-row GC / a stale pool still gets seen within 30 s).
 pub(crate) const TICK_SLOW: Duration = Duration::from_secs(30);
 
-/// Minimum gap between background sync *attempts* for one mesh (ADR 0020).
-/// The worker fetches each idle mesh's base ref on this cadence so the mesh
-/// (and its warm pool, via `on_fetch_completed`) stays continuously fresh —
-/// which is what lets the spawn path skip its own blocking fetch whenever
-/// the last *success* is younger than `fetch_freshness::SPAWN_FETCH_TTL`
-/// (5 min). Three minutes leaves a full-interval margin inside the TTL, so
-/// in steady state a spawn virtually never fetches. Gated on the ATTEMPT
-/// stamp (not success) so an offline machine retries once per interval
-/// instead of once per tick.
 pub(crate) const BACKGROUND_SYNC_INTERVAL: Duration = Duration::from_secs(180);
 
-/// Pure gate for the background mesh sync — `true` when enough time has
-/// passed since the last fetch attempt for this mesh. Split out so the
-/// cadence rule is unit-testable without sleeping, like `is_idle_enough`.
-pub(crate) fn should_background_sync(time_since_attempt: Duration) -> bool {
-    time_since_attempt >= BACKGROUND_SYNC_INTERVAL
+pub(crate) const BACKGROUND_SYNC_QUIET_MAX_INTERVAL: Duration = Duration::from_secs(1800);
+
+pub(crate) const BACKGROUND_SYNC_ACTIVE_WINDOW: Duration = Duration::from_secs(3600);
+
+pub(crate) fn background_sync_interval_for(quiet_streak: u32) -> Duration {
+    let exponent = quiet_streak.min(30);
+    let seconds = BACKGROUND_SYNC_INTERVAL
+        .as_secs()
+        .saturating_mul(1u64 << exponent)
+        .min(BACKGROUND_SYNC_QUIET_MAX_INTERVAL.as_secs());
+    Duration::from_secs(seconds)
+}
+
+pub(crate) fn should_background_sync(
+    time_since_attempt: Duration,
+    quiet_streak: u32,
+    time_since_spawn: Duration,
+) -> bool {
+    let interval = if time_since_spawn < BACKGROUND_SYNC_ACTIVE_WINDOW {
+        BACKGROUND_SYNC_INTERVAL
+    } else {
+        background_sync_interval_for(quiet_streak)
+    };
+    time_since_attempt >= interval
 }
 
 /// Issue #2832: record a failed background sync in the counter that matches
@@ -412,7 +422,8 @@ pub fn start_background_worker(app: tauri::AppHandle) {
                 for mesh in meshes {
                     // Per-mesh idle gate (issue #634): only skip THIS mesh
                     // — a chatty mesh A keeps only mesh A non-idle.
-                    if !is_idle_enough(idle_duration_for_mesh(mesh.id), IDLE_SILENCE) {
+                    let mesh_idle = idle_duration_for_mesh(mesh.id);
+                    if !is_idle_enough(mesh_idle, IDLE_SILENCE) {
                         continue;
                     }
                     // Background mesh sync (ADR 0020): keep the idle mesh's
@@ -467,8 +478,16 @@ pub fn start_background_worker(app: tauri::AppHandle) {
                             )
                         },
                         |path| {
+                            let (time_since_attempt, repository_key) =
+                                crate::git::fetch_freshness::time_since_attempt_with_key(path);
                             should_background_sync(
-                                crate::git::fetch_freshness::time_since_attempt(path),
+                                time_since_attempt,
+                                crate::git::fetch_freshness::quiet_fetch_streak_for_key(
+                                    &repository_key,
+                                ),
+                                crate::git::fetch_freshness::time_since_spawn_with_key(
+                                    &repository_key,
+                                ),
                             )
                         },
                         || !crate::services::warm_pool::mesh_repo_unusable(&mesh),

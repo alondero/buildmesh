@@ -65,6 +65,63 @@ fn with_map<R>(f: impl FnOnce(&mut HashMap<String, FetchStamp>) -> R) -> R {
     }
 }
 
+static QUIET_FETCH_STREAKS: Lazy<Mutex<HashMap<String, u32>>> =
+    Lazy::new(|| Mutex::new(HashMap::new()));
+
+fn with_quiet_streaks<R>(f: impl FnOnce(&mut HashMap<String, u32>) -> R) -> R {
+    match QUIET_FETCH_STREAKS.lock() {
+        Ok(mut map) => f(&mut map),
+        Err(poisoned) => f(&mut poisoned.into_inner()),
+    }
+}
+
+static LAST_SPAWN_BY_REPOSITORY: Lazy<Mutex<HashMap<String, Instant>>> =
+    Lazy::new(|| Mutex::new(HashMap::new()));
+
+fn with_spawn_instants<R>(f: impl FnOnce(&mut HashMap<String, Instant>) -> R) -> R {
+    match LAST_SPAWN_BY_REPOSITORY.lock() {
+        Ok(mut map) => f(&mut map),
+        Err(poisoned) => f(&mut poisoned.into_inner()),
+    }
+}
+
+pub(crate) fn note_spawn(mesh_path: &str) {
+    let repository_key = crate::git::project::coordination_key(mesh_path);
+    let now = Instant::now();
+    with_spawn_instants(|map| {
+        map.insert(repository_key, now);
+    });
+}
+
+pub(crate) fn time_since_spawn_with_key(repository_key: &str) -> Duration {
+    let now = Instant::now();
+    with_spawn_instants(|map| map.get(repository_key).copied())
+        .map(|t| now.saturating_duration_since(t))
+        .unwrap_or(Duration::MAX)
+}
+
+pub(crate) fn quiet_fetch_streak_for_key(repository_key: &str) -> u32 {
+    with_quiet_streaks(|map| map.get(repository_key).copied().unwrap_or(0))
+}
+
+pub(crate) fn record_background_fetch_success(mesh_path: &str, advanced_ref: bool) -> bool {
+    let repository_key = crate::git::project::coordination_key(mesh_path);
+    with_quiet_streaks(|map| {
+        if advanced_ref {
+            map.remove(&repository_key).unwrap_or(0) > 0
+        } else {
+            let streak = map.entry(repository_key).or_insert(0);
+            *streak = streak.saturating_add(1);
+            false
+        }
+    })
+}
+
+pub(crate) fn reset_quiet_fetch_streak(mesh_path: &str) -> bool {
+    let repository_key = crate::git::project::coordination_key(mesh_path);
+    with_quiet_streaks(|map| map.remove(&repository_key).unwrap_or(0) > 0)
+}
+
 /// Record that a fetch was *attempted* for `mesh_path` (regardless of
 /// outcome). The background worker gates on this so a mesh that is offline
 /// or has a broken remote is retried once per interval, not once per tick.
@@ -99,14 +156,13 @@ pub fn note_success(mesh_path: &str) {
     });
 }
 
-/// Time since the last *attempted* fetch for `mesh_path`.
-/// `Duration::MAX` when never attempted this session.
-pub fn time_since_attempt(mesh_path: &str) -> Duration {
+pub(crate) fn time_since_attempt_with_key(mesh_path: &str) -> (Duration, String) {
     let repository_key = crate::git::project::coordination_key(mesh_path);
     let now = Instant::now();
-    with_map(|map| map.get(&repository_key).map(|s| s.last_attempt))
+    let elapsed = with_map(|map| map.get(&repository_key).map(|s| s.last_attempt))
         .map(|t| now.saturating_duration_since(t))
-        .unwrap_or(Duration::MAX)
+        .unwrap_or(Duration::MAX);
+    (elapsed, repository_key)
 }
 
 /// Time since the last *successful* fetch for `mesh_path`.
