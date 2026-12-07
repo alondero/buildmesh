@@ -16,7 +16,10 @@ fn spawn_can_skip_fetch(mesh_path: &str) -> bool {
 
 #[test]
 fn never_fetched_mesh_reads_as_infinitely_stale() {
-    assert_eq!(time_since_attempt("/never/seen/a"), Duration::MAX);
+    assert_eq!(
+        time_since_attempt_with_key("/never/seen/a").0,
+        Duration::MAX
+    );
     assert_eq!(time_since_success("/never/seen/a"), Duration::MAX);
     assert!(
         !spawn_can_skip_fetch("/never/seen/a"),
@@ -44,7 +47,7 @@ fn note_attempt_alone_does_not_satisfy_the_spawn_gate() {
     // its own fetch, because no success ever landed.
     note_attempt("/attempted/mesh/c");
     assert!(
-        time_since_attempt("/attempted/mesh/c") < Duration::from_secs(1),
+        time_since_attempt_with_key("/attempted/mesh/c").0 < Duration::from_secs(1),
         "the attempt stamp must be recorded"
     );
     assert_eq!(
@@ -67,6 +70,15 @@ fn note_attempt_preserves_an_earlier_success() {
         time_since_success("/mixed/mesh/d") < Duration::from_secs(1),
         "a later attempt must not erase the recorded success"
     );
+}
+
+#[test]
+fn note_spawn_marks_repository_spawn_recency() {
+    let path = "/spawn/recency/a";
+    let key = crate::git::project::coordination_key(path);
+    assert_eq!(time_since_spawn_with_key(&key), Duration::MAX);
+    note_spawn(path);
+    assert!(time_since_spawn_with_key(&key) < Duration::from_secs(3600));
 }
 
 #[test]

@@ -39,6 +39,71 @@ fn set_local_origin(host_path: &Path, origin_path: &Path) {
 }
 
 #[test]
+fn quiet_streak_resets_only_when_a_stamped_sync_advances_the_ref() {
+    let path = "/probe/mesh/sync-stamp-quiet-reset";
+    crate::git::fetch_freshness::record_background_fetch_success(path, false);
+    crate::git::fetch_freshness::record_background_fetch_success(path, false);
+    assert_eq!(
+        crate::git::fetch_freshness::quiet_fetch_streak_for_key(
+            &crate::git::project::coordination_key(path)
+        ),
+        2
+    );
+
+    super::stamp_fetch_freshness(path, true, false);
+    assert_eq!(
+        crate::git::fetch_freshness::quiet_fetch_streak_for_key(
+            &crate::git::project::coordination_key(path)
+        ),
+        2,
+        "a no-change foreground sync must not discard the quiet evidence"
+    );
+
+    super::stamp_fetch_freshness(path, true, true);
+    assert_eq!(
+        crate::git::fetch_freshness::quiet_fetch_streak_for_key(
+            &crate::git::project::coordination_key(path)
+        ),
+        0
+    );
+}
+
+#[test]
+fn a_failed_sync_clears_quiet_upstream_evidence() {
+    let path = "/probe/mesh/sync-stamp-quiet-failure";
+    crate::git::fetch_freshness::record_background_fetch_success(path, false);
+    crate::git::fetch_freshness::record_background_fetch_success(path, false);
+    super::stamp_fetch_freshness(path, false, false);
+    assert_eq!(
+        crate::git::fetch_freshness::quiet_fetch_streak_for_key(
+            &crate::git::project::coordination_key(path)
+        ),
+        0,
+        "a non-busy failure must restore the normal failure retry cadence"
+    );
+}
+
+#[test]
+fn unknown_comparison_outcomes_are_not_quiet_upstream_evidence() {
+    assert_eq!(
+        FetchOutcome::UpToDate.quiet_upstream_evidence(),
+        Some(false)
+    );
+    assert_eq!(
+        FetchOutcome::Synced { new_commits: 1 }.quiet_upstream_evidence(),
+        Some(true)
+    );
+    assert_eq!(FetchOutcome::NoUpstream.quiet_upstream_evidence(), None);
+    assert_eq!(
+        FetchOutcome::ComparisonFailed {
+            reason: "refdb locked".into()
+        }
+        .quiet_upstream_evidence(),
+        None
+    );
+}
+
+#[test]
 fn narrowed_fetch_advances_tracking_ref_with_a_large_tag_report() {
     use std::fmt::Write as _;
 
@@ -787,6 +852,8 @@ fn fetch_outcome_advanced_ref_table() {
     }
     .advanced_ref());
     assert!(!UpToDate.advanced_ref());
+    assert!(!NoUpstream.advanced_ref());
+    assert!(!ComparisonFailed { reason: "x".into() }.advanced_ref());
     assert!(!SkippedNoRemote.advanced_ref());
 }
 

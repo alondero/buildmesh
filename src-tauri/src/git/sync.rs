@@ -49,16 +49,25 @@ pub enum FetchOutcome {
     /// Fetched and there were no new commits to pull — already up to
     /// date.
     UpToDate,
+    NoUpstream,
+    ComparisonFailed {
+        reason: String,
+    },
     /// Fetched and fast-forwarded `new_commits` commits onto the
     /// current branch. The Agent Node will start from the latest
     /// upstream HEAD.
-    Synced { new_commits: u32 },
+    Synced {
+        new_commits: u32,
+    },
     /// Fetched `new_commits` commits but the fast-forward was rejected
     /// (local history has diverged from the remote). The Agent Node
     /// still spawns — from the local HEAD — but the user should be
     /// told the auto-sync was partial, so this is the case that
     /// surfaces a warning toast.
-    FetchedButDiverged { new_commits: u32, reason: String },
+    FetchedButDiverged {
+        new_commits: u32,
+        reason: String,
+    },
 }
 
 /// Failure modes for `fetch_origin` that the caller should treat as
@@ -112,6 +121,8 @@ impl FetchOutcome {
         matches!(
             self,
             Self::UpToDate
+                | Self::NoUpstream
+                | Self::ComparisonFailed { .. }
                 | Self::Synced { .. }
                 | Self::FetchedButDiverged { .. }
                 | Self::FetchedButDirty { .. }
@@ -130,6 +141,16 @@ impl FetchOutcome {
             self,
             Self::Synced { .. } | Self::FetchedButDiverged { .. } | Self::FetchedButDirty { .. }
         )
+    }
+
+    pub(crate) fn quiet_upstream_evidence(&self) -> Option<bool> {
+        match self {
+            Self::Synced { .. }
+            | Self::FetchedButDiverged { .. }
+            | Self::FetchedButDirty { .. } => Some(true),
+            Self::UpToDate => Some(false),
+            Self::SkippedNoRemote | Self::NoUpstream | Self::ComparisonFailed { .. } => None,
+        }
     }
 }
 
@@ -323,10 +344,6 @@ impl SyncOutcome {
 ///    nothing was compared here (most common cause: a fresh local-only branch
 ///    that just gained a remote via `git remote add` but has not been pushed).
 ///    Any other count-behind failure returns [`SyncOutcome::ComparisonFailed`]
-///    for the same reason. Only the spawn adapter folds either back into
-///    `FetchOutcome::UpToDate`, which has no card to get wrong — the manual
-///    `git_sync` result must not, or it resolves attention cards and clears
-///    failure badges for a mesh nobody compared.
 /// 5. **Clobber-check.** Compute [`primitives::ff_pull_blockers`] — the
 ///    locally dirty/untracked paths that the `HEAD..upstream`
 ///    fast-forward would overwrite, i.e. exactly the condition
@@ -973,24 +990,13 @@ pub fn fetch_origin(project_root: &str, base_ref: &str) -> Result<FetchOutcome, 
         },
         SyncOutcome::SkippedNoRemote => FetchOutcome::SkippedNoRemote,
         SyncOutcome::UpToDate => FetchOutcome::UpToDate,
-        // Same reasoning as `ComparisonFailed` below: the spawn path keeps
-        // the behaviour it had when both of these folded into `UpToDate` —
-        // the fetch ran, so `fetched_ok` stamps freshness, and no warning
-        // toast is raised. The spawn path has no card to get wrong.
-        SyncOutcome::NoUpstream => FetchOutcome::UpToDate,
-        // The spawn-time contract keeps the behaviour it had when this folded
-        // into `UpToDate`: fetch succeeded, so `fetched_ok` stamps freshness,
-        // and no warning toast is raised. `ComparisonFailed` exists for the
-        // MANUAL `git_sync` path, whose frontend turns a status into a
-        // "Needs attention" card and a resolution — "Already up to date" there
-        // would resolve cards for a mesh nobody compared. The spawn path has
-        // no such consumer and no card to get wrong.
+        SyncOutcome::NoUpstream => FetchOutcome::NoUpstream,
         SyncOutcome::ComparisonFailed { reason } => {
             tracing::warn!(
-                "fetch_origin: {}; treating as up-to-date for the spawn path",
+                "fetch_origin: {}; spawn proceeds without a freshness comparison",
                 reason
             );
-            FetchOutcome::UpToDate
+            FetchOutcome::ComparisonFailed { reason }
         }
         SyncOutcome::Synced { new_commits } => FetchOutcome::Synced { new_commits },
         SyncOutcome::FetchedButDiverged {
@@ -1118,7 +1124,7 @@ pub(crate) fn locked_do_sync(
     // a manual Sync click skips its own fetch (the user just synced — the
     // refs can't be fresher). Keyed on `mesh_path`, matching the lock key.
     if !matches!(outcome, SyncOutcome::Busy { .. }) {
-        stamp_fetch_freshness(mesh_path, &outcome.fetched_ok());
+        stamp_fetch_freshness(mesh_path, outcome.fetched_ok(), outcome.advanced_ref());
     }
     outcome
 }
@@ -1173,7 +1179,7 @@ pub async fn locked_fetch_origin(
             // arm is consulted too — a repo that became unopenable after a
             let busy = matches!(inner, Err(FetchError::Busy(_)));
             if !busy {
-                stamp_fetch_freshness(&mesh_path, &fetched_ok_of(inner));
+                stamp_fetch_freshness(&mesh_path, fetched_ok_of(inner), advanced_ref_of(inner));
             }
         })
         .unwrap_or_else(|| {
@@ -1235,7 +1241,15 @@ pub fn locked_fetch_origin_blocking(
         Some(inner) => {
             let busy = matches!(inner, Err(FetchError::Busy(_)));
             if !busy {
-                stamp_fetch_freshness(mesh_path, &fetched_ok_of(&inner));
+                stamp_fetch_freshness(mesh_path, fetched_ok_of(&inner), advanced_ref_of(&inner));
+                if let Ok(outcome) = &inner {
+                    if let Some(advanced_ref) = outcome.quiet_upstream_evidence() {
+                        crate::git::fetch_freshness::record_background_fetch_success(
+                            mesh_path,
+                            advanced_ref,
+                        );
+                    }
+                }
             }
             inner
         }
@@ -1251,9 +1265,9 @@ pub fn locked_fetch_origin_blocking(
 /// actually reached the remote") lives in one place — a future
 /// "consider fetched_only_after_full_pull as success" change is one-line,
 /// not two.
-fn stamp_fetch_freshness(mesh_path: &str, fetched_ok: &bool) {
+fn stamp_fetch_freshness(mesh_path: &str, fetched_ok: bool, advanced_ref: bool) {
     crate::git::fetch_freshness::note_attempt(mesh_path);
-    if *fetched_ok {
+    if fetched_ok {
         crate::git::fetch_freshness::note_success(mesh_path);
         // Issue #2832: a fetch that reached the remote proves that a
         // recorded permanent failure may not describe this Mesh any more —
@@ -1261,6 +1275,11 @@ fn stamp_fetch_freshness(mesh_path: &str, fetched_ok: &bool) {
         // over, so the next background sync runs on the normal schedule
         // instead of waiting out a backoff that does not apply.
         crate::git::fetch_failure::record_success(mesh_path);
+        if advanced_ref {
+            crate::git::fetch_freshness::reset_quiet_fetch_streak(mesh_path);
+        }
+    } else {
+        crate::git::fetch_freshness::reset_quiet_fetch_streak(mesh_path);
     }
 }
 
@@ -1276,6 +1295,13 @@ fn fetched_ok_of(result: &Result<FetchOutcome, FetchError>) -> bool {
     result
         .as_ref()
         .map_or_else(FetchError::fetched_ok, FetchOutcome::fetched_ok)
+}
+
+fn advanced_ref_of(result: &Result<FetchOutcome, FetchError>) -> bool {
+    result
+        .as_ref()
+        .map(FetchOutcome::advanced_ref)
+        .unwrap_or(false)
 }
 
 #[cfg(test)]
