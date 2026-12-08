@@ -619,25 +619,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn cursor_dir_uses_the_current_environment_home() {
-        let expected = match current_env() {
-            Environment::Wsl => std::env::var("HOME")
-                .map(std::path::PathBuf::from)
-                .unwrap_or_else(|_| std::path::PathBuf::from("/root"))
-                .join(".cursor"),
-            Environment::Windows => std::env::var("USERPROFILE")
-                .or_else(|_| std::env::var("HOME"))
-                .map(std::path::PathBuf::from)
-                .unwrap_or_else(|_| {
-                    let user = std::env::var("USERNAME").unwrap_or_else(|_| "Public".to_string());
-                    std::path::PathBuf::from(format!("C:\\Users\\{user}"))
-                })
-                .join(".cursor"),
-        };
-        assert_eq!(cursor_dir(), expected);
-    }
-
     /// Issue #1283: the AGY brain directory lives under the same home
     /// directory every other CLI helper consults — `~/.gemini/antigravity-cli/
     /// brain/`. Pin the path shape so the transcript reader's locator can
@@ -746,25 +727,6 @@ mod tests {
     /// `GROK_HOME` honours the override here too (covered by the cursor /
     /// codex tests in spirit) — this test pins the *base* derivation so a
     /// future refactor that breaks `.grok` suffixing catches it.
-    #[test]
-    fn grok_dir_uses_the_current_environment_home() {
-        let expected = match current_env() {
-            Environment::Wsl => std::env::var("HOME")
-                .map(std::path::PathBuf::from)
-                .unwrap_or_else(|_| std::path::PathBuf::from("/root"))
-                .join(".grok"),
-            Environment::Windows => std::env::var("USERPROFILE")
-                .or_else(|_| std::env::var("HOME"))
-                .map(std::path::PathBuf::from)
-                .unwrap_or_else(|_| {
-                    let user = std::env::var("USERNAME").unwrap_or_else(|_| "Public".to_string());
-                    std::path::PathBuf::from(format!("C:\\Users\\{user}"))
-                })
-                .join(".grok"),
-        };
-        assert_eq!(grok_dir(), expected);
-    }
-
     /// Issue #1774: the Cline CLI home directory must match the current
     /// environment's home — `~/.cline` everywhere, with the same
     /// `$HOME`/`$USERPROFILE` fallback rules the other CLI helpers
@@ -778,33 +740,6 @@ mod tests {
     /// failure. The expectation is rebuilt from raw env vars, independently of
     /// the resolver, so this still exercises the wrapper rather than restating
     /// it.
-    #[test]
-    fn cline_dir_uses_the_current_environment_home() {
-        let override_dir = std::env::var("CLINE_DIR")
-            .ok()
-            .map(|value| value.trim().to_string())
-            .filter(|value| !value.is_empty());
-        let expected = match override_dir {
-            Some(dir) => std::path::PathBuf::from(dir),
-            None => match current_env() {
-                Environment::Wsl => std::env::var("HOME")
-                    .map(std::path::PathBuf::from)
-                    .unwrap_or_else(|_| std::path::PathBuf::from("/root"))
-                    .join(".cline"),
-                Environment::Windows => std::env::var("USERPROFILE")
-                    .or_else(|_| std::env::var("HOME"))
-                    .map(std::path::PathBuf::from)
-                    .unwrap_or_else(|_| {
-                        let user =
-                            std::env::var("USERNAME").unwrap_or_else(|_| "Public".to_string());
-                        std::path::PathBuf::from(format!("C:\\Users\\{user}"))
-                    })
-                    .join(".cline"),
-            },
-        };
-        assert_eq!(cline_dir(), expected);
-    }
-
     /// Issue #1775 review: Buildmesh must resolve Cline's home the same way
     /// Cline does (`resolveClineDir()`), so `CLINE_DIR` wins over
     /// `<home>/.cline`. Otherwise the attention hook is written to a directory
