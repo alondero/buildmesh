@@ -20,6 +20,7 @@ const destinations = [
   ['issues', 'GitHub Issues'], ['pulls', 'GitHub Pull Requests'],
   ['circuits', 'Circuits'], ['prompts', 'Prompts'], ['sessions', 'Agent History'],
   ['scratchpad', 'Notes'], ['usage', 'Usage'], ['notifications', 'Notifications'],
+  ['machine', 'Machine Load'],
 ] as const;
 
 async function assertRows(rows: Locator) {
@@ -90,10 +91,10 @@ for (const theme of ['dark', 'light']) {
       await page.keyboard.press('ArrowUp');
       await expect(input).toHaveAttribute('aria-activedescendant', 'command-omnibar-tool-files');
       await page.keyboard.press('ArrowUp');
-      await expect(input).toHaveAttribute('aria-activedescendant', 'command-omnibar-tool-notifications');
+      await expect(input).toHaveAttribute('aria-activedescendant', 'command-omnibar-tool-machine');
       await page.keyboard.press('ArrowRight');
       await page.keyboard.press('ArrowLeft');
-      await expect(input).toHaveAttribute('aria-activedescendant', 'command-omnibar-tool-notifications');
+      await expect(input).toHaveAttribute('aria-activedescendant', 'command-omnibar-tool-machine');
       await page.keyboard.press('Escape');
       await expect(search).toBeFocused();
 
