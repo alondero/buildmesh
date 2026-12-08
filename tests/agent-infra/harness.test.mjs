@@ -8,6 +8,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { changedPaths, completion, contentTree, fingerprint, identityMismatch, prPreflight, runGate, runIdentity, scopePaths, verify, waitForVerify } from '../../scripts/harness.mjs';
 import { AGENT_TEST_GATE_MINUTES, executedTests, formatDiffPaths, gateReads, planGates } from '../../scripts/harness-plan.mjs';
 import { acquireSlot, heavyGateEnv, heavyGateLimit, runPlan, slotHolders } from '../../scripts/harness-lanes.mjs';
+import { testConcurrency } from '../../scripts/rust-test-shards.mjs';
 import { fastGates, frontendInScope, lintablePaths, planChecks, rustModule, rustPathModules, rustScope } from '../../scripts/harness-check.mjs';
 import { conptyPrerequisite, gatePassed, isolatedCommand, isolateTests, knownFlakes, readTestReport, reportsRuntimeError, rustFailures, validateFlakeIssues, vitestReport } from '../../scripts/harness-test-failures.mjs';
 import { VERSION as CONPTY_VERSION } from '../../scripts/prepare-conpty.mjs';
@@ -2047,7 +2048,9 @@ test('overlapping heavy suites split the cores, and a lone one keeps the whole m
   const both = planGates(['unknown/input']);
   const byId = id => both.find(row => row.id === id);
   assert.deepEqual(heavyGateEnv(byId('frontend-tests'), both, 24), { VITEST_MAX_WORKERS: '12' });
-  assert.deepEqual(heavyGateEnv(byId('rust-tests'), both, 24), { RUST_TEST_THREADS: '12', BUILDMESH_RUST_TEST_JOBS: '2' });
+  assert.deepEqual(heavyGateEnv(byId('rust-tests'), both, 24), { BUILDMESH_RUST_TEST_CORES: '12', BUILDMESH_RUST_TEST_JOBS: '2' });
+  const { slots, threads } = testConcurrency(heavyGateEnv(byId('rust-tests'), both, 24), 24);
+  assert.ok(slots * Number(threads) <= 12, `the Rust half of the machine runs ${slots} x ${threads} test threads`);
   assert.deepEqual(heavyGateEnv(byId('frontend-tests'), both, 1), { VITEST_MAX_WORKERS: '2' });
   assert.deepEqual(heavyGateEnv(byId('lint'), both, 24), {});
   for (const paths of [['src/owner.ts'], ['src-tauri/src/lib.rs']]) {

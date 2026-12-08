@@ -55,6 +55,13 @@ import { localRustFlags } from './rust-local-rustflags.mjs';
 // CARGO_MANIFEST_DIR with the same function and bakes it into the library
 // test binary. A random stamp would rebuild the package on every run; a
 // shared target would otherwise treat another worktree's package as fresh.
+export function testConcurrency(env, cores) {
+  const budget = Number(env.BUILDMESH_RUST_TEST_CORES) || cores;
+  const slots = Number(env.BUILDMESH_RUST_TEST_JOBS) || Math.max(2, Math.min(4, Math.floor(budget / 4)));
+  const threads = env.BUILDMESH_RUST_TEST_THREADS || env.RUST_TEST_THREADS || String(Math.max(1, Math.floor(budget / slots)));
+  return { slots, threads };
+}
+
 export function artifactOwnerToken(manifestDir) {
   const bytes = Buffer.from(path.resolve(manifestDir));
   let hash = 0xcbf29ce484222325n;
@@ -309,10 +316,8 @@ async function main() {
       }
     }
 
-// Every process runs its tests at libtest's default (multi-threaded) count:
-// the per-test database seam makes that safe (issue #2048).
-// BUILDMESH_RUST_TEST_THREADS=1 is the diagnostic single-thread override.
-const threadArgs = process.env.BUILDMESH_RUST_TEST_THREADS ? ['--test-threads', process.env.BUILDMESH_RUST_TEST_THREADS] : [];
+const { slots, threads } = testConcurrency(process.env, os.availableParallelism());
+const threadArgs = ['--test-threads', threads];
 const listing = await run('list library tests', lib.executable, ['--list'], { env: testEnv });
 if (listing.code !== 0) throw new Error('Could not list library tests:\n' + listing.output);
 const planned = partitionUnitTests(readShards(), listedUnitTests(listing.stdout));
@@ -330,11 +335,6 @@ const jobs = [
   docTestJob(lib.name, threadArgs, cargoEnv),
 ];
 
-// The longest jobs (doctests, then the `services` shard) set the suite's
-// wall time, so a few slots filled longest-first keep nearly all of the
-// speed-up. More processes than that only add CPU contention.
-// BUILDMESH_RUST_TEST_JOBS overrides the limit.
-const slots = Number(process.env.BUILDMESH_RUST_TEST_JOBS) || Math.max(2, Math.min(4, Math.floor(os.availableParallelism() / 4)));
 const queue = [...jobs].sort((a, b) => Number(b.label === 'doc') - Number(a.label === 'doc'));
 console.log(`\nRunning ${jobs.length} test processes, ${slots} at a time: ${queue.map((job) => job.label).join(', ')}`);
 const results = [];
