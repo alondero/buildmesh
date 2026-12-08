@@ -551,7 +551,7 @@ export async function verify(root, { base: requestedBase, full = false, repair =
   // deadline must not invalidate a PASS that still applies (issue #2581).
   const identity = stableIdentity(root, base);
   const bindings = bindingExport(root, gates, snapshot, identity, tree);
-  const bindingEnv = bindings?.env ?? {};
+  const bindingEnv = bindings?.env ?? { BUILDMESH_BINDINGS_EXPORT_DIR: '' };
   // The receipt carries both trees: `tree` names the run that certified it,
   // `contentTree` names the code it certified. An approval is bound to the
   // second one, because a reviewer and the implementer do not share a
@@ -612,7 +612,7 @@ export async function verify(root, { base: requestedBase, full = false, repair =
     try {
       if (slot && isStopped?.()) return null;
       if (gate === bindings?.gate) bindings.reset();
-      const exportEnv = gate === bindings?.gate ? bindings.rustEnv : bindingEnv;
+      const exportEnv = gate === bindings?.gate ? bindings.rustEnv : gate.id === 'binding-drift' ? bindingEnv : { BUILDMESH_BINDINGS_EXPORT_DIR: '' };
       const row = { ...await runGate(root, gate, base, paths, { ...heavyGateEnv(gate, gates, availableParallelism()), ...slotEnv, ...exportEnv }, { deferIsolation: true }), inputs };
       if (slot?.queuedMs) row.queuedMs = slot.queuedMs;
       event(root, { type: 'gate', taskId: receipt.taskId, attempt: task?.verificationAttempts ?? null, ...row });

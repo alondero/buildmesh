@@ -1257,6 +1257,40 @@ test('verify exports Rust bindings to a private folder, so a clean run rewrites 
   assert.match(readFileSync(driftRow.log, 'utf8'), /src\/types\/generated\/Example\.ts/);
   assert.equal(readFileSync(treeFile, 'utf8'), 'export type Example = { id: string };\n', 'drift leaves the regenerated file in the tree to commit');
 });
+test('only binding-drift reads the export folder, and a verify run inside another ignores the outer one', async t => {
+  const fixture = repo(t);
+  installHarness(fixture);
+  fixture.put('src/types/generated/Example.ts', 'export type Example = { id: number };\n');
+  fixture.put('export.mjs', [
+    "import { mkdirSync, writeFileSync } from 'node:fs';",
+    "import { join } from 'node:path';",
+    "const dir = process.env.TS_RS_EXPORT_DIR ?? 'src/types/generated';",
+    "mkdirSync(dir, { recursive: true }); writeFileSync(join(dir, 'Example.ts'), 'export type Example = { id: number };\\n');",
+    "console.log('test result: ok. 1 passed; 0 failed');",
+  ].join('\n'));
+  fixture.put('probe.mjs', "import { writeFileSync } from 'node:fs';\nwriteFileSync('.harness/probe.txt', process.env.BUILDMESH_BINDINGS_EXPORT_DIR ?? '');\n");
+  const base = fixture.commit();
+  const outer = mkdtempSync(join(tmpdir(), 'buildmesh-outer-export-'));
+  const inherited = process.env.BUILDMESH_BINDINGS_EXPORT_DIR;
+  process.env.BUILDMESH_BINDINGS_EXPORT_DIR = outer;
+  t.after(() => {
+    if (inherited === undefined) delete process.env.BUILDMESH_BINDINGS_EXPORT_DIR;
+    else process.env.BUILDMESH_BINDINGS_EXPORT_DIR = inherited;
+    rmSync(outer, { recursive: true, force: true });
+  });
+  const drift = planGates(['src/types/generated/Example.ts']).find(gate => gate.id === 'binding-drift');
+  const probe = { id: 'probe', command: ['node', 'probe.mjs'], minutes: FIXTURE_GATE_MINUTES };
+  const rustTests = { id: 'rust-tests', tests: 'rust', lane: 'rust', ignores: ['^docs/'], minutes: FIXTURE_GATE_MINUTES, command: ['node', 'export.mjs'] };
+  const logs = receipt => receipt.gates.filter(row => row.outcome !== 'PASS' && row.log).map(row => readFileSync(row.log, 'utf8')).join('\n');
+
+  const alone = await verify(fixture.cwd, { base, plan: () => [probe, drift], selfReview: false });
+  assert.equal(alone.outcome, 'PASS', `${alone.reason ?? ''} ${logs(alone)}`);
+  assert.equal(readFileSync(join(fixture.cwd, '.harness/probe.txt'), 'utf8'), '');
+
+  const exported = await verify(fixture.cwd, { base, plan: () => [rustTests, probe, drift], selfReview: false });
+  assert.equal(exported.outcome, 'PASS', `${exported.reason ?? ''} ${JSON.stringify(exported.gates)} ${logs(exported)}`);
+  assert.equal(readFileSync(join(fixture.cwd, '.harness/probe.txt'), 'utf8'), '');
+});
 test('two real worktrees have isolated task state and cannot reuse receipts', t => {
   const fixture = repo(t);
   const task = fixture.start();
