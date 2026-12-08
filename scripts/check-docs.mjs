@@ -97,9 +97,15 @@ export function collectMarkdownFiles(root = repoRoot) {
     ...walkMarkdown(resolve(root, 'docs')),
     ...walkMarkdown(resolve(root, '.github')),
   ];
+  // Entry documents that are neither under docs/ nor .github/ still carry
+  // relative links an agent follows: the always-loaded CLAUDE.md, the skill
+  // task recipes, and the fuzz corpus README whose cross-directory link broke
+  // in #2170 while this gate only walked docs/ and .github/.
   return [
     ...collected,
-    ...['README.md', 'CONTRIBUTING.md', 'CONTEXT.md', 'SECURITY.md', 'CODE_OF_CONDUCT.md']
+    ...walkMarkdown(resolve(root, '.claude')),
+    ...walkMarkdown(resolve(root, 'src-tauri', 'fuzz')),
+    ...['README.md', 'CONTRIBUTING.md', 'CONTEXT.md', 'SECURITY.md', 'CODE_OF_CONDUCT.md', 'CLAUDE.md']
       .map((file) => resolve(root, file))
       .filter(existsSync),
   ];
@@ -170,6 +176,15 @@ export function checkDocumentationImpact({ changedFiles = [], commitMessages = [
   ];
 }
 
+// A machine-local pointer works only on the computer that wrote it: a drive
+// letter or UNC share names nothing on another checkout, and a file: URL at
+// best opens the reviewer's own filesystem. External http(s)/mailto targets
+// are portable and stay external, but these two shapes must not reach the
+// external skip that used to hide them (#2065, #2824).
+function isMachineLocalTarget(target) {
+  return /^file:/i.test(target) || /^(?:[a-z]:[\\/]|\\\\[^\\/])/i.test(target);
+}
+
 function isExternalTarget(target) {
   return /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(target);
 }
@@ -191,6 +206,10 @@ export function checkLocalLinks({ root = repoRoot, files = collectMarkdownFiles(
   for (const source of files) {
     const markdown = readFileSync(source, 'utf8');
     for (const { target, image, alt } of extractMarkdownLinks(markdown)) {
+      if (isMachineLocalTarget(target)) {
+        failures.push(`${relative(root, source)}: machine-local ${image ? 'image' : 'link'} "${target}" is not portable; use a repository-relative path`);
+        continue;
+      }
       if (isExternalTarget(target)) continue;
       const fragmentIndex = target.indexOf('#');
       const fragment = fragmentIndex === -1 ? '' : target.slice(fragmentIndex + 1);
