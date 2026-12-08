@@ -261,6 +261,7 @@ function HistoryChart({ load, resource }: { load: MachineLoad; resource: LoadRes
   const bins = machine.history.length;
   const max = Math.max(capacity(load, resource), 1e-9);
   const [hover, setHover] = useState<number | null>(null);
+  const [keyboard, setKeyboard] = useState(false);
   const y = (value: number) => CHART_HEIGHT - (Math.min(value, max) / max) * CHART_HEIGHT;
   const line = (points: [number, number][]) => points.map(([x, v], i) => `${i ? 'L' : 'M'}${x},${y(v)}`).join(' ');
   const area = (points: [number, number][]) =>
@@ -269,12 +270,14 @@ function HistoryChart({ load, resource }: { load: MachineLoad; resource: LoadRes
   const onPointer = (event: PointerEvent<HTMLDivElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
     const index = Math.floor(((event.clientX - rect.left) / rect.width) * bins);
+    setKeyboard(false);
     setHover(Math.max(0, Math.min(bins - 1, index)));
   };
   const onKey = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
     event.preventDefault();
     const step = event.key === 'ArrowLeft' ? -1 : 1;
+    setKeyboard(true);
     setHover(current => Math.max(0, Math.min(bins - 1, (current ?? bins - 1) + step)));
   };
   const hovered = hover === null ? null : {
@@ -283,6 +286,7 @@ function HistoryChart({ load, resource }: { load: MachineLoad; resource: LoadRes
     buildmesh: buildmesh.history[hover],
   };
   const what = resource === 'cpu' ? 'CPU' : 'memory';
+  const readout = hovered && `${hovered.age}: machine ${hovered.machine === null ? 'no sample' : formatAmount(hovered.machine, resource)}${hovered.buildmesh != null ? ` · Buildmesh ${formatAmount(hovered.buildmesh, resource)}` : ''}`;
 
   return (
     <div className="space-y-1" data-testid="machine-load-history">
@@ -317,9 +321,8 @@ function HistoryChart({ load, resource }: { load: MachineLoad; resource: LoadRes
       </div>
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-meta text-text-secondary">
         {hovered ? (
-          <span className="tabular-nums" aria-live="polite" data-testid="machine-load-history-readout">
-            {hovered.age}: machine {hovered.machine === null ? 'no sample' : formatAmount(hovered.machine, resource)}
-            {hovered.buildmesh != null && ` · Buildmesh ${formatAmount(hovered.buildmesh, resource)}`}
+          <span className="tabular-nums" aria-hidden="true" data-testid="machine-load-history-readout">
+            {readout}
           </span>
         ) : (
           <span className="inline-flex flex-wrap gap-x-3">
@@ -327,6 +330,9 @@ function HistoryChart({ load, resource }: { load: MachineLoad; resource: LoadRes
             <span className="inline-flex items-center gap-1"><span aria-hidden="true" className="inline-block h-0.5 w-3 bg-accent-cyan" />Buildmesh and agents</span>
           </span>
         )}
+        <span className="sr-only" aria-live="polite" data-testid="machine-load-history-announcement">
+          {keyboard ? readout : ''}
+        </span>
         <span className="text-text-muted">last {LOAD_WINDOWS.find(w => w.secs === load.window_secs)?.label ?? `${load.window_secs} s`}</span>
       </div>
     </div>

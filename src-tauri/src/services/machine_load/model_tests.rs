@@ -46,6 +46,7 @@ fn reading(
         rows,
         self_pid: SELF,
         roots,
+        reaped_children_counted: true,
     }
 }
 
@@ -209,6 +210,96 @@ fn a_reused_pid_with_a_lower_total_counts_as_a_new_process() {
         .derive(&reading(10_000, system(10, 100, 8), tree(2.0), vec![]))
         .unwrap();
     assert!((frame.app.cores - 0.2).abs() < 1e-9);
+}
+
+fn without_reaped_children(reading: Reading) -> Reading {
+    Reading {
+        reaped_children_counted: false,
+        ..reading
+    }
+}
+
+#[test]
+fn an_exit_with_no_reaper_in_its_group_does_not_cancel_the_groups_work() {
+    let mut collector = Collector::default();
+    let before = vec![
+        row(SELF, 1, "buildmesh", 0.0, 1),
+        row(20, SELF, "zsh", 0.0, 1),
+        row(21, 20, "claude", 100.0, 1),
+        row(22, 20, "rustc", 30.0, 1),
+    ];
+    let after = vec![
+        row(SELF, 1, "buildmesh", 0.0, 1),
+        row(20, SELF, "zsh", 0.0, 1),
+        row(21, 20, "claude", 110.0, 1),
+    ];
+    collector.derive(&without_reaped_children(reading(
+        0,
+        system(0, 0, 8),
+        before,
+        vec![root(5, 1, 20)],
+    )));
+    let frame = collector
+        .derive(&without_reaped_children(reading(
+            10_000,
+            system(10, 100, 8),
+            after,
+            vec![root(5, 1, 20)],
+        )))
+        .unwrap();
+    assert!((frame.nodes[0].usage.cores - 1.0).abs() < 1e-9);
+}
+
+#[test]
+fn a_child_reaped_by_a_parent_in_its_group_is_counted_once() {
+    let mut collector = Collector::default();
+    let before = vec![
+        row(SELF, 1, "buildmesh", 0.0, 1),
+        row(20, SELF, "bash", 1.0, 1),
+        row(22, 20, "rustc", 30.0, 1),
+    ];
+    let after = vec![
+        row(SELF, 1, "buildmesh", 0.0, 1),
+        row(20, SELF, "bash", 35.0, 1),
+    ];
+    collector.derive(&reading(0, system(0, 0, 8), before, vec![root(5, 1, 20)]));
+    let frame = collector
+        .derive(&reading(
+            10_000,
+            system(10, 100, 8),
+            after,
+            vec![root(5, 1, 20)],
+        ))
+        .unwrap();
+    assert!((frame.nodes[0].usage.cores - 0.4).abs() < 1e-9);
+}
+
+#[test]
+fn an_orphan_reaped_outside_its_group_is_not_subtracted() {
+    let mut collector = Collector::default();
+    let mut orphan = row(30, 1, "vite", 50.0, 1);
+    orphan.session = Some(20);
+    let before = vec![
+        row(SELF, 1, "buildmesh", 0.0, 1),
+        row(20, SELF, "bash", 0.0, 1),
+        row(21, 20, "claude", 10.0, 1),
+        orphan,
+    ];
+    let after = vec![
+        row(SELF, 1, "buildmesh", 0.0, 1),
+        row(20, SELF, "bash", 0.0, 1),
+        row(21, 20, "claude", 12.0, 1),
+    ];
+    collector.derive(&reading(0, system(0, 0, 8), before, vec![root(5, 1, 20)]));
+    let frame = collector
+        .derive(&reading(
+            10_000,
+            system(10, 100, 8),
+            after,
+            vec![root(5, 1, 20)],
+        ))
+        .unwrap();
+    assert!((frame.nodes[0].usage.cores - 0.2).abs() < 1e-9);
 }
 
 #[test]

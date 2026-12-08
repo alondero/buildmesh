@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { invoke } from '@tauri-apps/api/core';
 import { buildDefaultFixtures } from '../../scripts/ui-mock/default-fixtures';
@@ -117,6 +117,20 @@ describe('MachineLoadTab', () => {
     });
     return reads;
   }
+
+  it('announces history moments read with the keyboard but not pointer moves', async () => {
+    mockBackend();
+    render(<MachineLoadTab />);
+    const chart = await screen.findByRole('img', { name: /Machine CPU over the window/ });
+    const announcement = screen.getByTestId('machine-load-history-announcement');
+    expect(announcement.textContent).toBe('');
+    fireEvent.pointerMove(chart, { clientX: 10 });
+    expect(screen.getByTestId('machine-load-history-readout').textContent).toMatch(/machine/);
+    expect(announcement.textContent).toBe('');
+    chart.focus();
+    fireEvent.keyDown(chart, { key: 'ArrowLeft' });
+    expect(announcement.textContent).toMatch(/: machine /);
+  });
 
   it('renders the headroom answer and expands a Mesh to its agents', async () => {
     mockBackend();

@@ -46,6 +46,7 @@ pub(crate) struct Reading {
     pub rows: Vec<ProcessRow>,
     pub self_pid: u32,
     pub roots: Vec<LoadRoot>,
+    pub reaped_children_counted: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -181,6 +182,8 @@ enum CounterKey {
 struct PidRecord {
     cpu: Option<u64>,
     group: Option<CounterKey>,
+    ppid: u32,
+    start: Option<u64>,
 }
 
 #[derive(Debug, Default)]
@@ -232,6 +235,8 @@ impl Collector {
                 PidRecord {
                     cpu: row.cpu_ns,
                     group,
+                    ppid: row.ppid,
+                    start: row.start,
                 },
             );
         }
@@ -264,12 +269,30 @@ impl Collector {
             if let Some(group) = before.group {
                 *baseline.entry(group).or_default() -= i128::from(before.cpu.unwrap_or(0));
             }
-            let reused = matches!((before.cpu, now.cpu), (Some(b), Some(n)) if n < b);
+            let reused = matches!((before.cpu, now.cpu), (Some(b), Some(n)) if n < b)
+                || matches!((before.start, now.start), (Some(b), Some(n)) if n != b);
             if reused {
                 continue;
             }
             if let (Some(group), Some(now_cpu)) = (now.group, now.cpu) {
                 *baseline.entry(group).or_default() += i128::from(before.cpu.unwrap_or(now_cpu));
+            }
+        }
+        for (pid, before) in &previous_pids {
+            if self.pids.contains_key(pid) {
+                continue;
+            }
+            let Some(group) = before.group else {
+                continue;
+            };
+            let reaped_in_group = reading.reaped_children_counted
+                && before.ppid != reading.self_pid
+                && self
+                    .pids
+                    .get(&before.ppid)
+                    .is_some_and(|parent| parent.group == Some(group));
+            if !reaped_in_group {
+                *baseline.entry(group).or_default() -= i128::from(before.cpu.unwrap_or(0));
             }
         }
         let per_second =

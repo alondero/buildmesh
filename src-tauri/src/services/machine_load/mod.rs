@@ -205,6 +205,7 @@ fn read(probe: &probe::Probe, known: &mut KnownRoots, started: Instant) -> model
         rows,
         self_pid,
         roots,
+        reaped_children_counted: cfg!(target_os = "linux"),
     }
 }
 

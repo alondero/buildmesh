@@ -92,11 +92,18 @@ group's previous sum, adjusted process by process (`Collector::derive`).
   still counted. Buildmesh's own row counts only its own time, because its
   reaped children include every agent shell it closed.
 
-Known gaps: on Linux and macOS, CPU of a process that Buildmesh itself reaps
-(a Build/Run root, a short `git` helper) is lost from its last reading to its
-exit, and a Build/Run that starts and ends between two readings is not seen.
-macOS has no reaped-children counter, so short-lived children of an agent are
-counted only while a reading sees them.
+A process that exits between readings leaves its earlier total in the
+baseline only when that total reappears in a survivor: on Linux, when its
+parent is still in the same group and is not Buildmesh itself (Buildmesh's
+row excludes reaped children). Otherwise it is removed from the baseline, so
+its exit never cancels the rest of its group's work.
+
+Known gaps: the CPU a process uses between the last reading that saw it and
+its exit is lost unless a Linux parent in its group reaps it. That covers
+every exit on Windows outside a Job Object (Build/Run, Buildmesh's helpers),
+every exit on macOS, and children Buildmesh reaps itself. A process that
+starts and ends between two readings is not seen at all in those cases, so
+a build of many short compiler steps reads low there.
 
 Memory is resident memory (working set on Windows) summed per group. Shared
 pages are counted once per process that maps them.
