@@ -47,6 +47,8 @@ import type { CircuitNotificationPayload } from './types/generated/CircuitEvents
 import { watchMeshRooms } from './stores/meshRoomStore';
 import './App.css';
 
+const WINDOW_SHORTCUT_BINDINGS = shortcutBindings(isMac);
+
 function App() {
   useEffect(watchMeshRooms, []);
   // Issue #1246 — select actions individually. Subscribing to the bare
@@ -108,51 +110,12 @@ function App() {
   // state, so a focus change never re-renders the workspace.
   useIdleAnimationGate();
 
-  // Keyboard shortcuts, scoped to this window. `useWindowShortcuts` matches
-  // them in the window's capture phase, before an xterm.js terminal sees the
-  // key, and a key pressed in another application never reaches it.
-  //
-  // Issue #2240 — the bindings, their guards and their handlers are ONE table
-  // in `lib/shortcutDispatch.ts`; this is the only wiring App does. The table
-  // is also where the cheatsheet rows come from, so a binding and its
-  // discoverability surface cannot drift, and tests fire
-  // `dispatchShortcut(action)` instead of regexing this file. Platform
-  // branching (Alt+G vs ⌘+G, Ctrl+Shift+K vs ⌘+K, the macOS ⌘+⌥+F carve-out)
-  // lives in each row's `accelerator`.
   useWindowShortcuts({
-    bindings: shortcutBindings(isMac),
+    bindings: WINDOW_SHORTCUT_BINDINGS,
     onTrigger: dispatchShortcut,
     mac: isMac,
   });
 
-  // ?-key cheatsheet toggle (issue #731). Plain window keydown listener
-  // (bubble phase, not a `useWindowShortcuts` chord) for two reasons:
-  //
-  //   1. The `?` key is shifted on US layouts and unmodified on some
-  //      European layouts — a chord would tie us to a single key shape per
-  //      platform. This listener matches `e.key` semantically, which is
-  //      what the user means.
-  //
-  //   2. Bubble phase lets a focused xterm terminal see the keystroke
-  //      first (terminals are the only place the user might want to type
-  //      `?` as a literal character).
-  //
-  // The two keydown-shape guards stay here because they are about the
-  // *keystroke*, not the action; the action's own guards (text-input focus
-  // + 300ms cooldown) and its handler live in the dispatch table:
-  //   - `e.repeat`: a held `?` autorepeats at ~30 Hz after ~500 ms on
-  //     Windows; without this guard the modal flickers open/closed for
-  //     as long as the user keeps the key down.
-  //   - `isTerminalFocused()`: typing `?` in an agent terminal is the
-  //     user asking the agent a question — the `?` is content, not a
-  //     help request. This is the inverse of the `isTextInputFocused`
-  //     xterm carve-out used by Alt+G (which DOES want to fire from a
-  //     terminal prompt).
-  //
-  // `preventDefault()` is keyed off the dispatch outcome rather than a
-  // duplicated focus check: blocking it on `blocked-focus` is what keeps a
-  // `?` typed into an inline rename (or the terminal search box) from being
-  // swallowed by the handler.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== '?') return;

@@ -88,16 +88,6 @@ const GROUP_TITLES: Record<ShortcutGroup, string> = {
  */
 const CONTEXT_SHORTCUT_ENTRIES: ReadonlyArray<ShortcutEntry> = [
   {
-    // Issue #998 — Esc clears the grid search. Handled contextually by
-    // the search input's own `onKeyDown` (it `e.preventDefault()`s the
-    // event so the Modal/AgentNodeView Esc listeners don't fire when
-    // the input is the active element), so this entry is the
-    // discoverability surface only — no window-shortcut binding, no
-    // shortcut-triggered dispatch. Listing it in the
-    // `grid` group (not `modal`) tells the user this Esc is "for the
-    // grid", distinct from the modal group's "close dialog" Esc. Not
-    // flagged `splash` for the same reason as `focus-grid-search`
-    // above.
     action: 'clear-grid-search',
     group: 'grid',
     description: 'Clear grid search',

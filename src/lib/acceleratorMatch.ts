@@ -1,15 +1,4 @@
-/**
- * Accelerator strings (`CommandOrControl+Shift+K`) matched against DOM
- * keydown events.
- *
- * The dispatch table keeps its accelerator vocabulary; this module turns one
- * into the exact chord a keydown must carry. Keys are compared by
- * `KeyboardEvent.code` — the physical key — so the chord does not change with
- * the keyboard layout or with an Option modifier that changes the character
- * produced (macOS ⌘⌥F yields `ƒ`).
- */
 export interface KeyChord {
-  /** `KeyboardEvent.code` of the non-modifier key. */
   readonly code: string;
   readonly ctrl: boolean;
   readonly alt: boolean;
@@ -29,11 +18,6 @@ function codeFor(token: string): string | null {
   return null;
 }
 
-/**
- * Parse an accelerator for the current platform. `CommandOrControl` is ⌘ on
- * macOS and Ctrl elsewhere. Throws on a token it cannot express, so a typo in
- * the dispatch table fails a test instead of silently binding nothing.
- */
 export function parseAccelerator(accelerator: string, mac: boolean): KeyChord {
   let ctrl = false;
   let alt = false;
@@ -78,14 +62,6 @@ export function parseAccelerator(accelerator: string, mac: boolean): KeyChord {
   return { code, ctrl, alt, shift, meta };
 }
 
-/**
- * True when the keydown is exactly this chord: the same physical key and the
- * same modifier set. Extra modifiers do not match, so Ctrl+T does not fire on
- * Ctrl+Shift+T.
- *
- * Windows reports AltGr as Ctrl+Alt. AltGr types characters on many European
- * layouts, so a keydown with AltGraph held is a character, not a chord.
- */
 export function matchesAccelerator(chord: KeyChord, ev: KeyboardEvent): boolean {
   if (ev.isComposing) return false;
   if (ev.code !== chord.code) return false;

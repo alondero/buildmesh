@@ -3,60 +3,6 @@ import { useLayoutEffect, useRef } from 'react';
 import { GridFilterPopover } from './GridFilterPopover';
 import { useUIStore } from '../../stores/uiStore';
 
-/**
- * Grid search and persisted filter/sort controls (issues #998, #997, #2004).
- *
- * Lives in the slim top View Header — the same right-hand strip as the
- * ViewModeSwitcher. Search binds to `uiStore.gridSearchQuery`; the adjacent
- * popover exposes provider/status filters, sorting, counts and active chips.
- * A header reset restores the complete grid state in one action. Compact
- * widths preserve the window-control budget at the 900px minimum.
- *
- * ## Focus request flow
- *
- * The `focus-grid-search` window-shortcut handler does NOT
- * call any imperative API on this component. Instead it bumps
- * `useUIStore.focusGridSearchRequest`, a monotonically increasing counter.
- * This component subscribes to that counter in a `useLayoutEffect` and
- * calls `.focus()` + `.select()` on the rendered input every time the
- * counter changes. The counter pattern is the React-idiomatic "imperative
- * command from outside the component tree" channel: no ref forwarding,
- * no module-level singleton, no test-only `__resetXyzForTests` seam.
- * Two ⌘+F presses bump the counter 0 → 1 → 2, the effect fires twice,
- * the input is focused and re-selected on each press.
- *
- * `useLayoutEffect` (not `useEffect`) so the focus moves before the
- * browser paints — the user shouldn't see a single frame of "I pressed
- * Ctrl+F but the input didn't focus yet". Same timing reason other
- * focus-management code in this codebase uses the layout flavour.
- *
- * ## Esc handling
- *
- * Handled inline in the input's `onKeyDown` (not in App.tsx's window
- * keydown listener), so it only fires when the input itself has focus —
- * the `close-modal` window-level Esc still closes dialogs when the user
- * is not focused on the search. The behaviour matches the universal
- * search-bar pattern:
- *
- *   - query !== '' → first Esc clears the text (user can immediately
- *     type a new search; staying focused is the helpful default).
- *   - query === '' → Esc blurs the input and returns focus to the
- *     canvas, so the user can keep using the existing xterm / arrow
- *     shortcuts.
- *
- * `e.stopPropagation()` is called in both branches so the Esc never
- * bubbles to the modal / Single-mode Esc listeners — the user is
- * clearing a search or leaving it, not closing a dialog.
- *
- * ## Native search-cancel button
- *
- * `<input type="search">` renders a native ✕ in WebKit (macOS Tauri) and
- * Blink (Windows Tauri). Without the Tailwind arbitrary-variant CSS
- * `[&::-webkit-search-cancel-button]:appearance-none` the user would see
- * a stacked double-✕ (the native one plus our custom button below).
- * The `type="search"` is kept for the accessibility win (screen readers
- * announce the field as a search input) — we just hide the native UI.
- */
 export function GridControls({ hidden = false }: { hidden?: boolean }) {
   // Read the query directly — the selector returns a primitive, so
   // Zustand's default equality (`Object.is`) is the right behaviour:

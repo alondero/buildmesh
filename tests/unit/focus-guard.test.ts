@@ -74,9 +74,6 @@ describe('isTextInputFocused', () => {
     helper.tabIndex = 0;
     document.body.appendChild(helper);
     helper.focus();
-    // Without the carve-out this returned true and silently disabled the
-    // shortcut while the user was typing in a terminal — the entire
-    // reason the window shortcuts run before xterm sees the key.
     expect(isTextInputFocused()).toBe(false);
     helper.remove();
   });

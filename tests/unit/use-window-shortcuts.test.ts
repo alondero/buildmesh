@@ -1,16 +1,3 @@
-/**
- * `useWindowShortcuts` — app shortcuts scoped to the Buildmesh window.
- *
- * The shortcuts used to be OS-wide hotkeys (Tauri's global-shortcut plugin)
- * that were meant to be unregistered whenever the window lost focus. On
- * Windows the focus-lost event did not reliably arrive, so Buildmesh kept
- * Ctrl+T, Ctrl+F, Alt+G and the rest registered while another application was
- * in front: Ctrl+T in a browser spawned an agent in Buildmesh and never opened
- * the browser tab. The hook now listens for keydown in the window's capture
- * phase, which is where desktop apps built on web views (VS Code included)
- * dispatch their keybindings: a key pressed in another application never
- * reaches the window, and the capture phase runs before xterm.js sees the key.
- */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook } from '@testing-library/react';
 import { useWindowShortcuts } from '../../src/hooks/useWindowShortcuts';
@@ -51,8 +38,6 @@ describe('useWindowShortcuts', () => {
   beforeEach(() => {
     _resetShortcutRateGatesForTests();
     useUIStore.setState({ omnibarOpen: false });
-    // Stand-in for xterm.js's helper textarea: it handles every key itself
-    // and stops propagation, the way xterm does for keys it sends to the PTY.
     terminalTextarea = document.createElement('textarea');
     terminalTextarea.className = 'xterm-helper-textarea';
     document.body.appendChild(terminalTextarea);
@@ -67,6 +52,24 @@ describe('useWindowShortcuts', () => {
 
   afterEach(() => {
     document.body.innerHTML = '';
+  });
+
+  it('matches against the latest bindings and handler after a rerender', () => {
+    const first = vi.fn((): ShortcutDispatch => 'handled');
+    const second = vi.fn((): ShortcutDispatch => 'handled');
+    const { rerender } = renderHook(
+      ({ bindings, onTrigger }) => useWindowShortcuts({ bindings, onTrigger, mac: false }),
+      { initialProps: { bindings: BINDINGS, onTrigger: first } },
+    );
+
+    rerender({ bindings: [{ key: 'CommandOrControl+Shift+K', action: 'open-omnibar' }], onTrigger: second });
+
+    press(terminalTextarea, 'KeyT', { ctrl: true });
+    press(terminalTextarea, 'KeyK', { ctrl: true, shift: true });
+
+    expect(first).not.toHaveBeenCalled();
+    expect(second.mock.calls).toEqual([['open-omnibar', { repeat: false }]]);
+    expect(terminalSaw).toEqual(['KeyT']);
   });
 
   it('dispatches a bound chord pressed inside the window', () => {
@@ -108,8 +111,6 @@ describe('useWindowShortcuts', () => {
 
     expect(onTrigger).toHaveBeenCalledOnce();
     expect(terminalSaw).toEqual(['KeyT']);
-    // The textarea stand-in prevents default itself; what matters is that the
-    // hook let the event reach it.
     expect(ev.defaultPrevented).toBe(true);
   });
 
@@ -163,8 +164,6 @@ describe('useWindowShortcuts', () => {
     press(terminalTextarea, 'KeyK', { ctrl: true, shift: true });
     expect(useUIStore.getState().omnibarOpen).toBe(true);
 
-    // OS autorepeat while the chord is held must not flicker the omnibar
-    // closed and open again.
     press(terminalTextarea, 'KeyK', { ctrl: true, shift: true, repeat: true });
     press(terminalTextarea, 'KeyK', { ctrl: true, shift: true, repeat: true });
     expect(useUIStore.getState().omnibarOpen).toBe(true);

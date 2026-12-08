@@ -17,40 +17,9 @@ import { createShortcutGuard } from './shortcutGuard';
 import { readScope } from '../hooks/useScope';
 import type { ShortcutEntry } from './shortcutCatalog';
 
-/**
- * Table-driven window-shortcut dispatch (issue #2240).
- *
- * One row per shortcut action, carrying everything a shortcut needs to be
- * wired, guarded, displayed and tested:
- *
- *   - `accelerator` — the chord `useWindowShortcuts` matches inside the
- *     window, branched on platform (`null` for the `?` gesture, which App
- *     matches by character because the `?` key has no single key shape).
- *   - `guards` — the focus gate and the rate limiter (block-all cooldown vs.
- *     leading-edge throttle), declared as data so the dispatcher applies the
- *     focus check *before* the limiter. That ordering is load-bearing: a
- *     limiter records the press the moment it is consulted, so a
- *     focus-blocked press must never reach it or it would silently swallow
- *     the user's next deliberate press inside the window.
- *   - `run` — the effect.
- *   - `catalog` — the cheatsheet row. `shortcutCatalog.ts` derives its
- *     window-global entries from this table, so a binding, its guards and its
- *     discoverability surface can no longer drift apart.
- *
- * Why this exists: the wiring used to be a 170-line `if (action === ...)`
- * chain in `App.tsx` whose only test coverage was regexing that file's text,
- * so an action's id had to agree in three places (binding, branch, catalog)
- * and nothing but a substring match checked it. Tests now fire
- * `dispatchShortcut('some-action')` and assert the effect.
- */
 export interface ShortcutActionSpec {
   /** Stable action id — the join key with `SHORTCUT_CATALOG`. */
   readonly action: string;
-  /**
-   * Accelerator for this action, branched on platform. `null` when App
-   * matches the gesture itself (the `?` cheatsheet toggle — see that entry's
-   * comment).
-   */
   readonly accelerator: ((mac: boolean) => string) | null;
   readonly guards?: {
     /**
@@ -92,7 +61,6 @@ export type ShortcutDispatch =
   | 'handled'
   /** A text input held focus, so the press was dropped before the limiter. */
   | 'blocked-focus'
-  /** OS autorepeat of a held one-shot chord; only throttled actions repeat. */
   | 'blocked-repeat'
   /** The cooldown had not elapsed; the press was dropped. */
   | 'blocked-cooldown'
@@ -238,26 +206,6 @@ export const SHORTCUT_ACTIONS: readonly ShortcutActionSpec[] = [
     },
   },
   {
-    // Issue #731 — the `?` cheatsheet toggle has its own keydown listener in
-    // App rather than an accelerator, for two reasons:
-    //   1. `?` is shifted on US layouts and unmodified on some European
-    //      layouts, so an accelerator string would tie us to one key-shape per
-    //      platform and force two registrations. A keydown listener matches
-    //      `e.key` semantically, which is what the user means.
-    //   2. A focused xterm terminal sees the keystroke first — terminals are
-    //      the one place the user might type `?` as a literal character.
-    // So `accelerator` is null and App dispatches this action from its keydown
-    // listener; the guards below still run here. The `e.repeat` and
-    // `isTerminalFocused` checks stay in App because they are keydown-shape
-    // guards, not action guards:
-    //   - `e.repeat`: a held `?` autorepeats at ~30 Hz after ~500 ms on
-    //     Windows; without this guard the modal flickers open/closed for as
-    //     long as the user keeps the key down.
-    //   - `isTerminalFocused()`: typing `?` in an agent terminal is the user
-    //     asking the agent a question — the `?` is content, not a help
-    //     request. This is the inverse of the `isTextInputFocused` xterm
-    //     carve-out used by Alt+G (which DOES want to fire from a terminal
-    //     prompt).
     action: 'open-cheatsheet',
     accelerator: null,
     guards: {
@@ -274,22 +222,6 @@ export const SHORTCUT_ACTIONS: readonly ShortcutActionSpec[] = [
     },
   },
   {
-    // Issue #64 — Ctrl/Cmd+. cycles to the next agent node whose
-    // `status === 'awaiting_input'` in the active node's mesh, wrapping at the
-    // end. Matched in the window's capture phase, so the binding fires while
-    // an xterm terminal has focus — the typical state when the user notices a
-    // node waiting for input and wants to jump to it without clicking.
-    // `Period` is the `.` key, and `CommandOrControl` resolves to Cmd on
-    // macOS / Ctrl elsewhere, so the one string works cross-platform. Surfaced in the splash (not
-    // just the cheatsheet) because the typical use case is "I just noticed a
-    // node needs my input while I'm focused on a terminal prompt".
-    //
-    // No focus guard: the user is most likely focused on an xterm prompt (the
-    // reason they're noticing the agent needs input), and `isTextInputFocused`
-    // carves out the xterm-helper-textarea so this fires from a terminal
-    // prompt — exactly what we want. No rate limit either: rapid presses are
-    // a legitimate "skip through" gesture, and the cycle is purely
-    // synchronous so there's no IPC round-trip to rate-limit.
     action: 'jump-to-next-awaiting',
     accelerator: () => 'CommandOrControl+Period',
     run: () => { jumpToNextAwaitingNode(); },
@@ -302,18 +234,6 @@ export const SHORTCUT_ACTIONS: readonly ShortcutActionSpec[] = [
     },
   },
   {
-    // Issue #1409 — the Universal Command Omnibar. The chord MUST fire while
-    // an xterm terminal has focus, so it is a window shortcut matched before
-    // xterm sees the key (same reason as Ctrl+T). But bare CommandOrControl+K / +P would steal
-    // readline's Ctrl+K (kill-line) and Ctrl+P (previous-history) from every
-    // Win/Linux shell — the same war the Alt+Grid-toggle and Ctrl/Cmd+Alt+Arrow
-    // bindings already fought. So like the grid toggle, we branch the binding
-    // on platform: Cmd+K / Cmd+P on macOS (meta is free), and Ctrl+Shift+K /
-    // Ctrl+Shift+P elsewhere (Shift-augmented, no readline collision).
-    //
-    // The K/P distinction is carried in the action so the palette can
-    // preselect its mode; `toggleOmnibar` gives the universal "activation
-    // chord closes the open modal" behaviour.
     action: 'open-omnibar',
     accelerator: mac => (mac ? 'CommandOrControl+K' : 'CommandOrControl+Shift+K'),
     run: () => { useUIStore.getState().toggleOmnibar('files'); },
@@ -341,18 +261,6 @@ export const SHORTCUT_ACTIONS: readonly ShortcutActionSpec[] = [
     },
   },
   {
-    // Issue #668 — Alt+G (Win/Linux) / Cmd+G (macOS) toggles grid ↔ single
-    // view. The toggle logic (restore if maximized, else maximize the active
-    // node) is a pure store mutator in `src/lib/gridShortcuts.ts`; this row
-    // owns the platform wiring, the cooldown so a held key doesn't
-    // burst-toggle, and the text-input focus guard so typing an inline-renamed
-    // node header or a future search box doesn't accidentally collapse the
-    // grid.
-    //
-    // The accelerator vocabulary has no `AltOrCommand` combinator (only
-    // `CommandOrControl`, which means Cmd on Mac and Ctrl elsewhere), and issue
-    // #668 explicitly wants the mnemonic "G for Grid" on Windows/Linux, so the
-    // row branches on platform.
     action: 'toggle-maximize-grid',
     accelerator: mac => (mac ? 'CommandOrControl+G' : 'Alt+G'),
     guards: {
@@ -391,20 +299,6 @@ export const SHORTCUT_ACTIONS: readonly ShortcutActionSpec[] = [
       macKey: '⌘+⌥+G',
     },
   },
-  // --- Arrow traversal ----------------------------------------------------
-  // These bindings carry TWO modifiers (not bare Ctrl/Cmd+Arrow) because
-  // Ctrl+←/→ is the readline `backward-word` / `forward-word` gesture in
-  // bash/zsh/fish/PSReadLine and every node/python REPL. Window shortcuts are
-  // matched before xterm sees the keydown, so bare
-  // Ctrl+Arrow would silently steal word-movement whenever the user tries to
-  // fix a typo in a long agent prompt. Adding `Alt+` matches the Windows Snap
-  // / tmux prefix+Arrow / i3 / VS Code "Move Editor Group" precedent for pane
-  // navigation and collides with nothing.
-  //
-  // The four directions share ONE throttle (`key: 'arrow'`): the OS autorepeat
-  // flood is a property of the key being held, not of the direction, so a
-  // separate limiter per direction would let holding Left reset the budget and
-  // starve Right.
   {
     action: 'arrow-left',
     accelerator: () => 'CommandOrControl+Alt+ArrowLeft',
@@ -485,7 +379,6 @@ export const SHORTCUT_ACTIONS: readonly ShortcutActionSpec[] = [
 
 type ArrowDirection = 'left' | 'right' | 'up' | 'down';
 
-/** One chord `useWindowShortcuts` matches, and the action it dispatches. */
 export type ShortcutBinding = {
   key: string;
   action: string;
@@ -515,10 +408,6 @@ function arrowGuards(): NonNullable<ShortcutActionSpec['guards']> {
 
 const SPECS_BY_ACTION = new Map(SHORTCUT_ACTIONS.map(spec => [spec.action, spec]));
 
-/**
- * Every chord to match, for the platform the app is running on.
- * `App.tsx` hands this straight to `useWindowShortcuts`.
- */
 export function shortcutBindings(mac: boolean): ShortcutBinding[] {
   const bindings: ShortcutBinding[] = [];
   for (const spec of SHORTCUT_ACTIONS) {
@@ -528,19 +417,6 @@ export function shortcutBindings(mac: boolean): ShortcutBinding[] {
   return bindings;
 }
 
-/**
- * Run the action's handler and report what happened.
- *
- * Every caller gets the same answer — did the focus gate block it, was it a
- * held-key repeat, did the rate limiter block it, or did the handler run —
- * which is what lets tests assert behaviour instead of reading source. A
- * keydown caller that needs to know whether to `preventDefault()` can branch
- * on `'blocked-focus'` rather than re-implementing the guard.
- *
- * A held chord autorepeats. Only throttled actions (the grid arrows) act on
- * the repeats; every other action runs once per press, the way the OS
- * delivered these chords before they moved into the window.
- */
 export function dispatchShortcut(action: string, press: { repeat?: boolean } = {}): ShortcutDispatch {
   const spec = SPECS_BY_ACTION.get(action);
   if (!spec) return 'unknown-action';
@@ -562,12 +438,6 @@ export function globalShortcutCatalogEntries(): ShortcutEntry[] {
   return SHORTCUT_ACTIONS.map(spec => ({ action: spec.action, ...spec.catalog }));
 }
 
-/**
- * @internal — drops every memoised limiter so a test starts with no cooldown
- * and no throttle spent. The limiters are deliberately process-wide (they must
- * survive an App remount), which means a test that fires a burst of presses
- * would otherwise leave the next case's first press swallowed.
- */
 export function _resetShortcutRateGatesForTests(): void {
   rateGates.clear();
 }

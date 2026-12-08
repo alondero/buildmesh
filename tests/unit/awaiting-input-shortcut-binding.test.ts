@@ -10,22 +10,6 @@ import { useUIStore } from '../../src/stores/uiStore';
 import { makeAgentNode } from './helpers/makeAgentNode';
 import { seedAgentNodes } from './helpers/seedAgentNodes';
 
-/**
- * The Ctrl/Cmd+. binding for the "jump to next awaiting node" cycle (issue
- * #64), fired through the dispatcher (issue #2240).
- *
- * Window shortcuts are matched in the capture phase (before xterm.js sees the
- * keydown), so this binding fires even when an agent terminal has focus —
- * exactly the state the user is in when they notice a node is waiting for
- * input. The accelerator is `CommandOrControl+Period`: `Period` is the `.`
- * key's `KeyboardEvent.code`, and `CommandOrControl` resolves to Cmd on macOS
- * and Ctrl on Windows/Linux, so one string covers both platforms.
- *
- * The previous version of this file read `src/App.tsx` and regexed for
- * `key:`-then-`action:` pairs plus a character-budget window between the branch
- * and its call site. That broke whenever the branch grew, and it never proved
- * the binding did anything. Now the action is fired and the store is read.
- */
 describe('jump-to-next-awaiting dispatch (issue #64)', () => {
   beforeEach(() => {
     _resetShortcutRateGatesForTests();

@@ -1,16 +1,3 @@
-/**
- * Buildmesh registers no OS-wide hotkeys.
- *
- * An OS-wide hotkey is delivered to the registering process whichever
- * application is in front, and Windows does not deliver the keystroke to the
- * foreground application at all. Buildmesh's app shortcuts used to be
- * registered that way and unregistered on focus loss; when the focus-lost
- * event did not arrive, Ctrl+T in a browser spawned a Buildmesh agent instead
- * of opening a tab. App shortcuts are matched inside the window now
- * (`useWindowShortcuts`), and this test keeps the OS-wide registration path
- * out of every layer that could reintroduce it: the npm package, the Rust
- * plugin, its capability permissions and any source import.
- */
 import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';

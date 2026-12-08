@@ -7,14 +7,6 @@ import type { AgentNode } from '../../src/types/generated/AgentNode';
 import type { SessionStatus } from '../../src/types/generated/SessionStatus';
 import { seedAgentNodes } from './helpers/seedAgentNodes';
 
-/**
- * Tests for the Ctrl/Cmd+. cycle logic (issue #64). The cycle is a pure
- * store-mutator seam (src/lib/awaitingInputShortcuts.ts) — same shape as
- * `toggleGridMaximize` in src/lib/gridShortcuts.ts — so we exercise it by
- * seeding the agentNodeStore and asserting on `activeNodeId` after each
- * call. No DOM, no IPC, no keydown listener: the App.tsx wiring is
- * pinned separately by `tests/unit/shortcut-catalog-binding.test.ts`.
- */
 
 // Minimal-but-valid AgentNode factory. Mirrors the precedent in
 // `tests/unit/grid-shortcuts.test.ts`. Spread defaults keep new fields from

@@ -1,13 +1,3 @@
-/**
- * The window-scoped accelerator matcher.
- *
- * App shortcuts are matched against keydown events inside the Buildmesh window
- * rather than registered with the OS, so a chord pressed in another
- * application (Ctrl+T in a browser) never reaches Buildmesh. The matcher
- * keeps the accelerator strings the dispatch table already uses and compares
- * them with the physical key (`KeyboardEvent.code`), so a layout or an Option
- * modifier that changes the produced character does not change the match.
- */
 import { describe, it, expect } from 'vitest';
 import { matchesAccelerator, parseAccelerator } from '../../src/lib/acceleratorMatch';
 import { SHORTCUT_ACTIONS, shortcutBindings } from '../../src/lib/shortcutDispatch';
@@ -77,16 +67,12 @@ describe('matchesAccelerator', () => {
   });
 
   it('matches by physical key, so the produced character does not matter', () => {
-    // macOS Option+F produces "ƒ"; a non-Latin layout produces a non-Latin
-    // letter for the T key. The chord is still the same key.
     const cmdOptF = parseAccelerator('CommandOrControl+Alt+F', true);
     expect(matchesAccelerator(cmdOptF, keydown('KeyF', { meta: true, alt: true }, 'ƒ'))).toBe(true);
     expect(matchesAccelerator(ctrlT, keydown('KeyT', { ctrl: true }, 'е'))).toBe(true);
   });
 
   it('does not treat AltGr (reported as Ctrl+Alt on Windows) as a Ctrl+Alt chord', () => {
-    // AltGr+G types a character on some European layouts; it must reach the
-    // terminal rather than rotate the grid modes.
     const ctrlAltG = parseAccelerator('CommandOrControl+Alt+G', false);
     expect(matchesAccelerator(ctrlAltG, keydown('KeyG', { ctrl: true, alt: true }, 'g'))).toBe(true);
     expect(matchesAccelerator(ctrlAltG, keydown('KeyG', { ctrl: true, alt: true, altGraph: true }, 'ģ'))).toBe(false);

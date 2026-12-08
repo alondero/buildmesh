@@ -109,11 +109,6 @@ describe('resolveKeyAction', () => {
       expect(resolveKeyAction(makeState({ ctrlKey: true, key: 'f' }))).toBe('passthrough');
     });
 
-    // Regression for issue #1568 — xterm must NOT claim Ctrl+Shift+K
-    // because the Omnibar's window shortcut (`open-omnibar`) owns that
-    // chord on Win/Linux. Per the rule in docs/development/terminals.md
-    // the terminal-side gesture remapped to Ctrl+Shift+L rather than
-    // being deleted.
     it('Ctrl+Shift+K → passthrough (Omnibar owns the chord, issue #1568)', () => {
       expect(resolveKeyAction(makeState({ ctrlKey: true, shiftKey: true, key: 'k' }))).toBe('passthrough');
     });
