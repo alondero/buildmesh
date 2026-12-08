@@ -1,5 +1,11 @@
 import { categorisePath } from './ci/changed-scope.mjs';
+import { VITEST_READS_FROM_SRC_TAURI } from './vitest-rust-inputs.mjs';
 import { stripVTControlCharacters } from 'node:util';
+
+// Re-exported for the audit in tests/agent-infra/harness.test.mjs. The list
+// itself lives in scripts/vitest-rust-inputs.mjs so the local plan and CI's
+// classification read the same inputs (issue #2323).
+export { VITEST_READS_FROM_SRC_TAURI };
 
 // Input sets. A gate lists the paths it provably does NOT read (regex sources,
 // so the plan stays JSON-serialisable); every other tracked or untracked path is
@@ -17,11 +23,6 @@ import { stripVTControlCharacters } from 'node:util';
 //    checks what rust-tests regenerated, so it must never be reused alone.
 const DOCS = '^docs/';
 const FRONTEND_BUILD_IGNORES = [DOCS, '^src-tauri/'];
-// A Vitest file that starts reading another src-tauri file must add it here
-// (the drift guard in tests/agent-infra/harness.test.mjs flags new references).
-// `src/(?:$|…)` — the bare `src/` alternative is the dead-code policy test,
-// which walks the whole Rust tree rather than one named file.
-export const VITEST_READS_FROM_SRC_TAURI = ['capabilities/', 'Cargo\\.', 'tauri[^/]*\\.json$', 'src/(?:$|commands/|services/mod\\.rs$|startup/mod\\.rs$|http/routes/|lib\\.rs$|agent/process/commands\\.rs$|agent/provider/adapters/opencode(?:2)?_attention_plugin\\.(?:js|ts)$)'];
 const FRONTEND_TEST_IGNORES = ['^docs/(?!brand/)', `^src-tauri/(?!(?:${VITEST_READS_FROM_SRC_TAURI.join('|')}))`];
 const RUST_IGNORES = [DOCS, '^android/', '^tests/'];
 

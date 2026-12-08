@@ -11,8 +11,43 @@ import { categorisePath, classifyPaths } from '../../scripts/ci/changed-scope.mj
 const script = fileURLToPath(new URL('../../scripts/ci/changed-scope.mjs', import.meta.url));
 
 test('rust-only changes run the Rust graph and skip the frontend suites', () => {
-  assert.deepEqual(classifyPaths(['src-tauri/src/lib.rs']), { rust: true, frontend: false });
-  assert.deepEqual(classifyPaths(['src-tauri/Cargo.toml']), { rust: true, frontend: false });
+  assert.deepEqual(classifyPaths(['src-tauri/src/services/mesh.rs']), { rust: true, frontend: false });
+  assert.deepEqual(classifyPaths(['src-tauri/src/db/mod.rs']), { rust: true, frontend: false });
+});
+
+// Issue #2323: Cargo does not enforce the invariants these files hold for the
+// JavaScript contract tests, so a change to them must also run Vitest.
+test('src-tauri paths a Vitest contract test reads run both graphs', () => {
+  const paths = [
+    'src-tauri/src/lib.rs',
+    'src-tauri/Cargo.toml',
+    'src-tauri/Cargo.lock',
+    'src-tauri/tauri.conf.json',
+    'src-tauri/capabilities/default.json',
+    'src-tauri/src/commands/mesh.rs',
+    'src-tauri/src/http/routes/attention.rs',
+    'src-tauri/src/services/mod.rs',
+    'src-tauri/src/startup/mod.rs',
+    'src-tauri/src/agent/process/commands.rs',
+    'src-tauri/src/agent/provider/adapters/opencode_attention_plugin.js',
+  ];
+  for (const path of paths) {
+    assert.equal(categorisePath(path), 'both', path);
+    assert.deepEqual(classifyPaths([path]), { rust: true, frontend: true }, path);
+  }
+});
+
+// The rest of src-tauri/src is Rust-only: reserving the frontend suites for the
+// audited contract inputs keeps the Rust-only savings the split exists for.
+test('ordinary Rust implementation files stay Rust-only', () => {
+  for (const path of [
+    'src-tauri/src/agent/spawn.rs',
+    'src-tauri/src/services/transcript_reader/mod.rs',
+    'src-tauri/src/http/ws.rs',
+  ]) {
+    assert.equal(categorisePath(path), 'rust', path);
+    assert.deepEqual(classifyPaths([path]), { rust: true, frontend: false }, path);
+  }
 });
 
 test('frontend-only changes run the frontend suites and skip the Rust graph', () => {
@@ -57,6 +92,7 @@ test('scripts controlling Rust verification or supplying Rust build inputs run b
   for (const path of [
     'scripts/harness.mjs',
     'scripts/harness-plan.mjs',
+    'scripts/vitest-rust-inputs.mjs',
     'scripts/harness-check.mjs',
     'scripts/harness-lanes.mjs',
     'scripts/harness-state.mjs',
