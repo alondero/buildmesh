@@ -3,11 +3,26 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { run } from '../../scripts/rust-test-shards.mjs';
+import { run, testEnvironment } from '../../scripts/rust-test-shards.mjs';
+
+test('a test binary gets the Cargo config [env] only where the caller has not set the variable, as cargo test does', () => {
+  const crate = mkdtempSync(join(tmpdir(), 'buildmesh-shard-env-'));
+  try {
+    mkdirSync(join(crate, '.cargo'));
+    writeFileSync(join(crate, '.cargo', 'config.toml'), '[env]\nTS_RS_EXPORT_DIR = "../src/types/generated"\nOTHER = "from-config"\n');
+    const env = testEnvironment({ TS_RS_EXPORT_DIR: 'C:/private/bindings' }, crate);
+    assert.equal(env.TS_RS_EXPORT_DIR, 'C:/private/bindings');
+    assert.equal(env.OTHER, 'from-config');
+    assert.equal(env.CARGO_MANIFEST_DIR, crate);
+    assert.equal(testEnvironment({}, crate).TS_RS_EXPORT_DIR, '../src/types/generated');
+  } finally {
+    rmSync(crate, { recursive: true, force: true });
+  }
+});
 
 // Short enough to keep the suite quick, long enough that the child's own output
 // is in the pipe before the cap expires.
