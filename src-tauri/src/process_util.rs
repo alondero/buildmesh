@@ -354,11 +354,10 @@ pub fn kill_process_tree(_pid: u32) {}
 /// regression exercises the sequence production uses rather than only its
 /// weakest fallback.
 pub fn kill_process_tree_contained(job: Option<&JobHandle>, pid: Option<u32>) {
-    if let Some(job) = job {
-        job.terminate();
-    }
-    if let Some(pid) = pid {
-        kill_process_tree(pid);
+    match (job, pid) {
+        (Some(job), _) => job.terminate(),
+        (None, Some(pid)) => kill_process_tree(pid),
+        (None, None) => {}
     }
 }
 
