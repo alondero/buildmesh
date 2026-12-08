@@ -20,6 +20,7 @@ vi.mock('../../src/lib/tauri', () => ({
   dismissWorktreeCleanup: vi.fn(),
   diagnoseWorktreeCleanupBlockers: vi.fn(),
   releaseWorktreeCleanupBlocker: vi.fn(),
+  releaseWorktreeCleanupHandles: vi.fn(),
 }));
 
 const BLOCKED: PendingWorktreeRemoval = {
@@ -39,6 +40,9 @@ const HOLDER: BlockingProcess = {
   executable_path: 'C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe',
   reason: 'working-directory',
   detail: 'C:/repo/.claude/worktrees/agent-node/child',
+  handle_count: 1,
+  exited: false,
+  recommended_action: 'end-process',
 };
 
 const mocked = api as unknown as {
@@ -47,17 +51,19 @@ const mocked = api as unknown as {
   dismissWorktreeCleanup: ReturnType<typeof vi.fn>;
   diagnoseWorktreeCleanupBlockers: ReturnType<typeof vi.fn>;
   releaseWorktreeCleanupBlocker: ReturnType<typeof vi.fn>;
+  releaseWorktreeCleanupHandles: ReturnType<typeof vi.fn>;
 };
 
 describe('blocked cleanup store (#2139)', () => {
   beforeEach(() => {
-    useBlockedCleanupStore.setState({ entries: [], isOpen: false, loading: false, blockers: {}, actionStatus: {} });
+    useBlockedCleanupStore.setState({ entries: [], isOpen: false, loading: false, blockers: {}, actionStatus: {}, pendingAction: null });
     useToastStore.setState({ toasts: [], notifications: [], cleanupError: null, worktreeRevision: 0 });
     mocked.listPendingWorktreeRemovals.mockReset();
     mocked.retryWorktreeCleanup.mockReset();
     mocked.dismissWorktreeCleanup.mockReset();
     mocked.diagnoseWorktreeCleanupBlockers.mockReset();
     mocked.releaseWorktreeCleanupBlocker.mockReset();
+    mocked.releaseWorktreeCleanupHandles.mockReset();
   });
 
   it('opens by fetching the live queue instead of trusting the event payload', async () => {
@@ -228,24 +234,24 @@ describe('blocked cleanup store (#2139)', () => {
       isOpen: true,
       blockers: { [BLOCKED.worktree_path]: [HOLDER] },
     });
-    useBlockedCleanupStore.getState().requestRelease(BLOCKED.worktree_path, HOLDER);
+    useBlockedCleanupStore.getState().requestAction(BLOCKED.worktree_path, HOLDER, 'end-process');
 
-    await useBlockedCleanupStore.getState().confirmRelease();
+    await useBlockedCleanupStore.getState().confirmAction();
 
     expect(mocked.releaseWorktreeCleanupBlocker).toHaveBeenCalledWith(
       BLOCKED.worktree_path,
       5212,
     );
     const state = useBlockedCleanupStore.getState();
-    expect(state.pendingKill).toBeNull();
+    expect(state.pendingAction).toBeNull();
     expect(state.blockers[BLOCKED.worktree_path]).toBeUndefined();
     expect(state.entries).toEqual([]);
     expect(state.isOpen).toBe(false);
   });
 
   it('does nothing when a release is confirmed with nothing pending', async () => {
-    useBlockedCleanupStore.getState().cancelRelease();
-    await useBlockedCleanupStore.getState().confirmRelease();
+    useBlockedCleanupStore.getState().cancelAction();
+    await useBlockedCleanupStore.getState().confirmAction();
     expect(mocked.releaseWorktreeCleanupBlocker).not.toHaveBeenCalled();
   });
 
@@ -260,13 +266,125 @@ describe('blocked cleanup store (#2139)', () => {
       isOpen: true,
       blockers: { [BLOCKED.worktree_path]: [HOLDER] },
     });
-    useBlockedCleanupStore.getState().requestRelease(BLOCKED.worktree_path, HOLDER);
+    useBlockedCleanupStore.getState().requestAction(BLOCKED.worktree_path, HOLDER, 'end-process');
 
-    await useBlockedCleanupStore.getState().confirmRelease();
+    await useBlockedCleanupStore.getState().confirmAction();
 
     const state = useBlockedCleanupStore.getState();
     expect(state.entries).toEqual([BLOCKED], 'the blocked cleanup stays until it is resolved');
     expect(state.actionStatus[BLOCKED.worktree_path]).toMatch(/no longer holding/);
+    expect(mocked.retryWorktreeCleanup).not.toHaveBeenCalled();
+  });
+
+  const WATCHER: BlockingProcess = {
+    ...HOLDER,
+    pid: 7001,
+    name: 'explorer.exe',
+    reason: 'open-handle',
+    handle_count: 3,
+    recommended_action: 'release-handles',
+  };
+  const OURSELVES: BlockingProcess = {
+    ...WATCHER,
+    pid: 7002,
+    name: 'buildmesh.exe',
+    recommended_action: 'none',
+  };
+
+  it('releasing a holder closes its handles, leaves it running, and then retries', async () => {
+    mocked.releaseWorktreeCleanupHandles.mockResolvedValue(3);
+    mocked.retryWorktreeCleanup.mockResolvedValue({ status: 'removed', record: null });
+    useBlockedCleanupStore.setState({
+      entries: [BLOCKED],
+      isOpen: true,
+      blockers: { [BLOCKED.worktree_path]: [WATCHER] },
+    });
+    useBlockedCleanupStore.getState().requestAction(BLOCKED.worktree_path, WATCHER, 'release-handles');
+    expect(mocked.releaseWorktreeCleanupHandles).not.toHaveBeenCalled();
+
+    await useBlockedCleanupStore.getState().confirmAction();
+
+    expect(mocked.releaseWorktreeCleanupHandles).toHaveBeenCalledWith(BLOCKED.worktree_path, 7001);
+    expect(mocked.releaseWorktreeCleanupBlocker).not.toHaveBeenCalled();
+    expect(mocked.retryWorktreeCleanup).toHaveBeenCalledWith(BLOCKED.worktree_path);
+    expect(useBlockedCleanupStore.getState().entries).toEqual([]);
+  });
+
+  it('force remove diagnoses afresh and waits for one confirmation before touching anything', async () => {
+    mocked.diagnoseWorktreeCleanupBlockers.mockResolvedValue([HOLDER, WATCHER, OURSELVES]);
+    mocked.releaseWorktreeCleanupBlocker.mockResolvedValue(undefined);
+    mocked.releaseWorktreeCleanupHandles.mockResolvedValue(3);
+    mocked.retryWorktreeCleanup.mockResolvedValue({ status: 'removed', record: null });
+    useBlockedCleanupStore.setState({ entries: [BLOCKED], isOpen: true, blockers: {} });
+
+    await useBlockedCleanupStore.getState().requestForceRemove(BLOCKED.worktree_path);
+
+    const pending = useBlockedCleanupStore.getState().pendingAction;
+    expect(pending?.force).toBe(true);
+    expect(pending?.steps.map((step) => [step.process.pid, step.action])).toEqual([
+      [5212, 'end-process'],
+      [7001, 'release-handles'],
+    ]);
+    expect(useBlockedCleanupStore.getState().blockers[BLOCKED.worktree_path]).toEqual([
+      HOLDER,
+      WATCHER,
+      OURSELVES,
+    ]);
+    expect(mocked.releaseWorktreeCleanupBlocker).not.toHaveBeenCalled();
+    expect(mocked.releaseWorktreeCleanupHandles).not.toHaveBeenCalled();
+    expect(mocked.retryWorktreeCleanup).not.toHaveBeenCalled();
+
+    await useBlockedCleanupStore.getState().confirmAction();
+
+    expect(mocked.releaseWorktreeCleanupBlocker.mock.calls).toEqual([[BLOCKED.worktree_path, 5212]]);
+    expect(mocked.releaseWorktreeCleanupHandles.mock.calls).toEqual([[BLOCKED.worktree_path, 7001]]);
+    expect(mocked.retryWorktreeCleanup).toHaveBeenCalledTimes(1);
+    expect(useBlockedCleanupStore.getState().entries).toEqual([]);
+  });
+
+  it('force remove with nothing to end or release goes straight to a retry', async () => {
+    mocked.diagnoseWorktreeCleanupBlockers.mockResolvedValue([OURSELVES]);
+    mocked.retryWorktreeCleanup.mockResolvedValue({ status: 'still-blocked', record: BLOCKED });
+    useBlockedCleanupStore.setState({ entries: [BLOCKED], isOpen: true });
+
+    await useBlockedCleanupStore.getState().requestForceRemove(BLOCKED.worktree_path);
+
+    expect(useBlockedCleanupStore.getState().pendingAction).toBeNull();
+    expect(mocked.retryWorktreeCleanup).toHaveBeenCalledWith(BLOCKED.worktree_path);
+  });
+
+  it('a refused step does not stop the others and stays visible while the folder is still held', async () => {
+    mocked.diagnoseWorktreeCleanupBlockers.mockResolvedValue([HOLDER, WATCHER]);
+    mocked.releaseWorktreeCleanupBlocker.mockRejectedValue(new Error('process 5212 is no longer holding'));
+    mocked.releaseWorktreeCleanupHandles.mockResolvedValue(3);
+    mocked.retryWorktreeCleanup.mockResolvedValue({ status: 'still-blocked', record: BLOCKED });
+    useBlockedCleanupStore.setState({ entries: [BLOCKED], isOpen: true });
+    await useBlockedCleanupStore.getState().requestForceRemove(BLOCKED.worktree_path);
+
+    await useBlockedCleanupStore.getState().confirmAction();
+
+    expect(mocked.releaseWorktreeCleanupHandles).toHaveBeenCalledWith(BLOCKED.worktree_path, 7001);
+    expect(mocked.retryWorktreeCleanup).toHaveBeenCalledTimes(1);
+    const status = useBlockedCleanupStore.getState().actionStatus[BLOCKED.worktree_path];
+    expect(status).toMatch(/Still blocked/);
+    expect(status).toMatch(/Couldn't end process 5212.*no longer holding/);
+  });
+
+  it('a force remove whose dialog closed during the diagnosis asks for nothing', async () => {
+    let finishDiagnosis: (processes: BlockingProcess[]) => void = () => {};
+    mocked.diagnoseWorktreeCleanupBlockers.mockReturnValue(
+      new Promise<BlockingProcess[]>((resolve) => {
+        finishDiagnosis = resolve;
+      }),
+    );
+    useBlockedCleanupStore.setState({ entries: [BLOCKED], isOpen: true });
+
+    const request = useBlockedCleanupStore.getState().requestForceRemove(BLOCKED.worktree_path);
+    useBlockedCleanupStore.getState().close();
+    finishDiagnosis([HOLDER]);
+    await request;
+
+    expect(useBlockedCleanupStore.getState().pendingAction).toBeNull();
     expect(mocked.retryWorktreeCleanup).not.toHaveBeenCalled();
   });
 

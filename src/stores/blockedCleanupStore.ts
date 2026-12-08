@@ -24,6 +24,18 @@ import { readWorktreeNotifications, worktreeNotices } from '../lib/worktreeNotif
 import type { PendingWorktreeRemoval } from '../types/generated/PendingWorktreeRemoval';
 import type { BlockingProcess } from '../types/generated/BlockingProcess';
 import type { WorktreeCleanupRetry } from '../types/generated/WorktreeCleanupRetry';
+import { recommendedHolderAction, type HolderAction } from '../lib/worktreeCleanupDiagnostics';
+
+export interface HolderStep {
+  process: BlockingProcess;
+  action: HolderAction;
+}
+
+export interface PendingHolderAction {
+  path: string;
+  steps: HolderStep[];
+  force: boolean;
+}
 
 interface BlockedCleanupState {
   entries: PendingWorktreeRemoval[];
@@ -37,18 +49,17 @@ interface BlockedCleanupState {
   blockers: Record<string, BlockingProcess[]>;
   /** path -> transient status line for the last action on it. */
   actionStatus: Record<string, string>;
-  /** The process the user is being asked to confirm ending, if any. */
-  pendingKill: { path: string; process: BlockingProcess } | null;
+  pendingAction: PendingHolderAction | null;
   /** Fetch the queue and open the dialog. */
   open: (selectedPath?: string) => Promise<void>;
   close: () => void;
   retry: (path: string) => Promise<void>;
   dismiss: (path: string) => Promise<void>;
   diagnose: (path: string) => Promise<void>;
-  /** Ask the user to confirm before ending a diagnosed process. */
-  requestRelease: (path: string, process: BlockingProcess) => void;
-  cancelRelease: () => void;
-  confirmRelease: () => Promise<void>;
+  requestAction: (path: string, process: BlockingProcess, action: HolderAction) => void;
+  requestForceRemove: (path: string) => Promise<void>;
+  cancelAction: () => void;
+  confirmAction: () => Promise<void>;
 }
 
 let dialogRequest = 0;
@@ -59,7 +70,7 @@ export const useBlockedCleanupStore = create<BlockedCleanupState>((set, get) => 
   loading: false,
   blockers: {},
   actionStatus: {},
-  pendingKill: null,
+  pendingAction: null,
 
   open: async (selectedPath) => {
     const owner = ++dialogRequest;
@@ -81,7 +92,7 @@ export const useBlockedCleanupStore = create<BlockedCleanupState>((set, get) => 
     }
   },
 
-  close: () => { ++dialogRequest; set({ isOpen: false, loading: false, pendingKill: null }); },
+  close: () => { ++dialogRequest; set({ isOpen: false, loading: false, pendingAction: null }); },
 
   retry: async (path) => {
     set((state) => ({ actionStatus: { ...state.actionStatus, [path]: 'Retrying…' } }));
@@ -214,26 +225,81 @@ export const useBlockedCleanupStore = create<BlockedCleanupState>((set, get) => 
     }
   },
 
-  requestRelease: (path, process) => set({ pendingKill: { path, process } }),
-  cancelRelease: () => set({ pendingKill: null }),
+  requestAction: (path, process, action) =>
+    set({ pendingAction: { path, steps: [{ process, action }], force: false } }),
 
-  confirmRelease: async () => {
-    const pending = get().pendingKill;
-    if (!pending) return;
-    const { path, process } = pending;
-    set({ pendingKill: null });
-    set((state) => ({ actionStatus: { ...state.actionStatus, [path]: `Ending process ${process.pid}…` } }));
+  requestForceRemove: async (path) => {
+    set((state) => ({ actionStatus: { ...state.actionStatus, [path]: 'Checking what is holding the folder…' } }));
+    const owner = dialogRequest;
+    let processes: BlockingProcess[];
     try {
-      // The backend re-diagnoses and refuses a pid that is not a current
-      // blocker of this worktree, which is the defence against id reuse.
-      await api.releaseWorktreeCleanupBlocker(path, process.pid);
-      set((state) => ({ blockers: withoutKey(state.blockers, path) }));
-      await get().retry(path);
+      processes = await api.diagnoseWorktreeCleanupBlockers(path);
     } catch (error) {
+      if (owner !== dialogRequest) return;
+      set((state) => ({
+        actionStatus: { ...state.actionStatus, [path]: `Diagnosis failed: ${String(error)}` },
+      }));
+      return;
+    }
+    if (owner !== dialogRequest) return;
+    const steps: HolderStep[] = [];
+    for (const process of processes) {
+      const action = recommendedHolderAction(process);
+      if (action) steps.push({ process, action });
+    }
+    set((state) => ({ blockers: { ...state.blockers, [path]: processes } }));
+    if (steps.length === 0) {
+      await get().retry(path);
+      return;
+    }
+    set((state) => ({
+      pendingAction: { path, steps, force: true },
+      actionStatus: withoutKey(state.actionStatus, path),
+    }));
+  },
+
+  cancelAction: () => set({ pendingAction: null }),
+
+  confirmAction: async () => {
+    const pending = get().pendingAction;
+    if (!pending) return;
+    const { path, steps } = pending;
+    set({ pendingAction: null });
+    const failures: string[] = [];
+    let applied = 0;
+    for (const { process, action } of steps) {
+      const ending = action === 'end-process';
       set((state) => ({
         actionStatus: {
           ...state.actionStatus,
-          [path]: `Couldn't end process ${process.pid}: ${String(error)}`,
+          [path]: ending
+            ? `Ending process ${process.pid}…`
+            : `Releasing the handles of process ${process.pid}…`,
+        },
+      }));
+      try {
+        if (ending) await api.releaseWorktreeCleanupBlocker(path, process.pid);
+        else await api.releaseWorktreeCleanupHandles(path, process.pid);
+        applied += 1;
+      } catch (error) {
+        failures.push(
+          ending
+            ? `Couldn't end process ${process.pid}: ${String(error)}`
+            : `Couldn't release the handles of process ${process.pid}: ${String(error)}`,
+        );
+      }
+    }
+    if (applied === 0) {
+      set((state) => ({ actionStatus: { ...state.actionStatus, [path]: failures.join(' ') } }));
+      return;
+    }
+    set((state) => ({ blockers: withoutKey(state.blockers, path) }));
+    await get().retry(path);
+    if (failures.length > 0 && get().entries.some((entry) => entry.worktree_path === path)) {
+      set((state) => ({
+        actionStatus: {
+          ...state.actionStatus,
+          [path]: [state.actionStatus[path], ...failures].filter(Boolean).join(' '),
         },
       }));
     }

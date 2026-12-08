@@ -21,7 +21,41 @@ const OPERATION_LABELS: Record<string, string> = {
   'rename-worktree-to-staging': 'Moving the folder aside to remove it',
   'delete-staged-worktree': 'Deleting the moved-aside folder',
   'prune-worktree-admin-entry': 'Cleaning up the git worktree entry',
+  'delete-worktree-in-place': 'Deleting the folder where it stands',
 };
+
+const REASON_LABELS: Record<string, string> = {
+  'working-directory': 'running inside the folder',
+  'executable-inside-worktree': 'started from a program inside the folder',
+  'open-handle': 'has the folder open',
+};
+
+export type HolderAction = 'end-process' | 'release-handles';
+
+export function holderSummary(process: BlockingProcess): string {
+  const parts = [
+    `${process.name ?? 'unknown process'} (pid ${process.pid})`,
+    REASON_LABELS[process.reason] ?? process.reason,
+  ];
+  if (process.exited) parts.push('already exited');
+  if (process.handle_count > 0) {
+    parts.push(`${process.handle_count} open ${process.handle_count === 1 ? 'handle' : 'handles'}`);
+  }
+  return parts.join(' — ');
+}
+
+export function holderActions(process: BlockingProcess): HolderAction[] {
+  if (process.recommended_action === 'none') return [];
+  const actions: HolderAction[] = [];
+  if (process.handle_count > 0) actions.push('release-handles');
+  if (!process.exited) actions.push('end-process');
+  return actions;
+}
+
+export function recommendedHolderAction(process: BlockingProcess): HolderAction | null {
+  const recommended = process.recommended_action;
+  return recommended === 'end-process' || recommended === 'release-handles' ? recommended : null;
+}
 
 const NEVER_ATTEMPTED = 0;
 
@@ -70,7 +104,11 @@ export function formatCleanupDiagnostics(
     lines.push(`Processes holding the folder (${blockers.length}):`);
     for (const blocker of blockers) {
       const who = blocker.name ?? 'unknown';
-      lines.push(`  - ${who} (pid ${blocker.pid}) — ${blocker.reason}: ${blocker.detail}`);
+      const state = blocker.exited ? ', already exited' : '';
+      lines.push(
+        `  - ${who} (pid ${blocker.pid}${state}) — ${blocker.reason}: ${blocker.detail} ` +
+          `[${blocker.handle_count} open handle(s)]`,
+      );
     }
   }
   return lines.join('\n');

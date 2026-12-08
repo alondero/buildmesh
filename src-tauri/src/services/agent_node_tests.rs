@@ -513,6 +513,261 @@ fn a_changed_blocker_warns_again() {
 
 /// Test helper: a failure for a specific step of the worktree-removal
 /// vocabulary, so a test can say which step broke.
+#[cfg(windows)]
+fn watch(directory: &Path) -> fs::File {
+    use std::os::windows::fs::OpenOptionsExt;
+    const FILE_LIST_DIRECTORY: u32 = 0x1;
+    const FILE_SHARE_ALL: u32 = 0x7;
+    const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+    fs::OpenOptions::new()
+        .access_mode(FILE_LIST_DIRECTORY)
+        .share_mode(FILE_SHARE_ALL)
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+        .open(directory)
+        .expect("open a watcher-style directory handle")
+}
+
+#[cfg(windows)]
+fn sleeper_in(directory: &Path) -> crate::env::test_helpers::ScopedChild {
+    let mut command = crate::process_util::command_no_window("ping");
+    command
+        .args(["-n", "600", "127.0.0.1"])
+        .current_dir(directory)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    let child = crate::env::test_helpers::ScopedChild::spawn(command);
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    child
+}
+
+#[cfg(windows)]
+fn enqueue_worktree(root: &TempDir, root_repo: &git2::Repository, name: &str) -> (PathBuf, String) {
+    let worktree = add_worktree(root_repo, root, name);
+    let path = worktree.to_string_lossy().to_string();
+    db::enqueue_worktree_removal_inner(&db::write_conn(), &path, name).unwrap();
+    (worktree, path)
+}
+
+#[cfg(windows)]
+#[test]
+fn drain_removes_a_worktree_held_only_by_a_watcher() {
+    let _db = crate::db::test_support::isolated();
+    let root = TempDir::new();
+    let root_repo = init_repo(root.path());
+    let (worktree, path) = enqueue_worktree(&root, &root_repo, "wt-watched");
+    let watched = worktree.join("watched");
+    fs::create_dir_all(&watched).unwrap();
+    let _watcher = watch(&watched);
+    assert!(
+        fs::rename(&worktree, worktree.with_extension("probe")).is_err(),
+        "the fixture must block the rename aside, as the field failure does"
+    );
+
+    let blocked = drain_pending_removals(1_000, |_attempts| 0);
+
+    assert!(
+        blocked.is_empty(),
+        "a watcher must not block the cleanup, got: {:?}",
+        blocked
+            .iter()
+            .map(|b| (
+                b.removal.last_operation.clone(),
+                b.removal.last_error.clone()
+            ))
+            .collect::<Vec<_>>()
+    );
+    assert!(!worktree.exists(), "the worktree directory is gone");
+    assert!(
+        list_blocked_worktree_cleanups().unwrap().is_empty(),
+        "the tombstone is dequeued"
+    );
+    assert!(
+        root_repo.find_worktree("wt-watched").is_err(),
+        "the git admin entry is pruned"
+    );
+    assert!(
+        root_repo
+            .find_branch("wt-watched", git2::BranchType::Local)
+            .is_err(),
+        "the node's branch is deleted, as for any closed worktree"
+    );
+    assert!(
+        !crate::git::worktree::in_place_removal_started(&path),
+        "a finished delete leaves no marker behind"
+    );
+}
+
+#[cfg(windows)]
+#[test]
+fn drain_removes_a_worktree_whose_holder_has_already_exited() {
+    let _db = crate::db::test_support::isolated();
+    let root = TempDir::new();
+    let root_repo = init_repo(root.path());
+    let (worktree, path) = enqueue_worktree(&root, &root_repo, "wt-dead-holder");
+    let held = worktree.join("held");
+    fs::create_dir_all(&held).unwrap();
+    let child = sleeper_in(&held);
+    let holder = child.id();
+    let recovery = BlockerRecovery {
+        release_exited: &|path| {
+            crate::worktree_blockers::release_holders_where(path, &|pid| pid == holder)
+        },
+        assess_in_place: &crate::worktree_blockers::assess_in_place_removal,
+    };
+
+    let blocked = drain_pending_removals_with(1_000, |_attempts| 0, &recovery);
+
+    assert!(
+        blocked.is_empty(),
+        "a holder that has exited must not block the cleanup, got: {:?}",
+        blocked
+            .iter()
+            .map(|b| (
+                b.removal.last_operation.clone(),
+                b.removal.last_error.clone()
+            ))
+            .collect::<Vec<_>>()
+    );
+    assert!(!worktree.exists(), "the worktree directory is gone");
+    assert!(list_blocked_worktree_cleanups().unwrap().is_empty());
+    assert!(root_repo.find_worktree("wt-dead-holder").is_err());
+    assert!(
+        !crate::git::worktree::in_place_removal_started(&path),
+        "the staged removal was enough; nothing was deleted in place"
+    );
+}
+
+#[cfg(windows)]
+#[test]
+fn drain_leaves_a_worktree_alone_while_a_process_runs_inside_it() {
+    let _db = crate::db::test_support::isolated();
+    let root = TempDir::new();
+    let root_repo = init_repo(root.path());
+    let (worktree, path) = enqueue_worktree(&root, &root_repo, "wt-occupied");
+    let held = worktree.join("held");
+    fs::create_dir_all(&held).unwrap();
+    let child = sleeper_in(&held);
+
+    let blocked = drain_pending_removals(1_000, |_attempts| 0);
+
+    let [cleanup] = &blocked[..] else {
+        panic!("the occupied worktree must stay blocked");
+    };
+    assert_eq!(
+        cleanup.removal.last_operation.as_deref(),
+        Some(crate::git::worktree::OP_RENAME_TO_STAGING)
+    );
+    assert_eq!(cleanup.removal.attempt_count, 1);
+    assert!(
+        worktree.join("file.txt").exists() && worktree.join(".git").exists(),
+        "the tree is left whole, not gutted"
+    );
+    assert!(!crate::git::worktree::in_place_removal_started(&path));
+    assert_eq!(list_blocked_worktree_cleanups().unwrap().len(), 1);
+
+    let diagnosis = crate::worktree_blockers::diagnose_blocking_processes(&path);
+    let Some(row) = diagnosis.iter().find(|row| row.pid == child.id()) else {
+        panic!("the occupant must still be running and diagnosed, got {diagnosis:?}");
+    };
+    assert!(!row.exited, "nothing ended the occupant");
+    assert!(row.handle_count >= 1, "nothing released its handles");
+    assert_eq!(
+        row.recommended_action,
+        crate::worktree_blockers::ACTION_END_PROCESS
+    );
+}
+
+#[cfg(windows)]
+fn interrupt_in_place_delete(worktree: &Path) -> fs::File {
+    use std::os::windows::fs::OpenOptionsExt;
+    let lock = fs::OpenOptions::new()
+        .read(true)
+        .share_mode(0)
+        .open(worktree.join("file.txt"))
+        .expect("hold a file without sharing");
+    let failure =
+        crate::git::worktree::remove_one_worktree_and_branch_in_place(&worktree.to_string_lossy())
+            .expect_err("the held file must stop the delete");
+    assert_eq!(
+        failure.operation,
+        crate::git::worktree::OP_DELETE_IN_PLACE,
+        "the failed step is named"
+    );
+    lock
+}
+
+#[cfg(windows)]
+#[test]
+fn an_interrupted_in_place_delete_is_finished_by_the_next_removal() {
+    let root = TempDir::new();
+    let root_repo = init_repo(root.path());
+    let worktree = add_worktree(&root_repo, &root, "wt-interrupted");
+    let path = worktree.to_string_lossy().to_string();
+
+    let lock = interrupt_in_place_delete(&worktree);
+    assert!(
+        crate::git::worktree::in_place_removal_started(&path),
+        "the interrupted delete is recorded"
+    );
+    assert!(
+        worktree.join("file.txt").exists() && !worktree.join(".git").exists(),
+        "the fixture must leave a stub that no longer opens as a repository"
+    );
+    drop(lock);
+
+    crate::git::worktree::remove_one_worktree_and_branch_detailed(&path)
+        .expect("the next removal finishes the interrupted delete");
+
+    assert!(!worktree.exists(), "the rest of the directory is gone");
+    assert!(root_repo.find_worktree("wt-interrupted").is_err());
+    assert!(root_repo
+        .find_branch("wt-interrupted", git2::BranchType::Local)
+        .is_err());
+    assert!(!crate::git::worktree::in_place_removal_started(&path));
+}
+
+#[cfg(windows)]
+#[test]
+fn dismiss_reports_a_worktree_partly_deleted_in_place() {
+    let _db = crate::db::test_support::isolated();
+    let root = TempDir::new();
+    let root_repo = init_repo(root.path());
+    let (worktree, path) = enqueue_worktree(&root, &root_repo, "wt-kept-partial");
+    let _lock = interrupt_in_place_delete(&worktree);
+
+    let dismissed = dismiss_pending_worktree_removal(&path);
+
+    assert!(
+        matches!(dismissed.kind, WorktreeCleanupDismissal::PartlyDeleted),
+        "got {:?}",
+        dismissed.kind
+    );
+    assert!(dismissed.cancelled, "the cleanup intent is cancelled");
+    assert!(
+        dismissed.kind.message(&path).contains("deleted part"),
+        "the message admits the worktree is incomplete, got: {}",
+        dismissed.kind.message(&path)
+    );
+    assert!(
+        worktree.join("file.txt").exists(),
+        "what remains is left alone"
+    );
+    assert!(
+        !crate::git::worktree::in_place_removal_started(&path),
+        "nothing will resume the delete"
+    );
+    assert!(list_blocked_worktree_cleanups().unwrap().is_empty());
+}
+
+#[test]
+fn a_long_blocked_cleanup_is_examined_occasionally_not_every_attempt() {
+    let examined: Vec<i64> = (0..=13)
+        .filter(|attempts| recovery_due(*attempts))
+        .collect();
+    assert_eq!(examined, vec![0, 1, 2, 6, 12]);
+}
+
 fn failed(operation: &'static str, detail: &str) -> crate::git::worktree::WorktreeRemovalFailure {
     crate::git::worktree::WorktreeRemovalFailure::for_test(operation, detail)
 }
@@ -729,7 +984,7 @@ fn dismiss_keeps_the_intent_when_the_staged_worktree_cannot_be_moved_back() {
     fs::rename(&moved, &staging).unwrap();
     let mut command = crate::process_util::command_no_window("cmd");
     command
-        .args(["/c", "ping -n 30 127.0.0.1"])
+        .args(["/c", "ping -n 600 127.0.0.1"])
         .current_dir(&staging)
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null());
@@ -940,7 +1195,6 @@ fn spawn_configurations_snapshot_reaches_idle_and_pending_nodes() {
 /// Create a fresh mesh at a unique per-test path and return its id. Each
 /// call uses a monotonic counter so parallel tests can't collide on the
 /// `meshes.path` UNIQUE constraint.
-///
 /// The caller installs the database with `db::test_support::isolated()` and
 /// holds that guard for the rest of the test (issue #2048). A helper that
 /// installed the database and dropped the guard on return would leave the

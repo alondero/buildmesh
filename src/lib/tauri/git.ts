@@ -238,3 +238,6 @@ export const diagnoseWorktreeCleanupBlockers = (worktreePath: string) =>
  *  refuses a pid that is not a current blocker of `worktreePath`. */
 export const releaseWorktreeCleanupBlocker = (worktreePath: string, pid: number) =>
   _invoke<void>('release_worktree_cleanup_blocker', { worktreePath, pid });
+
+export const releaseWorktreeCleanupHandles = (worktreePath: string, pid: number) =>
+  _invoke<number>('release_worktree_cleanup_handles', { worktreePath, pid });
