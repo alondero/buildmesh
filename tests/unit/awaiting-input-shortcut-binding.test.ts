@@ -14,13 +14,12 @@ import { seedAgentNodes } from './helpers/seedAgentNodes';
  * The Ctrl/Cmd+. binding for the "jump to next awaiting node" cycle (issue
  * #64), fired through the dispatcher (issue #2240).
  *
- * Tauri's global-shortcut plugin captures at the OS layer (before xterm.js sees
- * the keydown), so this binding fires even when an agent terminal has focus —
+ * Window shortcuts are matched in the capture phase (before xterm.js sees the
+ * keydown), so this binding fires even when an agent terminal has focus —
  * exactly the state the user is in when they notice a node is waiting for
- * input. The accelerator is `CommandOrControl+Period`: Tauri aliases `Period`
- * to the `.` key (via the underlying `global_hotkey` crate, which also accepts
- * a literal `.`), and `CommandOrControl` resolves to Cmd on macOS and Ctrl on
- * Windows/Linux, so one string covers both platforms.
+ * input. The accelerator is `CommandOrControl+Period`: `Period` is the `.`
+ * key's `KeyboardEvent.code`, and `CommandOrControl` resolves to Cmd on macOS
+ * and Ctrl on Windows/Linux, so one string covers both platforms.
  *
  * The previous version of this file read `src/App.tsx` and regexed for
  * `key:`-then-`action:` pairs plus a character-budget window between the branch

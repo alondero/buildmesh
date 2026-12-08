@@ -14,8 +14,8 @@ import { seedAgentNodes } from './helpers/seedAgentNodes';
  * The modifier combo bound to the four arrow-traversal actions, fired through
  * the dispatcher (issue #2240).
  *
- * The previous binding, `CommandOrControl+Arrow*`, was captured at the OS layer
- * by Tauri's global-shortcut plugin and stole the readline `backward-word` /
+ * The previous binding, `CommandOrControl+Arrow*`, was captured before xterm
+ * saw the key and stole the readline `backward-word` /
  * `forward-word` gesture (Ctrl+←/→ in bash, zsh, fish, PSReadLine, python/node
  * REPLs, the agent prompt, etc.) — every time the user tried to fix a typo in
  * the middle of a long prompt while a terminal had focus, the keystroke moved

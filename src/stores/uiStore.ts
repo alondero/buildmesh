@@ -442,7 +442,7 @@ interface UIState extends GridControls {
 
   // ---- Grid search focus request (issue #998) ----
   // Monotonically increasing counter bumped by `requestFocusGridSearch()`. The
-  // App.tsx `focus-grid-search` Tauri global-shortcut handler calls this
+  // `focus-grid-search` window-shortcut handler calls this
   // action; the `GridControls` component subscribes to the counter in a
   // layout effect and, on every increment, calls `.focus()` + `.select()` on
   // the rendered search input. This replaces the previous module-level ref

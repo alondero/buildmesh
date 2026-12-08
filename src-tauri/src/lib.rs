@@ -186,7 +186,6 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         // In-app auto-update (issue #826). `updater` checks the GitHub Releases
         // feed configured in tauri.conf.json and verifies each package against
         // the committed minisign pubkey; `process` provides the `relaunch()`

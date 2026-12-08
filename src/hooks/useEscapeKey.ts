@@ -53,8 +53,8 @@
  * Test seam
  * ---------
  * `_resetEscapeKeyStackForTests` is wired into `tests/setup/vitest.setup.ts`
- * `beforeEach` next to `_resetGlobalShortcutsQueueForTests`, matching the
- * single-underscore convention used by `useGlobalShortcuts.ts:54`. RTL's
+ * `beforeEach`, matching the single-underscore `_reset…ForTests` convention
+ * used by `_resetShortcutRateGatesForTests`. RTL's
  * `cleanup()` already unmounts components between tests; the reset is
  * belt-and-suspenders for mid-mount errors, hook-level tests that don't
  * render via RTL, and StrictMode cycles within a single test.

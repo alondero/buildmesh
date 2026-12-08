@@ -12,7 +12,7 @@ import { seedAgentNodes } from './helpers/seedAgentNodes';
  * store-mutator seam (src/lib/awaitingInputShortcuts.ts) — same shape as
  * `toggleGridMaximize` in src/lib/gridShortcuts.ts — so we exercise it by
  * seeding the agentNodeStore and asserting on `activeNodeId` after each
- * call. No DOM, no IPC, no global-shortcut plugin: the App.tsx wiring is
+ * call. No DOM, no IPC, no keydown listener: the App.tsx wiring is
  * pinned separately by `tests/unit/shortcut-catalog-binding.test.ts`.
  */
 

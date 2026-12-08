@@ -5,7 +5,7 @@
  * controlled search input bound to `uiStore.gridSearchQuery`, plus a
  * clear button, an Esc handler, and a subscription to
  * `uiStore.focusGridSearchRequest` (the counter that App.tsx bumps on
- * every `focus-grid-search` Tauri global-shortcut press). The filter
+ * every `focus-grid-search` window-shortcut press). The filter
  * popover, sort selector, badges, and reset button called out in #997
  * are intentionally absent here.
  *

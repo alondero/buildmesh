@@ -1,7 +1,7 @@
 /**
  * Whether `document.activeElement` is a real text-input field that the user
  * is currently typing into — vs. a keyboard-capture surface (xterm.js) or
- * the page body. Used by global-shortcut handlers in `src/App.tsx` to
+ * the page body. Used by the window shortcut dispatcher (`shortcutDispatch.ts`) to
  * avoid swallowing keystrokes the user meant for an input.
  *
  * Two escape hatches the spec doesn't spell out but the deployment surface

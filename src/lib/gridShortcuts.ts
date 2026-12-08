@@ -20,7 +20,7 @@ import type { GridViewMode } from '../stores/uiStore';
  *
  * Pulled out of `App.tsx`'s shortcut handler so the three branches can be
  * unit-tested directly against the stores, without standing up the
- * `global-shortcut` plugin or a window event bus. The handler in App.tsx
+ * window shortcut listener or a window event bus. The handler in App.tsx
  * still owns the platform-specific binding (`Alt+G` vs `Cmd+G`), the
  * `createShortcutGuard(300)` anti-spam wrapper, and the input-focus guard —
  * those are platform/wiring concerns that don't belong in a pure store
@@ -110,7 +110,7 @@ export function cycleGridMode(): void {
 // ---- Issue #998 — focus grid search ----
 
 /**
- * Tauri global-shortcut binding for the `focus-grid-search` action. Lifted
+ * Window-shortcut binding for the `focus-grid-search` action. Lifted
  * out of App.tsx so the platform-branch logic (and, more importantly, the
  * macOS `⌘+⌥+F` two-modifier collision carve-out) can be unit-tested
  * directly without regexing App.tsx source.
@@ -118,9 +118,9 @@ export function cycleGridMode(): void {
  * Why the macOS branch carries the extra `Alt+` modifier: bare `⌘+F` is
  * already taken by the terminal's find action (xterm's
  * `attachCustomKeyEventHandler` matches `Cmd+F` to the terminal's
- * `'find'` KeyAction). The Tauri global-shortcut plugin registers at the
- * OS level, so claiming `⌘+F` would beat the focus-level handler and every
- * `⌘+F` in an agent terminal would jump to the grid search instead of
+ * `'find'` KeyAction). Window shortcuts are matched in the capture phase,
+ * before xterm sees the key, so claiming `⌘+F` would beat the terminal's
+ * handler and every `⌘+F` in an agent terminal would jump to the grid search instead of
  * opening the terminal's find bar. The two-modifier `⌘+⌥+F` follows the
  * readline-free two-modifier principle shared by the
  * `Ctrl/Cmd+Alt+Arrow*` grid-traversal bindings — no readline, terminal,
@@ -148,8 +148,8 @@ export function buildFocusGridSearchBinding(isMac: boolean): {
 
 /**
  * Ctrl+T (Cmd+T on macOS) spawns a fresh agent node on the active mesh, falling
- * back to the selected mesh when no node is active. Bound at the Tauri global
- * level (App.tsx wires the platform chord) so the gesture fires while an xterm
+ * back to the selected mesh when no node is active. Bound as a window shortcut
+ * matched before xterm sees the key, so the gesture fires while an xterm
  * terminal has focus.
  *
  * Provider resolution (issue #1253):
@@ -166,7 +166,7 @@ export function buildFocusGridSearchBinding(isMac: boolean): {
  *
  * Pulled out of App.tsx's `handleShortcut` for unit-test parity with
  * `toggleGridMaximize` / `cycleGridMode`: the test file can drive the
- * resolution path directly without standing up the global-shortcut plugin or
+ * resolution path directly without standing up the window shortcut listener or
  * the `shortcut-triggered` event bus. App.tsx still owns the platform
  * binding (`Ctrl+T` / `Cmd+T`), the `createShortcutGuard(300)` anti-burst
  * wrapper, and the input-focus guard — those are wiring concerns that don't

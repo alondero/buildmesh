@@ -15,18 +15,17 @@ import { focusNode } from './navigation';
 import { activityRootId, groupActivityNodes, indexAgentNodes } from './nodeActivities';
 import { createShortcutGuard } from './shortcutGuard';
 import { readScope } from '../hooks/useScope';
-import type { GlobalShortcutBinding } from '../hooks/useGlobalShortcuts';
 import type { ShortcutEntry } from './shortcutCatalog';
 
 /**
- * Table-driven global-shortcut dispatch (issue #2240).
+ * Table-driven window-shortcut dispatch (issue #2240).
  *
  * One row per shortcut action, carrying everything a shortcut needs to be
  * wired, guarded, displayed and tested:
  *
- *   - `accelerator` — the Tauri global-shortcut binding, branched on platform
- *     (`null` for the one gesture App reaches from a window keydown listener
- *     instead, because the `?` key has no single accelerator shape).
+ *   - `accelerator` — the chord `useWindowShortcuts` matches inside the
+ *     window, branched on platform (`null` for the `?` gesture, which App
+ *     matches by character because the `?` key has no single key shape).
  *   - `guards` — the focus gate and the rate limiter (block-all cooldown vs.
  *     leading-edge throttle), declared as data so the dispatcher applies the
  *     focus check *before* the limiter. That ordering is load-bearing: a
@@ -48,9 +47,9 @@ export interface ShortcutActionSpec {
   /** Stable action id — the join key with `SHORTCUT_CATALOG`. */
   readonly action: string;
   /**
-   * Tauri accelerator for this action, branched on platform. `null` when the
-   * action is NOT an OS-level global shortcut (the `?` cheatsheet toggle,
-   * which stays a window keydown listener — see that entry's comment).
+   * Accelerator for this action, branched on platform. `null` when App
+   * matches the gesture itself (the `?` cheatsheet toggle — see that entry's
+   * comment).
    */
   readonly accelerator: ((mac: boolean) => string) | null;
   readonly guards?: {
@@ -93,6 +92,8 @@ export type ShortcutDispatch =
   | 'handled'
   /** A text input held focus, so the press was dropped before the limiter. */
   | 'blocked-focus'
+  /** OS autorepeat of a held one-shot chord; only throttled actions repeat. */
+  | 'blocked-repeat'
   /** The cooldown had not elapsed; the press was dropped. */
   | 'blocked-cooldown'
   /** The throttle had not elapsed; the press was dropped. */
@@ -237,8 +238,8 @@ export const SHORTCUT_ACTIONS: readonly ShortcutActionSpec[] = [
     },
   },
   {
-    // Issue #731 — the `?` cheatsheet toggle is a plain window keydown
-    // listener, NOT a Tauri global-shortcut registration, for two reasons:
+    // Issue #731 — the `?` cheatsheet toggle has its own keydown listener in
+    // App rather than an accelerator, for two reasons:
     //   1. `?` is shifted on US layouts and unmodified on some European
     //      layouts, so an accelerator string would tie us to one key-shape per
     //      platform and force two registrations. A keydown listener matches
@@ -275,12 +276,11 @@ export const SHORTCUT_ACTIONS: readonly ShortcutActionSpec[] = [
   {
     // Issue #64 — Ctrl/Cmd+. cycles to the next agent node whose
     // `status === 'awaiting_input'` in the active node's mesh, wrapping at the
-    // end. Registered as a Tauri global shortcut (not a window keydown
-    // listener) so the binding fires while an xterm terminal has focus — the
-    // typical state when the user notices a node waiting for input and wants
-    // to jump to it without clicking. `Period` is Tauri's alias for the `.`
-    // key, and `CommandOrControl` resolves to Cmd on macOS / Ctrl elsewhere,
-    // so the one string works cross-platform. Surfaced in the splash (not
+    // end. Matched in the window's capture phase, so the binding fires while
+    // an xterm terminal has focus — the typical state when the user notices a
+    // node waiting for input and wants to jump to it without clicking.
+    // `Period` is the `.` key, and `CommandOrControl` resolves to Cmd on
+    // macOS / Ctrl elsewhere, so the one string works cross-platform. Surfaced in the splash (not
     // just the cheatsheet) because the typical use case is "I just noticed a
     // node needs my input while I'm focused on a terminal prompt".
     //
@@ -303,8 +303,8 @@ export const SHORTCUT_ACTIONS: readonly ShortcutActionSpec[] = [
   },
   {
     // Issue #1409 — the Universal Command Omnibar. The chord MUST fire while
-    // an xterm terminal has focus, so it lives here as a Tauri global shortcut
-    // (same reason as Ctrl+T). But bare CommandOrControl+K / +P would steal
+    // an xterm terminal has focus, so it is a window shortcut matched before
+    // xterm sees the key (same reason as Ctrl+T). But bare CommandOrControl+K / +P would steal
     // readline's Ctrl+K (kill-line) and Ctrl+P (previous-history) from every
     // Win/Linux shell — the same war the Alt+Grid-toggle and Ctrl/Cmd+Alt+Arrow
     // bindings already fought. So like the grid toggle, we branch the binding
@@ -349,10 +349,10 @@ export const SHORTCUT_ACTIONS: readonly ShortcutActionSpec[] = [
     // node header or a future search box doesn't accidentally collapse the
     // grid.
     //
-    // Tauri 2's global-shortcut plugin doesn't expose an `AltOrCommand`
-    // combinator (only `CommandOrControl`, which means Cmd on Mac and Ctrl
-    // elsewhere), and issue #668 explicitly wants the mnemonic "G for Grid" on
-    // Windows/Linux, so we register the platform-appropriate binding only.
+    // The accelerator vocabulary has no `AltOrCommand` combinator (only
+    // `CommandOrControl`, which means Cmd on Mac and Ctrl elsewhere), and issue
+    // #668 explicitly wants the mnemonic "G for Grid" on Windows/Linux, so the
+    // row branches on platform.
     action: 'toggle-maximize-grid',
     accelerator: mac => (mac ? 'CommandOrControl+G' : 'Alt+G'),
     guards: {
@@ -394,8 +394,8 @@ export const SHORTCUT_ACTIONS: readonly ShortcutActionSpec[] = [
   // --- Arrow traversal ----------------------------------------------------
   // These bindings carry TWO modifiers (not bare Ctrl/Cmd+Arrow) because
   // Ctrl+←/→ is the readline `backward-word` / `forward-word` gesture in
-  // bash/zsh/fish/PSReadLine and every node/python REPL. The global-shortcut
-  // plugin captures at the OS layer (before xterm sees the keydown), so bare
+  // bash/zsh/fish/PSReadLine and every node/python REPL. Window shortcuts are
+  // matched before xterm sees the keydown, so bare
   // Ctrl+Arrow would silently steal word-movement whenever the user tries to
   // fix a typo in a long agent prompt. Adding `Alt+` matches the Windows Snap
   // / tmux prefix+Arrow / i3 / VS Code "Move Editor Group" precedent for pane
@@ -485,6 +485,12 @@ export const SHORTCUT_ACTIONS: readonly ShortcutActionSpec[] = [
 
 type ArrowDirection = 'left' | 'right' | 'up' | 'down';
 
+/** One chord `useWindowShortcuts` matches, and the action it dispatches. */
+export type ShortcutBinding = {
+  key: string;
+  action: string;
+};
+
 /**
  * The guard set shared by all four arrow rows: a defensive focus guard and the
  * shared leading-edge throttle. The focus guard matches the Alt+G row — the
@@ -510,11 +516,11 @@ function arrowGuards(): NonNullable<ShortcutActionSpec['guards']> {
 const SPECS_BY_ACTION = new Map(SHORTCUT_ACTIONS.map(spec => [spec.action, spec]));
 
 /**
- * Every Tauri binding to register, for the platform the app is running on.
- * `App.tsx` hands this straight to `useGlobalShortcuts`.
+ * Every chord to match, for the platform the app is running on.
+ * `App.tsx` hands this straight to `useWindowShortcuts`.
  */
-export function shortcutBindings(mac: boolean): GlobalShortcutBinding[] {
-  const bindings: GlobalShortcutBinding[] = [];
+export function shortcutBindings(mac: boolean): ShortcutBinding[] {
+  const bindings: ShortcutBinding[] = [];
   for (const spec of SHORTCUT_ACTIONS) {
     if (!spec.accelerator) continue;
     bindings.push({ key: spec.accelerator(mac), action: spec.action });
@@ -525,17 +531,22 @@ export function shortcutBindings(mac: boolean): GlobalShortcutBinding[] {
 /**
  * Run the action's handler and report what happened.
  *
- * Every caller gets the same three-part answer — did the focus gate block it,
- * did the rate limiter block it, or did the handler run — which is what lets
- * tests assert behaviour instead of reading source. A keydown caller that
- * needs to know whether to `preventDefault()` can branch on `'blocked-focus'`
- * rather than re-implementing the guard.
+ * Every caller gets the same answer — did the focus gate block it, was it a
+ * held-key repeat, did the rate limiter block it, or did the handler run —
+ * which is what lets tests assert behaviour instead of reading source. A
+ * keydown caller that needs to know whether to `preventDefault()` can branch
+ * on `'blocked-focus'` rather than re-implementing the guard.
+ *
+ * A held chord autorepeats. Only throttled actions (the grid arrows) act on
+ * the repeats; every other action runs once per press, the way the OS
+ * delivered these chords before they moved into the window.
  */
-export function dispatchShortcut(action: string): ShortcutDispatch {
+export function dispatchShortcut(action: string, press: { repeat?: boolean } = {}): ShortcutDispatch {
   const spec = SPECS_BY_ACTION.get(action);
   if (!spec) return 'unknown-action';
   if (spec.guards?.focus?.()) return 'blocked-focus';
   const rate = spec.guards?.rate;
+  if (press.repeat && rate?.kind !== 'throttle') return 'blocked-repeat';
   if (!rate) {
     invoke(spec.run);
     return 'handled';
@@ -555,8 +566,7 @@ export function globalShortcutCatalogEntries(): ShortcutEntry[] {
  * @internal — drops every memoised limiter so a test starts with no cooldown
  * and no throttle spent. The limiters are deliberately process-wide (they must
  * survive an App remount), which means a test that fires a burst of presses
- * would otherwise leave the next case's first press swallowed. Mirrors
- * `_resetGlobalShortcutsQueueForTests` in `hooks/useGlobalShortcuts.ts`.
+ * would otherwise leave the next case's first press swallowed.
  */
 export function _resetShortcutRateGatesForTests(): void {
   rateGates.clear();

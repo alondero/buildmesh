@@ -14,7 +14,7 @@ import { useUIStore } from '../../stores/uiStore';
  *
  * ## Focus request flow
  *
- * The App.tsx `focus-grid-search` Tauri global-shortcut handler does NOT
+ * The `focus-grid-search` window-shortcut handler does NOT
  * call any imperative API on this component. Instead it bumps
  * `useUIStore.focusGridSearchRequest`, a monotonically increasing counter.
  * This component subscribes to that counter in a `useLayoutEffect` and

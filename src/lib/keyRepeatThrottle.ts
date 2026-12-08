@@ -1,8 +1,7 @@
 /**
  * Rate-limit invocations fired by holding a key down (OS autorepeat).
  *
- * The Tauri global-shortcut plugin invokes its registered callback on every
- * keydown, including the autorepeat flood the OS emits after ~500 ms of
+ * A held key repeats its keydown: the autorepeat flood the OS emits after ~500 ms of
  * holding (~30 Hz on Windows, ~15 Hz on macOS). For shortcut gestures that
  * have a *repeat* semantic — e.g. Ctrl/Cmd+Alt+Arrow grid traversal — the
  * flood makes held-key behaviour unusable: focus jumps straight to the end
@@ -18,8 +17,7 @@
  * Pure: state lives in the closure, time comes from `performance.now()`
  * (monotonic, unjittered by wall-clock changes). Returned function is safe
  * to call from any context that has access to the binding it was created
- * for — usually a single useRef inside the same effect that owns the
- * global-shortcut handler.
+ * for — the shortcut dispatcher keeps one per throttled action.
  */
 export function createKeyRepeatThrottle(intervalMs: number): () => boolean {
   // -Infinity sentinel: a plain `0` would compute `now - 0 < intervalMs`

@@ -9,7 +9,7 @@
  * installing a fake `window.__TAURI_INTERNALS__` before the app boots.
  *
  * Everything the frontend does — `invoke('list_meshes')`, `listen(...)`,
- * `getCurrentWindow()`, the global-shortcut plugin — funnels through
+ * `getCurrentWindow()`, plugin calls — funnels through
  * `window.__TAURI_INTERNALS__` in Tauri v2 (see
  * node_modules/@tauri-apps/api/core.js). So one shim at that chokepoint
  * covers the whole surface: IPC commands resolve from a fixtures map,
@@ -134,10 +134,6 @@ export function buildInitScript(fixtures, handlers = defaultHandlers, { ignoredC
     'plugin:window|theme': 'dark',
     'plugin:window|inner_size': { width: 1440, height: 900 },
     'plugin:window|outer_size': { width: 1440, height: 900 },
-    'plugin:global-shortcut|is_registered': false,
-    'plugin:global-shortcut|register': null,
-    'plugin:global-shortcut|unregister': null,
-    'plugin:global-shortcut|unregister_all': null,
     // Issue #2739 — the window-zoom control calls the native webview zoom.
     // The mock has no webview to zoom, so the call is accepted and dropped.
     'plugin:webview|set_webview_zoom': null,

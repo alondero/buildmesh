@@ -154,6 +154,8 @@ the CLI in that runtime before launching an agent.
 
 Settings rows show a name and control. Use the adjacent information button for
 details. Press **?** outside a terminal or text field for keyboard shortcuts.
+Shortcuts apply only while the Buildmesh window is active, so the same keys
+keep working normally in other applications.
 
 1. Install Buildmesh from the [latest release](https://github.com/alondero/buildmesh/releases/latest),
    or follow the [source-build instructions](../README.md#build-from-source).

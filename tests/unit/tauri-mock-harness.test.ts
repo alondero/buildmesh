@@ -70,9 +70,6 @@ describe('tauri-mock harness', () => {
     const invoke = window.__TAURI_INTERNALS__.invoke;
     await expect(invoke('plugin:window|is_focused')).resolves.toBe(true);
     await expect(invoke('plugin:window|is_maximized')).resolves.toBe(false);
-    await expect(invoke('plugin:global-shortcut|is_registered')).resolves.toBe(false);
-    await expect(invoke('plugin:global-shortcut|register')).resolves.toBeNull();
-    await expect(invoke('plugin:global-shortcut|register_typo')).rejects.toThrow('plugin:global-shortcut|register_typo');
     await expect(invoke('plugin:window|is_focused_typo')).rejects.toThrow('plugin:window|is_focused_typo');
     await expect(invoke('plugin:event|listen_typo')).rejects.toThrow('plugin:event|listen_typo');
   });

@@ -7,7 +7,7 @@ import { createKeyRepeatThrottle } from '../../src/lib/keyRepeatThrottle';
  *
  * Behavior contract:
  *   - First call always passes (the user may have tapped the key — we can't
- *     tell from the global-shortcut plugin whether the press is a fresh one
+ *     tell from the throttle alone whether the press is a fresh one
  *     or an autorepeat, but a fresh tap MUST feel instantaneous).
  *   - Subsequent calls within `intervalMs` of the last fire are blocked.
  *   - After `intervalMs` elapses, the next call passes and resets the timer.
