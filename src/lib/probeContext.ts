@@ -37,7 +37,7 @@ export type ProbeBaseline = 'host' | 'mesh' | 'head' | 'node-base';
 
 export interface ProbeTabDefinition {
   icon: ProbeIcon;
-  command: { label: string; subtitle: string; keywords: readonly string[] };
+  command: { subtitle: string; keywords: readonly string[] };
   discovery: { group: 'code' | 'project' | 'github' | 'automate' | 'remember' | 'app'; order: number };
   Component: ComponentType;
   load: ProbeLoader<unknown>;
@@ -74,7 +74,6 @@ export const PROBE_TAB_DEFINITIONS = {
       // Issue #1548 — the row was "Open Files" while the header read "Project
       // Files", which broke ADR-0030's one-name rule for the third destination
       // the issue had not enumerated. The row now follows its header.
-      label: 'Open Project Files',
       subtitle: 'Browse the project explorer',
       keywords: ['project', 'explorer', 'file tree'],
     },
@@ -91,7 +90,6 @@ export const PROBE_TAB_DEFINITIONS = {
   review: {
     discovery: { group: 'code', order: 1 },
     command: {
-      label: 'Open Agent Changes',
       subtitle: 'Review what the focused agent changed',
       keywords: ['changes', 'diff', 'review'],
     },
@@ -106,7 +104,6 @@ export const PROBE_TAB_DEFINITIONS = {
   usage: {
     discovery: { group: 'app', order: 0 },
     command: {
-      label: 'Open Usage',
       subtitle: 'Check provider usage and limits',
       keywords: ['meters', 'limits', 'quota', 'balance'],
     },
@@ -122,7 +119,6 @@ export const PROBE_TAB_DEFINITIONS = {
   notifications: {
     discovery: { group: 'app', order: 1 },
     command: {
-      label: 'Open Notifications',
       subtitle: 'Review app activity and resolve worktree problems',
       keywords: ['bell', 'toast', 'history', 'errors', 'cleanup', 'attention'],
     },
@@ -138,7 +134,6 @@ export const PROBE_TAB_DEFINITIONS = {
   worktrees: {
     discovery: { group: 'project', order: 1 },
     command: {
-      label: 'Open Repository',
       subtitle: 'Check health, recover, and clean up branches',
       keywords: ['repository', 'worktree', 'branch', 'git', 'prune', 'cleanup', 'maintenance'],
     },
@@ -165,7 +160,6 @@ export const PROBE_TAB_DEFINITIONS = {
   properties: {
     discovery: { group: 'project', order: 0 },
     command: {
-      label: 'Open Project Settings',
       subtitle: 'Identity, agent defaults, commands, worktrees',
       keywords: [
         'project',
@@ -197,7 +191,6 @@ export const PROBE_TAB_DEFINITIONS = {
   circuits: {
     discovery: { group: 'automate', order: 0 },
     command: {
-      label: 'Open Circuits',
       subtitle: 'Inspect connected automations',
       keywords: ['automation', 'flows', 'graphs'],
     },
@@ -212,7 +205,6 @@ export const PROBE_TAB_DEFINITIONS = {
   prompts: {
     discovery: { group: 'automate', order: 1 },
     command: {
-      label: 'Open Prompts',
       subtitle: 'Reuse prompts to start fresh agents',
       keywords: ['prompt library', 'saved prompts', 'templates', 'spawn'],
     },
@@ -229,7 +221,6 @@ export const PROBE_TAB_DEFINITIONS = {
   issues: {
     discovery: { group: 'github', order: 0 },
     command: {
-      label: 'Open GitHub Issues',
       subtitle: 'Find work to pick up',
       keywords: ['github', 'bugs', 'backlog'],
     },
@@ -246,7 +237,6 @@ export const PROBE_TAB_DEFINITIONS = {
   pulls: {
     discovery: { group: 'github', order: 1 },
     command: {
-      label: 'Open GitHub Pull Requests',
       subtitle: 'See what is ready to merge',
       keywords: ['github', 'pr', 'merge'],
     },
@@ -268,7 +258,6 @@ export const PROBE_TAB_DEFINITIONS = {
   sessions: {
     discovery: { group: 'remember', order: 0 },
     command: {
-      label: 'Open Agent History',
       subtitle: 'Return to previous agent work',
       keywords: ['archive', 'resume', 'history', 'completed', 'failed'],
     },
@@ -289,7 +278,6 @@ export const PROBE_TAB_DEFINITIONS = {
   scratchpad: {
     discovery: { group: 'remember', order: 1 },
     command: {
-      label: 'Open Notes',
       subtitle: 'Keep notes beside the work',
       keywords: ['scratch pad', 'notes', 'memo'],
     },

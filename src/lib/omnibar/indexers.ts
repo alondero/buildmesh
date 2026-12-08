@@ -137,10 +137,13 @@ export interface AppCommand {
   keywords?: readonly string[];
 }
 
-/** Palette destinations derive their labels and search aliases from the registry. */
+/** Palette destinations derive their labels and search aliases from the registry.
+ *  The row reads "Open <header>", derived here from the destination's display
+ *  label rather than stored beside it: a second field could disagree with the
+ *  header, which is the drift ADR-0030 exists to prevent (issue #2825). */
 export const PROBE_DESTINATION_COMMANDS = Object.fromEntries<AppCommand>(PROBE_TAB_ORDER.map(tab => [
   `probe-${tab}`,
-  { id: `probe-${tab}`, icon: tab, ...PROBE_TAB_DEFINITIONS[tab].command },
+  { id: `probe-${tab}`, icon: tab, label: `Open ${PROBE_TAB_DEFINITIONS[tab].label}`, ...PROBE_TAB_DEFINITIONS[tab].command },
 ])) as Record<`probe-${ProbeTab}`, AppCommand>;
 
 

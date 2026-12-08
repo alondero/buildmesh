@@ -31,6 +31,20 @@ describe('one name per destination', () => {
     expect(TOOL_DISCOVERY_TILES.find(tile => tile.tab === tab)?.title).toBe(header);
   });
 
+  it('derives the row label instead of storing a second one', () => {
+    // Issue #2825 — the row label is `Open <header>`, derived in the palette
+    // indexer. A second stored field could disagree with the header, which is
+    // exactly the drift the checks above guard, so the registry rejects it.
+    // The assignment compiles only if the command object still carries a
+    // `label`, so this directive fails the type check the moment one returns.
+    // @ts-expect-error the registry command carries no independent label
+    const forbidden: { label: string } = PROBE_TAB_DEFINITIONS.files.command;
+    expect(forbidden).toBeDefined();
+    expect(PROBE_DESTINATION_COMMANDS['probe-files'].label).toBe(`Open ${PROBE_TAB_DEFINITIONS.files.label}`);
+    expect(PROBE_TAB_DEFINITIONS.pulls.label).toBe('GitHub Pull Requests');
+    expect(PROBE_DESTINATION_COMMANDS['probe-pulls'].label).toBe('Open GitHub Pull Requests');
+  });
+
   it('names the pull-request destination the same way in the header and the row', () => {
     // Issue #1548 — the header was "Pull Requests" while the row read "Open
     // GitHub Pull Requests". The header now carries the same "GitHub"
