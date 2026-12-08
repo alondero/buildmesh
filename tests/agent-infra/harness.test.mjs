@@ -299,7 +299,7 @@ test('one + (exact) sibling', () => { throw new Error('persistent sibling'); });
   const gate = { id: 'frontend-tests', command: ['node', 'node_modules/vitest/vitest.mjs', 'run'], tests: 'vitest', minutes: FIXTURE_GATE_MINUTES };
   const row = await runGate(fixture.cwd, gate, fixture.base);
   assert.equal(row.outcome, 'FAIL', JSON.stringify(row));
-  assert.deepEqual(row.failures.map(test => test.outcome), ['FLAKY', 'FAIL']);
+  assert.deepEqual(row.failures.map(test => test.outcome), ['FLAKY', 'FAIL'], `${JSON.stringify(row)}\n${row.log ? readFileSync(row.log, 'utf8').slice(-4000) : 'no gate log'}`);
   assert.ok(row.failures[0].rerun.command.includes('^one \\+ \\(exact\\)$'));
   assert.equal(row.failures[0].rerun.count, 1);
   assert.equal(row.failures[1].rerun.count, 0);
