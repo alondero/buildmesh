@@ -1,5 +1,6 @@
 import { _invoke, recentInFlightCommands } from './_invoke';
 import type { DiagnosticPaths } from '../../types/generated/DiagnosticPaths';
+import type { MachineLoad } from '../../types/generated/MachineLoad';
 
 export { startIpcMetrics } from './_invoke';
 
@@ -54,3 +55,9 @@ export const setTitlebarMaximizeMetrics = (metrics: {
  *  build, so an `import.meta.env.PROD` check alone can't tell them apart. */
 export const getAppIdentifier = () =>
   _invoke<string>('get_app_identifier');
+
+/** Machine Load over the last `windowSecs` (clamped to 1–60 minutes by the
+ *  backend). Reading it keeps the sampler at its fast interval for a few
+ *  seconds, so poll it only while the view is visible. */
+export const getMachineLoad = (windowSecs: number) =>
+  _invoke<MachineLoad>('get_machine_load', { windowSecs });

@@ -36,6 +36,7 @@ programs for you.
 - [Launch Configurations](#launch-configurations)
 - [Use more than one Codex login](#use-more-than-one-codex-login)
 - [Settings that matter](#settings-that-matter)
+- [See how many more agents your machine can run](#see-how-many-more-agents-your-machine-can-run)
 - [Diagnose a slow hub](#diagnose-a-slow-hub)
 - [When Buildmesh cannot read your settings](#when-buildmesh-cannot-read-your-settings)
 - [Harness permission modes](#harness-permission-modes)
@@ -270,7 +271,7 @@ select it again to close it. Reopening returns to the tool you last had open.
 To choose a specific tool first, open **More** at the right of the title bar
 and choose **Project Files**, **Agent Changes**, **Project Settings**,
 **Repository**, **GitHub Issues**, **GitHub Pull Requests**, **Circuits**,
-**Agent History**, or **Notes** in the inspector.
+**Agent History**, **Notes**, or **Machine Load** in the inspector.
 More and the command palette's empty search show compact rows with a name and
 icon. The highlighted row marks the current choice; hover a tool for optional
 help. In the palette, Up/Down move through the rows and wrap at either end;
@@ -1395,6 +1396,52 @@ CLI and WSL probes. Routes awaiting runtime verification explain that state
 and remain unavailable until verified. Failed checks keep a **Retry** action;
 defaults stay disabled if preferences failed to load, so a failed read cannot
 overwrite saved choices.
+
+## See how many more agents your machine can run
+
+**Machine Load** shows how much CPU and memory the machine is using, which
+project is using it, and how many more agents like the ones you run would
+fit. Use it to decide whether to start another agent, or to find the agent
+whose build is slowing everything down. Open it from **More** in the title bar
+or the command palette (search for "machine", "cpu" or "memory").
+
+- **The answer comes first.** "Room for about 3 more agents" is worked out
+  from the busiest moments in the window, not the average: spare CPU is
+  measured at the 95th percentile of the machine's use, spare memory at the
+  lowest available memory, and 10% of each is kept in reserve. A typical agent
+  is the average of your agents' own busiest moments, and an agent counts its
+  builds, test runs and dev servers. The line under it says whether CPU or
+  memory runs out first.
+- **CPU and Memory bars** split what is in use now: each Mesh in its own
+  colour, Buildmesh itself, the WSL virtual machine (hatched, Windows only),
+  and other apps. The empty part is free. CPU is counted in cores, so
+  "4.8 of 16 cores" means about five cores are busy.
+- **History** shows the machine against Buildmesh and its agents over the
+  window you choose: **5 min**, **15 min** or **1 hour**. Point at it, or
+  focus it and press Left/Right, to read a moment. A gap means no sample was
+  taken then, for example while Buildmesh was closed.
+- **Meshes** lists each Mesh that ran agents in the window, busiest first,
+  with its current, average and peak use. Select a Mesh to see its live
+  agents. A Mesh keeps the load of agents that finished during the window.
+
+Machine Load is light on purpose: Buildmesh takes one sample every 10 seconds
+in the background and every 2 seconds only while the view is open and the
+window is visible. The note at the bottom says how long each sample takes,
+which is usually a millisecond or two. To turn sampling off, start Buildmesh
+with the environment variable `BUILDMESH_MACHINE_LOAD=0`.
+
+Limits to know:
+
+- **Agents in WSL.** Windows sees the WSL virtual machine as one process, so an
+  agent that runs inside it shows **in WSL VM** and its own figures stay small;
+  its work appears in the **WSL VM** part of the bars. The headroom estimate
+  shares the VM's load among the agents running in it.
+- **Memory is resident memory.** A shared library counts in every process that
+  loads it, so the per-agent memory figures can add up to more than the
+  machine's total in use.
+- **The estimate needs history.** For the first minute the status reads
+  **Measuring**, and the estimate is marked as early. With no agents in the
+  window it shows spare capacity instead of a count.
 
 ## Diagnose a slow hub
 

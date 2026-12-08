@@ -43,6 +43,10 @@ _Avoid_: Balance (wallet-only sense), billing identity, quota (plan-only sense).
 Local token and context-window counters captured from a Muse Session Protocol session (`session/tokenUsage`, `session/contextUsage`) and attributed to one Agent Node. Counted-once prompt totals stay distinct from raw input and from cache read/write. This is never remaining subscription quota, account allowance, reset time, or dollar spend, and it must not appear on account-level Usage Meter surfaces.
 _Avoid_: Usage Meter, quota, remaining, spend.
 
+**Machine Load**:
+Measured CPU and memory of this machine over a rolling window, attributed to each live **Agent Node**'s process tree (and through it to its **Mesh**), to Buildmesh itself, to the WSL VM and to other apps, with an estimate of how many more agents fit. It is local resource use, never token counts or provider spend.
+_Avoid_: Usage (that is a **Usage Meter**), telemetry (that is **Observed Session Telemetry**), resource monitor.
+
 **Usage Identity**:
 The account and authentication source a harness-native **Usage Meter** represents — the credential the harness will actually use, not an inactive credential that happens to exist. Changing either denotes a different cached reading even when the **Model Provider** is unchanged.
 _Avoid_: Provider identity (too broad), cache key (implementation detail).

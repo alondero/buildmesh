@@ -19,6 +19,16 @@ pub trait ProcessRegistryApi: Send + Sync {
     fn resize_pty(&self, session_id: i64, cols: u16, rows: u16) -> Result<(), String>;
 }
 
+/// A live agent's PTY root process, as Machine Load attributes it.
+#[derive(Debug, Clone, Copy)]
+pub struct AgentLoadRoot {
+    pub node_id: i64,
+    pub mesh_id: i64,
+    pub pid: u32,
+    /// CPU of every process the agent's Job Object has contained (Windows).
+    pub job_cpu_time_100ns: Option<u64>,
+}
+
 /// Thread-safe registry for agent processes.
 /// Wraps `PtyRegistry<i64, AgentProcess>` and exposes typed methods
 /// for write/resize that return Result instead of Option.
@@ -85,6 +95,27 @@ impl AgentProcessRegistry {
             crate::diagnostics::slow::warn_pty_queue(session_id, queued.elapsed());
         }
         (messages, bytes)
+    }
+
+    /// The root process of every live agent, for Machine Load attribution
+    /// (`services::machine_load`). A child lock held by a teardown is skipped
+    /// rather than waited for: the sampler must never stall a close.
+    pub fn load_roots(&self) -> Vec<AgentLoadRoot> {
+        self.inner
+            .iter()
+            .filter_map(|(node_id, agent)| {
+                let pid = agent.child.try_lock().ok()?.process_id()?;
+                Some(AgentLoadRoot {
+                    node_id,
+                    mesh_id: agent.mesh_id,
+                    pid,
+                    job_cpu_time_100ns: agent
+                        .job
+                        .as_ref()
+                        .and_then(crate::process_util::JobHandle::total_cpu_time_100ns),
+                })
+            })
+            .collect()
     }
 
     pub(super) fn write_input_with_framing(

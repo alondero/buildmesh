@@ -450,6 +450,7 @@ dependencies = [
  "futures-util",
  "git2",
  "hex",
+ "libc",
  "local-ip-address",
  "notify",
  "once_cell",

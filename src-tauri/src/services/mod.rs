@@ -26,6 +26,9 @@ pub mod freebuff_usage;
 pub mod gh_auth_cache;
 pub mod github;
 pub mod harness_logins;
+/// Machine Load: CPU and memory attributed to Meshes and Agent Nodes, with
+/// the headroom left for more parallel agents.
+pub(crate) mod machine_load;
 pub(crate) mod http_client;
 pub(crate) mod interruption_recovery;
 pub mod legacy_retirement;

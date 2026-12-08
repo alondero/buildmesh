@@ -80,3 +80,5 @@ Use the next numeric filename and include:
 - [0066: A single Inspector toggle stays in the title bar](0066-single-inspector-toggle.md)
 
 - [0067: Worktree removal recovers from handle holders before it asks the user](0067-worktree-removal-recovers-from-handle-holders.md)
+
+- [0068: Machine Load samples in the background and speeds up only while it is read](0068-machine-load-demand-paced-sampling.md)

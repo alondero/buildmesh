@@ -44,6 +44,7 @@ pub mod git;
 pub mod git_tests;
 pub mod github;
 pub mod harness_logins;
+pub mod machine_load;
 pub mod mesh;
 pub mod mesh_properties;
 #[cfg(test)]

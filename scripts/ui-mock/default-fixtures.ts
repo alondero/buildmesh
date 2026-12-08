@@ -24,6 +24,9 @@ import type { OpenCodeConsoleStatus } from '../../src/types/generated/OpenCodeCo
 import type { OpenPrLookup } from '../../src/types/generated/OpenPrLookup';
 import type { ChangedFileList } from '../../src/types/generated/ChangedFileList';
 import type { SavedPrompt } from '../../src/types/generated/SavedPrompt';
+import type { MachineLoad } from '../../src/types/generated/MachineLoad';
+import type { LoadStat } from '../../src/types/generated/LoadStat';
+import type { LoadUsage } from '../../src/types/generated/LoadUsage';
 
 /** Fresh wire responses for each browser, checked by the root tsc gate. */
 export function buildDefaultFixtures() {
@@ -157,6 +160,7 @@ export function buildDefaultFixtures() {
     list_agent_nodes: agentNodes,
     list_saved_prompts: [] satisfies SavedPrompt[],
     get_default_provider: 'anthropic',
+    get_machine_load: machineLoadFixture(),
     list_providers: providers,
     list_routing_options: providers,
     list_circuit_agent_ownerships: [] satisfies CircuitAgentOwnership[],
@@ -220,5 +224,101 @@ export function buildDefaultFixtures() {
     } satisfies ChangedFileList,
     get_open_pr_for_node: { pr: null, remote_state: 'unknown' } satisfies OpenPrLookup,
     get_mesh_pool_count: 0,
+  };
+}
+
+const GB = 1e9;
+const BINS = 60;
+
+/** A deterministic wave: a build burst two thirds of the way through, and
+ *  the first few bins unsampled (the app started a moment before). */
+function series(base: number, burst: number, phase: number): (number | null)[] {
+  return Array.from({ length: BINS }, (_, i) => {
+    if (i < 4) return null;
+    const wave = Math.sin((i + phase) / 5) * 0.15 + 1;
+    const spike = i >= 38 && i <= 46 ? burst : 0;
+    return Math.max(0, base * wave + spike);
+  });
+}
+
+function stat(history: (number | null)[]): LoadStat {
+  const values = history.filter((v): v is number => v !== null);
+  const sorted = [...values].sort((a, b) => a - b);
+  return {
+    now: values[values.length - 1] ?? 0,
+    avg: values.reduce((sum, v) => sum + v, 0) / Math.max(values.length, 1),
+    p95: sorted[Math.max(0, Math.ceil(sorted.length * 0.95) - 1)] ?? 0,
+    peak: sorted[sorted.length - 1] ?? 0,
+    history,
+  };
+}
+
+function usage(cpu: number, burst: number, memory: number, memoryBurst: number, phase: number): LoadUsage {
+  return {
+    cpu_cores: stat(series(cpu, burst, phase)),
+    memory_bytes: stat(series(memory * GB, memoryBurst * GB, phase)),
+  };
+}
+
+/** Machine Load for the mock hub: 16 cores, 32 GB, two busy Meshes. */
+function machineLoadFixture(): MachineLoad {
+  const meshOne = usage(2.4, 3.5, 5.2, 2.5, 0);
+  const meshTwo = usage(0.6, 0.4, 1.4, 0.2, 3);
+  const app = usage(0.4, 0.1, 0.9, 0, 1);
+  const other = usage(1.8, 0.6, 9.5, 0.4, 2);
+  const sum = (...parts: LoadUsage[]): LoadUsage => {
+    const add = (pick: (u: LoadUsage) => LoadStat) =>
+      stat(Array.from({ length: BINS }, (_, i) => {
+        const values = parts.map(p => pick(p).history[i]);
+        return values.some(v => v === null) ? null : values.reduce((s: number, v) => s + (v ?? 0), 0);
+      }));
+    return { cpu_cores: add(u => u.cpu_cores), memory_bytes: add(u => u.memory_bytes) };
+  };
+  const machine = sum(meshOne, meshTwo, app, other);
+  const spareCpu = Math.max(0, 16 * 0.9 - machine.cpu_cores.p95);
+  const spareMemory = Math.max(0, 32 * GB - machine.memory_bytes.peak - 3.2 * GB);
+  const typicalCpu = 2.2;
+  const typicalMemory = 3.2 * GB;
+  const byCpu = Math.floor(spareCpu / typicalCpu);
+  const byMemory = Math.floor(spareMemory / typicalMemory);
+  return {
+    supported: true,
+    logical_cores: 16,
+    memory_total_bytes: 32 * GB,
+    window_secs: 900,
+    covered_secs: 840,
+    machine,
+    buildmesh: sum(meshOne, meshTwo, app),
+    app,
+    wsl_vm: null,
+    other,
+    meshes: [
+      {
+        mesh_id: 1,
+        usage: meshOne,
+        agents: [
+          { node_id: 1, mesh_id: 1, process_count: 14, inside_wsl_vm: false, usage: usage(1.9, 3.2, 3.6, 2.4, 0) },
+          { node_id: 2, mesh_id: 1, process_count: 5, inside_wsl_vm: false, usage: usage(0.5, 0.3, 1.6, 0.1, 2) },
+        ],
+      },
+      {
+        mesh_id: 2,
+        usage: meshTwo,
+        agents: [
+          { node_id: 3, mesh_id: 2, process_count: 4, inside_wsl_vm: true, usage: usage(0.6, 0.4, 1.4, 0.2, 3) },
+        ],
+      },
+    ],
+    headroom: {
+      verdict: 'comfortable',
+      spare_cpu_cores: spareCpu,
+      spare_memory_bytes: spareMemory,
+      reserve_fraction: 0.1,
+      typical_agent_cpu_cores: typicalCpu,
+      typical_agent_memory_bytes: typicalMemory,
+      additional_agents: Math.min(byCpu, byMemory),
+      limited_by: byMemory < byCpu ? 'memory' : 'cpu',
+    },
+    sampler: { sample_ms: 1.3, interval_secs: 2, idle_interval_secs: 10 },
   };
 }
