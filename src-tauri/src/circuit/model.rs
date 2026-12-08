@@ -476,6 +476,32 @@ impl CircuitGraph {
         })
     }
 
+    pub fn spawn_hands_off_report(&self, node_id: &str) -> bool {
+        matches!(
+            self.node(node_id).map(|node| &node.kind),
+            Some(CircuitNodeKind::SpawnAgentNode { .. })
+        ) && self.every_successor_classifies(node_id, true)
+    }
+
+    fn every_successor_classifies(&self, node_id: &str, through_join: bool) -> bool {
+        let mut successors = self
+            .edges
+            .iter()
+            .filter(|edge| edge.from == node_id)
+            .peekable();
+        successors.peek().is_some()
+            && successors.all(|edge| match self.node(&edge.to).map(|node| &node.kind) {
+                Some(
+                    CircuitNodeKind::LlmTurnClassifier { .. }
+                    | CircuitNodeKind::ReviewVerdict { .. },
+                ) => true,
+                Some(CircuitNodeKind::AnyCompleted) if through_join => {
+                    self.every_successor_classifies(&edge.to, false)
+                }
+                _ => false,
+            })
+    }
+
     /// Parse a blueprint from its stored `graph_json`. Unknown node kinds
     /// are a hard error at the read boundary (the writer always writes
     /// what this build understands) rather than a silent skip.
