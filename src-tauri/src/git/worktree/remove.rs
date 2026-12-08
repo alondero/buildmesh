@@ -28,6 +28,15 @@ pub const OP_OPEN_ADMIN_ENTRY: &str = "open-worktree-admin-entry";
 pub const OP_RENAME_TO_STAGING: &str = "rename-worktree-to-staging";
 pub const OP_DELETE_STAGING: &str = "delete-staged-worktree";
 pub const OP_PRUNE_ADMIN_ENTRY: &str = "prune-worktree-admin-entry";
+pub const OP_DELETE_IN_PLACE: &str = "delete-worktree-in-place";
+
+const IN_PLACE_DELETE_ATTEMPTS: u32 = 5;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum DirectoryRemoval {
+    Staged { rename_attempts: u32 },
+    InPlace,
+}
 
 /// A removal failure that names the step that failed alongside the underlying
 /// OS error. `detail` is exactly the error text the old `Result<(), String>`
@@ -66,8 +75,12 @@ impl WorktreeRemovalFailure {
 /// the Worktree Manager, where branches are a separate, independently-selectable
 /// list. Idempotent — a missing directory counts as already removed.
 pub fn remove_one_worktree(path: &str) -> Result<(), String> {
-    remove_worktree_inner(path, false).map_err(|f| f.message())
+    remove_worktree_inner(path, false, STAGED).map_err(|f| f.message())
 }
+
+const STAGED: DirectoryRemoval = DirectoryRemoval::Staged {
+    rename_attempts: WORKTREE_REMOVE_ATTEMPTS,
+};
 
 /// [`remove_one_worktree`] with the failure kept structured: the caller gets the
 /// failed *operation* as well as the OS error, which is what a persisted blocked
@@ -79,15 +92,126 @@ pub fn remove_one_worktree(path: &str) -> Result<(), String> {
 /// prompt); by the time a removal is queued the branch is meant to go, so the
 /// deletion is unconditional but best-effort.
 pub fn remove_one_worktree_and_branch_detailed(path: &str) -> Result<(), WorktreeRemovalFailure> {
-    remove_worktree_inner(path, true)
+    remove_worktree_inner(path, true, STAGED)
+}
+
+pub fn remove_one_worktree_and_branch_after_release(
+    path: &str,
+) -> Result<(), WorktreeRemovalFailure> {
+    remove_worktree_inner(
+        path,
+        true,
+        DirectoryRemoval::Staged {
+            rename_attempts: IN_PLACE_DELETE_ATTEMPTS,
+        },
+    )
+}
+
+pub fn remove_one_worktree_and_branch_in_place(path: &str) -> Result<(), WorktreeRemovalFailure> {
+    remove_worktree_inner(path, true, DirectoryRemoval::InPlace)
+}
+
+pub fn in_place_removal_started(path: &str) -> bool {
+    std::path::Path::new(&in_place_marker_path(&to_host_path(path))).exists()
+}
+
+pub fn abandon_in_place_removal(path: &str) -> std::io::Result<()> {
+    match std::fs::remove_file(in_place_marker_path(&to_host_path(path))) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
+    }
+}
+
+pub(super) fn in_place_marker_path(path: &str) -> String {
+    format!("{}.removing-in-place", path.trim_end_matches(['/', '\\']))
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct InPlaceMarker {
+    pub branch: Option<(String, std::path::PathBuf)>,
+}
+
+impl InPlaceMarker {
+    fn write(&self, host_path: &str) -> std::io::Result<()> {
+        let body = match &self.branch {
+            Some((branch, commondir)) => format!("{}\n{}\n", commondir.display(), branch),
+            None => String::new(),
+        };
+        std::fs::write(in_place_marker_path(host_path), body)
+    }
+
+    fn read(host_path: &str) -> Option<Self> {
+        let body = std::fs::read_to_string(in_place_marker_path(host_path)).ok()?;
+        let mut lines = body.lines();
+        let branch = match (lines.next(), lines.next()) {
+            (Some(commondir), Some(branch)) if !commondir.is_empty() && !branch.is_empty() => {
+                Some((branch.to_string(), std::path::PathBuf::from(commondir)))
+            }
+            _ => None,
+        };
+        Some(Self { branch })
+    }
+}
+
+fn finish_in_place_removal(
+    host_path: &str,
+    marker: &InPlaceMarker,
+) -> Result<(), WorktreeRemovalFailure> {
+    let mut last_err = String::new();
+    let mut removed = false;
+    for attempt in 0..IN_PLACE_DELETE_ATTEMPTS {
+        match std::fs::remove_dir_all(host_path) {
+            Ok(()) => {
+                removed = true;
+                break;
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                removed = true;
+                break;
+            }
+            Err(e) => {
+                last_err = e.to_string();
+                if attempt + 1 < IN_PLACE_DELETE_ATTEMPTS {
+                    std::thread::sleep(std::time::Duration::from_millis(
+                        WORKTREE_REMOVE_BACKOFF_MS,
+                    ));
+                }
+            }
+        }
+    }
+    if !removed {
+        return Err(WorktreeRemovalFailure::new(OP_DELETE_IN_PLACE, last_err));
+    }
+    prune_orphaned_worktree_entry(host_path)?;
+    if let Err(error) = crate::git::trust::forget_worktree(std::path::Path::new(host_path)) {
+        tracing::warn!(%error, "Could not revoke removed worktree's Buildmesh Git trust");
+    }
+    if let Some((branch, commondir)) = &marker.branch {
+        delete_local_branch_best_effort(commondir, branch);
+    }
+    if let Err(error) = std::fs::remove_file(in_place_marker_path(host_path)) {
+        if error.kind() != std::io::ErrorKind::NotFound {
+            return Err(WorktreeRemovalFailure::new(OP_DELETE_IN_PLACE, error));
+        }
+    }
+    Ok(())
 }
 
 pub(super) fn remove_worktree_inner(
     path: &str,
     delete_branch: bool,
+    removal: DirectoryRemoval,
 ) -> Result<(), WorktreeRemovalFailure> {
     let host_path = to_host_path(path);
     let dir = std::path::Path::new(&host_path);
+
+    if let Some(marker) = InPlaceMarker::read(&host_path) {
+        tracing::info!(
+            "remove_worktree_inner: resuming the in-place delete of {}",
+            host_path
+        );
+        return finish_in_place_removal(&host_path, &marker);
+    }
 
     // An already-gone working directory is nothing to remove. The node may have
     // been gutted by a previous interrupted close (#239); treat it as success so
@@ -155,7 +279,21 @@ pub(super) fn remove_worktree_inner(
     // a just-killed agent's handle release it leaves a dangling, un-prunable
     // worktree. Owning the removal lets us retry through that window; git2 then
     // only does the admin-entry bookkeeping, which never touches locked files.
-    remove_worktree_dir_with_retry(&host_path)?;
+    let rename_attempts = match removal {
+        DirectoryRemoval::Staged { rename_attempts } => rename_attempts,
+        DirectoryRemoval::InPlace => {
+            let marker = InPlaceMarker {
+                branch: branch_to_delete,
+            };
+            marker
+                .write(&host_path)
+                .map_err(|e| WorktreeRemovalFailure::new(OP_DELETE_IN_PLACE, e))?;
+            drop(worktree);
+            drop(repo);
+            return finish_in_place_removal(&host_path, &marker);
+        }
+    };
+    remove_worktree_dir(&host_path, rename_attempts)?;
 
     let mut opts = git2::WorktreePruneOptions::new();
     opts.valid(true).locked(true);
@@ -231,6 +369,10 @@ pub(super) fn staging_path(path: &str) -> String {
 /// it here (and failing loudly if that delete is blocked) is what lets the
 /// caller keep the cleanup queued until the disk really is clear.
 pub(super) fn remove_worktree_dir_with_retry(path: &str) -> Result<(), WorktreeRemovalFailure> {
+    remove_worktree_dir(path, WORKTREE_REMOVE_ATTEMPTS)
+}
+
+fn remove_worktree_dir(path: &str, rename_attempts: u32) -> Result<(), WorktreeRemovalFailure> {
     let staging = staging_path(path);
 
     if !std::path::Path::new(path).exists() {
@@ -256,14 +398,14 @@ pub(super) fn remove_worktree_dir_with_retry(path: &str) -> Result<(), WorktreeR
     let _ = std::fs::remove_dir_all(&staging);
 
     let mut last_err = String::new();
-    for attempt in 0..WORKTREE_REMOVE_ATTEMPTS {
+    for attempt in 0..rename_attempts {
         match std::fs::rename(path, &staging) {
             Ok(()) => {
                 return remove_staging(&staging);
             }
             Err(e) => {
                 last_err = e.to_string();
-                if attempt + 1 < WORKTREE_REMOVE_ATTEMPTS {
+                if attempt + 1 < rename_attempts {
                     std::thread::sleep(std::time::Duration::from_millis(
                         WORKTREE_REMOVE_BACKOFF_MS,
                     ));
@@ -293,7 +435,6 @@ fn remove_staging(staging: &str) -> Result<(), WorktreeRemovalFailure> {
 /// never ran keeps a dead entry in `.git/worktrees/` forever: `git worktree
 /// list` reports a phantom, and a later spawn reusing the name finds the name
 /// taken (issue #2139).
-///
 /// A failure to look is a failure, not a success: returning `Ok(())` here would
 /// dequeue a tombstone whose git half is unfinished, which is the leak this
 /// function exists to prevent. The one legitimate `Ok` without a prune is
@@ -423,7 +564,6 @@ pub(super) fn normalize_parent(path: &std::path::Path) -> std::path::PathBuf {
 /// Identity comparison that survives a component being a symlink or junction
 /// (Windows dev machines have both, and `mklink /J` is the documented way to
 /// keep a worktree off the SSD).
-///
 /// `target` is the worktree path, which is *absent* by the time this runs, so
 /// it cannot be canonicalised itself: canonicalise the parent that does exist
 /// and join the final component. A path whose parent is missing simply loses

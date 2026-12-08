@@ -285,6 +285,7 @@ pub fn run() {
             commands::agent_node::dismiss_worktree_cleanup,
             commands::agent_node::diagnose_worktree_cleanup_blockers,
             commands::agent_node::release_worktree_cleanup_blocker,
+            commands::agent_node::release_worktree_cleanup_handles,
             commands::agent_node::rename_agent_node,
             commands::agent_node::update_agent_node_positions,
             commands::agent_node::regenerate_agent_node,

@@ -20,17 +20,20 @@
 //! a specific *handle*, but it cannot be assumed installed, so the diagnosis is
 //! deliberately process-level and approximate: it names candidates the user can
 //! act on, while the removal error itself says which permission failed.
-//!
-//! Nothing here terminates a process on its own. [`terminate_process`] is a
-//! separate, user-driven action: the app never closes applications by itself
-//! (least of all Explorer), it only names them and offers the choice.
+
+mod handles;
 
 use serde::Serialize;
 use ts_rs::TS;
 
-/// A process that may be holding a worktree directory, with the evidence that
-/// flagged it. `reason` is the signal that matched (`working-directory`, or
-/// `executable-inside-worktree`); `detail` is the path that matched.
+pub const REASON_WORKING_DIRECTORY: &str = "working-directory";
+pub const REASON_EXECUTABLE: &str = "executable-inside-worktree";
+pub const REASON_OPEN_HANDLE: &str = "open-handle";
+
+pub const ACTION_END_PROCESS: &str = "end-process";
+pub const ACTION_RELEASE_HANDLES: &str = "release-handles";
+pub const ACTION_NONE: &str = "none";
+
 #[derive(Debug, Clone, Serialize, TS)]
 #[ts(export, export_to = "BlockingProcess.ts")]
 pub struct BlockingProcess {
@@ -39,29 +42,15 @@ pub struct BlockingProcess {
     pub name: Option<String>,
     /// Full executable path when readable.
     pub executable_path: Option<String>,
-    /// Which signal matched: `working-directory` or `executable-inside-worktree`.
     pub reason: String,
     /// The path that matched, so the user can see exactly which folder is held.
     pub detail: String,
+    pub handle_count: u32,
+    pub exited: bool,
+    pub recommended_action: String,
 }
 
 impl BlockingProcess {
-    fn new(
-        pid: u32,
-        name: Option<String>,
-        executable_path: Option<String>,
-        reason: &str,
-        detail: &str,
-    ) -> Self {
-        Self {
-            pid,
-            name,
-            executable_path,
-            reason: reason.to_string(),
-            detail: detail.to_string(),
-        }
-    }
-
     /// A one-line summary for a toast/diagnostics block.
     pub fn describe(&self) -> String {
         let who = self.name.as_deref().unwrap_or("unknown process");
@@ -69,26 +58,96 @@ impl BlockingProcess {
     }
 }
 
-/// Every process (other than ourselves) whose executable or working directory
-/// lies inside `path`'s tree.
-///
+struct Resident {
+    pid: u32,
+    name: Option<String>,
+    executable_path: Option<String>,
+    reason: &'static str,
+    detail: String,
+}
+
 /// Failing to read a process is not an error, it simply isn't reported: a
 /// protected or just-exited process contributes no diagnosis rather than a
 /// wrong one.
 pub fn diagnose_blocking_processes(path: &str) -> Vec<BlockingProcess> {
-    let Some(root) = normalize(path) else {
+    let roots = roots_of(path);
+    if roots.is_empty() {
         return Vec::new();
-    };
-    let our_pid = current_pid();
+    }
+    let held = handles::handles_inside(&roots).unwrap_or_default();
+    merge_rows(
+        residents(&roots),
+        &held.handles,
+        current_pid(),
+        &handles::process_has_exited,
+        &describe_process,
+    )
+}
 
-    #[cfg(target_os = "windows")]
-    {
-        windows::blocking_processes(&root, our_pid)
+fn merge_rows(
+    residents: Vec<Resident>,
+    held: &[handles::HeldHandle],
+    our_pid: u32,
+    has_exited: &dyn Fn(u32) -> bool,
+    describe: &dyn Fn(u32) -> (Option<String>, Option<String>),
+) -> Vec<BlockingProcess> {
+    let mut rows: Vec<BlockingProcess> = Vec::new();
+    for resident in residents {
+        match rows.iter_mut().find(|row| row.pid == resident.pid) {
+            Some(row) => {
+                if resident.reason == REASON_WORKING_DIRECTORY {
+                    row.reason = resident.reason.to_string();
+                    row.detail = resident.detail;
+                }
+            }
+            None => rows.push(BlockingProcess {
+                pid: resident.pid,
+                name: resident.name,
+                executable_path: resident.executable_path,
+                reason: resident.reason.to_string(),
+                detail: resident.detail,
+                handle_count: 0,
+                exited: false,
+                recommended_action: ACTION_NONE.to_string(),
+            }),
+        }
     }
-    #[cfg(not(target_os = "windows"))]
-    {
-        unix::blocking_processes(&root, our_pid)
+    for handle in held {
+        match rows.iter_mut().find(|row| row.pid == handle.pid) {
+            Some(row) => row.handle_count += 1,
+            None => {
+                let (name, executable_path) = describe(handle.pid);
+                rows.push(BlockingProcess {
+                    pid: handle.pid,
+                    name,
+                    executable_path,
+                    reason: REASON_OPEN_HANDLE.to_string(),
+                    detail: handle.path.clone(),
+                    handle_count: 1,
+                    exited: false,
+                    recommended_action: ACTION_NONE.to_string(),
+                });
+            }
+        }
     }
+    for row in &mut rows {
+        row.exited = has_exited(row.pid);
+        row.recommended_action = if row.pid == our_pid {
+            ACTION_NONE
+        } else if row.exited {
+            if row.handle_count > 0 {
+                ACTION_RELEASE_HANDLES
+            } else {
+                ACTION_NONE
+            }
+        } else if row.reason == REASON_OPEN_HANDLE {
+            ACTION_RELEASE_HANDLES
+        } else {
+            ACTION_END_PROCESS
+        }
+        .to_string();
+    }
+    rows
 }
 
 /// Explicitly terminate a process that the diagnosis named, re-checked here.
@@ -100,13 +159,220 @@ pub fn diagnose_blocking_processes(path: &str) -> Vec<BlockingProcess> {
 /// program, and the kill reaches its children too (issue #2139 review round 1).
 pub fn release_blocker(worktree_path: &str, pid: u32) -> Result<(), String> {
     let blockers = diagnose_blocking_processes(worktree_path);
-    if !blockers.iter().any(|blocker| blocker.pid == pid) {
+    let Some(blocker) = blockers.iter().find(|blocker| blocker.pid == pid) else {
         return Err(format!(
             "process {pid} is no longer holding {worktree_path} — refusing to end it \
              (its id may have been reused)"
         ));
+    };
+    if pid == current_pid() {
+        return Err("Buildmesh will not end its own process".to_string());
+    }
+    if blocker.exited {
+        return Err(format!(
+            "process {pid} has already exited without releasing {worktree_path} — \
+             release its handles instead"
+        ));
     }
     terminate_process(pid)
+}
+
+pub fn release_handles(worktree_path: &str, pid: u32) -> Result<u32, String> {
+    if pid == current_pid() {
+        return Err("Buildmesh will not close its own handles".to_string());
+    }
+    let roots = roots_of(worktree_path);
+    let scan = handles::handles_inside(&roots)
+        .ok_or_else(|| "the open handles on this system could not be read".to_string())?;
+    let held: Vec<&handles::HeldHandle> = scan
+        .handles
+        .iter()
+        .filter(|handle| handle.pid == pid)
+        .collect();
+    if held.is_empty() {
+        return Err(format!(
+            "process {pid} is no longer holding {worktree_path} — nothing was released \
+             (its id may have been reused)"
+        ));
+    }
+    let mut closed = 0u32;
+    let mut last_error = String::new();
+    for handle in held {
+        match handles::close_remote_handle(handle, &roots) {
+            Ok(()) => closed += 1,
+            Err(error) => last_error = error,
+        }
+    }
+    if closed == 0 {
+        Err(last_error)
+    } else {
+        Ok(closed)
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct ReleasedHolder {
+    pub pid: u32,
+    pub name: Option<String>,
+    pub handles: u32,
+}
+
+pub fn release_exited_holders(worktree_path: &str) -> Vec<ReleasedHolder> {
+    release_holders_where(worktree_path, &handles::process_has_exited)
+}
+
+pub(crate) fn release_holders_where(
+    worktree_path: &str,
+    eligible: &dyn Fn(u32) -> bool,
+) -> Vec<ReleasedHolder> {
+    let roots = roots_of(worktree_path);
+    let Some(scan) = handles::handles_inside(&roots) else {
+        return Vec::new();
+    };
+    let our_pid = current_pid();
+    let mut released: Vec<ReleasedHolder> = Vec::new();
+    for handle in &scan.handles {
+        if handle.pid == our_pid || !eligible(handle.pid) {
+            continue;
+        }
+        if let Err(error) = handles::close_remote_handle(handle, &roots) {
+            tracing::debug!(
+                "could not release {} held by exited process {}: {}",
+                handle.path,
+                handle.pid,
+                error
+            );
+            continue;
+        }
+        match released.iter_mut().find(|holder| holder.pid == handle.pid) {
+            Some(holder) => holder.handles += 1,
+            None => released.push(ReleasedHolder {
+                pid: handle.pid,
+                name: describe_process(handle.pid).0,
+                handles: 1,
+            }),
+        }
+    }
+    released
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum InPlaceRemoval {
+    Safe { holders: Vec<String> },
+    Unsafe(String),
+}
+
+pub fn assess_in_place_removal(worktree_path: &str) -> InPlaceRemoval {
+    let roots = roots_of(worktree_path);
+    if roots.is_empty() {
+        return InPlaceRemoval::Unsafe("the worktree path is empty".to_string());
+    }
+    if let Some(resident) = residents(&roots)
+        .into_iter()
+        .find(|resident| !handles::process_has_exited(resident.pid))
+    {
+        return InPlaceRemoval::Unsafe(format!(
+            "{} (pid {}) is running inside the worktree",
+            resident.name.as_deref().unwrap_or("a process"),
+            resident.pid
+        ));
+    }
+    let Some(scan) = handles::handles_inside(&roots) else {
+        return InPlaceRemoval::Unsafe(
+            "the open handles on this system could not be read".to_string(),
+        );
+    };
+    if scan.handles.is_empty() {
+        return InPlaceRemoval::Unsafe(format!(
+            "no visible process holds it{}",
+            if scan.complete {
+                ""
+            } else {
+                " (some handles could not be examined)"
+            }
+        ));
+    }
+    let mut checked: Vec<&str> = Vec::new();
+    let mut holders: Vec<String> = Vec::new();
+    for handle in &scan.handles {
+        if !checked.contains(&handle.path.as_str()) {
+            checked.push(&handle.path);
+            if !handles::can_open_for_delete(&handle.path) {
+                return InPlaceRemoval::Unsafe(format!(
+                    "{} is held without delete sharing by {} (pid {})",
+                    handle.path,
+                    describe_process(handle.pid)
+                        .0
+                        .as_deref()
+                        .unwrap_or("a process"),
+                    handle.pid
+                ));
+            }
+        }
+        let who = format!(
+            "{} (pid {})",
+            describe_process(handle.pid)
+                .0
+                .as_deref()
+                .unwrap_or("unknown process"),
+            handle.pid
+        );
+        if !holders.contains(&who) {
+            holders.push(who);
+        }
+    }
+    InPlaceRemoval::Safe { holders }
+}
+
+fn roots_of(path: &str) -> Vec<String> {
+    let mut roots: Vec<String> = Vec::new();
+    if let Some(root) = normalize(path) {
+        roots.push(root);
+    }
+    if let Ok(canonical) = std::fs::canonicalize(path) {
+        if let Some(root) = normalize(&plain_path(&canonical.to_string_lossy())) {
+            if !roots.contains(&root) {
+                roots.push(root);
+            }
+        }
+    }
+    roots
+}
+
+fn plain_path(path: &str) -> String {
+    if let Some(unc) = path.strip_prefix(r"\\?\UNC\") {
+        format!(r"\\{unc}")
+    } else if let Some(local) = path.strip_prefix(r"\\?\") {
+        local.to_string()
+    } else {
+        path.to_string()
+    }
+}
+
+fn residents(roots: &[String]) -> Vec<Resident> {
+    #[cfg(target_os = "windows")]
+    {
+        windows::residents(roots, current_pid())
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        unix::residents(roots, current_pid())
+    }
+}
+
+fn describe_process(pid: u32) -> (Option<String>, Option<String>) {
+    #[cfg(target_os = "windows")]
+    {
+        windows::describe_process(pid)
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        unix::describe_process(pid)
+    }
+}
+
+fn inside_any(candidate: &str, roots: &[String]) -> bool {
+    roots.iter().any(|root| is_inside(candidate, root))
 }
 
 /// Terminate a process outright. Reachable only through [`release_blocker`],
@@ -186,7 +452,7 @@ fn wait_for_exit(pid: u32, budget: std::time::Duration) -> bool {
 
 #[cfg(target_os = "windows")]
 mod windows {
-    use super::{is_inside, BlockingProcess};
+    use super::{inside_any, Resident, REASON_EXECUTABLE, REASON_WORKING_DIRECTORY};
     use std::ffi::OsString;
     use std::os::windows::ffi::OsStringExt;
 
@@ -269,8 +535,8 @@ mod windows {
         ) -> i32;
     }
 
-    pub fn blocking_processes(root: &str, our_pid: u32) -> Vec<BlockingProcess> {
-        let mut found: Vec<BlockingProcess> = Vec::new();
+    pub fn residents(roots: &[String], our_pid: u32) -> Vec<Resident> {
+        let mut found: Vec<Resident> = Vec::new();
         let mut entries = snapshot_processes();
         for (pid, name) in entries.drain(..) {
             if pid == our_pid || pid == 0 || pid == 4 {
@@ -283,30 +549,45 @@ mod windows {
             };
             let executable = read_image_name(process);
             if let Some(exe) = &executable {
-                if is_inside(exe, root) {
-                    found.push(BlockingProcess::new(
+                if inside_any(exe, roots) {
+                    found.push(Resident {
                         pid,
-                        Some(name.clone()),
-                        executable.clone(),
-                        "executable-inside-worktree",
-                        exe,
-                    ));
+                        name: Some(name.clone()),
+                        executable_path: executable.clone(),
+                        reason: REASON_EXECUTABLE,
+                        detail: exe.clone(),
+                    });
                 }
             }
             if let Some(cwd) = read_working_directory(process) {
-                if is_inside(&cwd, root) {
-                    found.push(BlockingProcess::new(
+                if inside_any(&cwd, roots) {
+                    found.push(Resident {
                         pid,
-                        Some(name),
-                        executable,
-                        "working-directory",
-                        &cwd,
-                    ));
+                        name: Some(name),
+                        executable_path: executable,
+                        reason: REASON_WORKING_DIRECTORY,
+                        detail: cwd,
+                    });
                 }
             }
             unsafe { CloseHandle(process) };
         }
         found
+    }
+
+    pub fn describe_process(pid: u32) -> (Option<String>, Option<String>) {
+        let handle = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
+        if invalid(handle) {
+            return (None, None);
+        }
+        let executable = read_image_name(handle);
+        unsafe { CloseHandle(handle) };
+        let name = executable.as_deref().and_then(|path| {
+            std::path::Path::new(path)
+                .file_name()
+                .map(|name| name.to_string_lossy().to_string())
+        });
+        (name, executable)
     }
 
     fn snapshot_processes() -> Vec<(u32, String)> {
@@ -360,7 +641,6 @@ mod windows {
 
     /// Read the process's current directory out of its process environment
     /// block: `PEB.ProcessParameters.CurrentDirectory.DosPath`.
-    ///
     /// The layouts differ between a 64-bit and a 32-bit target, and a 64-bit
     /// reader that assumes the 64-bit layout on a 32-bit process reads garbage:
     /// `ProcessBasicInformation.PebBaseAddress` is the *64-bit* PEB even for a
@@ -487,7 +767,6 @@ mod windows {
     }
 
     /// Read exactly `size` bytes from `base` in `process` into `destination`.
-    ///
     /// # Safety
     /// Callers pass an address obtained from the target's own structures and a
     /// destination of at least `size` bytes. A failure returns `None` rather
@@ -540,9 +819,17 @@ mod windows {
 
 #[cfg(not(target_os = "windows"))]
 mod unix {
-    use super::{is_inside, BlockingProcess};
+    use super::{inside_any, Resident, REASON_EXECUTABLE, REASON_WORKING_DIRECTORY};
 
-    pub fn blocking_processes(root: &str, our_pid: u32) -> Vec<BlockingProcess> {
+    pub fn describe_process(pid: u32) -> (Option<String>, Option<String>) {
+        let proc = format!("/proc/{pid}");
+        let name = std::fs::read(format!("{proc}/comm"))
+            .ok()
+            .map(|raw| String::from_utf8_lossy(&raw).trim().to_string());
+        (name, read_link(&format!("{proc}/exe")))
+    }
+
+    pub fn residents(roots: &[String], our_pid: u32) -> Vec<Resident> {
         let mut found = Vec::new();
         let Ok(entries) = std::fs::read_dir("/proc") else {
             return found;
@@ -560,25 +847,25 @@ mod unix {
                 .map(|raw| String::from_utf8_lossy(&raw).trim().to_string());
             let executable = read_link(&format!("{proc}/exe"));
             if let Some(exe) = &executable {
-                if is_inside(exe, root) {
-                    found.push(BlockingProcess::new(
+                if inside_any(exe, roots) {
+                    found.push(Resident {
                         pid,
-                        name.clone(),
-                        executable.clone(),
-                        "executable-inside-worktree",
-                        exe,
-                    ));
+                        name: name.clone(),
+                        executable_path: executable.clone(),
+                        reason: REASON_EXECUTABLE,
+                        detail: exe.clone(),
+                    });
                 }
             }
             if let Some(cwd) = read_link(&format!("{proc}/cwd")) {
-                if is_inside(&cwd, root) {
-                    found.push(BlockingProcess::new(
+                if inside_any(&cwd, roots) {
+                    found.push(Resident {
                         pid,
                         name,
-                        executable,
-                        "working-directory",
-                        &cwd,
-                    ));
+                        executable_path: executable,
+                        reason: REASON_WORKING_DIRECTORY,
+                        detail: cwd,
+                    });
                 }
             }
         }
@@ -613,214 +900,5 @@ mod unix {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// Membership is the whole question this module answers, so pin the
-    /// normalisation: a descendant must match, while a sibling that merely
-    /// shares a prefix (the classic `wt-a` vs `wt-abc`) must not.
-    #[test]
-    fn is_inside_distinguishes_descendants_from_prefix_siblings() {
-        let root = normalize("/repo/m/.claude/worktrees/wt-a").unwrap();
-
-        assert!(is_inside("/repo/m/.claude/worktrees/wt-a", &root));
-        assert!(is_inside("/repo/m/.claude/worktrees/wt-a/src", &root));
-        assert!(is_inside(
-            "/repo/m/.claude/worktrees/wt-a/src/nested/deep",
-            &root
-        ));
-        // Windows separators and a trailing slash must not defeat the match.
-        assert!(is_inside(
-            "\\repo\\m\\.claude\\worktrees\\wt-a\\src\\",
-            &root
-        ));
-
-        assert!(!is_inside("/repo/m/.claude/worktrees/wt-abc", &root));
-        assert!(!is_inside("/repo/m/.claude/worktrees", &root));
-        assert!(!is_inside(
-            "/repo/m/.claude/worktrees/wt-a-other/src",
-            &root
-        ));
-        assert!(!is_inside("", &root));
-    }
-
-    /// A live process parked in a directory inside the tree must be named, with
-    /// the pid and the signal that matched. This is the reported failure mode
-    /// — a sleeper whose working directory pins the worktree, invisible in the
-    /// OS error.
-    #[test]
-    fn diagnosis_finds_a_process_working_inside_the_tree() {
-        use crate::env::test_helpers::ScopedChild;
-        let td = crate::env::test_helpers::TestDir::new("blockers_diag");
-        let held = td.path().join("nested").join("held");
-        std::fs::create_dir_all(&held).unwrap();
-
-        #[cfg(target_os = "windows")]
-        let child = {
-            // `ping -n N` is the portable "stay alive" shell-out that never
-            // writes to a console (see process_util's hang helper).
-            let mut command = crate::process_util::command_no_window("cmd");
-            command
-                .args(["/c", "ping -n 30 127.0.0.1"])
-                .current_dir(&held)
-                .stdout(std::process::Stdio::null())
-                .stderr(std::process::Stdio::null());
-            ScopedChild::spawn(command)
-        };
-        #[cfg(not(target_os = "windows"))]
-        let child = {
-            let mut command = crate::process_util::command_no_window("sleep");
-            command
-                .arg("30")
-                .current_dir(&held)
-                .stdout(std::process::Stdio::null())
-                .stderr(std::process::Stdio::null());
-            ScopedChild::spawn(command)
-        };
-        // Give the child a moment to start so its working directory is set
-        // before we read it.
-        std::thread::sleep(std::time::Duration::from_millis(500));
-
-        let root = normalize(&td.path().to_string_lossy()).unwrap();
-        let found = diagnose_blocking_processes(&root);
-
-        let match_row = found.iter().find(|process| process.pid == child.id());
-        let Some(process) = match_row else {
-            let _ = &child;
-            panic!(
-                "the child parked in {} must be diagnosed (found {found:?})",
-                held.display()
-            );
-        };
-        assert_eq!(
-            process.reason, "working-directory",
-            "the matched signal is the pinned working directory"
-        );
-        assert!(
-            process
-                .detail
-                .to_lowercase()
-                .replace('\\', "/")
-                .contains("held"),
-            "the reported path is the directory actually held, got {}",
-            process.detail
-        );
-    }
-
-    /// A 32-bit process holds its folder too. Windows runs 32-bit processes
-    /// under WOW64, whose process environment block has different offsets and a
-    /// different PEB address than the 64-bit one the basic information class
-    /// reports — the pre-#2139-fix code read the 64-bit block with 32-bit
-    /// offsets and found nothing (issue #2139 review round 1). Skipped where
-    /// SysWOW64 does not exist (32-bit Windows), since there is no 32-bit
-    /// process to spawn.
-    #[test]
-    #[cfg(target_os = "windows")]
-    fn diagnosis_finds_a_32_bit_process_working_inside_the_tree() {
-        use crate::env::test_helpers::ScopedChild;
-        let syswow = std::path::Path::new(r"C:\Windows\SysWOW64\cmd.exe");
-        if !syswow.exists() {
-            eprintln!("SKIP: no SysWOW64 on this Windows install");
-            return;
-        }
-        let td = crate::env::test_helpers::TestDir::new("blockers_wow64");
-        let held = td.path().join("wow64").join("held");
-        std::fs::create_dir_all(&held).unwrap();
-
-        let mut command = crate::process_util::command_no_window(syswow);
-        command
-            .args(["/c", "ping -n 30 127.0.0.1"])
-            .current_dir(&held)
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null());
-        let child = ScopedChild::spawn(command);
-        std::thread::sleep(std::time::Duration::from_millis(500));
-
-        let root = normalize(&td.path().to_string_lossy()).unwrap();
-        let found = diagnose_blocking_processes(&root);
-
-        let process = found.iter().find(|process| process.pid == child.id());
-        let Some(process) = process else {
-            let _ = &child;
-            panic!("the 32-bit child parked in {held:?} must be diagnosed (found {found:?})");
-        };
-        assert_eq!(
-            process.reason, "working-directory",
-            "the matched signal is the pinned working directory"
-        );
-        assert!(
-            process
-                .detail
-                .to_lowercase()
-                .replace('\\', "/")
-                .contains("held"),
-            "the reported path is the directory actually held, got {}",
-            process.detail
-        );
-    }
-
-    /// A directory nothing references yields an empty answer rather than an
-    /// error.
-    #[test]
-    fn diagnosis_of_an_unheld_directory_is_empty() {
-        let found = diagnose_blocking_processes("buildmesh-no-such-directory-2139");
-        assert!(
-            found.is_empty(),
-            "a path nothing references has no blockers (got {found:?})"
-        );
-    }
-
-    /// The summary line a user reads names the process and the signal.
-    #[test]
-    fn blocking_process_describes_itself() {
-        let process = BlockingProcess::new(
-            4242,
-            Some("powershell.exe".to_string()),
-            Some("C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe".to_string()),
-            "working-directory",
-            "C:/repo/.claude/worktrees/wt-a",
-        );
-        assert!(
-            process.describe().contains("powershell.exe")
-                && process.describe().contains("4242")
-                && process.describe().contains("working-directory"),
-            "got: {}",
-            process.describe()
-        );
-    }
-
-    /// Ending a process is only allowed for a pid that *currently* holds the
-    /// worktree. A pid that never held it — the shape an id-reuse accident takes
-    /// — must be refused rather than terminated (issue #2139 review round 1).
-    #[test]
-    fn terminating_a_process_that_is_not_a_blocker_is_refused() {
-        let td = crate::env::test_helpers::TestDir::new("blockers_refuse");
-        let _held = td.path().join("refuse");
-        std::fs::create_dir_all(&_held).unwrap();
-        let root = td.path().to_string_lossy().to_string();
-
-        // This process holds nothing inside that tree, and the pid certainly
-        // exists — so the only thing that can save the test runner is the check.
-        let our_pid = current_pid();
-        let result = release_blocker(&root, our_pid);
-        assert!(
-            result.is_err(),
-            "a pid the diagnosis does not name must not be terminated"
-        );
-        assert!(
-            result.unwrap_err().contains("is no longer holding"),
-            "the refusal says why"
-        );
-        assert!(
-            !diagnose_blocking_processes(&root)
-                .iter()
-                .any(|process| process.pid == our_pid),
-            "the pid really is not a blocker of this tree"
-        );
-        assert_eq!(
-            std::process::id(),
-            our_pid,
-            "the test process is still alive"
-        );
-    }
-}
+#[path = "worktree_blockers_tests.rs"]
+mod tests;
