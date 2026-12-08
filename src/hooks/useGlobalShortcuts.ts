@@ -34,6 +34,30 @@ export type UseGlobalShortcutsOptions = {
 // every prior op on K has resolved.
 const pendingByKey = new Map<string, Promise<void>>();
 
+/**
+ * The desired registration and the state this module believes the plugin
+ * holds, per accelerator.
+ *
+ * Focus changes arrive in bursts: one Alt+Tab can report several blur and
+ * focus events, and the platform emits focus loss again while the window is
+ * still switching. Each event used to queue its own `register`/`unregister`,
+ * so a burst called `register` on an accelerator the plugin already held
+ * ("HotKey already registered") and `unregister` on one it did not ("failed
+ * to unregister") — 572 alternating failures for Ctrl+Alt+G in a single
+ * diagnostic window (issue #2921).
+ *
+ * The queue now reconciles an intent instead of replaying events. An operation
+ * reads the latest desired state, compares it with the believed plugin state,
+ * and makes at most one call, so a burst collapses to its final state and no
+ * accelerator is registered or unregistered twice in a row.
+ */
+type ShortcutIntent = {
+  registered: boolean;
+  handler: (event: ShortcutEvent) => void;
+};
+const intentByKey = new Map<string, ShortcutIntent>();
+const believedRegisteredByKey = new Map<string, boolean>();
+
 function enqueueKeyOp(key: string, op: () => Promise<void>): Promise<void> {
   const prev = pendingByKey.get(key) ?? Promise.resolve();
   // Swallow op errors so a single failed register/unregister doesn't
@@ -53,6 +77,43 @@ function enqueueKeyOp(key: string, op: () => Promise<void>): Promise<void> {
 /** @internal — exposed for tests so the queue starts empty per case. */
 export function _resetGlobalShortcutsQueueForTests(): void {
   pendingByKey.clear();
+  intentByKey.clear();
+  believedRegisteredByKey.clear();
+}
+
+/**
+ * Converge one accelerator on its latest intent. Serialized per key by
+ * `enqueueKeyOp`, so the compare-and-set below cannot interleave with another
+ * operation on the same accelerator.
+ */
+function convergeKey(key: string): Promise<void> {
+  return enqueueKeyOp(key, async () => {
+    const intent = intentByKey.get(key);
+    if (!intent) return;
+    try {
+      if (intent.registered) {
+        if (believedRegisteredByKey.get(key) === true) return;
+        // The plugin's view wins over our belief — another window (or a
+        // previous app session) may already hold the accelerator.
+        if (await isRegistered(key)) {
+          believedRegisteredByKey.set(key, true);
+          return;
+        }
+        // Re-read after the await: a blur may have arrived while the plugin
+        // was answering, and registering now would defeat the intent.
+        const latest = intentByKey.get(key);
+        if (!latest?.registered) return;
+        await register(key, latest.handler);
+        believedRegisteredByKey.set(key, true);
+      } else {
+        if (believedRegisteredByKey.get(key) === false) return;
+        await unregister(key);
+        believedRegisteredByKey.set(key, false);
+      }
+    } catch (e) {
+      console.warn(`Failed to update shortcut ${key}:`, e);
+    }
+  });
 }
 
 /**
@@ -105,36 +166,14 @@ export function useGlobalShortcuts({ bindings, onTrigger }: UseGlobalShortcutsOp
       onTrigger(action);
     };
 
-    async function tryRegister(key: string, action: string): Promise<void> {
-      await enqueueKeyOp(key, async () => {
-        try {
-          if (disposed) return;
-          if (await isRegistered(key)) return;
-          // Re-check after the await: `disposed` may have flipped while
-          // `isRegistered` was in flight. The per-key queue still
-          // preserves submission order; we just don't register against a
-          // stale "not registered" snapshot.
-          if (disposed) return;
-          await register(key, triggerOnPress(action));
-        } catch (e) {
-          console.warn(`Failed to register shortcut ${key}:`, e);
-        }
-      });
-    }
-
-    async function tryUnregister(key: string): Promise<void> {
-      await enqueueKeyOp(key, async () => {
-        try {
-          // Only unregister if THIS mount has actually been disposed.
-          // Without this guard, a focus-driven unregister (still active
-          // while we're disposing) would tear down the next mount's
-          // registration.
-          if (!disposed) return;
-          await unregister(key);
-        } catch (e) {
-          console.warn(`Failed to unregister shortcut ${key}:`, e);
-        }
-      });
+    /**
+     * Record the desired state for one accelerator and reconcile it. The
+     * latest intent always wins, so a burst of focus events costs one call at
+     * most instead of one call per event (issue #2921).
+     */
+    function setDesired(key: string, action: string, registered: boolean): void {
+      intentByKey.set(key, { registered, handler: triggerOnPress(action) });
+      void convergeKey(key);
     }
 
     // Initial registration pass — fire and forget. We deliberately do
@@ -142,7 +181,7 @@ export function useGlobalShortcuts({ bindings, onTrigger }: UseGlobalShortcutsOp
     // unmount) can chain its teardown through the same queue and
     // settle in submission order with the initial register.
     for (const { key, action } of bindings) {
-      void tryRegister(key, action);
+      setDesired(key, action, true);
     }
 
     // Focus tracking. The setup is async; we capture both the unlisten
@@ -162,19 +201,7 @@ export function useGlobalShortcuts({ bindings, onTrigger }: UseGlobalShortcutsOp
           if (disposed) return;
           isFocusedRef.current = focused;
           for (const { key, action } of bindings) {
-            void enqueueKeyOp(key, async () => {
-              try {
-                if (focused) {
-                  if (!(await isRegistered(key))) {
-                    await register(key, triggerOnPress(action));
-                  }
-                } else {
-                  await unregister(key);
-                }
-              } catch (e) {
-                console.warn(`Failed to update shortcut ${key} on focus change:`, e);
-              }
-            });
+            setDesired(key, action, focused);
           }
         });
       } catch (e) {
@@ -205,8 +232,8 @@ export function useGlobalShortcuts({ bindings, onTrigger }: UseGlobalShortcutsOp
       // any in-flight register from this mount via the module-level
       // per-key queue — so submission order across mounts is
       // preserved.
-      for (const { key } of bindings) {
-        void tryUnregister(key);
+      for (const { key, action } of bindings) {
+        setDesired(key, action, false);
       }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- bindings/onTrigger captured on mount; consumer passes stable refs.

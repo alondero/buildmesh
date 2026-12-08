@@ -48,6 +48,11 @@ const mockState = vi.hoisted(() => {
       (event: ShortcutEvent) => void
     >(),
 
+    // What the plugin holds, so the mock rejects the two calls the real
+    // plugin rejects: registering a held accelerator and unregistering one
+    // it does not hold. A burst that calls either twice is visible here.
+    pluginRegistered: new Set<string>(),
+
     // Focus-listener bookkeeping — every `onFocusChanged` call adds an
     // entry; calling the entry's `unlisten` marks it torn down. The
     // assertions compare `registered - unregistered`.
@@ -76,18 +81,22 @@ vi.mock('@tauri-apps/plugin-global-shortcut', () => ({
     key: string,
     handler: (event: ShortcutEvent) => void,
   ) => {
+    if (mockState.pluginRegistered.has(key)) throw new Error(`HotKey already registered: ${key}`);
     mockState.registerCalls.push({ key });
+    mockState.pluginRegistered.add(key);
     mockState.registeredHandlers.set(key, handler);
     await mockState.trackablePromise();
   }),
   unregister: vi.fn(async (key: string) => {
+    if (!mockState.pluginRegistered.has(key)) throw new Error(`HotKey is not registered: ${key}`);
     mockState.unregisterCalls.push({ key });
+    mockState.pluginRegistered.delete(key);
     await mockState.trackablePromise();
   }),
   isRegistered: vi.fn(async (_key: string) => {
     mockState.isRegisteredCalls.push({ key: _key });
     await mockState.trackablePromise();
-    return false;
+    return mockState.pluginRegistered.has(_key);
   }),
 }));
 
@@ -146,6 +155,7 @@ beforeEach(() => {
   mockState.unregisterCalls.length = 0;
   mockState.isRegisteredCalls.length = 0;
   mockState.registeredHandlers.clear();
+  mockState.pluginRegistered.clear();
   mockState.focusListeners.length = 0;
   mockState.isFocusedCalls = 0;
   // The module-level per-key queue persists across tests if a case
@@ -286,11 +296,12 @@ describe('useGlobalShortcuts (issue #1249)', () => {
       expect(registeredKeys.has(b.key)).toBe(true);
     }
 
-    // mount #1's cleanup ran its unregister pass; mount #2's register
-    // pass re-registered each key after. So every key shows at least
-    // one register AND one unregister in the recorded calls.
-    const unregisteredKeys = new Set(mockState.unregisterCalls.map((c) => c.key));
-    expect(unregisteredKeys.size).toBe(TEST_BINDINGS.length);
+    // The reconciler folds mount #1's teardown into mount #2's intent, so the
+    // accelerator is never unregistered and re-registered: one register call
+    // per key and no unregister pass at all (issue #2921 keeps this property
+    // for focus bursts too).
+    expect(mockState.unregisterCalls).toHaveLength(0);
+    expect(mockState.registerCalls).toHaveLength(TEST_BINDINGS.length);
 
     unmount2();
     await quiesce();
@@ -298,6 +309,67 @@ describe('useGlobalShortcuts (issue #1249)', () => {
     // After the final unmount, no focus listener is active.
     const activeAfterFinalUnmount = mockState.focusListeners.filter((l) => !l.tornDown);
     expect(activeAfterFinalUnmount).toHaveLength(0);
+  });
+
+  it('a burst of focus changes converges on the final state without repeated register/unregister errors (issue #2921)', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { unmount } = renderHook(() =>
+      useGlobalShortcuts({ bindings: TEST_BINDINGS, onTrigger: () => {} }),
+    );
+    await quiesce();
+    expect(mockState.pluginRegistered.size).toBe(TEST_BINDINGS.length);
+
+    const focusListener = mockState.focusListeners[0];
+    const before = {
+      register: mockState.registerCalls.length,
+      unregister: mockState.unregisterCalls.length,
+    };
+
+    // One Alt+Tab can report several blur and focus events. Deliver a burst
+    // without letting the plugin settle in between, the way the reported
+    // failure was produced, and end focused: the net change is zero.
+    for (const focused of [false, true, false, false, true, false, true]) {
+      focusListener.handler({ payload: focused });
+      await flushPromises();
+    }
+    await quiesce();
+
+    // At most one transition per accelerator: the burst reconciler reads the
+    // final intent, so no accelerator was unregistered and re-registered
+    // several times, and the plugin raised neither "already registered" nor
+    // "not registered". The old per-event queue produced a warning here.
+    expect(mockState.registerCalls.length - before.register).toBeLessThanOrEqual(TEST_BINDINGS.length);
+    expect(mockState.unregisterCalls.length - before.unregister).toBeLessThanOrEqual(TEST_BINDINGS.length);
+    expect(mockState.pluginRegistered.size).toBe(TEST_BINDINGS.length);
+    expect(warn).not.toHaveBeenCalled();
+
+    // A burst that ends blurred settles unregistered with ONE call per
+    // accelerator, not one per event, and no error from the repeated blur.
+    const afterFocusedBurst = {
+      register: mockState.registerCalls.length,
+      unregister: mockState.unregisterCalls.length,
+    };
+    for (const focused of [false, false, false]) {
+      focusListener.handler({ payload: focused });
+      await flushPromises();
+    }
+    await quiesce();
+
+    expect(mockState.unregisterCalls.length - afterFocusedBurst.unregister).toBe(TEST_BINDINGS.length);
+    expect(mockState.registerCalls.length).toBe(afterFocusedBurst.register);
+    expect(mockState.pluginRegistered.size).toBe(0);
+    expect(warn).not.toHaveBeenCalled();
+
+    // Focusing again restores every binding exactly once.
+    focusListener.handler({ payload: true });
+    await quiesce();
+    expect(mockState.registerCalls.length - afterFocusedBurst.register).toBe(TEST_BINDINGS.length);
+    expect(mockState.pluginRegistered.size).toBe(TEST_BINDINGS.length);
+    expect(warn).not.toHaveBeenCalled();
+
+    warn.mockRestore();
+    unmount();
+    await quiesce();
   });
 
   it('a focus event after the second mount uses only the live listener (no double-bookkeeping from mount #1)', async () => {
