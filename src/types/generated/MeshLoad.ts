@@ -2,12 +2,4 @@
 import type { AgentNodeLoad } from "./AgentNodeLoad";
 import type { LoadUsage } from "./LoadUsage";
 
-/**
- * The sum of a Mesh's Agent Nodes, including nodes that exited during the
- * window (they count while they ran).
- */
-export type MeshLoad = { mesh_id: number, usage: LoadUsage, 
-/**
- * Live Agent Nodes in this Mesh at the latest sample.
- */
-agents: Array<AgentNodeLoad>, };
+export type MeshLoad = { mesh_id: number, usage: LoadUsage, agents: Array<AgentNodeLoad>, };

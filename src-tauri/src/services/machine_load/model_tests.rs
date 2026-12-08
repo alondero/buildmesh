@@ -11,6 +11,7 @@ fn row(pid: u32, ppid: u32, name: &str, cpu_secs: f64, memory_mib: u64) -> Proce
         name: name.to_string(),
         cpu_ns: Some((cpu_secs * 1e9) as u64),
         memory_bytes: Some(memory_mib * 1024 * 1024),
+        start: None,
     }
 }
 
@@ -23,8 +24,6 @@ fn root(node_id: i64, mesh_id: i64, pid: u32) -> LoadRoot {
     }
 }
 
-/// A machine with 8 cores and 16 GiB whose cumulative busy ticks are
-/// `busy` of `total`.
 fn system(busy: u64, total: u64, available_gib: u64) -> SystemReading {
     SystemReading {
         logical_cores: 8,
@@ -35,7 +34,12 @@ fn system(busy: u64, total: u64, available_gib: u64) -> SystemReading {
     }
 }
 
-fn reading(at_ms: u64, system: SystemReading, rows: Vec<ProcessRow>, roots: Vec<LoadRoot>) -> Reading {
+fn reading(
+    at_ms: u64,
+    system: SystemReading,
+    rows: Vec<ProcessRow>,
+    roots: Vec<LoadRoot>,
+) -> Reading {
     Reading {
         at_ms,
         system,
@@ -69,7 +73,11 @@ fn agent_trees_are_claimed_before_buildmesh_and_the_rest_is_unowned() {
 fn an_orphan_in_an_agent_session_still_counts_against_that_agent() {
     let mut orphan = row(40, 1, "node", 0.0, 1);
     orphan.session = Some(20);
-    let rows = vec![row(SELF, 1, "buildmesh", 0.0, 1), row(20, SELF, "bash", 0.0, 1), orphan];
+    let rows = vec![
+        row(SELF, 1, "buildmesh", 0.0, 1),
+        row(20, SELF, "bash", 0.0, 1),
+        orphan,
+    ];
     let owners = attribute(&rows, SELF, &[root(5, 1, 20)]);
     assert_eq!(owners.get(&40), Some(&Owner::Root(0)));
 }
@@ -79,7 +87,10 @@ fn the_wsl_vm_is_its_own_owner_whatever_its_parent() {
     assert!(is_wsl_vm("VmmemWSL"));
     assert!(is_wsl_vm("vmmem.exe"));
     assert!(!is_wsl_vm("wsl.exe"));
-    let rows = vec![row(SELF, 1, "buildmesh", 0.0, 1), row(50, 4, "VmmemWSL", 0.0, 1)];
+    let rows = vec![
+        row(SELF, 1, "buildmesh", 0.0, 1),
+        row(50, 4, "VmmemWSL", 0.0, 1),
+    ];
     let owners = attribute(&rows, SELF, &[]);
     assert_eq!(owners.get(&50), Some(&Owner::WslVm));
 }
@@ -95,12 +106,20 @@ fn the_first_reading_has_no_interval_and_the_second_yields_rates_in_cores() {
         ]
     };
     assert!(collector
-        .derive(&reading(0, system(0, 0, 8), tree(10.0), vec![root(5, 1, 20)]))
+        .derive(&reading(
+            0,
+            system(0, 0, 8),
+            tree(10.0),
+            vec![root(5, 1, 20)]
+        ))
         .is_none());
-    // 10 s later: the machine was half busy (8 cores × 50% = 4 cores), the
-    // agent used 20 s of CPU (2 cores) and Buildmesh none.
     let frame = collector
-        .derive(&reading(10_000, system(500, 1000, 6), tree(30.0), vec![root(5, 1, 20)]))
+        .derive(&reading(
+            10_000,
+            system(500, 1000, 6),
+            tree(30.0),
+            vec![root(5, 1, 20)],
+        ))
         .unwrap();
     assert_eq!(frame.dt_secs, 10.0);
     assert!((frame.machine.cores - 4.0).abs() < 1e-9);
@@ -114,33 +133,135 @@ fn the_first_reading_has_no_interval_and_the_second_yields_rates_in_cores() {
 }
 
 #[test]
-fn a_new_agent_starts_at_zero_rather_than_billing_its_lifetime_to_one_interval() {
+fn an_agent_registered_after_its_shell_started_carries_only_this_intervals_work() {
     let mut collector = Collector::default();
-    let rows = vec![row(SELF, 1, "buildmesh", 0.0, 1)];
-    collector.derive(&reading(0, system(0, 0, 8), rows.clone(), vec![]));
-    let mut with_agent = rows;
-    with_agent.push(row(20, SELF, "bash", 500.0, 1));
+    let tree = |shell_cpu: f64| {
+        vec![
+            row(SELF, 1, "buildmesh", 0.0, 1),
+            row(20, SELF, "bash", shell_cpu, 1),
+        ]
+    };
+    collector.derive(&reading(0, system(0, 0, 8), tree(500.0), vec![]));
     let frame = collector
-        .derive(&reading(10_000, system(10, 100, 8), with_agent, vec![root(5, 1, 20)]))
+        .derive(&reading(
+            10_000,
+            system(10, 100, 8),
+            tree(503.0),
+            vec![root(5, 1, 20)],
+        ))
         .unwrap();
-    assert_eq!(frame.nodes[0].usage.cores, 0.0);
+    assert!((frame.nodes[0].usage.cores - 0.3).abs() < 1e-9);
+    assert_eq!(frame.app.cores, 0.0);
+}
+
+#[test]
+fn a_closing_agents_tree_moves_to_buildmesh_without_its_lifetime_total() {
+    let mut collector = Collector::default();
+    let tree = |agent_cpu: f64| {
+        vec![
+            row(SELF, 1, "buildmesh", 0.0, 1),
+            row(20, SELF, "bash", 0.0, 1),
+            row(21, 20, "claude", agent_cpu, 1),
+        ]
+    };
+    collector.derive(&reading(
+        0,
+        system(0, 0, 8),
+        tree(400.0),
+        vec![root(5, 1, 20)],
+    ));
+    let frame = collector
+        .derive(&reading(10_000, system(10, 100, 8), tree(402.0), vec![]))
+        .unwrap();
+    assert!(frame.nodes.is_empty());
+    assert!((frame.app.cores - 0.2).abs() < 1e-9);
+}
+
+#[test]
+fn a_process_that_started_during_the_interval_counts_in_full() {
+    let mut collector = Collector::default();
+    let base = vec![row(SELF, 1, "buildmesh", 0.0, 1)];
+    collector.derive(&reading(0, system(0, 0, 8), base.clone(), vec![]));
+    let mut with_build = base;
+    with_build.push(row(30, SELF, "cargo", 4.0, 1));
+    let frame = collector
+        .derive(&reading(
+            10_000,
+            system(10, 100, 8),
+            with_build,
+            vec![root(7, 1, 30)],
+        ))
+        .unwrap();
+    assert!((frame.nodes[0].usage.cores - 0.4).abs() < 1e-9);
+}
+
+#[test]
+fn a_reused_pid_with_a_lower_total_counts_as_a_new_process() {
+    let mut collector = Collector::default();
+    let tree = |cpu: f64| {
+        vec![
+            row(SELF, 1, "buildmesh", 0.0, 1),
+            row(21, SELF, "node", cpu, 1),
+        ]
+    };
+    collector.derive(&reading(0, system(0, 0, 8), tree(100.0), vec![]));
+    let frame = collector
+        .derive(&reading(10_000, system(10, 100, 8), tree(2.0), vec![]))
+        .unwrap();
+    assert!((frame.app.cores - 0.2).abs() < 1e-9);
+}
+
+#[test]
+fn a_parent_link_to_a_reused_pid_is_not_followed() {
+    let started = |row: ProcessRow, start: u64| ProcessRow {
+        start: Some(start),
+        ..row
+    };
+    let rows = vec![
+        started(row(SELF, 1, "buildmesh", 0.0, 1), 100),
+        started(row(40, SELF, "explorer.exe", 0.0, 1), 50),
+        started(row(41, 40, "browser.exe", 0.0, 1), 60),
+        started(row(42, SELF, "git.exe", 0.0, 1), 150),
+    ];
+    let owners = attribute(&rows, SELF, &[]);
+    assert_eq!(owners.get(&42), Some(&Owner::App));
+    assert_eq!(owners.get(&40), None);
+    assert_eq!(owners.get(&41), None);
 }
 
 #[test]
 fn a_job_total_replaces_the_tree_sum_and_a_rate_never_exceeds_the_machine() {
     let mut collector = Collector::default();
-    let rows = vec![row(SELF, 1, "buildmesh", 0.0, 1), row(20, SELF, "pwsh.exe", 1.0, 50)];
+    let rows = vec![
+        row(SELF, 1, "buildmesh", 0.0, 1),
+        row(20, SELF, "pwsh.exe", 1.0, 50),
+    ];
     let with_job = |total_secs: f64| LoadRoot {
         cpu_ns_override: Some((total_secs * 1e9) as u64),
         ..root(5, 1, 20)
     };
-    collector.derive(&reading(0, system(0, 0, 8), rows.clone(), vec![with_job(100.0)]));
+    collector.derive(&reading(
+        0,
+        system(0, 0, 8),
+        rows.clone(),
+        vec![with_job(100.0)],
+    ));
     let frame = collector
-        .derive(&reading(1_000, system(10, 100, 8), rows.clone(), vec![with_job(103.0)]))
+        .derive(&reading(
+            1_000,
+            system(10, 100, 8),
+            rows.clone(),
+            vec![with_job(103.0)],
+        ))
         .unwrap();
     assert!((frame.nodes[0].usage.cores - 3.0).abs() < 1e-9);
     let frame = collector
-        .derive(&reading(2_000, system(20, 200, 8), rows, vec![with_job(500.0)]))
+        .derive(&reading(
+            2_000,
+            system(20, 200, 8),
+            rows,
+            vec![with_job(500.0)],
+        ))
         .unwrap();
     assert_eq!(frame.nodes[0].usage.cores, 8.0);
 }
@@ -233,19 +354,33 @@ fn history_drops_frames_older_than_retention_and_beyond_capacity() {
 #[test]
 fn a_mesh_keeps_an_exited_agents_load_but_lists_only_live_agents() {
     let history = history(vec![
-        frame(10_000, 3.0, vec![node(1, 7, 2.0, 1.0), node(2, 7, 1.0, 2.0)]),
-        frame(20_000, 3.0, vec![node(1, 7, 2.0, 1.0), node(2, 7, 1.0, 2.0)]),
-        frame(30_000, 2.0, vec![node(1, 7, 1.0, 1.0), node(3, 8, 0.5, 0.5)]),
+        frame(
+            10_000,
+            3.0,
+            vec![node(1, 7, 2.0, 1.0), node(2, 7, 1.0, 2.0)],
+        ),
+        frame(
+            20_000,
+            3.0,
+            vec![node(1, 7, 2.0, 1.0), node(2, 7, 1.0, 2.0)],
+        ),
+        frame(
+            30_000,
+            2.0,
+            vec![node(1, 7, 1.0, 1.0), node(3, 8, 0.5, 0.5)],
+        ),
     ]);
     let load = summarize(&history, 60_000, 30_000, cost());
     assert_eq!(load.meshes.len(), 2);
     let busiest = &load.meshes[0];
     assert_eq!(busiest.mesh_id, 7);
-    assert_eq!(busiest.agents.iter().map(|a| a.node_id).collect::<Vec<_>>(), vec![1]);
+    assert_eq!(
+        busiest.agents.iter().map(|a| a.node_id).collect::<Vec<_>>(),
+        vec![1]
+    );
     assert!((busiest.usage.cpu_cores.now - 1.0).abs() < 1e-9);
     assert!((busiest.usage.cpu_cores.peak - 3.0).abs() < 1e-9);
     assert!((busiest.usage.cpu_cores.avg - 7.0 / 3.0).abs() < 1e-9);
-    // Machine 2 cores = app 0.5 + agents 1.5 → nothing else is busy.
     assert!((load.other.cpu_cores.now - 0.0).abs() < 1e-9);
     assert!((load.buildmesh.cpu_cores.now - 2.0).abs() < 1e-9);
     assert_eq!(load.covered_secs, 30.0);
@@ -288,15 +423,19 @@ fn agent(p95_cores: f64, peak_gib: f64) -> LoadUsage {
 
 #[test]
 fn headroom_counts_agents_against_the_scarcer_resource() {
-    // 16 cores, 10% reserve → 14.4 usable; p95 4.4 → 10 spare cores.
-    // 32 GiB, 10% reserve 3.2 GiB; lowest available 9.2 GiB → 6 GiB spare.
     let total = 32.0 * GIB as f64;
     let available = 9.2 * GIB as f64;
-    let headroom = headroom(16, total, 600.0, 4.4, available, &[agent(1.0, 1.5), agent(1.0, 2.5)]);
+    let headroom = headroom(
+        16,
+        total,
+        600.0,
+        4.4,
+        available,
+        &[agent(1.0, 1.5), agent(1.0, 2.5)],
+    );
     assert!((headroom.spare_cpu_cores - 10.0).abs() < 1e-9);
     assert!((headroom.spare_memory_bytes - 6.0 * GIB as f64).abs() < 1.0);
     assert_eq!(headroom.typical_agent_cpu_cores, Some(1.0));
-    // 10 by CPU, 3 by memory (6 GiB / 2 GiB).
     assert_eq!(headroom.additional_agents, Some(3));
     assert_eq!(headroom.limited_by.as_deref(), Some("memory"));
     assert_eq!(headroom.verdict, "busy");
@@ -312,7 +451,14 @@ fn headroom_without_agents_gives_spare_capacity_but_no_count() {
 
 #[test]
 fn an_idle_agent_cannot_imply_unbounded_room() {
-    let headroom = headroom(64, 512.0 * GIB as f64, 600.0, 0.0, 512.0 * GIB as f64, &[agent(0.0, 0.0)]);
+    let headroom = headroom(
+        64,
+        512.0 * GIB as f64,
+        600.0,
+        0.0,
+        512.0 * GIB as f64,
+        &[agent(0.0, 0.0)],
+    );
     assert_eq!(headroom.additional_agents, Some(MAX_ADDITIONAL_AGENTS));
 }
 
@@ -335,7 +481,6 @@ fn a_wsl_agents_estimate_includes_its_share_of_the_vm() {
         memory: 4.0 * GIB as f64,
     });
     let load = summarize(&history(vec![with_vm]), 60_000, 10_000, cost());
-    // The listed figures stay what Windows measured for the node itself.
     let listed = load.meshes[0]
         .agents
         .iter()
@@ -343,7 +488,6 @@ fn a_wsl_agents_estimate_includes_its_share_of_the_vm() {
         .unwrap();
     assert!(listed.inside_wsl_vm);
     assert!((listed.usage.cpu_cores.now - 0.1).abs() < 1e-9);
-    // The typical agent folds the VM in: (0.1 + 3.0 + 1.0) / 2.
     assert!((load.headroom.typical_agent_cpu_cores.unwrap() - 2.05).abs() < 1e-9);
     assert!(load.wsl_vm.is_some());
 }

@@ -230,8 +230,6 @@ export function buildDefaultFixtures() {
 const GB = 1e9;
 const BINS = 60;
 
-/** A deterministic wave: a build burst two thirds of the way through, and
- *  the first few bins unsampled (the app started a moment before). */
 function series(base: number, burst: number, phase: number): (number | null)[] {
   return Array.from({ length: BINS }, (_, i) => {
     if (i < 4) return null;
@@ -260,7 +258,6 @@ function usage(cpu: number, burst: number, memory: number, memoryBurst: number, 
   };
 }
 
-/** Machine Load for the mock hub: 16 cores, 32 GB, two busy Meshes. */
 function machineLoadFixture(): MachineLoad {
   const meshOne = usage(2.4, 3.5, 5.2, 2.5, 0);
   const meshTwo = usage(0.6, 0.4, 1.4, 0.2, 3);

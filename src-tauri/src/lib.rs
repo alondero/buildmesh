@@ -1141,9 +1141,6 @@ fn run_profile_startup(
     // `BUILDMESH_DIAG=0`, retune with `BUILDMESH_DIAG_INTERVAL_MS`.
     diagnostics::start_sampler(log_dir.clone(), app.get_webview_window("main"));
 
-    // Machine Load: CPU and memory per Mesh and Agent Node for the Machine
-    // Probe destination. One sample every 10s, every 2s only while the view
-    // is read; opt out with `BUILDMESH_MACHINE_LOAD=0`.
     services::machine_load::start();
 
     // Issue #2836 — the DevTools port was resolved before the app was built

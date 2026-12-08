@@ -1,12 +1,3 @@
-//! Windows probe: one Toolhelp snapshot for the process table, then CPU and
-//! working set only for the processes Buildmesh owns (agents, Build/Run, the
-//! app itself) and the WSL VM. Everything else is counted through the
-//! machine-wide `GetSystemTimes` and `GlobalMemoryStatusEx` totals, so the
-//! rest of the machine costs no per-process call.
-//!
-//! An agent's CPU comes from its Job Object (see `LoadRoot::cpu_ns_override`),
-//! which also counts processes that exited between samples.
-
 use std::mem::size_of;
 
 use windows_sys::Win32::Foundation::{CloseHandle, FILETIME, HANDLE, INVALID_HANDLE_VALUE};
@@ -21,7 +12,6 @@ use windows_sys::Win32::System::Threading::{
 
 use super::model::{ProcessRow, SystemReading};
 
-/// FILETIME counts 100 ns units.
 const NANOS_PER_FILETIME_UNIT: u64 = 100;
 
 struct OwnedHandle(HANDLE);
@@ -34,7 +24,6 @@ impl OwnedHandle {
 
 impl Drop for OwnedHandle {
     fn drop(&mut self) {
-        // SAFETY: the handle was returned open by the OS and is closed once.
         unsafe { CloseHandle(self.0) };
     }
 }
@@ -56,7 +45,6 @@ impl Probe {
             dwHighDateTime: 0,
         };
         let (mut idle, mut kernel, mut user) = (zero, zero, zero);
-        // SAFETY: three valid out-pointers; MEMORYSTATUSEX carries its size.
         let (times_ok, memory) = unsafe {
             let times_ok = GetSystemTimes(&mut idle, &mut kernel, &mut user) != 0;
             let mut memory: MEMORYSTATUSEX = std::mem::zeroed();
@@ -68,7 +56,6 @@ impl Probe {
         if !times_ok {
             return None;
         }
-        // Kernel time includes idle time.
         let total = filetime(kernel) + filetime(user);
         Some(SystemReading {
             logical_cores: std::thread::available_parallelism()
@@ -81,12 +68,8 @@ impl Probe {
         })
     }
 
-    /// The process table without metrics: `fill_metrics` adds them for the
-    /// processes the caller attributes.
     pub(super) fn processes(&self, _self_pid: u32) -> Vec<ProcessRow> {
         let mut rows = Vec::new();
-        // SAFETY: the snapshot handle is checked and closed by `OwnedHandle`;
-        // the entry carries its own size as Toolhelp requires.
         unsafe {
             let Some(snapshot) = OwnedHandle::new(CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0))
             else {
@@ -112,6 +95,7 @@ impl Probe {
                     name: String::from_utf16_lossy(&entry.szExeFile[..end]),
                     cpu_ns: None,
                     memory_bytes: None,
+                    start: None,
                 });
                 if Process32NextW(snapshot.0, &mut entry) == 0 {
                     break;
@@ -123,9 +107,6 @@ impl Probe {
 
     pub(super) fn fill_metrics(&self, rows: &mut [ProcessRow], wanted: impl Fn(u32) -> bool) {
         for row in rows.iter_mut().filter(|row| wanted(row.pid)) {
-            // SAFETY: the process handle is checked and closed by
-            // `OwnedHandle`; out-pointers are valid locals, and the memory
-            // counters struct is passed with its exact size.
             unsafe {
                 let Some(process) =
                     OwnedHandle::new(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, row.pid))
@@ -142,6 +123,7 @@ impl Probe {
                 {
                     row.cpu_ns =
                         Some((filetime(kernel) + filetime(user)) * NANOS_PER_FILETIME_UNIT);
+                    row.start = Some(filetime(created));
                 }
                 let mut counters: PROCESS_MEMORY_COUNTERS = std::mem::zeroed();
                 counters.cb = size_of::<PROCESS_MEMORY_COUNTERS>() as u32;
@@ -153,7 +135,6 @@ impl Probe {
     }
 }
 
-/// Convert a Job Object's 100 ns CPU total to nanoseconds.
 pub(super) fn job_cpu_ns(units: u64) -> u64 {
     units * NANOS_PER_FILETIME_UNIT
 }

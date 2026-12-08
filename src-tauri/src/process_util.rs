@@ -552,10 +552,6 @@ impl JobHandle {
         self.basic_accounting().map(|info| info.active_processes)
     }
 
-    /// Total user and kernel CPU time of every process that has run in the
-    /// job, exited ones included, in 100 ns units. Machine Load reads it so a
-    /// compiler that lived between two samples still counts against its
-    /// agent. `None` when Windows refuses the query.
     #[cfg(target_os = "windows")]
     pub fn total_cpu_time_100ns(&self) -> Option<u64> {
         self.basic_accounting().map(|info| {

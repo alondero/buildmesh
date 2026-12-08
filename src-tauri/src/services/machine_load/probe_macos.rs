@@ -1,12 +1,4 @@
-//! macOS probe: `proc_listallpids` + `proc_pidinfo(PROC_PIDTASKALLINFO)` for
-//! the process table, `host_statistics` for machine CPU and memory.
-//!
-//! Task CPU times are in Mach absolute-time units (nanoseconds on Intel, a
-//! timebase ratio on Apple silicon). Processes of other users refuse
-//! `proc_pidinfo`; they are absent from the table, which is fine because
-//! only Buildmesh's own trees are attributed per process.
-
-#![allow(deprecated)] // `mach_host_self`/`mach_timebase_info` live on in libc.
+#![allow(deprecated)]
 
 use std::ffi::c_void;
 use std::mem::size_of;
@@ -19,12 +11,11 @@ pub(super) struct Probe {
     denom: u64,
     page_bytes: u64,
     memory_total: u64,
+    ticks: std::sync::Mutex<Option<([u32; 4], [u64; 4])>>,
 }
 
 impl Probe {
     pub(super) fn new() -> Self {
-        // SAFETY: plain reads of host configuration into valid locals. The
-        // host port is taken once and kept for the process lifetime.
         unsafe {
             let mut timebase = libc::mach_timebase_info { numer: 1, denom: 1 };
             libc::mach_timebase_info(&mut timebase);
@@ -43,13 +34,12 @@ impl Probe {
                 denom: u64::from(timebase.denom.max(1)),
                 page_bytes: u64::try_from(libc::sysconf(libc::_SC_PAGESIZE)).unwrap_or(4096),
                 memory_total,
+                ticks: std::sync::Mutex::new(None),
             }
         }
     }
 
     pub(super) fn system(&self) -> Option<SystemReading> {
-        // SAFETY: each statistics struct is passed with its documented count
-        // in `integer_t` units.
         unsafe {
             let mut cpu: libc::host_cpu_load_info = std::mem::zeroed();
             let mut count = libc::HOST_CPU_LOAD_INFO_COUNT;
@@ -73,7 +63,7 @@ impl Probe {
             {
                 return None;
             }
-            let ticks = cpu.cpu_ticks.map(u64::from);
+            let ticks = self.widen(cpu.cpu_ticks);
             let idle = ticks[libc::CPU_STATE_IDLE as usize];
             let total: u64 = ticks.iter().sum();
             let free_pages = u64::from(vm.free_count)
@@ -91,10 +81,20 @@ impl Probe {
         }
     }
 
+    fn widen(&self, raw: [u32; 4]) -> [u64; 4] {
+        let mut state = self
+            .ticks
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let (last, mut wide) = state.unwrap_or((raw, raw.map(u64::from)));
+        for state in 0..4 {
+            wide[state] += u64::from(raw[state].wrapping_sub(last[state]));
+        }
+        *state = Some((raw, wide));
+        wide
+    }
+
     pub(super) fn processes(&self, _self_pid: u32) -> Vec<ProcessRow> {
-        // SAFETY: the pid buffer is sized from the first call (with slack for
-        // processes started in between) and the returned count is clamped to
-        // it; each `proc_taskallinfo` is passed with its exact size.
         unsafe {
             let estimate = libc::proc_listallpids(std::ptr::null_mut(), 0);
             if estimate <= 0 {
@@ -128,10 +128,11 @@ impl Probe {
                 rows.push(ProcessRow {
                     pid: pid as u32,
                     ppid: info.pbsd.pbi_ppid,
-                    session: None,
+                    session: u32::try_from(libc::getsid(pid)).ok(),
                     name: String::from_utf8_lossy(&name).into_owned(),
                     cpu_ns: Some(units.saturating_mul(self.numer) / self.denom),
                     memory_bytes: Some(info.ptinfo.pti_resident_size),
+                    start: Some(info.pbsd.pbi_start_tvsec * 1_000_000 + info.pbsd.pbi_start_tvusec),
                 });
             }
             rows

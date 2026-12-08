@@ -1,74 +1,46 @@
-//! The pure core of Machine Load: attribute a process table to Agent Nodes,
-//! turn cumulative counters into per-interval rates, keep a bounded history,
-//! and summarise a window into the wire snapshot.
-//!
-//! Nothing here reads the OS or a clock. The platform probes produce a
-//! [`Reading`]; the sampler supplies monotonic milliseconds. That split keeps
-//! every rule below unit-testable on any platform.
-
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 
 use crate::models::{
     AgentNodeLoad, LoadHeadroom, LoadStat, LoadUsage, MachineLoad, MeshLoad, SamplerCost,
 };
 
-/// Equal time bins each history is divided into.
 pub(crate) const HISTORY_BINS: usize = 60;
-/// Share of CPU and memory kept back from the headroom estimate, so "room
-/// for N more" never means "run the machine at 100%".
 pub(crate) const RESERVE_FRACTION: f64 = 0.10;
-/// Less covered time than this and the verdict is `warming_up`.
 const WARM_UP_SECS: f64 = 60.0;
-/// Floors on a typical agent's cost, so an idle agent cannot imply room for
-/// hundreds more.
 const MIN_AGENT_CORES: f64 = 0.05;
 const MIN_AGENT_MEMORY: f64 = 64.0 * 1024.0 * 1024.0;
 const MAX_ADDITIONAL_AGENTS: u32 = 99;
 
-/// One process as the platform probe reports it.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct ProcessRow {
     pub pid: u32,
     pub ppid: u32,
-    /// Unix session id. PTY children lead their own session, so a process
-    /// that outlived its parent can still be traced to its agent.
     pub session: Option<u32>,
-    /// Executable or command name, as the OS reports it.
     pub name: String,
-    /// Cumulative CPU time. On Linux this includes reaped children, so time
-    /// spent in short-lived build steps is not lost between samples.
     pub cpu_ns: Option<u64>,
-    /// Resident memory (working set on Windows).
     pub memory_bytes: Option<u64>,
+    pub start: Option<u64>,
 }
 
-/// The root process of one Agent Node activity: the agent's PTY shell or a
-/// Build/Run process.
 #[derive(Debug, Clone)]
 pub(crate) struct LoadRoot {
     pub node_id: i64,
     pub mesh_id: Option<i64>,
     pub pid: u32,
-    /// Cumulative CPU from a containment boundary that also counts exited
-    /// processes (the Windows Job Object). Replaces the tree sum when set.
     pub cpu_ns_override: Option<u64>,
 }
 
-/// Machine-wide counters.
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct SystemReading {
     pub logical_cores: u32,
-    /// Cumulative busy and total CPU time across all cores, in any unit.
     pub cpu_busy: u64,
     pub cpu_total: u64,
     pub memory_total: u64,
     pub memory_available: u64,
 }
 
-/// Everything one sample observed.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Reading {
-    /// Monotonic milliseconds since the sampler started.
     pub at_ms: u64,
     pub system: SystemReading,
     pub rows: Vec<ProcessRow>,
@@ -83,7 +55,6 @@ pub(crate) enum Owner {
     WslVm,
 }
 
-/// Whether a process name is the WSL 2 virtual machine's host process.
 pub(crate) fn is_wsl_vm(name: &str) -> bool {
     let name = name.to_ascii_lowercase();
     let stem = name.strip_suffix(".exe").unwrap_or(&name);
@@ -94,13 +65,6 @@ fn is_wsl_launcher(name: &str) -> bool {
     name.eq_ignore_ascii_case("wsl.exe")
 }
 
-/// Assign each process to at most one owner.
-///
-/// Agent Node roots claim their descendant trees first (in root order), then
-/// any unclaimed process in a root's Unix session, so an orphaned dev server
-/// still counts against the agent that started it. The WSL VM is its own
-/// owner. Whatever else descends from Buildmesh is Buildmesh's own overhead.
-/// Everything unclaimed belongs to the rest of the machine.
 pub(crate) fn attribute(
     rows: &[ProcessRow],
     self_pid: u32,
@@ -112,17 +76,22 @@ pub(crate) fn attribute(
             children.entry(row.ppid).or_default().push(row.pid);
         }
     }
-    let present: HashSet<u32> = rows.iter().map(|row| row.pid).collect();
+    let started: HashMap<u32, Option<u64>> = rows.iter().map(|row| (row.pid, row.start)).collect();
     let mut owners = HashMap::new();
-    let claim_tree = |start: u32, owner: Owner, owners: &mut HashMap<u32, Owner>| {
-        let mut stack = vec![start];
+    let claim_tree = |root: u32, owner: Owner, owners: &mut HashMap<u32, Owner>| {
+        let mut stack = vec![root];
         while let Some(pid) = stack.pop() {
-            if owners.contains_key(&pid) || !present.contains(&pid) {
+            if owners.contains_key(&pid) || !started.contains_key(&pid) {
                 continue;
             }
             owners.insert(pid, owner);
-            if let Some(kids) = children.get(&pid) {
-                stack.extend(kids.iter().copied());
+            let parent_start = started.get(&pid).copied().flatten();
+            for kid in children.get(&pid).into_iter().flatten() {
+                let kid_start = started.get(kid).copied().flatten();
+                if matches!((parent_start, kid_start), (Some(parent), Some(kid)) if kid < parent) {
+                    continue;
+                }
+                stack.push(*kid);
             }
         }
     };
@@ -148,7 +117,6 @@ pub(crate) fn attribute(
     owners
 }
 
-/// CPU in cores and memory in bytes for one group in one interval.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub(crate) struct Usage {
     pub cores: f64,
@@ -173,12 +141,10 @@ pub(crate) struct NodeFrame {
     pub inside_wsl_vm: bool,
 }
 
-/// One interval's derived figures.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Frame {
     pub at_ms: u64,
     pub dt_secs: f64,
-    /// Machine CPU busy and memory in use.
     pub machine: Usage,
     pub app: Usage,
     pub wsl_vm: Option<Usage>,
@@ -211,71 +177,114 @@ enum CounterKey {
     WslVm,
 }
 
-/// Turns successive cumulative readings into per-interval frames.
+#[derive(Debug, Clone, Copy)]
+struct PidRecord {
+    cpu: Option<u64>,
+    group: Option<CounterKey>,
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct Collector {
     previous: Option<(u64, SystemReading)>,
-    counters: HashMap<CounterKey, u64>,
+    groups: HashMap<CounterKey, u64>,
+    jobs: HashMap<CounterKey, u64>,
+    pids: HashMap<u32, PidRecord>,
 }
 
 impl Collector {
-    /// Derive the frame for the interval ending at `reading`. Returns `None`
-    /// for the first reading (no interval yet) or a non-advancing clock.
     pub(crate) fn derive(&mut self, reading: &Reading) -> Option<Frame> {
         let owners = attribute(&reading.rows, reading.self_pid, &reading.roots);
-        let mut cpu: HashMap<CounterKey, u64> = HashMap::new();
+        let mut groups: HashMap<CounterKey, u64> = HashMap::new();
+        let mut jobs: HashMap<CounterKey, u64> = HashMap::new();
+        let mut pids: HashMap<u32, PidRecord> = HashMap::with_capacity(reading.rows.len());
         let mut memory: HashMap<Owner, u64> = HashMap::new();
         let mut processes: HashMap<usize, u32> = HashMap::new();
         let mut wsl_launchers: HashSet<usize> = HashSet::new();
         let mut vm_seen = false;
         for row in &reading.rows {
-            let Some(owner) = owners.get(&row.pid).copied() else {
-                continue;
-            };
-            *memory.entry(owner).or_default() += row.memory_bytes.unwrap_or(0);
-            let key = match owner {
-                Owner::Root(index) => {
+            let owner = owners.get(&row.pid).copied();
+            if let Some(owner) = owner {
+                *memory.entry(owner).or_default() += row.memory_bytes.unwrap_or(0);
+            }
+            let group = match owner {
+                None => None,
+                Some(Owner::Root(index)) => {
                     *processes.entry(index).or_default() += 1;
                     if is_wsl_launcher(&row.name) {
                         wsl_launchers.insert(index);
                     }
                     let root = &reading.roots[index];
-                    if root.cpu_ns_override.is_some() {
-                        continue;
-                    }
-                    CounterKey::Root(root.node_id, root.pid)
+                    root.cpu_ns_override
+                        .is_none()
+                        .then_some(CounterKey::Root(root.node_id, root.pid))
                 }
-                Owner::App => CounterKey::App,
-                Owner::WslVm => {
+                Some(Owner::App) => Some(CounterKey::App),
+                Some(Owner::WslVm) => {
                     vm_seen = true;
-                    CounterKey::WslVm
+                    Some(CounterKey::WslVm)
                 }
             };
-            *cpu.entry(key).or_default() += row.cpu_ns.unwrap_or(0);
+            if let Some(group) = group {
+                *groups.entry(group).or_default() += row.cpu_ns.unwrap_or(0);
+            }
+            pids.insert(
+                row.pid,
+                PidRecord {
+                    cpu: row.cpu_ns,
+                    group,
+                },
+            );
         }
         for root in &reading.roots {
             if let Some(total) = root.cpu_ns_override {
-                cpu.insert(CounterKey::Root(root.node_id, root.pid), total);
+                jobs.insert(CounterKey::Root(root.node_id, root.pid), total);
             }
         }
 
         let previous = self.previous.replace((reading.at_ms, reading.system));
-        let previous_counters = std::mem::replace(&mut self.counters, cpu);
+        let previous_groups = std::mem::replace(&mut self.groups, groups);
+        let previous_jobs = std::mem::replace(&mut self.jobs, jobs);
+        let previous_pids = std::mem::replace(&mut self.pids, pids);
         let (previous_at, previous_system) = previous?;
-        let dt_ms = reading.at_ms.checked_sub(previous_at).filter(|dt| *dt > 0)?;
+        let dt_ms = reading
+            .at_ms
+            .checked_sub(previous_at)
+            .filter(|dt| *dt > 0)?;
         let dt_secs = dt_ms as f64 / 1000.0;
         let cores = f64::from(reading.system.logical_cores.max(1));
+
+        let mut baseline: HashMap<CounterKey, i128> = previous_groups
+            .iter()
+            .map(|(key, total)| (*key, i128::from(*total)))
+            .collect();
+        for (pid, now) in &self.pids {
+            let Some(before) = previous_pids.get(pid) else {
+                continue;
+            };
+            if let Some(group) = before.group {
+                *baseline.entry(group).or_default() -= i128::from(before.cpu.unwrap_or(0));
+            }
+            let reused = matches!((before.cpu, now.cpu), (Some(b), Some(n)) if n < b);
+            if reused {
+                continue;
+            }
+            if let (Some(group), Some(now_cpu)) = (now.group, now.cpu) {
+                *baseline.entry(group).or_default() += i128::from(before.cpu.unwrap_or(now_cpu));
+            }
+        }
+        let per_second =
+            |used_ns: i128| -> f64 { (used_ns.max(0) as f64 / 1e9 / dt_secs).clamp(0.0, cores) };
         let rate = |key: CounterKey| -> f64 {
-            let Some(now) = self.counters.get(&key) else {
-                return 0.0;
-            };
-            // A key with no previous total is new this interval: its
-            // lifetime CPU is not this interval's work, so it starts at zero.
-            let Some(before) = previous_counters.get(&key) else {
-                return 0.0;
-            };
-            let used = now.saturating_sub(*before) as f64 / 1e9;
-            (used / dt_secs).clamp(0.0, cores)
+            if let Some(now) = self.jobs.get(&key) {
+                let before = match (previous_jobs.get(&key), key) {
+                    (Some(before), _) => *before,
+                    (None, CounterKey::Root(_, pid)) if previous_pids.contains_key(&pid) => *now,
+                    _ => 0,
+                };
+                return per_second(i128::from(*now) - i128::from(before));
+            }
+            let now = self.groups.get(&key).copied().unwrap_or(0);
+            per_second(i128::from(now) - baseline.get(&key).copied().unwrap_or(0))
         };
 
         let busy = reading
@@ -330,7 +339,6 @@ impl Collector {
     }
 }
 
-/// A bounded, time-ordered history of frames.
 #[derive(Debug)]
 pub(crate) struct History {
     frames: VecDeque<Frame>,
@@ -367,7 +375,6 @@ impl History {
     }
 }
 
-/// Accumulates one series' samples and summarises them.
 struct Series {
     start_ms: u64,
     bin_ms: f64,
@@ -402,8 +409,6 @@ impl Series {
         self.bins[bin].1 += 1;
     }
 
-    /// `latest_ms` is the newest frame in the window: a series absent from
-    /// it is not running now, so its `now` is zero.
     fn finish(mut self, latest_ms: Option<u64>) -> LoadStat {
         if self.values.is_empty() {
             return LoadStat {
@@ -463,15 +468,12 @@ impl UsageSeries {
 struct NodeSeries {
     mesh_id: Option<i64>,
     usage: UsageSeries,
-    /// The same usage plus an equal share of the WSL VM when the node runs
-    /// inside it, for the headroom estimate only.
     estimate: UsageSeries,
     processes: u32,
     inside_wsl_vm: bool,
     last_ms: u64,
 }
 
-/// Summarise the frames within `window_ms` of `now_ms` into the snapshot.
 pub(crate) fn summarize(
     history: &History,
     window_ms: u64,
@@ -522,7 +524,10 @@ pub(crate) fn summarize(
                 .iter()
                 .filter(|node| node.mesh_id == Some(*mesh_id))
                 .fold(Usage::default(), |sum, node| sum.add(node.usage));
-            meshes.entry(*mesh_id).or_insert_with(new_usage).add(frame, sum);
+            meshes
+                .entry(*mesh_id)
+                .or_insert_with(new_usage)
+                .add(frame, sum);
         }
         let vm_share = frame.wsl_vm.and_then(|vm| {
             let inside = frame.nodes.iter().filter(|node| node.inside_wsl_vm).count();
@@ -542,9 +547,7 @@ pub(crate) fn summarize(
             });
             series.mesh_id = node.mesh_id.or(series.mesh_id);
             series.usage.add(frame, node.usage);
-            let share = vm_share
-                .filter(|_| node.inside_wsl_vm)
-                .unwrap_or_default();
+            let share = vm_share.filter(|_| node.inside_wsl_vm).unwrap_or_default();
             series.estimate.add(frame, node.usage.add(share));
             series.processes = node.processes;
             series.inside_wsl_vm = node.inside_wsl_vm;
@@ -563,13 +566,16 @@ pub(crate) fn summarize(
         let Some(mesh_id) = series.mesh_id else {
             continue;
         };
-        agents_by_mesh.entry(mesh_id).or_default().push(AgentNodeLoad {
-            node_id,
-            mesh_id: Some(mesh_id),
-            process_count: series.processes,
-            inside_wsl_vm: series.inside_wsl_vm,
-            usage: series.usage.finish(latest_ms),
-        });
+        agents_by_mesh
+            .entry(mesh_id)
+            .or_default()
+            .push(AgentNodeLoad {
+                node_id,
+                mesh_id: Some(mesh_id),
+                process_count: series.processes,
+                inside_wsl_vm: series.inside_wsl_vm,
+                usage: series.usage.finish(latest_ms),
+            });
     }
 
     let busiest_first = |a: &LoadUsage, b: &LoadUsage| {
@@ -628,13 +634,6 @@ pub(crate) fn summarize(
     }
 }
 
-/// How much more work fits, and what runs out first.
-///
-/// Spare CPU is measured against the window's p95 rather than its average, so
-/// a machine that spikes during builds is not reported as idle. Spare memory
-/// is measured against the window's lowest available memory for the same
-/// reason. A typical agent is the mean of the window's agents' p95 CPU and
-/// peak memory, each agent including its builds and dev servers.
 pub(crate) fn headroom(
     logical_cores: u32,
     memory_total: f64,
@@ -658,8 +657,6 @@ pub(crate) fn headroom(
     };
     let (additional_agents, limited_by) = match (typical_cpu, typical_memory) {
         (Some(cpu), Some(memory)) => {
-            // The epsilon keeps an exact fit (6 GiB / 2 GiB) from flooring
-            // to one fewer through rounding in the subtraction above.
             let fit = |spare: f64, each: f64| (spare / each + 1e-9).floor();
             let by_cpu = fit(spare_cpu_cores, cpu.max(MIN_AGENT_CORES));
             let by_memory = fit(spare_memory_bytes, memory.max(MIN_AGENT_MEMORY));

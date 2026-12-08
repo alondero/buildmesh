@@ -21,12 +21,16 @@ become a load of its own, which is the problem the view exists to diagnose.
   seconds. Reading the snapshot is the only thing that holds the fast cadence,
   and the view reads only while it is open and the window is visible.
 - **Attribution by process tree, from the roots Buildmesh already owns.** Each
-  agent's PTY root and each Build/Run root claims its descendants, then any
-  process in its Unix session. The WSL VM, Buildmesh's own processes and the
+  agent's PTY root and each Build/Run root claims its descendants, then (on
+  Linux and macOS) any process in its Unix session. A parent link is
+  followed only when the child started after its parent, so a reused PID
+  cannot pull in an unrelated tree. The WSL VM, Buildmesh's own processes and the
   rest of the machine are separate groups.
-- **Cumulative CPU sources that count short-lived processes.** On Windows the
+- **Cumulative CPU sources, with per-process baselines.** On Windows the
   agent's existing Job Object reports CPU for every process it has contained.
-  On Linux a process's CPU includes its reaped children.
+  On Linux a process's CPU includes its reaped children. A process that moves
+  between groups takes its previous total with it, so a group's rate counts
+  only work done in the interval.
 - **Platform reads without a new dependency.** `/proc` on Linux, `windows-sys`
   calls already in the tree on Windows, and `libc` (already in the tree,
   declared for macOS) on macOS.

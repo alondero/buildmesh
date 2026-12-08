@@ -1,10 +1,3 @@
-/**
- * Machine Load presentation (the Machine Probe destination).
- *
- * Pins the headroom sentence, the breakdown that colours each Mesh as itself,
- * the history gaps, and the cost contract of the tab: it polls only while it
- * is mounted and the window is visible.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -134,6 +127,7 @@ describe('MachineLoadTab', () => {
     expect(mesh.getAttribute('aria-expanded')).toBe('false');
     await userEvent.click(mesh);
     expect(mesh.getAttribute('aria-expanded')).toBe('true');
+    expect(document.getElementById(mesh.getAttribute('aria-controls')!)?.contains(screen.getByTestId('machine-load-agent-3'))).toBe(true);
     expect(screen.getByTestId('machine-load-agent-3').textContent).toContain('in WSL VM');
   });
 
@@ -149,13 +143,10 @@ describe('MachineLoadTab', () => {
 
     visibility = 'hidden';
     await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
-    const whileHidden = reads.length;
-    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
-    // Hiding settles one final read at most, then stops.
-    expect(reads.length).toBeLessThanOrEqual(whileHidden + 1);
     const settled = reads.length;
-    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(20_000); });
     expect(reads.length).toBe(settled);
+    expect(screen.getByTestId('machine-load-headroom')).toBeTruthy();
 
     visibility = 'visible';
     await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });

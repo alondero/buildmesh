@@ -56,8 +56,5 @@ export const setTitlebarMaximizeMetrics = (metrics: {
 export const getAppIdentifier = () =>
   _invoke<string>('get_app_identifier');
 
-/** Machine Load over the last `windowSecs` (clamped to 1–60 minutes by the
- *  backend). Reading it keeps the sampler at its fast interval for a few
- *  seconds, so poll it only while the view is visible. */
 export const getMachineLoad = (windowSecs: number) =>
   _invoke<MachineLoad>('get_machine_load', { windowSecs });

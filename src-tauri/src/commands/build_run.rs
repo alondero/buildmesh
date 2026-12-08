@@ -336,16 +336,13 @@ fn set_reader_handle(process: &Arc<BuildRunProcess>, handle: JoinHandle<()>) {
 static BUILD_RUN_REGISTRY: once_cell::sync::Lazy<BuildRunRegistry> =
     once_cell::sync::Lazy::new(BuildRunRegistry::new);
 
-/// `(node_id, root pid)` of every live Build/Run process, for Machine Load
-/// attribution (`services::machine_load`). A child lock held by a teardown is
-/// skipped rather than waited for.
-pub(crate) fn build_run_load_roots() -> Vec<(i64, u32)> {
+pub(crate) fn build_run_load_roots() -> Vec<(i64, Option<u32>)> {
     BUILD_RUN_REGISTRY
         .processes
         .iter()
-        .filter_map(|(node_id, process)| {
-            let child = process.child.try_lock().ok()?;
-            Some((node_id, child.as_ref()?.process_id()?))
+        .filter_map(|(node_id, process)| match process.child.try_lock() {
+            Ok(child) => Some((node_id, Some(child.as_ref()?.process_id()?))),
+            Err(_) => Some((node_id, None)),
         })
         .collect()
 }

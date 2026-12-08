@@ -4,43 +4,4 @@ import type { LoadUsage } from "./LoadUsage";
 import type { MeshLoad } from "./MeshLoad";
 import type { SamplerCost } from "./SamplerCost";
 
-/**
- * The Machine Load snapshot returned by `get_machine_load`.
- */
-export type MachineLoad = { 
-/**
- * `false` when this platform has no sampler; every figure is then empty.
- */
-supported: boolean, logical_cores: number, memory_total_bytes: number, 
-/**
- * The window the statistics cover, as requested.
- */
-window_secs: number, 
-/**
- * How much of that window has samples (less after a fresh start).
- */
-covered_secs: number, 
-/**
- * Everything running on the machine.
- */
-machine: LoadUsage, 
-/**
- * Buildmesh plus every Agent Node.
- */
-buildmesh: LoadUsage, 
-/**
- * Buildmesh's own processes: the app, its webview, git helpers, PTY hosts.
- */
-app: LoadUsage, 
-/**
- * The WSL virtual machine, when one is running (Windows only).
- */
-wsl_vm: LoadUsage | null, 
-/**
- * Everything that is neither Buildmesh nor the WSL VM.
- */
-other: LoadUsage, 
-/**
- * Meshes with any agent activity in the window, busiest first.
- */
-meshes: Array<MeshLoad>, headroom: LoadHeadroom, sampler: SamplerCost, };
+export type MachineLoad = { supported: boolean, logical_cores: number, memory_total_bytes: number, window_secs: number, covered_secs: number, machine: LoadUsage, buildmesh: LoadUsage, app: LoadUsage, wsl_vm: LoadUsage | null, other: LoadUsage, meshes: Array<MeshLoad>, headroom: LoadHeadroom, sampler: SamplerCost, };

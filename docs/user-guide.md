@@ -1415,13 +1415,15 @@ or the command palette (search for "machine", "cpu" or "memory").
 - **CPU and Memory bars** split what is in use now: each Mesh in its own
   colour, Buildmesh itself, the WSL virtual machine (hatched, Windows only),
   and other apps. The empty part is free. CPU is counted in cores, so
-  "4.8 of 16 cores" means about five cores are busy.
+  "4.8 / 16 cores" means about five cores are busy. Point at the figure for
+  the window's 95th percentile (CPU) or peak (memory).
 - **History** shows the machine against Buildmesh and its agents over the
   window you choose: **5 min**, **15 min** or **1 hour**. Point at it, or
   focus it and press Left/Right, to read a moment. A gap means no sample was
   taken then, for example while Buildmesh was closed.
 - **Meshes** lists each Mesh that ran agents in the window, busiest first,
-  with its current, average and peak use. Select a Mesh to see its live
+  with its current and peak use; point at the peak line for the average.
+  Select a Mesh to see its live
   agents. A Mesh keeps the load of agents that finished during the window.
 
 Machine Load is light on purpose: Buildmesh takes one sample every 10 seconds

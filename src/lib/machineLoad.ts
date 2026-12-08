@@ -1,17 +1,8 @@
-/**
- * Pure presentation rules for the Machine Probe destination: units, the
- * headroom sentence, and the CPU/memory breakdown segments.
- *
- * The backend (`services::machine_load`) measures; this module only words and
- * arranges. Keeping it free of React and stores lets the rules be tested on
- * their own.
- */
 import type { MachineLoad } from '../types/generated/MachineLoad';
 import type { LoadUsage } from '../types/generated/LoadUsage';
 
 export type LoadResource = 'cpu' | 'memory';
 
-/** Windows the view offers, in seconds. */
 export const LOAD_WINDOWS = [
   { id: '300', label: '5 min', secs: 300 },
   { id: '900', label: '15 min', secs: 900 },
@@ -25,7 +16,6 @@ export function formatCores(cores: number): string {
   return `${value} ${value === '1.0' ? 'core' : 'cores'}`;
 }
 
-/** Bytes in GB above 1 GB, MB below; decimal units, as Task Manager shows. */
 export function formatBytes(bytes: number): string {
   const gb = bytes / 1e9;
   if (gb >= 10) return `${gb.toFixed(0)} GB`;
@@ -50,13 +40,9 @@ export function formatAmount(value: number, resource: LoadResource): string {
 export type VerdictTone = 'good' | 'warning' | 'critical' | 'neutral';
 
 export interface HeadroomCopy {
-  /** The one-line answer: how many more agents fit. */
   headline: string;
-  /** One short line: what limits it and what a typical agent costs. */
   detail: string;
-  /** The full reasoning behind the estimate, for a tooltip. */
   explain: string;
-  /** Short state label for the status chip. */
   status: string;
   tone: VerdictTone;
 }
@@ -68,8 +54,6 @@ const VERDICTS: Record<string, { status: string; tone: VerdictTone }> = {
   warming_up: { status: 'Measuring', tone: 'neutral' },
 };
 
-/** The headroom sentence. Prefers "how many more agents" over raw numbers,
- *  because that is the decision the view exists for. */
 export function headroomCopy(load: MachineLoad): HeadroomCopy {
   const { headroom } = load;
   const verdict = VERDICTS[headroom.verdict] ?? VERDICTS.warming_up;
@@ -105,9 +89,7 @@ export interface LoadSegment {
   key: string;
   label: string;
   value: number;
-  /** A CSS colour: a Mesh's own colour, or a theme variable. */
   color: string;
-  /** Hatched fill for the share Buildmesh cannot see inside. */
   hatched?: boolean;
 }
 
@@ -116,11 +98,6 @@ export interface MeshIdentity {
   color: string;
 }
 
-/**
- * The stacked breakdown of the machine's current use: each Mesh in its own
- * colour, then Buildmesh itself, the WSL VM, and everything else. Values are
- * the latest sample, so the bar matches the numbers beside it.
- */
 export function breakdownSegments(
   load: MachineLoad,
   resource: LoadResource,
@@ -157,12 +134,10 @@ export function breakdownSegments(
   return segments.filter(segment => segment.value > 0);
 }
 
-/** Capacity of the resource: logical cores, or physical memory. */
 export function capacity(load: MachineLoad, resource: LoadResource): number {
   return resource === 'cpu' ? load.logical_cores : load.memory_total_bytes;
 }
 
-/** "10 min ago" style label for bin `index` of `bins` across `windowSecs`. */
 export function binAgeLabel(index: number, bins: number, windowSecs: number): string {
   const secsAgo = ((bins - 1 - index) / bins) * windowSecs;
   return secsAgo < 30 ? 'now' : `${formatDuration(secsAgo)} ago`;

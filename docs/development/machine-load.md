@@ -52,10 +52,16 @@ summary of that history, divided into 60 equal bins for the charts.
 1. **Agent Node roots** claim their descendant trees. A node has one root for
    its agent PTY shell and one for each live Build/Run process; their usage
    is summed into one node. A Build/Run without a live agent resolves its Mesh
-   from the database once per node.
-2. **Unix session.** An unclaimed process whose session id is a root's pid
-   belongs to that root. PTY children lead their own session, so a dev server
-   that outlived its parent still counts against its agent.
+   from the database; only a found node or a missing row is remembered, so a
+   failed read is retried on the next pass. A root whose child handle is
+   locked during a reading keeps the pid it had at the previous reading.
+   The walk follows a parent link only when the child started no earlier than
+   its parent (where both start times are known). Windows keeps a dead
+   creator's PID as the parent and reuses PIDs, so without this an unrelated
+   tree could be claimed through a reused PID.
+2. **Unix session** (Linux and macOS). An unclaimed process whose session id
+   is a root's pid belongs to that root. PTY children lead their own session,
+   so a dev server that outlived its parent still counts against its agent.
 3. **WSL VM.** A process named `vmmem` or `vmmemWSL` is its own owner.
 4. **Buildmesh.** Whatever else descends from the Buildmesh process: the
    webview, git helpers, PTY hosts.
@@ -65,17 +71,32 @@ attributed groups and clamped at zero.
 
 ## Rates
 
-CPU is reported in cores: cumulative CPU time divided by wall time between two
-readings, clamped to the machine's logical cores. Cumulative sources are chosen
-so a process that lives between two samples is still counted:
+CPU is reported in cores: CPU time used in the interval divided by the
+interval's wall time, clamped to the machine's logical cores.
 
+A group's interval CPU is its summed cumulative CPU minus a baseline: the
+group's previous sum, adjusted process by process (`Collector::derive`).
+
+- A process that changes group carries its previous total with it, so only
+  the interval's work moves. This covers an agent removed from the registry
+  while its tree is still being torn down, and an agent registered after its
+  shell started.
+- A process absent from the previous reading started during the interval and
+  counts in full. A lower total under a known pid is a reused pid and counts
+  as a new process.
 - **Windows:** an agent's CPU is its Job Object's total user and kernel time,
-  which includes exited processes (`JobHandle::total_cpu_time_100ns`).
+  which includes processes that exited between readings. A job seen for the
+  first time whose root already existed contributes zero for that interval.
 - **Linux:** each process's CPU includes its reaped children (`cutime`,
-  `cstime`). Buildmesh's own row counts only its own time, because its reaped
-  children include every agent shell it closed.
-- A counter seen for the first time contributes zero for that interval rather
-  than its lifetime total, and a counter that goes backwards contributes zero.
+  `cstime`), so a build step reaped by a process inside the agent's tree is
+  still counted. Buildmesh's own row counts only its own time, because its
+  reaped children include every agent shell it closed.
+
+Known gaps: on Linux and macOS, CPU of a process that Buildmesh itself reaps
+(a Build/Run root, a short `git` helper) is lost from its last reading to its
+exit, and a Build/Run that starts and ends between two readings is not seen.
+macOS has no reaped-children counter, so short-lived children of an agent are
+counted only while a reading sees them.
 
 Memory is resident memory (working set on Windows) summed per group. Shared
 pages are counted once per process that maps them.

@@ -19,13 +19,11 @@ pub trait ProcessRegistryApi: Send + Sync {
     fn resize_pty(&self, session_id: i64, cols: u16, rows: u16) -> Result<(), String>;
 }
 
-/// A live agent's PTY root process, as Machine Load attributes it.
 #[derive(Debug, Clone, Copy)]
 pub struct AgentLoadRoot {
     pub node_id: i64,
     pub mesh_id: i64,
-    pub pid: u32,
-    /// CPU of every process the agent's Job Object has contained (Windows).
+    pub pid: Option<u32>,
     pub job_cpu_time_100ns: Option<u64>,
 }
 
@@ -97,14 +95,14 @@ impl AgentProcessRegistry {
         (messages, bytes)
     }
 
-    /// The root process of every live agent, for Machine Load attribution
-    /// (`services::machine_load`). A child lock held by a teardown is skipped
-    /// rather than waited for: the sampler must never stall a close.
     pub fn load_roots(&self) -> Vec<AgentLoadRoot> {
         self.inner
             .iter()
             .filter_map(|(node_id, agent)| {
-                let pid = agent.child.try_lock().ok()?.process_id()?;
+                let pid = match agent.child.try_lock() {
+                    Ok(child) => Some(child.process_id()?),
+                    Err(_) => None,
+                };
                 Some(AgentLoadRoot {
                     node_id,
                     mesh_id: agent.mesh_id,

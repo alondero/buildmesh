@@ -85,7 +85,6 @@ export function UsageIcon({ className }: IconProps) {
   );
 }
 
-/** Machine Load: a chip with pins, the machine whose capacity is shared. */
 export function MachineIcon({ className }: IconProps) {
   return (
     <Svg className={className}>

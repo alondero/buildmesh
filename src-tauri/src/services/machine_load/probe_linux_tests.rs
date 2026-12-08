@@ -18,9 +18,6 @@ fn meminfo_reports_total_and_available_in_bytes() {
 
 #[test]
 fn a_command_name_with_spaces_and_parentheses_does_not_shift_the_fields() {
-    // pid (comm) state ppid pgrp session tty tpgid flags minflt cminflt
-    // majflt cmajflt utime stime cutime cstime priority nice threads
-    // itrealvalue starttime vsize rss
     let text = "42 (node (dev) x) S 7 42 40 0 -1 0 0 0 0 0 10 5 30 15 20 0 1 0 999 1000 25";
     let row = parse_pid_stat(42, text, 10, 4096, false).unwrap();
     assert_eq!(row.name, "node (dev) x");
