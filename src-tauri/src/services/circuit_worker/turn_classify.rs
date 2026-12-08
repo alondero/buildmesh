@@ -565,35 +565,10 @@ pub(super) fn is_reviewer_verdict_gate(view: &RunView, node_id: &str) -> bool {
     )
 }
 
-pub(super) fn spawn_hands_off_report(view: &RunView, node_id: &str) -> bool {
-    matches!(
-        view.graph.node(node_id).map(|node| &node.kind),
-        Some(CircuitNodeKind::SpawnAgentNode { .. })
-    ) && every_successor_classifies(view, node_id, true)
-}
-
 /// A report is handed off when every successor judges it. A round join (the
 /// re-prompted reviewer's fan-in) is transparent, one level deep.
-fn every_successor_classifies(view: &RunView, node_id: &str, through_join: bool) -> bool {
-    let mut successors = view
-        .graph
-        .edges
-        .iter()
-        .filter(|edge| edge.from == node_id)
-        .peekable();
-    successors.peek().is_some()
-        && successors.all(
-            |edge| match view.graph.node(&edge.to).map(|node| &node.kind) {
-                Some(
-                    CircuitNodeKind::LlmTurnClassifier { .. }
-                    | CircuitNodeKind::ReviewVerdict { .. },
-                ) => true,
-                Some(CircuitNodeKind::AnyCompleted) if through_join => {
-                    every_successor_classifies(view, &edge.to, false)
-                }
-                _ => false,
-            },
-        )
+pub(super) fn spawn_hands_off_report(view: &RunView, node_id: &str) -> bool {
+    view.graph.spawn_hands_off_report(node_id)
 }
 
 /// What a `verdict` gate may do with a yielded report.

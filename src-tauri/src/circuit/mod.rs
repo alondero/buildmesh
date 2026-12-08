@@ -36,6 +36,9 @@ mod blueprint_contract;
 pub(crate) mod test_support;
 
 pub(crate) mod classifier;
+#[cfg(any(test, debug_assertions, feature = "dev-tools"))]
+pub mod classifier_eval;
+pub mod classifier_questions;
 pub mod compatibility;
 pub mod evaluator;
 pub mod finish;
