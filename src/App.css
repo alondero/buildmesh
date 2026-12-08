@@ -1,7 +1,18 @@
 /* Web fonts load via <link> in index.html (single request, preconnected,
    render-parallel — not a CSS @import waterfall). Keep the families and
    weights there in sync with the --font-* stacks below. */
-@import "tailwindcss";
+/* Explicit input boundary (issue #2471). Automatic source detection scans
+   whatever files are on disk and filters them by the repository's ignore
+   rules, so the emitted CSS changed with Git metadata: a source-archive copy
+   that carried an ignored directory, or a worktree whose `.git` was a file the
+   scanner could not read, picked up classes from files no build should see. A
+   stray untracked component at the root added its classes and moved the bundle
+   against the budget. `source(none)` turns detection off and the two globs
+   below are the whole input: the HTML shell and the frontend sources. Add a
+   directory here when a new one starts carrying classes. */
+@import "tailwindcss" source(none);
+@source "../index.html";
+@source "./**/*.{ts,tsx}";
 
 @theme {
   /* Backgrounds — layered neutral dark zinc surfaces (issue #1376).

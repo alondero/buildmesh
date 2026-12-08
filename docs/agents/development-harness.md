@@ -242,9 +242,13 @@ commands that do not modify installed packages. Dependency inputs must match
 the source checkout. Use `--no-deps` to avoid sharing packages and run a
 script that installs dependencies before checking a different dependency revision.
 
-Git metadata matters: a source extraction without `.git` changed Tailwind's
-source discovery and produced a false bundle-budget finding. Use this helper
-or a real detached worktree, rather than adding a synthetic `.git` directory.
+Git metadata no longer matters for CSS: `src/App.css` imports Tailwind with
+`source(none)` and lists the HTML shell and the frontend sources as the whole
+input (issue #2471), so a source extraction and a real checkout emit the same
+utilities. A new directory that carries classes must be added to that list, and
+`tests/agent-infra/tailwind-source-boundary.test.mjs` fails until it is. Use the
+helper or a real detached worktree for the other reasons — shared packages and
+private build caches — not to supply Git metadata.
 
 ## Detached dev processes
 
