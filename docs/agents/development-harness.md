@@ -397,10 +397,21 @@ Windows, where its CLI subprocess and PowerShell startup costs can exceed the
 five-minute deadline used elsewhere. Its assertions and failure handling are
 the same on each platform.
 
+Gates without a lane run first, one at a time, and stop the plan at the first
+non-PASS: `whitespace`, `staged-content`, `agent-rules`, `docs`, `readme`,
+`process-spawns`, `known-flakes`, `lint-comments` and `rust-paths`, each a few
+seconds at most. Every other gate runs in a lane, and the lanes start together:
+
 | Lane | Order |
 |---|---|
+| Infra | `agent-tests` |
+| Checks | `lint-tests` → `readme-tests` → `wire-fixtures` → `lint-fixtures` → `docs-tests` → `lint` → `android` |
 | Frontend | `frontend-build` → `bundle` → `frontend-tests` → `browser-smoke` |
 | Rust | `rust-format` → `rust-clippy` → `rust-tests` → `binding-drift` |
+
+The contract suites read the tree beside the product lanes; that is safe
+because a clean run writes nothing under `src/` (the Rust export below), and a
+gate that did write would fail the run's final source fingerprint check.
 
 `rust-clippy` and `rust-tests` also wait for `frontend-build` to pass: that build
 empties `dist/` (including `dist/mobile/`, which the Rust crate embeds), so the
