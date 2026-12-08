@@ -465,3 +465,165 @@ fn terminating_a_process_that_is_not_a_blocker_is_refused() {
         "the test process is still alive"
     );
 }
+
+fn watcher_handle(path: &str) -> handles::HeldHandle {
+    handles::HeldHandle {
+        pid: 4242,
+        value: 0x40,
+        path: path.to_string(),
+    }
+}
+
+fn watcher_name(_pid: u32) -> Option<String> {
+    Some("watcher.exe".to_string())
+}
+
+#[test]
+fn an_incomplete_handle_scan_never_stands_in_for_the_tree_being_deletable() {
+    let incomplete = handles::HandleScan {
+        handles: vec![watcher_handle("c:/repo/wt/watched")],
+        complete: false,
+    };
+
+    match assess_handle_scan(
+        &incomplete,
+        || Some("c:/repo/wt/locked.txt".to_string()),
+        watcher_name,
+    ) {
+        InPlaceRemoval::Unsafe(reason) => assert!(
+            reason.contains("c:/repo/wt/locked.txt")
+                && reason.contains("without delete sharing")
+                && reason.contains("could not be examined"),
+            "the entry the scan never saw is what refuses the delete, got: {reason}"
+        ),
+        other => panic!("an undeletable entry must be Unsafe, got {other:?}"),
+    }
+
+    assert_eq!(
+        assess_handle_scan(&incomplete, || None, watcher_name),
+        InPlaceRemoval::Safe {
+            holders: vec!["watcher.exe (pid 4242)".to_string()]
+        },
+        "a tree proven deletable entry by entry does not depend on the scan"
+    );
+
+    let nothing_seen = handles::HandleScan {
+        handles: Vec::new(),
+        complete: false,
+    };
+    match assess_handle_scan(&nothing_seen, || None, watcher_name) {
+        InPlaceRemoval::Unsafe(reason) => {
+            assert!(reason.contains("could not be examined"), "got: {reason}")
+        }
+        other => panic!("a failure with no visible holder must be Unsafe, got {other:?}"),
+    }
+}
+
+#[test]
+fn an_undeletable_entry_names_its_holder_when_the_scan_saw_it() {
+    let scan = handles::HandleScan {
+        handles: vec![watcher_handle("c:/repo/wt/locked.txt")],
+        complete: true,
+    };
+
+    match assess_handle_scan(
+        &scan,
+        || Some("C:/Repo/wt/locked.txt".to_string()),
+        watcher_name,
+    ) {
+        InPlaceRemoval::Unsafe(reason) => assert!(
+            reason.contains("by watcher.exe (pid 4242)"),
+            "got: {reason}"
+        ),
+        other => panic!("expected Unsafe, got {other:?}"),
+    }
+}
+
+#[test]
+fn a_holder_with_several_handles_is_described_once() {
+    let scan = handles::HandleScan {
+        handles: vec![
+            watcher_handle("c:/repo/wt/a"),
+            watcher_handle("c:/repo/wt/b"),
+            watcher_handle("c:/repo/wt/c"),
+        ],
+        complete: true,
+    };
+    let lookups = std::cell::Cell::new(0);
+
+    let verdict = assess_handle_scan(
+        &scan,
+        || None,
+        |_pid| {
+            lookups.set(lookups.get() + 1);
+            Some("watcher.exe".to_string())
+        },
+    );
+
+    assert_eq!(
+        verdict,
+        InPlaceRemoval::Safe {
+            holders: vec!["watcher.exe (pid 4242)".to_string()]
+        }
+    );
+    assert_eq!(lookups.get(), 1, "one process is looked up once");
+}
+
+#[test]
+fn the_tree_walk_reports_every_kind_of_entry_it_cannot_open() {
+    let td = crate::env::test_helpers::TestDir::new("blockers_walk");
+    let deep = td.path().join("a").join("b");
+    std::fs::create_dir_all(&deep).unwrap();
+    std::fs::write(deep.join("file.txt"), "x").unwrap();
+    std::fs::write(td.path().join("top.txt"), "x").unwrap();
+
+    assert_eq!(first_undeletable_entry(td.path(), &|_path| true), None);
+
+    let refused_file = first_undeletable_entry(td.path(), &|path| !path.ends_with("file.txt"))
+        .expect("a file that cannot be opened is reported");
+    assert!(refused_file.ends_with("file.txt"), "got: {refused_file}");
+
+    let refused_directory = first_undeletable_entry(td.path(), &|path| {
+        !std::path::Path::new(path).ends_with("b")
+    })
+    .expect("a directory that cannot be opened is reported");
+    assert!(
+        std::path::Path::new(&refused_directory).ends_with("b"),
+        "got: {refused_directory}"
+    );
+
+    let missing = td.path().join("gone");
+    assert_eq!(
+        first_undeletable_entry(&missing, &|_path| true),
+        Some(missing.to_string_lossy().to_string()),
+        "a folder that cannot be listed is not proven deletable"
+    );
+}
+
+#[test]
+#[cfg(target_os = "windows")]
+fn a_file_locked_deep_in_the_tree_is_found_without_any_handle_scan() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let td = crate::env::test_helpers::TestDir::new("blockers_walk_lock");
+    let deep = td.path().join("src").join("nested");
+    std::fs::create_dir_all(&deep).unwrap();
+    let locked = deep.join("locked.bin");
+    std::fs::write(&locked, "x").unwrap();
+    std::fs::write(td.path().join("free.txt"), "x").unwrap();
+
+    assert_eq!(
+        first_undeletable_entry(td.path(), &handles::can_open_for_delete),
+        None,
+        "an unheld tree is deletable"
+    );
+
+    let _lock = std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(0x3)
+        .open(&locked)
+        .expect("hold a file without delete sharing");
+
+    let refused = first_undeletable_entry(td.path(), &handles::can_open_for_delete)
+        .expect("the locked file refuses the delete");
+    assert!(refused.ends_with("locked.bin"), "got: {refused}");
+}

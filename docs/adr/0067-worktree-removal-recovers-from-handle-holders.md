@@ -35,15 +35,25 @@ fails is followed by two recoveries:
   when the operating system reports an exit code for it. Its handles inside the
   worktree are closed on its behalf and the staged removal is tried again.
   Nothing that is still running is affected.
-- **Delete in place when every holder permits it.** The assessment
+- **Delete in place when the whole tree permits it.** The assessment
   (`assess_in_place_removal`) passes only when no process lives in the worktree,
-  the handle table was read completely, at least one holder was seen, and every
-  held path can be opened for deletion. Then the folder is deleted where it
-  stands, without the rename.
+  the handle table could be read and shows at least one holder, and every file
+  and folder in the tree can be opened for deletion. Then the folder is deleted
+  where it stands, without the rename.
 
-A process that is running and that lives in the worktree, a handle that refuses
-deletion, an unreadable handle table, or a failure with no visible holder all
-leave the removal blocked exactly as ADR 0043 describes. The drain ends no
+  The proof is the walk over the tree, not the handle list. Windows refuses a
+  delete when the entry cannot be opened for deletion, so opening each entry
+  that way tests the delete itself, including for handles the scan could not
+  examine. The scan routinely misses some: a busy pipe in an unrelated program
+  does not answer, and one such handle marks the scan incomplete. An incomplete
+  scan is therefore reported but does not decide safety; the handle list only
+  names the holders for the log and shows that a holder exists. Links and
+  junctions are probed themselves and not followed, as the delete does not
+  follow them.
+
+A process that is running and that lives in the worktree, an entry that cannot
+be opened for deletion, a folder that cannot be listed, an unreadable handle
+table, or a failure with no visible holder all leave the removal blocked exactly as ADR 0043 describes. The drain ends no
 process and closes no handle of a running program.
 
 **A delete in place is resumable, not atomic.** It writes a sibling marker,
@@ -79,7 +89,13 @@ the holders again and refuse a process that is not holding that worktree.
   process with an exit code, and a user action for everything else.
 - Reading the handle table can stall on a pipe handle. A supervised worker
   resolves names, cancels a stalled read, and abandons one that does not
-  cancel; an incomplete read is reported as incomplete and fails closed.
+  cancel. A handle abandoned once is skipped by later scans, and both an
+  abandoned and a skipped handle mark the scan incomplete.
+- The tree walk opens every entry once before a delete in place, which costs
+  about as much again as the delete. It runs only after the staged removal has
+  failed and only on the attempts `recovery_due` allows.
+- An entry can gain a non-sharing handle between the walk and the delete. The
+  delete then stops part-way and the marker lets a later attempt finish it.
 - Why PowerShell processes stay listed after exiting is not known. This record
   treats it as a condition to recover from. Test fixtures that start long-lived
   helpers now start them outside the checkout, which removes the instances this

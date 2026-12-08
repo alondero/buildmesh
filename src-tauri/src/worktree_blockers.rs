@@ -6,20 +6,6 @@
 //! child-directory handle — which names *no* process. Without a diagnosis the
 //! only recovery is "close things until it works".
 //!
-//! This module answers the question the error can't: which processes are
-//! pinning this tree. Two signals are checked per process:
-//!
-//! * its executable lives inside the worktree (an agent-spawned helper, a
-//!   tool copied into the tree), and
-//! * its working directory is inside the worktree (the classic case: a shell,
-//!   a PowerShell sleeper, or Explorer parked on a folder).
-//!
-//! Both are read from public OS state — on Windows the toolhelp snapshot plus
-//! the target's process environment block; on Unix `/proc/<pid>/cwd` and
-//! `/proc/<pid>/exe`. Sysinternals `handle.exe` would name the process holding
-//! a specific *handle*, but it cannot be assumed installed, so the diagnosis is
-//! deliberately process-level and approximate: it names candidates the user can
-//! act on, while the removal error itself says which permission failed.
 
 mod handles;
 
@@ -282,46 +268,96 @@ pub fn assess_in_place_removal(worktree_path: &str) -> InPlaceRemoval {
             "the open handles on this system could not be read".to_string(),
         );
     };
+    assess_handle_scan(
+        &scan,
+        || {
+            first_undeletable_entry(
+                std::path::Path::new(worktree_path),
+                &handles::can_open_for_delete,
+            )
+        },
+        |pid| describe_process(pid).0,
+    )
+}
+
+fn assess_handle_scan(
+    scan: &handles::HandleScan,
+    first_undeletable: impl FnOnce() -> Option<String>,
+    process_name: impl Fn(u32) -> Option<String>,
+) -> InPlaceRemoval {
     if scan.handles.is_empty() {
-        return InPlaceRemoval::Unsafe(format!(
-            "no visible process holds it{}",
+        return InPlaceRemoval::Unsafe(
             if scan.complete {
-                ""
+                "no visible process holds it"
             } else {
-                " (some handles could not be examined)"
+                "no visible process holds it (some handles could not be examined)"
             }
-        ));
-    }
-    let mut checked: Vec<&str> = Vec::new();
-    let mut holders: Vec<String> = Vec::new();
-    for handle in &scan.handles {
-        if !checked.contains(&handle.path.as_str()) {
-            checked.push(&handle.path);
-            if !handles::can_open_for_delete(&handle.path) {
-                return InPlaceRemoval::Unsafe(format!(
-                    "{} is held without delete sharing by {} (pid {})",
-                    handle.path,
-                    describe_process(handle.pid)
-                        .0
-                        .as_deref()
-                        .unwrap_or("a process"),
-                    handle.pid
-                ));
-            }
-        }
-        let who = format!(
-            "{} (pid {})",
-            describe_process(handle.pid)
-                .0
-                .as_deref()
-                .unwrap_or("unknown process"),
-            handle.pid
+            .to_string(),
         );
-        if !holders.contains(&who) {
-            holders.push(who);
+    }
+    let mut names: Vec<(u32, String)> = Vec::new();
+    for handle in &scan.handles {
+        if !names.iter().any(|(pid, _)| *pid == handle.pid) {
+            let name = process_name(handle.pid).unwrap_or_else(|| "unknown process".to_string());
+            names.push((handle.pid, name));
         }
     }
-    InPlaceRemoval::Safe { holders }
+    if let Some(blocked) = first_undeletable() {
+        let wanted = normalize(&plain_path(&blocked));
+        let holder = scan
+            .handles
+            .iter()
+            .find(|handle| wanted.is_some() && normalize(&handle.path) == wanted)
+            .and_then(|handle| names.iter().find(|(pid, _)| *pid == handle.pid));
+        return InPlaceRemoval::Unsafe(match holder {
+            Some((pid, name)) => {
+                format!("{blocked} is held without delete sharing by {name} (pid {pid})")
+            }
+            None => format!(
+                "{blocked} is held without delete sharing by a process that could not be examined"
+            ),
+        });
+    }
+    InPlaceRemoval::Safe {
+        holders: names
+            .into_iter()
+            .map(|(pid, name)| format!("{name} (pid {pid})"))
+            .collect(),
+    }
+}
+
+fn first_undeletable_entry(
+    root: &std::path::Path,
+    can_open_for_delete: &dyn Fn(&str) -> bool,
+) -> Option<String> {
+    let mut pending = vec![root.to_path_buf()];
+    while let Some(directory) = pending.pop() {
+        let shown = directory.to_string_lossy().to_string();
+        if !can_open_for_delete(&shown) {
+            return Some(shown);
+        }
+        let Ok(entries) = std::fs::read_dir(&directory) else {
+            return Some(shown);
+        };
+        for entry in entries {
+            let Ok(entry) = entry else {
+                return Some(shown);
+            };
+            let path = entry.path();
+            let Ok(kind) = entry.file_type() else {
+                return Some(path.to_string_lossy().to_string());
+            };
+            if kind.is_dir() && !kind.is_symlink() {
+                pending.push(path);
+            } else {
+                let shown = path.to_string_lossy().to_string();
+                if !can_open_for_delete(&shown) {
+                    return Some(shown);
+                }
+            }
+        }
+    }
+    None
 }
 
 fn roots_of(path: &str) -> Vec<String> {

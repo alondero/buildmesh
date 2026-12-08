@@ -64,7 +64,7 @@ mod windows {
     use super::{HandleScan, HeldHandle};
     use std::collections::{HashMap, HashSet};
     use std::os::windows::io::AsRawHandle;
-    use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
     use std::sync::{Arc, Mutex};
     use std::time::{Duration, Instant};
 
@@ -232,6 +232,7 @@ mod windows {
         roots: Vec<String>,
         found: Mutex<Vec<HeldHandle>>,
         progress: Progress,
+        skipped: AtomicBool,
         began: Instant,
     }
 
@@ -244,6 +245,7 @@ mod windows {
                 break;
             }
             if is_stalled(pid, value) {
+                shared.skipped.store(true, Ordering::SeqCst);
                 continue;
             }
             let source = *processes.entry(pid).or_insert_with(|| {
@@ -331,6 +333,7 @@ mod windows {
                 busy_since_ms: AtomicU64::new(IDLE),
                 owner: AtomicUsize::new(0),
             },
+            skipped: AtomicBool::new(false),
             began: Instant::now(),
         });
 
@@ -394,6 +397,7 @@ mod windows {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .clone();
+        let complete = complete && !shared.skipped.load(Ordering::SeqCst);
         Some(HandleScan { handles, complete })
     }
 
