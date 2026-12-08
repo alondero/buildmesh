@@ -72,10 +72,17 @@ whatever padding surrounds its glyph. Give a quiet control its hover with the
 surface token rather than a colour rule: an inherited colour does not reach a
 child that sets its own. Recovery actions remain visible in
 waiting and failed rows. First-session guidance presents repository, runtime
-and session readiness before advanced shortcuts. Use a solid accent and
-inverse text for the primary action, bordered secondary actions, and the
-surface hover tokens for quiet controls. Existing reduced-motion rules apply
-to feedback and transitions on these surfaces.
+and session readiness before advanced shortcuts. A primary action carries
+exactly one of two fills, chosen by surface and never mixed within one
+surface: a desktop dialog or form primary is the selection surface with an
+accent hairline, and a full-bleed action that has to win on a bare surface
+(empty states, boot and error panels, prompt dialogs, the terminal overlay,
+the mobile `.btn-primary`) is the solid accent fill with `on-accent-cyan` text.
+Agent (violet) and destructive actions keep their semantic fills. Secondary
+actions are bordered, quiet controls use the surface hover tokens, and each
+decision has one primary action. [Buttons](#buttons) carries the recipes.
+Existing reduced-motion rules apply to feedback and transitions on these
+surfaces.
 
 ### Affordances and progressive disclosure
 
@@ -451,9 +458,15 @@ it is updated too.
   `bg-bg-card-hover`. The selection surface and accent border distinguish
   Save/Create/Apply from Cancel without sacrificing text contrast in either
   theme. Use one primary action per decision; Copy and other supporting
-  actions use the secondary treatment. Existing solid accent fills use
-  `text-inverse`; agent and destructive actions retain their semantic colours.
-  Disabled controls have no pointer affordance.
+  actions use the secondary treatment. The solid accent fill (`bg-accent-cyan/80`
+  with `text-on-accent-cyan`, hover `bg-accent-cyan`, active `bg-accent-blue`)
+  is the full-bleed exception named in [principles](#principles) — empty
+  states, boot/error panels, prompt dialogs, the terminal overlay and the
+  mobile `.btn-primary` — not a second desktop-dialog primary. `text-inverse`
+  is only for a fill that is not the cyan accent; on cyan it turns white in the
+  light theme and erases the label ([Action fills](#action-fills), #2775).
+  Agent and destructive actions retain their semantic colours. Disabled
+  controls have no pointer affordance.
 - **Ghost/secondary:** transparent fill, `border-border-strong` hairline,
   `text-text-secondary`; hover raises to `bg-bg-card-hover` +
   `text-text-primary`.
@@ -643,15 +656,27 @@ specificity and import order; custom properties don't.
   (focus rings, borders that carry meaning).
 - Text can be enlarged by the user without breaking the layout: the interface
   text setting scales the type tokens from 100% to 150% while `rem`, spacing
-  and control sizes stay put, the text-density setting picks which type ladder
-  renders (13px functional labels, or the older 11.375px ones), and past 150%
-  the window zoom scales the whole native webview so nothing has to be
-  re-flowed to fit (see [Typography](#typography)).
-- The contract is executable: `tests/unit/theme-tokens-contrast.test.ts` and
-  `tests/unit/theme-tokens-light-contrast.test.ts` recompute contrast from
-  the CSS and fail the build if a token regresses; a static list in the same
-  test pins load-bearing text to `text-secondary`. Token-only checks compare a
-  foreground with a *neutral* surface, so they do not measure a composed one:
+  and control sizes stay put (`TEXT_SCALE_MAX` is the slider's cap), the
+  text-density setting picks which type ladder renders (13px functional labels,
+  or the older 11.375px ones), and a separate **Window zoom** radio
+  (100/125/150/175/200% through `set_webview_zoom`) scales the whole native
+  webview for readers who need more than 150% (see [Typography](#typography)).
+  The two are independent controls: the type scale is a jsdom-checked text
+  contract, the window zoom is the platform's own scale. 200% is offered as an
+  enlargement path, but nothing verifies that every surface stays conformant at
+  it — treat native 200% layout conformance as unclaimed until someone checks
+  it, and do not cite the 150% type cap as evidence for it.
+- The contract is executable in two layers, and they are not the same claim.
+  `tests/unit/theme-tokens-contrast.test.ts` and
+  `tests/unit/theme-tokens-light-contrast.test.ts` recompute each token pair
+  from the CSS and fail the build if one regresses; a static list in the same
+  test pins load-bearing text to `text-secondary`. Those checks compare a
+  foreground with a *neutral* surface, so they say nothing about a composed
+  one — a film over a tinted panel, a wash over a Mesh colour, a 10% background
+  under a label. Composed surfaces are covered only where a suite enumerates
+  them, starting with the recomposition below; a new composition needs its own
+  pair there, and passing token checks is not evidence that it has one. Token
+  enforcement is a floor, not a conformance certificate (issue #2741):
   `tests/unit/review-label-contrast.test.ts` recomposes the Mesh-tinted node
   header (the Mesh colour at 8% over the card, then the hover wash) and
   measures the Review label, the automation chip, the resume glyph, the review
@@ -696,10 +721,20 @@ specificity and import order; custom properties don't.
   `[role='separator']:focus-visible` rule in `App.css` does not reach it
   either — that rule sits in the `base` layer, and Tailwind's `utilities`
   layer (where `outline-none` lives) is applied after it.
-- Colour is never the only signal — statuses always carry a text label on the
-  card title bar, and the circle's shape (solid, hollow, dashed, slashed,
-  half-filled, ringed dot, thin, cross) carries its own meaning so a reader
-  who cannot rely on colour can still tell them apart.
+- Colour is never the only signal, and *where* the words live differs by
+  surface and width. The card title bar draws the status as a glyph
+  (`NodeStatusGlyph`) whose shape (solid, hollow, dashed, slashed, half-filled,
+  ringed dot, thin, cross) carries the meaning and whose **accessible name** is
+  the status label, with the same words in a tooltip; it does not draw a
+  visible status word at every width. The actionable outcome beside it
+  (`circuit-outcome-chip`) shows its visible label only once the card is at
+  least `HEADER_TIER_BREAKPOINTS.attentionLabel` (500px) wide — below that the
+  chip keeps its accessible name (label, count and detail) and tooltip, so a
+  narrow card loses the words but never the announcement. A status that has to
+  be readable at a glance at any width therefore needs a place in the
+  width-independent part of the header; that requirement is open in #2420, and
+  the glyph's accessible name does not satisfy it. The mobile SPA paints the
+  label as text in its own rows.
 
   The mesh colour picker is the same rule one level down: the selected
   swatch carries a **checkmark** as well as a ring, so the selection does
