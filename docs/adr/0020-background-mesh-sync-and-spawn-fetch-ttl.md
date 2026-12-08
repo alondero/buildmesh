@@ -202,3 +202,76 @@ and within fetch admission a waiting foreground caller blocks new
 background admissions. A deferral at any layer is `FetchError::Busy` /
 `SyncOutcome::Busy`, never a fetch failure, so it stamps no attempt and
 arms no backoff.
+
+## Amendment (2026-12-07): dormant quiet-upstream backoff
+
+Issue #2930 measured the cost of the fixed three-minute cadence. On the
+reporting hub, about 22 distinct repositories produced roughly 340
+`git fetch` subprocesses per hour around the clock and 6,531 fetches on
+2026-12-01. Over 2026-11-19 to 2026-12-01, 1,290 of those subprocesses
+crossed the two-second slow-operation threshold — at least 43 minutes of
+slow subprocess wall time over 12 days, before counting fetches below the
+threshold. The session DIAG sample was
+`bg_sync=att:2356/adv:132/fail_perm:3/fail_trans:1`: only 5.6% of attempts
+advanced a ref, so 2,224 attempts in that sample could neither refresh a
+warm worktree nor produce downstream ref-change work. The 132 advancing
+fetches are the upstream bound on downstream `git-changed` / warm-pool
+refresh work: one advancing fetch can trigger one refresh pass, while the
+2,224 non-advancing attempts produced no downstream ref-change event or
+refresh work at all. The measured downstream cost is therefore 132
+advance-triggered passes in the sample, not one per fetch attempt.
+
+A probe-first design was measured and rejected: on this checkout
+`git ls-remote` took about 2.10–2.24s while an up-to-date fetch dry run
+took about 1.91–2.43s. Process startup plus the network round-trip
+dominates, so the probe would add a second similarly-priced remote operation
+rather than avoid the fetch cost. A local ref/FETCH_HEAD check cannot know
+whether the upstream moved.
+
+The cadence is now adaptive on two axes:
+
+1. **Recent use keeps the fast cadence.** A mesh whose most recent spawn
+   provision is inside `BACKGROUND_SYNC_ACTIVE_WINDOW` (one hour) stays at
+   the original three-minute interval. This preserves the spawn-freshness
+   benefit while the user is actively starting work in that mesh. Terminal
+   output from an already-running agent does not count: a chatty long-running
+   agent does not imply that another spawn is imminent.
+2. **Dormant quiet upstreams back off.** After that spawn-recency window, a
+   successful background fetch whose comparison confirms no base-ref
+   movement increments the mesh's quiet streak. The next interval doubles
+   through 3, 6, 12 and 24 minutes, capped at 30 minutes. A fetch that
+   advances the ref clears the streak and returns the mesh to three
+   minutes. `NoUpstream` and `ComparisonFailed` are unknown advancement
+   states, not quiet-upstream evidence: they neither increment nor clear
+   the streak. A no-change foreground fetch neither increments nor clears
+   the streak; it is consistent with quiet-upstream evidence, while any
+   observed advance clears it through the shared sync stamping path.
+
+A non-busy fetch failure clears the quiet streak. This preserves the
+failure-cadence contract: the first timeout or network failure retries on
+the normal three-minute cadence, repeated deadline/transport failures use
+their own graduated backoff, and permanent failures use their longer pause.
+Quiet-upstream evidence never overrides those failure schedules.
+
+The spawn path and `SPAWN_FETCH_TTL` are unchanged: a spawn still skips its
+fetch only when the last successful fetch is inside five minutes, and a
+stale mesh still verifies freshness with its own bounded fetch. The explicit
+trade-off is that the first spawn after a mesh has been dormant long enough
+to back off may pay that foreground fetch. Repeated use re-enters the fast
+cadence for the next hour, so active spawn workflows keep the ADR 0020
+behaviour. Permanent-failure pauses, transient-failure backoff, busy
+deferrals, and attempt stamping are unchanged; a background deferral still
+writes no attempt stamp.
+
+Projection, using the sample's roughly 0.84 ref-advances per repository-hour
+(132 advances across 22 repositories over the roughly seven-hour window implied
+by 2,356 attempts at 5.6 attempts/minute) and modelling upstream movement as a
+Poisson process: the fixed cadence is 20 polls per repository-hour (440/hour
+across 22 repositories; the observed implementation cost was about 340/hour).
+The dormant adaptive schedule projects to about 3.7 polls per repository-hour,
+or 82/hour across 22 dormant repositories — about 76% below the observed cost
+and 81% below the fixed theoretical cost. A continuously active mesh
+deliberately remains at 20 polls/hour; for example, four continuously active
+meshes plus 18 dormant meshes project to about 146/hour. Runtime confirmation
+should compare the `bg_sync=att` rate in subsequent DIAG samples with this
+projection rather than treating the all-active upper bound as a regression.

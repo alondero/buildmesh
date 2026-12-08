@@ -48,3 +48,21 @@ fn the_job_is_terminated_even_when_no_pid_is_known() {
     );
     let _ = child.wait();
 }
+
+#[test]
+fn prefers_the_native_git_over_the_msys_shim() {
+    let shim = std::path::PathBuf::from("/git/usr/bin/git");
+    let native = std::path::PathBuf::from("/git/cmd/git.exe");
+    assert_eq!(
+        prefer_native_git(shim.clone(), &|path| path == native.as_path()),
+        native
+    );
+    assert_eq!(prefer_native_git(shim.clone(), &|_| false), shim);
+    let already_native = std::path::PathBuf::from("/git/cmd/git.exe");
+    assert_eq!(
+        prefer_native_git(already_native.clone(), &|_| true),
+        already_native
+    );
+    let plain_git = std::path::PathBuf::from("/opt/git/bin/git");
+    assert_eq!(prefer_native_git(plain_git.clone(), &|_| true), plain_git);
+}

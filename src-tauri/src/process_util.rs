@@ -70,10 +70,49 @@ pub fn command_detached(program: impl AsRef<std::ffi::OsStr>) -> Command {
 /// Both are no-ops for local-only operations (`worktree add`, `checkout`,
 /// `reset`), so every git shell-out routes through here for uniformity.
 pub fn git_command() -> Command {
-    let mut cmd = command_no_window("git");
+    let mut cmd = command_no_window(git_program());
     cmd.env("GIT_TERMINAL_PROMPT", "0");
     cmd.env("GCM_INTERACTIVE", "never");
     cmd
+}
+
+fn git_program() -> std::ffi::OsString {
+    if cfg!(windows) {
+        if let Some(resolved) = crate::agent::detection::resolve_spawn_binary("git") {
+            return prefer_native_git(resolved, &|path| path.is_file()).into_os_string();
+        }
+    }
+    std::ffi::OsString::from("git")
+}
+
+fn prefer_native_git(
+    git: std::path::PathBuf,
+    is_file: &dyn Fn(&std::path::Path) -> bool,
+) -> std::path::PathBuf {
+    let in_msys_bin = git
+        .parent()
+        .and_then(std::path::Path::file_name)
+        .is_some_and(|name| name.to_string_lossy().eq_ignore_ascii_case("bin"))
+        && git
+            .ancestors()
+            .nth(2)
+            .and_then(std::path::Path::file_name)
+            .is_some_and(|name| {
+                let name = name.to_string_lossy();
+                name.eq_ignore_ascii_case("usr") || name.eq_ignore_ascii_case("mingw64")
+            });
+    if !in_msys_bin {
+        return git;
+    }
+    let Some(root) = git.ancestors().nth(3) else {
+        return git;
+    };
+    let native = root.join("cmd").join("git.exe");
+    if is_file(&native) {
+        native
+    } else {
+        git
+    }
 }
 
 /// Run a `Command` to completion with a wall-clock timeout. If the child
@@ -101,7 +140,12 @@ pub fn run_command_with_timeout(
     op_name: &str,
     timeout: Duration,
 ) -> Result<Output, String> {
-    let git_operation = (cmd.get_program() == "git").then(|| git_operation_label(op_name));
+    let program = cmd.get_program();
+    let git_operation = (program == "git"
+        || std::path::Path::new(program)
+            .file_stem()
+            .is_some_and(|stem| stem == std::ffi::OsStr::new("git")))
+    .then(|| git_operation_label(op_name));
     let started = Instant::now();
     let result = run_with_timeout(cmd, op_name, timeout, git_operation);
     if let Some(operation) = git_operation {
