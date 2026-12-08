@@ -528,7 +528,7 @@ fn an_undeletable_entry_names_its_holder_when_the_scan_saw_it() {
 
     match assess_handle_scan(
         &scan,
-        || Some("C:/Repo/wt/locked.txt".to_string()),
+        || Some("c:/repo/wt/locked.txt".to_string()),
         watcher_name,
     ) {
         InPlaceRemoval::Unsafe(reason) => assert!(
