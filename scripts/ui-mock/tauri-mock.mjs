@@ -1,26 +1,3 @@
-/**
- * tauri-mock.mjs — a browser-side stand-in for Tauri's IPC bridge.
- *
- * WHY: `/verify-ui` drives the real WebView2 window over CDP, which only
- * exists on Windows. On a headless Linux host (Claude Code on the web,
- * CI) there is no WebView2 and no Rust backend, so the visual UI check
- * can't run — the previous agent hit exactly this wall. This module lets
- * the *real* frontend render in the pre-installed headless Chromium by
- * installing a fake `window.__TAURI_INTERNALS__` before the app boots.
- *
- * Everything the frontend does — `invoke('list_meshes')`, `listen(...)`,
- * `getCurrentWindow()`, the global-shortcut plugin — funnels through
- * `window.__TAURI_INTERNALS__` in Tauri v2 (see
- * node_modules/@tauri-apps/api/core.js). So one shim at that chokepoint
- * covers the whole surface: IPC commands resolve from a fixtures map,
- * plugin calls get benign defaults, and events can be pushed to listeners
- * from a steps file via `window.__BUILDMESH_MOCK__.emit(...)`.
- *
- * This is NOT a substitute for the real Windows CDP path (that exercises
- * the actual Rust backend). It's a visual-render + interaction harness so
- * a non-Windows agent can still capture before/after screenshots and drive
- * the changed component with fixture data.
- */
 
 import { readFileSync } from 'fs';
 import { DiagnosticCategory, ModuleKind, ScriptTarget, flattenDiagnosticMessageText, transpileModule } from 'typescript';
@@ -134,10 +111,6 @@ export function buildInitScript(fixtures, handlers = defaultHandlers, { ignoredC
     'plugin:window|theme': 'dark',
     'plugin:window|inner_size': { width: 1440, height: 900 },
     'plugin:window|outer_size': { width: 1440, height: 900 },
-    'plugin:global-shortcut|is_registered': false,
-    'plugin:global-shortcut|register': null,
-    'plugin:global-shortcut|unregister': null,
-    'plugin:global-shortcut|unregister_all': null,
     // Issue #2739 — the window-zoom control calls the native webview zoom.
     // The mock has no webview to zoom, so the call is accepted and dropped.
     'plugin:webview|set_webview_zoom': null,
