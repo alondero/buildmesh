@@ -391,7 +391,7 @@ export default function NodeList({
             providers={providers}
             preset={capturePreset ?? undefined}
             onStarted={(node) => {
-              changeView("agents");
+              goToView("agents");
               onOpenNode(node);
             }}
             onAuthFailed={onAuthFailed}
