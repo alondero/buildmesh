@@ -251,11 +251,14 @@ if (args.includes('--prompt-file')) prompt = fs.readFileSync(value('--prompt-fil
 else if (args.includes('--prompt')) prompt = value('--prompt');
 else if (args.includes('--print') && value('--print') !== '--output-format') prompt = value('--print');
 else prompt = fs.readFileSync(0, 'utf8');
+const streamJsonInput = value('--input-format') === 'stream-json';
+if (streamJsonInput) prompt = JSON.parse(prompt).message.content;
 const reply = JSON.stringify({response: prompt});
 if (args.includes('--output-last-message')) {
   if (prompt !== 'omit-final-message') fs.writeFileSync(value('--output-last-message'), reply);
   console.log('diagnostic output, not the final answer');
 } else if (args.includes('--format')) console.log(JSON.stringify({type:'text',part:{text:reply}}));
+else if (streamJsonInput) console.log(JSON.stringify({event:'result',result:{status:'SUCCESS',response:reply}}));
 else if (args.includes('stream-json')) console.log(JSON.stringify({role:'assistant',content:reply}));
 else if (args.includes('json')) console.log(JSON.stringify({type:'result',result:reply}));
 else console.log(reply);
@@ -373,4 +376,53 @@ fn companion_creation_preserves_frozen_launch_overrides() {
         node.use_worktree,
         "Companion forces a Worktree Node even on a root-node Mesh"
     );
+}
+
+#[tokio::test]
+async fn agy_inference_uses_stream_json_stdin_beyond_the_argument_limit() {
+    use crate::preferences::{
+        launch_configurations::{capture, LaunchOverrides},
+        AppPreferences,
+    };
+    let directory = Arc::new(tempfile::tempdir().unwrap());
+    let script = directory.path().join("agy-fixture.cjs");
+    std::fs::write(&script, r#"
+const fs = require('fs');
+const args = process.argv.slice(2);
+if (!args.includes('--input-format') || !args.includes('stream-json') || args.includes('--print') || args.includes('--prompt')) process.exit(22);
+const line = fs.readFileSync(0, 'utf8').trim().split(/\r?\n/)[0];
+const event = JSON.parse(line);
+if (event.event !== 'user' || typeof event.message?.content !== 'string') process.exit(21);
+const reply = JSON.stringify({response: event.message.content});
+console.log(JSON.stringify({event:'init',init:{tools:[]}}));
+console.log(JSON.stringify({event:'result',result:{status:'SUCCESS',response:reply}}));
+"#).unwrap();
+    let executable = directory.path().join(if cfg!(windows) {
+        "agy-fixture.cmd"
+    } else {
+        "agy-fixture"
+    });
+    if cfg!(windows) {
+        std::fs::write(
+            &executable,
+            format!("@echo off\r\nnode \"{}\" %*\r\n", script.display()),
+        )
+        .unwrap();
+    } else {
+        crate::env::test_helpers::write_executable(
+            &executable,
+            format!("#!/bin/sh\nexec node '{}' \"$@\"\n", script.display()),
+        );
+    }
+    let prefs = AppPreferences::default();
+    let mut plan = capture(&prefs, "agy", &LaunchOverrides::default()).unwrap();
+    plan.harness.executable = Some(executable);
+    let launch = Arc::new(crate::agent::background::resolve_plan(plan, &prefs).unwrap());
+    let (_sender, mut cancel) = watch::channel(false);
+    let prompt = format!("agy companion prompt\n{}", "x".repeat(20_000));
+    let raw = runner::infer(launch, directory, 0, prompt.clone(), &mut cancel)
+        .await
+        .unwrap_or_else(|error| panic!("{error}"));
+    let reply: serde_json::Value = serde_json::from_str(&raw).unwrap();
+    assert_eq!(reply["response"], prompt);
 }
