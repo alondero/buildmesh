@@ -1243,6 +1243,7 @@ test('verify exports Rust bindings to a private folder, so a clean run rewrites 
   const rerun = await run();
   assert.equal(rerun.outcome, 'PASS', logs(rerun));
   assert.notEqual(rerun.gates.find(row => row.id === 'rust-tests').cached, true);
+  assert.notEqual(rerun.gates.find(row => row.id === 'binding-drift').cached, true, 'a fresh export must be compared, not covered by an earlier binding-drift PASS');
 
   fixture.put('export.txt', 'none');
   const empty = await run();
@@ -1290,6 +1291,7 @@ test('only binding-drift reads the export folder, and a verify run inside anothe
   const exported = await verify(fixture.cwd, { base, plan: () => [rustTests, probe, drift], selfReview: false });
   assert.equal(exported.outcome, 'PASS', `${exported.reason ?? ''} ${JSON.stringify(exported.gates)} ${logs(exported)}`);
   assert.equal(readFileSync(join(fixture.cwd, '.harness/probe.txt'), 'utf8'), '');
+  assert.notEqual(exported.gates.find(row => row.id === 'binding-drift').cached, true, 'binding-drift must compare the export rust-tests just wrote');
 });
 test('two real worktrees have isolated task state and cannot reuse receipts', t => {
   const fixture = repo(t);

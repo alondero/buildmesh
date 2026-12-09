@@ -586,11 +586,14 @@ export async function verify(root, { base: requestedBase, full = false, repair =
   // Persist a nonpassing receipt first so an interrupted attempt cannot leave
   // yesterday's green receipt authorizing completion.
   saveJson(statePath(root, 'receipt.json'), receipt);
+  let exportReused = false;
   const execute = async (gate, isStopped) => {
     const inputs = gateInputs(gate, snapshot, identity, tree);
     const cached = cache.gates[gate.id];
     const exportKept = gate !== bindings?.gate || bindings.exported();
-    if (gate.id !== 'known-flakes' && cached?.outcome === 'PASS' && cached.inputs === inputs && exportKept) {
+    const exportCompared = gate.id !== 'binding-drift' || !bindings || exportReused;
+    if (gate.id !== 'known-flakes' && cached?.outcome === 'PASS' && cached.inputs === inputs && exportKept && exportCompared) {
+      if (gate === bindings?.gate) exportReused = true;
       const log = cached.log && existsSync(cached.log) ? cached.log : null;
       console.log(`PASS ${gate.id} (cached, inputs ${inputs.slice(0, 12)})`);
       return { ...cached, cached: true, log };
