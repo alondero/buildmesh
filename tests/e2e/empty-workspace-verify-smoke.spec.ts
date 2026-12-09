@@ -48,7 +48,7 @@ for (const width of [900, 1440]) {
       await page.goto('/');
       await openSettingsFromTitleBar(page);
       const dialog = page.getByRole('dialog', { name: 'Settings', exact: true });
-      const themeRadio = dialog.getByRole('radio', { name: theme === 'dark' ? 'light' : 'dark', exact: true });
+      const themeRadio = dialog.getByRole('radio', { name: theme === 'dark' ? 'Light' : 'Dark', exact: true });
       await themeRadio.check();
       await expect(themeRadio).toBeChecked();
       await expect(dialog.getByText('Colour theme for the app and terminals.')).toHaveCount(0);
