@@ -37,8 +37,12 @@ export default async function ({ page }) {
     return route.fulfill({ json: body });
   });
   await page.goto(`${new URL(page.url()).origin}/mobile/index.html`, { waitUntil: 'domcontentloaded' });
-  await page.getByRole('button', { name: 'Work', exact: true }).click();
-  await page.getByRole('button', { name: 'Needs attention', exact: true }).click();
+  // The summary strip's "Need you" count narrows the Agents list to the
+  // attention sections, where the parked gate is listed.
+  await expect(page.getByTestId('summary-attention')).toContainText('1');
+  await page.getByTestId('summary-attention').click();
+  await expect(page.getByTestId('summary-attention')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('region', { name: 'Circuit Runs need you' })).toBeVisible();
   await expect(page.getByTestId('node-circuit-17')).toContainText('Round 2 of 3');
   await page.getByTestId('node-17').click();
   await expect(page.getByTestId('circuit-run-panel')).toBeVisible();

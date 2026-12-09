@@ -71,6 +71,8 @@ export function NodeRow({
           </div>
         )}
       </div>
+      {/* The provider mark is a picture; say its name for a screen reader. */}
+      <span className="visually-hidden" data-testid={`node-provider-${node.id}`}>{providerLabel}</span>
       <ProviderIcon
         // `backgroundColor` drives the chip from the live `meta.color`
         // (issue 328). When the fetch hasn't resolved, `ProviderIcon`

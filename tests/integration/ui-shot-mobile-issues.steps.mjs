@@ -4,17 +4,19 @@ export default async function ({ page }) {
   const mesh = { id: 3, name: 'Phone triage', path: '/repo', created_at: '', scratchpad: '', sandbox: false };
   const issue = { number: 42, title: 'Fix the mobile deadline and preserve a long issue title on a narrow phone screen', body: 'Expanded issue details', url: 'https://github.com/o/r/issues/42', state: 'open', labels: ['bug'], blocked_by: [43, 99], author: 'octo' };
   const providers = [
-    { id: 'claude', label: 'Claude Code', capabilities: { supports_prefill: true }, configuration: null, harness_id: 'claude' },
-    { id: 'terminal', label: 'Terminal', capabilities: { supports_prefill: false } },
-    { id: 'saved', label: 'Saved recipe', capabilities: { supports_prefill: true }, configuration: { id: 'saved', name: 'Saved recipe', spawn_option_id: 'claude' } },
+    { id: 'claude', label: 'Claude Code', capabilities: { supports_prefill: true, accepts_initial_prompt: true }, configuration: null, harness_id: 'claude' },
+    { id: 'terminal', label: 'Terminal', capabilities: { supports_prefill: false, accepts_initial_prompt: false } },
+    { id: 'saved', label: 'Saved recipe', capabilities: { supports_prefill: true, accepts_initial_prompt: true }, configuration: { id: 'saved', name: 'Saved recipe', spawn_option_id: 'claude' } },
   ];
   const writes = [];
   await page.route('**/api/**', async route => {
     const path = new URL(route.request().url()).pathname;
     let body;
-    if (path === '/api/session') return route.fulfill({ status: 204 });
+    // 204 is a success status, so the browser logs no resource error; the
+    // empty ticket fails the mint before any socket is opened.
+    if (path === '/api/session' || path === '/api/ws-ticket') return route.fulfill({ status: 204 });
     if (path === '/api/meshes') body = [mesh];
-    else if (path === '/api/nodes') body = [];
+    else if (path === '/api/nodes' || path === '/api/circuit-runs') body = [];
     else if (path === '/api/providers') body = providers;
     else if (path === '/api/meshes/3/issues') body = {
       items: [issue, { ...issue, number: 43, title: 'Prerequisite', body: '', labels: [], blocked_by: [], author: '' }],
@@ -34,7 +36,8 @@ export default async function ({ page }) {
   });
   const base = new URL(page.url()).origin;
   await page.goto(`${base}/mobile/index.html`, { waitUntil: 'domcontentloaded' });
-  await page.getByRole('button', { name: 'Work', exact: true }).click();
+  // The home screen opens on the Agents list, where the mesh sections are.
+  await expect(page.getByTestId('node-list')).toBeVisible();
   await page.getByTestId('mesh-actions-3').click();
   await page.getByTestId('mesh-sheet-issues').click();
   await expect(page.getByTestId('issue-42')).toBeVisible();
@@ -61,11 +64,11 @@ export default async function ({ page }) {
   await page.getByTestId('issue-spawn-42-menu').click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByText('Claude Code', { exact: true })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Claude Code', exact: true })).toBeVisible();
   // A saved Launch Configuration is a menu row of its own (issue #2385).
-  await expect(dialog.getByText('Saved recipe', { exact: true })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Saved recipe', exact: true })).toBeVisible();
   // A row that cannot take the prompt is not offered.
-  await expect(dialog.getByText('Terminal', { exact: true })).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: 'Terminal', exact: true })).toHaveCount(0);
   await fits();
   await page.screenshot({ path: '.tmp/issues-web-launch.png' });
   await page.goBack();
