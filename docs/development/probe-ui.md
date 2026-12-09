@@ -151,7 +151,9 @@ its configuration, GitHub feeds, worktrees, automation, and notes), and
 `Agent` (one Agent Node's changes and actions). Agent History is a Host finder
 with an explicit repository filter and a separate discovered-session source. Notifications is a fixed Host destination across meshes, reached from the bell
 immediately left of Zoom or the tool palette. Usage is
-Host-lens and must never display or infer a Mesh name. Project Files is
+Host-lens and must never display or infer a Mesh name. Machine Load is Host-lens
+but names Meshes, because it attributes machine CPU and memory to them; it
+polls only while open and visible (see [Machine Load](machine-load.md)). Project Files is
 Mesh-owned but may show a focused Agent Node's working tree; Agent Changes is
 Agent-lens and uses the node-base baseline. The `useProbeContext` hook is the
 read seam for the shell and destination tabs: use its subject, resolved IDs,

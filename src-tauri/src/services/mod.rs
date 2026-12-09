@@ -29,6 +29,7 @@ pub mod harness_logins;
 pub(crate) mod http_client;
 pub(crate) mod interruption_recovery;
 pub mod legacy_retirement;
+pub(crate) mod machine_load;
 pub mod mcode_session;
 pub mod mesh;
 /// The "this mesh's folder is gone" marker shared by the Git commands and

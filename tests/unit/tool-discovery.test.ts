@@ -26,13 +26,15 @@ describe('tool discovery grid traversal', () => {
     ['pulls', 'down', 'prompts', 'preserves the column across another group heading'],
     ['scratchpad', 'down', 'notifications', 'preserves the column in the app-wide row'],
     ['usage', 'right', 'notifications', 'reaches notifications beside usage'],
-    ['notifications', 'down', 'review', 'wraps from the final right column'],
-    ['usage', 'down', 'files', 'wraps from the last row to the first'],
-    ['files', 'up', 'usage', 'wraps from the first row to the last'],
+    ['usage', 'down', 'machine', 'moves into the trailing app-wide row'],
+    ['notifications', 'down', 'machine', 'clamps into the shorter trailing row'],
+    ['machine', 'down', 'files', 'wraps from the last row to the first'],
+    ['review', 'up', 'machine', 'wraps upward into the shorter last row'],
+    ['files', 'up', 'machine', 'wraps from the first row to the last'],
   ];
 
   it('matches the rendered per-group two-column rows', () => {
-    expect(TOOL_DISCOVERY_ROW_LAYOUT).toEqual([2, 2, 2, 2, 2, 2]);
+    expect(TOOL_DISCOVERY_ROW_LAYOUT).toEqual([2, 2, 2, 2, 2, 2, 1]);
   });
 
   it('groups the two project destinations together, not with code browsing', () => {

@@ -641,6 +641,7 @@ pub fn run() {
             commands::agent_node_discovery::import_discovered_agent_node,
             // Usage
             commands::usage::get_provider_meters,
+            commands::machine_load::get_machine_load,
             // Observed Muse session telemetry (issue #1680). Node-scoped MSP
             // counters — not a Usage Meter and never remaining account quota.
             commands::muse::get_muse_session_telemetry,
@@ -1138,6 +1139,8 @@ fn run_profile_startup(
     // back after a session degrades. Off the hot path; opt out with
     // `BUILDMESH_DIAG=0`, retune with `BUILDMESH_DIAG_INTERVAL_MS`.
     diagnostics::start_sampler(log_dir.clone(), app.get_webview_window("main"));
+
+    services::machine_load::start();
 
     // Issue #2836 — the DevTools port was resolved before the app was built
     // (the window had to exist before the setting could be read), so the log

@@ -85,6 +85,15 @@ export function UsageIcon({ className }: IconProps) {
   );
 }
 
+export function MachineIcon({ className }: IconProps) {
+  return (
+    <Svg className={className}>
+      <rect width="12" height="12" x="6" y="6" rx="2" />
+      <path d="M10 10h4v4h-4zM9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4" />
+    </Svg>
+  );
+}
+
 export function InspectorIcon({ className }: IconProps) {
   return (
     <Svg className={className}>

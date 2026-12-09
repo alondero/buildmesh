@@ -549,6 +549,19 @@ impl JobHandle {
     /// "unknown" rather than "empty".
     #[cfg(target_os = "windows")]
     pub fn active_process_count(&self) -> Option<u32> {
+        self.basic_accounting().map(|info| info.active_processes)
+    }
+
+    #[cfg(target_os = "windows")]
+    pub fn total_cpu_time_100ns(&self) -> Option<u64> {
+        self.basic_accounting().map(|info| {
+            u64::try_from(info.total_user_time).unwrap_or(0)
+                + u64::try_from(info.total_kernel_time).unwrap_or(0)
+        })
+    }
+
+    #[cfg(target_os = "windows")]
+    fn basic_accounting(&self) -> Option<job_ffi::BasicAccountingInformation> {
         use job_ffi::*;
         let mut info = BasicAccountingInformation {
             total_user_time: 0,
@@ -573,15 +586,16 @@ impl JobHandle {
                 &mut returned,
             )
         };
-        if ok == 0 {
-            None
-        } else {
-            Some(info.active_processes)
-        }
+        (ok != 0).then_some(info)
     }
 
     #[cfg(not(target_os = "windows"))]
     pub fn active_process_count(&self) -> Option<u32> {
+        None
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    pub fn total_cpu_time_100ns(&self) -> Option<u64> {
         None
     }
 }
