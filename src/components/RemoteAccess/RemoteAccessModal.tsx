@@ -442,14 +442,6 @@ export function RemoteAccessModal({ onClose }: RemoteAccessModalProps) {
       // silently disappeared).
       const fresh = await api.getCertChainStatus();
       setCertStatus(fresh);
-      // Re-mint the iOS install-QR. The QR encodes a
-      // `data:application/x-apple-aspen-config;base64,…` payload
-      // whose PKCS#7/CMS signature uses the freshly-minted root key.
-      // The connect-QR (token URL) doesn't need to change; the
-      // install-Android QR doesn't either (it points at
-      // `/install-cert.der` which serves the live `ca.der`). Only the
-      // iOS profile QR is signed by the key, so it's the only one that
-      // must be rebuilt.
       try {
         const b64 = await api.getRootCertMobileconfig();
         const payload = `data:application/x-apple-aspen-config;base64,${b64}`;
@@ -468,6 +460,7 @@ export function RemoteAccessModal({ onClose }: RemoteAccessModalProps) {
         console.warn('failed to regenerate iOS install-QR after reset:', e);
         setInstallIosQrDataUrl(null);
       }
+      setInvitationVersion(version => version + 1);
       // Note: NOT calling `setAckedRootGeneration(newGen)` — that's the
       // banner-killing bug the previous version had. The localStorage
       // value from before the reset is the "I last saw this generation"
@@ -574,9 +567,9 @@ export function RemoteAccessModal({ onClose }: RemoteAccessModalProps) {
                 </div>
                 <div className="mt-1 text-micro text-text-muted">
                   Phones paired before the reset no longer trust this computer.
-                  Pair the Android app again from the Connect tab; for a phone
-                  browser, re-install the certificate from its tab first. A
-                  network address change never causes this, only a reset.
+                  Pair the Android app again by scanning the Connect code below;
+                  for a phone browser, re-install the certificate from its tab
+                  first. A network address change never causes this, only a reset.
                 </div>
                 <button
                   data-testid="remote-access-root-rotated-ack"
@@ -637,7 +630,7 @@ export function RemoteAccessModal({ onClose }: RemoteAccessModalProps) {
                   {host}
                 </div>
                 {networkStatus.exposed_interfaces.length > 1 && <p className="mt-2 break-all text-micro text-text-secondary">Also reachable at: {networkStatus.exposed_interfaces.filter(bind => bind.address !== host).map(bind => bind.address).join(', ')}</p>}
-                {androidApp && (
+                {androidApp && !expired && (
                   <p data-testid="remote-access-connect-app-hint" className="mt-3 text-center text-micro text-text-muted">
                     New Android phone?{' '}
                     <button

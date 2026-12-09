@@ -779,6 +779,25 @@ describe('RemoteAccessModal', () => {
     expect(screen.getByTestId('remote-access-tab-android-app').getAttribute('aria-selected')).toBe('true');
   });
 
+  it('drops the Connect app hint once the pairing code has expired', async () => {
+    mockBackend(
+      status({ exposed_interfaces: [{ address: '192.168.1.10:1992', tls: true }] }),
+      { appVersion: '1.8.0' },
+    );
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      render(<RemoteAccessModal onClose={() => {}} />);
+      await screen.findByTestId('remote-access-connect-app-hint');
+      await act(async () => {
+        vi.advanceTimersByTime(300_000);
+      });
+      expect(screen.getByText('Pairing code expired.')).toBeTruthy();
+      expect(screen.queryByTestId('remote-access-connect-app-hint')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('hides the Android app tab and hint when the app version is unavailable', async () => {
     mockBackend(
       status({ exposed_interfaces: [{ address: '192.168.1.10:1992', tls: true }] }),
@@ -1020,10 +1039,10 @@ describe('RemoteAccessModal', () => {
           );
         case 'get_cert_chain_status':
           certStatusCalls++;
-          return Promise.resolve(certStatusCalls === 2 ? POST_RESET_CERT : SAMPLE_CERT);
+          return Promise.resolve(certStatusCalls >= 2 ? POST_RESET_CERT : SAMPLE_CERT);
         case 'get_root_cert_mobileconfig':
           mobileconfigCalls++;
-          return Promise.resolve(mobileconfigCalls === 2 ? 'UkVTVEVSVEVE' : 'QUJDREVGRw==');
+          return Promise.resolve(mobileconfigCalls >= 2 ? 'UkVTVEVSVEVE' : 'QUJDREVGRw==');
         case 'reset_trusted_certificates':
           return Promise.resolve(2);
         default:
@@ -1054,6 +1073,17 @@ describe('RemoteAccessModal', () => {
 
     const fp = await screen.findByTestId('remote-access-cert-fingerprint');
     await waitFor(() => expect(fp.textContent).toBe(POST_RESET_CERT.root_fingerprint_sha256));
+    const connectPayloads = () =>
+      toDataURL.mock.calls
+        .map(c => c[0])
+        .filter((p): p is string => typeof p === 'string' && p.includes('#pair='));
+    await waitFor(() => {
+      const latest = new URL(connectPayloads().at(-1)!);
+      expect(new URLSearchParams(latest.hash.slice(1)).get('ca')).toBe(
+        POST_RESET_CERT.root_fingerprint_sha256,
+      );
+    });
+    expect(connectPayloads().length).toBeGreaterThanOrEqual(2);
     // And the iOS QR was re-generated with the post-reset mobileconfig
     // payload. The init fetch encoded `QUJDREVGRw==`; the re-mint
     // encodes `UkVTVEVSVEVE`. The exact order of `QRCode.toDataURL`
@@ -1168,12 +1198,12 @@ describe('RemoteAccessModal', () => {
           // the reset. A no-op reset would not exercise the contract
           // we're testing (the banner wouldn't render in the first
           // place).
-          return Promise.resolve(certStatusCalls === 2 ? POST_RESET_CERT : SAMPLE_CERT);
+          return Promise.resolve(certStatusCalls >= 2 ? POST_RESET_CERT : SAMPLE_CERT);
         case 'get_root_cert_mobileconfig':
           mobileconfigCalls++;
           // Init fetch succeeds; the post-reset re-mint rejects. The
           // reset path must catch and gracefully hide the iOS tab.
-          return mobileconfigCalls === 2
+          return mobileconfigCalls >= 2
             ? Promise.reject(new Error('PKCS#7 CMS sign failed'))
             : Promise.resolve('QUJDREVGRw==');
         case 'reset_trusted_certificates':

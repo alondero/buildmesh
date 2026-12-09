@@ -95,17 +95,25 @@ from the desktop's own version:
 | Between releases, `X.Y.Z-0` | `releases/download/android-dev/Buildmesh_android_dev.apk`: the rolling development build |
 
 The `Android development build` workflow (`.github/workflows/android-dev.yml`)
-runs when the `Build` workflow succeeds for a push to `main`, so it signs
-nothing that has not passed the same Verification graph that gates a release.
-It checks out that run's commit, signs the APK with the release key and swaps
-it into the `android-dev` prerelease: the new asset is uploaded under a
-temporary name, then renamed over the old one, so the QR target is missing only
-between the delete and the rename. A superseded or failed `Build` run publishes
-nothing; the next successful one does. Same key, same `applicationId`: a phone can move
+runs on a push to `main` that touches an input of the APK (`android/`, `src/`,
+the Android generators, the npm manifests or the workflow itself). Like
+`release.yml`, it first calls `verify.yml` at its default `full` profile on
+that pushed commit, and its `publish` job `needs` that run. `build.yml`'s
+post-merge push run uses the `light` profile, which skips the Rust graph, so it
+is not used as the gate. `publish` builds the APK, checks it with `apksigner
+verify` (an unsigned `assembleRelease` would otherwise succeed), and swaps it
+into the `android-dev` prerelease: the new asset is uploaded under a temporary
+name, then renamed over the old one, so the QR target is missing only between
+the delete and the rename. A failed verification publishes nothing; the next
+passing push does. Same key, same `applicationId`: a phone can move
 between release and development APKs without uninstalling, and keeps its
 pairing. A between-release build shares its `versionCode` with the release it
 precedes, so the next release installs over a development build; installing an
 older release over a newer development build is a downgrade Android refuses.
+
+A release desktop's QR assumes its release carries an APK. `release.yml` ships a
+release without one when the Android signing secrets are missing; that QR then
+returns 404, as the development QR does until the workflow's first run.
 
 The prerelease is published with `--latest=false`, so the `releases/latest`
 feed the desktop updater reads never resolves to it. Its `android-dev` tag sits

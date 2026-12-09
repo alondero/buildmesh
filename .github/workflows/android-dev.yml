@@ -1,10 +1,16 @@
 name: Android development build
 
 on:
-  workflow_run:
-    workflows: [Build]
-    types: [completed]
+  push:
     branches: [main]
+    paths:
+      - 'android/**'
+      - 'src/**'
+      - 'scripts/generate-android-*.mjs'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/actions/install-frontend-deps/**'
+      - '.github/workflows/android-dev.yml'
 
 concurrency:
   group: android-dev-apk
@@ -14,14 +20,16 @@ permissions:
   contents: read
 
 jobs:
+  verify:
+    name: Verification
+    if: github.repository == 'alondero/buildmesh'
+    uses: ./.github/workflows/verify.yml
+    permissions:
+      contents: read
+
   publish:
     name: Signed development APK
-    if: >-
-      github.repository == 'alondero/buildmesh'
-      && github.event.workflow_run.conclusion == 'success'
-      && github.event.workflow_run.event == 'push'
-      && github.event.workflow_run.head_branch == 'main'
-      && github.event.workflow_run.head_repository.full_name == github.repository
+    needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
@@ -29,11 +37,10 @@ jobs:
     env:
       DEV_TAG: android-dev
       APK_NAME: Buildmesh_android_dev.apk
-      SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
+      SOURCE_SHA: ${{ github.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
           fetch-depth: 0
           filter: blob:none
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -72,6 +79,7 @@ jobs:
           bash android/gradlew -p android assembleRelease --console=plain
           rm -f "$KEYSTORE"
           APK="$(ls android/app/build/outputs/apk/release/*.apk)"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK"
           cp "$APK" "$RUNNER_TEMP/$APK_NAME"
           ( cd "$RUNNER_TEMP" && sha256sum "$APK_NAME" > "${APK_NAME}.sha256" )
           echo "signed=true" >> "$GITHUB_OUTPUT"
