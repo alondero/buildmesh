@@ -272,16 +272,10 @@ else console.log(reply);
         )
         .unwrap();
     } else {
-        std::fs::write(
+        crate::env::test_helpers::write_executable(
             &executable,
             format!("#!/bin/sh\nexec node '{}' \"$@\"\n", script.display()),
-        )
-        .unwrap();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o700)).unwrap();
-        }
+        );
     }
     let (_sender, mut cancel) = watch::channel(false);
     for (index, harness) in [
