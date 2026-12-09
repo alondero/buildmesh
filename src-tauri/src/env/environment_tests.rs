@@ -272,3 +272,29 @@ fn cline_dir_uses_the_current_environment_home() {
     };
     assert_eq!(cline_dir(), expected);
 }
+
+#[cfg(unix)]
+#[test]
+fn scripts_written_by_write_executable_run_while_other_threads_start_processes() {
+    let dir = tempfile::tempdir().unwrap();
+    let workers: Vec<_> = (0..16)
+        .map(|worker| {
+            let dir = dir.path().to_path_buf();
+            std::thread::spawn(move || {
+                for round in 0..60 {
+                    let path = dir.join(format!("probe-{worker}-{round}"));
+                    crate::env::test_helpers::write_executable(&path, "#!/bin/sh\nexit 0\n");
+                    let status = std::process::Command::new(&path).status();
+                    assert!(
+                        status.as_ref().is_ok_and(|status| status.success()),
+                        "{}: {status:?}",
+                        path.display()
+                    );
+                }
+            })
+        })
+        .collect();
+    for worker in workers {
+        worker.join().unwrap();
+    }
+}

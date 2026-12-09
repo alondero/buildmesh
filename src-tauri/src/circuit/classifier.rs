@@ -84,12 +84,7 @@ mod tests {
             std::fs::write(&script, content).unwrap();
         } else {
             let content = format!("#!/bin/sh\n[ \"$(cat)\" = 'classify this report' ] || exit 9\n[ -z \"$OPENAI_API_KEY$OPENAI_BASE_URL\" ] || exit 8\nprintf '%s\\n' \"$@\" > '{}'\nwhile [ \"$#\" -gt 0 ]; do\n if [ \"$1\" = '--output-last-message' ]; then shift; printf COMPLETED > \"$1\"; break; fi\n shift\ndone\nprintf BLOCKED\n", args_file.display());
-            std::fs::write(&script, content).unwrap();
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt;
-                std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o700)).unwrap();
-            }
+            crate::env::test_helpers::write_executable(&script, content);
         }
         let mut plan = crate::preferences::launch_configurations::capture(
             &crate::preferences::AppPreferences::default(),
