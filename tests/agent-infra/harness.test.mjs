@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { test as registerTest } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
@@ -12,6 +12,10 @@ import { fastGates, frontendInScope, lintablePaths, planChecks, rustModule, rust
 import { conptyPrerequisite, gatePassed, isolatedCommand, isolateTests, knownFlakes, readTestReport, reportsRuntimeError, rustFailures, validateFlakeIssues, vitestReport } from '../../scripts/harness-test-failures.mjs';
 import { VERSION as CONPTY_VERSION } from '../../scripts/prepare-conpty.mjs';
 import { decide as formatDecision } from '../../.claude/hooks/guard-rustfmt.mjs';
+
+const part = globalThis.harnessTestPart;
+let registered = 0;
+const test = (...args) => (!part || registered++ % part.count === part.index ? registerTest(...args) : undefined);
 
 const script = fileURLToPath(new URL('../../scripts/harness.mjs', import.meta.url));
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -295,7 +299,7 @@ test('one + (exact) sibling', () => { throw new Error('persistent sibling'); });
   const gate = { id: 'frontend-tests', command: ['node', 'node_modules/vitest/vitest.mjs', 'run'], tests: 'vitest', minutes: FIXTURE_GATE_MINUTES };
   const row = await runGate(fixture.cwd, gate, fixture.base);
   assert.equal(row.outcome, 'FAIL', JSON.stringify(row));
-  assert.deepEqual(row.failures.map(test => test.outcome), ['FLAKY', 'FAIL']);
+  assert.deepEqual(row.failures.map(test => test.outcome), ['FLAKY', 'FAIL'], `${JSON.stringify(row)}\n${row.log ? readFileSync(row.log, 'utf8').slice(-4000) : 'no gate log'}`);
   assert.ok(row.failures[0].rerun.command.includes('^one \\+ \\(exact\\)$'));
   assert.equal(row.failures[0].rerun.count, 1);
   assert.equal(row.failures[1].rerun.count, 0);

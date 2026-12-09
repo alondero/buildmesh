@@ -471,6 +471,15 @@ Two bounds own that now:
   `BUILDMESH_AGENT_TEST_LIMIT` changes the limit and
   `BUILDMESH_AGENT_TEST_SLOTS_DIR` moves the slot directory.
 
+`tests/agent-infra/harness.test.mjs` holds most of the suite's work in one
+file, and Node runs a file's tests one after another, so that file alone set
+the suite's wall time. The suite lists `harness-part-1.test.mjs` to
+`harness-part-6.test.mjs` instead: each sets `globalThis.harnessTestPart` and
+imports the file, which then registers every sixth test, so the six parts run as
+concurrent processes under the cap above and together run each test once. Run
+directly, `harness.test.mjs` registers every test. The scheduling test fails
+when a part is missing, unlisted or declares a different count.
+
 The slot is taken by the harness before it starts the `agent-tests` gate, so
 the gate's own deadline starts once it holds the slot, exactly as a heavy
 gate's does. Everything the suite starts inherits
