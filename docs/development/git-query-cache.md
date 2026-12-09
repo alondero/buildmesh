@@ -250,6 +250,35 @@ confusion the error channel exists to prevent (issue #2328, review of #2389).
 Keep the flags consistent with what is on screen: `unavailable` when there is
 nothing to show, `stale` only when counts are still showing.
 
+The hook's refetch paths each fence their own commit. The mount, `GIT_CHANGED`
+and focus paths check the `useAsyncEffect` signal; the imperative `refresh` has
+no signal and compares a latest-key ref with the key it started for. A cache hit
+sets `loading` to false and clears `error` explicitly, so a fetch that was in
+flight for the previous key cannot leave a spinner or an error behind. The
+dual-key overload is chosen by the third argument: a string or `null` is the
+subscription path (`null` skips the subscription), and an object or nothing is
+the single-key form's options, so the path parameter must not be widened to
+`undefined`. Callback-only consumers use `useGitPathInvalidation`, which applies
+the same signal fence, reads the callback and options through refs, and
+re-subscribes only when the path or the joined `extraPaths` change.
+
+Each client sets its own refetch window: 2 s for the repository summary and the
+changed-file lists, 3 s for branch status, 5 s for Mesh health (it walks the
+root and every worktree) and 60 s for the open PR (a GitHub API call). A Mesh
+or worktree whose folder was deleted stops refetching through `stopOnError:
+isMeshGitUnavailable` until it is re-pointed or refreshed by hand, because its
+sibling worktrees keep firing `GIT_CHANGED` (issue #2602). Mesh-root
+subscribers pass the effective worktree container from
+`useWorktreeEffectiveDir` as an extra path, so edits under a custom worktree
+directory invalidate them; the hook re-resolves on `worktree-directory-changed`,
+where a `null` payload means the app default moved.
+
+`invalidateNodeCaches` drops one node's summary and open-PR entries at the two
+moments the cached answer becomes structurally wrong: `node-spawn-completed`
+(the worktree now exists) and `circuit-pr-ready` (a PR now exists). Without it
+the refetch window would suppress the next `GIT_CHANGED`, and the watcher emits
+nothing for a path until it exists. It is not called on ordinary git events.
+
 Two consequences for surfaces. A surface that asserts a *state* (a clean
 count, "No changes") must render unavailable explicitly with a retry. A
 surface that only *annotates* — the `FileTree` badges, which never claim a
