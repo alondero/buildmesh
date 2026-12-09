@@ -788,6 +788,7 @@ describe('RemoteAccessModal', () => {
     try {
       render(<RemoteAccessModal onClose={() => {}} />);
       await screen.findByTestId('remote-access-connect-app-hint');
+      await act(async () => {});
       await act(async () => {
         vi.advanceTimersByTime(300_000);
       });

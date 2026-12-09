@@ -186,6 +186,7 @@ pub enum AttentionCapability {
 #[serde(rename_all = "snake_case", tag = "kind")]
 pub enum BackgroundPromptInput {
     Stdin,
+    StdinJsonUserEvent,
     Argument { flag: String },
     File { flag: String },
 }
@@ -200,6 +201,7 @@ pub enum BackgroundResultOutput {
     OpenCodeJsonLines,
     AssistantJsonLines,
     ResultJsonLines,
+    AgyJsonLines,
 }
 
 /// An adapter-owned, non-interactive one-shot inference contract. A recipe

@@ -430,8 +430,10 @@ impl AgentProvider for AgyAdapter {
         };
         let mut spawn = self.spawn_recipe(platform, EnvType::Windows);
         spawn.base_args = [
+            "--input-format",
+            "stream-json",
             "--output-format",
-            "text",
+            "stream-json",
             "--disable-slash-commands",
             "--dangerously-skip-permissions",
         ]
@@ -439,10 +441,8 @@ impl AgentProvider for AgyAdapter {
         .to_vec();
         Some(BackgroundRecipe::new(
             spawn,
-            BackgroundPromptInput::Argument {
-                flag: "--print".into(),
-            },
-            BackgroundResultOutput::Stdout,
+            BackgroundPromptInput::StdinJsonUserEvent,
+            BackgroundResultOutput::AgyJsonLines,
         ))
     }
 
