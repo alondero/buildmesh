@@ -1976,7 +1976,18 @@ test('the product plan splits into frontend and Rust lanes that wait for the bui
   const rustOnly = planGates(['src-tauri/src/lib.rs']);
   assert.deepEqual(rustOnly.filter(row => row.lane === 'rust').map(row => row.id).slice(0, 2), ['mobile-build', 'rust-format']);
   assert.ok(rustOnly.filter(row => row.after).every(row => row.after.length === 0));
-  assert.ok(planGates(['docs/page.md']).every(row => !row.lane));
+  assert.ok(planGates(['docs/page.md']).every(row => !['frontend', 'rust'].includes(row.lane)));
+});
+test('only the quick checks run before the lanes; the slow contract suites run beside the product lanes', () => {
+  const plan = planGates(['unknown/input'], { full: true });
+  assert.deepEqual(plan.filter(row => !row.lane).map(row => row.id),
+    ['whitespace', 'staged-content', 'agent-rules', 'docs', 'readme', 'process-spawns', 'known-flakes', 'lint-comments', 'rust-paths']);
+  assert.deepEqual(plan.filter(row => row.lane === 'infra').map(row => row.id), ['agent-tests']);
+  assert.deepEqual(plan.filter(row => row.lane === 'checks').map(row => row.id),
+    ['lint-tests', 'readme-tests', 'wire-fixtures', 'lint-fixtures', 'docs-tests', 'lint']);
+  assert.ok(plan.filter(row => ['infra', 'checks'].includes(row.lane)).every(row => !row.after && !row.heavy));
+  const android = planGates(['android/app/build.gradle.kts']).find(row => row.id === 'android');
+  assert.equal(android.lane, 'checks');
 });
 test('lanes run concurrently, and a gate starts only after the gates it names have passed', async () => {
   const fake = controlledGates();
@@ -2287,7 +2298,7 @@ test('verify queues the infrastructure suite behind a held agent-test slot and r
   const base = fixture.commit();
   // A path the infrastructure suite reads, so the plan includes the gate:
   // `src/**` is one of the paths that gate ignores.
-  fixture.put('tests/unit/owner.test.ts', 'export const owner = 2;\n');
+  fixture.put('tests/agent-infra/owner.test.mjs', 'export const owner = 2;\n');
   const slots = slotsDir(t);
   // Another worktree's copy of the suite (a live process: this one) holds the
   // only slot.
