@@ -16,12 +16,9 @@ vi.mock('qrcode', () => ({
   default: { toDataURL: (...args: unknown[]) => toDataURL(...args) },
 }));
 
-// The install fallback link opens the URL in the host's default browser via
-// `openUrl()` (issue #810) — NOT `window.location.href`, which would navigate
-// the Tauri WebView itself. Capture the argument to assert the route.
-const openUrl = vi.fn().mockResolvedValue(undefined);
-vi.mock('@tauri-apps/plugin-opener', () => ({
-  openUrl: (...args: unknown[]) => openUrl(...args),
+const getVersion = vi.fn();
+vi.mock('@tauri-apps/api/app', () => ({
+  getVersion: () => getVersion(),
 }));
 
 function status(overrides: Partial<NetworkStatus>): NetworkStatus {
@@ -168,7 +165,8 @@ describe('RemoteAccessModal', () => {
   beforeEach(() => {
     vi.mocked(invoke).mockReset();
     toDataURL.mockClear();
-    openUrl.mockClear();
+    getVersion.mockReset();
+    getVersion.mockRejectedValue(new Error('version unavailable'));
     // Wipe the persisted ack-generation between tests — the new banner
     // tests depend on a clean slate so a stale value from a previous
     // run can't accidentally surface or suppress the banner (issue
@@ -182,12 +180,18 @@ describe('RemoteAccessModal', () => {
       localIp?: string;
       cert?: CertChainStatus | null;
       mobileconfig?: string | null;
+      appVersion?: string;
     } = {},
   ) {
     const localIp = opts.localIp ?? '192.168.1.10';
     // Default to returning the sample cert; tests that want to exercise the
     // "fetch failed" path pass `cert: null`.
     const cert = opts.cert === undefined ? SAMPLE_CERT : opts.cert;
+    getVersion.mockImplementation(() =>
+      opts.appVersion === undefined
+        ? Promise.reject(new Error('version unavailable'))
+        : Promise.resolve(opts.appVersion),
+    );
     // Issue #713: default to a sample base64 string for the iOS
     // `.mobileconfig` path so existing tests don't need to opt in.
     // Tests that want to exercise the iOS-failed path pass
@@ -421,10 +425,6 @@ describe('RemoteAccessModal', () => {
     );
     render(<RemoteAccessModal onClose={() => {}} />);
 
-    // All three tab buttons appear. Connect is the default — its QR is
-    // in the DOM, the two install QRs are not until the user clicks
-    // their tab. (Issue #713: a third iOS install tab joins the existing
-    // Connect | Install — Android bar.)
     const connectTab = await screen.findByTestId('remote-access-tab-connect');
     const installAndroidTab = await screen.findByTestId('remote-access-tab-install-android');
     const installIosTab = await screen.findByTestId('remote-access-tab-install-ios');
@@ -437,7 +437,7 @@ describe('RemoteAccessModal', () => {
     expect(screen.queryByTestId('remote-access-install-ios-qr')).toBeNull();
   });
 
-  it('swaps to the Android install QR when the Install — Android tab is clicked', async () => {
+  it('swaps to the Android install QR when the Android cert tab is clicked', async () => {
     const user = userEvent.setup();
     mockBackend(
       status({ exposed_interfaces: [{ address: '192.168.1.10:1992', tls: true }] }),
@@ -461,7 +461,7 @@ describe('RemoteAccessModal', () => {
     expect(installAndroidTab.getAttribute('aria-selected')).toBe('true');
   });
 
-  it('swaps to the iOS install QR when the Install — iOS tab is clicked', async () => {
+  it('swaps to the iOS install QR when the iOS cert tab is clicked', async () => {
     // Sibling to the Android tab test above; locks the iOS tab's
     // mount/unmount behaviour on tab-click (issue #713).
     const user = userEvent.setup();
@@ -720,26 +720,148 @@ describe('RemoteAccessModal', () => {
     expect(screen.getByTestId('remote-access-tab-connect')).toBeTruthy();
   });
 
-  it('opens the install URL in the host browser via openUrl when the fallback link is clicked', async () => {
-    // The Install cert QR is the primary phone path. The desktop
-    // fallback link (below the tabbed QR) opens the same URL in the
-    // host browser for users who want to install on the desktop itself
-    // (fresh build, cert rotated, etc.). It MUST go through `openUrl()` —
-    // a raw `window.location.href` would navigate the Tauri WebView itself,
-    // replacing the whole app with the cert page and no way back (issue
-    // #810). The URL MUST match the realized bind — a `tauri://` or loopback
-    // URL would error with ERR_INVALID_URL on a real install attempt.
+  it('offers the APK of the desktop\'s own release on an Android app tab', async () => {
     const user = userEvent.setup();
+    mockBackend(
+      status({ exposed_interfaces: [{ address: '192.168.1.10:1992', tls: true }] }),
+      { appVersion: '1.8.0' },
+    );
+    render(<RemoteAccessModal onClose={() => {}} />);
+
+    const tabs = await screen.findByTestId('remote-access-tabs');
+    await waitFor(() =>
+      expect(within(tabs).getAllByRole('tab').map(tab => tab.textContent)).toEqual([
+        'Connect', 'Android app', 'Android cert', 'iOS cert',
+      ]),
+    );
+    expect(screen.queryByTestId('remote-access-android-app-qr')).toBeNull();
+
+    await user.click(screen.getByTestId('remote-access-tab-android-app'));
+
+    const apkUrl = 'https://github.com/alondero/buildmesh/releases/download/v1.8.0/Buildmesh_1.8.0_android.apk';
+    const panel = await screen.findByTestId('remote-access-android-app-qr');
+    expect(within(panel).getByTestId('remote-access-android-app-url').textContent).toBe(apkUrl);
+    expect(panel.textContent).toContain('Buildmesh 1.8.0 for Android');
+    const apkCall = toDataURL.mock.calls.find(call => call[0] === apkUrl);
+    expect(apkCall?.[1]).toMatchObject({ width: 384, color: { dark: '#000000', light: '#ffffff' } });
+  });
+
+  it('offers the rolling development APK from a between-release desktop', async () => {
+    const user = userEvent.setup();
+    mockBackend(
+      status({ exposed_interfaces: [{ address: '192.168.1.10:1992', tls: true }] }),
+      { appVersion: '1.9.0-0' },
+    );
+    render(<RemoteAccessModal onClose={() => {}} />);
+
+    await user.click(await screen.findByTestId('remote-access-tab-android-app'));
+
+    const panel = await screen.findByTestId('remote-access-android-app-qr');
+    expect(within(panel).getByTestId('remote-access-android-app-url').textContent).toBe(
+      'https://github.com/alondero/buildmesh/releases/download/android-dev/Buildmesh_android_dev.apk',
+    );
+    expect(panel.textContent).toContain('latest development build');
+    expect(panel.textContent).toContain('1.9.0-0');
+  });
+
+  it('points a new Android phone from the Connect tab to the app', async () => {
+    const user = userEvent.setup();
+    mockBackend(
+      status({ exposed_interfaces: [{ address: '192.168.1.10:1992', tls: true }] }),
+      { appVersion: '1.8.0' },
+    );
+    render(<RemoteAccessModal onClose={() => {}} />);
+
+    const hint = await screen.findByTestId('remote-access-connect-app-hint');
+    await user.click(within(hint).getByRole('button', { name: 'Get the app' }));
+
+    expect(await screen.findByTestId('remote-access-android-app-qr')).toBeTruthy();
+    expect(screen.getByTestId('remote-access-tab-android-app').getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('drops the Connect app hint once the pairing code has expired', async () => {
+    mockBackend(
+      status({ exposed_interfaces: [{ address: '192.168.1.10:1992', tls: true }] }),
+      { appVersion: '1.8.0' },
+    );
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      render(<RemoteAccessModal onClose={() => {}} />);
+      await screen.findByTestId('remote-access-connect-app-hint');
+      await act(async () => {
+        vi.advanceTimersByTime(300_000);
+      });
+      expect(screen.getByText('Pairing code expired.')).toBeTruthy();
+      expect(screen.queryByTestId('remote-access-connect-app-hint')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('hides the Android app tab and hint when the app version is unavailable', async () => {
     mockBackend(
       status({ exposed_interfaces: [{ address: '192.168.1.10:1992', tls: true }] }),
     );
     render(<RemoteAccessModal onClose={() => {}} />);
 
-    await user.click(await screen.findByTestId('remote-access-install-link'));
+    await screen.findByTestId('remote-access-tab-install-ios');
+    expect(screen.queryByTestId('remote-access-tab-android-app')).toBeNull();
+    expect(screen.queryByTestId('remote-access-connect-app-hint')).toBeNull();
+  });
 
-    await waitFor(() =>
-      expect(openUrl).toHaveBeenCalledWith('https://192.168.1.10:1992/install-cert.der'),
+  it('falls back to Connect when the selected tab loses its QR', async () => {
+    const user = userEvent.setup();
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    let mobileconfigCalls = 0;
+    vi.mocked(invoke).mockImplementation((cmd: string) => {
+      switch (cmd) {
+        case 'create_pairing_ticket':
+          return Promise.resolve('pairing-code');
+        case 'get_local_ip':
+          return Promise.resolve('192.168.1.10');
+        case 'get_network_status':
+          return Promise.resolve(
+            status({ exposed_interfaces: [{ address: '192.168.1.10:1992', tls: true }] }),
+          );
+        case 'get_cert_chain_status':
+          return Promise.resolve(SAMPLE_CERT);
+        case 'get_root_cert_mobileconfig':
+          mobileconfigCalls++;
+          return mobileconfigCalls === 1
+            ? Promise.resolve('QUJDREVGRw==')
+            : Promise.reject(new Error('mobileconfig unavailable'));
+        case 'reset_trusted_certificates':
+          return Promise.resolve(2);
+        default:
+          return Promise.resolve({});
+      }
+    });
+    render(<RemoteAccessModal onClose={() => {}} />);
+
+    await user.click(await screen.findByTestId('remote-access-tab-install-ios'));
+    await screen.findByTestId('remote-access-install-ios-qr');
+    await user.click(screen.getByTestId('remote-access-cert-reset'));
+
+    await waitFor(() => expect(screen.queryByTestId('remote-access-tab-install-ios')).toBeNull());
+    expect(screen.getByTestId('remote-access-tab-connect').getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByTestId('remote-access-connect-qr')).toBeTruthy();
+    confirmSpy.mockRestore();
+    warnSpy.mockRestore();
+  });
+
+  it('keeps the root-reset banner beside the tabs that hold its remedy', async () => {
+    localStorage.setItem('buildmesh.ackedRootGeneration', '0');
+    mockBackend(
+      status({ exposed_interfaces: [{ address: '192.168.1.10:1992', tls: true }] }),
+      { appVersion: '1.8.0' },
     );
+    render(<RemoteAccessModal onClose={() => {}} />);
+
+    await screen.findByTestId('remote-access-root-rotated-banner');
+    expect(screen.getByTestId('remote-access-tabs')).toBeTruthy();
+    expect(screen.getByTestId('remote-access-connect-qr')).toBeTruthy();
+    expect(screen.getByTestId('remote-access-cert-fingerprint')).toBeTruthy();
   });
 
   // --- issue #1251: setState-after-unmount hazards -------------------------
@@ -917,10 +1039,10 @@ describe('RemoteAccessModal', () => {
           );
         case 'get_cert_chain_status':
           certStatusCalls++;
-          return Promise.resolve(certStatusCalls === 2 ? POST_RESET_CERT : SAMPLE_CERT);
+          return Promise.resolve(certStatusCalls >= 2 ? POST_RESET_CERT : SAMPLE_CERT);
         case 'get_root_cert_mobileconfig':
           mobileconfigCalls++;
-          return Promise.resolve(mobileconfigCalls === 2 ? 'UkVTVEVSVEVE' : 'QUJDREVGRw==');
+          return Promise.resolve(mobileconfigCalls >= 2 ? 'UkVTVEVSVEVE' : 'QUJDREVGRw==');
         case 'reset_trusted_certificates':
           return Promise.resolve(2);
         default:
@@ -949,18 +1071,19 @@ describe('RemoteAccessModal', () => {
     expect(certStatusCalls).toBeGreaterThanOrEqual(2);
     expect(mobileconfigCalls).toBeGreaterThanOrEqual(2);
 
-    // The banner and the qr section share a render tree — only one
-    // mounts at a time (banner takes priority while `ackedRootGeneration`
-    // lags the server). To verify the post-reset fingerprint is in
-    // state, dismiss the banner first by tapping "Got it" (which writes
-    // the new generation to localStorage), then assert on the freshly-
-    // unmasked fingerprint element. The previous shallow-spread
-    // `{ ...prev, root_generation: newGen }` would have left
-    // `root_fingerprint_sha256` pointing to the deleted root's hash —
-    // this assertion catches that.
-    await user.click(screen.getByTestId('remote-access-root-rotated-ack'));
     const fp = await screen.findByTestId('remote-access-cert-fingerprint');
-    expect(fp.textContent).toBe(POST_RESET_CERT.root_fingerprint_sha256);
+    await waitFor(() => expect(fp.textContent).toBe(POST_RESET_CERT.root_fingerprint_sha256));
+    const connectPayloads = () =>
+      toDataURL.mock.calls
+        .map(c => c[0])
+        .filter((p): p is string => typeof p === 'string' && p.includes('#pair='));
+    await waitFor(() => {
+      const latest = new URL(connectPayloads().at(-1)!);
+      expect(new URLSearchParams(latest.hash.slice(1)).get('ca')).toBe(
+        POST_RESET_CERT.root_fingerprint_sha256,
+      );
+    });
+    expect(connectPayloads().length).toBeGreaterThanOrEqual(2);
     // And the iOS QR was re-generated with the post-reset mobileconfig
     // payload. The init fetch encoded `QUJDREVGRw==`; the re-mint
     // encodes `UkVTVEVSVEVE`. The exact order of `QRCode.toDataURL`
@@ -1075,12 +1198,12 @@ describe('RemoteAccessModal', () => {
           // the reset. A no-op reset would not exercise the contract
           // we're testing (the banner wouldn't render in the first
           // place).
-          return Promise.resolve(certStatusCalls === 2 ? POST_RESET_CERT : SAMPLE_CERT);
+          return Promise.resolve(certStatusCalls >= 2 ? POST_RESET_CERT : SAMPLE_CERT);
         case 'get_root_cert_mobileconfig':
           mobileconfigCalls++;
           // Init fetch succeeds; the post-reset re-mint rejects. The
           // reset path must catch and gracefully hide the iOS tab.
-          return mobileconfigCalls === 2
+          return mobileconfigCalls >= 2
             ? Promise.reject(new Error('PKCS#7 CMS sign failed'))
             : Promise.resolve('QUJDREVGRw==');
         case 'reset_trusted_certificates':
