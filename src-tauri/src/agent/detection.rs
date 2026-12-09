@@ -495,7 +495,8 @@ pub fn detect_installed_profiles() -> Vec<HarnessProfile> {
             let _ = NATIVE_WSL_PATH.set(path);
         }
     }
-    let mut executable_profiles = detect_profiles(&path_dirs, &ext_refs, None, &|p| p.exists());
+    let mut executable_profiles =
+        current_executable_profiles(&path_dirs, &ext_refs, home.as_deref(), &|p| p.exists());
     let mut profiles = detect_profiles(&path_dirs, &ext_refs, home.as_deref(), &|p| p.exists());
     // Cline (issue #1773): its Windows install can live entirely off `PATH` —
     // the npm shim under `%APPDATA%\npm` and the direct platform binary under
@@ -535,6 +536,17 @@ pub fn detect_installed_profiles() -> Vec<HarnessProfile> {
             .collect(),
     );
     observe_installations(profiles.iter().map(|profile| profile.id.clone()).collect());
+    profiles
+}
+
+fn current_executable_profiles(
+    path_dirs: &[PathBuf],
+    exts: &[&str],
+    home: Option<&Path>,
+    exists: &dyn Fn(&Path) -> bool,
+) -> Vec<HarnessProfile> {
+    let mut profiles = detect_profiles(path_dirs, exts, home, exists);
+    profiles.retain(|profile| profile.executable.is_some());
     profiles
 }
 
@@ -1789,6 +1801,53 @@ mod tests {
             !profiles.iter().any(|p| p.id == "agy"),
             "a bare /usr/bin/agy must NOT detect Antigravity; got {profiles:?}"
         );
+    }
+
+    #[test]
+    fn native_agy_with_config_keeps_the_generic_selection_on_windows() {
+        use crate::agent::provider::Platform;
+        use crate::models::EnvType;
+        let path_dirs = dirs(&[r"C:\Users\me\AppData\Local\agy\bin"]);
+        let home = PathBuf::from(r"C:\Users\me");
+        let exists = fake_fs(&[
+            r"C:\Users\me\AppData\Local\agy\bin\agy.EXE",
+            r"C:\Users\me\.gemini/antigravity-cli",
+        ]);
+        let ids: Vec<String> =
+            super::current_executable_profiles(&path_dirs, &["", ".EXE"], Some(&home), &exists)
+                .into_iter()
+                .map(|p| p.id)
+                .collect();
+        assert_eq!(ids, vec!["agy".to_string()]);
+        let profile = |id: &str, runtime| crate::preferences::HarnessProfile {
+            id: id.into(),
+            name: "Antigravity".into(),
+            harness: "agy".into(),
+            runtime,
+            wsl_distro: (runtime == Some(EnvType::Wsl)).then(|| "Ubuntu".into()),
+            executable: None,
+        };
+        let profiles = vec![
+            profile("agy", None),
+            profile("agy-windows", Some(EnvType::Windows)),
+            profile("agy-wsl-5562756e7475", Some(EnvType::Wsl)),
+        ];
+        let menu = super::preferred_profiles_with_executables(
+            &profiles,
+            Platform::Windows,
+            Some("Ubuntu"),
+            Some(&ids),
+        );
+        let agy = menu.iter().find(|p| p.harness == "agy").unwrap();
+        assert_ne!(agy.runtime, Some(EnvType::Wsl), "got {menu:?}");
+    }
+
+    #[test]
+    fn config_dir_only_install_is_not_a_current_executable() {
+        let home = PathBuf::from("/home/me");
+        let exists = fake_fs(&["/home/me/.gemini/antigravity-cli"]);
+        let profiles = super::current_executable_profiles(&[], &[""], Some(&home), &exists);
+        assert!(profiles.is_empty(), "got {profiles:?}");
     }
 
     /// Command Code ships `~/.commandcode/` for config and auth credentials alongside the `cmdc`/`cmd` binary.
