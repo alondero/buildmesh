@@ -176,7 +176,10 @@ export function cargoConfigEnv(manifestDir = crateDir) {
 const cargoEnv = { ...process.env, ...localRustFlags(), CARGO_TERM_COLOR: 'never' };
 delete cargoEnv.BUILDMESH_PREFILL;
 // What `cargo test` gives a test binary it runs.
-const testEnv = { ...cargoEnv, ...cargoConfigEnv(crateDir), CARGO_MANIFEST_DIR: crateDir };
+export function testEnvironment(env, manifestDir) {
+  return { ...cargoConfigEnv(manifestDir), ...env, CARGO_MANIFEST_DIR: manifestDir };
+}
+const testEnv = testEnvironment(cargoEnv, crateDir);
 
 // How long a finished child's output is still collected after it exits. Long
 // enough for the last of its output to cross the pipe, short enough that a

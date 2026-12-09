@@ -403,10 +403,17 @@ the same on each platform.
 `rust-clippy` and `rust-tests` also wait for `frontend-build` to pass: that build
 empties `dist/` (including `dist/mobile/`, which the Rust crate embeds), so the
 crate must not compile while it runs. `rust-format` only parses and overlaps it.
-`cargo test` rewrites the ts-rs bindings in `src/types/generated/` on every run,
-while the Vite dev servers behind `browser-smoke` and the `ui-shot` tests run
-beside it; `vite.config.ts` therefore excludes that directory from the watcher,
-since a reload would detach elements mid-test.
+`cargo test` truncates and rewrites every ts-rs binding on every run, so under
+`npm run verify` the Rust tests export into `.harness/bindings/<inputs>/`
+(`TS_RS_EXPORT_DIR`) instead of `src/types/generated/`, which other lanes read
+while they run (Vitest imports `ProbeSpawnPromptExamples.json`). `binding-drift`
+compares that export with the tree; on a difference it writes the regenerated
+files into `src/types/generated/` to commit and fails, naming them. An export
+that is missing fails the gate, and a cached `rust-tests` PASS is reused only
+while its export folder still exists. The shard runner gives test binaries the
+`.cargo/config.toml` `[env]` values only where the caller has not set the
+variable, as `cargo test` does. A plain `cargo test` still writes the tree, so
+`vite.config.ts` excludes that directory from the watcher.
 With no frontend scope the Rust lane opens with `mobile-build` and has nothing
 to wait for. After any nonpassing gate no new gate starts in either lane, gates
 already running finish so their logs and receipt rows stay complete, and a gate

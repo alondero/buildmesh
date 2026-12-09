@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, posix } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -1212,6 +1212,86 @@ test('a short --base passes binding-drift, and a gate that rewrites the bindings
   const driftRow = regenerated.gates.find(gate => gate.id === 'binding-drift');
   assert.equal(driftRow.outcome, 'FAIL', JSON.stringify(regenerated.gates));
   assert.match(readFileSync(driftRow.log, 'utf8'), /Generated bindings changed during verification/);
+});
+test('verify exports Rust bindings to a private folder, so a clean run rewrites nothing under src/', async t => {
+  const fixture = repo(t);
+  installHarness(fixture);
+  const treeFile = join(fixture.cwd, 'src/types/generated/Example.ts');
+  fixture.put('src/types/generated/Example.ts', 'export type Example = { id: number };\n');
+  fixture.put('export.mjs', [
+    "import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';",
+    "import { join } from 'node:path';",
+    "const dir = process.env.TS_RS_EXPORT_DIR ?? 'src/types/generated';",
+    "const content = existsSync('export.txt') ? readFileSync('export.txt', 'utf8') : 'export type Example = { id: number };\\n';",
+    "if (content !== 'none') { mkdirSync(dir, { recursive: true }); writeFileSync(join(dir, 'Example.ts'), content); }",
+    "console.log('test result: ok. 1 passed; 0 failed');",
+  ].join('\n'));
+  const base = fixture.commit();
+  const rustTests = { id: 'rust-tests', tests: 'rust', lane: 'rust', ignores: ['^docs/'], minutes: FIXTURE_GATE_MINUTES, command: ['node', 'export.mjs'] };
+  const drift = planGates(['src/types/generated/Example.ts']).find(gate => gate.id === 'binding-drift');
+  const run = () => verify(fixture.cwd, { base, plan: () => [rustTests, drift], selfReview: false });
+  const exportedFolders = () => existsSync(join(fixture.cwd, '.harness/bindings')) ? readdirSync(join(fixture.cwd, '.harness/bindings')) : [];
+
+  const logs = receipt => receipt.gates.filter(row => row.outcome !== 'PASS' && row.log).map(row => readFileSync(row.log, 'utf8')).join('\n');
+  const before = statSync(treeFile).mtimeMs;
+  const clean = await run();
+  assert.equal(clean.outcome, 'PASS', logs(clean));
+  assert.equal(statSync(treeFile).mtimeMs, before, 'a run without drift must not rewrite the tree file other lanes read');
+  assert.ok(exportedFolders().some(name => existsSync(join(fixture.cwd, '.harness/bindings', name, 'Example.ts'))), exportedFolders().join(','));
+
+  rmSync(join(fixture.cwd, '.harness/bindings'), { recursive: true, force: true });
+  const rerun = await run();
+  assert.equal(rerun.outcome, 'PASS', logs(rerun));
+  assert.notEqual(rerun.gates.find(row => row.id === 'rust-tests').cached, true);
+  assert.notEqual(rerun.gates.find(row => row.id === 'binding-drift').cached, true, 'a fresh export must be compared, not covered by an earlier binding-drift PASS');
+
+  fixture.put('export.txt', 'none');
+  const empty = await run();
+  const emptyRow = empty.gates.find(row => row.id === 'binding-drift');
+  assert.equal(emptyRow.outcome, 'FAIL', JSON.stringify(empty.gates));
+  assert.match(readFileSync(emptyRow.log, 'utf8'), /exported no bindings/);
+
+  fixture.put('export.txt', 'export type Example = { id: string };\n');
+  const drifted = await run();
+  const driftRow = drifted.gates.find(row => row.id === 'binding-drift');
+  assert.equal(driftRow.outcome, 'FAIL', JSON.stringify(drifted.gates));
+  assert.match(readFileSync(driftRow.log, 'utf8'), /src\/types\/generated\/Example\.ts/);
+  assert.equal(readFileSync(treeFile, 'utf8'), 'export type Example = { id: string };\n', 'drift leaves the regenerated file in the tree to commit');
+});
+test('only binding-drift reads the export folder, and a verify run inside another ignores the outer one', async t => {
+  const fixture = repo(t);
+  installHarness(fixture);
+  fixture.put('src/types/generated/Example.ts', 'export type Example = { id: number };\n');
+  fixture.put('export.mjs', [
+    "import { mkdirSync, writeFileSync } from 'node:fs';",
+    "import { join } from 'node:path';",
+    "const dir = process.env.TS_RS_EXPORT_DIR ?? 'src/types/generated';",
+    "mkdirSync(dir, { recursive: true }); writeFileSync(join(dir, 'Example.ts'), 'export type Example = { id: number };\\n');",
+    "console.log('test result: ok. 1 passed; 0 failed');",
+  ].join('\n'));
+  fixture.put('probe.mjs', "import { writeFileSync } from 'node:fs';\nwriteFileSync('.harness/probe.txt', process.env.BUILDMESH_BINDINGS_EXPORT_DIR ?? '');\n");
+  const base = fixture.commit();
+  const outer = mkdtempSync(join(tmpdir(), 'buildmesh-outer-export-'));
+  const inherited = process.env.BUILDMESH_BINDINGS_EXPORT_DIR;
+  process.env.BUILDMESH_BINDINGS_EXPORT_DIR = outer;
+  t.after(() => {
+    if (inherited === undefined) delete process.env.BUILDMESH_BINDINGS_EXPORT_DIR;
+    else process.env.BUILDMESH_BINDINGS_EXPORT_DIR = inherited;
+    rmSync(outer, { recursive: true, force: true });
+  });
+  const drift = planGates(['src/types/generated/Example.ts']).find(gate => gate.id === 'binding-drift');
+  const probe = { id: 'probe', command: ['node', 'probe.mjs'], minutes: FIXTURE_GATE_MINUTES };
+  const rustTests = { id: 'rust-tests', tests: 'rust', lane: 'rust', ignores: ['^docs/'], minutes: FIXTURE_GATE_MINUTES, command: ['node', 'export.mjs'] };
+  const logs = receipt => receipt.gates.filter(row => row.outcome !== 'PASS' && row.log).map(row => readFileSync(row.log, 'utf8')).join('\n');
+
+  const alone = await verify(fixture.cwd, { base, plan: () => [probe, drift], selfReview: false });
+  assert.equal(alone.outcome, 'PASS', `${alone.reason ?? ''} ${logs(alone)}`);
+  assert.equal(readFileSync(join(fixture.cwd, '.harness/probe.txt'), 'utf8'), '');
+
+  const exported = await verify(fixture.cwd, { base, plan: () => [rustTests, probe, drift], selfReview: false });
+  assert.equal(exported.outcome, 'PASS', `${exported.reason ?? ''} ${JSON.stringify(exported.gates)} ${logs(exported)}`);
+  assert.equal(readFileSync(join(fixture.cwd, '.harness/probe.txt'), 'utf8'), '');
+  assert.notEqual(exported.gates.find(row => row.id === 'binding-drift').cached, true, 'binding-drift must compare the export rust-tests just wrote');
 });
 test('two real worktrees have isolated task state and cannot reuse receipts', t => {
   const fixture = repo(t);
