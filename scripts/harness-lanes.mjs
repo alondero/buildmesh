@@ -1,4 +1,4 @@
-import { closeSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
+import { closeSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -164,16 +164,41 @@ export function slotHolders(dir, limit) {
 
 // Resolves with a `release` function once a slot is held. `onQueued` is called
 // when the first attempt finds every slot busy, and again every `reminderMs`.
+function liveTickets(queueDir) {
+  let names;
+  try { names = readdirSync(queueDir).filter(name => name.endsWith('.json')).sort(); } catch { return []; }
+  return names.filter(name => {
+    const path = join(queueDir, name);
+    const ticket = readSlot(path);
+    if (ticket ? typeof ticket.pid === 'number' && alive(ticket.pid) : Date.now() - (statSync(path, { throwIfNoEntry: false })?.mtimeMs ?? 0) < 10000) return true;
+    rmSync(path, { force: true });
+    return false;
+  });
+}
+
 export async function acquireSlot({ dir = slotDirectory(), limit = heavyGateLimit(), gate, root, pollMs = 1000, reminderMs = 60000, onQueued = () => {}, sleep = ms => new Promise(done => setTimeout(done, ms)) } = {}) {
-  mkdirSync(dir, { recursive: true });
+  const queueDir = join(dir, 'queue');
+  mkdirSync(queueDir, { recursive: true });
   const token = randomUUID();
   const owner = { pid: process.pid, token, gate, root, startedAt: new Date().toISOString() };
+  const ticketName = `${String(Date.now()).padStart(15, '0')}-${token}.json`;
+  const ticket = join(queueDir, ticketName);
+  claim(ticket, owner);
+  const leave = () => {
+    rmSync(ticket, { force: true });
+    process.removeListener('exit', leave);
+  };
+  process.on('exit', leave);
   let queuedAt = null;
   let reminded = 0;
   for (;;) {
-    for (let index = 0; index < limit; index += 1) {
+    const position = liveTickets(queueDir).indexOf(ticketName);
+    if (position < 0) claim(ticket, owner);
+    const free = limit - slotHolders(dir, limit).length;
+    for (let index = 0; position >= 0 && position < free && index < limit; index += 1) {
       const path = join(dir, `slot-${index}.json`);
       if (claim(path, owner) || (reclaimStale(path) && claim(path, owner))) {
+        leave();
         const release = () => {
           // Another process may have reclaimed this slot after a long pause;
           // only delete a file that is still ours.
