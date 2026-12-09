@@ -5,6 +5,7 @@ import { circuitStatusLine, needsYou } from '../../circuitRun';
 import { ProviderIcon } from '../../../components/Providers/ProviderIcon';
 
 import { getNodeStatusConfig } from '../../../lib/status';
+import { StatusGlyph } from '../StatusGlyph';
 
 export function NodeRow({
   node,
@@ -16,6 +17,11 @@ export function NodeRow({
   node: AgentNode;
   onClick: () => void;
   providers?: Provider[];
+  /**
+   * The mesh this node belongs to, for rows listed outside their mesh's own
+   * section (the attention sections). Under a mesh heading the heading
+   * already says it, so the row leaves it out.
+   */
   meshName?: string;
   circuitRun?: NodeCircuitRun;
 }) {
@@ -41,66 +47,19 @@ export function NodeRow({
     <button
       onClick={onClick}
       data-testid={`node-${node.id}`}
-      className="card"
+      className="card node-row"
       style={needsInput ? { borderColor: "var(--attention-ring)" } : undefined}
     >
-      <ProviderIcon
-        // `backgroundColor` drives the chip from the live `meta.color`
-        // (issue #328). When the fetch hasn't resolved, `ProviderIcon`
-        // falls back to its unknown-provider gray (`'#555'`). Icon size
-        // `h-4 w-4` keeps the full-bleed brand marks visually balanced
-        // with the sparse monochrome glyphs at the established mobile
-        // rhythm (16px icon inside the 34×34 chip).
-        // `fallbackGlyph` feeds the live `meta.icon` letter back in for a
-        // custom Claude-compatible Proxied account (issue #948): its slug
-        // has no brand mark, so without this the row shows a bare dot
-        // where the pre-#328 badge showed the wire letter.
-        providerId={node.provider}
-        withBackground
-        backgroundColor={providerMeta?.color}
-        fallbackGlyph={providerMeta?.icon}
-        chipTestId="node-avatar"
-        title={providerLabel}
-        className="h-4 w-4"
-      />
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div
-          style={{
-            fontSize: 14,
-            fontWeight: 500,
-            color: "var(--text)",
-            overflow: "hidden",
-            textOverflow: "ellipsis",
-            whiteSpace: "nowrap",
-          }}
-        >
-          {node.name}
-        </div>
-        <div className="node-mesh-name">Mesh: {meshName ?? "Unknown"}</div>
-        <div
-          style={{
-            fontSize: 11,
-            color: "var(--text-faint)",
-            marginTop: 2,
-            display: "flex",
-            alignItems: "center",
-            gap: 5,
-            overflow: "hidden",
-            whiteSpace: "nowrap",
-          }}
-        >
-          {providerLabel} ·
-          <span
-            style={{
-              width: 7,
-              height: 7,
-              borderRadius: "50%",
-              background: meta.hex,
-              flexShrink: 0,
-              display: "inline-block",
-            }}
-          />
-          <span style={{ color: meta.hex }}>{meta.label}</span>
+      {/* The row leads with the status mark the desktop draws for this
+          status; the second line says the status in words, so neither
+          colour nor shape is the only signal. */}
+      <StatusGlyph shape={meta.glyph} hex={meta.hex} />
+      <div className="node-row-text">
+        <div className="node-row-name">{node.name}</div>
+        <div className="node-row-meta">
+          <span style={{ color: meta.hex }} data-testid={`node-status-${node.id}`}>{meta.label}</span>
+          {meshName && <span className="node-mesh-name"> · {meshName}</span>}
+          {node.branch && <span> · {node.branch}</span>}
         </div>
         {circuitRun && (
           <div
@@ -112,14 +71,20 @@ export function NodeRow({
           </div>
         )}
       </div>
-      <div
-        style={{
-          width: 3,
-          height: 34,
-          borderRadius: 2,
-          background: meta.hex,
-          flexShrink: 0,
-        }}
+      <ProviderIcon
+        // `backgroundColor` drives the chip from the live `meta.color`
+        // (issue 328). When the fetch hasn't resolved, `ProviderIcon`
+        // falls back to its unknown-provider gray. `fallbackGlyph` feeds
+        // the live `meta.icon` letter back in for a custom
+        // Claude-compatible Proxied account (issue 948): its slug has no
+        // brand mark, so without this the row shows a bare dot.
+        providerId={node.provider}
+        withBackground
+        backgroundColor={providerMeta?.color}
+        fallbackGlyph={providerMeta?.icon}
+        chipTestId="node-avatar"
+        title={providerLabel}
+        className="h-4 w-4"
       />
     </button>
   );

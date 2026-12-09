@@ -123,6 +123,8 @@ async function openPicker(): Promise<void> {
     expect(screen.getByTestId("node-list")).toBeTruthy();
   });
 
+  // "New blank node" lives in the mesh's More sheet.
+  fireEvent.click(screen.getByTestId("mesh-actions-1"));
   fireEvent.click(screen.getByTestId("new-node-1"));
   await waitFor(() => {
     expect(screen.getByTestId("provider-picker")).toBeTruthy();
@@ -168,6 +170,7 @@ describe("mobile ProviderPicker fallback glyphs (issue #1086)", () => {
     ]);
     render(<NodeList onOpenNode={noop} onOpenAgentNodes={noop} onOpenIssues={noop} onOffline={noop} onAuthFailed={noop} />);
     await screen.findByTestId("node-list");
+    fireEvent.click(screen.getByTestId("mesh-actions-1"));
     fireEvent.click(screen.getByTestId("new-node-1"));
     await screen.findByTestId("provider-claude");
     expect(screen.queryByTestId("provider-claude:kimi")).toBeNull();
@@ -192,6 +195,7 @@ describe("mobile ProviderPicker fallback glyphs (issue #1086)", () => {
     const fetch = mockApi([provider({ id: recipe.id, label: recipe.name, harness_id: "codex", group_key: "codex", configuration: recipe })]);
     render(<NodeList onOpenNode={noop} onOpenAgentNodes={noop} onOpenIssues={noop} onOffline={noop} onAuthFailed={noop} />);
     await screen.findByTestId("node-list");
+    fireEvent.click(screen.getByTestId("mesh-actions-1"));
     fireEvent.click(screen.getByTestId("new-node-1"));
     await screen.findByTestId("provider-picker");
     expect(screen.queryByTestId("provider-only-recipe")).toBeNull();

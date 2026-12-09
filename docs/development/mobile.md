@@ -90,7 +90,7 @@ not be able to log someone out.
 
 ## PR status and squash merge
 
-Open a node's **Work details** to see its open pull request, combined check
+Open a node's detail screen to see its open pull request, combined check
 state, review decision and mergeability. The browser and native Android client
 read the live worktree branch from the git branch route and match it to the
 same-repository PR's `head_ref`; the node's stored base reference is not the
@@ -345,8 +345,15 @@ HEAD)" — a false claim about files that demonstrably changed.
 
 ## Mobile task navigation and idea capture
 
-The mobile shell owns screen history and the selected home tab. NodeList owns
-Overview/Work polling and attention events; NodeOverview polls the selected
+The mobile shell owns screen history and the selected home pane. The home
+screen has one list, **Agents**, and Capture; Usage is a screen of its own
+reached from the same bottom bar. The Agents list opens with a summary strip
+whose three counts (Need you, Running, All) filter the list in place, then the
+attention sections, then each mesh under a heading in the mesh's colour. A
+mesh heading carries one **New agent** split button and a More button; a blank
+node, pull requests, issues and the archive are in the More sheet. See
+[DESIGN.md](../../DESIGN.md#mobile-patterns) for the layout rules. NodeList owns
+the list's polling and attention events; NodeOverview polls the selected
 node and sends short replies through the acknowledged HTTP input route.
 CaptureIdea retains a browser-local draft until creation succeeds. Its Agent
 choice lists **Mesh default** first, and a mesh card's split button opens

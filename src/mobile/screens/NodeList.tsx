@@ -5,7 +5,8 @@ export { NodeRow } from '../components/nodeList/NodeRow';
 import { ProviderPicker } from '../components/nodeList/ProviderPicker';
 import { MeshActionsSheet } from '../components/nodeList/MeshActionsSheet';
 import { MeshNodeSection } from '../components/nodeList/MeshNodeSection';
-import { OverviewSummary } from '../components/nodeList/OverviewSummary';
+import { ProblemSection, SummaryStrip, type AgentFilter } from '../components/nodeList/OverviewSummary';
+import { AgentsIcon, PlusIcon, UsageIcon } from '../icons';
 import { NodeListNotices } from '../components/nodeList/NodeListNotices';
 import { useNodeListSnapshot } from '../components/nodeList/useNodeListSnapshot';
 import type { SentAction, SentMarker } from '../components/nodeList/types';
@@ -26,10 +27,13 @@ import { usePullToRefresh } from "../usePullToRefresh";
 import CaptureIdea from "./CaptureIdea";
 import { isSignalHealthProblem, nodeInputRequest, signalCapabilitiesForNode } from "../../lib/status";
 
+/** The home screen's two panes: the agent list, and Capture. */
+export type HomeView = "agents" | "capture";
+
 type Props = {
   onOpenNode: (node: AgentNode, prompt?: string) => void;
-  view?: "overview" | "work" | "capture";
-  onViewChange?: (view: "overview" | "work" | "capture") => void;
+  view?: HomeView;
+  onViewChange?: (view: HomeView) => void;
   onOpenAgentNodes: (mesh: Mesh) => void;
   onOpenIssues: (mesh: Mesh) => void;
   onOpenPulls?: (mesh: Mesh) => void;
@@ -56,7 +60,7 @@ type Props = {
 
 export default function NodeList({
   onOpenNode,
-  view = "overview",
+  view = "agents",
   onViewChange,
   onOpenAgentNodes,
   onOpenIssues,
@@ -68,7 +72,7 @@ export default function NodeList({
 }: Props) {
   const [query, setQuery] = useState("");
   const [captureBusy, setCaptureBusy] = useState(false);
-  const [filter, setFilter] = useState("all");
+  const [filter, setFilter] = useState<AgentFilter>("all");
   const [localView, setLocalView] = useState(view);
   const activeView = onViewChange ? view : localView;
   const changeView = onViewChange ?? setLocalView;
@@ -80,7 +84,7 @@ export default function NodeList({
   const [capturePreset, setCapturePreset] = useState<{ meshId: number; launchId: string | null } | null>(null);
   /** The mesh whose Spawn Menu sheet is open, if any. */
   const [spawnMenuMeshId, setSpawnMenuMeshId] = useState<number | null>(null);
-  const goToView = useCallback((next: "overview" | "work" | "capture") => {
+  const goToView = useCallback((next: HomeView) => {
     setCapturePreset(null);
     changeView(next);
   }, [changeView]);
@@ -349,16 +353,21 @@ export default function NodeList({
   // because they're already rendered in the "Needs attention" section above;
   // including them too would render each awaiting-input node twice (once
   // pinned, once under its mesh).
+  // Three shapes of one list:
+  //  - nothing narrowed: the attention sections, then every mesh without the
+  //    nodes those sections already show;
+  //  - narrowed to "Need you": the attention sections alone;
+  //  - a search, or "Running": plain rows under their mesh, attention nodes
+  //    included, and meshes with no match left out.
+  const searching = query.trim() !== "";
+  const narrowed = searching || filter !== "all";
+  const showAttention = !searching && filter !== "running";
+  const showMeshes = searching || filter !== "attention";
+  const inAttention = (node: AgentNode) =>
+    node.status === "awaiting_input" || circuitNeeds(node) || problemNodes.some((p) => p.id === node.id);
   const nodesByMesh = new Map<number, AgentNode[]>();
   for (const node of visibleNodes) {
-    if (
-      activeView === "overview" &&
-      (node.status === "awaiting_input" ||
-        circuitNeeds(node) ||
-        problemNodes.some((p) => p.id === node.id))
-    )
-      continue;
-    if (activeView === "work" && !matches(node)) continue;
+    if (narrowed ? !matches(node) : inAttention(node)) continue;
     if (!nodesByMesh.has(node.mesh_id)) nodesByMesh.set(node.mesh_id, []);
     nodesByMesh.get(node.mesh_id)!.push(node);
   }
@@ -377,11 +386,9 @@ export default function NodeList({
         subtitle={
           meshes === null
             ? undefined
-            : `${meshes.length} ${meshes.length === 1 ? "mesh" : "meshes"} · ${visibleNodes.length} ${visibleNodes.length === 1 ? "node" : "nodes"}`
+            : `${meshes.length} ${meshes.length === 1 ? "mesh" : "meshes"} · ${visibleNodes.length} ${visibleNodes.length === 1 ? "agent" : "agents"}`
         }
-      >
-        {onOpenUsage && <button className="btn-ghost" disabled={captureBusy} onClick={onOpenUsage}>Usage</button>}
-      </AppBar>
+      />
 
       {activeView === "capture" ? (
         <div className="list-scroll">
@@ -390,7 +397,7 @@ export default function NodeList({
             providers={providers}
             preset={capturePreset ?? undefined}
             onStarted={(node) => {
-              changeView("work");
+              changeView("agents");
               onOpenNode(node);
             }}
             onAuthFailed={onAuthFailed}
@@ -444,92 +451,66 @@ export default function NodeList({
               style={{ flex: 1, overflowY: "auto", padding: "0 8px 8px" }}
               {...pullToRefresh.handlers}
             >
-              <div className="overview-heading">
-                <h1>{activeView === "overview" ? "Overview" : "Work"}</h1>
-              </div>
-              {activeView === "overview" && (
+              <h1 className="visually-hidden">Agents</h1>
+              <SummaryStrip attentionCount={attentionCount} runningCount={runningCount} totalCount={visibleNodes.length} filter={filter} setFilter={setFilter} />
+              <input
+                className="field agents-search"
+                type="search"
+                aria-label="Search agents"
+                placeholder="Search agents, meshes, branches…"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+              {narrowed && !visibleNodes.some(matches) && (
+                <CenterNote>
+                  {filter === "attention" && !searching
+                    ? "Nothing needs you right now."
+                    : "No agents match. Try another search or filter."}
+                </CenterNote>
+              )}
+              {showAttention && (
                 <>
-                  <OverviewSummary attentionCount={attentionCount} runningCount={runningCount} visibleNodes={visibleNodes} problemNodes={problemNodes} meshes={meshes} providers={providers} circuitRuns={circuitRuns} setFilter={setFilter} changeView={goToView} onOpenNode={onOpenNode} />
+                  <ProblemSection problemNodes={problemNodes} meshes={meshes} providers={providers} circuitRuns={circuitRuns} onOpenNode={onOpenNode} />
+                  {circuitAttentionNodes.length > 0 && (
+                    <section aria-label="Circuit Runs need you">
+                      <SectionHeading color="var(--amber)">Circuit Runs need you</SectionHeading>
+                      {circuitAttentionNodes.map((node) => (
+                        <NodeRow key={node.id} node={node} providers={providers}
+                          meshName={meshes.find((m) => m.id === node.mesh_id)?.name}
+                          circuitRun={circuitRuns.get(node.id)} onClick={() => onOpenNode(node)} />
+                      ))}
+                    </section>
+                  )}
+                  <AttentionDeck attentionNodes={attentionNodes} meshes={meshes} circuitRuns={circuitRuns} providers={providers} keyBusy={keyBusy} keySent={keySent} sendQuickAction={sendQuickAction} onOpenNode={onOpenNode} />
                 </>
               )}
-              {activeView === "work" && (
-                <div className="work-filters">
-                  <input
-                    className="field"
-                    aria-label="Search work"
-                    placeholder="Search agents, meshes, branches…"
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                  />
-                  <div className="filter-chips" aria-label="Filter work">
-                    {[
-                      ["all", "All"],
-                      ["attention", "Needs attention"],
-                      ["running", "Running"],
-                      ["idle", "Idle"],
-                    ].map(([value, label]) => (
-                      <button
-                        key={value}
-                        className="chip-btn"
-                        aria-pressed={filter === value}
-                        onClick={() => setFilter(value)}
-                      >
-                        {label}
-                      </button>
-                    ))}
-                  </div>
-                  {!visibleNodes.some(matches) && (
-                    <CenterNote>
-                      No agents match. Try another search or filter.
-                    </CenterNote>
-                  )}
-                </div>
-              )}
-              {activeView === 'overview' && circuitAttentionNodes.length > 0 && (
-                <section aria-label="Circuit Runs need you">
-                  <SectionHeading color="var(--amber)">Circuit Runs need you</SectionHeading>
-                  {circuitAttentionNodes.map((node) => (
-                    <NodeRow key={node.id} node={node} providers={providers}
-                      meshName={meshes.find((m) => m.id === node.mesh_id)?.name}
-                      circuitRun={circuitRuns.get(node.id)} onClick={() => onOpenNode(node)} />
-                  ))}
-                </section>
-              )}
-              <AttentionDeck activeView={activeView} attentionNodes={attentionNodes} meshes={meshes} circuitRuns={circuitRuns} providers={providers} keyBusy={keyBusy} keySent={keySent} sendQuickAction={sendQuickAction} onOpenNode={onOpenNode} />
-              {meshes.map((mesh) => {
+              {showMeshes && meshes.map((mesh) => {
                 const meshNodes = nodesByMesh.get(mesh.id) ?? [];
-                if (
-                  activeView === "work" &&
-                  (query || filter !== "all") &&
-                  !meshNodes.length
-                )
-                  return null;
+                if (narrowed && !meshNodes.length) return null;
                 return (
-                  <MeshNodeSection key={mesh.id} mesh={mesh} meshNodes={meshNodes} creating={creating} providers={providers} circuitRuns={circuitRuns} setPickerMeshId={setPickerMeshId} setMeshActions={setMeshActions} onOpenNode={onOpenNode} onOpenIssues={onOpenIssues} onOpenAgentNodes={onOpenAgentNodes} onOpenPulls={onOpenPulls} onStartAgent={(target, launchId) => openCapture(target.id, launchId)} onOpenSpawnMenu={(target) => setSpawnMenuMeshId(current => current === target.id ? null : target.id)} spawnMenuOpen={spawnMenuMeshId === mesh.id} />
+                  <MeshNodeSection key={mesh.id} mesh={mesh} meshNodes={meshNodes} creating={creating} providers={providers} circuitRuns={circuitRuns} setMeshActions={setMeshActions} onOpenNode={onOpenNode} onStartAgent={(m, launchId) => openCapture(m.id, launchId)} onOpenSpawnMenu={(m) => setSpawnMenuMeshId(m.id)} spawnMenuOpen={spawnMenuMeshId === mesh.id} />
                 );
               })}
             </div>
           )}
         </>
       )}
+      {/* Agents and Usage flank Capture, the one thing the phone creates.
+          Usage is a screen of its own, so its button navigates rather than
+          selecting a pane here. */}
       <nav className="mobile-nav" aria-label="Main navigation">
-        {(
-          [
-            ["overview", "Overview", "◉"],
-            ["work", "Work", "▤"],
-            ["capture", "Capture", "+"],
-          ] as const
-        ).map(([key, label, icon]) => (
-          <button
-            key={key}
-            disabled={captureBusy}
-            aria-current={activeView === key ? "page" : undefined}
-            onClick={() => goToView(key)}
-          >
-            <span aria-hidden="true">{icon}</span>
-            {label}
-          </button>
-        ))}
+        <button disabled={captureBusy} aria-current={activeView === "agents" ? "page" : undefined} onClick={() => goToView("agents")}>
+          <AgentsIcon size={22} />
+          Agents
+        </button>
+        <button className="mobile-nav-capture" disabled={captureBusy} aria-current={activeView === "capture" ? "page" : undefined} onClick={() => goToView("capture")}>
+          <span className="mobile-nav-plus"><PlusIcon size={22} /></span>
+          Capture
+        </button>
+        <button disabled={captureBusy || !onOpenUsage} onClick={onOpenUsage}>
+          <UsageIcon size={22} />
+          Usage
+        </button>
       </nav>
       {spawnMenuMeshId !== null && (
         <SpawnMenuSheet
@@ -579,6 +560,11 @@ export default function NodeList({
             setMeshActions(null);
             onOpenPulls(m);
           } : undefined}
+          onNewNode={() => {
+            const m = meshActions;
+            setMeshActions(null);
+            setPickerMeshId(m.id);
+          }}
         />
       )}
 

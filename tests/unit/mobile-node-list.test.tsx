@@ -7,14 +7,15 @@
  * hardcoded fallback, so newly-configured harnesses reach mobile.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { StrictMode } from "react";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import startPending from '../../android/app/src/test/resources/mobile-wire/create_node_outcome_start_pending.json';
 import startFailed from '../../android/app/src/test/resources/mobile-wire/create_node_outcome_start_failed.json';
-import NodeList from "../../src/mobile/screens/NodeList";
+import NodeList, { NodeRow } from "../../src/mobile/screens/NodeList";
+import { getMeshColor } from "../../src/lib/meshColors";
 import type {
   AgentNode,
   Mesh,
@@ -106,7 +107,7 @@ function waitingNode(
 
 function mockApi(
   nodes: AgentNode[],
-  opts?: { status?: number; providers?: Provider[] },
+  opts?: { status?: number; providers?: Provider[]; meshes?: Mesh[] },
 ) {
   const status = opts?.status ?? 200;
   const providers = opts?.providers;
@@ -114,7 +115,7 @@ function mockApi(
     const ok = status >= 200 && status < 300;
     let body: unknown;
     if (url.includes("/api/ws-ticket")) body = { ticket: "t" };
-    else if (url.includes("/api/meshes")) body = [mesh];
+    else if (url.includes("/api/meshes")) body = opts?.meshes ?? [mesh];
     else if (url.includes("/api/nodes/") && url.includes("/input")) body = { ok: true };
     else if (url.includes("/api/nodes")) body = nodes;
     else if (url.includes("/api/providers")) body = providers ?? [];
@@ -391,9 +392,11 @@ describe("NodeList", () => {
 
     // Repo (mesh name) + branch on the card body.
     const body = screen.getByTestId("node-3");
-    expect(body.textContent).toContain("buildmesh");
-    expect(body.textContent).toContain("Mesh: buildmesh");
-    expect(body.textContent).toContain("feature/deck");
+    expect(body.querySelector(".node-attention-meta")?.textContent).toBe(
+      "buildmesh · feature/deck · anthropic",
+    );
+    expect(body.textContent).not.toContain("Mesh:");
+    expect(body.textContent).not.toContain("⎇");
     // A permission observation carries the request text.
     expect(screen.getByTestId("attn-prompt-3").textContent).toContain(
       "Allow npm install?",
@@ -1285,9 +1288,9 @@ describe("NodeList", () => {
     // The live list maps `"claude"` → `"Claude Code"`, distinct from the
     // raw provider id a node carries. Issue #815's "row subtitle should
     // show the label, not the id" only holds if this lookup wins — and
-    // the status bar (3px right rail) must read STATUS_CONFIG.hex
-    // (e.g. `#f59e0b` for `awaiting_input`, `#00d4ff` for `running`),
-    // not the legacy hardcoded hex from the deleted `STATUS_META`.
+    // the status mark must read STATUS_CONFIG.hex (e.g. `#00d4ff` for
+    // `running`), not the legacy hardcoded hex from the deleted
+    // `STATUS_META`.
     // (The node's `provider` field is overridden to `"claude"` so the
     // lookup hits the live row; otherwise the `?? node.provider` fallback
     // branch fires and the test would be passing for the wrong reason.)
@@ -1327,29 +1330,30 @@ describe("NodeList", () => {
       expect(screen.getByTestId("node-list")).toBeTruthy();
     });
 
-    // Wait for the live provider fetch to land — without it, the row
-    // falls back to the raw provider id (per the `?? node.provider`
+    // Wait for the live provider fetch to land — without it, the chip's
+    // title falls back to the raw provider id (per the `?? node.provider`
     // branch in NodeRow).
-    await waitFor(() => {
-      expect(screen.getByTestId("node-3").textContent).toContain(
-        "Claude Code",
-      );
-    });
-
-    // Both rows use the friendly label from the live list, not the raw
-    // provider id (`"claude"` is the id; the label is `"Claude Code"`).
     const row1 = screen.getByTestId("node-1");
-    const row3 = screen.getByTestId("node-3");
-    for (const row of [row1, row3]) {
-      expect(row.textContent).toContain("Claude Code");
-    }
-    // The status bar is the 3px-wide rail at the right edge of the row —
-    // its inline `background` style must come from STATUS_CONFIG (jsdom
-    // normalizes hex → rgb(), so compare via `hexToRgbString`).
-    expect(railHex(row1)).toBe(hexToRgbString("#00d4ff")); // running
+    const avatar = () => row1.querySelector('[data-testid="node-avatar"]');
+    await waitFor(() => {
+      expect(avatarTitle(row1)).toBe("Claude Code");
+    });
+    // The provider is named by the trailing chip, not by text in the row.
+    expect(row1.lastElementChild).toBe(avatar());
+    expect(row1.querySelector(".node-row-text")?.textContent).toBe("node-1Running");
+    // The attention card still spells the friendly label out.
+    expect(screen.getByTestId("node-3").textContent).toContain("Claude Code");
+
+    // The row leads with the status mark, and both it and the status label
+    // take their colour from STATUS_CONFIG (jsdom normalizes hex → rgb(),
+    // so compare via `hexToRgbString`).
+    const glyph = row1.firstElementChild as HTMLElement;
+    expect(glyph.getAttribute("data-testid")).toBe("status-glyph");
+    expect(glyph.getAttribute("data-shape")).toBe("solid"); // running
+    expect(glyph.style.color).toBe(hexToRgbString("#00d4ff"));
+    expect(screen.getByTestId("node-status-1").style.color).toBe(hexToRgbString("#00d4ff"));
     // Issue #1377: the awaiting-input node renders as a triage-deck card
-    // (amber ring via .deck-card, no status rail), so only the running
-    // NodeRow carries a rail to assert here.
+    // (amber ring via .deck-card), so only the running node is a NodeRow.
     expect(screen.getByTestId("attn-card-3")).toBeTruthy();
   });
 
@@ -1635,7 +1639,8 @@ describe("NodeList", () => {
       />,
     );
 
-    fireEvent.click(await screen.findByTestId("new-node-1"));
+    fireEvent.click(await screen.findByTestId("mesh-actions-1"));
+    fireEvent.click(screen.getByTestId("new-node-1"));
     fireEvent.click(await screen.findByTestId("provider-claude"));
 
     await waitFor(() => expect(onAuthFailed).toHaveBeenCalledTimes(1));
@@ -1663,7 +1668,8 @@ describe("NodeList", () => {
     );
 
     const clickCreate = async () => {
-      fireEvent.click(await screen.findByTestId(`new-node-${mesh.id}`));
+      fireEvent.click(await screen.findByTestId(`mesh-actions-${mesh.id}`));
+      fireEvent.click(screen.getByTestId(`new-node-${mesh.id}`));
       fireEvent.click(await screen.findByTestId(`provider-${provider.id}`));
     };
     await clickCreate();
@@ -1696,7 +1702,8 @@ describe("NodeList", () => {
       />,
     );
 
-    fireEvent.click(await screen.findByTestId(`new-node-${mesh.id}`));
+    fireEvent.click(await screen.findByTestId(`mesh-actions-${mesh.id}`));
+    fireEvent.click(screen.getByTestId(`new-node-${mesh.id}`));
     fireEvent.click(await screen.findByTestId(`provider-${provider.id}`));
 
     const toast = await screen.findByTestId("create-error");
@@ -2009,6 +2016,7 @@ describe("NodeList", () => {
     // Open the spawn picker. The listProviders() fetch is async, so wait
     // for the picker to render — it'll be the live list once the fetch
     // resolves.
+    fireEvent.click(screen.getByTestId("mesh-actions-1"));
     fireEvent.click(screen.getByTestId("new-node-1"));
     await waitFor(() => {
       expect(screen.getByTestId("provider-picker")).toBeTruthy();
@@ -2084,7 +2092,7 @@ describe("NodeList", () => {
     // polling just `node-1` would race the badge's first render (and
     // trip the `'#555'` fallback path accidentally).
     await waitFor(() => {
-      expect(screen.getByTestId("node-1").textContent).toContain("Antigravity CLI");
+      expect(avatarTitle(screen.getByTestId("node-1"))).toBe("Antigravity CLI");
     });
 
     // Live row: chip background is the live hex (jsdom normalises hex → rgb())
@@ -2154,7 +2162,7 @@ describe("NodeList", () => {
     // Same race guard as the #328 test — the glyph only reaches the chip
     // once the live listProviders() payload has resolved.
     await waitFor(() => {
-      expect(screen.getByTestId("node-1").textContent).toContain("My Proxy");
+      expect(avatarTitle(screen.getByTestId("node-1"))).toBe("My Proxy");
     });
 
     const avatar = screen.getByTestId("node-1").querySelector(
@@ -2169,14 +2177,356 @@ describe("NodeList", () => {
   });
 });
 
-// The 3px status rail is the last direct child of a NodeRow button
-// (NodeList.tsx:486-494) — avatar, inner text block, rail. Pull the
-// inline `background` style off it so a regression that re-hardcodes
-// STATUS_META's colours fails the assertion.
-function railHex(row: HTMLElement): string {
-  const rail = row.lastElementChild as HTMLElement | null;
-  if (!rail) throw new Error("NodeRow has no rail element");
-  return rail.style.background;
+
+/**
+ * The Agents screen: one list where the old Overview and Work screens were,
+ * narrowed by the summary strip and the search field.
+ */
+describe("Agents screen", () => {
+  const website: Mesh = { ...mesh, id: 2, name: "website" };
+
+  beforeEach(() => {
+    localStorage.clear();
+    sockets = [];
+    vi.stubGlobal("WebSocket", FakeWebSocket);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  function renderList(props: Partial<Parameters<typeof NodeList>[0]> = {}) {
+    return render(
+      <NodeList
+        onOpenNode={noop}
+        onOpenAgentNodes={noop}
+        onOpenIssues={noop}
+        onOffline={noop}
+        onAuthFailed={noop}
+        {...props}
+      />,
+    );
+  }
+
+  /** Whether `first` comes before `second` in the document. */
+  const precedes = (first: Element, second: Element) =>
+    Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+  const pressed = () =>
+    ["attention", "running", "all"].filter(
+      (value) => screen.getByTestId(`summary-${value}`).getAttribute("aria-pressed") === "true",
+    );
+
+  /** A running, an idle and a waiting node in one mesh; a failed one alone in the other. */
+  function mockMixedWorkspace() {
+    return mockApi(
+      [
+        makeNode(1, "running"),
+        makeNode(2, "idle"),
+        waitingNode(3),
+        { ...makeNode(4, "error"), mesh_id: 2 },
+      ],
+      { meshes: [mesh, website] },
+    );
+  }
+
+  it("lists attention first, then each mesh without the nodes already shown", async () => {
+    mockMixedWorkspace();
+    renderList();
+    const list = await screen.findByTestId("node-list");
+
+    expect(within(list).getAllByRole("heading", { level: 1 }).map((h) => h.textContent)).toEqual(["Agents"]);
+    expect(within(list).getByRole("heading", { level: 1 }).className).toContain("visually-hidden");
+
+    // The strip is the first thing in the list, then the search field.
+    const strip = screen.getByTestId("summary-strip");
+    expect(within(strip).getAllByRole("button").map((b) => b.textContent)).toEqual([
+      "2Need you",
+      "1Running",
+      "4All",
+    ]);
+    expect(pressed()).toEqual(["all"]);
+    const search = screen.getByLabelText("Search agents");
+    expect(precedes(strip, search)).toBe(true);
+
+    const problems = screen.getByRole("region", { name: "Problems" });
+    const waiting = screen.getByTestId("attention-section");
+    const first = screen.getByTestId("mesh-section-1");
+    const second = screen.getByTestId("mesh-section-2");
+    expect(precedes(search, problems)).toBe(true);
+    expect(precedes(problems, waiting)).toBe(true);
+    expect(precedes(waiting, first)).toBe(true);
+    expect(precedes(first, second)).toBe(true);
+
+    expect(within(problems).getByText("Check these first")).toBeTruthy();
+    expect(within(problems).getByTestId("node-4")).toBeTruthy();
+    expect(within(waiting).getByTestId("attn-card-3")).toBeTruthy();
+    // Each node is listed once: the mesh sections leave out what is above.
+    expect(within(first).getByTestId("node-1")).toBeTruthy();
+    expect(within(first).getByTestId("node-2")).toBeTruthy();
+    expect(within(first).queryByTestId("node-3")).toBeNull();
+    expect(within(second).queryByTestId("node-4")).toBeNull();
+    expect(second.textContent).toContain("No other agents in this mesh");
+
+    // What the merged screen dropped.
+    expect(screen.queryByRole("button", { name: /^Idle/ })).toBeNull();
+    expect(screen.queryByText(/Capture an idea/)).toBeNull();
+    expect(screen.queryByText(/all clear/i)).toBeNull();
+  });
+
+  it("narrows to the attention sections alone on Need you, and back on a second tap", async () => {
+    mockMixedWorkspace();
+    renderList();
+    await screen.findByTestId("node-list");
+
+    fireEvent.click(screen.getByTestId("summary-attention"));
+    expect(pressed()).toEqual(["attention"]);
+    expect(screen.getByRole("region", { name: "Problems" })).toBeTruthy();
+    expect(screen.getByTestId("attn-card-3")).toBeTruthy();
+    expect(screen.queryByTestId("mesh-section-1")).toBeNull();
+    expect(screen.queryByTestId("mesh-section-2")).toBeNull();
+    expect(screen.queryByTestId("node-1")).toBeNull();
+    expect(screen.queryByText("Nothing needs you right now.")).toBeNull();
+
+    // Tapping the pressed count returns to everything.
+    fireEvent.click(screen.getByTestId("summary-attention"));
+    expect(pressed()).toEqual(["all"]);
+    expect(screen.getByTestId("mesh-section-1")).toBeTruthy();
+    expect(screen.getByTestId("node-1")).toBeTruthy();
+  });
+
+  it("lists plain rows under their mesh on Running or a search, hiding meshes with no match", async () => {
+    mockMixedWorkspace();
+    renderList();
+    await screen.findByTestId("node-list");
+
+    fireEvent.click(screen.getByTestId("summary-running"));
+    expect(pressed()).toEqual(["running"]);
+    const first = screen.getByTestId("mesh-section-1");
+    expect(within(first).getAllByRole("button").filter((b) => /^node-\d+$/.test(b.dataset.testid ?? "")).map((b) => b.dataset.testid)).toEqual(["node-1"]);
+    expect(screen.queryByTestId("mesh-section-2")).toBeNull();
+    expect(screen.queryByRole("region", { name: "Problems" })).toBeNull();
+    expect(screen.queryByTestId("attention-section")).toBeNull();
+
+    // A search does the same, and an attention node is an ordinary row in it.
+    fireEvent.click(screen.getByTestId("summary-all"));
+    fireEvent.change(screen.getByLabelText("Search agents"), { target: { value: "NODE-3" } });
+    expect(screen.queryByTestId("attention-section")).toBeNull();
+    expect(screen.queryByTestId("attn-card-3")).toBeNull();
+    const row = within(screen.getByTestId("mesh-section-1")).getByTestId("node-3");
+    expect(row.className).toContain("node-row");
+    expect(screen.queryByTestId("node-1")).toBeNull();
+    expect(screen.queryByTestId("mesh-section-2")).toBeNull();
+
+    // The failed node is found under its own mesh, by mesh name.
+    fireEvent.change(screen.getByLabelText("Search agents"), { target: { value: "website" } });
+    expect(within(screen.getByTestId("mesh-section-2")).getByTestId("node-4")).toBeTruthy();
+    expect(screen.queryByTestId("mesh-section-1")).toBeNull();
+    expect(screen.queryByRole("region", { name: "Problems" })).toBeNull();
+
+    fireEvent.change(screen.getByLabelText("Search agents"), { target: { value: "no such agent" } });
+    expect(screen.getByText("No agents match. Try another search or filter.")).toBeTruthy();
+    expect(screen.queryByTestId("mesh-section-1")).toBeNull();
+  });
+
+  it("says so when a filter leaves nothing to show", async () => {
+    mockApi([makeNode(1, "idle")]);
+    renderList();
+    await screen.findByTestId("node-list");
+
+    fireEvent.click(screen.getByTestId("summary-attention"));
+    expect(screen.getByText("Nothing needs you right now.")).toBeTruthy();
+    expect(screen.queryByTestId("node-1")).toBeNull();
+
+    fireEvent.click(screen.getByTestId("summary-running"));
+    expect(screen.getByText("No agents match. Try another search or filter.")).toBeTruthy();
+    expect(screen.queryByTestId("mesh-section-1")).toBeNull();
+  });
+
+  it("navigates with Agents, Capture and Usage, drawn as icons", async () => {
+    mockApi([makeNode(1, "running")]);
+    const onOpenUsage = vi.fn();
+    const view = renderList({ onOpenUsage });
+    await screen.findByTestId("node-list");
+
+    const nav = screen.getByRole("navigation", { name: "Main navigation" });
+    const buttons = within(nav).getAllByRole("button");
+    // The label is the whole text: the icons are SVG, not Unicode symbols.
+    expect(buttons.map((b) => b.textContent)).toEqual(["Agents", "Capture", "Usage"]);
+    for (const button of buttons) {
+      expect(button.querySelector('svg[aria-hidden="true"]')).toBeTruthy();
+    }
+    expect(buttons.map((b) => b.getAttribute("aria-current"))).toEqual(["page", null, null]);
+    // Usage is in the nav only; the app bar no longer carries it.
+    expect(screen.getAllByRole("button", { name: "Usage" })).toEqual([buttons[2]]);
+
+    fireEvent.click(buttons[2]);
+    expect(onOpenUsage).toHaveBeenCalledTimes(1);
+    // Usage is its own screen, so the list stays the selected pane.
+    expect(buttons[0].getAttribute("aria-current")).toBe("page");
+
+    fireEvent.click(buttons[1]);
+    expect(buttons.map((b) => b.getAttribute("aria-current"))).toEqual([null, "page", null]);
+    expect(screen.queryByTestId("node-list")).toBeNull();
+    fireEvent.click(buttons[0]);
+    expect(await screen.findByTestId("node-list")).toBeTruthy();
+
+    // Without a handler there is nowhere to go, so the button is disabled.
+    view.unmount();
+    renderList();
+    await screen.findByTestId("node-list");
+    expect(screen.getByRole("button", { name: "Usage" })).toHaveProperty("disabled", true);
+  });
+
+  it("heads a mesh with its colour swatch, its name and one row of actions", async () => {
+    const tinted: Mesh = { ...website, color: "#123456" };
+    mockApi([makeNode(1, "running")], { meshes: [mesh, tinted] });
+    renderList({ onOpenPulls: noop });
+    await screen.findByTestId("node-list");
+
+    const section = screen.getByTestId("mesh-section-1");
+    const heading = section.firstElementChild as HTMLElement;
+    const swatch = within(heading).getByTestId("mesh-swatch");
+    expect(swatch.getAttribute("aria-hidden")).toBe("true");
+    expect(swatch.style.background).toBe(hexToRgbString(getMeshColor(mesh.id).hex));
+    expect(within(heading).getByRole("heading", { level: 2 }).textContent).toBe("buildmesh");
+    expect(within(heading).getAllByRole("button").map((b) => b.dataset.testid)).toEqual([
+      "mesh-spawn-1",
+      "mesh-spawn-1-menu",
+      "mesh-actions-1",
+    ]);
+    expect(within(heading).getByTestId("mesh-spawn-1").textContent).toBe("New agent");
+    expect(within(heading).getByTestId("mesh-actions-1").getAttribute("aria-label")).toBe(
+      "More actions for buildmesh",
+    );
+    // A mesh's own colour wins over the palette default.
+    expect(
+      within(screen.getByTestId("mesh-section-2")).getByTestId("mesh-swatch").style.background,
+    ).toBe(hexToRgbString("#123456"));
+
+    // No chip row and no quick-create button: those moved behind More.
+    for (const name of [/Pull requests/, /Issues/, /Archive/]) {
+      expect(within(section).queryByRole("button", { name })).toBeNull();
+    }
+    expect(screen.queryByTestId("new-node-1")).toBeNull();
+    // Rows under their own mesh heading do not repeat the mesh name.
+    expect(within(section).getByTestId("node-1").querySelector(".node-row-text")?.textContent).toBe(
+      "node-1Running",
+    );
+  });
+
+  it("offers a blank node and the mesh's other screens from the More sheet", async () => {
+    mockApi([], { providers: [QUICK_PROVIDER] });
+    const onOpenPulls = vi.fn();
+    const onOpenIssues = vi.fn();
+    const onOpenAgentNodes = vi.fn();
+    renderList({ onOpenPulls, onOpenIssues, onOpenAgentNodes });
+    await screen.findByTestId("node-list");
+
+    fireEvent.click(screen.getByTestId("mesh-actions-1"));
+    const sheet = screen.getByTestId("mesh-actions-sheet");
+    expect(within(sheet).getAllByRole("button").map((b) => b.dataset.testid)).toEqual([
+      "new-node-1",
+      "mesh-sheet-pulls",
+      "mesh-sheet-discovered-nodes",
+      "mesh-sheet-issues",
+    ]);
+    expect(within(sheet).getByTestId("new-node-1").textContent).toContain("New blank node");
+    expect(within(sheet).getByTestId("mesh-sheet-pulls").textContent).toContain("Pull requests");
+    expect(within(sheet).getByTestId("mesh-sheet-discovered-nodes").textContent).toContain("Archive");
+    expect(within(sheet).getByTestId("mesh-sheet-issues").textContent).toContain("GitHub Issues");
+
+    // "New blank node" swaps the sheet for the provider picker.
+    fireEvent.click(within(sheet).getByTestId("new-node-1"));
+    expect(screen.queryByTestId("mesh-actions-sheet")).toBeNull();
+    expect(await screen.findByTestId("provider-picker")).toBeTruthy();
+    expect(await screen.findByTestId(`provider-${QUICK_PROVIDER.id}`)).toBeTruthy();
+    expect(onOpenPulls).not.toHaveBeenCalled();
+
+    // The other rows close the sheet and hand the mesh to their screen.
+    const handlers = [
+      ["mesh-sheet-pulls", onOpenPulls],
+      ["mesh-sheet-discovered-nodes", onOpenAgentNodes],
+      ["mesh-sheet-issues", onOpenIssues],
+    ] as const;
+    for (const [testId, handler] of handlers) {
+      cleanup();
+      renderList({ onOpenPulls, onOpenIssues, onOpenAgentNodes });
+      fireEvent.click(await screen.findByTestId("mesh-actions-1"));
+      fireEvent.click(screen.getByTestId(testId));
+      expect(handler).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }));
+      expect(screen.queryByTestId("mesh-actions-sheet")).toBeNull();
+    }
+  });
+
+  it("leaves Pull requests out of the More sheet when the screen is not wired", async () => {
+    mockApi([]);
+    renderList();
+    fireEvent.click(await screen.findByTestId("mesh-actions-1"));
+    expect(screen.getByTestId("new-node-1")).toBeTruthy();
+    expect(screen.queryByTestId("mesh-sheet-pulls")).toBeNull();
+  });
+});
+
+describe("NodeRow", () => {
+  const row = (node: AgentNode, meshName?: string) => {
+    cleanup();
+    render(<NodeRow node={node} onClick={noop} meshName={meshName} />);
+    return screen.getByTestId(`node-${node.id}`);
+  };
+
+  it("leads with the status glyph for the node's status, then the name", () => {
+    const shapes: Array<[NodeStatus, string, string]> = [
+      ["running", "solid", "Running"],
+      ["idle", "ring", "Idle"],
+      ["awaiting_input", "target", "Needs attention"],
+      ["error", "cross", "Error"],
+    ];
+    for (const [status, shape, label] of shapes) {
+      const button = row(makeNode(1, status));
+      const glyph = button.firstElementChild as HTMLElement;
+      expect(glyph.tagName.toLowerCase()).toBe("svg");
+      expect(glyph.getAttribute("data-testid")).toBe("status-glyph");
+      expect(glyph.getAttribute("data-shape")).toBe(shape);
+      // Decorative: the second line says the status in words.
+      expect(glyph.getAttribute("aria-hidden")).toBe("true");
+      expect(button.querySelector(".node-row-name")?.textContent).toBe("node-1");
+      expect(screen.getByTestId("node-status-1").textContent).toBe(label);
+    }
+  });
+
+  it("puts status, then mesh only when one is passed, then branch on the second line", () => {
+    const node = { ...makeNode(1, "idle"), branch: "feature/deck" };
+    const meta = (button: HTMLElement) => button.querySelector(".node-row-meta")?.textContent;
+
+    const inMesh = row(node);
+    expect(meta(inMesh)).toBe("Idle · feature/deck");
+    expect(inMesh.textContent).not.toContain("Mesh:");
+    // No provider text in the row: the trailing chip names it.
+    expect(inMesh.querySelector(".node-row-text")?.textContent).toBe("node-1Idle · feature/deck");
+    expect(inMesh.lastElementChild?.getAttribute("data-testid")).toBe("node-avatar");
+    expect(avatarTitle(inMesh)).toBe("anthropic");
+
+    const elsewhere = row(node, "buildmesh");
+    expect(meta(elsewhere)).toBe("Idle · buildmesh · feature/deck");
+    expect(elsewhere.textContent).not.toContain("Mesh:");
+
+    expect(meta(row(makeNode(2, "idle")))).toBe("Idle");
+  });
+});
+
+/**
+ * The provider name a NodeRow's trailing chip carries. The row no longer
+ * spells the provider out, so this is where the live label lands: a `title`
+ * attribute on an image or glyph mark, a `<title>` child on an inline SVG.
+ */
+function avatarTitle(row: HTMLElement): string | null {
+  const chip = row.querySelector('[data-testid="node-avatar"]');
+  return (
+    chip?.querySelector("[title]")?.getAttribute("title") ??
+    chip?.querySelector("title")?.textContent ??
+    null
+  );
 }
 
 function hexToRgbString(hex: string): string {

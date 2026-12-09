@@ -4,12 +4,12 @@ import { AttentionCard } from './AttentionCard';
 import { SectionHeading } from './SectionHeading';
 import type { SentAction, SentMarker } from './types';
 
-export function AttentionDeck({ activeView, attentionNodes, meshes, circuitRuns, providers, keyBusy, keySent, sendQuickAction, onOpenNode }: {
-  activeView: 'overview' | 'work' | 'capture'; attentionNodes: AgentNode[]; meshes: Mesh[]; circuitRuns: Map<number, NodeCircuitRun>; providers: Provider[];
+export function AttentionDeck({ attentionNodes, meshes, circuitRuns, providers, keyBusy, keySent, sendQuickAction, onOpenNode }: {
+  attentionNodes: AgentNode[]; meshes: Mesh[]; circuitRuns: Map<number, NodeCircuitRun>; providers: Provider[];
   keyBusy: Map<number, SentAction>; keySent: Map<number, SentMarker>; sendQuickAction: (nodeId: number, requestKey: string, action: SentAction) => Promise<void>; onOpenNode: (node: AgentNode, prompt?: string) => void;
 }) {
   return <>
-              {activeView === "overview" && attentionNodes.length > 0 && (
+              {attentionNodes.length > 0 && (
                 <section
                   data-testid="attention-section"
                   style={{ marginBottom: 8 }}

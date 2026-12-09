@@ -312,6 +312,108 @@ describe("mobile work details", () => {
     expect(screen.getByRole("alert").textContent).toContain("too long");
   });
 
+  it("names the agent once, in the bar, with its status beneath", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) =>
+        Promise.resolve(response(url === "/api/nodes" ? [node] : url === "/api/providers" ? [provider] : url.includes('/pulls') ? emptyPulls : [])),
+      ),
+    );
+    const onBack = vi.fn();
+    render(
+      <NodeOverview
+        node={node}
+        visitId={1}
+        onBack={onBack}
+        onTerminal={vi.fn()}
+        onChanges={vi.fn()}
+        onAuthFailed={vi.fn()}
+      />,
+    );
+    expect(screen.queryByText("Work details")).toBeNull();
+    // The bar is the one visible title; the page heading is for assistive
+    // technology only.
+    expect(document.querySelector(".appbar-title")?.textContent).toBe("Fix search");
+    const subtitle = document.querySelector(".appbar-sub") as HTMLElement;
+    expect(subtitle.textContent?.trim()).toBe("Idle");
+    expect(subtitle.querySelector('[data-testid="status-glyph"]')?.getAttribute("data-shape")).toBe("ring");
+    const headings = screen.getAllByRole("heading", { level: 1 });
+    expect(headings.map((h) => h.textContent)).toEqual(["Fix search"]);
+    expect(headings[0].className).toContain("visually-hidden");
+    expect(screen.getAllByText("Fix search").filter((el) => !el.className.includes("visually-hidden"))).toHaveLength(1);
+
+    // Back is an icon with its accessible name intact.
+    const back = screen.getByRole("button", { name: "Back" });
+    expect(back.textContent).toBe("");
+    expect(back.querySelector('svg[aria-hidden="true"]')).toBeTruthy();
+    fireEvent.click(back);
+    expect(onBack).toHaveBeenCalledTimes(1);
+
+    // Start review sits with the other actions, beside Open terminal.
+    const grid = document.querySelector(".action-grid") as HTMLElement;
+    expect(Array.from(grid.querySelectorAll(":scope > button"), (b) => b.textContent)).toEqual([
+      "Review changes",
+      "Open terminal",
+      "Start review…",
+    ]);
+  });
+
+  it("pins the reply composer under the page, labelled and described off-screen", async () => {
+    let current = node;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) =>
+        Promise.resolve(response(url === "/api/nodes" ? [current] : url.includes('/pulls') ? emptyPulls : [])),
+      ),
+    );
+    const view = render(
+      <NodeOverview
+        node={node}
+        visitId={1}
+        onBack={vi.fn()}
+        onTerminal={vi.fn()}
+        onChanges={vi.fn()}
+        onAuthFailed={vi.fn()}
+      />,
+    );
+    const main = screen.getByRole("main");
+    const form = document.querySelector("form.reply-panel") as HTMLFormElement;
+    // A sibling after the scroller, not a child of it.
+    expect(main.contains(form)).toBe(false);
+    expect(main.nextElementSibling).toBe(form);
+
+    const reply = screen.getByLabelText("Reply or give direction") as HTMLTextAreaElement;
+    expect(reply.id).toBe("agent-reply");
+    expect(form.contains(reply)).toBe(true);
+    expect(form.querySelector('label[for="agent-reply"]')?.className).toContain("visually-hidden");
+    const hint = document.getElementById("agent-reply-hint") as HTMLElement;
+    expect(reply.getAttribute("aria-describedby")).toBe("agent-reply-hint");
+    expect(hint.className).toContain("visually-hidden");
+    expect(hint.textContent).toBe("Sends text followed by Enter to this agent's terminal.");
+    expect(reply.placeholder).toBe("Tell the agent what to do next…");
+    expect(reply.disabled).toBe(false);
+
+    // A working agent cannot be replied to, and the placeholder says when.
+    view.unmount();
+    current = { ...node, status: "running" };
+    render(
+      <NodeOverview
+        node={current}
+        visitId={1}
+        onBack={vi.fn()}
+        onTerminal={vi.fn()}
+        onChanges={vi.fn()}
+        onAuthFailed={vi.fn()}
+      />,
+    );
+    const blocked = screen.getByLabelText("Reply or give direction") as HTMLTextAreaElement;
+    expect(blocked.placeholder).toBe("Available when idle or waiting");
+    expect(blocked.disabled).toBe(true);
+    expect(document.getElementById("agent-reply-hint")?.textContent).toBe(
+      "Replies become available when the agent is idle or waiting for input.",
+    );
+  });
+
   it("disables replies when a refreshed agent has disappeared", async () => {
     vi.stubGlobal(
       "fetch",
@@ -400,7 +502,7 @@ it('shows a static live-status limit in work details without a fault warning', a
   expect(Array.from(document.querySelectorAll('.health-note')).some((el) => el.textContent?.includes('Live status'))).toBe(false);
 });
 
-it("surfaces errors and degraded signals before normal work, and filters work by mesh", async () => {
+it("surfaces errors and degraded signals before normal work, and searches agents by mesh", async () => {
   vi.stubGlobal(
     "WebSocket",
     class {
@@ -439,13 +541,15 @@ it("surfaces errors and degraded signals before normal work, and filters work by
     />,
   );
   await screen.findByTestId("node-list");
-  expect(screen.getByRole("heading", { name: "Overview" })).toBeTruthy();
-  expect(
-    screen.queryByText("See what needs you. Keep things moving."),
-  ).toBeNull();
-  expect(screen.getByTestId("node-8").textContent).toContain("Mesh: Website");
-  expect(screen.getByTestId("attn-card-7").textContent).toContain(
-    "Mesh: Buildmesh",
+  // One list, one title: the old Overview and Work screens are merged.
+  expect(screen.getAllByRole("heading", { level: 1 }).map((h) => h.textContent)).toEqual(["Agents"]);
+  expect(screen.queryByRole("button", { name: "Overview", exact: true })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Work", exact: true })).toBeNull();
+  // Rows outside their mesh's own section name the mesh, without a prefix.
+  expect(screen.getByTestId("node-8").textContent).toContain(" · Website");
+  expect(screen.getByTestId("node-8").textContent).not.toContain("Mesh:");
+  expect(screen.getByTestId("attn-card-7").querySelector(".node-attention-meta")?.textContent).toBe(
+    "Buildmesh · No branch reported · Claude Code",
   );
   expect(
     screen.getByRole("region", { name: "Problems" }).textContent,
@@ -456,15 +560,20 @@ it("surfaces errors and degraded signals before normal work, and filters work by
   expect(
     screen.getByRole("region", { name: "Problems" }).textContent,
   ).not.toContain("Limited status");
-  fireEvent.click(screen.getByRole("button", { name: "Work", exact: true }));
-  fireEvent.change(screen.getByLabelText("Search work"), {
+  fireEvent.change(screen.getByLabelText("Search agents"), {
     target: { value: "nothing matches" },
   });
   expect(screen.queryByTestId("node-7")).toBeNull();
-  fireEvent.change(screen.getByLabelText("Search work"), {
+  expect(screen.getByText("No agents match. Try another search or filter.")).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("Search agents"), {
     target: { value: "Buildmesh" },
   });
-  expect(screen.getByTestId("node-7")).toBeTruthy();
+  // A search lists plain rows under their mesh, attention nodes included,
+  // and leaves out the mesh with no match.
+  expect(screen.getByTestId("mesh-section-1").contains(screen.getByTestId("node-7"))).toBe(true);
+  expect(screen.queryByTestId("attn-card-7")).toBeNull();
+  expect(screen.queryByRole("region", { name: "Problems" })).toBeNull();
+  expect(screen.queryByTestId("mesh-section-2")).toBeNull();
 });
 
 it("keeps Capture mounted until a pending launch is confirmed", async () => {
@@ -505,7 +614,7 @@ it("keeps Capture mounted until a pending launch is confirmed", async () => {
     target: { value: "Do this once" },
   });
   fireEvent.click(screen.getByText("Start working on this"));
-  const work = screen.getByRole("button", { name: "Work", exact: true });
+  const work = screen.getByRole("button", { name: "Agents", exact: true });
   expect(work).toHaveProperty("disabled", true);
   const usage = screen.getByRole("button", { name: "Usage", exact: true });
   expect(usage).toHaveProperty("disabled", true);

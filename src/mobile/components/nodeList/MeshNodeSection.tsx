@@ -7,11 +7,13 @@ import { nodeInputContext } from '../../../lib/status';
 import { NodeRow } from './NodeRow';
 import { SpawnSplitButton } from '../SpawnSplitButton';
 import { meshDefaultLabel, meshDefaultProvider } from '../../spawnMenu';
+import { SectionHeading } from './SectionHeading';
+import { MoreIcon } from '../../icons';
+import { getMeshColor } from '../../../lib/meshColors';
 
-export function MeshNodeSection({ mesh, meshNodes, creating, providers, circuitRuns, setPickerMeshId, setMeshActions, onOpenNode, onOpenIssues, onOpenAgentNodes, onOpenPulls, onStartAgent, onOpenSpawnMenu, spawnMenuOpen }: {
+export function MeshNodeSection({ mesh, meshNodes, creating, providers, circuitRuns, setMeshActions, onOpenNode, onStartAgent, onOpenSpawnMenu, spawnMenuOpen }: {
   mesh: Mesh; meshNodes: AgentNode[]; creating: number | null; providers: Provider[]; circuitRuns: Map<number, NodeCircuitRun>;
-  setPickerMeshId: (id: number) => void; setMeshActions: (mesh: Mesh) => void; onOpenNode: (node: AgentNode, prompt?: string) => void;
-  onOpenIssues: (mesh: Mesh) => void; onOpenAgentNodes: (mesh: Mesh) => void; onOpenPulls?: (mesh: Mesh) => void;
+  setMeshActions: (mesh: Mesh) => void; onOpenNode: (node: AgentNode, prompt?: string) => void;
   /**
    * The mesh's split button (issue #2385). The main half opens Capture with
    * this mesh and the mesh default already chosen; the chevron opens the
@@ -25,126 +27,53 @@ export function MeshNodeSection({ mesh, meshNodes, creating, providers, circuitR
   spawnMenuOpen: boolean;
 }) {
   return (
-                  <section key={mesh.id} style={{ marginBottom: 4 }}>
-                    <div
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        padding: "10px 12px 6px",
-                        gap: 8,
-                      }}
-                    >
-                      <span
-                        style={{
-                          fontSize: 10,
-                          fontWeight: 600,
-                          color: "var(--text-faint)",
-                          textTransform: "uppercase",
-                          letterSpacing: "0.05em",
-                          flex: 1,
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                          whiteSpace: "nowrap",
-                        }}
-                      >
-                        {mesh.name}
-                      </span>
-                      <button
-                        onClick={() => setPickerMeshId(mesh.id)}
-                        aria-label={`New node in ${mesh.name}`}
-                        data-testid={`new-node-${mesh.id}`}
-                        className="chip-btn"
-                        style={{
-                          width: 38,
-                          padding: "8px 0",
-                          textAlign: "center",
-                          fontSize: 16,
-                          lineHeight: 1,
-                        }}
-                      >
-                        +
-                      </button>
-                      <button
-                        onClick={() => setMeshActions(mesh)}
-                        aria-label={`More actions for ${mesh.name}`}
-                        data-testid={`mesh-actions-${mesh.id}`}
-                        className="chip-btn"
-                        style={{
-                          width: 38,
-                          padding: "8px 0",
-                          textAlign: "center",
-                          fontSize: 14,
-                          lineHeight: 1,
-                        }}
-                      >
-                        ⋯
-                      </button>
-                    </div>
-
-                    <div className="mesh-shortcuts">
-                      <SpawnSplitButton
-                        label="New agent"
-                        compact
-                        provider={meshDefaultProvider(mesh, providers)}
-                        testId={`mesh-spawn-${mesh.id}`}
-                        ariaLabel={`Start a new agent in ${mesh.name} with ${meshDefaultLabel(mesh, providers)}`}
-                        menuOpen={spawnMenuOpen}
-                        onStart={() => onStartAgent(mesh, null)}
-                        onToggleMenu={() => onOpenSpawnMenu(mesh)}
-                      />
-                      {onOpenPulls && <button className="chip-btn" onClick={() => onOpenPulls(mesh)}>Pull requests</button>}
-                      <button
-                        className="chip-btn"
-                        onClick={() => onOpenIssues(mesh)}
-                      >
-                        Issues
-                      </button>
-                      <button
-                        className="chip-btn"
-                        onClick={() => onOpenAgentNodes(mesh)}
-                      >
-                        Archive
-                      </button>
-                    </div>
-                    {creating === mesh.id ? (
-                      <div
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          gap: 8,
-                          fontSize: 12,
-                          color: "var(--accent)",
-                          padding: "8px 12px 12px",
-                        }}
-                      >
-                        <PulseDots /> Creating node…
-                      </div>
-                    ) : meshNodes.length === 0 ? (
-                      <div
-                        style={{
-                          fontSize: 12,
-                          color: "var(--text-faint)",
-                          padding: "8px 12px 12px",
-                          fontStyle: "italic",
-                        }}
-                      >
-                        No other agents in this mesh — tap + to start one
-                      </div>
-                    ) : (
-                      meshNodes.map((node) => (
-                        <NodeRow
-                          key={node.id}
-                          node={node}
-                          meshName={mesh.name}
-                          onClick={() =>
-                            onOpenNode(node, nodeInputContext(node))
-                          }
-                          providers={providers}
-                          circuitRun={circuitRuns.get(node.id)}
-                        />
-                      ))
-                    )}
-                  </section>
-
+    <section data-testid={`mesh-section-${mesh.id}`} aria-label={mesh.name}>
+      {/* One row of actions per mesh: start an agent, and everything else
+          (a blank node, pull requests, issues, the archive) behind More. */}
+      <SectionHeading
+        swatch={getMeshColor(mesh.id, mesh.color).hex}
+        actions={
+          <>
+            <SpawnSplitButton
+              label="New agent"
+              compact
+              provider={meshDefaultProvider(mesh, providers)}
+              testId={`mesh-spawn-${mesh.id}`}
+              ariaLabel={`Start a new agent in ${mesh.name} with ${meshDefaultLabel(mesh, providers)}`}
+              menuOpen={spawnMenuOpen}
+              onStart={() => onStartAgent(mesh, null)}
+              onToggleMenu={() => onOpenSpawnMenu(mesh)}
+            />
+            <button
+              onClick={() => setMeshActions(mesh)}
+              aria-label={`More actions for ${mesh.name}`}
+              data-testid={`mesh-actions-${mesh.id}`}
+              className="icon-btn"
+            >
+              <MoreIcon />
+            </button>
+          </>
+        }
+      >
+        {mesh.name}
+      </SectionHeading>
+      {creating === mesh.id ? (
+        <div className="mesh-note mesh-note-busy">
+          <PulseDots /> Creating node…
+        </div>
+      ) : meshNodes.length === 0 ? (
+        <div className="mesh-note">No other agents in this mesh</div>
+      ) : (
+        meshNodes.map((node) => (
+          <NodeRow
+            key={node.id}
+            node={node}
+            onClick={() => onOpenNode(node, nodeInputContext(node))}
+            providers={providers}
+            circuitRun={circuitRuns.get(node.id)}
+          />
+        ))
+      )}
+    </section>
   );
 }
