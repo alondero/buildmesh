@@ -43,7 +43,7 @@ the whole store (issue #1054).
 ## Alternatives considered
 
 - **A typed message bus between stores.** It would remove direct imports
-  between stores. Every other cross-store call already used the direct
+  between stores. Cross-store calls elsewhere already used the direct
   convention, and the test seams already in place (module mocks of
   `toastStore`, injected resolvers) gave the same isolation. A bus would add an
   indirection without improving testability, and an event published on it is

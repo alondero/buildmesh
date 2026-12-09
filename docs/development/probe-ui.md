@@ -63,7 +63,7 @@ expands the row again.
   can always be validated. A storage failure never blocks the state change.
 - **Search persistence is debounced.** `setGridSearchQuery` updates state
   immediately and writes storage after 300 ms of quiet; the other grid setters
-  are discrete clicks and write synchronously. Every setter is a no-op for an
+  are discrete clicks and write synchronously. Each of the five control setters is a no-op for an
   unchanged value.
 - **Request counters for imperative gestures.** `focusGridSearchRequest` and
   `openScopePickerRequest` are counters a producer bumps and a consumer's
