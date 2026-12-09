@@ -9,6 +9,8 @@ import { pushProbeWorkingSet, EMPTY_PROBE_WORKING_SET, type ProbeWorkingSet } fr
 
 export type AppSettingsTab = 'general' | 'providers' | 'harnesses' | 'autopilot' | 'prompts' | 'remote';
 
+export type ProjectSettingsView = 'general' | 'agents' | 'commands' | 'worktrees';
+
 export type { ProbeTab };
 
 export type ViewMode = 'single' | 'mesh' | 'chat' | 'pinned' | 'all';
@@ -182,6 +184,10 @@ interface UIState extends GridControls {
   focusCircuitRun: (runId: number) => void;
   consumeCircuitRunFocus: () => void;
 
+  pendingProjectSettingsView: ProjectSettingsView | null;
+  openProjectSettings: (view: ProjectSettingsView) => void;
+  consumeProjectSettingsView: () => void;
+
   omnibarOpen: boolean;
   omnibarMode: OmnibarMode;
   openOmnibar: (mode?: OmnibarMode) => void;
@@ -303,6 +309,18 @@ export const useUIStore = create<UIState>((set, get) => {
     consumeCircuitRunFocus: () => {
       if (get().pendingCircuitRunFocus === null) return;
       set({ pendingCircuitRunFocus: null });
+    },
+
+    pendingProjectSettingsView: null,
+
+    openProjectSettings: (view) => {
+      set({ pendingProjectSettingsView: view });
+      get().openProbeTab('properties');
+    },
+
+    consumeProjectSettingsView: () => {
+      if (get().pendingProjectSettingsView === null) return;
+      set({ pendingProjectSettingsView: null });
     },
 
     omnibarOpen: false,
