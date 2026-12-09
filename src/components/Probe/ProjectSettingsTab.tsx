@@ -56,7 +56,7 @@ import { useProbeResource, type ProbeLoadContext } from '../../lib/probeResource
 import { useEffect, useState, useCallback } from 'react';
 import { useMeshStore } from '../../stores/meshStore';
 import { useAgentNodeStore } from '../../stores/agentNodeStore';
-import { useUIStore } from '../../stores/uiStore';
+import { useUIStore, type ProjectSettingsView } from '../../stores/uiStore';
 import { useMeshSettingsStore, meshSettingsReady } from '../../stores/meshSettingsStore';
 import { useProbeContext } from '../../hooks/useProbeContext';
 import { useAsyncEffect } from '../../hooks/useAsyncEffect';
@@ -91,7 +91,7 @@ export async function loadProjectSettings({ meshId, meshPath, fallbackName }: Pr
   return null;
 }
 
-export type ProjectSettingsView = 'general' | 'agents' | 'commands' | 'worktrees';
+export type { ProjectSettingsView };
 
 export const PROJECT_SETTINGS_VIEWS: readonly {
   id: ProjectSettingsView;
@@ -312,7 +312,15 @@ export function ProjectSettingsTab() {
   // Launch Configuration whose harness is hidden on this host).
   const appWideDefaultLabel = useSpawnOptionLabel(providers, appWideDefault) ?? appWideDefault;
 
-  const [view, setView] = useState<ProjectSettingsView>('general');
+  const pendingProjectSettingsView = useUIStore((s) => s.pendingProjectSettingsView);
+  const consumeProjectSettingsView = useUIStore((s) => s.consumeProjectSettingsView);
+  const [view, setView] = useState<ProjectSettingsView>(() => pendingProjectSettingsView ?? 'general');
+
+  useEffect(() => {
+    if (pendingProjectSettingsView === null) return;
+    setView(pendingProjectSettingsView);
+    consumeProjectSettingsView();
+  }, [pendingProjectSettingsView, consumeProjectSettingsView]);
 
   // Without a focused mesh there is nothing to edit. The probe shell
   // already renders a friendlier "no project" empty state, so this is
