@@ -495,9 +495,8 @@ pub fn detect_installed_profiles() -> Vec<HarnessProfile> {
             let _ = NATIVE_WSL_PATH.set(path);
         }
     }
-    let mut executable_profiles =
-        current_executable_profiles(&path_dirs, &ext_refs, home.as_deref(), &|p| p.exists());
-    let mut profiles = detect_profiles(&path_dirs, &ext_refs, home.as_deref(), &|p| p.exists());
+    let (mut executable_profiles, mut profiles) =
+        installed_and_executable_profiles(&path_dirs, &ext_refs, home.as_deref(), &|p| p.exists());
     // Cline (issue #1773): its Windows install can live entirely off `PATH` —
     // the npm shim under `%APPDATA%\npm` and the direct platform binary under
     // `node_modules\@cline\cli-windows-x64\bin`. The stem sweep above already
@@ -539,15 +538,19 @@ pub fn detect_installed_profiles() -> Vec<HarnessProfile> {
     profiles
 }
 
-fn current_executable_profiles(
+fn installed_and_executable_profiles(
     path_dirs: &[PathBuf],
     exts: &[&str],
     home: Option<&Path>,
     exists: &dyn Fn(&Path) -> bool,
-) -> Vec<HarnessProfile> {
-    let mut profiles = detect_profiles(path_dirs, exts, home, exists);
-    profiles.retain(|profile| profile.executable.is_some());
-    profiles
+) -> (Vec<HarnessProfile>, Vec<HarnessProfile>) {
+    let installed = detect_profiles(path_dirs, exts, home, exists);
+    let executables = installed
+        .iter()
+        .filter(|profile| profile.executable.is_some())
+        .cloned()
+        .collect();
+    (executables, installed)
 }
 
 /// Start only after the synchronous preferences merge has finished. This worker
@@ -1804,50 +1807,64 @@ mod tests {
     }
 
     #[test]
-    fn native_agy_with_config_keeps_the_generic_selection_on_windows() {
+    fn native_config_corroborated_binaries_keep_the_generic_selection_on_windows() {
         use crate::agent::provider::Platform;
         use crate::models::EnvType;
-        let path_dirs = dirs(&[r"C:\Users\me\AppData\Local\agy\bin"]);
+        let path_dirs = dirs(&[
+            r"C:\Users\me\AppData\Local\agy\bin",
+            r"C:\Users\me\AppData\Roaming\npm",
+        ]);
         let home = PathBuf::from(r"C:\Users\me");
         let exists = fake_fs(&[
             r"C:\Users\me\AppData\Local\agy\bin\agy.EXE",
             r"C:\Users\me\.gemini/antigravity-cli",
+            r"C:\Users\me\AppData\Roaming\npm\dsh.CMD",
+            r"C:\Users\me\.dsh",
         ]);
-        let ids: Vec<String> =
-            super::current_executable_profiles(&path_dirs, &["", ".EXE"], Some(&home), &exists)
-                .into_iter()
-                .map(|p| p.id)
-                .collect();
-        assert_eq!(ids, vec!["agy".to_string()]);
-        let profile = |id: &str, runtime| crate::preferences::HarnessProfile {
-            id: id.into(),
-            name: "Antigravity".into(),
-            harness: "agy".into(),
-            runtime,
-            wsl_distro: (runtime == Some(EnvType::Wsl)).then(|| "Ubuntu".into()),
-            executable: None,
-        };
-        let profiles = vec![
-            profile("agy", None),
-            profile("agy-windows", Some(EnvType::Windows)),
-            profile("agy-wsl-5562756e7475", Some(EnvType::Wsl)),
-        ];
-        let menu = super::preferred_profiles_with_executables(
-            &profiles,
-            Platform::Windows,
-            Some("Ubuntu"),
-            Some(&ids),
+        let (executables, _) = super::installed_and_executable_profiles(
+            &path_dirs,
+            &["", ".EXE", ".CMD"],
+            Some(&home),
+            &exists,
         );
-        let agy = menu.iter().find(|p| p.harness == "agy").unwrap();
-        assert_ne!(agy.runtime, Some(EnvType::Wsl), "got {menu:?}");
+        let ids: Vec<String> = executables.into_iter().map(|p| p.id).collect();
+        for harness in super::CONFIG_CORROBORATED {
+            assert!(
+                ids.iter().any(|id| id == harness),
+                "{harness} missing from {ids:?}"
+            );
+            let profile = |id: String, runtime| crate::preferences::HarnessProfile {
+                id,
+                name: harness.to_string(),
+                harness: harness.to_string(),
+                runtime,
+                wsl_distro: (runtime == Some(EnvType::Wsl)).then(|| "Ubuntu".into()),
+                executable: None,
+            };
+            let profiles = vec![
+                profile(harness.to_string(), None),
+                profile(format!("{harness}-windows"), Some(EnvType::Windows)),
+                profile(format!("{harness}-wsl-5562756e7475"), Some(EnvType::Wsl)),
+            ];
+            let menu = super::preferred_profiles_with_executables(
+                &profiles,
+                Platform::Windows,
+                Some("Ubuntu"),
+                Some(&ids),
+            );
+            let chosen = menu.iter().find(|p| p.harness == *harness).unwrap();
+            assert_ne!(chosen.runtime, Some(EnvType::Wsl), "got {menu:?}");
+        }
     }
 
     #[test]
-    fn config_dir_only_install_is_not_a_current_executable() {
+    fn config_dir_only_install_is_installed_but_not_a_current_executable() {
         let home = PathBuf::from("/home/me");
         let exists = fake_fs(&["/home/me/.gemini/antigravity-cli"]);
-        let profiles = super::current_executable_profiles(&[], &[""], Some(&home), &exists);
-        assert!(profiles.is_empty(), "got {profiles:?}");
+        let (executables, installed) =
+            super::installed_and_executable_profiles(&[], &[""], Some(&home), &exists);
+        assert!(executables.is_empty(), "got {executables:?}");
+        assert!(installed.iter().any(|p| p.id == "agy"), "got {installed:?}");
     }
 
     /// Command Code ships `~/.commandcode/` for config and auth credentials alongside the `cmdc`/`cmd` binary.
