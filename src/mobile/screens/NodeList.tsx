@@ -27,7 +27,6 @@ import { usePullToRefresh } from "../usePullToRefresh";
 import CaptureIdea from "./CaptureIdea";
 import { isSignalHealthProblem, nodeInputRequest, signalCapabilitiesForNode } from "../../lib/status";
 
-/** The home screen's two panes: the agent list, and Capture. */
 export type HomeView = "agents" | "capture";
 
 type Props = {
@@ -279,7 +278,7 @@ export default function NodeList({
     const textMatches =
       `${node.name} ${node.branch} ${mesh?.name} ${node.provider}`
         .toLowerCase()
-        .includes(query.toLowerCase());
+        .includes(query.trim().toLowerCase());
     return (
       textMatches &&
       (filter === "all" ||
@@ -353,12 +352,6 @@ export default function NodeList({
   // because they're already rendered in the "Needs attention" section above;
   // including them too would render each awaiting-input node twice (once
   // pinned, once under its mesh).
-  // Three shapes of one list:
-  //  - nothing narrowed: the attention sections, then every mesh without the
-  //    nodes those sections already show;
-  //  - narrowed to "Need you": the attention sections alone;
-  //  - a search, or "Running": plain rows under their mesh, attention nodes
-  //    included, and meshes with no match left out.
   const searching = query.trim() !== "";
   const narrowed = searching || filter !== "all";
   const showAttention = !searching && filter !== "running";
@@ -495,9 +488,6 @@ export default function NodeList({
           )}
         </>
       )}
-      {/* Agents and Usage flank Capture, the one thing the phone creates.
-          Usage is a screen of its own, so its button navigates rather than
-          selecting a pane here. */}
       <nav className="mobile-nav" aria-label="Main navigation">
         <button disabled={captureBusy} aria-current={activeView === "agents" ? "page" : undefined} onClick={() => goToView("agents")}>
           <AgentsIcon size={22} />

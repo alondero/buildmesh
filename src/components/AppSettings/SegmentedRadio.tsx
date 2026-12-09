@@ -1,12 +1,3 @@
-/**
- * One connected segmented control over native radios.
- *
- * The inputs stay real radios — arrow keys, form semantics and the
- * `data-testid` hooks are the browser's — and are visually hidden; the label
- * is the segment. Selection is the quiet neutral fill a filter takes
- * (DESIGN.md, Probe selection controls): a setting is a choice, not
- * navigation, so it does not wear the accent.
- */
 export function SegmentedRadio<T extends string | number>({ id, name, label, options, value, onChange, disabled }: {
   id: string;
   name: string;

@@ -34,7 +34,7 @@
  *
  * Typography
  * ----------
- * Sized for the probe dock's `text-micro` body (see
+ * Sized for the probe dock's `text-2xs` body (see
  * `docs/development/probe-ui-checklist.md` §2 — 240px is the width to design
  * for): headings stay at body size with weight/colour doing the work,
  * margins are 4px-scale, code is `font-mono` on a pill, fenced blocks scroll

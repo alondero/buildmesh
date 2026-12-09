@@ -421,8 +421,6 @@ describe('ProbeToolRail (ADR-0032)', () => {
     });
 
     const tab = screen.getByRole('tab', { name: 'GitHub' });
-    // Tabs are icons at every width: the name is the tooltip and the
-    // accessible name, never visible text that could truncate.
     expect(tab.textContent).toBe('');
     expect(tab.getAttribute('aria-label')).toBe('GitHub');
     expect(tab.getAttribute('title')).toBe('GitHub');

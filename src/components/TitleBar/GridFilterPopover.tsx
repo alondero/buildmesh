@@ -16,11 +16,6 @@ export function GridFilterPopover() {
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
-  // The monotonic focus request counter, bumped by App.tsx on every
-  // `focus-grid-search` shortcut press. Each distinct bump opens the panel
-  // and lands in the search box with its text selected, so the next
-  // keystroke replaces the previous search. The `> 0` guard keeps the
-  // panel closed on first mount with the default counter.
   const focusRequest = useUIStore(s => s.focusGridSearchRequest);
   const [focusPending, setFocusPending] = useState(false);
   useLayoutEffect(() => {
@@ -56,8 +51,6 @@ export function GridFilterPopover() {
         data-testid="grid-filter-trigger" data-active={changed}
         className={`flex min-h-[24px] min-w-[24px] items-center justify-center gap-1 rounded-md px-1.5 text-micro hover:bg-bg-card-hover ${open || changed ? 'bg-bg-card-hover text-text-primary' : 'text-text-secondary'}`}>
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M3 5h18M6 12h12M10 19h4" /></svg>
-        {/* The count is a readout of an active filter, so it takes space only
-            while one is set; at rest the control is its icon. */}
         {changed && <span aria-live="polite" data-testid="grid-filter-count">{count}/{scopedCount}</span>}
         {activeCount > 0 && <span className="text-accent-cyan">({activeCount})</span>}
       </button>
@@ -70,9 +63,6 @@ export function GridFilterPopover() {
           <input ref={searchRef} type="search" value={query} placeholder="Filter by name…" aria-label="Search nodes"
             data-testid="grid-search-input" className={`${fieldClass} placeholder:text-text-muted outline-none focus:border-accent-cyan`}
             onChange={e => actions.setGridSearchQuery(e.target.value)}
-            // First Escape clears the text and keeps the box focused; with
-            // nothing to clear the key reaches the panel, which closes and
-            // returns focus to the trigger.
             onKeyDown={e => {
               if (e.key !== 'Escape' || query === '') return;
               e.preventDefault();

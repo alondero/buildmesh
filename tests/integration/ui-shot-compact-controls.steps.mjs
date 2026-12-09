@@ -160,7 +160,6 @@ export default async function ({ page }) {
     const after = await backgroundOf(viewSelector);
     const labelAfter = await colourOf(activeLabel);
     expect(after, `View selector background did not change on hover (${theme})`).not.toBe(before);
-    // The primary text names the active View Mode — a hover must not overwrite it.
     expect(labelAfter, `View selector label colour changed on hover (${theme})`).toBe(labelBefore);
     console.log(
       `[compact-controls] View selector hover (${theme}): background ${before} -> ${after}, `
@@ -170,8 +169,6 @@ export default async function ({ page }) {
   }
 
   // --- The removable filter chips --------------------------------------
-  // The grid's name filter is the first field of the filter panel; the bar
-  // itself holds only the filter trigger.
   await page.getByTestId('grid-filter-trigger').click();
   const search = page.getByTestId('grid-search-input');
   await expect(search).toBeVisible();

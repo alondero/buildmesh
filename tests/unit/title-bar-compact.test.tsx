@@ -292,7 +292,6 @@ describe('folded utilities return focus to More when their modal closes (#2421 r
     const panel = openMore();
     expect(within(panel).getByRole('button', { name: 'Settings', exact: true }).textContent).toBe('Settings');
     expect(within(panel).getByRole('button', { name: 'Mobile remote access', exact: true }).textContent).toBe('Mobile remote access');
-    // Usage keeps its help as a description, not as permanent row text.
     const usage = within(panel).getByTestId('titlebar-overflow-usage');
     expect(usage.textContent).toBe('Usage');
     expect(usage.getAttribute('aria-description')).toBeTruthy();
@@ -354,8 +353,6 @@ describe('utilities fold into More below 1700px', () => {
     }
     expect(screen.queryByRole('button', { name: 'Open settings' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Open mobile remote access' })).toBeNull();
-    // The bar's one search field is the command field; the grid's name
-    // filter lives in the filter popover, not in the bar.
     expect(screen.queryByTestId('grid-search-input')).toBeNull();
     expect(screen.getByTestId('grid-filter-trigger')).toBeTruthy();
     // More keeps its visible label at compact widths: it is now the only
@@ -401,7 +398,6 @@ describe('utilities fold into More below 1700px', () => {
 
   it('lists only the folded utilities: no Probe destination rows', async () => {
     await renderAt(1280);
-    // An open Probe tool is not named by More either: it has no row here.
     act(() => useUIStore.getState().openProbeTab('review'));
     expect(screen.getByRole('button', { name: 'More' }).title).toBe('Usage, terminal text size, settings and mobile access');
     const panel = openMore();
@@ -435,8 +431,6 @@ describe('1700–1999px: labelled segments and labelled utility pills', () => {
     expect(screen.getByTestId('scope-indicator')).toBeTruthy();
     expect(screen.queryByTestId('view-selector')).toBeNull();
     expect(screen.getByTestId('titlebar-usage')).toBeTruthy();
-    // The utilities are back in the bar as labelled pills, so there is
-    // nothing to overflow and More is not rendered.
     expect(screen.queryByTestId('titlebar-overflow')).toBeNull();
   });
 

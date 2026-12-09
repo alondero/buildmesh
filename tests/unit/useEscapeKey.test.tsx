@@ -194,7 +194,6 @@ describe('useEscapeKey — LIFO priority (the double-fire fix)', () => {
 
 describe('useEscapeKey — bubble-phase opt-out', () => {
   it('element-level stopPropagation prevents the dispatcher from firing', () => {
-    // GridFilterPopover's search input uses this exact pattern to keep Escape
     // from closing a parent modal while the user is editing the search
     // input. The dispatcher is on bubble phase precisely so this works.
     const onEscape = vi.fn();

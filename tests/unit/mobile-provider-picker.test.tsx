@@ -123,7 +123,6 @@ async function openPicker(): Promise<void> {
     expect(screen.getByTestId("node-list")).toBeTruthy();
   });
 
-  // "New blank node" lives in the mesh's More sheet.
   fireEvent.click(screen.getByTestId("mesh-actions-1"));
   fireEvent.click(screen.getByTestId("new-node-1"));
   await waitFor(() => {

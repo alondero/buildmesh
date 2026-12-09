@@ -119,22 +119,6 @@ function InterfaceTextSizeControl() {
   );
 }
 
-/**
- * Text density — issue #2739.
- *
- * A second lever beside the interface text size, and deliberately separate
- * from it. The slider makes text bigger; the density chooses which of the
- * two type ladders the app renders with. Comfortable (the default) sets a
- * functional label at 13px — the size the interface reads at. Compact sets it
- * at 11.375px and the metadata role at 9.75px. Compact is a ladder, not a
- * restoration of the old screens: before the roles existed every surface
- * chose its own size, so this dialog's chrome follows the label ladder in
- * both densities.
- *
- * Like the theme radio, this is not a dirty draft: `setTypeDensity` writes
- * localStorage and the `data-type-density` attribute synchronously, so
- * there is no half-saved state for a "Discard changes?" prompt to protect.
- */
 function TypeDensityControl() {
   const density = useTypeDensity();
 
@@ -510,9 +494,6 @@ export function GeneralPane() {
             </>
           }
         >
-          {/* Controlled: the picker is always in step with the active theme
-              (setTheme is synchronous). Each click commits at once — no Save
-              button, no dirty site, no rollback. */}
           <SegmentedRadio id="theme-radio-group" name="theme" label="Theme"
             value={themeDraft} onChange={handleSaveTheme}
             options={[
@@ -539,17 +520,13 @@ export function GeneralPane() {
           <InterfaceTextSizeControl />
         </SettingsRow>
 
-        {/* Text density sits beside the text size because the two answer
-            different questions: the slider asks "how big?", the density asks
-            "which ladder?" — comfortable (13px functional labels) or compact
-            (11.375px functional labels). */}
         <SettingsRow
           label="Text density"
           summary="How large the app's functional labels — task names, action labels, form labels — are drawn."
           details={
             <>
               Comfortable draws a functional label at 13px, the size the interface
-              reads at. Compact draws it at 11.375px for workflows that want the
+              reads at. Compact draws it at 11px for workflows that want the
               denser presentation. Terminals are unaffected either way.
             </>
           }

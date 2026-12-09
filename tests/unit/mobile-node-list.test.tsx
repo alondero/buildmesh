@@ -1288,9 +1288,6 @@ describe("NodeList", () => {
     // The live list maps `"claude"` → `"Claude Code"`, distinct from the
     // raw provider id a node carries. Issue #815's "row subtitle should
     // show the label, not the id" only holds if this lookup wins — and
-    // the status mark must read STATUS_CONFIG.hex (e.g. `#00d4ff` for
-    // `running`), not the legacy hardcoded hex from the deleted
-    // `STATUS_META`.
     // (The node's `provider` field is overridden to `"claude"` so the
     // lookup hits the live row; otherwise the `?? node.provider` fallback
     // branch fires and the test would be passing for the wrong reason.)
@@ -1330,30 +1327,22 @@ describe("NodeList", () => {
       expect(screen.getByTestId("node-list")).toBeTruthy();
     });
 
-    // Wait for the live provider fetch to land — without it, the chip's
-    // title falls back to the raw provider id (per the `?? node.provider`
     // branch in NodeRow).
     const row1 = screen.getByTestId("node-1");
     const avatar = () => row1.querySelector('[data-testid="node-avatar"]');
     await waitFor(() => {
       expect(avatarTitle(row1)).toBe("Claude Code");
     });
-    // The provider is named by the trailing chip, not by text in the row.
     expect(row1.lastElementChild).toBe(avatar());
     expect(row1.querySelector(".node-row-text")?.textContent).toBe("node-1Running");
-    // The attention card still spells the friendly label out.
     expect(screen.getByTestId("node-3").textContent).toContain("Claude Code");
 
-    // The row leads with the status mark, and both it and the status label
-    // take their colour from STATUS_CONFIG (jsdom normalizes hex → rgb(),
-    // so compare via `hexToRgbString`).
     const glyph = row1.firstElementChild as HTMLElement;
     expect(glyph.getAttribute("data-testid")).toBe("status-glyph");
     expect(glyph.getAttribute("data-shape")).toBe("solid"); // running
     expect(glyph.style.color).toBe(hexToRgbString("#00d4ff"));
     expect(screen.getByTestId("node-status-1").style.color).toBe(hexToRgbString("#00d4ff"));
     // Issue #1377: the awaiting-input node renders as a triage-deck card
-    // (amber ring via .deck-card), so only the running node is a NodeRow.
     expect(screen.getByTestId("attn-card-3")).toBeTruthy();
   });
 
@@ -2178,10 +2167,6 @@ describe("NodeList", () => {
 });
 
 
-/**
- * The Agents screen: one list where the old Overview and Work screens were,
- * narrowed by the summary strip and the search field.
- */
 describe("Agents screen", () => {
   const website: Mesh = { ...mesh, id: 2, name: "website" };
 
@@ -2208,7 +2193,6 @@ describe("Agents screen", () => {
     );
   }
 
-  /** Whether `first` comes before `second` in the document. */
   const precedes = (first: Element, second: Element) =>
     Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
 
@@ -2217,7 +2201,6 @@ describe("Agents screen", () => {
       (value) => screen.getByTestId(`summary-${value}`).getAttribute("aria-pressed") === "true",
     );
 
-  /** A running, an idle and a waiting node in one mesh; a failed one alone in the other. */
   function mockMixedWorkspace() {
     return mockApi(
       [
@@ -2238,7 +2221,6 @@ describe("Agents screen", () => {
     expect(within(list).getAllByRole("heading", { level: 1 }).map((h) => h.textContent)).toEqual(["Agents"]);
     expect(within(list).getByRole("heading", { level: 1 }).className).toContain("visually-hidden");
 
-    // The strip is the first thing in the list, then the search field.
     const strip = screen.getByTestId("summary-strip");
     expect(within(strip).getAllByRole("button").map((b) => b.textContent)).toEqual([
       "2Need you",
@@ -2261,14 +2243,12 @@ describe("Agents screen", () => {
     expect(within(problems).getByText("Check these first")).toBeTruthy();
     expect(within(problems).getByTestId("node-4")).toBeTruthy();
     expect(within(waiting).getByTestId("attn-card-3")).toBeTruthy();
-    // Each node is listed once: the mesh sections leave out what is above.
     expect(within(first).getByTestId("node-1")).toBeTruthy();
     expect(within(first).getByTestId("node-2")).toBeTruthy();
     expect(within(first).queryByTestId("node-3")).toBeNull();
     expect(within(second).queryByTestId("node-4")).toBeNull();
     expect(second.textContent).toContain("No other agents in this mesh");
 
-    // What the merged screen dropped.
     expect(screen.queryByRole("button", { name: /^Idle/ })).toBeNull();
     expect(screen.queryByText(/Capture an idea/)).toBeNull();
     expect(screen.queryByText(/all clear/i)).toBeNull();
@@ -2288,7 +2268,6 @@ describe("Agents screen", () => {
     expect(screen.queryByTestId("node-1")).toBeNull();
     expect(screen.queryByText("Nothing needs you right now.")).toBeNull();
 
-    // Tapping the pressed count returns to everything.
     fireEvent.click(screen.getByTestId("summary-attention"));
     expect(pressed()).toEqual(["all"]);
     expect(screen.getByTestId("mesh-section-1")).toBeTruthy();
@@ -2308,7 +2287,6 @@ describe("Agents screen", () => {
     expect(screen.queryByRole("region", { name: "Problems" })).toBeNull();
     expect(screen.queryByTestId("attention-section")).toBeNull();
 
-    // A search does the same, and an attention node is an ordinary row in it.
     fireEvent.click(screen.getByTestId("summary-all"));
     fireEvent.change(screen.getByLabelText("Search agents"), { target: { value: "NODE-3" } });
     expect(screen.queryByTestId("attention-section")).toBeNull();
@@ -2318,7 +2296,6 @@ describe("Agents screen", () => {
     expect(screen.queryByTestId("node-1")).toBeNull();
     expect(screen.queryByTestId("mesh-section-2")).toBeNull();
 
-    // The failed node is found under its own mesh, by mesh name.
     fireEvent.change(screen.getByLabelText("Search agents"), { target: { value: "website" } });
     expect(within(screen.getByTestId("mesh-section-2")).getByTestId("node-4")).toBeTruthy();
     expect(screen.queryByTestId("mesh-section-1")).toBeNull();
@@ -2351,18 +2328,15 @@ describe("Agents screen", () => {
 
     const nav = screen.getByRole("navigation", { name: "Main navigation" });
     const buttons = within(nav).getAllByRole("button");
-    // The label is the whole text: the icons are SVG, not Unicode symbols.
     expect(buttons.map((b) => b.textContent)).toEqual(["Agents", "Capture", "Usage"]);
     for (const button of buttons) {
       expect(button.querySelector('svg[aria-hidden="true"]')).toBeTruthy();
     }
     expect(buttons.map((b) => b.getAttribute("aria-current"))).toEqual(["page", null, null]);
-    // Usage is in the nav only; the app bar no longer carries it.
     expect(screen.getAllByRole("button", { name: "Usage" })).toEqual([buttons[2]]);
 
     fireEvent.click(buttons[2]);
     expect(onOpenUsage).toHaveBeenCalledTimes(1);
-    // Usage is its own screen, so the list stays the selected pane.
     expect(buttons[0].getAttribute("aria-current")).toBe("page");
 
     fireEvent.click(buttons[1]);
@@ -2371,7 +2345,6 @@ describe("Agents screen", () => {
     fireEvent.click(buttons[0]);
     expect(await screen.findByTestId("node-list")).toBeTruthy();
 
-    // Without a handler there is nowhere to go, so the button is disabled.
     view.unmount();
     renderList();
     await screen.findByTestId("node-list");
@@ -2399,17 +2372,14 @@ describe("Agents screen", () => {
     expect(within(heading).getByTestId("mesh-actions-1").getAttribute("aria-label")).toBe(
       "More actions for buildmesh",
     );
-    // A mesh's own colour wins over the palette default.
     expect(
       within(screen.getByTestId("mesh-section-2")).getByTestId("mesh-swatch").style.background,
     ).toBe(hexToRgbString("#123456"));
 
-    // No chip row and no quick-create button: those moved behind More.
     for (const name of [/Pull requests/, /Issues/, /Archive/]) {
       expect(within(section).queryByRole("button", { name })).toBeNull();
     }
     expect(screen.queryByTestId("new-node-1")).toBeNull();
-    // Rows under their own mesh heading do not repeat the mesh name.
     expect(within(section).getByTestId("node-1").querySelector(".node-row-text")?.textContent).toBe(
       "node-1Running",
     );
@@ -2436,14 +2406,12 @@ describe("Agents screen", () => {
     expect(within(sheet).getByTestId("mesh-sheet-discovered-nodes").textContent).toContain("Archive");
     expect(within(sheet).getByTestId("mesh-sheet-issues").textContent).toContain("GitHub Issues");
 
-    // "New blank node" swaps the sheet for the provider picker.
     fireEvent.click(within(sheet).getByTestId("new-node-1"));
     expect(screen.queryByTestId("mesh-actions-sheet")).toBeNull();
     expect(await screen.findByTestId("provider-picker")).toBeTruthy();
     expect(await screen.findByTestId(`provider-${QUICK_PROVIDER.id}`)).toBeTruthy();
     expect(onOpenPulls).not.toHaveBeenCalled();
 
-    // The other rows close the sheet and hand the mesh to their screen.
     const handlers = [
       ["mesh-sheet-pulls", onOpenPulls],
       ["mesh-sheet-discovered-nodes", onOpenAgentNodes],
@@ -2488,7 +2456,6 @@ describe("NodeRow", () => {
       expect(glyph.tagName.toLowerCase()).toBe("svg");
       expect(glyph.getAttribute("data-testid")).toBe("status-glyph");
       expect(glyph.getAttribute("data-shape")).toBe(shape);
-      // Decorative: the second line says the status in words.
       expect(glyph.getAttribute("aria-hidden")).toBe("true");
       expect(button.querySelector(".node-row-name")?.textContent).toBe("node-1");
       expect(screen.getByTestId("node-status-1").textContent).toBe(label);
@@ -2502,7 +2469,6 @@ describe("NodeRow", () => {
     const inMesh = row(node);
     expect(meta(inMesh)).toBe("Idle · feature/deck");
     expect(inMesh.textContent).not.toContain("Mesh:");
-    // No provider text in the row: the trailing chip names it.
     expect(inMesh.querySelector(".node-row-text")?.textContent).toBe("node-1Idle · feature/deck");
     expect(inMesh.lastElementChild?.getAttribute("data-testid")).toBe("node-avatar");
     expect(avatarTitle(inMesh)).toBe("anthropic");
@@ -2515,11 +2481,6 @@ describe("NodeRow", () => {
   });
 });
 
-/**
- * The provider name a NodeRow's trailing chip carries. The row no longer
- * spells the provider out, so this is where the live label lands: a `title`
- * attribute on an image or glyph mark, a `<title>` child on an inline SVG.
- */
 function avatarTitle(row: HTMLElement): string | null {
   const chip = row.querySelector('[data-testid="node-avatar"]');
   return (

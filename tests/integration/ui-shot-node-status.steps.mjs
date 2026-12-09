@@ -124,7 +124,6 @@ export default async function ({ page, invoke }) {
     await expect(questionCard.getByTestId(`attn-choices-${question.id}`)).toContainText('Hotfix');
     await expect(questionCard.getByTestId(`attn-open-${question.id}`)).toBeEnabled();
 
-    // A search lists every match as a plain row under its mesh.
     await mobile.getByRole('searchbox', { name: 'Search agents' }).fill('Node status verification');
     await expect(mobile.getByText('Waiting for background work', { exact: true }).first()).toBeVisible();
     const bounds = await mobile.evaluate(() => ({ scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth }));

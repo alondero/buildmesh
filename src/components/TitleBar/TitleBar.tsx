@@ -487,27 +487,6 @@ export function TitleBar() {
 
   return (
     <>
-      {/* The centred grid — `minmax(0,1fr) auto minmax(0,1fr)` from 1300px up —
-          gives both side tracks half of what the command field leaves, so the
-          field lands on the window's centre line (issue #1375). Below 1300px
-          the field yields to the side clusters: the tracks are content-sized
-          there, so the field sits right of centre.
-
-          The side tracks are CAPPED, and issue 2683 widened the left cluster
-          (the grid controls joined it in every mode except Single; it now
-          holds the view switcher and the filter control, and the grid search
-          widths quoted here date from when the search input sat in the bar).
-          The cap is what
-          makes that work — the cluster shrinks instead of running under the
-          field — but the cluster's MINIMUM width grows with the interface text
-          size, and the capped track has to hold that minimum. Measured in the
-          mock-IPC Chromium harness across both window chrome layouts (on
-          macOS the traffic lights live in the LEFT cluster, so that cluster is
-          the wider one and the ladder has to hold it) at 100% and 150% text:
-          1300px is the round width at which the capped track holds the
-          cluster at BOTH text sizes — 512px of track against 508px of
-          cluster, the grid search at its `min-w-24` floor at 150%. From there
-          up the field is centred (0px off) and no header cell overflows. */}
       <header
         data-tauri-drag-region
         className="grid h-14 shrink-0 grid-cols-[auto_minmax(0,1fr)_auto] items-stretch bg-bg-surface border-b border-border-subtle select-none min-[1300px]:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]"
@@ -534,12 +513,6 @@ export function TitleBar() {
             </div>
           )}
           <Wordmark />
-          {/* #2074 — the scope indicator names the effective scope (the one
-              `deriveScope` value) and doubles as the Mesh picker, between the
-              switcher that picks the View Mode and the filter control
-              that narrows it. Issue 2421 — below the labelled tier both fold into
-              one `ViewSelector` that names the view and scope in text, so a
-              narrow window never shows a row of unlabelled mode glyphs. */}
           {labelledSwitcher ? (
             <>
               <ViewModeSwitcher />

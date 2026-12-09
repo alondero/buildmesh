@@ -256,9 +256,6 @@ describe('light theme token coverage (#734)', () => {
 
 describe('status token layering (#741)', () => {
   it('light --color-status-idle is the neutral text-secondary value, not the running cyan', () => {
-    // Idle is neutral in both themes; running keeps the light cyan-600
-    // step (#0891b2), the smallest darkening of the brand cyan that
-    // clears WCAG 1.4.11 for non-text UI on a near-white bg.
     expect(readLightToken('status-idle')).toBe(readLightToken('text-secondary'));
     expect(readLightToken('status-running')).toBe('#0891b2');
   });

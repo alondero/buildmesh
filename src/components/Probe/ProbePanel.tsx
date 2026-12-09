@@ -124,13 +124,6 @@ function ProbePanelContent() {
         title="Close panel"
         aria-label="Close panel"
       >
-        {/* Lucide `panel-right-close` — chevron points right, toward the
-            edge the right-side dock collapses into. (The previous path
-            `m10 9-3 3 3 3` was `panel-right-open`'s left-pointing
-            chevron — the reopen affordance, not the close one.) With
-            the rail gone the close fully hides the inspector; the
-            palette, the title-bar Usage action, and contextual entries
-            reopen it (issue 1375). */}
         <svg
           width="14"
           height="14"
@@ -204,23 +197,13 @@ function ProbePanelContent() {
         aria-label="Probe panel"
         className="flex flex-col h-full w-full overflow-hidden border-l border-border-subtle"
       >
-        {/* Tool rail — working-set destinations as icon tabs, the grouped
-            "All tools" menu (ADR-0032) and the close button. Sits outside
-            the body scroller per probe-ui-checklist.md §1 (toolbars are
-            shrink-0 siblings of the scroller). Renders only while the panel
-            is open — ADR-0030's closed-render discipline is unchanged. */}
         <ProbeToolRail narrow={bodyWidth < LABEL_COLLAPSE_WIDTH} trailing={closeButton} />
 
-        {/* One context line: the destination's name, then the subject it is
-            showing. The rail above already shows the destination's icon, so
-            the line spends its width on the two names. */}
         <div
           data-testid="probe-context-header"
           className="flex min-w-0 items-center gap-2 border-b border-border-subtle px-3 py-1.5"
           style={meshColor ? { backgroundColor: `${meshColor.hex}14` } : undefined}
         >
-              {/* Destination name. It never truncates; the subject beside it
-                  gives way first and keeps its full text in the disclosure. */}
               <span
                 data-testid="probe-context-title"
                 title={activeDef.label}
@@ -228,13 +211,6 @@ function ProbePanelContent() {
               >
                 {activeDef.label}
               </span>
-              {/* The subject disclosure (issue 2075): the guarantee that the
-                  destination's subject is visible while the user reads a diff
-                  or a file tree — with two Agent Nodes in one Mesh, Agent
-                  Changes swaps subject and Project Files swaps working tree
-                  as focus moves. It renders at the destination name's size in
-                  `text-text-primary`; weight separates the two. Glyph + text
-                  carry the meaning, so colour is never the only signal. */}
               <details
                 ref={scopeRef}
                 className="group relative min-w-0 flex-1"
@@ -355,9 +331,6 @@ function ProbeContextEmptyState({ context }: { context: ProbeContext }) {
         : 'Mesh lens: add a Mesh in the sidebar to inspect its files, changes, and settings here.'}
       testId="probe-context-empty"
     />
-    {/* Every Mesh is one click away, in its own colour — the same identity
-        the sidebar and the scope line use. The list scrolls inside the
-        empty state, so a long list never pushes the hint off the panel. */}
     {context.lens === 'mesh' && meshes.length > 0 && <ul aria-label="Inspect Mesh"
       className="mt-1 flex max-h-[40%] w-full min-w-0 max-w-[240px] flex-col gap-1 overflow-y-auto">
       {meshes.map(mesh => <li key={mesh.id} className="min-w-0">

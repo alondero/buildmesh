@@ -1,5 +1,5 @@
 import { DestinationRow } from '../DestinationRow';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useClickOutside } from '../../hooks/useClickOutside';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { useUIStore } from '../../stores/uiStore';
@@ -10,17 +10,6 @@ import { TerminalTextSize } from './ZoomControl';
 import { TOOL_DISCOVERY_TILES } from '../CommandOmnibar/toolDiscovery';
 import { dropdownId } from '../../lib/dropdownId';
 
-/**
- * Title-bar overflow for the utilities a narrow window cannot keep in the bar.
- * It holds no Probe destinations: those live on the Probe's own rail and in
- * the command palette, so each has one home in the chrome.
- *
- * It is a disclosure dialog rather than an ARIA `menu` on purpose: the panel
- * holds plain buttons, so Tab order, Enter, and Escape all work without a
- * roving-tabindex implementation — the same contract `ZoomControl` already
- * establishes for the popover in this cluster (Escape returns focus to the
- * trigger; an outside click closes without stealing focus).
- */
 
 const OVERFLOW_ID = dropdownId('titlebar', 'tools-overflow');
 
@@ -42,13 +31,6 @@ function MoreIcon({ className }: { className?: string }) {
   );
 }
 
-/**
- * `includeUtilities` — below `UTILITIES_IN_BAR_MIN_WIDTH` the title bar folds
- * its Usage, Zoom, Settings and Mobile pills into this panel (#2421): progressive
- * disclosure that keeps each utility labelled and keyboard reachable. Above
- * that width the pills are in the bar and there is nothing to overflow, so
- * the control is not rendered.
- */
 export function TitleBarOverflow({ includeUtilities = false }: { includeUtilities?: boolean }) {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -65,6 +47,8 @@ export function TitleBarOverflow({ includeUtilities = false }: { includeUtilitie
 
   useClickOutside(open ? OVERFLOW_ID : null, () => setOpen(false));
   useEscapeKey(closeAndReturnFocus, open);
+
+  useEffect(() => { if (!includeUtilities) setOpen(false); }, [includeUtilities]);
 
   if (!includeUtilities) return null;
 

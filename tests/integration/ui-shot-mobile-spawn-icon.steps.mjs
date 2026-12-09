@@ -94,7 +94,6 @@ export default async function ({ page }) {
   });
 
   await page.goto(`${new URL(page.url()).origin}/mobile/index.html`, { waitUntil: 'domcontentloaded' });
-  // The home screen opens on the Agents list, where the mesh sections are.
   await expect(page.getByTestId('node-list')).toBeVisible();
   // The mesh card's quick-spawn half: the pinned default's brand mark beside
   // the label, and the mark is the registered brand rather than a grey dot.

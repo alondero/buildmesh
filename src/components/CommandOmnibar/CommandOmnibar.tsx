@@ -352,8 +352,6 @@ function OmnibarPalette({ mode, onClose }: { mode: OmnibarMode; onClose: () => v
       ? toolTileId(activeTileTab)
       : undefined;
 
-  // A list scoped to one kind (`>` commands, `@` nodes) would repeat the same
-  // tag on every row; the tag earns its column only when kinds are mixed.
   const mixedCategories = new Set(results.map((result) => result.item.category)).size > 1;
 
   return (
@@ -576,7 +574,6 @@ function ResultRow({
   result: FuzzyResult;
   active: boolean;
   index: number;
-  /** The kind tag tells rows apart only in a list that mixes kinds. */
   showCategory: boolean;
   onMouseDown: (e: ReactMouseEvent) => void;
   onClick: () => void;

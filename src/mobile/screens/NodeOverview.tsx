@@ -170,8 +170,6 @@ export default function NodeOverview({
   }
   return (
     <div className="screen">
-      {/* The bar names the agent once, with its status under it; the page
-          below starts at what to do about it. */}
       <AppBar
         title={node.name}
         subtitle={
@@ -259,8 +257,6 @@ export default function NodeOverview({
         }} />}
         {!missing && <NodePullRequest meshId={node.mesh_id} nodeId={node.id} onAuthFailed={onAuthFailed} />}
       </main>
-      {/* The reply composer stays at the bottom of the screen, above the
-          keyboard, so answering never means scrolling past the details. */}
       <form
         className="reply-panel"
         onSubmit={(e) => {

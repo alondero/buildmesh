@@ -100,7 +100,7 @@ export interface SafeLinkProps {
 
 /**
  * Drop the visual markers that signal "this is a link" from a
- * caller's `className`. Layout tokens (text-meta, ml-1, truncate,
+ * caller's `className`. Layout tokens (text-sm, ml-1, truncate,
  * min-w-0, flex-1, font-medium, etc.) pass through unchanged so the
  * span doesn't reflow when the URL resolves.
  *

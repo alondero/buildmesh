@@ -6,12 +6,6 @@ import { NodeRow } from './NodeRow';
 
 export type AgentFilter = 'all' | 'attention' | 'running';
 
-/**
- * The strip at the top of the Agents screen: three counts that are also the
- * list's filter. Tapping a count narrows the list to it; tapping the selected
- * one goes back to everything. It replaces a separate Overview screen whose
- * tiles only navigated to a filtered Work screen.
- */
 export function SummaryStrip({ attentionCount, runningCount, totalCount, filter, setFilter }: {
   attentionCount: number; runningCount: number; totalCount: number;
   filter: AgentFilter; setFilter: (filter: AgentFilter) => void;
@@ -39,7 +33,6 @@ export function SummaryStrip({ attentionCount, runningCount, totalCount, filter,
   );
 }
 
-/** Nodes that failed or stopped reporting, listed before anything else. */
 export function ProblemSection({ problemNodes, meshes, providers, circuitRuns, onOpenNode }: {
   problemNodes: AgentNode[]; meshes: Mesh[]; providers: Provider[]; circuitRuns: Map<number, NodeCircuitRun>;
   onOpenNode: (node: AgentNode, prompt?: string) => void;

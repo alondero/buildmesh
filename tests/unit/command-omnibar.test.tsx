@@ -182,7 +182,6 @@ describe('CommandOmnibar — mount/unmount discipline', () => {
 
   it('tags rows with their kind only when the list mixes kinds', () => {
     render(<CommandOmnibar />);
-    // A list scoped to commands would repeat "command" on every row.
     openOmnibar('commands');
     expect(options().length).toBeGreaterThan(1);
     expect(screen.queryAllByTestId('command-omnibar-option-category')).toHaveLength(0);

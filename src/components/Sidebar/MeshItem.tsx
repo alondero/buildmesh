@@ -719,11 +719,6 @@ function MeshItemView({
                 <path d="M20 15a3 3 0 0 1-3 3H9l-5 3V6a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3z" /><path d="M8 8h8M8 12h6" />
               </svg>
             </button>
-            {/* One spawn control at rest, not one per mesh: the selected mesh
-                and an empty mesh keep theirs visible, the others reveal it on
-                hover or keyboard focus. With no mesh selected every mesh
-                shows it, so there is always a visible way to start an agent.
-                It stays in the layout either way. */}
             <div className={isSelected || noMeshSelected || members.length === 0 || isDropdownOpen || isSpawning
               ? 'min-w-0 max-w-full'
               : 'min-w-0 max-w-full opacity-0 transition-opacity group-hover/mesh:opacity-100 focus-within:opacity-100'}>

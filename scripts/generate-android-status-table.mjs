@@ -93,7 +93,6 @@ export function statusRows(source) {
   });
 }
 
-/** `#8690a0` → `0xff8690a0L`, the ARGB value Compose's `Color(Long)` reads. */
 function argb(hex) {
   const match = /^#([0-9a-f]{6})$/i.exec(hex);
   if (!match) throw new Error(`Not a 6-digit status hex: ${hex}`);

@@ -37,8 +37,6 @@ export default async function ({ page }) {
     return route.fulfill({ json: body });
   });
   await page.goto(`${new URL(page.url()).origin}/mobile/index.html`, { waitUntil: 'domcontentloaded' });
-  // The summary strip's "Need you" count narrows the Agents list to the
-  // attention sections, where the parked gate is listed.
   await expect(page.getByTestId('summary-attention')).toContainText('1');
   await page.getByTestId('summary-attention').click();
   await expect(page.getByTestId('summary-attention')).toHaveAttribute('aria-pressed', 'true');

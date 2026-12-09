@@ -181,10 +181,6 @@ function NodeCardView({ nodeId, memberIds: memberIdsProp, isActive, onActivate, 
     closeUtility(nodeId, id);
   };
 
-  // Selection and attention are separate channels so one never reads as the
-  // other: the accent border is the keyboard-focused card, the amber edge is
-  // a card waiting on a decision. Both are static; the status circle in the
-  // title bar carries the pulse.
   const needsAttention = members.some(n => n.status === 'awaiting_input');
   const borderClass = cardActive
     ? 'border border-accent-cyan'

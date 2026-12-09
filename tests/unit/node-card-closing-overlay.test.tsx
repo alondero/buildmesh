@@ -110,7 +110,6 @@ describe('NodeCard closing overlay', () => {
     const { container } = renderCard(makeNode({ id: 5, status: 'awaiting_input' }));
 
     expect(screen.queryByRole('status')).toBeNull();
-    // The edge is an overlay and the border keeps its 1px in every state, so
     // entering and leaving attention keeps the content box in place.
     expect(screen.getByTestId('node-card-attention-edge').className).toContain('absolute');
     expect(container.firstElementChild?.className.split(' ')).toContain('border');

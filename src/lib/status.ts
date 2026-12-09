@@ -57,10 +57,6 @@ export const STATUS_CONFIG = {
     dot: '○',
     glyph: 'ring',
     label: 'Idle',
-    // Neutral, not cyan: an idle agent is doing nothing, so it does not
-    // wear the colour that means "working". `.status-idle` maps to
-    // `--color-status-idle`, which holds the text-secondary value in each
-    // theme; the pin lives in tests/unit/theme-tokens*.test.ts.
     hex: '#94a3b8',
   },
   awaiting_input: {

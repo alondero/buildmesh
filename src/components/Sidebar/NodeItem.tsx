@@ -440,12 +440,6 @@ function NodeItemView({ node, providerList, onSelectNode, onDeleteNode }: NodeIt
         setContextMenu({ x: e.clientX, y: e.clientY });
       }}
       aria-busy={isClosing}
-      // The row carries no mesh tint: the mesh card's colour rail already
-      // says which mesh this is, and a tinted fill on every row made the
-      // selected row indistinguishable from its neighbours. Hover and
-      // selection are surface tokens, never a CSS `filter`: a filter creates
-      // a containing block for `position:fixed` descendants and breaks any
-      // overlay mounted inside the row (issue 1293).
       className={`
         pl-3 pr-1 py-1.5 rounded-md text-meta mb-0.5 flex items-center gap-2 group/node
         ${isClosing ? 'opacity-50 pointer-events-none cursor-default' : 'cursor-pointer'}

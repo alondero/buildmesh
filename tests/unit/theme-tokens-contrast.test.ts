@@ -67,7 +67,6 @@ it.each(['dark', 'light'])('primary action text clears AA on its selection surfa
 });
 
 function readToken(name: string): string {
-  // Matches `--color-text-muted: #8690a0;` (and tolerates surrounding
   // whitespace / comments). Picks the FIRST occurrence — tokens are
   // declared once at the top of the @theme block.
   const re = new RegExp(`--color-${name}\\s*:\\s*([^;]+);`);
@@ -78,9 +77,6 @@ function readToken(name: string): string {
 
 // Pin the token values themselves so a future "let's soften the muted"
 // revert is caught at the test boundary — not just by visual review.
-// Surfaces are neutral zinc steps spaced far enough apart to read as
-// distinct layers; ratios measured against --color-text-muted #8690a0
-// (6.13 / 5.74 / 5.25 / 5.36 / 4.95).
 // The AA assertions below feed readToken() output into contrastRatio(),
 // so an edit to src/App.css that drifts from these pins fails BOTH the
 // pin and the ratio maths.
@@ -153,9 +149,6 @@ describe('theme text-token contrast (#732)', () => {
 
   it('--color-text-muted clears WCAG AA (4.5:1) on bg-card-hover', () => {
     // Hovered cards still render their text — muted copy must stay AA
-    // on the hover surface too. It is the lightest dark surface, so it is
-    // the floor for the family (4.95:1). The value is pinned by the
-    // bg-card-hover entry in PINNED_BG_TOKENS above.
     const ratio = contrastRatio(readToken('text-muted'), readToken('bg-card-hover'));
     expect(ratio).toBeGreaterThanOrEqual(AA_BODY_THRESHOLD);
   });
@@ -191,7 +184,7 @@ describe('theme text-token contrast (#732)', () => {
 //
 // Each entry's `fragment` MUST be unique to the load-bearing line we want
 // to guard (not just shared with the className prefix). Using a generic
-// fragment like `text-micro` would also match an unrelated `Badge` helper
+// fragment like `text-2xs` would also match an unrelated `Badge` helper
 // somewhere else in the file and produce confusing false-positives; pin
 // the JSX body of the line, or a tail fragment that only appears on the
 // className line being guarded.
@@ -201,14 +194,14 @@ describe('load-bearing text-text-muted sites promoted to text-text-secondary (#7
     {
       file: 'src/components/Probe/RepositoryTab.tsx',
       // Repo path (line 882) — uniquely identified by the trailing
-      // `truncate flex-1 min-w-0` that no other `text-micro font-mono`
+      // `truncate flex-1 min-w-0` that no other `text-2xs font-mono`
       // line in this file uses.
       fragment: 'truncate flex-1 min-w-0',
       mustNotContain: 'text-text-muted',
     },
     {
       file: 'src/components/Probe/RepositoryTab.tsx',
-      // Remote-tracking branch (line 1121) — the `text-micro font-mono`
+      // Remote-tracking branch (line 1121) — the `text-2xs font-mono`
       // prefix with `px-1 truncate` tail is unique to this site (the
       // repo-path line uses `flex-1 min-w-0` instead).
       fragment: 'text-micro font-mono text-text-',
@@ -218,7 +211,7 @@ describe('load-bearing text-text-muted sites promoted to text-text-secondary (#7
       file: 'src/components/Probe/RepositoryTab.tsx',
       // Ahead/behind counts (line 987). Anchor on the body content
       // `↑{b.ahead}` so the assertion cannot be confused with the
-      // decorative Badge helper that also uses `text-micro`.
+      // decorative Badge helper that also uses `text-2xs`.
       fragment: '↑{b.ahead}',
       mustNotContain: 'text-text-muted',
     },
@@ -233,7 +226,7 @@ describe('load-bearing text-text-muted sites promoted to text-text-secondary (#7
       // The probe header's subject label — the disclosure that took over from
       // Probe Context Pins (#2073), promoted to a legible weight in #2075.
       // Anchored on the whole className, which is unique to this span (the
-      // mode line below it uses `text-micro text-text-secondary truncate` in the
+      // mode line below it uses `text-2xs text-text-secondary truncate` in the
       // other order).
       fragment: 'truncate min-w-0 text-label font-medium text-text-primary',
       mustNotContain: 'text-text-muted',
@@ -346,17 +339,12 @@ describe('load-bearing text-text-muted sites promoted to text-text-secondary (#7
 
 describe('status token layering (#741)', () => {
   it('dark --color-status-idle is the neutral text-secondary value, not the running cyan', () => {
-    // Idle is neutral so that cyan means "working" and amber means
-    // "needs you". The idle circle still differs from running by shape
-    // (hollow ring vs solid) as well as colour.
     expect(readToken('status-idle')).toBe(readToken('text-secondary'));
     expect(readToken('status-idle')).not.toBe(readToken('status-running'));
     expect(readToken('status-running')).toBe('#00d4ff');
   });
 
   it('dark --color-status-idle-bg is the 10% wash of the idle hue', () => {
-    // The -bg half of the pair follows the foreground, so a chip written
-    // with bg-status-idle-bg is neutral too.
     expect(readToken('status-idle-bg')).toBe('rgba(148, 163, 184, 0.10)');
     expect(readToken('status-running-bg')).toBe('rgba(0, 212, 255, 0.10)');
   });

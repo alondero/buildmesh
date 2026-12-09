@@ -1,22 +1,7 @@
 import { useEffect, useRef, type ReactNode, type RefObject } from 'react';
 
-/** Hidden distance, in pixels, below which an edge counts as fully shown. */
 const EDGE_SLACK_PX = 2;
 
-/**
- * The grid's scroll container, with a cue on each side that still hides
- * cards.
- *
- * Cards keep a minimum width, so opening the Probe panel or narrowing the
- * window pushes the last ones past the edge, where a card cut mid-header
- * reads as a layout fault. Each clipped side gets a short static fade and a
- * chevron that scrolls one viewport-width that way.
- *
- * The cue is driven by two data attributes written straight to the wrapper
- * from a passive scroll listener and a resize observer, so scrolling never
- * re-renders the grid, and the fade is a plain gradient over the surface —
- * no mask, filter or animation.
- */
 export function GridScrollViewport({ viewportRef, children }: {
   viewportRef: RefObject<HTMLDivElement | null>;
   children: ReactNode;
@@ -52,7 +37,7 @@ export function GridScrollViewport({ viewportRef, children }: {
     viewport.scrollBy({ left: direction * viewport.clientWidth * 0.8, behavior: reduce ? 'auto' : 'smooth' });
   };
 
-  const edge = 'pointer-events-none absolute inset-y-0 z-10 hidden w-8 items-center from-bg-base/90 to-transparent';
+  const edge = 'pointer-events-none absolute inset-y-0 z-10 hidden w-8 items-center from-bg-surface/90 to-transparent';
   const chevron = 'pointer-events-auto flex h-7 w-5 items-center justify-center rounded-md border border-border-strong bg-bg-overlay text-text-secondary shadow-sm transition-colors hover:bg-bg-card-hover hover:text-text-primary';
 
   return (

@@ -1,23 +1,3 @@
-/**
- * Type density — the Compact/Comfortable preference (issue #2739).
- *
- * Pins three contracts:
- *
- *   1. `src/lib/typeDensity.ts` — comfortable is the default, the choice
- *      survives a relaunch, and it lands on `<html>` as
- *      `data-type-density="compact"` so the first paint is already at the
- *      user's ladder.
- *   2. `src/App.css` — the role ladder exists, comfortable sets a functional
- *      label at 13px, and the compact variant restates the same ladder one
- *      step down (11px) rather than scaling it by an arbitrary factor.
- *   3. The compact variant is a *type* lever only: the root font-size stays
- *      13px, so `rem` — and therefore spacing, control heights and the title
- *      bar's width tiers — keeps its geometry.
- *
- * The CSS is parsed rather than rendered because jsdom applies no
- * custom-property cascade, the same reason the text-scale test parses
- * App.css.
- */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';

@@ -3,7 +3,6 @@
    cards, sheets) or needing pseudo-states / keyframes lives here — inline
    styles can't express :active press feedback or animations. */
 
-/* The fonts ship with the app, as on the desktop (src/fonts.css). */
 @import "../fonts.css";
 
 :root {
@@ -18,8 +17,6 @@
   --border-strong: rgba(255, 255, 255, 0.14);
   --text: #e2e8f0;
   --text-dim: #94a3b8;
-  /* #8690a0 is the desktop text-muted: the previous #6b6b74 measured ~3.6:1
-     on --bg, under WCAG AA 4.5:1 for body text. */
   --text-faint: #8690a0;
   --accent: #00d4ff;
   --accent-dim: #0ea5e9; /* pressed step of the accent (desktop accent-blue) */
@@ -40,8 +37,6 @@
   --attention-ring: rgba(245, 158, 11, 0.4);
   --spacing-3: 12px;
   --radius-lg: 6px;
-  /* The phone's radius scale: controls, cards and fields, sheets. Use the
-     token, not a literal, so the three steps stay three. */
   --radius-control: 8px;
   --radius-card: 10px;
   --radius-sheet: 12px;
@@ -337,8 +332,6 @@ button {
   background: var(--surface-3);
 }
 
-/* Secondary action: a tonal fill, so it reads as a button without competing
-   with the accent-filled primary beside it. */
 .btn-ghost {
   background: var(--surface-2);
   border: 1px solid var(--border);
@@ -814,8 +807,6 @@ button {
 .mobile-nav button:active:not(:disabled) {
   background: var(--surface-3);
 }
-/* The current pane is named by primary text and a tonal fill; the accent is
-   kept for Capture, the bar's one action. */
 .mobile-nav button[aria-current="page"] {
   background: var(--surface-3);
   color: var(--text);
@@ -835,7 +826,6 @@ button {
   color: var(--text);
 }
 
-/* --- Agents screen ------------------------------------------------------ */
 
 .visually-hidden {
   position: absolute;
@@ -848,8 +838,6 @@ button {
   white-space: nowrap;
   border: 0;
 }
-/* Three counts that are also the list's filter. One surface with dividers,
-   not three cards: it is a single control. */
 .summary-strip {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -924,8 +912,6 @@ button {
   font-weight: 600;
   color: var(--text);
 }
-/* Attention headings keep the small-caps label: they name a state, not a
-   place. A mesh heading (the one with a swatch) is a name, set as one. */
 .section-heading:not(:has(.section-swatch)) .section-title {
   font-size: 11px;
   letter-spacing: 0.05em;
@@ -986,10 +972,6 @@ button {
   gap: 10px;
 }
 .capture-form label,
-.reply-panel label {
-  font-size: 14px;
-  font-weight: 500;
-}
 .capture-form select {
   appearance: auto;
   font-family: inherit;
@@ -1052,7 +1034,6 @@ button {
   margin: 0;
   overflow-wrap: anywhere;
 }
-/* The primary action takes the row; the secondary ones share the next. */
 .action-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
@@ -1067,9 +1048,6 @@ button {
 .node-detail {
   padding-top: 16px;
 }
-/* Pinned under the scrolling page: a sibling of the scroller, not a sticky
-   child, so it never overlaps content and the keyboard pushes it up with
-   --app-height. */
 .reply-panel {
   flex-shrink: 0;
   display: flex;
@@ -1258,8 +1236,6 @@ button:disabled {
 .circuit-report { white-space: pre-wrap; }
 .circuit-run .sheet-wrap { z-index: 400; }
 
-/* A row of toggle chips (pull request state). The selected chip is a tonal
-   fill with primary text; the accent stays on the screen's primary action. */
 .filter-chips {
   display: flex;
   gap: 8px;
@@ -1275,8 +1251,6 @@ button:disabled {
   border-color: var(--border-strong);
 }
 
-/* In a mesh heading the split button is one of several per screen, so it is
-   a tonal control; the accent fill belongs to the single Capture action. */
 .spawn-split-compact {
   border: 1px solid var(--border-strong);
 }

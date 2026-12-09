@@ -51,7 +51,7 @@ function PaceTick({ percent }: { percent: number | null }) {
 /** A single subscription-quota window as a labeled fill bar. The "0%
  *  renders as a real figure" rule is the issue #537 regression — a `> 0`
  *  guard would wrongly render Antigravity Claude/GPT-OSS models as N/A.
- *  Sized for the probe dock (text-micro labels, a 6px bar) — the meters are
+ *  Sized for the probe dock (text-xs labels, a 6px bar) — the meters are
  *  glanceable, not a dashboard, so they match the dock's compact rhythm
  *  instead of the roomier Settings-modal scale they were ported from. */
 export function UsageBar({ window }: { window: UsageWindow }) {

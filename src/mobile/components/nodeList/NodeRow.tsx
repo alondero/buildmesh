@@ -17,11 +17,6 @@ export function NodeRow({
   node: AgentNode;
   onClick: () => void;
   providers?: Provider[];
-  /**
-   * The mesh this node belongs to, for rows listed outside their mesh's own
-   * section (the attention sections). Under a mesh heading the heading
-   * already says it, so the row leaves it out.
-   */
   meshName?: string;
   circuitRun?: NodeCircuitRun;
 }) {
@@ -50,9 +45,6 @@ export function NodeRow({
       className="card node-row"
       style={needsInput ? { borderColor: "var(--attention-ring)" } : undefined}
     >
-      {/* The row leads with the status mark the desktop draws for this
-          status; the second line says the status in words, so neither
-          colour nor shape is the only signal. */}
       <StatusGlyph shape={meta.glyph} hex={meta.hex} />
       <div className="node-row-text">
         <div className="node-row-name">{node.name}</div>
@@ -71,15 +63,9 @@ export function NodeRow({
           </div>
         )}
       </div>
-      {/* The provider mark is a picture; say its name for a screen reader. */}
       <span className="visually-hidden" data-testid={`node-provider-${node.id}`}>{providerLabel}</span>
       <ProviderIcon
         // `backgroundColor` drives the chip from the live `meta.color`
-        // (issue 328). When the fetch hasn't resolved, `ProviderIcon`
-        // falls back to its unknown-provider gray. `fallbackGlyph` feeds
-        // the live `meta.icon` letter back in for a custom
-        // Claude-compatible Proxied account (issue 948): its slug has no
-        // brand mark, so without this the row shows a bare dot.
         providerId={node.provider}
         withBackground
         backgroundColor={providerMeta?.color}

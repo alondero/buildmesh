@@ -116,8 +116,6 @@ beforeEach(() => {
     appSettingsOpen: false,
     appSettingsTab: 'general',
     remoteAccessOpen: false,
-    // A pending focus request opens the grid filter panel on mount, so a
-    // request left over from an earlier test must not leak into the next.
     focusGridSearchRequest: 0,
   });
   // The zoom slider is a view over the module-level terminal font size, which
@@ -414,10 +412,6 @@ describe('TitleBar (bespoke window chrome)', () => {
       }
     });
 
-    // The folded utilities share one disclosure and take no permanent space
-    // while it is closed. It exists only below the utilities tier, so these
-    // tests render a narrow bar; which rows it lists is pinned per tier in
-    // `title-bar-compact.test.tsx`.
     describe('More disclosure', () => {
       const more = () => screen.getByRole('button', { name: 'More' });
 
@@ -575,7 +569,6 @@ describe('TitleBar (bespoke window chrome)', () => {
       act(() => useUIStore.getState().exitSingleMode());
       expect(screen.getByTestId('grid-controls').hidden).toBe(false);
       expect(useUIStore.getState().gridSearchQuery).toBe('runner');
-      // The filter control reads as active, and its panel still holds the text.
       const filter = screen.getByTestId('grid-filter-trigger');
       expect(filter.getAttribute('data-active')).toBe('true');
       fireEvent.click(filter);
@@ -585,8 +578,6 @@ describe('TitleBar (bespoke window chrome)', () => {
     it('does not refocus search on returning from Single without a new search request', async () => {
       useUIStore.setState({ viewMode: 'all', lastNonSingleMode: 'all', focusGridSearchRequest: 0 });
       await renderTitleBar();
-      // The bar holds no grid search field: the request opens the filter
-      // panel on its search box.
       expect(screen.queryByTestId('grid-search-input')).toBeNull();
       act(() => useUIStore.getState().focusScopedSearch());
       expect(document.activeElement).toBe(screen.getByTestId('grid-search-input'));
@@ -609,7 +600,6 @@ describe('TitleBar (bespoke window chrome)', () => {
         useUIStore.setState({ viewMode: 'all', lastNonSingleMode: 'all' });
       });
       const controls = screen.getByTestId('grid-controls');
-      // The control mounts in the LEFT cell (wordmark → switcher → filter):
       // its nearest drag-region ancestor is the same cell that holds the
       // switcher group, and that cell precedes the palette field.
       const cell = controls.closest('[data-tauri-drag-region]')!;
@@ -828,8 +818,6 @@ describe('TitleBar (bespoke window chrome)', () => {
       expect(crossMesh.className).toContain('text-text-secondary');
       expect(crossMesh.className).toContain('rounded-md');
 
-      // A Mesh-scoped indicator takes the neutral active state — the same
-      // class pair every pressed title-bar control uses.
       act(() => {
         enterMesh(1);
       });

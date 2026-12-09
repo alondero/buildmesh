@@ -18,7 +18,6 @@ describe('GridScrollViewport', () => {
     render(<GridScrollViewport viewportRef={ref}><div /></GridScrollViewport>);
     const viewport = screen.getByTestId('grid-scroll-viewport');
     const frame = viewport.parentElement as HTMLElement;
-    // Everything fits: no cue on either side.
     expect(frame.hasAttribute('data-clip-left')).toBe(false);
     expect(frame.hasAttribute('data-clip-right')).toBe(false);
 

@@ -1,47 +1,3 @@
-/**
- * ProbeToolRail — the working-set tab strip at the top of the Probe panel
- * (ADR-0032).
- *
- * ADR-0030 moved Probe navigation to the title bar and palette and left the
- * open panel with no in-panel switcher, so alternating between two or three
- * destinations meant a round trip through the palette every time. This rail
- * restores fast switching *inside* the open panel without reviving the
- * always-visible activity rail ADR-0030 rejected: it renders only while the
- * panel is open (closed-render discipline is untouched), and it shows only
- * the destinations actually visited this session (`probeWorkingSet`, capped
- * at `PROBE_WORKING_SET_CAP`) instead of all eleven.
- *
- * **Display order is spatially stable.** The strip renders the working set
- * in insertion order; activation never reorders the DOM. WAI-ARIA arrow-key
- * navigation therefore walks real positions — every destination in the set
- * is reachable with ArrowRight/ArrowLeft, Home/End jump to the row ends.
- * (An earlier draft rendered MRU order and reordered on activation, which
- * trapped every tab past index 1 behind an ArrowRight ping-pong and made
- * ArrowLeft dead code; recency now drives eviction only.)
- *
- * The trailing ⊞ button follows the WAI-ARIA menu-button contract: click,
- * ArrowDown, or ArrowUp open the menu (focusing the first/last tile
- * respectively), and it closes on Escape, focusout, or mousedown outside.
- * The menu reuses the palette's tool-discovery groups (ADR-0031) — the same
- * tiles, labels, and contextual help, so "tool grid" means one thing across
- * the omnibar and the inspector. Rows use the shared compact
- * `DestinationRow` presentation (PR #2686): one line per destination, with
- * the description kept as hover help and an accessible description. The
- * menu keeps its own responsive grid and arrow-key model. The glyph is
- * deliberately `layout-grid`, not "+": the action browses existing tools,
- * it doesn't create one.
- *
- * Tabs are icons at every width, each named by its tooltip and accessible
- * name. A labelled strip truncated its names as soon as three destinations
- * were open, so the name lives where it never clips: the tooltip here and the
- * destination title on the context line below. The rail also carries the
- * panel's trailing controls (the close button), which keeps the header to two
- * rows: this rail, then destination and scope.
- *
- * Narrow widths: below 320px panel width the menu drops to a single column —
- * a 2-column grid truncates labels to noise at the dock's 240px minimum
- * (`probe-ui-checklist.md` §2: 240px is the case to design for).
- */
 
 import { useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent, FocusEvent as ReactFocusEvent, ReactNode } from 'react';
@@ -57,9 +13,6 @@ import {
 import { DestinationRow } from '../DestinationRow';
 import { LayoutGridIcon } from './probeIcons';
 
-/** Panel width below which the All tools menu drops to one column. The
- *  dock resizes 240–720 (`PROBE_PANEL_BOUNDS`); ProbePanel computes `narrow`
- *  from the live body width. */
 export const LABEL_COLLAPSE_WIDTH = 320;
 
 const tabId = (tab: ProbeTab) => `probe-rail-tab-${probeGroupId(tab)}`;
@@ -241,7 +194,7 @@ export function ProbeToolRail({ narrow, trailing }: { narrow: boolean; trailing?
         <div
           role="tablist"
           aria-label="Probe destinations"
-          className="flex items-center gap-1 min-w-0 flex-1 overflow-hidden"
+          className="flex items-center gap-1 min-w-0 flex-1"
           onKeyDown={onTablistKeyDown}
         >
           {tabs.map((tab) => {

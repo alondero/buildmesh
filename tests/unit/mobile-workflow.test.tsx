@@ -331,8 +331,6 @@ describe("mobile work details", () => {
       />,
     );
     expect(screen.queryByText("Work details")).toBeNull();
-    // The bar is the one visible title; the page heading is for assistive
-    // technology only.
     expect(document.querySelector(".appbar-title")?.textContent).toBe("Fix search");
     const subtitle = document.querySelector(".appbar-sub") as HTMLElement;
     expect(subtitle.textContent?.trim()).toBe("Idle");
@@ -342,14 +340,12 @@ describe("mobile work details", () => {
     expect(headings[0].className).toContain("visually-hidden");
     expect(screen.getAllByText("Fix search").filter((el) => !el.className.includes("visually-hidden"))).toHaveLength(1);
 
-    // Back is an icon with its accessible name intact.
     const back = screen.getByRole("button", { name: "Back" });
     expect(back.textContent).toBe("");
     expect(back.querySelector('svg[aria-hidden="true"]')).toBeTruthy();
     fireEvent.click(back);
     expect(onBack).toHaveBeenCalledTimes(1);
 
-    // Start review sits with the other actions, beside Open terminal.
     const grid = document.querySelector(".action-grid") as HTMLElement;
     expect(Array.from(grid.querySelectorAll(":scope > button"), (b) => b.textContent)).toEqual([
       "Review changes",
@@ -378,7 +374,6 @@ describe("mobile work details", () => {
     );
     const main = screen.getByRole("main");
     const form = document.querySelector("form.reply-panel") as HTMLFormElement;
-    // A sibling after the scroller, not a child of it.
     expect(main.contains(form)).toBe(false);
     expect(main.nextElementSibling).toBe(form);
 
@@ -393,7 +388,6 @@ describe("mobile work details", () => {
     expect(reply.placeholder).toBe("Tell the agent what to do next…");
     expect(reply.disabled).toBe(false);
 
-    // A working agent cannot be replied to, and the placeholder says when.
     view.unmount();
     current = { ...node, status: "running" };
     render(
@@ -541,11 +535,9 @@ it("surfaces errors and degraded signals before normal work, and searches agents
     />,
   );
   await screen.findByTestId("node-list");
-  // One list, one title: the old Overview and Work screens are merged.
   expect(screen.getAllByRole("heading", { level: 1 }).map((h) => h.textContent)).toEqual(["Agents"]);
   expect(screen.queryByRole("button", { name: "Overview", exact: true })).toBeNull();
   expect(screen.queryByRole("button", { name: "Work", exact: true })).toBeNull();
-  // Rows outside their mesh's own section name the mesh, without a prefix.
   expect(screen.getByTestId("node-8").textContent).toContain(" · Website");
   expect(screen.getByTestId("node-8").textContent).not.toContain("Mesh:");
   expect(screen.getByTestId("attn-card-7").querySelector(".node-attention-meta")?.textContent).toBe(
@@ -568,8 +560,6 @@ it("surfaces errors and degraded signals before normal work, and searches agents
   fireEvent.change(screen.getByLabelText("Search agents"), {
     target: { value: "Buildmesh" },
   });
-  // A search lists plain rows under their mesh, attention nodes included,
-  // and leaves out the mesh with no match.
   expect(screen.getByTestId("mesh-section-1").contains(screen.getByTestId("node-7"))).toBe(true);
   expect(screen.queryByTestId("attn-card-7")).toBeNull();
   expect(screen.queryByRole("region", { name: "Problems" })).toBeNull();

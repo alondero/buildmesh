@@ -109,8 +109,6 @@ for (const theme of ['dark', 'light']) {
         await groups.getByRole('button', { name, exact: true }).click();
         await expect(page.getByTestId('probe-context-title')).toHaveText(name);
 
-        // More lists no Probe destinations: only the folded utilities, of
-        // which Usage is the one that is also an inspector tool.
         await more.click();
         if (tab !== 'usage') {
           await expect(page.getByTestId(`titlebar-overflow-${tab}`)).toHaveCount(0);

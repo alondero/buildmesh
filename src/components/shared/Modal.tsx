@@ -430,7 +430,6 @@ export function Modal({
   // positioned wrapper resolves against the viewport, not against an
   // ancestor that creates a containing block (`filter`, `transform`,
   // `opacity`, `backdrop-filter`, `will-change`). The NodeItem row
-  // applies `hover:brightness-125` (`filter`); the MeshItem parent
   // applies dnd-kit's `transform`. With the wrapper nested under either
   // of those, `fixed inset-0` shrinks to the ancestor's box and the
   // dialog stops covering the window. Doing this once at the Modal

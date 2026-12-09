@@ -375,8 +375,6 @@ it('includes a running agent with a parked Circuit gate in the attention filter'
   )));
   render(<NodeList onOpenNode={vi.fn()} onOpenAgentNodes={vi.fn()} onOpenIssues={vi.fn()} onOffline={vi.fn()} onAuthFailed={vi.fn()} />);
   await screen.findByText('Working normally');
-  // Unfiltered, the parked gate is listed first, in its own section, and
-  // counted in "Need you".
   const gates = await screen.findByRole('region', { name: 'Circuit Runs need you' });
   expect(gates.textContent).toContain('Needs review approval');
   expect(screen.getByTestId('summary-attention').textContent).toBe('1Need you');

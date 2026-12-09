@@ -28,8 +28,6 @@ export function MeshNodeSection({ mesh, meshNodes, creating, providers, circuitR
 }) {
   return (
     <section data-testid={`mesh-section-${mesh.id}`} aria-label={mesh.name}>
-      {/* One row of actions per mesh: start an agent, and everything else
-          (a blank node, pull requests, issues, the archive) behind More. */}
       <SectionHeading
         swatch={getMeshColor(mesh.id, mesh.color).hex}
         actions={

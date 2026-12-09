@@ -609,7 +609,7 @@ it is absent while those utilities have their own buttons.
 
 Cards keep a minimum width, so the grid scrolls sideways when the window or
 an open Probe leaves too little room. A side that still hides cards shows a
-short static fade to `bg-base` and a chevron that scrolls that way
+short static fade to `bg-surface` and a chevron that scrolls that way
 (`GridScrollViewport`). The cue is a gradient toggled by a data attribute
 from a passive scroll listener: no mask, filter or animation, and no
 re-render while scrolling.
@@ -830,8 +830,9 @@ with primary text.
 - **Buttons.** One accent-filled primary per screen. Secondary buttons
   (`btn-ghost`) are a tonal fill (`--surface-2`) with a hairline border.
 - **Icons.** `src/mobile/icons.tsx`: one 24-unit stroke set in `currentColor`.
-  Unicode symbols are not icons — they change weight and baseline with the
-  platform font.
+  New icons come from it: Unicode symbols change weight and baseline with the
+  platform font. A few older screens (the changes, archive and terminal
+  screens) still use symbol glyphs and move over as they are touched.
 - **Radius.** `--radius-control` 8px, `--radius-card` 10px, `--radius-sheet`
   12px; use the token.
 

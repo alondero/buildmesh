@@ -1,10 +1,3 @@
-/**
- * GridControls — the grid's filter control in the title bar's left cluster.
- *
- * The title bar has one search field (the command field). Narrowing the grid
- * by name is a filter, so its text box is the first field of the filter
- * popover, and the `focus-grid-search` shortcut opens the popover on it.
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 
@@ -34,7 +27,6 @@ describe('GridControls', () => {
   beforeEach(() => {
     localStorage.clear();
     useUIStore.getState().resetGridControls();
-    // The request counter starts at 0 so "closed at rest" is meaningful.
     useUIStore.setState({ viewMode: 'all', lastNonSingleMode: 'all', focusGridSearchRequest: 0 });
     useMeshStore.setState({ selectedMeshId: null });
     seedAgentNodes([node(1, 'alpha runner'), node(2, 'beta runner')]);
@@ -54,7 +46,6 @@ describe('GridControls', () => {
     expect(screen.queryByTestId('grid-search-input')).toBeNull();
     expect(screen.queryByTestId('grid-search-clear')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Clear all filters and sorting' })).toBeNull();
-    // Icon-only does not mean unnamed.
     expect(trigger().getAttribute('aria-label')).toMatch(/^Filters and sort: 2 of 2 nodes/);
   });
 
@@ -62,7 +53,6 @@ describe('GridControls', () => {
     render(<GridControls hidden />);
     const controls = screen.getByTestId('grid-controls');
     expect(controls.hidden).toBe(true);
-    // The `hidden` class replaces the layout classes, so no margin is left behind.
     expect(controls.className).toBe('hidden');
     expect(controls.contains(trigger())).toBe(true);
   });
@@ -76,7 +66,6 @@ describe('GridControls', () => {
     expect(input.type).toBe('search');
     expect(input.getAttribute('aria-label')).toBe('Search nodes');
     expect(input.getAttribute('placeholder')).toBe('Filter by name…');
-    // First field of the panel: it precedes every other form control.
     expect(panel()!.querySelector('input, select')).toBe(input);
 
     fireEvent.change(input, { target: { value: 'beta' } });
@@ -110,13 +99,11 @@ describe('GridControls', () => {
     render(<GridControls />);
     expect(panel()).toBeNull();
 
-    // What the shortcut dispatch does: bump the counter.
     act(() => useUIStore.getState().requestFocusGridSearch());
 
     expect(trigger().getAttribute('aria-expanded')).toBe('true');
     const input = searchInput();
     expect(document.activeElement).toBe(input);
-    // Selected, so the next keystroke replaces the previous search.
     expect([input.selectionStart, input.selectionEnd]).toEqual([0, 5]);
   });
 

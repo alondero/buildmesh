@@ -16,7 +16,6 @@ export function MeshActionsSheet({
   onOpenAgentNodes: () => void;
   onOpenIssues: () => void;
   onOpenPulls?: () => void;
-  /** Opens the provider picker for a blank node in this mesh. */
   onNewNode?: () => void;
 }) {
   return (
