@@ -1,22 +1,3 @@
-// Blocked worktree cleanup store (issue #2139).
-//
-// A node close defers its worktree removal to a durable queue; a removal that
-// cannot complete is a *blocked cleanup*. This store is the frontend half of
-// that contract:
-//
-//   * `open()` refreshes the list from the backend and shows the dialog, so
-//     what the user acts on is exactly what the drain knows (no optimistic copy
-//     that can drift from the queue);
-//   * every action follows the backend's own answer rather than patching local
-//     state, because the backend is the one that records the new attempt count,
-//     error and backoff, and the one that knows whether the worktree was
-//     actually removed, left alone because a live spawn claimed it, or never
-//     even attempted because the queue could not be read;
-//   * a dismissed ("keep worktree") or successfully removed entry leaves the
-//     list, and the dialog closes when nothing is left.
-//
-// The Notifications Probe opens this surface on explicit Resolve.
-
 import { create } from 'zustand';
 import * as api from '../lib/tauri';
 import { addToast, useToastStore } from './toastStore';
@@ -39,18 +20,11 @@ export interface PendingHolderAction {
 
 interface BlockedCleanupState {
   entries: PendingWorktreeRemoval[];
-  /** Whether the dialog is showing. Named `isOpen` so it cannot shadow the
-   *  `open()` action that populates it. */
   isOpen: boolean;
   loading: boolean;
-  /** path -> processes diagnosed as pinning it. Deliberately per-path and
-   *  cleared on every retry: a stale diagnosis is worse than none, because the
-   *  user would close the wrong process. */
   blockers: Record<string, BlockingProcess[]>;
-  /** path -> transient status line for the last action on it. */
   actionStatus: Record<string, string>;
   pendingAction: PendingHolderAction | null;
-  /** Fetch the queue and open the dialog. */
   open: (selectedPath?: string) => Promise<void>;
   close: () => void;
   retry: (path: string) => Promise<void>;
@@ -83,10 +57,6 @@ export const useBlockedCleanupStore = create<BlockedCleanupState>((set, get) => 
       if (entries.length === 0) set({ isOpen: false });
     } catch (error) {
       if (owner !== dialogRequest) return;
-      // A queue that cannot be read is not an empty queue. Keeping the dialog
-      // up and saying so is the difference between "nothing is blocked" and
-      // "we don't know" — the second must not hide the recovery surface for a
-      // worktree that really is stuck (issue #2139 review round 2).
       set({ loading: false });
       addToast('Worktree', `Couldn't read the blocked worktree cleanups: ${String(error)}`, 'error');
     }
@@ -105,9 +75,6 @@ export const useBlockedCleanupStore = create<BlockedCleanupState>((set, get) => 
       }));
       return;
     }
-    // The backend's status is the truth about what happened to the folder.
-    // Only `removed` justifies saying the worktree is gone (issue #2139 review
-    // round 1: the old UI collapsed every non-blocked outcome into "removed").
     const status: WorktreeCleanupRetry = result.status;
     if (status === 'removed') {
       useToastStore.getState().resolveWorktreeNotification(path, 'Removed.');
@@ -148,8 +115,6 @@ export const useBlockedCleanupStore = create<BlockedCleanupState>((set, get) => 
     }
     if (status === 'claimed') {
       useToastStore.getState().resolveWorktreeNotification(path, 'Left alone: a live agent now owns this worktree.');
-      // A live agent now owns this directory (issue #653): the tombstone was
-      // dequeued and the directory deliberately left alone.
       const remaining = get().entries.filter((entry) => entry.worktree_path !== path);
       set((state) => ({
         entries: remaining,
@@ -163,8 +128,6 @@ export const useBlockedCleanupStore = create<BlockedCleanupState>((set, get) => 
       addToast('Worktree', `Worktree left alone: a live agent now owns ${path}`, 'info');
       return;
     }
-    // queue-read-failed: the row is untouched, so it stays visible and the
-    // user is told nothing was retried.
     set((state) => ({
       actionStatus: {
         ...state.actionStatus,
@@ -180,10 +143,6 @@ export const useBlockedCleanupStore = create<BlockedCleanupState>((set, get) => 
 
   dismiss: async (path) => {
     try {
-      // The reply says what was actually done to the disk, and whether the
-      // cleanup intent was cancelled. Only a cancelled intent removes the entry:
-      // a failed restore leaves the row queued, so the drain keeps trying and
-      // the entry stays visible (issue #2139 review round 2).
       const result = await api.dismissWorktreeCleanup(path);
       if (result.cancelled) {
         useToastStore.getState().resolveWorktreeNotification(path, result.message);
@@ -306,15 +265,12 @@ export const useBlockedCleanupStore = create<BlockedCleanupState>((set, get) => 
   },
 }));
 
-/** A copy of `map` without `key`. Purity keeps the reducer honest under React's
- *  double-invocation and makes the "stale diagnosis is dropped" rule obvious. */
 function withoutKey<T>(map: Record<string, T>, key: string): Record<string, T> {
   const next = { ...map };
   delete next[key];
   return next;
 }
 
-/** Explicit recovery entrypoint; failure events only record notifications. */
 export function openBlockedCleanups(selectedPath?: string): void {
   void useBlockedCleanupStore.getState().open(selectedPath);
 }

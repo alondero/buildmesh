@@ -26,7 +26,6 @@ export const useCompanionStore = create<CompanionStore>((set, get) => ({
   adopt: task => {
     const current = get().task;
     if (current?.id === task.id && current.revision >= task.revision) return false;
-    // A retired task cannot replace a newer active job.
     if (current && task.generation < current.generation) return false;
     set({ task });
     const nav = task.navigation;
@@ -64,7 +63,6 @@ export const useCompanionStore = create<CompanionStore>((set, get) => ({
 }));
 
 let initialization: Promise<void> | undefined;
-/** App-lifetime listeners; closing the palette never removes them. */
 export function initializeCompanion(): Promise<void> {
   if (initialization) return initialization;
   initialization = (async () => {

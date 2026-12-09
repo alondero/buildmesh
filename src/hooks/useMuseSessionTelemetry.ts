@@ -11,18 +11,6 @@ type TelemetrySlot = {
   data: ObservedMuseSessionTelemetry | null;
 };
 
-/**
- * Observed Muse session telemetry for one Agent Node (issue #1680).
- *
- * Fetches on mount when the node is a Muse harness, then stays current via
- * the `muse-session-telemetry` event. Non-Muse nodes skip IPC entirely so
- * the Usage Meter path and other harnesses never see this payload.
- *
- * Each in-flight fetch and listener is owned by the `(nodeId, isMuse)` pair
- * that launched it. A later node switch, unmount, or rejection cannot commit
- * into a different owner; the visible value is also keyed, so a previous
- * node's tokens never remain on screen while the next fetch is in flight.
- */
 export function useMuseSessionTelemetry(
   nodeId: number,
   provider: string,

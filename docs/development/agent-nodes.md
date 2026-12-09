@@ -18,6 +18,73 @@ failed-spawn set and node revision fence. Slices receive that ownership rather
 than creating independent ledgers or refresh clocks. Listener registration and
 snapshot reconciliation remain at the composition root.
 
+### Refresh fences and event handling in the node store
+
+Stores coordinate by direct calls ([ADR 0069](../adr/0069-frontend-stores-coordinate-by-direct-calls.md)).
+Within `agentNodeStore` these rules keep reads, events and optimistic writes
+from overwriting each other:
+
+- **Coalesced refresh.** `fetchAgentNodes` and `refreshCircuitOwnerships` share
+  `createCoalescedRefresh`: one read in flight plus exactly one trailing re-run,
+  chained on rejection as well as success, so the newest request's result lands
+  last and a transient failure cannot swallow the queued retry.
+- **`refreshIfStale` is for additive events only.** It skips the fetch when the
+  last *successful* snapshot is younger than `REFRESH_IF_STALE_MS` (10 s) and
+  every scoped id is already in the map. A failed fetch does not stamp the
+  clock. Never use it for an eviction: an archived or deleted id is supposed to
+  be present, and the fetch is what removes it.
+- **Circuit ownership revision.** Every newer authoritative write — a
+  `circuit-run-updated` patch, or an applied snapshot — bumps a revision. A read
+  samples the revision before it awaits and drops its response if it moved.
+  `fetchAgentNodes` drops a stale ownership slice *without* bumping, so the
+  event's own trailing read still commits. `patchCircuitOwnershipState` bumps
+  even when no row matches. `refreshCircuitOwnerships` exists because the
+  event carries only `{ run_id, state }` and cannot add a node's first ownership
+  row.
+- **Satellite reads fail independently.** Ownerships and semantic turns are
+  read beside `list_agent_nodes`; a failure keeps their last known state.
+- **Spawn ordering.** `spawnAgent` flips `idle`/`error`/`suspended`/`lost` to
+  `spawning` before its first await, so the Terminal's idle auto-spawn cannot
+  start a second spawn. The list refresh after a launch is independent of the
+  launch result. `regenerateAgentNode` refetches instead of patching, because
+  the row it returns is the pre-spawn snapshot.
+- **Row removal is one transition.** `withoutRow` removes the id from
+  `nodesById`, `nodeIds`, `activeNodeId`, `semanticTurns` and `nodeErrors`
+  together, and returns `null` when the row is already gone so a racing fetch
+  is not resurrected.
+- **Closing a node.** A failure in the safety check or prompt clears the
+  closing flag, sets `state.error` and resolves. The row is re-read after that
+  await, so a rename that landed meanwhile is what a failed delete restores.
+  A `kill_agent` failure never skips the delete, and the transport input lane
+  is cancelled after the kill, not before the prompt (a cancelled prompt must
+  not drop keystrokes). A failed delete restores the row only if it is still
+  absent and reports through a `Node` toast instead of `state.error`, because
+  `App.tsx` turns `state.error` into a second, generic toast.
+  `spawnHandoverAgent` follows the same toast rule.
+- **`adoptAgentNode`** inserts a row only if it is absent. It lets a caller act
+  on a new id (for example grouping a reviewer with its source) before the
+  `node-created` fetch lands.
+- **`selectProviderForMesh`** creates first and focuses only on success. A
+  startup command or first prompt is passed to `spawnAgent` explicitly;
+  whitespace means no prompt.
+- **`setActiveNode` selects the entity only.** Activity-tab navigation belongs
+  to `nodeActivityStore.activateNode`.
+- **Stalled input is per node.** `setStalledInput(nodeId, null)` removes only
+  that node's entry, and an unchanged stall does not re-render headers. The
+  stall watch has its own one-way latch, separate from the listener
+  attachment state machine, and is never rolled back by a failed attach.
+- **Reconciliation schemas are exhaustive.** `Record<keyof Omit<AgentNode, 'id'>, true>`
+  and the matching ownership record make `tsc` fail when a generated wire type
+  gains a field the comparator does not list.
+
+The node listeners (`agentNodeListeners.ts`) follow three event rules:
+`node-spawn-completed` refetches (a hook may already have marked the node
+during launch, and the event carries no status) and drops the node's git
+caches; `node-spawn-failed` with `node_failed: false` is a deferred attempt and
+shows neither a badge nor a toast; and a spawn failure toasts only when no toast
+with the same reason is already showing, because a missing harness binary also
+raises a `provider-error` toast that names the harness.
+
 ### Normalized node store and the derived full-array selector (#1384, #2021)
 
 `useAgentNodeStore` keeps Agent Nodes normalized: `nodesById` (keyed lookup, per-id object identity preserved across a refetch) and `nodeIds` (canonical `(mesh_id, position)` order). `fetchAgentNodes` reconciles field-by-field and keeps the *previous* object reference for every row whose fields compare equal, so per-id subscribers (`state.nodesById[id]`) and memoized rows skip renders when only other nodes changed. Consumers that genuinely need the whole list call `useAllAgentNodes()`; there are six (Sidebar, AgentHistoryTab, CommandOmnibar, ScopeIndicator, GridFilterPopover, AgentNodeView).
