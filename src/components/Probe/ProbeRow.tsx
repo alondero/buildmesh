@@ -130,6 +130,15 @@ export interface ProbeRowProps {
    * ProbeRow.
    */
   belowSlot?: ReactNode;
+  /**
+   * Optional metadata rendered as quiet badges directly under the
+   * title line (label chips, branch refs, state flags). Rendered
+   * identically in collapsed and expanded states so a busy list
+   * keeps its vertical rhythm — the badges never disappear when
+   * a row opens. Chips use the app-wide 10px `text-2xs` token
+   * with a 1px hairline border (`border-border-subtle`) — see
+   * `probe-ui-checklist.md` §2.
+   */
   metaSlot?: ReactNode;
   /**
    * Optional left-edge status stripe. `'blocked'` paints a 3px

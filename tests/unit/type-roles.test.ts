@@ -5,6 +5,7 @@ import { join, relative, resolve } from 'node:path';
 
 const SRC = resolve(__dirname, '../../src');
 const RAW_SIZE = /(?<![\w-])text-(?:xs|sm|2xs)(?![\w-])/;
+const COMMENT_LINE = /^\s*(?:\/\/|\/\*|\*)/;
 const APP_CSS = readFileSync(join(SRC, 'App.css'), 'utf8');
 
 function sources(dir: string): string[] {
@@ -22,7 +23,7 @@ describe('type roles', () => {
     const offenders = sources(SRC).flatMap((path) => {
       const lines = readFileSync(path, 'utf8').split('\n');
       return lines.flatMap((line, index) =>
-        RAW_SIZE.test(line) ? [`${relative(SRC, path)}:${index + 1}`] : [],
+        !COMMENT_LINE.test(line) && RAW_SIZE.test(line) ? [`${relative(SRC, path)}:${index + 1}`] : [],
       );
     });
     expect(offenders).toEqual([]);

@@ -1,3 +1,48 @@
+/**
+ * `<MarkdownText>` — GitHub-Flavored-Markdown renderer for untrusted issue /
+ * PR bodies (Probe dock).
+ *
+ * The Issues and PRs probe rows hand their bodies to `<ProbeRow>`, and the
+ * expanded ("toggled") body container renders them through this component so
+ * a body written as markdown reads as markdown (headings, lists, code,
+ * links) instead of showing raw `**asterisks**` and ```fences```. The
+ * collapsed 2-line preview deliberately stays plain text — see ProbeRow.
+ *
+ * Safety contract
+ * ---------------
+ * Issue/PR bodies are untrusted content (any repo collaborator can write
+ * one), so the component is safe by construction rather than by filtering:
+ *
+ *   - react-markdown parses to an AST and renders React elements — there is
+ *     no `dangerouslySetInnerHTML` anywhere on this path, so script/event-
+ *     handler injection cannot happen by construction.
+ *   - Raw HTML in the source (`<img onerror=…>`, `<script>`) is NOT rendered
+ *     as HTML — react-markdown drops it (no `rehype-raw` is configured) and
+ *     the literal text survives into the output, pinned by a test.
+ *   - Link/URL hrefs go through react-markdown's default `urlTransform`,
+ *     which only permits `http`, `https`, `mailto`, `xmpp`, `irc`… and
+ *     strips everything else — `javascript:` URLs never reach an `<a>`.
+ *
+ * Link routing
+ * ------------
+ * The `a` element is overridden to render `<SafeLink>`, so markdown links
+ * inherit the app-wide external-link contracts (issue #463): clicks route
+ * through `openUrl` (the Tauri 2 WebView drops `target="_blank"` without a
+ * capability we don't grant), and the handler calls `stopPropagation` — the
+ * expanded body lives inside the row's click-to-toggle column, so without
+ * that a link click would also flip the row's expand state.
+ *
+ * Typography
+ * ----------
+ * Sized for the probe dock's `text-2xs` body (see
+ * `docs/development/probe-ui-checklist.md` §2 — 240px is the width to design
+ * for): headings stay at body size with weight/colour doing the work,
+ * margins are 4px-scale, code is `font-mono` on a pill, fenced blocks scroll
+ * horizontally instead of widening the dock, and tables shrink to fit.
+ * Everything is expressed as Tailwind child-variants on the wrapper so the
+ * app's token utilities (`text-text-secondary`, `border-border-subtle`, …)
+ * flip with the theme, matching how `CircuitsProbeTab` scopes child styles.
+ */
 
 import { memo } from 'react';
 import ReactMarkdown from 'react-markdown';
