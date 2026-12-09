@@ -203,10 +203,6 @@ async function getPage() {
         'Installing the mock IPC script',
       );
       const diagnostics = collectPageErrors(page);
-      // NOT networkidle: index.html preconnects to Google Fonts, which never
-      // settles on an offline/proxied host. Wait for the DOM, then for the app
-      // to actually mount something under #root.
-      //
       // Navigation gets an explicit budget rather than Playwright's default
       // 30s: a cold Vite server transforms the whole app on first request, and
       // under CPU load that first response alone can exceed 30s. Defaulting

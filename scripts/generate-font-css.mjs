@@ -17,4 +17,12 @@ const body = sources.map(({ pkg, file, from, to }) =>
     .replace(/\/\*[\s\S]*?\*\/\n?/g, '')
     .trim()).join('\n\n');
 
-writeFileSync(join(root, 'src', 'fonts.css'), `${body}\n`);
+const target = join(root, 'src', 'fonts.css');
+if (process.argv.includes('--check')) {
+  if (readFileSync(target, 'utf8') !== `${body}\n`) {
+    console.error('src/fonts.css is stale. Run: node scripts/generate-font-css.mjs');
+    process.exit(1);
+  }
+} else {
+  writeFileSync(target, `${body}\n`);
+}

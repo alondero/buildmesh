@@ -38,7 +38,7 @@ export function GridScrollViewport({ viewportRef, children }: {
   };
 
   const edge = 'pointer-events-none absolute inset-y-0 z-10 hidden w-8 items-center from-bg-surface/90 to-transparent';
-  const chevron = 'pointer-events-auto flex h-7 w-5 items-center justify-center rounded-md border border-border-strong bg-bg-overlay text-text-secondary shadow-sm transition-colors hover:bg-bg-card-hover hover:text-text-primary';
+  const chevron = 'pointer-events-auto flex min-h-[24px] min-w-[24px] items-center justify-center rounded-md border border-border-strong bg-bg-overlay text-text-secondary shadow-sm transition-colors hover:bg-bg-card-hover hover:text-text-primary focus-visible:outline-solid focus-visible:outline-[1.5px] focus-visible:outline-accent-cyan';
 
   return (
     <div ref={frameRef} className="group/grid relative flex min-h-0 min-w-0 flex-1 flex-col">
@@ -46,12 +46,12 @@ export function GridScrollViewport({ viewportRef, children }: {
         {children}
       </div>
       <div data-testid="grid-clip-left" className={`${edge} left-0 justify-start bg-gradient-to-r pl-0.5 group-data-[clip-left]/grid:flex`}>
-        <button type="button" tabIndex={-1} aria-label="Scroll to earlier nodes" title="More nodes to the left" className={chevron} onClick={() => scrollBy(-1)}>
+        <button type="button" aria-label="Scroll to earlier nodes" title="More nodes to the left" className={chevron} onClick={() => scrollBy(-1)}>
           <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m10 3-5 5 5 5" /></svg>
         </button>
       </div>
       <div data-testid="grid-clip-right" className={`${edge} right-0 justify-end bg-gradient-to-l pr-0.5 group-data-[clip-right]/grid:flex`}>
-        <button type="button" tabIndex={-1} aria-label="Scroll to later nodes" title="More nodes to the right" className={chevron} onClick={() => scrollBy(1)}>
+        <button type="button" aria-label="Scroll to later nodes" title="More nodes to the right" className={chevron} onClick={() => scrollBy(1)}>
           <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 3 5 5-5 5" /></svg>
         </button>
       </div>

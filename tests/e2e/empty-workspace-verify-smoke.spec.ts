@@ -73,6 +73,16 @@ for (const width of [900, 1440]) {
       expect(control!.x).toBeGreaterThanOrEqual(bounds!.x);
       expect(control!.x + control!.width).toBeLessThanOrEqual(bounds!.x + bounds!.width);
       expect(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+      const clippedLabels = await dialog.evaluate(element => [...element.querySelectorAll('fieldset label')]
+        .filter(label => {
+          const text = label.querySelector('span');
+          if (!text) return false;
+          const outer = label.getBoundingClientRect();
+          const inner = text.getBoundingClientRect();
+          return inner.top < outer.top - 0.5 || inner.bottom > outer.bottom + 0.5;
+        }).length);
+      expect(clippedLabels).toBe(0);
+      expect(await dialog.locator('fieldset label').count()).toBeGreaterThan(0);
     });
   }
 }

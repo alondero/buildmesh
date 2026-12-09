@@ -363,7 +363,9 @@ Rules for contributors:
 - Pick a role, not a size. Components use `text-label` / `text-meta` /
   `text-micro`; reaching for a raw `text-xs` / `text-sm` / `text-2xs` means
   the role was never decided, and `tests/unit/type-roles.test.ts` fails on
-  one anywhere in the desktop sources.
+  one in a code line of a desktop TypeScript source. The guard does not read
+  CSS, comments or the mobile SPA, and `src/App.css` still defines the retired
+  size tokens.
 - The role tokens live in the `@theme` block as
   `calc(<size> * var(--ui-text-scale))`, exactly like the size steps, so the
   accessibility slider moves them with everything else.
@@ -827,7 +829,7 @@ with primary text.
 - **Node detail.** The app bar names the agent once, with its status beneath.
   The primary action takes a row, secondary actions share the next, and the
   reply composer is pinned under the scrolling page.
-- **Buttons.** One accent-filled primary per screen. Secondary buttons
+- **Buttons.** One accent-filled primary per region: the screen's main action, plus Send in a pinned reply composer. Secondary buttons
   (`btn-ghost`) are a tonal fill (`--surface-2`) with a hairline border.
 - **Icons.** `src/mobile/icons.tsx`: one 24-unit stroke set in `currentColor`.
   New icons come from it: Unicode symbols change weight and baseline with the

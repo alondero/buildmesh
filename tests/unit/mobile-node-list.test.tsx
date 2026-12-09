@@ -1284,6 +1284,28 @@ describe("NodeList", () => {
     expect(screen.getByTestId("node-1")).toBeTruthy();
   });
 
+  it("returns to the unfiltered list when Agents is reopened from another pane", async () => {
+    mockApi([makeNode(1, "running")]);
+    render(
+      <NodeList
+        onOpenNode={noop}
+        onOpenAgentNodes={noop}
+        onOpenIssues={noop}
+        onOffline={noop}
+        onAuthFailed={noop}
+      />,
+    );
+    await waitFor(() => expect(screen.queryByTestId("node-list")).not.toBeNull());
+    expect(screen.getByRole("searchbox", { name: "Search agents" })).toBeTruthy();
+    fireEvent.click(screen.getByTestId("summary-running"));
+    expect(screen.getByTestId("summary-running").getAttribute("aria-pressed")).toBe("true");
+    const nav = screen.getByRole("navigation", { name: "Main navigation" });
+    fireEvent.click(within(nav).getByRole("button", { name: "Capture" }));
+    fireEvent.click(within(nav).getByRole("button", { name: "Agents" }));
+    await waitFor(() => expect(screen.getByTestId("summary-all").getAttribute("aria-pressed")).toBe("true"));
+    expect(screen.getByTestId("summary-running").getAttribute("aria-pressed")).toBe("false");
+  });
+
   it("NodeRow shows the friendly provider label and shared status hex (issue #815)", async () => {
     // The live list maps `"claude"` → `"Claude Code"`, distinct from the
     // raw provider id a node carries. Issue #815's "row subtitle should

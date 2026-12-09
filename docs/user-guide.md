@@ -463,7 +463,7 @@ for a paused one.
 Beside the view switcher, the sliders button opens **Filters and sort** for
 name, provider, status, sort and direction. Type in **Filter by name** to narrow
 the grid; the grid-search shortcut opens the panel with that box focused. It is available in **Mesh Grid**,
-**Pinned** and **All Nodes**, and hidden in **Single**. While a filter, a name
+**Pinned** and **All Nodes**, and hidden in **Single** and **Chat**. While a filter, a name
 or a sort is set, the button shows matching nodes out of the nodes in scope;
 with nothing set it is just the icon. Remove an active chip or use
 **Clear all** to clear search and filters and restore the default sort. Your
@@ -1567,7 +1567,7 @@ Two things to know about the window zoom:
 The window zoom scales everything, including the layout, so it needs room. At
 200% a window that is 1280px wide shows a 640px-wide layout — narrower than
 Buildmesh's own minimum, so the title bar's search box is squeezed out of reach
-(press `Ctrl + K` instead, which still reaches every tool). Widen the window before choosing 200%: 1800px is enough to keep the
+(press `Ctrl + K` instead, which still reaches nodes, Meshes and commands; terminal text size stays in the More menu). Widen the window before choosing 200%: 1800px is enough to keep the
 full layout, which a maximised window on a 1920px display gives you.
 
 **Probe spawn prompts** (Settings → Prompts) customise the initial prompt

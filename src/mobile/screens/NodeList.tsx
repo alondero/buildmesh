@@ -85,8 +85,9 @@ export default function NodeList({
   const [spawnMenuMeshId, setSpawnMenuMeshId] = useState<number | null>(null);
   const goToView = useCallback((next: HomeView) => {
     setCapturePreset(null);
+    if (next === "agents" && activeView !== "agents") setFilter("all");
     changeView(next);
-  }, [changeView]);
+  }, [changeView, activeView]);
   const openCapture = useCallback((meshId: number, launchId: string | null) => {
     setCapturePreset({ meshId, launchId });
     changeView("capture");

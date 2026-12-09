@@ -41,4 +41,16 @@ describe('GridScrollViewport', () => {
       expect(className).toContain('pointer-events-none');
     }
   });
+
+  it('gives each chevron a 24px target and a tab stop', () => {
+    const ref = createRef<HTMLDivElement>();
+    render(<GridScrollViewport viewportRef={ref}><div /></GridScrollViewport>);
+    for (const name of ['Scroll to earlier nodes', 'Scroll to later nodes']) {
+      const button = screen.getByRole('button', { name, hidden: true });
+      expect(button.className).toContain('min-h-[24px]');
+      expect(button.className).toContain('min-w-[24px]');
+      expect(button.tabIndex).toBe(0);
+      expect(button.className).toContain('focus-visible:outline-accent-cyan');
+    }
+  });
 });

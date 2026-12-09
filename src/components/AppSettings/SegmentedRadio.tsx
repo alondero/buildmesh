@@ -12,7 +12,7 @@ export function SegmentedRadio<T extends string | number>({ id, name, label, opt
       className="inline-flex max-w-full flex-wrap gap-0.5 rounded-md border border-border-default bg-bg-input p-0.5">
       {options.map(option => (
         <label key={option.value}
-          className={`relative flex h-6 min-w-[48px] cursor-pointer items-center justify-center rounded-sm px-3 text-label transition-colors has-[:focus-visible]:outline-solid has-[:focus-visible]:outline-[1.5px] has-[:focus-visible]:outline-accent-cyan has-[:disabled]:cursor-not-allowed ${
+          className={`relative flex min-h-6 min-w-[48px] cursor-pointer items-center justify-center rounded-sm px-3 text-label transition-colors has-[:focus-visible]:outline-solid has-[:focus-visible]:outline-[1.5px] has-[:focus-visible]:outline-accent-cyan has-[:disabled]:cursor-not-allowed ${
             value === option.value
               ? 'bg-bg-card-hover font-medium text-text-primary'
               : 'text-text-secondary hover:text-text-primary'

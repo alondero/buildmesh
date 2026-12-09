@@ -349,7 +349,7 @@ The mobile shell owns screen history and the selected home pane. The home
 screen has one list, **Agents**, and Capture; Usage is a screen of its own
 reached from the same bottom bar. The Agents list opens with a summary strip
 whose three counts (Need you, Running, All) filter the list in place, then the
-attention sections, then each mesh under a heading in the mesh's colour. A
+search field, then the attention sections, then each mesh under a heading in the mesh's colour. A
 mesh heading carries one **New agent** split button and a More button; a blank
 node, pull requests, issues and the archive are in the More sheet. See
 [DESIGN.md](../../DESIGN.md#mobile-patterns) for the layout rules. NodeList owns
