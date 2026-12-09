@@ -98,10 +98,15 @@ provider's account console, quota documentation, or subscription settings instea
 Custom providers and externally managed billing omit the link. The browser uses
 its own login; choose the same account or workspace as the meter.
 
+Each meter's label row shows how long until it resets, such as **resets in
+3h 12m**; hover the countdown for the local reset date and time. The countdown
+updates while the tab is open and disappears once the reset time passes, until
+the next refresh brings the new period.
+
 OpenCode Go usage follows your OpenCode login automatically. Connect
 **OpenCode Console** and select the workspace with your Go subscription.
-The Usage tab shows the 5-hour, weekly, and monthly quotas with local reset
-dates and times. A separate Buildmesh Console sign-in is not required. If a
+The Usage tab shows the 5-hour, weekly, and monthly quotas, each with its reset
+countdown. A separate Buildmesh Console sign-in is not required. If a
 native session expires, open OpenCode to renew it, then refresh usage. An expired
 API key must be replaced in OpenCode; signing in again does not renew that key.
 

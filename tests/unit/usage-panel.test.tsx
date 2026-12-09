@@ -25,7 +25,7 @@
  */
 
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { UsagePanel, UsageBar, BalanceCard, ExplicitUsageMeter } from '../../src/components/AppSettings/UsageRender';
 import type { ProviderAccount, ProviderMeters, ProviderUsage } from '../../src/lib/tauri';
@@ -63,7 +63,7 @@ function meter(over: Partial<ProviderMeters> = {}): ProviderMeters {
 
 describe('UsageBar (extracted, was on AccountCard)', () => {
   it.each([0, 39, 100])('renders Command Code Monthly at %s percent with reset and separate credits', (percent) => {
-    const resetsAt = '2026-09-30T13:13:19+00:00';
+    const resetsAt = new Date(Date.now() + 9 * 24 * 3600_000 + 60_000).toISOString();
     render(
       <UsagePanel
         account={account({ id: 'commandcode', name: 'Command Code' })}
@@ -80,7 +80,7 @@ describe('UsageBar (extracted, was on AccountCard)', () => {
     );
     expect(screen.getByText('Monthly')).toBeTruthy();
     expect(screen.getByText(`${percent.toFixed(1)}%`)).toBeTruthy();
-    expect(screen.getByText(`Resets: ${new Date(resetsAt).toLocaleString()}`)).toBeTruthy();
+    expect(screen.getByTestId('usage-reset').textContent).toBe('resets in 9d');
     expect(screen.getByText('5-hour')).toBeTruthy();
     expect(screen.getByText('Weekly')).toBeTruthy();
     expect(screen.getByText('Additional credits: USD 5.00')).toBeTruthy();
@@ -102,6 +102,59 @@ describe('UsageBar (extracted, was on AccountCard)', () => {
   it('shows Unavailable only when usedPercent is genuinely unknown (null)', () => {
     render(<UsageBar window={{ label: 'Unknown', usedPercent: null, resetsAt: null }} />);
     expect(screen.getByText('Unavailable')).toBeTruthy();
+  });
+});
+
+describe('UsageBar reset countdown on the label row', () => {
+  const HOUR = 3600_000;
+
+  it('shows the countdown beside the label, with the full reset time on hover and no separate line', () => {
+    const resetsAt = new Date(Date.now() + 3 * HOUR + 12 * 60_000 + 30_000).toISOString();
+    render(<UsageBar window={{ label: 'Gemini Models — 5-hour', usedPercent: 0.3, resetsAt }} />);
+    const reset = screen.getByTestId('usage-reset');
+    expect(reset.textContent).toBe('resets in 3h 12m');
+    expect(reset.getAttribute('title')).toBe(`Resets ${new Date(resetsAt).toLocaleString()}`);
+    const labelRow = screen.getByText('Gemini Models — 5-hour').closest('[data-testid="usage-label-row"]');
+    expect(labelRow).not.toBeNull();
+    expect(labelRow!.contains(reset)).toBe(true);
+    expect(labelRow!.contains(screen.getByText('0.3%'))).toBe(true);
+    expect(screen.queryByText(/Resets:/)).toBeNull();
+  });
+
+  it('keeps counting down while mounted and disappears once the reset passes', () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date('2026-12-09T20:00:00Z'));
+      render(<UsageBar window={{ label: '5-hour', usedPercent: 40, resetsAt: '2026-12-09T20:12:30Z' }} />);
+      expect(screen.getByTestId('usage-reset').textContent).toBe('resets in 12m');
+      act(() => { vi.advanceTimersByTime(31_000); });
+      expect(screen.getByTestId('usage-reset').textContent).toBe('resets in 11m');
+      act(() => { vi.advanceTimersByTime(11 * 60_000); });
+      expect(screen.getByTestId('usage-reset').textContent).toBe('resets in <1m');
+      act(() => { vi.advanceTimersByTime(60_000); });
+      expect(screen.queryByTestId('usage-reset')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('exposes the countdown and the absolute reset time to assistive technology', () => {
+    const resetsAt = new Date(Date.now() + 5 * HOUR + 90_000).toISOString();
+    render(<UsageBar window={{ label: '5-hour', usedPercent: 40, resetsAt }} />);
+    const reset = screen.getByTestId('usage-reset');
+    expect(reset.tagName).toBe('TIME');
+    expect(reset.getAttribute('datetime')).toBe(new Date(resetsAt).toISOString());
+    expect(reset.getAttribute('aria-label')).toBe(`resets in 5h 1m, at ${new Date(resetsAt).toLocaleString()}`);
+  });
+
+  it.each([
+    ['missing', null],
+    ['in the past', new Date(Date.now() - HOUR).toISOString()],
+    ['unparsable', 'not-a-date'],
+  ])('shows no countdown when the reset is %s', (_case, resetsAt) => {
+    render(<UsageBar window={{ label: '5-hour', usedPercent: 40, resetsAt }} />);
+    expect(screen.queryByTestId('usage-reset')).toBeNull();
+    expect(screen.queryByText(/Resets/)).toBeNull();
   });
 });
 
@@ -444,7 +497,30 @@ describe('ExplicitUsageMeter (issue #1671 states)', () => {
     expect(screen.getByText('USD 100.00')).toBeTruthy();
     expect(screen.getByText('USD 75.00')).toBeTruthy();
     expect(screen.getByText('0.0%')).toBeTruthy();
-    expect(screen.getByText(/Resets:/)).toBeTruthy();
+  });
+
+  it('shows the reset countdown on the Usage label row of a capped amount', () => {
+    const resetsAt = new Date(Date.now() + 2 * 24 * 3600_000 + 5 * 3600_000 + 60_000).toISOString();
+    render(<ExplicitUsageMeter meter={{ state: 'metered', amount: { ...amount, resetsAt } }} />);
+    const reset = screen.getByTestId('usage-reset');
+    expect(reset.textContent).toBe('resets in 2d 5h');
+    expect(reset.getAttribute('title')).toBe(`Resets ${new Date(resetsAt).toLocaleString()}`);
+    const labelRow = screen.getByText('Usage').closest('[data-testid="usage-label-row"]');
+    expect(labelRow!.contains(reset)).toBe(true);
+    expect(screen.queryByText(/Resets:/)).toBeNull();
+  });
+
+  it('shows the reset countdown on its own row for an amount without a percentage', () => {
+    const resetsAt = new Date(Date.now() + 2 * 3600_000 + 90_000).toISOString();
+    render(<ExplicitUsageMeter meter={{ state: 'no_individual_limit', amount: { ...amount, limit: null, remaining: null, usedPercent: null, resetsAt } }} />);
+    expect(screen.getByTestId('usage-reset').textContent).toBe('resets in 2h 1m');
+    expect(screen.queryByText(/Resets:/)).toBeNull();
+  });
+
+  it('shows no countdown for an amount whose reset has passed', () => {
+    render(<ExplicitUsageMeter meter={{ state: 'metered', amount: { ...amount, resetsAt: new Date(Date.now() - 3600_000).toISOString() } }} />);
+    expect(screen.queryByTestId('usage-reset')).toBeNull();
+    expect(screen.queryByText(/Resets/)).toBeNull();
   });
 
   it('renders uncapped spend without inventing a limit', () => {
