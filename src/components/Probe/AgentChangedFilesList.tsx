@@ -49,13 +49,13 @@ export function AgentChangedFilesList({
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-col">
       {error && <div className="shrink-0 border-b border-border-subtle p-3">
-        <div role="alert" className="max-h-24 overflow-y-auto overflow-x-hidden break-all text-xs text-status-error">
+        <div role="alert" className="max-h-24 overflow-y-auto overflow-x-hidden break-all text-micro text-status-error">
           {formatError(error)}{files.length > 0 && ' — Showing last known changes.'}
         </div>
-        <button type="button" disabled={loading} onClick={refresh} className="mt-2 min-h-[24px] rounded-md border border-border-default px-2 text-xs text-text-primary hover:bg-bg-card-hover">Retry changes</button>
+        <button type="button" disabled={loading} onClick={refresh} className="mt-2 min-h-[24px] rounded-md border border-border-default px-2 text-micro text-text-primary hover:bg-bg-card-hover">Retry changes</button>
       </div>}
       {files.length === 0 ? (
-        <div className="flex items-center justify-center h-40 text-text-muted text-xs">
+        <div className="flex items-center justify-center h-40 text-text-muted text-micro">
           {error ? 'Changes unavailable' : 'No changes vs Base Ref'}
         </div>
       ) : (
@@ -66,7 +66,7 @@ export function AgentChangedFilesList({
           resetKey={nodeId}
           className="flex-1 min-h-0 min-w-0 overflow-y-auto overflow-x-hidden"
           header={(
-            <div className="flex items-center gap-2 px-3 py-1.5 bg-bg-overlay border-b border-border-subtle text-xs">
+            <div className="flex items-center gap-2 px-3 py-1.5 bg-bg-overlay border-b border-border-subtle text-micro">
               <span className="text-text-secondary font-medium">
                 {truncated
                   ? `Showing ${files.length} of ${total} files changed`
@@ -116,7 +116,7 @@ function ChangedFileRow({
       onClick={() => onOpenFile(file.path)}
       aria-label={`Open ${file.path} (${meta.label}, +${file.additions}, -${file.deletions}) in the center diff overlay`}
       title={file.path}
-      className={`w-full flex items-center gap-2 px-3 py-2 text-xs font-mono text-left border-b border-border-subtle hover:bg-bg-card transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-accent-cyan ${
+      className={`w-full flex items-center gap-2 px-3 py-2 text-micro font-mono text-left border-b border-border-subtle hover:bg-bg-card transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-accent-cyan ${
         selectedFile === file.path ? 'bg-bg-overlay' : ''
       }`}
     >

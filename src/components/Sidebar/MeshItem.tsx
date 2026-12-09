@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { openUrl } from '@tauri-apps/plugin-opener';
-import type { Mesh } from '../../stores/meshStore';
+import { useMeshStore, type Mesh } from '../../stores/meshStore';
 import { useAgentNodeStore, type AgentNode } from '../../stores/agentNodeStore';
 import { getMeshColor } from '../../lib/meshColors';
 import { enterMesh } from '../../lib/navigation';
@@ -167,6 +167,7 @@ function MeshItemView({
   onOpenWorktreesProbe,
 }: MeshItemProps) {
   const chatActive = useUIStore(s => isSelected && s.viewMode === 'chat');
+  const noMeshSelected = useMeshStore(s => s.selectedMeshId === null);
   const {
     setNodeRef,
     transform,
@@ -559,7 +560,7 @@ function MeshItemView({
           setMenuGithubUrl(githubUrl);
           setContextMenu({ x: e.clientX, y: e.clientY });
         }}
-        className={`rounded-lg px-1.5 pt-1.5 pb-1 cursor-pointer transition-colors ${
+        className={`group/mesh rounded-lg px-1.5 pt-1.5 pb-1 cursor-pointer transition-colors ${
           isSelected ? 'bg-bg-card' : 'hover:bg-bg-card-hover/60'
         }`}
       >
@@ -706,27 +707,31 @@ function MeshItemView({
               {members.length > 0 && (
                 <span className="text-micro text-text-muted tabular-nums">{members.length}</span>
               )}
-              <span aria-hidden="true" className={`inline-block shrink-0 text-2xs text-text-muted transition-transform ${expanded ? 'rotate-90' : ''}`}>▸</span>
+              <span aria-hidden="true" className={`inline-block shrink-0 text-micro text-text-muted transition-transform ${expanded ? 'rotate-90' : ''}`}>▸</span>
             </button>
           </div>
           <div className="flex min-w-0 max-w-1/2 shrink-0 flex-col items-end justify-center">
             <button type="button" title={`Open mesh chat for ${mesh.name}`} aria-label={`Open mesh chat for ${mesh.name}`}
               aria-pressed={chatActive}
               onClick={e => { e.stopPropagation(); enterMesh(mesh.id, { view: 'chat' }); }}
-              className={`grid min-h-[24px] min-w-[24px] shrink-0 place-items-center rounded-md hover:bg-bg-card-hover hover:text-accent-cyan ${chatActive ? 'text-accent-cyan' : 'text-text-secondary'}`}>
+              className={`grid min-h-[24px] min-w-[24px] shrink-0 place-items-center rounded-md hover:bg-bg-card-hover hover:text-text-primary ${chatActive ? 'bg-bg-card-hover text-text-primary' : 'text-text-secondary'}`}>
               <svg aria-hidden width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">
                 <path d="M20 15a3 3 0 0 1-3 3H9l-5 3V6a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3z" /><path d="M8 8h8M8 12h6" />
               </svg>
             </button>
-            <NodeCreationForm
-              mesh={mesh}
-              isDropdownOpen={isDropdownOpen}
-              isSpawning={isSpawning}
-              providers={providerList}
-              onToggleDropdown={onNewNode}
-              onSelectProvider={onSelectProvider}
-              getDefaultProvider={getDefaultProvider}
-            />
+            <div className={isSelected || noMeshSelected || members.length === 0 || isDropdownOpen || isSpawning
+              ? 'min-w-0 max-w-full'
+              : 'min-w-0 max-w-full opacity-0 transition-opacity group-hover/mesh:opacity-100 focus-within:opacity-100'}>
+              <NodeCreationForm
+                mesh={mesh}
+                isDropdownOpen={isDropdownOpen}
+                isSpawning={isSpawning}
+                providers={providerList}
+                onToggleDropdown={onNewNode}
+                onSelectProvider={onSelectProvider}
+                getDefaultProvider={getDefaultProvider}
+              />
+            </div>
           </div>
         </div>
       </div>

@@ -114,7 +114,7 @@ export function CircuitNodeCard({ data }: NodeProps<CircuitFlowNode>) {
         {/* Live run overlay */}
         {overlay?.badge === 'running' && (
           <span
-            className="mt-1 inline-flex items-center gap-1 text-2xs text-accent-cyan"
+            className="mt-1 inline-flex items-center gap-1 text-micro text-accent-cyan"
             data-testid={`node-running-${circuitNode.id}`}
           >
             ● running…
@@ -122,7 +122,7 @@ export function CircuitNodeCard({ data }: NodeProps<CircuitFlowNode>) {
         )}
         {overlay?.badge === 'completed' && (
           <span
-            className="mt-1 inline-flex items-center gap-1 text-2xs text-status-success"
+            className="mt-1 inline-flex items-center gap-1 text-micro text-status-success"
             data-testid={`node-completed-${circuitNode.id}`}
             title={duration !== null ? `${(duration / 1000).toFixed(1)}s` : undefined}
           >
@@ -131,7 +131,7 @@ export function CircuitNodeCard({ data }: NodeProps<CircuitFlowNode>) {
         )}
         {(overlay?.badge === 'failed' || overlay?.badge === 'cancelled') && (
           <span
-            className="mt-1 inline-block text-2xs text-status-error truncate max-w-full"
+            className="mt-1 inline-block text-micro text-status-error truncate max-w-full"
             data-testid={`node-error-${circuitNode.id}`}
             title={step?.error_message ?? ''}
           >
@@ -140,7 +140,7 @@ export function CircuitNodeCard({ data }: NodeProps<CircuitFlowNode>) {
         )}
         {overlay?.badge === 'blocked' && (
           <span
-            className="mt-1 inline-flex items-center gap-1 px-1 rounded-sm bg-status-warning/15 text-status-warning text-2xs"
+            className="mt-1 inline-flex items-center gap-1 px-1 rounded-sm bg-status-warning/15 text-status-warning text-micro"
             data-testid={`node-blocked-${circuitNode.id}`}
           >
             waiting for approval
@@ -164,7 +164,7 @@ export function CircuitNodeCard({ data }: NodeProps<CircuitFlowNode>) {
       {outcomes ? (
         <div className="px-2 pb-1.5 flex flex-col items-end gap-0.5">
           {outcomes.map((o) => (
-            <div key={o} className="relative flex items-center h-4 text-2xs text-text-muted">
+            <div key={o} className="relative flex items-center h-4 text-micro text-text-muted">
               <Handle
                 id={o}
                 type="source"

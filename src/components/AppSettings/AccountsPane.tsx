@@ -227,7 +227,7 @@ export function AccountsPane() {
       )}
 
       <SettingsSection title="OpenCode Go">
-        <p className="text-sm text-text-secondary">
+        <p className="text-meta text-text-secondary">
           Connect OpenCode Console in OpenCode and select your Go workspace,
           or connect OpenCode Go with the API key saved by its connection flow.
           Usage and reset times appear in the Usage tab automatically.

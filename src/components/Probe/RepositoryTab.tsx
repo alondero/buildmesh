@@ -111,7 +111,7 @@ const openInExplorer = async (path: string) => {
 const Badge = ({ color, text, title }: { color: string; text: string; title?: string }) => (
   <span
     title={title}
-    className={`px-1 py-px rounded text-2xs font-medium leading-none ${color}`} /* allow-bare-rounded */
+    className={`px-1 py-px rounded text-micro font-medium leading-none ${color}`} /* allow-bare-rounded */
   >
     {/* 2xs status badge — intentionally smallest radius, no interaction */}
     {text}
@@ -438,7 +438,7 @@ function RepositoryContents() {
                 message={recoveryMessage}
               />
             ) : (
-              <p className="text-xs text-text-muted" data-testid="repository-healthy">
+              <p className="text-micro text-text-muted" data-testid="repository-healthy">
                 No drift, no held base branch, and nothing unpushed.
               </p>
             )}
@@ -471,7 +471,7 @@ function RepositoryContents() {
               onClick={selectRecommended}
               disabled={recommendedKeys.length === 0 || deleting || loading}
               title="Select merged/orphaned clean branches and stale worktrees"
-              className="text-xs text-text-secondary hover:text-text-primary transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+              className="text-micro text-text-secondary hover:text-text-primary transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
             >
               Select recommended
               {recommendedKeys.length > 0 ? ` (${recommendedKeys.length})` : ''}
@@ -481,7 +481,7 @@ function RepositoryContents() {
             type="button"
             onClick={() => setConfirming(true)}
             disabled={selectionEmpty || deleting || loading}
-            className="text-xs text-status-error hover:text-status-error/80 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+            className="text-micro text-status-error hover:text-status-error/80 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
           >
             {deleting ? 'Deleting…' : 'Delete Selected'}
           </button>
@@ -495,14 +495,14 @@ function RepositoryContents() {
         {readErrorText && (
           <p
             role="alert"
-            className="text-xs text-status-error break-words"
+            className="text-micro text-status-error break-words"
             data-testid="repository-read-error"
           >
             {readErrorText}
           </p>
         )}
         {actionError && (
-          <p role="alert" className="text-xs text-status-error break-words">
+          <p role="alert" className="text-micro text-status-error break-words">
             {actionError}
           </p>
         )}
@@ -512,7 +512,7 @@ function RepositoryContents() {
             for one button). Styled `text-status-success` to mirror the
             red error above. */}
         {successMessage && (
-          <p className="text-xs text-status-success whitespace-pre-wrap break-words">{successMessage}</p>
+          <p className="text-micro text-status-success whitespace-pre-wrap break-words">{successMessage}</p>
         )}
 
         {/* Issue #2580 — the backend bounds the squash-merge scan with a
@@ -523,7 +523,7 @@ function RepositoryContents() {
         {mergeScanTruncated && (
           <p
             role="status"
-            className="text-xs text-text-muted break-words"
+            className="text-micro text-text-muted break-words"
             data-testid="repository-merge-scan-truncated"
           >
             Some branches were not checked against the base branch — the scan
@@ -538,7 +538,7 @@ function RepositoryContents() {
                 repository with hundreds of branches is not instant, and
                 "not instant" without a word about it reads as "hung". */}
             <p
-              className="text-xs text-text-muted text-center px-2"
+              className="text-micro text-text-muted text-center px-2"
               data-testid="repository-scan-hint"
             >
               Comparing every branch against the base branch takes a moment on
@@ -692,10 +692,10 @@ function PoolFillFailureNotice({ failure }: PoolFillFailureNoticeProps) {
       className="rounded-md border border-status-warning/40 bg-status-warning/5 p-2"
       data-testid="repository-pool-fill-failure"
     >
-      <p className="text-xs text-status-warning font-medium">
+      <p className="text-micro text-status-warning font-medium">
         Pre-spawn pool cannot fill
       </p>
-      <p className="text-xs text-text-secondary break-words">
+      <p className="text-micro text-text-secondary break-words">
         {failure.reason} — {attempts} failed, {retry}.
       </p>
     </div>
@@ -733,7 +733,7 @@ function HealthBlock({ health, inFlight, onRestore, onFree, message }: HealthBlo
 
   return (
     <div className="rounded-md border border-status-warning/40 bg-status-warning/5 p-2 space-y-2">
-      <p className="text-xs text-status-warning font-medium">
+      <p className="text-micro text-status-warning font-medium">
         {healthOneLiner(health)}
       </p>
 
@@ -743,7 +743,7 @@ function HealthBlock({ health, inFlight, onRestore, onFree, message }: HealthBlo
           onClick={onRestore}
           disabled={inFlight || restoreBlockedBy !== null}
           title={restoreBlockedBy ?? 'Restore the mesh root to the Base Ref'}
-          className="text-xs text-text-secondary hover:text-text-primary transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+          className="text-micro text-text-secondary hover:text-text-primary transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
         >
           Restore root to {localBase}
         </button>
@@ -758,7 +758,7 @@ function HealthBlock({ health, inFlight, onRestore, onFree, message }: HealthBlo
                 ? `Detach ${health.base_branch_holder.name}'s HEAD (active agent worktree — safe, non-destructive)`
                 : `Detach ${health.base_branch_holder.name}'s HEAD, releasing ${localBase}`
             }
-            className="text-xs text-text-secondary hover:text-text-primary transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+            className="text-micro text-text-secondary hover:text-text-primary transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
           >
             Free {localBase} ({health.base_branch_holder.name})
           </button>
@@ -766,7 +766,7 @@ function HealthBlock({ health, inFlight, onRestore, onFree, message }: HealthBlo
       </div>
 
       {message && (
-        <p className="text-xs text-text-secondary break-words">{message}</p>
+        <p className="text-micro text-text-secondary break-words">{message}</p>
       )}
     </div>
   );
@@ -834,7 +834,7 @@ function SelectableRow({
   return (
     <div
       title={title}
-      className={`${action ? 'group ' : ''}flex items-center gap-2 text-xs rounded-md px-1 py-0.5 ${
+      className={`${action ? 'group ' : ''}flex items-center gap-2 text-micro rounded-md px-1 py-0.5 ${
         disabled
           ? 'opacity-60'
           : 'cursor-pointer hover:bg-bg-overlay/40'
@@ -884,7 +884,7 @@ function RepoBlock({ repo, selected, onToggle, onPruneRemote, pruning, selection
           under the trailing icon instead of pushing it out of the card. */}
       <div className="flex items-center justify-between gap-2">
         <span
-          className="text-2xs font-mono text-text-secondary truncate flex-1 min-w-0"
+          className="text-micro font-mono text-text-secondary truncate flex-1 min-w-0"
           title={repo.path}
         >
           {repo.path}
@@ -903,11 +903,11 @@ function RepoBlock({ repo, selected, onToggle, onPruneRemote, pruning, selection
 
       {/* Local branches */}
       <div>
-        <p className="text-2xs uppercase tracking-wide text-text-muted mb-1">
+        <p className="text-micro uppercase tracking-wide text-text-muted mb-1">
           Local branches
         </p>
         {repo.local_branches.length === 0 ? (
-          <p className="text-xs text-text-muted">None</p>
+          <p className="text-micro text-text-muted">None</p>
         ) : (
           <div className="space-y-0.5">
             {repo.local_branches.map((b) => {
@@ -975,12 +975,12 @@ function RepoBlock({ repo, selected, onToggle, onPruneRemote, pruning, selection
                         <Badge color="bg-bg-overlay text-text-muted" text="clean" />
                       )}
                       {(b.ahead > 0 || b.behind > 0) && (
-                        <span className="text-2xs font-mono text-text-secondary">
+                        <span className="text-micro font-mono text-text-secondary">
                           ↑{b.ahead} ↓{b.behind}
                         </span>
                       )}
                       {b.last_commit_date && (
-                        <span className="text-2xs text-text-secondary tabular-nums">
+                        <span className="text-micro text-text-secondary tabular-nums">
                           {formatDate(b.last_commit_date)}
                         </span>
                       )}
@@ -997,11 +997,11 @@ function RepoBlock({ repo, selected, onToggle, onPruneRemote, pruning, selection
 
       {/* Worktrees */}
       <div>
-        <p className="text-2xs uppercase tracking-wide text-text-muted mb-1">
+        <p className="text-micro uppercase tracking-wide text-text-muted mb-1">
           Worktrees
         </p>
         {repo.worktrees.length === 0 ? (
-          <p className="text-xs text-text-muted">None</p>
+          <p className="text-micro text-text-muted">None</p>
         ) : (
           <div className="space-y-0.5">
             {repo.worktrees.map((w) => {
@@ -1085,14 +1085,14 @@ function RepoBlock({ repo, selected, onToggle, onPruneRemote, pruning, selection
       {repo.remote_tracking_branches.length > 0 && (
         <div>
           <div className="flex items-center justify-between mb-1">
-            <p className="text-2xs uppercase tracking-wide text-text-muted">
+            <p className="text-micro uppercase tracking-wide text-text-muted">
               Remote-tracking
             </p>
             <button
               type="button"
               onClick={() => void onPruneRemote()}
               disabled={pruning || selectionDisabled}
-              className="text-2xs text-text-muted hover:text-text-primary transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              className="text-micro text-text-muted hover:text-text-primary transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {pruning ? 'Pruning…' : 'Prune'}
             </button>
@@ -1101,7 +1101,7 @@ function RepoBlock({ repo, selected, onToggle, onPruneRemote, pruning, selection
             {repo.remote_tracking_branches.map((name) => (
               <div
                 key={name}
-                className="text-2xs font-mono text-text-secondary px-1 truncate"
+                className="text-micro font-mono text-text-secondary px-1 truncate"
               >
                 {name}
               </div>

@@ -14,7 +14,7 @@
  * mock is file-local and overrides the global setup mock, which only
  * models focus tracking.
  */
-import { describe, it, expect, beforeAll, beforeEach, vi } from 'vitest';
+import { describe, it, expect, afterEach, beforeAll, beforeEach, vi } from 'vitest';
 import { act, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
 
 import { preloadLazySurfaces } from '../../src/components/lazySurfaces';
@@ -116,6 +116,7 @@ beforeEach(() => {
     appSettingsOpen: false,
     appSettingsTab: 'general',
     remoteAccessOpen: false,
+    focusGridSearchRequest: 0,
   });
   // The zoom slider is a view over the module-level terminal font size, which
   // persists to localStorage; reset it so slider assertions start from the
@@ -411,50 +412,60 @@ describe('TitleBar (bespoke window chrome)', () => {
       }
     });
 
-    // Tools share one disclosure and take no permanent space while it is closed.
-    describe('tools overflow disclosure', () => {
-      it('renders nothing until the trigger is clicked', async () => {
-        await renderTitleBar();
-        expect(screen.queryByTestId('titlebar-overflow-panel')).toBeNull();
-        expect(screen.getByRole('button', { name: 'More tools' }).getAttribute('aria-expanded')).toBe('false');
+    describe('More disclosure', () => {
+      const more = () => screen.getByRole('button', { name: 'More' });
+
+      async function renderNarrowTitleBar() {
+        vi.stubGlobal('matchMedia', (query: string) => {
+          const min = /\(min-width:\s*(\d+)px\)/.exec(query);
+          return {
+            matches: min ? 1280 >= Number(min[1]) : false,
+            media: query,
+            onchange: null,
+            addEventListener: () => {},
+            removeEventListener: () => {},
+            addListener: () => {},
+            removeListener: () => {},
+            dispatchEvent: () => false,
+          };
+        });
+        return renderTitleBar();
+      }
+
+      afterEach(() => {
+        vi.unstubAllGlobals();
       });
 
-      it('lists tools without a dedicated title-bar button', async () => {
+      it('is absent while the utilities are in the bar', async () => {
         await renderTitleBar();
-        fireEvent.click(screen.getByRole('button', { name: 'More tools' }));
-
-        const panel = screen.getByRole('dialog', { name: 'Tools' });
-        const buttons = within(panel).getAllByRole('button');
-        expect(buttons.map((button) => button.querySelector('.font-medium')?.textContent)).toEqual([
-          'Project Files', 'Agent Changes', 'Project Settings', 'Repository',
-          'GitHub Issues', 'GitHub Pull Requests', 'Circuits', 'Prompts', 'Agent History', 'Notes', 'Machine Load',
-        ]);
-        for (const button of buttons) {
-          expect(button.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
-        }
-        expect(within(panel).getByRole('button', { name: 'Agent Changes', exact: true }).getAttribute('aria-description')).toBe('Review what the focused agent changed');
-        expect(within(panel).getByRole('button', { name: 'Repository', exact: true }).getAttribute('aria-description')).toBe('Check health, recover, and clean up branches');
-        expect(within(panel).queryByText('Usage')).toBeNull();
-        expect(within(panel).queryByText('Notifications')).toBeNull();
         expect(screen.getByRole('button', { name: 'Open Usage' })).toBeTruthy();
+        expect(screen.queryByTestId('titlebar-overflow')).toBeNull();
+        expect(screen.queryByRole('button', { name: 'More' })).toBeNull();
       });
 
-      it.each([
-        'files', 'review', 'properties', 'worktrees', 'issues', 'pulls',
-        'circuits', 'sessions', 'scratchpad',
-      ])('opens %s in the inspector, closes the disclosure, and restores focus', async (tab) => {
+      it('renders nothing until the trigger is clicked', async () => {
+        await renderNarrowTitleBar();
+        expect(screen.queryByTestId('titlebar-overflow-panel')).toBeNull();
+        expect(more().getAttribute('aria-expanded')).toBe('false');
+        expect(more().title).toBe('Usage, terminal text size, settings and mobile access');
+
+        fireEvent.click(more());
+        expect(more().getAttribute('aria-expanded')).toBe('true');
+        expect(screen.getByRole('dialog', { name: 'Tools' })).toBeTruthy();
+      });
+
+      it('opens Usage in the inspector, closes the disclosure, and restores focus', async () => {
         const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb: FrameRequestCallback) => {
           cb(0);
           return 1;
         });
         try {
-          await renderTitleBar();
-          const trigger = screen.getByRole('button', { name: 'More tools' });
+          await renderNarrowTitleBar();
+          const trigger = more();
           fireEvent.click(trigger);
-          fireEvent.click(screen.getByTestId(`titlebar-overflow-${tab}`));
+          fireEvent.click(screen.getByTestId('titlebar-overflow-usage'));
 
-          expect(useUIStore.getState().probeOpen).toBe(true);
-          expect(useUIStore.getState().probeTab).toBe(tab);
+          expect(useUIStore.getState()).toMatchObject({ probeOpen: true, probeTab: 'usage' });
           expect(screen.queryByTestId('titlebar-overflow-panel')).toBeNull();
           expect(document.activeElement).toBe(trigger);
         } finally {
@@ -463,8 +474,8 @@ describe('TitleBar (bespoke window chrome)', () => {
       });
 
       it('toggles closed and closes on Escape', async () => {
-        await renderTitleBar();
-        const trigger = screen.getByRole('button', { name: 'More tools' });
+        await renderNarrowTitleBar();
+        const trigger = more();
         fireEvent.click(trigger);
         expect(screen.getByTestId('titlebar-overflow-panel')).toBeTruthy();
         fireEvent.click(trigger);
@@ -477,18 +488,10 @@ describe('TitleBar (bespoke window chrome)', () => {
       });
 
       it('closes on an outside click', async () => {
-        await renderTitleBar();
-        fireEvent.click(screen.getByRole('button', { name: 'More tools' }));
+        await renderNarrowTitleBar();
+        fireEvent.click(more());
         fireEvent.mouseDown(document.body);
         expect(screen.queryByTestId('titlebar-overflow-panel')).toBeNull();
-      });
-
-      it('names the active overflow tool in its tooltip', async () => {
-        await renderTitleBar();
-        act(() => useUIStore.getState().openProbeTab('review'));
-        expect(screen.getByRole('button', { name: 'More tools' }).title).toBe('Agent Changes is open in the inspector');
-        act(() => useUIStore.getState().openProbeTab('usage'));
-        expect(screen.getByRole('button', { name: 'More tools' }).title).toBe('Open more tools');
       });
     });
 
@@ -499,7 +502,7 @@ describe('TitleBar (bespoke window chrome)', () => {
       // ViewSelector, utilities folded into More; pinned per tier in
       // `title-bar-compact.test.tsx`), so whatever is mounted is labelled.
       // A hide class here would bring back the row of unlabelled symbols.
-      for (const name of ['Open mobile remote access', 'Open Usage', 'More tools']) {
+      for (const name of ['Open mobile remote access', 'Open Usage', 'Open settings']) {
         const label = screen.getByRole('button', { name }).querySelector('span');
         expect(label?.className).not.toContain('hidden');
       }
@@ -564,15 +567,20 @@ describe('TitleBar (bespoke window chrome)', () => {
       await renderTitleBar();
       expect(screen.getByTestId('grid-controls').hidden).toBe(true);
       act(() => useUIStore.getState().exitSingleMode());
+      expect(screen.getByTestId('grid-controls').hidden).toBe(false);
+      expect(useUIStore.getState().gridSearchQuery).toBe('runner');
+      const filter = screen.getByTestId('grid-filter-trigger');
+      expect(filter.getAttribute('data-active')).toBe('true');
+      fireEvent.click(filter);
       expect((screen.getByTestId('grid-search-input') as HTMLInputElement).value).toBe('runner');
     });
 
     it('does not refocus search on returning from Single without a new search request', async () => {
       useUIStore.setState({ viewMode: 'all', lastNonSingleMode: 'all', focusGridSearchRequest: 0 });
       await renderTitleBar();
-      const search = screen.getByTestId('grid-search-input');
+      expect(screen.queryByTestId('grid-search-input')).toBeNull();
       act(() => useUIStore.getState().focusScopedSearch());
-      expect(document.activeElement).toBe(search);
+      expect(document.activeElement).toBe(screen.getByTestId('grid-search-input'));
       act(() => useUIStore.getState().setViewMode('single'));
       const destination = screen.getByRole('button', { name: 'Open settings' });
       destination.focus();
@@ -581,18 +589,17 @@ describe('TitleBar (bespoke window chrome)', () => {
       expect(document.activeElement).toBe(destination);
     });
 
-    it('shows search in the All Nodes scope', async () => {
+    it('shows the filter control in the All Nodes scope', async () => {
       await renderTitleBar();
       expect(screen.getByTestId('grid-controls')).toBeTruthy();
     });
 
-    it('mounts the Search Nodes bar beside the switcher in every view but Single (#1609, #2683)', async () => {
+    it('mounts the grid filter control beside the switcher in every view but Single (#1609, #2683)', async () => {
       await renderTitleBar();
       act(() => {
         useUIStore.setState({ viewMode: 'all', lastNonSingleMode: 'all' });
       });
       const controls = screen.getByTestId('grid-controls');
-      // The search mounts in the LEFT cell (wordmark → switcher → search):
       // its nearest drag-region ancestor is the same cell that holds the
       // switcher group, and that cell precedes the palette field.
       const cell = controls.closest('[data-tauri-drag-region]')!;
@@ -601,7 +608,7 @@ describe('TitleBar (bespoke window chrome)', () => {
       expect(cell.contains(paletteField)).toBe(false);
     });
 
-    it('keeps the search input across view switches without wiping the stored query', async () => {
+    it('keeps the stored name filter across view switches', async () => {
       // The query persists in the store/localStorage (#988 contract), so
       // returning to the scope restores the previous search. The store value
       // is never reset by a mode change.
@@ -609,12 +616,12 @@ describe('TitleBar (bespoke window chrome)', () => {
       act(() => {
         useUIStore.setState({ viewMode: 'all', gridSearchQuery: 'alpha' });
       });
-      expect((screen.getByTestId('grid-search-input') as HTMLInputElement).value).toBe('alpha');
       act(() => {
-        useUIStore.setState({ viewMode: 'all' });
+        useUIStore.setState({ viewMode: 'pinned' });
       });
-      expect((screen.getByTestId('grid-search-input') as HTMLInputElement).value).toBe('alpha');
       expect(useUIStore.getState().gridSearchQuery).toBe('alpha');
+      fireEvent.click(screen.getByTestId('grid-filter-trigger'));
+      expect((screen.getByTestId('grid-search-input') as HTMLInputElement).value).toBe('alpha');
     });
   });
 
@@ -811,14 +818,12 @@ describe('TitleBar (bespoke window chrome)', () => {
       expect(crossMesh.className).toContain('text-text-secondary');
       expect(crossMesh.className).toContain('rounded-md');
 
-      // A Mesh-scoped indicator takes the active accent — the same class pair
-      // the switcher segment uses for its selected mode.
       act(() => {
         enterMesh(1);
       });
       const meshScoped = screen.getByTestId('scope-indicator');
-      expect(meshScoped.className).toContain('bg-bg-card');
-      expect(meshScoped.className).toContain('text-accent-cyan');
+      expect(meshScoped.className).toContain('bg-bg-card-hover');
+      expect(meshScoped.className).toContain('text-text-primary');
     });
 
     describe('Mesh picker', () => {

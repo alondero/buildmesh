@@ -291,14 +291,14 @@ export function CircuitRunCard({
         <span className="flex items-baseline gap-1.5 flex-wrap">
           <span
             aria-hidden
-            className={`text-text-muted text-2xs w-3 shrink-0 text-center transition-transform ${
+            className={`text-text-muted text-micro w-3 shrink-0 text-center transition-transform ${
               expanded ? 'rotate-90' : ''
             }`}
           >
             ▸
           </span>
           <span
-            className="text-xs font-semibold text-text-primary break-words min-w-0"
+            className="text-micro font-semibold text-text-primary break-words min-w-0"
             data-testid={`run-subject-${run.id}`}
           >
             {subject.label ?? `Run #${run.id}`}
@@ -306,7 +306,7 @@ export function CircuitRunCard({
           {/* A stuck run cannot collide with a review label: a review label
               needs a terminal run, and a stuck run is `running`. */}
           <span
-            className={`text-xs ${statusTextClass(review?.needsAttention || stuck ? 'failed' : run.state)} ${
+            className={`text-micro ${statusTextClass(review?.needsAttention || stuck ? 'failed' : run.state)} ${
               run.state === 'running' && !stuck ? 'animate-pulse' : ''
             }`}
             data-testid={`run-state-${run.id}`}
@@ -316,14 +316,14 @@ export function CircuitRunCard({
               : isRunShipped(review, steps) ? 'Shipped' : review?.label ?? runStateLabel(run.state)}
           </span>
           {reviewCircuit && context['retry.attempt'] && context['retry.max_retries'] && (
-            <span className="text-2xs text-text-muted" data-testid={`run-review-rounds-${run.id}`}>
+            <span className="text-micro text-text-muted" data-testid={`run-review-rounds-${run.id}`}>
               {reviewRoundLabel(context)}
             </span>
           )}
         </span>
         {/* When it ran (queue time excluded) and which run it is. Wraps rather
             than clips so it stays readable at the 240px Probe minimum. */}
-        <span className="mt-0.5 flex items-baseline gap-x-1.5 flex-wrap text-2xs text-text-muted">
+        <span className="mt-0.5 flex items-baseline gap-x-1.5 flex-wrap text-micro text-text-muted">
           {now !== undefined ? (
             <RunTimingSpans run={run} steps={steps} now={now} compact={!expanded} />
           ) : (
@@ -338,7 +338,7 @@ export function CircuitRunCard({
         {/* Skipped when it would only repeat the headline state ("Failed" twice). */}
         {(activity.nodeId !== null || review?.needsAttention || activity.label !== runStateLabel(run.state)) && (
         <span
-          className="mt-0.5 flex items-baseline gap-1 flex-wrap text-2xs"
+          className="mt-0.5 flex items-baseline gap-1 flex-wrap text-micro"
           data-testid={`run-activity-${run.id}`}
         >
           {(review?.needsAttention || activity.label !== runStateLabel(run.state)) && <span className={statusTextClass(review?.needsAttention ? 'failed' : activityStatusToken(activity.kind, run.state))}>
@@ -353,7 +353,7 @@ export function CircuitRunCard({
         )}
         {stuck && (
           <span
-            className={`mt-0.5 block text-2xs break-words ${statusTextClass('failed')}`}
+            className={`mt-0.5 block text-micro break-words ${statusTextClass('failed')}`}
             data-testid={`run-stuck-${run.id}`}
             title="The run has not moved for hours. Nothing will move it on its own — cancel it, or open its agent node to see what it is waiting for."
           >
@@ -362,7 +362,7 @@ export function CircuitRunCard({
         )}
         {activity.detail !== null && !showNextSteps && (expanded || run.state !== 'paused') && (
           <span
-            className="mt-0.5 block text-2xs text-text-muted break-words"
+            className="mt-0.5 block text-micro text-text-muted break-words"
             data-testid={`run-reason-${run.id}`}
           >
             {activity.detail}
@@ -376,19 +376,19 @@ export function CircuitRunCard({
         </div>
       )}
 
-      {prUrl && <a href={prUrl} onClick={(event) => { event.preventDefault(); void openUrl(prUrl); }} className="mx-2 mb-1 inline-flex min-h-[24px] items-center text-xs text-accent-cyan">
+      {prUrl && <a href={prUrl} onClick={(event) => { event.preventDefault(); void openUrl(prUrl); }} className="mx-2 mb-1 inline-flex min-h-[24px] items-center text-micro text-accent-cyan">
         Pull request {context['pr.number'] ? `#${context['pr.number']}` : ''}
       </a>}
 
-      {expanded && review && <p className="px-2 pb-1.5 text-2xs text-text-secondary break-words">{review.detail}</p>}
+      {expanded && review && <p className="px-2 pb-1.5 text-micro text-text-secondary break-words">{review.detail}</p>}
       {canContinueReview(detail) && onContinueReview && (
         <div className="px-2 pb-2">
           <ReviewExtension key={run.id} runId={run.id} busy={busy} onContinue={onContinueReview} showHelp={expanded} />
         </div>
       )}
-      {expanded && run.state === 'failed' && !review && detail.review_continuation?.refusal_message && <p className="px-2 pb-1.5 text-2xs text-text-secondary break-words">{detail.review_continuation.refusal_message}</p>}
-      {expanded && detail.review_continuation?.lineage.recovery.kind === 'from_run' && <p className="px-2 pb-1.5 text-2xs text-text-secondary">Continues run #{detail.review_continuation.lineage.recovery.run_id} on the same worktree.</p>}
-      {blockedSteps.length > 0 && <p className="px-2 pb-1.5 text-2xs text-status-warning break-words">
+      {expanded && run.state === 'failed' && !review && detail.review_continuation?.refusal_message && <p className="px-2 pb-1.5 text-micro text-text-secondary break-words">{detail.review_continuation.refusal_message}</p>}
+      {expanded && detail.review_continuation?.lineage.recovery.kind === 'from_run' && <p className="px-2 pb-1.5 text-micro text-text-secondary">Continues run #{detail.review_continuation.lineage.recovery.run_id} on the same worktree.</p>}
+      {blockedSteps.length > 0 && <p className="px-2 pb-1.5 text-micro text-status-warning break-words">
         {blockedSteps.some((step) => step.node_id === 'confirm_source')
           ? 'Check the source agent, then approve to start review.'
           : 'Approval needed to continue.'}
@@ -399,7 +399,7 @@ export function CircuitRunCard({
           always visible because it is the link back to the canvas. */}
       {linkedAgent !== null && (
         <div
-          className="px-2 pb-1.5 flex items-baseline gap-1.5 flex-wrap text-2xs"
+          className="px-2 pb-1.5 flex items-baseline gap-1.5 flex-wrap text-micro"
           data-testid={`run-agent-${run.id}`}
         >
           <span className="text-text-muted">{currentAgents.length > 0 ? 'Working on' : 'Agent node'}</span>
@@ -434,7 +434,7 @@ export function CircuitRunCard({
               onClick={onPause}
               disabled={busy}
               data-testid={`run-pause-${run.id}`}
-              className="px-1.5 py-0.5 text-2xs rounded-md bg-text-muted/10 text-text-muted hover:text-text-primary disabled:opacity-40"
+              className="px-1.5 py-0.5 text-micro rounded-md bg-text-muted/10 text-text-muted hover:text-text-primary disabled:opacity-40"
             >
               Pause
             </button>
@@ -445,7 +445,7 @@ export function CircuitRunCard({
               onClick={onResume}
               disabled={busy}
               data-testid={`run-resume-${run.id}`}
-              className="px-1.5 py-0.5 text-2xs rounded-md bg-accent-cyan/15 text-accent-cyan hover:bg-accent-cyan/25 disabled:opacity-40"
+              className="px-1.5 py-0.5 text-micro rounded-md bg-accent-cyan/15 text-accent-cyan hover:bg-accent-cyan/25 disabled:opacity-40"
             >
               Resume
             </button>
@@ -456,7 +456,7 @@ export function CircuitRunCard({
               onClick={onCancel}
               disabled={busy}
               data-testid={`run-cancel-${run.id}`}
-              className="px-1.5 py-0.5 text-2xs rounded-md text-status-error hover:bg-status-error/10 disabled:opacity-40"
+              className="px-1.5 py-0.5 text-micro rounded-md text-status-error hover:bg-status-error/10 disabled:opacity-40"
             >
               Cancel
             </button>
@@ -464,7 +464,7 @@ export function CircuitRunCard({
           {blockedSteps.map((s) => (
             <span
               key={s.node_id}
-              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-status-warning/15 text-status-warning text-2xs min-w-0"
+              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-status-warning/15 text-status-warning text-micro min-w-0"
               data-testid={`blocked-badge-${run.id}-${s.node_id}`}
             >
               <span className="font-mono break-words min-w-0">{s.node_id}</span>
@@ -488,7 +488,7 @@ export function CircuitRunCard({
           a failure you have to expand to find is a failure you miss. */}
       {showNextSteps && !expanded && (
         <div className="px-2 pb-2">
-        {problemStep && <p className="text-2xs text-status-warning break-words mb-1">
+        {problemStep && <p className="text-micro text-status-warning break-words mb-1">
           {describeProblem({ state: run.state, role: nodeRoleLabel(problemStep.node_id, nodeIndex.get(problemStep.node_id)?.type), status: problemStep.status, error: problemStep.error_message }).happened}
           {problemStep.error_message && <span
             className="mt-0.5 block line-clamp-2 break-words text-text-secondary"
@@ -498,7 +498,7 @@ export function CircuitRunCard({
             {problemStep.error_message}
           </span>}
         </p>}
-        <button type="button" onClick={onToggleExpanded} aria-expanded={expanded} aria-controls={panelId} className="min-h-[24px] px-2 rounded-md bg-status-warning/15 text-status-warning text-xs">
+        <button type="button" onClick={onToggleExpanded} aria-expanded={expanded} aria-controls={panelId} className="min-h-[24px] px-2 rounded-md bg-status-warning/15 text-status-warning text-micro">
           Resolve {run.state === 'failed' ? 'failed step' : 'uncertain result'}
         </button>
         </div>
@@ -513,7 +513,7 @@ export function CircuitRunCard({
       ) : (
         !showNextSteps && firstError !== null && (
           <p
-            className="px-2 pb-1.5 text-2xs text-status-error break-words"
+            className="px-2 pb-1.5 text-micro text-status-error break-words"
             data-testid={`run-error-${run.id}`}
           >
             ⚠ {firstError.error_message}
@@ -537,14 +537,14 @@ export function CircuitRunCard({
           <div className="flex items-baseline gap-1.5 flex-wrap mb-1.5">
             {progress.total > 0 && (
               <span
-                className="text-2xs text-text-muted shrink-0"
+                className="text-micro text-text-muted shrink-0"
                 data-testid={`run-progress-${run.id}`}
               >
                 {progress.finished}/{progress.total} steps
               </span>
             )}
             <span
-              className="text-2xs text-text-muted break-all min-w-0"
+              className="text-micro text-text-muted break-all min-w-0"
               data-testid={`run-trigger-${run.id}`}
               title={run.trigger_identity}
             >
@@ -553,7 +553,7 @@ export function CircuitRunCard({
           </div>
 
           {retried.length > 0 && (
-            <p className="text-2xs text-status-warning mb-1.5" data-testid={`run-retries-${run.id}`}>
+            <p className="text-micro text-status-warning mb-1.5" data-testid={`run-retries-${run.id}`}>
               {retried.length === 1
                 ? `1 step was retried (${retried[0].node_id}, pass ${retried[0].attempt}).`
                 : `${retried.length} steps were retried.`}
@@ -561,7 +561,7 @@ export function CircuitRunCard({
           )}
 
           {steps.length === 0 ? (
-            <p className="text-2xs text-text-muted">No steps recorded yet.</p>
+            <p className="text-micro text-text-muted">No steps recorded yet.</p>
           ) : (
             // The timeline. One row per step, vertical so length costs
             // height (which the body scrolls) rather than width (which it
@@ -581,7 +581,7 @@ export function CircuitRunCard({
                 return (
                   <li
                     key={s.node_id}
-                    className="rounded-sm border border-border-subtle bg-bg-card p-1.5 text-2xs"
+                    className="rounded-sm border border-border-subtle bg-bg-card p-1.5 text-micro"
                     data-testid={`run-step-${run.id}-${s.node_id}`}
                     data-step-status={s.status}
                   >

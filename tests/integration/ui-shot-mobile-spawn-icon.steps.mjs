@@ -94,7 +94,7 @@ export default async function ({ page }) {
   });
 
   await page.goto(`${new URL(page.url()).origin}/mobile/index.html`, { waitUntil: 'domcontentloaded' });
-  await page.getByRole('button', { name: 'Work', exact: true }).click();
+  await expect(page.getByTestId('node-list')).toBeVisible();
   // The mesh card's quick-spawn half: the pinned default's brand mark beside
   // the label, and the mark is the registered brand rather than a grey dot.
   const meshSpawn = page.getByTestId('mesh-spawn-3');

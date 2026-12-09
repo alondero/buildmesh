@@ -106,19 +106,18 @@ describe('NodeCard closing overlay', () => {
     expect(screen.queryByText('Allow edit: src/lib/auth.ts')).toBeNull();
   });
 
-  it('keeps the pulsing card without adding layout when metadata is absent', () => {
+  it('marks the waiting card with a static amber edge without adding layout', () => {
     const { container } = renderCard(makeNode({ id: 5, status: 'awaiting_input' }));
 
     expect(screen.queryByRole('status')).toBeNull();
-    expect(container.firstElementChild?.className).toContain('animate-border-pulse');
-    // The pulse ring is drawn in padding equal to the border it replaces, so
     // entering and leaving attention keeps the content box in place.
-    expect(container.firstElementChild?.className.split(' ')).toContain('p-[2px]');
-    expect(container.firstElementChild?.className.split(' ')).not.toContain('border-2');
+    expect(screen.getByTestId('node-card-attention-edge').className).toContain('absolute');
+    expect(container.firstElementChild?.className.split(' ')).toContain('border');
+    expect(container.firstElementChild?.className).not.toContain('animate-');
 
     act(() => useAgentNodeStore.setState({ nodesById: { 5: makeNode({ id: 5, status: 'running' }) } }));
-    expect(container.firstElementChild?.className).not.toContain('animate-border-pulse');
-    expect(container.firstElementChild?.className.split(' ')).toContain('border-2');
+    expect(screen.queryByTestId('node-card-attention-edge')).toBeNull();
+    expect(container.firstElementChild?.className.split(' ')).toContain('border');
   });
 
   it('writes the banner response directly to the node PTY', async () => {

@@ -14,14 +14,14 @@ import {
 export function NodeGlanceSummary({ state }: { state: NodeGlanceState }) {
   const { glance, error, sinceReadMs } = state;
   if (!glance) {
-    return <p className="text-xs text-text-secondary">{error ? `Could not read this agent: ${error}` : 'Reading the agent…'}</p>;
+    return <p className="text-micro text-text-secondary">{error ? `Could not read this agent: ${error}` : 'Reading the agent…'}</p>;
   }
   const transcript = glance.transcript;
   const headline = activityHeadline(glance);
   const earlier = transcript?.activity.slice(0, -1) ?? [];
   const tools = toolCountLine(glance);
   return (
-    <div className="flex flex-col gap-2 text-xs" data-testid="node-glance">
+    <div className="flex flex-col gap-2 text-micro" data-testid="node-glance">
       <p className="text-text-secondary">{timingLine(getStatusConfig(glance.status).label, glanceTimings(glance, sinceReadMs))}</p>
       {headline && <p className="break-words font-mono text-text-primary">{headline}</p>}
       {earlier.length > 0 && (
@@ -32,7 +32,7 @@ export function NodeGlanceSummary({ state }: { state: NodeGlanceState }) {
       {tools && <p className="text-text-muted">{tools}</p>}
       {transcript?.last_message && (
         <section aria-label="Last message">
-          <h3 className="text-2xs font-medium uppercase tracking-wide text-text-muted">
+          <h3 className="text-micro font-medium uppercase tracking-wide text-text-muted">
             {transcript.message_after_prompt ? 'Last message' : 'Last message (earlier task)'}
           </h3>
           <p className="line-clamp-5 whitespace-pre-wrap break-words text-text-secondary">{transcript.last_message}</p>
@@ -40,7 +40,7 @@ export function NodeGlanceSummary({ state }: { state: NodeGlanceState }) {
       )}
       {transcript?.last_prompt && (
         <section aria-label="Task">
-          <h3 className="text-2xs font-medium uppercase tracking-wide text-text-muted">Task</h3>
+          <h3 className="text-micro font-medium uppercase tracking-wide text-text-muted">Task</h3>
           <p className="line-clamp-3 whitespace-pre-wrap break-words text-text-secondary">{transcript.last_prompt}</p>
         </section>
       )}
@@ -89,7 +89,7 @@ export function NodeGlanceHoverCard({ anchor, id, name, state, onPointerEnter, o
       style={{ top: position?.top ?? 0, left: position?.left ?? 0, width: CARD_WIDTH, visibility: position ? 'visible' : 'hidden' }}
       className="fixed z-[90] max-h-[60vh] overflow-y-auto rounded-md border border-border-subtle bg-bg-overlay p-3 shadow-md"
     >
-      <p className="mb-2 truncate text-sm font-medium text-text-primary">{name}</p>
+      <p className="mb-2 truncate text-meta font-medium text-text-primary">{name}</p>
       <NodeGlanceSummary state={state} />
     </div>,
     document.body,

@@ -38,9 +38,9 @@ export function HeaderPillButton({ icon, label, onClick, title, ariaLabel, activ
       aria-haspopup={ariaHasPopup}
       aria-controls={ariaControls}
       title={title}
-      className={`inline-flex h-9 shrink-0 items-center gap-1.5 px-2 py-1.5 rounded-md text-sm font-sans font-medium transition-colors ${
+      className={`inline-flex h-9 shrink-0 items-center gap-1.5 px-2 py-1.5 rounded-md text-meta font-sans font-medium transition-colors ${
         active
-          ? 'bg-bg-card text-accent-cyan'
+          ? 'bg-bg-card-hover text-text-primary'
           : 'text-text-secondary hover:bg-bg-card hover:text-text-primary'
       }`}
     >

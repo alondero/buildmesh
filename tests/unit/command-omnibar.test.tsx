@@ -180,6 +180,13 @@ describe('CommandOmnibar — mount/unmount discipline', () => {
     expect(options().length).toBeGreaterThan(0);
   });
 
+  it('tags rows with their kind only when the list mixes kinds', () => {
+    render(<CommandOmnibar />);
+    openOmnibar('commands');
+    expect(options().length).toBeGreaterThan(1);
+    expect(screen.queryAllByTestId('command-omnibar-option-category')).toHaveLength(0);
+  });
+
   it('never remounts sibling content across open/close (terminal persistence invariant)', () => {
     // The ref callback re-runs if the sibling ever remounts, so identity
     // surviving the open/close cycles is the assertion.

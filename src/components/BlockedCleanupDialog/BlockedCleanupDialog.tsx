@@ -32,7 +32,7 @@ import { addToast } from '../../stores/toastStore';
 import type { BlockingProcess } from '../../types/generated/BlockingProcess';
 
 const ROW_BUTTON =
-  'shrink-0 px-2 py-1 text-2xs text-text-secondary hover:text-text-primary border border-border-subtle rounded-md transition-colors';
+  'shrink-0 px-2 py-1 text-micro text-text-secondary hover:text-text-primary border border-border-subtle rounded-md transition-colors';
 
 function holderName(process: BlockingProcess): string {
   return `${process.name ?? 'process'} (pid ${process.pid})`;
@@ -119,10 +119,10 @@ export function BlockedCleanupDialog() {
   return (
     <>
     <Modal onClose={close} labelledBy="blocked-cleanup-title" maxWidth="max-w-lg">
-      <h2 id="blocked-cleanup-title" className="text-sm font-semibold text-text-primary mb-2">
+      <h2 id="blocked-cleanup-title" className="text-meta font-semibold text-text-primary mb-2">
         Worktree cleanup blocked ({entries.length})
       </h2>
-      <p className="text-xs text-text-secondary mb-4">
+      <p className="text-micro text-text-secondary mb-4">
         Closing the node(s) succeeded — these worktree folders could not be removed and stay
         queued. Buildmesh already frees folders held by exited processes or by programs that
         only watch them, so what is listed here is held by something still running. See what
@@ -131,7 +131,7 @@ export function BlockedCleanupDialog() {
       </p>
 
       {loading && entries.length === 0 && (
-        <p className="text-xs text-text-muted mb-4">Checking the queue…</p>
+        <p className="text-micro text-text-muted mb-4">Checking the queue…</p>
       )}
 
       <div className="max-h-72 overflow-y-auto space-y-3 mb-4">
@@ -147,10 +147,10 @@ export function BlockedCleanupDialog() {
               {/* Issue #2739 — the node name is the thing the user acts on, so
                   it is a functional label, not metadata. */}
               <div className="text-label font-semibold text-text-primary truncate">{entry.node_name}</div>
-              <p className="text-2xs font-mono text-text-secondary bg-bg-surface border border-border-subtle rounded-md px-2 py-1 mt-1 break-all">
+              <p className="text-micro font-mono text-text-secondary bg-bg-surface border border-border-subtle rounded-md px-2 py-1 mt-1 break-all">
                 {entry.worktree_path}
               </p>
-              <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-2 gap-y-1 text-xs text-text-secondary">
+              <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-2 gap-y-1 text-micro text-text-secondary">
                 <dt className="text-text-muted">Failed at</dt>
                 <dd>{operationLabel(entry.last_operation)}</dd>
                 <dt className="text-text-muted">Error</dt>
@@ -168,7 +168,7 @@ export function BlockedCleanupDialog() {
                   {processes.map((process) => (
                     <li
                       key={process.pid}
-                      className="flex flex-wrap items-center gap-2 text-xs text-text-secondary"
+                      className="flex flex-wrap items-center gap-2 text-micro text-text-secondary"
                     >
                       <span className="flex-1 min-w-0 break-words" title={process.detail}>
                         {holderSummary(process)}
@@ -192,48 +192,48 @@ export function BlockedCleanupDialog() {
                 <button
                   type="button"
                   onClick={() => void copy(entry.worktree_path, 'Path')}
-                  className="px-2 py-1 text-2xs text-text-secondary hover:text-text-primary border border-border-subtle rounded-md transition-colors"
+                  className="px-2 py-1 text-micro text-text-secondary hover:text-text-primary border border-border-subtle rounded-md transition-colors"
                 >
                   Copy path
                 </button>
                 <button
                   type="button"
                   onClick={() => void copy(formatCleanupDiagnostics(entry, processes), 'Diagnostics')}
-                  className="px-2 py-1 text-2xs text-text-secondary hover:text-text-primary border border-border-subtle rounded-md transition-colors"
+                  className="px-2 py-1 text-micro text-text-secondary hover:text-text-primary border border-border-subtle rounded-md transition-colors"
                 >
                   Copy diagnostics
                 </button>
                 <button
                   type="button"
                   onClick={() => void diagnose(entry.worktree_path)}
-                  className="px-2 py-1 text-2xs text-text-secondary hover:text-text-primary border border-border-subtle rounded-md transition-colors"
+                  className="px-2 py-1 text-micro text-text-secondary hover:text-text-primary border border-border-subtle rounded-md transition-colors"
                 >
                   What is holding it?
                 </button>
                 <button
                   type="button"
                   onClick={() => void retry(entry.worktree_path)}
-                  className="px-3 py-1 text-2xs text-on-accent-cyan bg-accent-cyan/80 hover:bg-accent-cyan active:bg-accent-blue disabled:bg-bg-card-hover disabled:text-text-muted rounded-md transition-colors"
+                  className="px-3 py-1 text-micro text-on-accent-cyan bg-accent-cyan/80 hover:bg-accent-cyan active:bg-accent-blue disabled:bg-bg-card-hover disabled:text-text-muted rounded-md transition-colors"
                 >
                   Retry
                 </button>
                 <button
                   type="button"
                   onClick={() => void requestForceRemove(entry.worktree_path)}
-                  className="px-3 py-1 text-2xs text-text-secondary hover:text-text-primary border border-border-subtle rounded-md transition-colors"
+                  className="px-3 py-1 text-micro text-text-secondary hover:text-text-primary border border-border-subtle rounded-md transition-colors"
                 >
                   Force remove…
                 </button>
                 <button
                   type="button"
                   onClick={() => void dismiss(entry.worktree_path)}
-                  className="px-3 py-1 text-2xs text-text-secondary hover:text-text-primary border border-border-subtle rounded-md transition-colors"
+                  className="px-3 py-1 text-micro text-text-secondary hover:text-text-primary border border-border-subtle rounded-md transition-colors"
                 >
                   Keep worktree
                 </button>
               </div>
 
-              {status && <p className="mt-2 text-2xs text-text-muted">{status}</p>}
+              {status && <p className="mt-2 text-micro text-text-muted">{status}</p>}
             </div>
           );
         })}
@@ -243,7 +243,7 @@ export function BlockedCleanupDialog() {
         <button
           type="button"
           onClick={close}
-          className="px-3 py-1.5 text-xs text-text-secondary hover:text-text-primary border border-border-subtle rounded-md transition-colors"
+          className="px-3 py-1.5 text-micro text-text-secondary hover:text-text-primary border border-border-subtle rounded-md transition-colors"
         >
           Close
         </button>

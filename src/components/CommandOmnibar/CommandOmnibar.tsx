@@ -352,6 +352,8 @@ function OmnibarPalette({ mode, onClose }: { mode: OmnibarMode; onClose: () => v
       ? toolTileId(activeTileTab)
       : undefined;
 
+  const mixedCategories = new Set(results.map((result) => result.item.category)).size > 1;
+
   return (
     // Backdrop. The panel stops propagation, so clicks that reach this
     // handler are real dismissals (same discriminator as <Modal>).
@@ -360,7 +362,7 @@ function OmnibarPalette({ mode, onClose }: { mode: OmnibarMode; onClose: () => v
       onClick={onClose}
       data-testid="command-omnibar-backdrop"
     >
-      <div className="absolute inset-0 bg-bg-base/70 backdrop-blur-sm animate-fade-in" />
+      <div className="absolute inset-0 bg-bg-base/80 animate-fade-in" />
       <div
         role="dialog"
         aria-modal="true"
@@ -379,7 +381,7 @@ function OmnibarPalette({ mode, onClose }: { mode: OmnibarMode; onClose: () => v
           {promptTarget && (
             <span
               data-testid="command-omnibar-prompt-context"
-              className="shrink-0 max-w-[55%] truncate px-2 py-0.5 rounded-md bg-bg-card border border-border-default text-2xs text-text-muted"
+              className="shrink-0 max-w-[55%] truncate px-2 py-0.5 rounded-md bg-bg-card border border-border-default text-micro text-text-muted"
             >
               {promptTarget.label}
             </span>
@@ -412,7 +414,7 @@ function OmnibarPalette({ mode, onClose }: { mode: OmnibarMode; onClose: () => v
 
         {promptTarget ? (
           <div
-            className="px-4 py-3 text-2xs text-text-muted"
+            className="px-4 py-3 text-micro text-text-muted"
             data-testid="command-omnibar-prompt-hint"
           >
             Enter to choose launch options · Esc to go back
@@ -430,6 +432,7 @@ function OmnibarPalette({ mode, onClose }: { mode: OmnibarMode; onClose: () => v
                 result={result}
                 active={i === clampedActive}
                 index={i}
+                showCategory={mixedCategories}
                 // mousedown preventDefault keeps the input focused — the
                 // combobox owns focus for the palette's whole lifetime.
                 onMouseDown={(e) => e.preventDefault()}
@@ -449,13 +452,13 @@ function OmnibarPalette({ mode, onClose }: { mode: OmnibarMode; onClose: () => v
             }}
           />
         ) : (
-          <div className="px-4 py-6 text-sm text-text-muted" data-testid="command-omnibar-empty">
+          <div className="px-4 py-6 text-meta text-text-muted" data-testid="command-omnibar-empty">
             No matching results
           </div>
         )}
 
         {!promptTarget && (
-          <div className="flex items-center gap-3 px-4 py-2 border-t border-border-subtle text-2xs text-text-muted">
+          <div className="flex items-center gap-3 px-4 py-2 border-t border-border-subtle text-micro text-text-muted">
             {/* One badge per description, not per prefix — `/` and `+` both
                 scope spawning (issue #1410 §2) and would render two
                 identical badges. */}
@@ -508,7 +511,7 @@ function ToolGroups({
       data-testid="command-omnibar-tool-groups"
       className="px-4 pt-2 pb-2 max-h-[50vh] overflow-y-auto"
     >
-      <p className="text-2xs font-semibold uppercase tracking-[0.14em] text-text-muted m-0 mb-2">
+      <p className="text-micro font-semibold uppercase tracking-[0.14em] text-text-muted m-0 mb-2">
         Tools
       </p>
       {TOOL_DISCOVERY_GROUPS.map((group, groupIndex) => {
@@ -522,7 +525,7 @@ function ToolGroups({
           >
             <span
               id={headingId}
-              className={`block mb-1 text-2xs font-semibold uppercase tracking-[0.08em] text-text-secondary ${groupIndex === 0 ? '' : 'mt-2'}`}
+              className={`block mb-1 text-micro font-semibold uppercase tracking-[0.08em] text-text-secondary ${groupIndex === 0 ? '' : 'mt-2'}`}
             >
               {group.title}
             </span>
@@ -564,12 +567,14 @@ function ResultRow({
   result,
   active,
   index,
+  showCategory,
   onMouseDown,
   onClick,
 }: {
   result: FuzzyResult;
   active: boolean;
   index: number;
+  showCategory: boolean;
   onMouseDown: (e: ReactMouseEvent) => void;
   onClick: () => void;
 }) {
@@ -612,7 +617,7 @@ function ResultRow({
       }`}
     >
       <div className="flex-1 min-w-0">
-        <div className="text-sm text-text-primary truncate">
+        <div className="text-meta text-text-primary truncate">
           {ranges && ranges.length > 0 ? (
             <Highlighted text={item.label} ranges={ranges} />
           ) : (
@@ -620,10 +625,10 @@ function ResultRow({
           )}
         </div>
         {item.subtitle && (
-          <div className="text-2xs text-text-muted truncate">{item.subtitle}</div>
+          <div className="text-micro text-text-muted truncate">{item.subtitle}</div>
         )}
       </div>
-      <span className="text-2xs text-text-muted shrink-0">{item.category}</span>
+      {showCategory && <span className="text-micro text-text-muted shrink-0" data-testid="command-omnibar-option-category">{item.category}</span>}
     </li>
   );
 }
