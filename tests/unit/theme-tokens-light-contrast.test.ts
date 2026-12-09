@@ -255,22 +255,16 @@ describe('light theme token coverage (#734)', () => {
 // silently. Both halves of every pair (foreground + -bg) are pinned.
 
 describe('status token layering (#741)', () => {
-  it('light --color-status-idle and --color-status-running are value-parity tokens', () => {
-    // The light cyan-600 step (#0891b2) is the smallest darkening of
-    // the brand cyan that still reads as the same hue while clearing
-    // WCAG 1.4.11 for non-text UI on a near-white bg. Pin both the
-    // pinned value AND the parity equality so a future retune of
-    // either token fails the test rather than silently diverging
-    // idle/running in light mode.
-    expect(readLightToken('status-idle')).toBe('#0891b2');
-    expect(readLightToken('status-idle')).toBe(readLightToken('status-running'));
+  it('light --color-status-idle is the neutral text-secondary value, not the running cyan', () => {
+    // Idle is neutral in both themes; running keeps the light cyan-600
+    // step (#0891b2), the smallest darkening of the brand cyan that
+    // clears WCAG 1.4.11 for non-text UI on a near-white bg.
+    expect(readLightToken('status-idle')).toBe(readLightToken('text-secondary'));
+    expect(readLightToken('status-running')).toBe('#0891b2');
   });
 
-  it('light --color-status-idle-bg and --color-status-running-bg are value-parity tokens', () => {
-    // Same parity contract for the -bg half of every pair (round-3
-    // gap left by round-2). Without this, the bg hue could drift
-    // and the parity would hold only at the text layer.
-    expect(readLightToken('status-idle-bg')).toBe('rgba(8, 145, 178, 0.10)');
-    expect(readLightToken('status-idle-bg')).toBe(readLightToken('status-running-bg'));
+  it('light --color-status-idle-bg is the 10% wash of the idle hue', () => {
+    expect(readLightToken('status-idle-bg')).toBe('rgba(71, 85, 105, 0.10)');
+    expect(readLightToken('status-running-bg')).toBe('rgba(8, 145, 178, 0.10)');
   });
 });

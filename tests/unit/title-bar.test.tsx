@@ -811,14 +811,14 @@ describe('TitleBar (bespoke window chrome)', () => {
       expect(crossMesh.className).toContain('text-text-secondary');
       expect(crossMesh.className).toContain('rounded-md');
 
-      // A Mesh-scoped indicator takes the active accent — the same class pair
-      // the switcher segment uses for its selected mode.
+      // A Mesh-scoped indicator takes the neutral active state — the same
+      // class pair every pressed title-bar control uses.
       act(() => {
         enterMesh(1);
       });
       const meshScoped = screen.getByTestId('scope-indicator');
-      expect(meshScoped.className).toContain('bg-bg-card');
-      expect(meshScoped.className).toContain('text-accent-cyan');
+      expect(meshScoped.className).toContain('bg-bg-card-hover');
+      expect(meshScoped.className).toContain('text-text-primary');
     });
 
     describe('Mesh picker', () => {

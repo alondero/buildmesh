@@ -483,7 +483,7 @@ export function ScopeIndicator() {
         // the switcher segments rather than a separate bordered group.
         className={`inline-flex h-9 min-w-0 items-center gap-1.5 rounded-md px-2 py-1.5 text-sm font-sans font-medium transition-colors ${
           meshScoped || open
-            ? 'bg-bg-card text-accent-cyan'
+            ? 'bg-bg-card-hover text-text-primary'
             : 'text-text-secondary hover:bg-bg-card hover:text-text-primary'
         }`}
       >

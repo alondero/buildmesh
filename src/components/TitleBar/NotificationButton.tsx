@@ -12,7 +12,7 @@ export function NotificationButton() {
     aria-description={`${unread} unread; ${attention} need attention`}
     aria-controls={open ? 'probe-tab-panel' : undefined}
     title={`Notifications · ${attention} need attention · ${unread} unread`}
-    className={`relative flex h-9 w-8 shrink-0 items-center justify-center rounded-md transition-colors focus-visible:outline-2 focus-visible:outline-accent-cyan ${open ? 'bg-bg-card text-accent-cyan' : 'text-text-secondary hover:bg-bg-card hover:text-text-primary'}`}
+    className={`relative flex h-9 w-8 shrink-0 items-center justify-center rounded-md transition-colors focus-visible:outline-2 focus-visible:outline-accent-cyan ${open ? 'bg-bg-card-hover text-text-primary' : 'text-text-secondary hover:bg-bg-card hover:text-text-primary'}`}
     onClick={() => {
       const ui = useUIStore.getState();
       if (ui.probeOpen && ui.probeTab === 'notifications') ui.toggleProbe();

@@ -101,7 +101,7 @@ export class MobileErrorBoundary extends Component<Props, State> {
           style={{
             maxWidth: '32rem',
             width: '100%',
-            background: '#111116',
+            background: '#131318', // allow-hex-colour: the boundary must paint when the stylesheet failed to load
             // This boundary renders with literal colours, not var(--color-*):
             // if App.css failed to load, CSS variables would resolve to
             // nothing and the error UI would be invisible. Keep this palette

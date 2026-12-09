@@ -29,12 +29,22 @@ the same change.
 
 ## Principles
 
-1. **Dark-first, layered neutrals.** Surfaces are near-black zinc steps.
-   Elevation is communicated by slightly lighter fills, not shadows or
-   saturated tints. A light theme exists and re-points the same tokens.
-2. **One brand accent.** Electric cyan (`#00d4ff`) is the single
-   interactive/brand hue. Violet is reserved for AI/agent actions. Blue is
-   the pressed/deep step of the accent, not a second brand colour.
+1. **Dark-first, layered neutrals.** Surfaces are near-black zinc steps,
+   spaced so a panel, a card on it and the card's hover state are each
+   visibly distinct. Elevation is communicated by lighter fills, not shadows
+   or saturated tints. A light theme exists and re-points the same tokens.
+2. **One brand accent, spent sparingly.** Electric cyan (`#00d4ff`) is the
+   single brand hue, and it means exactly four things: keyboard focus, the
+   current selection, the one primary action of a decision, and an agent
+   that is working. Chrome — title-bar controls, spawn buttons, icon
+   buttons, links that are not the primary action — is neutral
+   (`text-secondary` at rest, `text-primary` and a surface fill on hover or
+   when pressed). When the chrome is quiet, amber "needs you" is the loudest
+   thing on screen, which is the job of the app. Violet is reserved for
+   AI/agent actions. Blue is the pressed/deep step of the accent, not a
+   second brand colour. The Mesh colour, not the accent, carries each
+   workspace's identity: its rail in the sidebar, the wash on its node
+   headers and Probe header, and its section heading on the phone.
 3. **Colour means status.** Green/amber/red only ever mean
    success/warning/error (or added/modified/deleted in diffs). Never use them
    decoratively.
@@ -101,10 +111,10 @@ disclosure decision.
 | Token | Dark | Light | Use |
 |---|---|---|---|
 | `bg-base` | `#0a0a0e` | `#fafafa` | App background, terminal background |
-| `bg-surface` | `#111116` | `#ffffff` | Panels, sidebar, app bar |
-| `bg-overlay` | `#15151c` | `#ffffff` | Floating layers (menus, modals) |
-| `bg-card` | `#16161d` | `#f5f5f7` | Cards, selected rows |
-| `bg-card-hover` | `#1b1b23` | `#ebebed` | Hover/pressed state on cards |
+| `bg-surface` | `#131318` | `#ffffff` | Panels, sidebar, app bar |
+| `bg-overlay` | `#1c1c24` | `#ffffff` | Floating layers (menus, modals) |
+| `bg-card` | `#1a1a21` | `#f5f5f7` | Cards, selected rows |
+| `bg-card-hover` | `#21212a` | `#ebebed` | Hover/pressed state on cards |
 | `bg-input` | `#0e0e13` | `#ffffff` | Text fields |
 | `bg-selection` | `#1a2a3a` | `#cce8ff` | Active selection fill (omnibar row, lists) |
 | `bg-highlight` | `rgba(0,212,255,0.06)` | `rgba(8,145,178,0.06)` | Cyan wash for highlighted regions |
@@ -118,7 +128,7 @@ Tailwind utilities are generated from these: `bg-bg-card`,
 |---|---|---|---|
 | `text-primary` | `#e2e8f0` | `#0f172a` | Headings, names, primary content |
 | `text-secondary` | `#94a3b8` | `#475569` | Paths, branch names, dates, counts — load-bearing metadata |
-| `text-muted` | `#7a8492` | `#5b6471` | Placeholders, disabled labels, decorative captions |
+| `text-muted` | `#8690a0` | `#5b6471` | Placeholders, disabled labels, decorative captions |
 | `text-inverse` | `#0a0a0e` | `#ffffff` | Text drawn on accent fills |
 
 The hierarchy is monotonic (primary > secondary > muted) and every tier
@@ -221,7 +231,7 @@ with reads as unknown rather than as a healthy state.
 |---|---|---|---|---|
 | `pending`, `spawning` | muted (pulsing) | dashed ring | ◌ | Starting… |
 | `running` | cyan | solid circle | ● | Running |
-| `idle` | cyan | hollow ring | ○ | Idle |
+| `idle` | neutral (`text-secondary`) | hollow ring | ○ | Idle |
 | `awaiting_input` | amber (pulsing) | ring with a dot (pulsing) | ● | Needs attention |
 | `error` | red | cross | ✗ | Error |
 | `lost` | red | ring with a slash | ⊘ | Lost |
@@ -230,8 +240,8 @@ with reads as unknown rather than as a healthy state.
 | `ready` | green | ring with a dot | ✓ | Ready |
 | `archived` | muted | thin ring | ◌ | Archived |
 
-Idle and running intentionally share cyan; the circle's fill style and label
-disambiguate. Every status colour also has a `status-*-bg` 10%-alpha token
+Idle is neutral and running is cyan: an agent that is doing nothing does not
+wear the colour that means "working", and the two also differ by shape. Every status colour also has a `status-*-bg` 10%-alpha token
 for chip/badge fills.
 
 **Node glyph.** On desktop a node is one 20px `NodeStatusGlyph`: the status
@@ -407,12 +417,13 @@ it is updated too.
   default to 150ms snappy. Entrance animations: `animate-fade-in`,
   `animate-scale-in`, `animate-slide-in-right`. Everything collapses under
   `prefers-reduced-motion`.
-- **Infinite animations** (status pulses, spinners, the Circuit comet, the
-  attention ring) animate only `opacity` and `transform`, which the compositor
+- **Infinite animations** (status pulses, spinners, the Circuit comet)
+  animate only `opacity` and `transform`, which the compositor
   applies without repainting. Any other property repaints the element on every
-  frame for as long as it runs: the NodeCard ring animated `border-color` and
-  cost about 30% of a core for four cards. To pulse a border, draw it on an
-  overlay and fade the overlay. `tests/unit/infinite-animation-properties.test.ts`
+  frame for as long as it runs: a NodeCard ring that animated `border-color`
+  cost about 30% of a core for four cards. The card's attention cue is now
+  static (see [Node card chrome](#node-card-chrome)); to pulse a border
+  elsewhere, draw it on an overlay and fade the overlay. `tests/unit/infinite-animation-properties.test.ts`
   pins the rule for `App.css` and the mobile stylesheet.
 - **Infinite animations stop when nobody is looking.** An infinite animation
   makes the renderer Compositor produce a frame every vsync even when the
@@ -544,6 +555,12 @@ A card with no tabs therefore has about 30px of chrome, and a card with a
 Circuit Run about 55px. `tests/integration/ui-shot-node-review.steps.mjs`
 asserts both budgets (32px and 56px) when run with `scripts/ui-shot.mjs`.
 
+- **Selection and attention are separate channels.** The keyboard-focused
+  card has a 1px `border-accent-cyan`. A card waiting on a decision has a
+  1px `border-status-warning` and a 2px amber edge overlaid on the top of
+  its title bar. A focused card that is also waiting shows the accent border
+  and the amber edge together. Both cues are static — the status circle
+  carries the pulse — so neither costs a frame.
 - **Absence takes no space.** No row for a state that has nothing in it: no
   circuit, no PR, nothing to review.
 - **A new row must earn its place.** It has to be actionable now, fit no
@@ -557,6 +574,15 @@ asserts both budgets (32px and 56px) when run with `scripts/ui-shot.mjs`.
   repeated the title-bar Circuit button, the glyph's orbit ring and the
   Overview tab. Its only new facts, run state and review round, now ride on
   the Overview tab label.
+
+### Sidebar rows
+
+A node row carries no mesh tint: the mesh card's colour rail names the mesh,
+and the only filled row is the selected one (`bg-bg-selection`). Hover is
+`bg-bg-card-hover`. The spawn control is neutral and appears once at rest —
+on the selected mesh, on an empty mesh, and on every mesh while none is
+selected — and on hover or keyboard focus elsewhere; it keeps its place in
+the layout while hidden.
 
 ### Menus and list rows
 
@@ -724,9 +750,8 @@ specificity and import order; custom properties don't.
 
   Every other pair must differ in either shape or colour. A test in
   `tests/unit/node-status-glyph.test.tsx` guards that a future change
-  does not introduce a third such pair. `idle` and `running` are not a
-  collision: they share cyan but differ in shape (hollow ring vs solid
-  circle), so they are told apart by shape alone.
+  does not introduce a third such pair. `idle` and `running` differ in
+  both: a neutral hollow ring against a cyan solid circle.
 
 ## Mobile token mapping
 

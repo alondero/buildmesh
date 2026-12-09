@@ -579,8 +579,10 @@ that needs attention, a red cross for an error, a ring with a slash for lost,
 half-filled for suspended, a ring with a dot for a node whose pull request is
 open, and the same ring with a dot for a node that is just ready.
 
-Idle and running share cyan but differ in shape (hollow ring vs solid
-circle), so they are told apart by shape alone. `pending` and `spawning`
+A running node is a solid cyan circle; an idle node is a neutral grey hollow
+ring, so the two differ by colour and by shape. A card that is waiting on you
+has an amber edge along the top of its title bar; the card with keyboard focus
+has a cyan border. `pending` and `spawning`
 both draw a dashed muted ring (the same "Starting…" state from two code
 paths); `completed` and `ready` both draw a green ringed dot (the
 pre-existing ✓/green grouping). Hover the mark for its label.

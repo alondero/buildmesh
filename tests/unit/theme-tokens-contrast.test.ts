@@ -67,7 +67,7 @@ it.each(['dark', 'light'])('primary action text clears AA on its selection surfa
 });
 
 function readToken(name: string): string {
-  // Matches `--color-text-muted: #7a8492;` (and tolerates surrounding
+  // Matches `--color-text-muted: #8690a0;` (and tolerates surrounding
   // whitespace / comments). Picks the FIRST occurrence — tokens are
   // declared once at the top of the @theme block.
   const re = new RegExp(`--color-${name}\\s*:\\s*([^;]+);`);
@@ -78,17 +78,18 @@ function readToken(name: string): string {
 
 // Pin the token values themselves so a future "let's soften the muted"
 // revert is caught at the test boundary — not just by visual review.
-// Surfaces retuned to neutral zinc in issue #1376; ratios re-measured
-// against --color-text-muted #7a8492 (5.22 / 4.97 / 4.80 / 4.75).
+// Surfaces are neutral zinc steps spaced far enough apart to read as
+// distinct layers; ratios measured against --color-text-muted #8690a0
+// (6.13 / 5.74 / 5.25 / 5.36 / 4.95).
 // The AA assertions below feed readToken() output into contrastRatio(),
 // so an edit to src/App.css that drifts from these pins fails BOTH the
 // pin and the ratio maths.
-const EXPECTED_TEXT_MUTED = '#7a8492';
+const EXPECTED_TEXT_MUTED = '#8690a0';
 const BG_BASE = '#0a0a0e';
-const BG_SURFACE = '#111116';
-const BG_OVERLAY = '#15151c';
-const BG_CARD = '#16161d';
-const BG_CARD_HOVER = '#1b1b23';
+const BG_SURFACE = '#131318';
+const BG_OVERLAY = '#1c1c24';
+const BG_CARD = '#1a1a21';
+const BG_CARD_HOVER = '#21212a';
 const AA_BODY_THRESHOLD = 4.5;
 
 const PINNED_BG_TOKENS: Array<[string, string]> = [
@@ -152,11 +153,9 @@ describe('theme text-token contrast (#732)', () => {
 
   it('--color-text-muted clears WCAG AA (4.5:1) on bg-card-hover', () => {
     // Hovered cards still render their text — muted copy must stay AA
-    // on the hover surface too. #1376 originally proposed #1c1c24, which
-    // measures 4.47:1 — under AA — so the token ships as #1b1b23
-    // (4.52:1). The value is pinned by the bg-card-hover entry in
-    // PINNED_BG_TOKENS above, so a revert to the spec's original hex
-    // fails there, not at visual review.
+    // on the hover surface too. It is the lightest dark surface, so it is
+    // the floor for the family (4.95:1). The value is pinned by the
+    // bg-card-hover entry in PINNED_BG_TOKENS above.
     const ratio = contrastRatio(readToken('text-muted'), readToken('bg-card-hover'));
     expect(ratio).toBeGreaterThanOrEqual(AA_BODY_THRESHOLD);
   });
@@ -346,22 +345,20 @@ describe('load-bearing text-text-muted sites promoted to text-text-secondary (#7
 // (text-status-idle + bg-status-idle on both halves of every pair).
 
 describe('status token layering (#741)', () => {
-  it('dark --color-status-idle and --color-status-running are value-parity tokens', () => {
-    // Idle and running are visually indistinguishable by colour on
-    // desktop — disambiguated by dot glyph + label (see STATUS_CONFIG
-    // in src/lib/status.ts). A "let's differentiate idle" PR would
-    // either retune both or none; either way this pin fails first.
-    expect(readToken('status-idle')).toBe('#00d4ff');
-    expect(readToken('status-idle')).toBe(readToken('status-running'));
+  it('dark --color-status-idle is the neutral text-secondary value, not the running cyan', () => {
+    // Idle is neutral so that cyan means "working" and amber means
+    // "needs you". The idle circle still differs from running by shape
+    // (hollow ring vs solid) as well as colour.
+    expect(readToken('status-idle')).toBe(readToken('text-secondary'));
+    expect(readToken('status-idle')).not.toBe(readToken('status-running'));
+    expect(readToken('status-running')).toBe('#00d4ff');
   });
 
-  it('dark --color-status-idle-bg and --color-status-running-bg are value-parity tokens', () => {
-    // Same parity contract for the -bg half of every pair. Round-2
-    // only pinned the foreground tokens; without this, the bg hue
-    // could drift and the parity would hold only at the text layer,
-    // not at the bg layer Tailwind exposes alongside it.
-    expect(readToken('status-idle-bg')).toBe('rgba(0, 212, 255, 0.10)');
-    expect(readToken('status-idle-bg')).toBe(readToken('status-running-bg'));
+  it('dark --color-status-idle-bg is the 10% wash of the idle hue', () => {
+    // The -bg half of the pair follows the foreground, so a chip written
+    // with bg-status-idle-bg is neutral too.
+    expect(readToken('status-idle-bg')).toBe('rgba(148, 163, 184, 0.10)');
+    expect(readToken('status-running-bg')).toBe('rgba(0, 212, 255, 0.10)');
   });
 
   it('.status-idle CSS rule references --color-status-idle (not --color-accent-cyan)', () => {

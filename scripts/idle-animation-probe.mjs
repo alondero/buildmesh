@@ -206,9 +206,9 @@ async function measureFrames(page, seconds, rendererPids) {
 async function readAnimationState(page) {
   return page.evaluate(() => {
     const root = document.documentElement;
-    const animated = [...document.querySelectorAll('.animate-pulse-fast, .animate-pulse, .animate-spin, .node-glyph-comet, .animate-border-pulse')];
+    const animated = [...document.querySelectorAll('.animate-pulse-fast, .animate-pulse, .animate-spin, .node-glyph-comet')];
     const sample = animated[0] || null;
-    // The animation may sit on a pseudo-element (`.animate-border-pulse::after`),
+    // The animation may sit on a pseudo-element (a ring drawn with `::after`),
     // and the element's own play state would then read "running" while the
     // pseudo-element is paused — so the state is read from whichever of the
     // two actually carries an animation.

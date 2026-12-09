@@ -87,7 +87,7 @@ export const NodeItem = memo(NodeItemView, areNodeItemPropsEqual);
 const GLANCE_OPEN_DELAY_MS = 500;
 const GLANCE_CLOSE_DELAY_MS = 150;
 
-function NodeItemView({ node, meshColor, providerList, onSelectNode, onDeleteNode }: NodeItemProps) {
+function NodeItemView({ node, providerList, onSelectNode, onDeleteNode }: NodeItemProps) {
   const signalCapabilities = signalCapabilitiesForNode(node, providerList);
   const limitedLiveStatus = hasLimitedLiveStatus(signalCapabilities);
   const config = getNodeStatusConfig(node, signalCapabilities);
@@ -440,22 +440,16 @@ function NodeItemView({ node, meshColor, providerList, onSelectNode, onDeleteNod
         setContextMenu({ x: e.clientX, y: e.clientY });
       }}
       aria-busy={isClosing}
-      // Issue #1293 — `hover:brightness-125` applied `filter: brightness(...)`
-      // which creates a containing block for `position:fixed` descendants,
-      // breaking any overlay mounted inside the row (today: the running-node
-      // `ConfirmDialog`; tomorrow: any new overlay). Lighten the mesh-tinted
-      // background via CSS variables instead — no `filter`, so the row no
-      // longer retargets `position:fixed`. The variables carry two alphas of
-      // the same mesh colour (rest + hover) so the "row brightens on hover"
-      // visual is preserved without any `filter`.
-      style={isActive ? undefined : ({
-        '--mesh-bg': `${meshColor.hex}40`,
-        '--mesh-bg-hover': `${meshColor.hex}99`,
-      } as React.CSSProperties)}
+      // The row carries no mesh tint: the mesh card's colour rail already
+      // says which mesh this is, and a tinted fill on every row made the
+      // selected row indistinguishable from its neighbours. Hover and
+      // selection are surface tokens, never a CSS `filter`: a filter creates
+      // a containing block for `position:fixed` descendants and breaks any
+      // overlay mounted inside the row (issue 1293).
       className={`
         pl-3 pr-1 py-1.5 rounded-md text-meta mb-0.5 flex items-center gap-2 group/node
         ${isClosing ? 'opacity-50 pointer-events-none cursor-default' : 'cursor-pointer'}
-        ${isActive ? 'border border-accent-cyan/50' : 'border border-transparent bg-[var(--mesh-bg)] hover:bg-[var(--mesh-bg-hover)]'}
+        ${isActive ? 'bg-bg-selection text-text-primary' : 'text-text-secondary hover:bg-bg-card-hover hover:text-text-primary'}
       `}
     >
       <NodeStatusGlyph
@@ -542,11 +536,13 @@ function NodeItemView({ node, meshColor, providerList, onSelectNode, onDeleteNod
         <button
           type="button"
           onClick={handleDelete}
-          className="h-[24px] w-[24px] shrink-0 flex items-center justify-center rounded-md text-text-secondary hover:text-status-error hover:bg-bg-card-hover text-xs transition-colors"
+          className="h-[24px] w-[24px] shrink-0 flex items-center justify-center rounded-md text-text-secondary hover:text-status-error hover:bg-bg-card-hover transition-colors"
           title="Delete node"
           aria-label={`Delete ${node.name}`}
         >
-          ×
+          <svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+            <path d="M3 3l6 6M9 3l-6 6" />
+          </svg>
         </button>
       )}
 

@@ -29,7 +29,7 @@ export const STATUS_CONFIG = {
     dot: '◌',
     glyph: 'dashed',
     label: 'Starting…',
-    hex: '#7a8492',
+    hex: '#8690a0',
   },
 
   // Issue #654 — agent launched but the 3s early-exit window hasn't elapsed.
@@ -40,7 +40,7 @@ export const STATUS_CONFIG = {
     dot: '◌',
     glyph: 'dashed',
     label: 'Starting…',
-    hex: '#7a8492',
+    hex: '#8690a0',
   },
   running: {
     color: 'status-running',
@@ -57,14 +57,11 @@ export const STATUS_CONFIG = {
     dot: '○',
     glyph: 'ring',
     label: 'Idle',
-    // Same cyan as `running` — desktop distinguishes idle/running by the
-    // dot glyph (○ vs ●) and label, not color. Intentional; `.status-idle`
-    // in App.css maps to `--color-status-idle`, and the equality with
-    // `--color-status-running` (the foreground AND -bg variant) is
-    // pinned by the "status token layering (#741)" contract tests in
-    // tests/unit/theme-tokens*.test.ts. That's the source of truth;
-    // update both tokens together when retuning (round-3, #741).
-    hex: '#00d4ff',
+    // Neutral, not cyan: an idle agent is doing nothing, so it does not
+    // wear the colour that means "working". `.status-idle` maps to
+    // `--color-status-idle`, which holds the text-secondary value in each
+    // theme; the pin lives in tests/unit/theme-tokens*.test.ts.
+    hex: '#94a3b8',
   },
   awaiting_input: {
     color: 'status-waiting animate-pulse-fast',
@@ -139,7 +136,7 @@ export const STATUS_CONFIG = {
     dot: '◌',
     glyph: 'thin',
     label: 'Archived',
-    hex: '#7a8492',
+    hex: '#8690a0',
   },
 } as const;
 
@@ -402,7 +399,7 @@ const FILE_DIFF_STATUS_META: Record<FileDiffStatus, FileDiffStatusMeta> = {
   modified: { letter: 'M', label: 'Modified', color: 'text-accent-amber', hex: '#f59e0b', hexBg: 'rgba(245, 158, 11, 0.15)' },
   deleted: { letter: 'D', label: 'Deleted', color: 'text-accent-red', hex: '#ef4444', hexBg: 'rgba(239, 68, 68, 0.15)' },
   renamed: { letter: 'R', label: 'Renamed', color: 'text-accent-violet', hex: '#8b5cf6', hexBg: 'rgba(139, 92, 246, 0.15)' },
-  untracked: { letter: '?', label: 'Untracked', color: 'text-text-muted', hex: '#7a8492', hexBg: '#1b1b23' },
+  untracked: { letter: '?', label: 'Untracked', color: 'text-text-muted', hex: '#8690a0', hexBg: '#21212a' },
 };
 
 export function fileDiffStatusMeta(status: string): FileDiffStatusMeta {

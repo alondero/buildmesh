@@ -181,13 +181,16 @@ function NodeCardView({ nodeId, memberIds: memberIdsProp, isActive, onActivate, 
     closeUtility(nodeId, id);
   };
 
-  // `animate-border-pulse` draws its ring in the padding, where the border
-  // would be, and animates only the ring's opacity, not the card's paint.
-  const borderClass = members.some(n => n.status === 'awaiting_input')
-    ? 'p-[2px] animate-border-pulse'
-    : cardActive
-      ? 'border-2 border-accent-cyan/70'
-      : 'border-2 border-border-default hover:border-accent-cyan/50';
+  // Selection and attention are separate channels so one never reads as the
+  // other: the accent border is the keyboard-focused card, the amber edge is
+  // a card waiting on a decision. Both are static; the status circle in the
+  // title bar carries the pulse.
+  const needsAttention = members.some(n => n.status === 'awaiting_input');
+  const borderClass = cardActive
+    ? 'border border-accent-cyan'
+    : needsAttention
+      ? 'border border-status-warning'
+      : 'border border-border-default hover:border-border-strong';
 
   return (
     <div
@@ -215,6 +218,10 @@ function NodeCardView({ nodeId, memberIds: memberIdsProp, isActive, onActivate, 
         }}
         dragHandleProps={draggable ? { ...listeners, ...attributes } : undefined}
       />
+      {needsAttention && (
+        <span aria-hidden="true" data-testid="node-card-attention-edge"
+          className="pointer-events-none absolute inset-x-0 top-0 z-10 h-[2px] bg-status-warning" />
+      )}
       {hasTabs && (
         <NodeActivityTabs rootId={nodeId} members={members} utilities={utilities}
           selectedId={selectedId} showingUtility={showingUtility} onSelect={choose} onClose={closeTab}

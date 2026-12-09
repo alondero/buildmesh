@@ -116,8 +116,8 @@ export function ViewSelector() {
         // the current state.
         className="inline-flex h-9 min-w-0 items-center gap-1.5 rounded-md bg-bg-card px-2 py-1.5 text-sm font-sans font-medium transition-colors hover:bg-bg-card-hover active:bg-bg-card-hover"
       >
-        <ActiveIcon className="h-4 w-4 shrink-0 text-accent-cyan" />
-        <span className="shrink-0 whitespace-nowrap text-accent-cyan">{active.label}</span>
+        <ActiveIcon className="h-4 w-4 shrink-0 text-text-secondary" />
+        <span className="shrink-0 whitespace-nowrap font-medium text-text-primary">{active.label}</span>
         <span aria-hidden className="shrink-0 text-text-muted">·</span>
         <span className="min-w-0 max-w-[10rem] truncate text-text-secondary">{detail}</span>
         <ChevronGlyph className="h-3.5 w-3.5 shrink-0 text-text-muted" />

@@ -124,7 +124,7 @@ export function BuildRunDropdown({ node, onBuildRun }: BuildRunDropdownProps) {
         // three share `h-6` + bg-bg-base/60 + border-border-default with no
         // shadow, so the trio looks like one control group against the
         // mesh-tinted header.
-        className="flex items-center gap-0.5 h-6 px-1.5 rounded-md bg-bg-base/60 border border-border-default text-accent-cyan hover:bg-accent-cyan/15 hover:border-accent-cyan/60 transition-colors"
+        className="flex items-center gap-0.5 h-6 px-1.5 rounded-md text-text-secondary hover:bg-bg-card-hover hover:text-text-primary transition-colors"
       >
         {/* Wrench — "build / tools" semantic, the common IDE shorthand for
             the "execute build or run" family. 12 px matches the close /
@@ -163,7 +163,7 @@ export function BuildRunDropdown({ node, onBuildRun }: BuildRunDropdownProps) {
             role="menuitem"
             tabIndex={activeIndex === 0 ? 0 : -1}
             onClick={handleBuild}
-            className="w-full px-3 py-1.5 text-left text-xs text-text-primary hover:bg-bg-base hover:text-accent-cyan transition-colors"
+            className="w-full px-3 py-1.5 text-left text-xs text-text-primary hover:bg-bg-card-hover transition-colors"
           >
             {node.use_worktree ? 'Build from worktree' : 'Build'}
           </button>
@@ -171,7 +171,7 @@ export function BuildRunDropdown({ node, onBuildRun }: BuildRunDropdownProps) {
             role="menuitem"
             tabIndex={activeIndex === 1 ? 0 : -1}
             onClick={handleRun}
-            className="w-full px-3 py-1.5 text-left text-xs text-text-primary hover:bg-bg-base hover:text-accent-cyan transition-colors"
+            className="w-full px-3 py-1.5 text-left text-xs text-text-primary hover:bg-bg-card-hover transition-colors"
           >
             {node.use_worktree ? 'Run from worktree' : 'Run'}
           </button>
@@ -180,7 +180,7 @@ export function BuildRunDropdown({ node, onBuildRun }: BuildRunDropdownProps) {
             role="menuitem"
             tabIndex={activeIndex === 2 ? 0 : -1}
             onClick={handleTerminal}
-            className="w-full px-3 py-1.5 text-left text-xs text-text-primary hover:bg-bg-base hover:text-accent-cyan transition-colors"
+            className="w-full px-3 py-1.5 text-left text-xs text-text-primary hover:bg-bg-card-hover transition-colors"
           >
             {node.use_worktree ? 'Terminal in worktree' : 'Terminal'}
           </button>
