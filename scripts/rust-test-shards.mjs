@@ -274,6 +274,10 @@ export async function compileOwnedTestBinaries(crateDir, { targetDir, env = proc
   throw lastError;
 }
 
+export function docTestJob(name, threadArgs, env) {
+  return { label: 'doc', command: 'cargo', args: ['test', '--locked', '--doc', ...(threadArgs.length ? ['--', ...threadArgs] : [])], env: { ...env, BUILDMESH_TEST_ARTIFACT_OWNER: '1' }, target: { kind: 'doc', name } };
+}
+
 async function main() {
   const snapshotDir = path.join(repoRoot, '.harness', 'rust-test-binaries', String(process.pid));
   const cleanup = () => {
@@ -323,7 +327,7 @@ const jobs = [
   ...executables
     .filter((target) => target !== lib)
     .map((target) => ({ label: `${target.kinds.join('+')}:${target.name}`, command: target.executable, args: threadArgs, env: testEnv, target: { kind: target.kinds.includes('test') ? 'test' : target.kinds[0], name: target.name } })),
-  { label: 'doc', command: 'cargo', args: ['test', '--locked', '--doc', ...(threadArgs.length ? ['--', ...threadArgs] : [])], target: { kind: 'doc', name: lib.name } },
+  docTestJob(lib.name, threadArgs, cargoEnv),
 ];
 
 // The longest jobs (doctests, then the `services` shard) set the suite's

@@ -212,7 +212,9 @@ satisfies the git gates (ADR 0044).
 Cargo can otherwise report a different worktree's same-name test binary as
 fresh; the runner opts test compilation into the worktree stamp, checks it,
 rebuilds this repository's packages when needed, and copies binaries out before
-running them. Ordinary release builds do not carry the stamp, so their unchanged
+running them. The doctest job runs with the same stamp variable, because
+`build.rs` reruns when it changes: without it every run rebuilt the crate for
+the doctests and then again for the next compile. Ordinary release builds do not carry the stamp, so their unchanged
 package artifacts remain reusable across worktrees. A task-local `CARGO_TARGET_DIR`
 avoids that package rebuild when worktrees verify concurrently.
 
