@@ -2298,7 +2298,7 @@ test('verify queues the infrastructure suite behind a held agent-test slot and r
   const base = fixture.commit();
   // A path the infrastructure suite reads, so the plan includes the gate:
   // `src/**` is one of the paths that gate ignores.
-  fixture.put('tests/unit/owner.test.ts', 'export const owner = 2;\n');
+  fixture.put('tests/agent-infra/owner.test.mjs', 'export const owner = 2;\n');
   const slots = slotsDir(t);
   // Another worktree's copy of the suite (a live process: this one) holds the
   // only slot.
