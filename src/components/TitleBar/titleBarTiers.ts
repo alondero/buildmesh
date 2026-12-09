@@ -30,10 +30,13 @@
  * at 902px until the field hits its 640px cap at 2460px, past which the track
  * grows again.
  *
- * #2683 put the grid search in the left cluster for every View Mode (it used
- * to mount only in Filtered, whose header grid was content-sized and
- * therefore never capped). That widened the cluster, so every number below
- * is re-derived against the capped grid.
+ * Issue 2683 put the grid controls in the left cluster for every View Mode
+ * (they used to mount only in Filtered, whose header grid was content-sized
+ * and therefore never capped). That widened the cluster, so every number
+ * below is re-derived against the capped grid. The left cluster now holds the
+ * view switcher and the filter control: the grid's name search moved into the
+ * filter popover, so the "grid search" widths below date from when its input
+ * sat in the bar.
  *
  * ## What was measured, and where
  *

@@ -138,7 +138,7 @@ function openSelector() {
 }
 
 function openMore() {
-  fireEvent.click(screen.getByRole('button', { name: 'More tools' }));
+  fireEvent.click(screen.getByRole('button', { name: 'More' }));
   return screen.getByTestId('titlebar-overflow-panel');
 }
 
@@ -292,16 +292,17 @@ describe('folded utilities return focus to More when their modal closes (#2421 r
     const panel = openMore();
     expect(within(panel).getByRole('button', { name: 'Settings', exact: true }).textContent).toBe('Settings');
     expect(within(panel).getByRole('button', { name: 'Mobile remote access', exact: true }).textContent).toBe('Mobile remote access');
-    const changes = within(panel).getByRole('button', { name: 'Agent Changes', exact: true });
-    expect(changes.textContent).toBe('Agent Changes');
-    expect(changes.getAttribute('aria-description')).toBe('Review what the focused agent changed');
+    // Usage keeps its help as a description, not as permanent row text.
+    const usage = within(panel).getByTestId('titlebar-overflow-usage');
+    expect(usage.textContent).toBe('Usage');
+    expect(usage.getAttribute('aria-description')).toBeTruthy();
     expect(panel.textContent).not.toContain('Buildmesh-wide defaults');
     expect(panel.textContent).not.toContain('Connect your phone to this workspace');
   });
 
   it('records the More trigger as the focus target when Settings opens from the panel', async () => {
     await renderAt(1280);
-    const more = screen.getByRole('button', { name: 'More tools' });
+    const more = screen.getByRole('button', { name: 'More' });
     fireEvent.click(more);
     fireEvent.click(within(screen.getByTestId('titlebar-overflow-panel')).getByTestId('titlebar-overflow-settings'));
     expect(useUIStore.getState().appSettingsOpen).toBe(true);
@@ -313,7 +314,7 @@ describe('folded utilities return focus to More when their modal closes (#2421 r
 
   it('records the More trigger as the focus target when Mobile remote access opens from the panel', async () => {
     await renderAt(1280);
-    const more = screen.getByRole('button', { name: 'More tools' });
+    const more = screen.getByRole('button', { name: 'More' });
     fireEvent.click(more);
     fireEvent.click(within(screen.getByTestId('titlebar-overflow-panel')).getByTestId('titlebar-overflow-remote-access'));
     expect(useUIStore.getState().remoteAccessOpen).toBe(true);
@@ -353,9 +354,13 @@ describe('utilities fold into More below 1700px', () => {
     }
     expect(screen.queryByRole('button', { name: 'Open settings' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Open mobile remote access' })).toBeNull();
+    // The bar's one search field is the command field; the grid's name
+    // filter lives in the filter popover, not in the bar.
+    expect(screen.queryByTestId('grid-search-input')).toBeNull();
+    expect(screen.getByTestId('grid-filter-trigger')).toBeTruthy();
     // More keeps its visible label at compact widths: it is now the only
     // route to four destinations, so it must not collapse to a bare glyph.
-    expect(screen.getByRole('button', { name: 'More tools' }).textContent).toContain('More');
+    expect(screen.getByRole('button', { name: 'More' }).textContent).toContain('More');
 
     const panel = openMore();
     expect(within(panel).getByRole('button', { name: /Usage/ })).toBeTruthy();
@@ -391,15 +396,28 @@ describe('utilities fold into More below 1700px', () => {
   it('names an open folded Usage in the More tooltip (#2421 round 4)', async () => {
     await renderAt(1280);
     act(() => useUIStore.getState().openProbeTab('usage'));
-    expect(screen.getByRole('button', { name: 'More tools' }).title).toBe('Usage is open in the inspector');
+    expect(screen.getByRole('button', { name: 'More' }).title).toBe('Usage is open in the inspector');
   });
 
-  it('marks the open inspector tool as current in the More panel, not only by colour (#2421 review)', async () => {
+  it('lists only the folded utilities: no Probe destination rows', async () => {
     await renderAt(1280);
+    // An open Probe tool is not named by More either: it has no row here.
     act(() => useUIStore.getState().openProbeTab('review'));
+    expect(screen.getByRole('button', { name: 'More' }).title).toBe('Usage, terminal text size, settings and mobile access');
     const panel = openMore();
-    expect(within(panel).getByTestId('titlebar-overflow-review').getAttribute('aria-current')).toBe('true');
-    expect(within(panel).getByTestId('titlebar-overflow-circuits').getAttribute('aria-current')).toBeNull();
+    expect(Array.from(panel.querySelectorAll('[data-testid]'), el => el.getAttribute('data-testid'))
+      .filter(id => id?.startsWith('titlebar-overflow-'))).toEqual([
+      'titlebar-overflow-usage',
+      'titlebar-overflow-zoom',
+      'titlebar-overflow-settings',
+      'titlebar-overflow-remote-access',
+    ]);
+    expect(within(panel).getAllByRole('button').filter(button => button.dataset.testid?.startsWith('titlebar-overflow-'))
+      .map(button => button.textContent)).toEqual(['Usage', 'Settings', 'Mobile remote access']);
+    for (const tab of ['files', 'review', 'properties', 'worktrees', 'issues', 'pulls', 'circuits', 'sessions', 'scratchpad']) {
+      expect(within(panel).queryByTestId(`titlebar-overflow-${tab}`)).toBeNull();
+    }
+    expect(within(panel).queryByRole('button', { name: 'Agent Changes' })).toBeNull();
   });
 
   it('marks Usage as current in the More panel while it is open in the inspector', async () => {
@@ -417,9 +435,9 @@ describe('1700–1999px: labelled segments and labelled utility pills', () => {
     expect(screen.getByTestId('scope-indicator')).toBeTruthy();
     expect(screen.queryByTestId('view-selector')).toBeNull();
     expect(screen.getByTestId('titlebar-usage')).toBeTruthy();
-    // The utilities are back in the bar as labelled pills, so the More panel
-    // no longer carries them.
-    expect(within(openMore()).queryByRole('button', { name: /Usage/ })).toBeNull();
+    // The utilities are back in the bar as labelled pills, so there is
+    // nothing to overflow and More is not rendered.
+    expect(screen.queryByTestId('titlebar-overflow')).toBeNull();
   });
 
   it('marks the scope control as a dropdown to distinguish it from the view modes', async () => {
@@ -475,6 +493,7 @@ describe('scope picker and tier edges (#2421 round 3)', () => {
     cleanup();
     await renderAt(1700);
     expect(screen.getByTestId('titlebar-usage')).toBeTruthy();
+    expect(screen.queryByTestId('titlebar-overflow')).toBeNull();
   });
 });
 
@@ -500,18 +519,18 @@ describe('a larger interface text size folds the tiers earlier', () => {
     cleanup();
     await renderAt(2550);
     expect(screen.getByTestId('titlebar-usage')).toBeTruthy();
+    expect(screen.queryByTestId('titlebar-overflow')).toBeNull();
   });
 });
 
 describe('>= 1700px: utilities return to the bar', () => {
-  it('renders the labelled utility pills and keeps them out of the More panel', async () => {
+  it('renders the labelled utility pills and no More control', async () => {
     await renderAt(1920);
     expect(screen.getByTestId('titlebar-usage')).toBeTruthy();
     expect(screen.getByTestId('titlebar-zoom')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Open settings' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Open mobile remote access' })).toBeTruthy();
-    const panel = openMore();
-    expect(within(panel).queryByRole('button', { name: /^Settings/ })).toBeNull();
-    expect(within(panel).queryByRole('slider')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'More' })).toBeNull();
+    expect(screen.queryByTestId('titlebar-overflow')).toBeNull();
   });
 });

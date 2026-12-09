@@ -93,7 +93,6 @@ function ProbePanelContent() {
   // is no rail or always-visible button to reopen it; the palette, the
   // title-bar Usage action, and contextual entries own reopening.
   const activeDef = PROBE_TABS.find((t) => t.tab === probeTab) ?? PROBE_TABS[0];
-  const ActiveIcon = activeDef.icon;
   const scopeLabel = context.mode === 'fixed' ? 'Host-wide' : context.subjectLabel;
   const scopeTitle = [scopeLabel, context.detailLabel, context.mode === 'following' ? 'Following selection' : null]
     .filter(Boolean).join(' · ');
@@ -116,6 +115,38 @@ function ProbePanelContent() {
       document.removeEventListener('pointerdown', dismissOutside, true);
     };
   }, []);
+
+  const closeButton = (
+      <button
+        type="button"
+        onClick={toggleProbe}
+        className="p-1.5 rounded-md text-text-muted hover:text-text-primary hover:bg-bg-card transition-colors shrink-0"
+        title="Close panel"
+        aria-label="Close panel"
+      >
+        {/* Lucide `panel-right-close` — chevron points right, toward the
+            edge the right-side dock collapses into. (The previous path
+            `m10 9-3 3 3 3` was `panel-right-open`'s left-pointing
+            chevron — the reopen affordance, not the close one.) With
+            the rail gone the close fully hides the inspector; the
+            palette, the title-bar Usage action, and contextual entries
+            reopen it (issue 1375). */}
+        <svg
+          width="14"
+          height="14"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <rect width="18" height="18" x="3" y="3" rx="2" />
+          <path d="M15 3v18" />
+          <path d="m8 9 3 3-3 3" />
+        </svg>
+      </button>
+  );
 
   return (
     // Outer wrapper is `relative` but does NOT carry `overflow-hidden` —
@@ -173,47 +204,40 @@ function ProbePanelContent() {
         aria-label="Probe panel"
         className="flex flex-col h-full w-full overflow-hidden border-l border-border-subtle"
       >
-        {/* Two lines: destination, then current scope. */}
+        {/* Tool rail — working-set destinations as icon tabs, the grouped
+            "All tools" menu (ADR-0032) and the close button. Sits outside
+            the body scroller per probe-ui-checklist.md §1 (toolbars are
+            shrink-0 siblings of the scroller). Renders only while the panel
+            is open — ADR-0030's closed-render discipline is unchanged. */}
+        <ProbeToolRail narrow={bodyWidth < LABEL_COLLAPSE_WIDTH} trailing={closeButton} />
+
+        {/* One context line: the destination's name, then the subject it is
+            showing. The rail above already shows the destination's icon, so
+            the line spends its width on the two names. */}
         <div
           data-testid="probe-context-header"
-          className="flex items-center justify-between gap-2 pl-3 pr-2 py-2 border-b border-border-subtle min-h-[56px]"
+          className="flex min-w-0 items-center gap-2 border-b border-border-subtle px-3 py-1.5"
           style={meshColor ? { backgroundColor: `${meshColor.hex}14` } : undefined}
         >
-          <div className="flex items-center gap-2.5 min-w-0 flex-1">
-            <span
-              aria-hidden="true"
-              className="flex items-center justify-center w-7 h-7 rounded-md bg-accent-cyan/10 text-accent-cyan shrink-0"
-            >
-              <ActiveIcon className="w-4 h-4" />
-            </span>
-            <div className="flex flex-col min-w-0 flex-1">
-              {/* Destination name — the heading the subject line sits under.
-                  Issue #2075 promoted the subject to a `text-sm font-medium`
-                  line, so the title takes `font-semibold`: without the extra
-                  step the two header lines would render identically and the
-                  header would stop saying which is the destination. */}
+              {/* Destination name. It never truncates; the subject beside it
+                  gives way first and keeps its full text in the disclosure. */}
               <span
                 data-testid="probe-context-title"
                 title={activeDef.label}
-                className="text-label text-text-primary font-semibold truncate"
+                className="shrink-0 text-label font-semibold text-text-primary"
               >
                 {activeDef.label}
               </span>
-              {/* Issue #2075 — the disclosure. Since #2073 deleted Probe
-                  Context Pins, this line IS the guarantee that the
+              {/* The subject disclosure (issue 2075): the guarantee that the
                   destination's subject is visible while the user reads a diff
-                  or a file tree: with two Agent Nodes in one Mesh, Agent
+                  or a file tree — with two Agent Nodes in one Mesh, Agent
                   Changes swaps subject and Project Files swaps working tree
-                  as focus moves. It therefore renders at the same size as the
-                  destination name, in `text-text-primary` (the highest-contrast
-                  text token) — previously a 12px `text-text-secondary` run,
-                  the quietest thing in the header. Glyph + text still carry the
-                  meaning, so colour is never the only signal. Size and colour
-                  live on the spans rather than the row, so the row cannot
-                  re-introduce the muted run by inheritance. */}
+                  as focus moves. It renders at the destination name's size in
+                  `text-text-primary`; weight separates the two. Glyph + text
+                  carry the meaning, so colour is never the only signal. */}
               <details
                 ref={scopeRef}
-                className="group relative min-w-0"
+                className="group relative min-w-0 flex-1"
                 onBlur={(event) => {
                   if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
                 }}
@@ -267,45 +291,7 @@ function ProbePanelContent() {
                     : 'Host-wide · Applies across all Meshes and Agent Nodes on this host.'}
                 </div>
               </details>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={toggleProbe}
-            className="p-1.5 rounded-md text-text-muted hover:text-text-primary hover:bg-bg-card transition-colors shrink-0"
-            title="Close panel"
-            aria-label="Close panel"
-          >
-            {/* Lucide `panel-right-close` — chevron points right, toward the
-                edge the right-side dock collapses into. (The previous path
-                `m10 9-3 3 3 3` was `panel-right-open`'s left-pointing
-                chevron — the reopen affordance, not the close one.) With
-                the rail gone the close fully hides the inspector; the
-                palette, the title-bar Usage action, and contextual entries
-                reopen it (issue #1375). */}
-            <svg
-              width="14"
-              height="14"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <rect width="18" height="18" x="3" y="3" rx="2" />
-              <path d="M15 3v18" />
-              <path d="m8 9 3 3-3 3" />
-            </svg>
-          </button>
         </div>
-
-        {/* Tool rail — working-set tabs for destinations opened this session
-            plus the grouped "All tools" menu (ADR-0032). Sits outside the
-            body scroller per probe-ui-checklist.md §1 (toolbars are
-            shrink-0 siblings of the scroller). Renders only while the panel
-            is open — ADR-0030's closed-render discipline is unchanged. */}
-        <ProbeToolRail narrow={bodyWidth < LABEL_COLLAPSE_WIDTH} />
 
         {/* Body — the inner wrapper is keyed by destination so switching
             destinations remounts the content and replays the fade-in once
@@ -369,11 +355,18 @@ function ProbeContextEmptyState({ context }: { context: ProbeContext }) {
         : 'Mesh lens: add a Mesh in the sidebar to inspect its files, changes, and settings here.'}
       testId="probe-context-empty"
     />
-    {context.lens === 'mesh' && meshes.length > 0 && <select aria-label="Inspect Mesh" value=""
-      onChange={event => { if (event.target.value) enterMesh(Number(event.target.value)); }}
-      className="min-h-[24px] w-full min-w-0 max-w-[240px] rounded-md border border-border-default bg-bg-input px-2 text-xs text-text-primary focus:outline-none focus:border-accent-cyan">
-      <option value="" disabled>Select a Mesh…</option>
-      {meshes.map(mesh => <option key={mesh.id} value={mesh.id}>{mesh.name}</option>)}
-    </select>}
+    {/* Every Mesh is one click away, in its own colour — the same identity
+        the sidebar and the scope line use. The list scrolls inside the
+        empty state, so a long list never pushes the hint off the panel. */}
+    {context.lens === 'mesh' && meshes.length > 0 && <ul aria-label="Inspect Mesh"
+      className="mt-1 flex max-h-[40%] w-full min-w-0 max-w-[240px] flex-col gap-1 overflow-y-auto">
+      {meshes.map(mesh => <li key={mesh.id} className="min-w-0">
+        <button type="button" onClick={() => enterMesh(mesh.id)} title={`Inspect ${mesh.name}`}
+          className="flex min-h-[28px] w-full min-w-0 items-center gap-2 rounded-md border border-border-default bg-bg-card px-2 text-left text-label text-text-primary transition-colors hover:border-border-strong hover:bg-bg-card-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-cyan">
+          <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: getMeshColor(mesh.id, mesh.color).hex }} />
+          <span className="min-w-0 truncate">{mesh.name}</span>
+        </button>
+      </li>)}
+    </ul>}
   </div>;
 }

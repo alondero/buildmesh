@@ -149,7 +149,7 @@ export default async function ({ page }) {
   // --- The View selector trigger ---------------------------------------
   const viewSelector = page.getByTestId('view-selector');
   await expect(viewSelector).toBeVisible();
-  const activeLabel = viewSelector.locator('.text-accent-cyan').first();
+  const activeLabel = viewSelector.locator('.text-text-primary').first();
 
   for (const theme of THEMES) {
     await applyPresentation('1', 'comfortable', theme);
@@ -160,7 +160,7 @@ export default async function ({ page }) {
     const after = await backgroundOf(viewSelector);
     const labelAfter = await colourOf(activeLabel);
     expect(after, `View selector background did not change on hover (${theme})`).not.toBe(before);
-    // The accent names the active View Mode — a hover must not overwrite it.
+    // The primary text names the active View Mode — a hover must not overwrite it.
     expect(labelAfter, `View selector label colour changed on hover (${theme})`).toBe(labelBefore);
     console.log(
       `[compact-controls] View selector hover (${theme}): background ${before} -> ${after}, `
@@ -170,10 +170,12 @@ export default async function ({ page }) {
   }
 
   // --- The removable filter chips --------------------------------------
+  // The grid's name filter is the first field of the filter panel; the bar
+  // itself holds only the filter trigger.
+  await page.getByTestId('grid-filter-trigger').click();
   const search = page.getByTestId('grid-search-input');
   await expect(search).toBeVisible();
   await search.fill('alpha');
-  await page.getByRole('button', { name: /Filters and sort/ }).click();
   await page.getByLabel('Filter provider').selectOption('anthropic');
   await page.getByLabel('Filter status').selectOption('running');
 

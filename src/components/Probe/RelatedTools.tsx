@@ -17,7 +17,6 @@ export function RelatedTools() {
   const group = probeGroup(tab);
   if (!group) return null;
   return <div className="shrink-0 min-w-0 border-b border-border-subtle p-2">
-    <p className="mb-1 text-2xs text-text-secondary">{group.label}</p>
     <ProbeViewTabs id={`related-${group.id}`} label={`${group.label} views`} controlsPanel={false}
       items={group.tabs.map(value => ({ id: value, label: SUBVIEW_LABELS[value] ?? PROBE_TAB_DEFINITIONS[value].label }))}
       value={tab} onChange={open} />

@@ -109,9 +109,15 @@ for (const theme of ['dark', 'light']) {
         await groups.getByRole('button', { name, exact: true }).click();
         await expect(page.getByTestId('probe-context-title')).toHaveText(name);
 
-        // Notifications retains its dedicated bell; all other tools are in More at 900px.
-        if (tab === 'notifications') continue;
+        // More lists no Probe destinations: only the folded utilities, of
+        // which Usage is the one that is also an inspector tool.
         await more.click();
+        if (tab !== 'usage') {
+          await expect(page.getByTestId(`titlebar-overflow-${tab}`)).toHaveCount(0);
+          await page.keyboard.press('Escape');
+          await expect(more).toBeFocused();
+          continue;
+        }
         const row = page.getByTestId(`titlebar-overflow-${tab}`);
         await expect(row).toHaveAttribute('aria-current', 'true');
         await expect(row).toHaveClass(/bg-bg-selection/);

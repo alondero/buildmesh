@@ -493,8 +493,11 @@ export function TitleBar() {
           the field yields to the side clusters: the tracks are content-sized
           there, so the field sits right of centre.
 
-          The side tracks are CAPPED, and #2683 widened the left cluster (the
-          grid search joined it in every mode except Single). The cap is what
+          The side tracks are CAPPED, and issue 2683 widened the left cluster
+          (the grid controls joined it in every mode except Single; it now
+          holds the view switcher and the filter control, and the grid search
+          widths quoted here date from when the search input sat in the bar).
+          The cap is what
           makes that work — the cluster shrinks instead of running under the
           field — but the cluster's MINIMUM width grows with the interface text
           size, and the capped track has to hold that minimum. Measured in the
@@ -533,8 +536,8 @@ export function TitleBar() {
           <Wordmark />
           {/* #2074 — the scope indicator names the effective scope (the one
               `deriveScope` value) and doubles as the Mesh picker, between the
-              switcher that picks the View Mode and the search bar
-              that narrows it. #2421 — below the labelled tier both fold into
+              switcher that picks the View Mode and the filter control
+              that narrows it. Issue 2421 — below the labelled tier both fold into
               one `ViewSelector` that names the view and scope in text, so a
               narrow window never shows a row of unlabelled mode glyphs. */}
           {labelledSwitcher ? (

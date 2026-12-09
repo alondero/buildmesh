@@ -31,14 +31,20 @@
  * deliberately `layout-grid`, not "+": the action browses existing tools,
  * it doesn't create one.
  *
- * Narrow widths: below 320px panel width the tab labels collapse to icons
- * (names remain in `title`/`aria-label`), and the menu drops to a single
- * column — a 2-column grid truncates labels to noise at the dock's 240px
- * minimum (`probe-ui-checklist.md` §2: 240px is the case to design for).
+ * Tabs are icons at every width, each named by its tooltip and accessible
+ * name. A labelled strip truncated its names as soon as three destinations
+ * were open, so the name lives where it never clips: the tooltip here and the
+ * destination title on the context line below. The rail also carries the
+ * panel's trailing controls (the close button), which keeps the header to two
+ * rows: this rail, then destination and scope.
+ *
+ * Narrow widths: below 320px panel width the menu drops to a single column —
+ * a 2-column grid truncates labels to noise at the dock's 240px minimum
+ * (`probe-ui-checklist.md` §2: 240px is the case to design for).
  */
 
 import { useEffect, useRef, useState } from 'react';
-import type { KeyboardEvent as ReactKeyboardEvent, FocusEvent as ReactFocusEvent } from 'react';
+import type { KeyboardEvent as ReactKeyboardEvent, FocusEvent as ReactFocusEvent, ReactNode } from 'react';
 import { useUIStore } from '../../stores/uiStore';
 import type { ProbeTab } from '../../lib/probeContext';
 import { PROBE_TAB_DEFINITIONS } from '../../lib/probeContext';
@@ -51,10 +57,9 @@ import {
 import { DestinationRow } from '../DestinationRow';
 import { LayoutGridIcon } from './probeIcons';
 
-/** Panel width at which rail tab labels collapse to icons. The dock
- *  resizes 240–720 (`PROBE_PANEL_BOUNDS`); below 320 four labeled tabs
- *  would truncate to noise, while icon-only tabs fit comfortably.
- *  ProbePanel computes `narrow` from the live body width. */
+/** Panel width below which the All tools menu drops to one column. The
+ *  dock resizes 240–720 (`PROBE_PANEL_BOUNDS`); ProbePanel computes `narrow`
+ *  from the live body width. */
 export const LABEL_COLLAPSE_WIDTH = 320;
 
 const tabId = (tab: ProbeTab) => `probe-rail-tab-${probeGroupId(tab)}`;
@@ -71,7 +76,7 @@ const MENU_KEYS: Record<string, ArrowDir | 'start' | 'end'> = {
   End: 'end',
 };
 
-export function ProbeToolRail({ narrow }: { narrow: boolean }) {
+export function ProbeToolRail({ narrow, trailing }: { narrow: boolean; trailing?: ReactNode }) {
   const probeTab = useUIStore((s) => s.probeTab);
   const workingSet = useUIStore((s) => s.probeWorkingSet);
   const openProbeTab = useUIStore((s) => s.openProbeTab);
@@ -236,7 +241,7 @@ export function ProbeToolRail({ narrow }: { narrow: boolean }) {
         <div
           role="tablist"
           aria-label="Probe destinations"
-          className="flex items-center gap-1 min-w-0 flex-1"
+          className="flex items-center gap-1 min-w-0 flex-1 overflow-hidden"
           onKeyDown={onTablistKeyDown}
         >
           {tabs.map((tab) => {
@@ -251,23 +256,18 @@ export function ProbeToolRail({ narrow }: { narrow: boolean }) {
                 role="tab"
                 aria-selected={active}
                 aria-controls="probe-tab-panel"
-                aria-label={narrow ? def.label : undefined}
+                aria-label={def.label}
                 tabIndex={active ? 0 : -1}
                 title={def.label}
                 data-testid={`probe-rail-tab-${tab}`}
                 onClick={() => openProbeTab(tab)}
-                className={`relative flex items-center gap-1.5 h-7 rounded-md text-label font-medium transition-colors min-w-0 ${
-                  narrow ? 'flex-none w-7 justify-center' : 'px-2'
-                } ${
+                className={`relative flex h-7 w-7 flex-none items-center justify-center rounded-md transition-colors ${
                   active
-                    ? 'bg-bg-card text-text-primary after:absolute after:inset-x-1.5 after:bottom-0 after:h-0.5 after:rounded-full after:bg-accent-cyan'
+                    ? 'bg-bg-card-hover text-text-primary after:absolute after:inset-x-1.5 after:bottom-0 after:h-0.5 after:rounded-full after:bg-accent-cyan'
                     : 'text-text-secondary hover:text-text-primary hover:bg-bg-card-hover'
                 }`}
               >
-                <Icon className="w-3.5 h-3.5 shrink-0" />
-                {!narrow && (
-                  <span className="truncate min-w-0">{def.label}</span>
-                )}
+                <Icon className="w-4 h-4 shrink-0" />
               </button>
             );
           })}
@@ -291,6 +291,7 @@ export function ProbeToolRail({ narrow }: { narrow: boolean }) {
         >
           <LayoutGridIcon className="w-4 h-4" />
         </button>
+        {trailing}
       </div>
 
       {menuOpen && (

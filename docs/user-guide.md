@@ -270,16 +270,19 @@ there.
 
 Select **Inspect** at the right of the title bar to open the inspector, and
 select it again to close it. Reopening returns to the tool you last had open.
-To choose a specific tool first, open **More** at the right of the title bar
+To choose a specific tool first, press `Ctrl + K` (or click the search field)
 and choose **Project Files**, **Agent Changes**, **Project Settings**,
 **Repository**, **GitHub Issues**, **GitHub Pull Requests**, **Circuits**,
-**Agent History**, **Notes**, or **Machine Load** in the inspector.
-More and the command palette's empty search show compact rows with a name and
+**Agent History**, **Notes**, or **Machine Load**. Inside the open inspector,
+the row of icons at the top switches between the tools you have opened — hover
+an icon for its name — and the grid button beside them lists every tool.
+The command palette's empty search shows compact rows with a name and
 icon. The highlighted row marks the current choice; hover a tool for optional
 help. In the palette, Up/Down move through the rows and wrap at either end;
 Enter opens the highlighted tool while typing stays in the search field.
 **Usage**, **Settings** and **Mobile** have title-bar buttons on wider windows
-and move into **More** when space is limited.
+and move into **More** when space is limited. **More** holds only those
+controls, so it is absent while they have their own buttons.
 
 Settings opens with focus on **General**. Use Up/Down to select a section
 (wrapping at either end), or Home/End to select the first/last section. Tab
@@ -292,9 +295,9 @@ their compact icons. Suspended agents show **Resume** and failed agents show
 **Restart** when available, without needing to hover the row. The close icon
 remains visible and identifies the node in its accessible label.
 
-Select a tool to open it and close the menu. Use Tab and Enter to choose a tool,
-or Escape to close the menu and return focus to **More**. Clicking outside also
-closes the menu. On short windows, scroll the menu to reach every tool.
+Select a row in **More** to open it and close the menu. Use Tab and Enter to
+choose a row, or Escape to close the menu and return focus to **More**.
+Clicking outside also closes the menu.
 
 The inspector groups **Project Files** and **Agent Changes** under **Files &
 changes**, and **GitHub Issues** and **GitHub Pull Requests** under **GitHub**.
@@ -457,10 +460,12 @@ panel. Its **Lifecycle** view lists agents from every repository; in the
 agent's terminal, and offers **Retry** for a failed or lost one and **Resume**
 for a paused one.
 
-Beside the search field, the sliders button opens **Filters and sort** for
-provider, status, sort and direction. It is available in **Mesh Grid**,
-**Pinned** and **All Nodes**, and hidden in **Single**. The count shows
-matching nodes out of the nodes in scope. Remove an active chip or use
+Beside the view switcher, the sliders button opens **Filters and sort** for
+name, provider, status, sort and direction. Type in **Filter by name** to narrow
+the grid; the grid-search shortcut opens the panel with that box focused. It is available in **Mesh Grid**,
+**Pinned** and **All Nodes**, and hidden in **Single**. While a filter, a name
+or a sort is set, the button shows matching nodes out of the nodes in scope;
+with nothing set it is just the icon. Remove an active chip or use
 **Clear all** to clear search and filters and restore the default sort. Your
 choices survive a restart, including a filter with no matches.
 
@@ -1115,7 +1120,7 @@ choose an absolute directory outside the Mesh, such as a sibling
 Two separate views cover everything you can do to a Mesh, and they never mix:
 **Project Settings** is where you configure the project, **Repository** is
 where you repair or clean it up. Open either from the command palette, or from
-the **More** disclosure at the right of the title bar.
+the grid button at the top of the inspector.
 
 **Project Settings** is split into four tabs so you can tell at a glance what
 kind of change you are making:
@@ -1406,7 +1411,7 @@ overwrite saved choices.
 **Machine Load** shows how much CPU and memory the machine is using, which
 project is using it, and how many more agents like the ones you run would
 fit. Use it to decide whether to start another agent, or to find the agent
-whose build is slowing everything down. Open it from **More** in the title bar
+whose build is slowing everything down. Open it from the inspector's grid button
 or the command palette (search for "machine", "cpu" or "memory").
 
 - **The answer comes first.** "Room for about 3 more agents" is worked out
@@ -1562,8 +1567,7 @@ Two things to know about the window zoom:
 The window zoom scales everything, including the layout, so it needs room. At
 200% a window that is 1280px wide shows a 640px-wide layout — narrower than
 Buildmesh's own minimum, so the title bar's search box is squeezed out of reach
-(press `Ctrl + K` instead, or use the **More** menu, which still reaches every
-tool). Widen the window before choosing 200%: 1800px is enough to keep the
+(press `Ctrl + K` instead, which still reaches every tool). Widen the window before choosing 200%: 1800px is enough to keep the
 full layout, which a maximised window on a 1920px display gives you.
 
 **Probe spawn prompts** (Settings → Prompts) customise the initial prompt

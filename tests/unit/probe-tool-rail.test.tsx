@@ -414,15 +414,18 @@ describe('ProbeToolRail (ADR-0032)', () => {
     expect(menu.querySelector('.grid-cols-2')).toBeNull();
   });
 
-  it('keeps visible tab labels and the two-column menu at the default width', () => {
+  it('names icon tabs by tooltip and keeps the two-column menu at the default width', () => {
     openPanel('files');
     act(() => {
       useUIStore.getState().openProbeTab('issues');
     });
 
     const tab = screen.getByRole('tab', { name: 'GitHub' });
-    expect(tab.textContent).toContain('GitHub');
-    expect(tab.getAttribute('aria-label')).toBeNull();
+    // Tabs are icons at every width: the name is the tooltip and the
+    // accessible name, never visible text that could truncate.
+    expect(tab.textContent).toBe('');
+    expect(tab.getAttribute('aria-label')).toBe('GitHub');
+    expect(tab.getAttribute('title')).toBe('GitHub');
 
     fireEvent.click(screen.getByTestId('probe-rail-all-tools'));
     const menu = screen.getByRole('menu', { name: 'All tools' });
