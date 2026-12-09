@@ -399,7 +399,7 @@ impl History {
 }
 
 struct Series {
-    start_ms: u64,
+    end_ms: u64,
     bin_ms: f64,
     weighted: f64,
     weight: f64,
@@ -409,9 +409,9 @@ struct Series {
 }
 
 impl Series {
-    fn new(start_ms: u64, window_ms: u64) -> Self {
+    fn new(end_ms: u64, window_ms: u64) -> Self {
         Self {
-            start_ms,
+            end_ms,
             bin_ms: (window_ms as f64 / HISTORY_BINS as f64).max(1.0),
             weighted: 0.0,
             weight: 0.0,
@@ -426,8 +426,9 @@ impl Series {
         self.weight += frame.dt_secs;
         self.values.push(value);
         self.last = Some((frame.at_ms, value));
-        let offset = frame.at_ms.saturating_sub(self.start_ms) as f64;
-        let bin = ((offset / self.bin_ms) as usize).min(HISTORY_BINS - 1);
+        let age = self.end_ms.saturating_sub(frame.at_ms) as f64;
+        let bins_back = ((age / self.bin_ms) as usize).min(HISTORY_BINS - 1);
+        let bin = HISTORY_BINS - 1 - bins_back;
         self.bins[bin].0 += value;
         self.bins[bin].1 += 1;
     }
@@ -468,10 +469,10 @@ struct UsageSeries {
 }
 
 impl UsageSeries {
-    fn new(start_ms: u64, window_ms: u64) -> Self {
+    fn new(end_ms: u64, window_ms: u64) -> Self {
         Self {
-            cpu: Series::new(start_ms, window_ms),
-            memory: Series::new(start_ms, window_ms),
+            cpu: Series::new(end_ms, window_ms),
+            memory: Series::new(end_ms, window_ms),
         }
     }
 
@@ -510,7 +511,7 @@ pub(crate) fn summarize(
         .filter(|frame| frame.at_ms >= start_ms && frame.at_ms <= now_ms)
         .collect();
     let latest_ms = frames.last().map(|frame| frame.at_ms);
-    let new_usage = || UsageSeries::new(start_ms, window_ms);
+    let new_usage = || UsageSeries::new(now_ms, window_ms);
 
     let mut machine = new_usage();
     let mut buildmesh = new_usage();

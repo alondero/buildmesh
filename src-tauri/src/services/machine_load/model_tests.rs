@@ -489,6 +489,17 @@ fn history_bins_leave_unsampled_time_empty() {
 }
 
 #[test]
+fn history_ends_at_now_even_when_uptime_is_shorter_than_the_window() {
+    let history = history(vec![frame(5_000, 4.0, vec![]), frame(60_000, 2.0, vec![])]);
+    let load = summarize(&history, 900_000, 60_000, cost());
+    let bins = &load.machine.cpu_cores.history;
+    assert_eq!(bins[HISTORY_BINS - 1], Some(2.0));
+    assert_eq!(bins[HISTORY_BINS - 4], Some(4.0));
+    assert_eq!(bins.iter().flatten().count(), 2);
+    assert!(bins[0].is_none());
+}
+
+#[test]
 fn a_window_excludes_older_frames() {
     let history = history(vec![
         frame(0, 8.0, vec![]),
