@@ -94,6 +94,7 @@ pub(crate) mod test_helpers {
             let mut writer = Command::new("/bin/sh")
                 .args(["-c", "cat > \"$1\" && chmod 755 \"$1\"", "sh"])
                 .arg(path)
+                .env("PATH", "/usr/bin:/bin")
                 .stdin(Stdio::piped())
                 .spawn()
                 .unwrap();
