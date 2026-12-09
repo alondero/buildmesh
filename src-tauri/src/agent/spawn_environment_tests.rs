@@ -98,8 +98,6 @@ fn gui_launch_path_supports_pty_and_background_agents() {
             );
         }
     } else {
-        use std::os::unix::fs::PermissionsExt;
-
         let directory = tempfile::Builder::new()
             .prefix("buildmesh gui path ")
             .tempdir()
@@ -116,8 +114,7 @@ fn gui_launch_path_supports_pty_and_background_agents() {
                 "#!/usr/bin/env node\nprintf '%s\\n' \"$@\" > \"$BUILDMESH_PATH_TEST_OUTPUT\"\n",
             ),
         ] {
-            std::fs::write(&path, script).unwrap();
-            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+            crate::env::test_helpers::write_executable(&path, script);
         }
         let inherited_path = std::env::var_os("PATH");
         let mut expected_path = bin.as_os_str().to_os_string();

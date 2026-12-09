@@ -86,6 +86,33 @@ pub(crate) mod test_helpers {
 
     static NEXT_TEST_DIR: AtomicUsize = AtomicUsize::new(0);
 
+    pub(crate) fn write_executable(path: &Path, contents: impl AsRef<[u8]>) {
+        #[cfg(unix)]
+        {
+            use std::io::Write;
+            use std::process::{Command, Stdio};
+            let mut writer = Command::new("/bin/sh")
+                .args(["-c", "cat > \"$1\" && chmod 755 \"$1\"", "sh"])
+                .arg(path)
+                .stdin(Stdio::piped())
+                .spawn()
+                .unwrap();
+            writer
+                .stdin
+                .take()
+                .unwrap()
+                .write_all(contents.as_ref())
+                .unwrap();
+            assert!(
+                writer.wait().unwrap().success(),
+                "writing {} failed",
+                path.display()
+            );
+        }
+        #[cfg(not(unix))]
+        fs::write(path, contents).unwrap();
+    }
+
     /// How many disambiguated names `claim_dir` will try before giving up.
     const CLAIM_ATTEMPTS: u32 = 64;
 
