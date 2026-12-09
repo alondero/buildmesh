@@ -961,3 +961,72 @@ fn a_wait_with_no_way_onward_can_still_be_marked_finished() {
     assert!(push(&mut db, StepPushOutcome::Working).is_err());
     push(&mut db, StepPushOutcome::Completed).unwrap();
 }
+
+fn conflicted_evidence(kind: serde_json::Value) -> String {
+    serde_json::json!({
+        "identity": null,
+        "foreground_terminated": false,
+        "assignment_completed": false,
+        "ownership_covered": false,
+        "children": {"task:reviewer": true},
+        "conflicted": true,
+        "conflicts": [{
+            "id": "persisted",
+            "kind": kind,
+            "identity": {
+                "run_id": 1, "step_id": "await", "attempt": 1, "agent_node_id": 9,
+                "session_incarnation": "spawn", "session_id": "session",
+                "turn_id": "turn", "report_revision": null
+            },
+            "observed_at_ms": 1,
+            "status_projection": false
+        }],
+        "latest": null,
+        "sources": {}
+    })
+    .to_string()
+}
+
+fn owned_work_conflict() -> String {
+    conflicted_evidence(serde_json::json!({"kind": "owned_work", "work_id": "task:reviewer"}))
+}
+
+#[test]
+fn an_owned_work_conflict_can_be_pushed_on_and_stops_holding_the_agent() {
+    let mut context = CircuitContext::default();
+    context.set("node.await.evidence.1", owned_work_conflict());
+    context.set("node.spawn.evidence.1", owned_work_conflict());
+    let mut db = fixture(&graph(await_turn()), "unverified", &context);
+
+    let pushes = attention_inner(&db, 1).unwrap().pushes;
+    assert_eq!(pushes.len(), 1, "{pushes:?}");
+    assert_eq!(pushes[0].node_id, "await");
+    assert!(pushes[0].outcomes.contains(&StepPushOutcome::Completed));
+
+    push(&mut db, StepPushOutcome::Completed).unwrap();
+    let run = super::ledger::get_circuit_run_inner(&db, 1)
+        .unwrap()
+        .unwrap();
+    let context = CircuitContext::from_json(&run.context_json).unwrap();
+    for key in ["node.await.evidence.1", "node.spawn.evidence.1"] {
+        let evidence: WorkEvidence = serde_json::from_str(context.get(key).unwrap()).unwrap();
+        assert!(!evidence.conflicted, "{key}: {:?}", evidence.conflicts);
+        assert!(evidence.conflicts.is_empty(), "{key}");
+    }
+    assert_eq!(successors_after_tick(&db), vec!["done".to_string()]);
+}
+
+#[test]
+fn a_conflict_that_may_belong_to_another_session_still_refuses_a_push() {
+    for kind in [
+        serde_json::json!({"kind": "identity"}),
+        serde_json::json!({"kind": "legacy_unknown"}),
+    ] {
+        let mut context = CircuitContext::default();
+        context.set("node.await.evidence.1", owned_work_conflict());
+        context.set("node.spawn.evidence.1", conflicted_evidence(kind.clone()));
+        let mut db = fixture(&graph(await_turn()), "unverified", &context);
+        assert!(attention_inner(&db, 1).unwrap().pushes.is_empty(), "{kind}");
+        assert!(push(&mut db, StepPushOutcome::Completed).is_err(), "{kind}");
+    }
+}
