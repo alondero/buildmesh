@@ -360,7 +360,7 @@ function OmnibarPalette({ mode, onClose }: { mode: OmnibarMode; onClose: () => v
       onClick={onClose}
       data-testid="command-omnibar-backdrop"
     >
-      <div className="absolute inset-0 bg-bg-base/70 backdrop-blur-sm animate-fade-in" />
+      <div className="absolute inset-0 bg-bg-base/80 animate-fade-in" />
       <div
         role="dialog"
         aria-modal="true"

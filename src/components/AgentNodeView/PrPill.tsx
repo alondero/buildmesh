@@ -214,8 +214,8 @@ export function PrPill({ nodeId, meshId, gitPath, openPr, providers, compact = f
         title={openPr.draft ? `Draft · ${openPr.title}` : openPr.title}
         data-testid="pr-pill-trigger"
         className={compact
-          ? 'flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-accent-green/10 text-accent-green ring-1 ring-inset ring-accent-green/30 hover:brightness-125 transition-colors'
-          : 'text-2xs font-mono px-1.5 py-0.5 rounded-full leading-none font-medium select-none cursor-pointer whitespace-nowrap bg-accent-green/10 text-accent-green ring-1 ring-inset ring-accent-green/30 drop-shadow-sm hover:brightness-125 transition-colors flex-shrink-0'}
+          ? 'flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-accent-green/10 text-accent-green ring-1 ring-inset ring-accent-green/30 hover:bg-accent-green/20 transition-colors'
+          : 'text-2xs font-mono px-1.5 py-0.5 rounded-full leading-none font-medium select-none cursor-pointer whitespace-nowrap bg-accent-green/10 text-accent-green ring-1 ring-inset ring-accent-green/30 hover:bg-accent-green/20 transition-colors flex-shrink-0'}
       >
         {compact ? (
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

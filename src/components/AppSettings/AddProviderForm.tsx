@@ -197,7 +197,7 @@ export function AddProviderForm({
             <button
               onClick={submitGeneric}
               disabled={busy || !name.trim() || !apiKey.trim() || (surface !== 'later' && (!baseUrl.trim() || !model.trim()))}
-              className="px-5 py-2 bg-bg-selection border border-accent-cyan font-medium text-text-primary text-base rounded-md hover:bg-bg-card-hover disabled:opacity-50"
+              className="px-5 py-2 border border-transparent bg-accent-cyan/80 text-on-accent-cyan hover:bg-accent-cyan active:bg-accent-blue disabled:bg-bg-card-hover disabled:text-text-muted font-medium text-base rounded-md"
             >
               {submitting ? 'Adding...' : 'Add provider'}
             </button>

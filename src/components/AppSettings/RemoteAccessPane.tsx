@@ -442,7 +442,7 @@ export function RemoteAccessPane() {
               <button
                 onClick={handleGenerateToken}
                 disabled={coordBusy}
-                className="px-5 py-2.5 bg-bg-selection border border-accent-cyan font-medium text-text-primary text-base rounded-md hover:bg-bg-card-hover disabled:opacity-50 whitespace-nowrap"
+                className="px-5 py-2.5 border border-transparent bg-accent-cyan/80 text-on-accent-cyan hover:bg-accent-cyan active:bg-accent-blue disabled:bg-bg-card-hover disabled:text-text-muted font-medium text-base rounded-md whitespace-nowrap"
               >
                 {coordBusy ? 'Working…' : coordHasToken ? 'Regenerate token' : 'Generate token'}
               </button>

@@ -36,7 +36,7 @@ const defaultApi: CodexLoginsApi = {
 export const SIGN_IN_POLL_MS = 2000;
 
 const secondaryButton = 'px-2.5 py-1 border border-border-strong text-text-secondary text-sm rounded-md hover:bg-bg-card-hover hover:text-text-primary disabled:opacity-50';
-const primaryButton = 'px-2.5 py-1 bg-bg-selection border border-accent-cyan font-medium text-text-primary text-sm rounded-md hover:bg-bg-card-hover disabled:opacity-50';
+const primaryButton = 'px-2.5 py-1 border border-transparent bg-accent-cyan/80 text-on-accent-cyan hover:bg-accent-cyan active:bg-accent-blue disabled:bg-bg-card-hover disabled:text-text-muted font-medium text-sm rounded-md';
 const inputClass = 'min-w-0 flex-1 rounded-md border border-border-default bg-bg-card px-2 py-1 text-sm text-text-primary';
 
 function statusLine(login: HarnessLoginStatus): string {

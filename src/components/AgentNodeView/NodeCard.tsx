@@ -236,7 +236,7 @@ function NodeCardView({ nodeId, memberIds: memberIdsProp, isActive, onActivate, 
       )}
       <div role={hasTabs ? 'tabpanel' : undefined} id={`activity-panel-${nodeId}`}
         aria-labelledby={hasTabs ? (showingOverview ? `activity-${nodeId}-overview` : `activity-${nodeId}-${showingUtility ? 'utility' : 'agent'}-${selectedId}`) : undefined}
-        className="relative min-h-0 flex-1 flex flex-col overflow-hidden bg-black">
+        className="relative min-h-0 flex-1 flex flex-col overflow-hidden bg-bg-base">
         {showingOverview ? (
           <Suspense fallback={<span className="flex-1 bg-bg-card p-3 text-xs text-text-muted">Loading the circuit run…</span>}>
             <CircuitRunOverview overview={runOverview.overview} error={runOverview.error}
@@ -270,7 +270,7 @@ function NodeCardView({ nodeId, memberIds: memberIdsProp, isActive, onActivate, 
       {draggable && <NodeDropCue nodeId={nodeId} />}
       {isClosing && (
         <div
-          className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-bg-card/80 backdrop-blur-sm"
+          className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-bg-card/90"
           aria-busy="true"
         >
           <span className="inline-block h-8 w-8 animate-spin rounded-full border-2 border-text-muted border-t-transparent" />

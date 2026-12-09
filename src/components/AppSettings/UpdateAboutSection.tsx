@@ -105,7 +105,7 @@ function CheckButton({ state, onCheck }: { state: UpdatePhase; onCheck: () => vo
       type="button"
       onClick={onCheck}
       disabled={busy}
-      className="px-4 py-2 bg-bg-selection border border-accent-cyan font-medium text-text-primary text-base rounded-md hover:bg-bg-card-hover disabled:opacity-50"
+      className="px-4 py-2 border border-transparent bg-accent-cyan/80 text-on-accent-cyan hover:bg-accent-cyan active:bg-accent-blue disabled:bg-bg-card-hover disabled:text-text-muted font-medium text-base rounded-md"
       data-testid="settings-about-check"
     >
       {label}
@@ -194,7 +194,7 @@ function UpdateStateActions({
         <button
           type="button"
           onClick={onInstall}
-          className="px-4 py-2 bg-bg-selection border border-accent-cyan font-medium text-text-primary text-base rounded-md hover:bg-bg-card-hover"
+          className="px-4 py-2 border border-transparent bg-accent-cyan/80 text-on-accent-cyan hover:bg-accent-cyan active:bg-accent-blue disabled:bg-bg-card-hover disabled:text-text-muted font-medium text-base rounded-md"
           data-testid="settings-about-install"
         >
           Install v{state.summary.version} & Restart
@@ -215,7 +215,7 @@ function UpdateStateActions({
         <button
           type="button"
           onClick={onRestart}
-          className="px-4 py-2 bg-bg-selection border border-accent-cyan font-medium text-text-primary text-base rounded-md hover:bg-bg-card-hover"
+          className="px-4 py-2 border border-transparent bg-accent-cyan/80 text-on-accent-cyan hover:bg-accent-cyan active:bg-accent-blue disabled:bg-bg-card-hover disabled:text-text-muted font-medium text-base rounded-md"
           data-testid="settings-about-restart"
         >
           Restart now
@@ -236,7 +236,7 @@ function UpdateStateActions({
         <button
           type="button"
           onClick={onRetry}
-          className="px-4 py-2 bg-bg-selection border border-accent-cyan font-medium text-text-primary text-base rounded-md hover:bg-bg-card-hover"
+          className="px-4 py-2 border border-transparent bg-accent-cyan/80 text-on-accent-cyan hover:bg-accent-cyan active:bg-accent-blue disabled:bg-bg-card-hover disabled:text-text-muted font-medium text-base rounded-md"
           data-testid="settings-about-retry"
         >
           Retry

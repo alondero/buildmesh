@@ -1,6 +1,7 @@
-/* Web fonts load via <link> in index.html (single request, preconnected,
-   render-parallel — not a CSS @import waterfall). Keep the families and
-   weights there in sync with the --font-* stacks below. */
+/* The fonts ship with the app (src/fonts.css): no network request at launch,
+   and the same faces offline. Keep the family names there in sync with the
+   --font-* stacks below. */
+@import "./fonts.css";
 @import "tailwindcss";
 
 @theme {

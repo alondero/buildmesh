@@ -25,14 +25,6 @@ it('renders Settings and prompt defaults in Chromium with the default mock IPC',
     page.setDefaultTimeout(15000);
     await page.addInitScript(buildInitScript());
     const diagnostics = collectPageErrors(page);
-    // index.html loads its webfont stylesheet from Google Fonts ahead of the
-    // app module, so a slow or unreachable font host holds up DOMContentLoaded
-    // and makes page.goto time out (#2543). Fulfil those requests locally: this
-    // test exercises the mock-IPC Settings UI, not the host's internet access.
-    await page.route('https://fonts.googleapis.com/**', route =>
-      route.fulfill({ status: 200, contentType: 'text/css', body: '' }));
-    await page.route('https://fonts.gstatic.com/**', route =>
-      route.fulfill({ status: 200, contentType: 'font/woff2', body: '' }));
     // A cold Vite server transforms the whole app on this first request, and
     // under the full suite's browser/Vite load that can exceed the page's 15s
     // action budget (#2543). Use the same priced navigation budget as the

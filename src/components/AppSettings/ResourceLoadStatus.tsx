@@ -52,7 +52,7 @@ export function ResourceLoadStatus({
           <button
             type="button"
             onClick={onRetry}
-            className="px-3 py-1 bg-bg-selection border border-accent-cyan font-medium text-text-primary text-sm rounded-md hover:bg-bg-card-hover"
+            className="px-3 py-1 border border-transparent bg-accent-cyan/80 text-on-accent-cyan hover:bg-accent-cyan active:bg-accent-blue disabled:bg-bg-card-hover disabled:text-text-muted font-medium text-sm rounded-md"
             data-testid={`resource-load-${resource}-retry`}
             // Scoped aria-label so a screen reader user hears which
             // resource this Retry button belongs to — multiple banners

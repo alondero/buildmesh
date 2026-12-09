@@ -241,7 +241,7 @@ export function DataRecoverySection() {
             type="button"
             onClick={handleQuickCheck}
             disabled={disabled}
-            className="px-4 py-2 bg-bg-selection border border-accent-cyan font-medium text-text-primary text-base rounded-md hover:bg-bg-card-hover disabled:opacity-50"
+            className="px-4 py-2 border border-transparent bg-accent-cyan/80 text-on-accent-cyan hover:bg-accent-cyan active:bg-accent-blue disabled:bg-bg-card-hover disabled:text-text-muted font-medium text-base rounded-md"
             data-testid="settings-data-recovery-quick-check"
           >
             {busy === 'quick' ? 'Checking…' : 'Run quick check'}
@@ -250,7 +250,7 @@ export function DataRecoverySection() {
             type="button"
             onClick={handleFullCheck}
             disabled={disabled}
-            className="px-4 py-2 bg-bg-selection border border-accent-cyan font-medium text-text-primary text-base rounded-md hover:bg-bg-card-hover disabled:opacity-50"
+            className="px-4 py-2 border border-transparent bg-accent-cyan/80 text-on-accent-cyan hover:bg-accent-cyan active:bg-accent-blue disabled:bg-bg-card-hover disabled:text-text-muted font-medium text-base rounded-md"
             data-testid="settings-data-recovery-full-check"
           >
             {busy === 'full' ? 'Checking…' : 'Run full check'}
@@ -280,7 +280,7 @@ export function DataRecoverySection() {
             type="button"
             onClick={handleSnapshot}
             disabled={disabled}
-            className="px-4 py-2 bg-bg-selection border border-accent-cyan font-medium text-text-primary text-base rounded-md hover:bg-bg-card-hover disabled:opacity-50"
+            className="px-4 py-2 border border-transparent bg-accent-cyan/80 text-on-accent-cyan hover:bg-accent-cyan active:bg-accent-blue disabled:bg-bg-card-hover disabled:text-text-muted font-medium text-base rounded-md"
             data-testid="settings-data-recovery-snapshot"
           >
             {busy === 'snapshot' ? 'Saving…' : 'Create snapshot'}
@@ -289,7 +289,7 @@ export function DataRecoverySection() {
             type="button"
             onClick={handleExport}
             disabled={disabled}
-            className="px-4 py-2 bg-bg-selection border border-accent-cyan font-medium text-text-primary text-base rounded-md hover:bg-bg-card-hover disabled:opacity-50"
+            className="px-4 py-2 border border-transparent bg-accent-cyan/80 text-on-accent-cyan hover:bg-accent-cyan active:bg-accent-blue disabled:bg-bg-card-hover disabled:text-text-muted font-medium text-base rounded-md"
             data-testid="settings-data-recovery-export"
           >
             {busy === 'export' ? 'Exporting…' : 'Export a copy…'}
@@ -354,7 +354,7 @@ export function DataRecoverySection() {
             type="button"
             onClick={handleInspect}
             disabled={disabled}
-            className="px-4 py-2 bg-bg-selection border border-accent-cyan font-medium text-text-primary text-base rounded-md hover:bg-bg-card-hover disabled:opacity-50"
+            className="px-4 py-2 border border-transparent bg-accent-cyan/80 text-on-accent-cyan hover:bg-accent-cyan active:bg-accent-blue disabled:bg-bg-card-hover disabled:text-text-muted font-medium text-base rounded-md"
             data-testid="settings-data-recovery-inspect"
           >
             {busy === 'inspect' ? 'Reading…' : 'Choose a file…'}
@@ -404,7 +404,7 @@ export function DataRecoverySection() {
           type="button"
           onClick={handleOpenFolder}
           disabled={disabled || !info}
-          className="px-4 py-2 bg-bg-selection border border-accent-cyan font-medium text-text-primary text-base rounded-md hover:bg-bg-card-hover disabled:opacity-50"
+          className="px-4 py-2 border border-transparent bg-accent-cyan/80 text-on-accent-cyan hover:bg-accent-cyan active:bg-accent-blue disabled:bg-bg-card-hover disabled:text-text-muted font-medium text-base rounded-md"
           data-testid="settings-data-recovery-open-folder"
         >
           {busy === 'open' ? 'Opening…' : 'Open data folder'}

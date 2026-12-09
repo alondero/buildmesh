@@ -148,7 +148,7 @@ describe('Modal', () => {
       </Modal>,
     );
     // The visible dimmer is the wrapper's first child (an absolute-positioned
-    // <div className="absolute inset-0 bg-bg-base/70 backdrop-blur-sm" />).
+    // <div className="absolute inset-0 bg-bg-base/80" />).
     // A real user clicks the dimmer, not the wrapper. Earlier versions of
     // this test clicked the wrapper and gave false green coverage when the
     // handler had a `e.target !== e.currentTarget` guard (code-review catch).

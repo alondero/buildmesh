@@ -705,7 +705,7 @@ export function MeshCreateModal({ onClose, defaultColor }: MeshCreateModalProps)
           type="button"
           onClick={source === 'open' ? handleCreate : handleClone}
           disabled={!canSubmit || busy}
-          className="px-3 py-1.5 text-xs font-medium text-text-primary bg-bg-selection hover:bg-bg-card-hover border border-accent-cyan rounded-md transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+          className="px-3 py-1.5 text-xs font-medium border border-transparent bg-accent-cyan/80 text-on-accent-cyan hover:bg-accent-cyan active:bg-accent-blue disabled:bg-bg-card-hover disabled:text-text-muted rounded-md transition-colors disabled:cursor-not-allowed"
         >
           {primaryLabel}
         </button>

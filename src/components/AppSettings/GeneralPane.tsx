@@ -16,6 +16,7 @@
  * off the field, and an unguarded blur-commit would persist the very draft
  * the user is trying to abandon.
  */
+import { SegmentedRadio } from './SegmentedRadio';
 import { useEffect, useRef, useState } from 'react';
 import * as api from '../../lib/tauri';
 import type { AppPreferences } from '../../types/generated/AppPreferences';
@@ -138,33 +139,12 @@ function TypeDensityControl() {
   const density = useTypeDensity();
 
   return (
-    <fieldset
-      id="type-density-radio-group"
-      aria-label="Text density"
-      className="flex flex-wrap gap-2"
-    >
-      {(['comfortable', 'compact'] as const).map((name) => (
-        <label
-          key={name}
-          className={`flex items-center gap-2 px-4 py-2 rounded-md text-label cursor-pointer border transition-colors ${
-            density === name
-              ? 'bg-bg-card border-accent-cyan text-text-primary'
-              : 'bg-bg-card border-border-subtle text-text-secondary hover:border-border-default'
-          }`}
-        >
-          <input
-            type="radio"
-            name="type-density"
-            value={name}
-            checked={density === name}
-            onChange={() => setTypeDensity(name as TypeDensity)}
-            className="accent-accent-cyan"
-            data-testid={`type-density-radio-${name}`}
-          />
-          <span className="capitalize">{name}</span>
-        </label>
-      ))}
-    </fieldset>
+    <SegmentedRadio id="type-density-radio-group" name="type-density" label="Text density"
+      value={density} onChange={(name) => setTypeDensity(name as TypeDensity)}
+      options={[
+        { value: 'comfortable', label: 'Comfortable', testId: 'type-density-radio-comfortable' },
+        { value: 'compact', label: 'Compact', testId: 'type-density-radio-compact' },
+      ]} />
   );
 }
 
@@ -208,34 +188,9 @@ function WindowZoomControl() {
 
   return (
     <>
-      <fieldset
-        id="window-zoom-radio-group"
-        aria-label="Window zoom"
-        className="flex flex-wrap gap-2"
-      >
-        {WINDOW_ZOOM_STEPS.map((percent) => (
-          <label
-            key={percent}
-            className={`flex items-center gap-2 px-4 py-2 rounded-md text-label cursor-pointer border transition-colors ${
-              zoom === percent
-                ? 'bg-bg-card border-accent-cyan text-text-primary'
-                : 'bg-bg-card border-border-subtle text-text-secondary hover:border-border-default'
-            }`}
-          >
-            <input
-              type="radio"
-              name="window-zoom"
-              value={percent}
-              checked={zoom === percent}
-              disabled={busy}
-              onChange={() => void choose(percent)}
-              className="accent-accent-cyan disabled:opacity-50"
-              data-testid={`window-zoom-radio-${percent}`}
-            />
-            <span>{percent}%</span>
-          </label>
-        ))}
-      </fieldset>
+      <SegmentedRadio id="window-zoom-radio-group" name="window-zoom" label="Window zoom"
+        value={zoom} disabled={busy} onChange={(percent) => void choose(percent)}
+        options={WINDOW_ZOOM_STEPS.map(percent => ({ value: percent, label: `${percent}%`, testId: `window-zoom-radio-${percent}` }))} />
       {error && (
         <p
           className="mt-2 text-meta text-text-secondary"
@@ -555,36 +510,15 @@ export function GeneralPane() {
             </>
           }
         >
-          <fieldset
-            id="theme-radio-group"
-            aria-label="Theme"
-            className="flex flex-wrap gap-2"
-          >
-            {(['dark', 'light'] as const).map((name) => (
-              <label
-                key={name}
-                className={`flex items-center gap-2 px-4 py-2 rounded-md text-label cursor-pointer border transition-colors ${
-                  themeDraft === name
-                    ? 'bg-bg-card border-accent-cyan text-text-primary'
-                    : 'bg-bg-card border-border-subtle text-text-secondary hover:border-border-default'
-                }`}
-              >
-                <input
-                  type="radio"
-                  name="theme"
-                  value={name}
-                  checked={themeDraft === name}
-                  // Controlled radio: the picker is always in step with the
-                  // active theme (setTheme is synchronous). Each click commits
-                  // immediately — no "Save" button, no dirty site, no rollback.
-                  onChange={() => handleSaveTheme(name)}
-                  className="accent-accent-cyan"
-                  data-testid={`theme-radio-${name}`}
-                />
-                <span className="capitalize">{name}</span>
-              </label>
-            ))}
-          </fieldset>
+          {/* Controlled: the picker is always in step with the active theme
+              (setTheme is synchronous). Each click commits at once — no Save
+              button, no dirty site, no rollback. */}
+          <SegmentedRadio id="theme-radio-group" name="theme" label="Theme"
+            value={themeDraft} onChange={handleSaveTheme}
+            options={[
+              { value: 'dark', label: 'Dark', testId: 'theme-radio-dark' },
+              { value: 'light', label: 'Light', testId: 'theme-radio-light' },
+            ]} />
         </SettingsRow>
 
         {/* Interface text size sits beside Theme because both are per-machine

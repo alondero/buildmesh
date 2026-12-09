@@ -109,7 +109,7 @@ export function NodeTerminalOverlay({
       role={node.status === 'error' ? 'alert' : 'region'}
       aria-label={title}
       onClick={(e) => e.stopPropagation()}
-      className="absolute inset-0 z-10 flex items-center justify-center bg-bg-base/85 p-4 backdrop-blur-[2px]"
+      className="absolute inset-0 z-10 flex items-center justify-center bg-bg-base/90 p-4"
     >
       <div className={`w-full max-w-sm rounded-lg border ${toneClass} bg-bg-card p-4 shadow-md`}>
         <h3 className="text-sm font-semibold text-text-primary">{title}</h3>

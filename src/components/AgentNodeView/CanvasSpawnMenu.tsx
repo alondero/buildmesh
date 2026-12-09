@@ -273,7 +273,7 @@ export function CanvasSpawnMenu({ meshId }: CanvasSpawnMenuProps) {
                 type="button"
                 onClick={() => { void retrySpawn(); }}
                 data-testid="canvas-spawn-menu-retry"
-                className="rounded-md border border-accent-cyan bg-bg-selection px-3 py-1.5 text-label font-medium text-text-primary hover:bg-bg-card-hover"
+                className="rounded-md border border-transparent bg-accent-cyan/80 text-on-accent-cyan hover:bg-accent-cyan active:bg-accent-blue disabled:bg-bg-card-hover disabled:text-text-muted px-3 py-1.5 text-label font-medium"
               >
                 {nodeExists ? 'Retry launch' : 'Retry'}
               </button>

@@ -80,7 +80,7 @@ function SignedOutView({
         type="button"
         onClick={startSignIn}
         data-testid="opencode-sign-in"
-        className="px-5 py-2.5 bg-bg-selection border border-accent-cyan font-medium text-text-primary text-base rounded-md hover:bg-bg-card-hover"
+        className="px-5 py-2.5 border border-transparent bg-accent-cyan/80 text-on-accent-cyan hover:bg-accent-cyan active:bg-accent-blue disabled:bg-bg-card-hover disabled:text-text-muted font-medium text-base rounded-md"
       >
         Sign in with OpenCode Console
       </button>
@@ -381,7 +381,7 @@ function SignedInExpiredView({
           type="button"
           onClick={startSignIn}
           data-testid="opencode-sign-in-again"
-          className="px-4 py-2 bg-bg-selection border border-accent-cyan font-medium text-text-primary text-base rounded-md hover:bg-bg-card-hover"
+          className="px-4 py-2 border border-transparent bg-accent-cyan/80 text-on-accent-cyan hover:bg-accent-cyan active:bg-accent-blue disabled:bg-bg-card-hover disabled:text-text-muted font-medium text-base rounded-md"
         >
           Sign in again
         </button>
@@ -443,7 +443,7 @@ function ErrorView({
         type="button"
         onClick={startSignIn}
         data-testid="opencode-retry"
-        className="px-4 py-2 bg-bg-selection border border-accent-cyan font-medium text-text-primary text-base rounded-md hover:bg-bg-card-hover"
+        className="px-4 py-2 border border-transparent bg-accent-cyan/80 text-on-accent-cyan hover:bg-accent-cyan active:bg-accent-blue disabled:bg-bg-card-hover disabled:text-text-muted font-medium text-base rounded-md"
       >
         Retry sign-in
       </button>

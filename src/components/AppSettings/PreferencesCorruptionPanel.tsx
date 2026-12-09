@@ -125,7 +125,7 @@ export function PreferencesCorruptionPanel({
             type="button"
             disabled={busy}
             onClick={() => run(api.restorePreferencesBackup)}
-            className="px-3 py-1 bg-bg-selection border border-accent-cyan font-medium text-text-primary text-sm rounded-md hover:bg-bg-card-hover disabled:opacity-50"
+            className="px-3 py-1 border border-transparent bg-accent-cyan/80 text-on-accent-cyan hover:bg-accent-cyan active:bg-accent-blue disabled:bg-bg-card-hover disabled:text-text-muted font-medium text-sm rounded-md"
             data-testid="preferences-restore"
             aria-label="Restore the last-known-good settings backup"
           >

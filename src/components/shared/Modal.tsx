@@ -445,7 +445,7 @@ export function Modal({
       onMouseDownCapture={handleMouseDownCapture}
       onClick={handleBackdropClick}
     >
-      <div className="absolute inset-0 bg-bg-base/70 backdrop-blur-sm animate-fade-in" />
+      <div className="absolute inset-0 bg-bg-base/80 animate-fade-in" />
       <div
         ref={panelRef}
         role="dialog"

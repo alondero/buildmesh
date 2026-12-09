@@ -134,7 +134,7 @@ export function MeshCreateFailurePanel({
               type="button"
               onClick={onRetry}
               data-testid="mesh-create-retry"
-              className="px-2.5 py-1 text-2xs font-medium text-text-primary bg-bg-selection hover:bg-bg-card-hover border border-accent-cyan rounded-md transition-colors"
+              className="px-2.5 py-1 text-2xs font-medium border border-transparent bg-accent-cyan/80 text-on-accent-cyan hover:bg-accent-cyan active:bg-accent-blue disabled:bg-bg-card-hover disabled:text-text-muted rounded-md transition-colors"
             >
               Retry
             </button>

@@ -3,6 +3,9 @@
    cards, sheets) or needing pseudo-states / keyframes lives here — inline
    styles can't express :active press feedback or animations. */
 
+/* The fonts ship with the app, as on the desktop (src/fonts.css). */
+@import "../fonts.css";
+
 :root {
   /* One palette with the desktop dark theme — values mirror the @theme
      tokens in src/App.css (mapping table: DESIGN.md §Mobile token mapping).
