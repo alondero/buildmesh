@@ -43,8 +43,8 @@ of the status vocabulary in `src/lib/status.ts`.
 The shape+colour collision set is exactly two pairs, both deliberate:
 `pending` and `spawning` (the same "starting" state mirrored from two
 code paths) and `completed` and `ready` (pre-existing ✓/green grouping).
-`idle` and `running` are not a collision: they share cyan but differ in
-shape (hollow ring vs solid circle). A test in
+`idle` and `running` are not a collision: they differ in colour (neutral
+against cyan) and in shape (hollow ring vs solid circle). A test in
 `tests/unit/node-status-glyph.test.tsx` guards that a future change does
 not introduce a third such pair.
 

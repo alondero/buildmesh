@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AgentNode, Provider, isAuthError, listNodes, listProviders, sendNodeKeys } from "../api";
 import { getNodeStatusConfig, hasLimitedLiveStatus, isSignalHealthProblem, lifecycleNodePatch, nodeInputContext, signalCapabilitiesForNode, signalHealthNote } from "../../lib/status";
+import { StatusGlyph } from "../components/StatusGlyph";
 import { AppBar } from "../ui";
 import { useVisibilityPolling } from "../useVisibilityPolling";
 import { useWsEvents } from "../useWsEvents";
@@ -169,13 +170,18 @@ export default function NodeOverview({
   }
   return (
     <div className="screen">
-      <AppBar title="Work details" subtitle={node.name} onBack={onBack} />
-      <main className="mobile-page list-scroll">
-        <span className="status-label" style={{ color: status.hex }}>
-          {status.dot} {status.label}
-        </span>
+      <AppBar
+        title={node.name}
+        subtitle={
+          <span className="status-label" style={{ color: status.hex }}>
+            <StatusGlyph shape={status.glyph} hex={status.hex} size={14} /> {status.label}
+          </span>
+        }
+        onBack={onBack}
+      />
+      <main className="mobile-page list-scroll node-detail">
+        <h1 className="visually-hidden">{node.name}</h1>
         {limitedLiveStatus && <span className="limited-live-status">Limited live status</span>}
-        <h1>{node.name}</h1>
         <p className="page-intro">
           {node.status === "error"
             ? "This agent hit a problem. Open the terminal to inspect the failure and decide what to do next."
@@ -234,6 +240,7 @@ export default function NodeOverview({
           <button className="btn-ghost" onClick={onTerminal} disabled={missing}>
             Open terminal
           </button>
+          {!missing && node.provider !== 'terminal' && <StartReview key={node.id} nodeId={node.id} onAuthFailed={onAuthFailed} onBusyChange={onActionBusyChange} />}
         </div>
         {!missing && <NodeCircuitRunPanel nodeId={node.id} onAuthFailed={onAuthFailed} onBusyChange={onActionBusyChange} onOpenTerminal={(targetId) => {
           if (targetId === undefined || targetId === node.id) { onTerminal(); return; }
@@ -248,48 +255,50 @@ export default function NodeOverview({
             else setError((e as Error).message);
           });
         }} />}
-        {!missing && node.provider !== 'terminal' && <StartReview key={node.id} nodeId={node.id} onAuthFailed={onAuthFailed} onBusyChange={onActionBusyChange} />}
         {!missing && <NodePullRequest meshId={node.mesh_id} nodeId={node.id} onAuthFailed={onAuthFailed} />}
-        <form
-          className="reply-panel"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void send();
-          }}
-        >
-          <label htmlFor="agent-reply">Reply or give direction</label>
-          <p className="field-hint">
-            {canReply
-              ? "Sends text followed by Enter to this agent's terminal."
-              : "Replies become available when the agent is idle or waiting for input."}
+      </main>
+      <form
+        className="reply-panel"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void send();
+        }}
+      >
+        <label htmlFor="agent-reply" className="visually-hidden">Reply or give direction</label>
+        {!fits && (
+          <p role="alert" className="inline-error">
+            This reply is too long. Shorten it or use the terminal.
           </p>
+        )}
+        {notice && (
+          <p role="status" className="field-hint">
+            {notice}
+          </p>
+        )}
+        <div className="reply-row">
           <textarea
             id="agent-reply"
             className="field"
-            rows={4}
+            rows={1}
             value={draft}
             disabled={busy || !canReply}
+            aria-describedby="agent-reply-hint"
             onChange={(e) => updateDraft(e.target.value)}
-            placeholder="Tell the agent what to do next…"
+            placeholder={canReply ? "Tell the agent what to do next…" : "Available when idle or waiting"}
           />
-          {!fits && (
-            <p role="alert" className="inline-error">
-              This reply is too long. Shorten it or use the terminal.
-            </p>
-          )}
           <button
             className="btn-primary"
             disabled={busy || !canReply || !fits || !draft.trim()}
           >
             {busy ? "Sending…" : "Send reply"}
           </button>
-          {notice && (
-            <p role="status" className="field-hint">
-              {notice}
-            </p>
-          )}
-        </form>
-      </main>
+        </div>
+        <p id="agent-reply-hint" className="visually-hidden">
+          {canReply
+            ? "Sends text followed by Enter to this agent's terminal."
+            : "Replies become available when the agent is idle or waiting for input."}
+        </p>
+      </form>
     </div>
   );
 }

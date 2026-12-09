@@ -181,7 +181,7 @@ export function DataRecoverySection() {
     <div className="pt-6 border-t border-border-subtle space-y-6" data-testid="settings-data-recovery">
       <div>
         <h3 className="text-lg font-medium text-text-secondary">Data &amp; Diagnostics</h3>
-        <p className="text-sm text-text-muted mt-1">
+        <p className="text-meta text-text-muted mt-1">
           Back up, check, and restore the Meshes, Agent Nodes, Circuits, and preferences Buildmesh
           has stored on this device.
         </p>
@@ -189,7 +189,7 @@ export function DataRecoverySection() {
 
       {error && (
         <p
-          className="text-sm text-status-error"
+          className="text-meta text-status-error"
           role="alert"
           data-testid="settings-data-recovery-error"
         >
@@ -199,7 +199,7 @@ export function DataRecoverySection() {
 
       {notice && (
         <div
-          className="text-sm text-status-warning space-y-1"
+          className="text-meta text-status-warning space-y-1"
           role="status"
           data-testid="settings-data-recovery-notice"
         >
@@ -212,7 +212,7 @@ export function DataRecoverySection() {
 
       {info?.pending_restore && (
         <div
-          className="text-sm text-status-warning space-y-2"
+          className="text-meta text-status-warning space-y-2"
           role="status"
           data-testid="settings-data-recovery-pending"
         >
@@ -232,7 +232,7 @@ export function DataRecoverySection() {
       {/* --- Check ------------------------------------------------------ */}
       <section className="space-y-2" data-testid="settings-data-recovery-check">
         <h4 className="text-base font-medium text-text-primary">Check stored state</h4>
-        <p className="text-sm text-text-muted">
+        <p className="text-meta text-text-muted">
           Reports problems without changing anything. Use the full check if the quick one is not
           enough.
         </p>
@@ -241,7 +241,7 @@ export function DataRecoverySection() {
             type="button"
             onClick={handleQuickCheck}
             disabled={disabled}
-            className="px-4 py-2 bg-bg-selection border border-accent-cyan font-medium text-text-primary text-base rounded-md hover:bg-bg-card-hover disabled:opacity-50"
+            className="px-4 py-2 border border-transparent bg-accent-cyan/80 text-on-accent-cyan hover:bg-accent-cyan active:bg-accent-blue disabled:bg-bg-card-hover disabled:text-text-muted font-medium text-base rounded-md"
             data-testid="settings-data-recovery-quick-check"
           >
             {busy === 'quick' ? 'Checking…' : 'Run quick check'}
@@ -250,7 +250,7 @@ export function DataRecoverySection() {
             type="button"
             onClick={handleFullCheck}
             disabled={disabled}
-            className="px-4 py-2 bg-bg-selection border border-accent-cyan font-medium text-text-primary text-base rounded-md hover:bg-bg-card-hover disabled:opacity-50"
+            className="px-4 py-2 border border-transparent bg-accent-cyan/80 text-on-accent-cyan hover:bg-accent-cyan active:bg-accent-blue disabled:bg-bg-card-hover disabled:text-text-muted font-medium text-base rounded-md"
             data-testid="settings-data-recovery-full-check"
           >
             {busy === 'full' ? 'Checking…' : 'Run full check'}
@@ -258,7 +258,7 @@ export function DataRecoverySection() {
         </div>
         {report && (
           <p
-            className={`text-sm ${report.ok ? 'text-status-success' : 'text-status-error'}`}
+            className={`text-meta ${report.ok ? 'text-status-success' : 'text-status-error'}`}
             aria-live="polite"
             data-testid="settings-data-recovery-report"
           >
@@ -270,7 +270,7 @@ export function DataRecoverySection() {
       {/* --- Back up ---------------------------------------------------- */}
       <section className="space-y-2" data-testid="settings-data-recovery-backup">
         <h4 className="text-base font-medium text-text-primary">Back up</h4>
-        <p className="text-sm text-text-muted">
+        <p className="text-meta text-text-muted">
           Buildmesh keeps the newest {info?.retention ?? 3} automatic snapshots and takes one
           automatically before it upgrades your stored data.
           {info ? ` You currently have ${info.snapshot_count}.` : ''}
@@ -280,7 +280,7 @@ export function DataRecoverySection() {
             type="button"
             onClick={handleSnapshot}
             disabled={disabled}
-            className="px-4 py-2 bg-bg-selection border border-accent-cyan font-medium text-text-primary text-base rounded-md hover:bg-bg-card-hover disabled:opacity-50"
+            className="px-4 py-2 border border-transparent bg-accent-cyan/80 text-on-accent-cyan hover:bg-accent-cyan active:bg-accent-blue disabled:bg-bg-card-hover disabled:text-text-muted font-medium text-base rounded-md"
             data-testid="settings-data-recovery-snapshot"
           >
             {busy === 'snapshot' ? 'Saving…' : 'Create snapshot'}
@@ -289,14 +289,14 @@ export function DataRecoverySection() {
             type="button"
             onClick={handleExport}
             disabled={disabled}
-            className="px-4 py-2 bg-bg-selection border border-accent-cyan font-medium text-text-primary text-base rounded-md hover:bg-bg-card-hover disabled:opacity-50"
+            className="px-4 py-2 border border-transparent bg-accent-cyan/80 text-on-accent-cyan hover:bg-accent-cyan active:bg-accent-blue disabled:bg-bg-card-hover disabled:text-text-muted font-medium text-base rounded-md"
             data-testid="settings-data-recovery-export"
           >
             {busy === 'export' ? 'Exporting…' : 'Export a copy…'}
           </button>
         </div>
 
-        <label className="flex items-center gap-3 text-sm text-text-primary cursor-pointer">
+        <label className="flex items-center gap-3 text-meta text-text-primary cursor-pointer">
           <input
             type="checkbox"
             checked={redact}
@@ -307,7 +307,7 @@ export function DataRecoverySection() {
           />
           <span>Leave credentials out of the export (recommended)</span>
         </label>
-        <p className="text-xs text-text-muted" data-testid="settings-data-recovery-redact-help">
+        <p className="text-micro text-text-muted" data-testid="settings-data-recovery-redact-help">
           Ticked, an export leaves out your provider API keys, the remote-access token and any
           paired devices. The LAN HTTPS certificate and its private key, and terminal transcripts,
           are never exported at all. Unticking it carries your API keys and tokens into the file
@@ -316,7 +316,7 @@ export function DataRecoverySection() {
 
         {exported && (
           <div
-            className="text-sm text-text-muted space-y-1"
+            className="text-meta text-text-muted space-y-1"
             data-testid="settings-data-recovery-export-result"
           >
             <p className="text-status-success">
@@ -327,7 +327,7 @@ export function DataRecoverySection() {
         )}
 
         {snapshots.length > 0 && (
-          <ul className="text-xs text-text-muted space-y-1" data-testid="settings-data-recovery-snapshot-list">
+          <ul className="text-micro text-text-muted space-y-1" data-testid="settings-data-recovery-snapshot-list">
             {snapshots.map(snapshot => (
               <li key={snapshot.path} className="flex justify-between gap-4">
                 <span>
@@ -345,7 +345,7 @@ export function DataRecoverySection() {
       {/* --- Restore ---------------------------------------------------- */}
       <section className="space-y-2" data-testid="settings-data-recovery-restore">
         <h4 className="text-base font-medium text-text-primary">Restore</h4>
-        <p className="text-sm text-text-muted">
+        <p className="text-meta text-text-muted">
           Replaces your current state with one from a Buildmesh export or snapshot. Buildmesh keeps
           a copy of what you have now, so a restore can be undone.
         </p>
@@ -354,7 +354,7 @@ export function DataRecoverySection() {
             type="button"
             onClick={handleInspect}
             disabled={disabled}
-            className="px-4 py-2 bg-bg-selection border border-accent-cyan font-medium text-text-primary text-base rounded-md hover:bg-bg-card-hover disabled:opacity-50"
+            className="px-4 py-2 border border-transparent bg-accent-cyan/80 text-on-accent-cyan hover:bg-accent-cyan active:bg-accent-blue disabled:bg-bg-card-hover disabled:text-text-muted font-medium text-base rounded-md"
             data-testid="settings-data-recovery-inspect"
           >
             {busy === 'inspect' ? 'Reading…' : 'Choose a file…'}
@@ -374,7 +374,7 @@ export function DataRecoverySection() {
 
         {plan && (
           <div
-            className="text-sm space-y-2 border border-border-subtle rounded-md p-3"
+            className="text-meta space-y-2 border border-border-subtle rounded-md p-3"
             data-testid="settings-data-recovery-plan"
           >
             <p className="text-text-primary">
@@ -399,12 +399,12 @@ export function DataRecoverySection() {
       {/* --- Data folder location --------------------------------------- */}
       <section className="space-y-2" data-testid="settings-data-recovery-location">
         <h4 className="text-base font-medium text-text-primary">Data folder location</h4>
-        <p className="text-sm text-text-muted break-all">{info?.app_data_dir ?? '…'}</p>
+        <p className="text-meta text-text-muted break-all">{info?.app_data_dir ?? '…'}</p>
         <button
           type="button"
           onClick={handleOpenFolder}
           disabled={disabled || !info}
-          className="px-4 py-2 bg-bg-selection border border-accent-cyan font-medium text-text-primary text-base rounded-md hover:bg-bg-card-hover disabled:opacity-50"
+          className="px-4 py-2 border border-transparent bg-accent-cyan/80 text-on-accent-cyan hover:bg-accent-cyan active:bg-accent-blue disabled:bg-bg-card-hover disabled:text-text-muted font-medium text-base rounded-md"
           data-testid="settings-data-recovery-open-folder"
         >
           {busy === 'open' ? 'Opening…' : 'Open data folder'}

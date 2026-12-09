@@ -195,7 +195,7 @@ Mesh-owned but may show a focused Agent Node's working tree; Agent Changes is
 Agent-lens and uses the node-base baseline. The `useProbeContext` hook is the
 read seam for the shell and destination tabs: use its subject, resolved IDs,
 paths, and `hasRequiredContext` instead of reconstructing ownership from
-`selectedMeshId` or `activeNodeId`. The Probe header follows the two-line
+`selectedMeshId` or `activeNodeId`. The Probe header follows the two-row
 [design contract](../../DESIGN.md#affordances-and-progressive-disclosure);
 the current subject stays visible at a legible weight, and the expandable scope
 line exposes full names and selection-following behavior by pointer, touch or
@@ -217,10 +217,15 @@ and [`docs/adr/0066-single-inspector-toggle.md`](../adr/0066-single-inspector-to
 ADR-0032 added a working-set tab strip *inside* the open inspector
 (`ProbeToolRail`, MRU-capped, ⊞ opens its grouped tool picker) for fast
 alternation; it renders only while the panel is open and adds no reopen
-affordance, so the closed-render discipline stands.
+affordance, so the closed-render discipline stands. The strip's tabs are
+icons at every width, named by tooltip and accessible name, and the strip
+carries the panel's close button; the row under it names the destination and
+its subject on one line. Those two rows are the whole header.
 
-The title bar's More disclosure, omnibar discovery, and the inspector's
-All tools picker share `DestinationRow`: a single-line name and icon, a
+Omnibar discovery and the inspector's All tools picker list every
+destination; the title bar's More disclosure lists only the utilities folded
+out of the bar (Usage, terminal text size, Settings, Mobile) and is absent
+while they are in it. All three share `DestinationRow`: a single-line name and icon, a
 selection fill and caret edge, and a minimum 24px hit target. Supporting tool
 descriptions are optional tooltip and accessible-description text, sourced
 from the existing destination metadata. More keeps native button focus;
@@ -319,8 +324,8 @@ Mesh and Agent Probe headers use the resolved Mesh's colour for an 8% tint
 and a 3px indicator stretching along the subject row, matching the sidebar's
 mesh-colour identity; text retains the standard theme tokens.
 Host and unresolved Mesh headers stay neutral. Empty Mesh-lens destinations
-offer an inline selector that enters the chosen Mesh, following the same
-navigation contract as the sidebar.
+list every Mesh as a button carrying its colour; choosing one enters that Mesh,
+following the same navigation contract as the sidebar.
 
 ## Notifications
 

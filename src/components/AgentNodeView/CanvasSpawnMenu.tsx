@@ -266,14 +266,14 @@ export function CanvasSpawnMenu({ meshId }: CanvasSpawnMenuProps) {
           >
             <p className="text-label font-medium text-status-error">Spawn failed</p>
             <p className="mt-1 text-meta text-text-secondary wrap-anywhere">{failure.message}</p>
-            <p className="mt-1 text-2xs text-text-muted">{failureDetail}</p>
+            <p className="mt-1 text-micro text-text-muted">{failureDetail}</p>
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <button
                 ref={retryRef}
                 type="button"
                 onClick={() => { void retrySpawn(); }}
                 data-testid="canvas-spawn-menu-retry"
-                className="rounded-md border border-accent-cyan bg-bg-selection px-3 py-1.5 text-label font-medium text-text-primary hover:bg-bg-card-hover"
+                className="rounded-md border border-transparent bg-accent-cyan/80 text-on-accent-cyan hover:bg-accent-cyan active:bg-accent-blue disabled:bg-bg-card-hover disabled:text-text-muted px-3 py-1.5 text-label font-medium"
               >
                 {nodeExists ? 'Retry launch' : 'Retry'}
               </button>
@@ -323,9 +323,9 @@ export function CanvasSpawnMenu({ meshId }: CanvasSpawnMenuProps) {
         )}
         <div className="space-y-3" aria-busy={busy} inert={busy ? true : undefined}>
           <fieldset className="border-0 p-0 m-0" data-testid="canvas-spawn-location" disabled={nodeExists}>
-            <legend className="mb-1 text-xs text-text-muted">Spawn location</legend>
+            <legend className="mb-1 text-micro text-text-muted">Spawn location</legend>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-              <label className="flex cursor-pointer items-center gap-2 text-xs text-text-primary">
+              <label className="flex cursor-pointer items-center gap-2 text-micro text-text-primary">
                 <input
                   type="radio"
                   name="canvas-spawn-location"
@@ -336,7 +336,7 @@ export function CanvasSpawnMenu({ meshId }: CanvasSpawnMenuProps) {
                 />
                 <span>Worktree</span>
               </label>
-              <label className="flex cursor-pointer items-center gap-2 text-xs text-text-primary">
+              <label className="flex cursor-pointer items-center gap-2 text-micro text-text-primary">
                 <input
                   type="radio"
                   name="canvas-spawn-location"
@@ -348,7 +348,7 @@ export function CanvasSpawnMenu({ meshId }: CanvasSpawnMenuProps) {
                 <span>Mesh root</span>
               </label>
             </div>
-            <p className="mt-1 text-2xs text-text-muted">
+            <p className="mt-1 text-micro text-text-muted">
               {nodeExists
                 ? 'This node keeps its location.'
                 : locationOverride !== null && locationOverride !== targetMesh.use_worktree

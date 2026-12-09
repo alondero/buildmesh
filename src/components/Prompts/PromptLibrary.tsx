@@ -22,7 +22,7 @@ import { PromptMeshSelector } from './PromptMeshSelector';
 
 export const loadPrompts: ProbeLoader<SavedPrompt[]> = () => listSavedPrompts();
 const EMPTY: SavedPrompt = { id: '', name: '', body: '' };
-const buttonClass = 'min-h-6 rounded-md border border-border-default px-2 py-1 text-xs text-text-secondary hover:bg-bg-card-hover disabled:opacity-40';
+const buttonClass = 'min-h-6 rounded-md border border-border-default px-2 py-1 text-micro text-text-secondary hover:bg-bg-card-hover disabled:opacity-40';
 const LAST_SPAWN_MESH_KEY = 'buildmesh.prompt-spawn-mesh';
 interface Editor { prompt: SavedPrompt; mode: 'new' | 'edit' | 'duplicate' }
 
@@ -133,9 +133,9 @@ export function PromptLibrary({ mesh: contextMesh, providers }: { mesh: Mesh | n
     <ProbeToolbar className="shrink-0" trailing={<button type="button" className={buttonClass} disabled={busy || saved === null}
       onClick={() => setEditor({ prompt: EMPTY, mode: 'new' })}>New prompt</button>}>
       <input ref={searchRef} aria-label="Search prompts" type="search" placeholder="Search prompts…" value={query} onChange={event => setQuery(event.target.value)}
-        className="min-h-7 w-full min-w-0 rounded-md border border-border-default bg-bg-input px-2 text-xs text-text-primary focus:outline-none focus:border-accent-cyan" />
+        className="min-h-7 w-full min-w-0 rounded-md border border-border-default bg-bg-input px-2 text-micro text-text-primary focus:outline-none focus:border-accent-cyan" />
     </ProbeToolbar>
-    <div className="shrink-0 space-y-1 border-b border-border-subtle px-3 py-2 text-xs text-text-secondary">
+    <div className="shrink-0 space-y-1 border-b border-border-subtle px-3 py-2 text-micro text-text-secondary">
       <div data-testid="prompt-launch-context" className="flex min-w-0 flex-wrap items-center gap-1">
         <span className="shrink-0">Spawn in</span>
         <PromptMeshSelector meshes={meshes} mesh={mesh} disabled={busy} onSelect={selectTarget} />
@@ -144,18 +144,18 @@ export function PromptLibrary({ mesh: contextMesh, providers }: { mesh: Mesh | n
       {meshes.length === 0 && <p>Add a Mesh to spawn an agent.</p>}
       {promptProviders.length === 0 && <p>Install an agent CLI or add a provider in Settings to spawn.</p>}
     </div>
-    {loadError && <div role="alert" className="shrink-0 break-words px-3 py-2 text-xs text-status-error">Could not load saved prompts: {loadError}{' '}
+    {loadError && <div role="alert" className="shrink-0 break-words px-3 py-2 text-micro text-status-error">Could not load saved prompts: {loadError}{' '}
       <button type="button" className="min-h-6 underline" onClick={() => void resource.reload()}>Retry</button>
     </div>}
-    {error && <p role="alert" className="shrink-0 break-words px-3 py-2 text-xs text-status-error">{error}</p>}
-    {success && <div role="status" className="shrink-0 break-words px-3 py-2 text-xs text-text-secondary">Started {success.node.name} in {success.meshName}.{' '}
+    {error && <p role="alert" className="shrink-0 break-words px-3 py-2 text-micro text-status-error">{error}</p>}
+    {success && <div role="status" className="shrink-0 break-words px-3 py-2 text-micro text-text-secondary">Started {success.node.name} in {success.meshName}.{' '}
       <button type="button" className="min-h-6 underline" onClick={() => focusNode(success.node.id, { view: 'mesh', scope: 'node' })}>View agent</button>
     </div>}
     <ProbeTabBody data-testid="prompt-library-body" className="space-y-3">
-      {loading && <p role="status" className="text-xs text-text-secondary">Loading saved prompts…</p>}
-      {!loading && saved?.length === 0 && !query && <p className="text-xs text-text-secondary">Save your own with New prompt, or try a built-in below.</p>}
+      {loading && <p role="status" className="text-micro text-text-secondary">Loading saved prompts…</p>}
+      {!loading && saved?.length === 0 && !query && <p className="text-micro text-text-secondary">Save your own with New prompt, or try a built-in below.</p>}
       {matches.filter(group => group.prompts.length > 0).map(group => <section key={group.title} aria-label={group.title}>
-        <h3 className="mb-1 text-xs font-medium text-text-secondary">{group.title}</h3>
+        <h3 className="mb-1 text-micro font-medium text-text-secondary">{group.title}</h3>
         <div className="space-y-2">{group.prompts.map(prompt => {
           const custom = saved?.some(item => item.id === prompt.id) ?? false;
           return <ProbeRow key={prompt.id} dataAttr="prompt" rowKey={prompt.id} title={prompt.name} url=""
@@ -172,7 +172,7 @@ export function PromptLibrary({ mesh: contextMesh, providers }: { mesh: Mesh | n
               onClick={() => setLaunch({ prompt, mesh })}>Customise for this launch</button>} />;
         })}</div>
       </section>)}
-      {matches.every(group => group.prompts.length === 0) && !loading && <p className="text-sm text-text-secondary">No prompts match your search.</p>}
+      {matches.every(group => group.prompts.length === 0) && !loading && <p className="text-meta text-text-secondary">No prompts match your search.</p>}
     </ProbeTabBody>
     {editor && <PromptEditor prompt={editor.prompt} mode={editor.mode} onSave={save} onClose={() => setEditor(null)} />}
     {deleting && <ConfirmDialog title="Delete prompt" message={`Delete “${deleting.name}” from your library?`} confirmLabel="Confirm delete"

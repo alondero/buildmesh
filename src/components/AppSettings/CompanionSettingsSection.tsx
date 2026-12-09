@@ -16,7 +16,7 @@ export function CompanionSettingsSection() {
     finally { setBusy(false); }
   };
   return <SettingsSection title="Companion AI">
-    <p className="text-sm text-text-secondary">Choose the AI Assistant Launch Configuration in Providers &gt; Provider defaults.</p>
+    <p className="text-meta text-text-secondary">Choose the AI Assistant Launch Configuration in Providers &gt; Provider defaults.</p>
     <SettingsRow label="Maximum nodes per task" htmlFor="companion-limit" summary="Default 5. Hard limit 10, shared across every spawn in a task.">
       <select id="companion-limit" disabled={!prefsLoaded || busy} value={settings.spawn_limit}
         className="rounded-md border border-border-default bg-bg-card p-2 text-text-primary"

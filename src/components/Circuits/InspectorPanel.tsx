@@ -105,7 +105,7 @@ function harnessIdFromProvider(provider: string | null | undefined): InspectorHa
 
 
 const inputClass =
-  'w-full px-2 py-1 bg-bg-input border border-border-subtle rounded-md text-xs text-text-primary focus:outline-none focus:border-border-active';
+  'w-full px-2 py-1 bg-bg-input border border-border-subtle rounded-md text-micro text-text-primary focus:outline-none focus:border-border-active';
 
 /**
  * Mirrors `MAX_STEP_TIMEOUT_SECONDS` in
@@ -222,7 +222,7 @@ function NumberField({
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <label className="block mb-2">
-      <span className="block text-2xs uppercase tracking-wide text-text-muted mb-0.5">{label}</span>
+      <span className="block text-micro uppercase tracking-wide text-text-muted mb-0.5">{label}</span>
       {children}
     </label>
   );
@@ -303,16 +303,16 @@ function ContextReferenceRow({
       data-reachable={live ? 'true' : 'false'}
       className="flex items-center gap-2 py-0.5"
     >
-      <code className={`font-mono text-2xs ${live ? 'text-text-secondary' : 'text-text-muted'}`}>
+      <code className={`font-mono text-micro ${live ? 'text-text-secondary' : 'text-text-muted'}`}>
         {path}
       </code>
-      <span className="font-mono text-2xs italic text-text-muted">
+      <span className="font-mono text-micro italic text-text-muted">
         {sampleValueForPath(path)}
       </span>
       {!live && (
         <span
           aria-label="unreachable in this branch"
-          className="ml-auto text-2xs uppercase tracking-wide text-status-warning/80"
+          className="ml-auto text-micro uppercase tracking-wide text-status-warning/80"
         >
           empty
         </span>
@@ -372,21 +372,21 @@ function ContextReferenceDrawer({
       className="mt-4 border-t border-border-subtle pt-3"
     >
       <header className="flex items-center justify-between mb-1">
-        <span className="text-2xs uppercase tracking-wide text-text-muted">
+        <span className="text-micro uppercase tracking-wide text-text-muted">
           Context variables
         </span>
         {reachable === undefined && (
-          <span className="text-2xs text-text-muted" data-testid="context-reference-no-graph">
+          <span className="text-micro text-text-muted" data-testid="context-reference-no-graph">
             no graph
           </span>
         )}
       </header>
-      <p className="text-2xs text-text-muted mb-2">
+      <p className="text-micro text-text-muted mb-2">
         Variables this template can interpolate at runtime.
       </p>
       {grouped.map(({ spec, paths }) => (
         <div key={spec.namespace} className="mb-2" data-testid={`context-group-${spec.namespace}`}>
-          <div className="text-2xs font-semibold text-text-secondary">{spec.label}</div>
+          <div className="text-micro font-semibold text-text-secondary">{spec.label}</div>
           <ul className="pl-1">
             {paths.map((path) => (
               <ContextReferenceRow key={path} path={path} reachable={reachable} />
@@ -430,7 +430,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
     return (
       <aside
         data-testid="circuit-inspector"
-        className="w-64 shrink-0 border-l border-border-subtle bg-bg-surface p-3 text-xs text-text-muted @max-[600px]/circuit:max-h-[45%] @max-[600px]/circuit:w-full"
+        className="w-64 shrink-0 border-l border-border-subtle bg-bg-surface p-3 text-micro text-text-muted @max-[600px]/circuit:max-h-[45%] @max-[600px]/circuit:w-full"
       >
         Select a node to inspect its configuration.
       </aside>
@@ -467,9 +467,9 @@ export function InspectorPanel(props: InspectorPanelProps) {
     >
       <div className="flex items-center gap-2 mb-1">
         <span className={`inline-block w-2 h-2 rounded-full ${accent.bg}`} aria-hidden />
-        <span className={`text-sm font-semibold ${accent.text}`}>{specFor(kind.type).label}</span>
+        <span className={`text-meta font-semibold ${accent.text}`}>{specFor(kind.type).label}</span>
       </div>
-      <div className="text-2xs font-mono text-text-muted mb-3">
+      <div className="text-micro font-mono text-text-muted mb-3">
         id: <span data-testid="inspector-node-id">{node.id}</span>
       </div>
 
@@ -537,7 +537,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
             </select>
           </Field>
           {kind.action === 'confirm_pr_merged' && (
-            <p className="text-2xs text-text-muted" data-testid="inspector-confirm-merged-help">
+            <p className="text-micro text-text-muted" data-testid="inspector-confirm-merged-help">
               Reads the pull request on GitHub; nothing is changed. Route the Completed
               outcome to what should follow a merge, and the Failed outcome to what should
               happen when GitHub does not report it as merged.
@@ -701,7 +701,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
       )}
 
       {kind.type === 'collaborator_check' && (
-        <label className="flex items-center gap-2 text-xs text-text-primary" data-testid="inspector-require-approval-wrap">
+        <label className="flex items-center gap-2 text-micro text-text-primary" data-testid="inspector-require-approval-wrap">
           <input
             type="checkbox"
             checked={kind.require_approval}
@@ -735,7 +735,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
           noise — the dropdown already communicates "this is a manual
           trigger". Joins remain here because they have no payload. */}
       {['all_completed', 'any_completed'].includes(kind.type) && (
-        <p className="text-xs text-text-secondary">{configSummary(kind)}</p>
+        <p className="text-micro text-text-secondary">{configSummary(kind)}</p>
       )}
 
       <ContextReferenceDrawer reachable={reachable} hasTemplate={hasTemplate} />
@@ -880,7 +880,7 @@ function SpawnAgentNodeFields({
             onChange({ ...kind, timeout_seconds })
           }
         />
-        <p className="text-2xs text-text-muted mt-0.5">
+        <p className="text-micro text-text-muted mt-0.5">
           Per-step wall-clock budget for the orchestrator. Leave blank (or
           enter 0) to inherit the default. Range: 1–{MAX_STEP_TIMEOUT_SECONDS.toLocaleString()}
           s (7 days).
@@ -888,7 +888,7 @@ function SpawnAgentNodeFields({
       </Field>
 
       {!caps && harnessId == null && (
-        <p className="text-2xs text-text-muted">
+        <p className="text-micro text-text-muted">
           No provider override selected — model, effort, and extra args
           fall through to the mesh / application defaults at spawn.
         </p>

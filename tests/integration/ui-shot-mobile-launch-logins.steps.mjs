@@ -16,7 +16,7 @@ export default async function ({page}) {
   return route.fulfill({json:body});
  });
  await page.goto(`${new URL(page.url()).origin}/mobile/index.html`,{waitUntil:'domcontentloaded'});
- await page.getByRole('button',{name:'Work',exact:true}).click();
+ await expect(page.getByTestId('node-list')).toBeVisible();
  const trigger=page.getByTestId('mesh-spawn-3-menu');
  await trigger.click();
  const sheet=page.getByRole('dialog');

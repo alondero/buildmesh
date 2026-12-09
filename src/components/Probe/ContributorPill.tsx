@@ -29,7 +29,7 @@ export function ContributorPill({ login }: ContributorPillProps) {
       url={`https://github.com/${login}`}
       ariaLabel={`Open ${login}'s GitHub profile`}
       title={`@${login} on GitHub`}
-      className="inline-flex items-center gap-1 rounded-md border border-border-subtle bg-bg-card px-1.5 py-px text-2xs text-text-secondary hover:text-accent-cyan hover:border-accent-cyan/40 transition-colors"
+      className="inline-flex items-center gap-1 rounded-md border border-border-subtle bg-bg-card px-1.5 py-px text-micro text-text-secondary hover:text-accent-cyan hover:border-accent-cyan/40 transition-colors"
     >
       {/* Person glyph — matches the 9px icon idiom the branch chip uses. */}
       <svg

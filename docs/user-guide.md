@@ -270,16 +270,19 @@ there.
 
 Select **Inspect** at the right of the title bar to open the inspector, and
 select it again to close it. Reopening returns to the tool you last had open.
-To choose a specific tool first, open **More** at the right of the title bar
+To choose a specific tool first, press `Ctrl + K` (or click the search field)
 and choose **Project Files**, **Agent Changes**, **Project Settings**,
 **Repository**, **GitHub Issues**, **GitHub Pull Requests**, **Circuits**,
-**Agent History**, **Notes**, or **Machine Load** in the inspector.
-More and the command palette's empty search show compact rows with a name and
+**Agent History**, **Notes**, or **Machine Load**. Inside the open inspector,
+the row of icons at the top switches between the tools you have opened — hover
+an icon for its name — and the grid button beside them lists every tool.
+The command palette's empty search shows compact rows with a name and
 icon. The highlighted row marks the current choice; hover a tool for optional
 help. In the palette, Up/Down move through the rows and wrap at either end;
 Enter opens the highlighted tool while typing stays in the search field.
 **Usage**, **Settings** and **Mobile** have title-bar buttons on wider windows
-and move into **More** when space is limited.
+and move into **More** when space is limited. **More** holds only those
+controls, so it is absent while they have their own buttons.
 
 Settings opens with focus on **General**. Use Up/Down to select a section
 (wrapping at either end), or Home/End to select the first/last section. Tab
@@ -292,9 +295,9 @@ their compact icons. Suspended agents show **Resume** and failed agents show
 **Restart** when available, without needing to hover the row. The close icon
 remains visible and identifies the node in its accessible label.
 
-Select a tool to open it and close the menu. Use Tab and Enter to choose a tool,
-or Escape to close the menu and return focus to **More**. Clicking outside also
-closes the menu. On short windows, scroll the menu to reach every tool.
+Select a row in **More** to open it and close the menu. Use Tab and Enter to
+choose a row, or Escape to close the menu and return focus to **More**.
+Clicking outside also closes the menu.
 
 The inspector groups **Project Files** and **Agent Changes** under **Files &
 changes**, and **GitHub Issues** and **GitHub Pull Requests** under **GitHub**.
@@ -457,10 +460,12 @@ panel. Its **Lifecycle** view lists agents from every repository; in the
 agent's terminal, and offers **Retry** for a failed or lost one and **Resume**
 for a paused one.
 
-Beside the search field, the sliders button opens **Filters and sort** for
-provider, status, sort and direction. It is available in **Mesh Grid**,
-**Pinned** and **All Nodes**, and hidden in **Single**. The count shows
-matching nodes out of the nodes in scope. Remove an active chip or use
+Beside the view switcher, the sliders button opens **Filters and sort** for
+name, provider, status, sort and direction. Type in **Filter by name** to narrow
+the grid; the grid-search shortcut opens the panel with that box focused. It is available in **Mesh Grid**,
+**Pinned** and **All Nodes**, and hidden in **Single** and **Chat**. While a filter, a name
+or a sort is set, the button shows matching nodes out of the nodes in scope;
+with nothing set it is just the icon. Remove an active chip or use
 **Clear all** to clear search and filters and restore the default sort. Your
 choices survive a restart, including a filter with no matches.
 
@@ -579,8 +584,10 @@ that needs attention, a red cross for an error, a ring with a slash for lost,
 half-filled for suspended, a ring with a dot for a node whose pull request is
 open, and the same ring with a dot for a node that is just ready.
 
-Idle and running share cyan but differ in shape (hollow ring vs solid
-circle), so they are told apart by shape alone. `pending` and `spawning`
+A running node is a solid cyan circle; an idle node is a neutral grey hollow
+ring, so the two differ by colour and by shape. A card that is waiting on you
+has an amber edge along the top of its title bar; the card with keyboard focus
+has a cyan border. `pending` and `spawning`
 both draw a dashed muted ring (the same "Starting…" state from two code
 paths); `completed` and `ready` both draw a green ringed dot (the
 pre-existing ✓/green grouping). Hover the mark for its label.
@@ -1113,7 +1120,7 @@ choose an absolute directory outside the Mesh, such as a sibling
 Two separate views cover everything you can do to a Mesh, and they never mix:
 **Project Settings** is where you configure the project, **Repository** is
 where you repair or clean it up. Open either from the command palette, or from
-the **More** disclosure at the right of the title bar.
+the grid button at the top of the inspector.
 
 **Project Settings** is split into four tabs so you can tell at a glance what
 kind of change you are making:
@@ -1404,7 +1411,7 @@ overwrite saved choices.
 **Machine Load** shows how much CPU and memory the machine is using, which
 project is using it, and how many more agents like the ones you run would
 fit. Use it to decide whether to start another agent, or to find the agent
-whose build is slowing everything down. Open it from **More** in the title bar
+whose build is slowing everything down. Open it from the inspector's grid button
 or the command palette (search for "machine", "cpu" or "memory").
 
 - **The answer comes first.** "Room for about 3 more agents" is worked out
@@ -1521,15 +1528,15 @@ Terminals keep their own size: use the title bar's **Zoom** control or
 **Text density** (Settings → General → Appearance) picks how large Buildmesh
 draws its *functional labels* — the names of your tasks and agents, action
 labels, form labels and tab labels. **Comfortable** (the default) draws them
-at 13px, the size the interface reads at. **Compact** draws them at 11.375px
+at 13px, the size the interface reads at. **Compact** draws them at 11px
 if you want the denser presentation. Supporting metadata (timestamps, helper
 text) follows one step down either way, and terminals are unaffected. Compact is
 a ladder, not a copy of the presentation Buildmesh had before this setting
 existed: before the roles existed every surface chose its own size, so some
 labels grow in Compact (the ones that used to be micro-sized) and some shrink
 (the Settings chrome, which used to be drawn at the interface size). What is
-guaranteed is the ladder itself — 11.375px labels, 9.75px metadata and a 10px
-floor for microcopy. The choice is saved per machine and is already applied on
+guaranteed is the ladder itself — 11px labels, with metadata and microcopy at
+the 10px floor. Every size is a whole pixel, so text keeps an even weight. The choice is saved per machine and is already applied on
 the next launch. To go back, pick **Comfortable**: it applies immediately and
 leaves nothing behind.
 
@@ -1560,8 +1567,7 @@ Two things to know about the window zoom:
 The window zoom scales everything, including the layout, so it needs room. At
 200% a window that is 1280px wide shows a 640px-wide layout — narrower than
 Buildmesh's own minimum, so the title bar's search box is squeezed out of reach
-(press `Ctrl + K` instead, or use the **More** menu, which still reaches every
-tool). Widen the window before choosing 200%: 1800px is enough to keep the
+(press `Ctrl + K` instead, which still reaches nodes, Meshes and commands; terminal text size stays in the More menu). Widen the window before choosing 200%: 1800px is enough to keep the
 full layout, which a maximised window on a 1920px display gives you.
 
 **Probe spawn prompts** (Settings → Prompts) customise the initial prompt
@@ -1788,9 +1794,18 @@ the draft. If the connection drops during launch, check the mesh's agents before
 the desktop may have accepted the request. Drafts are local to the browser,
 are not a desktop backlog, and disappear when site data is cleared.
 
-Tapping an agent opens **Work details**, with current status, a **Right now**
+In the phone's browser, the home screen is **Agents**. The strip at the top
+counts the agents that need you, the ones running, and all of them; tap a count
+to show only those, and tap it again to show everything. Agents that need you
+are listed first, then each mesh under its colour. **New agent** on a mesh
+starts a task there, and the **⋯** button beside it holds a blank node, pull
+requests, issues and the archive. The bottom bar moves between **Agents**,
+**Capture** and **Usage**.
+
+Tapping an agent opens its detail screen, with current status, a **Right now**
 summary of what it is doing ([see what an agent is doing](#see-what-an-agent-is-doing)), base reference,
-**Review changes**, **Open terminal**, and a reply field. Replies send text
+**Review changes**, **Open terminal**, **Start review…**, and a reply field
+that stays at the bottom of the screen. Replies send text
 and Enter to an idle or waiting agent; delivery confirmation means the text
 reached the terminal, not that the agent completed the request. Inspect the
 agent's actual request before answering it. Longer replies belong in the

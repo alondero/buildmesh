@@ -172,7 +172,7 @@ const reviewLabelToken = foregroundToken(
 /** The dialog's "View circuit run #N" link. */
 const reviewLinkToken = foregroundToken(
   REVIEW_BUTTON,
-  /text-sm text-(accent-violet(?:-strong)?) hover:bg-bg-card-hover/,
+  /text-meta text-(accent-violet(?:-strong)?) hover:bg-bg-card-hover/,
   'the "View circuit run" link class',
 );
 /**
@@ -241,7 +241,7 @@ const CIRCUIT_NODE_CARD = read('src/components/Circuits/CircuitNodeCard.tsx');
 /** The violet text of the Companion pill in the title bar. */
 const companionPillToken = foregroundToken(
   COMPANION_PILL,
-  /text-xs text-(accent-violet(?:-strong)?)/,
+  /text-micro text-(accent-violet(?:-strong)?)/,
   'the Companion pill class',
 );
 /** The violet text of the Companion mode (the "Ask" action). */
@@ -293,7 +293,7 @@ const editFlowToken = foregroundToken(
 /** The violet text of the worktree name in an Agent History row. */
 const archiveWorktreeToken = foregroundToken(
   ARCHIVED_NODES,
-  /text-2xs text-(accent-violet(?:-strong)?) font-mono/,
+  /text-micro text-(accent-violet(?:-strong)?) font-mono/,
   'the Agent History worktree name class',
 );
 /**

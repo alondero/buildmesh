@@ -177,7 +177,7 @@ export function AgentReviewButton({ node, providerList, label }: { node: AgentNo
               This agent is already controlled by Circuit #{activeOwnership.run_id} ({activeOwnership.state}).
             </p>
             <div className="flex flex-wrap gap-2">
-              <button type="button" className="min-h-8 rounded-md border border-border-strong px-3 py-1.5 text-sm text-accent-violet-strong hover:bg-bg-card-hover"
+              <button type="button" className="min-h-8 rounded-md border border-border-strong px-3 py-1.5 text-meta text-accent-violet-strong hover:bg-bg-card-hover"
                 onClick={() => {
                   setOpen(false);
                   revealRun(node.mesh_id, activeOwnership.run_id);
@@ -185,7 +185,7 @@ export function AgentReviewButton({ node, providerList, label }: { node: AgentNo
                 View circuit run #{activeOwnership.run_id}
               </button>
               <button type="button" disabled={busy} onClick={() => void cancelActive()}
-                className="min-h-8 rounded-md px-3 py-1.5 text-sm text-status-error hover:bg-bg-card-hover disabled:opacity-40">
+                className="min-h-8 rounded-md px-3 py-1.5 text-meta text-status-error hover:bg-bg-card-hover disabled:opacity-40">
                 Cancel active workflow
               </button>
             </div>
@@ -235,7 +235,7 @@ export function AgentReviewButton({ node, providerList, label }: { node: AgentNo
           </>}
         </div>
         <footer className="shrink-0 space-y-2 border-t border-border-subtle px-4 py-3">
-          {error && <p role="alert" tabIndex={0} className="max-h-[25dvh] overflow-y-auto text-sm text-status-error wrap-anywhere">{error}</p>}
+          {error && <p role="alert" tabIndex={0} className="max-h-[25dvh] overflow-y-auto text-meta text-status-error wrap-anywhere">{error}</p>}
           <div className="flex flex-wrap justify-end gap-2">
             <button type="button" disabled={busy} onClick={close}
               className="min-h-8 rounded-md border border-border-strong px-3 py-1.5 text-label text-text-secondary hover:bg-bg-card-hover hover:text-text-primary disabled:opacity-40">Cancel</button>

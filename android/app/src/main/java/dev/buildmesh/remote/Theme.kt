@@ -20,10 +20,10 @@ import androidx.compose.ui.unit.sp
 // Mirrors the dark tokens in src/App.css and DESIGN.md.
 object MeshColors {
     val background = Color(0xff0a0a0e)
-    val surface = Color(0xff111116)
-    val overlay = Color(0xff15151c)
-    val card = Color(0xff16161d)
-    val cardHover = Color(0xff1b1b23)
+    val surface = Color(0xff131318)
+    val overlay = Color(0xff1c1c24)
+    val card = Color(0xff1a1a21)
+    val cardHover = Color(0xff21212a)
     val input = Color(0xff0e0e13)
     val selection = Color(0xff1a2a3a)
     val borderStrong = Color.White.copy(alpha = 0.14f)
@@ -31,7 +31,7 @@ object MeshColors {
     val borderSubtle = Color.White.copy(alpha = 0.05f)
     val text = Color(0xffe2e8f0)
     val secondary = Color(0xff94a3b8)
-    val muted = Color(0xff7a8492)
+    val muted = Color(0xff8690a0)
     val accent = Color(0xff00d4ff)
     val violet = Color(0xff8b5cf6)
     val green = Color(0xff22c55e)

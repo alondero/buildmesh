@@ -89,7 +89,7 @@ export function DiffFileNavDrawer({
       aria-label="Changed files in this changeset"
       className="w-64 shrink-0 border-r border-border-subtle bg-bg-surface flex flex-col min-h-0"
     >
-      <div className="px-3 py-2 border-b border-border-subtle text-2xs uppercase tracking-wide text-text-muted font-medium">
+      <div className="px-3 py-2 border-b border-border-subtle text-micro uppercase tracking-wide text-text-muted font-medium">
         Changed files
         {list && list.files.length < list.total && (
           <span className="block normal-case tracking-normal text-text-muted">
@@ -101,7 +101,7 @@ export function DiffFileNavDrawer({
         <div
           role="alert"
           data-testid="diff-file-nav-error"
-          className="px-3 py-2 text-2xs text-accent-red"
+          className="px-3 py-2 text-micro text-accent-red"
         >
           {error}
         </div>
@@ -112,7 +112,7 @@ export function DiffFileNavDrawer({
       ) : list.files.length === 0 ? (
         <div
           data-testid="diff-file-nav-empty"
-          className="px-3 py-2 text-2xs text-text-muted italic"
+          className="px-3 py-2 text-micro text-text-muted italic"
         >
           No changes
         </div>
@@ -158,7 +158,7 @@ function DrawerRow({
       data-testid="diff-file-nav-row"
       data-path={file.path}
       aria-current={isCurrent ? 'true' : undefined}
-      className={`w-full text-left px-3 py-1.5 flex items-center gap-2 text-2xs font-mono transition-colors border-b border-border-subtle ${
+      className={`w-full text-left px-3 py-1.5 flex items-center gap-2 text-micro font-mono transition-colors border-b border-border-subtle ${
         isCurrent
           ? 'bg-accent-cyan/10 text-text-primary'
           : 'hover:bg-bg-card text-text-secondary'

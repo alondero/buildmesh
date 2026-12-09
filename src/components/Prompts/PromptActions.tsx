@@ -33,7 +33,7 @@ export function PromptActions({ name, custom, disabled, onEdit, onDuplicate, onD
         tabIndex={activeIndex === index ? 0 : -1} onFocus={() => setActiveIndex(index)}
         onMouseEnter={event => event.currentTarget.focus()}
         onClick={() => { close(); action.run(); }}
-        className={`block min-h-6 w-full rounded-md px-2 py-1.5 text-left text-xs ${activeIndex === index ? 'bg-bg-selection text-text-primary' : 'text-text-secondary'}`}>
+        className={`block min-h-6 w-full rounded-md px-2 py-1.5 text-left text-micro ${activeIndex === index ? 'bg-bg-selection text-text-primary' : 'text-text-secondary'}`}>
         {action.label}
       </button>)}
     </div>, document.body)}
