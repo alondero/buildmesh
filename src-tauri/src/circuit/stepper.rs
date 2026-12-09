@@ -241,7 +241,7 @@ impl RunView {
                 .get(&format!("node.{}.evidence.{}", step.node_id, step.attempt))
                 .is_some_and(|json| {
                     serde_json::from_str::<super::observation::WorkEvidence>(json)
-                        .map_or(true, |evidence| evidence.conflicted)
+                        .map_or(true, |evidence| evidence.may_belong_to_another_session())
                 })
         })
     }
