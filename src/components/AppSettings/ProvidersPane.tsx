@@ -254,7 +254,7 @@ export function ProvidersPane({ onManageConfigurations }: { onManageConfiguratio
       )}
 
       {!routingReady && <ResourceLoadStatus resource="routing" state={resources.routing} onRetry={() => retryResource('routing')} />}
-      {!providersLoaded && routingLoaded && <p className="mb-3 text-sm text-text-secondary">Saved routing choices are ready. Runtime checks are pending; a route that has not been checked yet still launches — Buildmesh checks it in the background and warns you if the pairing does not work. Confirm harness login before launching.</p>}
+      {!providersLoaded && routingLoaded && <p className="mb-3 text-meta text-text-secondary">Saved routing choices are ready. Runtime checks are pending; a route that has not been checked yet still launches — Buildmesh checks it in the background and warns you if the pairing does not work. Confirm harness login before launching.</p>}
       <SettingsSection
         title="Provider defaults"
         description={
@@ -377,13 +377,13 @@ export function ProvidersPane({ onManageConfigurations }: { onManageConfiguratio
           />
         </SettingsRow>
         {namingProvider === 'anthropic' && (
-          <p className="pb-2 text-sm text-text-muted">
+          <p className="pb-2 text-meta text-text-muted">
             Built-in Anthropic is pinned to a haiku tier so the rename doesn&apos;t
             inherit your main subscription default.
           </p>
         )}
         {namingProvider === null && (
-          <p className="pb-2 text-sm text-text-muted">
+          <p className="pb-2 text-meta text-text-muted">
             Auto-naming is off. New nodes keep random adjective-adjective-noun slugs.
             You can always rename manually from the sidebar.
           </p>

@@ -20,7 +20,7 @@ export function ReviewRoundLimit({ value, busy, onChange, label = 'Review rounds
 }) {
   const id = useId();
   return (
-    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-2xs">
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-micro">
       <label htmlFor={id} className="text-text-secondary">{label}</label>
       <select id={id} value={value} disabled={busy} onChange={(event) => onChange(Number(event.target.value))}
         title="Maximum review rounds. Lowering this lets the current round finish. Unlimited keeps allowing another round until approval."

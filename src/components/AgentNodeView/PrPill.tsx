@@ -215,7 +215,7 @@ export function PrPill({ nodeId, meshId, gitPath, openPr, providers, compact = f
         data-testid="pr-pill-trigger"
         className={compact
           ? 'flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-accent-green/10 text-accent-green ring-1 ring-inset ring-accent-green/30 hover:bg-accent-green/20 transition-colors'
-          : 'text-2xs font-mono px-1.5 py-0.5 rounded-full leading-none font-medium select-none cursor-pointer whitespace-nowrap bg-accent-green/10 text-accent-green ring-1 ring-inset ring-accent-green/30 hover:bg-accent-green/20 transition-colors flex-shrink-0'}
+          : 'text-micro font-mono px-1.5 py-0.5 rounded-full leading-none font-medium select-none cursor-pointer whitespace-nowrap bg-accent-green/10 text-accent-green ring-1 ring-inset ring-accent-green/30 hover:bg-accent-green/20 transition-colors flex-shrink-0'}
       >
         {compact ? (
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -244,7 +244,7 @@ export function PrPill({ nodeId, meshId, gitPath, openPr, providers, compact = f
             onClick={handleOpen}
             aria-label={`Open pull request #${openPr.number} on GitHub`}
             title={merging ? 'Merge in progress' : openPr.url}
-            className="w-full px-3 py-1.5 text-left text-xs text-text-primary hover:bg-bg-base hover:text-accent-cyan transition-colors aria-disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:hover:bg-transparent aria-disabled:hover:text-text-primary"
+            className="w-full px-3 py-1.5 text-left text-micro text-text-primary hover:bg-bg-base hover:text-accent-cyan transition-colors aria-disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:hover:bg-transparent aria-disabled:hover:text-text-primary"
           >
             <span className="inline-flex items-center gap-1">
               Open on GitHub
@@ -259,7 +259,7 @@ export function PrPill({ nodeId, meshId, gitPath, openPr, providers, compact = f
               onClick={(e) => e.stopPropagation()}
               aria-label={`Merging pull request #${openPr.number}`}
               title="Merge in progress"
-              className="w-full px-3 py-1.5 text-left text-xs text-text-muted animate-pulse cursor-wait"
+              className="w-full px-3 py-1.5 text-left text-micro text-text-muted animate-pulse cursor-wait"
             >
               Merging…
             </button>
@@ -271,7 +271,7 @@ export function PrPill({ nodeId, meshId, gitPath, openPr, providers, compact = f
                 onClick={handleMerge}
                 aria-label={`Confirm squash merge of pull request #${openPr.number}`}
                 title="Confirm squash merge"
-                className="w-full px-3 py-1.5 text-left text-xs font-medium text-accent-green hover:bg-accent-green/15 transition-colors"
+                className="w-full px-3 py-1.5 text-left text-micro font-medium text-accent-green hover:bg-accent-green/15 transition-colors"
               >
                 Confirm squash merge
               </button>
@@ -281,7 +281,7 @@ export function PrPill({ nodeId, meshId, gitPath, openPr, providers, compact = f
                 onClick={handleCancelConfirm}
                 aria-label={`Cancel merge of pull request #${openPr.number}`}
                 title="Cancel"
-                className="w-full px-3 py-1.5 text-left text-xs text-text-muted hover:bg-bg-base hover:text-text-secondary transition-colors"
+                className="w-full px-3 py-1.5 text-left text-micro text-text-muted hover:bg-bg-base hover:text-text-secondary transition-colors"
               >
                 Cancel
               </button>
@@ -294,7 +294,7 @@ export function PrPill({ nodeId, meshId, gitPath, openPr, providers, compact = f
               onClick={(e) => e.stopPropagation()}
               aria-label={`Merge pull request #${openPr.number} (unavailable for drafts)`}
               title="Draft PR can't be merged yet"
-              className="w-full px-3 py-1.5 text-left text-xs text-text-muted opacity-50 cursor-not-allowed"
+              className="w-full px-3 py-1.5 text-left text-micro text-text-muted opacity-50 cursor-not-allowed"
             >
               Merge (squash &amp; delete branch)
             </button>
@@ -306,7 +306,7 @@ export function PrPill({ nodeId, meshId, gitPath, openPr, providers, compact = f
               onClick={handleArmConfirm}
               aria-label={`Merge pull request #${openPr.number}`}
               title="Merge pull request (squash & delete branch)"
-              className="w-full px-3 py-1.5 text-left text-xs text-text-primary hover:bg-bg-base hover:text-accent-cyan transition-colors"
+              className="w-full px-3 py-1.5 text-left text-micro text-text-primary hover:bg-bg-base hover:text-accent-cyan transition-colors"
             >
               Merge (squash &amp; delete branch)
             </button>
@@ -319,12 +319,12 @@ export function PrPill({ nodeId, meshId, gitPath, openPr, providers, compact = f
             data-testid="pr-spawn-reviewer"
             aria-label={`Spawn reviewer agent for pull request #${openPr.number}`}
             title={merging ? 'Merge in progress' : 'Spawn a reviewer agent for this PR in its own worktree'}
-            className="w-full border-t border-border-subtle px-3 py-1.5 text-left text-xs text-text-primary hover:bg-bg-base hover:text-accent-cyan transition-colors aria-disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:hover:bg-transparent aria-disabled:hover:text-text-primary"
+            className="w-full border-t border-border-subtle px-3 py-1.5 text-left text-micro text-text-primary hover:bg-bg-base hover:text-accent-cyan transition-colors aria-disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:hover:bg-transparent aria-disabled:hover:text-text-primary"
           >
             Spawn reviewer agent…
           </button>
           {mergeError && (
-            <p role="alert" className="text-2xs text-status-error px-3 py-1 max-w-[240px] break-words">
+            <p role="alert" className="text-micro text-status-error px-3 py-1 max-w-[240px] break-words">
               {mergeError}
             </p>
           )}

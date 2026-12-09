@@ -163,7 +163,7 @@ export function BuildRunDropdown({ node, onBuildRun }: BuildRunDropdownProps) {
             role="menuitem"
             tabIndex={activeIndex === 0 ? 0 : -1}
             onClick={handleBuild}
-            className="w-full px-3 py-1.5 text-left text-xs text-text-primary hover:bg-bg-card-hover transition-colors"
+            className="w-full px-3 py-1.5 text-left text-micro text-text-primary hover:bg-bg-card-hover transition-colors"
           >
             {node.use_worktree ? 'Build from worktree' : 'Build'}
           </button>
@@ -171,7 +171,7 @@ export function BuildRunDropdown({ node, onBuildRun }: BuildRunDropdownProps) {
             role="menuitem"
             tabIndex={activeIndex === 1 ? 0 : -1}
             onClick={handleRun}
-            className="w-full px-3 py-1.5 text-left text-xs text-text-primary hover:bg-bg-card-hover transition-colors"
+            className="w-full px-3 py-1.5 text-left text-micro text-text-primary hover:bg-bg-card-hover transition-colors"
           >
             {node.use_worktree ? 'Run from worktree' : 'Run'}
           </button>
@@ -180,7 +180,7 @@ export function BuildRunDropdown({ node, onBuildRun }: BuildRunDropdownProps) {
             role="menuitem"
             tabIndex={activeIndex === 2 ? 0 : -1}
             onClick={handleTerminal}
-            className="w-full px-3 py-1.5 text-left text-xs text-text-primary hover:bg-bg-card-hover transition-colors"
+            className="w-full px-3 py-1.5 text-left text-micro text-text-primary hover:bg-bg-card-hover transition-colors"
           >
             {node.use_worktree ? 'Terminal in worktree' : 'Terminal'}
           </button>

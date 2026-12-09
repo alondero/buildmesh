@@ -191,7 +191,7 @@ describe('theme text-token contrast (#732)', () => {
 //
 // Each entry's `fragment` MUST be unique to the load-bearing line we want
 // to guard (not just shared with the className prefix). Using a generic
-// fragment like `text-2xs` would also match an unrelated `Badge` helper
+// fragment like `text-micro` would also match an unrelated `Badge` helper
 // somewhere else in the file and produce confusing false-positives; pin
 // the JSX body of the line, or a tail fragment that only appears on the
 // className line being guarded.
@@ -201,24 +201,24 @@ describe('load-bearing text-text-muted sites promoted to text-text-secondary (#7
     {
       file: 'src/components/Probe/RepositoryTab.tsx',
       // Repo path (line 882) — uniquely identified by the trailing
-      // `truncate flex-1 min-w-0` that no other `text-2xs font-mono`
+      // `truncate flex-1 min-w-0` that no other `text-micro font-mono`
       // line in this file uses.
       fragment: 'truncate flex-1 min-w-0',
       mustNotContain: 'text-text-muted',
     },
     {
       file: 'src/components/Probe/RepositoryTab.tsx',
-      // Remote-tracking branch (line 1121) — the `text-2xs font-mono`
+      // Remote-tracking branch (line 1121) — the `text-micro font-mono`
       // prefix with `px-1 truncate` tail is unique to this site (the
       // repo-path line uses `flex-1 min-w-0` instead).
-      fragment: 'text-2xs font-mono text-text-',
+      fragment: 'text-micro font-mono text-text-',
       mustNotContain: 'text-text-muted',
     },
     {
       file: 'src/components/Probe/RepositoryTab.tsx',
       // Ahead/behind counts (line 987). Anchor on the body content
       // `↑{b.ahead}` so the assertion cannot be confused with the
-      // decorative Badge helper that also uses `text-2xs`.
+      // decorative Badge helper that also uses `text-micro`.
       fragment: '↑{b.ahead}',
       mustNotContain: 'text-text-muted',
     },
@@ -233,7 +233,7 @@ describe('load-bearing text-text-muted sites promoted to text-text-secondary (#7
       // The probe header's subject label — the disclosure that took over from
       // Probe Context Pins (#2073), promoted to a legible weight in #2075.
       // Anchored on the whole className, which is unique to this span (the
-      // mode line below it uses `text-2xs text-text-secondary truncate` in the
+      // mode line below it uses `text-micro text-text-secondary truncate` in the
       // other order).
       fragment: 'truncate min-w-0 text-label font-medium text-text-primary',
       mustNotContain: 'text-text-muted',
@@ -259,7 +259,7 @@ describe('load-bearing text-text-muted sites promoted to text-text-secondary (#7
       file: 'src/components/shared/PathHeader.tsx',
       // Active file path in the project files tab header. The header itself
       // was lifted out of ProjectFilesTab into the shared PathHeader.
-      fragment: 'text-xs font-mono text-text-secondary truncate flex-1 min-w-0',
+      fragment: 'text-micro font-mono text-text-secondary truncate flex-1 min-w-0',
       mustNotContain: 'text-text-muted',
     },
     {
@@ -267,7 +267,7 @@ describe('load-bearing text-text-muted sites promoted to text-text-secondary (#7
       // Risk-text paragraph (line 49) the user reads before clicking
       // the destructive "Remove" button. The user must be able to read
       // what they're confirming.
-      fragment: 'text-xs text-text-secondary mb-2',
+      fragment: 'text-micro text-text-secondary mb-2',
       mustNotContain: 'text-text-muted',
     },
     {
@@ -290,7 +290,7 @@ describe('load-bearing text-text-muted sites promoted to text-text-secondary (#7
       // className tail — `{activeMeshPath}` only appears on the `value=`
       // line, not the className line, so it would let a className
       // revert slip through.
-      fragment: 'bg-bg-surface border border-border-subtle rounded-md px-2 py-1.5 text-xs text-text-',
+      fragment: 'bg-bg-surface border border-border-subtle rounded-md px-2 py-1.5 text-micro text-text-',
       mustNotContain: 'text-text-muted',
     },
   ];

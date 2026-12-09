@@ -64,13 +64,13 @@ interface DialogFailure {
   recoveries?: Array<'retry' | 'change-folder'>;
 }
 
-const SECTION_LABEL = 'text-2xs uppercase tracking-wide text-text-muted mb-1.5';
+const SECTION_LABEL = 'text-micro uppercase tracking-wide text-text-muted mb-1.5';
 const PICKER_BUTTON =
-  'px-3 py-1.5 text-xs text-text-secondary hover:text-text-primary hover:bg-bg-card-hover border border-border-strong rounded-md transition-colors disabled:opacity-50';
+  'px-3 py-1.5 text-micro text-text-secondary hover:text-text-primary hover:bg-bg-card-hover border border-border-strong rounded-md transition-colors disabled:opacity-50';
 const PATH_PREVIEW =
-  'mt-1.5 text-xs font-mono text-text-secondary bg-bg-card border border-border-subtle rounded-md px-2 py-1 break-all';
+  'mt-1.5 text-micro font-mono text-text-secondary bg-bg-card border border-border-subtle rounded-md px-2 py-1 break-all';
 const TAB_BUTTON =
-  'flex-1 rounded-md px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed ';
+  'flex-1 rounded-md px-3 py-1.5 text-micro font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed ';
 const TAB_ACTIVE = 'bg-accent-cyan/15 text-accent-cyan';
 const TAB_IDLE = 'text-text-secondary hover:text-text-primary';
 
@@ -483,7 +483,7 @@ export function MeshCreateModal({ onClose, defaultColor }: MeshCreateModalProps)
       defaultFocusRef={folderButtonRef}
     >
       <div className="flex items-start justify-between mb-4 shrink-0">
-        <h2 id="mesh-create-title" className="text-sm font-semibold text-text-primary">
+        <h2 id="mesh-create-title" className="text-meta font-semibold text-text-primary">
           New mesh
         </h2>
         {/* While a clone runs, this control hides the progress. It must not
@@ -519,7 +519,7 @@ export function MeshCreateModal({ onClose, defaultColor }: MeshCreateModalProps)
           Clone from GitHub
         </button>
       </div>
-      <p className="mb-4 text-2xs text-text-secondary" data-testid="mesh-create-source-hint">
+      <p className="mb-4 text-micro text-text-secondary" data-testid="mesh-create-source-hint">
         {source === 'open'
           ? 'Recommended for a repository you already have. Buildmesh uses that folder as the mesh root; agents work in their own worktrees of it.'
           : 'Recommended for trying Buildmesh, or for a repository that is not on this machine yet. Buildmesh clones it into the folder you choose below.'}
@@ -541,7 +541,7 @@ export function MeshCreateModal({ onClose, defaultColor }: MeshCreateModalProps)
                 {picking ? 'Choosing…' : folder ? 'Change folder…' : 'Choose folder…'}
               </button>
               {folder && (
-                <span className="text-xs font-medium text-text-primary truncate">{folder.name}</span>
+                <span className="text-micro font-medium text-text-primary truncate">{folder.name}</span>
               )}
             </div>
             {folder && <p className={PATH_PREVIEW}>{folder.path}</p>}
@@ -591,7 +591,7 @@ export function MeshCreateModal({ onClose, defaultColor }: MeshCreateModalProps)
               placeholder="owner/repo or https://github.com/owner/repo"
               spellCheck={false}
               autoComplete="off"
-              className="w-full px-2 py-1.5 text-xs bg-bg-input border border-border-default rounded-md text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent-cyan transition-colors disabled:opacity-50"
+              className="w-full px-2 py-1.5 text-micro bg-bg-input border border-border-default rounded-md text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent-cyan transition-colors disabled:opacity-50"
             />
           </div>
 
@@ -609,7 +609,7 @@ export function MeshCreateModal({ onClose, defaultColor }: MeshCreateModalProps)
                 {picking ? 'Choosing…' : parent ? 'Change folder…' : 'Choose parent folder…'}
               </button>
               {parent && (
-                <span className="text-xs font-medium text-text-primary truncate">
+                <span className="text-micro font-medium text-text-primary truncate">
                   {parent.name}
                 </span>
               )}
@@ -617,14 +617,14 @@ export function MeshCreateModal({ onClose, defaultColor }: MeshCreateModalProps)
             {destination ? (
               <>
                 <p className={PATH_PREVIEW}>{destination}</p>
-                <p className="mt-1.5 text-2xs text-text-muted">
+                <p className="mt-1.5 text-micro text-text-muted">
                   Cloned into a new {repoName} folder here. Agents then work in their own worktrees
                   of that clone; this folder is only where it lands.
                 </p>
               </>
             ) : (
               parent && (
-                <p className="mt-1.5 text-2xs text-text-muted">
+                <p className="mt-1.5 text-micro text-text-muted">
                   Enter a repository above to see the destination path.
                 </p>
               )
@@ -656,7 +656,7 @@ export function MeshCreateModal({ onClose, defaultColor }: MeshCreateModalProps)
       />
 
       <div className="mb-5 flex items-center gap-3">
-        <span id="mesh-create-color-label" className="text-2xs uppercase tracking-wide text-text-muted">
+        <span id="mesh-create-color-label" className="text-micro uppercase tracking-wide text-text-muted">
           Colour <span className="normal-case">(optional)</span>
         </span>
         <MeshColorPicker value={color} onChange={setColor} labelId="mesh-create-color-label" />
@@ -674,11 +674,11 @@ export function MeshCreateModal({ onClose, defaultColor }: MeshCreateModalProps)
       {hidingProgress && (
         <>
           {joinedExisting && (
-            <p role="status" className="mb-1 text-xs text-text-secondary">
+            <p role="status" className="mb-1 text-micro text-text-secondary">
               A clone of this repository into this destination is already running — this joined it.
             </p>
           )}
-          <p role="status" className="mb-3 text-xs text-text-secondary">
+          <p role="status" className="mb-3 text-micro text-text-secondary">
             The clone continues in the background. Closing this dialog hides the progress — it does
             not stop the clone.
           </p>
@@ -697,7 +697,7 @@ export function MeshCreateModal({ onClose, defaultColor }: MeshCreateModalProps)
         <button
           type="button"
           onClick={onClose}
-          className="px-3 py-1.5 text-xs text-text-secondary hover:text-text-primary border border-border-subtle rounded-md transition-colors"
+          className="px-3 py-1.5 text-micro text-text-secondary hover:text-text-primary border border-border-subtle rounded-md transition-colors"
         >
           {hidingProgress ? 'Hide progress' : 'Cancel'}
         </button>
@@ -705,7 +705,7 @@ export function MeshCreateModal({ onClose, defaultColor }: MeshCreateModalProps)
           type="button"
           onClick={source === 'open' ? handleCreate : handleClone}
           disabled={!canSubmit || busy}
-          className="px-3 py-1.5 text-xs font-medium border border-transparent bg-accent-cyan/80 text-on-accent-cyan hover:bg-accent-cyan active:bg-accent-blue disabled:bg-bg-card-hover disabled:text-text-muted rounded-md transition-colors disabled:cursor-not-allowed"
+          className="px-3 py-1.5 text-micro font-medium border border-transparent bg-accent-cyan/80 text-on-accent-cyan hover:bg-accent-cyan active:bg-accent-blue disabled:bg-bg-card-hover disabled:text-text-muted rounded-md transition-colors disabled:cursor-not-allowed"
         >
           {primaryLabel}
         </button>

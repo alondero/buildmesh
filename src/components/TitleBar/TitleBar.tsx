@@ -140,7 +140,7 @@ function NavigationControls() {
         // (#2421, re-derived for #2683's grid search). max-w-full lets the
         // grid search and the native caption controls claim their required
         // space first.
-        className="@container flex h-10 w-[clamp(20rem,calc(100vw_-_1820px),640px)] min-w-0 max-w-full items-center gap-2 rounded-md border border-border-default bg-bg-base px-3 text-sm text-text-muted transition-colors hover:border-accent-cyan/50 hover:text-text-primary"
+        className="@container flex h-10 w-[clamp(20rem,calc(100vw_-_1820px),640px)] min-w-0 max-w-full items-center gap-2 rounded-md border border-border-default bg-bg-base px-3 text-meta text-text-muted transition-colors hover:border-accent-cyan/50 hover:text-text-primary"
       >
         <SearchIcon className="h-4 w-4 shrink-0" />
         <span className="min-w-0 flex-1 truncate text-left">Search or open…</span>
@@ -162,7 +162,7 @@ function NavigationControls() {
             rather than its content width, so it hid the chip while the field
             still had room for it (#2421 review). */}
         {SEARCH_SHORTCUT_LABEL !== '' && (
-          <kbd className="shrink-0 rounded-md border border-border-default bg-bg-card px-1.5 py-0.5 font-mono text-sm text-text-muted max-[1699px]:hidden @max-[216px]:hidden">
+          <kbd className="shrink-0 rounded-md border border-border-default bg-bg-card px-1.5 py-0.5 font-mono text-meta text-text-muted max-[1699px]:hidden @max-[216px]:hidden">
             {SEARCH_SHORTCUT_LABEL}
           </kbd>
         )}

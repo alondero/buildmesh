@@ -207,7 +207,7 @@ function CircuitCreateForm({
           }}
           aria-label="Circuit blueprint"
           data-testid="circuit-blueprint-select"
-          className="px-1.5 py-0.5 bg-bg-surface border border-border-subtle rounded-md text-xs text-text-primary focus:outline-none"
+          className="px-1.5 py-0.5 bg-bg-surface border border-border-subtle rounded-md text-micro text-text-primary focus:outline-none"
         >
           <option value="walking_skeleton">Walking skeleton</option>
           <option value="issue_driven_autopilot_review">Issue-driven Autopilot + PR review</option>
@@ -218,7 +218,7 @@ function CircuitCreateForm({
           aria-label="Circuit trigger"
           data-testid="circuit-trigger-select"
           disabled={isReviewBlueprint}
-          className="px-1.5 py-0.5 bg-bg-surface border border-border-subtle rounded-md text-xs text-text-primary focus:outline-none"
+          className="px-1.5 py-0.5 bg-bg-surface border border-border-subtle rounded-md text-micro text-text-primary focus:outline-none"
         >
           <option value="manual">Manual</option>
           <option value="interval">Interval</option>
@@ -226,7 +226,7 @@ function CircuitCreateForm({
           <option value="github_pr_label">PR label</option>
         </select>
         {isReviewBlueprint && (
-          <span className="text-xs text-text-muted" title="This blueprint is triggered by labelled GitHub issues.">
+          <span className="text-micro text-text-muted" title="This blueprint is triggered by labelled GitHub issues.">
             GitHub issue trigger
           </span>
         )}
@@ -237,11 +237,11 @@ function CircuitCreateForm({
             placeholder="Label (e.g. buildmesh:run)"
             aria-label="Trigger label"
             data-testid="circuit-trigger-label-input"
-            className="flex-1 min-w-0 px-2 py-0.5 bg-bg-surface border border-border-subtle rounded-md text-xs text-text-primary focus:outline-none"
+            className="flex-1 min-w-0 px-2 py-0.5 bg-bg-surface border border-border-subtle rounded-md text-micro text-text-primary focus:outline-none"
           />
         )}
         {effectiveTriggerKind === 'interval' && (
-          <label className="flex items-center gap-1 text-xs text-text-muted shrink-0">
+          <label className="flex items-center gap-1 text-micro text-text-muted shrink-0">
             every
             <input
               type="number"
@@ -250,7 +250,7 @@ function CircuitCreateForm({
               onChange={(e) => setIntervalSeconds(Number(e.target.value) || 300)}
               aria-label="Interval seconds"
               data-testid="circuit-interval-input"
-              className="w-16 px-1.5 py-0.5 bg-bg-surface border border-border-subtle rounded-md text-xs text-text-primary focus:outline-none"
+              className="w-16 px-1.5 py-0.5 bg-bg-surface border border-border-subtle rounded-md text-micro text-text-primary focus:outline-none"
             />
             s
           </label>
@@ -309,7 +309,7 @@ function SortableQueueRow({
           aria-roledescription="sortable"
           aria-label={`Reorder run ${entry.run.id}`}
           title="Drag to reorder (arrow keys work when focused)"
-          className="text-text-muted hover:text-text-secondary cursor-grab active:cursor-grabbing text-2xs select-none focus:outline-none focus-visible:ring-1 focus-visible:ring-accent-cyan rounded-sm shrink-0 px-0.5"
+          className="text-text-muted hover:text-text-secondary cursor-grab active:cursor-grabbing text-micro select-none focus:outline-none focus-visible:ring-1 focus-visible:ring-accent-cyan rounded-sm shrink-0 px-0.5"
           data-testid={`queue-drag-${entry.run.id}`}
         >
           ⋮⋮
@@ -323,10 +323,10 @@ function SortableQueueRow({
           data-testid={`queue-select-${entry.run.id}`}
           className="mt-0.5 shrink-0 disabled:opacity-40"
         />
-        <span className="text-2xs font-mono text-text-secondary shrink-0">
+        <span className="text-micro font-mono text-text-secondary shrink-0">
           {entry.queue_rank}
         </span>
-        <span className="text-xs text-text-primary break-words min-w-0 flex-1">
+        <span className="text-micro text-text-primary break-words min-w-0 flex-1">
           {recordedLabel(parseRunContext(entry.run.context_json)) ?? entry.circuit_name}
         </span>
       </div>
@@ -337,7 +337,7 @@ function SortableQueueRow({
           disabled={busy || index === 0}
           aria-label={`Move run ${entry.run.id} up`}
           title="Move up one"
-          className="min-h-[24px] min-w-[24px] px-1 text-xs text-text-muted hover:text-text-primary disabled:opacity-30"
+          className="min-h-[24px] min-w-[24px] px-1 text-micro text-text-muted hover:text-text-primary disabled:opacity-30"
         >
           ↑
         </button>
@@ -347,7 +347,7 @@ function SortableQueueRow({
           disabled={busy || index === total - 1}
           aria-label={`Move run ${entry.run.id} down`}
           title="Move down one"
-          className="min-h-[24px] min-w-[24px] px-1 text-xs text-text-muted hover:text-text-primary disabled:opacity-30"
+          className="min-h-[24px] min-w-[24px] px-1 text-micro text-text-muted hover:text-text-primary disabled:opacity-30"
         >
           ↓
         </button>
@@ -357,7 +357,7 @@ function SortableQueueRow({
           disabled={busy || index === 0}
           aria-label={`Move run ${entry.run.id} to top`}
           title="Move to top"
-          className="min-h-[24px] min-w-[24px] px-1 text-2xs text-text-muted hover:text-text-primary disabled:opacity-30"
+          className="min-h-[24px] min-w-[24px] px-1 text-micro text-text-muted hover:text-text-primary disabled:opacity-30"
         >
           ⤒
         </button>
@@ -367,7 +367,7 @@ function SortableQueueRow({
           disabled={busy || index === total - 1}
           aria-label={`Move run ${entry.run.id} to bottom`}
           title="Move to bottom"
-          className="min-h-[24px] min-w-[24px] px-1 text-2xs text-text-muted hover:text-text-primary disabled:opacity-30"
+          className="min-h-[24px] min-w-[24px] px-1 text-micro text-text-muted hover:text-text-primary disabled:opacity-30"
         >
           ⤓
         </button>
@@ -376,12 +376,12 @@ function SortableQueueRow({
           onClick={() => onCancel(entry.run.id)}
           disabled={busy}
           aria-label={`Cancel run ${entry.run.id}`}
-          className="px-1.5 py-0.5 text-2xs rounded-md text-status-error hover:bg-status-error/10 disabled:opacity-40"
+          className="px-1.5 py-0.5 text-micro rounded-md text-status-error hover:bg-status-error/10 disabled:opacity-40"
         >
           Cancel
         </button>
       </div>
-      <p className="mt-1 text-2xs font-mono text-text-muted break-all pl-4">
+      <p className="mt-1 text-micro font-mono text-text-muted break-all pl-4">
         {entry.circuit_name} · Run #{entry.run.id}
       </p>
       {/* Pending runs live in the queue (not the ledger); surface
@@ -389,7 +389,7 @@ function SortableQueueRow({
           see *why* the run is parked (#1475). Reads from the
           mesh-level budget the worker checks. */}
       <p
-        className="mt-1 text-2xs text-text-muted break-words pl-4"
+        className="mt-1 text-micro text-text-muted break-words pl-4"
         data-testid={`queue-pending-reason-${entry.run.id}`}
       >
         {waitReason ? `Last checked: ${queueWaitText(waitReason)}` : pendingAdmissionDetail({ meshRunCapacity, meshActiveRuns })}
@@ -878,9 +878,9 @@ export function CircuitsProbeTab() {
 
   return (
     // Layout only — see the "Scroll ownership" note in the file header.
-    <div className="flex flex-col h-full min-h-0 text-sm" data-testid="circuits-probe-tab">
+    <div className="flex flex-col h-full min-h-0 text-meta" data-testid="circuits-probe-tab">
       <div className="px-3 py-2 border-b border-border-subtle shrink-0">
-        <p className="text-xs text-text-secondary mb-2" role="status" data-testid="circuits-status">
+        <p className="text-micro text-text-secondary mb-2" role="status" data-testid="circuits-status">
           {loadError !== null ? 'Circuits unavailable' : snapshotReady ? statusText : 'Loading circuits…'}
         </p>
 
@@ -888,13 +888,13 @@ export function CircuitsProbeTab() {
           items={circuitViewItems} value={view} onChange={setView} />
       </div>
       {(loadError !== null || actionError !== null) && (
-        <div className="px-3 py-1 text-xs text-status-error shrink-0 break-words" role="alert">
+        <div className="px-3 py-1 text-micro text-status-error shrink-0 break-words" role="alert">
           {actionError ?? loadError}
         </div>
       )}
       {focusNotice !== null && (
         <div
-          className="px-3 py-1 text-xs text-text-secondary shrink-0 break-words"
+          className="px-3 py-1 text-micro text-text-secondary shrink-0 break-words"
           role="status"
           data-testid="circuits-focus-notice"
         >
@@ -913,9 +913,9 @@ export function CircuitsProbeTab() {
               placeholder="Find issue, PR or circuit…"
               aria-label="Filter history"
               data-testid="history-search-input"
-              className="flex-1 min-w-0 px-2 py-1 bg-bg-surface border border-border-subtle rounded-md text-xs text-text-primary focus:outline-none"
+              className="flex-1 min-w-0 px-2 py-1 bg-bg-surface border border-border-subtle rounded-md text-micro text-text-primary focus:outline-none"
             />
-            <label className="flex items-center gap-1 text-2xs text-text-muted shrink-0">
+            <label className="flex items-center gap-1 text-micro text-text-muted shrink-0">
               <input
                 type="checkbox"
                 checked={historyAttentionOnly}
@@ -936,7 +936,7 @@ export function CircuitsProbeTab() {
                     }}
                     disabled={busy}
                     data-testid="history-dismiss-all-confirm"
-                    className="px-1.5 py-0.5 text-2xs rounded-md bg-accent-cyan/15 text-accent-cyan disabled:opacity-40"
+                    className="px-1.5 py-0.5 text-micro rounded-md bg-accent-cyan/15 text-accent-cyan disabled:opacity-40"
                   >
                     Dismiss {attentionCount.count}
                   </button>
@@ -945,7 +945,7 @@ export function CircuitsProbeTab() {
                     onClick={() => setConfirmDismissAllAttention(false)}
                     disabled={busy}
                     data-testid="history-dismiss-all-cancel"
-                    className="px-1.5 py-0.5 text-2xs rounded-md text-text-muted disabled:opacity-40"
+                    className="px-1.5 py-0.5 text-micro rounded-md text-text-muted disabled:opacity-40"
                   >
                     Cancel
                   </button>
@@ -957,7 +957,7 @@ export function CircuitsProbeTab() {
                   disabled={busy || activeMeshId === null}
                   data-testid="history-dismiss-all"
                   title={`Acknowledge all ${attentionCount.count} runs still asking for attention on this mesh. The runs and their diagnostics stay; they stop sorting first and stop counting.`}
-                  className="px-1.5 py-0.5 text-2xs rounded-md text-accent-cyan hover:bg-accent-cyan/10 disabled:opacity-40"
+                  className="px-1.5 py-0.5 text-micro rounded-md text-accent-cyan hover:bg-accent-cyan/10 disabled:opacity-40"
                 >
                   Dismiss all ({attentionCount.count})
                 </button>
@@ -983,11 +983,11 @@ export function CircuitsProbeTab() {
               placeholder="Describe work to queue…"
               aria-label="Prompt to queue"
               data-testid="queue-prompt-input"
-              className="w-full min-w-0 resize-y px-2 py-1 bg-bg-surface border border-border-subtle rounded-md text-xs text-text-primary focus:outline-none"
+              className="w-full min-w-0 resize-y px-2 py-1 bg-bg-surface border border-border-subtle rounded-md text-micro text-text-primary focus:outline-none"
             />
             <div className="flex flex-wrap items-center gap-1.5">
               {promptReviewCircuits.length === 1 && (
-                <span className="text-2xs text-text-muted" data-testid="queue-prompt-availability">
+                <span className="text-micro text-text-muted" data-testid="queue-prompt-availability">
                   Runs on {promptReviewCircuits[0].name}
                 </span>
               )}
@@ -999,7 +999,7 @@ export function CircuitsProbeTab() {
                   }
                   aria-label="Review circuit for queued prompt"
                   data-testid="queue-prompt-circuit-select"
-                  className="max-w-full px-1.5 py-0.5 bg-bg-surface border border-border-subtle rounded-md text-2xs text-text-primary focus:outline-none"
+                  className="max-w-full px-1.5 py-0.5 bg-bg-surface border border-border-subtle rounded-md text-micro text-text-primary focus:outline-none"
                 >
                   <option value="" disabled>Choose a review circuit</option>
                   {promptReviewCircuits.map((circuit) => (
@@ -1008,7 +1008,7 @@ export function CircuitsProbeTab() {
                 </select>
               )}
               {promptReviewCircuits.length === 0 && (
-                <span className="text-2xs text-status-warning" data-testid="queue-prompt-availability">
+                <span className="text-micro text-status-warning" data-testid="queue-prompt-availability">
                   No enabled issue review circuit — create and enable one in Manage.
                 </span>
               )}
@@ -1021,7 +1021,7 @@ export function CircuitsProbeTab() {
                   (promptReviewCircuits.length > 1 && queuePromptCircuitId === null)
                 }
                 data-testid="queue-prompt-submit"
-                className="ml-auto px-2 py-1 rounded-md bg-accent-cyan/15 text-accent-cyan hover:bg-accent-cyan/25 disabled:opacity-40 text-2xs"
+                className="ml-auto px-2 py-1 rounded-md bg-accent-cyan/15 text-accent-cyan hover:bg-accent-cyan/25 disabled:opacity-40 text-micro"
               >
                 Queue prompt
               </button>
@@ -1037,7 +1037,7 @@ export function CircuitsProbeTab() {
                 }}
                 disabled={busy}
                 data-testid="queue-select-all"
-                className="px-1.5 py-0.5 text-2xs rounded-md text-text-muted hover:text-text-primary disabled:opacity-40"
+                className="px-1.5 py-0.5 text-micro rounded-md text-text-muted hover:text-text-primary disabled:opacity-40"
               >
                 {queueSelection.size === queue.length ? 'Deselect all' : 'Select all'}
               </button>
@@ -1046,7 +1046,7 @@ export function CircuitsProbeTab() {
                 onClick={() => runAction(() => cancelCircuitRuns([...queueSelection]))}
                 disabled={busy || queueSelection.size === 0}
                 data-testid="queue-cancel-selected"
-                className="px-1.5 py-0.5 text-2xs rounded-md text-status-error hover:bg-status-error/10 disabled:opacity-40"
+                className="px-1.5 py-0.5 text-micro rounded-md text-status-error hover:bg-status-error/10 disabled:opacity-40"
               >
                 Cancel selected ({queueSelection.size})
               </button>
@@ -1055,7 +1055,7 @@ export function CircuitsProbeTab() {
                 onClick={() => runAction(() => cancelCircuitRuns(queue.map((e) => e.run.id)))}
                 disabled={busy}
                 data-testid="queue-cancel-all"
-                className="px-1.5 py-0.5 text-2xs rounded-md text-status-error hover:bg-status-error/10 disabled:opacity-40"
+                className="px-1.5 py-0.5 text-micro rounded-md text-status-error hover:bg-status-error/10 disabled:opacity-40"
               >
                 Cancel all
               </button>
@@ -1070,10 +1070,10 @@ export function CircuitsProbeTab() {
         data-testid="circuits-probe-body"
       >
         {view === 'manage' && <section className="p-3 border-b border-border-subtle space-y-3">
-          <h3 className="text-xs font-semibold text-text-primary">Run capacity</h3>
+          <h3 className="text-micro font-semibold text-text-primary">Run capacity</h3>
           {meshRow && <CircuitRunCapacity key={activeMeshId} meshId={activeMeshId} capacity={meshRunCapacity} />}
-          <p className="text-2xs text-text-secondary">Paused runs still count toward run capacity. Disabling a circuit stops new automatic runs; work already in progress continues.</p>
-          <details><summary className="cursor-pointer text-xs text-accent-cyan min-h-[24px]">Create a circuit</summary>
+          <p className="text-micro text-text-secondary">Paused runs still count toward run capacity. Disabling a circuit stops new automatic runs; work already in progress continues.</p>
+          <details><summary className="cursor-pointer text-micro text-accent-cyan min-h-[24px]">Create a circuit</summary>
       <CircuitCreateForm
         busy={busy}
         newName={newName}
@@ -1106,13 +1106,13 @@ export function CircuitsProbeTab() {
                 takes the place of the attention notice it absorbed, so the
                 view does not grow. */}
             <p
-              className={`text-xs font-semibold break-words ${activitySummary.tone === 'attention' ? 'text-status-warning' : 'text-text-primary'}`}
+              className={`text-micro font-semibold break-words ${activitySummary.tone === 'attention' ? 'text-status-warning' : 'text-text-primary'}`}
               data-testid="circuit-activity-summary-label"
             >
               {activitySummary.label}
             </p>
             <p
-              className="mt-0.5 text-2xs text-text-secondary break-words"
+              className="mt-0.5 text-micro text-text-secondary break-words"
               data-testid="circuit-activity-summary-detail"
             >
               {activitySummary.detail}
@@ -1126,7 +1126,7 @@ export function CircuitsProbeTab() {
                 type="button"
                 onClick={openAttentionHistory}
                 data-testid="circuit-activity-attention-action"
-                className="mt-1.5 text-xs text-status-warning hover:underline min-h-[24px]"
+                className="mt-1.5 text-micro text-status-warning hover:underline min-h-[24px]"
               >
                 Review in History
               </button>
@@ -1136,7 +1136,7 @@ export function CircuitsProbeTab() {
                 type="button"
                 onClick={() => setView('manage')}
                 data-testid="circuit-activity-manage-action"
-                className="mt-1.5 text-xs text-accent-cyan hover:underline min-h-[24px]"
+                className="mt-1.5 text-micro text-accent-cyan hover:underline min-h-[24px]"
               >
                 Open Manage to trigger a circuit
               </button>
@@ -1144,24 +1144,24 @@ export function CircuitsProbeTab() {
           </section>
         )}
         {view === 'activity' && snapshotReady && <section className="p-3 border-b border-border-subtle" aria-label="Run slots">
-          <div className="flex justify-between gap-2 text-xs mb-2">
+          <div className="flex justify-between gap-2 text-micro mb-2">
             <span className="font-semibold text-text-primary">{meshActiveRuns} / {meshRunCapacity || '—'} slots occupied</span>
             <button type="button" className="text-accent-cyan min-h-[24px]" onClick={() => setView('manage')}>Configure</button>
           </div>
           <div className="flex gap-1" aria-hidden="true">
             {Array.from({ length: Math.max(meshRunCapacity, meshActiveRuns) }, (_, index) => <span key={index} className={`h-1.5 flex-1 rounded-sm ${index < meshActiveRuns ? 'bg-accent-cyan' : 'bg-border-strong'}`} />)}
           </div>
-          {meshActiveRuns < meshRunCapacity && <p className="mt-2 text-2xs text-text-secondary">
+          {meshActiveRuns < meshRunCapacity && <p className="mt-2 text-micro text-text-secondary">
             {meshRunCapacity - meshActiveRuns} available · {queue.length === 0 ? 'Waiting for work' : queueWaits[String(queue[0].run.id)] ? `Last checked: ${queueWaitText(queueWaits[String(queue[0].run.id)])}` : 'Checking admission for queued work'}
           </p>}
-          {activityStats.activeCount > 1 && <details className="mt-2 text-2xs text-text-secondary">
+          {activityStats.activeCount > 1 && <details className="mt-2 text-micro text-text-secondary">
             <summary className="cursor-pointer min-h-[24px]">Run actions</summary>
           <button
             type="button"
             onClick={() => runAction(() => cancelCircuitRuns(visibleActiveRunIds))}
             disabled={busy || visibleActiveRunIds.length === 0}
             data-testid="activity-cancel-all"
-            className="px-1.5 py-0.5 text-2xs rounded-md text-status-error hover:bg-status-error/10 disabled:opacity-40"
+            className="px-1.5 py-0.5 text-micro rounded-md text-status-error hover:bg-status-error/10 disabled:opacity-40"
           >
             Cancel all
           </button>
@@ -1170,15 +1170,15 @@ export function CircuitsProbeTab() {
         {view === 'activity' && queue.length > 0 && (
           <section className="mx-2 mt-2 rounded-md border border-status-warning/30 bg-status-warning/5 p-2" data-testid="circuit-activity-queue-summary">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-xs font-semibold text-text-primary">Waiting in queue</h3>
-              <button type="button" onClick={() => setView('queue')} data-testid="circuit-activity-queue-action" className="text-2xs text-accent-cyan hover:underline">
+              <h3 className="text-micro font-semibold text-text-primary">Waiting in queue</h3>
+              <button type="button" onClick={() => setView('queue')} data-testid="circuit-activity-queue-action" className="text-micro text-accent-cyan hover:underline">
                 View queue
               </button>
             </div>
-            <p className="mt-0.5 text-2xs text-text-muted break-words">
+            <p className="mt-0.5 text-micro text-text-muted break-words">
               {queue.length} waiting to start
             </p>
-            <ul className="mt-1 text-2xs text-text-secondary">
+            <ul className="mt-1 text-micro text-text-secondary">
               {queue.slice(0, 1).map((entry) => (
                 <li key={entry.run.id} className="break-words">{recordedLabel(parseRunContext(entry.run.context_json)) ?? entry.circuit_name}</li>
               ))}
@@ -1189,8 +1189,8 @@ export function CircuitsProbeTab() {
         {view === 'queue' && queue.length > 0 && (
           <section className="border-b border-border-subtle p-2" data-testid="circuit-queue">
             <div className="flex items-baseline justify-between gap-2 mb-1.5">
-              <h3 className="text-xs font-semibold text-text-primary">Queue</h3>
-              <span className="text-2xs text-text-muted">Next to start first · drag ⋮⋮ or use ↑↓⤒⤓</span>
+              <h3 className="text-micro font-semibold text-text-primary">Queue</h3>
+              <span className="text-micro text-text-muted">Next to start first · drag ⋮⋮ or use ↑↓⤒⤓</span>
             </div>
             <DndContext sensors={queueSensors} onDragEnd={handleQueueDragEnd}>
               <SortableContext items={queueVisible.map((e) => e.run.id)} strategy={verticalListSortingStrategy}>
@@ -1219,7 +1219,7 @@ export function CircuitsProbeTab() {
                 type="button"
                 onClick={() => setQueueVisibleCount((c) => c + QUEUE_PAGE_SIZE)}
                 data-testid="queue-show-more"
-                className="mt-1.5 px-2 py-1 text-2xs rounded-md text-accent-cyan hover:bg-accent-cyan/10"
+                className="mt-1.5 px-2 py-1 text-micro rounded-md text-accent-cyan hover:bg-accent-cyan/10"
               >
                 Show more ({queue.length - queueVisible.length} remaining)
               </button>
@@ -1241,7 +1241,7 @@ export function CircuitsProbeTab() {
           </div>
         ) : listedRows.length > 0 && (
           <ul className="flex flex-col gap-1 p-2">
-            {view === 'history' && <li className="text-2xs text-text-muted px-1">Recent outcomes · attention first</li>}
+            {view === 'history' && <li className="text-micro text-text-muted px-1">Recent outcomes · attention first</li>}
             {listedRows.map(({ circuit, visibleRuns, reviewCircuit, nodeIndex, contextByRunId }) => {
               // The row model computes this once when the backend payload
               // changes; the duration clock does not repeat the scan.
@@ -1251,11 +1251,11 @@ export function CircuitsProbeTab() {
               };
               return (
               <li key={circuit.id} className="rounded-md border border-border-subtle p-2" data-testid="circuit-row">
-                {view !== 'manage' ? <div className="text-2xs text-text-muted break-words">{circuit.name}</div> : circuit.is_preset ? (
+                {view !== 'manage' ? <div className="text-micro text-text-muted break-words">{circuit.name}</div> : circuit.is_preset ? (
                   <div className="flex flex-col items-start gap-1">
-                    <span className="text-xs font-semibold text-text-primary">Review Blueprint</span>
-                    <button type="button" className="text-2xs text-accent-cyan" onClick={() => openCircuitEditor(circuit.id)}>Inspect Review Blueprint</button>
-                    <span className="text-2xs text-text-muted truncate" title={circuit.name}>{circuit.name}</span>
+                    <span className="text-micro font-semibold text-text-primary">Review Blueprint</span>
+                    <button type="button" className="text-micro text-accent-cyan" onClick={() => openCircuitEditor(circuit.id)}>Inspect Review Blueprint</button>
+                    <span className="text-micro text-text-muted truncate" title={circuit.name}>{circuit.name}</span>
                   </div>
                 ) : (
                   <div className="flex flex-col items-stretch gap-1">
@@ -1275,7 +1275,7 @@ export function CircuitsProbeTab() {
                         {circuit.name}
                       </span>
                       {!circuit.enabled && (
-                        <span className="text-2xs text-status-warning shrink-0" title="In-flight runs continue to completion; new background runs stay parked until re-enabled.">
+                        <span className="text-micro text-status-warning shrink-0" title="In-flight runs continue to completion; new background runs stay parked until re-enabled.">
                           Disabled
                         </span>
                       )}
@@ -1340,7 +1340,7 @@ export function CircuitsProbeTab() {
                 )}
 
                 {view !== 'manage' && visibleRuns.length === 0 && (
-                  <p className="mt-1 text-2xs text-text-muted">
+                  <p className="mt-1 text-micro text-text-muted">
                     {view === 'history'
                       ? (historySearch !== '' || historyAttentionOnly ? 'No finished runs match this filter.' : 'No finished runs yet.')
                       : 'Idle · no active run.'}

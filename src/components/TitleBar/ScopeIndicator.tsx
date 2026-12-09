@@ -350,7 +350,7 @@ export function MeshPickerRows({ meshes, selectedMeshId, onPicked }: {
   onPicked: () => void;
 }) {
   if (meshes.length === 0) {
-    return <p className="px-2 py-2 text-xs text-text-muted">No meshes yet</p>;
+    return <p className="px-2 py-2 text-micro text-text-muted">No meshes yet</p>;
   }
   return (
     <>
@@ -366,7 +366,7 @@ export function MeshPickerRows({ meshes, selectedMeshId, onPicked }: {
             }}
             data-testid={`scope-picker-mesh-${mesh.id}`}
             aria-current={current ? 'true' : undefined}
-            className={`flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors hover:bg-bg-overlay ${
+            className={`flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-left text-meta transition-colors hover:bg-bg-overlay ${
               current ? 'text-accent-cyan' : 'text-text-primary'
             }`}
           >
@@ -481,7 +481,7 @@ export function ScopeIndicator() {
         // `HeaderPillButton`'s vocabulary, unchanged: borderless, card-hover,
         // active accent — the indicator reads as part of the same toolbar as
         // the switcher segments rather than a separate bordered group.
-        className={`inline-flex h-9 min-w-0 items-center gap-1.5 rounded-md px-2 py-1.5 text-sm font-sans font-medium transition-colors ${
+        className={`inline-flex h-9 min-w-0 items-center gap-1.5 rounded-md px-2 py-1.5 text-meta font-sans font-medium transition-colors ${
           meshScoped || open
             ? 'bg-bg-card-hover text-text-primary'
             : 'text-text-secondary hover:bg-bg-card hover:text-text-primary'

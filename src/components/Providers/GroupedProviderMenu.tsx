@@ -226,11 +226,11 @@ export function GroupedProviderMenu({
             event.currentTarget.focus({ preventScroll: true });
           }}
           onFocus={() => setActiveIndex(0)}
-          className={`w-full text-left px-3 py-1.5 text-xs text-text-primary font-medium focus:outline-none flex items-center gap-2 ${activeIndex === 0 ? 'bg-bg-selection' : ''}`}
+          className={`w-full text-left px-3 py-1.5 text-micro text-text-primary font-medium focus:outline-none flex items-center gap-2 ${activeIndex === 0 ? 'bg-bg-selection' : ''}`}
         >
           {leadingAction.option && <ProviderIcon providerId={leadingAction.option.provider_id ?? leadingAction.option.harness_id} className="h-3.5 w-3.5 shrink-0" />}
           <span className="flex-1 truncate">{leadingAction.label}</span>
-          {leadingAction.current && <span className="text-2xs uppercase tracking-wider text-text-secondary">current</span>}
+          {leadingAction.current && <span className="text-micro uppercase tracking-wider text-text-secondary">current</span>}
         </button>
       </div>}
       {groups.map(([groupKey, options]) => (
@@ -268,17 +268,17 @@ export function GroupedProviderMenu({
                     setSubmenu(null);
                   }
                 }}
-                className={`min-w-0 flex-1 text-left py-1.5 pr-3 text-xs focus:outline-none flex items-center gap-2 ${option.is_proxied ? 'pl-7' : 'pl-3'} ${
+                className={`min-w-0 flex-1 text-left py-1.5 pr-3 text-micro focus:outline-none flex items-center gap-2 ${option.is_proxied ? 'pl-7' : 'pl-3'} ${
                   flatIndexById.get(option.id) === activeIndex ? 'bg-bg-selection text-text-primary' : option.is_proxied ? 'text-text-secondary' : 'text-text-primary'
                 }`}
               >
                 <ProviderIcon providerId={option.provider_id ?? option.harness_id} className="h-3.5 w-3.5 shrink-0" />
                 <span className="min-w-0 flex-1"><span className="block truncate">{option.label}</span>{option.unavailable_reason && <span className="block whitespace-normal text-text-secondary">{option.unavailable_reason}</span>}{option.verification_warning && <span className="block whitespace-normal text-status-warning">{option.verification_warning}</span>}</span>
-                {!option.is_proxied && !option.configuration && hasLimitedLiveStatus(option.capabilities) && <span aria-hidden="true" className="shrink-0 text-2xs text-text-muted">Limited status</span>}
+                {!option.is_proxied && !option.configuration && hasLimitedLiveStatus(option.capabilities) && <span aria-hidden="true" className="shrink-0 text-micro text-text-muted">Limited status</span>}
               </button>
               {configurable(option) && <button type="button" tabIndex={-1} aria-label={choosesLogin(option) ? `${option.label} logins` : `${option.label} configurations`}
                 aria-haspopup="menu" aria-expanded={submenu?.option.id === option.id}
-                className="px-2 text-xs text-text-secondary hover:bg-bg-selection"
+                className="px-2 text-micro text-text-secondary hover:bg-bg-selection"
                 onClick={(e) => {
                   e.stopPropagation();
                   const anchor = e.currentTarget.previousElementSibling as HTMLElement;
@@ -313,7 +313,7 @@ export function GroupedProviderMenu({
         }}
       />
       {browseMenu}
-      {footer !== undefined && <div className="border-t border-border-subtle px-3 py-1.5 text-2xs text-text-muted">{footer}</div>}
+      {footer !== undefined && <div className="border-t border-border-subtle px-3 py-1.5 text-micro text-text-muted">{footer}</div>}
     </div>
   );
 }

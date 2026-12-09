@@ -20,7 +20,7 @@ export function RelatedTools() {
     <ProbeViewTabs id={`related-${group.id}`} label={`${group.label} views`} controlsPanel={false}
       items={group.tabs.map(value => ({ id: value, label: SUBVIEW_LABELS[value] ?? PROBE_TAB_DEFINITIONS[value].label }))}
       value={tab} onChange={open} />
-    {group.id === 'files' && <p className="mt-1 break-all text-2xs text-text-secondary" data-testid="files-baseline">
+    {group.id === 'files' && <p className="mt-1 break-all text-micro text-text-secondary" data-testid="files-baseline">
       {tab === 'files' ? 'Working tree vs HEAD' : `Agent changes vs merge base (${mesh?.base_ref || node?.branch || 'base ref unavailable'})`}
       {' · '}{PROBE_TAB_DEFINITIONS[tab].lens === 'agent' ? 'Agent scope' : 'Repository scope'}
     </p>}

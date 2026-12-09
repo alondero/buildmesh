@@ -34,7 +34,7 @@
  *
  * Typography
  * ----------
- * Sized for the probe dock's `text-2xs` body (see
+ * Sized for the probe dock's `text-micro` body (see
  * `docs/development/probe-ui-checklist.md` §2 — 240px is the width to design
  * for): headings stay at body size with weight/colour doing the work,
  * margins are 4px-scale, code is `font-mono` on a pill, fenced blocks scroll
@@ -65,12 +65,12 @@ export const MarkdownText = memo(function MarkdownText({ source, className }: Ma
         'space-y-1 [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 ' +
         // Headings — same font size as body (probe dock density), weight +
         // primary colour carry the hierarchy. GFM `#`-6 levels all map here.
-        '[&_h1]:text-2xs [&_h1]:font-semibold [&_h1]:text-text-primary [&_h1]:leading-snug ' +
-        '[&_h2]:text-2xs [&_h2]:font-semibold [&_h2]:text-text-primary [&_h2]:leading-snug ' +
-        '[&_h3]:text-2xs [&_h3]:font-semibold [&_h3]:text-text-primary [&_h3]:leading-snug ' +
-        '[&_h4]:text-2xs [&_h4]:font-semibold [&_h4]:text-text-secondary [&_h4]:leading-snug ' +
-        '[&_h5]:text-2xs [&_h5]:font-semibold [&_h5]:text-text-secondary [&_h5]:leading-snug ' +
-        '[&_h6]:text-2xs [&_h6]:font-medium [&_h6]:text-text-muted [&_h6]:leading-snug ' +
+        '[&_h1]:text-micro [&_h1]:font-semibold [&_h1]:text-text-primary [&_h1]:leading-snug ' +
+        '[&_h2]:text-micro [&_h2]:font-semibold [&_h2]:text-text-primary [&_h2]:leading-snug ' +
+        '[&_h3]:text-micro [&_h3]:font-semibold [&_h3]:text-text-primary [&_h3]:leading-snug ' +
+        '[&_h4]:text-micro [&_h4]:font-semibold [&_h4]:text-text-secondary [&_h4]:leading-snug ' +
+        '[&_h5]:text-micro [&_h5]:font-semibold [&_h5]:text-text-secondary [&_h5]:leading-snug ' +
+        '[&_h6]:text-micro [&_h6]:font-medium [&_h6]:text-text-muted [&_h6]:leading-snug ' +
         // Lists — disc/decimal markers inside the container's padding; nested
         // lists indent naturally via the same pl-4 rule.
         '[&_ul]:list-disc [&_ul]:pl-4 [&_ol]:list-decimal [&_ol]:pl-4 [&_li]:my-0.5 ' +

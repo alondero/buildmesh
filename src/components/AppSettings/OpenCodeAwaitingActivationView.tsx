@@ -143,7 +143,7 @@ export function AwaitingActivationView({
           or a Tauri regression. Mirrors the user-code block above. */}
       <div
         data-testid="opencode-verification-url"
-        className="font-mono text-sm break-all bg-bg-card border border-border-subtle rounded-md px-3 py-2 mb-4 select-all"
+        className="font-mono text-meta break-all bg-bg-card border border-border-subtle rounded-md px-3 py-2 mb-4 select-all"
       >
         {state.verificationUri}
       </div>

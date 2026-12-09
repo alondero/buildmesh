@@ -81,7 +81,7 @@ function InterfaceTextSizeControl() {
     <>
       <div className="mb-2 flex justify-end">
         <span
-          className="font-mono text-xs text-text-primary"
+          className="font-mono text-micro text-text-primary"
           data-testid="interface-text-scale-value"
         >
           {percent}%
@@ -103,13 +103,13 @@ function InterfaceTextSizeControl() {
       <div className="mt-2 flex items-center justify-between">
         {/* Decorative size swatches — the slider carries the value for
             assistive tech, so these are hidden from the a11y tree. */}
-        <span aria-hidden="true" className="text-2xs leading-none text-text-muted">A</span>
+        <span aria-hidden="true" className="text-micro leading-none text-text-muted">A</span>
         <button
           type="button"
           onClick={() => commit(defaultPercent)}
           disabled={percent === defaultPercent}
           data-testid="interface-text-scale-reset"
-          className="rounded-md px-1 text-sm text-text-muted transition-colors hover:text-accent-cyan disabled:cursor-default disabled:text-text-muted disabled:hover:text-text-muted"
+          className="rounded-md px-1 text-meta text-text-muted transition-colors hover:text-accent-cyan disabled:cursor-default disabled:text-text-muted disabled:hover:text-text-muted"
         >
           Reset
         </button>
@@ -683,7 +683,7 @@ export function GeneralPane() {
             }}
             className="w-full bg-bg-card border border-border-subtle rounded-md px-4 py-2.5 text-base text-text-primary focus:outline-none focus:border-accent-cyan disabled:opacity-50"
           />
-          <p className="mt-1 text-xs text-text-muted" data-testid="devtools-port-status">
+          <p className="mt-1 text-micro text-text-muted" data-testid="devtools-port-status">
             {devtoolsPortStatus}
           </p>
         </SettingsRow>

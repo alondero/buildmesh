@@ -484,14 +484,14 @@ export function RemoteAccessPane() {
                     {device.label ?? 'Unknown device'}
                   </div>
                   <div
-                    className="text-sm text-text-muted truncate"
+                    className="text-meta text-text-muted truncate"
                     title={device.last_active_at}
                   >
                     {device.last_ip ?? 'IP unknown'} · last active{' '}
                     {relativeAge(device.last_active_at, now)}
                   </div>
                   <div
-                    className="text-sm text-text-muted truncate"
+                    className="text-meta text-text-muted truncate"
                     title={device.created_at}
                   >
                     Paired {absoluteDate(device.created_at)}

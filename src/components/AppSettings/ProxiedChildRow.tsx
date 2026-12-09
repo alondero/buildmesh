@@ -113,7 +113,7 @@ export function ProxiedChildRow({
             role="button"
             aria-roledescription="sortable"
             aria-label={`Reorder ${accountName(pairing.provider_id)} under ${harnessLabel}`}
-            className="text-text-muted hover:text-text-secondary cursor-grab active:cursor-grabbing text-2xs select-none focus:outline-none focus-visible:ring-1 focus-visible:ring-accent-cyan rounded-sm"
+            className="text-text-muted hover:text-text-secondary cursor-grab active:cursor-grabbing text-micro select-none focus:outline-none focus-visible:ring-1 focus-visible:ring-accent-cyan rounded-sm"
             title="Drag to reorder"
           >
             ⋮⋮
@@ -127,13 +127,13 @@ export function ProxiedChildRow({
         <div className="min-w-0 flex-1">
           <div className="text-base text-text-primary truncate">
             {accountName(pairing.provider_id)}
-            <span className="ml-2 text-sm text-text-secondary">{SURFACE_LABEL[pairing.surface]}</span>
+            <span className="ml-2 text-meta text-text-secondary">{SURFACE_LABEL[pairing.surface]}</span>
           </div>
           {!editing && pairing.base_url && (
-            <div className="text-sm text-text-secondary truncate font-mono">{pairing.base_url}</div>
+            <div className="text-meta text-text-secondary truncate font-mono">{pairing.base_url}</div>
           )}
           {!editing && (
-            <div className="text-sm mt-1 space-y-1">
+            <div className="text-meta mt-1 space-y-1">
               {displayedVerifications.map((verification) => (
                 <div key={verification.runtime}>
                   {pairing.surface === 'openai' && (
@@ -163,7 +163,7 @@ export function ProxiedChildRow({
                     key={envType}
                     onClick={() => verify(envType)}
                     disabled={busy || verifying !== null}
-                    className="px-2 py-1 text-sm text-text-secondary hover:text-text-primary disabled:opacity-50"
+                    className="px-2 py-1 text-meta text-text-secondary hover:text-text-primary disabled:opacity-50"
                     aria-label={`Verify ${envType === 'wsl' ? 'WSL' : 'native'} ${accountName(pairing.provider_id)} under ${harnessLabel}`}
                   >
                     {verifying === envType
@@ -177,7 +177,7 @@ export function ProxiedChildRow({
               <button
                 onClick={onStartEdit}
                 disabled={busy}
-                className="px-3 py-1 text-sm text-text-secondary hover:text-text-primary disabled:opacity-50"
+                className="px-3 py-1 text-meta text-text-secondary hover:text-text-primary disabled:opacity-50"
                 aria-label={`Edit ${accountName(pairing.provider_id)} under ${harnessLabel}`}
               >
                 Edit
@@ -186,7 +186,7 @@ export function ProxiedChildRow({
             <button
               onClick={() => onDetach(pairing.provider_id)}
               disabled={busy}
-              className="px-3 py-1 bg-status-error/15 text-status-error text-sm rounded-md hover:bg-status-error/25 disabled:opacity-50"
+              className="px-3 py-1 bg-status-error/15 text-status-error text-meta rounded-md hover:bg-status-error/25 disabled:opacity-50"
               aria-label={`Detach ${accountName(pairing.provider_id)} from ${harnessLabel}`}
             >
               Detach
@@ -198,7 +198,7 @@ export function ProxiedChildRow({
       {editing && (
         <div className="mt-3 space-y-3 border-t border-border-subtle pt-3">
           <div>
-            <label className="block text-sm text-text-muted mb-1">Base URL</label>
+            <label className="block text-meta text-text-muted mb-1">Base URL</label>
             <input
               type="text"
               value={editUrl}
@@ -210,7 +210,7 @@ export function ProxiedChildRow({
           <div className="space-y-2">
               {modelFields.map(({ key: tk, label }) => (
                 <div key={tk} className="flex items-center gap-3">
-                  <span className="w-28 shrink-0 text-sm text-text-muted">{label}</span>
+                  <span className="w-28 shrink-0 text-meta text-text-muted">{label}</span>
                   <input
                     type="text"
                     value={editTiers[tk] ?? ''}

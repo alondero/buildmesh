@@ -483,7 +483,7 @@ export function Modal({
                 type="button"
                 onClick={handleCancelDiscard}
                 data-testid="modal-discard-cancel"
-                className="px-3 py-1 text-sm rounded-md bg-bg-card text-text-secondary hover:bg-border-subtle"
+                className="px-3 py-1 text-meta rounded-md bg-bg-card text-text-secondary hover:bg-border-subtle"
               >
                 {cancelLabel}
               </button>
@@ -491,7 +491,7 @@ export function Modal({
                 type="button"
                 onClick={handleConfirmDiscard}
                 data-testid="modal-discard-confirm"
-                className="px-3 py-1 text-sm rounded-md text-on-destructive bg-destructive/80 hover:bg-destructive active:bg-destructive-strong disabled:bg-bg-card-hover disabled:text-text-muted"
+                className="px-3 py-1 text-meta rounded-md text-on-destructive bg-destructive/80 hover:bg-destructive active:bg-destructive-strong disabled:bg-bg-card-hover disabled:text-text-muted"
               >
                 {discardLabel}
               </button>

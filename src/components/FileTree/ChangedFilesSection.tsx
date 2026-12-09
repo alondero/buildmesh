@@ -81,7 +81,7 @@ export function ChangedFilesSection({
     <div className="border-b border-border-subtle">
       <button
         onClick={() => setExpanded(!expanded)}
-        className="w-full flex items-center gap-1 px-2 py-1.5 text-xs font-medium text-text-secondary hover:bg-bg-card transition-colors"
+        className="w-full flex items-center gap-1 px-2 py-1.5 text-micro font-medium text-text-secondary hover:bg-bg-card transition-colors"
       >
         <span
           className={`w-3 h-3 flex items-center justify-center text-text-muted transition-transform ${
@@ -95,7 +95,7 @@ export function ChangedFilesSection({
             means no successful status has ever landed for this path, so the
             header shows an em dash instead of an authoritative-looking 0. */}
         <span
-          className="text-text-muted text-2xs"
+          className="text-text-muted text-micro"
           data-testid="changed-files-count"
           title={
             files === null
@@ -113,7 +113,7 @@ export function ChangedFilesSection({
       {expanded && (
         <div className="pb-1">
           {truncated && files !== null && (
-            <div className="px-3 py-1.5 text-text-muted text-xs">
+            <div className="px-3 py-1.5 text-text-muted text-micro">
               Showing the first {files.length} of {total} changed files.
             </div>
           )}
@@ -122,7 +122,7 @@ export function ChangedFilesSection({
               lives here rather than in the toast stream so it stays attached
               to the list it describes. */}
           {error && stale && (
-            <div role="alert" className="px-3 py-1.5 text-xs text-status-error">
+            <div role="alert" className="px-3 py-1.5 text-micro text-status-error">
               <p className="break-all">
                 {formatError(error)} — showing last known changes.
               </p>
@@ -137,9 +137,9 @@ export function ChangedFilesSection({
             </div>
           )}
           {loading && files === null ? (
-            <div className="px-3 py-1.5 text-text-muted text-xs">Loading…</div>
+            <div className="px-3 py-1.5 text-text-muted text-micro">Loading…</div>
           ) : files === null ? (
-            <div role="alert" className="px-3 py-1.5 text-xs">
+            <div role="alert" className="px-3 py-1.5 text-micro">
               <p className="break-all text-status-error">
                 {error
                   ? `${formatError(error)} — changes unavailable.`
@@ -155,7 +155,7 @@ export function ChangedFilesSection({
               </button>
             </div>
           ) : files.length === 0 ? (
-            <div className="px-3 py-1.5 text-text-muted text-xs">No changes</div>
+            <div className="px-3 py-1.5 text-text-muted text-micro">No changes</div>
           ) : (
             <ChangedFileList
               files={files}
@@ -170,7 +170,7 @@ export function ChangedFilesSection({
                     onClick={() => handleClick(file.path)}
                     title={file.path}
                     className={`
-                      w-full flex items-center gap-2 px-2 py-0.5 text-xs font-mono text-left
+                      w-full flex items-center gap-2 px-2 py-0.5 text-micro font-mono text-left
                       hover:bg-bg-card transition-colors
                       ${selectedFile === file.path ? 'bg-bg-overlay' : ''}
                     `}

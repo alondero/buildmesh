@@ -50,7 +50,7 @@ describe('SafeLink (#463)', () => {
   // ---- Empty-URL fallback -----------------------------------------------
 
   it('renders plain text (no <a>) when url is empty', () => {
-    render(<SafeLink url="" className="text-sm">Title</SafeLink>);
+    render(<SafeLink url="" className="text-meta">Title</SafeLink>);
     // No <a> in the DOM at all — the empty-URL case must not render a
     // bare <a href=""> (Tauri 2 WebView self-navigation hazard).
     expect(screen.queryByRole('link')).toBeNull();
@@ -70,7 +70,7 @@ describe('SafeLink (#463)', () => {
     render(
       <SafeLink
         url=""
-        className="text-sm"
+        className="text-meta"
         title="Open on GitHub"
         ariaLabel="Open on GitHub"
       >
@@ -94,14 +94,14 @@ describe('SafeLink (#463)', () => {
     // link-styling tokens (`text-accent-cyan`, `hover:text-accent-cyan/*`,
     // `transition-colors`, `cursor-pointer`) via `stripLinkStyling`
     // and replaces them with `cursor-default` so the span reads as
-    // inert text. Layout tokens (text-2xs, font-medium, ml-1, etc.)
+    // inert text. Layout tokens (text-micro, font-medium, ml-1, etc.)
     // pass through so the row doesn't reflow. Pin the regex set so
     // adding a new link-styling token at a call site (without also
     // extending the strip) is caught here as a regression.
     render(
       <SafeLink
         url=""
-        className="text-2xs font-medium text-accent-cyan hover:text-accent-cyan/80 transition-colors"
+        className="text-micro font-medium text-accent-cyan hover:text-accent-cyan/80 transition-colors"
       >
         View on GitHub
       </SafeLink>,
@@ -118,7 +118,7 @@ describe('SafeLink (#463)', () => {
     expect(fallback.className).toMatch(/cursor-default/);
     // Layout tokens survive — the row must NOT reflow when the URL
     // resolves from null to the real string.
-    expect(fallback.className).toMatch(/text-2xs/);
+    expect(fallback.className).toMatch(/text-micro/);
     expect(fallback.className).toMatch(/font-medium/);
   });
 
@@ -139,7 +139,7 @@ describe('SafeLink (#463)', () => {
     render(
       <SafeLink
         url="https://github.com/acme/demo/issues/101"
-        className="text-sm"
+        className="text-meta"
       >
         Fix the wobble
       </SafeLink>,
@@ -162,14 +162,14 @@ describe('SafeLink (#463)', () => {
     render(
       <SafeLink
         url="https://github.com/acme/demo/pull/201"
-        className="text-sm text-text-primary hover:underline ml-1 truncate"
+        className="text-meta text-text-primary hover:underline ml-1 truncate"
         title="Open on GitHub"
       >
         Add widget
       </SafeLink>,
     );
     const link = screen.getByRole('link', { name: 'Add widget' });
-    expect(link.className).toContain('text-sm');
+    expect(link.className).toContain('text-meta');
     expect(link.className).toContain('truncate');
     expect(link.getAttribute('title')).toBe('Open on GitHub');
   });

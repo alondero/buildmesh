@@ -528,29 +528,29 @@ export function RemoteAccessModal({ onClose }: RemoteAccessModalProps) {
         <div className="shrink-0 flex items-start justify-between gap-4 border-b border-border-subtle p-6">
           <div>
             <h2 id="remote-access-title" className="text-xl font-semibold text-text-primary mb-1">Remote Access</h2>
-            <p className="text-sm text-text-secondary">Connect your phone to this workspace.</p>
+            <p className="text-meta text-text-secondary">Connect your phone to this workspace.</p>
           </div>
           <ModalCloseButton ref={closeButtonRef} onClose={onClose} label="Close remote access" />
         </div>
         <div className="min-h-0 overflow-y-auto overflow-x-hidden p-6" data-testid="remote-access-body">
         {error ? (
-          <div role="alert" className="text-status-error text-sm break-words">
+          <div role="alert" className="text-status-error text-meta break-words">
             <p>{error}</p>
             <button type="button" onClick={retryLoad} className="mt-3 rounded-md border border-border-default px-3 py-2 text-text-secondary hover:bg-bg-card-hover">Retry</button>
           </div>
         ) : enabling || !networkStatus ? (
-          <p role="status" className="py-8 text-center text-sm text-text-secondary">{enabling ? 'Enabling remote access…' : 'Loading remote access…'}</p>
+          <p role="status" className="py-8 text-center text-meta text-text-secondary">{enabling ? 'Enabling remote access…' : 'Loading remote access…'}</p>
         ) : !networkStatus.lan_exposure_enabled ? (
           <div className="rounded-lg border border-border-default bg-bg-card p-5 text-center">
             <p className="text-base font-semibold text-text-primary">Remote access is off</p>
-            <p className="mt-2 text-sm text-text-secondary">Enable access over your LAN or VPN, then pair your phone with a one-time QR code.</p>
-            <button type="button" onClick={enableRemoteAccess} className="mt-4 rounded-md border border-accent-cyan/30 bg-accent-cyan/10 px-4 py-2 text-sm font-medium text-accent-cyan hover:bg-accent-cyan/20">Enable remote access</button>
+            <p className="mt-2 text-meta text-text-secondary">Enable access over your LAN or VPN, then pair your phone with a one-time QR code.</p>
+            <button type="button" onClick={enableRemoteAccess} className="mt-4 rounded-md border border-accent-cyan/30 bg-accent-cyan/10 px-4 py-2 text-meta font-medium text-accent-cyan hover:bg-accent-cyan/20">Enable remote access</button>
           </div>
         ) : unreachable ? (
           <div
             data-testid="remote-access-warning"
             role="alert"
-            className="rounded-md border border-status-warning/30 bg-status-warning/10 p-4 text-sm text-text-secondary"
+            className="rounded-md border border-status-warning/30 bg-status-warning/10 p-4 text-meta text-text-secondary"
           >
             <p className="font-medium text-status-warning">Your phone cannot reach this computer yet</p>
             <p className="mt-2">LAN exposure is on, but no network interface is actually exposed. Check your LAN or VPN connection and try again.</p>
@@ -580,10 +580,10 @@ export function RemoteAccessModal({ onClose }: RemoteAccessModalProps) {
             role="alert"
             className="mb-4 w-full rounded-md border border-status-warning/40 bg-status-warning/10 p-3 text-left"
           >
-            <div className="text-sm font-medium text-status-warning">
+            <div className="text-meta font-medium text-status-warning">
               Trusted root was reset
             </div>
-            <div className="mt-1 text-xs text-text-muted">
+            <div className="mt-1 text-micro text-text-muted">
               The root CA on this server has changed. Your phone will reject
               the certificate until you re-install the new root from the QR
               on this modal. (A network address change does NOT cause this —
@@ -592,7 +592,7 @@ export function RemoteAccessModal({ onClose }: RemoteAccessModalProps) {
             <button
               data-testid="remote-access-root-rotated-ack"
               onClick={handleAckBanner}
-              className="mt-2 text-xs font-medium text-status-warning hover:underline"
+              className="mt-2 text-micro font-medium text-status-warning hover:underline"
               type="button"
             >
               Got it
@@ -617,7 +617,7 @@ export function RemoteAccessModal({ onClose }: RemoteAccessModalProps) {
                 role="tab"
                 aria-selected={activeTab === 'connect'}
                 onClick={() => setActiveTab('connect')}
-                className={`flex-1 px-3 py-2 text-sm font-medium ${
+                className={`flex-1 px-3 py-2 text-meta font-medium ${
                   activeTab === 'connect'
                     ? 'text-accent-cyan border-b-2 border-accent-cyan'
                     : 'text-text-muted hover:text-text-secondary'
@@ -632,7 +632,7 @@ export function RemoteAccessModal({ onClose }: RemoteAccessModalProps) {
                   role="tab"
                   aria-selected={activeTab === 'install-android'}
                   onClick={() => setActiveTab('install-android')}
-                  className={`flex-1 px-3 py-2 text-sm font-medium ${
+                  className={`flex-1 px-3 py-2 text-meta font-medium ${
                     activeTab === 'install-android'
                       ? 'text-accent-cyan border-b-2 border-accent-cyan'
                       : 'text-text-muted hover:text-text-secondary'
@@ -648,7 +648,7 @@ export function RemoteAccessModal({ onClose }: RemoteAccessModalProps) {
                   role="tab"
                   aria-selected={activeTab === 'install-ios'}
                   onClick={() => setActiveTab('install-ios')}
-                  className={`flex-1 px-3 py-2 text-sm font-medium ${
+                  className={`flex-1 px-3 py-2 text-meta font-medium ${
                     activeTab === 'install-ios'
                       ? 'text-accent-cyan border-b-2 border-accent-cyan'
                       : 'text-text-muted hover:text-text-secondary'
@@ -675,22 +675,22 @@ export function RemoteAccessModal({ onClose }: RemoteAccessModalProps) {
                   alt="QR Code to connect"
                   className="w-96 max-w-full h-auto aspect-square rounded-md border border-border-subtle"
                 />}
-                <p className="mt-2 text-sm text-text-secondary">
+                <p className="mt-2 text-meta text-text-secondary">
                   {expired ? 'Pairing code expired.' : 'Scan once to pair this phone. This code works once and expires in 5 minutes.'}
                 </p>
-                {!expired && <details className="mt-2 text-sm text-text-secondary">
+                {!expired && <details className="mt-2 text-meta text-text-secondary">
                   <summary>Pair manually</summary>
                   <p>Open the address below on your phone and paste this pairing code:</p>
                   <code className="break-all select-all">{pairingTicket}</code>
                 </details>}
-                <button className="mt-2 text-sm text-accent-cyan" onClick={() => {
+                <button className="mt-2 text-meta text-accent-cyan" onClick={() => {
                   setExpired(true);
                   setInvitationVersion(v => v + 1);
                 }}>New pairing code</button>
                 <div className="mt-2 text-base text-text-secondary font-medium font-mono">
                   {host}
                 </div>
-                {networkStatus.exposed_interfaces.length > 1 && <p className="mt-2 break-all text-xs text-text-secondary">Also reachable at: {networkStatus.exposed_interfaces.filter(bind => bind.address !== host).map(bind => bind.address).join(', ')}</p>}
+                {networkStatus.exposed_interfaces.length > 1 && <p className="mt-2 break-all text-micro text-text-secondary">Also reachable at: {networkStatus.exposed_interfaces.filter(bind => bind.address !== host).map(bind => bind.address).join(', ')}</p>}
               </div>
             )}
             {activeTab === 'install-android' && installQrDataUrl && (
@@ -703,7 +703,7 @@ export function RemoteAccessModal({ onClose }: RemoteAccessModalProps) {
                   alt="QR Code to install Buildmesh root CA on Android"
                   className="w-96 max-w-full h-auto aspect-square rounded-md border border-border-subtle"
                 />
-                <div className="mt-2 text-sm text-text-muted text-center">
+                <div className="mt-2 text-meta text-text-muted text-center">
                   Scan with your Android phone to install the root CA.
                 </div>
               </div>
@@ -718,7 +718,7 @@ export function RemoteAccessModal({ onClose }: RemoteAccessModalProps) {
                   alt="QR Code to install Buildmesh root CA on iOS"
                   className="w-96 max-w-full h-auto aspect-square rounded-md border border-border-subtle"
                 />
-                <div className="mt-2 text-sm text-text-muted text-center">
+                <div className="mt-2 text-meta text-text-muted text-center">
                   Scan with your iPhone to install the profile, then enable
                   trust in Settings → General → About → Certificate Trust
                   Settings.
@@ -742,7 +742,7 @@ export function RemoteAccessModal({ onClose }: RemoteAccessModalProps) {
                 <button
                   data-testid="remote-access-install-link"
                   onClick={handleInstall}
-                  className="text-xs text-text-secondary hover:text-text-primary hover:underline"
+                  className="text-micro text-text-secondary hover:text-text-primary hover:underline"
                   type="button"
                 >
                   Or open the install URL on this computer →
@@ -754,7 +754,7 @@ export function RemoteAccessModal({ onClose }: RemoteAccessModalProps) {
                 data-testid="remote-access-cert-status"
                 className="mt-4 w-full text-left"
               >
-                <div className="text-xs text-text-muted mb-1">
+                <div className="text-micro text-text-muted mb-1">
                   Server root CA fingerprint
                   <span className="ml-2 text-text-muted">
                     (or re-install manually for iOS / older Android)
@@ -762,14 +762,14 @@ export function RemoteAccessModal({ onClose }: RemoteAccessModalProps) {
                 </div>
                 <div
                   data-testid="remote-access-cert-fingerprint"
-                  className="text-xs font-mono text-text-secondary break-all bg-bg-base/40 rounded-md px-2 py-1"
+                  className="text-micro font-mono text-text-secondary break-all bg-bg-base/40 rounded-md px-2 py-1"
                 >
                   {certStatus.root_fingerprint_sha256}
                 </div>
                 <button
                   data-testid="remote-access-cert-reinstall-toggle"
                   onClick={() => setShowReinstall(s => !s)}
-                  className="mt-2 text-xs text-text-secondary hover:text-text-primary hover:underline"
+                  className="mt-2 text-micro text-text-secondary hover:text-text-primary hover:underline"
                   type="button"
                 >
                   {showReinstall ? 'Hide' : 'Re-install root CA'}
@@ -785,7 +785,7 @@ export function RemoteAccessModal({ onClose }: RemoteAccessModalProps) {
                   data-testid="remote-access-cert-reset"
                   onClick={handleResetCertificates}
                   disabled={resetting}
-                  className="mt-2 ml-3 text-xs text-text-secondary hover:text-status-warning hover:underline disabled:opacity-50"
+                  className="mt-2 ml-3 text-micro text-text-secondary hover:text-status-warning hover:underline disabled:opacity-50"
                   type="button"
                 >
                   {resetting ? 'Resetting…' : 'Reset trusted root CA'}
@@ -793,7 +793,7 @@ export function RemoteAccessModal({ onClose }: RemoteAccessModalProps) {
                 {showReinstall && (
                   <div
                     data-testid="remote-access-cert-reinstall"
-                    className="mt-2 text-xs text-text-muted border border-border-subtle rounded-md p-3 space-y-2"
+                    className="mt-2 text-micro text-text-muted border border-border-subtle rounded-md p-3 space-y-2"
                   >
                     {installUrl && (
                       <div>
@@ -870,7 +870,7 @@ export function RemoteAccessModal({ onClose }: RemoteAccessModalProps) {
         )}
 
         <div className="mt-6 pt-4 border-t border-border-subtle">
-          <p className="text-sm text-text-muted">
+          <p className="text-meta text-text-muted">
             Make sure your phone is on the same network as this computer.
           </p>
         </div>

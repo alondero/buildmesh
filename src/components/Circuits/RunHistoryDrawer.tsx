@@ -48,12 +48,12 @@ export function RunHistoryDrawer({ runs, selectedRunId, onSelectRun, graph }: Ru
       data-testid="run-history-drawer"
       className="w-72 shrink-0 border-l border-border-subtle bg-bg-surface flex flex-col overflow-hidden @max-[600px]/circuit:max-h-[45%] @max-[600px]/circuit:w-full"
     >
-      <div className="px-3 py-2 border-b border-border-subtle text-xs font-semibold text-text-primary">
+      <div className="px-3 py-2 border-b border-border-subtle text-micro font-semibold text-text-primary">
         Run History
       </div>
       <ul className="max-h-48 overflow-y-auto border-b border-border-subtle">
         {runs.length === 0 && (
-          <li className="px-3 py-2 text-2xs text-text-muted">No runs yet.</li>
+          <li className="px-3 py-2 text-micro text-text-muted">No runs yet.</li>
         )}
         {runs.map(({ run, steps }) => {
           const started = runStartedMs(steps);
@@ -63,7 +63,7 @@ export function RunHistoryDrawer({ runs, selectedRunId, onSelectRun, graph }: Ru
               type="button"
               data-testid={`history-run-${run.id}`}
               onClick={() => onSelectRun(run.id)}
-              className={`w-full text-left px-3 py-1 text-xs hover:bg-bg-card-hover ${
+              className={`w-full text-left px-3 py-1 text-micro hover:bg-bg-card-hover ${
                 run.id === selectedRunId ? 'bg-accent-cyan/10' : ''
               }`}
             >
@@ -73,7 +73,7 @@ export function RunHistoryDrawer({ runs, selectedRunId, onSelectRun, graph }: Ru
               >
                 {runStateLabel(run.state)}
               </span>
-              <span className="ml-1 text-2xs text-text-muted" data-testid={`history-run-start-${run.id}`}>
+              <span className="ml-1 text-micro text-text-muted" data-testid={`history-run-start-${run.id}`}>
                 {started === null ? 'not started' : `started ${formatWallClock(started, new Date())}`}
               </span>
             </button>
@@ -90,7 +90,7 @@ export function RunHistoryDrawer({ runs, selectedRunId, onSelectRun, graph }: Ru
             nodeLabel={(nodeId) => nodeRoleLabel(nodeId, nodeIndex.get(nodeId)?.type)}
           />
           {selected.steps.length === 0 && (
-            <p className="text-2xs text-text-muted px-1">No steps recorded.</p>
+            <p className="text-micro text-text-muted px-1">No steps recorded.</p>
           )}
           {selected.steps.map((s) => {
             const duration = stepDurationMs(s);
@@ -102,7 +102,7 @@ export function RunHistoryDrawer({ runs, selectedRunId, onSelectRun, graph }: Ru
                 key={s.node_id}
                 data-testid={`run-step-${selected.run.id}-${s.node_id}`}
                 data-step-status={s.status}
-                className="mb-1 rounded-sm border border-border-subtle bg-bg-card p-1.5 text-2xs"
+                className="mb-1 rounded-sm border border-border-subtle bg-bg-card p-1.5 text-micro"
               >
                 <div className="flex items-center justify-between gap-1">
                   <span className="break-words min-w-0 text-text-primary">

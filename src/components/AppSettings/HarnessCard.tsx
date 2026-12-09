@@ -295,7 +295,7 @@ export function HarnessCard({
               </select>
               {needsKey && (
                 <div>
-                  <label className="block text-sm text-text-muted mb-1">
+                  <label className="block text-meta text-text-muted mb-1">
                     API key for {accountName(selected)} (saved globally, set once)
                   </label>
                   <input
@@ -311,7 +311,7 @@ export function HarnessCard({
               {selected && (
                 <>
                   <div>
-                    <label className="block text-sm text-text-muted mb-1">Base URL</label>
+                    <label className="block text-meta text-text-muted mb-1">Base URL</label>
                     <input
                       type="text"
                       value={baseUrl}
@@ -323,8 +323,8 @@ export function HarnessCard({
                   </div>
                   {surface && (
                     <div>
-                      <label className="block text-sm text-text-muted mb-1">Models</label>
-                      <p className="text-sm text-text-muted mb-2">
+                      <label className="block text-meta text-text-muted mb-1">Models</label>
+                      <p className="text-meta text-text-muted mb-2">
                         {surface === 'openai'
                           ? 'Requires the OpenAI Responses API with streaming and tool calls. Chat Completions alone is not supported by Codex.'
                           : 'Which model backs each Claude tier. Background tasks use small / fast.'}
@@ -332,7 +332,7 @@ export function HarnessCard({
                       <div className="space-y-2">
                         {modelFields.map(({ key: tk, label }) => (
                           <div key={tk} className="flex items-center gap-3">
-                            <span className="w-28 shrink-0 text-sm text-text-muted">{label}</span>
+                            <span className="w-28 shrink-0 text-meta text-text-muted">{label}</span>
                             <input
                               type="text"
                               value={tiers[tk] ?? ''}

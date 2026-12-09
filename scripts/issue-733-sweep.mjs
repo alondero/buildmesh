@@ -28,8 +28,8 @@ if (files.length === 0) {
 // We match a unique enough substring of the className. The content guard
 // recognizes the allow-bare-rounded marker on preserved lines.
 const KEEP_FRAGMENTS = [
-  "px-1 py-px rounded text-2xs", // RepositoryTab Badge (was text-[9px] pre-#733 modernization)
-  "px-2 py-1 text-2xs rounded bg-bg-card text-text-muted", // GitPullRequestsTab "can't merge" (was text-[10px])
+  "px-1 py-px rounded text-micro", // RepositoryTab Badge (was text-[9px] pre-#733 modernization)
+  "px-2 py-1 text-micro rounded bg-bg-card text-text-muted", // GitPullRequestsTab "can't merge" (was text-[10px])
 ];
 
 // 1. Bare directional: `rounded-r`, `rounded-l`, `rounded-t`, `rounded-b`,

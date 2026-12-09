@@ -178,7 +178,7 @@ export function SpawnChoiceSearch({
         onFocus={onFocus}
         onChange={event => setQuery(event.target.value)}
         onKeyDown={handleKeyDown}
-        className="block min-h-6 w-full min-w-0 rounded-sm border border-border-default bg-bg-card px-2 py-1 text-sm text-text-primary outline-none placeholder:text-text-secondary focus:border-accent-cyan"
+        className="block min-h-6 w-full min-w-0 rounded-sm border border-border-default bg-bg-card px-2 py-1 text-meta text-text-primary outline-none placeholder:text-text-secondary focus:border-accent-cyan"
       />
     </div>
     {expanded && <ul id={listId} role="listbox" aria-label="Matching launch choices" className="max-h-[min(18rem,45vh)] overflow-y-auto">
@@ -193,7 +193,7 @@ export function SpawnChoiceSearch({
         aria-disabled={Boolean(choice.unavailable)}
         onMouseDown={event => event.preventDefault()}
         onClick={event => { event.stopPropagation(); select(choice, event.altKey); }}
-        className={`flex min-h-6 items-start gap-2 px-3 py-1.5 text-sm text-text-primary ${index === activeIndex ? 'bg-bg-selection' : 'hover:bg-bg-card-hover'}`}
+        className={`flex min-h-6 items-start gap-2 px-3 py-1.5 text-meta text-text-primary ${index === activeIndex ? 'bg-bg-selection' : 'hover:bg-bg-card-hover'}`}
       >
         <ProviderIcon providerId={choice.icon} className="mt-0.5 h-3.5 w-3.5 shrink-0" />
         <span className="min-w-0 break-words">
@@ -207,7 +207,7 @@ export function SpawnChoiceSearch({
         </span>
       </li>)}
     </ul>}
-    {searching && !expanded && <div className="px-3 py-2 text-sm">
+    {searching && !expanded && <div className="px-3 py-2 text-meta">
       <p role="status" className="text-text-secondary">No matching launch choices.</p>
       <button type="button" onClick={onManage}
         onKeyDown={event => {

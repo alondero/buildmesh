@@ -19,7 +19,7 @@ export function NotificationButton() {
       else ui.openProbeTab('notifications');
     }}>
     <BellIcon className="h-4 w-4 shrink-0" />
-    {count > 0 && <span aria-hidden="true" className={`absolute -top-0.5 -right-0.5 min-w-3.5 rounded-sm px-0.5 text-center text-2xs font-semibold leading-3.5 text-text-primary ${attention ? 'bg-status-warning-bg border border-accent-amber' : 'bg-bg-selection border border-accent-cyan'}`}>
+    {count > 0 && <span aria-hidden="true" className={`absolute -top-0.5 -right-0.5 min-w-3.5 rounded-sm px-0.5 text-center text-micro font-semibold leading-3.5 text-text-primary ${attention ? 'bg-status-warning-bg border border-accent-amber' : 'bg-bg-selection border border-accent-cyan'}`}>
       {count > 99 ? '99+' : count}
     </span>}
     <span className="sr-only">{unread} unread; {attention} need attention</span>

@@ -28,7 +28,7 @@ export function StalledInputBadge({ stall, compact = false }: { stall: InputStal
       aria-label={detail}
       title={detail}
       data-testid="stalled-input-badge"
-      className="inline-flex shrink-0 items-center gap-1 text-xs text-status-warning"
+      className="inline-flex shrink-0 items-center gap-1 text-micro text-status-warning"
     >
       <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
         <path d="M12 7v5l3 2" />

@@ -398,7 +398,7 @@ describe('ProbePanel', () => {
     // Disclosure replaced capture in #2073, so the header's subject line is
     // now the guarantee that a destination's subject does not drift unnoticed
     // while the user reads a diff or a file tree. The old treatment was a
-    // 12px run in the low-emphasis grey (`text-xs text-text-secondary`)
+    // 12px run in the low-emphasis grey (`text-micro text-text-secondary`)
     // inherited from the row container — legible on its own, but the quietest
     // thing in the header.
     useUIStore.setState({ probeOpen: true, probeTab: 'files' });

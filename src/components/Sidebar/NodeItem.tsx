@@ -485,7 +485,7 @@ function NodeItemView({ node, providerList, onSelectNode, onDeleteNode }: NodeIt
               addToast('Restart failed', formatError(err), 'error');
             });
           }}
-          className="h-[24px] w-[24px] shrink-0 flex items-center justify-center rounded-md text-text-secondary hover:text-status-warning hover:bg-bg-card-hover text-xs transition-colors"
+          className="h-[24px] w-[24px] shrink-0 flex items-center justify-center rounded-md text-text-secondary hover:text-status-warning hover:bg-bg-card-hover text-micro transition-colors"
           title={
             node.cli_session_id != null
               ? 'Retry resume with existing session'
@@ -516,7 +516,7 @@ function NodeItemView({ node, providerList, onSelectNode, onDeleteNode }: NodeIt
               addToast('Resume failed', formatError(err), 'error');
             });
           }}
-          className="h-[24px] w-[24px] shrink-0 flex items-center justify-center rounded-md text-text-secondary hover:text-accent-violet-strong hover:bg-bg-card-hover text-xs transition-colors"
+          className="h-[24px] w-[24px] shrink-0 flex items-center justify-center rounded-md text-text-secondary hover:text-accent-violet-strong hover:bg-bg-card-hover text-micro transition-colors"
           title="Resume agent"
           aria-label={`Resume ${node.name}`}
           data-testid="resume-button"
@@ -526,7 +526,7 @@ function NodeItemView({ node, providerList, onSelectNode, onDeleteNode }: NodeIt
       )}
       {isClosing ? (
         <span
-          className="h-[24px] w-[24px] shrink-0 text-text-secondary text-xs flex items-center justify-center"
+          className="h-[24px] w-[24px] shrink-0 text-text-secondary text-micro flex items-center justify-center"
           title="Closing…"
           aria-label="Closing"
         >

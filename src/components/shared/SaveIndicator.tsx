@@ -31,7 +31,7 @@ export function SaveIndicator({
       role="status"
       aria-live="polite"
       data-testid={testId}
-      className="min-h-7 flex items-center justify-between text-xs rounded-md px-2 py-1"
+      className="min-h-7 flex items-center justify-between text-micro rounded-md px-2 py-1"
     >
       {status === 'saving' && <span className="text-text-muted">Saving…</span>}
       {status === 'saved' && <span className="text-status-success">Saved</span>}
@@ -45,7 +45,7 @@ export function SaveIndicator({
               type="button"
               onClick={onDismiss}
               aria-label="Dismiss save error"
-              className="ml-2 text-status-error/70 hover:text-status-error text-sm"
+              className="ml-2 text-status-error/70 hover:text-status-error text-meta"
             >
               ✕
             </button>

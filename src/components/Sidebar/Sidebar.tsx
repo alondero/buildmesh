@@ -313,7 +313,7 @@ export function Sidebar() {
                           className="mx-1 my-2 flex items-center gap-2"
                         >
                           <span aria-hidden="true" className="h-px flex-1 bg-border-subtle" />
-                          <span className="text-2xs font-medium uppercase tracking-wide text-text-muted">Inactive meshes</span>
+                          <span className="text-micro font-medium uppercase tracking-wide text-text-muted">Inactive meshes</span>
                           <span aria-hidden="true" className="h-px flex-1 bg-border-subtle" />
                         </div>
                       )}

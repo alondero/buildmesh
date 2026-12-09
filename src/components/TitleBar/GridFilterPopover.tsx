@@ -54,7 +54,7 @@ export function GridFilterPopover() {
         aria-expanded={open} aria-controls="grid-filter-panel" title="Filters and sort"
         onClick={() => setOpen(v => !v)}
         data-testid="grid-filter-trigger" data-active={changed}
-        className={`flex min-h-[24px] min-w-[24px] items-center justify-center gap-1 rounded-md px-1.5 text-xs hover:bg-bg-card-hover ${open || changed ? 'bg-bg-card-hover text-text-primary' : 'text-text-secondary'}`}>
+        className={`flex min-h-[24px] min-w-[24px] items-center justify-center gap-1 rounded-md px-1.5 text-micro hover:bg-bg-card-hover ${open || changed ? 'bg-bg-card-hover text-text-primary' : 'text-text-secondary'}`}>
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M3 5h18M6 12h12M10 19h4" /></svg>
         {/* The count is a readout of an active filter, so it takes space only
             while one is set; at rest the control is its icon. */}
@@ -65,7 +65,7 @@ export function GridFilterPopover() {
         onClick={actions.resetGridControls} className="min-h-[24px] min-w-[24px] rounded-md text-text-secondary hover:bg-bg-card-hover">×</button>}
       {open && (
         <div id="grid-filter-panel" role="region" aria-label="Filters and sort"
-          className="absolute left-0 top-full z-50 mt-2 w-72 max-w-[calc(100vw-16px)] space-y-3 rounded-md border border-border-default bg-bg-overlay p-3 text-xs shadow-lg">
+          className="absolute left-0 top-full z-50 mt-2 w-72 max-w-[calc(100vw-16px)] space-y-3 rounded-md border border-border-default bg-bg-overlay p-3 text-micro shadow-lg">
           <p className="text-text-secondary" role="status">{count} of {scopedCount} nodes</p>
           <input ref={searchRef} type="search" value={query} placeholder="Filter by name…" aria-label="Search nodes"
             data-testid="grid-search-input" className={`${fieldClass} placeholder:text-text-muted outline-none focus:border-accent-cyan`}

@@ -707,7 +707,7 @@ function MeshItemView({
               {members.length > 0 && (
                 <span className="text-micro text-text-muted tabular-nums">{members.length}</span>
               )}
-              <span aria-hidden="true" className={`inline-block shrink-0 text-2xs text-text-muted transition-transform ${expanded ? 'rotate-90' : ''}`}>▸</span>
+              <span aria-hidden="true" className={`inline-block shrink-0 text-micro text-text-muted transition-transform ${expanded ? 'rotate-90' : ''}`}>▸</span>
             </button>
           </div>
           <div className="flex min-w-0 max-w-1/2 shrink-0 flex-col items-end justify-center">

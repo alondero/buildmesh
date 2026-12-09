@@ -178,7 +178,7 @@ export function RefreshedAgo({ since }: { since: Date }) {
   const absolute = since.toLocaleTimeString();
   return (
     <span
-      className="text-2xs text-text-muted shrink-0"
+      className="text-micro text-text-muted shrink-0"
       data-testid="usage-last-refreshed"
     >
       <time
@@ -297,7 +297,7 @@ export function UsageTab() {
         }
       >
         {hasRows && (
-          <span className="text-xs text-text-muted shrink-0">
+          <span className="text-micro text-text-muted shrink-0">
             {usageCountLabel(rows.map(row => row.meter))}
           </span>
         )}
@@ -324,7 +324,7 @@ export function UsageTab() {
         <div
           role="alert"
           data-testid="usage-refresh-error"
-          className="px-3 py-1 text-xs text-status-error shrink-0 break-words"
+          className="px-3 py-1 text-micro text-status-error shrink-0 break-words"
           title={error}
         >
           <span className="font-semibold">Refresh failed:</span>{' '}

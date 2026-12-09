@@ -26,7 +26,7 @@
  */
 
 /** Smallest selectable scale. The shipped size is the floor: every step down
- *  from here would take `text-xs` under the 10px type floor the design system
+ *  from here would take `text-micro` under the 10px type floor the design system
  *  contracts to, which is why the slider starts at the default rather than
  *  below it. */
 export const TEXT_SCALE_MIN = 1;

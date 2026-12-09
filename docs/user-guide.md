@@ -1528,15 +1528,15 @@ Terminals keep their own size: use the title bar's **Zoom** control or
 **Text density** (Settings → General → Appearance) picks how large Buildmesh
 draws its *functional labels* — the names of your tasks and agents, action
 labels, form labels and tab labels. **Comfortable** (the default) draws them
-at 13px, the size the interface reads at. **Compact** draws them at 11.375px
+at 13px, the size the interface reads at. **Compact** draws them at 11px
 if you want the denser presentation. Supporting metadata (timestamps, helper
 text) follows one step down either way, and terminals are unaffected. Compact is
 a ladder, not a copy of the presentation Buildmesh had before this setting
 existed: before the roles existed every surface chose its own size, so some
 labels grow in Compact (the ones that used to be micro-sized) and some shrink
 (the Settings chrome, which used to be drawn at the interface size). What is
-guaranteed is the ladder itself — 11.375px labels, 9.75px metadata and a 10px
-floor for microcopy. The choice is saved per machine and is already applied on
+guaranteed is the ladder itself — 11px labels, with metadata and microcopy at
+the 10px floor. Every size is a whole pixel, so text keeps an even weight. The choice is saved per machine and is already applied on
 the next launch. To go back, pick **Comfortable**: it applies immediately and
 leaves nothing behind.
 
@@ -1794,9 +1794,18 @@ the draft. If the connection drops during launch, check the mesh's agents before
 the desktop may have accepted the request. Drafts are local to the browser,
 are not a desktop backlog, and disappear when site data is cleared.
 
-Tapping an agent opens **Work details**, with current status, a **Right now**
+In the phone's browser, the home screen is **Agents**. The strip at the top
+counts the agents that need you, the ones running, and all of them; tap a count
+to show only those, and tap it again to show everything. Agents that need you
+are listed first, then each mesh under its colour. **New agent** on a mesh
+starts a task there, and the **⋯** button beside it holds a blank node, pull
+requests, issues and the archive. The bottom bar moves between **Agents**,
+**Capture** and **Usage**.
+
+Tapping an agent opens its detail screen, with current status, a **Right now**
 summary of what it is doing ([see what an agent is doing](#see-what-an-agent-is-doing)), base reference,
-**Review changes**, **Open terminal**, and a reply field. Replies send text
+**Review changes**, **Open terminal**, **Start review…**, and a reply field
+that stays at the bottom of the screen. Replies send text
 and Enter to an idle or waiting agent; delivery confirmation means the text
 reached the terminal, not that the agent completed the request. Inspect the
 agent's actual request before answering it. Longer replies belong in the

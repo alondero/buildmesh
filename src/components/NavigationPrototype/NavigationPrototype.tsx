@@ -61,7 +61,7 @@ interface VariantProps {
 }
 
 function PrototypeBadge() {
-  return <span className="rounded-md border border-accent-violet/40 bg-accent-violet/10 px-2 py-1 text-2xs font-semibold uppercase tracking-wide text-accent-violet-strong">Prototype</span>;
+  return <span className="rounded-md border border-accent-violet/40 bg-accent-violet/10 px-2 py-1 text-micro font-semibold uppercase tracking-wide text-accent-violet-strong">Prototype</span>;
 }
 
 function Shell({ children }: { children: React.ReactNode }) {
@@ -94,11 +94,11 @@ function ContextualVariant({ nav, actions }: VariantProps) {
         <button
           type="button"
           onClick={nav.back}
-          className="pointer-events-auto flex min-h-[32px] max-w-full items-center gap-2 rounded-full border border-border-strong bg-bg-overlay/95 px-3 py-1.5 text-sm text-text-primary shadow-xl hover:border-accent-cyan/60"
+          className="pointer-events-auto flex min-h-[32px] max-w-full items-center gap-2 rounded-full border border-border-strong bg-bg-overlay/95 px-3 py-1.5 text-meta text-text-primary shadow-xl hover:border-accent-cyan/60"
         >
           <span aria-hidden>←</span>
           <span className="truncate">Back to {positionBaseLabel(previous)}</span>
-          <kbd className="rounded-md border border-border-default bg-bg-card px-1 font-mono text-2xs text-text-muted">Alt ←</kbd>
+          <kbd className="rounded-md border border-border-default bg-bg-card px-1 font-mono text-micro text-text-muted">Alt ←</kbd>
         </button>
       )}
       {next && (
@@ -107,7 +107,7 @@ function ContextualVariant({ nav, actions }: VariantProps) {
           aria-label={`Forward to ${positionBaseLabel(next)}`}
           title={`Forward to ${positionBaseLabel(next)}`}
           onClick={nav.forward}
-          className="pointer-events-auto inline-flex h-8 min-w-[32px] items-center justify-center rounded-full border border-border-strong bg-bg-overlay/95 text-sm text-text-secondary shadow-xl hover:border-accent-cyan/60 hover:text-text-primary"
+          className="pointer-events-auto inline-flex h-8 min-w-[32px] items-center justify-center rounded-full border border-border-strong bg-bg-overlay/95 text-meta text-text-secondary shadow-xl hover:border-accent-cyan/60 hover:text-text-primary"
         >→</button>
       )}
     </div>
@@ -146,7 +146,7 @@ function BreadcrumbBar({ nav, actions }: VariantProps) {
   return (
     <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border-subtle bg-bg-surface px-3">
       <HistoryButtons nav={nav} compact />
-      <nav aria-label="Current location" className="flex min-w-0 flex-1 items-center gap-1 text-sm">
+      <nav aria-label="Current location" className="flex min-w-0 flex-1 items-center gap-1 text-meta">
         {crumbs.map((crumb, index) => {
           const leaf = index === crumbs.length - 1;
           const meshCrumb = index === 0 && mesh !== undefined && ['mesh', 'chat', 'single'].includes(nav.current.viewMode);
@@ -165,14 +165,14 @@ function BreadcrumbBar({ nav, actions }: VariantProps) {
         })}
       </nav>
       <details className="relative">
-        <summary className="flex min-h-[24px] cursor-pointer list-none items-center rounded-md border border-border-default px-2 py-0.5 text-xs text-text-secondary hover:bg-bg-card hover:text-text-primary">Recent ▾</summary>
+        <summary className="flex min-h-[24px] cursor-pointer list-none items-center rounded-md border border-border-default px-2 py-0.5 text-micro text-text-secondary hover:bg-bg-card hover:text-text-primary">Recent ▾</summary>
         <div className="absolute right-0 top-full z-30 mt-1 w-[320px] rounded-lg border border-border-default bg-bg-overlay p-1 shadow-xl">
           {[...nav.entries].reverse().map((entry, reverseIndex) => {
             const index = nav.entries.length - 1 - reverseIndex;
             return (
-              <button key={`${index}-${entry.reason}`} type="button" onClick={() => nav.jumpTo(index)} className={`block w-full rounded-md px-2 py-1.5 text-left text-xs ${index === nav.index ? 'bg-bg-selection text-text-primary' : 'text-text-secondary hover:bg-bg-card hover:text-text-primary'}`}>
+              <button key={`${index}-${entry.reason}`} type="button" onClick={() => nav.jumpTo(index)} className={`block w-full rounded-md px-2 py-1.5 text-left text-micro ${index === nav.index ? 'bg-bg-selection text-text-primary' : 'text-text-secondary hover:bg-bg-card hover:text-text-primary'}`}>
                 <span className="block truncate">{positionBaseLabel(entry)}</span>
-                <span className="block truncate text-2xs text-text-muted">{entry.reason}</span>
+                <span className="block truncate text-micro text-text-muted">{entry.reason}</span>
               </button>
             );
           })}
@@ -242,7 +242,7 @@ function WorkspaceRail({ nav, onSelectWorkspace, onBack, onForward, backIndex, f
           onClick={onBack}
           aria-label={backIndex === null ? 'No previous workspace' : `Back to ${positionBaseLabel(nav.entries[backIndex])}`}
           title={backIndex === null ? 'No previous workspace' : `Back to ${positionBaseLabel(nav.entries[backIndex])}`}
-          className="inline-flex h-7 items-center justify-center rounded-md border border-border-default text-sm text-text-secondary hover:border-accent-cyan/50 hover:text-text-primary disabled:opacity-35"
+          className="inline-flex h-7 items-center justify-center rounded-md border border-border-default text-meta text-text-secondary hover:border-accent-cyan/50 hover:text-text-primary disabled:opacity-35"
         >←</button>
         <button
           type="button"
@@ -250,7 +250,7 @@ function WorkspaceRail({ nav, onSelectWorkspace, onBack, onForward, backIndex, f
           onClick={onForward}
           aria-label={forwardIndex === null ? 'No forward workspace' : `Forward to ${positionBaseLabel(nav.entries[forwardIndex])}`}
           title={forwardIndex === null ? 'No forward workspace' : `Forward to ${positionBaseLabel(nav.entries[forwardIndex])}`}
-          className="inline-flex h-7 items-center justify-center rounded-md border border-border-default text-sm text-text-secondary hover:border-accent-cyan/50 hover:text-text-primary disabled:opacity-35"
+          className="inline-flex h-7 items-center justify-center rounded-md border border-border-default text-meta text-text-secondary hover:border-accent-cyan/50 hover:text-text-primary disabled:opacity-35"
         >→</button>
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto p-2">
@@ -263,14 +263,14 @@ function WorkspaceRail({ nav, onSelectWorkspace, onBack, onForward, backIndex, f
               aria-pressed={active}
               title={item.hint}
               onClick={() => onSelectWorkspace(item.mode)}
-              className={`flex min-h-[44px] flex-col items-center justify-center rounded-lg border px-1 text-xs font-medium ${active ? 'border-accent-cyan/50 bg-accent-cyan/10 text-accent-cyan' : 'border-transparent text-text-secondary hover:bg-bg-card hover:text-text-primary'}`}
+              className={`flex min-h-[44px] flex-col items-center justify-center rounded-lg border px-1 text-micro font-medium ${active ? 'border-accent-cyan/50 bg-accent-cyan/10 text-accent-cyan' : 'border-transparent text-text-secondary hover:bg-bg-card hover:text-text-primary'}`}
             >
               <span>{item.short}</span>
             </button>
           );
         })}
       </div>
-      <div className="border-t border-border-subtle p-2 text-center text-2xs leading-4 text-text-muted">mode memory</div>
+      <div className="border-t border-border-subtle p-2 text-center text-micro leading-4 text-text-muted">mode memory</div>
     </aside>
   );
 }
@@ -295,7 +295,7 @@ function RailVariant({ nav, actions, onBack, onForward }: VariantProps & { onBac
   return (
     <>
       <PrototypeTopBar
-        left={<><Wordmark /><span className="hidden text-xs text-text-secondary min-[1100px]:block">Workspaces remember their subject; arrows jump between modes.</span></>}
+        left={<><Wordmark /><span className="hidden text-micro text-text-secondary min-[1100px]:block">Workspaces remember their subject; arrows jump between modes.</span></>}
         center={<CommandSearch />}
         right={<><PrototypeBadge /><UtilityCluster /></>}
       />
@@ -319,7 +319,7 @@ function RailVariant({ nav, actions, onBack, onForward }: VariantProps & { onBac
 function TimelineStrip({ nav }: { nav: NavigationController }) {
   return (
     <div className="shrink-0 border-b border-border-subtle bg-bg-surface px-3 py-2" aria-label="Visible navigation timeline">
-      <div className="mb-2 flex items-center justify-between text-xs">
+      <div className="mb-2 flex items-center justify-between text-micro">
         <strong className="font-semibold text-text-primary">Recent positions</strong>
         <span className="text-text-muted">{nav.index + 1} of {nav.entries.length}</span>
       </div>
@@ -335,12 +335,12 @@ function TimelineStrip({ nav }: { nav: NavigationController }) {
               aria-current={current ? 'true' : undefined}
               className={`w-[188px] shrink-0 rounded-lg border p-2 text-left transition-colors ${current ? 'border-accent-cyan/60 bg-accent-cyan/10 text-text-primary' : future ? 'border-border-subtle bg-bg-card/50 text-text-muted hover:border-border-strong' : 'border-border-default bg-bg-card text-text-secondary hover:border-accent-cyan/35 hover:text-text-primary'}`}
             >
-              <span className="mb-1 flex items-center justify-between gap-2 text-2xs uppercase tracking-wide">
+              <span className="mb-1 flex items-center justify-between gap-2 text-micro uppercase tracking-wide">
                 <span className={current ? 'text-accent-cyan' : 'text-text-muted'}>{VIEW_MODE_LABELS[entry.viewMode]}</span>
                 <span>{index + 1}</span>
               </span>
-              <span className="block truncate text-xs font-medium">{positionBaseLabel(entry)}</span>
-              <span className="mt-1 block truncate text-2xs text-text-muted">{entry.reason}</span>
+              <span className="block truncate text-micro font-medium">{positionBaseLabel(entry)}</span>
+              <span className="mt-1 block truncate text-micro text-text-muted">{entry.reason}</span>
             </button>
           );
         })}

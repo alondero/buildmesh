@@ -32,7 +32,7 @@ export function NodePalette({ onAdd }: NodePaletteProps) {
         const accent = categoryAccent(id);
         return (
           <div key={id} className="mb-1">
-            <div className={`text-2xs uppercase tracking-wide font-semibold ${accent.text} px-1 py-0.5`}>
+            <div className={`text-micro uppercase tracking-wide font-semibold ${accent.text} px-1 py-0.5`}>
               {title}
             </div>
             {NODE_SPECS.filter((s) => s.category === id).map((spec) => (
@@ -47,7 +47,7 @@ export function NodePalette({ onAdd }: NodePaletteProps) {
                 onClick={() => onAdd(spec.discriminator)}
                 data-testid={`palette-add-${spec.discriminator}`}
                 className={`
-                  w-full text-left px-1.5 py-0.5 mb-px rounded-sm text-xs
+                  w-full text-left px-1.5 py-0.5 mb-px rounded-sm text-micro
                   text-text-secondary hover:bg-bg-card-hover hover:text-text-primary cursor-grab
                   border-l-2 ${accent.border}
                 `}

@@ -57,7 +57,7 @@ export function UpdateAboutSection() {
             false-disabled flicker). */}
         {enabled === null ? (
           <p
-            className="text-sm text-text-muted"
+            className="text-meta text-text-muted"
             data-testid="settings-about-loading"
           >
             Checking update support…
@@ -66,7 +66,7 @@ export function UpdateAboutSection() {
           <CheckButton state={state} onCheck={() => void check()} />
         ) : (
           <p
-            className="text-sm text-text-muted"
+            className="text-meta text-text-muted"
             data-testid="settings-about-disabled"
           >
             Update checks are disabled in this build.
@@ -166,7 +166,7 @@ function UpdateStatusLine({ state }: { state: UpdatePhase }) {
 
   return (
     <p
-      className={`text-sm ${toneClass}`}
+      className={`text-meta ${toneClass}`}
       data-testid="settings-about-status"
       aria-live={ariaLive}
     >

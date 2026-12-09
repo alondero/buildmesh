@@ -172,7 +172,7 @@ export function SpawnOptionPicker({
   const triggerClass =
     size === 'md'
       ? 'w-full flex items-center justify-between gap-2 bg-bg-card border border-border-subtle rounded-md px-4 py-2.5 text-base text-text-primary focus:outline-none focus:border-accent-cyan disabled:opacity-50'
-      : 'w-full flex items-center justify-between gap-2 bg-bg-overlay border border-border-subtle rounded-md px-2 py-1.5 text-sm text-text-primary focus:outline-none focus:border-accent-cyan disabled:opacity-50';
+      : 'w-full flex items-center justify-between gap-2 bg-bg-overlay border border-border-subtle rounded-md px-2 py-1.5 text-meta text-text-primary focus:outline-none focus:border-accent-cyan disabled:opacity-50';
   return (
     <div className={className}>
       <button

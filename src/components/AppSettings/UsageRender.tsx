@@ -51,7 +51,7 @@ function PaceTick({ percent }: { percent: number | null }) {
 /** A single subscription-quota window as a labeled fill bar. The "0%
  *  renders as a real figure" rule is the issue #537 regression — a `> 0`
  *  guard would wrongly render Antigravity Claude/GPT-OSS models as N/A.
- *  Sized for the probe dock (text-xs labels, a 6px bar) — the meters are
+ *  Sized for the probe dock (text-micro labels, a 6px bar) — the meters are
  *  glanceable, not a dashboard, so they match the dock's compact rhythm
  *  instead of the roomier Settings-modal scale they were ported from. */
 export function UsageBar({ window }: { window: UsageWindow }) {
@@ -65,7 +65,7 @@ export function UsageBar({ window }: { window: UsageWindow }) {
   const periodElapsedPct = getUsageWindowPacePercent(window);
   return (
     <div className="mt-2 first:mt-0">
-      <div className="flex justify-between items-baseline gap-2 text-xs mb-1">
+      <div className="flex justify-between items-baseline gap-2 text-micro mb-1">
         <span className="text-text-secondary truncate" title={window.label}>{window.label}</span>
         <span className="font-mono text-text-muted shrink-0">{display}</span>
       </div>
@@ -79,7 +79,7 @@ export function UsageBar({ window }: { window: UsageWindow }) {
         <PaceTick percent={periodElapsedPct} />
       </div>
       {window.resetsAt && (
-        <p className="text-2xs text-text-muted mt-1 tabular-nums">Resets: {new Date(window.resetsAt).toLocaleString()}</p>
+        <p className="text-micro text-text-muted mt-1 tabular-nums">Resets: {new Date(window.resetsAt).toLocaleString()}</p>
       )}
     </div>
   );
@@ -92,7 +92,7 @@ function formatUsageAmount(value: number, unit: string) {
 
 function AmountRow({ label, value, unit }: { label: string; value: number; unit: string }) {
   return (
-    <div className="flex flex-wrap justify-between gap-x-2 gap-y-0.5 text-xs">
+    <div className="flex flex-wrap justify-between gap-x-2 gap-y-0.5 text-micro">
       <span className="text-text-muted">{label}</span>
       <span className="font-mono text-text-primary break-words">
         {formatUsageAmount(value, unit)}
@@ -116,10 +116,10 @@ function AmountMeter({ amount, uncapped }: { amount: UsageAmount; uncapped: bool
       {!uncapped && amount.remaining != null && (
         <AmountRow label="Remaining" value={amount.remaining} unit={amount.unit} />
       )}
-      {uncapped && <p className="text-xs text-text-secondary">No individual limit</p>}
+      {uncapped && <p className="text-micro text-text-secondary">No individual limit</p>}
       {amount.usedPercent != null && (
         <div className="pt-1">
-          <div className="flex justify-between gap-2 text-xs mb-1">
+          <div className="flex justify-between gap-2 text-micro mb-1">
             <span className="text-text-muted">Usage</span>
             <span className="font-mono text-text-primary shrink-0">
               {amount.usedPercent.toFixed(1)}%
@@ -137,7 +137,7 @@ function AmountMeter({ amount, uncapped }: { amount: UsageAmount; uncapped: bool
         </div>
       )}
       {amount.resetsAt && (
-        <p className="text-2xs text-text-muted pt-1 tabular-nums break-words">
+        <p className="text-micro text-text-muted pt-1 tabular-nums break-words">
           Resets: {new Date(amount.resetsAt).toLocaleString()}
         </p>
       )}
@@ -154,14 +154,14 @@ export function ExplicitUsageMeter({ meter }: { meter: UsageMeter }) {
       return <AmountMeter amount={meter.amount} uncapped />;
     case 'unlimited':
       return (
-        <p className="text-xs text-text-secondary" data-usage-state="unlimited" data-testid="usage-state-unlimited">
+        <p className="text-micro text-text-secondary" data-usage-state="unlimited" data-testid="usage-state-unlimited">
           Unlimited
         </p>
       );
     case 'managed_externally':
       return (
         <p
-          className="text-xs text-text-secondary break-words"
+          className="text-micro text-text-secondary break-words"
           data-usage-state="managed_externally"
           data-testid="usage-state-managed-externally"
         >
@@ -170,7 +170,7 @@ export function ExplicitUsageMeter({ meter }: { meter: UsageMeter }) {
       );
     case 'unavailable':
       return (
-        <p className="text-xs text-text-muted" data-usage-state="unavailable" data-testid="usage-state-unavailable">
+        <p className="text-micro text-text-muted" data-usage-state="unavailable" data-testid="usage-state-unavailable">
           Unavailable
         </p>
       );
@@ -199,13 +199,13 @@ export function BalanceCard({ balance }: { balance: BillingBalance }) {
   return (
     <div className="mt-2 space-y-1">
       {showRemaining && (
-        <div className="flex justify-between text-xs">
+        <div className="flex justify-between text-micro">
           <span className="text-text-muted">Balance remaining</span>
           <span className="font-medium font-mono text-text-primary">{fmt(balance.remaining)}</span>
         </div>
       )}
       {showSpend && (
-        <div className="flex justify-between text-xs">
+        <div className="flex justify-between text-micro">
           <span className="text-text-muted">Spent this month</span>
           <span className="font-mono text-text-primary">{fmt(balance.monthlySpend!)}</span>
         </div>
@@ -225,7 +225,7 @@ export function LastKnownNote({ cachedAt }: { cachedAt: number }) {
   const fetchedAt = new Date(cachedAt * 1000);
   return (
     <p
-      className="text-2xs text-text-muted mt-2"
+      className="text-micro text-text-muted mt-2"
       data-testid="usage-last-known"
       data-cached-at={cachedAt}
       title={fetchedAt.toLocaleString()}
@@ -266,14 +266,14 @@ export function UsagePanel({
     // meter, just a hint. The Probe Panel's UsageTab pre-filters disabled
     // accounts upstream, so this branch is unreachable from there; it
     // stays as a guard for any direct caller.
-    if (!account.enabled) return <p className="text-xs text-text-muted">Disabled</p>;
+    if (!account.enabled) return <p className="text-micro text-text-muted">Disabled</p>;
     // Generic Model Provider without a fetcher: explicit, not an empty
     // gauge or misleading error (#574 AC4).
     if (!meter.usageTracked) {
       return (
         <div>
-          <p className="text-xs text-text-muted">Usage not tracked</p>
-          <p className="text-2xs text-text-muted mt-1">
+          <p className="text-micro text-text-muted">Usage not tracked</p>
+          <p className="text-micro text-text-muted mt-1">
             Buildmesh has no usage integration for {account.name}.
           </p>
         </div>
@@ -281,12 +281,12 @@ export function UsagePanel({
     }
     // Defensive: backend should always populate `usage` for a tracked
     // provider; if it doesn't, surface a neutral placeholder.
-    if (!meter.usage) return <p className="text-xs text-text-muted">Unable to load usage data</p>;
+    if (!meter.usage) return <p className="text-micro text-text-muted">Unable to load usage data</p>;
     if (!meter.usage.loggedIn) {
       return (
         <div>
-          <p className="text-xs text-status-warning">{keyed ? 'No API key' : 'Not logged in'}</p>
-          <p className="text-2xs text-text-muted mt-1">
+          <p className="text-micro text-status-warning">{keyed ? 'No API key' : 'Not logged in'}</p>
+          <p className="text-micro text-text-muted mt-1">
             {keyed ? `Enter an API key for ${account.name} above`
               : login && login.id !== 'default' ? `Sign in to ${login.label} in Settings › Launch Configurations`
               : `Run the ${account.name} CLI login first`}
@@ -294,7 +294,7 @@ export function UsagePanel({
         </div>
       );
     }
-    if (meter.usage.error) return <p className="text-xs text-status-error">{meter.usage.error}</p>;
+    if (meter.usage.error) return <p className="text-micro text-status-error">{meter.usage.error}</p>;
     // Render every Usage Meter the provider exposes — quota windows AND
     // a cash balance can both be present, so show all rather than
     // choosing one by billing mode (#574 AC3). Also unhides MiniMax's
@@ -322,8 +322,8 @@ export function UsagePanel({
             <ExplicitUsageMeter meter={usageMeter} />
           </div>
         ))}
-        {!hasMeters && <p className="text-2xs text-text-muted">Unavailable</p>}
-        {meter.usage.detail && <p className="text-2xs text-text-secondary mt-2">{meter.usage.detail}</p>}
+        {!hasMeters && <p className="text-micro text-text-muted">Unavailable</p>}
+        {meter.usage.detail && <p className="text-micro text-text-secondary mt-2">{meter.usage.detail}</p>}
         {/* Outside the `hasMeters` guard on purpose: a fallback row must say so
             even if the remembered reading turns out to have nothing renderable. */}
         {meter.cachedAt != null && <LastKnownNote cachedAt={meter.cachedAt} />}
@@ -338,9 +338,9 @@ export function UsagePanel({
     >
       <div className="flex items-center gap-2 mb-2 min-w-0" data-testid="usage-panel-header">
         <ProviderIcon providerId={account.id} className="h-4 w-4" />
-        <span className="text-sm font-medium text-text-primary truncate min-w-0" title={account.name}>{account.name}</span>
+        <span className="text-meta font-medium text-text-primary truncate min-w-0" title={account.name}>{account.name}</span>
         {login && (
-          <span className="text-xs text-text-secondary truncate min-w-0" data-testid="usage-panel-login" title={login.email ?? login.label}>
+          <span className="text-micro text-text-secondary truncate min-w-0" data-testid="usage-panel-login" title={login.email ?? login.label}>
             {login.email ? `${login.label} · ${login.email}` : login.label}
           </span>
         )}
@@ -363,7 +363,7 @@ export function UsagePanel({
         )}
         {meter.cachedAt != null && (
           <span
-            className="text-2xs text-text-muted border border-border-subtle rounded-md px-1 py-px shrink-0"
+            className="text-micro text-text-muted border border-border-subtle rounded-md px-1 py-px shrink-0"
             data-testid="usage-cached-badge"
             title={`Last updated ${new Date(meter.cachedAt * 1000).toLocaleString()}`}
           >
@@ -386,7 +386,7 @@ export function UsagePanel({
               }
             }}
             aria-label={`Refresh usage for ${subject}`}
-            className="ml-auto text-xs text-text-secondary hover:text-text-primary"
+            className="ml-auto text-micro text-text-secondary hover:text-text-primary"
           >
             Refresh
           </button>

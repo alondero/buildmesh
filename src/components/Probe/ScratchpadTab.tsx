@@ -68,7 +68,7 @@ export function ScratchpadTab() {
           (right). They render in separate channels for the same
           reason the success + error channels in WorktreeManager
           are kept split (issue #657). */}
-      <div className="flex items-center justify-between gap-2 px-3 py-1 text-xs text-text-muted h-7 shrink-0">
+      <div className="flex items-center justify-between gap-2 px-3 py-1 text-micro text-text-muted h-7 shrink-0">
         {scratchpad.loadError !== null && (
           <div className="flex items-center gap-2 min-w-0">
             <span className="text-status-error" title={scratchpad.loadError}>Load failed</span>
@@ -91,7 +91,7 @@ export function ScratchpadTab() {
           the current look and gives the focus state a real edge to colour
           (issue #2776). */}
       <textarea
-        className="flex-1 resize-none p-3 bg-bg-surface text-text-primary text-sm font-mono leading-relaxed border border-transparent focus:outline-none focus:border-accent-cyan placeholder:text-text-muted"
+        className="flex-1 resize-none p-3 bg-bg-surface text-text-primary text-meta font-mono leading-relaxed border border-transparent focus:outline-none focus:border-accent-cyan placeholder:text-text-muted"
         value={scratchpad.text}
         // Disabled until the note for THIS mesh has been read: an edit
         // written against a row we never loaded would overwrite it blind.

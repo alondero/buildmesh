@@ -6,7 +6,7 @@ import { enterMesh } from '../../lib/navigation';
 import { formatElapsed } from '../../lib/nodeGlance';
 import { useTickingNow } from '../../hooks/useTickingNow';
 
-const SECTION_LABEL = 'text-2xs uppercase tracking-wide text-text-muted mb-1.5';
+const SECTION_LABEL = 'text-micro uppercase tracking-wide text-text-muted mb-1.5';
 
 /**
  * The durable view of one clone operation (issue #2795).
@@ -83,7 +83,7 @@ export function CloneProgressModal({
       closeOnBackdrop={false}
     >
       <div className="flex items-start justify-between mb-4">
-        <h2 id="clone-progress-title" className="text-sm font-semibold text-text-primary">
+        <h2 id="clone-progress-title" className="text-meta font-semibold text-text-primary">
           {title}
         </h2>
         {/* While the clone runs this control HIDES the progress — it does
@@ -105,12 +105,12 @@ export function CloneProgressModal({
 
       <div className="mb-4">
         <div className={SECTION_LABEL}>Repository</div>
-        <p className="text-xs text-text-primary break-all">{operation.repo}</p>
+        <p className="text-micro text-text-primary break-all">{operation.repo}</p>
       </div>
 
       <div className="mb-4">
         <div className={SECTION_LABEL}>Destination</div>
-        <p className="text-xs font-mono text-text-secondary bg-bg-card border border-border-subtle rounded-md px-2 py-1 break-all">
+        <p className="text-micro font-mono text-text-secondary bg-bg-card border border-border-subtle rounded-md px-2 py-1 break-all">
           {operation.destination}
         </p>
       </div>
@@ -119,25 +119,25 @@ export function CloneProgressModal({
         <div className={SECTION_LABEL}>
           {operation.status === 'running' ? 'Elapsed' : 'Took'}
         </div>
-        <p className="text-xs text-text-secondary" data-testid="clone-progress-elapsed">
+        <p className="text-micro text-text-secondary" data-testid="clone-progress-elapsed">
           {formatElapsed(elapsed)}
         </p>
       </div>
 
       {operation.status === 'failed' && (
-        <p role="alert" className="mb-3 text-xs text-status-error break-words">
+        <p role="alert" className="mb-3 text-micro text-status-error break-words">
           {operation.error}
         </p>
       )}
 
       {running && (
-        <p role="status" className="mb-3 text-xs text-text-secondary">
+        <p role="status" className="mb-3 text-micro text-text-secondary">
           The clone keeps running if you close this dialog. Nothing here stops it.
         </p>
       )}
 
       {operation.status === 'succeeded' && (
-        <p role="status" className="mb-3 text-xs text-text-secondary">
+        <p role="status" className="mb-3 text-micro text-text-secondary">
           Cloned into {operation.destination}.
         </p>
       )}
@@ -147,7 +147,7 @@ export function CloneProgressModal({
           <button
             type="button"
             onClick={handleRetry}
-            className="px-3 py-1.5 text-xs font-medium border border-transparent bg-accent-cyan/80 text-on-accent-cyan hover:bg-accent-cyan active:bg-accent-blue disabled:bg-bg-card-hover disabled:text-text-muted rounded-md transition-colors"
+            className="px-3 py-1.5 text-micro font-medium border border-transparent bg-accent-cyan/80 text-on-accent-cyan hover:bg-accent-cyan active:bg-accent-blue disabled:bg-bg-card-hover disabled:text-text-muted rounded-md transition-colors"
           >
             Retry
           </button>
@@ -156,7 +156,7 @@ export function CloneProgressModal({
           <button
             type="button"
             onClick={handleOpenMesh}
-            className="px-3 py-1.5 text-xs font-medium border border-transparent bg-accent-cyan/80 text-on-accent-cyan hover:bg-accent-cyan active:bg-accent-blue disabled:bg-bg-card-hover disabled:text-text-muted rounded-md transition-colors"
+            className="px-3 py-1.5 text-micro font-medium border border-transparent bg-accent-cyan/80 text-on-accent-cyan hover:bg-accent-cyan active:bg-accent-blue disabled:bg-bg-card-hover disabled:text-text-muted rounded-md transition-colors"
           >
             Open mesh
           </button>
@@ -164,7 +164,7 @@ export function CloneProgressModal({
         <button
           type="button"
           onClick={onClose}
-          className="px-3 py-1.5 text-xs text-text-secondary hover:text-text-primary border border-border-subtle rounded-md transition-colors"
+          className="px-3 py-1.5 text-micro text-text-secondary hover:text-text-primary border border-border-subtle rounded-md transition-colors"
         >
           {running ? 'Hide progress' : 'Close'}
         </button>

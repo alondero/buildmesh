@@ -203,12 +203,19 @@
      in px (13px root) — rem would make the contract depend on a value
      nothing is allowed to move.
 
+     Every step is a whole pixel (13 / 11 / 10): a fractional size renders
+     at a different weight on every row at 100% zoom, which is what the old
+     rem steps (9.75px, 11.375px) did. Components use these three roles and
+     nothing below `text-base` from Tailwind's own scale —
+     `tests/unit/type-roles.test.ts` fails on a raw `text-xs`, `text-sm` or
+     `text-2xs` in a component.
+
      Comfortable is the default. The Compact preference below restates the
      same label and metadata ladder one step down for anyone who wants the
-     old, denser presentation. */
+     denser presentation. */
   --text-label: calc(13px * var(--ui-text-scale));
   --text-label--line-height: 1.45;
-  --text-meta: calc(11.375px * var(--ui-text-scale));
+  --text-meta: calc(11px * var(--ui-text-scale));
   --text-meta--line-height: 1.45;
   --text-micro: calc(10px * var(--ui-text-scale));
   --text-micro--line-height: 1.4;
@@ -271,8 +278,8 @@
    dense variant exists.
 
    The compact ladder is the label and metadata ladder one step down: a
-   functional label at 11.375px, supporting metadata at 9.75px, microcopy at
-   the app's 10px floor.
+   functional label at 11px, supporting metadata at the app's 10px floor,
+   where microcopy already sits.
 
    Compact is a LADDER, not a restoration of the old screens: before the roles
    existed every surface chose its own size, so a surface that used to be
@@ -286,13 +293,13 @@
    restates `--ui-text-scale` because the theme is the only place that knows
    the ladder. */
 :root[data-type-density='compact'] .text-label {
-  font-size: calc(11.375px * var(--ui-text-scale));
+  font-size: calc(11px * var(--ui-text-scale));
   line-height: 1.4286;
 }
 
 :root[data-type-density='compact'] .text-meta {
-  font-size: calc(9.75px * var(--ui-text-scale));
-  line-height: 1.3333;
+  font-size: calc(10px * var(--ui-text-scale));
+  line-height: 1.4;
 }
 
 /* Light theme override — issue #734.
