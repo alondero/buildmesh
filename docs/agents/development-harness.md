@@ -431,11 +431,20 @@ probes and time queued for a machine-wide slot. A timeout stops further gates
 from starting and remains `TIMEOUT` in the receipt.
 
 When both lanes hold a heavy gate, each of `frontend-tests` and `rust-tests` is
-limited to half the cores (`VITEST_MAX_WORKERS`, `RUST_TEST_THREADS`, and two
-concurrent Rust test processes). Left at one worker per core each, the two
+limited to half the cores (`VITEST_MAX_WORKERS`, and `BUILDMESH_RUST_TEST_CORES`
+with two concurrent Rust test processes). Left at one worker per core each, the two
 suites oversubscribe the machine and tests with real-time bounds (process
 spawns, pipe drains) fail on load instead of on a defect. A lone heavy gate
 keeps the whole machine.
+
+`scripts/rust-test-shards.mjs` treats its cores (the budget, or the whole
+machine) as shared by its concurrent test processes: each runs
+`--test-threads` = cores ÷ processes. Libtest's default of one thread per core
+in every process ran 4 × 24 = 96 test threads on a 24-core host. Measured on
+that host (runner alone, alternating, other sessions also loading it): 289 s
+and 306 s with no failures at 6 threads per process, against 338 s with two
+load failures at the default. `BUILDMESH_RUST_TEST_THREADS` or
+`RUST_TEST_THREADS` still sets the per-process count explicitly.
 
 Gates from several worktrees compete for the same CPU, so the two heavy gates,
 `rust-tests` and `frontend-tests`, take a machine-wide slot first: at most 2 run

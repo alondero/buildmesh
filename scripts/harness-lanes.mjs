@@ -105,7 +105,7 @@ export function heavyGateEnv(gate, gates, cores) {
   if (!gate.heavy || new Set(gates.filter(item => item.heavy).map(item => item.lane)).size < 2) return {};
   const share = Math.max(2, Math.floor(cores / 2));
   if (gate.tests === 'vitest') return { VITEST_MAX_WORKERS: String(share) };
-  if (gate.tests === 'rust') return { RUST_TEST_THREADS: String(share), BUILDMESH_RUST_TEST_JOBS: '2' };
+  if (gate.tests === 'rust') return { BUILDMESH_RUST_TEST_CORES: String(share), BUILDMESH_RUST_TEST_JOBS: '2' };
   return {};
 }
 
