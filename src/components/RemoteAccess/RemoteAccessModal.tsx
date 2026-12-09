@@ -2,8 +2,9 @@ import { formatError } from '../../lib/errorUtils';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useAsyncEffect } from '../../hooks/useAsyncEffect';
 import QRCode from 'qrcode';
-import { openUrl } from '@tauri-apps/plugin-opener';
+import { getVersion } from '@tauri-apps/api/app';
 import * as api from '../../lib/tauri';
+import { androidApkDownload, type AndroidApkDownload } from './androidApk';
 import { Modal, ModalCloseButton } from '../shared/Modal';
 import type { NetworkStatus } from '../../types/generated/NetworkStatus';
 import type { CertChainStatus } from '../../types/generated/CertChainStatus';
@@ -38,6 +39,15 @@ const QR_OPTIONS = {
 // scoped per-app (the `buildmesh` namespace) avoids collision with
 // any other webview localStorage state.
 const ACKED_ROOT_GENERATION_KEY = 'buildmesh.ackedRootGeneration';
+
+type RemoteAccessTab = 'connect' | 'android-app' | 'install-android' | 'install-ios';
+
+const TABS: { id: RemoteAccessTab; label: string }[] = [
+  { id: 'connect', label: 'Connect' },
+  { id: 'android-app', label: 'Android app' },
+  { id: 'install-android', label: 'Android cert' },
+  { id: 'install-ios', label: 'iOS cert' },
+];
 
 /**
  * Build the URL the phone should hit from the server's *realized* network
@@ -147,6 +157,9 @@ export function RemoteAccessModal({ onClose }: RemoteAccessModalProps) {
   // with the root CA's private key, which `getRootCertMobileconfig` builds
   // and base64-encodes for embedding in this QR.
   const [installIosQrDataUrl, setInstallIosQrDataUrl] = useState<string | null>(null);
+  const [androidApp, setAndroidApp] = useState<
+    (AndroidApkDownload & { qr: string; version: string }) | null
+  >(null);
   // HTTPS URL of `/install-cert.der` for the manual install fallback
   // (issue #702 review finding). The Re-install section surfaces this
   // so a user whose phone can't scan the install-QR (older Android,
@@ -170,9 +183,12 @@ export function RemoteAccessModal({ onClose }: RemoteAccessModalProps) {
   // across the room; a side-by-side layout made both QRs too small.
   // Issue #713: a third tab was added for the iOS-specific `.mobileconfig`
   // install path; same full-width rationale (each tab → one QR → 384px).
-  const [activeTab, setActiveTab] = useState<'connect' | 'install-android' | 'install-ios'>(
-    'connect',
-  );
+  const [activeTab, setActiveTab] = useState<RemoteAccessTab>('connect');
+  const tabAvailable = (tab: RemoteAccessTab) =>
+    tab === 'connect' ||
+    (tab === 'android-app' && androidApp !== null) ||
+    (tab === 'install-android' && installQrDataUrl !== null) ||
+    (tab === 'install-ios' && installIosQrDataUrl !== null);
 
   useAsyncEffect((signal) => {
     const init = async () => {
@@ -184,11 +200,12 @@ export function RemoteAccessModal({ onClose }: RemoteAccessModalProps) {
         // and we warn rather than rely on it. `getCertChainStatus` failure is
         // silently swallowed (`.catch(() => null)`) — the modal still works,
         // we just won't show the fingerprint.
-        const [ticket, status, localIp, cert] = await Promise.all([
+        const [ticket, status, localIp, cert, appVersion] = await Promise.all([
           api.createPairingTicket(),
           api.getNetworkStatus(),
           api.getLocalIp().catch(() => '192.168.1.x'),
           api.getCertChainStatus().catch(() => null),
+          getVersion().catch(() => null),
         ]);
         // Issue #1251: a fast close (user opens + immediately dismisses
         // the modal) aborts the signal before any of the IPC promises
@@ -243,12 +260,6 @@ export function RemoteAccessModal({ onClose }: RemoteAccessModalProps) {
           return;
         }
 
-        // Three QRs are independent. Run them in parallel so React 19
-        // auto-batches the setStates. `Promise.allSettled` so any
-        // install-QR failure cannot undo the connect-QR's successful
-        // setState — the install URL is already exposed as a fallback
-        // link below, and each install tab is gated on its own QR
-        // presence so a failure on one platform hides only that tab.
         //
         // `installUrlValue!` is sound: the early-return above guarantees
         // non-null whenever this line is reached.
@@ -258,7 +269,11 @@ export function RemoteAccessModal({ onClose }: RemoteAccessModalProps) {
         // is ~5–15 ms on a fresh root. Failure here (e.g. pre-#713 install
         // with no `ca.key.der`) is silently swallowed and the iOS tab is
         // hidden, matching the existing Android tab's failure semantics.
-        const [connectResult, installResult, installIosResult] = await Promise.allSettled([
+        const apk =
+          typeof appVersion === 'string'
+            ? { ...androidApkDownload(appVersion), version: appVersion }
+            : null;
+        const [connectResult, installResult, installIosResult, apkResult] = await Promise.allSettled([
           QRCode.toDataURL(url, QR_OPTIONS),
           QRCode.toDataURL(installUrlValue!, QR_OPTIONS),
           // iOS `.mobileconfig` QR (issue #713). Payload is a
@@ -271,6 +286,9 @@ export function RemoteAccessModal({ onClose }: RemoteAccessModalProps) {
             .then(payload =>
               QRCode.toDataURL(payload, QR_OPTIONS),
             ),
+          apk
+            ? QRCode.toDataURL(apk.url, QR_OPTIONS)
+            : Promise.reject(new Error('app version unavailable')),
         ]);
         // Issue #1251: the QR-generation chain runs to completion
         // regardless (the `qrcode` library has no abort handle), so
@@ -297,6 +315,9 @@ export function RemoteAccessModal({ onClose }: RemoteAccessModalProps) {
         // iOS tab is gated on `installIosQrDataUrl` presence, so a
         // rejection here just hides it — the user keeps the connect
         // and Android paths.
+        if (apk && apkResult.status === 'fulfilled') {
+          setAndroidApp({ ...apk, qr: apkResult.value });
+        }
       } catch (e) {
         // Issue #1251: don't setError on a dead component — the modal
         // closed mid-fetch and the user already moved on.
@@ -383,19 +404,6 @@ export function RemoteAccessModal({ onClose }: RemoteAccessModalProps) {
       // non-fatal — match AppSettingsModal's pattern of letting the copy
       // surface its own error if it must.
     }
-  };
-
-  const handleInstall = () => {
-    // Open the install URL in the desktop's default browser. The PRIMARY
-    // phone path is the install-QR above (scan with phone camera); this
-    // fallback is for the desktop user who wants to install on the host
-    // itself (e.g. fresh build, cert rotated, LAN exposure toggle flipped).
-    // Must go through `openUrl()` — a raw `window.location.href` navigates
-    // the Tauri WebView itself, replacing the whole app with the cert-
-    // download/TLS page and no way back (issue #810; the knowledge-primer
-    // external-link anti-pattern).
-    if (!installUrl) return;
-    openUrl(installUrl).catch(console.error);
   };
 
   const handleResetCertificates = async () => {
@@ -557,107 +565,57 @@ export function RemoteAccessModal({ onClose }: RemoteAccessModalProps) {
             <p className="mt-2">TLS: {networkStatus.tls_active ? 'active' : 'not active'} · Exposed interfaces: {networkStatus.exposed_interfaces.length}</p>
             <button type="button" onClick={enableRemoteAccess} className="mt-3 rounded-md border border-border-default px-3 py-2 text-text-primary hover:bg-bg-card-hover">Retry connection</button>
           </div>
-        ) : certStatus &&
-          ackedRootGeneration !== null &&
-          certStatus.root_generation > ackedRootGeneration ? (
-          // Issue #1527: a `root_generation` increase past the value the
-          // user has previously seen is the only event that surfaces this
-          // banner. A routine leaf renewal (DHCP, VPN, new subnet) leaves
-          // the counter alone, so this banner does NOT fire on every
-          // network change — that's the whole point of the split. Trigger
-          // is either an explicit Reset or the (rare) unrecoverable
-          // corruption path; in both cases the phone has stopped
-          // trusting the server, so re-install is required.
-          //
-          // The banner has a "Got it" button that writes the current
-          // generation to `localStorage` (via `handleAckBanner`) so the
-          // banner stays hidden across modal opens until the next
-          // rotation. Without the explicit ack, the banner would either
-          // re-appear on every modal open (annoying) or never disappear
-          // (useless) — neither serves the rotation signal.
-          <div
-            data-testid="remote-access-root-rotated-banner"
-            role="alert"
-            className="mb-4 w-full rounded-md border border-status-warning/40 bg-status-warning/10 p-3 text-left"
-          >
-            <div className="text-sm font-medium text-status-warning">
-              Trusted root was reset
-            </div>
-            <div className="mt-1 text-xs text-text-muted">
-              The root CA on this server has changed. Your phone will reject
-              the certificate until you re-install the new root from the QR
-              on this modal. (A network address change does NOT cause this —
-              only an explicit reset.)
-            </div>
-            <button
-              data-testid="remote-access-root-rotated-ack"
-              onClick={handleAckBanner}
-              className="mt-2 text-xs font-medium text-status-warning hover:underline"
-              type="button"
-            >
-              Got it
-            </button>
-          </div>
         ) : qrDataUrl ? (
           <div className="flex flex-col items-center">
-            {/* Tab bar. Connect is the default — the modal opens for the
-                common case (phone already has the root, user wants to
-                connect). Each install tab is opt-in for the fresh-phone /
-                rotated-cert case and renders only when its QR is available
-                (a failed Android fetch hides the Android tab; a failed iOS
-                fetch hides the iOS tab). Each tab renders its QR at full
-                modal width so the phone can scan from a comfortable distance. */}
+            {certStatus &&
+              ackedRootGeneration !== null &&
+              certStatus.root_generation > ackedRootGeneration && (
+              <div
+                data-testid="remote-access-root-rotated-banner"
+                role="alert"
+                className="mb-4 w-full rounded-md border border-status-warning/40 bg-status-warning/10 p-3 text-left"
+              >
+                <div className="text-sm font-medium text-status-warning">
+                  Trusted root was reset
+                </div>
+                <div className="mt-1 text-xs text-text-muted">
+                  Phones paired before the reset no longer trust this computer.
+                  Pair the Android app again from the Connect tab; for a phone
+                  browser, re-install the certificate from its tab first. A
+                  network address change never causes this, only a reset.
+                </div>
+                <button
+                  data-testid="remote-access-root-rotated-ack"
+                  onClick={handleAckBanner}
+                  className="mt-2 text-xs font-medium text-status-warning hover:underline"
+                  type="button"
+                >
+                  Got it
+                </button>
+              </div>
+            )}
             <div
               data-testid="remote-access-tabs"
               role="tablist"
               className="flex w-full mb-4 border-b border-border-subtle"
             >
-              <button
-                data-testid="remote-access-tab-connect"
-                role="tab"
-                aria-selected={activeTab === 'connect'}
-                onClick={() => setActiveTab('connect')}
-                className={`flex-1 px-3 py-2 text-sm font-medium ${
-                  activeTab === 'connect'
-                    ? 'text-accent-cyan border-b-2 border-accent-cyan'
-                    : 'text-text-muted hover:text-text-secondary'
-                }`}
-                type="button"
-              >
-                Connect
-              </button>
-              {installQrDataUrl && (
+              {TABS.filter(tab => tabAvailable(tab.id)).map(tab => (
                 <button
-                  data-testid="remote-access-tab-install-android"
+                  key={tab.id}
+                  data-testid={`remote-access-tab-${tab.id}`}
                   role="tab"
-                  aria-selected={activeTab === 'install-android'}
-                  onClick={() => setActiveTab('install-android')}
-                  className={`flex-1 px-3 py-2 text-sm font-medium ${
-                    activeTab === 'install-android'
+                  aria-selected={activeTab === tab.id}
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`flex-1 whitespace-nowrap px-2 py-2 text-sm font-medium ${
+                    activeTab === tab.id
                       ? 'text-accent-cyan border-b-2 border-accent-cyan'
                       : 'text-text-muted hover:text-text-secondary'
                   }`}
                   type="button"
                 >
-                  Install — Android
+                  {tab.label}
                 </button>
-              )}
-              {installIosQrDataUrl && (
-                <button
-                  data-testid="remote-access-tab-install-ios"
-                  role="tab"
-                  aria-selected={activeTab === 'install-ios'}
-                  onClick={() => setActiveTab('install-ios')}
-                  className={`flex-1 px-3 py-2 text-sm font-medium ${
-                    activeTab === 'install-ios'
-                      ? 'text-accent-cyan border-b-2 border-accent-cyan'
-                      : 'text-text-muted hover:text-text-secondary'
-                  }`}
-                  type="button"
-                >
-                  Install — iOS
-                </button>
-              )}
+              ))}
             </div>
             {/* Single active QR at full size. All three tabs render the same
                 w-96 h-96 size as the original connect QR — the side-by-side
@@ -683,7 +641,7 @@ export function RemoteAccessModal({ onClose }: RemoteAccessModalProps) {
                   <p>Open the address below on your phone and paste this pairing code:</p>
                   <code className="break-all select-all">{pairingTicket}</code>
                 </details>}
-                <button className="mt-2 text-sm text-accent-cyan" onClick={() => {
+                <button type="button" className="mt-2 text-sm text-accent-cyan" onClick={() => {
                   setExpired(true);
                   setInvitationVersion(v => v + 1);
                 }}>New pairing code</button>
@@ -691,6 +649,48 @@ export function RemoteAccessModal({ onClose }: RemoteAccessModalProps) {
                   {host}
                 </div>
                 {networkStatus.exposed_interfaces.length > 1 && <p className="mt-2 break-all text-xs text-text-secondary">Also reachable at: {networkStatus.exposed_interfaces.filter(bind => bind.address !== host).map(bind => bind.address).join(', ')}</p>}
+                {androidApp && (
+                  <p data-testid="remote-access-connect-app-hint" className="mt-3 text-center text-xs text-text-muted">
+                    New Android phone?{' '}
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('android-app')}
+                      className="text-accent-cyan hover:underline"
+                    >
+                      Get the app
+                    </button>
+                    , then scan this code from its <span className="text-text-secondary">Scan pairing QR</span>.
+                  </p>
+                )}
+              </div>
+            )}
+            {activeTab === 'android-app' && androidApp && (
+              <div
+                data-testid="remote-access-android-app-qr"
+                className="flex flex-col items-center"
+              >
+                <img
+                  src={androidApp.qr}
+                  alt="QR Code to download the Buildmesh Android app"
+                  className="w-96 max-w-full h-auto aspect-square rounded-md border border-border-subtle"
+                />
+                <p className="mt-2 text-sm text-text-secondary text-center">
+                  {androidApp.channel === 'release'
+                    ? `Scan with your Android phone to download Buildmesh ${androidApp.version} for Android.`
+                    : 'Scan with your Android phone to download the latest development build, published from main.'}
+                </p>
+                <p className="mt-1 text-xs text-text-muted text-center">
+                  Allow your browser to install apps when Android asks. Installing
+                  over an existing copy keeps its pairing.
+                  {androidApp.channel === 'dev' &&
+                    ` This desktop (${androidApp.version}) is a between-release build, so the app may be slightly newer or older than it.`}
+                </p>
+                <code
+                  data-testid="remote-access-android-app-url"
+                  className="mt-2 block w-full font-mono text-xs break-all select-all bg-bg-base/40 rounded-md px-2 py-1 text-text-secondary"
+                >
+                  {androidApp.url}
+                </code>
               </div>
             )}
             {activeTab === 'install-android' && installQrDataUrl && (
@@ -704,7 +704,9 @@ export function RemoteAccessModal({ onClose }: RemoteAccessModalProps) {
                   className="w-96 max-w-full h-auto aspect-square rounded-md border border-border-subtle"
                 />
                 <div className="mt-2 text-sm text-text-muted text-center">
-                  Scan with your Android phone to install the root CA.
+                  Scan with your Android phone to install the root CA, needed
+                  only to use Buildmesh in the phone&apos;s browser. The Android
+                  app trusts this computer when it pairs.
                 </div>
               </div>
             )}
@@ -725,30 +727,6 @@ export function RemoteAccessModal({ onClose }: RemoteAccessModalProps) {
                 </div>
               </div>
             )}
-            {/* Cert status (issue #635): when the phone's installed root CA
-                doesn't match the server's (regen on LAN-IP change, fresh
-                `cargo build`, etc.) TLS fails silently with `CertificateUnknown`
-                and the user has no signal. We always show the server's current
-                fingerprint and a "Re-install" affordance so the user can act
-                without reaching for `openssl`. No "mismatch detected" banner —
-                we can't see the phone side from here, and a banner that almost-
-                never-fires erodes trust. The fingerprint + Re-install button
-                are the always-on remediation path. */}
-            {installUrl && certStatus && (
-              <div
-                data-testid="remote-access-install-fallback"
-                className="mt-4 w-full text-left"
-              >
-                <button
-                  data-testid="remote-access-install-link"
-                  onClick={handleInstall}
-                  className="text-xs text-text-secondary hover:text-text-primary hover:underline"
-                  type="button"
-                >
-                  Or open the install URL on this computer →
-                </button>
-              </div>
-            )}
             {certStatus && (
               <div
                 data-testid="remote-access-cert-status"
@@ -756,9 +734,6 @@ export function RemoteAccessModal({ onClose }: RemoteAccessModalProps) {
               >
                 <div className="text-xs text-text-muted mb-1">
                   Server root CA fingerprint
-                  <span className="ml-2 text-text-muted">
-                    (or re-install manually for iOS / older Android)
-                  </span>
                 </div>
                 <div
                   data-testid="remote-access-cert-fingerprint"
@@ -839,7 +814,7 @@ export function RemoteAccessModal({ onClose }: RemoteAccessModalProps) {
                         Android
                       </div>
                       <ol className="list-decimal list-inside space-y-0.5">
-                        <li>Transfer <code className="font-mono">ca.der</code> to the phone (AirDrop / email / cable).</li>
+                        <li>Transfer <code className="font-mono">ca.der</code> to the phone (USB cable, email or a cloud drive).</li>
                         <li>Settings → Security → Encryption &amp; credentials → Install a certificate → CA certificate.</li>
                         <li>Pick <code className="font-mono">ca.der</code> from the path above.</li>
                       </ol>
@@ -849,7 +824,7 @@ export function RemoteAccessModal({ onClose }: RemoteAccessModalProps) {
                         iOS
                       </div>
                       <ol className="list-decimal list-inside space-y-0.5">
-                        <li>Scan the <span className="font-medium text-text-secondary">Install — iOS</span> QR above — Safari installs the signed <code className="font-mono">.mobileconfig</code> profile with a single tap.</li>
+                        <li>Scan the <span className="font-medium text-text-secondary">iOS cert</span> QR above — Safari installs the signed <code className="font-mono">.mobileconfig</code> profile with a single tap.</li>
                         <li>Settings → General → About → Certificate Trust Settings → enable the new root. (Self-signed roots always need this one tap; signing only removes the "Not Signed" warning, it does not auto-trust.)</li>
                       </ol>
                       <div className="mt-1 text-text-muted">
@@ -871,7 +846,7 @@ export function RemoteAccessModal({ onClose }: RemoteAccessModalProps) {
 
         <div className="mt-6 pt-4 border-t border-border-subtle">
           <p className="text-sm text-text-muted">
-            Make sure your phone is on the same network as this computer.
+            Make sure your phone is on the same network or VPN as this computer.
           </p>
         </div>
         </div>

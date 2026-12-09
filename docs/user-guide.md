@@ -1678,12 +1678,21 @@ Remote access is optional and off by default.
 1. Open **Settings → Remote Access** and enable **Expose to LAN / VPN**
    (hover its section's info icon for the self-signed TLS details), or choose **Enable remote access** from the Remote Access
    dialog. The setting applies immediately.
-2. Open the **Remote Access** modal and scan the one-time pairing QR code from
-   the phone you want to authorize. The invitation expires after five minutes.
-3. For a fresh phone, use the Android or iOS **Install** tab to install and
-   trust Buildmesh's root certificate, then use **Connect**. A self-signed
-   certificate warning is expected until the root is trusted.
-4. Manage paired phones under **Authorized Devices**. Revoking a device closes
+2. On Android, install the app first: open the **Android app** tab of the
+   Remote Access modal and scan its QR code with the phone. It downloads the
+   APK that matches this desktop: a release desktop links the APK from its own
+   GitHub release, and a development build of Buildmesh links the latest
+   development APK built from `main`. Allow the browser to install apps when
+   Android asks. Installing a newer APK over an existing copy keeps its
+   pairing.
+3. Pair the phone from the **Connect** tab. In the Android app, choose **Scan
+   pairing QR** and scan it; the app trusts this computer's certificate as it
+   pairs. The one-time invitation expires after five minutes.
+4. To use Buildmesh in a phone browser instead (and always on iPhone), first
+   install and trust Buildmesh's root certificate from the **Android cert** or
+   **iOS cert** tab, then scan the **Connect** QR with the camera. A
+   self-signed certificate warning is expected until the root is trusted.
+5. Manage paired phones under **Authorized Devices**. Revoking a device closes
    its active connections and requires a new pairing.
 
 A phone that has a saved device token recovers on its own if it loses its
