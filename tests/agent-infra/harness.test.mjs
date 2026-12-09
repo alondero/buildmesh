@@ -2128,21 +2128,24 @@ test('separate processes never hold more heavy-gate slots than the limit', async
   assert.ok(Math.max(...counts) <= 2, `concurrent heavy gates: ${counts}`);
 });
 
-test('a slot freed while a gate queues goes to that gate, not to one that arrives later', async t => {
-  const dir = mkdtempSync(join(tmpdir(), 'buildmesh-slot-order-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const options = { dir, limit: 1, root: 'wt', pollMs: 5 };
-  const holder = await acquireSlot({ ...options, gate: 'holder' });
-  const order = [];
-  let markQueued;
-  const queued = new Promise(done => { markQueued = done; });
-  const waiter = acquireSlot({ ...options, gate: 'waiter', onQueued: () => markQueued() }).then(slot => { order.push('waiter'); return slot; });
-  await queued;
-  holder.release();
-  const newcomer = acquireSlot({ ...options, gate: 'newcomer' }).then(slot => { order.push('newcomer'); return slot; });
-  (await Promise.race([waiter, newcomer])).release();
-  (await (order[0] === 'waiter' ? newcomer : waiter)).release();
-  assert.deepEqual(order, ['waiter', 'newcomer']);
+test('a slot freed while a gate queues goes to that gate, not to one that arrives later, even within one millisecond', async t => {
+  t.mock.method(Date, 'now', () => 1_800_000_000_000);
+  for (let round = 0; round < 20; round += 1) {
+    const dir = mkdtempSync(join(tmpdir(), 'buildmesh-slot-order-'));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const options = { dir, limit: 1, root: 'wt', pollMs: 5 };
+    const holder = await acquireSlot({ ...options, gate: 'holder' });
+    const order = [];
+    let markQueued;
+    const queued = new Promise(done => { markQueued = done; });
+    const waiter = acquireSlot({ ...options, gate: 'waiter', onQueued: () => markQueued() }).then(slot => { order.push('waiter'); return slot; });
+    await queued;
+    holder.release();
+    const newcomer = acquireSlot({ ...options, gate: 'newcomer' }).then(slot => { order.push('newcomer'); return slot; });
+    (await Promise.race([waiter, newcomer])).release();
+    (await (order[0] === 'waiter' ? newcomer : waiter)).release();
+    assert.deepEqual(order, ['waiter', 'newcomer'], `round ${round}`);
+  }
 });
 
 test('a queue ticket left by a process that died does not hold the line', async t => {

@@ -446,10 +446,11 @@ Windows; `BUILDMESH_GATE_SLOTS_DIR` overrides). A slot held by a dead process is
 reclaimed, so a killed run needs no cleanup. The per-worktree `.harness/lock` is
 unchanged.
 
-Waiters are served first come, first served. Each writes a ticket under the
-slot directory's `queue/` folder, and only the oldest live tickets may claim a
-free slot, so a gate that arrives later cannot take a slot from one that has
-been queuing. Without the queue, every waiter polled each second and a newcomer
+Waiters are served first come, first served. Each takes the next numbered
+ticket under the slot directory's `queue/` folder, created exclusively so two
+arrivals never share a number, and only the lowest-numbered live tickets may
+claim a free slot. A gate that arrives later cannot take a slot from one that
+has been queuing, even when both arrive within the same millisecond. Without the queue, every waiter polled each second and a newcomer
 could win every time a slot came free: one verify waited 99 minutes for the
 agent-tests slot while other worktrees' later runs took it. A ticket whose
 process died is pruned, as a stale slot is.

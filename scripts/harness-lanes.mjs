@@ -176,16 +176,23 @@ function liveTickets(queueDir) {
   });
 }
 
+function takeTicket(queueDir, owner) {
+  for (;;) {
+    let numbers;
+    try { numbers = readdirSync(queueDir).map(name => Number.parseInt(name, 10)).filter(Number.isFinite); } catch { numbers = []; }
+    const name = `${String(numbers.length ? Math.max(...numbers) + 1 : 0).padStart(15, '0')}.json`;
+    if (claim(join(queueDir, name), owner)) return name;
+  }
+}
+
 export async function acquireSlot({ dir = slotDirectory(), limit = heavyGateLimit(), gate, root, pollMs = 1000, reminderMs = 60000, onQueued = () => {}, sleep = ms => new Promise(done => setTimeout(done, ms)) } = {}) {
   const queueDir = join(dir, 'queue');
   mkdirSync(queueDir, { recursive: true });
   const token = randomUUID();
   const owner = { pid: process.pid, token, gate, root, startedAt: new Date().toISOString() };
-  const ticketName = `${String(Date.now()).padStart(15, '0')}-${token}.json`;
-  const ticket = join(queueDir, ticketName);
-  claim(ticket, owner);
+  let ticketName = takeTicket(queueDir, owner);
   const leave = () => {
-    rmSync(ticket, { force: true });
+    rmSync(join(queueDir, ticketName), { force: true });
     process.removeListener('exit', leave);
   };
   process.on('exit', leave);
@@ -193,7 +200,7 @@ export async function acquireSlot({ dir = slotDirectory(), limit = heavyGateLimi
   let reminded = 0;
   for (;;) {
     const position = liveTickets(queueDir).indexOf(ticketName);
-    if (position < 0) claim(ticket, owner);
+    if (position < 0) ticketName = takeTicket(queueDir, owner);
     const free = limit - slotHolders(dir, limit).length;
     for (let index = 0; position >= 0 && position < free && index < limit; index += 1) {
       const path = join(dir, `slot-${index}.json`);
