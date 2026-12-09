@@ -53,12 +53,12 @@ function ResetCountdown({ resetsAt, ownRow = false }: { resetsAt: string | null;
   const [, setTick] = useState(0);
   const now = new Date();
   const remainingMs = resetsAt ? Date.parse(resetsAt) - now.getTime() : Number.NaN;
+  const countdown = resetsAt ? formatResetCountdown(resetsAt, now) : null;
   useEffect(() => {
-    if (!(remainingMs > 0)) return undefined;
+    if (countdown == null) return undefined;
     const id = window.setTimeout(() => setTick((n) => n + 1), (remainingMs % 60_000) + 1);
     return () => window.clearTimeout(id);
   });
-  const countdown = resetsAt ? formatResetCountdown(resetsAt, now) : null;
   if (!resetsAt || countdown == null) return null;
   const absolute = new Date(resetsAt).toLocaleString();
   const text = (

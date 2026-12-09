@@ -138,6 +138,18 @@ describe('UsageBar reset countdown on the label row', () => {
     }
   });
 
+  it('schedules no timer when the reset is under a second away and nothing is shown', () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date('2026-12-09T20:00:00Z'));
+      render(<UsageBar window={{ label: '5-hour', usedPercent: 40, resetsAt: '2026-12-09T20:00:00.500Z' }} />);
+      expect(screen.queryByTestId('usage-reset')).toBeNull();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('exposes the countdown and the absolute reset time to assistive technology', () => {
     const resetsAt = new Date(Date.now() + 5 * HOUR + 90_000).toISOString();
     render(<UsageBar window={{ label: '5-hour', usedPercent: 40, resetsAt }} />);
