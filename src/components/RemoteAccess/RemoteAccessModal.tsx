@@ -183,12 +183,13 @@ export function RemoteAccessModal({ onClose }: RemoteAccessModalProps) {
   // across the room; a side-by-side layout made both QRs too small.
   // Issue #713: a third tab was added for the iOS-specific `.mobileconfig`
   // install path; same full-width rationale (each tab → one QR → 384px).
-  const [activeTab, setActiveTab] = useState<RemoteAccessTab>('connect');
+  const [selectedTab, setActiveTab] = useState<RemoteAccessTab>('connect');
   const tabAvailable = (tab: RemoteAccessTab) =>
     tab === 'connect' ||
     (tab === 'android-app' && androidApp !== null) ||
     (tab === 'install-android' && installQrDataUrl !== null) ||
     (tab === 'install-ios' && installIosQrDataUrl !== null);
+  const activeTab = tabAvailable(selectedTab) ? selectedTab : 'connect';
 
   useAsyncEffect((signal) => {
     const init = async () => {
@@ -260,15 +261,8 @@ export function RemoteAccessModal({ onClose }: RemoteAccessModalProps) {
           return;
         }
 
-        //
         // `installUrlValue!` is sound: the early-return above guarantees
         // non-null whenever this line is reached.
-        //
-        // Issue #713: `getRootCertMobileconfig` is awaited alongside
-        // the other two — it does the PKCS#7/CMS sign server-side, which
-        // is ~5–15 ms on a fresh root. Failure here (e.g. pre-#713 install
-        // with no `ca.key.der`) is silently swallowed and the iOS tab is
-        // hidden, matching the existing Android tab's failure semantics.
         const apk =
           typeof appVersion === 'string'
             ? { ...androidApkDownload(appVersion), version: appVersion }
@@ -617,12 +611,6 @@ export function RemoteAccessModal({ onClose }: RemoteAccessModalProps) {
                 </button>
               ))}
             </div>
-            {/* Single active QR at full size. All three tabs render the same
-                w-96 h-96 size as the original connect QR — the side-by-side
-                attempt squeezed both into w-40 which failed at scan
-                distance. Mounting only the active QR avoids keeping the
-                inactive <img> in the DOM (a phone scanning the wrong tab
-                would see the wrong URL in any accidental screen-grab). */}
             {activeTab === 'connect' && (
               <div
                 data-testid="remote-access-connect-qr"
@@ -681,7 +669,8 @@ export function RemoteAccessModal({ onClose }: RemoteAccessModalProps) {
                 </p>
                 <p className="mt-1 text-xs text-text-muted text-center">
                   Allow your browser to install apps when Android asks. Installing
-                  over an existing copy keeps its pairing.
+                  over an existing copy keeps its pairing, but Android refuses
+                  to replace a newer version with an older one.
                   {androidApp.channel === 'dev' &&
                     ` This desktop (${androidApp.version}) is a between-release build, so the app may be slightly newer or older than it.`}
                 </p>

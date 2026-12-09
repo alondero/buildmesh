@@ -1,10 +1,10 @@
 name: Android development build
 
 on:
-  push:
+  workflow_run:
+    workflows: [Build]
+    types: [completed]
     branches: [main]
-    paths-ignore: ['docs/**', '**/*.md']
-  workflow_dispatch:
 
 concurrency:
   group: android-dev-apk
@@ -16,7 +16,12 @@ permissions:
 jobs:
   publish:
     name: Signed development APK
-    if: github.repository == 'alondero/buildmesh' && github.ref == 'refs/heads/main'
+    if: >-
+      github.repository == 'alondero/buildmesh'
+      && github.event.workflow_run.conclusion == 'success'
+      && github.event.workflow_run.event == 'push'
+      && github.event.workflow_run.head_branch == 'main'
+      && github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
@@ -24,9 +29,11 @@ jobs:
     env:
       DEV_TAG: android-dev
       APK_NAME: Buildmesh_android_dev.apk
+      SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.workflow_run.head_sha }}
           fetch-depth: 0
           filter: blob:none
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -90,7 +97,7 @@ jobs:
           {
             echo "Rolling development build of the Android app, rebuilt from every push to \`main\`. Not a release."
             echo
-            echo "- Built from: $GITHUB_SERVER_URL/$REPO/commit/$GITHUB_SHA"
+            echo "- Built from: $GITHUB_SERVER_URL/$REPO/commit/$SOURCE_SHA"
             echo "- App version: \`$VERSION\`"
             echo "- Run: $GITHUB_SERVER_URL/$REPO/actions/runs/$GITHUB_RUN_ID"
             echo
@@ -100,5 +107,17 @@ jobs:
             gh release create "$DEV_TAG" --verify-tag --prerelease --latest=false \
               --title "Android development build" --notes-file "$NOTES"
           fi
-          gh release upload "$DEV_TAG" "$RUNNER_TEMP/$APK_NAME" "$RUNNER_TEMP/${APK_NAME}.sha256" --clobber
-          gh release edit "$DEV_TAG" --prerelease --latest=false --notes-file "$NOTES"
+          gh release edit "$DEV_TAG" --draft=false --prerelease --latest=false --notes-file "$NOTES"
+          asset_id() {
+            gh api "repos/$REPO/releases/tags/$DEV_TAG" --jq ".assets[] | select(.name == \"$1\") | .id"
+          }
+          for NAME in "$APK_NAME" "${APK_NAME}.sha256"; do
+            cp "$RUNNER_TEMP/$NAME" "$RUNNER_TEMP/next-$NAME"
+            gh release upload "$DEV_TAG" "$RUNNER_TEMP/next-$NAME" --clobber
+            NEXT="$(asset_id "next-$NAME")"
+            OLD="$(asset_id "$NAME")"
+            if [[ -n "$OLD" ]]; then
+              gh api -X DELETE "repos/$REPO/releases/assets/$OLD"
+            fi
+            gh api -X PATCH "repos/$REPO/releases/assets/$NEXT" -f name="$NAME" > /dev/null
+          done

@@ -790,6 +790,47 @@ describe('RemoteAccessModal', () => {
     expect(screen.queryByTestId('remote-access-connect-app-hint')).toBeNull();
   });
 
+  it('falls back to Connect when the selected tab loses its QR', async () => {
+    const user = userEvent.setup();
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    let mobileconfigCalls = 0;
+    vi.mocked(invoke).mockImplementation((cmd: string) => {
+      switch (cmd) {
+        case 'create_pairing_ticket':
+          return Promise.resolve('pairing-code');
+        case 'get_local_ip':
+          return Promise.resolve('192.168.1.10');
+        case 'get_network_status':
+          return Promise.resolve(
+            status({ exposed_interfaces: [{ address: '192.168.1.10:1992', tls: true }] }),
+          );
+        case 'get_cert_chain_status':
+          return Promise.resolve(SAMPLE_CERT);
+        case 'get_root_cert_mobileconfig':
+          mobileconfigCalls++;
+          return mobileconfigCalls === 1
+            ? Promise.resolve('QUJDREVGRw==')
+            : Promise.reject(new Error('mobileconfig unavailable'));
+        case 'reset_trusted_certificates':
+          return Promise.resolve(2);
+        default:
+          return Promise.resolve({});
+      }
+    });
+    render(<RemoteAccessModal onClose={() => {}} />);
+
+    await user.click(await screen.findByTestId('remote-access-tab-install-ios'));
+    await screen.findByTestId('remote-access-install-ios-qr');
+    await user.click(screen.getByTestId('remote-access-cert-reset'));
+
+    await waitFor(() => expect(screen.queryByTestId('remote-access-tab-install-ios')).toBeNull());
+    expect(screen.getByTestId('remote-access-tab-connect').getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByTestId('remote-access-connect-qr')).toBeTruthy();
+    confirmSpy.mockRestore();
+    warnSpy.mockRestore();
+  });
+
   it('keeps the root-reset banner beside the tabs that hold its remedy', async () => {
     localStorage.setItem('buildmesh.ackedRootGeneration', '0');
     mockBackend(

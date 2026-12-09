@@ -95,9 +95,13 @@ from the desktop's own version:
 | Between releases, `X.Y.Z-0` | `releases/download/android-dev/Buildmesh_android_dev.apk`: the rolling development build |
 
 The `Android development build` workflow (`.github/workflows/android-dev.yml`)
-rebuilds that development APK on every push to `main` that touches more than
-documentation, signs it with the release key and replaces the assets of the
-`android-dev` prerelease. Same key, same `applicationId`: a phone can move
+runs when the `Build` workflow succeeds for a push to `main`, so it signs
+nothing that has not passed the same Verification graph that gates a release.
+It checks out that run's commit, signs the APK with the release key and swaps
+it into the `android-dev` prerelease: the new asset is uploaded under a
+temporary name, then renamed over the old one, so the QR target is missing only
+between the delete and the rename. A superseded or failed `Build` run publishes
+nothing; the next successful one does. Same key, same `applicationId`: a phone can move
 between release and development APKs without uninstalling, and keeps its
 pairing. A between-release build shares its `versionCode` with the release it
 precedes, so the next release installs over a development build; installing an

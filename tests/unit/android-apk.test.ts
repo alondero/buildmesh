@@ -39,5 +39,7 @@ describe('androidApkDownload', () => {
     expect(workflow).toContain(`DEV_TAG: ${ANDROID_DEV_RELEASE_TAG}\n`);
     expect(workflow).toContain(`APK_NAME: ${ANDROID_DEV_APK_NAME}\n`);
     expect(workflow).toContain('--prerelease --latest=false');
+    expect(workflow).toContain("github.event.workflow_run.conclusion == 'success'");
+    expect(workflow).toMatch(/workflow_run:\s*\n\s*workflows: \[Build\]/);
   });
 });
