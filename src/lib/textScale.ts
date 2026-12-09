@@ -25,10 +25,6 @@
  * already at the user's size — no flash of small text on launch.
  */
 
-/** Smallest selectable scale. The shipped size is the floor: every step down
- *  from here would take `text-xs` under the 10px type floor the design system
- *  contracts to, which is why the slider starts at the default rather than
- *  below it. */
 export const TEXT_SCALE_MIN = 1;
 /** Largest selectable scale. Beyond 150% the dense chrome (28px node title
  *  bars holding 24px controls, 25px tab strips) starts clipping instead of

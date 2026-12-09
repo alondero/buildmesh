@@ -94,7 +94,6 @@ describe('SafeLink (#463)', () => {
     // link-styling tokens (`text-accent-cyan`, `hover:text-accent-cyan/*`,
     // `transition-colors`, `cursor-pointer`) via `stripLinkStyling`
     // and replaces them with `cursor-default` so the span reads as
-    // inert text. Layout tokens (text-2xs, font-medium, ml-1, etc.)
     // pass through so the row doesn't reflow. Pin the regex set so
     // adding a new link-styling token at a call site (without also
     // extending the strip) is caught here as a regression.

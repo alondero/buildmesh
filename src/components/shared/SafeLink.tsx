@@ -98,18 +98,6 @@ export interface SafeLinkProps {
   title?: string;
 }
 
-/**
- * Drop the visual markers that signal "this is a link" from a
- * caller's `className`. Layout tokens (text-sm, ml-1, truncate,
- * min-w-0, flex-1, font-medium, etc.) pass through unchanged so the
- * span doesn't reflow when the URL resolves.
- *
- * Keep this regex in sync with the "does NOT style the empty-URL
- * fallback as a clickable link" test in `safe-link.test.tsx` — a new
- * link-styling token added at a call site that's NOT in the regex
- * will silently make the fallback look clickable again (the user-
- * reported "links aren't links" regression we're fixing here).
- */
 function stripLinkStyling(className: string | undefined): string {
   if (!className) return '';
   return className

@@ -184,7 +184,6 @@ describe('theme text-token contrast (#732)', () => {
 //
 // Each entry's `fragment` MUST be unique to the load-bearing line we want
 // to guard (not just shared with the className prefix). Using a generic
-// fragment like `text-2xs` would also match an unrelated `Badge` helper
 // somewhere else in the file and produce confusing false-positives; pin
 // the JSX body of the line, or a tail fragment that only appears on the
 // className line being guarded.
@@ -194,14 +193,12 @@ describe('load-bearing text-text-muted sites promoted to text-text-secondary (#7
     {
       file: 'src/components/Probe/RepositoryTab.tsx',
       // Repo path (line 882) — uniquely identified by the trailing
-      // `truncate flex-1 min-w-0` that no other `text-2xs font-mono`
       // line in this file uses.
       fragment: 'truncate flex-1 min-w-0',
       mustNotContain: 'text-text-muted',
     },
     {
       file: 'src/components/Probe/RepositoryTab.tsx',
-      // Remote-tracking branch (line 1121) — the `text-2xs font-mono`
       // prefix with `px-1 truncate` tail is unique to this site (the
       // repo-path line uses `flex-1 min-w-0` instead).
       fragment: 'text-micro font-mono text-text-',
@@ -211,7 +208,6 @@ describe('load-bearing text-text-muted sites promoted to text-text-secondary (#7
       file: 'src/components/Probe/RepositoryTab.tsx',
       // Ahead/behind counts (line 987). Anchor on the body content
       // `↑{b.ahead}` so the assertion cannot be confused with the
-      // decorative Badge helper that also uses `text-2xs`.
       fragment: '↑{b.ahead}',
       mustNotContain: 'text-text-muted',
     },
@@ -226,7 +222,6 @@ describe('load-bearing text-text-muted sites promoted to text-text-secondary (#7
       // The probe header's subject label — the disclosure that took over from
       // Probe Context Pins (#2073), promoted to a legible weight in #2075.
       // Anchored on the whole className, which is unique to this span (the
-      // mode line below it uses `text-2xs text-text-secondary truncate` in the
       // other order).
       fragment: 'truncate min-w-0 text-label font-medium text-text-primary',
       mustNotContain: 'text-text-muted',
