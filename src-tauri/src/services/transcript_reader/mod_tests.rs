@@ -65,6 +65,10 @@ fn transcript_format_for_harness_routes_each_format() {
         TranscriptFormat::for_harness("devin"),
         Some(TranscriptFormat::Devin)
     );
+    assert_eq!(
+        TranscriptFormat::for_harness("freebuff"),
+        Some(TranscriptFormat::Freebuff)
+    );
     for id in ["anthropic", "claude"] {
         assert_eq!(
             TranscriptFormat::for_harness(id),
@@ -76,7 +80,7 @@ fn transcript_format_for_harness_routes_each_format() {
 
 #[test]
 fn transcript_format_for_harness_rejects_unwired_harnesses() {
-    for id in ["kimi", "dsh", "freebuff", "terminal", "", "totally-unknown"] {
+    for id in ["kimi", "dsh", "terminal", "", "totally-unknown"] {
         assert_eq!(
             TranscriptFormat::for_harness(id),
             None,

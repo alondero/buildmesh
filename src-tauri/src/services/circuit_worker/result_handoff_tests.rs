@@ -160,10 +160,11 @@ fn written_at_ignores_a_missing_or_blank_file() {
 #[test]
 fn file_only_harnesses_are_the_ones_without_a_lifecycle() {
     for (selection, expected) in [
-        ("freebuff", true),
+        ("freebuff", false),
         ("perch", false),
         ("dsh", true),
-        ("freebuff:some-account", true),
+        ("dsh:some-account", true),
+        ("freebuff:some-account", false),
         ("claude", false),
         ("codex", false),
         ("commandcode", false),

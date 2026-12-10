@@ -53,13 +53,20 @@ pub(super) fn native_turn_snapshot_from_file(
     snapshot.is_current().then_some(snapshot)
 }
 
+pub(super) fn epoch_ms(time: std::time::SystemTime) -> Option<i64> {
+    time.duration_since(std::time::UNIX_EPOCH)
+        .ok()
+        .and_then(|elapsed| i64::try_from(elapsed.as_millis()).ok())
+}
+
 pub(super) fn native_turn_completion_from_file(
     path: &Path,
     format: TranscriptFormat,
 ) -> Option<NativeTurnCompletion> {
-    if format == TranscriptFormat::Perch {
+    if reader(format).is_whole_document() {
         let text = fs::read_to_string(path).ok()?;
-        return reader(format).completed_turn(&text);
+        let saved_at_ms = epoch_ms(fs::metadata(path).ok()?.modified().ok()?)?;
+        return reader(format).completed_turn_saved_at(&text, saved_at_ms);
     }
     let mut file = fs::File::open(path).ok()?;
     let size = file.metadata().ok()?.len();
