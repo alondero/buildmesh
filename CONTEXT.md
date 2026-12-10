@@ -43,6 +43,10 @@ _Avoid_: Balance (wallet-only sense), billing identity, quota (plan-only sense).
 Local token and context-window counters captured from a Muse Session Protocol session (`session/tokenUsage`, `session/contextUsage`) and attributed to one Agent Node. Counted-once prompt totals stay distinct from raw input and from cache read/write. This is never remaining subscription quota, account allowance, reset time, or dollar spend, and it must not appear on account-level Usage Meter surfaces.
 _Avoid_: Usage Meter, quota, remaining, spend.
 
+**Observed Token Use**:
+Per-node and per-**Mesh** token counts read from transcripts; never quota or spend ([providers](docs/development/providers.md)).
+_Avoid_: Usage Meter, spend.
+
 **Machine Load**:
 Measured CPU and memory of this machine over a rolling window, attributed to each live **Agent Node**'s process tree (and through it to its **Mesh**), to Buildmesh itself, to the WSL VM and to other apps, with an estimate of how many more agents fit. It is local resource use, never token counts or provider spend.
 _Avoid_: Usage (that is a **Usage Meter**), telemetry (that is **Observed Session Telemetry**), resource monitor.
@@ -183,7 +187,7 @@ An external, agent-agnostic supervisor that reads node state and drives nodes th
 _Avoid_: Supervisor, orchestrator agent, Hermes (Hermes is one instance of a Coordinator, not the category)
 
 **Role** (API):
-The authorization tier a request to the embedded HTTP/WS server resolves to, from its credential (issue #500, ADR-0015). Two **disjoint surfaces**, not a hierarchy: **Admin** — the root token, owning the mobile `/api/*` surface and the WebSockets; and **Coordinator** — the read- or drive-scoped tokens, owning `/nodes*` (drive implies read). A credential is accepted only on its own surface: a Coordinator token on an admin route is `403 Forbidden` (valid but wrong role), distinct from `401 Unauthorized` (no valid credential). Credentials travel only in headers/cookies — `Authorization: Bearer` or the HttpOnly `bm_session` cookie — never a `?token=` URL parameter.
+The authorization tier a request to the embedded HTTP/WS server resolves to, from its credential (issue #500, ADR-0015). Two **disjoint surfaces**, not a hierarchy: **Admin** — the root token, owning the mobile `/api/*` surface and the WebSockets; and **Coordinator** — the read- or drive-scoped tokens, owning `/nodes*`, `/meshes`, `/launch-configurations` and the `/mcp` endpoint (drive implies read). A credential is accepted only on its own surface: a Coordinator token on an admin route is `403 Forbidden` (valid but wrong role), distinct from `401 Unauthorized` (no valid credential). Credentials travel only in headers/cookies — `Authorization: Bearer` or the HttpOnly `bm_session` cookie — never a `?token=` URL parameter.
 _Avoid_: permission level, scope (reserve "scope" for the read/drive split within the Coordinator role)
 
 **Device Session**:

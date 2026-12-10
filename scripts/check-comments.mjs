@@ -110,7 +110,7 @@ async function yamlComments(path, source) {
         const lineStart = source.lastIndexOf('\n', value.offset - 1) + 1;
         const lineEnd = source.indexOf('\n', value.offset);
         const line = source.slice(lineStart, lineEnd === -1 ? source.length : lineEnd);
-        const actionVersionPin = actionsFile && /^\s*(?:-\s+)?uses:\s*[^\s#]+@[0-9a-f]{40}\s+#\s*v\d+(?:\.\d+){0,2}\s*$/.test(line);
+        const actionVersionPin = actionsFile && /^\s*(?:-\s+)?uses:\s*[^\s#]+@[0-9a-f]{40}\s+#\s*(?:v\d+(?:\.\d+){0,2}|stable|beta|nightly)\s*$/.test(line);
         if (!actionVersionPin) comments.push({ start: value.offset, end: value.offset + value.source.length });
       } else {
         if (actionsFile && value.type === 'block-map') {

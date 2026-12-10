@@ -35,6 +35,39 @@ pub async fn list_json() -> Result<Response, crate::read_outcome::Unavailable> {
     serialized("200 OK", &meshes).map_err(crate::read_outcome::Unavailable::Read)
 }
 
+#[derive(serde::Serialize)]
+struct CoordinatorMesh {
+    id: i64,
+    name: String,
+}
+
+pub async fn coordinator_list(_req: &ParsedRequest) -> Response {
+    match coordinator_list_json().await {
+        Ok(response) => response,
+        Err(failure) => read_response(&failure, "No meshes found"),
+    }
+}
+
+pub async fn coordinator_list_json() -> Result<Response, crate::read_outcome::Unavailable> {
+    let meshes: Vec<CoordinatorMesh> = crate::commands::run_blocking_typed::<
+        Vec<CoordinatorMesh>,
+        crate::read_outcome::Unavailable,
+        _,
+    >("http_coordinator_list_meshes", || {
+        let meshes = ReadOutcome::ok_or_unavailable(db::list_meshes()).into_result()?;
+        Ok(meshes
+            .into_iter()
+            .map(|mesh| CoordinatorMesh {
+                id: mesh.id,
+                name: mesh.name,
+            })
+            .collect())
+    })
+    .await?;
+
+    serialized("200 OK", &meshes).map_err(crate::read_outcome::Unavailable::Read)
+}
+
 #[cfg(test)]
 mod tests {
     //! Issue #2330 — the route's whole contract is which *shape* each outcome

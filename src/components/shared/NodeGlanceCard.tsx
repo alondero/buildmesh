@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { NodeGlanceState } from '../../hooks/useNodeGlance';
+import { NodeTokenUseSummary } from '../AgentNodeView/NodeTokenUseSummary';
 import { getStatusConfig } from '../../lib/status';
 import {
   activityHeadline, activityLine, glanceTimings, timingLine, toolCountLine, unavailableCopy,
@@ -59,10 +60,11 @@ const GUTTER = 8;
  * architecture index). Pointer entry keeps it open so the text can be read
  * and selected.
  */
-export function NodeGlanceHoverCard({ anchor, id, name, state, onPointerEnter, onPointerLeave }: {
+export function NodeGlanceHoverCard({ anchor, id, name, nodeId, state, onPointerEnter, onPointerLeave }: {
   anchor: HTMLElement;
   id: string;
   name: string;
+  nodeId?: number;
   state: NodeGlanceState;
   onPointerEnter: () => void;
   onPointerLeave: () => void;
@@ -70,14 +72,22 @@ export function NodeGlanceHoverCard({ anchor, id, name, state, onPointerEnter, o
   const cardRef = useRef<HTMLDivElement>(null);
   const [position, setPosition] = useState<{ top: number; left: number } | null>(null);
   useLayoutEffect(() => {
-    const rect = anchor.getBoundingClientRect();
-    const height = cardRef.current?.offsetHeight ?? 0;
-    const right = rect.right + GUTTER;
-    const left = right + CARD_WIDTH <= window.innerWidth - GUTTER
-      ? right
-      : Math.max(GUTTER, rect.left - CARD_WIDTH - GUTTER);
-    const top = Math.max(GUTTER, Math.min(rect.top, window.innerHeight - height - GUTTER));
-    setPosition(current => (current?.top === top && current.left === left ? current : { top, left }));
+    const place = () => {
+      const rect = anchor.getBoundingClientRect();
+      const height = cardRef.current?.offsetHeight ?? 0;
+      const right = rect.right + GUTTER;
+      const left = right + CARD_WIDTH <= window.innerWidth - GUTTER
+        ? right
+        : Math.max(GUTTER, rect.left - CARD_WIDTH - GUTTER);
+      const top = Math.max(GUTTER, Math.min(rect.top, window.innerHeight - height - GUTTER));
+      setPosition(current => (current?.top === top && current.left === left ? current : { top, left }));
+    };
+    place();
+    const card = cardRef.current;
+    if (!card || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(place);
+    observer.observe(card);
+    return () => observer.disconnect();
   }, [anchor, state]);
   return createPortal(
     <div
@@ -91,6 +101,7 @@ export function NodeGlanceHoverCard({ anchor, id, name, state, onPointerEnter, o
     >
       <p className="mb-2 truncate text-meta font-medium text-text-primary">{name}</p>
       <NodeGlanceSummary state={state} />
+      {nodeId !== undefined && <div className="text-micro"><NodeTokenUseSummary nodeId={nodeId} /></div>}
     </div>,
     document.body,
   );

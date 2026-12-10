@@ -360,28 +360,22 @@ fn classify_step_turn_with(
         return None;
     }
     let classifier_error = std::cell::RefCell::new(None);
-    let classify = |prompt: &str| {
+    let ask = |query: crate::circuit::classifier::Query<'_>| {
         let result = (|| {
             let preferences = match store {
                 Some(store) => store.load()?,
                 // No profile is known: the ambient read reports why.
                 None => crate::preferences::load()?,
             };
-            let provider = classifier_provider(&preferences);
-            let backend = crate::circuit::classifier::resolve(provider)
-                .map_err(|error| format!("{provider}: {error}"))?;
-            evaluator::classify_with_prompt(agent_node_id, &backend, prompt)
-                .map_err(|error| format!("{provider}: {error}"))
+            crate::circuit::classifier::classify(&preferences, agent_node_id, query)
         })();
-        match result {
-            Ok(verdict) => Some(verdict),
-            Err(error) => {
-                *classifier_error.borrow_mut() = Some(error);
-                None
-            }
-        }
+        result
+            .map_err(|error| *classifier_error.borrow_mut() = Some(error))
+            .ok()
     };
-    let readiness = reviewer_readiness(view, node_id, status, output, classify);
+    let readiness = reviewer_readiness(view, node_id, status, output, |query| {
+        ask(query).map(|decided| decided.verdict)
+    });
     evaluator::note_evaluation(agent_node_id);
     if readiness == ReviewerReadiness::Reportable {
         use crate::circuit::observation::CircuitObservationBlocker;
@@ -413,11 +407,9 @@ fn classify_step_turn_with(
             });
         }
     }
-    let classification = match readiness {
-        ReviewerReadiness::Working | ReviewerReadiness::Unavailable => None,
-        ReviewerReadiness::Reportable => {
-            classify_gate_report(view, node_id, status, output, classify)
-        }
+    let (classification, classifier_decision) = match readiness {
+        ReviewerReadiness::Working | ReviewerReadiness::Unavailable => (None, None),
+        ReviewerReadiness::Reportable => decide_gate_report(view, node_id, status, output, ask),
     };
     if superseded() {
         return None;
@@ -428,6 +420,9 @@ fn classify_step_turn_with(
         });
     if classified.classification.is_none() {
         classified.classifier_error = classifier_error.into_inner();
+    }
+    if let Some(binding) = classified.binding.as_mut() {
+        binding.classifier = classifier_decision;
     }
     tracing::info!("circuits: bound report classification for run {} step {node_id} agent {agent_node_id}: {:?}", active.run.id, classified.classification);
     Some(classified)
@@ -502,13 +497,39 @@ pub(super) fn review_turn_is_complete(
         && matches!(status, SessionStatus::Ready | SessionStatus::Completed)
 }
 
+pub(super) fn decide_gate_report(
+    view: &RunView,
+    node_id: &str,
+    status: SessionStatus,
+    output: &str,
+    ask: impl FnOnce(
+        crate::circuit::classifier::Query<'_>,
+    ) -> Option<crate::circuit::classifier::Decided>,
+) -> (
+    Option<crate::circuit::evaluator::Classification>,
+    Option<crate::circuit::observation::ClassifierDecision>,
+) {
+    let mut decision = None;
+    let classification = classify_gate_report(view, node_id, status, output, |query| {
+        ask(query).map(|decided| {
+            decision = Some(decided.decision);
+            decided.verdict
+        })
+    });
+    (classification, decision)
+}
+
 pub(super) fn classify_gate_report(
     view: &RunView,
     node_id: &str,
     status: SessionStatus,
     output: &str,
-    classify: impl FnOnce(&str) -> Option<crate::circuit::evaluator::Classification>,
+    classify: impl FnOnce(
+        crate::circuit::classifier::Query<'_>,
+    ) -> Option<crate::circuit::evaluator::Classification>,
 ) -> Option<crate::circuit::evaluator::Classification> {
+    use crate::circuit::classifier::Query;
+    use crate::circuit::classifier_questions::QuestionKind;
     use crate::circuit::evaluator;
     if output.trim().is_empty()
         || !matches!(
@@ -540,20 +561,25 @@ pub(super) fn classify_gate_report(
     if is_reviewer_verdict_gate(view, node_id)
         && matches!(status, SessionStatus::Ready | SessionStatus::Completed)
     {
-        let prompt = evaluator::review_prompt(output);
-        if let Some(classification) = classify(&prompt) {
+        if let Some(classification) = classify(Query {
+            kind: QuestionKind::ReviewVerdict,
+            report: output,
+        }) {
             return Some(classification);
         }
         return Some(evaluator::review_verdict_from_report(output));
     }
-    let prompt = if is_reviewer_verdict_gate(view, node_id) {
-        evaluator::review_prompt(output)
+    let kind = if is_reviewer_verdict_gate(view, node_id) {
+        QuestionKind::ReviewVerdict
     } else if awaits_review_turn(view, node_id) {
-        evaluator::review_turn_prompt(output)
+        QuestionKind::ReviewTurn
     } else {
-        evaluator::circuit_classify_prompt(output)
+        QuestionKind::Turn
     };
-    classify(&prompt)
+    classify(Query {
+        kind,
+        report: output,
+    })
 }
 
 /// True when `node_id` is the gate whose classification *is* another agent's
@@ -620,9 +646,12 @@ pub(super) fn reviewer_readiness(
     node_id: &str,
     status: SessionStatus,
     output: &str,
-    readiness: impl Fn(&str) -> Option<crate::circuit::evaluator::Classification>,
+    readiness: impl Fn(
+        crate::circuit::classifier::Query<'_>,
+    ) -> Option<crate::circuit::evaluator::Classification>,
 ) -> ReviewerReadiness {
-    use crate::circuit::evaluator::{reviewer_turn_prompt, Classification};
+    use crate::circuit::classifier_questions::QuestionKind;
+    use crate::circuit::evaluator::Classification;
     if !(is_reviewer_verdict_gate(view, node_id) || spawn_hands_off_report(view, node_id))
         || status != SessionStatus::AwaitingInput
     {
@@ -631,7 +660,10 @@ pub(super) fn reviewer_readiness(
     if report_contract::declares_completion(view, node_id, output) {
         return ReviewerReadiness::Reportable;
     }
-    match readiness(&reviewer_turn_prompt(output)) {
+    match readiness(crate::circuit::classifier::Query {
+        kind: QuestionKind::ReviewerTurn,
+        report: output,
+    }) {
         // Intermediate progress, a background hand-off, and a failure the
         // reviewer is retrying are one state from here: the reviewer has not
         // finished, so there is no verdict yet.
@@ -921,16 +953,22 @@ pub(super) fn recover_native_turn(
 
 pub(super) fn recover_quiet_turn(
     output: &str,
-    classify: impl FnOnce(&str) -> Option<crate::circuit::evaluator::Classification>,
+    classify: impl FnOnce(
+        crate::circuit::classifier::Query<'_>,
+    ) -> Option<crate::circuit::evaluator::Classification>,
     still_current: impl FnOnce() -> bool,
     publish: impl FnOnce(),
 ) {
-    use crate::circuit::evaluator::{quiet_turn_prompt, Classification};
+    use crate::circuit::classifier_questions::QuestionKind;
+    use crate::circuit::evaluator::Classification;
     // Kept at the publication boundary: review verdicts interpret WORKING as
     // changes requested, so background progress must never reach that gate.
     if !output.trim().is_empty()
         && matches!(
-            classify(&quiet_turn_prompt(output)),
+            classify(crate::circuit::classifier::Query {
+                kind: QuestionKind::QuietTurn,
+                report: output,
+            }),
             Some(Classification::Completed | Classification::Blocked)
         )
         && still_current()
@@ -1165,20 +1203,15 @@ fn watchdog_over(
             let classifier_error = std::cell::RefCell::new(None);
             recover_quiet_turn(
                 &output,
-                |prompt| {
+                |query| {
                     if recovery_permit.is_cancelled() {
                         return None;
                     }
-                    let result = (|| {
-                        let preferences = crate::preferences::load()?;
-                        let provider = classifier_provider(&preferences);
-                        let launch = crate::circuit::classifier::resolve(provider)
-                            .map_err(|error| format!("{provider}: {error}"))?;
-                        evaluator::classify_with_prompt(agent_node_id, &launch, prompt)
-                            .map_err(|error| format!("{provider}: {error}"))
-                    })();
+                    let result = crate::preferences::load().and_then(|preferences| {
+                        crate::circuit::classifier::classify(&preferences, agent_node_id, query)
+                    });
                     match result {
-                        Ok(verdict) => Some(verdict),
+                        Ok(decided) => Some(decided.verdict),
                         Err(error) => {
                             *classifier_error.borrow_mut() = Some(error);
                             None
@@ -1328,13 +1361,6 @@ fn recover_result_turn(
     })
 }
 
-pub(super) fn classifier_provider(preferences: &crate::preferences::AppPreferences) -> &str {
-    preferences
-        .circuit_classifier_provider
-        .as_deref()
-        .filter(|value| !value.trim().is_empty())
-        .unwrap_or("claude")
-}
 /// Gate observation (#1207): for each Running gate step, perform the
 /// impure part of the gate (LLM classification / deterministic command)
 /// on bounded background jobs. Pending work is not a classifier failure;
@@ -1544,209 +1570,14 @@ pub(super) fn observe_gates_with(
 }
 
 #[cfg(test)]
-mod result_continuation_tests {
-    use super::*;
-    use crate::circuit::evaluator::Classification;
-    use crate::services::circuit_worker::observe_parity_tests::{spawn, view, Script};
-    use crate::services::transcript_reader::report_snapshot::ReportReadError;
-
-    #[test]
-    fn circuit_result_file_continue_emits_the_assistant_revision_and_rejects_stale_turns() {
-        let directory = tempfile::tempdir().unwrap();
-        let result = directory.path().join("publish.result.md");
-        let report = "The task still needs one change; continue implementing it.";
-        std::fs::write(&result, report).unwrap();
-        for kind in [
-            CircuitNodeKind::AwaitAgentTurn {
-                target_node_id: None,
-            },
-            CircuitNodeKind::LlmTurnClassifier {
-                target_node_id: None,
-            },
-        ] {
-            let mut run = view(kind, RunState::Running, StepStatus::Running, Some(42));
-            run.graph.nodes.push(crate::circuit::model::CircuitNode {
-                id: "producer".into(),
-                kind: spawn(),
-            });
-            run.graph.edges.push(crate::circuit::model::CircuitEdge {
-                from: "producer".into(),
-                to: "step".into(),
-                condition: Default::default(),
-            });
-            run.steps.push(StepView {
-                node_id: "producer".into(),
-                status: StepStatus::Completed,
-                attempt: 1,
-                agent_node_id: Some(42),
-                outcome: None,
-                error: None,
-            });
-            let native = crate::circuit::test_support::record_report_evidence(
-                &mut run,
-                "step",
-                "The assistant yielded a different summary.",
-            );
-            let agent = crate::models::AgentNode {
-                id: 42,
-                status: SessionStatus::Ready,
-                cli_session_id: native.owner.session_id.clone(),
-                ..Default::default()
-            };
-            std::fs::remove_file(&result).unwrap();
-            std::fs::create_dir(&result).unwrap();
-            let candidate = readiness::prepare(
-                &run,
-                "step",
-                &agent,
-                Some("100:ready"),
-                Ok(native.input_guard.input_stamp.clone()),
-                Err(ReportReadError::Unsupported),
-            )
-            .unwrap()
-            .unwrap();
-            let Err(blocker) = candidate.with_result_file(&result, &run, run.step("step").unwrap())
-            else {
-                panic!("directory result must defer");
-            };
-            let mut source = Script::default();
-            source.turn = Some(ClassifiedTurn::deferred(42, blocker));
-            let mut deferred = Vec::new();
-            observe_gates_with(&run, &mut deferred, &mut source);
-            assert_eq!(deferred.len(), 1);
-            assert!(advance(&mut run, &deferred[0]).effects.is_empty());
-            assert_eq!(run.step("step").unwrap().status, StepStatus::Unverified);
-            std::fs::remove_dir(&result).unwrap();
-            std::fs::write(&result, report).unwrap();
-            let prepare = || {
-                readiness::prepare(
-                    &run,
-                    "step",
-                    &agent,
-                    Some("100:ready"),
-                    Ok(native.input_guard.input_stamp.clone()),
-                    Err(ReportReadError::Unsupported),
-                )
-                .unwrap()
-                .unwrap()
-                .with_result_file(&result, &run, run.step("step").unwrap())
-                .unwrap()
-                .unwrap()
-            };
-            let (bound, missing) = prepare();
-            assert!(!missing);
-            assert_ne!(bound.binding.report_revision, native.report_revision);
-            for (revision, alive, expected) in [
-                (
-                    Some(native.report_revision.clone()),
-                    true,
-                    Classification::Continue,
-                ),
-                (
-                    Some("newer-assistant-report".into()),
-                    true,
-                    Classification::Working,
-                ),
-                (None, true, Classification::Working),
-                (
-                    Some(native.report_revision.clone()),
-                    false,
-                    Classification::Working,
-                ),
-                (
-                    Some(bound.binding.report_revision.clone()),
-                    true,
-                    Classification::Working,
-                ),
-            ] {
-                let (candidate, missing) = prepare();
-                assert!(!missing);
-                let classification = classify_gate_report(
-                    &run,
-                    "step",
-                    candidate.status,
-                    &candidate.output,
-                    |prompt| {
-                        assert!(prompt.contains(report));
-                        Some(Classification::Continue)
-                    },
-                );
-                let turn = candidate.into_classified_turn(
-                    &run,
-                    "step",
-                    classification,
-                    ReviewerReadiness::Reportable,
-                    Some("100:ready".into()),
-                    || (revision, alive),
-                );
-                let mut source = Script::default();
-                source.turn = Some(turn);
-                let mut events = Vec::new();
-                observe_gates_with(&run, &mut events, &mut source);
-                if expected == Classification::Continue {
-                    assert_eq!(events.len(), 2);
-                    let mut continued = run.clone();
-                    let effects: Vec<_> = events
-                        .iter()
-                        .flat_map(|event| advance(&mut continued, event).effects)
-                        .collect();
-                    let can_prompt = matches!(
-                        run.graph.node("step").unwrap().kind,
-                        CircuitNodeKind::LlmTurnClassifier { .. }
-                    );
-                    assert_eq!(
-                        effects.iter().any(|effect| matches!(
-                            effect,
-                            crate::circuit::stepper::Effect::ContinueAgentTurn {
-                                target_agent_id: 42,
-                                ..
-                            }
-                        )),
-                        can_prompt,
-                        "only classifier gates automatically prompt owned agents"
-                    );
-                    assert!(continuation_is_current(
-                        &continued,
-                        "step",
-                        42,
-                        SessionStatus::Ready,
-                        true,
-                        Some("100:ready"),
-                        Some(&native.report_revision)
-                    ));
-                    assert!(!continuation_is_current(
-                        &continued,
-                        "step",
-                        42,
-                        SessionStatus::Ready,
-                        true,
-                        Some("100:ready"),
-                        Some(&bound.binding.report_revision)
-                    ));
-                    assert!(matches!(&events[0], CircuitEvent::ContinuationObserved {
-                        node_id, attempt: 1, stamp, revision, input_stamp,
-                    } if node_id == "step" && stamp == "100:ready"
-                        && revision == &native.report_revision
-                        && input_stamp == &native.input_guard.input_stamp));
-                } else {
-                    assert_eq!(events.len(), 1, "stale or dead turns cannot continue");
-                }
-                assert!(
-                    matches!(events.last().unwrap(), CircuitEvent::TurnClassified {
-                    node_id, classification: Some(value), output: Some(output), binding: Some(binding),
-                } if node_id == "step" && *value == expected && output == report
-                    && binding.report_revision == bound.binding.report_revision)
-                );
-            }
-        }
-    }
-}
+#[path = "turn_classify_tests.rs"]
+mod result_continuation_tests;
 
 #[cfg(test)]
 // allow-test-in-production: this inline suite predates the sibling-test-file rule. Issue #1482
 // only moves the preferences fixture to its new module path; moving the suite is out of scope.
 mod classifier_selection_tests {
-    use super::classifier_provider;
+    use crate::circuit::classifier::selection as classifier_provider;
 
     #[test]
     fn circuit_classifier_is_independent_of_codex_spawn_and_naming_defaults() {

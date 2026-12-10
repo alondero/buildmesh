@@ -755,6 +755,7 @@ function NodeItemView({ node, providerList, onSelectNode, onDeleteNode }: NodeIt
           anchor={triggerRef.current}
           id={`node-glance-${node.id}`}
           name={node.name}
+          nodeId={node.id}
           state={glance}
           onPointerEnter={() => clearTimeout(glanceTimer.current)}
           onPointerLeave={() => scheduleGlance(false)}

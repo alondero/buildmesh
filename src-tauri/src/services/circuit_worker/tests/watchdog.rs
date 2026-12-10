@@ -124,7 +124,8 @@ fn watchdog_recovers_final_reports_and_real_input_requests() {
         let published = std::cell::Cell::new(false);
         recover_quiet_turn(
             report,
-            |prompt| {
+            |query| {
+                let prompt = query.prompt();
                 assert!(prompt.ends_with(report));
                 assert!(prompt.contains("Waiting for tests is not BLOCKED"));
                 Some(classification)

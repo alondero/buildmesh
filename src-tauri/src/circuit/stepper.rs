@@ -1546,6 +1546,7 @@ pub struct ClassificationBinding {
     pub owner: super::observation::ObservationIdentity,
     pub report_revision: String,
     pub input_guard: ObservationInputFence,
+    pub classifier: Option<super::observation::ClassifierDecision>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -2814,6 +2815,9 @@ fn advance_inner(run: &mut RunView, event: &CircuitEvent) -> Transition {
                         evidence_owner: binding.as_ref().map(|binding| binding.owner.clone()),
                         lifecycle_verified,
                         report_text: output.clone(),
+                        classifier: binding
+                            .as_ref()
+                            .and_then(|binding| binding.classifier.clone()),
                         report_completeness: if lifecycle_verified {
                             super::observation::ReportCompleteness::Complete
                         } else if output.as_ref().is_some_and(|text| !text.is_empty()) {

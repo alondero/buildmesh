@@ -496,3 +496,34 @@ fn background_wake_rechecks_task_identity_activity_and_human_waits() {
         ));
     }
 }
+
+#[test]
+fn a_result_contract_settles_the_gate_without_reaching_a_selected_snap_classifier() {
+    let mut fixture = ResultReadFixture::new();
+    fixture
+        .store
+        .update(|prefs| {
+            prefs.circuit_classifier_provider = Some("snap".into());
+            prefs.subq_api_key = None;
+        })
+        .unwrap();
+    let report = "Implemented and verified\nBUILDMESH_HANDOFF_V1: READY\n";
+    std::fs::write(&fixture.result, report).unwrap();
+    let (events, _, attention) = fixture.probe();
+    assert!(
+        !events
+            .iter()
+            .any(|event| matches!(event, CircuitEvent::ClassifierErrorObserved { .. })),
+        "a deterministic hand-off never asks Snap, so a missing key cannot fail it: {events:?}"
+    );
+    assert!(events.iter().any(|event| matches!(
+        event,
+        CircuitEvent::TurnClassified {
+            classification: Some(evaluator::Classification::Completed),
+            binding: Some(binding),
+            ..
+        } if binding.classifier.is_none()
+    )));
+    assert_eq!(attention, 0);
+    assert_eq!(fixture.view.steps[1].status, StepStatus::Completed);
+}

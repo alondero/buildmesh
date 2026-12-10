@@ -232,6 +232,32 @@ pub struct RecordedClassification {
     pub lifecycle_verified: bool,
     pub report_text: Option<String>,
     pub report_completeness: ReportCompleteness,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub classifier: Option<ClassifierDecision>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export, export_to = "ClassifierBackendKind.ts")]
+pub enum ClassifierBackendKind {
+    Launch,
+    Snap,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export, export_to = "ClassifierDecision.ts")]
+pub struct ClassifierDecision {
+    pub backend: ClassifierBackendKind,
+    pub selection: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub model: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub probability_per_mille: Option<u16>,
+    #[ts(type = "number")]
+    pub latency_ms: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
