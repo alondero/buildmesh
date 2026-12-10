@@ -531,6 +531,19 @@ configuration with model `gpt-6-luna` and effort `low`, then select it here.
 Codex uses its existing login and supports model and effort settings without
 extra CLI arguments.
 
+The same picker also offers **SubQ Snap**, an HTTP decision service that
+answers in well under a second instead of starting a CLI. It is opt-in: in an
+evaluation against a CLI classifier (Gemini through Antigravity) it was less
+accurate, mostly by calling unfinished work finished, and it sends the text of
+each classified report to SubQ, where SubQ's data retention terms apply. To use it, create a key in the SubQ console and paste it into
+Settings > Providers > **SubQ API key**; on Windows the key is kept in
+Credential Manager, not in `preferences.json`. Then choose **SubQ Snap** as the
+Circuit classifier provider. **SubQ Snap model** names another Snap model;
+leave it empty for `subq-snap-1.3`. An answer Snap gives with less than 0.8
+probability counts as "could not tell", so the gate retries instead of acting
+on a guess. Choose another classifier at any time to stop sending reports to
+SubQ.
+
 After five unsuccessful classifications, the step remains **Unverified** with
 the last failure displayed. Automatic retries stop, including after an app
 restart. Restore the configured backend, then use **Recheck evidence** to retry.

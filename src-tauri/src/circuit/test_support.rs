@@ -115,6 +115,7 @@ pub(crate) fn record_report_evidence_for_turn(
     )
     .unwrap();
     ClassificationBinding {
+        classifier: None,
         owner: evidence.identity.unwrap(),
         report_revision: revision,
         input_guard,

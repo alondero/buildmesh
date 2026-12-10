@@ -328,6 +328,7 @@ pub fn run() {
             commands::preferences::set_app_naming_provider,
             commands::preferences::set_app_circuit_agent_pool_size,
             commands::preferences::set_circuit_classifier_provider,
+            commands::preferences::set_subq_api_key,
             commands::preferences::set_app_confirm_before_quit,
             // The opt-in DevTools (CDP) port (issue #2836). A startup switch:
             // it takes effect on the next launch.
