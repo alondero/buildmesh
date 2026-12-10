@@ -282,7 +282,7 @@ export function GitIssuesTab() {
             external
             ariaLabel="Open this repo's issues list on GitHub"
             title="Open this repo's issues list on GitHub"
-            className="text-2xs font-medium text-text-secondary hover:text-text-primary transition-colors"
+            className="text-micro font-medium text-text-secondary hover:text-text-primary transition-colors"
           >
             View on GitHub
           </SafeLink>
@@ -294,7 +294,7 @@ export function GitIssuesTab() {
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Filter issues…"
           aria-label="Filter issues"
-          className="flex-1 min-w-0 bg-bg-input border border-border-default rounded-md px-2 py-1 text-xs text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent-cyan transition-colors"
+          className="flex-1 min-w-0 bg-bg-input border border-border-default rounded-md px-2 py-1 text-micro text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent-cyan transition-colors"
         />
         <RefreshControl
           onRefresh={refresh}
@@ -302,7 +302,7 @@ export function GitIssuesTab() {
           ariaLabel="Refresh issues"
         />
       </ProbeToolbar>
-      {triggerError && <p role="alert" className="shrink-0 px-3 py-1 text-2xs text-text-secondary break-words">Autopilot label status unavailable: {triggerError}</p>}
+      {triggerError && <p role="alert" className="shrink-0 px-3 py-1 text-micro text-text-secondary break-words">Autopilot label status unavailable: {triggerError}</p>}
       <ProbeTabBody padding="p-3">
         {activeMeshId === null ? (
           <EmptyState label="No mesh selected" />
@@ -358,7 +358,7 @@ export function GitIssuesTab() {
                             e.stopPropagation();
                             if (firstBlockerUrl) openUrl(firstBlockerUrl).catch(console.error);
                           }}
-                          className="inline-flex items-center gap-1 rounded-md border border-status-warning/30 bg-status-warning/10 px-1.5 py-px text-2xs font-medium text-status-warning hover:bg-status-warning/20 transition-colors"
+                          className="inline-flex items-center gap-1 rounded-md border border-status-warning/30 bg-status-warning/10 px-1.5 py-px text-micro font-medium text-status-warning hover:bg-status-warning/20 transition-colors"
                         >
                           <svg
                             width="10"

@@ -10,27 +10,6 @@ import { useUIStore } from '../../src/stores/uiStore';
 import { makeAgentNode } from './helpers/makeAgentNode';
 import { seedAgentNodes } from './helpers/seedAgentNodes';
 
-/**
- * The modifier combo bound to the four arrow-traversal actions, fired through
- * the dispatcher (issue #2240).
- *
- * The previous binding, `CommandOrControl+Arrow*`, was captured at the OS layer
- * by Tauri's global-shortcut plugin and stole the readline `backward-word` /
- * `forward-word` gesture (Ctrl+←/→ in bash, zsh, fish, PSReadLine, python/node
- * REPLs, the agent prompt, etc.) — every time the user tried to fix a typo in
- * the middle of a long prompt while a terminal had focus, the keystroke moved
- * the on-screen grid instead.
- *
- * The replacement adds a second modifier: `CommandOrControl+Alt+Arrow*`. No
- * readline or PTY gesture uses two modifiers, so the PTY still receives bare
- * Ctrl+Arrow for word movement. Same gesture as Windows Snap, tmux
- * `prefix+Arrow`, i3/bspwm, VS Code's "Move Editor Group".
- *
- * This file used to read `src/App.tsx` and regex the binding literals. It now
- * asserts the accelerator the table actually registers AND fires each
- * direction against a seeded grid, so a swapped direction (ArrowLeft bound to
- * `arrow-right`) fails on behaviour instead of on a substring.
- */
 describe('grid traversal shortcut bindings (issue #2240)', () => {
   // Two nodes = one grid row (`getGridRows(2) === [2]`), so left/right wrap
   // between them and the assertions do not depend on the viewport width.

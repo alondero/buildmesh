@@ -54,7 +54,7 @@ describe('BuildRunDropdown', () => {
     expect(screen.getAllByText('Build')).toHaveLength(1);
   });
 
-  it('trigger matches the close + maximise trio surface (h-6 + bg + border)', () => {
+  it('trigger matches the close + maximise trio surface (h-6, quiet until hovered)', () => {
     // The trio lives on a single row in GridNodeHeader. The close + expand
     // asserts live in grid-node-header.test.tsx (where BuildRunDropdown is
     // mocked to null for unrelated git-summary-chip tests); the Build-side
@@ -66,8 +66,9 @@ describe('BuildRunDropdown', () => {
 
     const cls = screen.getByLabelText('Open build menu').className;
     expect(cls).toMatch(/\bh-6\b/);
-    expect(cls).toContain('bg-bg-base/60');
-    expect(cls).toContain('border-border-default');
+    expect(cls).toContain('text-text-secondary');
+    expect(cls).toContain('hover:bg-bg-card-hover');
+    expect(cls).not.toContain('accent-cyan');
   });
 
   it('renders Build, Run, and Terminal items when the menu is open (worktrees off)', () => {

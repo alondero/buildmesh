@@ -35,7 +35,7 @@ import { SHORTCUT_CATALOG } from '../../src/lib/shortcutCatalog';
  * declared with its owner.
  */
 const CONTEXT_BOUND: ReadonlyArray<readonly [action: string, owner: string]> = [
-  ['clear-grid-search', "GridControls' search input onKeyDown"],
+  ['clear-grid-search', "GridFilterPopover's search input onKeyDown"],
   ['zoom-reset', 'Terminal.tsx window keydown listener (resolveZoomKeyAction)'],
   ['zoom-in', 'Terminal.tsx window keydown listener (resolveZoomKeyAction)'],
   ['zoom-out', 'Terminal.tsx window keydown listener (resolveZoomKeyAction)'],

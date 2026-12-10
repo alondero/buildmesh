@@ -2069,6 +2069,7 @@ fn report_commit_rejects_lifecycle_blockers_present_at_commit() {
         lifecycle_verified: false,
         report_text: Some("Approved".into()),
         report_completeness: ReportCompleteness::Complete,
+        classifier: None,
     }];
     for (kind, status) in [
         (
@@ -5923,4 +5924,85 @@ fn batched_lifecycle_blockers_match_the_per_id_read() {
             "agent {id}"
         );
     }
+}
+
+#[test]
+fn a_snap_decision_is_kept_in_the_classification_history_detail() {
+    use crate::circuit::observation::{
+        ClassifierBackendKind, ClassifierDecision, RecordedClassification, ReportCompleteness,
+        ReportInterpretation,
+    };
+    let mut db = Connection::open_in_memory().unwrap();
+    crate::db::init_schema(&db).unwrap();
+    db.execute_batch(
+        "INSERT INTO meshes (id,name,path) VALUES (1,'test','/repo');
+         INSERT INTO autopilot_circuits (id,mesh_id,name) VALUES (1,1,'test');
+         INSERT INTO autopilot_circuit_runs (id,circuit_id,mesh_id,state) VALUES (1,1,1,'running');",
+    )
+    .unwrap();
+    let decision = ClassifierDecision {
+        backend: ClassifierBackendKind::Snap,
+        selection: "snap".into(),
+        model: Some("subq-snap-1.3".into()),
+        probability_per_mille: Some(934),
+        latency_ms: 241,
+    };
+    let classifications = [
+        RecordedClassification {
+            step_id: "review".into(),
+            attempt: 1,
+            interpretation: ReportInterpretation::Completed,
+            report_revision: Some("report".into()),
+            evidence_owner: None,
+            lifecycle_verified: true,
+            report_text: Some("Approved".into()),
+            report_completeness: ReportCompleteness::Complete,
+            classifier: Some(decision.clone()),
+        },
+        RecordedClassification {
+            step_id: "finish".into(),
+            attempt: 1,
+            interpretation: ReportInterpretation::Completed,
+            report_revision: Some("handoff".into()),
+            evidence_owner: None,
+            lifecycle_verified: true,
+            report_text: Some("BUILDMESH_HANDOFF_V1: READY".into()),
+            report_completeness: ReportCompleteness::Complete,
+            classifier: None,
+        },
+    ];
+    commit_transition_locked(
+        &mut db,
+        1,
+        None,
+        &crate::db::circuit::context_store::ContextChange::from(
+            crate::db::circuit::context_store::ContextReplacement::whole("{}"),
+        ),
+        &[],
+        EvidenceWrite {
+            classifications: &classifications,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let details: Vec<serde_json::Value> = history_inner(&db, 1)
+        .unwrap()
+        .into_iter()
+        .filter(|entry| entry.kind == "classification")
+        .map(|entry| serde_json::from_str(&entry.detail).unwrap())
+        .collect();
+    assert_eq!(details.len(), 2);
+    assert_eq!(
+        details[0]["classifier"],
+        serde_json::json!({
+            "backend": "snap",
+            "selection": "snap",
+            "model": "subq-snap-1.3",
+            "probability_per_mille": 934,
+            "latency_ms": 241,
+        })
+    );
+    assert!(details[1].get("classifier").is_none());
+    let read: RecordedClassification = serde_json::from_value(details[1].clone()).unwrap();
+    assert_eq!(read.classifier, None);
 }

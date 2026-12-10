@@ -1,31 +1,19 @@
-/* Web fonts load via <link> in index.html (single request, preconnected,
-   render-parallel — not a CSS @import waterfall). Keep the families and
-   weights there in sync with the --font-* stacks below. */
+@import "./fonts.css";
 @import "tailwindcss";
 
 @theme {
-  /* Backgrounds — layered neutral dark zinc surfaces (issue #1376).
-     --color-bg-card-hover is #1b1b23 rather than the #1c1c24 originally
-     proposed in #1376: at #1c1c24 text-muted lands at 4.47:1, just under
-     WCAG AA; #1b1b23 clears it (4.52:1) with no visible difference. */
   --color-bg-base: #0a0a0e;
-  --color-bg-surface: #111116;
-  --color-bg-overlay: #15151c;
-  --color-bg-card: #16161d;
-  --color-bg-card-hover: #1b1b23;
+  --color-bg-surface: #131318;
+  --color-bg-overlay: #1c1c24;
+  --color-bg-card: #1a1a21;
+  --color-bg-card-hover: #21212a;
   --color-bg-input: #0e0e13;
   --color-bg-selection: #1a2a3a;
   --color-bg-highlight: rgba(0, 212, 255, 0.06);
 
-  /* Text. --color-text-muted was bumped from #4a5568 → #7a8492 to clear
-     WCAG AA body-text on bg-base / bg-surface (5.2:1 / 5.0:1) while
-     staying subordinate to --color-text-secondary (7.7:1). The
-     regression test that pins this contract lives in
-     tests/unit/theme-tokens-contrast.test.ts. See issues #732 and #1376
-     (the #1376 surface retune re-measured every surface). */
   --color-text-primary: #e2e8f0;
   --color-text-secondary: #94a3b8;
-  --color-text-muted: #7a8492;
+  --color-text-muted: #8690a0;
   --color-text-inverse: #0a0a0e;
 
   /* Accent — Electric Cyan/Blue */
@@ -92,8 +80,8 @@
   --color-status-warning-bg: rgba(245, 158, 11, 0.10);
   --color-status-error: #ef4444;
   --color-status-error-bg: rgba(239, 68, 68, 0.10);
-  --color-status-idle: #00d4ff;
-  --color-status-idle-bg: rgba(0, 212, 255, 0.10);
+  --color-status-idle: #94a3b8;
+  --color-status-idle-bg: rgba(148, 163, 184, 0.10);
   --color-status-running: #00d4ff;
   --color-status-running-bg: rgba(0, 212, 255, 0.10);
   --color-status-blocked: #f59e0b;
@@ -179,33 +167,9 @@
   --text-xl: calc(1.25rem * var(--ui-text-scale));
   --text-2xl: calc(1.5rem * var(--ui-text-scale));
 
-  /* Type roles — issue #2739. The ladder above says how BIG a step is; these
-     three say what a piece of text IS. A role is a contract, not a size:
-
-       label  a functional label — the name of the thing you are acting on.
-              Task/agent names, action labels, form labels, tab labels. It
-              identifies something, so it is set at the size the interface
-              reads at (13px, the root size) and never shrunk below it.
-       meta   supporting metadata — context that describes a label without
-              being the label. Secondary lines, helper text, timestamps.
-       micro  microcopy — section eyebrows, counts, gutter labels. It is
-              decoration around a label, so it sits at the app's 10px floor
-              and is never load-bearing on its own.
-
-     The roles are separate tokens rather than sizes chosen at each call
-     site, so "is this a label or is it metadata?" is answered once, in the
-     theme, instead of once per component. Each still multiplies by
-     `--ui-text-scale`, so the accessibility slider moves the whole ladder
-     together, and the sizes are written in px because the policy is stated
-     in px (13px root) — rem would make the contract depend on a value
-     nothing is allowed to move.
-
-     Comfortable is the default. The Compact preference below restates the
-     same label and metadata ladder one step down for anyone who wants the
-     old, denser presentation. */
   --text-label: calc(13px * var(--ui-text-scale));
   --text-label--line-height: 1.45;
-  --text-meta: calc(11.375px * var(--ui-text-scale));
+  --text-meta: calc(11px * var(--ui-text-scale));
   --text-meta--line-height: 1.45;
   --text-micro: calc(10px * var(--ui-text-scale));
   --text-micro--line-height: 1.4;
@@ -261,35 +225,14 @@
   }
 }
 
-/* Compact type density — issue #2739. Settings → General → Appearance writes
-   `data-type-density="compact"` on <html>; `src/lib/typeDensity.ts` owns the
-   value and `src/lib/theme.ts` is the pattern it follows. Comfortable is the
-   default and needs no attribute at all, so this block is the only place the
-   dense variant exists.
-
-   The compact ladder is the label and metadata ladder one step down: a
-   functional label at 11.375px, supporting metadata at 9.75px, microcopy at
-   the app's 10px floor.
-
-   Compact is a LADDER, not a restoration of the old screens: before the roles
-   existed every surface chose its own size, so a surface that used to be
-   micro-sized now reads at the label size, and a surface that used to be drawn
-   at the interface size (the Settings chrome) follows the label ladder too.
-   What the ladder guarantees — and what the tests pin — is the size of each
-   role.
-
-   The rules are unlayered so they outrank the `text-label` / `text-meta`
-   utilities Tailwind generates from the @theme block above, and each one
-   restates `--ui-text-scale` because the theme is the only place that knows
-   the ladder. */
 :root[data-type-density='compact'] .text-label {
-  font-size: calc(11.375px * var(--ui-text-scale));
+  font-size: calc(11px * var(--ui-text-scale));
   line-height: 1.4286;
 }
 
 :root[data-type-density='compact'] .text-meta {
-  font-size: calc(9.75px * var(--ui-text-scale));
-  line-height: 1.3333;
+  font-size: calc(10px * var(--ui-text-scale));
+  line-height: 1.4;
 }
 
 /* Light theme override — issue #734.
@@ -375,8 +318,8 @@
   --color-status-warning-bg: rgba(217, 119, 6, 0.10);
   --color-status-error: #dc2626;
   --color-status-error-bg: rgba(220, 38, 38, 0.10);
-  --color-status-idle: #0891b2;
-  --color-status-idle-bg: rgba(8, 145, 178, 0.10);
+  --color-status-idle: #475569;
+  --color-status-idle-bg: rgba(71, 85, 105, 0.10);
   --color-status-running: #0891b2;
   --color-status-running-bg: rgba(8, 145, 178, 0.10);
   --color-status-blocked: #d97706;
@@ -587,26 +530,6 @@ body {
   }
 }
 
-/* Border pulse for terminal cards needing attention. The ring is an overlay
-   in the 2px the card otherwise gives its border (the card swaps that border
-   for equal padding, so nothing moves), and only its opacity animates: the
-   compositor runs it without repainting the card. Animating `border-color`
-   repainted the whole card on every frame. */
-.animate-border-pulse::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border: 2px solid var(--color-status-warning);
-  border-radius: inherit;
-  pointer-events: none;
-  animation: border-pulse 1.5s ease-in-out infinite;
-}
-
-@keyframes border-pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0; }
-}
-
 /* ---------------------------------------------------------------------------
    Idle animation gate (issue #2599)
 
@@ -646,7 +569,6 @@ body {
 [data-window-idle='true'],
 [data-window-idle='true'] .animate-pulse-fast,
 [data-window-idle='true'] .node-glyph-comet,
-[data-window-idle='true'] .animate-border-pulse::after,
 [data-window-idle='true'] .animate-pulse,
 [data-window-idle='true'] .animate-spin,
 [data-window-idle='true'] [class~='motion-safe:animate-pulse'] {

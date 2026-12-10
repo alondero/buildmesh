@@ -181,13 +181,12 @@ function NodeCardView({ nodeId, memberIds: memberIdsProp, isActive, onActivate, 
     closeUtility(nodeId, id);
   };
 
-  // `animate-border-pulse` draws its ring in the padding, where the border
-  // would be, and animates only the ring's opacity, not the card's paint.
-  const borderClass = members.some(n => n.status === 'awaiting_input')
-    ? 'p-[2px] animate-border-pulse'
-    : cardActive
-      ? 'border-2 border-accent-cyan/70'
-      : 'border-2 border-border-default hover:border-accent-cyan/50';
+  const needsAttention = members.some(n => n.status === 'awaiting_input');
+  const borderClass = cardActive
+    ? 'border border-accent-cyan'
+    : needsAttention
+      ? 'border border-status-warning'
+      : 'border border-border-default hover:border-border-strong';
 
   return (
     <div
@@ -215,6 +214,10 @@ function NodeCardView({ nodeId, memberIds: memberIdsProp, isActive, onActivate, 
         }}
         dragHandleProps={draggable ? { ...listeners, ...attributes } : undefined}
       />
+      {needsAttention && (
+        <span aria-hidden="true" data-testid="node-card-attention-edge"
+          className="pointer-events-none absolute inset-x-0 top-0 z-10 h-[2px] bg-status-warning" />
+      )}
       {hasTabs && (
         <NodeActivityTabs rootId={nodeId} members={members} utilities={utilities}
           selectedId={selectedId} showingUtility={showingUtility} onSelect={choose} onClose={closeTab}
@@ -236,9 +239,9 @@ function NodeCardView({ nodeId, memberIds: memberIdsProp, isActive, onActivate, 
       )}
       <div role={hasTabs ? 'tabpanel' : undefined} id={`activity-panel-${nodeId}`}
         aria-labelledby={hasTabs ? (showingOverview ? `activity-${nodeId}-overview` : `activity-${nodeId}-${showingUtility ? 'utility' : 'agent'}-${selectedId}`) : undefined}
-        className="relative min-h-0 flex-1 flex flex-col overflow-hidden bg-black">
+        className="relative min-h-0 flex-1 flex flex-col overflow-hidden bg-bg-base">
         {showingOverview ? (
-          <Suspense fallback={<span className="flex-1 bg-bg-card p-3 text-xs text-text-muted">Loading the circuit run…</span>}>
+          <Suspense fallback={<span className="flex-1 bg-bg-card p-3 text-micro text-text-muted">Loading the circuit run…</span>}>
             <CircuitRunOverview overview={runOverview.overview} error={runOverview.error}
               onRefresh={runOverview.refresh}
               onChanged={() => { void useAgentNodeStore.getState().fetchAgentNodes(); }}
@@ -270,11 +273,11 @@ function NodeCardView({ nodeId, memberIds: memberIdsProp, isActive, onActivate, 
       {draggable && <NodeDropCue nodeId={nodeId} />}
       {isClosing && (
         <div
-          className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-bg-card/80 backdrop-blur-sm"
+          className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-bg-card/90"
           aria-busy="true"
         >
           <span className="inline-block h-8 w-8 animate-spin rounded-full border-2 border-text-muted border-t-transparent" />
-          <span className="text-text-secondary text-sm font-sans">Closing…</span>
+          <span className="text-text-secondary text-meta font-sans">Closing…</span>
         </div>
       )}
     </div>

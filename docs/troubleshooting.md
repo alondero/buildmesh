@@ -628,6 +628,13 @@ Select a working host-native configuration whose harness supports background
 inference. A Codex configuration can use `gpt-6-luna` with `low` effort and the
 existing Codex login.
 
+With **SubQ Snap** selected, errors start with the selection (`snap:` or
+`snap:<model>:`). `no SubQ API key is saved` means the SubQ API key field in
+Settings > Providers is empty; `Snap HTTP 401` means SubQ
+rejected the key; `below the 0.80 floor` means Snap was unsure about that
+report. Unsure answers count as failures, so a report Snap keeps doubting can
+use up the step's retries. Switch to a launch configuration for those runs.
+
 The step displays the classifier's last error and stops automatic inference
 after five failures. Once authentication or configuration is restored, choose
 **Recheck evidence**. A restart or new report does not reset the exhausted budget.
@@ -775,16 +782,21 @@ broken costs a handful of attempts instead of a continuous stream.
 
 Closing a node removes it from the UI immediately; its worktree folder is then
 removed in the background. Windows refuses to remove a folder while any process
-holds a handle inside it, so the cleanup can stay blocked. When it does, the
+holds a handle inside it. Buildmesh clears two common cases by itself: a
+folder still held by a process that has already exited, and a folder held only
+by programs that watch it (Explorer, a file watcher). What is left is held by
+something still running, so the cleanup stays blocked. When it does, the
 **Worktree cleanup blocked** dialog opens with the node's name, the full folder
 path, the step that failed and the OS error — for example "being used by another
 process":
 
-1. **What is holding it?** lists the processes whose working directory or
-   executable sits inside that folder. Closing those folders in those programs
-   (or the programs themselves) is usually the whole fix. Explorer parked on a
-   folder is the classic case; a background dev server or a shell whose working
-   directory is inside the worktree is the next most common.
+1. **What is holding it?** lists the processes running inside that folder and
+   the ones that only have it open, with how many handles each holds. Each row
+   offers **Release handles** (close what that program has open in the folder
+   and leave it running) and **End process**. A background dev server or a
+   shell whose working directory is inside the worktree is the usual case.
+   **Force remove** applies the fitting action to every holder after one
+   confirmation that lists what will be ended and what will only be released.
 2. **Retry** attempts the removal again immediately. It is safe to press more
    than once: failed retries are recorded and the automatic retry backs off
    rather than hammering the folder.
@@ -798,13 +810,13 @@ process":
 
 Ending a process from that dialog is deliberate and yours: it names the process,
 it is only offered for a process that is still holding that folder, and it also
-ends the processes that one started. Buildmesh never closes an application by
-itself.
+ends the processes that one started. Releasing handles is equally deliberate: a
+program that still expects those files may need restarting. Buildmesh never
+ends or alters a running application by itself.
 
-If nothing is listed, the holder may be one the process-level read cannot see
-(a program that opened a file handle without a working directory in the tree).
-Copy the diagnostics and retry after closing the programs you have open on that
-folder.
+If nothing is listed, the holder is one Buildmesh cannot read (a process run
+by another user or a protected system service). Copy the diagnostics and retry
+after closing the programs you have open on that folder.
 
 ## Cloning a repository fails
 

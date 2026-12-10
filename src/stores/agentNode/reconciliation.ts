@@ -1,31 +1,6 @@
 import type { AgentNode } from '../../types/generated/AgentNode';
 import type { CircuitAgentOwnership } from '../../types/generated/CircuitAgentOwnership';
 
-// Issue #1384 — shallow-equal reconciliation. When `fetchAgentNodes` returns
-// a fresh list, we compare each row against the existing `nodesById[id]`
-// field-by-field. If every field matches, we keep the *old object reference*
-// so subscribed components (`state.nodesById[id]` or `state.agentNodes.find(...)`)
-// don't see a new ref and Zustand's `Object.is` selector skips the render.
-// Fields not present on either side (e.g. an `undefined` row missing a
-// generated `null`) are treated as equal so a wire-shape tweak on the Rust
-// side doesn't churn every component on every fetch.
-//
-// Why the custom loop and not `Object.is`-per-field via JSON.stringify —
-// `JSON.stringify` allocates a string per node and is order-sensitive for
-// key insertion (V8 object-key order is insertion-order for string keys, so
-// the only false-positive is if the Rust backend ever reorders its columns;
-// in that case we'd silently fail to reconcile and the cascade comes back).
-// A typed field-by-field compare is fast (≤20 primitives per node in the
-// current wire shape), deterministic, and pins the contract in the type
-// system via the exhaustiveness trick below.
-// Exhaustiveness contract — the comparator MUST list every field on
-// `AgentNode` except `id`. If the Rust struct gains a field, `tsc` will
-// fail the build at the next `cargo test` regeneration (the
-// `ReconciledKey` mapped type only compiles when every key is present).
-// `id` is excluded because it is the map key itself; comparing it would
-// be a tautology (`a.id === b.id` whenever both rows are valid). The
-// `Omit<AgentNode, 'id'>` mapped type pins the *absence* of `id`, the
-// `Record<..., true>` literal pins the *presence* of every other field.
 type ReconciledKey = keyof Omit<AgentNode, 'id'>;
 const AGENT_NODE_RECONCILE_SCHEMA: Record<ReconciledKey, true> = {
   mesh_id: true,
@@ -67,11 +42,6 @@ export function shallowEqualAgentNode(a: AgentNode, b: AgentNode): boolean {
   return true;
 }
 
-// Same exhaustiveness contract as `AGENT_NODE_RECONCILE_SCHEMA` above. The
-// ownership wire type has already gained fields once, and an unreconciled
-// field would make a refresh keep a stale row's object identity (silently
-// skipping the re-render that should have shown the change). Listing every
-// key here makes `tsc` fail at the next `cargo test` regeneration instead.
 type OwnershipReconciledKey = keyof CircuitAgentOwnership;
 const CIRCUIT_OWNERSHIP_RECONCILE_SCHEMA: Record<OwnershipReconciledKey, true> = {
   node_id: true,
@@ -92,12 +62,6 @@ function shallowEqualOwnership(a: CircuitAgentOwnership, b: CircuitAgentOwnershi
   return true;
 }
 
-/// Fold a fetched ownership list into the existing map, keeping the previous
-/// object identity for rows that did not change. Shared by both read paths
-/// (`fetchAgentNodes` and `refreshCircuitOwnerships`) so a full refetch does
-/// not allocate fresh ownership objects for every node and defeat per-id
-/// selector caching. `changed` reports whether anything actually moved, which
-/// lets a no-op satellite refresh skip its `set` entirely.
 export function reconcileOwnerships(
   current: Readonly<Record<number, CircuitAgentOwnership>>,
   rows: readonly CircuitAgentOwnership[],

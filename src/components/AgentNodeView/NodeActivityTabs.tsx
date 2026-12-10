@@ -200,8 +200,8 @@ export function NodeActivityTabs({ rootId, members, utilities, selectedId, showi
           <span aria-hidden="true" className={tab.utility || tab.overview ? 'text-text-muted' : getStatusConfig(tab.member.status).color}>{index === selectedIndex ? '✓' : tab.utility || tab.overview ? '›' : statusGlyph(tab.member.status)}</span>
           <span className="min-w-0 flex-1"><span className="block font-medium text-text-primary">{tab.label}</span><span className="block truncate text-text-muted">{tab.overview ? overview?.status?.detail ?? 'Where the circuit run is' : tab.label === tab.member.name ? (tab.member.branch || tab.member.provider) : tab.member.name}</span></span>
           {showPin(tab) && <PinnedNodeMarker />}
-          {tab.overview ? overview?.needsYou && <span className="text-2xs text-status-warning">needs you</span>
-            : !tab.utility && <span className="text-2xs text-text-muted">{tab.member.status.replace(/_/g, ' ')}</span>}
+          {tab.overview ? overview?.needsYou && <span className="text-micro text-status-warning">needs you</span>
+            : !tab.utility && <span className="text-micro text-text-muted">{tab.member.status.replace(/_/g, ' ')}</span>}
         </button>)}
       </div>, document.body)}
     </div>

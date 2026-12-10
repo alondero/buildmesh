@@ -43,11 +43,6 @@ export function createLifecycleSlice(set: SetAgentNodeState, get: GetAgentNodeSt
     runtime.failedAutoSpawns.delete(nodeId);
     runtime.nodeRevision += 1;
     const intent = resolveSpawnAgentIntent(options, node);
-    // Flip idle → spawning *before* the first await so Terminal's
-    // auto-spawn effect (keyed on `status === 'idle'`) cannot start a
-    // second spawn_agent while this one is in flight. Issue #1384 —
-    // optimistic patch goes through `nodesById` so other entries keep
-    // their identity.
     if (['idle', 'error', 'suspended', 'lost'].includes(node.status)) {
       set((state) => {
         const hasErr = state.nodeErrors[nodeId] !== undefined;
@@ -77,13 +72,6 @@ export function createLifecycleSlice(set: SetAgentNodeState, get: GetAgentNodeSt
       });
       if (runtime.spawnRequests.get(nodeId) !== request) return;
     } catch (e) {
-      // The central IPC wrapper (src/lib/tauri.ts → _invoke) already logs
-      // every rejection to buildmesh.log as `[IPC:spawn_agent] args=… — <err>`,
-      // so the prior `console.error` here produced a duplicate entry. The
-      // store-side catch keeps doing two things the wrapper does not: it
-      // surfaces the error on `state.error` for the UI to render, and it
-      // re-throws so the caller's catch can react. Issue #1384 —
-      // patch through `nodesById` so other entries keep their identity.
       const current = get().nodesById[nodeId];
       if (runtime.spawnRequests.get(nodeId) === request && current &&
           ['idle', 'spawning', 'error'].includes(current.status)) {
@@ -103,22 +91,11 @@ export function createLifecycleSlice(set: SetAgentNodeState, get: GetAgentNodeSt
     } finally {
       if (runtime.spawnRequests.get(nodeId) === request) runtime.spawnRequests.delete(nodeId);
     }
-    // List refresh is independent of launch success. A failed refresh must
-    // never reclassify a provider that the backend has already launched.
     await get().fetchAgentNodes();
   },
 
   regenerateAgentNode: async (nodeId, newProviderId, selection) => {
     try {
-      // The backend's returned `AgentNode` is the pre-spawn snapshot
-      // (services::agent_node::regenerate reloads after the provider
-      // UPDATE but BEFORE `spawn_agent_inner` mutates status / captures
-      // `cli_session_id` / fires the `agent-spawned` event). A local
-      // patch from that snapshot would clobber the event-driven state
-      // — match `spawnAgent`'s pattern below and refetch instead. The
-      // refetch reads the DB, which `spawn_agent_inner` has already
-      // written, so the new `provider` / `cli_session_id` / `status`
-      // all line up.
       await api.regenerateAgentNode(nodeId, newProviderId, selection);
       await get().fetchAgentNodes();
       const updated = get().nodesById[nodeId];
@@ -150,9 +127,6 @@ export function createLifecycleSlice(set: SetAgentNodeState, get: GetAgentNodeSt
       await get().fetchAgentNodes();
       return node;
     } catch (e) {
-      // Toast here rather than `state.error`: App.tsx already turns that
-      // field into a generic "System" toast, and the terminal catch would
-      // otherwise stack a second copy of the same sentence.
       addToast('Handover', formatError(e), 'error');
       throw e;
     }
@@ -161,10 +135,6 @@ export function createLifecycleSlice(set: SetAgentNodeState, get: GetAgentNodeSt
   killAgent: async (nodeId) => {
     try {
       await api.killAgent(nodeId);
-      // Issue #1530 — the agent's PTY is gone, so anything the transport's
-      // retry buffer is still holding for it can never be delivered. Cancel the
-      // lane instead of leaving it to retry against a dead process: the
-      // keystrokes settle as `closed` and the lane is released.
       api.cancelTerminalInput(nodeId);
       await get().fetchAgentNodes();
     } catch (e) {

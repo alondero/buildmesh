@@ -29,12 +29,22 @@ the same change.
 
 ## Principles
 
-1. **Dark-first, layered neutrals.** Surfaces are near-black zinc steps.
-   Elevation is communicated by slightly lighter fills, not shadows or
-   saturated tints. A light theme exists and re-points the same tokens.
-2. **One brand accent.** Electric cyan (`#00d4ff`) is the single
-   interactive/brand hue. Violet is reserved for AI/agent actions. Blue is
-   the pressed/deep step of the accent, not a second brand colour.
+1. **Dark-first, layered neutrals.** Surfaces are near-black zinc steps,
+   spaced so a panel, a card on it and the card's hover state are each
+   visibly distinct. Elevation is communicated by lighter fills, not shadows
+   or saturated tints. A light theme exists and re-points the same tokens.
+2. **One brand accent, spent sparingly.** Electric cyan (`#00d4ff`) is the
+   single brand hue, and it means exactly four things: keyboard focus, the
+   current selection, the one primary action of a decision, and an agent
+   that is working. Chrome — title-bar controls, spawn buttons, icon
+   buttons, links that are not the primary action — is neutral
+   (`text-secondary` at rest, `text-primary` and a surface fill on hover or
+   when pressed). When the chrome is quiet, amber "needs you" is the loudest
+   thing on screen, which is the job of the app. Violet is reserved for
+   AI/agent actions. Blue is the pressed/deep step of the accent, not a
+   second brand colour. The Mesh colour, not the accent, carries each
+   workspace's identity: its rail in the sidebar, the wash on its node
+   headers and Probe header, and its section heading on the phone.
 3. **Colour means status.** Green/amber/red only ever mean
    success/warning/error (or added/modified/deleted in diffs). Never use them
    decoratively.
@@ -86,8 +96,12 @@ identity, scope and information needed for the current decision; place
 supporting explanation in contextual help, menus or expandable details.
 Keep errors and recovery actions visible where the user needs to act.
 
-Probe headers have two lines: the destination name, then its current scope.
-Show Host-wide once for Host probes; show the selected Mesh or Agent identity
+Probe headers have two rows. The first is the tool rail: the most recent
+destinations opened this session that fit its width, as icon tabs (named by
+tooltip and accessible name, never by text that can truncate), the All tools
+menu and the close button. The
+second names the destination and, beside it, its current scope. Show Host-wide
+once for Host probes; show the selected Mesh or Agent identity
 and relevant working-tree detail for selection-scoped probes. Disclose
 selection-following behavior and full names in the expandable scope line,
 available by pointer, touch and keyboard. See
@@ -101,10 +115,10 @@ disclosure decision.
 | Token | Dark | Light | Use |
 |---|---|---|---|
 | `bg-base` | `#0a0a0e` | `#fafafa` | App background, terminal background |
-| `bg-surface` | `#111116` | `#ffffff` | Panels, sidebar, app bar |
-| `bg-overlay` | `#15151c` | `#ffffff` | Floating layers (menus, modals) |
-| `bg-card` | `#16161d` | `#f5f5f7` | Cards, selected rows |
-| `bg-card-hover` | `#1b1b23` | `#ebebed` | Hover/pressed state on cards |
+| `bg-surface` | `#131318` | `#ffffff` | Panels, sidebar, app bar |
+| `bg-overlay` | `#1c1c24` | `#ffffff` | Floating layers (menus, modals) |
+| `bg-card` | `#1a1a21` | `#f5f5f7` | Cards, selected rows |
+| `bg-card-hover` | `#21212a` | `#ebebed` | Hover/pressed state on cards |
 | `bg-input` | `#0e0e13` | `#ffffff` | Text fields |
 | `bg-selection` | `#1a2a3a` | `#cce8ff` | Active selection fill (omnibar row, lists) |
 | `bg-highlight` | `rgba(0,212,255,0.06)` | `rgba(8,145,178,0.06)` | Cyan wash for highlighted regions |
@@ -118,7 +132,7 @@ Tailwind utilities are generated from these: `bg-bg-card`,
 |---|---|---|---|
 | `text-primary` | `#e2e8f0` | `#0f172a` | Headings, names, primary content |
 | `text-secondary` | `#94a3b8` | `#475569` | Paths, branch names, dates, counts — load-bearing metadata |
-| `text-muted` | `#7a8492` | `#5b6471` | Placeholders, disabled labels, decorative captions |
+| `text-muted` | `#8690a0` | `#5b6471` | Placeholders, disabled labels, decorative captions |
 | `text-inverse` | `#0a0a0e` | `#ffffff` | Text drawn on accent fills |
 
 The hierarchy is monotonic (primary > secondary > muted) and every tier
@@ -221,7 +235,7 @@ with reads as unknown rather than as a healthy state.
 |---|---|---|---|---|
 | `pending`, `spawning` | muted (pulsing) | dashed ring | ◌ | Starting… |
 | `running` | cyan | solid circle | ● | Running |
-| `idle` | cyan | hollow ring | ○ | Idle |
+| `idle` | neutral (`text-secondary`) | hollow ring | ○ | Idle |
 | `awaiting_input` | amber (pulsing) | ring with a dot (pulsing) | ● | Needs attention |
 | `error` | red | cross | ✗ | Error |
 | `lost` | red | ring with a slash | ⊘ | Lost |
@@ -230,8 +244,8 @@ with reads as unknown rather than as a healthy state.
 | `ready` | green | ring with a dot | ✓ | Ready |
 | `archived` | muted | thin ring | ◌ | Archived |
 
-Idle and running intentionally share cyan; the circle's fill style and label
-disambiguate. Every status colour also has a `status-*-bg` 10%-alpha token
+Idle is neutral and running is cyan: an agent that is doing nothing does not
+wear the colour that means "working", and the two also differ by shape. Every status colour also has a `status-*-bg` 10%-alpha token
 for chip/badge fills.
 
 **Node glyph.** On desktop a node is one 20px `NodeStatusGlyph`: the status
@@ -272,8 +286,11 @@ bucket. Treating "not yet known" as a warning trains users to ignore amber.
 
 ## Typography
 
-Fonts load in a single preconnected Google Fonts request from `index.html`
-and `mobile/index.html`; keep the weights there in sync with the stacks.
+Geist and JetBrains Mono ship inside the app: `src/fonts.css` declares the
+variable faces from the `@fontsource-variable` packages
+(`scripts/generate-font-css.mjs` regenerates it), and both entry stylesheets
+import it. Nothing is fetched from a font service, so the first paint has the
+right faces offline and on a phone reaching the desktop over a LAN.
 
 | Role | Stack |
 |---|---|
@@ -289,10 +306,12 @@ small solid badges.
 
 **Desktop scale.** Base body is 13px (`--font-size-base`), and `1rem` is that
 13px, so the rem-based Tailwind steps land where 13px arithmetic puts them:
-`text-xs` 9.75px for secondary content, `text-sm` 11.375px for emphasis,
 `text-base` 13px and `text-lg` 14.625px for headings, `text-xl` 16.25px and
-`text-2xl` 19.5px. `--text-2xs` is 10px — badges, gutter labels,
-micro-captions. Interface text renders no smaller than `text-xs`'s 9.75px;
+`text-2xl` 19.5px. Below `text-base`, components use the three type roles
+described under "Functional labels have roles" (13 / 11 / 10px) and nothing
+else: Tailwind's `text-sm` and `text-xs` land on 11.375px and 9.75px at this
+root, fractional sizes that render at uneven weight, and `text-2xs` predates
+the roles. Interface text renders no smaller than 10px;
 terminal text is the one scale outside this (8–18px, chosen by the user). Do
 type and spacing arithmetic in 13px units, never 16px ones (`h-9` ≈ 29px, not
 36px).
@@ -322,8 +341,8 @@ the theme instead of once per component:
 
 | Role | What it is | Comfortable | Compact |
 |---|---|---|---|
-| `text-label` | A functional label — the name of the thing you act on: task and agent names, mesh names, action labels, form labels, tab labels | 13px | 11.375px |
-| `text-meta` | Supporting metadata — secondary lines, helper text, timestamps, the detail beside a label | 11.375px | 9.75px |
+| `text-label` | A functional label — the name of the thing you act on: task and agent names, mesh names, action labels, form labels, tab labels | 13px | 11px |
+| `text-meta` | Supporting metadata — secondary lines, helper text, timestamps, the detail beside a label | 11px | 10px |
 | `text-micro` | Microcopy — section eyebrows, counts, badges, gutter labels | 10px | 10px |
 
 A functional label is **never** microcopy. The name of a task is the primary
@@ -331,8 +350,9 @@ identifier in this app, so it is drawn at the interface size (13px) and reads
 without effort; metadata supports a label and never replaces one.
 
 **Compact is a ladder, not a restoration.** The compact column is the label and
-metadata ladder one step down: a functional label at 11.375px, metadata at
-9.75px, microcopy at the app's 10px floor. Before the roles existed every
+metadata ladder one step down: a functional label at 11px, metadata at the
+app's 10px floor, where microcopy already sits. Every step in both columns is
+a whole pixel. Before the roles existed every
 surface chose its own size, so Compact does not reproduce the old screens
 surface by surface: a place that used to be micro-sized (a menu row, a field
 label) reads at the label size, and a place that used to be drawn at the
@@ -342,8 +362,11 @@ Compact guarantees is the ladder itself — and that is what the tests pin.
 Rules for contributors:
 
 - Pick a role, not a size. Components use `text-label` / `text-meta` /
-  `text-micro`; reaching for a raw `text-xs` / `text-sm` means the role was
-  never decided.
+  `text-micro`; reaching for a raw `text-xs` / `text-sm` / `text-2xs` means
+  the role was never decided, and `tests/unit/type-roles.test.ts` fails on
+  one in a code line of a desktop TypeScript source. The guard does not read
+  CSS, comments or the mobile SPA, and `src/App.css` still defines the retired
+  size tokens.
 - The role tokens live in the `@theme` block as
   `calc(<size> * var(--ui-text-scale))`, exactly like the size steps, so the
   accessibility slider moves them with everything else.
@@ -374,7 +397,7 @@ and the zoom is set from Settings. Platform support is desktop-only: Tauri's
 The window zoom scales the **CSS viewport**, not just the type: at 200% a
 1280px window shows 640 CSS px, which is below the app's 900px minimum window
 width. The chrome survives it (the sidebar, the grid, the Probe and every
-dialog keep working, and the More panel still reaches every destination), but
+dialog keep working, and `Ctrl + K` still reaches every destination), but
 the title bar's command field is squeezed out of reach at that width — the
 narrow-header layout, which is tracked separately as #2420. A 200% zoom
 therefore wants a window of at least 1800 logical px, which a maximised
@@ -407,12 +430,13 @@ it is updated too.
   default to 150ms snappy. Entrance animations: `animate-fade-in`,
   `animate-scale-in`, `animate-slide-in-right`. Everything collapses under
   `prefers-reduced-motion`.
-- **Infinite animations** (status pulses, spinners, the Circuit comet, the
-  attention ring) animate only `opacity` and `transform`, which the compositor
+- **Infinite animations** (status pulses, spinners, the Circuit comet)
+  animate only `opacity` and `transform`, which the compositor
   applies without repainting. Any other property repaints the element on every
-  frame for as long as it runs: the NodeCard ring animated `border-color` and
-  cost about 30% of a core for four cards. To pulse a border, draw it on an
-  overlay and fade the overlay. `tests/unit/infinite-animation-properties.test.ts`
+  frame for as long as it runs: a NodeCard ring that animated `border-color`
+  cost about 30% of a core for four cards. The card's attention cue is now
+  static (see [Node card chrome](#node-card-chrome)); to pulse a border
+  elsewhere, draw it on an overlay and fade the overlay. `tests/unit/infinite-animation-properties.test.ts`
   pins the rule for `App.css` and the mobile stylesheet.
 - **Infinite animations stop when nobody is looking.** An infinite animation
   makes the renderer Compositor produce a frame every vsync even when the
@@ -513,7 +537,7 @@ tab/panel relationship as the destination's one scrolling body.
 Status/PR pills are **translucent-fill chips**: 10% status-colour background,
 status-colour text, 30% ring (`bg-accent-green/10 text-accent-green ring-1
 ring-inset ring-accent-green/30`). Compact variant: `rounded-md` square chip.
-Micro-badges (2xs status letters) use `px-1 py-px rounded text-2xs`. A pill
+Micro-badges (status letters) use `px-1 py-px rounded text-micro`. A pill
 never invents a colour outside the status/accent tables.
 
 **The node title bar is not a diagnostics strip.** Per
@@ -544,6 +568,12 @@ A card with no tabs therefore has about 30px of chrome, and a card with a
 Circuit Run about 55px. `tests/integration/ui-shot-node-review.steps.mjs`
 asserts both budgets (32px and 56px) when run with `scripts/ui-shot.mjs`.
 
+- **Selection and attention are separate channels.** The keyboard-focused
+  card has a 1px `border-accent-cyan`. A card waiting on a decision has a
+  1px `border-status-warning` and a 2px amber edge overlaid on the top of
+  its title bar. A focused card that is also waiting shows the accent border
+  and the amber edge together. Both cues are static — the status circle
+  carries the pulse — so neither costs a frame.
 - **Absence takes no space.** No row for a state that has nothing in it: no
   circuit, no PR, nothing to review.
 - **A new row must earn its place.** It has to be actionable now, fit no
@@ -558,13 +588,42 @@ asserts both budgets (32px and 56px) when run with `scripts/ui-shot.mjs`.
   Overview tab. Its only new facts, run state and review round, now ride on
   the Overview tab label.
 
+### Sidebar rows
+
+A node row carries no mesh tint: the mesh card's colour rail names the mesh,
+and the only filled row is the selected one (`bg-bg-selection`). Hover is
+`bg-bg-card-hover`. The spawn control is neutral and appears once at rest —
+on the selected mesh, on an empty mesh, and on every mesh while none is
+selected — and on hover or keyboard focus elsewhere; it keeps its place in
+the layout while hidden.
+
+### Title bar
+
+The bar has one search field: the command field in its centre, which finds
+and opens things. Narrowing the grid is a filter, so the name box lives in
+the Filters and sort panel with the provider, status and sort controls. The
+panel's button is an icon at rest and shows the matching count only while a
+filter, a name or a sort is set. **More** holds the utilities that do not fit
+the bar (Usage, terminal text size, Settings, Mobile) and nothing else — Probe
+destinations are reached from the command field and the Probe's own rail — so
+it is absent while those utilities have their own buttons.
+
+### Grid overflow
+
+Cards keep a minimum width, so the grid scrolls sideways when the window or
+an open Probe leaves too little room. A side that still hides cards shows a
+short static fade to `bg-surface` and a chevron that scrolls that way
+(`GridScrollViewport`). The cue is a gradient toggled by a data attribute
+from a passive scroll listener: no mask, filter or animation, and no
+re-render while scrolling.
+
 ### Menus and list rows
 
-- Rows: `w-full text-left px-3 py-1 text-xs`, hover `bg-bg-card-hover`,
+- Rows: `w-full text-left px-3 py-1 text-micro`, hover `bg-bg-card-hover`,
   keyboard/active selection `bg-bg-selection` with a `border-l-accent-cyan`
   caret edge (omnibar). Hover paint is CSS-only and must not fight the
   keyboard caret.
-- Section labels inside menus: 2xs, uppercase, `text-text-muted`.
+- Section labels inside menus: `text-micro`, uppercase, `text-text-muted`.
 - Native-disabled actions in a roving `role="menu"` may stay visible to
   explain unavailable operations, but they are excluded from initial focus
   and arrow/Home/End navigation. If every action is disabled, opening the menu
@@ -644,7 +703,7 @@ specificity and import order; custom properties don't.
 - Text can be enlarged by the user without breaking the layout: the interface
   text setting scales the type tokens from 100% to 150% while `rem`, spacing
   and control sizes stay put, the text-density setting picks which type ladder
-  renders (13px functional labels, or the older 11.375px ones), and past 150%
+  renders (13px functional labels, or Compact's 11px ones), and past 150%
   the window zoom scales the whole native webview so nothing has to be
   re-flowed to fit (see [Typography](#typography)).
 - The contract is executable: `tests/unit/theme-tokens-contrast.test.ts` and
@@ -724,9 +783,8 @@ specificity and import order; custom properties don't.
 
   Every other pair must differ in either shape or colour. A test in
   `tests/unit/node-status-glyph.test.tsx` guards that a future change
-  does not introduce a third such pair. `idle` and `running` are not a
-  collision: they share cyan but differ in shape (hollow ring vs solid
-  circle), so they are told apart by shape alone.
+  does not introduce a third such pair. `idle` and `running` differ in
+  both: a neutral hollow ring against a cyan solid circle.
 
 ## Mobile token mapping
 
@@ -745,6 +803,44 @@ its shorthand names but holds the **same values** as the desktop dark theme:
 | `--amber-border` / `--red-border` / `--attention-ring` | 25% status borders; 40% needs-attention ring |
 
 Retune a colour in both files in the same change.
+
+## Mobile patterns
+
+The phone has one home list, **Agents**, and three bottom destinations:
+Agents · Capture · Usage. Capture is the one thing the phone creates, so its
+button carries the bar's only accent fill; the current pane is a tonal fill
+with primary text.
+
+- **Summary strip.** Three counts — Need you, Running, All — in one surface
+  with dividers. Each is a toggle that filters the list below; the selected
+  one has a tonal fill and an accent underline. There is no separate overview
+  screen whose tiles navigate to a filtered list.
+- **Order.** Attention first (problems, Circuit Runs that need you, requests
+  waiting for input), then each mesh. A node shown in an attention section is
+  not repeated under its mesh; a search or the Running filter lists plain rows
+  under their mesh instead.
+- **Mesh heading.** The mesh's own colour as a 4px swatch, its name, one
+  tonal **New agent** split button and a More button. Everything else for the
+  mesh (a blank node, pull requests, issues, the archive) is in the More
+  sheet. An action appears in one place.
+- **Node row.** Leads with the status mark the desktop draws for that status
+  (`StatusGlyph`, the same shapes as `NodeStatusGlyph`); the second line says
+  the status in words, then the branch. The mesh name appears only on rows
+  listed outside their mesh's section. The provider mark trails.
+- **Node detail.** The app bar names the agent once, with its status beneath.
+  The primary action takes a row, secondary actions share the next, and the
+  reply composer is pinned under the scrolling page.
+- **Buttons.** One accent-filled primary per region: the screen's main action, plus Send in a pinned reply composer. Secondary buttons
+  (`btn-ghost`) are a tonal fill (`--surface-2`) with a hairline border.
+- **Icons.** `src/mobile/icons.tsx`: one 24-unit stroke set in `currentColor`.
+  New icons come from it: Unicode symbols change weight and baseline with the
+  platform font. A few older screens (the changes, archive and terminal
+  screens) still use symbol glyphs and move over as they are touched.
+- **Radius.** `--radius-control` 8px, `--radius-card` 10px, `--radius-sheet`
+  12px; use the token.
+
+The native Android client mirrors the colour tokens and the status table. Its
+screens are laid out separately and do not yet follow the structure above.
 
 `accent-violet-strong` has no mobile counterpart: the phone client paints
 violet as a Material tertiary role and a status ring rather than as text — it

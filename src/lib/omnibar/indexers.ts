@@ -357,18 +357,32 @@ export function indexSpawnOptions(
   meshes: Mesh[],
 ): IndexedItem[] {
   const items: IndexedItem[] = [];
+  const harnessLabelById = new Map(
+    spawnOptions
+      .filter((option) => !option.configuration && !option.is_proxied)
+      .map((option) => [option.harness_id, option.label]),
+  );
   for (const option of spawnOptions) {
+    if (option.is_proxied && !option.configuration) continue;
+    const harnessLabel = harnessLabelById.get(option.harness_id) ?? option.harness_id;
+    const choiceLabel = option.configuration ? `${harnessLabel} ${option.label}` : option.label;
     for (const mesh of meshes) {
-      const label = `Spawn ${option.label} on ${mesh.name}`;
+      const label = `Spawn ${choiceLabel} on ${mesh.name}`;
+      const subtitle = [
+        mesh.name,
+        option.configuration ? 'Launch configuration' : undefined,
+        option.unavailable_reason,
+      ].filter(Boolean).join(' · ');
       items.push({
         id: `spawn:${option.id}:${mesh.id}`,
         category: CATEGORY.spawn,
         label,
-        subtitle: mesh.name,
+        subtitle,
         icon: option.icon || 'spawn',
         fields: [
           field(label, 'primary'),
           field(option.label, 'secondary'),
+          field(harnessLabel, 'secondary'),
           field(option.harness_id, 'secondary'),
           field(mesh.name, 'secondary'),
         ],

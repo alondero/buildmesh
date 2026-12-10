@@ -148,6 +148,28 @@ describe('dispatchShortcut — the table-driven shortcut dispatcher', () => {
     expect(selectSpy.mock.calls[0].slice(0, 3)).toEqual([MESH.id, MESH.name, MESH.path]);
   });
 
+  it('runs a one-shot action once per press, ignoring OS autorepeat while the chord is held', () => {
+    expect(dispatchShortcut('open-omnibar', { repeat: false })).toBe('handled');
+    expect(dispatchShortcut('open-omnibar', { repeat: true })).toBe('blocked-repeat');
+    expect(dispatchShortcut('jump-to-next-awaiting', { repeat: true })).toBe('blocked-repeat');
+    expect(useUIStore.getState().omnibarOpen).toBe(true);
+  });
+
+  it('lets a held arrow repeat through its throttle', () => {
+    seedAgentNodes([
+      makeAgentNode({ id: 1, mesh_id: 1, position: 0 }),
+      makeAgentNode({ id: 2, mesh_id: 1, position: 1 }),
+    ], 1);
+    expect(dispatchShortcut('arrow-right', { repeat: true })).toBe('handled');
+    expect(useAgentNodeStore.getState().activeNodeId).toBe(2);
+    expect(dispatchShortcut('arrow-right', { repeat: true })).toBe('blocked-throttle');
+  });
+
+  it('reports a held chord in a text input as focus-blocked, so the input keeps the keystroke', () => {
+    focusATextInput();
+    expect(dispatchShortcut('toggle-maximize-grid', { repeat: true })).toBe('blocked-focus');
+  });
+
   it('drops a focus-guarded action while a text input holds focus', () => {
     // Alt+G must not collapse the grid behind an inline rename. The outcome
     // is what lets App's `?` listener decide whether to preventDefault without
@@ -177,7 +199,7 @@ describe('dispatchShortcut — the table-driven shortcut dispatcher', () => {
   });
 });
 
-describe('shortcutBindings — what App registers with the Tauri plugin', () => {
+describe('shortcutBindings — the chords App matches inside its window', () => {
   it('registers exactly the table rows that have an accelerator', () => {
     const withAccelerator = SHORTCUT_ACTIONS.filter(s => s.accelerator !== null);
     const bindings = shortcutBindings(false);

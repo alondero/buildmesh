@@ -350,3 +350,37 @@ fn export_bindings_harness_review_eligibility() {
         }
     }
 }
+
+#[test]
+fn a_concurrent_export_never_exposes_a_truncated_artifact() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("artifact.json");
+    let contents = "x".repeat(4 << 20);
+    for _ in 0..20 {
+        let _ = std::fs::remove_file(&path);
+        let done = std::sync::atomic::AtomicBool::new(false);
+        let torn = std::thread::scope(|scope| {
+            let reader = scope.spawn(|| {
+                let mut torn = 0usize;
+                while !done.load(std::sync::atomic::Ordering::Acquire) {
+                    if let Ok(read) = std::fs::read_to_string(&path) {
+                        if read != contents {
+                            torn += 1;
+                        }
+                    }
+                }
+                torn
+            });
+            let writers: Vec<_> = (0..4)
+                .map(|_| scope.spawn(|| write_if_changed(&path, &contents)))
+                .collect();
+            for writer in writers {
+                writer.join().unwrap().unwrap();
+            }
+            done.store(true, std::sync::atomic::Ordering::Release);
+            reader.join().unwrap()
+        });
+        assert_eq!(torn, 0, "a reader saw a partly written artifact");
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), contents);
+    }
+}

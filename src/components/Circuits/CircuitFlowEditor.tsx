@@ -563,7 +563,7 @@ function CircuitFlowEditorInner({ circuit, runs, onClose, onSaved }: CircuitFlow
               type="button"
               onClick={handleCancelDiscard}
               data-testid="editor-discard-cancel"
-              className="px-3 py-1 text-sm rounded-md bg-bg-card text-text-secondary hover:bg-border-subtle"
+              className="px-3 py-1 text-meta rounded-md bg-bg-card text-text-secondary hover:bg-border-subtle"
             >
               Keep editing
             </button>
@@ -571,7 +571,7 @@ function CircuitFlowEditorInner({ circuit, runs, onClose, onSaved }: CircuitFlow
               type="button"
               onClick={handleConfirmDiscard}
               data-testid="editor-discard-confirm"
-              className="px-3 py-1 text-sm rounded-md text-on-destructive bg-destructive/80 hover:bg-destructive active:bg-destructive-strong disabled:bg-bg-card-hover disabled:text-text-muted"
+              className="px-3 py-1 text-meta rounded-md text-on-destructive bg-destructive/80 hover:bg-destructive active:bg-destructive-strong disabled:bg-bg-card-hover disabled:text-text-muted"
             >
               Discard changes
             </button>
@@ -580,10 +580,10 @@ function CircuitFlowEditorInner({ circuit, runs, onClose, onSaved }: CircuitFlow
       )}
       {/* Header */}
       <div className="flex flex-wrap items-center gap-2 px-3 py-1.5 border-b border-border-subtle bg-bg-surface shrink-0">
-        <span className="min-w-0 max-w-full truncate text-sm font-semibold text-text-primary" title={circuit.name}>{circuit.name}</span>
-        {readOnly && <span className="text-xs text-text-muted">Read-only Review Blueprint</span>}
+        <span className="min-w-0 max-w-full truncate text-meta font-semibold text-text-primary" title={circuit.name}>{circuit.name}</span>
+        {readOnly && <span className="text-micro text-text-muted">Read-only Review Blueprint</span>}
         {dirty && (
-          <span className="text-2xs text-status-warning" data-testid="editor-dirty">
+          <span className="text-micro text-status-warning" data-testid="editor-dirty">
             unsaved
           </span>
         )}
@@ -591,14 +591,14 @@ function CircuitFlowEditorInner({ circuit, runs, onClose, onSaved }: CircuitFlow
         {!readOnly && <button type="button" data-testid="toggle-node-palette" aria-expanded={paletteVisible}
           aria-controls="circuit-node-palette"
           onClick={() => { setPaletteOpen(!paletteVisible); if (compact) setShowRunDrawer(false); }}
-          className="min-h-[24px] rounded-md px-2 text-xs text-text-secondary hover:bg-bg-card-hover">
+          className="min-h-[24px] rounded-md px-2 text-micro text-text-secondary hover:bg-bg-card-hover">
           Add node
         </button>}
         <button
           type="button"
           onClick={() => autoLayout('LR')}
           data-testid="autolayout-lr"
-          className="px-2 py-0.5 rounded-md bg-text-muted/10 text-text-muted hover:text-text-primary text-xs"
+          className="px-2 py-0.5 rounded-md bg-text-muted/10 text-text-muted hover:text-text-primary text-micro"
         >
           Layout →
         </button>
@@ -606,7 +606,7 @@ function CircuitFlowEditorInner({ circuit, runs, onClose, onSaved }: CircuitFlow
           type="button"
           onClick={() => autoLayout('TB')}
           data-testid="autolayout-tb"
-          className="px-2 py-0.5 rounded-md bg-text-muted/10 text-text-muted hover:text-text-primary text-xs"
+          className="px-2 py-0.5 rounded-md bg-text-muted/10 text-text-muted hover:text-text-primary text-micro"
         >
           Layout ↓
         </button>
@@ -614,7 +614,7 @@ function CircuitFlowEditorInner({ circuit, runs, onClose, onSaved }: CircuitFlow
           type="button"
           onClick={() => { setShowRunDrawer((v) => !v); if (compact) setPaletteOpen(false); }}
           data-testid="toggle-run-history"
-          className={`px-2 py-0.5 rounded-md text-xs ${
+          className={`px-2 py-0.5 rounded-md text-micro ${
             showRunDrawer
               ? 'bg-accent-cyan/25 text-accent-cyan'
               : 'bg-accent-cyan/15 text-accent-cyan hover:bg-accent-cyan/25'
@@ -623,12 +623,12 @@ function CircuitFlowEditorInner({ circuit, runs, onClose, onSaved }: CircuitFlow
           Run History
         </button>
         {(editorError !== null) && (
-          <span className="text-xs text-status-error" role="alert" data-testid="editor-error">
+          <span className="text-micro text-status-error" role="alert" data-testid="editor-error">
             {editorError}
           </span>
         )}
         {readOnly && <button type="button" disabled={saving} data-testid="copy-review-blueprint"
-          className="px-2 py-0.5 rounded-md bg-accent-cyan/15 text-accent-cyan disabled:opacity-40 text-xs"
+          className="px-2 py-0.5 rounded-md bg-accent-cyan/15 text-accent-cyan disabled:opacity-40 text-micro"
           onClick={() => {
             setSaving(true);
             setEditorError(null);
@@ -642,7 +642,7 @@ function CircuitFlowEditorInner({ circuit, runs, onClose, onSaved }: CircuitFlow
           onClick={() => void handleSave()}
           disabled={saving}
           data-testid="editor-save"
-          className="px-2 py-0.5 rounded-md bg-accent-cyan/15 text-accent-cyan hover:bg-accent-cyan/25 disabled:opacity-40 text-xs"
+          className="px-2 py-0.5 rounded-md bg-accent-cyan/15 text-accent-cyan hover:bg-accent-cyan/25 disabled:opacity-40 text-micro"
         >
           {saving ? 'Saving…' : 'Save'}
         </button>}
@@ -651,7 +651,7 @@ function CircuitFlowEditorInner({ circuit, runs, onClose, onSaved }: CircuitFlow
           onClick={requestClose}
           data-testid="editor-close"
           aria-label="Close editor"
-          className="px-2 py-0.5 rounded-md text-text-muted hover:text-status-error text-xs"
+          className="px-2 py-0.5 rounded-md text-text-muted hover:text-status-error text-micro"
         >
           ✕
         </button>
@@ -731,7 +731,7 @@ function CircuitFlowEditorInner({ circuit, runs, onClose, onSaved }: CircuitFlow
               type="button"
               onClick={deleteSelectedNode}
               data-testid="inspector-delete-node"
-              className="px-2 py-0.5 rounded-md bg-bg-overlay border border-border-subtle text-xs text-text-muted hover:text-status-error"
+              className="px-2 py-0.5 rounded-md bg-bg-overlay border border-border-subtle text-micro text-text-muted hover:text-status-error"
             >
               Delete “{specFor(currentNode.type.type).label}” ({currentNode.id})
             </button>

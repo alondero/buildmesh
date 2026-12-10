@@ -442,7 +442,7 @@ export function RemoteAccessPane() {
               <button
                 onClick={handleGenerateToken}
                 disabled={coordBusy}
-                className="px-5 py-2.5 bg-bg-selection border border-accent-cyan font-medium text-text-primary text-base rounded-md hover:bg-bg-card-hover disabled:opacity-50 whitespace-nowrap"
+                className="px-5 py-2.5 border border-transparent bg-accent-cyan/80 text-on-accent-cyan hover:bg-accent-cyan active:bg-accent-blue disabled:bg-bg-card-hover disabled:text-text-muted font-medium text-base rounded-md whitespace-nowrap"
               >
                 {coordBusy ? 'Working…' : coordHasToken ? 'Regenerate token' : 'Generate token'}
               </button>
@@ -484,14 +484,14 @@ export function RemoteAccessPane() {
                     {device.label ?? 'Unknown device'}
                   </div>
                   <div
-                    className="text-sm text-text-muted truncate"
+                    className="text-meta text-text-muted truncate"
                     title={device.last_active_at}
                   >
                     {device.last_ip ?? 'IP unknown'} · last active{' '}
                     {relativeAge(device.last_active_at, now)}
                   </div>
                   <div
-                    className="text-sm text-text-muted truncate"
+                    className="text-meta text-text-muted truncate"
                     title={device.created_at}
                   >
                     Paired {absoluteDate(device.created_at)}

@@ -267,7 +267,7 @@ export function CircuitEvidenceHistory({ runId, updatedAt, nodeLabel }: {
   const now = new Date();
   const { shown, hiddenCount } = splitHistory(rows ?? [], showTechnical);
 
-  return <details className="mt-2 text-2xs min-w-0" onToggle={(event) => setOpen(event.currentTarget.open)}>
+  return <details className="mt-2 text-micro min-w-0" onToggle={(event) => setOpen(event.currentTarget.open)}>
     <summary className="cursor-pointer text-accent-cyan">Circuit Run History</summary>
     {open && <div className="mt-1 space-y-2">
       {error && <p role="alert" className="text-status-error break-words">{error}</p>}

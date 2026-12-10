@@ -974,9 +974,11 @@ fn register_live_agent(node_id: i64, mesh_id: i64, db: &str) -> OwnedTree {
     // shell does not survive on Windows, and this one only has to stay alive,
     // not write to a console. Windows-only like the module, so the program name
     // is fixed rather than resolved per platform.
+    withhold_open_files_from_children();
     let mut sleeper_command = crate::process_util::command_no_window("powershell.exe");
     sleeper_command
         .args(["-NoProfile", "-Command", "Start-Sleep -Seconds 600"])
+        .current_dir(std::env::temp_dir())
         // Never inherit this process's stdio: the parent reads the crash
         // child's output, and a process that outlives the child would hold those
         // files open and stall the parent instead of being observed.
@@ -1017,6 +1019,19 @@ fn register_live_agent(node_id: i64, mesh_id: i64, db: &str) -> OwnedTree {
     assert!(
         observe_running(sleeper_pid),
         "the second contained process {sleeper_pid} must be running before the crash"
+    );
+    let checkout = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .expect("the crate lives inside a checkout");
+    let inside: Vec<String> =
+        crate::worktree_blockers::diagnose_blocking_processes(&checkout.to_string_lossy())
+            .into_iter()
+            .filter(|row| row.pid == pid || row.pid == sleeper_pid)
+            .map(|row| format!("{} at {}", row.describe(), row.detail))
+            .collect();
+    assert!(
+        inside.is_empty(),
+        "contained fixture processes must not hold the checkout: {inside:?}"
     );
     // The parent watches both pids to see what the app crash does to them.
     std::fs::write(format!("{db}.owned-pid"), format!("{pid}\n{sleeper_pid}\n"))
@@ -1097,6 +1112,28 @@ fn observe_exit(pid: u32) -> Option<bool> {
     }
 }
 
+fn withhold_open_files_from_children() {
+    use std::ffi::c_void;
+
+    const HANDLE_FLAG_INHERIT: u32 = 1;
+    const FILE_TYPE_DISK: u32 = 1;
+    const HIGHEST_HANDLE: usize = 0x1_0000;
+
+    extern "system" {
+        fn GetFileType(file: *mut c_void) -> u32;
+        fn SetHandleInformation(handle: *mut c_void, mask: u32, flags: u32) -> i32;
+    }
+
+    for value in (4..HIGHEST_HANDLE).step_by(4) {
+        let handle = value as *mut c_void;
+        unsafe {
+            if GetFileType(handle) == FILE_TYPE_DISK {
+                SetHandleInformation(handle, HANDLE_FLAG_INHERIT, 0);
+            }
+        }
+    }
+}
+
 fn shell() -> &'static str {
     "cmd.exe"
 }
@@ -1106,6 +1143,7 @@ fn shell() -> &'static str {
 /// single sleeper.
 fn shell_arguments(command: &mut portable_pty::CommandBuilder) {
     command.args(["/c", "ping", "-n", "600", "127.0.0.1"]);
+    command.cwd(std::env::temp_dir());
 }
 
 // Scenarios

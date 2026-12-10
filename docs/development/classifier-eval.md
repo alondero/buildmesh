@@ -38,7 +38,9 @@ it never enters a transcript:
 
 The tool reads `SUBQ_API_KEY` from its environment and, when the variable is
 missing there (a shell started before you set it), from the saved user
-environment. It never prints the key.
+environment. It never prints the key. The app itself does not read this
+variable: live classification uses the key saved in Settings > Providers >
+**SubQ API key** (see the [user guide](../user-guide.md)).
 
 ## Workflow
 
@@ -72,7 +74,14 @@ cargo run --example classifier_eval -- report
    30-second budget and output parser) using a temporary copy of your
    preferences. `snap` or `snap:<model>` asks SubQ Snap (default
    `subq-snap-1.3`) one `choice` question whose options are the verdict words
-   and whose descriptions are the rule text. Options: `--concurrency N`,
+   and whose descriptions are the rule text. It calls the production Snap
+   backend ([`circuit/snap.rs`](../../src-tauri/src/circuit/snap.rs)): the same
+   request, response parser and 30-second HTTP client the live classifier
+   uses. Two differences remain: the tool retries a rate limit, server error
+   or lost request up to four times (production makes one attempt and leaves
+   retries to the Circuit worker), and it records every answer without the
+   live 0.8 probability floor, so the floor table below can be computed.
+   Options: `--concurrency N`,
    `--cases N` for a quick trial on the first N cases. A trial or an
    interrupted run is still a saved run, so it becomes that backend's latest
    run for `label` and `report`. Delete its file from `runs\` after a trial,
@@ -105,7 +114,7 @@ disagreements first, so the comparison rests on confirmed answers.
 | Accuracy (confirmed) | Agreement with answers a person chose. This is the number to trust. |
 | Accuracy (all keyed) | Includes agreed answers. Biased towards the backends that agreed when the key was built. |
 | p50 / p95 ms | Latency of calls that returned a verdict, including CLI start-up for launch backends. |
-| Probability floor table | Snap only: how many cases keep a verdict, and how accurate those are, if answers below each probability were treated as "could not tell". Use it to choose a confidence floor before trusting Snap in production. |
+| Probability floor table | Snap only: how many cases keep a verdict, and how accurate those are, if answers below each probability were treated as "could not tell". Production uses a fixed floor of 0.8 on the chosen option's probability ([ADR 0070](../adr/0070-subq-snap-opt-in-circuit-classifier.md)); the 0.8 row shows how often live Snap would decide. |
 
 Mistakes are listed per question as `expected→actual ×count`.
 
@@ -136,7 +145,8 @@ preferences loader writes back to the credential store goes to those real
 entries.
 
 A `snap` run sends every case's report text to SubQ, and SubQ's own data
-retention terms then apply. Read them before you run Snap over reports from
+retention terms then apply, exactly as the app does when SubQ Snap is the
+selected Circuit classifier. Read them before you run Snap over reports from
 private repositories. Launch-configuration runs send the same text to that
 harness's provider, as the app's classifier already does.
 

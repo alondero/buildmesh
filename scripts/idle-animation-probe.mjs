@@ -206,12 +206,8 @@ async function measureFrames(page, seconds, rendererPids) {
 async function readAnimationState(page) {
   return page.evaluate(() => {
     const root = document.documentElement;
-    const animated = [...document.querySelectorAll('.animate-pulse-fast, .animate-pulse, .animate-spin, .node-glyph-comet, .animate-border-pulse')];
+    const animated = [...document.querySelectorAll('.animate-pulse-fast, .animate-pulse, .animate-spin, .node-glyph-comet')];
     const sample = animated[0] || null;
-    // The animation may sit on a pseudo-element (`.animate-border-pulse::after`),
-    // and the element's own play state would then read "running" while the
-    // pseudo-element is paused — so the state is read from whichever of the
-    // two actually carries an animation.
     const own = sample ? getComputedStyle(sample) : null;
     const after = sample ? getComputedStyle(sample, '::after') : null;
     const carriesOwn = Boolean(own && own.animationName && own.animationName !== 'none');

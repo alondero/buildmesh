@@ -1,4 +1,5 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import React from 'react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { GroupedProviderMenu } from '../../src/components/Providers/GroupedProviderMenu';
@@ -57,6 +58,61 @@ describe('shared launch choice search', () => {
   });
   beforeEach(__resetHarnessLoginsForTests);
 
+  it('opens with an initial configuration search and its exact recipe active', async () => {
+    publishHarnessLogins([login('default', 'Default'), login('work', 'Work')]);
+    const onSelect = vi.fn();
+    const user = userEvent.setup();
+    render(<GroupedProviderMenu providers={providers} initialProviderId="codex" initialConfigurationId="launch/codex-review" onSelect={onSelect} />);
+
+    expect((searchBox() as HTMLInputElement).value).toBe('Codex Review');
+    expect(activeChoice()).toBe(screen.getByRole('option', { name: 'Review Codex · Work' }));
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(document.activeElement).toBe(searchBox());
+    fireEvent.keyDown(searchBox(), { key: 'Enter' });
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith('codex', false, 'launch/codex-review', 'work');
+  });
+
+  it('keeps the exact recipe active when Harness Logins arrive after the catalogue', async () => {
+    const onSelect = vi.fn();
+    const user = userEvent.setup();
+    render(<GroupedProviderMenu providers={providers} initialProviderId="codex" initialConfigurationId="launch/codex-review" onSelect={onSelect} />);
+    expect(activeChoice()).toBe(screen.getByRole('option', { name: 'Review Codex' }));
+
+    act(() => publishHarnessLogins([login('default', 'Default'), login('work', 'Work')]));
+
+    expect(activeChoice()).toBe(screen.getByRole('option', { name: 'Review Codex · Work' }));
+    fireEvent.keyDown(searchBox(), { key: 'Enter' });
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith('codex', false, 'launch/codex-review', 'work');
+  });
+
+  it('applies an initial configuration when the provider catalogue arrives after mount', () => {
+    publishHarnessLogins([login('default', 'Default'), login('work', 'Work')]);
+    const { rerender } = render(<GroupedProviderMenu providers={[]} initialConfigurationId="launch/codex-review" onSelect={vi.fn()} />);
+    expect((searchBox() as HTMLInputElement).value).toBe('');
+
+    rerender(<GroupedProviderMenu providers={providers} initialConfigurationId="launch/codex-review" onSelect={vi.fn()} />);
+
+    expect((searchBox() as HTMLInputElement).value).toBe('Codex Review');
+    expect(activeChoice()).toBe(screen.getByRole('option', { name: 'Review Codex · Work' }));
+  });
+
+  it('does not steal focus back to the search when the catalogue arrives', () => {
+    publishHarnessLogins([login('default', 'Default'), login('work', 'Work')]);
+    const tree = (rows: SpawnOption[]) => <>
+      <button type="button" data-testid="other-dialog-control">Other control</button>
+      <GroupedProviderMenu providers={rows} initialConfigurationId="launch/codex-review" onSelect={vi.fn()} />
+    </>;
+    const { rerender } = render(tree([]));
+    const other = screen.getByTestId('other-dialog-control');
+    other.focus();
+    expect(document.activeElement).toBe(other);
+
+    rerender(tree(providers));
+
+    expect((searchBox() as HTMLInputElement).value).toBe('Codex Review');
+    expect(document.activeElement).toBe(other);
+  });
+
   it('types from a browse row and selects the exact configuration, parent and login', async () => {
     publishHarnessLogins([login('default', 'Default'), login('work', 'Work')]);
     const onSelect = vi.fn();
@@ -81,6 +137,64 @@ describe('shared launch choice search', () => {
     await user.keyboard('{Control>}a{/Control} cOdEx   WORK  REVIEW');
     await user.keyboard('{Alt>}{Enter}{/Alt}');
     expect(onSelect).toHaveBeenCalledExactlyOnceWith('codex', true, 'launch/codex-review', 'work');
+  });
+
+  it('focuses the search input when the menu mounts inside an unfocused dialog', () => {
+    const searchRef = { current: null } as React.RefObject<HTMLInputElement | null>;
+    render(
+      <div role="dialog" tabIndex={-1}>
+        <GroupedProviderMenu providers={[codex]} searchRef={searchRef} onSelect={vi.fn()} />
+      </div>,
+    );
+    expect(document.activeElement).toBe(searchBox());
+  });
+
+  it('does not steal focus on mount when a sibling already holds it', () => {
+    const searchRef = { current: null } as React.RefObject<HTMLInputElement | null>;
+    function Harness() {
+      const [loaded, setLoaded] = React.useState(false);
+      return (
+        <div role="dialog" tabIndex={-1}>
+          <button type="button" onClick={() => setLoaded(true)}>load</button>
+          {loaded && <GroupedProviderMenu providers={[codex]} searchRef={searchRef} onSelect={vi.fn()} />}
+        </div>
+      );
+    }
+    render(<Harness />);
+    const button = screen.getByRole('button', { name: 'load' });
+    button.focus();
+    fireEvent.click(button);
+    expect(document.activeElement).toBe(button);
+  });
+
+  it('keeps a deliberate keyboard selection when Harness Logins arrive', async () => {
+    const review = recipe(codex, 'launch/review', 'Review');
+    const legacy = recipe(codex, 'launch/review-legacy', 'Review Legacy');
+    const onSelect = vi.fn();
+    const user = userEvent.setup();
+    render(<GroupedProviderMenu providers={[codex, review, legacy]} initialConfigurationId="launch/review" onSelect={onSelect} />);
+    expect(activeChoice()).toBe(screen.getByRole('option', { name: 'Review Codex' }));
+
+    await user.keyboard('{ArrowDown}');
+    expect(activeChoice()).toBe(screen.getByRole('option', { name: 'Review Legacy Codex' }));
+
+    act(() => publishHarnessLogins([login('default', 'Default'), login('work', 'Work')]));
+
+    expect(activeChoice()).toBe(screen.getByRole('option', { name: 'Review Legacy Codex · Default' }));
+    fireEvent.keyDown(searchBox(), { key: 'Enter' });
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith('codex', false, 'launch/review-legacy', 'default');
+  });
+
+  it('honours a direct click on a different login for a preferred configuration', async () => {
+    publishHarnessLogins([login('default', 'Default'), login('work', 'Work')]);
+    const unpinned = recipe(codex, 'launch/codex-free', 'Free');
+    const onSelect = vi.fn();
+    const user = userEvent.setup();
+    render(<GroupedProviderMenu providers={[...providers, unpinned]} initialConfigurationId="launch/codex-free" onSelect={onSelect} />);
+
+    await user.click(screen.getByRole('option', { name: 'Free Codex · Work' }));
+
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith('codex', false, 'launch/codex-free', 'work');
   });
 
   it('keeps login availability and the caller’s filter, and offers recovery when nothing matches', async () => {
@@ -123,7 +237,7 @@ describe('shared launch choice search', () => {
     await user.keyboard('{Enter}');
     expect(onSelect).not.toHaveBeenCalled();
     await user.keyboard('{ArrowDown}{Enter}');
-    expect(onSelect).toHaveBeenCalledExactlyOnceWith('codex', false, 'launch/codex-review', undefined);
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith('codex', false, 'launch/codex-review', 'work');
   });
 
   it('searches only resumable choices supplied by the adapter and keeps the frozen login', async () => {

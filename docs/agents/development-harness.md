@@ -212,7 +212,9 @@ satisfies the git gates (ADR 0044).
 Cargo can otherwise report a different worktree's same-name test binary as
 fresh; the runner opts test compilation into the worktree stamp, checks it,
 rebuilds this repository's packages when needed, and copies binaries out before
-running them. Ordinary release builds do not carry the stamp, so their unchanged
+running them. The doctest job runs with the same stamp variable, because
+`build.rs` reruns when it changes: without it every run rebuilt the crate for
+the doctests and then again for the next compile. Ordinary release builds do not carry the stamp, so their unchanged
 package artifacts remain reusable across worktrees. A task-local `CARGO_TARGET_DIR`
 avoids that package rebuild when worktrees verify concurrently.
 
@@ -395,18 +397,36 @@ Windows, where its CLI subprocess and PowerShell startup costs can exceed the
 five-minute deadline used elsewhere. Its assertions and failure handling are
 the same on each platform.
 
+Gates without a lane run first, one at a time, and stop the plan at the first
+non-PASS: `whitespace`, `staged-content`, `agent-rules`, `docs`, `readme`,
+`process-spawns`, `known-flakes`, `lint-comments` and `rust-paths`, each a few
+seconds at most. Every other gate runs in a lane, and the lanes start together:
+
 | Lane | Order |
 |---|---|
+| Infra | `agent-tests` |
+| Checks | `lint-tests` → `readme-tests` → `wire-fixtures` → `lint-fixtures` → `docs-tests` → `lint` → `android` |
 | Frontend | `frontend-build` → `bundle` → `frontend-tests` → `browser-smoke` |
 | Rust | `rust-format` → `rust-clippy` → `rust-tests` → `binding-drift` |
+
+The contract suites read the tree beside the product lanes; that is safe
+because a clean run writes nothing under `src/` (the Rust export below), and a
+gate that did write would fail the run's final source fingerprint check.
 
 `rust-clippy` and `rust-tests` also wait for `frontend-build` to pass: that build
 empties `dist/` (including `dist/mobile/`, which the Rust crate embeds), so the
 crate must not compile while it runs. `rust-format` only parses and overlaps it.
-`cargo test` rewrites the ts-rs bindings in `src/types/generated/` on every run,
-while the Vite dev servers behind `browser-smoke` and the `ui-shot` tests run
-beside it; `vite.config.ts` therefore excludes that directory from the watcher,
-since a reload would detach elements mid-test.
+`cargo test` truncates and rewrites every ts-rs binding on every run, so under
+`npm run verify` the Rust tests export into `.harness/bindings/<inputs>/`
+(`TS_RS_EXPORT_DIR`) instead of `src/types/generated/`, which other lanes read
+while they run (Vitest imports `ProbeSpawnPromptExamples.json`). `binding-drift`
+compares that export with the tree; on a difference it writes the regenerated
+files into `src/types/generated/` to commit and fails, naming them. An export
+that is missing fails the gate, and a cached `rust-tests` PASS is reused only
+while its export folder still exists. The shard runner gives test binaries the
+`.cargo/config.toml` `[env]` values only where the caller has not set the
+variable, as `cargo test` does. A plain `cargo test` still writes the tree, so
+`vite.config.ts` excludes that directory from the watcher.
 With no frontend scope the Rust lane opens with `mobile-build` and has nothing
 to wait for. After any nonpassing gate no new gate starts in either lane, gates
 already running finish so their logs and receipt rows stay complete, and a gate
@@ -422,11 +442,20 @@ probes and time queued for a machine-wide slot. A timeout stops further gates
 from starting and remains `TIMEOUT` in the receipt.
 
 When both lanes hold a heavy gate, each of `frontend-tests` and `rust-tests` is
-limited to half the cores (`VITEST_MAX_WORKERS`, `RUST_TEST_THREADS`, and two
-concurrent Rust test processes). Left at one worker per core each, the two
+limited to half the cores (`VITEST_MAX_WORKERS`, and `BUILDMESH_RUST_TEST_CORES`
+with two concurrent Rust test processes). Left at one worker per core each, the two
 suites oversubscribe the machine and tests with real-time bounds (process
 spawns, pipe drains) fail on load instead of on a defect. A lone heavy gate
 keeps the whole machine.
+
+`scripts/rust-test-shards.mjs` treats its cores (the budget, or the whole
+machine) as shared by its concurrent test processes: each runs
+`--test-threads` = cores ÷ processes. Libtest's default of one thread per core
+in every process ran 4 × 24 = 96 test threads on a 24-core host. Measured on
+that host (runner alone, alternating, other sessions also loading it): 289 s
+and 306 s with no failures at 6 threads per process, against 338 s with two
+load failures at the default. `BUILDMESH_RUST_TEST_THREADS` or
+`RUST_TEST_THREADS` still sets the per-process count explicitly.
 
 Gates from several worktrees compete for the same CPU, so the two heavy gates,
 `rust-tests` and `frontend-tests`, take a machine-wide slot first: at most 2 run
@@ -438,6 +467,15 @@ the notice every minute, and records `queuedMs` in its receipt row; its own
 Windows; `BUILDMESH_GATE_SLOTS_DIR` overrides). A slot held by a dead process is
 reclaimed, so a killed run needs no cleanup. The per-worktree `.harness/lock` is
 unchanged.
+
+Waiters are served first come, first served. Each takes the next numbered
+ticket under the slot directory's `queue/` folder, created exclusively so two
+arrivals never share a number, and only the lowest-numbered live tickets may
+claim a free slot. A gate that arrives later cannot take a slot from one that
+has been queuing, even when both arrive within the same millisecond. Without the queue, every waiter polled each second and a newcomer
+could win every time a slot came free: one verify waited 99 minutes for the
+agent-tests slot while other worktrees' later runs took it. A ticket whose
+process died is pruned, as a stale slot is.
 
 ### The agent-infrastructure suite's own budget
 
@@ -463,6 +501,15 @@ Two bounds own that now:
   to overlap, and a suite holding one for minutes would serialise them.
   `BUILDMESH_AGENT_TEST_LIMIT` changes the limit and
   `BUILDMESH_AGENT_TEST_SLOTS_DIR` moves the slot directory.
+
+`tests/agent-infra/harness.test.mjs` holds most of the suite's work in one
+file, and Node runs a file's tests one after another, so that file alone set
+the suite's wall time. The suite lists `harness-part-1.test.mjs` to
+`harness-part-6.test.mjs` instead: each sets `globalThis.harnessTestPart` and
+imports the file, which then registers every sixth test, so the six parts run as
+concurrent processes under the cap above and together run each test once. Run
+directly, `harness.test.mjs` registers every test. The scheduling test fails
+when a part is missing, unlisted or declares a different count.
 
 The slot is taken by the harness before it starts the `agent-tests` gate, so
 the gate's own deadline starts once it holds the slot, exactly as a heavy

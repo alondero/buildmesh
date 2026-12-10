@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Tests for the <CommandOmnibar> palette (issue #1411).
  *
  * Coverage map to the ticket's acceptance criteria:
@@ -106,6 +106,20 @@ const spawnOption: SpawnOption = {
   color: 'bg-blue-500',
 };
 
+const savedRecipeOption: SpawnOption = {
+  ...spawnOption,
+  id: 'launch/claude:sol',
+  label: 'Sol Max',
+  configuration: {
+    id: 'launch/claude:sol',
+    name: 'Sol Max',
+    spawn_option_id: 'claude',
+    model: null,
+    effort: null,
+    extra_args: null,
+  },
+};
+
 function seedStores(): void {
   useUIStore.setState({
     omnibarOpen: false,
@@ -178,6 +192,13 @@ describe('CommandOmnibar — mount/unmount discipline', () => {
     expect(input.value).toBe('>');
     // Command mode shows the whole command domain with a bare prefix.
     expect(options().length).toBeGreaterThan(0);
+  });
+
+  it('tags rows with their kind only when the list mixes kinds', () => {
+    render(<CommandOmnibar />);
+    openOmnibar('commands');
+    expect(options().length).toBeGreaterThan(1);
+    expect(screen.queryAllByTestId('command-omnibar-option-category')).toHaveLength(0);
   });
 
   it('never remounts sibling content across open/close (terminal persistence invariant)', () => {
@@ -900,6 +921,38 @@ describe('CommandOmnibar — go to Mesh entry (issue #2077)', () => {
   });
 });
 
+describe('CommandOmnibar — spawn catalogue states', () => {
+  it('shows loading while spawn choices are being catalogued', async () => {
+    let finish: ((options: SpawnOption[]) => void) | undefined;
+    loadSpawnOptionsMock.mockReturnValue(new Promise<SpawnOption[]>((resolve) => { finish = resolve; }));
+    render(<CommandOmnibar />);
+    openOmnibar('files');
+    type('/claude');
+
+    await waitFor(() => expect(screen.getByTestId('command-omnibar-empty').textContent).toContain('Loading launch choices'));
+    finish?.([spawnOption]);
+    await waitFor(() => expect(options().some((o) => (o.textContent ?? '').includes('Spawn Claude Code on buildmesh'))).toBe(true));
+  });
+
+  it('reports spawn catalogue failure instead of presenting it as no match', async () => {
+    loadSpawnOptionsMock.mockRejectedValue(new Error('backend unavailable'));
+    render(<CommandOmnibar />);
+    openOmnibar('files');
+    type('/claude');
+
+    await waitFor(() => expect(screen.getByTestId('command-omnibar-empty').textContent).toContain('Launch choices could not be loaded'));
+    expect(screen.getByTestId('command-omnibar-empty').textContent).not.toContain('No matching results');
+  });
+
+  it('does not blame the launch catalogue when the query is scoped outside spawning', async () => {
+    loadSpawnOptionsMock.mockRejectedValue(new Error('backend unavailable'));
+    render(<CommandOmnibar />);
+    openOmnibar('files');
+    type('@missing-node');
+    await waitFor(() => expect(screen.getByTestId('command-omnibar-empty').textContent).toContain('No matching results'));
+  });
+});
+
 describe('CommandOmnibar — quick spawn prompt mode (issue #1413)', () => {
   beforeEach(() => {
     loadSpawnOptionsMock.mockResolvedValue([spawnOption]);
@@ -974,6 +1027,21 @@ describe('CommandOmnibar — quick spawn prompt mode (issue #1413)', () => {
     expect(useUIStore.getState().canvasSpawnMenuOptions).toEqual({ providerId: spawnOption.harness_id, initialPrompt: undefined });
     expect(useUIStore.getState().omnibarOpen).toBe(false);
     spy.mockRestore();
+  });
+
+  it('continues a saved launch configuration with its recipe and typed prompt', async () => {
+    loadSpawnOptionsMock.mockResolvedValue([spawnOption, savedRecipeOption]);
+    const input = await openSpawnResults();
+    expect(options()[1].textContent).toContain('Spawn Claude Code Sol Max on buildmesh');
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    fireEvent.keyDown(input, { key: 'Tab' });
+    fireEvent.change(input, { target: { value: 'fix the flaky test' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(useUIStore.getState().canvasSpawnMenuOptions).toEqual({
+      providerId: 'claude',
+      configurationId: 'launch/claude:sol',
+      initialPrompt: 'fix the flaky test',
+    });
   });
 
   it('Escape from prompt mode returns to the spawn results instead of closing', async () => {
