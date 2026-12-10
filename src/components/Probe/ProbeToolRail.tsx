@@ -1,10 +1,12 @@
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent, FocusEvent as ReactFocusEvent, ReactNode } from 'react';
 import { useUIStore } from '../../stores/uiStore';
 import type { ProbeTab } from '../../lib/probeContext';
 import { PROBE_TAB_DEFINITIONS } from '../../lib/probeContext';
-import { groupedProbeTabs, probeGroup, probeGroupId } from '../../lib/probeGroups';
+import { probeGroup, probeGroupId } from '../../lib/probeGroups';
+import { probeRailCapacity, visibleProbeRailTabs } from '../../lib/probeWorkingSet';
+import { useResizeWidth } from '../../hooks/useResizeWidth';
 import {
   TOOL_DISCOVERY_GROUPS,
   TOOL_DISCOVERY_TILES,
@@ -33,7 +35,20 @@ export function ProbeToolRail({ narrow, trailing }: { narrow: boolean; trailing?
   const probeTab = useUIStore((s) => s.probeTab);
   const workingSet = useUIStore((s) => s.probeWorkingSet);
   const openProbeTab = useUIStore((s) => s.openProbeTab);
-  const tabs = groupedProbeTabs(workingSet.tabs, probeTab, workingSet.mru);
+  const tablistRef = useRef<HTMLDivElement | null>(null);
+  const hasTabs = workingSet.tabs.length > 0;
+  const [tabGeometry, setTabGeometry] = useState({ tab: 0, gap: 0 });
+  useLayoutEffect(() => {
+    const list = tablistRef.current;
+    const tab = list?.querySelector<HTMLElement>('[role="tab"]');
+    if (!list || !tab) return;
+    const width = tab.getBoundingClientRect().width;
+    const gap = parseFloat(getComputedStyle(list).columnGap) || 0;
+    if (width <= 0) return;
+    setTabGeometry((prev) => (prev.tab === width && prev.gap === gap ? prev : { tab: width, gap }));
+  }, [hasTabs]);
+  const capacity = probeRailCapacity(useResizeWidth(tablistRef), tabGeometry.tab, tabGeometry.gap);
+  const tabs = visibleProbeRailTabs(workingSet, probeTab, capacity);
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuFocusTab, setMenuFocusTab] = useState<ProbeTab>(
     TOOL_DISCOVERY_TILES[0].tab,
@@ -192,6 +207,7 @@ export function ProbeToolRail({ narrow, trailing }: { narrow: boolean; trailing?
     >
       <div className="flex items-center gap-1 px-1.5 py-1">
         <div
+          ref={tablistRef}
           role="tablist"
           aria-label="Probe destinations"
           className="flex items-center gap-1 min-w-0 flex-1"
