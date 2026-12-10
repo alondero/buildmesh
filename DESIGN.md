@@ -96,9 +96,10 @@ identity, scope and information needed for the current decision; place
 supporting explanation in contextual help, menus or expandable details.
 Keep errors and recovery actions visible where the user needs to act.
 
-Probe headers have two rows. The first is the tool rail: the destinations
-opened this session as icon tabs (named by tooltip and accessible name, never
-by text that can truncate), the All tools menu and the close button. The
+Probe headers have two rows. The first is the tool rail: the most recent
+destinations opened this session that fit its width, as icon tabs (named by
+tooltip and accessible name, never by text that can truncate), the All tools
+menu and the close button. The
 second names the destination and, beside it, its current scope. Show Host-wide
 once for Host probes; show the selected Mesh or Agent identity
 and relevant working-tree detail for selection-scoped probes. Disclose

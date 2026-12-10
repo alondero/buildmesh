@@ -4,7 +4,9 @@ import type { KeyboardEvent as ReactKeyboardEvent, FocusEvent as ReactFocusEvent
 import { useUIStore } from '../../stores/uiStore';
 import type { ProbeTab } from '../../lib/probeContext';
 import { PROBE_TAB_DEFINITIONS } from '../../lib/probeContext';
-import { groupedProbeTabs, probeGroup, probeGroupId } from '../../lib/probeGroups';
+import { probeGroup, probeGroupId } from '../../lib/probeGroups';
+import { probeRailCapacity, visibleProbeRailTabs } from '../../lib/probeWorkingSet';
+import { useResizeWidth } from '../../hooks/useResizeWidth';
 import {
   TOOL_DISCOVERY_GROUPS,
   TOOL_DISCOVERY_TILES,
@@ -14,6 +16,9 @@ import { DestinationRow } from '../DestinationRow';
 import { LayoutGridIcon } from './probeIcons';
 
 export const LABEL_COLLAPSE_WIDTH = 320;
+
+const RAIL_TAB_PX = 28;
+const RAIL_GAP_PX = 4;
 
 const tabId = (tab: ProbeTab) => `probe-rail-tab-${probeGroupId(tab)}`;
 const menuTileId = (tab: ProbeTab) => `probe-rail-menu-${tab}`;
@@ -33,7 +38,9 @@ export function ProbeToolRail({ narrow, trailing }: { narrow: boolean; trailing?
   const probeTab = useUIStore((s) => s.probeTab);
   const workingSet = useUIStore((s) => s.probeWorkingSet);
   const openProbeTab = useUIStore((s) => s.openProbeTab);
-  const tabs = groupedProbeTabs(workingSet.tabs, probeTab, workingSet.mru);
+  const tablistRef = useRef<HTMLDivElement | null>(null);
+  const capacity = probeRailCapacity(useResizeWidth(tablistRef), RAIL_TAB_PX, RAIL_GAP_PX);
+  const tabs = visibleProbeRailTabs(workingSet, probeTab, capacity);
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuFocusTab, setMenuFocusTab] = useState<ProbeTab>(
     TOOL_DISCOVERY_TILES[0].tab,
@@ -192,6 +199,7 @@ export function ProbeToolRail({ narrow, trailing }: { narrow: boolean; trailing?
     >
       <div className="flex items-center gap-1 px-1.5 py-1">
         <div
+          ref={tablistRef}
           role="tablist"
           aria-label="Probe destinations"
           className="flex items-center gap-1 min-w-0 flex-1"

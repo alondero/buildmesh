@@ -215,7 +215,7 @@ restoring that rail; the lens contract continues to apply. See
 [`docs/adr/0030-titlebar-navigation-on-demand-inspector.md`](../adr/0030-titlebar-navigation-on-demand-inspector.md)
 and [`docs/adr/0066-single-inspector-toggle.md`](../adr/0066-single-inspector-toggle.md).
 ADR-0032 added a working-set tab strip *inside* the open inspector
-(`ProbeToolRail`, MRU-capped, ⊞ opens its grouped tool picker) for fast
+(`ProbeToolRail`, filled with the most recent destinations that fit its width, ⊞ opens its grouped tool picker) for fast
 alternation; it renders only while the panel is open and adds no reopen
 affordance, so the closed-render discipline stands. The strip's tabs are
 icons at every width, named by tooltip and accessible name, and the strip
@@ -237,7 +237,7 @@ arrow-key model.
 Related Files/Changes and Issues/Pull Requests share a strip slot, with
 unchanged command IDs. The working-set reducer
 owns group identity and replaces a group's remembered subview in place;
-recency affects eviction only. The Files subview is persisted independently
+recency decides only which entries fit the strip. The Files subview is persisted independently
 of the session-only working set. Agent History reads all database nodes,
 including archived rows; reopen restores Suspended without spawning and adopts
 the returned row into the live store. See [ADR 0039](../adr/0039-desktop-audit-navigation-and-readiness.md).
