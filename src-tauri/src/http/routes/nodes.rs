@@ -352,7 +352,11 @@ fn outcome_response(outcome: &crate::services::create_operation::CreateNodeOutco
 }
 
 pub async fn create(req: &ParsedRequest) -> Response {
-    let parsed: CreateNodeRequest = match serde_json::from_slice(&req.body) {
+    create_from_body(&req.body).await
+}
+
+pub async fn create_from_body(body: &[u8]) -> Response {
+    let parsed: CreateNodeRequest = match serde_json::from_slice(body) {
         Ok(r) => r,
         Err(e) => {
             return Response::json_error("400 Bad Request", &format!("Invalid JSON: {}", e));
