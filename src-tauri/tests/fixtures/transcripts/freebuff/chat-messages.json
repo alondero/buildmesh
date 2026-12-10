@@ -1,0 +1,55 @@
+[
+  {
+    "id": "divider-1796921134943",
+    "variant": "ai",
+    "content": "",
+    "blocks": [{ "type": "mode-divider", "mode": "LITE" }],
+    "timestamp": "16:45"
+  },
+  {
+    "id": "user-1796921134942",
+    "variant": "user",
+    "content": "Inspect the circuit handoff",
+    "timestamp": "16:45"
+  },
+  {
+    "id": "ai-1796921136991-dc7647c2b65628",
+    "variant": "ai",
+    "content": "",
+    "blocks": [
+      {
+        "type": "text",
+        "content": "The user wants the handoff inspected before anything else.",
+        "textType": "reasoning",
+        "thinkingCollapseState": "preview",
+        "thinkingId": "thinking-1",
+        "thinkingOpen": false
+      },
+      { "type": "text", "content": "Checking the workspace.", "textType": "text" },
+      {
+        "type": "tool",
+        "toolCallId": "HKoafc8w-C0",
+        "toolName": "run_terminal_command",
+        "input": { "command": "npm test", "process_type": "SYNC", "timeout_seconds": 30 },
+        "agentId": "main-agent",
+        "includeToolCall": true,
+        "output": "ok"
+      },
+      { "type": "text", "content": "The handoff is ready and verified.", "textType": "text" },
+      {
+        "type": "tool",
+        "toolCallId": "HLLctT_jrPw",
+        "toolName": "suggest_followups",
+        "input": { "followups": [{ "prompt": "Run the suite again", "label": "Run tests" }] },
+        "agentId": "main-agent",
+        "includeToolCall": true,
+        "output": "message: Followups suggested!"
+      }
+    ],
+    "timestamp": "16:45",
+    "metadata": { "allowInlineAds": true },
+    "isComplete": true,
+    "completionTime": "10s",
+    "credits": 0
+  }
+]

@@ -434,26 +434,25 @@ fn evaluate_commandcode_with_native_stop_hook_is_allowed() {
 
 #[test]
 fn evaluate_allows_hookless_harnesses_through_result_file_handoff() {
-    for harness in ["freebuff", "dsh"] {
-        let caps = lookup_capabilities(harness).unwrap_or_else(|| panic!("{harness} known"));
-        assert!(!caps.requires_attention_hook, "{harness} must lack a hook");
-        assert!(
-            !caps.supports_passive_turn_watcher,
-            "{harness} must lack a watcher"
-        );
-        assert!(caps.supports_result_file_handoff, "{harness} writes a file");
-        assert!(!harness_has_lifecycle_signal(&caps), "{harness}");
-        assert!(completes_by_result_file_only(&caps), "{harness}");
-        let result = evaluate(CircuitCompatibilityInput {
-            resolved_spawn_option: harness,
-            resolved_harness_id: harness,
-            capabilities: Some(caps),
-            mesh_use_worktree: true,
-            explicit_circuit_provider: false,
-        });
-        assert!(result.allowed, "{harness}: {:?}", result.reasons);
-        assert_eq!(reviewer_harness_reason(harness), None, "{harness}");
-    }
+    let harness = "dsh";
+    let caps = lookup_capabilities(harness).unwrap_or_else(|| panic!("{harness} known"));
+    assert!(!caps.requires_attention_hook, "{harness} must lack a hook");
+    assert!(
+        !caps.supports_passive_turn_watcher,
+        "{harness} must lack a watcher"
+    );
+    assert!(caps.supports_result_file_handoff, "{harness} writes a file");
+    assert!(!harness_has_lifecycle_signal(&caps), "{harness}");
+    assert!(completes_by_result_file_only(&caps), "{harness}");
+    let result = evaluate(CircuitCompatibilityInput {
+        resolved_spawn_option: harness,
+        resolved_harness_id: harness,
+        capabilities: Some(caps),
+        mesh_use_worktree: true,
+        explicit_circuit_provider: false,
+    });
+    assert!(result.allowed, "{harness}: {:?}", result.reasons);
+    assert_eq!(reviewer_harness_reason(harness), None, "{harness}");
     for allowed_harness in ["cursor", "cline", "devin"] {
         let caps = lookup_capabilities(allowed_harness)
             .unwrap_or_else(|| panic!("{allowed_harness} known"));
@@ -478,21 +477,25 @@ fn evaluate_allows_hookless_harnesses_through_result_file_handoff() {
 }
 
 #[test]
-fn perch_native_turn_pull_is_a_lifecycle_signal() {
-    let caps = lookup_capabilities("perch").expect("perch known");
+fn a_native_turn_pull_alone_is_a_lifecycle_signal() {
+    let caps = lookup_capabilities("freebuff").expect("freebuff known");
     assert!(!caps.requires_attention_hook);
     assert!(!caps.supports_passive_turn_watcher);
     assert!(caps.supports_native_turn_pull);
     assert!(harness_has_lifecycle_signal(&caps));
     assert!(!completes_by_result_file_only(&caps));
     let result = evaluate(CircuitCompatibilityInput {
-        resolved_spawn_option: "perch",
-        resolved_harness_id: "perch",
+        resolved_spawn_option: "freebuff",
+        resolved_harness_id: "freebuff",
         capabilities: Some(caps),
         mesh_use_worktree: true,
         explicit_circuit_provider: false,
     });
     assert!(result.allowed, "{:?}", result.reasons);
+    assert_eq!(reviewer_harness_reason("freebuff"), None);
+    let perch = lookup_capabilities("perch").expect("perch known");
+    assert!(perch.requires_attention_hook && perch.supports_native_turn_pull);
+    assert!(harness_has_lifecycle_signal(&perch));
     assert_eq!(reviewer_harness_reason("perch"), None);
 }
 
@@ -512,18 +515,18 @@ fn only_the_plain_shell_lacks_result_file_handoff() {
             assert!(harness_has_turn_signal(&caps), "{}", caps.harness_id);
         }
     }
-    let mut caps = lookup_capabilities("freebuff").expect("freebuff known");
+    let mut caps = lookup_capabilities("dsh").expect("dsh known");
     caps.supports_result_file_handoff = false;
     let result = evaluate(CircuitCompatibilityInput {
-        resolved_spawn_option: "freebuff",
-        resolved_harness_id: "freebuff",
+        resolved_spawn_option: "dsh",
+        resolved_harness_id: "dsh",
         capabilities: Some(caps),
         mesh_use_worktree: true,
         explicit_circuit_provider: false,
     });
     assert!(matches!(
         result.reasons.as_slice(),
-        [CircuitCompatibilityReason::MissingAttentionHook { harness_id }] if harness_id == "freebuff"
+        [CircuitCompatibilityReason::MissingAttentionHook { harness_id }] if harness_id == "dsh"
     ));
 }
 

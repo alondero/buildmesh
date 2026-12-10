@@ -139,8 +139,19 @@ adapter gives each node that asks for an override a private config directory
 under the app-data root, seeds it from the user's real `settings.json` plus
 `credentials.json` and `device-key.json`, and points the child at it. The
 directory is sticky per node so `--continue` keeps reading the same
-`projects/<repo>/chats` store; the first time an existing node switches, the
-most recent chat directory is carried over. An effort override is keyed by
+`projects/<repo>/chats` store.
+
+**Freebuff chat binding.** Freebuff opens `--continue <id>` only when
+`projects/<repo>/chats/<id>` already holds saved state; otherwise it silently
+continues the most recently saved chat of that folder name. At launch the
+adapter therefore makes the node's session id a real chat: a fresh node gets
+`chats/<id>/chat-messages.json` containing `[]`, given an old modified time so
+an unused seed does not outrank a chat the user really had. A
+resume whose chat is missing adopts a copy of the node's chat from the user's
+store, else of the most recently saved chat, so nodes created before the
+binding and nodes that switch to a private config directory keep their
+history. That file is also the node's transcript; see the
+[Freebuff notes](../learning/freebuff-harness-capabilities.md). An effort override is keyed by
 model, so it uses the node's model override or else the model already in the
 user's settings; with neither, the effort alone is skipped. Freebuff silently
 drops a model id or effort its bundled catalog does not accept (the model

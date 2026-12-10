@@ -44,6 +44,10 @@ pub fn run_crash_watchdog_if_requested() -> bool {
     diagnostics::run_crash_watchdog_if_requested()
 }
 
+pub fn run_perch_state_report_if_requested() -> bool {
+    agent::provider::adapters::perch::state_report::run_if_requested()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     // Reqwest 0.13 uses `rustls-no-provider` to keep AWS-LC out of the tree.

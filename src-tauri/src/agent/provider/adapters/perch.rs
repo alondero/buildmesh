@@ -15,11 +15,17 @@
 //! macOS and Linux spawn `perch` directly.
 
 use crate::agent::capabilities::{
-    EffortControlKind, PermissionModeOption, PERCH_EFFORT_ALLOWED, PERMISSION_MODE_UNATTENDED,
+    AttentionCapability, AttentionLaunchMode, EffortControlKind, PermissionModeOption,
+    PERCH_EFFORT_ALLOWED, PERMISSION_MODE_UNATTENDED,
 };
 use crate::agent::provider::{shell_for, AgentProvider, Platform, SpawnRecipe, UiMeta};
+use crate::agent::session_lifecycle::LifecycleKind;
 use crate::models::EnvType;
 use std::path::{Path, PathBuf};
+
+pub(crate) mod state_report;
+
+const MIN_STATE_REPORT_VERSION: &str = "2.4.147";
 
 pub struct PerchAdapter;
 pub static PERCH: PerchAdapter = PerchAdapter;
@@ -30,6 +36,19 @@ impl AgentProvider for PerchAdapter {
             std::sync::LazyLock::new(|| crate::agent::capabilities::HarnessDescriptor {
                 supports_resume: true,
                 auto_resume_on_startup: true,
+                attention_capability: {
+                    AttentionCapability::Hook {
+                        events: vec![
+                            LifecycleKind::TurnCompleted,
+                            LifecycleKind::WorkResumed,
+                            LifecycleKind::QuestionRequested,
+                            LifecycleKind::PermissionRequested,
+                        ],
+                        launch_mode: AttentionLaunchMode::SkipPermissions,
+                        trust: None,
+                        min_version: Some(MIN_STATE_REPORT_VERSION.into()),
+                    }
+                },
                 circuit_observation: {
                     use crate::circuit::strategy::{
                         FinalReportSource, NativePull, ObservationStrategy, OwnedWorkCoverage,
@@ -165,6 +184,9 @@ impl AgentProvider for PerchAdapter {
             input.config.effort.as_deref(),
         )
         .map_err(|error| format!("Could not prepare Perch launch settings: {error}"))?;
+        let root = settings_root().ok_or("Buildmesh application data directory is unavailable")?;
+        prepare_state_report(&root, &dir, input.resolved.env_type)
+            .map_err(|error| format!("Could not prepare Perch state reporting: {error}"))?;
         Ok(None)
     }
 
@@ -173,15 +195,24 @@ impl AgentProvider for PerchAdapter {
         resolved: &crate::env::ResolvedPath,
         node_id: i64,
     ) -> Vec<(String, String)> {
-        settings_dir(node_id)
-            .filter(|dir| dir.join("cli-settings.json").is_file())
-            .map(|dir| {
-                vec![(
-                    "PERCH_CLI_SETTINGS_DIR".into(),
-                    settings_env_value(resolved, &dir),
-                )]
-            })
-            .unwrap_or_default()
+        let (Some(root), Some(dir)) = (settings_root(), settings_dir(node_id)) else {
+            return Vec::new();
+        };
+        let mut environment = Vec::new();
+        if dir.join("cli-settings.json").is_file() {
+            environment.push((
+                "PERCH_CLI_SETTINGS_DIR".into(),
+                settings_env_value(resolved, &dir),
+            ));
+        }
+        if let Some(reporter) = reporter_path(resolved, &root) {
+            environment.extend(state_report_environment(resolved, node_id, &dir, reporter));
+        }
+        environment
+    }
+
+    fn confirms_prompt_submission(&self) -> bool {
+        true
     }
 
     fn ready_for_initial_prompt(&self, tail: &str) -> bool {
@@ -221,9 +252,57 @@ impl AgentProvider for PerchAdapter {
     }
 }
 
+fn settings_root() -> Option<PathBuf> {
+    crate::preferences::app_data_dir().map(|root| root.join("perch-settings"))
+}
+
 fn settings_dir(node_id: i64) -> Option<PathBuf> {
-    crate::preferences::app_data_dir()
-        .map(|root| root.join("perch-settings").join(node_id.to_string()))
+    settings_root().map(|root| root.join(node_id.to_string()))
+}
+
+fn prepare_state_report(root: &Path, dir: &Path, runtime: EnvType) -> std::io::Result<()> {
+    std::fs::create_dir_all(dir)?;
+    match std::fs::remove_file(dir.join(state_report::MARKER_FILE)) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error),
+        _ => {}
+    }
+    if runtime == EnvType::Wsl {
+        let script = root.join(state_report::WSL_SCRIPT_FILE);
+        if std::fs::read_to_string(&script).ok().as_deref() != Some(state_report::WSL_SCRIPT) {
+            std::fs::write(&script, state_report::WSL_SCRIPT)?;
+        }
+    }
+    Ok(())
+}
+
+fn reporter_path(resolved: &crate::env::ResolvedPath, root: &Path) -> Option<String> {
+    if resolved.env_type == EnvType::Wsl {
+        Some(settings_env_value(
+            resolved,
+            &root.join(state_report::WSL_SCRIPT_FILE),
+        ))
+    } else {
+        std::env::current_exe()
+            .ok()
+            .map(|executable| executable.to_string_lossy().into_owned())
+    }
+}
+
+fn state_report_environment(
+    resolved: &crate::env::ResolvedPath,
+    node_id: i64,
+    dir: &Path,
+    reporter: String,
+) -> Vec<(String, String)> {
+    vec![
+        ("HERDR_ENV".into(), "1".into()),
+        ("HERDR_PANE_ID".into(), node_id.to_string()),
+        ("HERDR_BIN_PATH".into(), reporter),
+        (
+            state_report::MARKER_ENV.into(),
+            settings_env_value(resolved, &dir.join(state_report::MARKER_FILE)),
+        ),
+    ]
 }
 
 fn settings_env_value(resolved: &crate::env::ResolvedPath, dir: &Path) -> String {

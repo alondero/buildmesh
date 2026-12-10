@@ -618,7 +618,7 @@ The same summary leads an agent's page on your phone, under **Right now**. It
 refreshes every few seconds while the page is open.
 
 It is read from the harness's own transcript. A harness without one that
-Buildmesh can read (Terminal, Kimi Code, Freebuff, DeepSeek Harness, Perch)
+Buildmesh can read (Terminal, Kimi Code, DeepSeek Harness)
 shows the times and says so; open the terminal for those. The summary shows
 what the harness has recorded, so a harness that records a turn only when it
 ends shows the previous activity until then.
@@ -922,10 +922,10 @@ The current built-in catalog is:
 | MiniMax Code | Yes | Hook | Reports completed turns and clears attention when another prompt starts; supports session model selection, no effort override; launched in Full Access |
 | DeepSeek Harness | Yes | None | Use the terminal for progress when no signal is available. Circuits use its result file (below) |
 | Command Code | Yes | Hook | Needs Command Code 0.26.22 or newer for its Stop hook. If typing does nothing, see [Command Code does not accept typing](troubleshooting.md#command-code-does-not-accept-typing) |
-| Freebuff | Yes | None | Model and effort overrides are not available. Circuits use its result file (below) |
+| Freebuff | Yes | None | Model and effort overrides are available. Each node keeps its own Freebuff chat, which Buildmesh also reads as its transcript. Freebuff saves the chat when a turn ends, so the summary and Circuits catch up then; use the terminal while a turn is running |
 | Cline | Yes | Hook | Needs Cline 3.0.62 or newer. Manage providers with `cline auth`; Buildmesh injects account credentials at spawn |
 | Meta Muse | Yes | Passive watcher | Native on Windows since v1.3.0; WSL guest otherwise. Reasoning effort is available as `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`, or `ultra` |
-| Perch | Yes | None | Interactive CLI. Model and effort overrides are available; there is no transcript reader. Circuits use its result file (below) |
+| Perch | Yes | Hook | Needs Perch 2.4.147 or newer. Reports when it starts working, waits for an approval or an answer, and finishes a turn. Model and effort overrides are available |
 | Devin | Yes | Hook | Native CLI (`devin`). Supports model override, interactive prefill, and transcript-backed digest and glance; validated against devin 3000.14.30821 |
 | Terminal | No | None | A plain shell; closing the app loses its live process |
 
@@ -939,7 +939,9 @@ from such a harness, so answer those in its terminal. If the agent finishes
 without writing the file, the Circuit waits; open its terminal and ask it to
 write the file named in its prompt. A review you start on one of these agents
 cannot tell when its current turn ends, so its first step waits until you move
-it on from the Overview tab.
+it on from the Overview tab. Freebuff has no attention signal either, but
+Buildmesh reads the end of each turn from the chat Freebuff saves, so a Circuit
+does not depend on the result file to see that a Freebuff turn ended.
 
 OpenCode's `opencode` command is offered once detection reads a 2.x version,
 which happens after the initial startup scan, so the menu entry may appear a few

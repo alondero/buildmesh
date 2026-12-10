@@ -1,13 +1,9 @@
-// Result-file handoff for a harness with no lifecycle of its own (Freebuff,
-// Perch, DeepSeek Harness). Included in the existing tests scope so the gate
-// fixture is shared with the other review-report cases.
-
 fn file_only_implementer() -> crate::models::AgentNode {
     crate::models::AgentNode {
         id: 900,
-        provider: "freebuff".into(),
+        provider: "dsh".into(),
         status: SessionStatus::Ready,
-        cli_session_id: Some("freebuff-session".into()),
+        cli_session_id: Some("dsh-session".into()),
         ..Default::default()
     }
 }
@@ -196,9 +192,9 @@ fn a_file_only_continuation_is_judged_against_the_callers_profile() {
     );
     let agent = crate::models::AgentNode {
         id: agent_id,
-        provider: "freebuff".into(),
+        provider: "dsh".into(),
         status: SessionStatus::Ready,
-        cli_session_id: Some("freebuff-session".into()),
+        cli_session_id: Some("dsh-session".into()),
         ..Default::default()
     };
     // The turn marker the caller's profile holds: the result file the turn

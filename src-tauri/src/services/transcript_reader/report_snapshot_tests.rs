@@ -2414,3 +2414,62 @@ fn perch_report_revision_is_position_anchored_when_text_repeats() {
             .revision
     );
 }
+
+#[test]
+fn freebuff_saved_chat_is_a_finished_report() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("chat-messages.json");
+    let saved = fs::read_to_string(crate::services::transcript_reader::test_support::fixture(
+        "freebuff",
+        "chat-messages.json",
+    ))
+    .unwrap();
+    fs::write(&path, &saved).unwrap();
+    let snapshot = read_file(&path, TranscriptFormat::Freebuff).unwrap();
+    assert_eq!(snapshot.text, "The handoff is ready and verified.");
+    assert!(snapshot.turn_finished);
+    let written_ms = fs::metadata(&path)
+        .unwrap()
+        .modified()
+        .unwrap()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as i64;
+    assert_eq!(snapshot.published_at_ms, written_ms);
+    assert_eq!(
+        snapshot.revision,
+        assistant_report_from_file(&path, TranscriptFormat::Freebuff)
+            .unwrap()
+            .revision
+    );
+}
+
+#[test]
+fn freebuff_unfinished_or_malformed_chats_are_not_finished_reports() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("chat-messages.json");
+    let saved = fs::read_to_string(crate::services::transcript_reader::test_support::fixture(
+        "freebuff",
+        "chat-messages.json",
+    ))
+    .unwrap();
+    fs::write(
+        &path,
+        saved.replace("\"isComplete\": true", "\"isComplete\": false"),
+    )
+    .unwrap();
+    assert_eq!(
+        read_file(&path, TranscriptFormat::Freebuff).unwrap_err(),
+        ReportReadError::NoNativeCompletion
+    );
+    fs::write(&path, "[]").unwrap();
+    assert_eq!(
+        read_file(&path, TranscriptFormat::Freebuff).unwrap_err(),
+        ReportReadError::NoNativeCompletion
+    );
+    fs::write(&path, "[not json").unwrap();
+    assert_eq!(
+        read_file(&path, TranscriptFormat::Freebuff).unwrap_err(),
+        ReportReadError::MalformedRecord
+    );
+}

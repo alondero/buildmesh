@@ -49,6 +49,7 @@ pub enum TranscriptFormat {
     Cline,
     Devin,
     Perch,
+    Freebuff,
 }
 
 impl TranscriptFormat {
@@ -67,6 +68,7 @@ impl TranscriptFormat {
             "cline" => Some(Self::Cline),
             "devin" => Some(Self::Devin),
             "perch" => Some(Self::Perch),
+            "freebuff" => Some(Self::Freebuff),
             _ => None,
         }
     }
@@ -87,6 +89,7 @@ fn reader(format: TranscriptFormat) -> &'static dyn TranscriptReader {
         TranscriptFormat::Cline => &ClineAdapter,
         TranscriptFormat::Devin => &DevinAdapter,
         TranscriptFormat::Perch => &PerchAdapter,
+        TranscriptFormat::Freebuff => &FreebuffAdapter,
     }
 }
 

@@ -162,7 +162,7 @@ fn capabilities_descriptor_shape() {
     assert!(caps.supports_extra_args);
     assert!(caps.supports_model_override);
     assert!(caps.supports_effort_override);
-    assert!(!caps.requires_attention_hook);
+    assert!(caps.requires_attention_hook);
     assert!(caps.produces_readable_transcript);
     assert!(!caps.supports_passive_turn_watcher);
     assert!(caps.background_inference.is_none());
@@ -290,4 +290,118 @@ fn perch_prepared_settings_normalize_missing_effort_and_blank_overrides() {
     let generated = temp.path().join("generated");
     super::prepare_settings_dir(&generated, None, Some("  "), Some("	")).unwrap();
     assert!(!generated.join("cli-settings.json").exists());
+}
+
+#[test]
+fn attention_reports_cover_work_input_requests_and_completion() {
+    use crate::agent::capabilities::{AttentionCapability, AttentionLaunchMode};
+    use crate::agent::provider::AgentProvider;
+    use crate::agent::session_lifecycle::LifecycleKind;
+
+    assert!(crate::agent::capabilities::capabilities_for(&PERCH).requires_attention_hook);
+    assert_eq!(
+        PERCH.descriptor().attention_capability,
+        AttentionCapability::Hook {
+            events: vec![
+                LifecycleKind::TurnCompleted,
+                LifecycleKind::WorkResumed,
+                LifecycleKind::QuestionRequested,
+                LifecycleKind::PermissionRequested,
+            ],
+            launch_mode: AttentionLaunchMode::SkipPermissions,
+            trust: None,
+            min_version: Some("2.4.147".into()),
+        }
+    );
+    assert!(
+        PERCH.confirms_prompt_submission(),
+        "Perch reports working when a submitted prompt starts a turn"
+    );
+}
+
+fn resolved(env_type: crate::models::EnvType, path: &str) -> crate::env::ResolvedPath {
+    crate::env::ResolvedPath {
+        host_path: path.into(),
+        spawn_path: path.into(),
+        raw_path: path.into(),
+        env_type,
+    }
+}
+
+#[test]
+fn a_launch_carries_the_state_report_variables() {
+    let node = std::path::Path::new(r"C:\Users\u\AppData\Roaming\perch-settings\41");
+    let environment = super::state_report_environment(
+        &resolved(crate::models::EnvType::Windows, r"F:\src\repo"),
+        41,
+        node,
+        r"C:\Program Files\Buildmesh\buildmesh.exe".into(),
+    );
+    assert_eq!(
+        environment,
+        vec![
+            ("HERDR_ENV".to_string(), "1".to_string()),
+            ("HERDR_PANE_ID".to_string(), "41".to_string()),
+            (
+                "HERDR_BIN_PATH".to_string(),
+                r"C:\Program Files\Buildmesh\buildmesh.exe".to_string()
+            ),
+            (
+                "BUILDMESH_PERCH_TURN_MARKER".to_string(),
+                r"C:\Users\u\AppData\Roaming\perch-settings\41\turn-started".to_string()
+            ),
+        ]
+    );
+}
+
+#[test]
+fn a_wsl_launch_points_perch_at_the_translated_script_and_marker() {
+    let wsl = resolved(crate::models::EnvType::Wsl, "/home/u/repo");
+    let root = std::path::Path::new(r"C:\Users\u\AppData\Roaming\perch-settings");
+    let reporter = super::reporter_path(&wsl, root).unwrap();
+    assert_eq!(
+        reporter,
+        "/mnt/c/Users/u/AppData/Roaming/perch-settings/perch-state-report.sh"
+    );
+    let environment = super::state_report_environment(&wsl, 7, &root.join("7"), reporter);
+    assert_eq!(
+        environment.last().unwrap(),
+        &(
+            "BUILDMESH_PERCH_TURN_MARKER".to_string(),
+            "/mnt/c/Users/u/AppData/Roaming/perch-settings/7/turn-started".to_string()
+        )
+    );
+
+    let native =
+        super::reporter_path(&resolved(crate::models::EnvType::Windows, r"F:\repo"), root).unwrap();
+    assert_eq!(
+        std::path::Path::new(&native),
+        std::env::current_exe().unwrap(),
+        "a native launch reports through Buildmesh's own executable"
+    );
+}
+
+#[test]
+fn preparing_a_launch_forgets_the_previous_turn_and_writes_the_wsl_script() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("perch-settings");
+    let node = root.join("41");
+    std::fs::create_dir_all(&node).unwrap();
+    let marker = node.join("turn-started");
+    std::fs::write(&marker, "").unwrap();
+
+    super::prepare_state_report(&root, &node, crate::models::EnvType::Windows).unwrap();
+    assert!(
+        !marker.exists(),
+        "a relaunch boots idle again, which must not read as a finished turn"
+    );
+    assert!(!root.join("perch-state-report.sh").exists());
+
+    let fresh = root.join("42");
+    super::prepare_state_report(&root, &fresh, crate::models::EnvType::Wsl).unwrap();
+    assert!(fresh.is_dir());
+    assert_eq!(
+        std::fs::read_to_string(root.join("perch-state-report.sh")).unwrap(),
+        super::state_report::WSL_SCRIPT
+    );
 }

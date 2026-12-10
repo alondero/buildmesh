@@ -362,14 +362,18 @@ fn read_file_cached(
     if let Some(snapshot) = cache.get(&key, &stamp) {
         return Ok(snapshot);
     }
-    if format == TranscriptFormat::Perch {
+    let document = super::reader(format);
+    if document.is_whole_document() {
         let text = fs::read_to_string(path).map_err(|_| E::Unreadable)?;
         if serde_json::from_str::<serde_json::Value>(&text).is_err() {
             return Err(E::MalformedRecord);
         }
-        let completion =
-            super::readers::perch::completed_turn(&text).ok_or(E::NoNativeCompletion)?;
-        let report = super::readers::perch::assistant_report_document(&text).ok_or(E::NoReport)?;
+        let saved_at_ms =
+            super::native_completion::epoch_ms(stamp.modified).ok_or(E::Unreadable)?;
+        let completion = document
+            .completed_turn_saved_at(&text, saved_at_ms)
+            .ok_or(E::NoNativeCompletion)?;
+        let report = document.whole_document_report(&text).ok_or(E::NoReport)?;
         let preview = super::types::truncate(&report, super::types::MAX_TURN_TEXT);
         let revision = super::file::assistant_revision(
             &completion.completed_at_ms.to_string(),
