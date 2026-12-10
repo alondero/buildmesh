@@ -5,7 +5,7 @@ import * as api from '../lib/tauri/companion';
 import { formatError } from '../lib/errorUtils';
 import { enterMesh, focusNode } from '../lib/navigation';
 import { useUIStore } from './uiStore';
-import { addToast } from './toastStore';
+import { addToast, useToastStore } from './toastStore';
 
 interface CompanionStore {
   task: CompanionTask | null;
@@ -45,22 +45,28 @@ export const useCompanionStore = create<CompanionStore>((set, get) => ({
       await initializeCompanion();
       get().adopt(await api.executeCompanionPrompt(prompt, meshId, roomContext));
       return true;
-    } catch (error) { set({ error: formatError(error) }); return false; }
+    } catch (error) { reportCompanionError(error); return false; }
     finally { set({ starting: false }); }
   },
   cancel: async () => {
     const task = get().task;
     if (!task) return;
     try { await api.cancelCompanionTask(task.id); }
-    catch (error) { set({ error: formatError(error) }); }
+    catch (error) { reportCompanionError(error); }
   },
   respond: async approved => {
     const task = get().task;
     if (!task?.confirmation) return;
     try { await api.respondCompanionConfirmation(task.id, task.revision, approved); }
-    catch (error) { set({ error: formatError(error) }); }
+    catch (error) { reportCompanionError(error); }
   },
 }));
+
+export function reportCompanionError(error: unknown): void {
+  const message = formatError(error);
+  useCompanionStore.setState({ error: message });
+  addToast('Companion', message, 'error');
+}
 
 let initialization: Promise<void> | undefined;
 export function initializeCompanion(): Promise<void> {
@@ -79,7 +85,15 @@ export function initializeCompanion(): Promise<void> {
       }
       const before = useCompanionStore.getState().task;
       const task = await api.getCompanionTask();
-      if (task && useCompanionStore.getState().task === before) useCompanionStore.getState().adopt(task);
+      if (task && useCompanionStore.getState().task === before) {
+        const adopted = useCompanionStore.getState().adopt(task);
+        if (adopted && task.status === 'error') {
+          const message = task.error ?? `Companion task ${task.status}`;
+          const alreadyNotified = useToastStore.getState().notifications
+            .some(notice => notice.provider === 'Companion' && notice.message === message);
+          if (!alreadyNotified) addToast('Companion', message, 'error');
+        }
+      }
     } catch (error) {
       cleanups.forEach(cleanup => cleanup());
       initialization = undefined;
