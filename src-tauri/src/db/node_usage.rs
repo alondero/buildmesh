@@ -255,6 +255,7 @@ pub struct StaleSession {
     pub node_id: i64,
     pub session_id: String,
     pub provider: String,
+    pub node_provider: String,
     pub sources: Vec<String>,
 }
 
@@ -313,7 +314,10 @@ pub(crate) fn stale_session_candidates_inner(
     cutoff: i64,
 ) -> SqlResult<Vec<StaleSession>> {
     let mut stmt = conn.prepare(
-        "SELECT s.node_id, s.session_id, s.provider, u.source_path \
+        "SELECT s.node_id, s.session_id, s.provider, u.source_path, \
+             COALESCE(CASE WHEN json_valid(n.spawn_configuration) THEN \
+                 NULLIF(json_extract(n.spawn_configuration, '$.resolved.harness.harness'), '') \
+                 END, n.provider) \
          FROM agent_node_sessions s \
          JOIN agent_nodes n ON n.id = s.node_id \
          LEFT JOIN agent_node_usage_sources u \
@@ -330,11 +334,12 @@ pub(crate) fn stale_session_candidates_inner(
             row.get::<_, String>(1)?,
             row.get::<_, String>(2)?,
             row.get::<_, Option<String>>(3)?,
+            row.get::<_, String>(4)?,
         ))
     })?;
     let mut out: Vec<StaleSession> = Vec::new();
     for row in rows {
-        let (node_id, session_id, provider, source) = row?;
+        let (node_id, session_id, provider, source, node_provider) = row?;
         let same = out
             .last()
             .is_some_and(|last| last.node_id == node_id && last.session_id == session_id);
@@ -343,6 +348,7 @@ pub(crate) fn stale_session_candidates_inner(
                 node_id,
                 session_id,
                 provider,
+                node_provider,
                 sources: Vec::new(),
             });
         }
@@ -437,6 +443,89 @@ pub(crate) fn counts_by_node_inner(
         entry.last_observed_at = entry.last_observed_at.max(last);
     }
     Ok(out)
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RunCounts {
+    pub run_id: i64,
+    pub circuit_id: i64,
+    pub circuit_name: String,
+    pub state: String,
+    pub started_at: i64,
+    pub ended_at: Option<i64>,
+    pub nodes: u32,
+    pub totals: ObservedTokenCounts,
+}
+
+pub const RUN_LIMIT: usize = 20;
+
+pub fn circuit_run_counts(mesh_id: i64, since: i64, now: i64) -> SqlResult<Vec<RunCounts>> {
+    let conn = read_conn()?;
+    circuit_run_counts_inner(&conn, mesh_id, since, now)
+}
+
+pub(crate) fn circuit_run_counts_inner(
+    conn: &Connection,
+    mesh_id: i64,
+    since: i64,
+    now: i64,
+) -> SqlResult<Vec<RunCounts>> {
+    let mut stmt = conn.prepare(
+        "WITH runs AS ( \
+             SELECT r.id, r.circuit_id, c.name AS circuit_name, r.state, \
+                 unixepoch(r.created_at) AS started, \
+                 CASE WHEN r.state IN ('completed', 'failed', 'cancelled') \
+                     THEN unixepoch(r.updated_at) END AS ended \
+             FROM autopilot_circuit_runs r \
+             JOIN autopilot_circuits c ON c.id = r.circuit_id \
+             WHERE r.mesh_id = ?1 \
+         ), \
+         members AS ( \
+             SELECT DISTINCT s.run_id, s.agent_node_id AS node_id \
+             FROM autopilot_circuit_run_steps s \
+             WHERE s.agent_node_id IS NOT NULL \
+         ) \
+         SELECT runs.id, runs.circuit_id, runs.circuit_name, runs.state, runs.started, \
+             runs.ended, COUNT(DISTINCT m.node_id), COUNT(u.record_key), \
+             COALESCE(SUM(u.input_tokens), 0), COALESCE(SUM(u.output_tokens), 0), \
+             COALESCE(SUM(u.cache_read_tokens), 0), COALESCE(SUM(u.cache_write_tokens), 0), \
+             COALESCE(SUM(u.reasoning_tokens), 0) \
+         FROM runs \
+         JOIN members m ON m.run_id = runs.id \
+         LEFT JOIN agent_node_usage_records u ON u.node_id = m.node_id \
+             AND u.occurred_at >= MAX(runs.started, ?2) \
+             AND u.occurred_at <= COALESCE(runs.ended, ?3) \
+         WHERE runs.started IS NOT NULL AND COALESCE(runs.ended, ?3) >= ?2 \
+         GROUP BY runs.id \
+         HAVING COUNT(u.record_key) > 0 \
+         ORDER BY runs.started DESC, runs.id DESC \
+         LIMIT ?4",
+    )?;
+    let rows = stmt.query_map(params![mesh_id, since, now, RUN_LIMIT as i64], |row| {
+        let input: i64 = row.get(8)?;
+        let output: i64 = row.get(9)?;
+        let cache_read: i64 = row.get(10)?;
+        let cache_write: i64 = row.get(11)?;
+        Ok(RunCounts {
+            run_id: row.get(0)?,
+            circuit_id: row.get(1)?,
+            circuit_name: row.get(2)?,
+            state: row.get(3)?,
+            started_at: row.get(4)?,
+            ended_at: row.get(5)?,
+            nodes: row.get(6)?,
+            totals: ObservedTokenCounts {
+                requests: row.get(7)?,
+                input_tokens: input,
+                output_tokens: output,
+                cache_read_tokens: cache_read,
+                cache_write_tokens: cache_write,
+                reasoning_tokens: row.get(12)?,
+                total_tokens: input + output + cache_read + cache_write,
+            },
+        })
+    })?;
+    rows.collect()
 }
 
 pub fn session_context(

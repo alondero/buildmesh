@@ -12,12 +12,15 @@ import {
   formatTokenCountExact,
   nodeDisplayName,
   requestsLabel,
+  runStateLabel,
+  runTitle,
   subagentLabel,
   tokenBreakdown,
   unavailableReason,
   type TokenUsePeriodId,
 } from '../../lib/tokenUse';
 import type {
+  CircuitRunTokenUse,
   MeshTokenUseReport,
   NodeTokenUse,
   ObservedTokenCounts,
@@ -68,6 +71,14 @@ export function TokenUseTab() {
   if (resource.state.data) last.current = { key, report: resource.state.data };
   const report = resource.state.data ?? (last.current?.key === key ? last.current.report : null);
 
+  if (activeMeshId === null) {
+    return (
+      <div className="p-4" data-testid="token-use">
+        <EmptyState label="No mesh selected" hint="Select a mesh to see the tokens its agents have used." />
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-col h-full min-h-0 min-w-0" data-testid="token-use">
       <ProbeToolbar>
@@ -91,6 +102,7 @@ export function TokenUseTab() {
           <>
             <MeshSummary report={report} />
             <NodeList nodes={report.nodes} />
+            <RunList runs={report.circuit_runs} />
           </>
         )}
       </ProbeTabBody>
@@ -148,6 +160,36 @@ function NodeList({ nodes }: { nodes: NodeTokenUse[] }) {
   );
 }
 
+function RunList({ runs }: { runs: CircuitRunTokenUse[] }) {
+  if (runs.length === 0) return null;
+  return (
+    <section aria-label="Circuit runs" className="space-y-2" data-testid="token-use-runs">
+      <h3 className="text-micro uppercase tracking-wide text-text-muted">Circuit runs</h3>
+      <ul className="space-y-2">
+        {runs.map(run => (
+          <li key={run.run_id} className="rounded-md border border-border-subtle p-2 space-y-1"
+            data-token-use-run={run.run_id}>
+            <div className="flex min-w-0 items-baseline justify-between gap-2">
+              <span className="min-w-0 break-words text-label font-medium text-text-primary">{runTitle(run)}</span>
+              <span className="shrink-0 text-label tabular-nums text-text-primary"
+                title={`${formatTokenCountExact(run.totals.total_tokens)} tokens`}>
+                {formatTokenCount(run.totals.total_tokens)}
+              </span>
+            </div>
+            <p className="text-meta text-text-muted break-words">
+              {[runStateLabel(run.state), requestsLabel(run.totals.requests),
+                run.nodes === 1 ? '1 agent' : `${run.nodes} agents`].join(' · ')}
+            </p>
+          </li>
+        ))}
+      </ul>
+      <p className="text-micro text-text-muted break-words">
+        Requests its agents made between the run's start and its end (or now) — approximate when agents are shared. Runs without readable counters are not listed.
+      </p>
+    </section>
+  );
+}
+
 function NodeRow({ node }: { node: NodeTokenUse }) {
   const name = nodeDisplayName(node);
   const reason = unavailableReason(node.availability);
@@ -157,7 +199,7 @@ function NodeRow({ node }: { node: NodeTokenUse }) {
     <li className="rounded-md border border-border-subtle p-2 space-y-1"
       data-token-use-node={node.node_id} data-availability={node.availability}>
       <div className="flex min-w-0 items-baseline justify-between gap-2">
-        <span className="truncate text-label font-medium text-text-primary" title={name}>{name}</span>
+        <span className="min-w-0 break-words text-label font-medium text-text-primary">{name}</span>
         {reason === null && (
           <span className="shrink-0 text-label tabular-nums text-text-primary"
             title={`${formatTokenCountExact(node.totals.total_tokens)} tokens`}>

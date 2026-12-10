@@ -11,8 +11,8 @@ use crate::db::node_usage::{
     StaleSession, UsageRow,
 };
 use crate::models::{
-    AgentNode, MeshTokenUseReport, NodeTokenUse, NodeTokenUseReport, ObservedTokenCounts,
-    ObservedTokenUseKind, TokenUseAvailability,
+    AgentNode, CircuitRunTokenUse, MeshTokenUseReport, NodeTokenUse, NodeTokenUseReport,
+    ObservedTokenCounts, ObservedTokenUseKind, TokenUseAvailability,
 };
 use crate::services::transcript_reader::{self, TranscriptFormat};
 use parse::{CodexCumulative, ParsedUsage};
@@ -46,6 +46,12 @@ pub(crate) fn counter_format_for(provider: crate::models::Provider) -> Option<Co
         TranscriptFormat::Codex => Some(CounterFormat::Codex),
         _ => None,
     }
+}
+
+fn session_provider(stored: &str) -> crate::models::Provider {
+    crate::circuit::strategy::provider_for_stored(stored)
+        .or_else(|| crate::circuit::strategy::provider_for_id(stored))
+        .unwrap_or_else(|| crate::preferences::resolve_harness_provider(stored))
 }
 
 fn node_provider(node: &AgentNode) -> crate::models::Provider {
@@ -90,8 +96,9 @@ pub(crate) fn prune_now(cutoff: i64) -> Result<(), String> {
 }
 
 pub(crate) fn session_is_stale(candidate: &StaleSession, cutoff: i64) -> bool {
-    let provider = crate::preferences::resolve_harness_provider(&candidate.provider);
-    if counter_format_for(provider).is_none() {
+    if counter_format_for(session_provider(&candidate.provider)).is_none()
+        && counter_format_for(session_provider(&candidate.node_provider)).is_none()
+    {
         return true;
     }
     if candidate.sources.is_empty() {
@@ -166,6 +173,20 @@ pub fn mesh_usage(mesh_id: i64, period_days: u32) -> Result<MeshTokenUseReport, 
     }
     prune_expired(now);
     let counts = store::counts_by_node(&ids, since).map_err(|e| e.to_string())?;
+    let runs = store::circuit_run_counts(mesh_id, since, now)
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .map(|run| CircuitRunTokenUse {
+            run_id: run.run_id,
+            circuit_id: run.circuit_id,
+            circuit_name: run.circuit_name,
+            state: run.state,
+            started_at: run.started_at,
+            ended_at: run.ended_at,
+            nodes: run.nodes,
+            totals: run.totals,
+        })
+        .collect();
 
     let mut entries = Vec::with_capacity(ids.len());
     for node in &nodes {
@@ -189,7 +210,7 @@ pub fn mesh_usage(mesh_id: i64, period_days: u32) -> Result<MeshTokenUseReport, 
             entries.push(listed);
         }
     }
-    Ok(mesh_report(mesh_id, period_days, since, entries))
+    Ok(mesh_report(mesh_id, period_days, since, entries, runs))
 }
 
 pub(crate) fn mesh_report(
@@ -197,6 +218,7 @@ pub(crate) fn mesh_report(
     period_days: u32,
     since: i64,
     mut nodes: Vec<NodeTokenUse>,
+    circuit_runs: Vec<CircuitRunTokenUse>,
 ) -> MeshTokenUseReport {
     let mut totals = ObservedTokenCounts::default();
     let mut subagent = ObservedTokenCounts::default();
@@ -219,6 +241,7 @@ pub(crate) fn mesh_report(
         totals,
         subagent,
         nodes,
+        circuit_runs,
     }
 }
 
@@ -321,16 +344,23 @@ fn ingest_node(
     let cutoff = retention_cutoff(now);
     let dir = crate::coordinator::enrichment::transcript_dir(node);
     let mut states = store::source_states(node.id).map_err(|e| e.to_string())?;
+    let node_format = counter_format_for(node_provider(node));
     for session in sessions {
-        let provider = crate::preferences::resolve_harness_provider(&session.provider);
-        let Some(format) = counter_format_for(provider) else {
-            continue;
-        };
-        let Some(main) = transcript_reader::locate_session_transcript(
-            format.transcript(),
-            &session.session_id,
-            &dir,
-        ) else {
+        let mut formats: Vec<CounterFormat> =
+            counter_format_for(session_provider(&session.provider))
+                .into_iter()
+                .collect();
+        if let Some(format) = node_format.filter(|format| !formats.contains(format)) {
+            formats.push(format);
+        }
+        let Some((format, main)) = formats.into_iter().find_map(|format| {
+            transcript_reader::locate_session_transcript(
+                format.transcript(),
+                &session.session_id,
+                &dir,
+            )
+            .map(|main| (format, main))
+        }) else {
             continue;
         };
         for (path, subagent) in session_sources(format, &main) {
@@ -406,12 +436,20 @@ pub(crate) fn scan_source(
         .ok()
         .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
         .map_or(0, |since| since.as_millis() as i64);
-    if len == state.scanned_len {
+    let rewritten = len == state.scanned_len
+        && state.scanned_mtime_ms != 0
+        && mtime_ms != state.scanned_mtime_ms;
+    if len == state.scanned_len && !rewritten {
         return Ok(None);
     }
-    let restart = len < state.scanned_len;
+    let restart = len < state.scanned_len || rewritten;
     let start = if restart { 0 } else { state.scanned_len };
     let (lines, consumed) = read_complete_lines(path, start as u64)?;
+    let mtime_ms = fs::metadata(path)
+        .ok()
+        .and_then(|meta| meta.modified().ok())
+        .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+        .map_or(mtime_ms, |since| since.as_millis() as i64);
     if consumed == 0 && !restart {
         return Ok(None);
     }

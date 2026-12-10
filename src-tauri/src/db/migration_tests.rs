@@ -87,9 +87,11 @@ mod tests {
             [],
         )
         .unwrap();
-        conn.execute(
-            "ALTER TABLE agent_nodes DROP COLUMN spawn_configuration",
-            [],
+        conn.execute_batch(
+            "DROP TRIGGER agent_node_sessions_on_insert;
+             DROP TRIGGER agent_node_sessions_on_update;
+             DROP TRIGGER agent_node_sessions_on_delete;
+             ALTER TABLE agent_nodes DROP COLUMN spawn_configuration;",
         )
         .unwrap();
         crate::db::init_schema(&conn).unwrap();

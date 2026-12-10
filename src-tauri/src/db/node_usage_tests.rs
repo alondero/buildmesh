@@ -370,12 +370,14 @@ fn stale_candidates_are_old_unheld_sessions_without_requests_and_go_with_their_s
                 node_id: node,
                 session_id: "read".into(),
                 provider: "claude".into(),
+                node_provider: "claude".into(),
                 sources: vec!["/t/read.jsonl".into(), "/t/read/subagents/a.jsonl".into()],
             },
             StaleSession {
                 node_id: node,
                 session_id: "unread".into(),
                 provider: "claude".into(),
+                node_provider: "claude".into(),
                 sources: Vec::new(),
             },
         ]
@@ -401,5 +403,124 @@ fn stale_candidates_are_old_unheld_sessions_without_requests_and_go_with_their_s
             .keys()
             .collect::<Vec<_>>(),
         vec!["/t/counted.jsonl"]
+    );
+}
+
+#[test]
+fn a_session_records_the_harness_the_node_was_launched_with() {
+    let conn = db();
+    let launched = r#"{"id":"c","name":"Codex fast","resolved":{"harness":{"id":"work","name":"Work","harness":"codex"}}}"#;
+    for (id, provider, configuration, session) in [
+        (1, "cursor", Some(launched), "s-launched"),
+        (2, "anthropic", Some("not json"), "s-malformed"),
+        (
+            3,
+            "anthropic",
+            Some(r#"{"id":"c","resolved":null}"#),
+            "s-unresolved",
+        ),
+        (4, "anthropic", None, "s-plain"),
+    ] {
+        conn.execute(
+            "INSERT INTO agent_nodes (id, mesh_id, name, path, provider, spawn_configuration) \
+             VALUES (?1, 1, 'node', 'C:/api', ?2, ?3)",
+            params![id, provider, configuration],
+        )
+        .unwrap();
+        conn.execute(
+            "UPDATE agent_nodes SET cli_session_id = ?1 WHERE id = ?2",
+            params![session, id],
+        )
+        .unwrap();
+    }
+    let providers: Vec<(String, String)> = sessions_for_nodes_inner(&conn, &[1, 2, 3, 4])
+        .unwrap()
+        .into_iter()
+        .map(|session| (session.session_id, session.provider))
+        .collect();
+    assert_eq!(
+        providers,
+        vec![
+            ("s-launched".into(), "codex".into()),
+            ("s-malformed".into(), "anthropic".into()),
+            ("s-unresolved".into(), "anthropic".into()),
+            ("s-plain".into(), "anthropic".into()),
+        ]
+    );
+}
+
+#[test]
+fn a_circuit_run_counts_its_nodes_requests_only_while_it_ran_and_in_the_period() {
+    let conn = db();
+    let start = 1_767_225_600_i64;
+    let a = insert_node(&conn, 1, Some("a"));
+    let b = insert_node(&conn, 1, Some("b"));
+    let idle = insert_node(&conn, 1, Some("idle"));
+    let web = insert_node(&conn, 2, Some("web"));
+    conn.execute_batch(
+        "INSERT INTO autopilot_circuits (id, mesh_id, name) VALUES (1, 1, 'Fix issues'), (2, 2, 'Web');",
+    )
+    .unwrap();
+    for (run, circuit, mesh, state, created, updated, nodes) in [
+        (1, 1, 1, "completed", start, start + 1_000, vec![a, b]),
+        (2, 1, 1, "running", start + 2_000, start + 2_000, vec![a]),
+        (3, 2, 2, "running", start, start, vec![web]),
+        (4, 1, 1, "failed", start + 3_000, start + 3_100, vec![idle]),
+    ] {
+        conn.execute(
+            "INSERT INTO autopilot_circuit_runs (id, circuit_id, mesh_id, trigger_identity, state, \
+             created_at, updated_at) \
+             VALUES (?1, ?2, ?3, ?1, ?4, datetime(?5, 'unixepoch'), datetime(?6, 'unixepoch'))",
+            params![run, circuit, mesh, state, created, updated],
+        )
+        .unwrap();
+        for (step, node) in nodes.iter().enumerate() {
+            conn.execute(
+                "INSERT INTO autopilot_circuit_run_steps (run_id, node_id, agent_node_id) \
+                 VALUES (?1, ?2, ?3)",
+                params![run, format!("step-{step}"), node],
+            )
+            .unwrap();
+        }
+    }
+    let record = |node: i64, session: &str, key: &str, at: i64| {
+        record_source_scan_inner(
+            &conn,
+            &scan(
+                node,
+                session,
+                &format!("/t/{key}"),
+                vec![row(key, at, false, 5, 7)],
+            ),
+            0,
+        )
+        .unwrap();
+    };
+    record(a, "a", "before", start - 10);
+    record(a, "a", "in-run-1", start + 10);
+    record(b, "b", "in-run-1-b", start + 500);
+    record(b, "b", "after-run-1", start + 5_000);
+    record(a, "a", "in-run-2", start + 2_500);
+    record(web, "web", "other-mesh", start + 10);
+
+    let runs = circuit_run_counts_inner(&conn, 1, 0, start + 10_000).unwrap();
+    let summary: Vec<(i64, i64, u32, Option<i64>)> = runs
+        .iter()
+        .map(|run| (run.run_id, run.totals.requests, run.nodes, run.ended_at))
+        .collect();
+    assert_eq!(
+        summary,
+        vec![(2, 1, 1, None), (1, 2, 2, Some(start + 1_000))],
+        "newest first; a run with no counted requests is not listed"
+    );
+    assert_eq!(runs[1].circuit_name, "Fix issues");
+    assert_eq!(runs[1].totals.input_tokens, 10);
+    assert_eq!(runs[1].totals.total_tokens, 2 * (5 + 7 + 100 + 10));
+
+    let recent = circuit_run_counts_inner(&conn, 1, start + 600, start + 10_000).unwrap();
+    assert_eq!(
+        recent.iter().map(|run| run.run_id).collect::<Vec<_>>(),
+        vec![2],
+        "requests before the period are not counted"
     );
 }

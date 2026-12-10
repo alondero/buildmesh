@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { invoke } from '@tauri-apps/api/core';
 import { buildDefaultFixtures } from '../../scripts/ui-mock/default-fixtures';
@@ -140,6 +140,98 @@ describe('TokenUseTab', () => {
     render(<TokenUseTab />);
     expect(await screen.findByText('Failed to read token use')).toBeTruthy();
   });
+  it('lists each Circuit run with the tokens its agents used while it ran', async () => {
+    const report = meshFixture();
+    report.circuit_runs[0] = { ...report.circuit_runs[0], circuit_name: 'x'.repeat(160) };
+    mockBackend(report);
+    render(<TokenUseTab />);
+    const runs = await screen.findByTestId('token-use-runs');
+    const rows = runs.querySelectorAll('[data-token-use-run]');
+    expect(rows).toHaveLength(2);
+    expect(rows[1].textContent).toContain('Fix triaged issues · run #38');
+    expect(rows[1].textContent).toContain('Completed · 41 requests · 1 agent');
+    expect(rows[0].textContent).toContain('Running');
+    expect(runs.textContent).not.toContain('running ·');
+    const title = within(rows[0] as HTMLElement).getByText(/^x+ · run #41$/);
+    expect(title.className).toMatch(/\bbreak-words\b/);
+    expect(title.className).not.toMatch(/\btruncate\b/);
+  });
+
+  it('leaves the run list out when no run counted a request', async () => {
+    const report = meshFixture();
+    report.circuit_runs = [];
+    mockBackend(report);
+    render(<TokenUseTab />);
+    await screen.findByTestId('token-use-mesh');
+    expect(screen.queryByTestId('token-use-runs')).toBeNull();
+  });
+
+  it('keeps the figures on screen while the window is hidden and shown again', async () => {
+    mockBackend();
+    let visibility: DocumentVisibilityState = 'visible';
+    vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibility);
+    render(<TokenUseTab />);
+    await screen.findByTestId('token-use-mesh');
+
+    let resolveRead: (report: MeshTokenUseReport) => void = () => {};
+    vi.mocked(invoke).mockImplementation((cmd: string) => (cmd === 'get_mesh_token_use'
+      ? new Promise(resolve => { resolveRead = resolve; })
+      : Promise.resolve(null)));
+    for (const next of ['hidden', 'visible'] as const) {
+      visibility = next;
+      act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+      expect(screen.getByTestId('token-use-mesh')).toBeTruthy();
+      expect(screen.queryByText('Reading transcripts…')).toBeNull();
+    }
+    await act(async () => { resolveRead(meshFixture()); });
+    expect(screen.getByTestId('token-use-mesh')).toBeTruthy();
+  });
+
+  it('shows an empty state, and reads nothing, when no Mesh is selected', async () => {
+    const reads = mockBackend();
+    useMeshStore.setState({ selectedMeshId: null });
+    render(<TokenUseTab />);
+    expect(await screen.findByText('No mesh selected')).toBeTruthy();
+    expect(reads).toHaveLength(0);
+    expect(document.querySelector('[role="status"][aria-busy="true"]')).toBeNull();
+  });
+
+  it('keeps one scroller and wraps long names, reasons and errors at narrow width', async () => {
+    const longName = `feature/${'very-long-branch-segment-'.repeat(8)}end`;
+    const report = meshFixture();
+    report.nodes[0] = { ...report.nodes[0], node_name: longName, model: 'claude-'.repeat(20) };
+    report.nodes.push({ ...unsupportedNode(), node_id: 10, availability: 'transcript_unreadable', harness: 'anthropic' });
+    mockBackend(report);
+    render(<div style={{ width: 240 }}><TokenUseTab /></div>);
+    await screen.findByTestId('token-use-mesh');
+
+    const root = screen.getByTestId('token-use');
+    expect(root.className).not.toMatch(/overflow-/);
+    const scrollers = [...root.querySelectorAll<HTMLElement>('*')]
+      .filter(element => /\boverflow-(y-)?(auto|scroll)\b/.test(element.className));
+    expect(scrollers).toHaveLength(1);
+    expect(scrollers[0].className).toMatch(/\boverflow-y-auto\b/);
+    expect(scrollers[0].className).toMatch(/\boverflow-x-hidden\b/);
+
+    const name = within(root).getByText(longName);
+    expect(name.className).toMatch(/\bbreak-(words|all)\b/);
+    expect(name.className).not.toMatch(/\btruncate\b/);
+    const unreadable = root.querySelector('[data-token-use-node="10"]') as HTMLElement;
+    const reason = within(unreadable).getByText(/could not be read/);
+    expect(reason.className).toMatch(/\bbreak-words\b/);
+    expect(root.textContent).not.toContain('transcript_unreadable');
+    expect(root.textContent).not.toContain('observed_token_use');
+  });
+
+  it('wraps a long read error instead of clipping it', async () => {
+    const longError = `transcript read failed at ${'C:/Users/dev/.claude/projects/'.repeat(6)}session.jsonl`;
+    vi.mocked(invoke).mockImplementation((cmd: string) =>
+      cmd === 'get_mesh_token_use' ? Promise.reject(new Error(longError)) : Promise.resolve(null));
+    render(<div style={{ width: 240 }}><TokenUseTab /></div>);
+    const detail = await screen.findByText(longError);
+    expect(detail.className).toMatch(/overflow-wrap:anywhere|\bbreak-(words|all)\b/);
+    expect(detail.className).not.toMatch(/\btruncate\b/);
+  });
 });
 
 describe('NodeTokenUseSummary', () => {
@@ -177,4 +269,5 @@ describe('NodeTokenUseSummary', () => {
     const reason = await screen.findByText(/does not record token use/);
     expect(reason.getAttribute('data-availability')).toBe('unsupported');
   });
+
 });

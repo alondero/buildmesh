@@ -305,6 +305,18 @@ function meshTokenUseFixture(): MeshTokenUseReport {
   return {
     kind: 'observed_token_use', mesh_id: 1, period_days: 7, since: TOKEN_USE_SINCE,
     totals: sum(node => node.totals), subagent: sum(node => node.subagent), nodes,
+    circuit_runs: [
+      {
+        run_id: 41, circuit_id: 3, circuit_name: 'Fix triaged issues', state: 'running',
+        started_at: TOKEN_USE_SINCE + 400_000, ended_at: null, nodes: 2,
+        totals: tokenCounts(12_000, 30_500, 1_400_000, 64_000, 118),
+      },
+      {
+        run_id: 38, circuit_id: 3, circuit_name: 'Fix triaged issues', state: 'completed',
+        started_at: TOKEN_USE_SINCE + 100_000, ended_at: TOKEN_USE_SINCE + 160_000, nodes: 1,
+        totals: tokenCounts(4_100, 9_800, 520_000, 18_000, 41),
+      },
+    ],
   };
 }
 

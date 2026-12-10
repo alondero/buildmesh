@@ -97,3 +97,20 @@ export function nodeDisplayName(node: Pick<NodeTokenUse, 'node_name' | 'node_id'
   if (node.node_name === null) return `Removed node #${node.node_id}`;
   return node.removed ? `${node.node_name} (removed)` : node.node_name;
 }
+
+const RUN_STATE_LABELS: Record<string, string> = {
+  pending: 'Queued',
+  running: 'Running',
+  paused: 'Paused',
+  completed: 'Completed',
+  failed: 'Failed',
+  cancelled: 'Cancelled',
+};
+
+export function runStateLabel(state: string): string {
+  return RUN_STATE_LABELS[state] ?? 'Unknown state';
+}
+
+export function runTitle(run: { circuit_name: string; run_id: number }): string {
+  return `${run.circuit_name} · run #${run.run_id}`;
+}

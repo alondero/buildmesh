@@ -213,9 +213,19 @@ count as subagent use) and Codex (`event_msg` `token_count`
 by the reading so a replayed history is counted once). Every other harness
 reports `unsupported`, never zero. Triggers on `agent_nodes` record each
 `cli_session_id` a node holds in `agent_node_sessions`, so usage survives
-resume, continuation and `/clear` without each writer knowing about it. A read
+resume, continuation and `/clear` without each writer knowing about it. The
+session row keeps the harness the node was launched with
+(`spawn_configuration` `resolved.harness.harness`, else `provider`), and a read
+also tries the node's current harness format. A Circuit Run's figure is the
+requests of its steps' Agent Nodes between the run's `created_at` and, once
+completed, failed or cancelled, its `updated_at`, within the period; only
+runs with counted requests are listed, newest 20 first. The window is the
+run's, not each step's, so it is approximate: runs that share an Agent Node
+each count the same requests, and a paused or pending run keeps counting its
+nodes' later requests until it ends. A read
 starts at the stored offset of the last complete line
-(`agent_node_usage_sources`), and each request is one
+(`agent_node_usage_sources`), or from the start when the file shrank or kept
+its length with a new modification time, and each request is one
 `agent_node_usage_records` row whose counters take the larger value on
 conflict, so a request read mid-stream is completed later and a repeated one is
 counted once. Rows older than 30 days are not written, and at most once an

@@ -2045,7 +2045,9 @@ const AGENT_NODE_USAGE_DDL: &str = "
         BEGIN
             INSERT OR REPLACE INTO agent_node_usage_removed_nodes (node_id, mesh_id, name,
                 provider, path, env, use_worktree, worktree_name, worktree_path, project_scope)
-            VALUES (OLD.id, OLD.mesh_id, OLD.name, OLD.provider, OLD.path, OLD.env,
+            VALUES (OLD.id, OLD.mesh_id, OLD.name,
+                COALESCE(CASE WHEN json_valid(OLD.spawn_configuration) THEN NULLIF(json_extract(OLD.spawn_configuration, '$.resolved.harness.harness'), '') END, OLD.provider),
+                OLD.path, OLD.env,
                 OLD.use_worktree, OLD.worktree_name, OLD.worktree_path, OLD.project_scope);
         END;
     DROP TRIGGER IF EXISTS agent_node_sessions_on_insert;
@@ -2055,7 +2057,8 @@ const AGENT_NODE_USAGE_DDL: &str = "
         WHEN NEW.cli_session_id IS NOT NULL AND NEW.cli_session_id != ''
         BEGIN
             INSERT OR IGNORE INTO agent_node_sessions (node_id, session_id, mesh_id, provider)
-            VALUES (NEW.id, NEW.cli_session_id, NEW.mesh_id, NEW.provider);
+            VALUES (NEW.id, NEW.cli_session_id, NEW.mesh_id,
+                COALESCE(CASE WHEN json_valid(NEW.spawn_configuration) THEN NULLIF(json_extract(NEW.spawn_configuration, '$.resolved.harness.harness'), '') END, NEW.provider));
         END;
     DROP TRIGGER IF EXISTS agent_node_sessions_on_update;
     CREATE TRIGGER agent_node_sessions_on_update
@@ -2064,10 +2067,13 @@ const AGENT_NODE_USAGE_DDL: &str = "
         WHEN NEW.cli_session_id IS NOT NULL AND NEW.cli_session_id != ''
         BEGIN
             INSERT OR IGNORE INTO agent_node_sessions (node_id, session_id, mesh_id, provider)
-            VALUES (NEW.id, NEW.cli_session_id, NEW.mesh_id, NEW.provider);
+            VALUES (NEW.id, NEW.cli_session_id, NEW.mesh_id,
+                COALESCE(CASE WHEN json_valid(NEW.spawn_configuration) THEN NULLIF(json_extract(NEW.spawn_configuration, '$.resolved.harness.harness'), '') END, NEW.provider));
         END;
     INSERT OR IGNORE INTO agent_node_sessions (node_id, session_id, mesh_id, provider)
-        SELECT id, cli_session_id, mesh_id, provider FROM agent_nodes
+        SELECT id, cli_session_id, mesh_id,
+            COALESCE(CASE WHEN json_valid(agent_nodes.spawn_configuration) THEN NULLIF(json_extract(agent_nodes.spawn_configuration, '$.resolved.harness.harness'), '') END, agent_nodes.provider)
+        FROM agent_nodes
         WHERE cli_session_id IS NOT NULL AND cli_session_id != '';
 ";
 

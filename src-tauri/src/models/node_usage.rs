@@ -103,4 +103,22 @@ pub struct MeshTokenUseReport {
     pub totals: ObservedTokenCounts,
     pub subagent: ObservedTokenCounts,
     pub nodes: Vec<NodeTokenUse>,
+    pub circuit_runs: Vec<CircuitRunTokenUse>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "ObservedTokenUse.ts")]
+pub struct CircuitRunTokenUse {
+    #[ts(as = "i32")]
+    pub run_id: i64,
+    #[ts(as = "i32")]
+    pub circuit_id: i64,
+    pub circuit_name: String,
+    pub state: String,
+    #[ts(as = "i32")]
+    pub started_at: i64,
+    #[ts(as = "Option<i32>")]
+    pub ended_at: Option<i64>,
+    pub nodes: u32,
+    pub totals: ObservedTokenCounts,
 }

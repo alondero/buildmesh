@@ -85,6 +85,41 @@ fn a_replaced_shorter_transcript_is_read_from_the_start() {
 }
 
 #[test]
+fn a_transcript_rewritten_at_the_same_length_is_read_again_and_an_untouched_one_is_not() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("s1.jsonl");
+    append(
+        &path,
+        &format!("{}\n", claude_line("msg_a", 7, "2026-12-01T10:00:00Z")),
+    );
+    let first = scan_source(CounterFormat::Claude, &path, &SourceState::default(), false)
+        .unwrap()
+        .unwrap();
+    assert!(
+        scan_source(CounterFormat::Claude, &path, &first.state, false)
+            .unwrap()
+            .is_none()
+    );
+
+    fs::write(
+        &path,
+        format!("{}\n", claude_line("msg_b", 7, "2026-12-01T10:00:00Z")),
+    )
+    .unwrap();
+    let modified = (first.state.scanned_mtime_ms / 1000) + 5;
+    fs::OpenOptions::new()
+        .append(true)
+        .open(&path)
+        .unwrap()
+        .set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(modified as u64))
+        .unwrap();
+    let again = scan_source(CounterFormat::Claude, &path, &first.state, false)
+        .unwrap()
+        .expect("same length, new content");
+    assert_eq!(again.rows[0].key, "claude:msg_b");
+}
+
+#[test]
 fn codex_scan_carries_the_cumulative_totals_between_reads() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("rollout.jsonl");
@@ -213,6 +248,7 @@ fn mesh_report_sums_nodes_and_lists_largest_first_then_unavailable() {
         7,
         100,
         vec![unsupported, entry(2, 50, Observed), entry(3, 900, Observed)],
+        Vec::new(),
     );
     let order: Vec<i64> = report.nodes.iter().map(|n| n.node_id).collect();
     assert_eq!(order, vec![3, 2, 4]);
@@ -317,7 +353,34 @@ fn mesh_rollup_reads_live_and_removed_nodes_and_never_shows_an_unread_node_as_ze
                 .execute("DELETE FROM agent_nodes WHERE id = ?1", [gone])
                 .unwrap();
 
+            {
+                let conn = crate::db::write_conn();
+                conn.execute(
+                    "INSERT INTO autopilot_circuits (mesh_id, name) VALUES (?1, 'Triage')",
+                    [mesh_id],
+                )
+                .unwrap();
+                let circuit = conn.last_insert_rowid();
+                conn.execute(
+                    "INSERT INTO autopilot_circuit_runs (circuit_id, mesh_id, state, created_at) \
+                     VALUES (?1, ?2, 'running', datetime('now', '-1 hour'))",
+                    rusqlite::params![circuit, mesh_id],
+                )
+                .unwrap();
+                let run = conn.last_insert_rowid();
+                conn.execute(
+                    "INSERT INTO autopilot_circuit_run_steps (run_id, node_id, agent_node_id) \
+                     VALUES (?1, 'fix', ?2)",
+                    rusqlite::params![run, live],
+                )
+                .unwrap();
+            }
+
             let report = mesh_usage(mesh_id, 7).unwrap();
+            assert_eq!(report.circuit_runs.len(), 1);
+            assert_eq!(report.circuit_runs[0].circuit_name, "Triage");
+            assert_eq!(report.circuit_runs[0].nodes, 1);
+            assert_eq!(report.circuit_runs[0].totals.output_tokens, 30);
             let live_entry = by_id(&report, live);
             assert_eq!(live_entry.availability, TokenUseAvailability::Observed);
             assert_eq!(
@@ -379,6 +442,7 @@ fn only_a_session_whose_files_are_all_older_than_retention_is_stale() {
         node_id: 1,
         session_id: "s".into(),
         provider: provider.into(),
+        node_provider: provider.into(),
         sources,
     };
 
@@ -415,6 +479,12 @@ fn only_a_session_whose_files_are_all_older_than_retention_is_stale() {
     assert!(
         session_is_stale(&candidate("cursor", Vec::new()), cutoff),
         "no counters to lose"
+    );
+    let mut relaunched = candidate("cursor", vec![path(&recent)]);
+    relaunched.node_provider = "anthropic".into();
+    assert!(
+        !session_is_stale(&relaunched, cutoff),
+        "readable through the node's harness"
     );
 }
 

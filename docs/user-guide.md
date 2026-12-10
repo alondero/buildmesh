@@ -1488,6 +1488,10 @@ or "context"). Choose **24 h**, **7 days** or **30 days** at the top.
   figures, its number of sessions and how full its context window is. An
   agent you deleted stays in the list, marked **(removed)**, while its usage
   is in the period.
+- **Circuit runs** lists the Mesh's recent runs that used tokens, newest
+  first: the tokens its agents used between the run's start and its end, its
+  state and how many agents took part. Runs that share an agent each count
+  that agent's tokens.
 - **An agent with no figures says why** instead of showing zero: its tool does
   not record token counts, it has not started a session, or its session file
   is missing or cannot be read. It is not counted in the total.
