@@ -4,6 +4,68 @@
 
 use super::*;
 
+#[cfg(windows)]
+fn removed_within(dir: &std::path::Path, bound: std::time::Duration) -> std::io::Result<()> {
+    let deadline = std::time::Instant::now() + bound;
+    loop {
+        match std::fs::remove_dir(dir) {
+            Ok(()) => return Ok(()),
+            Err(error) if std::time::Instant::now() >= deadline => return Err(error),
+            Err(_) => std::thread::sleep(std::time::Duration::from_millis(50)),
+        }
+    }
+}
+
+#[cfg(windows)]
+#[test]
+fn a_command_past_its_deadline_takes_its_orphaned_descendants_with_it() {
+    use std::time::Duration;
+
+    let root = tempfile::tempdir().unwrap();
+    let dir = root.path().join("pinned");
+    std::fs::create_dir(&dir).unwrap();
+    let mut cmd = command_no_window("cmd");
+    cmd.args([
+        "/d",
+        "/q",
+        "/c",
+        "ping -n 2 127.0.0.1 >nul & cmd /d /c start /b ping -n 600 127.0.0.1 >nul 2>nul & ping -n 600 127.0.0.1 >nul",
+    ])
+    .current_dir(&dir);
+
+    let error = run_command_with_timeout(cmd, "hung tree", Duration::from_secs(3))
+        .expect_err("a command past its deadline must not report success");
+    assert!(error.contains("timed out"), "got: {error}");
+    removed_within(&dir, Duration::from_secs(20))
+        .expect("the orphaned descendant must die with the timed-out command");
+}
+
+#[cfg(windows)]
+#[test]
+fn a_command_that_finishes_leaves_its_background_descendants_running() {
+    use std::os::windows::process::CommandExt;
+    use std::time::Duration;
+
+    let root = tempfile::tempdir().unwrap();
+    let marker = root.path().join("background-finished");
+    let mut cmd = command_no_window("cmd");
+    cmd.current_dir(root.path()).raw_arg(
+        "/d /q /c start /b cmd /d /c \"ping -n 2 127.0.0.1 >nul & echo done>background-finished\" >nul 2>nul",
+    );
+
+    let output = run_command_with_timeout(cmd, "detaching command", Duration::from_secs(30))
+        .expect("the command finishes inside its deadline");
+    assert!(output.status.success());
+    let deadline = std::time::Instant::now() + Duration::from_secs(20);
+    while !marker.exists() && std::time::Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert!(
+        marker.exists(),
+        "the background process the command left running must finish its work"
+    );
+}
+
 /// The Job Object is the containment boundary, and it must be terminated even
 /// when the caller knows no pid. A shell that already exited leaves
 /// `process_id()` empty while the descendants it spawned keep running, and

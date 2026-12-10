@@ -19,6 +19,7 @@
  * passes the open state down so the chevron can advertise it.
  */
 import type { Provider } from "../api";
+import { ChevronDownIcon } from "../icons";
 import { ProviderIcon } from "../../components/Providers/ProviderIcon";
 
 export function SpawnSplitButton({
@@ -111,7 +112,7 @@ export function SpawnSplitButton({
         aria-expanded={menuOpen}
         aria-label={menuLabel ?? "Choose a launch configuration"}
       >
-        <span aria-hidden="true">▾</span>
+        <ChevronDownIcon size={16} />
       </button>
     </div>
   );

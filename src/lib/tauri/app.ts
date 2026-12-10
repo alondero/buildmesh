@@ -1,5 +1,7 @@
 import { _invoke, recentInFlightCommands } from './_invoke';
 import type { DiagnosticPaths } from '../../types/generated/DiagnosticPaths';
+import type { MachineLoad } from '../../types/generated/MachineLoad';
+import type { MeshTokenUseReport, NodeTokenUseReport } from '../../types/generated/ObservedTokenUse';
 
 export { startIpcMetrics } from './_invoke';
 
@@ -54,3 +56,12 @@ export const setTitlebarMaximizeMetrics = (metrics: {
  *  build, so an `import.meta.env.PROD` check alone can't tell them apart. */
 export const getAppIdentifier = () =>
   _invoke<string>('get_app_identifier');
+
+export const getMachineLoad = (windowSecs: number) =>
+  _invoke<MachineLoad>('get_machine_load', { windowSecs });
+
+export const getNodeTokenUse = (nodeId: number, periodDays: number) =>
+  _invoke<NodeTokenUseReport>('get_node_token_use', { nodeId, periodDays });
+
+export const getMeshTokenUse = (meshId: number, periodDays: number) =>
+  _invoke<MeshTokenUseReport>('get_mesh_token_use', { meshId, periodDays });

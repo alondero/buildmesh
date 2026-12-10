@@ -96,6 +96,7 @@ export const RUST_SIBLING_TESTS = {
   'src-tauri/src/agent/spawn/provision.rs': 'agent::spawn::provision_tests',
   'src-tauri/src/agent/spawn/reader.rs': 'agent::spawn::reader_tests',
   'src-tauri/src/agent/spawn/streams.rs': 'agent::spawn::streams_tests',
+  'src-tauri/src/companion/runner.rs': 'companion::tests',
   'src-tauri/src/db/circuit/operator_push.rs': 'db::circuit::operator_push_tests',
   // The queue and the recovery path carry no tests of their own: the circuit
   // suite the crate root declares covers them.

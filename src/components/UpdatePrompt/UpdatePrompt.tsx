@@ -94,14 +94,14 @@ function AvailablePrompt({
 }) {
   return (
     <Modal onClose={onDismiss} labelledBy="update-prompt-title" maxWidth="max-w-sm">
-      <h2 id="update-prompt-title" className="text-sm font-semibold text-text-primary mb-2">
+      <h2 id="update-prompt-title" className="text-meta font-semibold text-text-primary mb-2">
         Update available
       </h2>
-      <p className="text-xs text-text-muted mb-3" aria-live="polite">
+      <p className="text-micro text-text-muted mb-3" aria-live="polite">
         {summary.message}
       </p>
       {summary.notes && (
-        <pre className="text-xs text-text-secondary bg-bg-base/60 border border-border-subtle rounded-md p-2 mb-5 max-h-40 overflow-auto whitespace-pre-wrap">
+        <pre className="text-micro text-text-secondary bg-bg-base/60 border border-border-subtle rounded-md p-2 mb-5 max-h-40 overflow-auto whitespace-pre-wrap">
           {summary.notes}
         </pre>
       )}
@@ -109,14 +109,14 @@ function AvailablePrompt({
         <button
           type="button"
           onClick={onDismiss}
-          className="px-3 py-1.5 text-xs text-text-secondary hover:text-text-primary border border-border-subtle rounded-md transition-colors"
+          className="px-3 py-1.5 text-micro text-text-secondary hover:text-text-primary border border-border-subtle rounded-md transition-colors"
         >
           Later
         </button>
         <button
           type="button"
           onClick={() => void onInstall()}
-          className="px-3 py-1.5 text-xs font-medium rounded-md bg-accent-cyan/10 text-accent-cyan border border-accent-cyan/20 hover:bg-accent-cyan/20 transition-colors"
+          className="px-3 py-1.5 text-micro font-medium rounded-md bg-accent-cyan/10 text-accent-cyan border border-accent-cyan/20 hover:bg-accent-cyan/20 transition-colors"
           data-testid="update-prompt-install"
         >
           Install & Restart
@@ -156,10 +156,10 @@ function ProgressPrompt({
       maxWidth="max-w-sm"
       closeOnBackdrop={isDownloading}
     >
-      <h2 id="update-prompt-title" className="text-sm font-semibold text-text-primary mb-2">
+      <h2 id="update-prompt-title" className="text-meta font-semibold text-text-primary mb-2">
         Update in progress
       </h2>
-      <p className="text-xs text-text-muted mb-3" aria-live="polite" data-testid="update-prompt-status">
+      <p className="text-micro text-text-muted mb-3" aria-live="polite" data-testid="update-prompt-status">
         {title}
       </p>
       {visual && (
@@ -177,7 +177,7 @@ function ProgressPrompt({
               style={{ width: visual.pct === null ? '40%' : `${visual.pct * 100}%` }}
             />
           </div>
-          <p className="mt-1 text-xs text-text-muted">{visual.label}</p>
+          <p className="mt-1 text-micro text-text-muted">{visual.label}</p>
         </div>
       )}
       <div className="flex justify-end gap-2">
@@ -185,7 +185,7 @@ function ProgressPrompt({
           type="button"
           onClick={onCancel}
           disabled={!isDownloading}
-          className="px-3 py-1.5 text-xs text-text-secondary border border-border-subtle rounded-md hover:text-text-primary transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+          className="px-3 py-1.5 text-micro text-text-secondary border border-border-subtle rounded-md hover:text-text-primary transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           data-testid="update-prompt-cancel"
         >
           {isDownloading ? 'Cancel download' : 'Installing (cannot cancel)'}
@@ -195,7 +195,7 @@ function ProgressPrompt({
           disabled "Installing (cannot cancel)" label only half-covers
           the reassurance; the explicit "keep this window open" line
           is what a user skimming the modal looks for. */}
-      <p className="mt-3 text-xs text-text-muted">Keep this window open until the update finishes.</p>
+      <p className="mt-3 text-micro text-text-muted">Keep this window open until the update finishes.</p>
     </Modal>
   );
 }
@@ -211,17 +211,17 @@ function ReadyPrompt({
 }) {
   return (
     <Modal onClose={onDismiss} labelledBy="update-prompt-title" maxWidth="max-w-sm">
-      <h2 id="update-prompt-title" className="text-sm font-semibold text-text-primary mb-2">
+      <h2 id="update-prompt-title" className="text-meta font-semibold text-text-primary mb-2">
         Restart ready
       </h2>
-      <p className="text-xs text-text-muted mb-5" aria-live="polite" data-testid="update-prompt-status">
+      <p className="text-micro text-text-muted mb-5" aria-live="polite" data-testid="update-prompt-status">
         Buildmesh {summary.version} is installed. Restart to apply.
       </p>
       <div className="flex justify-end gap-2">
         <button
           type="button"
           onClick={onDismiss}
-          className="px-3 py-1.5 text-xs text-text-secondary hover:text-text-primary border border-border-subtle rounded-md transition-colors"
+          className="px-3 py-1.5 text-micro text-text-secondary hover:text-text-primary border border-border-subtle rounded-md transition-colors"
           data-testid="update-prompt-later"
         >
           Later
@@ -229,7 +229,7 @@ function ReadyPrompt({
         <button
           type="button"
           onClick={() => void onRestart()}
-          className="px-3 py-1.5 text-xs font-medium rounded-md bg-accent-cyan/10 text-accent-cyan border border-accent-cyan/20 hover:bg-accent-cyan/20 transition-colors"
+          className="px-3 py-1.5 text-micro font-medium rounded-md bg-accent-cyan/10 text-accent-cyan border border-accent-cyan/20 hover:bg-accent-cyan/20 transition-colors"
           data-testid="update-prompt-restart"
         >
           Restart now
@@ -261,13 +261,13 @@ function FailedPrompt({
     'Installing the update';
   return (
     <Modal onClose={onDismiss} labelledBy="update-prompt-title" maxWidth="max-w-sm">
-      <h2 id="update-prompt-title" className="text-sm font-semibold text-text-primary mb-2">
+      <h2 id="update-prompt-title" className="text-meta font-semibold text-text-primary mb-2">
         Update failed
       </h2>
-      <p className="text-xs text-text-muted mb-3" aria-live="assertive">
+      <p className="text-micro text-text-muted mb-3" aria-live="assertive">
         {phaseLabel} failed: {error}
       </p>
-      <p className="text-xs text-text-muted mb-5">
+      <p className="text-micro text-text-muted mb-5">
         You can retry, or download the latest release directly from GitHub
         and install it manually.
       </p>
@@ -276,7 +276,7 @@ function FailedPrompt({
           href={RELEASE_FALLBACK_URL}
           target="_blank"
           rel="noreferrer"
-          className="px-3 py-1.5 text-xs text-text-secondary hover:text-text-primary border border-border-subtle rounded-md transition-colors"
+          className="px-3 py-1.5 text-micro text-text-secondary hover:text-text-primary border border-border-subtle rounded-md transition-colors"
           data-testid="update-prompt-fallback"
         >
           Open GitHub releases
@@ -284,21 +284,21 @@ function FailedPrompt({
         <button
           type="button"
           onClick={onDismiss}
-          className="px-3 py-1.5 text-xs text-text-secondary hover:text-text-primary border border-border-subtle rounded-md transition-colors"
+          className="px-3 py-1.5 text-micro text-text-secondary hover:text-text-primary border border-border-subtle rounded-md transition-colors"
         >
           Dismiss
         </button>
         <button
           type="button"
           onClick={() => void onRetry()}
-          className="px-3 py-1.5 text-xs font-medium rounded-md bg-accent-cyan/10 text-accent-cyan border border-accent-cyan/20 hover:bg-accent-cyan/20 transition-colors"
+          className="px-3 py-1.5 text-micro font-medium rounded-md bg-accent-cyan/10 text-accent-cyan border border-accent-cyan/20 hover:bg-accent-cyan/20 transition-colors"
           data-testid="update-prompt-retry"
         >
           Retry
         </button>
       </div>
       {summary && (
-        <p className="mt-3 text-xs text-text-muted" data-testid="update-prompt-failed-summary">
+        <p className="mt-3 text-micro text-text-muted" data-testid="update-prompt-failed-summary">
           Target version: {summary.version}
         </p>
       )}

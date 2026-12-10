@@ -186,7 +186,7 @@ export function InfoTip({ label, children, testId, variant = 'info', triggerLabe
           data-dropdown-for={panelId}
           onMouseEnter={reveal}
           onMouseLeave={scheduleClose}
-          className="fixed z-[60] w-72 max-w-[min(20rem,calc(100vw-4rem))] overflow-y-auto overscroll-contain rounded-md border border-border-default bg-bg-overlay p-3 text-sm text-text-muted shadow-md animate-scale-in origin-top-left"
+          className="fixed z-[60] w-72 max-w-[min(20rem,calc(100vw-4rem))] overflow-y-auto overscroll-contain rounded-md border border-border-default bg-bg-overlay p-3 text-meta text-text-muted shadow-md animate-scale-in origin-top-left"
         >
           {children}
         </div>,

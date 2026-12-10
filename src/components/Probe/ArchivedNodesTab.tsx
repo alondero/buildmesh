@@ -300,7 +300,7 @@ export function ArchivedNodesTab({ meshId, meshPath }: { meshId?: number; meshPa
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Filter by message, branch, or worktree…"
-          className="flex-1 min-w-0 bg-bg-card border border-border-default rounded-md px-3 py-1.5 text-xs text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent-cyan"
+          className="flex-1 min-w-0 bg-bg-card border border-border-default rounded-md px-3 py-1.5 text-micro text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent-cyan"
           autoFocus
         />
       </ProbeToolbar>
@@ -329,10 +329,10 @@ export function ArchivedNodesTab({ meshId, meshPath }: { meshId?: number; meshPa
                   className="flex items-center gap-2 px-2 py-2 rounded-md hover:bg-bg-card transition-colors"
                 >
                   <div className="flex-1 min-w-0">
-                    <div className="text-sm text-text-primary truncate">{session.first_message}</div>
+                    <div className="text-meta text-text-primary truncate">{session.first_message}</div>
                     <div className="flex items-center gap-2 mt-0.5">
                       {session.branch && (
-                        <span className="text-2xs text-text-secondary font-mono">{session.branch}</span>
+                        <span className="text-micro text-text-secondary font-mono">{session.branch}</span>
                       )}
                       {/* Issue #2745 — the graphic violet accent is not
                           text-safe: it measured 4.25:1 on the row's hover
@@ -341,20 +341,20 @@ export function ArchivedNodesTab({ meshId, meshPath }: { meshId?: number; meshPa
                           text-safe step is the same rule the rest of the
                           violet text follows. */}
                       {session.worktree_name && (
-                        <span className="text-2xs text-accent-violet-strong font-mono">{session.worktree_name}</span>
+                        <span className="text-micro text-accent-violet-strong font-mono">{session.worktree_name}</span>
                       )}
                       {/* Issue #2332 — which harness owns the conversation,
                           stated before the user opens the picker. */}
                       {harnessLabel && (
                         <span
-                          className="text-2xs text-text-secondary"
+                          className="text-micro text-text-secondary"
                           data-testid={`archive-harness-${session.session_id}`}
                         >
                           {harnessLabel}
                         </span>
                       )}
                       {session.timestamp && (
-                        <span className="text-2xs text-text-secondary tabular-nums">{formatListTimestamp(session.timestamp)}</span>
+                        <span className="text-micro text-text-secondary tabular-nums">{formatListTimestamp(session.timestamp)}</span>
                       )}
                     </div>
                   </div>
@@ -409,7 +409,7 @@ export function ArchivedNodesTab({ meshId, meshPath }: { meshId?: number; meshPa
                       />
                     ) : (
                       <span
-                        className="text-2xs text-text-secondary"
+                        className="text-micro text-text-secondary"
                         title={resumeUnavailableReason(session)}
                       >
                         Resume unavailable

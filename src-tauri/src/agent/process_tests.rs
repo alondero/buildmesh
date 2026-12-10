@@ -1206,9 +1206,9 @@ fn kill_session_unblocks_idle_writer_promptly() {
     let recipe = SpawnRecipe {
         binary: if cfg!(windows) { "cmd.exe" } else { "/bin/sh" },
         base_args: if cfg!(windows) {
-            vec!["/c".into(), "exit".into(), "0".into()]
+            vec!["/c".into(), "ping -n 30 127.0.0.1 >nul".into()]
         } else {
-            vec!["-c".into(), "exit 0".into()]
+            vec!["-c".into(), "sleep 30".into()]
         },
         trailing_args: Vec::new(),
         windows_shell: WindowsShell::Direct,
@@ -1228,6 +1228,10 @@ fn kill_session_unblocks_idle_writer_promptly() {
 
     let pair = open_pty_pair(24, 80).expect("open pty pair");
     let child = spawn_child(&pair, cmd).expect("spawn child");
+    let job = child
+        .process_id()
+        .and_then(crate::process_util::JobHandle::contain);
+    assert_eq!(job.is_some(), cfg!(windows));
     let writer = pair.master.take_writer().expect("take writer");
 
     let writer_exited = Arc::new(AtomicBool::new(false));
@@ -1263,7 +1267,7 @@ fn kill_session_unblocks_idle_writer_promptly() {
             master: pair.master,
             reader_alive: Arc::new(AtomicBool::new(true)),
             deliberate_kill: Arc::new(AtomicBool::new(false)),
-            job: None,
+            job,
             reader_handle: None,
             spawn_start: std::time::Instant::now(),
             mesh_id: 0,

@@ -116,7 +116,7 @@ export function DiffOverlayShell({
         <button
           type="button"
           onClick={onClose}
-          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-accent-cyan/10 text-accent-cyan font-medium text-xs hover:bg-accent-cyan/20 transition-colors border border-accent-cyan/20 shrink-0"
+          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-accent-cyan/10 text-accent-cyan font-medium text-micro hover:bg-accent-cyan/20 transition-colors border border-accent-cyan/20 shrink-0"
         >
           <svg
             width="14"
@@ -142,7 +142,7 @@ export function DiffOverlayShell({
           data-testid="diff-view-toggle"
           onClick={toggleViewMode}
           title={viewMode === 'split' ? 'Switch to unified view' : 'Switch to split view'}
-          className="ml-auto inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs text-text-secondary hover:text-accent-cyan hover:bg-bg-card transition-colors border border-border-subtle shrink-0"
+          className="ml-auto inline-flex items-center gap-1 px-2 py-1 rounded-md text-micro text-text-secondary hover:text-accent-cyan hover:bg-bg-card transition-colors border border-border-subtle shrink-0"
         >
           {viewMode === 'split' ? '⬛⬛ Split' : '⬛ Unified'}
         </button>
@@ -150,7 +150,7 @@ export function DiffOverlayShell({
           <DiffQuickActionsButtons actions={quickActions} />
         )}
         <span
-          className={`text-text-muted text-xs shrink-0 ${quickActions ? '' : 'ml-auto'}`}
+          className={`text-text-muted text-micro shrink-0 ${quickActions ? '' : 'ml-auto'}`}
           title={modeLabel.title}
         >
           {modeLabel.text}
@@ -173,7 +173,7 @@ function DiffQuickActionsButtons({ actions }: { actions: DiffQuickActions }) {
         type="button"
         onClick={actions.onStageFile}
         title="Stage this file"
-        className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs text-text-secondary hover:text-accent-green hover:bg-bg-card transition-colors border border-border-subtle"
+        className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-micro text-text-secondary hover:text-accent-green hover:bg-bg-card transition-colors border border-border-subtle"
       >
         Stage File
       </button>
@@ -181,7 +181,7 @@ function DiffQuickActionsButtons({ actions }: { actions: DiffQuickActions }) {
         type="button"
         onClick={actions.onRevertFile}
         title="Revert this file's changes"
-        className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs text-text-secondary hover:text-accent-red hover:bg-bg-card transition-colors border border-border-subtle"
+        className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-micro text-text-secondary hover:text-accent-red hover:bg-bg-card transition-colors border border-border-subtle"
       >
         Revert File
       </button>
@@ -189,7 +189,7 @@ function DiffQuickActionsButtons({ actions }: { actions: DiffQuickActions }) {
         type="button"
         onClick={actions.onCopyDiff}
         title="Copy this file's diff to the clipboard"
-        className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs text-text-secondary hover:text-accent-cyan hover:bg-bg-card transition-colors border border-border-subtle"
+        className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-micro text-text-secondary hover:text-accent-cyan hover:bg-bg-card transition-colors border border-border-subtle"
       >
         Copy Diff
       </button>

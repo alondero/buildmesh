@@ -12,6 +12,8 @@ const { TAURI_DEV_HOST: host, BUILDMESH_VITE_CACHE_DIR: cacheDir } = process.env
 //
 // `npm run build` runs both back-to-back so a single build pass produces
 // everything tauri-build needs to embed.
+const keepFontsAsFiles = (filePath: string) => (filePath.endsWith(".woff2") ? false : undefined);
+
 export default defineConfig(async ({ mode }) => {
   const isMobile = mode === "mobile";
 
@@ -30,8 +32,9 @@ export default defineConfig(async ({ mode }) => {
       ? {
           outDir: "../dist/mobile",
           emptyOutDir: true,
+          assetsInlineLimit: keepFontsAsFiles,
         }
-      : undefined,
+      : { assetsInlineLimit: keepFontsAsFiles },
 
     clearScreen: false,
     server: {

@@ -22,6 +22,7 @@ vi.mock('../../src/lib/tauri', () => ({
   dismissWorktreeCleanup: vi.fn(),
   diagnoseWorktreeCleanupBlockers: vi.fn(),
   releaseWorktreeCleanupBlocker: vi.fn(),
+  releaseWorktreeCleanupHandles: vi.fn(),
 }));
 
 const HOLDER = {
@@ -30,6 +31,9 @@ const HOLDER = {
   executable_path: 'C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe',
   reason: 'working-directory',
   detail: 'C:/repo/.claude/worktrees/agent-node/child',
+  handle_count: 1,
+  exited: false,
+  recommended_action: 'end-process',
 };
 
 function blockedRow(overrides: Partial<PendingWorktreeRemoval> = {}): PendingWorktreeRemoval {
@@ -55,7 +59,7 @@ function openWith(entries: PendingWorktreeRemoval[]) {
     loading: false,
     blockers: {},
     actionStatus: {},
-    pendingKill: null,
+    pendingAction: null,
   });
 }
 
@@ -69,7 +73,7 @@ const ROW: PendingWorktreeRemoval = blockedRow({
 
 describe('BlockedCleanupDialog (#2139)', () => {
   beforeEach(() => {
-    useBlockedCleanupStore.setState({ entries: [], isOpen: false, loading: false, blockers: {}, actionStatus: {} });
+    useBlockedCleanupStore.setState({ entries: [], isOpen: false, loading: false, blockers: {}, actionStatus: {}, pendingAction: null });
     const writeText = vi.fn(() => Promise.resolve());
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
     vi.mocked(api.retryWorktreeCleanup).mockReset().mockResolvedValue({ status: 'still-blocked', record: ROW });
@@ -135,6 +139,9 @@ describe('BlockedCleanupDialog (#2139)', () => {
             executable_path: 'C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe',
             reason: 'working-directory',
             detail: 'C:/repo/.claude/worktrees/agent-node/child',
+            handle_count: 1,
+            exited: false,
+            recommended_action: 'end-process',
           },
         ],
       },
@@ -195,11 +202,98 @@ describe('BlockedCleanupDialog (#2139)', () => {
     await vi.waitFor(() => expect(screen.getByText(/powershell\.exe \(pid 5212\)/)).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: /end process/i }));
 
-    expect(useBlockedCleanupStore.getState().pendingKill).not.toBeNull();
+    expect(useBlockedCleanupStore.getState().pendingAction).not.toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /^Cancel$/ }));
 
-    expect(useBlockedCleanupStore.getState().pendingKill).toBeNull();
+    expect(useBlockedCleanupStore.getState().pendingAction).toBeNull();
     expect(api.releaseWorktreeCleanupBlocker).not.toHaveBeenCalled();
+  });
+
+  it('lets a program that only has the folder open be released, and never offers to end an exited one', () => {
+    openWith([ROW]);
+    useBlockedCleanupStore.setState({
+      blockers: {
+        [ROW.worktree_path]: [
+          { ...HOLDER, pid: 200, name: 'explorer.exe', reason: 'open-handle', handle_count: 3, recommended_action: 'release-handles' },
+          { ...HOLDER, pid: 300, exited: true, recommended_action: 'release-handles' },
+          { ...HOLDER, pid: 400, name: 'buildmesh.exe', reason: 'open-handle', recommended_action: 'none' },
+        ],
+      },
+    });
+    render(<BlockedCleanupDialog />);
+
+    const buttonsOf = (text: RegExp) =>
+      within(screen.getByText(text).closest('li') as HTMLElement)
+        .queryAllByRole('button')
+        .map((button) => button.textContent);
+    expect(buttonsOf(/explorer\.exe \(pid 200\) — has the folder open — 3 open handles/)).toEqual([
+      'Release handles',
+      'End process',
+    ]);
+    expect(buttonsOf(/powershell\.exe \(pid 300\).*already exited/)).toEqual(['Release handles']);
+    expect(buttonsOf(/buildmesh\.exe \(pid 400\)/)).toEqual([]);
+  });
+
+  it('says a released program keeps running, and that an exited one has nothing left to lose', async () => {
+    openWith([ROW]);
+    vi.mocked(api.releaseWorktreeCleanupHandles).mockReset().mockResolvedValue(3);
+    useBlockedCleanupStore.setState({
+      blockers: {
+        [ROW.worktree_path]: [
+          { ...HOLDER, pid: 200, name: 'explorer.exe', reason: 'open-handle', handle_count: 3, recommended_action: 'release-handles' },
+          { ...HOLDER, pid: 300, exited: true, recommended_action: 'release-handles' },
+        ],
+      },
+    });
+    render(<BlockedCleanupDialog />);
+    const confirmText = () => {
+      const dialogs = document.querySelectorAll('[role="dialog"]');
+      return dialogs[dialogs.length - 1] as HTMLElement;
+    };
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Release handles' })[1]);
+    expect(confirmText().textContent).toMatch(/already exited/);
+    expect(confirmText().textContent).toMatch(/nothing that is still running is affected/);
+    fireEvent.click(screen.getByRole('button', { name: /^Cancel$/ }));
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Release handles' })[0]);
+    expect(confirmText().textContent).toContain('explorer.exe (pid 200)');
+    expect(confirmText().textContent).toMatch(/keeps running/);
+    expect(api.releaseWorktreeCleanupHandles).not.toHaveBeenCalled();
+
+    fireEvent.click(within(confirmText()).getByRole('button', { name: 'Release handles' }));
+    await vi.waitFor(() =>
+      expect(api.releaseWorktreeCleanupHandles).toHaveBeenCalledWith(ROW.worktree_path, 200),
+    );
+    expect(api.releaseWorktreeCleanupBlocker).not.toHaveBeenCalled();
+  });
+
+  it('force remove names what will be ended and what will only be released before doing either', async () => {
+    openWith([ROW]);
+    vi.mocked(api.releaseWorktreeCleanupBlocker).mockReset().mockResolvedValue(undefined);
+    vi.mocked(api.releaseWorktreeCleanupHandles).mockReset().mockResolvedValue(3);
+    vi.mocked(api.diagnoseWorktreeCleanupBlockers).mockResolvedValue([
+      HOLDER,
+      { ...HOLDER, pid: 200, name: 'explorer.exe', reason: 'open-handle', handle_count: 3, recommended_action: 'release-handles' },
+    ]);
+    render(<BlockedCleanupDialog />);
+
+    fireEvent.click(screen.getByRole('button', { name: /force remove/i }));
+    await vi.waitFor(() => expect(useBlockedCleanupStore.getState().pendingAction).not.toBeNull());
+
+    const dialogs = document.querySelectorAll('[role="dialog"]');
+    const confirm = dialogs[dialogs.length - 1] as HTMLElement;
+    expect(confirm.textContent).toMatch(/End, along with every process it started: powershell\.exe \(pid 5212\)/);
+    expect(confirm.textContent).toMatch(/Close the handles held inside the folder by: explorer\.exe \(pid 200\)/);
+    expect(confirm.textContent).toMatch(/Those programs keep running/);
+    expect(api.releaseWorktreeCleanupBlocker).not.toHaveBeenCalled();
+    expect(api.releaseWorktreeCleanupHandles).not.toHaveBeenCalled();
+
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Force remove' }));
+    await vi.waitFor(() =>
+      expect(api.releaseWorktreeCleanupHandles).toHaveBeenCalledWith(ROW.worktree_path, 200),
+    );
+    expect(api.releaseWorktreeCleanupBlocker).toHaveBeenCalledWith(ROW.worktree_path, 5212);
   });
 
   it('offers no kill button before a process was diagnosed', () => {

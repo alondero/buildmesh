@@ -1,6 +1,5 @@
 import { DestinationRow } from '../DestinationRow';
-import { PROBE_TAB_DEFINITIONS } from '../../lib/probeContext';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useClickOutside } from '../../hooks/useClickOutside';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { useUIStore } from '../../stores/uiStore';
@@ -11,22 +10,9 @@ import { TerminalTextSize } from './ZoomControl';
 import { TOOL_DISCOVERY_TILES } from '../CommandOmnibar/toolDiscovery';
 import { dropdownId } from '../../lib/dropdownId';
 
-/**
- * Title-bar overflow for inspector tools without a dedicated title-bar button.
- * Shares the palette's tool order, labels, contextual help, and inspector icons.
- *
- * It is a disclosure dialog rather than an ARIA `menu` on purpose: the panel
- * holds plain buttons, so Tab order, Enter, and Escape all work without a
- * roving-tabindex implementation — the same contract `ZoomControl` already
- * establishes for the popover in this cluster (Escape returns focus to the
- * trigger; an outside click closes without stealing focus).
- */
 
 const OVERFLOW_ID = dropdownId('titlebar', 'tools-overflow');
 
-// Usage and Notifications already have dedicated title-bar buttons (Usage
-// joins the utility rows below when its pill is folded).
-const ENTRIES = TOOL_DISCOVERY_TILES.filter(entry => entry.tab !== 'usage' && entry.tab !== 'notifications');
 const USAGE_TILE = TOOL_DISCOVERY_TILES.find(entry => entry.tab === 'usage');
 
 /** Lucide `ellipsis` — the conventional overflow affordance. */
@@ -45,11 +31,6 @@ function MoreIcon({ className }: { className?: string }) {
   );
 }
 
-/**
- * `includeUtilities` — below `UTILITIES_IN_BAR_MIN_WIDTH` the title bar folds
- * its Usage, Zoom, Settings and Mobile pills into this panel (#2421): progressive
- * disclosure that keeps each utility labelled and keyboard reachable.
- */
 export function TitleBarOverflow({ includeUtilities = false }: { includeUtilities?: boolean }) {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -67,26 +48,21 @@ export function TitleBarOverflow({ includeUtilities = false }: { includeUtilitie
   useClickOutside(open ? OVERFLOW_ID : null, () => setOpen(false));
   useEscapeKey(closeAndReturnFocus, open);
 
-  // Active styling tracks the disclosure; the tooltip names the open tool.
-  // Usage has its own bar button unless it is folded into this panel below
-  // 1700px, so it is named here only in the folded case.
-  const activeEntry = (includeUtilities && probeTab === 'usage' ? USAGE_TILE : undefined) ?? ENTRIES.find((entry) => entry.tab === probeTab);
+  useEffect(() => { if (!includeUtilities) setOpen(false); }, [includeUtilities]);
+
+  if (!includeUtilities) return null;
 
   return (
     <div className="relative" data-dropdown-for={open ? OVERFLOW_ID : undefined}>
       <HeaderPillButton
         buttonRef={triggerRef}
         testId="titlebar-overflow"
-        ariaLabel="More tools"
+        ariaLabel="More"
         ariaExpanded={open}
         ariaHasPopup="dialog"
         ariaControls={open ? OVERFLOW_ID : undefined}
         onClick={() => setOpen((value) => !value)}
-        title={
-          probeOpen && activeEntry
-            ? `${activeEntry.title} is open in the inspector`
-            : 'Open more tools'
-        }
+        title={usageOpen ? 'Usage is open in the inspector' : 'Usage, terminal text size, settings and mobile access'}
         label="More"
         active={open}
         icon={<MoreIcon className="h-4 w-4 shrink-0" />}
@@ -99,8 +75,7 @@ export function TitleBarOverflow({ includeUtilities = false }: { includeUtilitie
           data-testid="titlebar-overflow-panel"
           className="absolute right-0 top-full z-50 mt-1 max-h-[calc(100dvh-4rem)] w-84 overflow-y-auto rounded-md border border-border-default bg-bg-card p-1 shadow-md animate-scale-in origin-top-right"
         >
-          {includeUtilities && (
-            <>
+          <>
               <DestinationRow
                 onClick={() => {
                   openProbeTab('usage');
@@ -145,28 +120,7 @@ export function TitleBarOverflow({ includeUtilities = false }: { includeUtilitie
                 icon={MobileIcon}
                 label="Mobile remote access"
               />
-              <div className="mx-2 my-1 h-px bg-border-subtle" />
-            </>
-          )}
-          {ENTRIES.map((entry) => {
-            const Icon = PROBE_TAB_DEFINITIONS[entry.tab].icon;
-            const isActive = probeOpen && probeTab === entry.tab;
-            return (
-              <DestinationRow
-                key={entry.tab}
-                onClick={() => {
-                  openProbeTab(entry.tab);
-                  closeAndReturnFocus();
-                }}
-                data-testid={`titlebar-overflow-${entry.tab}`}
-                aria-current={isActive ? 'true' : undefined}
-                icon={Icon}
-                label={entry.title}
-                description={entry.description}
-                active={isActive}
-              />
-            );
-          })}
+          </>
         </div>
       )}
     </div>

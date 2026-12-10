@@ -73,12 +73,7 @@ fn write_probe(dir: &std::path::Path, body: &str) -> std::path::PathBuf {
     } else {
         "#!/bin/sh\ncat \"$(dirname \"$0\")/catalog-output.txt\"\n".to_string()
     };
-    std::fs::write(&executable, script).unwrap();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o700)).unwrap();
-    }
+    crate::env::test_helpers::write_executable(&executable, script);
     std::fs::write(dir.join("catalog-output.txt"), body).unwrap();
     executable
 }
@@ -138,12 +133,7 @@ fn unsupported_and_failed_catalog_probes_fail_closed() {
     } else {
         "#!/bin/sh\nexit 1\n"
     };
-    std::fs::write(&executable, script).unwrap();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o700)).unwrap();
-    }
+    crate::env::test_helpers::write_executable(&executable, script);
     let error = discover(
         &CATALOG_TEST_ADAPTER,
         ModelCatalogTarget {
@@ -242,12 +232,7 @@ echo %BM_CATALOG_HOME%
 printf '%s\n' \"$BM_CATALOG_HOME\"
 "
     };
-    std::fs::write(&executable, script).unwrap();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o700)).unwrap();
-    }
+    crate::env::test_helpers::write_executable(&executable, script);
     let target = |login_home| ModelCatalogTarget {
         executable: Some(&executable),
         runtime: None,
@@ -299,7 +284,7 @@ fn codex_catalog_probes_remove_inherited_credential_overrides() {
     } else {
         "#!/bin/sh\n[ -z \"$OPENAI_API_KEY\" ] || exit 42\n[ -z \"$OPENAI_BASE_URL\" ] || exit 43\n[ -z \"$CODEX_API_KEY\" ] || exit 44\n[ -z \"$CODEX_ACCESS_TOKEN\" ] || exit 45\ncat \"$(dirname \"$0\")/catalog-output.txt\"\n"
     };
-    std::fs::write(&executable, script).unwrap();
+    crate::env::test_helpers::write_executable(&executable, script);
 
     let result = discover_with_cache_ttl(
         &crate::agent::provider::adapters::CODEX,
@@ -348,7 +333,7 @@ fn opencode_catalog_probes_remove_inherited_config_overrides() {
     } else {
         "#!/bin/sh\n[ -z \"$OPENCODE_CONFIG\" ] || exit 42\n[ -z \"$OPENCODE_CONFIG_CONTENT\" ] || exit 43\n[ -z \"$OPENCODE_CONFIG_DIR\" ] || exit 44\ncat \"$(dirname \"$0\")/catalog-output.txt\"\n"
     };
-    std::fs::write(&executable, script).unwrap();
+    crate::env::test_helpers::write_executable(&executable, script);
 
     let result = discover_with_cache_ttl(
         &crate::agent::provider::adapters::OPENCODE2,

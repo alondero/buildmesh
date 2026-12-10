@@ -1,25 +1,3 @@
-/**
- * The read seam for "what is the user looking at" (issue #2529).
- *
- * View Mode, the selected Mesh, and the active Agent Node stay in their own
- * stores. This hook is the only place that joins them into the effective
- * scope. It delegates to `deriveScope` and `resolveSingleNode` and does not
- * restate either rule. `readScope` is the same assembly for imperative
- * readers (keyboard traversal) that cannot call a hook.
- *
- * Mesh names are opt-in. The title bar asks for them; the canvas does not,
- * because subscribing the grid to the Mesh list re-renders every terminal
- * on a rename.
- *
- * Card selections stay out of this snapshot. A utility toggle is per card,
- * and folding `nodeActivityStore.selections` into every scope consumer would
- * re-render the grid for a change one card already subscribes to. The member
- * rule itself lives here as `selectedActivityMember`, so the card does not
- * own a second chain. `diffLensDiverged` is the diff overlay's close rule,
- * moved here for the same reason: it compares the raw focus and Mesh
- * selection, which are not the derived grid Mesh.
- */
-
 import { useMemo } from 'react';
 import { useMeshStore, type Mesh } from '../stores/meshStore';
 import { useAgentNodeStore, useAllAgentNodes, type AgentNode } from '../stores/agentNodeStore';
@@ -35,24 +13,15 @@ import {
 const NO_MESH_NAMES: readonly Mesh[] = [];
 
 export interface Scope extends DerivedScope {
-  /** Anchoring Mesh id. Null when the grid is cross-Mesh or Mesh Grid has no selection. */
   scopeMeshId: number | null;
-  /** Nodes the scope shows right now. The same array as `visibleNodes`. */
   scopedNodes: readonly AgentNode[];
-  /**
-   * The node Single mode solos, from `resolveSingleNode`. Null in every grid
-   * mode, where the canvas shows `scopedNodes` rather than one node.
-   */
   currentNodeId: number | null;
   currentNode: AgentNode | null;
-  /** Sidebar selection, including a Mesh that is not the grid's anchor. */
   selectedMeshId: number | null;
-  /** Focused Agent Node, before the Single-mode fallback. */
   activeNodeId: number | null;
 }
 
 export interface ScopeReadOptions {
-  /** Resolve anchoring-Mesh display names. Leave this off on the canvas. */
   meshNames?: boolean;
 }
 
@@ -142,12 +111,6 @@ export function useScope(options?: ScopeReadOptions): Scope {
   );
 }
 
-/**
- * Close a diff when focus or the selected Mesh leaves the lens it was opened
- * on. A null captured node (every pull-request diff) does not count as a node
- * change, and a cleared Mesh selection does not count as a Mesh change.
- * Selecting the diff's own Mesh is not a divergence.
- */
 export function diffLensDiverged(
   scope: Pick<Scope, 'activeNodeId' | 'selectedMeshId'>,
   captured: { nodeId: number | null; meshId: number },
@@ -157,11 +120,6 @@ export function diffLensDiverged(
   return nodeChanged || meshChanged;
 }
 
-/**
- * Which member a Node Activity card shows. The active member wins, then the
- * card's own selection, then the card root. Selections that name a node
- * outside the card do not count.
- */
 export function selectedActivityMember(
   members: readonly { id: number }[],
   activeNodeId: number | null,

@@ -106,7 +106,7 @@ export function PrDiffView({ diff }: PrDiffViewProps) {
   // render.
   if (prNumber === undefined) {
     return (
-      <div className="h-full flex items-center justify-center text-accent-red text-xs px-3 text-center">
+      <div className="h-full flex items-center justify-center text-accent-red text-micro px-3 text-center">
         PR diff opened without a prNumber
       </div>
     );
@@ -114,7 +114,7 @@ export function PrDiffView({ diff }: PrDiffViewProps) {
 
   if (error) {
     return (
-      <div className="h-full flex items-center justify-center text-accent-red text-xs px-3 text-center">
+      <div className="h-full flex items-center justify-center text-accent-red text-micro px-3 text-center">
         {error}
       </div>
     );
@@ -131,7 +131,7 @@ export function PrDiffView({ diff }: PrDiffViewProps) {
   if (diff.filePath === '') {
     if (files.length === 0) {
       return (
-        <div className="h-full flex items-center justify-center text-text-muted text-xs">
+        <div className="h-full flex items-center justify-center text-text-muted text-micro">
           No files changed in this PR
         </div>
       );
@@ -154,7 +154,7 @@ export function PrDiffView({ diff }: PrDiffViewProps) {
   const file = files.find((f) => f.filename === diff.filePath);
   if (!file) {
     return (
-      <div className="h-full flex items-center justify-center text-text-muted text-xs px-3 text-center">
+      <div className="h-full flex items-center justify-center text-text-muted text-micro px-3 text-center">
         File {diff.filePath} not in this PR
       </div>
     );
@@ -187,7 +187,7 @@ function PrFileList({
        *  a lie here (we're diffing head against the PR's base, but
        *  "vs base" overloads the term with the local merge-base meaning);
        *  "PR #N" is unambiguous and matches the chip users clicked. */}
-      <div className="sticky top-0 z-20 flex items-center gap-2 px-3 py-1.5 bg-bg-overlay border-b border-border-subtle text-xs">
+      <div className="sticky top-0 z-20 flex items-center gap-2 px-3 py-1.5 bg-bg-overlay border-b border-border-subtle text-micro">
         <span className="text-text-secondary font-medium">
           {files.length} {files.length === 1 ? 'file' : 'files'} in PR #{prNumber}
         </span>
@@ -219,7 +219,7 @@ function PrFileList({
               <span className={`font-bold w-3 flex-shrink-0 ${meta.color}`} title={meta.label}>
                 {meta.letter}
               </span>
-              <span className="flex-1 truncate font-mono text-xs min-w-0">
+              <span className="flex-1 truncate font-mono text-micro min-w-0">
                 {file.previous_filename && file.previous_filename !== file.filename && (
                   <span className="text-text-secondary">
                     {file.previous_filename} <span aria-hidden="true">→</span>{' '}
@@ -229,12 +229,12 @@ function PrFileList({
                 <span className="text-text-primary">{name}</span>
               </span>
               {file.additions > 0 && (
-                <span className="text-accent-green flex-shrink-0 font-mono text-xs">
+                <span className="text-accent-green flex-shrink-0 font-mono text-micro">
                   +{file.additions}
                 </span>
               )}
               {file.deletions > 0 && (
-                <span className="text-accent-red flex-shrink-0 font-mono text-xs">
+                <span className="text-accent-red flex-shrink-0 font-mono text-micro">
                   -{file.deletions}
                 </span>
               )}
@@ -256,7 +256,7 @@ function PrPatch({ file }: { file: PrFileEntry }) {
   // Render an "Binary file" placeholder rather than a blank pane.
   if (file.patch === '') {
     return (
-      <div className="h-full flex items-center justify-center text-text-muted text-xs italic px-3 text-center">
+      <div className="h-full flex items-center justify-center text-text-muted text-micro italic px-3 text-center">
         Binary file not shown
       </div>
     );
@@ -265,7 +265,7 @@ function PrPatch({ file }: { file: PrFileEntry }) {
   const hunks = parsePatchIntoHunks(file.patch);
 
   return (
-    <div className="font-mono text-xs leading-5">
+    <div className="font-mono text-micro leading-5">
       {hunks.map((hunk, i) => (
         <HunkBlock key={i} hunk={hunk} last={i === hunks.length - 1} />
       ))}

@@ -55,7 +55,7 @@ export function MeshColorPicker({ value, onChange, labelId }: MeshColorPickerPro
             {selected && (
               <span
                 aria-hidden
-                className="text-2xs font-bold leading-none"
+                className="text-micro font-bold leading-none"
                 style={{ color: swatchInk(p.hex) }}
               >
                 ✓
@@ -86,13 +86,13 @@ export function MeshColorPicker({ value, onChange, labelId }: MeshColorPickerPro
         {isCustom ? (
           <span
             aria-hidden
-            className="text-2xs font-bold leading-none"
+            className="text-micro font-bold leading-none"
             style={{ color: swatchInk(value) }}
           >
             ✓
           </span>
         ) : (
-          <span className="text-text-muted text-xs leading-none">+</span>
+          <span className="text-text-muted text-micro leading-none">+</span>
         )}
         <input
           type="color"

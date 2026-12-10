@@ -11,7 +11,9 @@ The threat is not hypothetical for this repository specifically. The release
 job holds `contents: write` and the updater signing keys
 (`TAURI_SIGNING_PRIVATE_KEY`), so a mutable `uses:` tag in a workflow that the
 release path reaches is remote code execution with the authority to sign an
-update that every installed client will trust.
+update that every installed client will trust. The Android release key has a
+second path: `android-dev.yml` signs a development APK on pushes to `main`,
+each after its own full-profile `verify.yml` run on that commit.
 
 ## What runs, and where
 
@@ -23,7 +25,9 @@ update that every installed client will trust.
 
 The CI job is not one of the three required status checks, so a supply-chain
 failure blocks the release (the `release` job `needs: verify`, which runs the
-whole `verify.yml` graph) rather than the merge. Promoting it to a required
+whole `verify.yml` graph) and the development APK (`android-dev.yml`'s
+`publish` job `needs` the same full-profile graph on the pushed commit) rather
+than the merge. Promoting it to a required
 merge check is a deliberate future step, not an omission — see
 [Not yet a required check](#not-yet-a-required-check).
 
@@ -311,16 +315,22 @@ top-level block rather than adding to it, which is what keeps `verify` in
 `release.yml` from escalating to `contents: write` through the release job
 alongside it.
 
-- `verify.yml`, `build.yml`, `android.yml`, `release.yml`:
+- `verify.yml`, `build.yml`, `android.yml`, `android-dev.yml`, `release.yml`:
   `contents: read` at the top level.
-- `release.yml`'s `release` job alone holds `contents: write`, for creating the
-  GitHub Release and uploading artifacts.
+- In `release.yml`, only the jobs that create, upload to or inspect the draft
+  release hold `contents: write`: `release`, `macos-release`,
+  `macos-candidate-audit`, `updater-feed` and `android-release`. Its `verify`
+  job stays read-only.
+- `android-dev.yml`'s `publish` job holds `contents: write`, for creating the
+  `android-dev` anchor tag once and replacing that prerelease's assets.
 - `build.yml`'s `alert-on-failure` holds `issues: write` to open the weekly
   failure-tracking issue.
 
 Secrets stay away from untrusted pull-request code by trigger, not by
-convention: `release.yml` runs only on a `v*` tag, so the signing keys are never
-in scope for a pull request. There is no `pull_request_target` trigger in this
+convention: `release.yml` runs only on a `v*` tag, and `android-dev.yml`, which
+signs the development APK with the Android release key, only on a push to `main`
+of this repository and only after its own verification of that commit passes,
+so the signing keys are never in scope for a pull request. There is no `pull_request_target` trigger in this
 repository, which is what would otherwise be the way to run fork code with
 repository secrets.
 

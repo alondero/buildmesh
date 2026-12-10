@@ -127,21 +127,8 @@ export function AttentionCard({
             {node.name}
           </span>
         </div>
-        <div
-          style={{
-            fontSize: 11,
-            color: "var(--text-faint)",
-            marginTop: 4,
-            overflow: "hidden",
-            textOverflow: "ellipsis",
-            whiteSpace: "nowrap",
-            textAlign: "left",
-          }}
-        >
-          Mesh: {meshName ?? "Unknown"}
-        </div>
         <div className="node-attention-meta">
-          {node.branch ? `⎇ ${node.branch}` : "No branch reported"} ·{" "}
+          {meshName ?? "Unknown mesh"} · {node.branch || "No branch reported"} ·{" "}
           {providerLabel}
         </div>
         {circuitRun && <div className="node-circuit-line" data-testid={`node-circuit-${node.id}`} data-needs-you={needsYou(circuitRun)}>{circuitStatusLine(circuitRun)}</div>}

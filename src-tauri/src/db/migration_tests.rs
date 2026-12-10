@@ -20,7 +20,7 @@ mod tests {
         )
         .unwrap();
         conn.execute("INSERT INTO agent_nodes(id,mesh_id,name,path,use_worktree,worktree_name,worktree_path) VALUES(1,1,'legacy','/repo/family/parents',1,'legacy','/owned/legacy')", []).unwrap();
-        conn.execute_batch("ALTER TABLE agent_nodes DROP COLUMN project_scope; UPDATE app_settings SET value='48' WHERE key='schema_version';").unwrap();
+        conn.execute_batch("DROP TRIGGER agent_node_sessions_on_delete; ALTER TABLE agent_nodes DROP COLUMN project_scope; UPDATE app_settings SET value='48' WHERE key='schema_version';").unwrap();
         for _ in 0..2 {
             crate::db::init_schema(&conn).unwrap();
             let node = crate::db::agent_node::get_agent_node_by_id_inner(&conn, 1).unwrap();
@@ -87,9 +87,11 @@ mod tests {
             [],
         )
         .unwrap();
-        conn.execute(
-            "ALTER TABLE agent_nodes DROP COLUMN spawn_configuration",
-            [],
+        conn.execute_batch(
+            "DROP TRIGGER agent_node_sessions_on_insert;
+             DROP TRIGGER agent_node_sessions_on_update;
+             DROP TRIGGER agent_node_sessions_on_delete;
+             ALTER TABLE agent_nodes DROP COLUMN spawn_configuration;",
         )
         .unwrap();
         crate::db::init_schema(&conn).unwrap();
@@ -2974,4 +2976,97 @@ fn v53_restores_mesh_custom_commands_as_an_empty_ordered_list() {
         )
         .expect("the upgraded database must expose the column");
     assert_eq!(stored, "[]");
+}
+
+#[test]
+fn v54_adds_node_usage_tables_and_backfills_current_sessions() {
+    let conn = rusqlite::Connection::open_in_memory().unwrap();
+    crate::db::init_schema(&conn).unwrap();
+    conn.execute_batch(
+        "INSERT INTO meshes (id, name, path) VALUES (1, 'API', 'C:/api');
+         INSERT INTO agent_nodes (id, mesh_id, name, path, provider, cli_session_id)
+             VALUES (10, 1, 'live', 'C:/api', 'codex', 'sess-live'),
+                    (11, 1, 'fresh', 'C:/api', 'claude', NULL);
+         DROP TRIGGER agent_node_sessions_on_insert;
+         DROP TRIGGER agent_node_sessions_on_update;
+         DROP TRIGGER agent_node_sessions_on_delete;
+         DROP TABLE agent_node_sessions;
+         DROP TABLE agent_node_usage_sources;
+         DROP TABLE agent_node_usage_records;
+         DROP TABLE agent_node_usage_removed_nodes;
+         UPDATE app_settings SET value = '53' WHERE key = 'schema_version';",
+    )
+    .unwrap();
+
+    crate::db::init_schema(&conn).unwrap();
+    let snapshot = |conn: &rusqlite::Connection| -> Vec<(i64, String, i64, String)> {
+        let mut stmt = conn
+            .prepare(
+                "SELECT node_id, session_id, mesh_id, provider FROM agent_node_sessions \
+                 ORDER BY node_id, session_id",
+            )
+            .unwrap();
+        stmt.query_map([], |row| {
+            Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+        })
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap()
+    };
+    assert_eq!(
+        snapshot(&conn),
+        vec![(10, "sess-live".to_string(), 1, "codex".to_string())],
+        "the current session is backfilled; a node without one adds nothing"
+    );
+    let version: String = conn
+        .query_row(
+            "SELECT value FROM app_settings WHERE key = 'schema_version'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(version, crate::db::migrations::SCHEMA_VERSION.to_string());
+    for table in [
+        "agent_node_usage_sources",
+        "agent_node_usage_records",
+        "agent_node_usage_removed_nodes",
+    ] {
+        let present: bool = conn
+            .query_row(
+                "SELECT COUNT(*) > 0 FROM sqlite_master WHERE type = 'table' AND name = ?1",
+                [table],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert!(present, "{table} must exist after the upgrade");
+    }
+
+    conn.execute(
+        "UPDATE agent_nodes SET cli_session_id = 'sess-next' WHERE id = 10",
+        [],
+    )
+    .unwrap();
+    let after_resume = snapshot(&conn);
+    assert_eq!(after_resume.len(), 2);
+
+    crate::db::init_schema(&conn).unwrap();
+    assert_eq!(
+        snapshot(&conn),
+        after_resume,
+        "a second initialisation changes nothing"
+    );
+
+    conn.execute("DELETE FROM agent_nodes WHERE id = 10", [])
+        .unwrap();
+    let removed: String = conn
+        .query_row(
+            "SELECT name FROM agent_node_usage_removed_nodes WHERE node_id = 10",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(
+        removed, "live",
+        "a removed node keeps where its transcripts are"
+    );
 }

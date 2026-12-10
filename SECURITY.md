@@ -100,8 +100,9 @@ finds is in scope, and fixing it is a separate issue from the harness.
 
 ## Where credentials are stored
 
-On Windows, provider API keys (MiniMax, Kimi, OpenRouter, custom endpoints)
-and the OpenCode and Antigravity sign-in tokens are held in **Windows
+On Windows, provider API keys (MiniMax, Kimi, OpenRouter, custom endpoints),
+the SubQ API key used by the optional SubQ Snap Circuit classifier, and the
+OpenCode and Antigravity sign-in tokens are held in **Windows
 Credential Manager**, scoped to your Windows user. They are not written to
 `preferences.json` or its `.bak` backup. A `preferences.json` written by an
 older version is cleaned the first time the new version starts: its keys move

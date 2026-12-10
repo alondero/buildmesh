@@ -119,7 +119,7 @@ circuit_agent_pool_size: number | null,
 /**
  * Claude Code launch configuration used for Circuit classification, independent of agent defaults.
  */
-circuit_classifier_provider: string | null, 
+circuit_classifier_provider: string | null, subq_api_key: string | null, 
 /**
  * **Application-level harness defaults** (issue #1148 / #1150) — a
  * sparse map keyed by stable harness profile id (the id the Spawn Menu

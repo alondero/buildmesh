@@ -186,7 +186,6 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         // In-app auto-update (issue #826). `updater` checks the GitHub Releases
         // feed configured in tauri.conf.json and verifies each package against
         // the committed minisign pubkey; `process` provides the `relaunch()`
@@ -285,6 +284,7 @@ pub fn run() {
             commands::agent_node::dismiss_worktree_cleanup,
             commands::agent_node::diagnose_worktree_cleanup_blockers,
             commands::agent_node::release_worktree_cleanup_blocker,
+            commands::agent_node::release_worktree_cleanup_handles,
             commands::agent_node::rename_agent_node,
             commands::agent_node::update_agent_node_positions,
             commands::agent_node::regenerate_agent_node,
@@ -328,6 +328,7 @@ pub fn run() {
             commands::preferences::set_app_naming_provider,
             commands::preferences::set_app_circuit_agent_pool_size,
             commands::preferences::set_circuit_classifier_provider,
+            commands::preferences::set_subq_api_key,
             commands::preferences::set_app_confirm_before_quit,
             // The opt-in DevTools (CDP) port (issue #2836). A startup switch:
             // it takes effect on the next launch.
@@ -641,6 +642,9 @@ pub fn run() {
             commands::agent_node_discovery::import_discovered_agent_node,
             // Usage
             commands::usage::get_provider_meters,
+            commands::machine_load::get_machine_load,
+            commands::node_usage::get_node_token_use,
+            commands::node_usage::get_mesh_token_use,
             // Observed Muse session telemetry (issue #1680). Node-scoped MSP
             // counters — not a Usage Meter and never remaining account quota.
             commands::muse::get_muse_session_telemetry,
@@ -1138,6 +1142,8 @@ fn run_profile_startup(
     // back after a session degrades. Off the hot path; opt out with
     // `BUILDMESH_DIAG=0`, retune with `BUILDMESH_DIAG_INTERVAL_MS`.
     diagnostics::start_sampler(log_dir.clone(), app.get_webview_window("main"));
+
+    services::machine_load::start();
 
     // Issue #2836 — the DevTools port was resolved before the app was built
     // (the window had to exist before the setting could be read), so the log

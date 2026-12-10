@@ -61,7 +61,7 @@ export function HarnessLoginMenu({ option, anchor, keyboard, logins, configurati
 
   const close = () => { onClose(); anchor.focus({ preventScroll: true }); };
   const limitedLiveStatus = hasLimitedLiveStatus(option.capabilities);
-  const rowClass = (index: number) => `min-w-0 flex-1 px-3 py-1.5 text-left text-xs focus:outline-none ${
+  const rowClass = (index: number) => `min-w-0 flex-1 px-3 py-1.5 text-left text-micro focus:outline-none ${
     index === active ? 'bg-bg-selection text-text-primary' : 'text-text-primary'}`;
 
   return createPortal(
@@ -140,7 +140,7 @@ export function HarnessLoginMenu({ option, anchor, keyboard, logins, configurati
               </button>
               {!unavailable && <button type="button" tabIndex={-1} aria-label={`${login.label} configurations`}
                 aria-haspopup="menu" aria-expanded={submenu?.login.id === login.id}
-                className="px-2 text-xs text-text-secondary hover:bg-bg-selection"
+                className="px-2 text-micro text-text-secondary hover:bg-bg-selection"
                 onClick={(e) => {
                   const row = e.currentTarget.previousElementSibling as HTMLElement;
                   setSubmenu({ login, anchor: row, keyboard: true });

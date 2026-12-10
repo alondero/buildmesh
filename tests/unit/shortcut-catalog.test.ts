@@ -40,7 +40,6 @@ describe('shortcutCatalog', () => {
 
   it('surfaces the canonical window-global shortcuts (issue #731 acceptance criteria)', () => {
     const actions = new Set(SHORTCUT_CATALOG.map(s => s.action));
-    // From src/App.tsx Tauri global-shortcut registrations:
     expect(actions.has('new-agent')).toBe(true);
     expect(actions.has('toggle-maximize-grid')).toBe(true);
     expect(actions.has('arrow-left')).toBe(true);

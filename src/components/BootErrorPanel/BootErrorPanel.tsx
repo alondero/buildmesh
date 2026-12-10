@@ -97,7 +97,7 @@ export function BootErrorPanel({ error, onRetry, busy = false }: Props) {
               logs) can tell a boot failure from a mid-session crash. */}
           <h1 className="text-xl font-semibold">Couldn&apos;t initialize Buildmesh</h1>
         </div>
-        <div className="text-sm text-text-secondary">
+        <div className="text-meta text-text-secondary">
           Buildmesh failed to load its initial state. The raw error is
           below — you can copy it for a bug report.
         </div>
@@ -105,7 +105,7 @@ export function BootErrorPanel({ error, onRetry, busy = false }: Props) {
             `break-all` so a long `%APPDATA%` path can be copied and wraps
             rather than overflowing the card. */}
         {logPath && (
-          <div className="text-sm text-text-secondary">
+          <div className="text-meta text-text-secondary">
             Details have also been written to{' '}
             <code
               data-testid="boot-log-path"
@@ -119,7 +119,7 @@ export function BootErrorPanel({ error, onRetry, busy = false }: Props) {
             ErrorBoundary: a fixed-height scrollable surface so a long
             stack trace can't blow up the layout, and the user can
             copy/paste without opening devtools. */}
-        <pre className="text-xs text-text-primary bg-bg-base border border-border-subtle rounded-md p-3 overflow-auto max-h-64">
+        <pre className="text-micro text-text-primary bg-bg-base border border-border-subtle rounded-md p-3 overflow-auto max-h-64">
           {error}
         </pre>
         <button
