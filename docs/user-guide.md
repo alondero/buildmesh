@@ -396,8 +396,11 @@ Reviewer configuration changes apply atomically to reviewers whose steps have
 not started; an already-started reviewer requires a fresh review. Enter activates
 the focused confirmation button; Escape rejects the pending action.
 
-Close the Omnibar to continue working while Companion runs. The violet title-bar
-pill reopens progress and offers cancellation. A toast reports completion.
+Close the Omnibar to continue working while Companion runs. While it runs, the
+violet title-bar pill reopens progress and offers cancellation; once it
+finishes, the pill goes away and a toast reports the outcome. An error toast
+stays readable in the notifications history (the bell) after the toast itself
+fades, so a failed task does not leave a permanent mark in the title bar.
 **Cancel task** stops inference and prevents subsequent actions; an operation
 already provisioning a node finishes before cancellation settles. Completed
 spawns remain visible and are not rolled back. Tasks are single-intent and
