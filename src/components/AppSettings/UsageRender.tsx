@@ -26,12 +26,13 @@
  * surface is config-only.
  */
 
+import { useEffect, useState, type ReactNode } from 'react';
 import type { ProviderAccount, ProviderMeters } from '../../lib/tauri';
 import type { UsageWindow, BillingBalance, UsageAmount, UsageMeter } from '../../lib/tauri';
 import { ProviderIcon } from '../Providers/ProviderIcon';
 import { SafeLink } from '../shared/SafeLink';
 import { OpenExternalIcon } from '../shared/OpenExternalIcon';
-import { formatRelativeAge } from '../../lib/time';
+import { formatRelativeAge, formatResetCountdown } from '../../lib/time';
 import { getUsageAmountPacePercent, getUsageWindowPacePercent } from '../../lib/usagePace';
 
 function PaceTick({ percent }: { percent: number | null }) {
@@ -45,6 +46,49 @@ function PaceTick({ percent }: { percent: number | null }) {
       className="absolute -top-0.5 -bottom-0.5 w-0.5 -ml-px rounded-full bg-text-primary/80 pointer-events-none"
       style={{ left: `${percent}%` }}
     />
+  );
+}
+
+function ResetCountdown({ resetsAt, ownRow = false }: { resetsAt: string | null; ownRow?: boolean }) {
+  const [, setTick] = useState(0);
+  const now = new Date();
+  const remainingMs = resetsAt ? Date.parse(resetsAt) - now.getTime() : Number.NaN;
+  const countdown = resetsAt ? formatResetCountdown(resetsAt, now) : null;
+  useEffect(() => {
+    if (countdown == null) return undefined;
+    const id = window.setTimeout(() => setTick((n) => n + 1), (remainingMs % 60_000) + 1);
+    return () => window.clearTimeout(id);
+  });
+  if (!resetsAt || countdown == null) return null;
+  const absolute = new Date(resetsAt).toLocaleString();
+  const text = (
+    <time
+      data-testid="usage-reset"
+      dateTime={new Date(resetsAt).toISOString()}
+      aria-label={`${countdown}, at ${absolute}`}
+      title={`Resets ${absolute}`}
+      className="text-text-muted tabular-nums whitespace-nowrap cursor-default"
+    >
+      {countdown}
+    </time>
+  );
+  return ownRow ? <p className="text-micro pt-1">{text}</p> : text;
+}
+
+function MeterLabelRow({ label, labelClassName, resetsAt, value }: {
+  label: string;
+  labelClassName: string;
+  resetsAt: string | null;
+  value: ReactNode;
+}) {
+  return (
+    <div data-testid="usage-label-row" className="flex justify-between items-baseline gap-2 text-micro mb-1">
+      <div className="flex flex-wrap items-baseline gap-x-2 min-w-0">
+        <span className={`${labelClassName} truncate max-w-full`} title={label}>{label}</span>
+        <ResetCountdown resetsAt={resetsAt} />
+      </div>
+      {value}
+    </div>
   );
 }
 
@@ -65,10 +109,12 @@ export function UsageBar({ window }: { window: UsageWindow }) {
   const periodElapsedPct = getUsageWindowPacePercent(window);
   return (
     <div className="mt-2 first:mt-0">
-      <div className="flex justify-between items-baseline gap-2 text-micro mb-1">
-        <span className="text-text-secondary truncate" title={window.label}>{window.label}</span>
-        <span className="font-mono text-text-muted shrink-0">{display}</span>
-      </div>
+      <MeterLabelRow
+        label={window.label}
+        labelClassName="text-text-secondary"
+        resetsAt={window.resetsAt}
+        value={<span className="font-mono text-text-muted shrink-0">{display}</span>}
+      />
       <div className="relative">
         <div className="h-1.5 bg-bg-card rounded-full overflow-hidden">
           <div
@@ -78,9 +124,6 @@ export function UsageBar({ window }: { window: UsageWindow }) {
         </div>
         <PaceTick percent={periodElapsedPct} />
       </div>
-      {window.resetsAt && (
-        <p className="text-micro text-text-muted mt-1 tabular-nums">Resets: {new Date(window.resetsAt).toLocaleString()}</p>
-      )}
     </div>
   );
 }
@@ -119,12 +162,16 @@ function AmountMeter({ amount, uncapped }: { amount: UsageAmount; uncapped: bool
       {uncapped && <p className="text-micro text-text-secondary">No individual limit</p>}
       {amount.usedPercent != null && (
         <div className="pt-1">
-          <div className="flex justify-between gap-2 text-micro mb-1">
-            <span className="text-text-muted">Usage</span>
-            <span className="font-mono text-text-primary shrink-0">
-              {amount.usedPercent.toFixed(1)}%
-            </span>
-          </div>
+          <MeterLabelRow
+            label="Usage"
+            labelClassName="text-text-muted"
+            resetsAt={amount.resetsAt}
+            value={(
+              <span className="font-mono text-text-primary shrink-0">
+                {amount.usedPercent.toFixed(1)}%
+              </span>
+            )}
+          />
           <div className="relative">
             <div className="h-1.5 bg-bg-card rounded-full overflow-hidden">
               <div
@@ -136,11 +183,7 @@ function AmountMeter({ amount, uncapped }: { amount: UsageAmount; uncapped: bool
           </div>
         </div>
       )}
-      {amount.resetsAt && (
-        <p className="text-micro text-text-muted pt-1 tabular-nums break-words">
-          Resets: {new Date(amount.resetsAt).toLocaleString()}
-        </p>
-      )}
+      {amount.usedPercent == null && <ResetCountdown resetsAt={amount.resetsAt} ownRow />}
     </div>
   );
 }

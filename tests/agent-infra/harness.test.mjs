@@ -583,7 +583,7 @@ test('isolated', async () => {
 });
 function repo(t) {
   const cwd = mkdtempSync(join(tmpdir(), 'buildmesh-harness-'));
-  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  t.after(() => rmSync(cwd, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   const git = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   git('init', '-q');
   git('config', 'user.name', 'Harness test');
