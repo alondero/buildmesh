@@ -348,7 +348,9 @@ fn a_launch_carries_the_state_report_variables() {
             ),
             (
                 "BUILDMESH_PERCH_TURN_MARKER".to_string(),
-                r"C:\Users\u\AppData\Roaming\perch-settings\41\turn-started".to_string()
+                node.join(super::state_report::MARKER_FILE)
+                    .to_string_lossy()
+                    .into_owned()
             ),
         ]
     );
