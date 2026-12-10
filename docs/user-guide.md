@@ -278,7 +278,7 @@ select it again to close it. Reopening returns to the tool you last had open.
 To choose a specific tool first, press `Ctrl + K` (or click the search field)
 and choose **Project Files**, **Agent Changes**, **Project Settings**,
 **Repository**, **GitHub Issues**, **GitHub Pull Requests**, **Circuits**,
-**Agent History**, **Notes**, or **Machine Load**. Inside the open inspector,
+**Agent History**, **Notes**, **Machine Load**, or **Token Use**. Inside the open inspector,
 the row of icons at the top switches between the tools you have opened — hover
 an icon for its name — and the grid button beside them lists every tool.
 The command palette's empty search shows compact rows with a name and
@@ -1477,6 +1477,48 @@ Limits to know:
 - **The estimate needs history.** For the first minute the status reads
   **Measuring**, and the estimate is marked as early. With no agents in the
   window it shows spare capacity instead of a count.
+
+## See how many tokens each agent and Mesh has used
+
+**Token Use** shows how many tokens each agent in the selected Mesh has used,
+and the Mesh's total, so you can tell which agent is using the most. Open it
+from the inspector's grid button or the command palette (search for "tokens"
+or "context"). Choose **24 h**, **7 days** or **30 days** at the top.
+
+- **The Mesh total comes first**, with requests, input, output, cache read and
+  cache write, and how much of it subagents used.
+- **Agents** lists every agent in the Mesh, the largest first, with its own
+  figures, its number of sessions and how full its context window is. An
+  agent you deleted stays in the list, marked **(removed)**, while its usage
+  is in the period.
+- **Circuit runs** lists the Mesh's recent runs that used tokens, newest
+  first: the tokens its agents used between the run's start and its end, its
+  state and how many agents took part. Runs that share an agent each count
+  that agent's tokens.
+- **An agent with no figures says why** instead of showing zero: its tool does
+  not record token counts, it has not started a session, or its session file
+  is missing or cannot be read. It is not counted in the total.
+
+The same figures for one agent, over seven days, are in the card that opens
+when you rest the pointer on the agent in the sidebar, and in its **⋯** menu
+above the action rows. Select **Mesh** in the menu to open Token Use.
+
+These are the counts the agent's own session files record. They are not your
+plan's remaining allowance and not what you are billed: for those, use
+**Usage**. The Usage view does not show Token Use figures.
+
+Limits to know:
+
+- **Claude Code and Codex only.** Other agent tools do not record token counts
+  in a form Buildmesh can read yet.
+- **Kept for 30 days.** Older requests are removed.
+- **Counted from the session files on this computer.** An agent resumed under a
+  new session keeps its earlier sessions' usage. A session whose files were
+  deleted before Buildmesh read them is not counted.
+- **Read when you look.** Buildmesh reads new lines from the session files
+  when you open Token Use, an agent's card or its menu, and every 30 seconds
+  while Token Use is open, so the first view of a long session can take a
+  moment.
 
 ## Diagnose a slow hub
 
