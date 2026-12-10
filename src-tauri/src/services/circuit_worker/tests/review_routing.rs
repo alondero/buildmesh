@@ -367,7 +367,8 @@ fn review_verdict_falls_back_without_classifier_backend() {
     view.context.set("source.review_preset", "1");
     // Absent backend: the classifier yields nothing, so the gate reads
     // the report's explicit verdict instead of parking.
-    let absent_backend = |_: &str| -> Option<Classification> { None };
+    let absent_backend =
+        |_: crate::circuit::classifier::Query<'_>| -> Option<Classification> { None };
     assert_eq!(
         classify_gate_report(
             &view,
@@ -416,7 +417,8 @@ fn review_verdict_falls_back_without_classifier_backend() {
             "verdict",
             SessionStatus::Ready,
             "Approved. No remaining findings.",
-            |prompt| {
+            |query| {
+                let prompt = query.prompt();
                 assert!(prompt.contains("explicitly approves"));
                 Some(Classification::Working)
             }
@@ -431,7 +433,8 @@ fn review_verdict_falls_back_without_classifier_backend() {
             "verdict",
             SessionStatus::AwaitingInput,
             "Allow tests?",
-            |prompt| {
+            |query| {
+                let prompt = query.prompt();
                 assert!(prompt.contains("explicitly approves"));
                 Some(Classification::Blocked)
             }

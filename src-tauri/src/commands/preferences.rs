@@ -1321,11 +1321,37 @@ mod resolved_view_tests {
 
 #[command]
 pub fn set_circuit_classifier_provider(provider: Option<String>) -> Result<(), String> {
+    set_circuit_classifier_provider_from(&preferences::ambient_store()?, provider)
+}
+
+pub fn set_circuit_classifier_provider_from(
+    store: &preferences::PreferencesStore,
+    provider: Option<String>,
+) -> Result<(), String> {
     let provider = provider.filter(|value| !value.trim().is_empty());
+    let mut prefs = store.load()?;
     if let Some(selection) = provider.as_deref() {
-        crate::circuit::classifier::resolve(selection)?;
+        crate::circuit::classifier::validate(&prefs, selection)?;
     }
-    let mut prefs = preferences::load()?;
     prefs.circuit_classifier_provider = provider;
-    preferences::save(prefs)
+    store.save(prefs)
+}
+
+#[command]
+pub async fn set_subq_api_key(key: Option<String>) -> Result<(), String> {
+    crate::commands::run_blocking("set_subq_api_key", move || {
+        set_subq_api_key_blocking(&preferences::ambient_store()?, key)
+    })
+    .await
+}
+
+pub fn set_subq_api_key_blocking(
+    store: &preferences::PreferencesStore,
+    key: Option<String>,
+) -> Result<(), String> {
+    let mut prefs = store.load()?;
+    prefs.subq_api_key = key
+        .map(|key| key.trim().to_owned())
+        .filter(|key| !key.is_empty());
+    store.save(prefs)
 }

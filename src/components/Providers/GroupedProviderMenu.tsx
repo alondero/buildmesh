@@ -49,15 +49,18 @@ export interface GroupedProviderMenuProps {
    *  modifier hint). Omitted when undefined. */
   footer?: ReactNode;
   /** Context-owned action before the shared harness choices (e.g. Current). */
-  leadingAction?: {
-    id: string;
-    option?: SpawnOption;
-    current?: boolean;
-    label: string;
-    title?: string;
-    testId?: string;
-    onSelect: () => void;
-  };
+  leadingAction?: LeadingAction | LeadingAction[];
+}
+
+export interface LeadingAction {
+  id: string;
+  option?: SpawnOption;
+  current?: boolean;
+  label: string;
+  title?: string;
+  testId?: string;
+  unavailableReason?: string;
+  onSelect: () => void;
 }
 
 /** Harness-grouped Spawn Menu. Parent rows launch defaults; their disclosure
@@ -68,6 +71,10 @@ export function GroupedProviderMenu({
   mode = 'spawn', footer, leadingAction, initialProviderId, initialConfigurationId, searchRef, onManageConfigurations,
 }: GroupedProviderMenuProps) {
   const [submenu, setSubmenu] = useState<{ option: SpawnOption; anchor: HTMLElement; keyboard: boolean } | null>(null);
+  const leadingActions = useMemo(
+    () => (leadingAction === undefined ? [] : Array.isArray(leadingAction) ? leadingAction : [leadingAction]),
+    [leadingAction],
+  );
   const initialConfigurationRow = initialConfigurationId
     ? providers.find((row) => row.configuration?.id === initialConfigurationId)
     : undefined;
@@ -140,7 +147,7 @@ export function GroupedProviderMenu({
   // two rows.
   useAriaMenu({
     rootRef: menuRef,
-    itemCount: flatItems.length + (leadingAction ? 1 : 0),
+    itemCount: flatItems.length + leadingActions.length,
     itemSelector: '[data-spawn-id]',
     activeIndex,
     setActiveIndex,
@@ -175,9 +182,9 @@ export function GroupedProviderMenu({
   // row, since the wire contract pairs `id = harness_id[:provider_id]`).
   const flatIndexById = useMemo(() => {
     const map = new Map<string, number>();
-    flatItems.forEach((it, i) => map.set(it.id, i + (leadingAction ? 1 : 0)));
+    flatItems.forEach((it, i) => map.set(it.id, i + leadingActions.length));
     return map;
-  }, [flatItems, leadingAction]);
+  }, [flatItems, leadingActions.length]);
   const submenuHarnessId = submenu?.option.harness_id;
   const recipes = useMemo(
     () => configurationsEnabled ? providers.filter(row => row.configuration && (!filter || filter(row))) : [],
@@ -238,24 +245,29 @@ export function GroupedProviderMenu({
         }
       }}
     >
-      {leadingAction && <div role="presentation" data-regenerate-section={leadingAction.current ? 'current' : undefined} className="border-b border-border-subtle">
-        <button type="button" role="menuitem" tabIndex={activeIndex === 0 ? 0 : -1}
-          data-spawn-id={leadingAction.id} data-spawn-harness={leadingAction.option?.harness_id}
-          data-is-current={leadingAction.current ? 'true' : undefined} data-testid={leadingAction.testId}
-          disabled={Boolean(leadingAction.option?.unavailable_reason)} title={leadingAction.title}
-          onClick={leadingAction.onSelect}
-          onMouseEnter={(event) => {
-            if (editing.current) return;
-            setSubmenu(null);
-            event.currentTarget.focus({ preventScroll: true });
-          }}
-          onFocus={() => setActiveIndex(0)}
-          className={`w-full text-left px-3 py-1.5 text-micro text-text-primary font-medium focus:outline-none flex items-center gap-2 ${activeIndex === 0 ? 'bg-bg-selection' : ''}`}
-        >
-          {leadingAction.option && <ProviderIcon providerId={leadingAction.option.provider_id ?? leadingAction.option.harness_id} className="h-3.5 w-3.5 shrink-0" />}
-          <span className="flex-1 truncate">{leadingAction.label}</span>
-          {leadingAction.current && <span className="text-micro uppercase tracking-wider text-text-secondary">current</span>}
-        </button>
+      {leadingActions.length > 0 && <div role="presentation" data-regenerate-section={leadingActions.some(action => action.current) ? 'current' : undefined} className="border-b border-border-subtle">
+        {leadingActions.map((action, index) => {
+          const unavailable = action.unavailableReason ?? action.option?.unavailable_reason;
+          return (
+            <button key={action.id} type="button" role="menuitem" tabIndex={activeIndex === index ? 0 : -1}
+              data-spawn-id={action.id} data-spawn-harness={action.option?.harness_id}
+              data-is-current={action.current ? 'true' : undefined} data-testid={action.testId}
+              disabled={Boolean(unavailable)} title={action.title ?? action.unavailableReason}
+              onClick={action.onSelect}
+              onMouseEnter={(event) => {
+                if (editing.current) return;
+                setSubmenu(null);
+                event.currentTarget.focus({ preventScroll: true });
+              }}
+              onFocus={() => setActiveIndex(index)}
+              className={`w-full text-left px-3 py-1.5 text-micro text-text-primary font-medium focus:outline-none flex items-center gap-2 ${activeIndex === index ? 'bg-bg-selection' : ''}`}
+            >
+              {action.option && <ProviderIcon providerId={action.option.provider_id ?? action.option.harness_id} className="h-3.5 w-3.5 shrink-0" />}
+              <span className="min-w-0 flex-1"><span className="block truncate">{action.label}</span>{action.unavailableReason && <span className="block whitespace-normal font-normal text-text-secondary">{action.unavailableReason}</span>}</span>
+              {action.current && <span className="text-micro uppercase tracking-wider text-text-secondary">current</span>}
+            </button>
+          );
+        })}
       </div>}
       {groups.map(([groupKey, options]) => (
         <div key={groupKey} role="presentation" data-spawn-group={groupKey} className="border-b border-border-subtle last:border-b-0">

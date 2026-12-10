@@ -798,6 +798,7 @@ fn redacting_preferences_alone_strips_every_credential_field() {
     // the cause instead of surfacing as an opaque "the bundle leaked api_key".
     let raw = br#"{
       "minimax_api_key": "minimax-SECRET",
+      "subq_api_key": "subq-SECRET",
       "provider_accounts": [
         {"id": "a", "api_key": "sk-ant-SECRET"},
         {"id": "b", "api_key": "sk-oai-SECRET"},
@@ -809,6 +810,7 @@ fn redacting_preferences_alone_strips_every_credential_field() {
     assert!(!contains(text.as_bytes(), b"api_key"), "got: {text}");
     assert!(!contains(text.as_bytes(), b"minimax-SECRET"), "got: {text}");
     assert!(!contains(text.as_bytes(), b"sk-ant-SECRET"), "got: {text}");
+    assert!(!contains(text.as_bytes(), b"subq-SECRET"), "got: {text}");
     assert!(
         text.contains("\"id\": \"a\""),
         "account identity survives: {text}"

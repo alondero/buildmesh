@@ -87,6 +87,13 @@ export interface SpawnOptionPickerProps {
   /** Visual density: `sm` for the Probe panel, `md` for the Settings modal. */
   size?: 'sm' | 'md';
   className?: string;
+  extraChoices?: SpawnOptionExtraChoice[];
+}
+
+export interface SpawnOptionExtraChoice {
+  value: string;
+  label: string;
+  unavailableReason?: string;
 }
 
 export function SpawnOptionPicker({
@@ -103,6 +110,7 @@ export function SpawnOptionPicker({
   disabled,
   size = 'sm',
   className,
+  extraChoices,
 }: SpawnOptionPickerProps) {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -120,7 +128,8 @@ export function SpawnOptionPicker({
     return decorate ? mapped.map(decorate) : mapped;
   }, [providers, decorate]);
   const resolvedLabel = useSpawnOptionLabel(providers, value);
-  const label = value ? resolvedLabel ?? value : unsetLabel;
+  const extraLabel = extraChoices?.find((choice) => choice.value === value)?.label;
+  const label = value ? extraLabel ?? resolvedLabel ?? value : unsetLabel;
 
   useEffect(() => {
     if (!open) return;
@@ -224,7 +233,15 @@ export function SpawnOptionPicker({
               <GroupedProviderMenu
                 mode="settings"
                 providers={options}
-                leadingAction={{ id: '__inherit', label: unsetLabel, onSelect: () => pick(unsetValue) }}
+                leadingAction={[
+                  { id: '__inherit', label: unsetLabel, onSelect: () => pick(unsetValue) },
+                  ...(extraChoices ?? []).map((choice) => ({
+                    id: `__extra:${choice.value}`,
+                    label: choice.label,
+                    unavailableReason: choice.unavailableReason,
+                    onSelect: () => pick(choice.value),
+                  })),
+                ]}
                 filter={filter}
                 decorate={decorate}
                 searchRef={searchRef}

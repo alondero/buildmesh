@@ -29,6 +29,7 @@ import { SettingsRow, SettingsSection } from './SettingsRow';
 import { ResourceLoadStatus } from './ResourceLoadStatus';
 import { NO_OVERRIDE } from './settingsUtils';
 import { useSettingsData } from './SettingsDataContext';
+import { snapLabel, snapModel, SubqSnapRows } from './SubqSnapRows';
 
 export function ProvidersPane({ onManageConfigurations }: { onManageConfigurations: () => void }) {
   const {
@@ -227,6 +228,9 @@ export function ProvidersPane({ onManageConfigurations }: { onManageConfiguratio
     [setError],
   );
 
+  const snapChoice = snapModel(classifierProvider) !== null && classifierProvider ? classifierProvider : 'snap';
+  const subqKeySaved = Boolean(preferences?.subq_api_key?.trim());
+
   return (
     <>
       {/* Routing controls below are preferences + providers backed; surface a
@@ -299,15 +303,21 @@ export function ProvidersPane({ onManageConfigurations }: { onManageConfiguratio
 
         <SettingsRow label="Circuit classifier provider" htmlFor="circuit-classifier-provider"
           summary="Background model used to classify Circuit agent reports."
-          details={<>Independent of agent spawn defaults. Choose a host-native harness with background inference support; its model and effort settings apply. Configurations with extra CLI arguments cannot run background inference.</>}>
+          details={<>Independent of agent spawn defaults. Choose a host-native harness with background inference support; its model and effort settings apply. Configurations with extra CLI arguments cannot run background inference. SubQ Snap answers over HTTP in well under a second instead of starting a CLI, but was less accurate than a CLI classifier in evaluation; it sends report text to SubQ under SubQ&apos;s data retention terms and needs a SubQ API key.</>}>
           <SpawnOptionPicker id="circuit-classifier-provider" size="md" ariaLabel="Circuit classifier provider" unsetValue={null}
             onManageConfigurations={onManageConfigurations}
             providers={routingChoices} value={classifierProvider} unsetLabel="Claude Code (built-in default)"
             disabled={!prefsLoaded || !routingReady || classifierSaving}
             filter={(option) => option.harness_id !== 'terminal'}
             decorate={backgroundInferenceOption}
+            extraChoices={[{
+              value: snapChoice,
+              label: snapLabel(snapChoice),
+              unavailableReason: subqKeySaved ? undefined : 'Save a SubQ API key below to enable',
+            }]}
             onSelect={handleSelectClassifier} />
         </SettingsRow>
+        <SubqSnapRows classifier={classifierProvider} onSelectClassifier={handleSelectClassifier} />
 
         <SettingsRow
           label="Reviewer provider"
