@@ -52,6 +52,7 @@ pub mod mesh_tests;
 pub mod muse;
 pub mod network;
 pub mod node_activated;
+pub mod node_usage;
 pub mod opencode_oauth;
 pub mod pr;
 pub mod preferences;

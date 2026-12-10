@@ -180,7 +180,7 @@ use rusqlite::{params, Connection, OptionalExtension, Result as SqlResult};
 /// run/node/attempt/source. The hub had reached 1.95M history rows (~1 GB)
 /// and a 1.58 GB write-ahead log because repeated observations were
 /// appended verbatim.
-pub(crate) const SCHEMA_VERSION: u32 = 53;
+pub(crate) const SCHEMA_VERSION: u32 = 54;
 
 // ColumnSpec — one column the runner knows how to add and read back.
 
@@ -359,6 +359,7 @@ pub(crate) enum AlwaysStep {
     /// backfill is guarded by an `app_settings` flag so a long-lived
     /// database does not re-parse every run's context on every start.
     EnsureCircuitRunArtifacts,
+    EnsureAgentNodeUsage,
 }
 
 // `pub(crate)` so the migration tests reset the exact flag a migration reads: a
@@ -1249,6 +1250,7 @@ const ALWAYS_STEPS: &[AlwaysStep] = &[
     AlwaysStep::RepairReviewFeedbackRoute,
     AlwaysStep::DropSupersededSingleColumnIndexes,
     AlwaysStep::EnsureCircuitRunArtifacts,
+    AlwaysStep::EnsureAgentNodeUsage,
 ];
 
 // The runner: evolve_to.
@@ -1975,9 +1977,99 @@ fn run_always(conn: &Connection, step: AlwaysStep) -> SqlResult<()> {
         AlwaysStep::EnsureCircuitRunArtifacts => {
             ensure_circuit_run_artifacts(conn)?;
         }
+        AlwaysStep::EnsureAgentNodeUsage => {
+            conn.execute_batch(AGENT_NODE_USAGE_DDL)?;
+        }
     }
     Ok(())
 }
+
+const AGENT_NODE_USAGE_DDL: &str = "
+    CREATE TABLE IF NOT EXISTS agent_node_sessions (
+        node_id INTEGER NOT NULL,
+        session_id TEXT NOT NULL,
+        mesh_id INTEGER NOT NULL,
+        provider TEXT NOT NULL,
+        first_seen_at INTEGER NOT NULL DEFAULT (unixepoch()),
+        PRIMARY KEY (node_id, session_id)
+    ) WITHOUT ROWID;
+    CREATE TABLE IF NOT EXISTS agent_node_usage_sources (
+        node_id INTEGER NOT NULL,
+        source_path TEXT NOT NULL,
+        session_id TEXT NOT NULL,
+        scanned_len INTEGER NOT NULL,
+        scanned_mtime_ms INTEGER NOT NULL,
+        resume_state TEXT,
+        model TEXT,
+        context_used_tokens INTEGER,
+        context_window_tokens INTEGER,
+        context_at INTEGER,
+        PRIMARY KEY (node_id, source_path)
+    ) WITHOUT ROWID;
+    CREATE TABLE IF NOT EXISTS agent_node_usage_records (
+        node_id INTEGER NOT NULL,
+        record_key TEXT NOT NULL,
+        mesh_id INTEGER NOT NULL,
+        session_id TEXT NOT NULL,
+        occurred_at INTEGER NOT NULL,
+        subagent INTEGER NOT NULL DEFAULT 0,
+        input_tokens INTEGER NOT NULL DEFAULT 0,
+        output_tokens INTEGER NOT NULL DEFAULT 0,
+        cache_read_tokens INTEGER NOT NULL DEFAULT 0,
+        cache_write_tokens INTEGER NOT NULL DEFAULT 0,
+        reasoning_tokens INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (node_id, record_key)
+    ) WITHOUT ROWID;
+    CREATE INDEX IF NOT EXISTS idx_agent_node_usage_records_node_time
+        ON agent_node_usage_records (node_id, occurred_at);
+    CREATE INDEX IF NOT EXISTS idx_agent_node_usage_records_time
+        ON agent_node_usage_records (occurred_at);
+    CREATE TABLE IF NOT EXISTS agent_node_usage_removed_nodes (
+        node_id INTEGER PRIMARY KEY,
+        mesh_id INTEGER NOT NULL,
+        name TEXT NOT NULL,
+        provider TEXT NOT NULL,
+        path TEXT NOT NULL,
+        env TEXT NOT NULL,
+        use_worktree INTEGER NOT NULL,
+        worktree_name TEXT,
+        worktree_path TEXT,
+        project_scope TEXT,
+        removed_at INTEGER NOT NULL DEFAULT (unixepoch())
+    );
+    DROP TRIGGER IF EXISTS agent_node_sessions_on_delete;
+    CREATE TRIGGER agent_node_sessions_on_delete
+        BEFORE DELETE ON agent_nodes
+        FOR EACH ROW
+        WHEN EXISTS (SELECT 1 FROM agent_node_sessions WHERE node_id = OLD.id)
+        BEGIN
+            INSERT OR REPLACE INTO agent_node_usage_removed_nodes (node_id, mesh_id, name,
+                provider, path, env, use_worktree, worktree_name, worktree_path, project_scope)
+            VALUES (OLD.id, OLD.mesh_id, OLD.name, OLD.provider, OLD.path, OLD.env,
+                OLD.use_worktree, OLD.worktree_name, OLD.worktree_path, OLD.project_scope);
+        END;
+    DROP TRIGGER IF EXISTS agent_node_sessions_on_insert;
+    CREATE TRIGGER agent_node_sessions_on_insert
+        AFTER INSERT ON agent_nodes
+        FOR EACH ROW
+        WHEN NEW.cli_session_id IS NOT NULL AND NEW.cli_session_id != ''
+        BEGIN
+            INSERT OR IGNORE INTO agent_node_sessions (node_id, session_id, mesh_id, provider)
+            VALUES (NEW.id, NEW.cli_session_id, NEW.mesh_id, NEW.provider);
+        END;
+    DROP TRIGGER IF EXISTS agent_node_sessions_on_update;
+    CREATE TRIGGER agent_node_sessions_on_update
+        AFTER UPDATE OF cli_session_id ON agent_nodes
+        FOR EACH ROW
+        WHEN NEW.cli_session_id IS NOT NULL AND NEW.cli_session_id != ''
+        BEGIN
+            INSERT OR IGNORE INTO agent_node_sessions (node_id, session_id, mesh_id, provider)
+            VALUES (NEW.id, NEW.cli_session_id, NEW.mesh_id, NEW.provider);
+        END;
+    INSERT OR IGNORE INTO agent_node_sessions (node_id, session_id, mesh_id, provider)
+        SELECT id, cli_session_id, mesh_id, provider FROM agent_nodes
+        WHERE cli_session_id IS NOT NULL AND cli_session_id != '';
+";
 
 /// The `app_settings` flag that records the one-time bulky-context backfill
 /// (issue #2601). The table creation is idempotent and runs on every launch;

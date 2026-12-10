@@ -27,6 +27,7 @@ import type { SavedPrompt } from '../../src/types/generated/SavedPrompt';
 import type { MachineLoad } from '../../src/types/generated/MachineLoad';
 import type { LoadStat } from '../../src/types/generated/LoadStat';
 import type { LoadUsage } from '../../src/types/generated/LoadUsage';
+import type { MeshTokenUseReport, NodeTokenUse, NodeTokenUseReport } from '../../src/types/generated/ObservedTokenUse';
 
 /** Fresh wire responses for each browser, checked by the root tsc gate. */
 export function buildDefaultFixtures() {
@@ -161,6 +162,8 @@ export function buildDefaultFixtures() {
     list_saved_prompts: [] satisfies SavedPrompt[],
     get_default_provider: 'anthropic',
     get_machine_load: machineLoadFixture(),
+    get_mesh_token_use: meshTokenUseFixture(),
+    get_node_token_use: nodeTokenUseFixture(),
     list_providers: providers,
     list_routing_options: providers,
     list_circuit_agent_ownerships: [] satisfies CircuitAgentOwnership[],
@@ -256,6 +259,57 @@ function usage(cpu: number, burst: number, memory: number, memoryBurst: number, 
     cpu_cores: stat(series(cpu, burst, phase)),
     memory_bytes: stat(series(memory * GB, memoryBurst * GB, phase)),
   };
+}
+
+const TOKEN_USE_SINCE = 1_796_000_000;
+
+function tokenCounts(input: number, output: number, cacheRead: number, cacheWrite: number, requests: number) {
+  return {
+    requests, input_tokens: input, output_tokens: output, cache_read_tokens: cacheRead,
+    cache_write_tokens: cacheWrite, reasoning_tokens: 0, total_tokens: input + output + cacheRead + cacheWrite,
+  };
+}
+
+function tokenUseNodes(): NodeTokenUse[] {
+  return [
+    {
+      kind: 'observed_token_use', node_id: 1, mesh_id: 1, node_name: 'fix-terminal-blank', removed: false, harness: 'anthropic',
+      availability: 'observed', totals: tokenCounts(18_400, 96_200, 4_310_000, 212_000, 342),
+      subagent: tokenCounts(2_100, 11_800, 640_000, 31_000, 57),
+      context: { used_tokens: 84_300, window_tokens: null, observed_at: TOKEN_USE_SINCE + 600_000 },
+      model: 'claude-opus-5-5', sessions: 2, last_observed_at: TOKEN_USE_SINCE + 600_000,
+    },
+    {
+      kind: 'observed_token_use', node_id: 2, mesh_id: 1, node_name: 'diff-panel-refactor', removed: false, harness: 'codex',
+      availability: 'observed', totals: tokenCounts(240_000, 38_000, 1_120_000, 0, 96),
+      subagent: tokenCounts(0, 0, 0, 0, 0),
+      context: { used_tokens: 61_200, window_tokens: 272_000, observed_at: TOKEN_USE_SINCE + 500_000 },
+      model: 'gpt-5.2-codex', sessions: 1, last_observed_at: TOKEN_USE_SINCE + 500_000,
+    },
+  ];
+}
+
+function meshTokenUseFixture(): MeshTokenUseReport {
+  const nodes = tokenUseNodes();
+  const sum = (pick: (node: NodeTokenUse) => ReturnType<typeof tokenCounts>) => nodes.reduce(
+    (acc, node) => {
+      const counts = pick(node);
+      return tokenCounts(
+        acc.input_tokens + counts.input_tokens, acc.output_tokens + counts.output_tokens,
+        acc.cache_read_tokens + counts.cache_read_tokens, acc.cache_write_tokens + counts.cache_write_tokens,
+        acc.requests + counts.requests,
+      );
+    },
+    tokenCounts(0, 0, 0, 0, 0),
+  );
+  return {
+    kind: 'observed_token_use', mesh_id: 1, period_days: 7, since: TOKEN_USE_SINCE,
+    totals: sum(node => node.totals), subagent: sum(node => node.subagent), nodes,
+  };
+}
+
+function nodeTokenUseFixture(): NodeTokenUseReport {
+  return { period_days: 7, since: TOKEN_USE_SINCE, node: tokenUseNodes()[0] };
 }
 
 function machineLoadFixture(): MachineLoad {

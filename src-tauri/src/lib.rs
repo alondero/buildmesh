@@ -643,6 +643,8 @@ pub fn run() {
             // Usage
             commands::usage::get_provider_meters,
             commands::machine_load::get_machine_load,
+            commands::node_usage::get_node_token_use,
+            commands::node_usage::get_mesh_token_use,
             // Observed Muse session telemetry (issue #1680). Node-scoped MSP
             // counters — not a Usage Meter and never remaining account quota.
             commands::muse::get_muse_session_telemetry,

@@ -134,6 +134,16 @@ fn resolve<'a>(
     Ok((path, session_id))
 }
 
+pub(crate) fn locate_session_transcript(
+    format: TranscriptFormat,
+    session_id: &str,
+    node_path: &str,
+) -> Option<PathBuf> {
+    resolve(format, Some(session_id), node_path)
+        .ok()
+        .map(|(path, _)| path)
+}
+
 /// How much of a transcript the wake-up probe reads.
 ///
 /// The launch acknowledgement can be far back in a long session, so this is a
