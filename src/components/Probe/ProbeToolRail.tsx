@@ -1,5 +1,5 @@
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent, FocusEvent as ReactFocusEvent, ReactNode } from 'react';
 import { useUIStore } from '../../stores/uiStore';
 import type { ProbeTab } from '../../lib/probeContext';
@@ -16,9 +16,6 @@ import { DestinationRow } from '../DestinationRow';
 import { LayoutGridIcon } from './probeIcons';
 
 export const LABEL_COLLAPSE_WIDTH = 320;
-
-const RAIL_TAB_PX = 28;
-const RAIL_GAP_PX = 4;
 
 const tabId = (tab: ProbeTab) => `probe-rail-tab-${probeGroupId(tab)}`;
 const menuTileId = (tab: ProbeTab) => `probe-rail-menu-${tab}`;
@@ -39,7 +36,18 @@ export function ProbeToolRail({ narrow, trailing }: { narrow: boolean; trailing?
   const workingSet = useUIStore((s) => s.probeWorkingSet);
   const openProbeTab = useUIStore((s) => s.openProbeTab);
   const tablistRef = useRef<HTMLDivElement | null>(null);
-  const capacity = probeRailCapacity(useResizeWidth(tablistRef), RAIL_TAB_PX, RAIL_GAP_PX);
+  const hasTabs = workingSet.tabs.length > 0;
+  const [tabGeometry, setTabGeometry] = useState({ tab: 0, gap: 0 });
+  useLayoutEffect(() => {
+    const list = tablistRef.current;
+    const tab = list?.querySelector<HTMLElement>('[role="tab"]');
+    if (!list || !tab) return;
+    const width = tab.getBoundingClientRect().width;
+    const gap = parseFloat(getComputedStyle(list).columnGap) || 0;
+    if (width <= 0) return;
+    setTabGeometry((prev) => (prev.tab === width && prev.gap === gap ? prev : { tab: width, gap }));
+  }, [hasTabs]);
+  const capacity = probeRailCapacity(useResizeWidth(tablistRef), tabGeometry.tab, tabGeometry.gap);
   const tabs = visibleProbeRailTabs(workingSet, probeTab, capacity);
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuFocusTab, setMenuFocusTab] = useState<ProbeTab>(

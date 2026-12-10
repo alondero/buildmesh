@@ -127,6 +127,8 @@ describe('visibleProbeRailTabs / probeRailCapacity', () => {
     expect(probeRailCapacity(10, 28, 4)).toBe(1);
     expect(probeRailCapacity(0, 28, 4)).toBe(Infinity);
     expect(probeRailCapacity(Infinity, 28, 4)).toBe(Infinity);
+    expect(probeRailCapacity(200, 0, 4)).toBe(Infinity);
+    expect(probeRailCapacity(171.75, 22.75, 4)).toBe(6);
   });
 });
 
@@ -200,9 +202,18 @@ describe('ProbeToolRail (ADR-0032)', () => {
       stripWidth = 0;
       resize = null;
       const original = HTMLElement.prototype.getBoundingClientRect;
+      const rect = (width: number) => ({ width, height: 28, top: 0, left: 0, right: width, bottom: 28, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
       vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-        if (this.getAttribute('aria-label') !== 'Probe destinations') return original.call(this);
-        return { width: stripWidth, height: 28, top: 0, left: 0, right: stripWidth, bottom: 28, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+        if (this.getAttribute('aria-label') === 'Probe destinations') return rect(stripWidth);
+        if (this.getAttribute('role') === 'tab') return rect(28);
+        return original.call(this);
+      });
+      const computed = window.getComputedStyle.bind(window);
+      vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => {
+        const style = computed(el, pseudo);
+        if (el.getAttribute('aria-label') !== 'Probe destinations') return style;
+        Object.defineProperty(style, 'columnGap', { value: '4px' });
+        return style;
       });
       vi.stubGlobal('ResizeObserver', class {
         constructor(private readonly cb: ResizeObserverCallback) {}

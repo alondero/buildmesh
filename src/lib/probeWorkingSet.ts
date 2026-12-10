@@ -35,6 +35,6 @@ export function visibleProbeRailTabs(
 }
 
 export function probeRailCapacity(width: number, tabWidth: number, gap: number): number {
-  if (!Number.isFinite(width) || width <= 0) return Infinity;
+  if (!Number.isFinite(width) || width <= 0 || tabWidth <= 0) return Infinity;
   return Math.max(1, Math.floor((width + gap) / (tabWidth + gap)));
 }

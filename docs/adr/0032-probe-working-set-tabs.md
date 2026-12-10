@@ -60,8 +60,10 @@ and a deliberate echo of the tool grid it opens.
   scales with actual usage and available space, not with the full
   destination list.
 - **Display order and recency are separate concerns.** The strip renders
-  destinations in *insertion order* — a new tab appends at the end,
-  survivors never move, and activation does not reorder anything. Recency
+  destinations in *insertion order* — a new tab appends at the end, the
+  underlying order never changes, and activation does not reorder anything.
+  When some entries are hidden, a returning one takes its own slot, so the
+  visible tabs keep their relative order. Recency
   (`mru`) decides only which entries fit; a hidden destination reopened from
   the ⊞ menu returns to its own slot. Arrow-key navigation walks the stable
   display positions, so every visible destination is reachable with
@@ -113,11 +115,13 @@ and a deliberate echo of the tool grid it opens.
   `pushProbeWorkingSet`). Tests that drive destinations must reset it.
   `ProbeTab` moved to `lib/probeContext.ts` (re-exported from `uiStore`)
   so pure domain modules never import from `stores/`.
-- Width, not a count, bounds the strip, so it does not overflow or scroll.
-  Capacity is computed from the tab geometry constants in `ProbeToolRail`
-  (`RAIL_TAB_PX`, `RAIL_GAP_PX`), which must change with the tab's `h-7 w-7`
-  and the tablist's `gap-1`. Favourites-pinning (a stable tab that is not
-  hidden) is the known follow-up if hiding surprises users.
+- Width, not a count, bounds the strip once it has been measured. Capacity
+  divides the tablist's width by a rendered tab's width plus the tablist's
+  computed `column-gap`, both read from the DOM: the app's 13px rem anchor
+  makes Tailwind's spacing scale smaller than its nominal pixel values, so
+  hardcoded sizes under-fill the strip. Before the first measurement every
+  tab renders. Favourites-pinning (a stable tab that is not hidden) is the
+  known follow-up if hiding surprises users.
 - The ADR-0030 reopen surfaces (palette, title bar, contextual entries) are
   unchanged; the rail adds no reopen affordance and renders nothing while
   the inspector is closed.

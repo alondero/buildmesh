@@ -215,9 +215,9 @@ restoring that rail; the lens contract continues to apply. See
 [`docs/adr/0030-titlebar-navigation-on-demand-inspector.md`](../adr/0030-titlebar-navigation-on-demand-inspector.md)
 and [`docs/adr/0066-single-inspector-toggle.md`](../adr/0066-single-inspector-toggle.md).
 ADR-0032 added a working-set tab strip *inside* the open inspector
-(`ProbeToolRail`, filled with the most recent destinations that fit its width, ⊞ opens its grouped tool picker) for fast
-alternation; it renders only while the panel is open and adds no reopen
-affordance, so the closed-render discipline stands. The strip's tabs are
+(`ProbeToolRail`, filled with the most recent destinations that fit its
+width, ⊞ opens its grouped tool picker) for fast alternation; it renders
+only while the panel is open and adds no reopen affordance, so the closed-render discipline stands. The strip's tabs are
 icons at every width, named by tooltip and accessible name, and the strip
 carries the panel's close button; the row under it names the destination and
 its subject on one line. Those two rows are the whole header.
