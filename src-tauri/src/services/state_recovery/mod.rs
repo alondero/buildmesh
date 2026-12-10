@@ -428,11 +428,11 @@ fn count_secret_preference_fields(raw: &[u8]) -> usize {
     };
     let mut count = 0;
     if let Some(object) = value.as_object() {
-        for field in ["minimax_api_key", "provider_accounts"] {
+        for field in ["minimax_api_key", "subq_api_key", "provider_accounts"] {
             if !object.contains_key(field) {
                 continue;
             }
-            if field == "minimax_api_key" {
+            if field != "provider_accounts" {
                 count += 1;
                 continue;
             }

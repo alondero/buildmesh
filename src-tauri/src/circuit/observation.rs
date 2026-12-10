@@ -232,6 +232,32 @@ pub struct RecordedClassification {
     pub lifecycle_verified: bool,
     pub report_text: Option<String>,
     pub report_completeness: ReportCompleteness,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub classifier: Option<ClassifierDecision>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export, export_to = "ClassifierBackendKind.ts")]
+pub enum ClassifierBackendKind {
+    Launch,
+    Snap,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[ts(export, export_to = "ClassifierDecision.ts")]
+pub struct ClassifierDecision {
+    pub backend: ClassifierBackendKind,
+    pub selection: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub model: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub probability_per_mille: Option<u16>,
+    #[ts(type = "number")]
+    pub latency_ms: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
@@ -449,6 +475,26 @@ impl WorkEvidence {
                 }
             }
         }
+    }
+
+    pub fn may_belong_to_another_session(&self) -> bool {
+        self.conflicted
+            && (self.conflicts.is_empty()
+                || self.conflicts.iter().any(|conflict| {
+                    matches!(
+                        conflict.kind,
+                        EvidenceConflictKind::Identity | EvidenceConflictKind::LegacyUnknown
+                    )
+                }))
+    }
+
+    pub fn settle_overridden_conflicts(&mut self) -> bool {
+        if self.may_belong_to_another_session() || !self.conflicted {
+            return false;
+        }
+        self.conflicts.clear();
+        self.conflicted = false;
+        true
     }
 
     pub fn has_human_wait(&self) -> bool {
@@ -801,31 +847,13 @@ impl WorkEvidence {
             ObservedWorkFact::OwnershipCovered => self.ownership_covered = true,
             ObservedWorkFact::OwnershipSnapshot { active_work } => {
                 for id in active_work {
-                    if self.children.get(id) == Some(&true) {
-                        self.record_conflict(
-                            EvidenceConflictKind::OwnedWork {
-                                work_id: id.clone(),
-                            },
-                            event,
-                        );
-                    }
-                }
-                for id in active_work {
                     self.children.insert(id.clone(), false);
                     self.registry_children.insert(id.clone());
                 }
                 self.ownership_covered = true;
             }
             ObservedWorkFact::OwnedStarted { work_id } => {
-                if self.children.get(work_id) == Some(&true) {
-                    self.record_conflict(
-                        EvidenceConflictKind::OwnedWork {
-                            work_id: work_id.clone(),
-                        },
-                        event,
-                    );
-                }
-                self.children.entry(work_id.clone()).or_insert(false);
+                self.children.insert(work_id.clone(), false);
             }
             ObservedWorkFact::OwnedTerminated { work_id } => {
                 self.children.insert(work_id.clone(), true);
@@ -1363,89 +1391,6 @@ mod tests {
             state.observe(&identity(), &observation),
             ObservationDisposition::Rejected
         );
-    }
-
-    #[test]
-    fn circuit_foreground_reconciliation_is_revision_scoped_and_preserves_other_obligations() {
-        let mut state = WorkEvidence::default();
-        state.observe(
-            &identity(),
-            &event(ObservedWorkFact::ForegroundTerminated, 1),
-        );
-        state.observe(&identity(), &event(ObservedWorkFact::Working, 2));
-        let conflict_id = state.conflicts[0].id.clone();
-        state.observe(
-            &identity(),
-            &event(
-                ObservedWorkFact::OwnedTerminated {
-                    work_id: "child".into(),
-                },
-                3,
-            ),
-        );
-        state.observe(
-            &identity(),
-            &event(
-                ObservedWorkFact::OwnedStarted {
-                    work_id: "child".into(),
-                },
-                4,
-            ),
-        );
-        state.observe(
-            &identity(),
-            &event(
-                ObservedWorkFact::HumanWaitRequested {
-                    wait_kind: HumanWaitKind::Permission,
-                    request_id: "approval".into(),
-                },
-                5,
-            ),
-        );
-        state = serde_json::from_str(&serde_json::to_string(&state).unwrap()).unwrap();
-        let mut reply = event(
-            ObservedWorkFact::ForegroundReconciled {
-                conflict_id: conflict_id.clone(),
-            },
-            6,
-        );
-        reply.authoritative = false;
-        assert_eq!(
-            state.observe(&identity(), &reply),
-            ObservationDisposition::ReducedConfidence
-        );
-        assert_eq!(state.conflicts.len(), 2);
-        reply.authoritative = true;
-        reply.source_id = Some("authoritative-recheck".into());
-        assert_eq!(
-            state.observe(&identity(), &reply),
-            ObservationDisposition::Conflicting
-        );
-        assert_eq!(state.conflicts.len(), 1);
-        assert!(matches!(
-            state.conflicts[0].kind,
-            EvidenceConflictKind::OwnedWork { .. }
-        ));
-        assert!(state.has_human_wait());
-        assert!(!state.completion_verified());
-        assert_eq!(
-            state.observe(&identity(), &reply),
-            ObservationDisposition::Duplicate
-        );
-        reply.source_id = Some("old-conflict-again".into());
-        assert_eq!(
-            state.observe(&identity(), &reply),
-            ObservationDisposition::Rejected
-        );
-        let mut legacy = WorkEvidence {
-            conflicted: true,
-            ..Default::default()
-        };
-        assert_eq!(
-            legacy.observe(&identity(), &reply),
-            ObservationDisposition::Rejected
-        );
-        assert!(legacy.conflicted);
     }
 
     #[test]

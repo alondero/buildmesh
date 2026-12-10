@@ -583,7 +583,7 @@ test('isolated', async () => {
 });
 function repo(t) {
   const cwd = mkdtempSync(join(tmpdir(), 'buildmesh-harness-'));
-  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  t.after(() => rmSync(cwd, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   const git = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   git('init', '-q');
   git('config', 'user.name', 'Harness test');
@@ -2748,6 +2748,7 @@ test('a Rust file attached with #[path] selects the module that owns it', () => 
   assert.equal(moduleFor('src-tauri/src/agent/spawn/preflight.rs'), 'agent::spawn::preflight_tests');
   assert.equal(moduleFor('src-tauri/src/agent/spawn/reader.rs'), 'agent::spawn::reader_tests');
   assert.equal(moduleFor('src-tauri/src/agent/spawn/streams.rs'), 'agent::spawn::streams_tests');
+  assert.equal(moduleFor('src-tauri/src/companion/runner.rs'), 'companion::tests');
   assert.equal(moduleFor('src-tauri/src/db/circuit/operator_push.rs'), 'db::circuit::operator_push_tests');
   // Files whose tests live in a suite that covers a whole subtree: the suite
   // is declared by an ancestor, so a path walk maps them to a module that

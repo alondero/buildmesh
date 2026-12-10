@@ -84,3 +84,5 @@ Use the next numeric filename and include:
 - [0068: Machine Load samples in the background and speeds up only while it is read](0068-machine-load-demand-paced-sampling.md)
 
 - [0069: Frontend stores coordinate by direct calls through narrow action surfaces](0069-frontend-stores-coordinate-by-direct-calls.md)
+
+- [0070: SubQ Snap is an opt-in Circuit classifier that never guesses](0070-subq-snap-opt-in-circuit-classifier.md)

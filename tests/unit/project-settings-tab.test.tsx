@@ -28,6 +28,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { emit } from '@tauri-apps/api/event';
 import { ProbePanel } from '../../src/components/Probe/ProbePanel';
 import { useUIStore } from '../../src/stores/uiStore';
+import { enterMesh } from '../../src/lib/navigation';
 import { useMeshStore, type Mesh } from '../../src/stores/meshStore';
 import { useAgentNodeStore } from '../../src/stores/agentNodeStore';
 import type { AgentNode } from '../../src/types/generated/AgentNode';
@@ -275,7 +276,7 @@ beforeEach(() => {
     selectedMeshId: MESH.id,
   });
   seedAgentNodes([]);
-  useUIStore.setState({ probeOpen: false, probeTab: 'files', activeDiffFile: null });
+  useUIStore.setState({ probeOpen: false, probeTab: 'files', activeDiffFile: null, pendingProjectSettingsView: null });
   mockBackend();
 });
 
@@ -308,6 +309,29 @@ describe('ProjectSettingsTab (issue #1460)', () => {
     expect(await screen.findByLabelText('Project preset', {}, loadedFieldQuery)).toBeTruthy();
     expect(await screen.findByLabelText(/^Build command/, {}, loadedFieldQuery)).toBeTruthy();
     expect(await screen.findByLabelText(/^Run command/, {}, loadedFieldQuery)).toBeTruthy();
+  });
+
+  it('lands on the Commands section when navigation requests it before the probe opens', async () => {
+    enterMesh(MESH.id, { probeTab: 'properties', projectSettingsView: 'commands' });
+    render(<ProbePanel />);
+
+    expect(await screen.findByLabelText(/^Build command/)).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Commands' }).getAttribute('aria-selected')).toBe('true');
+    expect(useUIStore.getState().pendingProjectSettingsView).toBeNull();
+  });
+
+  it('switches to the Commands section when requested while Project Settings is already open on General', async () => {
+    openProbeDestination('properties');
+    expect(await screen.findByLabelText('Name')).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'General' }).getAttribute('aria-selected')).toBe('true');
+
+    act(() => {
+      enterMesh(MESH.id, { probeTab: 'properties', projectSettingsView: 'commands' });
+    });
+
+    expect(await screen.findByLabelText(/^Build command/)).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Commands' }).getAttribute('aria-selected')).toBe('true');
+    expect(useUIStore.getState().pendingProjectSettingsView).toBeNull();
   });
 
   it('edits and saves a custom mesh command inline', async () => {

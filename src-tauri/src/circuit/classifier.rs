@@ -1,20 +1,160 @@
-//! Background classifiers share the adapter-owned one-shot inference contract.
+use super::classifier_questions::QuestionKind;
+use super::evaluator::Classification;
+use super::observation::{ClassifierBackendKind, ClassifierDecision};
+use super::snap;
+use crate::preferences::AppPreferences;
 
 pub(crate) use crate::agent::background::BackgroundLaunch as ClassifierLaunch;
 
-pub(crate) fn resolve(selection: &str) -> Result<ClassifierLaunch, String> {
-    let prefs = crate::preferences::load()?;
+const DEFAULT_SELECTION: &str = "claude";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Query<'a> {
+    pub kind: QuestionKind,
+    pub report: &'a str,
+}
+
+impl Query<'_> {
+    pub(crate) fn prompt(&self) -> String {
+        use super::evaluator;
+        match self.kind {
+            QuestionKind::Turn => evaluator::circuit_classify_prompt(self.report),
+            QuestionKind::ReviewTurn => evaluator::review_turn_prompt(self.report),
+            QuestionKind::ReviewerTurn => evaluator::reviewer_turn_prompt(self.report),
+            QuestionKind::QuietTurn => evaluator::quiet_turn_prompt(self.report),
+            QuestionKind::ReviewVerdict => evaluator::review_prompt(self.report),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Decided {
+    pub verdict: Classification,
+    pub decision: ClassifierDecision,
+}
+
+pub(crate) fn selection(prefs: &AppPreferences) -> &str {
+    prefs
+        .circuit_classifier_provider
+        .as_deref()
+        .filter(|value| !value.trim().is_empty())
+        .unwrap_or(DEFAULT_SELECTION)
+}
+
+pub(crate) fn validate(prefs: &AppPreferences, selection: &str) -> Result<(), String> {
+    match snap::model_of(selection) {
+        Some(model) => model.map(drop),
+        None => resolve_launch(prefs, selection).map(drop),
+    }
+}
+
+fn resolve_launch(
+    prefs: &AppPreferences,
+    selection: &str,
+) -> Result<(ClassifierLaunch, Option<String>), String> {
     let plan =
-        crate::preferences::launch_configurations::resolve(&prefs, selection, &Default::default())?;
-    resolve_plan(plan, &prefs)
+        crate::preferences::launch_configurations::resolve(prefs, selection, &Default::default())?;
+    let model = plan.model.clone();
+    Ok((resolve_plan(plan, prefs)?, model))
 }
 
 fn resolve_plan(
     plan: crate::preferences::launch_configurations::ResolvedLaunchPlan,
-    prefs: &crate::preferences::AppPreferences,
+    prefs: &AppPreferences,
 ) -> Result<ClassifierLaunch, String> {
     crate::agent::background::resolve_plan(plan, prefs)
 }
+
+pub(crate) fn classify(
+    prefs: &AppPreferences,
+    node_id: i64,
+    query: Query<'_>,
+) -> Result<Decided, String> {
+    classify_with(prefs, node_id, query, || {
+        snap::Http::shared().map(|http| http as &dyn snap::Transport)
+    })
+}
+
+pub(crate) fn classify_with<'t>(
+    prefs: &AppPreferences,
+    node_id: i64,
+    query: Query<'_>,
+    snap_transport: impl FnOnce() -> Result<&'t dyn snap::Transport, String>,
+) -> Result<Decided, String> {
+    let selection = selection(prefs);
+    let started = std::time::Instant::now();
+    let result = match snap::model_of(selection) {
+        Some(model) => model.and_then(|model| {
+            classify_snap(prefs, node_id, query, &model, snap_transport, started)
+        }),
+        None => resolve_launch(prefs, selection).and_then(|(launch, model)| {
+            let verdict =
+                super::evaluator::classify_with_prompt(node_id, &launch, &query.prompt())?;
+            Ok((verdict, ClassifierBackendKind::Launch, model, None::<u16>))
+        }),
+    };
+    let (verdict, backend, model, probability_per_mille) =
+        result.map_err(|error| format!("{selection}: {error}"))?;
+    Ok(Decided {
+        verdict,
+        decision: ClassifierDecision {
+            backend,
+            selection: selection.to_owned(),
+            model,
+            probability_per_mille,
+            latency_ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
+        },
+    })
+}
+
+type Answered = (
+    Classification,
+    ClassifierBackendKind,
+    Option<String>,
+    Option<u16>,
+);
+
+fn classify_snap<'t>(
+    prefs: &AppPreferences,
+    node_id: i64,
+    query: Query<'_>,
+    model: &str,
+    transport: impl FnOnce() -> Result<&'t dyn snap::Transport, String>,
+    started: std::time::Instant,
+) -> Result<Answered, String> {
+    let key = prefs
+        .subq_api_key
+        .as_deref()
+        .filter(|key| !key.trim().is_empty())
+        .ok_or_else(|| snap::SnapError::MissingKey.to_string())?;
+    let answer = snap::decide(
+        transport()?,
+        Some(key),
+        model,
+        query.kind.question(),
+        query.report,
+    )
+    .map_err(|error| error.to_string())?;
+    let probability = answer.chosen_probability();
+    let verdict = snap::floored_verdict(&answer);
+    tracing::info!(
+        "circuit classifier({node_id}): Snap {model} answered {:?} {} at probability {probability:?} in {} ms ({})",
+        query.kind,
+        answer.verdict.token(),
+        started.elapsed().as_millis(),
+        if verdict.is_ok() { "verdict" } else { "below floor, no verdict" },
+    );
+    Ok((
+        verdict?,
+        ClassifierBackendKind::Snap,
+        Some(model.to_owned()),
+        probability.map(|p| (p.clamp(0.0, 1.0) * 1000.0).round() as u16),
+    ))
+}
+
+#[cfg(test)]
+#[path = "classifier_backend_tests.rs"]
+mod backend_tests;
 
 #[cfg(test)]
 // allow-test-in-production: this classifier suite predates the sibling-test-file rule; the agent-field addition is mechanical and moving the suite is out of scope for this slice.

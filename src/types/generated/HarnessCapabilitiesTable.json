@@ -55,12 +55,11 @@
         "macos"
       ],
       "background_inference": {
-        "max_prompt_bytes": 16000,
+        "max_prompt_bytes": null,
         "prompt_input": {
-          "flag": "--print",
-          "kind": "argument"
+          "kind": "stdin_json_user_event"
         },
-        "result_output": "stdout",
+        "result_output": "agy_json_lines",
         "supports_provider_routing": false
       },
       "default_permission_mode": "unattended",

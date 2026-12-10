@@ -140,7 +140,7 @@ describe('ui-shot mock mode', () => {
         '--steps', resolve(repoRoot, 'tests/integration/ui-shot-probe-header.steps.mjs'),
       ]);
       expect(result.code, result.stderr).toBe(0);
-      expect(result.stdout).toContain('13 two-row Probe headers at 240px');
+      expect(result.stdout).toContain('14 two-row Probe headers at 240px');
     } finally {
       await rm(folder, { recursive: true, force: true });
     }

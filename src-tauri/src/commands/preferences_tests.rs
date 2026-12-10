@@ -153,3 +153,59 @@ fn verification_fixture() -> PairingVerification {
         reason: None,
     }
 }
+
+#[test]
+fn the_circuit_classifier_accepts_snap_models_and_still_refuses_unknown_launches() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let store = crate::preferences::PreferencesStore::new(dir.path().to_path_buf());
+    for selection in ["snap", "snap:subq-snap-2.0"] {
+        set_circuit_classifier_provider_from(&store, Some(selection.into()))
+            .unwrap_or_else(|error| panic!("{selection}: {error}"));
+        assert_eq!(
+            restarted(&store)
+                .load()
+                .unwrap()
+                .circuit_classifier_provider
+                .as_deref(),
+            Some(selection)
+        );
+    }
+    for refused in ["snap:", "snap:two words", "launch/no-such-configuration"] {
+        assert!(
+            set_circuit_classifier_provider_from(&store, Some(refused.into())).is_err(),
+            "{refused:?} must be refused"
+        );
+    }
+    assert_eq!(
+        store.load().unwrap().circuit_classifier_provider.as_deref(),
+        Some("snap:subq-snap-2.0"),
+        "a refused selection leaves the saved one"
+    );
+    set_circuit_classifier_provider_from(&store, Some("claude".into())).unwrap();
+    assert_eq!(
+        store.load().unwrap().circuit_classifier_provider.as_deref(),
+        Some("claude")
+    );
+    set_circuit_classifier_provider_from(&store, None).unwrap();
+    let cleared = restarted(&store).load().unwrap();
+    assert_eq!(cleared.circuit_classifier_provider, None);
+    assert_eq!(crate::circuit::classifier::selection(&cleared), "claude");
+}
+
+#[test]
+fn the_subq_key_is_trimmed_saved_and_cleared_when_blank() {
+    crate::preferences::secrets::test_support::reset();
+    let dir = tempfile::tempdir().expect("temp dir");
+    let store = crate::preferences::PreferencesStore::new(dir.path().to_path_buf());
+    set_subq_api_key_blocking(&store, Some("  subq-key-0001  ".into())).unwrap();
+    assert_eq!(
+        restarted(&store).load().unwrap().subq_api_key.as_deref(),
+        Some("subq-key-0001")
+    );
+    set_subq_api_key_blocking(&store, Some("   ".into())).unwrap();
+    assert_eq!(restarted(&store).load().unwrap().subq_api_key, None);
+}
+
+fn restarted(store: &crate::preferences::PreferencesStore) -> crate::preferences::PreferencesStore {
+    crate::preferences::PreferencesStore::new(store.profile_dir().to_path_buf())
+}

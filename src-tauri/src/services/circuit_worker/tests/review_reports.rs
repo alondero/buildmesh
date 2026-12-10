@@ -691,7 +691,8 @@ fn review_handoff_keeps_permission_background_and_verdict_checks() {
             "await_source",
             SessionStatus::AwaitingInput,
             "Allow tests?",
-            |prompt| {
+            |query| {
+                let prompt = query.prompt();
                 assert!(prompt.contains("ready for an independent code review"));
                 Some(Classification::Blocked)
             }
@@ -737,7 +738,8 @@ fn review_handoff_keeps_permission_background_and_verdict_checks() {
             "verdict",
             SessionStatus::AwaitingInput,
             "Changes requested",
-            |prompt| {
+            |query| {
+                let prompt = query.prompt();
                 assert!(prompt.contains("explicitly approves"));
                 Some(Classification::Working)
             }
@@ -751,7 +753,8 @@ fn review_handoff_keeps_permission_background_and_verdict_checks() {
             "await_source",
             SessionStatus::Ready,
             "Remaining work",
-            |prompt| {
+            |query| {
+                let prompt = query.prompt();
                 assert!(prompt.contains("the assigned work is finished"));
                 Some(Classification::Working)
             }
@@ -766,7 +769,8 @@ fn review_handoff_keeps_permission_background_and_verdict_checks() {
             "finish_classifier",
             SessionStatus::Ready,
             "Remaining work",
-            |prompt| {
+            |query| {
+                let prompt = query.prompt();
                 assert!(prompt.contains("the assigned work is finished"));
                 Some(Classification::Working)
             }
@@ -793,7 +797,8 @@ fn verdict_gate_waits_for_a_reviewer_that_yielded_mid_turn() {
             "verdict",
             SessionStatus::AwaitingInput,
             progress,
-            |prompt| {
+            |query| {
+                let prompt = query.prompt();
                 assert!(
                     prompt.contains("whether this independent reviewer has finished its turn"),
                     "an unfinished reviewer must be judged by the reviewer readiness question, \
@@ -829,7 +834,8 @@ fn verdict_gate_waits_for_a_reviewer_that_yielded_mid_turn() {
             "verdict",
             SessionStatus::AwaitingInput,
             progress,
-            |prompt| {
+            |query| {
+                let prompt = query.prompt();
                 assert!(prompt.contains("explicitly approves"), "{prompt}");
                 Some(Classification::Completed)
             }

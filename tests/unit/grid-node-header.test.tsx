@@ -7,7 +7,12 @@ import { useUIStore } from '../../src/stores/uiStore';
 
 // Irrelevant to chip styling — stub it.
 const { providerListMock } = vi.hoisted(() => ({ providerListMock: vi.fn(() => []) }));
-vi.mock('../../src/hooks/useProviderList', () => ({ useProviderList: providerListMock, __resetSharedProviderListForTests: () => {} }));
+vi.mock('../../src/hooks/useProviderList', () => ({
+  useProviderReadiness: () => ({ status: 'loaded', error: null }),
+  retryProviderList: () => undefined,
+  useProviderList: providerListMock,
+  __resetSharedProviderListForTests: () => {},
+}));
 vi.mock('../../src/components/BuildRun/BuildRunDropdown', () => ({
   BuildRunDropdown: () => null,
 }));

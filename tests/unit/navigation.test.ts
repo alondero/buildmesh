@@ -25,7 +25,7 @@ describe('desktop navigation intents', () => {
     useMeshStore.setState({ selectedMeshId: 7 });
     useNodeActivityStore.setState({ selections: {}, utilities: {}, groups: [] });
     useUIStore.setState({ viewMode: 'pinned', lastNonSingleMode: 'pinned',
-      probeOpen: false, probeTab: 'files', pendingCircuitRunFocus: null });
+      probeOpen: false, probeTab: 'files', pendingCircuitRunFocus: null, pendingProjectSettingsView: null });
   });
 
   it('focuses an activity within the current grid without changing its scope or Probe', () => {
@@ -119,6 +119,19 @@ describe('desktop navigation intents', () => {
     useUIStore.setState({ viewMode: 'single' });
     expect(enterMesh(42, { nodeId: 900, probeTab: 'circuits' })).toBe(true);
     expect(tuple()).toEqual([42, 900, 'mesh', true, 'circuits', null]);
+  });
+
+  it('records a requested Project Settings section when entering a mesh', () => {
+    enterMesh(42, { projectSettingsView: 'commands' });
+    expect(tuple()).toEqual([42, null, 'mesh', true, 'properties', null]);
+    expect(useUIStore.getState().pendingProjectSettingsView).toBe('commands');
+  });
+
+  it('does not record a Project Settings section for a mismatched node', () => {
+    const before = tuple();
+    expect(enterMesh(7, { nodeId: 900, projectSettingsView: 'commands' })).toBe(false);
+    expect(tuple()).toEqual(before);
+    expect(useUIStore.getState().pendingProjectSettingsView).toBeNull();
   });
 
   it('rejects a mismatched node before entering the mesh or opening its Probe', () => {

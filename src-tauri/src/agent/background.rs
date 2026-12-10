@@ -1,5 +1,6 @@
 //! Adapter-owned one-shot inference, shared by naming and circuit classifiers.
 
+use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 
 use super::capabilities::{
@@ -200,7 +201,7 @@ impl BackgroundLaunch {
             ]);
         }
         match &self.recipe.capability.prompt_input {
-            BackgroundPromptInput::Stdin => {}
+            BackgroundPromptInput::Stdin | BackgroundPromptInput::StdinJsonUserEvent => {}
             BackgroundPromptInput::Argument { flag } => {
                 recipe.trailing_args.extend([flag.clone(), prompt.into()]);
             }
@@ -241,10 +242,14 @@ impl BackgroundLaunch {
         Ok(cmd)
     }
 
-    pub(crate) fn stdin_prompt<'a>(&self, prompt: &'a str) -> &'a str {
+    pub(crate) fn stdin_prompt<'a>(&self, prompt: &'a str) -> Cow<'a, str> {
         match self.recipe.capability.prompt_input {
-            BackgroundPromptInput::Stdin => prompt,
-            _ => "",
+            BackgroundPromptInput::Stdin => Cow::Borrowed(prompt),
+            BackgroundPromptInput::StdinJsonUserEvent => Cow::Owned(format!(
+                "{}\n",
+                serde_json::json!({"event":"user","message":{"content":prompt}})
+            )),
+            _ => Cow::Borrowed(""),
         }
     }
 
@@ -298,6 +303,13 @@ fn decode_json_lines(stdout: &str, format: BackgroundResultOutput) -> Result<Str
             }
             BackgroundResultOutput::ResultJsonLines if event["type"] == "result" => {
                 event["result"].as_str().map(str::to_owned)
+            }
+            BackgroundResultOutput::AgyJsonLines if event["event"] == "result" => {
+                let result = &event["result"];
+                if result["status"] != "SUCCESS" || !result["error"].is_null() {
+                    return Err("Background inference reported an error".into());
+                }
+                result["response"].as_str().map(str::to_owned)
             }
             BackgroundResultOutput::AssistantJsonLines
                 if event["role"] == "assistant"
@@ -652,6 +664,9 @@ mod tests {
         assert_eq!(decode_json_lines(
             "{\"type\":\"assistant\",\"message\":\"working\"}\n{\"type\":\"result\",\"result\":\"fix-background-naming\"}",
             BackgroundResultOutput::ResultJsonLines).unwrap(), "fix-background-naming");
+        assert_eq!(decode_json_lines(
+            "{\"event\":\"init\",\"init\":{}}\n{\"event\":\"step_update\",\"step_update\":{\"text_delta\":\"working\"}}\n{\"event\":\"result\",\"result\":{\"status\":\"SUCCESS\",\"response\":\"fix-background-naming\"}}",
+            BackgroundResultOutput::AgyJsonLines).unwrap(), "fix-background-naming");
     }
 
     #[test]
@@ -660,6 +675,7 @@ mod tests {
             BackgroundResultOutput::OpenCodeJsonLines,
             BackgroundResultOutput::AssistantJsonLines,
             BackgroundResultOutput::ResultJsonLines,
+            BackgroundResultOutput::AgyJsonLines,
         ] {
             for stdout in [
                 "not json",
@@ -673,23 +689,27 @@ mod tests {
                 );
             }
         }
+        for stdout in [
+            "{\"event\":\"result\",\"result\":{\"status\":\"ERROR\",\"response\":\"wrong-answer\"}}",
+            "{\"event\":\"result\",\"result\":{\"status\":\"SUCCESS\",\"response\":\"wrong-answer\",\"error\":\"failed\"}}",
+        ] {
+            assert!(decode_json_lines(stdout, BackgroundResultOutput::AgyJsonLines).is_err());
+        }
     }
 
     #[test]
     fn argument_transports_reject_large_reports_before_spawning() {
         let directory = tempfile::tempdir().unwrap();
         let result = directory.path().join("result.txt");
-        for harness in ["kimi", "agy"] {
-            let launch = resolve_plan(plan(harness), &AppPreferences::default()).unwrap();
-            let error = launch
-                .command(directory.path(), &result, &"x".repeat(16_001))
-                .unwrap_err();
-            assert!(
-                error.contains("argument transport limit of 16000 bytes"),
-                "{harness}: {error}"
-            );
-            assert_eq!(launch.recipe.capability.max_prompt_bytes, Some(16_000));
-        }
+        let launch = resolve_plan(plan("kimi"), &AppPreferences::default()).unwrap();
+        let error = launch
+            .command(directory.path(), &result, &"x".repeat(16_001))
+            .unwrap_err();
+        assert!(
+            error.contains("argument transport limit of 16000 bytes"),
+            "{error}"
+        );
+        assert_eq!(launch.recipe.capability.max_prompt_bytes, Some(16_000));
     }
 
     #[test]
@@ -712,6 +732,36 @@ mod tests {
         assert!(args.contains(&"--prompt-file".into()));
         assert!(!args.contains(&prompt));
         assert_eq!(launch.stdin_prompt(&prompt), "");
+    }
+
+    #[test]
+    fn agy_stream_json_transport_frames_stdin_and_keeps_prompt_out_of_argv() {
+        let directory = tempfile::tempdir().unwrap();
+        let result = directory.path().join("result.txt");
+        let mut plan = plan("agy");
+        plan.harness.executable = Some(std::env::current_exe().unwrap());
+        let launch = resolve_plan(plan, &AppPreferences::default()).unwrap();
+        assert_eq!(launch.recipe.capability.max_prompt_bytes, None);
+        let prompt = "first line\nquotes ' \" unicode snowman ☃";
+        let input = launch.stdin_prompt(prompt);
+        assert!(input.ends_with('\n'));
+        assert_eq!(input.lines().count(), 1);
+        let event: serde_json::Value = serde_json::from_str(input.trim_end()).unwrap();
+        assert_eq!(event["event"], "user");
+        assert_eq!(event["message"]["content"], prompt);
+        let command = launch.command(directory.path(), &result, prompt).unwrap();
+        let args: Vec<_> = command
+            .get_args()
+            .map(|arg| arg.to_string_lossy().into_owned())
+            .collect();
+        assert!(args
+            .windows(2)
+            .any(|arg| arg == ["--input-format", "stream-json"]));
+        assert!(args
+            .windows(2)
+            .any(|arg| arg == ["--output-format", "stream-json"]));
+        assert!(!args.iter().any(|arg| arg == "--print"));
+        assert!(!args.iter().any(|arg| arg == prompt));
     }
 
     #[test]

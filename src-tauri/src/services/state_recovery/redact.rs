@@ -48,7 +48,7 @@ pub(crate) const SECRET_DB_SETTINGS: &[&str] = &[
 ];
 
 /// `preferences.json` top-level fields that are credentials.
-const SECRET_PREF_FIELDS: &[&str] = &["minimax_api_key"];
+const SECRET_PREF_FIELDS: &[&str] = &["minimax_api_key", "subq_api_key"];
 
 /// `provider_accounts[]` member that is a credential.
 const SECRET_ACCOUNT_FIELD: &str = "api_key";

@@ -98,10 +98,15 @@ provider's account console, quota documentation, or subscription settings instea
 Custom providers and externally managed billing omit the link. The browser uses
 its own login; choose the same account or workspace as the meter.
 
+Each meter's label row shows how long until it resets, such as **resets in
+3h 12m**; hover the countdown for the local reset date and time. The countdown
+updates while the tab is open and disappears once the reset time passes, until
+the next refresh brings the new period.
+
 OpenCode Go usage follows your OpenCode login automatically. Connect
 **OpenCode Console** and select the workspace with your Go subscription.
-The Usage tab shows the 5-hour, weekly, and monthly quotas with local reset
-dates and times. A separate Buildmesh Console sign-in is not required. If a
+The Usage tab shows the 5-hour, weekly, and monthly quotas, each with its reset
+countdown. A separate Buildmesh Console sign-in is not required. If a
 native session expires, open OpenCode to renew it, then refresh usage. An expired
 API key must be replaced in OpenCode; signing in again does not renew that key.
 
@@ -273,7 +278,7 @@ select it again to close it. Reopening returns to the tool you last had open.
 To choose a specific tool first, press `Ctrl + K` (or click the search field)
 and choose **Project Files**, **Agent Changes**, **Project Settings**,
 **Repository**, **GitHub Issues**, **GitHub Pull Requests**, **Circuits**,
-**Agent History**, **Notes**, or **Machine Load**. Inside the open inspector,
+**Agent History**, **Notes**, **Machine Load**, or **Token Use**. Inside the open inspector,
 the row of icons at the top switches between the tools you have opened — hover
 an icon for its name — and the grid button beside them lists every tool.
 The command palette's empty search shows compact rows with a name and
@@ -391,8 +396,11 @@ Reviewer configuration changes apply atomically to reviewers whose steps have
 not started; an already-started reviewer requires a fresh review. Enter activates
 the focused confirmation button; Escape rejects the pending action.
 
-Close the Omnibar to continue working while Companion runs. The violet title-bar
-pill reopens progress and offers cancellation. A toast reports completion.
+Close the Omnibar to continue working while Companion runs. While it runs, the
+violet title-bar pill reopens progress and offers cancellation; once it
+finishes, the pill goes away and a toast reports the outcome. An error toast
+stays readable in the notifications history (the bell) after the toast itself
+fades, so a failed task does not leave a permanent mark in the title bar.
 **Cancel task** stops inference and prevents subsequent actions; an operation
 already provisioning a node finishes before cancellation settles. Completed
 spawns remain visible and are not rolled back. Tasks are single-intent and
@@ -525,6 +533,19 @@ native login. Saved model and effort settings apply; for example, save a Codex
 configuration with model `gpt-6-luna` and effort `low`, then select it here.
 Codex uses its existing login and supports model and effort settings without
 extra CLI arguments.
+
+The same picker also offers **SubQ Snap**, an HTTP decision service that
+answers in well under a second instead of starting a CLI. It is opt-in: in an
+evaluation against a CLI classifier (Gemini through Antigravity) it was less
+accurate, mostly by calling unfinished work finished, and it sends the text of
+each classified report to SubQ, where SubQ's data retention terms apply. To use it, create a key in the SubQ console and paste it into
+Settings > Providers > **SubQ API key**; on Windows the key is kept in
+Credential Manager, not in `preferences.json`. Then choose **SubQ Snap** as the
+Circuit classifier provider. **SubQ Snap model** names another Snap model;
+leave it empty for `subq-snap-1.3`. An answer Snap gives with less than 0.8
+probability counts as "could not tell", so the gate retries instead of acting
+on a guess. Choose another classifier at any time to stop sending reports to
+SubQ.
 
 After five unsuccessful classifications, the step remains **Unverified** with
 the last failure displayed. Automatic retries stop, including after an app
@@ -1224,6 +1245,9 @@ disabled. In the spawn menu, the status changes from **Saving configuration…**
 to **Refreshing availability…** while provider availability is fetched. A failed
 save shows an error and leaves the draft available to retry.
 
+Saved recipes are searchable in the Command Omnibar's spawn scope (`/` or `+`);
+choosing one opens the shared spawn dialog with that recipe ready to confirm.
+
 The raw inputs sit behind an **Advanced options** disclosure that starts closed
 for a new configuration and opens on its own when the configuration already
 carries one. It holds the extra arguments passed to the harness command line
@@ -1453,6 +1477,48 @@ Limits to know:
 - **The estimate needs history.** For the first minute the status reads
   **Measuring**, and the estimate is marked as early. With no agents in the
   window it shows spare capacity instead of a count.
+
+## See how many tokens each agent and Mesh has used
+
+**Token Use** shows how many tokens each agent in the selected Mesh has used,
+and the Mesh's total, so you can tell which agent is using the most. Open it
+from the inspector's grid button or the command palette (search for "tokens"
+or "context"). Choose **24 h**, **7 days** or **30 days** at the top.
+
+- **The Mesh total comes first**, with requests, input, output, cache read and
+  cache write, and how much of it subagents used.
+- **Agents** lists every agent in the Mesh, the largest first, with its own
+  figures, its number of sessions and how full its context window is. An
+  agent you deleted stays in the list, marked **(removed)**, while its usage
+  is in the period.
+- **Circuit runs** lists the Mesh's recent runs that used tokens, newest
+  first: the tokens its agents used between the run's start and its end, its
+  state and how many agents took part. Runs that share an agent each count
+  that agent's tokens.
+- **An agent with no figures says why** instead of showing zero: its tool does
+  not record token counts, it has not started a session, or its session file
+  is missing or cannot be read. It is not counted in the total.
+
+The same figures for one agent, over seven days, are in the card that opens
+when you rest the pointer on the agent in the sidebar, and in its **⋯** menu
+above the action rows. Select **Mesh** in the menu to open Token Use.
+
+These are the counts the agent's own session files record. They are not your
+plan's remaining allowance and not what you are billed: for those, use
+**Usage**. The Usage view does not show Token Use figures.
+
+Limits to know:
+
+- **Claude Code and Codex only.** Other agent tools do not record token counts
+  in a form Buildmesh can read yet.
+- **Kept for 30 days.** Older requests are removed.
+- **Counted from the session files on this computer.** An agent resumed under a
+  new session keeps its earlier sessions' usage. A session whose files were
+  deleted before Buildmesh read them is not counted.
+- **Read when you look.** Buildmesh reads new lines from the session files
+  when you open Token Use, an agent's card or its menu, and every 30 seconds
+  while Token Use is open, so the first view of a long session can take a
+  moment.
 
 ## Diagnose a slow hub
 
@@ -1684,12 +1750,21 @@ Remote access is optional and off by default.
 1. Open **Settings → Remote Access** and enable **Expose to LAN / VPN**
    (hover its section's info icon for the self-signed TLS details), or choose **Enable remote access** from the Remote Access
    dialog. The setting applies immediately.
-2. Open the **Remote Access** modal and scan the one-time pairing QR code from
-   the phone you want to authorize. The invitation expires after five minutes.
-3. For a fresh phone, use the Android or iOS **Install** tab to install and
-   trust Buildmesh's root certificate, then use **Connect**. A self-signed
-   certificate warning is expected until the root is trusted.
-4. Manage paired phones under **Authorized Devices**. Revoking a device closes
+2. On Android, install the app first: open the **Android app** tab of the
+   Remote Access modal and scan its QR code with the phone. It downloads the
+   APK that matches this desktop: a release desktop links the APK from its own
+   GitHub release, and a development build of Buildmesh links the latest
+   development APK built from `main`. Allow the browser to install apps when
+   Android asks. Installing a newer APK over an existing copy keeps its
+   pairing.
+3. Pair the phone from the **Connect** tab. In the Android app, choose **Scan
+   pairing QR** and scan it; the app trusts this computer's certificate as it
+   pairs. The one-time invitation expires after five minutes.
+4. To use Buildmesh in a phone browser instead (and always on iPhone), first
+   install and trust Buildmesh's root certificate from the **Android cert** or
+   **iOS cert** tab, then scan the **Connect** QR with the camera. A
+   self-signed certificate warning is expected until the root is trusted.
+5. Manage paired phones under **Authorized Devices**. Revoking a device closes
    its active connections and requires a new pairing.
 
 A phone that has a saved device token recovers on its own if it loses its

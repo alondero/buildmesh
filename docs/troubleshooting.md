@@ -628,6 +628,13 @@ Select a working host-native configuration whose harness supports background
 inference. A Codex configuration can use `gpt-6-luna` with `low` effort and the
 existing Codex login.
 
+With **SubQ Snap** selected, errors start with the selection (`snap:` or
+`snap:<model>:`). `no SubQ API key is saved` means the SubQ API key field in
+Settings > Providers is empty; `Snap HTTP 401` means SubQ
+rejected the key; `below the 0.80 floor` means Snap was unsure about that
+report. Unsure answers count as failures, so a report Snap keeps doubting can
+use up the step's retries. Switch to a launch configuration for those runs.
+
 The step displays the classifier's last error and stops automatic inference
 after five failures. Once authentication or configuration is restored, choose
 **Recheck evidence**. A restart or new report does not reset the exhausted budget.

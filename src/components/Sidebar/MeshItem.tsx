@@ -819,7 +819,7 @@ function MeshItemView({
             tabIndex={activeIndex === manageCommandsIndex ? 0 : -1}
             onClick={() => {
               closeContextMenu();
-              enterMesh(mesh.id, { probeTab: 'properties' });
+              enterMesh(mesh.id, { probeTab: 'properties', projectSettingsView: 'commands' });
             }}
             className={MENU_ROW_CLASS}
           >
