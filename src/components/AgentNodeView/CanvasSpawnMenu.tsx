@@ -43,7 +43,7 @@ import { SafeLink } from '../shared/SafeLink';
 import { useMeshStore } from '../../stores/meshStore';
 import { useAgentNodeStore } from '../../stores/agentNodeStore';
 import { useUIStore } from '../../stores/uiStore';
-import { useProviderList } from '../../hooks/useProviderList';
+import { retryProviderList, useProviderList, useProviderReadiness } from '../../hooks/useProviderList';
 import { hasSpawnableAgent } from '../../lib/groups';
 import { PREREQUISITES_URL } from '../../lib/urls';
 import { formatError } from '../../lib/errorUtils';
@@ -86,6 +86,7 @@ export function CanvasSpawnMenu({ meshId }: CanvasSpawnMenuProps) {
   const selectProviderForMesh = useAgentNodeStore((s) => s.selectProviderForMesh);
   const spawnAgent = useAgentNodeStore((s) => s.spawnAgent);
   const providerList = useProviderList();
+  const providerReadiness = useProviderReadiness();
   const options = useUIStore(s => s.canvasSpawnMenuOptions);
   const searchRef = useRef<HTMLInputElement>(null);
 
@@ -235,7 +236,9 @@ export function CanvasSpawnMenu({ meshId }: CanvasSpawnMenuProps) {
     await runSpawn(attempt, null);
   };
 
-  const noAgent = !hasSpawnableAgent(providerList);
+  const providerListLoading = providerReadiness.status === 'loading' && providerList.length === 0;
+  const providerListFailed = providerReadiness.status === 'failed' && providerList.length === 0;
+  const noAgent = providerReadiness.status === 'loaded' && !hasSpawnableAgent(providerList);
   const failureDetail = failure === null
     ? ''
     : nodeExists
@@ -245,7 +248,7 @@ export function CanvasSpawnMenu({ meshId }: CanvasSpawnMenuProps) {
   return (
     <Modal
       onClose={close}
-      defaultFocusRef={options?.providerId ? undefined : searchRef}
+      defaultFocusRef={options?.providerId && !options?.configurationId ? undefined : searchRef}
       labelledBy="canvas-spawn-menu-title"
       maxWidth="max-w-xl"
       className="flex max-h-[calc(100dvh-32px)] flex-col"
@@ -299,6 +302,32 @@ export function CanvasSpawnMenu({ meshId }: CanvasSpawnMenuProps) {
             className="rounded-md border border-border-subtle bg-bg-card/60 px-3 py-2 text-label text-text-secondary outline-none"
           >
             {pendingLaunch === null ? 'Spawning…' : 'Starting agent…'}
+          </div>
+        )}
+        {providerListLoading && (
+          <div
+            role="status"
+            data-testid="canvas-spawn-menu-provider-loading"
+            className="rounded-md border border-border-subtle bg-bg-card/60 px-3 py-2 text-label text-text-secondary"
+          >
+            Loading launch choices…
+          </div>
+        )}
+        {providerListFailed && (
+          <div
+            role="alert"
+            data-testid="canvas-spawn-menu-provider-error"
+            className="rounded-md border border-status-error/40 bg-status-error/10 px-3 py-2"
+          >
+            <p className="text-label font-medium text-status-error">Launch choices could not be loaded</p>
+            <p className="mt-1 text-meta text-text-secondary wrap-anywhere">{providerReadiness.error}</p>
+            <button
+              type="button"
+              onClick={retryProviderList}
+              className="mt-2 rounded-md border border-border-strong px-3 py-1.5 text-label text-text-secondary hover:bg-bg-card-hover hover:text-text-primary"
+            >
+              Retry
+            </button>
           </div>
         )}
         {noAgent && (
@@ -360,16 +389,19 @@ export function CanvasSpawnMenu({ meshId }: CanvasSpawnMenuProps) {
             className="min-h-8 w-full rounded-md border border-border-default px-3 py-2 text-left text-label text-text-primary hover:bg-bg-card-hover">
             Choose a prompt…
           </button>
-          <div className="rounded-md border border-border-default">
-            <GroupedProviderMenu
-              providers={providerList}
-              initialProviderId={options?.providerId}
-              searchRef={searchRef}
-              onSelect={handleSelect}
-              onClose={close}
-              closeOnTab={false}
-            />
-          </div>
+          {!providerListLoading && !providerListFailed && (
+            <div className="rounded-md border border-border-default">
+              <GroupedProviderMenu
+                providers={providerList}
+                initialProviderId={options?.providerId}
+                initialConfigurationId={options?.configurationId}
+                searchRef={searchRef}
+                onSelect={handleSelect}
+                onClose={close}
+                closeOnTab={false}
+              />
+            </div>
+          )}
         </div>
       </div>
     </Modal>

@@ -44,6 +44,7 @@ export interface GroupedProviderMenuProps {
   mode?: 'spawn' | 'settings' | 'resume';
   /** Continue a harness choice made by another adapter, such as the palette. */
   initialProviderId?: string;
+  initialConfigurationId?: string;
   /** Optional footer rendered below the rows (e.g. a worktree-gated
    *  modifier hint). Omitted when undefined. */
   footer?: ReactNode;
@@ -64,10 +65,20 @@ export interface GroupedProviderMenuProps {
  * the same active parent row. */
 export function GroupedProviderMenu({
   providers, onSelect, filter, decorate, className, onClose, closeOnTab = true,
-  mode = 'spawn', footer, leadingAction, initialProviderId, searchRef, onManageConfigurations,
+  mode = 'spawn', footer, leadingAction, initialProviderId, initialConfigurationId, searchRef, onManageConfigurations,
 }: GroupedProviderMenuProps) {
   const [submenu, setSubmenu] = useState<{ option: SpawnOption; anchor: HTMLElement; keyboard: boolean } | null>(null);
-  const [query, setQuery] = useState('');
+  const initialConfigurationRow = initialConfigurationId
+    ? providers.find((row) => row.configuration?.id === initialConfigurationId)
+    : undefined;
+  const initialConfiguration = initialConfigurationRow?.configuration;
+  const initialHarnessLabel = initialConfigurationRow
+    ? providers.find((row) => !row.configuration && !row.is_proxied && row.harness_id === initialConfigurationRow.harness_id)?.label
+    : undefined;
+  const initialQuery = initialConfiguration
+    ? [initialHarnessLabel, initialConfiguration.name].filter(Boolean).join(' ')
+    : '';
+  const [query, setQuery] = useState(initialQuery);
   const localInputRef = useRef<HTMLInputElement>(null);
   const inputRef = searchRef ?? localInputRef;
   const editing = useRef(false);
@@ -135,8 +146,21 @@ export function GroupedProviderMenu({
     setActiveIndex,
     onClose: () => onClose?.(),
     closeOnTab,
-    focusOnMount: searchRef === undefined,
+    focusOnMount: searchRef === undefined && initialQuery === '',
   });
+
+  const appliedInitialConfigurationRef = useRef<string | undefined>(undefined);
+  useLayoutEffect(() => {
+    const active = document.activeElement;
+    const focusUnclaimed = !active || active === document.body || active === inputRef.current
+      || (active instanceof HTMLElement && active.getAttribute('role') === 'dialog');
+    const handoff = initialConfigurationId && initialConfiguration;
+    if (handoff && appliedInitialConfigurationRef.current !== initialConfigurationId) {
+      if (query === '') setQuery(initialQuery);
+      appliedInitialConfigurationRef.current = initialConfigurationId;
+    }
+    if (focusUnclaimed && (handoff || (searchRef !== undefined && !initialProviderId))) inputRef.current?.focus();
+  }, [initialConfigurationId, initialConfiguration, initialQuery, query, inputRef, searchRef, initialProviderId]);
 
   // Sync the roving index to the row that holds focus. Arrow keys
   // already set the index before focus lands, so for them this is an
@@ -167,14 +191,14 @@ export function GroupedProviderMenu({
   const canOpenInitial = initialOption ? configurable(initialOption) : false;
   const openedInitial = useRef(false);
   useLayoutEffect(() => {
-    if (openedInitial.current || !initialOption) return;
+    if (openedInitial.current || !initialOption || initialConfigurationId) return;
     const anchor = Array.from(menuRef.current?.querySelectorAll<HTMLElement>('[data-spawn-id]') ?? [])
       .find(row => row.dataset.spawnId === initialOption.id && !row.dataset.isCurrent);
     if (!anchor) return;
     openedInitial.current = true;
     anchor.focus({ preventScroll: true });
     if (canOpenInitial) setSubmenu({ option: initialOption, anchor, keyboard: true });
-  }, [initialOption, canOpenInitial]);
+  }, [initialOption, canOpenInitial, initialConfigurationId]);
 
   const focusBrowse = (last: boolean) => {
     const items = menuRef.current?.querySelectorAll<HTMLElement>('[data-spawn-id]:not(:disabled)');
@@ -305,6 +329,7 @@ export function GroupedProviderMenu({
     <div className={className}>
       <SpawnChoiceSearch inputRef={inputRef} query={query} setQuery={setQuery} parents={flatItems}
         recipes={recipes} logins={logins} decorate={decorate} mode={mode} onSelect={pick}
+        preferredConfigurationId={query === initialQuery ? initialConfigurationId : undefined}
         onFocus={() => { if (!editing.current) setSubmenu(null); }} onBrowse={focusBrowse} onClose={onClose} closeOnTab={closeOnTab}
         onManage={() => {
           onClose?.();
