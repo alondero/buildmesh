@@ -1,6 +1,6 @@
 import { readProjectFiles, readAgentChanges } from './probePathReads';
 import { readGitPruneInfo } from './gitPruneInfo';
-import { FilesIcon, ReviewIcon, UsageIcon, MachineIcon, BellIcon, WorktreesIcon, PropertiesIcon, CircuitsIcon, IssuesIcon, PullsIcon, ArchiveIcon, NotesIcon, PromptsIcon, type ProbeIcon } from '../components/Probe/probeIcons';
+import { FilesIcon, ReviewIcon, UsageIcon, MachineIcon, TokensIcon, BellIcon, WorktreesIcon, PropertiesIcon, CircuitsIcon, IssuesIcon, PullsIcon, ArchiveIcon, NotesIcon, PromptsIcon, type ProbeIcon } from '../components/Probe/probeIcons';
 import type { ComponentType } from 'react';
 import { probeTabAdapter } from './probeTabAdapter';
 import type { ProbeLoader } from './probeResource';
@@ -136,6 +136,24 @@ export const PROBE_TAB_DEFINITIONS = {
     stateful: false,
     mixedOwnership:
       'Host-owned machine view; it names Meshes and Agent Nodes only to attribute load and never follows the selection.',
+  },
+  tokens: {
+    discovery: { group: 'app', order: 3 },
+    command: {
+      label: 'Open Token Use',
+      subtitle: 'See tokens each agent in this mesh has used',
+      keywords: ['tokens', 'context', 'per agent', 'per mesh', 'subagents', 'cache', 'observed'],
+    },
+    icon: TokensIcon,
+    ...probeTabAdapter(() => import('../components/Probe/TokenUseTab').then(m => ({ Component: m.TokenUseTab, load: m.loadTokenUse }))),
+    label: 'Token Use',
+    tooltip: 'Tokens observed per agent and for this mesh — not quota or spend',
+    lens: 'mesh',
+    followsSelection: true,
+    baseline: 'mesh',
+    stateful: false,
+    mixedOwnership:
+      'Mesh-owned rollup that lists each of its Agent Nodes; a focused node never changes the subject.',
   },
   notifications: {
     discovery: { group: 'app', order: 1 },

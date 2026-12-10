@@ -38,6 +38,7 @@ pub(crate) mod mesh_folder;
 pub mod muse_sessions;
 pub mod muse_watcher;
 pub mod node_glance;
+pub mod node_usage;
 pub mod opencode_oauth;
 pub mod pool_worker;
 pub mod provider_verification;

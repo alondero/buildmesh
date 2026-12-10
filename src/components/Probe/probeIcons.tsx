@@ -85,6 +85,16 @@ export function UsageIcon({ className }: IconProps) {
   );
 }
 
+export function TokensIcon({ className }: IconProps) {
+  return (
+    <Svg className={className}>
+      <path d="M18 20V10" />
+      <path d="M12 20V4" />
+      <path d="M6 20v-6" />
+    </Svg>
+  );
+}
+
 export function MachineIcon({ className }: IconProps) {
   return (
     <Svg className={className}>

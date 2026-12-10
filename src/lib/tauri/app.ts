@@ -1,6 +1,7 @@
 import { _invoke, recentInFlightCommands } from './_invoke';
 import type { DiagnosticPaths } from '../../types/generated/DiagnosticPaths';
 import type { MachineLoad } from '../../types/generated/MachineLoad';
+import type { MeshTokenUseReport, NodeTokenUseReport } from '../../types/generated/ObservedTokenUse';
 
 export { startIpcMetrics } from './_invoke';
 
@@ -58,3 +59,9 @@ export const getAppIdentifier = () =>
 
 export const getMachineLoad = (windowSecs: number) =>
   _invoke<MachineLoad>('get_machine_load', { windowSecs });
+
+export const getNodeTokenUse = (nodeId: number, periodDays: number) =>
+  _invoke<NodeTokenUseReport>('get_node_token_use', { nodeId, periodDays });
+
+export const getMeshTokenUse = (meshId: number, periodDays: number) =>
+  _invoke<MeshTokenUseReport>('get_mesh_token_use', { meshId, periodDays });

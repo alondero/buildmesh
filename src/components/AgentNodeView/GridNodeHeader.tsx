@@ -41,6 +41,7 @@ import { NodeStatusGlyph } from '../shared/NodeStatusGlyph';
 import { PinIcon, PinnedNodeMarker } from '../shared/PinIcon';
 import { useMuseSessionTelemetry } from '../../hooks/useMuseSessionTelemetry';
 import { ObservedSessionTelemetry } from './ObservedSessionTelemetry';
+import { NodeTokenUseSummary } from './NodeTokenUseSummary';
 
 interface GridNodeHeaderProps {
   /// Issue #1384 — pass the id only; the header subscribes to
@@ -179,6 +180,7 @@ export function GridNodeHeader({ nodeId, titleNodeId = nodeId, activity, attenti
   };
   const showDetails = () => { focusNode(node.id, { probeTab: 'properties' }); };
   const showChanges = () => { focusNode(node.id, { probeTab: 'review' }); };
+  const showMeshTokenUse = () => { focusNode(node.id, { probeTab: 'tokens' }); };
   // Scope the mesh-scoped Probe to this node's mesh before focusing, so the run
   // is present in the snapshot the tab loads (the grid can show nodes from
   // several meshes). Shared by the menu row and the title-bar glyph.
@@ -267,6 +269,7 @@ export function GridNodeHeader({ nodeId, titleNodeId = nodeId, activity, attenti
               Change status unavailable
             </div>}
             {museTelemetry && <ObservedSessionTelemetry telemetry={museTelemetry} />}
+            <NodeTokenUseSummary nodeId={node.id} onOpenMesh={showMeshTokenUse} />
           </>} />
         <button type="button" onClick={handleToggleSolo} aria-label={isSingleMode ? 'Restore grid layout' : 'Maximize agent node'}
           title={`${isSingleMode ? 'Restore grid' : 'Maximize'} (${toggleShortcutHint})`}

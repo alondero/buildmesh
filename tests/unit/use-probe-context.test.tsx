@@ -325,9 +325,16 @@ describe('useProbeContext (issue #1456)', () => {
       'review',
       'scratchpad',
       'sessions',
+      'tokens',
       'usage',
       'worktrees',
     ]);
+    expect(PROBE_TAB_DEFINITIONS.tokens).toMatchObject({
+      lens: 'mesh',
+      baseline: 'mesh',
+      followsSelection: true,
+      stateful: false,
+    });
     expect(PROBE_TAB_DEFINITIONS.usage).toMatchObject({
       lens: 'host',
       baseline: 'host',
