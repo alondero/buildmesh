@@ -145,7 +145,7 @@ export function AddProviderForm({
             className="w-full bg-bg-card border border-border-subtle rounded-md px-4 py-2 text-base text-text-primary focus:outline-none focus:border-accent-cyan"
             aria-label="Custom provider API key"
           />
-          <label className="block text-sm text-text-secondary">
+          <label className="block text-meta text-text-secondary">
             API type
             <select
               value={surface}
@@ -159,12 +159,12 @@ export function AddProviderForm({
             </select>
           </label>
           {surface !== 'later' && <>
-            <p className="text-sm text-text-secondary" id="custom-provider-api-help">
+            <p className="text-meta text-text-secondary" id="custom-provider-api-help">
               {surface === 'openai'
                 ? 'Requires /responses with streaming and tool calls. Chat Completions alone is not supported by Codex.'
                 : 'Requires the Anthropic Messages API with streaming and tool calls. This model will be used for all Claude tiers.'}
             </p>
-            <label className="block text-sm text-text-secondary">
+            <label className="block text-meta text-text-secondary">
               API base URL
               <input
                 type="url"
@@ -176,8 +176,8 @@ export function AddProviderForm({
                 className="mt-1 w-full bg-bg-card border border-border-subtle rounded-md px-4 py-2 text-base text-text-primary"
               />
             </label>
-            <p className="text-sm text-text-secondary">Use the provider's API base URL, without /responses or /messages.</p>
-            <label className="block text-sm text-text-secondary">
+            <p className="text-meta text-text-secondary">Use the provider's API base URL, without /responses or /messages.</p>
+            <label className="block text-meta text-text-secondary">
               Model ID
               <input
                 value={model}
@@ -187,7 +187,7 @@ export function AddProviderForm({
                 className="mt-1 w-full bg-bg-card border border-border-subtle rounded-md px-4 py-2 text-base text-text-primary"
               />
             </label>
-            <p className="text-sm text-text-secondary">
+            <p className="text-meta text-text-secondary">
               After saving, find this configuration in the {surface === 'openai' ? 'Codex' : 'Claude Code'} spawn menu.
               {surface === 'openai' && ' A background check tests the endpoint; you can launch while it runs.'}
             </p>
@@ -197,7 +197,7 @@ export function AddProviderForm({
             <button
               onClick={submitGeneric}
               disabled={busy || !name.trim() || !apiKey.trim() || (surface !== 'later' && (!baseUrl.trim() || !model.trim()))}
-              className="px-5 py-2 bg-bg-selection border border-accent-cyan font-medium text-text-primary text-base rounded-md hover:bg-bg-card-hover disabled:opacity-50"
+              className="px-5 py-2 border border-transparent bg-accent-cyan/80 text-on-accent-cyan hover:bg-accent-cyan active:bg-accent-blue disabled:bg-bg-card-hover disabled:text-text-muted font-medium text-base rounded-md"
             >
               {submitting ? 'Adding...' : 'Add provider'}
             </button>

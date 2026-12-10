@@ -1,4 +1,5 @@
 import { KeyboardEvent, ReactNode, useEffect, useRef } from "react";
+import { BackIcon } from "./icons";
 
 // Shared mobile chrome. Visual styling lives in styles.css so pressed
 // states (:active) work — inline styles can't express pseudo-classes.
@@ -25,7 +26,7 @@ export function AppBar({
           aria-label="Back"
           data-testid={backTestId}
         >
-          ←
+          <BackIcon />
         </button>
       )}
       <div style={{ flex: 1, minWidth: 0 }}>

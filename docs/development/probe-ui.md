@@ -52,6 +52,43 @@ just became selected — by the row itself (`MeshItem`), which owns the
 hand therefore survives later re-renders and only a newly opened Mesh or agent
 expands the row again.
 
+### UI store rules
+
+`src/stores/uiStore.ts` holds the canvas and overlay state. Its rules:
+
+- **Persisted grid controls validate per field.** A drifted or hand-edited
+  `buildmesh.grid-controls` payload keeps whichever controls still parse.
+  `STATUS_VOCABULARY: Record<SessionStatus, unknown> = STATUS_CONFIG` makes
+  `tsc` fail when a status has no display entry, so a persisted status filter
+  can always be validated. A storage failure never blocks the state change.
+- **Search persistence is debounced.** `setGridSearchQuery` updates state
+  immediately and writes storage after 300 ms of quiet; the other grid setters
+  are discrete clicks and write synchronously. Each of the five control setters is a no-op for an
+  unchanged value.
+- **Request counters for imperative gestures.** `focusGridSearchRequest` and
+  `openScopePickerRequest` are counters a producer bumps and a consumer's
+  layout effect watches. They have no idempotency guard: a second press must
+  bump again or the consumer would never react to it.
+- **Modal open state lives in the store.** The cheatsheet, App Settings, Remote
+  Access, New mesh, clone progress and canvas spawn menu are opened through
+  `uiStore` actions rather than window `CustomEvent`s, so the title bar, the
+  `?` key and the Omnibar share one source of truth.
+- **`canvasSpawnMenuMeshId === null` means closed and nothing else.** The
+  caller resolves the target Mesh before opening; a null that fell back to a
+  Mesh once made the modal impossible to close.
+- **The diff overlay is independent of the Probe tab.** Switching tabs keeps
+  `activeDiffFile`; the overlay closes through `closeDiff` or when the lens
+  diverges (`diffLensDiverged`). `openDiff` also opens the Probe, because the
+  overlay and the file list are used together.
+- **The Probe working set is never empty.** It starts with the initial tab,
+  and every `toggleProbe` open records a visit, so the tool rail renders and
+  the body's `aria-labelledby` always resolves ([ADR 0032](../adr/0032-probe-working-set-tabs.md)).
+- **`focusCircuitRun` records the run before opening the tab,** so the
+  Circuits tab sees it on its first render whether or not it was mounted.
+- **Renderer health counters stay outside the stores.** View switches, node
+  status transitions and toasts call `bumpRendererActivity`; a counter in store
+  state would notify every subscriber for a value none of them reads.
+
 ## Navigation continuity across a relaunch (issue #2793)
 
 The View Mode was persisted without its subject: the mode came back and the
@@ -151,12 +188,14 @@ its configuration, GitHub feeds, worktrees, automation, and notes), and
 `Agent` (one Agent Node's changes and actions). Agent History is a Host finder
 with an explicit repository filter and a separate discovered-session source. Notifications is a fixed Host destination across meshes, reached from the bell
 immediately left of Zoom or the tool palette. Usage is
-Host-lens and must never display or infer a Mesh name. Project Files is
+Host-lens and must never display or infer a Mesh name. Machine Load is Host-lens
+but names Meshes, because it attributes machine CPU and memory to them; it
+polls only while open and visible (see [Machine Load](machine-load.md)). Project Files is
 Mesh-owned but may show a focused Agent Node's working tree; Agent Changes is
 Agent-lens and uses the node-base baseline. The `useProbeContext` hook is the
 read seam for the shell and destination tabs: use its subject, resolved IDs,
 paths, and `hasRequiredContext` instead of reconstructing ownership from
-`selectedMeshId` or `activeNodeId`. The Probe header follows the two-line
+`selectedMeshId` or `activeNodeId`. The Probe header follows the two-row
 [design contract](../../DESIGN.md#affordances-and-progressive-disclosure);
 the current subject stays visible at a legible weight, and the expandable scope
 line exposes full names and selection-following behavior by pointer, touch or
@@ -176,12 +215,17 @@ restoring that rail; the lens contract continues to apply. See
 [`docs/adr/0030-titlebar-navigation-on-demand-inspector.md`](../adr/0030-titlebar-navigation-on-demand-inspector.md)
 and [`docs/adr/0066-single-inspector-toggle.md`](../adr/0066-single-inspector-toggle.md).
 ADR-0032 added a working-set tab strip *inside* the open inspector
-(`ProbeToolRail`, MRU-capped, ⊞ opens its grouped tool picker) for fast
-alternation; it renders only while the panel is open and adds no reopen
-affordance, so the closed-render discipline stands.
+(`ProbeToolRail`, filled with the most recent destinations that fit its
+width, ⊞ opens its grouped tool picker) for fast alternation; it renders
+only while the panel is open and adds no reopen affordance, so the closed-render discipline stands. The strip's tabs are
+icons at every width, named by tooltip and accessible name, and the strip
+carries the panel's close button; the row under it names the destination and
+its subject on one line. Those two rows are the whole header.
 
-The title bar's More disclosure, omnibar discovery, and the inspector's
-All tools picker share `DestinationRow`: a single-line name and icon, a
+Omnibar discovery and the inspector's All tools picker list every
+destination; the title bar's More disclosure lists only the utilities folded
+out of the bar (Usage, terminal text size, Settings, Mobile) and is absent
+while they are in it. All three share `DestinationRow`: a single-line name and icon, a
 selection fill and caret edge, and a minimum 24px hit target. Supporting tool
 descriptions are optional tooltip and accessible-description text, sourced
 from the existing destination metadata. More keeps native button focus;
@@ -193,7 +237,7 @@ arrow-key model.
 Related Files/Changes and Issues/Pull Requests share a strip slot, with
 unchanged command IDs. The working-set reducer
 owns group identity and replaces a group's remembered subview in place;
-recency affects eviction only. The Files subview is persisted independently
+recency decides only which entries fit the strip. The Files subview is persisted independently
 of the session-only working set. Agent History reads all database nodes,
 including archived rows; reopen restores Suspended without spawning and adopts
 the returned row into the live store. See [ADR 0039](../adr/0039-desktop-audit-navigation-and-readiness.md).
@@ -280,8 +324,8 @@ Mesh and Agent Probe headers use the resolved Mesh's colour for an 8% tint
 and a 3px indicator stretching along the subject row, matching the sidebar's
 mesh-colour identity; text retains the standard theme tokens.
 Host and unresolved Mesh headers stay neutral. Empty Mesh-lens destinations
-offer an inline selector that enters the chosen Mesh, following the same
-navigation contract as the sidebar.
+list every Mesh as a button carrying its colour; choosing one enters that Mesh,
+following the same navigation contract as the sidebar.
 
 ## Notifications
 
@@ -362,10 +406,19 @@ names the two kinds of nothing-to-do too, and keeps them apart: `no remote` and
 `nothing to compare` are different facts, and a mesh that has a remote must not
 be told it has none.
 
+A silent record and a visible one go through the same recording step, so they
+deduplicate and are retained by the same rules. `worktreeRevision` fences
+in-flight cleanup-queue reads, so only a worktree-cleanup action bumps it; a
+mesh-sync failure is not evidence about worktrees and never does. A queue read
+may resolve only cleanup notices, never a mesh-sync failure. Resolution setters
+change only records that still need attention, so an earlier resolved record
+keeps the resolution it was given.
+
 The destination uses the standard Probe shell, tool rail and 240–720px resize
 bounds. Its toolbar and footer stay pinned around one inner scroller; diagnostic
 text and action rows wrap at the minimum width. The recovery modal is loaded
-after explicit Resolve.
+after explicit Resolve. Its holder diagnosis is kept per path and cleared on
+every retry: a stale diagnosis would send the user to close the wrong process.
 
 The Probe's resize handle is the shared `Separator` primitive
 (`src/components/shared/Separator.tsx`), the same one the sidebar and the
@@ -537,6 +590,25 @@ submit control that failed is disabled while the request runs and a disabled
 control does not hold the focus — without that the focus would fall out of the
 dialog onto the page behind it.
 
+## Clone operations outlive the dialog (issue #2795)
+
+The backend runs a clone to completion whatever the dialog does, so
+`cloneActivityStore` owns clone operations, not the dialog. Each operation
+keeps the target the user submitted — repository, destination and colour — and
+a retry reuses that target, so editing the form cannot retarget a running clone
+or its retry.
+
+- **Join, never duplicate.** `startClone` joins a running operation with the
+  same normalised repository *and* the same destination. Two spellings of one
+  repository can name different folders, so the repository alone is not
+  enough to join on.
+- **Claims are counted.** The dialog and the progress surface can show the same
+  operation; each claims it, and the outcome toast fires only when no surface
+  is showing it. The record outlives the toast, so a failure stays recoverable.
+- **Running operations stay visible.** The activity list shows running clones
+  first, then settled ones newest first, lists every running clone, and never
+  dismisses a running one.
+
 ## Per-Mesh editing session (issue #2242)
 
 `meshSettingsStore` is the single owner of the editable state the two Mesh-lens
@@ -562,7 +634,10 @@ Three rules live in the store because each one is about the *session*, not a wid
   session's Mesh when the IPC starts and compares it on settle. A "Saved" or a "Save
   failed" for the outgoing Mesh describes a project the user is no longer looking at.
   The Scratch Pad applies the same rule with its own revision counter, because a second
-  keystroke also supersedes the first write's result.
+  keystroke also supersedes the first write's result. Its timer and pending write live
+  at module scope, not in store state: no subscriber should re-render for a timer, and
+  a pending write belongs to the Mesh it was typed for, so switching Meshes flushes it
+  to that Mesh first.
 - **One indicator per session, not per field.** `idle → saving → saved` auto-clears
   after a fixed window; `error` persists until the next save starts. Worktree-strategy
   failures use a section-local channel instead, because that message has to name the

@@ -132,12 +132,7 @@ fn attention_hook_posts_only_for_the_owning_harness() {
         std::fs::create_dir(&stub_dir).unwrap();
         for name in ["curl", "curl.exe"] {
             let stub = stub_dir.join(name);
-            std::fs::write(&stub, "#!/bin/sh\n: > \"$MARKER\"\n").unwrap();
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt;
-                std::fs::set_permissions(&stub, std::fs::Permissions::from_mode(0o755)).unwrap();
-            }
+            crate::env::test_helpers::write_executable(&stub, "#!/bin/sh\n: > \"$MARKER\"\n");
         }
     }
     for event in ["Notification", "Stop"] {

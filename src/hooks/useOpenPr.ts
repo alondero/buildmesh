@@ -9,11 +9,6 @@ import {
   type OpenPrRemoteState,
 } from '../lib/tauri';
 
-// Module-level shared client (keyed by nodeId, with a separate git path
-// the GIT_CHANGED subscription matches). Multiple `useOpenPr` instances
-// for the same nodeId dedup their fetches via the primitive's pending
-// map; instances for different nodeIds each have their own cache entry,
-// sharing the bus-level GIT_CHANGED subscription.
 const NORMAL_REFETCH_INTERVAL_MS = 60_000;
 const PERMANENT_NEGATIVE_REFETCH_INTERVAL_MS = 24 * 60 * 60_000;
 const REMOTE_REPROBE_INTERVAL_MS = 60_000;
@@ -24,32 +19,12 @@ const isPermanentNegativeRemote = (state: OpenPrRemoteState | undefined) =>
 const prClient = createDualKeyCache<number, OpenPrLookup>({
   fetcher: getOpenPrForNode,
   name: 'useOpenPr',
-  // Every agent file-write fires GIT_CHANGED, but the fetcher is a live
-  // GitHub API call — without a freshness window a busy agent burns
-  // thousands of requests/hour into the rate limit re-fetching a PR state
-  // that changes rarely. 60s caps that at one request per node per minute.
-  // Manual `refresh()`/`invalidate()` are not gated, so buildmesh's own
-  // spawn / create / merge flows force an immediate re-fetch (issues #780,
-  // #1004).
   refetchIntervalFor: (_lastReadMs, lookup) =>
     isPermanentNegativeRemote(lookup?.remote_state)
       ? PERMANENT_NEGATIVE_REFETCH_INTERVAL_MS
       : NORMAL_REFETCH_INTERVAL_MS,
 });
 
-/**
- * Hook that fetches the open PR for an agent node's branch, if any.
- *
- * Returns `null` for the common cases (no PR, no auth, not a git repo,
- * branch unborn, non-GitHub origin) — the chip is hidden whenever
- * `pr === null`.
- *
- * Cached per nodeId; auto-refetched on `GIT_CHANGED` for the node's git
- * path. The `refresh()` handle is exposed for manual invalidation, and
- * buildmesh's own PR-state write-paths force a refetch without a mounted
- * hook via `refreshOpenPrByPath` (merge, issue #780) /
- * `invalidateOpenPrForNode` (spawn + Circuit OpenPr completion, issue #1004).
- */
 export function useOpenPr(nodeId: number, gitPath: string | null): {
   pr: OpenPr | null;
   loading: boolean;
@@ -99,16 +74,6 @@ export async function lookupOpenPrForNode(nodeId: number): Promise<OpenPr | null
   return lookup?.pr ?? null;
 }
 
-/**
- * Same as `refreshOpenPrByPath`, plus an explicit `invalidate(nodeId)` so
- * the node's cache entry is dropped even when no `useOpenPr` instance for
- * it is currently mounted (`notifyByPath` only reaches live subscribers, so
- * on its own it would leave a stale entry to be served — freshness stamp
- * intact — the next time the header mounts).
- *
- * Callers go through `invalidateNodeCaches` — see that module for why a
- * fresh spawn and a completed Circuit OpenPr action both need this.
- */
 export function invalidateOpenPrForNode(nodeId: number, gitPath: string): void {
   prClient.invalidate(nodeId);
   prClient.notifyByPath(gitPath);

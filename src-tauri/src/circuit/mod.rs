@@ -45,4 +45,5 @@ pub mod finish;
 pub(crate) mod handoff;
 pub(crate) mod issue_dependencies;
 pub mod security;
+pub mod snap;
 pub(crate) mod verification;

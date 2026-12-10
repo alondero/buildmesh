@@ -1,3 +1,4 @@
+import { GridScrollViewport } from './GridScrollViewport';
 import { Fragment, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
 import { useAgentNodeStore, type AgentNode } from '../../stores/agentNodeStore';
 import { useNodeActivityStore } from '../../stores/nodeActivityStore';
@@ -271,7 +272,7 @@ export function GridSplitter({ nodes, activityMembersByRoot, draggable = true }:
   const totalHandleHeightPct = ((rows - 1) * SPLITTER_HANDLE_WIDTH / containerSize.height) * 100;
 
   return (
-    <div ref={viewportRef} className="flex-1 min-h-0 min-w-0 overflow-auto" data-testid="grid-scroll-viewport">
+    <GridScrollViewport viewportRef={viewportRef}>
     <div
       ref={containerRef}
       className="flex h-full flex-col p-1 bg-bg-surface"
@@ -359,6 +360,6 @@ export function GridSplitter({ nodes, activityMembersByRoot, draggable = true }:
         );
       })}
     </div>
-    </div>
+    </GridScrollViewport>
   );
 }

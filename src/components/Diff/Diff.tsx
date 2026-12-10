@@ -303,7 +303,7 @@ export function FileDiffCard({
         onClick={() => setOpen((o) => !o)}
         className="sticky top-0 z-10 w-full flex items-center gap-2 px-2 py-1.5 bg-bg-surface hover:bg-bg-card transition-colors text-left border-b border-border-subtle"
       >
-        <span className="text-text-muted w-3 text-center text-2xs flex-shrink-0">
+        <span className="text-text-muted w-3 text-center text-micro flex-shrink-0">
           {open ? '▼' : '▶'}
         </span>
         <span
@@ -312,7 +312,7 @@ export function FileDiffCard({
         >
           {meta.letter}
         </span>
-        <span className="flex-1 truncate font-mono text-xs min-w-0">
+        <span className="flex-1 truncate font-mono text-micro min-w-0">
           {file.old_path && file.old_path !== file.path && (
             <span className="text-text-secondary">
               {file.old_path} <span aria-hidden="true">→</span>{' '}
@@ -322,12 +322,12 @@ export function FileDiffCard({
           <span className="text-text-primary">{name}</span>
         </span>
         {file.additions > 0 && (
-          <span className="text-accent-green flex-shrink-0 font-mono text-xs">
+          <span className="text-accent-green flex-shrink-0 font-mono text-micro">
             +{file.additions}
           </span>
         )}
         {file.deletions > 0 && (
-          <span className="text-accent-red flex-shrink-0 font-mono text-xs">
+          <span className="text-accent-red flex-shrink-0 font-mono text-micro">
             -{file.deletions}
           </span>
         )}
@@ -351,7 +351,7 @@ export function FileDiffCard({
               onModeChange(mode === 'split' ? 'unified' : 'split');
             }
           }}
-          className="flex-shrink-0 text-text-muted hover:text-accent-cyan transition-colors cursor-pointer font-mono text-2xs px-1"
+          className="flex-shrink-0 text-text-muted hover:text-accent-cyan transition-colors cursor-pointer font-mono text-micro px-1"
         >
           {mode === 'split' ? '⬛⬛' : '⬛'}
         </span>
@@ -404,7 +404,7 @@ export function FileDiffCard({
       </button>
 
       {open && (
-        <div className="font-mono text-xs leading-5">
+        <div className="font-mono text-micro leading-5">
           {file.binary ? (
             <div className="px-3 py-2 text-text-muted italic">
               Binary file not shown
@@ -476,7 +476,7 @@ export function Diff({
 }) {
   if (files.length === 0) {
     return (
-      <div className="flex items-center justify-center h-full text-text-muted text-xs">
+      <div className="flex items-center justify-center h-full text-text-muted text-micro">
         No changes
       </div>
     );

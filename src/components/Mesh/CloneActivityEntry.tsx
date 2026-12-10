@@ -69,21 +69,21 @@ function CloneActivityEntryCard({ operationId }: { operationId: string }) {
         ) : (
           <span
             aria-hidden="true"
-            className={`shrink-0 text-xs font-bold ${tone}`}
+            className={`shrink-0 text-micro font-bold ${tone}`}
           >
             {operation.status === 'succeeded' ? '✓' : '!'}
           </span>
         )}
         <span className="min-w-0 flex-1">
-          <span className={`block text-2xs font-bold uppercase ${tone}`}>{label}</span>
-          <span className="block text-xs text-text-secondary truncate">
+          <span className={`block text-micro font-bold uppercase ${tone}`}>{label}</span>
+          <span className="block text-micro text-text-secondary truncate">
             {operation.repo}
             {running ? ` · ${elapsed}` : ''}
           </span>
           {/* Where it is cloning: the destination is what tells two clones
               of the same repository apart, and it answers "where is it
               cloning?" without opening the progress surface. */}
-          <span className="block text-2xs text-text-muted truncate" title={operation.destination}>
+          <span className="block text-micro text-text-muted truncate" title={operation.destination}>
             {operation.destination}
           </span>
         </span>
@@ -93,7 +93,7 @@ function CloneActivityEntryCard({ operationId }: { operationId: string }) {
           type="button"
           onClick={() => enterMesh(meshId)}
           aria-label={`Open mesh ${operation.meshName ?? operation.repo}`}
-          className="shrink-0 px-2 py-1 text-2xs font-medium text-accent-cyan hover:text-accent-cyan/80 hover:bg-bg-card-hover rounded-md transition-colors"
+          className="shrink-0 px-2 py-1 text-micro font-medium text-accent-cyan hover:text-accent-cyan/80 hover:bg-bg-card-hover rounded-md transition-colors"
         >
           Open mesh
         </button>

@@ -28,7 +28,7 @@ export function AgentInputLink({ action, children, className, onOpen }: {
       }}>
       {children ?? 'Open agent'}
     </button>
-    {unavailable && <span role="alert" className="block text-xs text-text-secondary mt-1">
+    {unavailable && <span role="alert" className="block text-micro text-text-secondary mt-1">
       This agent is no longer available. The input request may have ended.
     </span>}
   </>;

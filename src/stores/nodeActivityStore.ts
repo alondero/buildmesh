@@ -16,26 +16,20 @@ function loadGroups(): NodeGroups {
 }
 
 function saveGroups(groups: NodeGroups) {
-  try { localStorage.setItem(GROUPS_KEY, JSON.stringify(groups)); } catch { /* View state still works without storage. */ }
+  try { localStorage.setItem(GROUPS_KEY, JSON.stringify(groups)); } catch {}
 }
 
 export type UtilityMode = 'build' | 'run' | 'terminal';
-/** `overview` shows the card's Circuit Run Overview instead of a terminal;
- *  `nodeId` stays the agent the header and its actions target. */
 type Selection = { nodeId: number; utility: boolean; overview?: boolean };
 
-/** View state survives card remounts; process lifetime belongs to the terminal registries. */
 export const useNodeActivityStore = create<{
   selections: Record<number, Selection>;
   utilities: Record<number, UtilityMode>;
   groups: NodeGroups;
   groupNodes: (sourceId: number, targetId: number) => void;
   ungroupNode: (nodeId: number) => void;
-  /** Low-level node/activity selection; desktop navigation lives in lib/navigation. */
   activateNode: (nodeId: number, utility?: boolean, utilityMode?: UtilityMode) => void;
   select: (rootId: number, nodeId: number, utility?: boolean) => void;
-  /** Show the card's Circuit Run Overview. Selecting any agent or utility tab
-   *  replaces the selection, which is what closes it. */
   showOverview: (rootId: number, nodeId: number) => void;
   openUtility: (rootId: number, nodeId: number, mode: UtilityMode) => void;
   closeUtility: (rootId: number, nodeId: number) => void;
@@ -72,9 +66,6 @@ export const useNodeActivityStore = create<{
       const groups = currentGroups.map(ids => ids.filter(id => id !== root))
         .filter(ids => ids.length > 1);
       const selections = { ...s.selections };
-      // A grouped selection is keyed by the card representative. Removing a
-      // member can make the selected source or reviewer standalone; repair the
-      // old representative key before activateNode records the new key below.
       const oldRepresentative = currentGroups.find(ids => ids.includes(root))?.[0];
       const representativeSelection = oldRepresentative == null ? undefined : s.selections[oldRepresentative];
       if (oldRepresentative != null && oldRepresentative !== root && representativeSelection) {

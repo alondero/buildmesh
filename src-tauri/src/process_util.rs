@@ -215,6 +215,7 @@ fn run_with_timeout(
         .spawn()
         .map_err(|e| format!("failed to spawn {op_name}: {e}"))?;
     drop(cmd);
+    let job = JobHandle::contain(child.id());
 
     let deadline = Instant::now() + timeout;
     let status = loop {
@@ -222,13 +223,19 @@ fn run_with_timeout(
             .try_wait()
             .map_err(|e| format!("{op_name} try_wait failed: {e}"))?
         {
+            if let Some(job) = job {
+                job.release();
+            }
             break status;
         }
         let remaining = deadline.saturating_duration_since(Instant::now());
         if remaining.is_zero() {
             #[cfg(unix)]
             kill_process_group(child.id());
-            kill_process_tree(child.id());
+            match &job {
+                Some(job) => job.terminate(),
+                None => kill_process_tree(child.id()),
+            }
             let _ = child.kill();
             let _ = child.wait();
             if let Some(operation) = git_operation {
@@ -347,11 +354,10 @@ pub fn kill_process_tree(_pid: u32) {}
 /// regression exercises the sequence production uses rather than only its
 /// weakest fallback.
 pub fn kill_process_tree_contained(job: Option<&JobHandle>, pid: Option<u32>) {
-    if let Some(job) = job {
-        job.terminate();
-    }
-    if let Some(pid) = pid {
-        kill_process_tree(pid);
+    match (job, pid) {
+        (Some(job), _) => job.terminate(),
+        (None, Some(pid)) => kill_process_tree(pid),
+        (None, None) => {}
     }
 }
 
@@ -534,6 +540,23 @@ impl JobHandle {
     #[cfg(not(target_os = "windows"))]
     pub fn terminate(&self) {}
 
+    #[cfg(target_os = "windows")]
+    pub fn release(self) {
+        use job_ffi::*;
+        unsafe {
+            let info: ExtendedLimitInformation = std::mem::zeroed();
+            SetInformationJobObject(
+                self.handle as Handle,
+                JOB_OBJECT_EXTENDED_LIMIT_INFORMATION,
+                &info as *const _ as *const std::os::raw::c_void,
+                std::mem::size_of::<ExtendedLimitInformation>() as u32,
+            );
+        }
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    pub fn release(self) {}
+
     /// How many processes are running inside the job right now.
     ///
     /// This is the precise answer to "is the tree still alive?": it counts the
@@ -549,6 +572,19 @@ impl JobHandle {
     /// "unknown" rather than "empty".
     #[cfg(target_os = "windows")]
     pub fn active_process_count(&self) -> Option<u32> {
+        self.basic_accounting().map(|info| info.active_processes)
+    }
+
+    #[cfg(target_os = "windows")]
+    pub fn total_cpu_time_100ns(&self) -> Option<u64> {
+        self.basic_accounting().map(|info| {
+            u64::try_from(info.total_user_time).unwrap_or(0)
+                + u64::try_from(info.total_kernel_time).unwrap_or(0)
+        })
+    }
+
+    #[cfg(target_os = "windows")]
+    fn basic_accounting(&self) -> Option<job_ffi::BasicAccountingInformation> {
         use job_ffi::*;
         let mut info = BasicAccountingInformation {
             total_user_time: 0,
@@ -573,15 +609,16 @@ impl JobHandle {
                 &mut returned,
             )
         };
-        if ok == 0 {
-            None
-        } else {
-            Some(info.active_processes)
-        }
+        (ok != 0).then_some(info)
     }
 
     #[cfg(not(target_os = "windows"))]
     pub fn active_process_count(&self) -> Option<u32> {
+        None
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    pub fn total_cpu_time_100ns(&self) -> Option<u64> {
         None
     }
 }

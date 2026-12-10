@@ -39,7 +39,7 @@ export function ProjectSettingsCommandsSection() {
             onChange={(e) => {
               if (e.target.value) void applyPresetById(e.target.value);
             }}
-            className="w-full bg-bg-overlay border border-border-subtle rounded-md px-2 py-1.5 text-sm text-text-primary focus:outline-none focus:border-accent-cyan"
+            className="w-full bg-bg-overlay border border-border-subtle rounded-md px-2 py-1.5 text-meta text-text-primary focus:outline-none focus:border-accent-cyan"
           >
             <option value="">Choose a preset to fill Build/Run…</option>
             {PROJECT_PRESETS.map((p) => (
@@ -54,7 +54,7 @@ export function ProjectSettingsCommandsSection() {
             !form.buildCommand.trim() &&
             !form.runCommand.trim() && (
               <div className="mt-2 flex items-start gap-2 bg-accent-cyan/5 border border-accent-cyan/30 rounded-md px-2 py-1.5">
-                <span className="text-xs text-text-secondary flex-1">
+                <span className="text-micro text-text-secondary flex-1">
                   Looks like a{' '}
                   <span className="text-text-primary">{detected.label}</span>{' '}
                   project.
@@ -62,7 +62,7 @@ export function ProjectSettingsCommandsSection() {
                 <button
                   type="button"
                   onClick={() => void applyPresetById(detected.preset_id!)}
-                  className="text-xs text-text-secondary hover:text-text-primary font-medium transition-colors"
+                  className="text-micro text-text-secondary hover:text-text-primary font-medium transition-colors"
                 >
                   Apply preset
                 </button>
@@ -78,7 +78,7 @@ export function ProjectSettingsCommandsSection() {
             onChange={(e) => editForm({ buildCommand: e.target.value })}
             onBlur={(e) => void save('buildCommand', e.target.value)}
             placeholder="e.g., npm run build — type to override, or pick a preset above"
-            className="w-full bg-bg-overlay border border-border-subtle rounded-md px-2 py-1.5 text-sm text-text-primary placeholder:text-text-muted placeholder:italic focus:outline-none focus:border-accent-cyan"
+            className="w-full bg-bg-overlay border border-border-subtle rounded-md px-2 py-1.5 text-meta text-text-primary placeholder:text-text-muted placeholder:italic focus:outline-none focus:border-accent-cyan"
           />
         </Field>
 
@@ -90,7 +90,7 @@ export function ProjectSettingsCommandsSection() {
             onChange={(e) => editForm({ runCommand: e.target.value })}
             onBlur={(e) => void save('runCommand', e.target.value)}
             placeholder="e.g., npm run dev — type to override, or pick a preset above"
-            className="w-full bg-bg-overlay border border-border-subtle rounded-md px-2 py-1.5 text-sm text-text-primary placeholder:text-text-muted placeholder:italic focus:outline-none focus:border-accent-cyan"
+            className="w-full bg-bg-overlay border border-border-subtle rounded-md px-2 py-1.5 text-meta text-text-primary placeholder:text-text-muted placeholder:italic focus:outline-none focus:border-accent-cyan"
           />
         </Field>
         <Field
@@ -105,7 +105,7 @@ export function ProjectSettingsCommandsSection() {
             onChange={(e) => editForm({ rootBuildCommand: e.target.value })}
             onBlur={(e) => void save('rootBuildCommand', e.target.value)}
             placeholder="e.g., cargo build --workspace — run from the mesh root"
-            className="w-full bg-bg-overlay border border-border-subtle rounded-md px-2 py-1.5 text-sm text-text-primary placeholder:text-text-muted placeholder:italic focus:outline-none focus:border-accent-cyan"
+            className="w-full bg-bg-overlay border border-border-subtle rounded-md px-2 py-1.5 text-meta text-text-primary placeholder:text-text-muted placeholder:italic focus:outline-none focus:border-accent-cyan"
           />
         </Field>
 
@@ -121,7 +121,7 @@ export function ProjectSettingsCommandsSection() {
             onChange={(e) => editForm({ rootRunCommand: e.target.value })}
             onBlur={(e) => void save('rootRunCommand', e.target.value)}
             placeholder="e.g., npm run lint --workspaces — run from the mesh root"
-            className="w-full bg-bg-overlay border border-border-subtle rounded-md px-2 py-1.5 text-sm text-text-primary placeholder:text-text-muted placeholder:italic focus:outline-none focus:border-accent-cyan"
+            className="w-full bg-bg-overlay border border-border-subtle rounded-md px-2 py-1.5 text-meta text-text-primary placeholder:text-text-muted placeholder:italic focus:outline-none focus:border-accent-cyan"
           />
         </Field>
       </ProbeSection>
@@ -140,7 +140,7 @@ export function ProjectSettingsCommandsSection() {
                 value={row.name}
                 onChange={(e) => updateCustomCommand(index, { name: e.target.value })}
                 placeholder="Name"
-                className="min-w-0 flex-1 basis-24 bg-bg-overlay border border-border-subtle rounded-md px-2 py-1.5 text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent-cyan"
+                className="min-w-0 flex-1 basis-24 bg-bg-overlay border border-border-subtle rounded-md px-2 py-1.5 text-meta text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent-cyan"
               />
               <input
                 aria-label={`Custom command ${index + 1} command`}
@@ -148,13 +148,13 @@ export function ProjectSettingsCommandsSection() {
                 value={row.command}
                 onChange={(e) => updateCustomCommand(index, { command: e.target.value })}
                 placeholder="git pull && npm run build"
-                className="min-w-0 flex-[1.4] basis-36 bg-bg-overlay border border-border-subtle rounded-md px-2 py-1.5 text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent-cyan"
+                className="min-w-0 flex-[1.4] basis-36 bg-bg-overlay border border-border-subtle rounded-md px-2 py-1.5 text-meta text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent-cyan"
               />
               <button
                 type="button"
                 aria-label={`Save custom command ${index + 1}`}
                 onClick={() => void saveCustomCommands(form.customCommands)}
-                className="px-2 py-1.5 text-xs text-text-secondary hover:text-text-primary bg-bg-card hover:bg-bg-card-hover border border-border-subtle rounded-md transition-colors"
+                className="px-2 py-1.5 text-micro text-text-secondary hover:text-text-primary bg-bg-card hover:bg-bg-card-hover border border-border-subtle rounded-md transition-colors"
               >
                 Save
               </button>
@@ -162,7 +162,7 @@ export function ProjectSettingsCommandsSection() {
                 type="button"
                 aria-label={`Delete custom command ${index + 1}`}
                 onClick={() => void saveCustomCommands(form.customCommands.filter((_, rowIndex) => rowIndex !== index))}
-                className="px-2 py-1.5 text-xs text-status-error hover:bg-status-error/10 border border-border-subtle rounded-md transition-colors"
+                className="px-2 py-1.5 text-micro text-status-error hover:bg-status-error/10 border border-border-subtle rounded-md transition-colors"
               >
                 Delete
               </button>
@@ -175,11 +175,11 @@ export function ProjectSettingsCommandsSection() {
             onClick={() => editForm({
               customCommands: [...form.customCommands, { name: '', command: '' }],
             })}
-            className="px-2 py-1.5 text-xs text-text-secondary hover:text-text-primary bg-bg-card hover:bg-bg-card-hover border border-border-subtle rounded-md transition-colors disabled:opacity-50"
+            className="px-2 py-1.5 text-micro text-text-secondary hover:text-text-primary bg-bg-card hover:bg-bg-card-hover border border-border-subtle rounded-md transition-colors disabled:opacity-50"
           >
             Add command
           </button>
-          <p className="mt-2 text-xs text-text-muted">
+          <p className="mt-2 text-micro text-text-muted">
             Up to 10 commands. Names are unique without regard to case.
           </p>
         </div>

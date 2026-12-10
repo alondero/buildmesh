@@ -157,12 +157,15 @@ arrived, or a classifier that could not decide. The backend offers the push
 agent: a spawn step with its agent, an agent-turn wait, or a completion
 classifier. It offers the outcomes the graph routes onward, plus "finished" on
 a step with no way onward. Review verdicts are not pushed: they keep their
-explicit Review passed and Request changes decisions. An evidence conflict on
-any of that agent's steps still blocks the push. The confirmation names what is
+explicit Review passed and Request changes decisions. An evidence conflict that
+may belong to another session (an identity conflict, a conflict with no recorded
+cause, or unreadable evidence) on any of that agent's steps still blocks the
+push. Foreground and owned-work conflicts are the same session's reports
+disagreeing over time, so the push can override them. The confirmation names what is
 holding the step, and the note is optional. The push checks the run revision. History that only repeats an observation
 already recorded does not count as a change; a new observation or any other
-history row does. It settles that agent's stale background-work and input-wait
-evidence across the run and clears a stale lifecycle report that is blocking it,
+history row does. It settles that agent's stale background-work, input-wait and
+overridden conflict evidence across the run and clears a stale lifecycle report that is blocking it,
 then records the outcome as an operator override in Run History. When the
 completed outcome re-enters a bounded review and a round remains, the push is labelled **Start the
 next review**. On the last allowed round it is labelled **Record the last round**;

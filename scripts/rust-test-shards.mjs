@@ -55,6 +55,13 @@ import { localRustFlags } from './rust-local-rustflags.mjs';
 // CARGO_MANIFEST_DIR with the same function and bakes it into the library
 // test binary. A random stamp would rebuild the package on every run; a
 // shared target would otherwise treat another worktree's package as fresh.
+export function testConcurrency(env, cores) {
+  const budget = Number(env.BUILDMESH_RUST_TEST_CORES) || cores;
+  const slots = Number(env.BUILDMESH_RUST_TEST_JOBS) || Math.max(2, Math.min(4, Math.floor(budget / 4)));
+  const threads = env.BUILDMESH_RUST_TEST_THREADS || env.RUST_TEST_THREADS || String(Math.max(1, Math.floor(budget / slots)));
+  return { slots, threads };
+}
+
 export function artifactOwnerToken(manifestDir) {
   const bytes = Buffer.from(path.resolve(manifestDir));
   let hash = 0xcbf29ce484222325n;
@@ -176,7 +183,10 @@ export function cargoConfigEnv(manifestDir = crateDir) {
 const cargoEnv = { ...process.env, ...localRustFlags(), CARGO_TERM_COLOR: 'never' };
 delete cargoEnv.BUILDMESH_PREFILL;
 // What `cargo test` gives a test binary it runs.
-const testEnv = { ...cargoEnv, ...cargoConfigEnv(crateDir), CARGO_MANIFEST_DIR: crateDir };
+export function testEnvironment(env, manifestDir) {
+  return { ...cargoConfigEnv(manifestDir), ...env, CARGO_MANIFEST_DIR: manifestDir };
+}
+const testEnv = testEnvironment(cargoEnv, crateDir);
 
 // How long a finished child's output is still collected after it exits. Long
 // enough for the last of its output to cross the pipe, short enough that a
@@ -271,6 +281,10 @@ export async function compileOwnedTestBinaries(crateDir, { targetDir, env = proc
   throw lastError;
 }
 
+export function docTestJob(name, threadArgs, env) {
+  return { label: 'doc', command: 'cargo', args: ['test', '--locked', '--doc', ...(threadArgs.length ? ['--', ...threadArgs] : [])], env: { ...env, BUILDMESH_TEST_ARTIFACT_OWNER: '1' }, target: { kind: 'doc', name } };
+}
+
 async function main() {
   const snapshotDir = path.join(repoRoot, '.harness', 'rust-test-binaries', String(process.pid));
   const cleanup = () => {
@@ -302,10 +316,8 @@ async function main() {
       }
     }
 
-// Every process runs its tests at libtest's default (multi-threaded) count:
-// the per-test database seam makes that safe (issue #2048).
-// BUILDMESH_RUST_TEST_THREADS=1 is the diagnostic single-thread override.
-const threadArgs = process.env.BUILDMESH_RUST_TEST_THREADS ? ['--test-threads', process.env.BUILDMESH_RUST_TEST_THREADS] : [];
+const { slots, threads } = testConcurrency(process.env, os.availableParallelism());
+const threadArgs = ['--test-threads', threads];
 const listing = await run('list library tests', lib.executable, ['--list'], { env: testEnv });
 if (listing.code !== 0) throw new Error('Could not list library tests:\n' + listing.output);
 const planned = partitionUnitTests(readShards(), listedUnitTests(listing.stdout));
@@ -320,14 +332,9 @@ const jobs = [
   ...executables
     .filter((target) => target !== lib)
     .map((target) => ({ label: `${target.kinds.join('+')}:${target.name}`, command: target.executable, args: threadArgs, env: testEnv, target: { kind: target.kinds.includes('test') ? 'test' : target.kinds[0], name: target.name } })),
-  { label: 'doc', command: 'cargo', args: ['test', '--locked', '--doc', ...(threadArgs.length ? ['--', ...threadArgs] : [])], target: { kind: 'doc', name: lib.name } },
+  docTestJob(lib.name, threadArgs, cargoEnv),
 ];
 
-// The longest jobs (doctests, then the `services` shard) set the suite's
-// wall time, so a few slots filled longest-first keep nearly all of the
-// speed-up. More processes than that only add CPU contention.
-// BUILDMESH_RUST_TEST_JOBS overrides the limit.
-const slots = Number(process.env.BUILDMESH_RUST_TEST_JOBS) || Math.max(2, Math.min(4, Math.floor(os.availableParallelism() / 4)));
 const queue = [...jobs].sort((a, b) => Number(b.label === 'doc') - Number(a.label === 'doc'));
 console.log(`\nRunning ${jobs.length} test processes, ${slots} at a time: ${queue.map((job) => job.label).join(', ')}`);
 const results = [];

@@ -327,7 +327,7 @@ function HarnessDefaultCard({
           )}
           {draft.dirty && (
             <span
-              className="whitespace-nowrap text-sm text-status-warning"
+              className="whitespace-nowrap text-meta text-status-warning"
               data-testid={`harness-default-dirty-${provider.harness_id}`}
             >
               Saves on blur
@@ -338,7 +338,7 @@ function HarnessDefaultCard({
               type="button"
               onClick={() => void onReset()}
               disabled={disabled}
-              className="shrink-0 px-3 py-1.5 bg-status-error/15 text-status-error text-sm rounded-md hover:bg-status-error/25 disabled:opacity-50"
+              className="shrink-0 px-3 py-1.5 bg-status-error/15 text-status-error text-meta rounded-md hover:bg-status-error/25 disabled:opacity-50"
               aria-label={`Reset ${provider.label} defaults`}
               data-testid={`harness-default-reset-${provider.harness_id}`}
             >
@@ -375,7 +375,7 @@ function HarnessDefaultCard({
           )}
           {enforcedMode && (
             <span
-              className="text-sm text-text-muted"
+              className="text-meta text-text-muted"
               title={enforcedMode.description}
               data-testid={`harness-permission-fixed-${provider.harness_id}`}
             >

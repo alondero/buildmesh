@@ -313,7 +313,7 @@ export function Sidebar() {
                           className="mx-1 my-2 flex items-center gap-2"
                         >
                           <span aria-hidden="true" className="h-px flex-1 bg-border-subtle" />
-                          <span className="text-2xs font-medium uppercase tracking-wide text-text-muted">Inactive meshes</span>
+                          <span className="text-micro font-medium uppercase tracking-wide text-text-muted">Inactive meshes</span>
                           <span aria-hidden="true" className="h-px flex-1 bg-border-subtle" />
                         </div>
                       )}
@@ -328,7 +328,7 @@ export function Sidebar() {
 
         <button
           onClick={openCreateMesh}
-          className="w-full px-3 py-2.5 flex items-center justify-center gap-1.5 text-label font-sans text-accent-cyan hover:text-accent-blue border-t border-dashed border-border-subtle hover:bg-bg-card/40 transition-colors"
+          className="w-full px-3 py-2.5 flex items-center justify-center gap-1.5 text-label font-sans text-text-secondary hover:text-text-primary border-t border-dashed border-border-subtle hover:bg-bg-card/40 transition-colors"
         >
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
             <line x1="12" y1="5" x2="12" y2="19"/>

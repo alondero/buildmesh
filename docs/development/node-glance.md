@@ -14,7 +14,7 @@ read on demand rather than pushed.
 | Client | Surface | When it is read |
 |---|---|---|
 | Android | **Right now** card on the node screen. It leads the screen; for a node waiting on you it follows the request and reply. | Every 5 seconds while the node screen is resumed |
-| Browser phone client | **Right now** section on **Work details** | Every 5 seconds while the page is visible and online (`useVisibilityPolling`) |
+| Browser phone client | **Right now** section on the node detail screen | Every 5 seconds while the page is visible and online (`useVisibilityPolling`) |
 | Desktop | Hover card beside a sidebar node row, after a 500 ms mouse dwell | Every 5 seconds while the card is open |
 
 Nothing reads a glance on the node-list poll, and the desktop card is not

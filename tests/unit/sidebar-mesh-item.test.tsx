@@ -317,6 +317,21 @@ describe('MeshItem', () => {
     expect(screen.queryByRole('menuitem', { name: /^Run$/ })).toBeNull();
   });
 
+  it('opens Project Settings on its Commands section from Manage commands…', async () => {
+    useUIStore.setState({ probeOpen: false, probeTab: 'files', pendingProjectSettingsView: null });
+    renderMeshItem();
+    fireEvent.contextMenu(headerEl());
+
+    await userEvent.click(screen.getByRole('menuitem', { name: /Manage commands…/ }));
+
+    expect(useMeshStore.getState().selectedMeshId).toBe(MESH.id);
+    expect(useUIStore.getState()).toMatchObject({
+      probeOpen: true,
+      probeTab: 'properties',
+      pendingProjectSettingsView: 'commands',
+    });
+  });
+
   it('launches the matching root action when a command row is clicked', async () => {
     const mesh = {
       ...MESH,

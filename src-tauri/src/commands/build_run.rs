@@ -336,6 +336,17 @@ fn set_reader_handle(process: &Arc<BuildRunProcess>, handle: JoinHandle<()>) {
 static BUILD_RUN_REGISTRY: once_cell::sync::Lazy<BuildRunRegistry> =
     once_cell::sync::Lazy::new(BuildRunRegistry::new);
 
+pub(crate) fn build_run_load_roots() -> Vec<(i64, Option<u32>)> {
+    BUILD_RUN_REGISTRY
+        .processes
+        .iter()
+        .filter_map(|(node_id, process)| match process.child.try_lock() {
+            Ok(child) => Some((node_id, Some(child.as_ref()?.process_id()?))),
+            Err(_) => Some((node_id, None)),
+        })
+        .collect()
+}
+
 /// Per-node spawn locks (round-5 review finding #1; round-6 polish).
 ///
 /// `build_run_blocking` calls into `BUILD_RUN_REGISTRY.insert` to

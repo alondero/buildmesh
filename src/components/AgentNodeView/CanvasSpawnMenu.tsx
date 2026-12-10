@@ -43,7 +43,7 @@ import { SafeLink } from '../shared/SafeLink';
 import { useMeshStore } from '../../stores/meshStore';
 import { useAgentNodeStore } from '../../stores/agentNodeStore';
 import { useUIStore } from '../../stores/uiStore';
-import { useProviderList } from '../../hooks/useProviderList';
+import { retryProviderList, useProviderList, useProviderReadiness } from '../../hooks/useProviderList';
 import { hasSpawnableAgent } from '../../lib/groups';
 import { PREREQUISITES_URL } from '../../lib/urls';
 import { formatError } from '../../lib/errorUtils';
@@ -86,6 +86,7 @@ export function CanvasSpawnMenu({ meshId }: CanvasSpawnMenuProps) {
   const selectProviderForMesh = useAgentNodeStore((s) => s.selectProviderForMesh);
   const spawnAgent = useAgentNodeStore((s) => s.spawnAgent);
   const providerList = useProviderList();
+  const providerReadiness = useProviderReadiness();
   const options = useUIStore(s => s.canvasSpawnMenuOptions);
   const searchRef = useRef<HTMLInputElement>(null);
 
@@ -235,7 +236,9 @@ export function CanvasSpawnMenu({ meshId }: CanvasSpawnMenuProps) {
     await runSpawn(attempt, null);
   };
 
-  const noAgent = !hasSpawnableAgent(providerList);
+  const providerListLoading = providerReadiness.status === 'loading' && providerList.length === 0;
+  const providerListFailed = providerReadiness.status === 'failed' && providerList.length === 0;
+  const noAgent = providerReadiness.status === 'loaded' && !hasSpawnableAgent(providerList);
   const failureDetail = failure === null
     ? ''
     : nodeExists
@@ -245,7 +248,7 @@ export function CanvasSpawnMenu({ meshId }: CanvasSpawnMenuProps) {
   return (
     <Modal
       onClose={close}
-      defaultFocusRef={options?.providerId ? undefined : searchRef}
+      defaultFocusRef={options?.providerId && !options?.configurationId ? undefined : searchRef}
       labelledBy="canvas-spawn-menu-title"
       maxWidth="max-w-xl"
       className="flex max-h-[calc(100dvh-32px)] flex-col"
@@ -266,14 +269,14 @@ export function CanvasSpawnMenu({ meshId }: CanvasSpawnMenuProps) {
           >
             <p className="text-label font-medium text-status-error">Spawn failed</p>
             <p className="mt-1 text-meta text-text-secondary wrap-anywhere">{failure.message}</p>
-            <p className="mt-1 text-2xs text-text-muted">{failureDetail}</p>
+            <p className="mt-1 text-micro text-text-muted">{failureDetail}</p>
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <button
                 ref={retryRef}
                 type="button"
                 onClick={() => { void retrySpawn(); }}
                 data-testid="canvas-spawn-menu-retry"
-                className="rounded-md border border-accent-cyan bg-bg-selection px-3 py-1.5 text-label font-medium text-text-primary hover:bg-bg-card-hover"
+                className="rounded-md border border-transparent bg-accent-cyan/80 text-on-accent-cyan hover:bg-accent-cyan active:bg-accent-blue disabled:bg-bg-card-hover disabled:text-text-muted px-3 py-1.5 text-label font-medium"
               >
                 {nodeExists ? 'Retry launch' : 'Retry'}
               </button>
@@ -301,6 +304,32 @@ export function CanvasSpawnMenu({ meshId }: CanvasSpawnMenuProps) {
             {pendingLaunch === null ? 'Spawning…' : 'Starting agent…'}
           </div>
         )}
+        {providerListLoading && (
+          <div
+            role="status"
+            data-testid="canvas-spawn-menu-provider-loading"
+            className="rounded-md border border-border-subtle bg-bg-card/60 px-3 py-2 text-label text-text-secondary"
+          >
+            Loading launch choices…
+          </div>
+        )}
+        {providerListFailed && (
+          <div
+            role="alert"
+            data-testid="canvas-spawn-menu-provider-error"
+            className="rounded-md border border-status-error/40 bg-status-error/10 px-3 py-2"
+          >
+            <p className="text-label font-medium text-status-error">Launch choices could not be loaded</p>
+            <p className="mt-1 text-meta text-text-secondary wrap-anywhere">{providerReadiness.error}</p>
+            <button
+              type="button"
+              onClick={retryProviderList}
+              className="mt-2 rounded-md border border-border-strong px-3 py-1.5 text-label text-text-secondary hover:bg-bg-card-hover hover:text-text-primary"
+            >
+              Retry
+            </button>
+          </div>
+        )}
         {noAgent && (
           <div
             data-testid="canvas-spawn-menu-empty-state"
@@ -323,9 +352,9 @@ export function CanvasSpawnMenu({ meshId }: CanvasSpawnMenuProps) {
         )}
         <div className="space-y-3" aria-busy={busy} inert={busy ? true : undefined}>
           <fieldset className="border-0 p-0 m-0" data-testid="canvas-spawn-location" disabled={nodeExists}>
-            <legend className="mb-1 text-xs text-text-muted">Spawn location</legend>
+            <legend className="mb-1 text-micro text-text-muted">Spawn location</legend>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-              <label className="flex cursor-pointer items-center gap-2 text-xs text-text-primary">
+              <label className="flex cursor-pointer items-center gap-2 text-micro text-text-primary">
                 <input
                   type="radio"
                   name="canvas-spawn-location"
@@ -336,7 +365,7 @@ export function CanvasSpawnMenu({ meshId }: CanvasSpawnMenuProps) {
                 />
                 <span>Worktree</span>
               </label>
-              <label className="flex cursor-pointer items-center gap-2 text-xs text-text-primary">
+              <label className="flex cursor-pointer items-center gap-2 text-micro text-text-primary">
                 <input
                   type="radio"
                   name="canvas-spawn-location"
@@ -348,7 +377,7 @@ export function CanvasSpawnMenu({ meshId }: CanvasSpawnMenuProps) {
                 <span>Mesh root</span>
               </label>
             </div>
-            <p className="mt-1 text-2xs text-text-muted">
+            <p className="mt-1 text-micro text-text-muted">
               {nodeExists
                 ? 'This node keeps its location.'
                 : locationOverride !== null && locationOverride !== targetMesh.use_worktree
@@ -360,16 +389,19 @@ export function CanvasSpawnMenu({ meshId }: CanvasSpawnMenuProps) {
             className="min-h-8 w-full rounded-md border border-border-default px-3 py-2 text-left text-label text-text-primary hover:bg-bg-card-hover">
             Choose a prompt…
           </button>
-          <div className="rounded-md border border-border-default">
-            <GroupedProviderMenu
-              providers={providerList}
-              initialProviderId={options?.providerId}
-              searchRef={searchRef}
-              onSelect={handleSelect}
-              onClose={close}
-              closeOnTab={false}
-            />
-          </div>
+          {!providerListLoading && !providerListFailed && (
+            <div className="rounded-md border border-border-default">
+              <GroupedProviderMenu
+                providers={providerList}
+                initialProviderId={options?.providerId}
+                initialConfigurationId={options?.configurationId}
+                searchRef={searchRef}
+                onSelect={handleSelect}
+                onClose={close}
+                closeOnTab={false}
+              />
+            </div>
+          )}
         </div>
       </div>
     </Modal>

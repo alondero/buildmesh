@@ -83,7 +83,46 @@ Two deliberate choices in the `release` build type:
   Windows and macOS desktop clients; the Android client updates by sideloading
   a newer APK.
 
-The APK is published with a sidecar `<name>.sha256`. `SHA256SUMS.txt` covers the
+### Getting the APK onto a phone
+
+The desktop's Remote Access modal has an **Android app** tab whose QR code is
+a direct APK download; `src/components/RemoteAccess/androidApk.ts` chooses it
+from the desktop's own version:
+
+| Desktop version | QR target |
+|---|---|
+| Release, `X.Y.Z` | `releases/download/vX.Y.Z/Buildmesh_X.Y.Z_android.apk`: the APK from the same release, so the phone speaks the desktop's mobile API even after a newer release ships |
+| Between releases, `X.Y.Z-0` | `releases/download/android-dev/Buildmesh_android_dev.apk`: the rolling development build |
+
+The `Android development build` workflow (`.github/workflows/android-dev.yml`)
+runs on a push to `main` that touches an input of the APK (`android/`, `src/`,
+the Android generators, the npm manifests or the workflow itself). Like
+`release.yml`, it first calls `verify.yml` at its default `full` profile on
+that pushed commit, and its `publish` job `needs` that run. `build.yml`'s
+post-merge push run uses the `light` profile, which skips the Rust graph, so it
+is not used as the gate. `publish` builds the APK, checks it with `apksigner
+verify` (an unsigned `assembleRelease` would otherwise succeed), and swaps it
+into the `android-dev` prerelease: the new asset is uploaded under a temporary
+name, then renamed over the old one, so the QR target is missing only between
+the delete and the rename. A failed verification publishes nothing; the next
+passing push does. Same key, same `applicationId`: a phone can move
+between release and development APKs without uninstalling, and keeps its
+pairing. A between-release build shares its `versionCode` with the release it
+precedes, so the next release installs over a development build; installing an
+older release over a newer development build is a downgrade Android refuses.
+
+A release desktop's QR assumes its release carries an APK. `release.yml` ships a
+release without one when the Android signing secrets are missing; that QR then
+returns 404, as the development QR does until the workflow's first run.
+
+The prerelease is published with `--latest=false`, so the `releases/latest`
+feed the desktop updater reads never resolves to it. Its `android-dev` tag sits
+on a parentless anchor commit that the workflow creates once and never moves:
+a tag on `main` would become what `git describe --tags` reports, and a moving
+tag would make `git fetch --tags` refuse to update local copies. When the
+signing secrets are absent the workflow warns and publishes nothing.
+
+The release APK is published with a sidecar `<name>.sha256`. `SHA256SUMS.txt` covers the
 Windows installers, and the macOS legs publish their own
 `SHA256SUMS-macos-<arch>.txt` manifests, because that file is written before this
 job runs.
@@ -96,8 +135,8 @@ QR still works in the browser. Its fragment carries `pair` and, for HTTPS,
 `ca`, the SHA-256 fingerprint of the desktop root CA. Older desktops require
 pasting the Root CA fingerprint into the app along with the full pairing URL.
 
-Every QR the desktop renders in that modal — connect, Android install and iOS
-install — must be dark-on-light. The scanner binarises on luminance through
+Every QR the desktop renders in that modal — connect, Android app, Android
+certificate and iOS certificate — must be dark-on-light. The scanner binarises on luminance through
 ZXing's `HybridBinarizer`, which assumes dark modules on a light background and
 has no inverted fallback. An inverted code throws `NotFoundException` on every
 frame, so the camera preview runs and never decodes and the user sees no error,

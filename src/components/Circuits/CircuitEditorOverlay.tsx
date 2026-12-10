@@ -93,8 +93,8 @@ function LoadedCircuitEditor({
   if (error !== null) {
     return (
       <div className="absolute inset-0 z-40 flex flex-col items-center justify-center gap-2 bg-bg-base" data-testid="circuit-editor-overlay">
-        <p className="text-sm text-status-error">{error}</p>
-        <button type="button" onClick={onClose} className="px-2 py-1 rounded-md bg-accent-cyan/15 text-accent-cyan text-xs">
+        <p className="text-meta text-status-error">{error}</p>
+        <button type="button" onClick={onClose} className="px-2 py-1 rounded-md bg-accent-cyan/15 text-accent-cyan text-micro">
           {chatOpen ? 'Back to Chat' : 'Back to Terminals'}
         </button>
       </div>

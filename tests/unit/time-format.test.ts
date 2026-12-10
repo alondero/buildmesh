@@ -9,7 +9,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { formatListTimestamp, parseSqliteTimestamp } from '../../src/lib/time';
+import { formatListTimestamp, formatResetCountdown, parseSqliteTimestamp } from '../../src/lib/time';
 
 const NOW = new Date('2026-10-18T12:00:00.000Z');
 const ago = (ms: number) => new Date(NOW.getTime() - ms).toISOString();
@@ -72,5 +72,34 @@ describe('parseSqliteTimestamp', () => {
   it('reports null for a value that is not a timestamp', () => {
     expect(parseSqliteTimestamp('not-a-timestamp')).toBeNull();
     expect(parseSqliteTimestamp('')).toBeNull();
+  });
+});
+
+describe('formatResetCountdown', () => {
+  const ahead = (ms: number) => new Date(NOW.getTime() + ms).toISOString();
+  const MINUTE = 60_000;
+  const HOUR = 60 * MINUTE;
+  const DAY = 24 * HOUR;
+
+  it('counts down in the two largest units, flooring the smaller one', () => {
+    expect(formatResetCountdown(ahead(3 * HOUR + 12 * MINUTE + 30_000), NOW)).toBe('resets in 3h 12m');
+    expect(formatResetCountdown(ahead(3 * DAY + 4 * HOUR + 59 * MINUTE), NOW)).toBe('resets in 3d 4h');
+    expect(formatResetCountdown(ahead(42 * MINUTE + 59_000), NOW)).toBe('resets in 42m');
+  });
+
+  it('drops a zero second unit', () => {
+    expect(formatResetCountdown(ahead(5 * HOUR), NOW)).toBe('resets in 5h');
+    expect(formatResetCountdown(ahead(7 * DAY + 20 * MINUTE), NOW)).toBe('resets in 7d');
+  });
+
+  it('reads under a minute as "<1m" rather than zero', () => {
+    expect(formatResetCountdown(ahead(59_000), NOW)).toBe('resets in <1m');
+  });
+
+  it('reports null for a reset that has passed or cannot be read', () => {
+    expect(formatResetCountdown(NOW.toISOString(), NOW)).toBeNull();
+    expect(formatResetCountdown(ahead(-HOUR), NOW)).toBeNull();
+    expect(formatResetCountdown('not-a-date', NOW)).toBeNull();
+    expect(formatResetCountdown('', NOW)).toBeNull();
   });
 });

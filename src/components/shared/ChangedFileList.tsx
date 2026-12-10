@@ -239,7 +239,7 @@ export function ChangedFileList({
       {windowed && (
         <div
           data-testid="changed-file-list-window-status"
-          className="shrink-0 border-t border-border-subtle px-3 py-1 text-2xs text-text-muted"
+          className="shrink-0 border-t border-border-subtle px-3 py-1 text-micro text-text-muted"
         >
           Showing {view.start + 1}–{view.end} of {fileCount} files
         </div>

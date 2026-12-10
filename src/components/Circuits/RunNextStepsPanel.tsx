@@ -172,7 +172,7 @@ export function RunNextSteps({ run, steps, roleLabel, busy }: RunNextStepsProps)
 
   return (
     <section
-      className={`mx-2 mb-1.5 rounded-md border p-2 text-2xs ${frame}`}
+      className={`mx-2 mb-1.5 rounded-md border p-2 text-micro ${frame}`}
       data-testid={`run-next-${run.id}`}
       aria-label="What to do next"
     >

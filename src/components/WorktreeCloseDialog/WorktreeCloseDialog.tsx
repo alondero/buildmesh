@@ -47,39 +47,39 @@ export function WorktreeCloseDialog() {
 
   return (
 <Modal onClose={() => choose('cancel')} labelledBy="worktree-close-title" maxWidth="max-w-md">
-      <h2 id="worktree-close-title" className="text-sm font-semibold text-text-primary mb-2">Remove agent worktree &amp; branch?</h2>
-      <p className="text-xs text-text-secondary mb-2">
+      <h2 id="worktree-close-title" className="text-meta font-semibold text-text-primary mb-2">Remove agent worktree &amp; branch?</h2>
+      <p className="text-micro text-text-secondary mb-2">
         {pending.nodeName} has {riskText}. Removing also deletes its local branch.
       </p>
       {pending.safety.worktree_path && (
-        <p className={`text-xs font-mono text-text-secondary bg-bg-card border border-border-subtle rounded-md px-2 py-1 break-all ${pending.safety.has_uncommitted ? 'mb-2' : 'mb-5'}`}>
+        <p className={`text-micro font-mono text-text-secondary bg-bg-card border border-border-subtle rounded-md px-2 py-1 break-all ${pending.safety.has_uncommitted ? 'mb-2' : 'mb-5'}`}>
           {pending.safety.worktree_path}
         </p>
       )}
       {pending.safety.has_uncommitted && (
         <div className="mb-5">
-          <div className="text-2xs uppercase tracking-wide text-text-muted mb-1">
+          <div className="text-micro uppercase tracking-wide text-text-muted mb-1">
             Uncommitted files{files !== null && files.length > 0 ? ` (${truncated ? `${files.length} of ${total}` : files.length})` : ''}
             {stale && <span className="normal-case tracking-normal"> · last known</span>}
           </div>
           <div className="max-h-40 overflow-y-auto rounded-md border border-border-subtle bg-bg-card">
             {truncated && files !== null && files.length > 0 && (
-              <div className="px-2 py-1 text-xs text-text-muted">
+              <div className="px-2 py-1 text-micro text-text-muted">
                 Showing the first {files.length} of {total} changed files.
               </div>
             )}
             {loading && files === null ? (
-              <div className="px-2 py-1 text-xs text-text-muted">Loading…</div>
+              <div className="px-2 py-1 text-micro text-text-muted">Loading…</div>
             ) : files === null ? (
               // No successful observation for this path: say the listing is
               // unavailable rather than implying the worktree is clean.
-              <div className="px-2 py-1 text-xs text-text-muted">Couldn&apos;t list the changed files.</div>
+              <div className="px-2 py-1 text-micro text-text-muted">Couldn&apos;t list the changed files.</div>
             ) : files.length === 0 ? (
               // Git itself reported nothing uncommitted. Scoped to this
               // moment on purpose: it must not read as "nothing is at risk",
               // because the risk sentence above still reflects the backend's
               // safety snapshot and the user still has to confirm.
-              <div className="px-2 py-1 text-xs text-text-muted">Git reports no uncommitted files right now.</div>
+              <div className="px-2 py-1 text-micro text-text-muted">Git reports no uncommitted files right now.</div>
             ) : (
               files.map((file) => {
                 const meta = fileDiffStatusMeta(file.status);
@@ -87,7 +87,7 @@ export function WorktreeCloseDialog() {
                   <div
                     key={file.path}
                     title={file.path}
-                    className="flex items-center gap-2 px-2 py-0.5 text-xs font-mono"
+                    className="flex items-center gap-2 px-2 py-0.5 text-micro font-mono"
                   >
                     <ChangedFileRow file={file} meta={meta} />
                   </div>
@@ -101,21 +101,21 @@ export function WorktreeCloseDialog() {
         <button
           type="button"
           onClick={() => choose('cancel')}
-          className="px-3 py-1.5 text-xs text-text-secondary hover:text-text-primary border border-border-subtle rounded-md transition-colors"
+          className="px-3 py-1.5 text-micro text-text-secondary hover:text-text-primary border border-border-subtle rounded-md transition-colors"
         >
           Cancel
         </button>
         <button
           type="button"
           onClick={() => choose('keep')}
-          className="px-3 py-1.5 text-xs text-text-secondary hover:text-text-primary border border-border-subtle rounded-md transition-colors"
+          className="px-3 py-1.5 text-micro text-text-secondary hover:text-text-primary border border-border-subtle rounded-md transition-colors"
         >
           Keep worktree &amp; branch
         </button>
         <button
           type="button"
           onClick={() => choose('remove')}
-          className="px-3 py-1.5 text-xs text-on-destructive bg-destructive/80 hover:bg-destructive active:bg-destructive-strong disabled:bg-bg-card-hover disabled:text-text-muted rounded-md transition-colors"
+          className="px-3 py-1.5 text-micro text-on-destructive bg-destructive/80 hover:bg-destructive active:bg-destructive-strong disabled:bg-bg-card-hover disabled:text-text-muted rounded-md transition-colors"
         >
           Remove anyway
         </button>

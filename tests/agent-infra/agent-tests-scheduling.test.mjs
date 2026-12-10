@@ -15,7 +15,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -145,7 +145,18 @@ test('held', () => { writeFileSync(${JSON.stringify(join(dir, 'held-started'))},
 test('the repository runs the infrastructure suite through its scheduling owner', () => {
   const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
   assert.match(pkg.scripts['test:agent'], /^node scripts\/agent-tests\.mjs tests\/agent-infra\//);
-  assert.ok(pkg.scripts['test:agent'].includes('tests/agent-infra/harness.test.mjs'));
+  const listed = pkg.scripts['test:agent'].split(' ');
+  assert.ok(!listed.includes('tests/agent-infra/harness.test.mjs'));
+  const parts = readdirSync(join(root, 'tests/agent-infra')).filter(name => /^harness-part-\d+\.test\.mjs$/.test(name)).sort();
+  const declared = parts.map(name => {
+    assert.ok(listed.includes(`tests/agent-infra/${name}`), `${name} must be in test:agent`);
+    const match = readFileSync(join(root, 'tests/agent-infra', name), 'utf8').match(/harnessTestPart = \{ index: (\d+), count: (\d+) \};\s+await import\('\.\/harness\.test\.mjs'\);/);
+    assert.ok(match, name);
+    return { index: Number(match[1]), count: Number(match[2]) };
+  });
+  assert.ok(parts.length > 1);
+  assert.ok(declared.every(entry => entry.count === parts.length), JSON.stringify(declared));
+  assert.deepEqual(declared.map(entry => entry.index).sort((a, b) => a - b), parts.map((_, index) => index));
   // The runner owns the concurrency, so the npm script must not also pass a
   // flag that would override it.
   assert.ok(!pkg.scripts['test:agent'].includes('--test-concurrency'));

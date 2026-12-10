@@ -197,7 +197,7 @@ export function AgentHistoryTab() {
     } catch (cause) { setError(formatError(cause)); }
     finally { inFlight.current = false; setBusy(null); }
   }
-  const fieldClass = 'min-w-0 w-full rounded-md border border-border-default bg-bg-input px-2 py-1.5 text-xs text-text-primary';
+  const fieldClass = 'min-w-0 w-full rounded-md border border-border-default bg-bg-input px-2 py-1.5 text-micro text-text-primary';
   return <div className="flex h-full min-h-0 min-w-0 flex-col">
     <div className="shrink-0 space-y-2 border-b border-border-subtle p-3">
       <div className="flex flex-wrap gap-2">
@@ -232,13 +232,13 @@ export function AgentHistoryTab() {
       </>}
     </div>
     {error && <div className="shrink-0 min-w-0 border-b border-border-subtle p-3">
-      <div role="alert" className="max-h-24 overflow-y-auto overflow-x-hidden break-all text-xs text-status-error">Agent history needs attention: {error}</div>
-      <button type="button" className="mt-2 min-h-[24px] rounded-md border border-border-default px-2 text-xs text-text-primary hover:bg-bg-card-hover" onClick={() => void resource.reload()}>Retry history</button>
+      <div role="alert" className="max-h-24 overflow-y-auto overflow-x-hidden break-all text-micro text-status-error">Agent history needs attention: {error}</div>
+      <button type="button" className="mt-2 min-h-[24px] rounded-md border border-border-default px-2 text-micro text-text-primary hover:bg-bg-card-hover" onClick={() => void resource.reload()}>Retry history</button>
     </div>}
     {discovered ? selectedMesh ? <ArchivedNodesTab key={selectedMesh.id} meshId={selectedMesh.id} meshPath={selectedMesh.path} />
-      : <p className="p-3 text-xs text-text-secondary">Add a repository to discover previous sessions.</p>
+      : <p className="p-3 text-micro text-text-secondary">Add a repository to discover previous sessions.</p>
       : <ProbeTabBody>
-        {loading && history.length === 0 && live.length === 0 ? <LoadingState label="Loading agent history…" /> : nodes.length === 0 ? <p className="text-xs text-text-secondary">{error ? 'Agent history unavailable.' : search || scope || statusFilter ? 'No matching agents. Clear search or filters to see more.' : 'No agent history yet.'}</p>
+        {loading && history.length === 0 && live.length === 0 ? <LoadingState label="Loading agent history…" /> : nodes.length === 0 ? <p className="text-micro text-text-secondary">{error ? 'Agent history unavailable.' : search || scope || statusFilter ? 'No matching agents. Clear search or filters to see more.' : 'No agent history yet.'}</p>
           : <div className="space-y-2">{nodes.map(node => {
             const config = getNodeStatusConfig(node, signalCapabilitiesForNode(node, undefined));
             // Issue #2461 — `break-words`, not `break-all`: the label is prose
@@ -247,16 +247,16 @@ export function AgentHistoryTab() {
             const timing = sessionTiming(node);
             const span = sessionSpan(node);
             return <div key={node.id} className="min-w-0 rounded-md border border-border-default p-2">
-              <p className="break-all text-sm text-text-primary">{node.name}</p>
-              <p className="break-all text-xs text-text-secondary">{meshes.find(m => m.id === node.mesh_id)?.name ?? `Missing repository ${node.mesh_id}`} · {node.branch}</p>
-              <p className={`text-xs ${config.color}`} title={config.title}>{config.label}</p>
-              <p className="break-words text-2xs text-text-secondary" title={timing.exact}>{timing.label}</p>
-              {span && <p className="break-words text-2xs text-text-secondary" title={span.exact}>{span.label}</p>}
+              <p className="break-all text-meta text-text-primary">{node.name}</p>
+              <p className="break-all text-micro text-text-secondary">{meshes.find(m => m.id === node.mesh_id)?.name ?? `Missing repository ${node.mesh_id}`} · {node.branch}</p>
+              <p className={`text-micro ${config.color}`} title={config.title}>{config.label}</p>
+              <p className="break-words text-micro text-text-secondary" title={timing.exact}>{timing.label}</p>
+              {span && <p className="break-words text-micro text-text-secondary" title={span.exact}>{span.label}</p>}
               <div className="mt-2 flex flex-wrap gap-2">
-                {node.status !== 'archived' && <button type="button" onClick={() => activate(node.id)} className="min-h-[24px] rounded-md border border-border-default px-2 text-xs text-text-primary hover:bg-bg-card-hover">Open terminal</button>}
+                {node.status !== 'archived' && <button type="button" onClick={() => activate(node.id)} className="min-h-[24px] rounded-md border border-border-default px-2 text-micro text-text-primary hover:bg-bg-card-hover">Open terminal</button>}
                 {['archived', 'suspended', 'error', 'lost'].includes(node.status) && <button type="button" disabled={busy !== null} onClick={() => void recover(node)}
                   title={node.status === 'archived' ? 'Restore this node to the workspace, preserving its session. Resume separately to start its process.' : 'Start the agent using its saved session when available'}
-                  className="min-h-[24px] rounded-md border border-border-default px-2 text-xs text-text-primary hover:bg-bg-card-hover disabled:opacity-50">
+                  className="min-h-[24px] rounded-md border border-border-default px-2 text-micro text-text-primary hover:bg-bg-card-hover disabled:opacity-50">
                   {busy === node.id ? 'Opening…' : node.status === 'archived' ? 'Reopen' : node.status === 'suspended' ? 'Resume' : 'Retry'}
                 </button>}
               </div>

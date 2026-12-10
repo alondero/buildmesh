@@ -1,3 +1,4 @@
+import { GridScrollViewport } from './GridScrollViewport';
 import { Fragment, Suspense, useEffect, useMemo, useState, useRef } from 'react';
 import {
   DndContext, DragOverlay, PointerSensor, useSensor, useSensors, pointerWithin,
@@ -148,7 +149,7 @@ function ResizablePanes({ nodes, activityMembersByRoot, draggable = true }: Resi
   useActiveCardScroll(containerRef, activeNodeId);
 
   return (
-    <div ref={viewportRef} className="flex-1 min-h-0 min-w-0 overflow-auto" data-testid="grid-scroll-viewport">
+    <GridScrollViewport viewportRef={viewportRef}>
     <div
       ref={containerRef}
       id="grid-panes-container"
@@ -193,7 +194,7 @@ function ResizablePanes({ nodes, activityMembersByRoot, draggable = true }: Resi
         );
       })}
     </div>
-    </div>
+    </GridScrollViewport>
   );
 }
 

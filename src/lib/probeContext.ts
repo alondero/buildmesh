@@ -1,6 +1,6 @@
 import { readProjectFiles, readAgentChanges } from './probePathReads';
 import { readGitPruneInfo } from './gitPruneInfo';
-import { FilesIcon, ReviewIcon, UsageIcon, BellIcon, WorktreesIcon, PropertiesIcon, CircuitsIcon, IssuesIcon, PullsIcon, ArchiveIcon, NotesIcon, PromptsIcon, type ProbeIcon } from '../components/Probe/probeIcons';
+import { FilesIcon, ReviewIcon, UsageIcon, MachineIcon, TokensIcon, BellIcon, WorktreesIcon, PropertiesIcon, CircuitsIcon, IssuesIcon, PullsIcon, ArchiveIcon, NotesIcon, PromptsIcon, type ProbeIcon } from '../components/Probe/probeIcons';
 import type { ComponentType } from 'react';
 import { probeTabAdapter } from './probeTabAdapter';
 import type { ProbeLoader } from './probeResource';
@@ -118,6 +118,42 @@ export const PROBE_TAB_DEFINITIONS = {
     followsSelection: false,
     baseline: 'host',
     stateful: false,
+  },
+  machine: {
+    discovery: { group: 'app', order: 2 },
+    command: {
+      label: 'Open Machine Load',
+      subtitle: 'See CPU and memory per mesh and how many more agents fit',
+      keywords: ['cpu', 'memory', 'ram', 'resources', 'telemetry', 'performance', 'headroom', 'parallelism', 'load'],
+    },
+    icon: MachineIcon,
+    ...probeTabAdapter(() => import('../components/Probe/MachineLoadTab').then(m => ({ Component: m.MachineLoadTab, load: m.loadMachineLoad }))),
+    label: 'Machine Load',
+    tooltip: 'CPU and memory per mesh, and headroom for more agents',
+    lens: 'host',
+    followsSelection: false,
+    baseline: 'host',
+    stateful: false,
+    mixedOwnership:
+      'Host-owned machine view; it names Meshes and Agent Nodes only to attribute load and never follows the selection.',
+  },
+  tokens: {
+    discovery: { group: 'app', order: 3 },
+    command: {
+      label: 'Open Token Use',
+      subtitle: 'See tokens each agent in this mesh has used',
+      keywords: ['tokens', 'context', 'per agent', 'per mesh', 'subagents', 'cache', 'observed'],
+    },
+    icon: TokensIcon,
+    ...probeTabAdapter(() => import('../components/Probe/TokenUseTab').then(m => ({ Component: m.TokenUseTab, load: m.loadTokenUse }))),
+    label: 'Token Use',
+    tooltip: 'Tokens observed per agent and for this mesh — not quota or spend',
+    lens: 'mesh',
+    followsSelection: true,
+    baseline: 'mesh',
+    stateful: false,
+    mixedOwnership:
+      'Mesh-owned rollup that lists each of its Agent Nodes; a focused node never changes the subject.',
   },
   notifications: {
     discovery: { group: 'app', order: 1 },

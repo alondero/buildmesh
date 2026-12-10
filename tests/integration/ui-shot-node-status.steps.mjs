@@ -124,8 +124,7 @@ export default async function ({ page, invoke }) {
     await expect(questionCard.getByTestId(`attn-choices-${question.id}`)).toContainText('Hotfix');
     await expect(questionCard.getByTestId(`attn-open-${question.id}`)).toBeEnabled();
 
-    await mobile.locator('nav button').filter({ hasText: 'Work' }).click();
-    await mobile.getByRole('textbox', { name: 'Search work' }).fill('Node status verification');
+    await mobile.getByRole('searchbox', { name: 'Search agents' }).fill('Node status verification');
     await expect(mobile.getByText('Waiting for background work', { exact: true }).first()).toBeVisible();
     const bounds = await mobile.evaluate(() => ({ scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth }));
     expect(bounds.scroll).toBeLessThanOrEqual(bounds.client);

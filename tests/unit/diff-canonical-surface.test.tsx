@@ -16,7 +16,7 @@ describe('fileDiffStatusMeta (canonical, lib/status.ts)', () => {
       ['modified', { letter: 'M', label: 'Modified', color: 'text-accent-amber', hex: '#f59e0b', hexBg: 'rgba(245, 158, 11, 0.15)' }],
       ['deleted', { letter: 'D', label: 'Deleted', color: 'text-accent-red', hex: '#ef4444', hexBg: 'rgba(239, 68, 68, 0.15)' }],
       ['renamed', { letter: 'R', label: 'Renamed', color: 'text-accent-violet', hex: '#8b5cf6', hexBg: 'rgba(139, 92, 246, 0.15)' }],
-      ['untracked', { letter: '?', label: 'Untracked', color: 'text-text-muted', hex: '#7a8492', hexBg: '#1b1b23' }],
+      ['untracked', { letter: '?', label: 'Untracked', color: 'text-text-muted', hex: '#8690a0', hexBg: '#21212a' }],
     ];
     for (const [status, meta] of expected) {
       expect(fileDiffStatusMeta(status)).toEqual(meta);
