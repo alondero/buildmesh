@@ -9,15 +9,16 @@ fn pr_verdict_gate_holds_an_unbound_approval_and_rechecks_when_reopened() {
         "All checks passed.\nBUILDMESH_REVIEW_V1: APPROVE",
     )
     .unwrap();
-    let assert_checkout_hold = |events: &[CircuitEvent]| {
-        assert!(events.iter().any(|event| matches!(
+    let assert_checkout_hold =
+        |events: &[CircuitEvent]| {
+            assert!(events.iter().any(|event| matches!(
             event,
             CircuitEvent::ObservationDeferred {
                 blocker: CircuitObservationBlocker::PrReviewCheckoutUnverified { reason, .. },
                 ..
             } if reason.contains("Reviewed commit SHA")
         )), "{events:?}");
-    };
+        };
     let (events, _, _) = fixture.probe();
     assert_checkout_hold(&events);
     assert_eq!(
@@ -33,8 +34,12 @@ fn pr_verdict_gate_holds_an_unbound_approval_and_rechecks_when_reopened() {
         }
     )));
 
-    let step = fixture.view.steps.iter_mut()
-        .find(|step| step.node_id == "review_classifier").unwrap();
+    let step = fixture
+        .view
+        .steps
+        .iter_mut()
+        .find(|step| step.node_id == "review_classifier")
+        .unwrap();
     step.status = StepStatus::Running;
     step.error = None;
     let (events, _, _) = fixture.probe();
@@ -107,17 +112,24 @@ fn built_in_review_handoffs_check_metadata_and_use_current_findings_for_verdict(
         assert!(prompt.contains("consolidate the fixes and expected cases into one request"));
         assert!(prompt.contains("BLOCKED only when a person must choose"));
         assert!(prompt.contains("no reviewable change at the assigned target"));
-        assert!(prompt.contains("including when its required revision cannot be safely established"));
+        assert!(
+            prompt.contains("including when its required revision cannot be safely established")
+        );
         assert!(prompt.contains("Inspect the assigned worktree directly"));
         assert!(prompt.contains("APPROVE when you have reviewed the assigned change"));
         assert!(prompt.contains("Choose the verdict from the current round"));
     };
     let mut view = report_gate_view();
-    view.context.set("pr.url", "https://github.com/example/buildmesh/pull/1");
-    view.context.set("node.implementer.output", "Fixed the empty input case");
+    view.context
+        .set("pr.url", "https://github.com/example/buildmesh/pull/1");
+    view.context
+        .set("node.implementer.output", "Fixed the empty input case");
     for role in ["finish", "wrapup_correction", "follow_feedback"] {
         let prompt = report_contract::prompt(&view, role, "Assigned work");
-        assert!(prompt.contains("compare its title and description"), "{role}");
+        assert!(
+            prompt.contains("compare its title and description"),
+            "{role}"
+        );
         assert!(prompt.contains("update any stale text"), "{role}");
     }
     let first = report_contract::prompt(&view, "reviewer", "Review this PR");
@@ -152,7 +164,8 @@ fn built_in_review_handoffs_check_metadata_and_use_current_findings_for_verdict(
     view.context.set("review.source_was_circuit_owned", "1");
     let previous_report = "A finding from the preceding round\n\nBUILDMESH_REVIEW_V1: BLOCKED";
     view.context.set("review.previous_report", previous_report);
-    view.context.set("source.output", "Fixed the preceding finding");
+    view.context
+        .set("source.output", "Fixed the preceding finding");
     let restarted = report_contract::prompt(&view, "reviewer", "Review the continued PR");
     assert!(restarted.contains("headRefOid"));
     assert_unavailable_pr_guidance(&restarted);
@@ -170,23 +183,47 @@ fn built_in_review_handoffs_check_metadata_and_use_current_findings_for_verdict(
     .is_err());
 }
 
-
 #[test]
 fn handoff_contracts_reserve_blocked_for_stoppages_only_a_person_can_clear() {
     let assert_narrow_blocked_contract = |prompt: &str, role: &str| {
-        assert!(prompt.contains("BLOCKED is not a progress status"), "{role}");
-        assert!(prompt.contains("Independent review and approval are later circuit gates"), "{role}");
-        assert!(prompt.contains("no mergeable or reviewable change"), "{role}");
-        assert!(prompt.contains("missing permission or access stops all progress"), "{role}");
-        assert!(prompt.contains("non-obvious product or scope decision"), "{role}");
-        assert!(prompt.contains("implementation, fixes, verification, or delegated/background work is incomplete"), "{role}");
+        assert!(
+            prompt.contains("BLOCKED is not a progress status"),
+            "{role}"
+        );
+        assert!(
+            prompt.contains("Independent review and approval are later circuit gates"),
+            "{role}"
+        );
+        assert!(
+            prompt.contains("no mergeable or reviewable change"),
+            "{role}"
+        );
+        assert!(
+            prompt.contains("missing permission or access stops all progress"),
+            "{role}"
+        );
+        assert!(
+            prompt.contains("non-obvious product or scope decision"),
+            "{role}"
+        );
+        assert!(
+            prompt.contains(
+                "implementation, fixes, verification, or delegated/background work is incomplete"
+            ),
+            "{role}"
+        );
         assert!(prompt.contains("because a check failed"), "{role}");
         assert!(prompt.contains("a problem you can fix"), "{role}");
         assert!(prompt.contains("continue that work instead"), "{role}");
     };
 
     let view = report_gate_view();
-    for role in ["implementer", "finish", "wrapup_correction", "follow_feedback"] {
+    for role in [
+        "implementer",
+        "finish",
+        "wrapup_correction",
+        "follow_feedback",
+    ] {
         assert_narrow_blocked_contract(
             &report_contract::prompt(&view, role, "Do the assigned phase"),
             role,
