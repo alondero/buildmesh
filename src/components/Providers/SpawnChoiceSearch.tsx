@@ -43,7 +43,7 @@ function findChoices(query: string, parents: SpawnOption[], recipes: SpawnOption
         addChoice({
           providerId: recipe.spawn_option_id,
           configurationId: recipe.id,
-          loginId: login?.id,
+          loginId: login?.id ?? recipe.login_id ?? undefined,
           label: recipe.name,
           context: login ? `${parent.label} · ${login.label}` : parent.label,
           unavailable: row.unavailable_reason ?? decorate?.(row).unavailable_reason,
@@ -67,7 +67,7 @@ function findChoices(query: string, parents: SpawnOption[], recipes: SpawnOption
 }
 
 export function SpawnChoiceSearch({
-  inputRef, query, setQuery, parents, recipes, logins, decorate, mode, onSelect, onFocus, onBrowse, onClose, onManage, closeOnTab,
+  inputRef, query, setQuery, parents, recipes, logins, decorate, mode, onSelect, onFocus, onBrowse, onClose, onManage, closeOnTab, preferredConfigurationId,
 }: {
   inputRef: RefObject<HTMLInputElement | null>;
   query: string;
@@ -78,6 +78,7 @@ export function SpawnChoiceSearch({
   decorate?: GroupedProviderMenuProps['decorate'];
   mode: GroupedProviderMenuProps['mode'];
   onSelect: GroupedProviderMenuProps['onSelect'];
+  preferredConfigurationId?: string;
   onFocus: () => void;
   onBrowse: (last: boolean) => boolean;
   onClose?: () => void;
@@ -88,13 +89,34 @@ export function SpawnChoiceSearch({
   const activeRef = useRef<HTMLLIElement>(null);
   const searching = query.trim().length > 0;
   const choices = searching ? findChoices(query, parents, recipes, logins, decorate) : [];
-  const [navigation, setNavigation] = useState<{ query: string; key: string | undefined }>({ query, key: undefined });
+  const [navigation, setNavigation] = useState<{ query?: string; key: string | undefined }>({ key: undefined });
   // Seed a new query once. Keep the active identity across catalogue refreshes
   // so deleting a recipe cannot silently retarget a pending Enter.
   if (navigation.query !== query) {
-    setNavigation({ query, key: (choices.find(choice => !choice.unavailable) ?? choices[0])?.key });
+    const preferred = preferredConfigurationId
+      ? choices.find(choice => choice.configurationId === preferredConfigurationId)
+      : undefined;
+    setNavigation({ query, key: (preferred ?? choices.find(choice => !choice.unavailable) ?? choices[0])?.key });
   }
-  const activeIndex = choices.findIndex(choice => choice.key === navigation.key);
+  const keyedActiveIndex = choices.findIndex(choice => choice.key === navigation.key);
+  let activeIndex = keyedActiveIndex;
+  if (keyedActiveIndex === -1 && navigation.query === query) {
+    let nextKey: string | undefined;
+    if (navigation.key !== undefined) {
+      try {
+        const [providerId, configurationId] = JSON.parse(navigation.key) as [string, string | null, string | null];
+        activeIndex = choices.findIndex(choice => choice.providerId === providerId && (choice.configurationId ?? null) === configurationId);
+        if (activeIndex !== -1) nextKey = choices[activeIndex].key;
+      } catch { activeIndex = -1; }
+    } else if (choices.length > 0) {
+      const preferred = preferredConfigurationId
+        ? choices.find(choice => choice.configurationId === preferredConfigurationId)
+        : undefined;
+      nextKey = (preferred ?? choices.find(choice => !choice.unavailable) ?? choices[0])?.key;
+      if (nextKey) activeIndex = choices.findIndex(choice => choice.key === nextKey);
+    }
+    if (nextKey !== undefined && nextKey !== navigation.key) setNavigation({ query, key: nextKey });
+  }
   const expanded = choices.length > 0;
   const select = (choice: SpawnChoice | undefined, altKey: boolean) => {
     if (choice && !choice.unavailable) onSelect(choice.providerId, altKey, choice.configurationId, choice.loginId);

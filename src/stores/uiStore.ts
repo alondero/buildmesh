@@ -213,9 +213,9 @@ interface UIState extends GridControls {
   openCloneProgress: (operationId: string) => void;
   closeCloneProgress: () => void;
   canvasSpawnMenuMeshId: number | null;
-  canvasSpawnMenuOptions: { providerId?: string; initialPrompt?: string } | null;
+  canvasSpawnMenuOptions: { providerId?: string; configurationId?: string; initialPrompt?: string } | null;
   canvasSpawnMenuRequestId: number;
-  openCanvasSpawnMenu: (meshId: number, options?: { providerId?: string; initialPrompt?: string }) => void;
+  openCanvasSpawnMenu: (meshId: number, options?: { providerId?: string; configurationId?: string; initialPrompt?: string }) => void;
   closeCanvasSpawnMenu: () => void;
 
   dragTargetNodeId: number | null;

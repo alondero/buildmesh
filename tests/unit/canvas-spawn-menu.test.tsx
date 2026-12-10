@@ -37,7 +37,9 @@ import type { AgentNode } from '../../src/types/generated/AgentNode';
 // run an unmocked background IPC fetch. Without this, `useSyncExternalStore`
 // would publish mid-test, generating the four `act(...)` stderr warnings
 // that senior review caught.
-const { providerList } = vi.hoisted(() => ({
+const { providerList, providerReadiness, retryProviderListMock } = vi.hoisted(() => ({
+  providerReadiness: { current: { status: 'loaded', error: null } },
+  retryProviderListMock: vi.fn(),
   providerList: {
     current: [{
       id: 'claude',
@@ -54,6 +56,8 @@ const { providerList } = vi.hoisted(() => ({
 
 vi.mock('../../src/hooks/useProviderList', () => ({
   useProviderList: () => providerList.current,
+  useProviderReadiness: () => providerReadiness.current,
+  retryProviderList: retryProviderListMock,
   __resetSharedProviderListForTests: () => undefined,
 }));
 
@@ -62,8 +66,11 @@ vi.mock('../../src/hooks/useProviderList', () => ({
 // mount/unmount. The mock exposes BOTH a plain click and an
 // alt-click so the worktree-toggle path can be exercised.
 vi.mock('../../src/components/Providers/GroupedProviderMenu', () => ({
-  GroupedProviderMenu: ({ onSelect }: { onSelect: (id: string, alt: boolean, configurationId?: string, loginId?: string) => void }) => (
-    <div>
+  GroupedProviderMenu: ({ onSelect, initialConfigurationId }: {
+    onSelect: (id: string, alt: boolean, configurationId?: string, loginId?: string) => void;
+    initialConfigurationId?: string;
+  }) => (
+    <div data-testid="fake-grouped-provider-menu" data-initial-configuration-id={initialConfigurationId ?? ''}>
       <button type="button" data-testid="fake-spawn-login-pick" onClick={() => onSelect('codex', false, 'launch/fast', 'work')}>Pick Work configuration</button>
       <button
         type="button"
@@ -139,6 +146,8 @@ function mockSelect(selectSpy: SelectSpy, spawnSpy?: SelectSpy): void {
 
 beforeEach(() => {
   providerList.current = [CLAUDE_PROVIDER];
+  providerReadiness.current = { status: 'loaded', error: null };
+  retryProviderListMock.mockReset();
   useUIStore.setState({ canvasSpawnMenuMeshId: null, canvasSpawnMenuOptions: null });
   useMeshStore.setState({ meshes: [], meshesById: new Map(), selectedMeshId: null });
   // Restore the real (non-mocked) `selectProviderForMesh` between tests
@@ -159,6 +168,42 @@ describe('CanvasSpawnMenu mount lifecycle (issue #1536)', () => {
       'codex', true, 'Fix the issue', 'launch/fast', 'work', expect.any(Function)));
     await waitFor(() => expect(useUIStore.getState().canvasSpawnMenuOptions).toBeNull());
   });
+  it('hands the requested launch configuration to the shared picker', () => {
+    useMeshStore.setState({ meshes: [MESH], meshesById: new Map([[MESH.id, MESH]]) });
+    useUIStore.getState().openCanvasSpawnMenu(MESH.id, { providerId: 'codex', configurationId: 'launch/fast' });
+
+    render(<CanvasSpawnMenu meshId={MESH.id} />);
+
+    expect(screen.getByTestId('fake-grouped-provider-menu').dataset.initialConfigurationId).toBe('launch/fast');
+  });
+
+  it('shows provider loading instead of claiming no agent CLIs are installed', () => {
+    providerList.current = [];
+    providerReadiness.current = { status: 'loading', error: null };
+    useMeshStore.setState({ meshes: [MESH], meshesById: new Map([[MESH.id, MESH]]) });
+    useUIStore.setState({ canvasSpawnMenuMeshId: MESH.id });
+
+    render(<CanvasSpawnMenu meshId={MESH.id} />);
+
+    expect(screen.getByTestId('canvas-spawn-menu-provider-loading').textContent).toContain('Loading launch choices');
+    expect(screen.queryByTestId('canvas-spawn-menu-empty-state')).toBeNull();
+    expect(screen.queryByTestId('fake-grouped-provider-menu')).toBeNull();
+  });
+
+  it('shows provider catalogue failure and offers retry instead of the no-agent empty state', () => {
+    providerList.current = [];
+    providerReadiness.current = { status: 'failed', error: 'backend unavailable' };
+    useMeshStore.setState({ meshes: [MESH], meshesById: new Map([[MESH.id, MESH]]) });
+    useUIStore.setState({ canvasSpawnMenuMeshId: MESH.id });
+
+    render(<CanvasSpawnMenu meshId={MESH.id} />);
+
+    expect(screen.getByTestId('canvas-spawn-menu-provider-error').textContent).toContain('backend unavailable');
+    expect(screen.queryByTestId('canvas-spawn-menu-empty-state')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(retryProviderListMock).toHaveBeenCalledOnce();
+  });
+
   it('renders the spawn dialog for the requested mesh', () => {
     useMeshStore.setState({ meshes: [MESH], meshesById: new Map([[MESH.id, MESH]]) });
     useUIStore.setState({ canvasSpawnMenuMeshId: MESH.id });

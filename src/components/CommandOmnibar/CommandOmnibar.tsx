@@ -103,6 +103,7 @@ function OmnibarPalette({ mode, onClose }: { mode: OmnibarMode; onClose: () => v
   // via onFocusTile.
   const [activeTile, setActiveTile] = useState(0);
   const [spawnOptions, setSpawnOptions] = useState<SpawnOption[]>([]);
+  const [spawnCatalogueState, setSpawnCatalogueState] = useState<'loading' | 'loaded' | 'failed'>('loading');
   // Issue #1413 — Tab on a spawn result enters this secondary "Prompt"
   // mode. The selected recipe is the chip; `query` becomes the first-turn
   // text forwarded to `selectProviderForMesh`.
@@ -173,7 +174,11 @@ function OmnibarPalette({ mode, onClose }: { mode: OmnibarMode; onClose: () => v
   useEffect(() => {
     let cancelled = false;
     loadSpawnOptions().then((options) => {
-      if (!cancelled && options.length > 0) setSpawnOptions(options);
+      if (cancelled) return;
+      setSpawnOptions(options);
+      setSpawnCatalogueState('loaded');
+    }).catch(() => {
+      if (!cancelled) setSpawnCatalogueState('failed');
     });
     return () => {
       cancelled = true;
@@ -354,6 +359,14 @@ function OmnibarPalette({ mode, onClose }: { mode: OmnibarMode; onClose: () => v
 
   const mixedCategories = new Set(results.map((result) => result.item.category)).size > 1;
 
+  const emptyScope = PREFIX_FILTERS.find((f) => f.prefix === query[0]);
+  const spawnInScope = !emptyScope || emptyScope.categories.includes(CATEGORY.spawn);
+  const emptyMessage = !spawnInScope || spawnCatalogueState === 'loaded'
+    ? 'No matching results'
+    : spawnCatalogueState === 'loading'
+      ? 'Loading launch choices…'
+      : 'Launch choices could not be loaded. Close and reopen the palette to retry.';
+
   return (
     // Backdrop. The panel stops propagation, so clicks that reach this
     // handler are real dismissals (same discriminator as <Modal>).
@@ -453,7 +466,7 @@ function OmnibarPalette({ mode, onClose }: { mode: OmnibarMode; onClose: () => v
           />
         ) : (
           <div className="px-4 py-6 text-meta text-text-muted" data-testid="command-omnibar-empty">
-            No matching results
+            {emptyMessage}
           </div>
         )}
 

@@ -6,6 +6,8 @@ import { useUIStore } from '../../src/stores/uiStore';
 import type { Mesh } from '../../src/types/generated/Mesh';
 
 vi.mock('../../src/hooks/useProviderList', () => ({
+  useProviderReadiness: () => ({ status: 'loaded', error: null }),
+  retryProviderList: () => undefined,
   useProviderList: () => [{ id: 'claude', harness_id: 'claude', label: 'Claude' }],
   __resetSharedProviderListForTests: () => undefined,
 }));

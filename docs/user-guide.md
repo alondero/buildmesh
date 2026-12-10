@@ -1229,6 +1229,9 @@ disabled. In the spawn menu, the status changes from **Saving configuration…**
 to **Refreshing availability…** while provider availability is fetched. A failed
 save shows an error and leaves the draft available to retry.
 
+Saved recipes are searchable in the Command Omnibar's spawn scope (`/` or `+`);
+choosing one opens the shared spawn dialog with that recipe ready to confirm.
+
 The raw inputs sit behind an **Advanced options** disclosure that starts closed
 for a new configuration and opens on its own when the configuration already
 carries one. It holds the extra arguments passed to the harness command line
