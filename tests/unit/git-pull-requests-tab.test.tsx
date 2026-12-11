@@ -30,11 +30,12 @@ import userEvent from '@testing-library/user-event';
 import { invoke } from '@tauri-apps/api/core';
 import { GitPullRequestsTab } from '../../src/components/Probe/GitPullRequestsTab';
 import { useUIStore } from '../../src/stores/uiStore';
-import { useMeshStore, type Mesh } from '../../src/stores/meshStore';
+import { useMeshStore } from '../../src/stores/meshStore';
 import { useAgentNodeStore } from '../../src/stores/agentNodeStore';
 import type { GitHubPullRequest } from '../../src/types/generated/GitHubPullRequest';
 import { seedAgentNodes } from './helpers/seedAgentNodes';
 import { pullRequestFeed as feed } from './helpers/pullRequestFeed';
+import type { Mesh } from '../../src/types/generated/Mesh';
 
 // `@tauri-apps/plugin-opener`'s `openUrl` shells out to the OS to open an
 // external URL. Tauri 2's WebView silently drops `target="_blank"` without

@@ -1,7 +1,7 @@
 import type { RegenerateSelection } from '../../lib/regenerate';
 import { useRef, useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { useAgentNodeStore, type AgentNode } from '../../stores/agentNodeStore';
+import { useAgentNodeStore } from '../../stores/agentNodeStore';
 import { focusNode, revealRun } from '../../lib/navigation';
 import { useMeshStore } from '../../stores/meshStore';
 import { useUIStore } from '../../stores/uiStore';
@@ -43,6 +43,7 @@ import { useMuseSessionTelemetry } from '../../hooks/useMuseSessionTelemetry';
 import { ObservedSessionTelemetry } from './ObservedSessionTelemetry';
 import { NodeTokenUseSummary } from './NodeTokenUseSummary';
 import { nodeProviderHoverTitle } from '../../lib/nodeLaunchHover';
+import type { AgentNode } from '../../types/generated/AgentNode';
 
 interface GridNodeHeaderProps {
   /// Issue #1384 — pass the id only; the header subscribes to

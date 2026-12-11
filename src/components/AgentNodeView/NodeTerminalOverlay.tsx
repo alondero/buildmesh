@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import type { AgentNode } from '../../stores/agentNodeStore';
 import { canResumeSuspendedNode } from '../../lib/suspended';
+import type { AgentNode } from '../../types/generated/AgentNode';
 
 export type OverlayStatus = 'error' | 'lost' | 'suspended';
 

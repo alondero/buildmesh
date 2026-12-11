@@ -20,11 +20,12 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, act, waitFor, cleanup, fireEvent } from '@testing-library/react';
 import { Sidebar } from '../../src/components/Sidebar/Sidebar';
 import { ViewModeSwitcher } from '../../src/components/ViewModeSwitcher/ViewModeSwitcher';
-import { useMeshStore, type Mesh } from '../../src/stores/meshStore';
+import { useMeshStore } from '../../src/stores/meshStore';
 import { useUIStore, type ViewMode } from '../../src/stores/uiStore';
 import { useAgentNodeStore } from '../../src/stores/agentNodeStore';
 import { executeOmnibarItem } from '../../src/components/CommandOmnibar/omnibarActions';
 import { seedAgentNodes } from './helpers/seedAgentNodes';
+import type { Mesh } from '../../src/types/generated/Mesh';
 
 // Mutable so the Worktree Manager destination can be exercised: the drift
 // badge that opens it only renders when the Mesh reports drift, which the

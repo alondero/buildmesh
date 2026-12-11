@@ -13,11 +13,13 @@ import { invoke } from '@tauri-apps/api/core';
 import { CenterDiffOverlay } from '../../src/components/AgentNodeView/CenterDiffOverlay';
 import { DIFF_VIEW_STORAGE_KEY, loadDiffViewMode, __resetDiffViewModeForTests } from '../../src/components/Diff/Diff';
 import { useUIStore, type DiffContext } from '../../src/stores/uiStore';
-import { useMeshStore, type Mesh } from '../../src/stores/meshStore';
+import { useMeshStore } from '../../src/stores/meshStore';
 import { useToastStore } from '../../src/stores/toastStore';
-import { useAgentNodeStore, type AgentNode } from '../../src/stores/agentNodeStore';
+import { useAgentNodeStore } from '../../src/stores/agentNodeStore';
 import { seedAgentNodes } from './helpers/seedAgentNodes';
 import { changedFileList } from './helpers/changedFileList';
+import type { Mesh } from '../../src/types/generated/Mesh';
+import type { AgentNode } from '../../src/types/generated/AgentNode';
 
 const MESH: Mesh = {
   id: 1,

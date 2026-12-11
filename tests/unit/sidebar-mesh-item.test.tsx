@@ -21,13 +21,14 @@ import { MeshItem } from '../../src/components/Sidebar/MeshItem';
 import { needsAttention } from '../../src/lib/notifications';
 import { reportMeshSync, useMeshSyncCompletion } from '../../src/lib/meshSyncFeedback';
 import { useToastStore } from '../../src/stores/toastStore';
-import { useAgentNodeStore, type AgentNode } from '../../src/stores/agentNodeStore';
-import type { Mesh } from '../../src/stores/meshStore';
+import { useAgentNodeStore } from '../../src/stores/agentNodeStore';
 import { useMeshStore } from '../../src/stores/meshStore';
 import { useUIStore } from '../../src/stores/uiStore';
 import type { SpawnOption } from '../../src/lib/groups';
 import type { NodeActivityCluster } from '../../src/lib/nodeActivities';
 import { PROBE_TAB_DEFINITIONS, PROBE_TAB_ORDER } from '../../src/lib/probeContext';
+import type { AgentNode } from '../../src/types/generated/AgentNode';
+import type { Mesh } from '../../src/types/generated/Mesh';
 
 // `@tauri-apps/plugin-opener`'s `openUrl` shells out to the OS. Mock it
 // at file scope so the new "View on GitHub" click test (and any

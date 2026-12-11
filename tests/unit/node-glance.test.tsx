@@ -22,7 +22,8 @@ import { buildDefaultFixtures } from '../../scripts/ui-mock/default-fixtures';
 import type { NodeTokenUseReport } from '../../src/types/generated/ObservedTokenUse';
 import { NodeGlancePanel } from '../../src/mobile/components/NodeGlancePanel';
 import { getMeshColor } from '../../src/lib/meshColors';
-import { useAgentNodeStore, type AgentNode } from '../../src/stores/agentNodeStore';
+import { useAgentNodeStore } from '../../src/stores/agentNodeStore';
+import type { AgentNode } from '../../src/types/generated/AgentNode';
 
 // The same sample the Rust wire gate pins for the phone
 // (android/app/src/test/resources/mobile-wire/node_glance.json).

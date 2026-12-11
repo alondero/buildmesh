@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { useEffect } from 'react';
 import userEvent from '@testing-library/user-event';
-import { useAgentNodeStore, type AgentNode } from '../../src/stores/agentNodeStore';
+import { useAgentNodeStore } from '../../src/stores/agentNodeStore';
 import { useNodeActivityStore } from '../../src/stores/nodeActivityStore';
 import { activityMemberIds, activityRootId, groupActivityNodes, handoverTargets, indexAgentNodes } from '../../src/lib/nodeActivities';
 import { deriveVisibleNodes } from '../../src/components/AgentNodeView/gridFilterSort';
@@ -10,6 +10,7 @@ import { deriveScope, type DerivedScope, type FilterControls } from '../../src/l
 import type { ViewMode } from '../../src/stores/uiStore';
 import { NodeCard } from '../../src/components/AgentNodeView/NodeCard';
 import { jumpToNextAwaitingNode } from '../../src/lib/awaitingInputShortcuts';
+import type { AgentNode } from '../../src/types/generated/AgentNode';
 
 vi.mock('@dnd-kit/core', () => ({
   useDraggable: () => ({ setNodeRef: vi.fn(), listeners: {}, attributes: {}, isDragging: false }),

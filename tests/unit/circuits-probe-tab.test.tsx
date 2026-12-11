@@ -19,7 +19,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { emit, listen } from '@tauri-apps/api/event';
 import { ProbePanel } from '../../src/components/Probe/ProbePanel';
 import { useUIStore } from '../../src/stores/uiStore';
-import { useMeshStore, type Mesh } from '../../src/stores/meshStore';
+import { useMeshStore } from '../../src/stores/meshStore';
 import { useAgentNodeStore } from '../../src/stores/agentNodeStore';
 import type { AgentNode } from '../../src/types/generated/AgentNode';
 import type { AutopilotCircuit } from '../../src/types/generated/AutopilotCircuit';
@@ -50,6 +50,7 @@ import {
   getCircuit,
   updateCircuitGraph,
 } from '../../src/lib/tauri';
+import type { Mesh } from '../../src/types/generated/Mesh';
 
 // The async queries in this file poll up to the suite's async-query
 // budget, which `tests/setup/vitest.setup.ts` owns for the whole suite.

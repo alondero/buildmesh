@@ -7,7 +7,7 @@ import { getNodeStatusConfig } from '../../lib/status';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { useAllAgentNodes, useAgentNodeStore } from '../../stores/agentNodeStore';
 import type { AgentNode } from '../../types/generated/AgentNode';
-import { useMeshStore, type Mesh } from '../../stores/meshStore';
+import { useMeshStore } from '../../stores/meshStore';
 import { companionRunning, useCompanionStore } from '../../stores/companionStore';
 import { loadRoom, postMessage, reportPullRequest, updateComposer, useComposer, useMeshRooms, useRoom, type RoomMessage } from '../../stores/meshRoomStore';
 import { lookupOpenPrForNode } from '../../hooks/useOpenPr';
@@ -16,6 +16,7 @@ import {
   buildMentionTargets, filterMentionTargets, findMentionTrigger, insertMention, prependMention,
   resolveMessageTargets, type MentionTarget,
 } from './meshChatMentions';
+import type { Mesh } from '../../types/generated/Mesh';
 
 const CompanionResponse = lazy(() => import('../CommandOmnibar/CompanionResponse'));
 

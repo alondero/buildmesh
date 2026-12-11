@@ -8,7 +8,6 @@
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import type { AgentNode } from '../../src/stores/agentNodeStore';
 import { useAgentNodeStore } from '../../src/stores/agentNodeStore';
 import { useMeshStore } from '../../src/stores/meshStore';
 import { useUIStore } from '../../src/stores/uiStore';
@@ -70,6 +69,7 @@ vi.mock('../../src/hooks/useProviderList', () => ({
 
 import { AgentNodeView } from '../../src/components/AgentNodeView/AgentNodeView';
 import { seedAgentNodes } from './helpers/seedAgentNodes';
+import type { AgentNode } from '../../src/types/generated/AgentNode';
 
 function makeNode(overrides: Partial<AgentNode>): AgentNode {
   return {

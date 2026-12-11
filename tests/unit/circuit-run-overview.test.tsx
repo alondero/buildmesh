@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { emit } from '@tauri-apps/api/event';
-import { useAgentNodeStore, type AgentNode } from '../../src/stores/agentNodeStore';
+import { useAgentNodeStore } from '../../src/stores/agentNodeStore';
 import { useNodeActivityStore } from '../../src/stores/nodeActivityStore';
 import { useUIStore } from '../../src/stores/uiStore';
 import { useMeshStore } from '../../src/stores/meshStore';
@@ -14,6 +14,7 @@ import { approveCircuitStep, cancelCircuitRun, pauseCircuitRun, resumeCircuitRun
 import type { CircuitRunOverview as Overview } from '../../src/types/generated/CircuitRunOverview';
 import type { AutopilotCircuitRunStep } from '../../src/types/generated/AutopilotCircuitRunStep';
 import type { CircuitGraph } from '../../src/types/generated/CircuitGraph';
+import type { AgentNode } from '../../src/types/generated/AgentNode';
 
 vi.mock('@dnd-kit/core', () => ({
   useDraggable: () => ({ setNodeRef: vi.fn(), listeners: {}, attributes: {}, isDragging: false }),

@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { act } from 'react';
-import { useAgentNodeStore, type AgentNode } from '../../src/stores/agentNodeStore';
-import { useMeshStore, type Mesh } from '../../src/stores/meshStore';
+import { useAgentNodeStore } from '../../src/stores/agentNodeStore';
+import { useMeshStore } from '../../src/stores/meshStore';
 import { useUIStore } from '../../src/stores/uiStore';
 
 // ----- Fake ResizeObserver -------------------------------------------------
@@ -118,6 +118,8 @@ vi.mock('../../src/lib/tauri/agentNode', async (importOriginal) => ({
 // Imported AFTER mocks so it sees the stubbed BuildRunDropdown etc.
 import { seedAgentNodes } from './helpers/seedAgentNodes';
 import { GridNodeHeader, HEADER_TIER_BREAKPOINTS } from '../../src/components/AgentNodeView/GridNodeHeader';
+import type { AgentNode } from '../../src/types/generated/AgentNode';
+import type { Mesh } from '../../src/types/generated/Mesh';
 
 const NODE: AgentNode = {
   id: 1,

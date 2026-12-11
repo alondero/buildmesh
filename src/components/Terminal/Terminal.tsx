@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useCallback, type WheelEvent as ReactWheelEvent } from 'react';
 import { createPortal } from 'react-dom';
 import '@xterm/xterm/css/xterm.css';
-import { useAgentNodeStore, type AgentNode } from '../../stores/agentNodeStore';
+import { useAgentNodeStore } from '../../stores/agentNodeStore';
 import { useNodeActivityStore } from '../../stores/nodeActivityStore';
 import { useUIStore } from '../../stores/uiStore';
 import { handoverTargets, type HandoverTargets } from '../../lib/nodeActivities';
@@ -17,6 +17,7 @@ import { useClickOutside } from '../../hooks/useClickOutside';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { dropdownId } from '../../lib/dropdownId';
 import { registerAttachedTerminalCounter } from '../../lib/diagnostics/rendererHealthCounters';
+import type { AgentNode } from '../../types/generated/AgentNode';
 
 export { type TerminalInstance } from './TerminalRegistry';
 export const terminalManager = new TerminalRegistry();

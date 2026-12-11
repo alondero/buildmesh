@@ -27,9 +27,11 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { ViewSelector } from '../../src/components/TitleBar/ViewSelector';
 import { GridFilterPopover } from '../../src/components/TitleBar/GridFilterPopover';
 import { useUIStore } from '../../src/stores/uiStore';
-import { useMeshStore, type Mesh } from '../../src/stores/meshStore';
-import { useAgentNodeStore, type AgentNode } from '../../src/stores/agentNodeStore';
+import { useMeshStore } from '../../src/stores/meshStore';
+import { useAgentNodeStore } from '../../src/stores/agentNodeStore';
 import { seedAgentNodes } from './helpers/seedAgentNodes';
+import type { Mesh } from '../../src/types/generated/Mesh';
+import type { AgentNode } from '../../src/types/generated/AgentNode';
 
 const MESH: Mesh = {
   id: 1, name: 'demo-1', path: '/repo/1', branch: 'main', position: 0,

@@ -1,10 +1,9 @@
 import { useState, useRef, useMemo, useCallback } from 'react';
 import { useMeshStore } from '../../stores/meshStore';
-import { useAgentNodeStore, useAllAgentNodes, type AgentNode } from '../../stores/agentNodeStore';
+import { useAgentNodeStore, useAllAgentNodes } from '../../stores/agentNodeStore';
 import { useNodeActivityStore } from '../../stores/nodeActivityStore';
 import { enterMesh, focusNode } from '../../lib/navigation';
 import { useUIStore } from '../../stores/uiStore';
-import type { Mesh } from '../../stores/meshStore';
 import { useProviderList } from '../../hooks/useProviderList';
 import {
   DndContext,
@@ -26,6 +25,8 @@ import { useSidebarResize, SIDEBAR_BOUNDS } from './useSidebarResize';
 import { useClickOutside } from '../../hooks/useClickOutside';
 import { preferredDockWidth } from '../../lib/dockSizing';
 import { Separator } from '../shared/Separator';
+import type { AgentNode } from '../../types/generated/AgentNode';
+import type { Mesh } from '../../types/generated/Mesh';
 
 // Shared empty cluster list so meshes without visible nodes keep a stable
 // `nodeClusters` reference instead of allocating a fresh `[]` per mesh on every

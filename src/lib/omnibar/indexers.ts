@@ -26,9 +26,8 @@ import type { Mesh } from '../../types/generated/Mesh';
 import type { GitHubIssue } from '../../types/generated/GitHubIssue';
 import type { GitHubPullRequest } from '../../types/generated/GitHubPullRequest';
 import type { SpawnOption } from '../groups';
-import type { ProbeTab } from '../../stores/uiStore';
 import type { ViewMode } from '../../stores/uiStore';
-import { PROBE_TAB_DEFINITIONS, PROBE_TAB_ORDER } from '../probeContext';
+import { PROBE_TAB_DEFINITIONS, PROBE_TAB_ORDER, type ProbeTab } from '../probeContext';
 import { getStatusConfig } from '../status';
 import type { IndexedField, IndexedItem, FieldWeight } from './fuzzySearch';
 

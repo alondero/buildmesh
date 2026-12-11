@@ -26,7 +26,7 @@ vi.mock('../../src/components/Terminal/Terminal', () => ({
 
 import { useAgentNodeStore, resetAgentNodeListenersForTests } from '../../src/stores/agentNodeStore';
 import { seedAgentNodes } from './helpers/seedAgentNodes';
-import type { AgentNode } from '../../src/stores/agentNodeStore';
+import type { AgentNode } from '../../src/types/generated/AgentNode';
 
 type EventHandler = (event: { payload: never }) => void;
 

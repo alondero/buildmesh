@@ -5,8 +5,9 @@ import { groupedProbeTabs, rememberProbeSubview, restoredProbeSubview } from '..
 import { RelatedTools } from '../../src/components/Probe/RelatedTools';
 import { useUIStore } from '../../src/stores/uiStore';
 import { useMeshStore } from '../../src/stores/meshStore';
-import { useAgentNodeStore, type AgentNode } from '../../src/stores/agentNodeStore';
+import { useAgentNodeStore } from '../../src/stores/agentNodeStore';
 import { seedAgentNodes } from './helpers/seedAgentNodes';
+import type { AgentNode } from '../../src/types/generated/AgentNode';
 
 beforeEach(() => {
   localStorage.clear();

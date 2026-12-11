@@ -11,8 +11,6 @@ export type AppSettingsTab = 'general' | 'providers' | 'harnesses' | 'autopilot'
 
 export type ProjectSettingsView = 'general' | 'agents' | 'commands' | 'worktrees';
 
-export type { ProbeTab };
-
 export type ViewMode = 'single' | 'mesh' | 'chat' | 'pinned' | 'all';
 
 export type OmnibarMode = 'files' | 'commands';

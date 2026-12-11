@@ -22,7 +22,7 @@
  * header buttons already use — no window-event side channel.
  */
 import type { Mesh } from '../../types/generated/Mesh';
-import type { ProbeTab, ViewMode } from '../../stores/uiStore';
+import type { ViewMode } from '../../stores/uiStore';
 import type { SpawnOption } from '../../lib/groups';
 import { currentTheme, setTheme, type ThemeName } from '../../lib/theme';
 import { mapBackendProviders } from '../../lib/groups';
@@ -32,7 +32,11 @@ import * as api from '../../lib/tauri';
 import { useAgentNodeStore } from '../../stores/agentNodeStore';
 import { enterMesh, enterMeshChat, focusNode } from '../../lib/navigation';
 import { useUIStore } from '../../stores/uiStore';
-import { PROBE_TAB_DEFINITIONS, PROBE_TAB_ORDER } from '../../lib/probeContext';
+import {
+  PROBE_TAB_DEFINITIONS,
+  PROBE_TAB_ORDER,
+  type ProbeTab,
+} from '../../lib/probeContext';
 import { requestIssueNavigation } from '../../lib/omnibar/issueNavigation';
 import { enterMeshGrid } from '../../lib/gridShortcuts';
 

@@ -1,7 +1,8 @@
-import { useAgentNodeStore, type AgentNode } from '../stores/agentNodeStore';
+import { useAgentNodeStore } from '../stores/agentNodeStore';
 import { useMeshStore } from '../stores/meshStore';
 import { useUIStore } from '../stores/uiStore';
 import { focusNode } from './navigation';
+import type { AgentNode } from '../types/generated/AgentNode';
 
 export function nextAwaitingNodeId(): number | null {
   const state = useAgentNodeStore.getState();

@@ -6,7 +6,7 @@ import {
   toolDiscoveryArrowTarget,
   type ToolDiscoveryArrowDirection,
 } from '../../src/components/CommandOmnibar/toolDiscovery';
-import type { ProbeTab } from '../../src/stores/uiStore';
+import type { ProbeTab } from '../../src/lib/probeContext';
 
 describe('tool discovery grid traversal', () => {
   const indexOf = (tab: ProbeTab) =>

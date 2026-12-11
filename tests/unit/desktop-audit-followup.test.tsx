@@ -11,7 +11,7 @@ import { useSettingsResources } from '../../src/components/AppSettings/useSettin
 import { FileTree } from '../../src/components/FileTree/FileTree';
 import { useUIStore, type ViewMode } from '../../src/stores/uiStore';
 import { useMeshStore } from '../../src/stores/meshStore';
-import { useAgentNodeStore, type AgentNode } from '../../src/stores/agentNodeStore';
+import { useAgentNodeStore } from '../../src/stores/agentNodeStore';
 import { useNodeActivityStore } from '../../src/stores/nodeActivityStore';
 import { __resetProviderCachesForTests } from '../../src/lib/tauri';
 import { __resetSharedProviderListForTests } from '../../src/hooks/useProviderList';
@@ -21,6 +21,7 @@ import type { ProviderInfo } from '../../src/types/generated/ProviderInfo';
 import type { LaunchTarget } from '../../src/types/generated/LaunchTarget';
 import type { SpawnConfiguration } from '../../src/types/generated/SpawnConfiguration';
 import { HARNESS_CAPABILITIES } from '../../src/types/generated/HarnessCapabilitiesTable';
+import type { AgentNode } from '../../src/types/generated/AgentNode';
 
 vi.mock('@tauri-apps/api/app', () => ({ getVersion: vi.fn().mockResolvedValue('0.0.0') }));
 

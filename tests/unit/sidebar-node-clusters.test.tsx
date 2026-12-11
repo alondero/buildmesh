@@ -24,11 +24,12 @@ import { SortableContext } from '@dnd-kit/sortable';
 import { MeshItem } from '../../src/components/Sidebar/MeshItem';
 import { activityMemberIds, clusterActivityNodes } from '../../src/lib/nodeActivities';
 import { useNodeActivityStore } from '../../src/stores/nodeActivityStore';
-import { useAgentNodeStore, type AgentNode } from '../../src/stores/agentNodeStore';
-import type { Mesh } from '../../src/stores/meshStore';
+import { useAgentNodeStore } from '../../src/stores/agentNodeStore';
 import type { CircuitAgentOwnership } from '../../src/types/generated/CircuitAgentOwnership';
 import type { SpawnOption } from '../../src/lib/groups';
 import type { NodeActivityCluster } from '../../src/lib/nodeActivities';
+import type { AgentNode } from '../../src/types/generated/AgentNode';
+import type { Mesh } from '../../src/types/generated/Mesh';
 
 vi.mock('@tauri-apps/plugin-opener', () => ({ openUrl: vi.fn() }));
 vi.mock('../../src/hooks/useMeshHealth', () => ({ useMeshHealth: () => ({ health: null, refresh: vi.fn() }) }));

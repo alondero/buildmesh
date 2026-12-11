@@ -22,9 +22,9 @@ import userEvent from '@testing-library/user-event';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { UsageTab } from '../../src/components/Probe/UsageTab';
-import { PROVIDER_LIST_CHANGED_EVENT } from '../../src/hooks/useProviderListInvalidation';
 import { OPENCODE_CONSOLE_CHANGED_EVENT } from '../../src/hooks/useOpencodeAccountInvalidation';
 import type { ProviderMeters, ProviderAccount } from '../../src/lib/tauri';
+import { PROVIDER_LIST_CHANGED_EVENT } from '../../src/lib/streams/providerListStream';
 
 function builtinAccounts(): ProviderAccount[] {
   return [

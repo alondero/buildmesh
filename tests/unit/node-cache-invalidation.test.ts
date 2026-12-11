@@ -4,7 +4,10 @@ import { invoke } from '@tauri-apps/api/core';
 import { emit } from '@tauri-apps/api/event';
 import type { useOpenPr as UseOpenPr } from '../../src/hooks/useOpenPr';
 import type { useGitSummary as UseGitSummary } from '../../src/hooks/useGitSummary';
-import type { useAgentNodeStore as UseAgentNodeStore, AgentNode } from '../../src/stores/agentNodeStore';
+import type {
+  useAgentNodeStore as UseAgentNodeStore,
+} from '../../src/stores/agentNodeStore';
+import type { AgentNode } from '../../src/types/generated/AgentNode';
 
 // Issue #1004: the `+N ~M -K` and `PR #N` chips in `GridNodeHeader` go stale
 // on a freshly-spawned node. Stage-1 of the spawn commits the DB row with
