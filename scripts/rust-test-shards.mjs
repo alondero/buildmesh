@@ -194,6 +194,34 @@ const testEnv = testEnvironment(cargoEnv, crateDir);
 // its pipes with (issue #1961, reused by `drainBounded`).
 const DRAIN_CAP_MS = 3_000;
 
+export function shardOutcome(result) {
+  if (result.signal) return `terminated by ${result.signal} after ${result.seconds}s`;
+  const summaries = result.output.split(/\r?\n/).filter((line) => line.startsWith('test result:'));
+  if (result.code === 0 && summaries.length === 0) {
+    return `exited 0 after ${result.seconds}s without reporting a test result`;
+  }
+  return null;
+}
+
+export function installShardDiagnostics(proc = process) {
+  const onSignal = (signal) => {
+    console.error(`\nBLOCKED: rust-test-shards was terminated by ${signal} before the suite completed; shard results are incomplete.`);
+    proc.exit(128 + (os.constants.signals[signal] ?? 1));
+  };
+  const onFatal = (error) => {
+    console.error(`\nBLOCKED: rust-test-shards crashed before the suite completed: ${error?.stack ?? error}`);
+    proc.exit(1);
+  };
+  const handlers = {
+    SIGINT: () => onSignal('SIGINT'),
+    SIGTERM: () => onSignal('SIGTERM'),
+    uncaughtException: onFatal,
+    unhandledRejection: onFatal,
+  };
+  for (const [event, handler] of Object.entries(handlers)) proc.on(event, handler);
+  return () => { for (const [event, handler] of Object.entries(handlers)) proc.off(event, handler); };
+}
+
 export function run(label, command, args, { stream = false, env = cargoEnv, cwd = crateDir, drainCapMs = DRAIN_CAP_MS } = {}) {
   return new Promise((resolve) => {
     const started = Date.now();
@@ -228,8 +256,8 @@ export function run(label, command, args, { stream = false, env = cargoEnv, cwd 
     // the pipes. Node's `close` waits for every descendant holding an inherited
     // pipe, so a finished test process would otherwise read as still running
     // until a stray conhost or cargo child let go (issue #2374).
-    child.on('exit', (code) => {
-      drainTimer = drainBounded([child.stdout, child.stderr], drainCapMs, () => finish(code ?? 1));
+    child.on('exit', (code, signal) => {
+      drainTimer = drainBounded([child.stdout, child.stderr], drainCapMs, () => finish(code ?? 1, { signal: signal ?? null }));
     });
   });
 }
@@ -296,6 +324,7 @@ async function main() {
     }
   };
   let exitCode = 0;
+  const stopDiagnostics = installShardDiagnostics();
   try {
     console.log('Compiling every Rust test target once...');
     const compiled = await compileOwnedTestBinaries(crateDir, { snapshotDir, env: cargoEnv, stream: true });
@@ -349,7 +378,7 @@ await Promise.all(
 if (process.env.BUILDMESH_TEST_REPORT) {
   const failures = results.flatMap(result => result.code === 0 ? [] : rustFailures(result.output, result.target));
   const count = results.reduce((sum, result) => sum + [...result.output.matchAll(/test result: (?:ok|FAILED)\. (\d+) passed/g)].reduce((total, match) => total + Number(match[1]), 0), 0);
-  const unattributed = results.some(result => {
+  const unattributed = results.some(shardOutcome) || results.some(result => {
     if (result.code === 0) return false;
     const failedCount = [...result.output.matchAll(/test result: FAILED\. \d+ passed; (\d+) failed/g)].reduce((sum, match) => sum + Number(match[1]), 0);
     return !failedCount || rustFailures(result.output, result.target).length !== failedCount;
@@ -360,7 +389,11 @@ if (process.env.BUILDMESH_TEST_REPORT) {
 let failed = null;
 for (const result of results) {
   const summaries = result.output.split(/\r?\n/).filter((line) => line.startsWith('test result:'));
-  if (result.code === 0) {
+  const abnormal = shardOutcome(result);
+  if (abnormal) {
+    failed ??= result;
+    console.log(`\n[${result.label}] ABNORMAL: ${abnormal} - full output:\n${result.output}`);
+  } else if (result.code === 0) {
     console.log(`\n[${result.label}] passed in ${result.seconds}s`);
     for (const line of summaries) console.log(line);
   } else {
@@ -370,7 +403,7 @@ for (const result of results) {
 }
 
     if (failed) {
-      console.error(`\nRust tests failed: ${results.filter((result) => result.code !== 0).map((result) => result.label).join(', ')}`);
+      console.error(`\nRust tests failed: ${results.filter((result) => result.code !== 0 || shardOutcome(result)).map((result) => result.label).join(', ')}`);
       console.error('npm run verify names these failures and reruns each exact test alone once. Inspect its receipt for FAIL or FLAKY outcomes.');
       exitCode = failed.code || 1;
       return;
@@ -380,6 +413,7 @@ for (const result of results) {
     console.error(`\n${error.message}`);
     exitCode = 1;
   } finally {
+    stopDiagnostics();
     cleanup();
     if (exitCode !== 0) process.exit(exitCode);
   }
