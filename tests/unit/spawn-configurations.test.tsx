@@ -37,6 +37,17 @@ async function openModelPicker() {
   fireEvent.click(await screen.findByRole('button', { name: 'Model', exact: true }));
 }
 
+function deferCatalogDiscovery() {
+  let resolveStarted!: () => void;
+  const started = new Promise<void>((resolve) => { resolveStarted = resolve; });
+  let finish!: (value: HarnessModelCatalog) => void;
+  vi.mocked(api.getHarnessModelCatalog).mockImplementation(() => {
+    resolveStarted();
+    return new Promise((resolve) => { finish = resolve; });
+  });
+  return { started, finish: (value: HarnessModelCatalog) => finish(value) };
+}
+
 afterEach(cleanup);
 beforeEach(() => {
   vi.resetAllMocks();
@@ -686,39 +697,39 @@ describe('Spawn configuration submenu placement', () => {
 
 
   it('keeps the ordinary controls usable while discovery is still loading', async () => {
-    let finishCatalog!: (value: HarnessModelCatalog) => void;
+    const discovery = deferCatalogDiscovery();
     vi.mocked(api.getLaunchTargets).mockResolvedValue([{ ...target, supports_model_effort_discovery: true }]);
-    vi.mocked(api.getHarnessModelCatalog).mockImplementation(() => new Promise((resolve) => { finishCatalog = resolve; }));
     vi.mocked(api.listSpawnConfigurations).mockResolvedValue([]);
 
     render(<GroupedProviderMenu providers={[option]} onSelect={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Codex configurations', exact: true }));
     fireEvent.click(await screen.findByRole('menuitem', { name: /New configuration/ }));
-    await waitFor(() => expect(api.getHarnessModelCatalog).toHaveBeenCalledWith('codex'));
+    await discovery.started;
+    expect(api.getHarnessModelCatalog).toHaveBeenCalledWith('codex');
 
     const model = await screen.findByLabelText('Model') as HTMLInputElement;
     expect(model.tagName).toBe('INPUT');
     expect(model.disabled).toBe(false);
     expect(within(screen.getByLabelText('Effort')).getAllByRole('option').map((o) => o.textContent)).toEqual(['Default', 'low', 'high', 'max']);
-    await act(async () => finishCatalog({ harness_id: 'codex', effort_storage: 'separate', models: [] }));
+    await act(async () => discovery.finish({ harness_id: 'codex', effort_storage: 'separate', models: [] }));
   });
 
   it('clears a pending static effort that the discovered model does not support', async () => {
-    let finishCatalog!: (value: HarnessModelCatalog) => void;
+    const discovery = deferCatalogDiscovery();
     vi.mocked(api.getLaunchTargets).mockResolvedValue([{ ...target, supports_model_effort_discovery: true }]);
-    vi.mocked(api.getHarnessModelCatalog).mockImplementation(() => new Promise((resolve) => { finishCatalog = resolve; }));
     vi.mocked(api.listSpawnConfigurations).mockResolvedValue([]);
     vi.mocked(api.saveSpawnConfiguration).mockResolvedValue(saved);
 
     render(<GroupedProviderMenu providers={[option]} onSelect={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Codex configurations', exact: true }));
     fireEvent.click(await screen.findByRole('menuitem', { name: /New configuration/ }));
-    await waitFor(() => expect(api.getHarnessModelCatalog).toHaveBeenCalledWith('codex'));
+    await discovery.started;
+    expect(api.getHarnessModelCatalog).toHaveBeenCalledWith('codex');
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Exact' } });
     fireEvent.change(await screen.findByLabelText('Model'), { target: { value: 'gpt-a' } });
     fireEvent.change(screen.getByLabelText('Effort'), { target: { value: 'max' } });
 
-    await act(async () => finishCatalog({
+    await act(async () => discovery.finish({
       harness_id: 'codex', effort_storage: 'separate',
       models: [{ id: 'gpt-a', name: 'GPT A', efforts: [{ id: 'low', name: 'low' }] }],
     }));
@@ -758,10 +769,9 @@ describe('Spawn configuration submenu placement', () => {
 
 
   it('saves the ordinary fallback values immediately while encoded-effort discovery is pending', async () => {
-    let finishCatalog!: (value: HarnessModelCatalog) => void;
+    const discovery = deferCatalogDiscovery();
     const encodedSaved: SpawnConfiguration = { ...saved, model: 'swe-2-1-high', effort: 'high' };
     vi.mocked(api.getLaunchTargets).mockResolvedValue([{ ...target, supports_model_effort_discovery: true }]);
-    vi.mocked(api.getHarnessModelCatalog).mockImplementation(() => new Promise((resolve) => { finishCatalog = resolve; }));
     vi.mocked(api.listSpawnConfigurations).mockResolvedValue([encodedSaved]);
     vi.mocked(api.listProviders).mockResolvedValue([option, { ...option, id: encodedSaved.id, label: encodedSaved.name, configuration: encodedSaved }]);
     vi.mocked(api.saveSpawnConfiguration).mockResolvedValue(encodedSaved);
@@ -769,13 +779,14 @@ describe('Spawn configuration submenu placement', () => {
     render(<GroupedProviderMenu providers={[option]} onSelect={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Codex configurations', exact: true }));
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Edit Sol Max' }));
-    await waitFor(() => expect(api.getHarnessModelCatalog).toHaveBeenCalledWith('codex'));
+    await discovery.started;
+    expect(api.getHarnessModelCatalog).toHaveBeenCalledWith('codex');
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(api.saveSpawnConfiguration).toHaveBeenCalledWith(expect.objectContaining({
       model: 'swe-2-1-high', effort: 'high',
     })));
 
-    await act(async () => finishCatalog({
+    await act(async () => discovery.finish({
       harness_id: 'codex', effort_storage: 'encoded_in_model',
       models: [{ id: 'swe-2-1', name: 'SWE 2.1', efforts: [
         { id: 'high', name: 'high', model: 'swe-2-1-high' },
@@ -787,10 +798,9 @@ describe('Spawn configuration submenu placement', () => {
 
 
   it('clears a pending static effort when discovery leaves the model unmatched', async () => {
-    let finishCatalog!: (value: HarnessModelCatalog) => void;
+    const discovery = deferCatalogDiscovery();
     const unmatched: SpawnConfiguration = { ...saved, model: 'custom-unmatched', effort: 'max' };
     vi.mocked(api.getLaunchTargets).mockResolvedValue([{ ...target, supports_model_effort_discovery: true }]);
-    vi.mocked(api.getHarnessModelCatalog).mockImplementation(() => new Promise((resolve) => { finishCatalog = resolve; }));
     vi.mocked(api.listSpawnConfigurations).mockResolvedValue([unmatched]);
     vi.mocked(api.listProviders).mockResolvedValue([option, { ...option, id: unmatched.id, label: unmatched.name, configuration: unmatched }]);
     vi.mocked(api.saveSpawnConfiguration).mockResolvedValue(unmatched);
@@ -798,9 +808,10 @@ describe('Spawn configuration submenu placement', () => {
     render(<GroupedProviderMenu providers={[option]} onSelect={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Codex configurations', exact: true }));
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Edit Sol Max' }));
-    await waitFor(() => expect(api.getHarnessModelCatalog).toHaveBeenCalledWith('codex'));
+    await discovery.started;
+    expect(api.getHarnessModelCatalog).toHaveBeenCalledWith('codex');
 
-    await act(async () => finishCatalog({
+    await act(async () => discovery.finish({
       harness_id: 'codex', effort_storage: 'separate',
       models: [{ id: 'gpt-5.6-sol', name: 'GPT 5.6 Sol', efforts: [
         { id: 'high', name: 'high' },
