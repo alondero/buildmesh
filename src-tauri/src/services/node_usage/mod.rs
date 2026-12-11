@@ -430,6 +430,12 @@ pub(crate) fn scan_source(
     subagent: bool,
 ) -> std::io::Result<Option<ScannedSource>> {
     let meta = fs::metadata(path)?;
+    if !meta.is_file() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "transcript path is not a file",
+        ));
+    }
     let len = meta.len() as i64;
     let mtime_ms = meta
         .modified()

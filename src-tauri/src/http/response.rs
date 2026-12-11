@@ -75,13 +75,18 @@ impl Response {
         self
     }
 
-    #[cfg(test)]
     pub fn body(&self) -> &[u8] {
         &self.body
     }
 
+    pub fn header(&self, name: &str) -> Option<&str> {
+        self.headers
+            .iter()
+            .find(|(key, _)| key.eq_ignore_ascii_case(name))
+            .map(|(_, value)| value.as_str())
+    }
+
     /// Numeric status code parsed from the status text (`"200 OK"` → `200`).
-    #[cfg(test)]
     pub fn status_code(&self) -> u16 {
         self.status
             .split_whitespace()

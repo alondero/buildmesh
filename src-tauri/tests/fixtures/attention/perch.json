@@ -1,0 +1,65 @@
+[
+  {
+    "name": "boot-idle-before-any-turn",
+    "payload": { "hook_event_name": "started" },
+    "decision": "Ignore",
+    "kind": null,
+    "health": "ok"
+  },
+  {
+    "name": "live-working",
+    "payload": { "hook_event_name": "working" },
+    "decision": "Running",
+    "kind": "work_resumed",
+    "health": "ok"
+  },
+  {
+    "name": "live-idle-after-work",
+    "payload": { "hook_event_name": "idle" },
+    "decision": "Ready",
+    "kind": "turn_completed",
+    "health": "ok"
+  },
+  {
+    "name": "blocked-on-tool-approval",
+    "payload": { "hook_event_name": "blocked", "message": "Waiting for your approval" },
+    "decision": "MarkInput",
+    "kind": "permission_requested",
+    "health": "ok"
+  },
+  {
+    "name": "blocked-on-plan-approval",
+    "payload": { "hook_event_name": "blocked", "message": "Plan waiting for your approval" },
+    "decision": "MarkInput",
+    "kind": "permission_requested",
+    "health": "ok"
+  },
+  {
+    "name": "blocked-on-a-question",
+    "payload": { "hook_event_name": "blocked", "message": "Waiting for your answer" },
+    "decision": "MarkInput",
+    "kind": "question_requested",
+    "health": "ok"
+  },
+  {
+    "name": "blocked-without-a-recognised-message",
+    "payload": { "hook_event_name": "blocked", "message": "En attente" },
+    "decision": "MarkInput",
+    "kind": "input_required",
+    "health": "ok"
+  },
+  {
+    "name": "blocked-without-a-message",
+    "payload": { "hook_event_name": "blocked" },
+    "decision": "MarkInput",
+    "kind": "input_required",
+    "health": "ok"
+  },
+  {
+    "name": "another-harness-event-is-not-perch-vocabulary",
+    "payload": { "hook_event_name": "Stop" },
+    "decision": "MarkInput",
+    "kind": "signal_unavailable",
+    "health": "degraded"
+  }
+]

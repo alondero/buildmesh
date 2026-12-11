@@ -341,7 +341,7 @@ handoff), because `await_source` and `verdict` would otherwise park forever
 waiting for a status the harness never reports. The reviewer must likewise be an
 eligible harness. A harness whose only signal is its
 [result file](circuit-session-observation.md#result-file-turn-completion)
-(DeepSeek Harness, Freebuff, Perch) is eligible on both sides: every prompt the
+(DeepSeek Harness) is eligible on both sides: every prompt the
 review sends it owes a result file. Its current turn at `await_source` was not
 prompted by the review, so that step reports `TurnCompletionUnobservable` at
 once and the person moves it on from the Overview tab when the agent is done. The first-writer-wins dedupe (issue #1660) still hands back the

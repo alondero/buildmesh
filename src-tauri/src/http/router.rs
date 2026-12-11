@@ -23,7 +23,7 @@ pub(crate) const REQUEST_HEAD_TIMEOUT: std::time::Duration = std::time::Duration
 /// Upper bound on the combined size of a request's header block.
 pub(crate) const MAX_HEADER_BYTES: usize = 64 * 1024;
 
-const DEFAULT_LOG_TAIL: usize = 10;
+pub(crate) const DEFAULT_LOG_TAIL: usize = 10;
 const MAX_DEBUG_BODY_CHARS: usize = 512;
 
 /// A fully-parsed HTTP request ready for a handler. The server owns reading
@@ -208,6 +208,9 @@ enum Handler {
     CoordinatorNodes,
     CoordinatorLog,
     CoordinatorPrompt,
+    CoordinatorMeshes,
+    Mcp,
+    McpMethodNotAllowed,
     NodesCreate,
     NodesInput,
     NodesClose,
@@ -387,6 +390,27 @@ const ROUTES: &[Route] = &[
         scope: RouteScope::CoordinatorWrite,
         body: BodyPolicy::Cap(256 * 1024),
         handler: Handler::CoordinatorPrompt,
+    },
+    Route {
+        method: "GET",
+        m: RouteMatch::Exact("/meshes"),
+        scope: RouteScope::CoordinatorRead,
+        body: BodyPolicy::None,
+        handler: Handler::CoordinatorMeshes,
+    },
+    Route {
+        method: "POST",
+        m: RouteMatch::Exact("/mcp"),
+        scope: RouteScope::CoordinatorRead,
+        body: BodyPolicy::Cap(routes::mcp::MAX_BODY_BYTES),
+        handler: Handler::Mcp,
+    },
+    Route {
+        method: "*",
+        m: RouteMatch::Exact("/mcp"),
+        scope: RouteScope::CoordinatorRead,
+        body: BodyPolicy::None,
+        handler: Handler::McpMethodNotAllowed,
     },
     Route {
         method: "POST",
@@ -896,18 +920,25 @@ pub(crate) async fn dispatch_matched(
         }
     }
 
+    let mut role = None;
     if let Some(required) = matched.scope.required() {
-        if let Some(denied) =
-            auth::deny_response(auth::authorize(&req.headers, required, Some(req.peer.ip())))
-        {
+        let outcome = auth::authorize(&req.headers, required, Some(req.peer.ip()));
+        if let Some(denied) = auth::deny_response(outcome) {
             return DispatchResult::Http(denied);
+        }
+        if let auth::AuthOutcome::Ok(resolved) = outcome {
+            role = Some(resolved);
         }
     }
 
-    run_handler(matched.handler, &req).await
+    run_handler(matched.handler, &req, role).await
 }
 
-async fn run_handler(handler: Handler, req: &ParsedRequest) -> DispatchResult {
+async fn run_handler(
+    handler: Handler,
+    req: &ParsedRequest,
+    role: Option<auth::Role>,
+) -> DispatchResult {
     use DispatchResult::Http;
     match handler {
         Handler::AdminDevices => Http(routes::admin::list(req).await),
@@ -915,6 +946,9 @@ async fn run_handler(handler: Handler, req: &ParsedRequest) -> DispatchResult {
         Handler::CoordinatorNodes => Http(routes::coordinator::list(req).await),
         Handler::CoordinatorLog => Http(routes::coordinator::log(req).await),
         Handler::CoordinatorPrompt => Http(routes::coordinator::prompt(req).await),
+        Handler::CoordinatorMeshes => Http(routes::meshes::coordinator_list(req).await),
+        Handler::Mcp => Http(routes::mcp::handle(req, role).await),
+        Handler::McpMethodNotAllowed => Http(routes::mcp::method_not_allowed()),
         Handler::NodesCreate => Http(routes::nodes::create(req).await),
         Handler::NodesInput => Http(routes::nodes::post_input(req).await),
         Handler::NodesClose => Http(routes::nodes::close(req).await),
