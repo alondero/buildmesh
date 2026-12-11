@@ -4,5 +4,7 @@
   "git::fetch_failure::tests::the_detected_default_branch_comes_from_the_remote": 2628,
   "git::fetch_failure::tests::the_permanent_failure_pauses_the_mesh_and_offers_the_default_branch": 2628,
   "tests/unit/spawn-configurations.test.tsx > Spawn configuration submenu placement clears a pending static effort that the discovered model does not support": 2932,
-  "tests/integration/ui-shot-server.test.ts > ui-shot Vite server keeps each server's dependency cache inside this worktree and out of a shared node_modules": 3038
+  "tests/integration/ui-shot-server.test.ts > ui-shot Vite server keeps each server's dependency cache inside this worktree and out of a shared node_modules": 3038,
+  "tests/unit/guard-commit-staging.test.ts > PowerShell commands denies an empty commit run through the PowerShell tool entrypoint": 3092,
+  "tests/unit/tauri-mock-loader.test.ts > loads valid fixtures but rejects recoverable TypeScript syntax errors with a source diagnostic": 3092
 }
