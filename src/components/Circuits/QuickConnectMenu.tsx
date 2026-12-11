@@ -179,7 +179,7 @@ export function QuickConnectMenu({ position, onSelect, onDismiss, boundsRef }: Q
             onSelect(first);
           }
         }}
-        className="w-full mb-1 shrink-0 px-1.5 py-0.5 bg-bg-input border border-border-subtle rounded-sm text-xs text-text-primary focus:outline-none focus:border-accent-cyan"
+        className="w-full mb-1 shrink-0 px-1.5 py-0.5 bg-bg-input border border-border-subtle rounded-sm text-micro text-text-primary focus:outline-none focus:border-accent-cyan"
       />
       {/* The list owns the menu's scrolling: `flex-[1_1_auto]` lets it
           shrink with the menu's height bound while keeping its content
@@ -194,14 +194,14 @@ export function QuickConnectMenu({ position, onSelect, onDismiss, boundsRef }: Q
                 type="button"
                 data-testid={`quick-connect-${spec.discriminator}`}
                 onClick={() => onSelect(spec)}
-                className={`w-full text-left px-1.5 py-0.5 rounded-sm text-xs ${accent.text} hover:bg-bg-card-hover`}
+                className={`w-full text-left px-1.5 py-0.5 rounded-sm text-micro ${accent.text} hover:bg-bg-card-hover`}
               >
                 {spec.label}
               </button>
             </li>
           );
         })}
-        {results.length === 0 && <li className="px-1.5 py-1 text-2xs text-text-muted">No matches</li>}
+        {results.length === 0 && <li className="px-1.5 py-1 text-micro text-text-muted">No matches</li>}
       </ul>
     </div>
   );

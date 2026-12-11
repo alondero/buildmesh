@@ -41,10 +41,10 @@ describe('NodeItem', () => {
     expect(container.querySelector('[data-session-id="99"]')).toBeTruthy();
   });
 
-  it('marks the active node with the accent border', () => {
+  it('marks the active node with the selection surface', () => {
     useAgentNodeStore.setState({ activeNodeId: 10 });
     const { container } = render(<NodeItem node={makeNode()} meshColor={meshColor} onSelectNode={() => {}} onDeleteNode={() => {}} />);
-    expect(container.querySelector('[data-session-item]')!.className).toContain('border-accent-cyan/50');
+    expect(container.querySelector('[data-session-item]')!.className).toContain('bg-bg-selection');
   });
 
   it('calls onSelectNode with the row ids when clicked', async () => {
@@ -124,7 +124,7 @@ describe('NodeItem', () => {
   // the filter utility AND the presence of the variable hooks so a
   // future revert to `brightness` (or an "easier" Tailwind class) is
   // caught at unit-test time.
-  describe('inactive row hover uses CSS variables, not filter (issue #1293)', () => {
+  describe('inactive row hover uses a surface token, not filter (issue #1293)', () => {
     it('does not include any Tailwind brightness/filter utility on the row', () => {
       const { container } = render(
         <NodeItem
@@ -145,49 +145,21 @@ describe('NodeItem', () => {
       expect(row.className).not.toMatch(/\bfilter-/);
     });
 
-    it('sets --mesh-bg and --mesh-bg-hover CSS variables on inactive rows', () => {
-      // The hover style swaps `--mesh-bg` for `--mesh-bg-hover` via a
-      // Tailwind arbitrary-value class. Reading the inline style is
-      // the simplest regression pin — it doesn't depend on Tailwind's
-      // JIT emitting the `bg-[var(--mesh-bg)]` rule.
+    it('carries no mesh tint, so the selected row is the only filled one', () => {
       const { container } = render(
         <NodeItem
           node={makeNode()}
           meshColor={meshColor}
 
-          onSelectNode={() => {}}
-          onDeleteNode={() => {}}
-        />,
-      );
-      const row = container.querySelector<HTMLElement>('[data-session-item]')!;
-      // Both alphas are hex + 2 alpha bytes. `meshColor.hex` is
-      // 7 chars (`#rrggbb`); the alphas `40` / `99` are 0x40 ≈ 25%
-      // and 0x99 ≈ 60% — visibly brighter on hover without using
-      // `filter`. The hex comes from `getMeshColor`, which is
-      // deterministic for the test mesh id.
-      expect(row.style.getPropertyValue('--mesh-bg')).toBe(`${meshColor.hex}40`);
-      expect(row.style.getPropertyValue('--mesh-bg-hover')).toBe(`${meshColor.hex}99`);
-    });
-
-    it('does not set CSS variables on active rows (they use the accent border instead)', () => {
-      // Active rows swap the `hover:brightness` for a cyan border and
-      // don't need a mesh-tinted hover (their fill is the accent
-      // treatment). Pin that the inline style stays clean so the
-      // CSS-variable hover doesn't double-paint.
-      useAgentNodeStore.setState({ activeNodeId: 10 });
-      const { container } = render(
-        <NodeItem
-          node={makeNode()}
-          meshColor={meshColor}
           onSelectNode={() => {}}
           onDeleteNode={() => {}}
         />,
       );
       const row = container.querySelector<HTMLElement>('[data-session-item]')!;
       expect(row.style.getPropertyValue('--mesh-bg')).toBe('');
-      expect(row.style.getPropertyValue('--mesh-bg-hover')).toBe('');
+      expect(row.className).toContain('hover:bg-bg-card-hover');
+      expect(row.className).not.toContain('bg-bg-selection');
     });
-
   });
 
   it('adds the Circuit orbit to the same glyph only while the node is piloted', () => {

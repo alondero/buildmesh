@@ -16,6 +16,7 @@
  * off the field, and an unguarded blur-commit would persist the very draft
  * the user is trying to abandon.
  */
+import { SegmentedRadio } from './SegmentedRadio';
 import { useEffect, useRef, useState } from 'react';
 import * as api from '../../lib/tauri';
 import type { AppPreferences } from '../../types/generated/AppPreferences';
@@ -80,7 +81,7 @@ function InterfaceTextSizeControl() {
     <>
       <div className="mb-2 flex justify-end">
         <span
-          className="font-mono text-xs text-text-primary"
+          className="font-mono text-micro text-text-primary"
           data-testid="interface-text-scale-value"
         >
           {percent}%
@@ -102,13 +103,13 @@ function InterfaceTextSizeControl() {
       <div className="mt-2 flex items-center justify-between">
         {/* Decorative size swatches — the slider carries the value for
             assistive tech, so these are hidden from the a11y tree. */}
-        <span aria-hidden="true" className="text-2xs leading-none text-text-muted">A</span>
+        <span aria-hidden="true" className="text-micro leading-none text-text-muted">A</span>
         <button
           type="button"
           onClick={() => commit(defaultPercent)}
           disabled={percent === defaultPercent}
           data-testid="interface-text-scale-reset"
-          className="rounded-md px-1 text-sm text-text-muted transition-colors hover:text-accent-cyan disabled:cursor-default disabled:text-text-muted disabled:hover:text-text-muted"
+          className="rounded-md px-1 text-meta text-text-muted transition-colors hover:text-accent-cyan disabled:cursor-default disabled:text-text-muted disabled:hover:text-text-muted"
         >
           Reset
         </button>
@@ -118,53 +119,16 @@ function InterfaceTextSizeControl() {
   );
 }
 
-/**
- * Text density — issue #2739.
- *
- * A second lever beside the interface text size, and deliberately separate
- * from it. The slider makes text bigger; the density chooses which of the
- * two type ladders the app renders with. Comfortable (the default) sets a
- * functional label at 13px — the size the interface reads at. Compact sets it
- * at 11.375px and the metadata role at 9.75px. Compact is a ladder, not a
- * restoration of the old screens: before the roles existed every surface
- * chose its own size, so this dialog's chrome follows the label ladder in
- * both densities.
- *
- * Like the theme radio, this is not a dirty draft: `setTypeDensity` writes
- * localStorage and the `data-type-density` attribute synchronously, so
- * there is no half-saved state for a "Discard changes?" prompt to protect.
- */
 function TypeDensityControl() {
   const density = useTypeDensity();
 
   return (
-    <fieldset
-      id="type-density-radio-group"
-      aria-label="Text density"
-      className="flex flex-wrap gap-2"
-    >
-      {(['comfortable', 'compact'] as const).map((name) => (
-        <label
-          key={name}
-          className={`flex items-center gap-2 px-4 py-2 rounded-md text-label cursor-pointer border transition-colors ${
-            density === name
-              ? 'bg-bg-card border-accent-cyan text-text-primary'
-              : 'bg-bg-card border-border-subtle text-text-secondary hover:border-border-default'
-          }`}
-        >
-          <input
-            type="radio"
-            name="type-density"
-            value={name}
-            checked={density === name}
-            onChange={() => setTypeDensity(name as TypeDensity)}
-            className="accent-accent-cyan"
-            data-testid={`type-density-radio-${name}`}
-          />
-          <span className="capitalize">{name}</span>
-        </label>
-      ))}
-    </fieldset>
+    <SegmentedRadio id="type-density-radio-group" name="type-density" label="Text density"
+      value={density} onChange={(name) => setTypeDensity(name as TypeDensity)}
+      options={[
+        { value: 'comfortable', label: 'Comfortable', testId: 'type-density-radio-comfortable' },
+        { value: 'compact', label: 'Compact', testId: 'type-density-radio-compact' },
+      ]} />
   );
 }
 
@@ -208,34 +172,9 @@ function WindowZoomControl() {
 
   return (
     <>
-      <fieldset
-        id="window-zoom-radio-group"
-        aria-label="Window zoom"
-        className="flex flex-wrap gap-2"
-      >
-        {WINDOW_ZOOM_STEPS.map((percent) => (
-          <label
-            key={percent}
-            className={`flex items-center gap-2 px-4 py-2 rounded-md text-label cursor-pointer border transition-colors ${
-              zoom === percent
-                ? 'bg-bg-card border-accent-cyan text-text-primary'
-                : 'bg-bg-card border-border-subtle text-text-secondary hover:border-border-default'
-            }`}
-          >
-            <input
-              type="radio"
-              name="window-zoom"
-              value={percent}
-              checked={zoom === percent}
-              disabled={busy}
-              onChange={() => void choose(percent)}
-              className="accent-accent-cyan disabled:opacity-50"
-              data-testid={`window-zoom-radio-${percent}`}
-            />
-            <span>{percent}%</span>
-          </label>
-        ))}
-      </fieldset>
+      <SegmentedRadio id="window-zoom-radio-group" name="window-zoom" label="Window zoom"
+        value={zoom} disabled={busy} onChange={(percent) => void choose(percent)}
+        options={WINDOW_ZOOM_STEPS.map(percent => ({ value: percent, label: `${percent}%`, testId: `window-zoom-radio-${percent}` }))} />
       {error && (
         <p
           className="mt-2 text-meta text-text-secondary"
@@ -555,36 +494,12 @@ export function GeneralPane() {
             </>
           }
         >
-          <fieldset
-            id="theme-radio-group"
-            aria-label="Theme"
-            className="flex flex-wrap gap-2"
-          >
-            {(['dark', 'light'] as const).map((name) => (
-              <label
-                key={name}
-                className={`flex items-center gap-2 px-4 py-2 rounded-md text-label cursor-pointer border transition-colors ${
-                  themeDraft === name
-                    ? 'bg-bg-card border-accent-cyan text-text-primary'
-                    : 'bg-bg-card border-border-subtle text-text-secondary hover:border-border-default'
-                }`}
-              >
-                <input
-                  type="radio"
-                  name="theme"
-                  value={name}
-                  checked={themeDraft === name}
-                  // Controlled radio: the picker is always in step with the
-                  // active theme (setTheme is synchronous). Each click commits
-                  // immediately — no "Save" button, no dirty site, no rollback.
-                  onChange={() => handleSaveTheme(name)}
-                  className="accent-accent-cyan"
-                  data-testid={`theme-radio-${name}`}
-                />
-                <span className="capitalize">{name}</span>
-              </label>
-            ))}
-          </fieldset>
+          <SegmentedRadio id="theme-radio-group" name="theme" label="Theme"
+            value={themeDraft} onChange={handleSaveTheme}
+            options={[
+              { value: 'dark', label: 'Dark', testId: 'theme-radio-dark' },
+              { value: 'light', label: 'Light', testId: 'theme-radio-light' },
+            ]} />
         </SettingsRow>
 
         {/* Interface text size sits beside Theme because both are per-machine
@@ -605,17 +520,13 @@ export function GeneralPane() {
           <InterfaceTextSizeControl />
         </SettingsRow>
 
-        {/* Text density sits beside the text size because the two answer
-            different questions: the slider asks "how big?", the density asks
-            "which ladder?" — comfortable (13px functional labels) or compact
-            (11.375px functional labels). */}
         <SettingsRow
           label="Text density"
           summary="How large the app's functional labels — task names, action labels, form labels — are drawn."
           details={
             <>
               Comfortable draws a functional label at 13px, the size the interface
-              reads at. Compact draws it at 11.375px for workflows that want the
+              reads at. Compact draws it at 11px for workflows that want the
               denser presentation. Terminals are unaffected either way.
             </>
           }
@@ -749,7 +660,7 @@ export function GeneralPane() {
             }}
             className="w-full bg-bg-card border border-border-subtle rounded-md px-4 py-2.5 text-base text-text-primary focus:outline-none focus:border-accent-cyan disabled:opacity-50"
           />
-          <p className="mt-1 text-xs text-text-muted" data-testid="devtools-port-status">
+          <p className="mt-1 text-micro text-text-muted" data-testid="devtools-port-status">
             {devtoolsPortStatus}
           </p>
         </SettingsRow>

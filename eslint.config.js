@@ -207,7 +207,7 @@ export default [
   // IS adopted: a discarded `cause` is a real diagnostic loss, and the fix at
   // each site is additive (it attaches context to an error that was already
   // being thrown) rather than a control-flow change.
-  { rules: { 'no-useless-assignment': 'off' } },
+  { rules: { 'no-useless-assignment': 'off', 'no-empty': ['error', { allowEmptyCatch: true }] } },
   { files: ['android/terminal/*.js'], languageOptions: { globals: globals.browser } },
   ...tseslint.configs.recommended,
 

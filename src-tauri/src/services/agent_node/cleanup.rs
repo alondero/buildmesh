@@ -28,6 +28,75 @@ pub fn process_pending_removals() -> Vec<BlockedCleanup> {
     drain_pending_removals(now_epoch_ms(), backoff_secs)
 }
 
+pub(super) struct BlockerRecovery<'a> {
+    pub release_exited: &'a dyn Fn(&str) -> Vec<crate::worktree_blockers::ReleasedHolder>,
+    pub assess_in_place: &'a dyn Fn(&str) -> crate::worktree_blockers::InPlaceRemoval,
+}
+
+impl BlockerRecovery<'static> {
+    pub(super) fn production() -> Self {
+        Self {
+            release_exited: &crate::worktree_blockers::release_exited_holders,
+            assess_in_place: &crate::worktree_blockers::assess_in_place_removal,
+        }
+    }
+}
+
+pub(super) fn recovery_due(attempt_count: i64) -> bool {
+    attempt_count < 3 || attempt_count % 6 == 0
+}
+
+pub(super) fn remove_recovering(
+    path: &str,
+    recovery: &BlockerRecovery,
+) -> Result<(), crate::git::worktree::WorktreeRemovalFailure> {
+    use crate::git::worktree::OP_RENAME_TO_STAGING;
+    use crate::worktree_blockers::InPlaceRemoval;
+
+    let mut failure = match crate::git::worktree::remove_one_worktree_and_branch_detailed(path) {
+        Ok(()) => return Ok(()),
+        Err(failure) => failure,
+    };
+    if failure.operation != OP_RENAME_TO_STAGING {
+        return Err(failure);
+    }
+
+    let released = (recovery.release_exited)(path);
+    if !released.is_empty() {
+        for holder in &released {
+            tracing::info!(
+                "worktree cleanup for {}: closed {} handle(s) left open by exited process {} (pid {})",
+                path,
+                holder.handles,
+                holder.name.as_deref().unwrap_or("unknown"),
+                holder.pid
+            );
+        }
+        failure = match crate::git::worktree::remove_one_worktree_and_branch_after_release(path) {
+            Ok(()) => return Ok(()),
+            Err(failure) => failure,
+        };
+        if failure.operation != OP_RENAME_TO_STAGING {
+            return Err(failure);
+        }
+    }
+
+    match (recovery.assess_in_place)(path) {
+        InPlaceRemoval::Safe { holders } => {
+            tracing::info!(
+                "worktree cleanup for {}: deleting in place, the holders permit it ({})",
+                path,
+                holders.join(", ")
+            );
+            crate::git::worktree::remove_one_worktree_and_branch_in_place(path)
+        }
+        InPlaceRemoval::Unsafe(reason) => {
+            tracing::info!("worktree cleanup for {} stays blocked: {}", path, reason);
+            Err(failure)
+        }
+    }
+}
+
 /// Persist each failed attempt, then decide which ones the user still needs to
 /// hear about. Kept separate from [`process_removals`] so the "what happened"
 /// half stays pure and DB-free while the bookkeeping half is the only DB-aware
@@ -202,7 +271,7 @@ pub fn retry_pending_worktree_removal(path: &str) -> CleanupRetryOutcome {
         }
     }
 
-    match crate::git::worktree::remove_one_worktree_and_branch_detailed(path) {
+    match remove_recovering(path, &BlockerRecovery::production()) {
         Ok(()) => {
             if let Err(e) = db::delete_pending_worktree_removal(path) {
                 tracing::error!(
@@ -275,6 +344,7 @@ pub enum WorktreeCleanupDismissal {
     /// The original path is absent and there is no staging copy to restore, so
     /// there is nothing left on disk to keep.
     NothingOnDisk,
+    PartlyDeleted,
     /// The staged copy could not be moved back — something still holds it — so
     /// the worktree is *not* where the queue row says it is. The cleanup intent
     /// is preserved: the row stays queued and the drain keeps trying, exactly
@@ -296,6 +366,10 @@ impl WorktreeCleanupDismissal {
             Self::NothingOnDisk => {
                 format!("Nothing left to keep at {path} — the cleanup had already removed it")
             }
+            Self::PartlyDeleted => format!(
+                "The cleanup had already deleted part of {path}. What is left stays there, \
+                 and it is no longer a complete worktree."
+            ),
             Self::RestoreFailed => format!(
                 "Couldn't move the worktree back to {path} — something still holds {path}.removing. \
                  The worktree is still there and the cleanup stays queued, so close what is \
@@ -329,7 +403,6 @@ pub struct WorktreeCleanupDismissed {
 /// chose while the queue row claimed the worktree was still at `path`. A staged
 /// delete that had already removed part of the tree is reported as such rather
 /// than promised as an intact restore.
-///
 /// If that move-back fails — something still holds the staged copy — nothing is
 /// cancelled: the disk no longer matches what the queue row says, so cancelling
 /// the intent would abandon both the folder and the git bookkeeping. The row
@@ -363,6 +436,21 @@ pub fn dismiss_pending_worktree_removal(path: &str) -> WorktreeCleanupDismissed 
 /// queue row says it is.
 pub(super) fn restore_staged_worktree(path: &str) -> WorktreeCleanupDismissal {
     let staging = format!("{}.removing", path.trim_end_matches(['/', '\\']));
+    if crate::git::worktree::in_place_removal_started(path) {
+        if let Err(e) = crate::git::worktree::abandon_in_place_removal(path) {
+            tracing::warn!(
+                "keep worktree: could not clear the in-place delete marker for {}: {}",
+                path,
+                e
+            );
+            return WorktreeCleanupDismissal::RestoreFailed;
+        }
+        return if std::path::Path::new(path).exists() {
+            WorktreeCleanupDismissal::PartlyDeleted
+        } else {
+            WorktreeCleanupDismissal::NothingOnDisk
+        };
+    }
     if std::path::Path::new(path).exists() {
         // The worktree is intact where it belongs; any leftover staging is a
         // separate, already-proven-unheld directory that the next removal will
@@ -416,7 +504,6 @@ pub(super) fn staged_delete_had_started(path: &str) -> bool {
 /// Dependencies are injected so the "dequeue only on success" invariant — the
 /// thing that guarantees failed cleanups get retried rather than lost — is
 /// testable without the global DB or a real filesystem.
-///
 /// `is_claimed` is the issue #653 deleter-side guard: when it returns `true`
 /// for a removal's path, the drain skips the `remove` call (the directory
 /// belongs to a live spawn's worktree — deleting it would destroy the
@@ -502,7 +589,6 @@ pub(super) fn process_removals(
 }
 
 /// The drain itself, with its clock and backoff schedule injected.
-///
 /// Production passes the wall clock and the exponential schedule above; the
 /// tests inject a fixed clock and a zero backoff so they can run a *real*
 /// second drain immediately instead of either waiting out the first window or
@@ -510,6 +596,14 @@ pub(super) fn process_removals(
 pub(crate) fn drain_pending_removals(
     now: i64,
     backoff: impl Fn(i64) -> i64,
+) -> Vec<BlockedCleanup> {
+    drain_pending_removals_with(now, backoff, &BlockerRecovery::production())
+}
+
+pub(super) fn drain_pending_removals_with(
+    now: i64,
+    backoff: impl Fn(i64) -> i64,
+    recovery: &BlockerRecovery,
 ) -> Vec<BlockedCleanup> {
     let _guard = DRAIN_LOCK.lock().unwrap_or_else(|e| e.into_inner());
 
@@ -540,9 +634,19 @@ pub(crate) fn drain_pending_removals(
         })
         .collect();
 
+    let attempts: std::collections::HashMap<String, i64> = due
+        .iter()
+        .map(|removal| (removal.worktree_path.clone(), removal.attempt_count))
+        .collect();
     let failures = process_removals(
         due,
-        crate::git::worktree::remove_one_worktree_and_branch_detailed,
+        |path| {
+            if recovery_due(attempts.get(path).copied().unwrap_or(0)) {
+                remove_recovering(path, recovery)
+            } else {
+                crate::git::worktree::remove_one_worktree_and_branch_detailed(path)
+            }
+        },
         db::delete_pending_worktree_removal,
         // Issue #653 deleter-side guard: skip paths whose `warm_worktrees`
         // row is currently `claimed` (a live spawn has just adopted the

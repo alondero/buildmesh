@@ -475,6 +475,7 @@ describe('useUIStore', () => {
         probeOpen: false,
         probeTab: 'files',
         activeDiffFile: null,
+        pendingProjectSettingsView: null,
       });
     });
 
@@ -595,6 +596,35 @@ describe('useUIStore', () => {
         useUIStore.getState().openProbeTab('sessions');
         expect(useUIStore.getState().probeOpen).toBe(true);
         expect(useUIStore.getState().probeTab).toBe('sessions');
+      });
+    });
+
+    describe('openProjectSettings', () => {
+      it('records the requested section, then opens Project Settings', () => {
+        useUIStore.getState().openProjectSettings('commands');
+        expect(useUIStore.getState()).toMatchObject({
+          probeOpen: true,
+          probeTab: 'properties',
+          pendingProjectSettingsView: 'commands',
+        });
+      });
+
+      it('replaces a pending section and re-opening is not a toggle-off', () => {
+        useUIStore.getState().openProjectSettings('commands');
+        useUIStore.getState().openProjectSettings('worktrees');
+        expect(useUIStore.getState()).toMatchObject({
+          probeOpen: true,
+          probeTab: 'properties',
+          pendingProjectSettingsView: 'worktrees',
+        });
+      });
+
+      it('consumeProjectSettingsView clears the request once and is a no-op when empty', () => {
+        useUIStore.getState().openProjectSettings('commands');
+        useUIStore.getState().consumeProjectSettingsView();
+        expect(useUIStore.getState().pendingProjectSettingsView).toBeNull();
+        useUIStore.getState().consumeProjectSettingsView();
+        expect(useUIStore.getState().pendingProjectSettingsView).toBeNull();
       });
     });
   });

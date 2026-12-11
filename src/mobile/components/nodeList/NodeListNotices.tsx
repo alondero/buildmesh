@@ -1,4 +1,5 @@
 
+import { CloseIcon } from '../../icons';
 import type { AgentNode } from '../../api';
 
 export function NodeListNotices({ staleNotice, setStaleNotice, error, setError, committed, setCommitted, onOpenNode }: {
@@ -24,7 +25,7 @@ export function NodeListNotices({ staleNotice, setStaleNotice, error, setError, 
               padding: 0,
             }}
           >
-            ×
+            <CloseIcon size={18} />
           </button>
         </div>
       )}
@@ -54,7 +55,7 @@ export function NodeListNotices({ staleNotice, setStaleNotice, error, setError, 
               padding: "0 4px",
             }}
           >
-            ×
+            <CloseIcon size={18} />
           </button>
         </div>
       )}

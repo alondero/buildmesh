@@ -36,6 +36,7 @@ programs for you.
 - [Launch Configurations](#launch-configurations)
 - [Use more than one Codex login](#use-more-than-one-codex-login)
 - [Settings that matter](#settings-that-matter)
+- [See how many more agents your machine can run](#see-how-many-more-agents-your-machine-can-run)
 - [Diagnose a slow hub](#diagnose-a-slow-hub)
 - [When Buildmesh cannot read your settings](#when-buildmesh-cannot-read-your-settings)
 - [Harness permission modes](#harness-permission-modes)
@@ -97,10 +98,15 @@ provider's account console, quota documentation, or subscription settings instea
 Custom providers and externally managed billing omit the link. The browser uses
 its own login; choose the same account or workspace as the meter.
 
+Each meter's label row shows how long until it resets, such as **resets in
+3h 12m**; hover the countdown for the local reset date and time. The countdown
+updates while the tab is open and disappears once the reset time passes, until
+the next refresh brings the new period.
+
 OpenCode Go usage follows your OpenCode login automatically. Connect
 **OpenCode Console** and select the workspace with your Go subscription.
-The Usage tab shows the 5-hour, weekly, and monthly quotas with local reset
-dates and times. A separate Buildmesh Console sign-in is not required. If a
+The Usage tab shows the 5-hour, weekly, and monthly quotas, each with its reset
+countdown. A separate Buildmesh Console sign-in is not required. If a
 native session expires, open OpenCode to renew it, then refresh usage. An expired
 API key must be replaced in OpenCode; signing in again does not renew that key.
 
@@ -154,6 +160,8 @@ the CLI in that runtime before launching an agent.
 
 Settings rows show a name and control. Use the adjacent information button for
 details. Press **?** outside a terminal or text field for keyboard shortcuts.
+Shortcuts apply only while the Buildmesh window is active, so the same keys
+keep working normally in other applications.
 
 1. Install Buildmesh from the [latest release](https://github.com/alondero/buildmesh/releases/latest),
    or follow the [source-build instructions](../README.md#build-from-source).
@@ -267,16 +275,19 @@ there.
 
 Select **Inspect** at the right of the title bar to open the inspector, and
 select it again to close it. Reopening returns to the tool you last had open.
-To choose a specific tool first, open **More** at the right of the title bar
+To choose a specific tool first, press `Ctrl + K` (or click the search field)
 and choose **Project Files**, **Agent Changes**, **Project Settings**,
 **Repository**, **GitHub Issues**, **GitHub Pull Requests**, **Circuits**,
-**Agent History**, or **Notes** in the inspector.
-More and the command palette's empty search show compact rows with a name and
+**Agent History**, **Notes**, **Machine Load**, or **Token Use**. Inside the open inspector,
+the row of icons at the top switches between the tools you have opened — hover
+an icon for its name — and the grid button beside them lists every tool.
+The command palette's empty search shows compact rows with a name and
 icon. The highlighted row marks the current choice; hover a tool for optional
 help. In the palette, Up/Down move through the rows and wrap at either end;
 Enter opens the highlighted tool while typing stays in the search field.
 **Usage**, **Settings** and **Mobile** have title-bar buttons on wider windows
-and move into **More** when space is limited.
+and move into **More** when space is limited. **More** holds only those
+controls, so it is absent while they have their own buttons.
 
 Settings opens with focus on **General**. Use Up/Down to select a section
 (wrapping at either end), or Home/End to select the first/last section. Tab
@@ -289,9 +300,9 @@ their compact icons. Suspended agents show **Resume** and failed agents show
 **Restart** when available, without needing to hover the row. The close icon
 remains visible and identifies the node in its accessible label.
 
-Select a tool to open it and close the menu. Use Tab and Enter to choose a tool,
-or Escape to close the menu and return focus to **More**. Clicking outside also
-closes the menu. On short windows, scroll the menu to reach every tool.
+Select a row in **More** to open it and close the menu. Use Tab and Enter to
+choose a row, or Escape to close the menu and return focus to **More**.
+Clicking outside also closes the menu.
 
 The inspector groups **Project Files** and **Agent Changes** under **Files &
 changes**, and **GitHub Issues** and **GitHub Pull Requests** under **GitHub**.
@@ -385,8 +396,11 @@ Reviewer configuration changes apply atomically to reviewers whose steps have
 not started; an already-started reviewer requires a fresh review. Enter activates
 the focused confirmation button; Escape rejects the pending action.
 
-Close the Omnibar to continue working while Companion runs. The violet title-bar
-pill reopens progress and offers cancellation. A toast reports completion.
+Close the Omnibar to continue working while Companion runs. While it runs, the
+violet title-bar pill reopens progress and offers cancellation; once it
+finishes, the pill goes away and a toast reports the outcome. An error toast
+stays readable in the notifications history (the bell) after the toast itself
+fades, so a failed task does not leave a permanent mark in the title bar.
 **Cancel task** stops inference and prevents subsequent actions; an operation
 already provisioning a node finishes before cancellation settles. Completed
 spawns remain visible and are not rolled back. Tasks are single-intent and
@@ -454,10 +468,12 @@ panel. Its **Lifecycle** view lists agents from every repository; in the
 agent's terminal, and offers **Retry** for a failed or lost one and **Resume**
 for a paused one.
 
-Beside the search field, the sliders button opens **Filters and sort** for
-provider, status, sort and direction. It is available in **Mesh Grid**,
-**Pinned** and **All Nodes**, and hidden in **Single**. The count shows
-matching nodes out of the nodes in scope. Remove an active chip or use
+Beside the view switcher, the sliders button opens **Filters and sort** for
+name, provider, status, sort and direction. Type in **Filter by name** to narrow
+the grid; the grid-search shortcut opens the panel with that box focused. It is available in **Mesh Grid**,
+**Pinned** and **All Nodes**, and hidden in **Single** and **Chat**. While a filter, a name
+or a sort is set, the button shows matching nodes out of the nodes in scope;
+with nothing set it is just the icon. Remove an active chip or use
 **Clear all** to clear search and filters and restore the default sort. Your
 choices survive a restart, including a filter with no matches.
 
@@ -518,6 +534,19 @@ configuration with model `gpt-6-luna` and effort `low`, then select it here.
 Codex uses its existing login and supports model and effort settings without
 extra CLI arguments.
 
+The same picker also offers **SubQ Snap**, an HTTP decision service that
+answers in well under a second instead of starting a CLI. It is opt-in: in an
+evaluation against a CLI classifier (Gemini through Antigravity) it was less
+accurate, mostly by calling unfinished work finished, and it sends the text of
+each classified report to SubQ, where SubQ's data retention terms apply. To use it, create a key in the SubQ console and paste it into
+Settings > Providers > **SubQ API key**; on Windows the key is kept in
+Credential Manager, not in `preferences.json`. Then choose **SubQ Snap** as the
+Circuit classifier provider. **SubQ Snap model** names another Snap model;
+leave it empty for `subq-snap-1.3`. An answer Snap gives with less than 0.8
+probability counts as "could not tell", so the gate retries instead of acting
+on a guess. Choose another classifier at any time to stop sending reports to
+SubQ.
+
 After five unsuccessful classifications, the step remains **Unverified** with
 the last failure displayed. Automatic retries stop, including after an app
 restart. Restore the configured backend, then use **Recheck evidence** to retry.
@@ -576,8 +605,10 @@ that needs attention, a red cross for an error, a ring with a slash for lost,
 half-filled for suspended, a ring with a dot for a node whose pull request is
 open, and the same ring with a dot for a node that is just ready.
 
-Idle and running share cyan but differ in shape (hollow ring vs solid
-circle), so they are told apart by shape alone. `pending` and `spawning`
+A running node is a solid cyan circle; an idle node is a neutral grey hollow
+ring, so the two differ by colour and by shape. A card that is waiting on you
+has an amber edge along the top of its title bar; the card with keyboard focus
+has a cyan border. `pending` and `spawning`
 both draw a dashed muted ring (the same "Starting…" state from two code
 paths); `completed` and `ready` both draw a green ringed dot (the
 pre-existing ✓/green grouping). Hover the mark for its label.
@@ -1063,11 +1094,13 @@ correct or safe by itself:
 - A node's Build and Run utilities can run in the node worktree; root commands
   can be configured separately in Project Settings.
 - Closing a node removes it from the UI first and cleans its worktree in the
-  background. If the directory cannot be removed — most often because another
-  app is holding a folder open — a **Worktree cleanup blocked** dialog opens.
-  It names the node, the full folder path and the step that failed, and offers
-  the recovery: copy the path or the diagnostics, see which processes may be
-  holding the folder, retry now, or keep the worktree and stop the cleanup.
+  background. Folders held by an exited process or by a program that only
+  watches them are freed automatically. If the directory still cannot be
+  removed because a running program holds it, a **Worktree cleanup blocked**
+  dialog opens. It names the node, the full folder path and the step that
+  failed, and offers the recovery: copy the path or the diagnostics, see which
+  processes hold the folder, release their handles or end them, force the
+  removal, retry now, or keep the worktree and stop the cleanup.
   Buildmesh keeps retrying in the background while the entry is queued.
 - The Mesh may sync from its configured upstream before a new node is created.
   A sync warning does not silently discard the local worktree; inspect the
@@ -1108,7 +1141,7 @@ choose an absolute directory outside the Mesh, such as a sibling
 Two separate views cover everything you can do to a Mesh, and they never mix:
 **Project Settings** is where you configure the project, **Repository** is
 where you repair or clean it up. Open either from the command palette, or from
-the **More** disclosure at the right of the title bar.
+the grid button at the top of the inspector.
 
 **Project Settings** is split into four tabs so you can tell at a glance what
 kind of change you are making:
@@ -1211,6 +1244,9 @@ While a configuration is saving, the editor shows progress and keeps its fields
 disabled. In the spawn menu, the status changes from **Saving configuration…**
 to **Refreshing availability…** while provider availability is fetched. A failed
 save shows an error and leaves the draft available to retry.
+
+Saved recipes are searchable in the Command Omnibar's spawn scope (`/` or `+`);
+choosing one opens the shared spawn dialog with that recipe ready to confirm.
 
 The raw inputs sit behind an **Advanced options** disclosure that starts closed
 for a new configuration and opens on its own when the configuration already
@@ -1394,6 +1430,96 @@ and remain unavailable until verified. Failed checks keep a **Retry** action;
 defaults stay disabled if preferences failed to load, so a failed read cannot
 overwrite saved choices.
 
+## See how many more agents your machine can run
+
+**Machine Load** shows how much CPU and memory the machine is using, which
+project is using it, and how many more agents like the ones you run would
+fit. Use it to decide whether to start another agent, or to find the agent
+whose build is slowing everything down. Open it from the inspector's grid button
+or the command palette (search for "machine", "cpu" or "memory").
+
+- **The answer comes first.** "Room for about 3 more agents" is worked out
+  from the busiest moments in the window, not the average: spare CPU is
+  measured at the 95th percentile of the machine's use, spare memory at the
+  lowest available memory, and 10% of each is kept in reserve. A typical agent
+  is the average of your agents' own busiest moments, and an agent counts its
+  builds, test runs and dev servers. The line under it says whether CPU or
+  memory runs out first.
+- **CPU and Memory bars** split what is in use now: each Mesh in its own
+  colour, Buildmesh itself, the WSL virtual machine (hatched, Windows only),
+  and other apps. The empty part is free. CPU is counted in cores, so
+  "4.8 / 16 cores" means about five cores are busy. Point at the figure for
+  the window's 95th percentile (CPU) or peak (memory).
+- **History** shows the machine against Buildmesh and its agents over the
+  window you choose: **5 min**, **15 min** or **1 hour**. Point at it, or
+  focus it and press Left/Right, to read a moment. A gap means no sample was
+  taken then, for example while Buildmesh was closed.
+- **Meshes** lists each Mesh that ran agents in the window, busiest first,
+  with its current and peak use; point at the peak line for the average.
+  Select a Mesh to see its live
+  agents. A Mesh keeps the load of agents that finished during the window.
+
+Machine Load is light on purpose: Buildmesh takes one sample every 10 seconds
+in the background and every 2 seconds only while the view is open and the
+window is visible. The note at the bottom says how long each sample takes,
+which is usually a millisecond or two. To turn sampling off, start Buildmesh
+with the environment variable `BUILDMESH_MACHINE_LOAD=0`.
+
+Limits to know:
+
+- **Agents in WSL.** Windows sees the WSL virtual machine as one process, so an
+  agent that runs inside it shows **in WSL VM** and its own figures stay small;
+  its work appears in the **WSL VM** part of the bars. The headroom estimate
+  shares the VM's load among the agents running in it.
+- **Memory is resident memory.** A shared library counts in every process that
+  loads it, so the per-agent memory figures can add up to more than the
+  machine's total in use.
+- **The estimate needs history.** For the first minute the status reads
+  **Measuring**, and the estimate is marked as early. With no agents in the
+  window it shows spare capacity instead of a count.
+
+## See how many tokens each agent and Mesh has used
+
+**Token Use** shows how many tokens each agent in the selected Mesh has used,
+and the Mesh's total, so you can tell which agent is using the most. Open it
+from the inspector's grid button or the command palette (search for "tokens"
+or "context"). Choose **24 h**, **7 days** or **30 days** at the top.
+
+- **The Mesh total comes first**, with requests, input, output, cache read and
+  cache write, and how much of it subagents used.
+- **Agents** lists every agent in the Mesh, the largest first, with its own
+  figures, its number of sessions and how full its context window is. An
+  agent you deleted stays in the list, marked **(removed)**, while its usage
+  is in the period.
+- **Circuit runs** lists the Mesh's recent runs that used tokens, newest
+  first: the tokens its agents used between the run's start and its end, its
+  state and how many agents took part. Runs that share an agent each count
+  that agent's tokens.
+- **An agent with no figures says why** instead of showing zero: its tool does
+  not record token counts, it has not started a session, or its session file
+  is missing or cannot be read. It is not counted in the total.
+
+The same figures for one agent, over seven days, are in the card that opens
+when you rest the pointer on the agent in the sidebar, and in its **⋯** menu
+above the action rows. Select **Mesh** in the menu to open Token Use.
+
+These are the counts the agent's own session files record. They are not your
+plan's remaining allowance and not what you are billed: for those, use
+**Usage**. The Usage view does not show Token Use figures.
+
+Limits to know:
+
+- **Claude Code and Codex only.** Other agent tools do not record token counts
+  in a form Buildmesh can read yet.
+- **Kept for 30 days.** Older requests are removed.
+- **Counted from the session files on this computer.** An agent resumed under a
+  new session keeps its earlier sessions' usage. A session whose files were
+  deleted before Buildmesh read them is not counted.
+- **Read when you look.** Buildmesh reads new lines from the session files
+  when you open Token Use, an agent's card or its menu, and every 30 seconds
+  while Token Use is open, so the first view of a long session can take a
+  moment.
+
 ## Diagnose a slow hub
 
 Some of the data that explains a slow or stuck hub only exists inside the
@@ -1468,15 +1594,15 @@ Terminals keep their own size: use the title bar's **Zoom** control or
 **Text density** (Settings → General → Appearance) picks how large Buildmesh
 draws its *functional labels* — the names of your tasks and agents, action
 labels, form labels and tab labels. **Comfortable** (the default) draws them
-at 13px, the size the interface reads at. **Compact** draws them at 11.375px
+at 13px, the size the interface reads at. **Compact** draws them at 11px
 if you want the denser presentation. Supporting metadata (timestamps, helper
 text) follows one step down either way, and terminals are unaffected. Compact is
 a ladder, not a copy of the presentation Buildmesh had before this setting
 existed: before the roles existed every surface chose its own size, so some
 labels grow in Compact (the ones that used to be micro-sized) and some shrink
 (the Settings chrome, which used to be drawn at the interface size). What is
-guaranteed is the ladder itself — 11.375px labels, 9.75px metadata and a 10px
-floor for microcopy. The choice is saved per machine and is already applied on
+guaranteed is the ladder itself — 11px labels, with metadata and microcopy at
+the 10px floor. Every size is a whole pixel, so text keeps an even weight. The choice is saved per machine and is already applied on
 the next launch. To go back, pick **Comfortable**: it applies immediately and
 leaves nothing behind.
 
@@ -1507,8 +1633,7 @@ Two things to know about the window zoom:
 The window zoom scales everything, including the layout, so it needs room. At
 200% a window that is 1280px wide shows a 640px-wide layout — narrower than
 Buildmesh's own minimum, so the title bar's search box is squeezed out of reach
-(press `Ctrl + K` instead, or use the **More** menu, which still reaches every
-tool). Widen the window before choosing 200%: 1800px is enough to keep the
+(press `Ctrl + K` instead, which still reaches nodes, Meshes and commands; terminal text size stays in the More menu). Widen the window before choosing 200%: 1800px is enough to keep the
 full layout, which a maximised window on a 1920px display gives you.
 
 **Probe spawn prompts** (Settings → Prompts) customise the initial prompt
@@ -1625,12 +1750,21 @@ Remote access is optional and off by default.
 1. Open **Settings → Remote Access** and enable **Expose to LAN / VPN**
    (hover its section's info icon for the self-signed TLS details), or choose **Enable remote access** from the Remote Access
    dialog. The setting applies immediately.
-2. Open the **Remote Access** modal and scan the one-time pairing QR code from
-   the phone you want to authorize. The invitation expires after five minutes.
-3. For a fresh phone, use the Android or iOS **Install** tab to install and
-   trust Buildmesh's root certificate, then use **Connect**. A self-signed
-   certificate warning is expected until the root is trusted.
-4. Manage paired phones under **Authorized Devices**. Revoking a device closes
+2. On Android, install the app first: open the **Android app** tab of the
+   Remote Access modal and scan its QR code with the phone. It downloads the
+   APK that matches this desktop: a release desktop links the APK from its own
+   GitHub release, and a development build of Buildmesh links the latest
+   development APK built from `main`. Allow the browser to install apps when
+   Android asks. Installing a newer APK over an existing copy keeps its
+   pairing.
+3. Pair the phone from the **Connect** tab. In the Android app, choose **Scan
+   pairing QR** and scan it; the app trusts this computer's certificate as it
+   pairs. The one-time invitation expires after five minutes.
+4. To use Buildmesh in a phone browser instead (and always on iPhone), first
+   install and trust Buildmesh's root certificate from the **Android cert** or
+   **iOS cert** tab, then scan the **Connect** QR with the camera. A
+   self-signed certificate warning is expected until the root is trusted.
+5. Manage paired phones under **Authorized Devices**. Revoking a device closes
    its active connections and requires a new pairing.
 
 A phone that has a saved device token recovers on its own if it loses its
@@ -1735,9 +1869,18 @@ the draft. If the connection drops during launch, check the mesh's agents before
 the desktop may have accepted the request. Drafts are local to the browser,
 are not a desktop backlog, and disappear when site data is cleared.
 
-Tapping an agent opens **Work details**, with current status, a **Right now**
+In the phone's browser, the home screen is **Agents**. The strip at the top
+counts the agents that need you, the ones running, and all of them; tap a count
+to show only those, and tap it again to show everything. Agents that need you
+are listed first, then each mesh under its colour. **New agent** on a mesh
+starts a task there, and the **⋯** button beside it holds a blank node, pull
+requests, issues and the archive. The bottom bar moves between **Agents**,
+**Capture** and **Usage**.
+
+Tapping an agent opens its detail screen, with current status, a **Right now**
 summary of what it is doing ([see what an agent is doing](#see-what-an-agent-is-doing)), base reference,
-**Review changes**, **Open terminal**, and a reply field. Replies send text
+**Review changes**, **Open terminal**, **Start review…**, and a reply field
+that stays at the bottom of the screen. Replies send text
 and Enter to an idle or waiting agent; delivery confirmation means the text
 reached the terminal, not that the agent completed the request. Inspect the
 agent's actual request before answering it. Longer replies belong in the

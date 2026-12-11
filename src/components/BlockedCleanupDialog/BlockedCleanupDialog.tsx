@@ -11,29 +11,77 @@
 //
 //   * Copy path — the on-disk folder, for Explorer / a terminal.
 //   * Copy diagnostics — the whole evidence block, for a bug report.
-//   * What is holding it? — a read-only process diagnosis (never automatic).
 //   * Retry — attempt the removal now, ignoring the backoff.
 //   * Keep worktree — cancel the cleanup intent (the backend reports what that
 //     did to the disk, because a removal may already have moved it aside).
-//   * End process — on a diagnosed blocker only, and only after a confirmation
-//     that names the process and the tree kill it implies.
-//
-// The app never closes an application by itself: the only path to a kill is a
-// user action on a diagnosed row, the backend re-checks that the process is
-// still holding that worktree before ending it, and pid reuse is refused.
 
 import { useEffect, useState } from 'react';
 import { Modal } from '../shared/Modal';
 import { ConfirmDialog } from '../ConfirmDialog/ConfirmDialog';
-import { useBlockedCleanupStore } from '../../stores/blockedCleanupStore';
+import { useBlockedCleanupStore, type PendingHolderAction } from '../../stores/blockedCleanupStore';
 import { formatError } from '../../lib/errorUtils';
 import {
   formatCleanupDiagnostics,
+  holderActions,
+  holderSummary,
   lastAttemptLabel,
   nextRetryLabel,
   operationLabel,
 } from '../../lib/worktreeCleanupDiagnostics';
 import { addToast } from '../../stores/toastStore';
+import type { BlockingProcess } from '../../types/generated/BlockingProcess';
+
+const ROW_BUTTON =
+  'shrink-0 px-2 py-1 text-micro text-text-secondary hover:text-text-primary border border-border-subtle rounded-md transition-colors';
+
+function holderName(process: BlockingProcess): string {
+  return `${process.name ?? 'process'} (pid ${process.pid})`;
+}
+
+function confirmationFor(pending: PendingHolderAction): {
+  title: string;
+  message: string;
+  confirmLabel: string;
+} {
+  const ended = pending.steps.filter((step) => step.action === 'end-process');
+  const released = pending.steps.filter((step) => step.action === 'release-handles');
+  if (pending.force) {
+    const parts: string[] = [];
+    if (ended.length > 0) {
+      parts.push(
+        `End, along with every process it started: ${ended.map((step) => holderName(step.process)).join(', ')}. ` +
+          'Anything unsaved in them will be lost.',
+      );
+    }
+    if (released.length > 0) {
+      parts.push(
+        `Close the handles held inside the folder by: ${released.map((step) => holderName(step.process)).join(', ')}. ` +
+          'Those programs keep running.',
+      );
+    }
+    parts.push(`Buildmesh then retries the cleanup of ${pending.path}.`);
+    return { title: 'Force remove this worktree?', message: parts.join(' '), confirmLabel: 'Force remove' };
+  }
+  const { process, action } = pending.steps[0];
+  if (action === 'end-process') {
+    return {
+      title: `End ${holderName(process)}?`,
+      message:
+        'Buildmesh will force this process to end, along with every process it started. ' +
+        `It was found holding ${pending.path}. Anything unsaved in it will be lost, and ` +
+        'the process may already have exited — in which case nothing is ended. Buildmesh ' +
+        'then retries the cleanup.',
+      confirmLabel: 'End process',
+    };
+  }
+  return {
+    title: `Release the handles of ${holderName(process)}?`,
+    message: process.exited
+      ? `This process has already exited without releasing what it held. Buildmesh will close the handles it left open inside ${pending.path}; nothing that is still running is affected. Buildmesh then retries the cleanup.`
+      : `Buildmesh will close the files and folders this program has open inside ${pending.path}. The program keeps running, though it may need restarting if it still expects them. Buildmesh then retries the cleanup.`,
+    confirmLabel: 'Release handles',
+  };
+}
 
 /** How often the relative time labels refresh while the dialog is open. One
  *  second keeps the backoff countdown honest without a render storm. */
@@ -49,13 +97,15 @@ export function BlockedCleanupDialog() {
   const retry = useBlockedCleanupStore((s) => s.retry);
   const dismiss = useBlockedCleanupStore((s) => s.dismiss);
   const diagnose = useBlockedCleanupStore((s) => s.diagnose);
-  const pendingKill = useBlockedCleanupStore((s) => s.pendingKill);
-  const requestRelease = useBlockedCleanupStore((s) => s.requestRelease);
-  const cancelRelease = useBlockedCleanupStore((s) => s.cancelRelease);
-  const confirmRelease = useBlockedCleanupStore((s) => s.confirmRelease);
+  const pendingAction = useBlockedCleanupStore((s) => s.pendingAction);
+  const requestAction = useBlockedCleanupStore((s) => s.requestAction);
+  const requestForceRemove = useBlockedCleanupStore((s) => s.requestForceRemove);
+  const cancelAction = useBlockedCleanupStore((s) => s.cancelAction);
+  const confirmAction = useBlockedCleanupStore((s) => s.confirmAction);
   const nowMs = useNow(isOpen);
 
   if (!isOpen) return null;
+  const confirmation = pendingAction ? confirmationFor(pendingAction) : null;
 
   const copy = async (text: string, label: string) => {
     try {
@@ -69,18 +119,19 @@ export function BlockedCleanupDialog() {
   return (
     <>
     <Modal onClose={close} labelledBy="blocked-cleanup-title" maxWidth="max-w-lg">
-      <h2 id="blocked-cleanup-title" className="text-sm font-semibold text-text-primary mb-2">
+      <h2 id="blocked-cleanup-title" className="text-meta font-semibold text-text-primary mb-2">
         Worktree cleanup blocked ({entries.length})
       </h2>
-      <p className="text-xs text-text-secondary mb-4">
+      <p className="text-micro text-text-secondary mb-4">
         Closing the node(s) succeeded — these worktree folders could not be removed and stay
-        queued. Another app holding a folder open is the usual cause; you can copy what is
-        blocked, see what may be holding it, retry now, or keep a worktree in place and stop
-        the cleanup.
+        queued. Buildmesh already frees folders held by exited processes or by programs that
+        only watch them, so what is listed here is held by something still running. See what
+        is holding a folder, release or end it, force the removal, or keep the worktree and
+        stop the cleanup.
       </p>
 
       {loading && entries.length === 0 && (
-        <p className="text-xs text-text-muted mb-4">Checking the queue…</p>
+        <p className="text-micro text-text-muted mb-4">Checking the queue…</p>
       )}
 
       <div className="max-h-72 overflow-y-auto space-y-3 mb-4">
@@ -96,10 +147,10 @@ export function BlockedCleanupDialog() {
               {/* Issue #2739 — the node name is the thing the user acts on, so
                   it is a functional label, not metadata. */}
               <div className="text-label font-semibold text-text-primary truncate">{entry.node_name}</div>
-              <p className="text-2xs font-mono text-text-secondary bg-bg-surface border border-border-subtle rounded-md px-2 py-1 mt-1 break-all">
+              <p className="text-micro font-mono text-text-secondary bg-bg-surface border border-border-subtle rounded-md px-2 py-1 mt-1 break-all">
                 {entry.worktree_path}
               </p>
-              <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-2 gap-y-1 text-xs text-text-secondary">
+              <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-2 gap-y-1 text-micro text-text-secondary">
                 <dt className="text-text-muted">Failed at</dt>
                 <dd>{operationLabel(entry.last_operation)}</dd>
                 <dt className="text-text-muted">Error</dt>
@@ -117,23 +168,21 @@ export function BlockedCleanupDialog() {
                   {processes.map((process) => (
                     <li
                       key={process.pid}
-                      className="flex items-center gap-2 text-xs text-text-secondary"
+                      className="flex flex-wrap items-center gap-2 text-micro text-text-secondary"
                     >
-                      <span className="flex-1 truncate" title={process.detail}>
-                        {process.name ?? 'unknown process'} (pid {process.pid}) —{' '}
-                        {process.reason.replace(/-/g, ' ')}
+                      <span className="flex-1 min-w-0 break-words" title={process.detail}>
+                        {holderSummary(process)}
                       </span>
-                      {/* Targeted intervention, one process at a time, and only
-                          for a row the diagnosis produced. Never automatic — the
-                          button asks first (issue #2139 review round 1: ending
-                          Explorer's folder handle takes down the desktop). */}
-                      <button
-                        type="button"
-                        onClick={() => requestRelease(entry.worktree_path, process)}
-                        className="shrink-0 px-2 py-1 text-2xs text-text-secondary hover:text-text-primary border border-border-subtle rounded-md transition-colors"
-                      >
-                        End process
-                      </button>
+                      {holderActions(process).map((action) => (
+                        <button
+                          key={action}
+                          type="button"
+                          onClick={() => requestAction(entry.worktree_path, process, action)}
+                          className={ROW_BUTTON}
+                        >
+                          {action === 'end-process' ? 'End process' : 'Release handles'}
+                        </button>
+                      ))}
                     </li>
                   ))}
                 </ul>
@@ -143,41 +192,48 @@ export function BlockedCleanupDialog() {
                 <button
                   type="button"
                   onClick={() => void copy(entry.worktree_path, 'Path')}
-                  className="px-2 py-1 text-2xs text-text-secondary hover:text-text-primary border border-border-subtle rounded-md transition-colors"
+                  className="px-2 py-1 text-micro text-text-secondary hover:text-text-primary border border-border-subtle rounded-md transition-colors"
                 >
                   Copy path
                 </button>
                 <button
                   type="button"
                   onClick={() => void copy(formatCleanupDiagnostics(entry, processes), 'Diagnostics')}
-                  className="px-2 py-1 text-2xs text-text-secondary hover:text-text-primary border border-border-subtle rounded-md transition-colors"
+                  className="px-2 py-1 text-micro text-text-secondary hover:text-text-primary border border-border-subtle rounded-md transition-colors"
                 >
                   Copy diagnostics
                 </button>
                 <button
                   type="button"
                   onClick={() => void diagnose(entry.worktree_path)}
-                  className="px-2 py-1 text-2xs text-text-secondary hover:text-text-primary border border-border-subtle rounded-md transition-colors"
+                  className="px-2 py-1 text-micro text-text-secondary hover:text-text-primary border border-border-subtle rounded-md transition-colors"
                 >
                   What is holding it?
                 </button>
                 <button
                   type="button"
                   onClick={() => void retry(entry.worktree_path)}
-                  className="px-3 py-1 text-2xs text-on-accent-cyan bg-accent-cyan/80 hover:bg-accent-cyan active:bg-accent-blue disabled:bg-bg-card-hover disabled:text-text-muted rounded-md transition-colors"
+                  className="px-3 py-1 text-micro text-on-accent-cyan bg-accent-cyan/80 hover:bg-accent-cyan active:bg-accent-blue disabled:bg-bg-card-hover disabled:text-text-muted rounded-md transition-colors"
                 >
                   Retry
                 </button>
                 <button
                   type="button"
+                  onClick={() => void requestForceRemove(entry.worktree_path)}
+                  className="px-3 py-1 text-micro text-text-secondary hover:text-text-primary border border-border-subtle rounded-md transition-colors"
+                >
+                  Force remove…
+                </button>
+                <button
+                  type="button"
                   onClick={() => void dismiss(entry.worktree_path)}
-                  className="px-3 py-1 text-2xs text-text-secondary hover:text-text-primary border border-border-subtle rounded-md transition-colors"
+                  className="px-3 py-1 text-micro text-text-secondary hover:text-text-primary border border-border-subtle rounded-md transition-colors"
                 >
                   Keep worktree
                 </button>
               </div>
 
-              {status && <p className="mt-2 text-2xs text-text-muted">{status}</p>}
+              {status && <p className="mt-2 text-micro text-text-muted">{status}</p>}
             </div>
           );
         })}
@@ -187,31 +243,20 @@ export function BlockedCleanupDialog() {
         <button
           type="button"
           onClick={close}
-          className="px-3 py-1.5 text-xs text-text-secondary hover:text-text-primary border border-border-subtle rounded-md transition-colors"
+          className="px-3 py-1.5 text-micro text-text-secondary hover:text-text-primary border border-border-subtle rounded-md transition-colors"
         >
           Close
         </button>
       </div>
     </Modal>
 
-    {/* Ending a process is destructive and reaches its children through
-        `taskkill /T`, so it names the process and says so before it happens.
-        The backend re-checks that this pid is still a blocker of this
-        worktree, so a reused id is refused even after the user confirms.
-        Rendered as a sibling, not nested: two `Modal`s share an Escape
-        listener, and the inner confirmation must not close the outer list. */}
-    {pendingKill && (
+    {confirmation && (
       <ConfirmDialog
-        title={`End ${pendingKill.process.name ?? 'process'} (pid ${pendingKill.process.pid})?`}
-          message={
-            'Buildmesh will force this process to end, along with every process it started. ' +
-            `It was found holding ${pendingKill.path}. Anything unsaved in it will be lost, and ` +
-            'the process may already have exited — in which case nothing is ended. Buildmesh ' +
-            'then retries the cleanup.'
-          }
-        confirmLabel="End process"
-        onConfirm={() => void confirmRelease()}
-        onCancel={cancelRelease}
+        title={confirmation.title}
+        message={confirmation.message}
+        confirmLabel={confirmation.confirmLabel}
+        onConfirm={() => void confirmAction()}
+        onCancel={cancelAction}
       />
     )}
     </>

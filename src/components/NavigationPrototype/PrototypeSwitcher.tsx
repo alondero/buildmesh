@@ -44,11 +44,11 @@ export function PrototypeSwitcher({ variants, current, onSelect }: PrototypeSwit
   };
 
   return (
-    <div className="fixed bottom-4 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2 rounded-full border border-border-strong bg-bg-overlay px-2 py-1.5 text-xs text-text-secondary shadow-2xl" data-testid="prototype-variant-switcher">
+    <div className="fixed bottom-4 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2 rounded-full border border-border-strong bg-bg-overlay px-2 py-1.5 text-micro text-text-secondary shadow-2xl" data-testid="prototype-variant-switcher">
       <button type="button" aria-label="Previous prototype variant" onClick={() => cycle(-1)} className="inline-flex h-6 min-w-[24px] items-center justify-center rounded-full text-text-primary hover:bg-bg-card-hover">←</button>
       <div className="min-w-[220px] text-center">
         <div className="font-semibold text-text-primary">{active.key} · {active.name}</div>
-        <div className="max-w-[360px] truncate text-2xs text-text-muted" title={active.summary}>{active.summary}</div>
+        <div className="max-w-[360px] truncate text-micro text-text-muted" title={active.summary}>{active.summary}</div>
       </div>
       <button type="button" aria-label="Next prototype variant" onClick={() => cycle(1)} className="inline-flex h-6 min-w-[24px] items-center justify-center rounded-full text-text-primary hover:bg-bg-card-hover">→</button>
     </div>

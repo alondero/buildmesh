@@ -63,7 +63,7 @@ export function NodeDropCue({ nodeId }: { nodeId: number }) {
       <div className="pointer-events-none absolute inset-0 z-20 flex flex-col select-none">
         {(['group', 'swap'] as const).map(kind => <div key={kind}
           className={`flex flex-1 items-center justify-center ${intent.kind === kind ? 'ring-2 ring-inset ring-accent-cyan bg-accent-cyan/10' : 'bg-bg-card/60'}`}>
-          <span className={`px-2.5 py-1 rounded-full text-xs font-semibold font-sans ${intent.kind === kind ? 'bg-accent-cyan text-on-accent-cyan' : 'bg-bg-card text-text-secondary'}`}>
+          <span className={`px-2.5 py-1 rounded-full text-micro font-semibold font-sans ${intent.kind === kind ? 'bg-accent-cyan text-on-accent-cyan' : 'bg-bg-card text-text-secondary'}`}>
             {kind === 'group' ? 'Group as tabs' : '⇄ Swap'}
           </span>
         </div>)}
@@ -86,7 +86,7 @@ export function NodeDragPreview({ node }: { node: AgentNode }) {
   return (
     <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-sm bg-bg-card/95 ring-1 ring-accent-cyan shadow-2xl cursor-grabbing select-none max-w-[260px]">
       <ProviderIcon providerId={node.provider} className="h-3.5 w-3.5 shrink-0" />
-      <span className="text-xs font-semibold text-text-primary truncate font-sans">{node.name}</span>
+      <span className="text-micro font-semibold text-text-primary truncate font-sans">{node.name}</span>
     </div>
   );
 }

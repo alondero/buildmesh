@@ -140,7 +140,7 @@ function NavigationControls() {
         // (#2421, re-derived for #2683's grid search). max-w-full lets the
         // grid search and the native caption controls claim their required
         // space first.
-        className="@container flex h-10 w-[clamp(20rem,calc(100vw_-_1820px),640px)] min-w-0 max-w-full items-center gap-2 rounded-md border border-border-default bg-bg-base px-3 text-sm text-text-muted transition-colors hover:border-accent-cyan/50 hover:text-text-primary"
+        className="@container flex h-10 w-[clamp(20rem,calc(100vw_-_1820px),640px)] min-w-0 max-w-full items-center gap-2 rounded-md border border-border-default bg-bg-base px-3 text-meta text-text-muted transition-colors hover:border-accent-cyan/50 hover:text-text-primary"
       >
         <SearchIcon className="h-4 w-4 shrink-0" />
         <span className="min-w-0 flex-1 truncate text-left">Search or open…</span>
@@ -162,7 +162,7 @@ function NavigationControls() {
             rather than its content width, so it hid the chip while the field
             still had room for it (#2421 review). */}
         {SEARCH_SHORTCUT_LABEL !== '' && (
-          <kbd className="shrink-0 rounded-md border border-border-default bg-bg-card px-1.5 py-0.5 font-mono text-sm text-text-muted max-[1699px]:hidden @max-[216px]:hidden">
+          <kbd className="shrink-0 rounded-md border border-border-default bg-bg-card px-1.5 py-0.5 font-mono text-meta text-text-muted max-[1699px]:hidden @max-[216px]:hidden">
             {SEARCH_SHORTCUT_LABEL}
           </kbd>
         )}
@@ -487,24 +487,6 @@ export function TitleBar() {
 
   return (
     <>
-      {/* The centred grid — `minmax(0,1fr) auto minmax(0,1fr)` from 1300px up —
-          gives both side tracks half of what the command field leaves, so the
-          field lands on the window's centre line (issue #1375). Below 1300px
-          the field yields to the side clusters: the tracks are content-sized
-          there, so the field sits right of centre.
-
-          The side tracks are CAPPED, and #2683 widened the left cluster (the
-          grid search joined it in every mode except Single). The cap is what
-          makes that work — the cluster shrinks instead of running under the
-          field — but the cluster's MINIMUM width grows with the interface text
-          size, and the capped track has to hold that minimum. Measured in the
-          mock-IPC Chromium harness across both window chrome layouts (on
-          macOS the traffic lights live in the LEFT cluster, so that cluster is
-          the wider one and the ladder has to hold it) at 100% and 150% text:
-          1300px is the round width at which the capped track holds the
-          cluster at BOTH text sizes — 512px of track against 508px of
-          cluster, the grid search at its `min-w-24` floor at 150%. From there
-          up the field is centred (0px off) and no header cell overflows. */}
       <header
         data-tauri-drag-region
         className="grid h-14 shrink-0 grid-cols-[auto_minmax(0,1fr)_auto] items-stretch bg-bg-surface border-b border-border-subtle select-none min-[1300px]:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]"
@@ -531,12 +513,6 @@ export function TitleBar() {
             </div>
           )}
           <Wordmark />
-          {/* #2074 — the scope indicator names the effective scope (the one
-              `deriveScope` value) and doubles as the Mesh picker, between the
-              switcher that picks the View Mode and the search bar
-              that narrows it. #2421 — below the labelled tier both fold into
-              one `ViewSelector` that names the view and scope in text, so a
-              narrow window never shows a row of unlabelled mode glyphs. */}
           {labelledSwitcher ? (
             <>
               <ViewModeSwitcher />

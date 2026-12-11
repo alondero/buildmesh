@@ -3,10 +3,10 @@ use std::path::Path;
 
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::Value;
 use sha2::{Digest, Sha256};
 
-use super::classifier_questions::{ClassifierQuestion, QuestionKind};
+use super::classifier_questions::QuestionKind;
 use super::context::CircuitContext;
 use super::evaluator::Classification;
 use super::lineage::RunLineage;
@@ -236,68 +236,6 @@ pub fn current_fingerprints() -> BTreeMap<String, String> {
         .iter()
         .map(|kind| (kind.name().to_owned(), kind.question().fingerprint()))
         .collect()
-}
-
-pub const SNAP_QUESTION: &str = "verdict";
-
-pub fn snap_request(model: &str, question: &ClassifierQuestion, report: &str) -> Value {
-    let criteria: serde_json::Map<String, Value> = question
-        .options
-        .iter()
-        .map(|option| {
-            (
-                option.verdict.token().to_owned(),
-                Value::String(option.criterion.to_owned()),
-            )
-        })
-        .collect();
-    json!({
-        "model": model,
-        "state": report,
-        "questions": {
-            SNAP_QUESTION: {
-                "type": "choice",
-                "instructions": question.instructions,
-                "criteria": criteria,
-            }
-        }
-    })
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct SnapAnswer {
-    pub verdict: Classification,
-    pub probabilities: BTreeMap<String, f64>,
-    pub confidence: Option<f64>,
-}
-
-pub fn parse_snap_response(
-    question: &ClassifierQuestion,
-    body: &Value,
-) -> Result<SnapAnswer, String> {
-    let answer = &body["answers"][SNAP_QUESTION];
-    let choice = answer["choice"]
-        .as_str()
-        .ok_or_else(|| format!("Snap response has no answers.{SNAP_QUESTION}.choice"))?;
-    let verdict = question
-        .options
-        .iter()
-        .map(|option| option.verdict)
-        .find(|verdict| verdict.token() == choice)
-        .ok_or_else(|| format!("Snap chose {choice:?}, which this question does not offer"))?;
-    let probabilities = answer["probabilities"]
-        .as_object()
-        .map(|map| {
-            map.iter()
-                .filter_map(|(option, value)| value.as_f64().map(|p| (option.clone(), p)))
-                .collect()
-        })
-        .unwrap_or_default();
-    Ok(SnapAnswer {
-        verdict,
-        probabilities,
-        confidence: answer["confidence"].as_f64(),
-    })
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

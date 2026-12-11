@@ -333,7 +333,7 @@ function SettingsShell({
             {activeTab === 'data' && (
               <Suspense
                 fallback={
-                  <p className="py-6 text-sm text-text-muted" data-testid="settings-data-recovery-loading">
+                  <p className="py-6 text-meta text-text-muted" data-testid="settings-data-recovery-loading">
                     Loading Data &amp; Diagnostics…
                   </p>
                 }

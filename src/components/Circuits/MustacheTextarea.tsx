@@ -243,7 +243,7 @@ export function MustacheTextarea({
           }, 150);
         }}
         onKeyDown={onKeyDown}
-        className="w-full px-2 py-1 bg-bg-input border border-border-subtle rounded-md text-text-primary font-mono text-xs resize-none focus:outline-none focus:border-border-active"
+        className="w-full px-2 py-1 bg-bg-input border border-border-subtle rounded-md text-text-primary font-mono text-micro resize-none focus:outline-none focus:border-border-active"
       />
       {suggestions.length > 0 && (
         <ul
@@ -267,7 +267,7 @@ export function MustacheTextarea({
                   onMouseDown={(e) => e.preventDefault()}
                   onMouseEnter={() => setHighlight(idx)}
                   onClick={() => pick(path)}
-                  className={`w-full text-left px-2 py-1 text-xs font-mono ${
+                  className={`w-full text-left px-2 py-1 text-micro font-mono ${
                     highlight === idx
                       ? 'bg-accent-cyan/25 text-accent-cyan'
                       : 'text-text-secondary hover:bg-accent-cyan/15 hover:text-accent-cyan'
@@ -281,7 +281,7 @@ export function MustacheTextarea({
             grouped.map(({ spec, paths }) => (
               <li key={spec.namespace} className="border-b border-border-subtle/40 last:border-b-0" role="presentation">
                 <div
-                  className="px-2 pt-1.5 pb-0.5 text-2xs uppercase tracking-wide text-text-muted"
+                  className="px-2 pt-1.5 pb-0.5 text-micro uppercase tracking-wide text-text-muted"
                   data-testid={`mustache-group-${spec.namespace}`}
                 >
                   {spec.label}
@@ -303,7 +303,7 @@ export function MustacheTextarea({
                           onMouseEnter={() => setHighlight(flatIdx)}
                           onClick={() => pick(path)}
                           title={spec.description}
-                          className={`w-full flex items-center justify-between gap-2 px-2 py-1 text-xs font-mono text-left ${
+                          className={`w-full flex items-center justify-between gap-2 px-2 py-1 text-micro font-mono text-left ${
                             highlight === flatIdx
                               ? 'bg-accent-cyan/25 text-accent-cyan'
                               : 'text-text-secondary hover:bg-accent-cyan/15 hover:text-accent-cyan'

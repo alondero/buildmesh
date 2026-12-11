@@ -124,7 +124,7 @@ function SortableMenuConfigurationRow({
           aria-roledescription="sortable"
           aria-label={`Reorder ${value.name}`}
           title="Drag to reorder"
-          className="order-first inline-flex min-h-[24px] min-w-[24px] shrink-0 items-center justify-center text-text-muted hover:text-text-secondary hover:bg-bg-selection cursor-grab active:cursor-grabbing text-2xs select-none touch-none focus:bg-bg-selection focus:outline-none"
+          className="order-first inline-flex min-h-[24px] min-w-[24px] shrink-0 items-center justify-center text-text-muted hover:text-text-secondary hover:bg-bg-selection cursor-grab active:cursor-grabbing text-micro select-none touch-none focus:bg-bg-selection focus:outline-none"
         >
           ⋮⋮
         </span>
@@ -412,9 +412,9 @@ export function SpawnConfigurationMenu({ option, anchor, keyboard, configuration
     setError(null);
     coordinator.enqueue(option.harness_id, currentIds, nextIds);
   };
-  const menuClass = 'w-full px-3 py-1.5 text-left text-xs text-text-primary hover:bg-bg-selection focus:bg-bg-selection focus:outline-none';
-  const mutedMenuClass = 'w-full px-3 py-1.5 text-left text-xs text-text-muted';
-  const rowActionClass = 'px-2 text-xs text-text-secondary hover:bg-bg-selection focus:bg-bg-selection';
+  const menuClass = 'w-full px-3 py-1.5 text-left text-micro text-text-primary hover:bg-bg-selection focus:bg-bg-selection focus:outline-none';
+  const mutedMenuClass = 'w-full px-3 py-1.5 text-left text-micro text-text-muted';
+  const rowActionClass = 'px-2 text-micro text-text-secondary hover:bg-bg-selection focus:bg-bg-selection';
   const menuEntries = [
     { id: 'defaults', kind: 'spawn' as const },
     ...configurations.flatMap((value) => [
@@ -511,8 +511,8 @@ export function SpawnConfigurationMenu({ option, anchor, keyboard, configuration
           <button type="button" role="menuitem" data-menu-index={menuIndex.get('defaults')} tabIndex={activeMenuIndex === menuIndex.get('defaults') ? 0 : -1} className={menuClass}
             aria-disabled={Boolean(defaultsUnavailable)} title={defaultsUnavailable}
             onClick={(e) => { if (!defaultsUnavailable) select(option.id, e.altKey); }}>Spawn with defaults{limitedLiveStatus && <span className="block text-text-muted">Limited live status</span>}</button>
-          {!loaded && !error && <p role="presentation" className="px-3 py-1.5 text-xs text-text-muted">Loading configurations…</p>}
-          {loaded && configurations.length === 0 && <p role="presentation" className="px-3 py-1.5 text-xs text-text-muted">No saved configurations</p>}
+          {!loaded && !error && <p role="presentation" className="px-3 py-1.5 text-micro text-text-muted">Loading configurations…</p>}
+          {loaded && configurations.length === 0 && <p role="presentation" className="px-3 py-1.5 text-micro text-text-muted">No saved configurations</p>}
           <DndContext
             sensors={sensors}
             onDragStart={handleDragStart}
@@ -547,7 +547,7 @@ export function SpawnConfigurationMenu({ option, anchor, keyboard, configuration
           <button type="button" role="menuitem" data-menu-index={menuIndex.get('new')} tabIndex={activeMenuIndex === menuIndex.get('new') && loaded ? 0 : -1} disabled={!loaded} className={loaded ? menuClass : mutedMenuClass} onClick={() => openDraft({ id: '', name: '', spawn_option_id: option.id, model: null, effort: null, extra_args: null })}>New configuration…</button>
         </div>
       )}
-      {(error || (draft && targetError)) && <p role="alert" className="p-3 text-xs text-status-error">{error ?? targetError}</p>}
+      {(error || (draft && targetError)) && <p role="alert" className="p-3 text-micro text-status-error">{error ?? targetError}</p>}
     </div>,
     anchor.closest('[role="dialog"]') ?? document.body,
   );

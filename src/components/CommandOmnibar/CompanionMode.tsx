@@ -32,11 +32,11 @@ export function CompanionMode({ initialPrompt, onBack }: { initialPrompt: string
     <div className="max-h-[55vh] overflow-y-auto p-4 border-t border-border-subtle space-y-3 break-words">
       {starting && <p role="status">Starting Companion…</p>}
       {task && <>
-        <p className="text-sm text-text-secondary">{task.prompt}</p>
-        <ol aria-label="Companion progress" className="space-y-1 text-sm text-text-secondary">
+        <p className="text-meta text-text-secondary">{task.prompt}</p>
+        <ol aria-label="Companion progress" className="space-y-1 text-meta text-text-secondary">
           {task.steps.map((step, index) => <li key={index}>{step}</li>)}
         </ol>
-        <p role="status" className="text-accent-violet-strong text-sm">{task.status}</p>
+        <p role="status" className="text-accent-violet-strong text-meta">{task.status}</p>
         {task.confirmation && <div className="rounded-md border border-accent-amber p-3 space-y-3" role="group" aria-label="Confirm Companion action">
           <p className="whitespace-pre-wrap">{task.confirmation}</p>
           <div className="flex gap-4">
@@ -44,14 +44,14 @@ export function CompanionMode({ initialPrompt, onBack }: { initialPrompt: string
             <button type="button" onClick={() => void respond(false)}>Cancel action (Esc)</button>
           </div>
         </div>}
-        {task.response && <div className="text-sm space-y-2 [&_table]:w-full [&_td]:p-1 [&_th]:text-left [&_pre]:whitespace-pre-wrap">
+        {task.response && <div className="text-meta space-y-2 [&_table]:w-full [&_td]:p-1 [&_th]:text-left [&_pre]:whitespace-pre-wrap">
           <Suspense fallback={<p>{task.response}</p>}><CompanionResponse response={task.response} /></Suspense>
         </div>}
         {task.error && <p role="alert" className="text-accent-red">{task.error}</p>}
       </>}
       {error && <p role="alert" className="text-accent-red">{error}</p>}
     </div>
-    <div className="flex justify-between p-3 border-t border-border-subtle text-sm">
+    <div className="flex justify-between p-3 border-t border-border-subtle text-meta">
       <button type="button" onClick={onBack}>Back to commands</button>
       {running && <button type="button" className="text-accent-red" onClick={() => void cancel()}>Cancel task</button>}
     </div>

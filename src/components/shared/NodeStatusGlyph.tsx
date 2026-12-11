@@ -109,7 +109,7 @@ function Orbit({ spec }: { spec: OrbitSpec }) {
   );
 }
 
-function Core({ shape, className }: { shape: StatusGlyphShape; className: string }) {
+export function StatusGlyphCore({ shape, className }: { shape: StatusGlyphShape; className: string }) {
   const ring = (width: number, extra: { strokeDasharray?: string } = {}) => (
     <circle cx="12" cy="12" r="3.7" fill="none" stroke="currentColor" strokeWidth={width} {...extra} />
   );
@@ -156,7 +156,7 @@ export function NodeStatusGlyph({ shape, colorClass, statusLabel, statusTitle, c
     <span aria-hidden="true" className="relative block h-5 w-5 shrink-0">
       <svg viewBox="0 0 24 24" className="block h-full w-full">
         {orbit && <Orbit spec={orbit} />}
-        <Core shape={shape} className={colorClass} />
+        <StatusGlyphCore shape={shape} className={colorClass} />
       </svg>
       {orbit?.shape === 'comet' && <Comet colorClass={orbit.colorClass} />}
     </span>

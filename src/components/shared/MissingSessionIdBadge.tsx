@@ -12,7 +12,7 @@ export function MissingSessionIdBadge({ compact = false }: { compact?: boolean }
       role="img"
       aria-label="Missing session ID"
       title="This node has no saved session ID. Use Regenerate to start a new conversation in this node."
-      className="inline-flex shrink-0 items-center gap-1 text-xs text-status-warning"
+      className="inline-flex shrink-0 items-center gap-1 text-micro text-status-warning"
     >
       <span aria-hidden="true">⚠</span>
       {!compact && <span>No session</span>}

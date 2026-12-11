@@ -1,17 +1,22 @@
-import { test } from 'node:test';
+import { test as registerTest } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, posix } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { changedPaths, completion, contentTree, fingerprint, identityMismatch, prPreflight, runGate, runIdentity, scopePaths, verify, waitForVerify } from '../../scripts/harness.mjs';
 import { AGENT_TEST_GATE_MINUTES, executedTests, formatDiffPaths, gateReads, planGates } from '../../scripts/harness-plan.mjs';
 import { acquireSlot, heavyGateEnv, heavyGateLimit, runPlan, slotHolders } from '../../scripts/harness-lanes.mjs';
+import { testConcurrency } from '../../scripts/rust-test-shards.mjs';
 import { fastGates, frontendInScope, lintablePaths, planChecks, rustModule, rustPathModules, rustScope } from '../../scripts/harness-check.mjs';
 import { conptyPrerequisite, gatePassed, isolatedCommand, isolateTests, knownFlakes, readTestReport, reportsRuntimeError, rustFailures, validateFlakeIssues, vitestReport } from '../../scripts/harness-test-failures.mjs';
 import { VERSION as CONPTY_VERSION } from '../../scripts/prepare-conpty.mjs';
 import { decide as formatDecision } from '../../.claude/hooks/guard-rustfmt.mjs';
+
+const part = globalThis.harnessTestPart;
+let registered = 0;
+const test = (...args) => (!part || registered++ % part.count === part.index ? registerTest(...args) : undefined);
 
 const script = fileURLToPath(new URL('../../scripts/harness.mjs', import.meta.url));
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -295,7 +300,7 @@ test('one + (exact) sibling', () => { throw new Error('persistent sibling'); });
   const gate = { id: 'frontend-tests', command: ['node', 'node_modules/vitest/vitest.mjs', 'run'], tests: 'vitest', minutes: FIXTURE_GATE_MINUTES };
   const row = await runGate(fixture.cwd, gate, fixture.base);
   assert.equal(row.outcome, 'FAIL', JSON.stringify(row));
-  assert.deepEqual(row.failures.map(test => test.outcome), ['FLAKY', 'FAIL']);
+  assert.deepEqual(row.failures.map(test => test.outcome), ['FLAKY', 'FAIL'], `${JSON.stringify(row)}\n${row.log ? readFileSync(row.log, 'utf8').slice(-4000) : 'no gate log'}`);
   assert.ok(row.failures[0].rerun.command.includes('^one \\+ \\(exact\\)$'));
   assert.equal(row.failures[0].rerun.count, 1);
   assert.equal(row.failures[1].rerun.count, 0);
@@ -578,7 +583,7 @@ test('isolated', async () => {
 });
 function repo(t) {
   const cwd = mkdtempSync(join(tmpdir(), 'buildmesh-harness-'));
-  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  t.after(() => rmSync(cwd, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   const git = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   git('init', '-q');
   git('config', 'user.name', 'Harness test');
@@ -1212,6 +1217,86 @@ test('a short --base passes binding-drift, and a gate that rewrites the bindings
   const driftRow = regenerated.gates.find(gate => gate.id === 'binding-drift');
   assert.equal(driftRow.outcome, 'FAIL', JSON.stringify(regenerated.gates));
   assert.match(readFileSync(driftRow.log, 'utf8'), /Generated bindings changed during verification/);
+});
+test('verify exports Rust bindings to a private folder, so a clean run rewrites nothing under src/', async t => {
+  const fixture = repo(t);
+  installHarness(fixture);
+  const treeFile = join(fixture.cwd, 'src/types/generated/Example.ts');
+  fixture.put('src/types/generated/Example.ts', 'export type Example = { id: number };\n');
+  fixture.put('export.mjs', [
+    "import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';",
+    "import { join } from 'node:path';",
+    "const dir = process.env.TS_RS_EXPORT_DIR ?? 'src/types/generated';",
+    "const content = existsSync('export.txt') ? readFileSync('export.txt', 'utf8') : 'export type Example = { id: number };\\n';",
+    "if (content !== 'none') { mkdirSync(dir, { recursive: true }); writeFileSync(join(dir, 'Example.ts'), content); }",
+    "console.log('test result: ok. 1 passed; 0 failed');",
+  ].join('\n'));
+  const base = fixture.commit();
+  const rustTests = { id: 'rust-tests', tests: 'rust', lane: 'rust', ignores: ['^docs/'], minutes: FIXTURE_GATE_MINUTES, command: ['node', 'export.mjs'] };
+  const drift = planGates(['src/types/generated/Example.ts']).find(gate => gate.id === 'binding-drift');
+  const run = () => verify(fixture.cwd, { base, plan: () => [rustTests, drift], selfReview: false });
+  const exportedFolders = () => existsSync(join(fixture.cwd, '.harness/bindings')) ? readdirSync(join(fixture.cwd, '.harness/bindings')) : [];
+
+  const logs = receipt => receipt.gates.filter(row => row.outcome !== 'PASS' && row.log).map(row => readFileSync(row.log, 'utf8')).join('\n');
+  const before = statSync(treeFile).mtimeMs;
+  const clean = await run();
+  assert.equal(clean.outcome, 'PASS', logs(clean));
+  assert.equal(statSync(treeFile).mtimeMs, before, 'a run without drift must not rewrite the tree file other lanes read');
+  assert.ok(exportedFolders().some(name => existsSync(join(fixture.cwd, '.harness/bindings', name, 'Example.ts'))), exportedFolders().join(','));
+
+  rmSync(join(fixture.cwd, '.harness/bindings'), { recursive: true, force: true });
+  const rerun = await run();
+  assert.equal(rerun.outcome, 'PASS', logs(rerun));
+  assert.notEqual(rerun.gates.find(row => row.id === 'rust-tests').cached, true);
+  assert.notEqual(rerun.gates.find(row => row.id === 'binding-drift').cached, true, 'a fresh export must be compared, not covered by an earlier binding-drift PASS');
+
+  fixture.put('export.txt', 'none');
+  const empty = await run();
+  const emptyRow = empty.gates.find(row => row.id === 'binding-drift');
+  assert.equal(emptyRow.outcome, 'FAIL', JSON.stringify(empty.gates));
+  assert.match(readFileSync(emptyRow.log, 'utf8'), /exported no bindings/);
+
+  fixture.put('export.txt', 'export type Example = { id: string };\n');
+  const drifted = await run();
+  const driftRow = drifted.gates.find(row => row.id === 'binding-drift');
+  assert.equal(driftRow.outcome, 'FAIL', JSON.stringify(drifted.gates));
+  assert.match(readFileSync(driftRow.log, 'utf8'), /src\/types\/generated\/Example\.ts/);
+  assert.equal(readFileSync(treeFile, 'utf8'), 'export type Example = { id: string };\n', 'drift leaves the regenerated file in the tree to commit');
+});
+test('only binding-drift reads the export folder, and a verify run inside another ignores the outer one', async t => {
+  const fixture = repo(t);
+  installHarness(fixture);
+  fixture.put('src/types/generated/Example.ts', 'export type Example = { id: number };\n');
+  fixture.put('export.mjs', [
+    "import { mkdirSync, writeFileSync } from 'node:fs';",
+    "import { join } from 'node:path';",
+    "const dir = process.env.TS_RS_EXPORT_DIR ?? 'src/types/generated';",
+    "mkdirSync(dir, { recursive: true }); writeFileSync(join(dir, 'Example.ts'), 'export type Example = { id: number };\\n');",
+    "console.log('test result: ok. 1 passed; 0 failed');",
+  ].join('\n'));
+  fixture.put('probe.mjs', "import { writeFileSync } from 'node:fs';\nwriteFileSync('.harness/probe.txt', process.env.BUILDMESH_BINDINGS_EXPORT_DIR ?? '');\n");
+  const base = fixture.commit();
+  const outer = mkdtempSync(join(tmpdir(), 'buildmesh-outer-export-'));
+  const inherited = process.env.BUILDMESH_BINDINGS_EXPORT_DIR;
+  process.env.BUILDMESH_BINDINGS_EXPORT_DIR = outer;
+  t.after(() => {
+    if (inherited === undefined) delete process.env.BUILDMESH_BINDINGS_EXPORT_DIR;
+    else process.env.BUILDMESH_BINDINGS_EXPORT_DIR = inherited;
+    rmSync(outer, { recursive: true, force: true });
+  });
+  const drift = planGates(['src/types/generated/Example.ts']).find(gate => gate.id === 'binding-drift');
+  const probe = { id: 'probe', command: ['node', 'probe.mjs'], minutes: FIXTURE_GATE_MINUTES };
+  const rustTests = { id: 'rust-tests', tests: 'rust', lane: 'rust', ignores: ['^docs/'], minutes: FIXTURE_GATE_MINUTES, command: ['node', 'export.mjs'] };
+  const logs = receipt => receipt.gates.filter(row => row.outcome !== 'PASS' && row.log).map(row => readFileSync(row.log, 'utf8')).join('\n');
+
+  const alone = await verify(fixture.cwd, { base, plan: () => [probe, drift], selfReview: false });
+  assert.equal(alone.outcome, 'PASS', `${alone.reason ?? ''} ${logs(alone)}`);
+  assert.equal(readFileSync(join(fixture.cwd, '.harness/probe.txt'), 'utf8'), '');
+
+  const exported = await verify(fixture.cwd, { base, plan: () => [rustTests, probe, drift], selfReview: false });
+  assert.equal(exported.outcome, 'PASS', `${exported.reason ?? ''} ${JSON.stringify(exported.gates)} ${logs(exported)}`);
+  assert.equal(readFileSync(join(fixture.cwd, '.harness/probe.txt'), 'utf8'), '');
+  assert.notEqual(exported.gates.find(row => row.id === 'binding-drift').cached, true, 'binding-drift must compare the export rust-tests just wrote');
 });
 test('two real worktrees have isolated task state and cannot reuse receipts', t => {
   const fixture = repo(t);
@@ -1891,7 +1976,18 @@ test('the product plan splits into frontend and Rust lanes that wait for the bui
   const rustOnly = planGates(['src-tauri/src/lib.rs']);
   assert.deepEqual(rustOnly.filter(row => row.lane === 'rust').map(row => row.id).slice(0, 2), ['mobile-build', 'rust-format']);
   assert.ok(rustOnly.filter(row => row.after).every(row => row.after.length === 0));
-  assert.ok(planGates(['docs/page.md']).every(row => !row.lane));
+  assert.ok(planGates(['docs/page.md']).every(row => !['frontend', 'rust'].includes(row.lane)));
+});
+test('only the quick checks run before the lanes; the slow contract suites run beside the product lanes', () => {
+  const plan = planGates(['unknown/input'], { full: true });
+  assert.deepEqual(plan.filter(row => !row.lane).map(row => row.id),
+    ['whitespace', 'staged-content', 'agent-rules', 'docs', 'readme', 'process-spawns', 'known-flakes', 'lint-comments', 'rust-paths']);
+  assert.deepEqual(plan.filter(row => row.lane === 'infra').map(row => row.id), ['agent-tests']);
+  assert.deepEqual(plan.filter(row => row.lane === 'checks').map(row => row.id),
+    ['lint-tests', 'readme-tests', 'wire-fixtures', 'lint-fixtures', 'docs-tests', 'lint']);
+  assert.ok(plan.filter(row => ['infra', 'checks'].includes(row.lane)).every(row => !row.after && !row.heavy));
+  const android = planGates(['android/app/build.gradle.kts']).find(row => row.id === 'android');
+  assert.equal(android.lane, 'checks');
 });
 test('lanes run concurrently, and a gate starts only after the gates it names have passed', async () => {
   const fake = controlledGates();
@@ -1963,7 +2059,9 @@ test('overlapping heavy suites split the cores, and a lone one keeps the whole m
   const both = planGates(['unknown/input']);
   const byId = id => both.find(row => row.id === id);
   assert.deepEqual(heavyGateEnv(byId('frontend-tests'), both, 24), { VITEST_MAX_WORKERS: '12' });
-  assert.deepEqual(heavyGateEnv(byId('rust-tests'), both, 24), { RUST_TEST_THREADS: '12', BUILDMESH_RUST_TEST_JOBS: '2' });
+  assert.deepEqual(heavyGateEnv(byId('rust-tests'), both, 24), { BUILDMESH_RUST_TEST_CORES: '12', BUILDMESH_RUST_TEST_JOBS: '2' });
+  const { slots, threads } = testConcurrency(heavyGateEnv(byId('rust-tests'), both, 24), 24);
+  assert.ok(slots * Number(threads) <= 12, `the Rust half of the machine runs ${slots} x ${threads} test threads`);
   assert.deepEqual(heavyGateEnv(byId('frontend-tests'), both, 1), { VITEST_MAX_WORKERS: '2' });
   assert.deepEqual(heavyGateEnv(byId('lint'), both, 24), {});
   for (const paths of [['src/owner.ts'], ['src-tauri/src/lib.rs']]) {
@@ -2042,6 +2140,36 @@ test('separate processes never hold more heavy-gate slots than the limit', async
   const counts = readFileSync(join(marks, 'counts.log'), 'utf8').trim().split('\n').map(Number);
   assert.equal(counts.length, 5);
   assert.ok(Math.max(...counts) <= 2, `concurrent heavy gates: ${counts}`);
+});
+
+test('a slot freed while a gate queues goes to that gate, not to one that arrives later, even within one millisecond', async t => {
+  t.mock.method(Date, 'now', () => 1_800_000_000_000);
+  for (let round = 0; round < 20; round += 1) {
+    const dir = mkdtempSync(join(tmpdir(), 'buildmesh-slot-order-'));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const options = { dir, limit: 1, root: 'wt', pollMs: 5 };
+    const holder = await acquireSlot({ ...options, gate: 'holder' });
+    const order = [];
+    let markQueued;
+    const queued = new Promise(done => { markQueued = done; });
+    const waiter = acquireSlot({ ...options, gate: 'waiter', onQueued: () => markQueued() }).then(slot => { order.push('waiter'); return slot; });
+    await queued;
+    holder.release();
+    const newcomer = acquireSlot({ ...options, gate: 'newcomer' }).then(slot => { order.push('newcomer'); return slot; });
+    (await Promise.race([waiter, newcomer])).release();
+    (await (order[0] === 'waiter' ? newcomer : waiter)).release();
+    assert.deepEqual(order, ['waiter', 'newcomer'], `round ${round}`);
+  }
+});
+
+test('a queue ticket left by a process that died does not hold the line', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'buildmesh-slot-dead-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  mkdirSync(join(dir, 'queue'));
+  writeFileSync(join(dir, 'queue', `${'0'.repeat(15)}-dead.json`), JSON.stringify({ pid: 2 ** 22 + 7, token: 'dead' }));
+  const slot = await acquireSlot({ dir, limit: 1, root: 'wt', pollMs: 5, gate: 'live' });
+  slot.release();
+  assert.deepEqual(readdirSync(join(dir, 'queue')), []);
 });
 
 function writeReceipt(fixture, overrides = {}) {
@@ -2170,7 +2298,7 @@ test('verify queues the infrastructure suite behind a held agent-test slot and r
   const base = fixture.commit();
   // A path the infrastructure suite reads, so the plan includes the gate:
   // `src/**` is one of the paths that gate ignores.
-  fixture.put('tests/unit/owner.test.ts', 'export const owner = 2;\n');
+  fixture.put('tests/agent-infra/owner.test.mjs', 'export const owner = 2;\n');
   const slots = slotsDir(t);
   // Another worktree's copy of the suite (a live process: this one) holds the
   // only slot.
@@ -2620,6 +2748,7 @@ test('a Rust file attached with #[path] selects the module that owns it', () => 
   assert.equal(moduleFor('src-tauri/src/agent/spawn/preflight.rs'), 'agent::spawn::preflight_tests');
   assert.equal(moduleFor('src-tauri/src/agent/spawn/reader.rs'), 'agent::spawn::reader_tests');
   assert.equal(moduleFor('src-tauri/src/agent/spawn/streams.rs'), 'agent::spawn::streams_tests');
+  assert.equal(moduleFor('src-tauri/src/companion/runner.rs'), 'companion::tests');
   assert.equal(moduleFor('src-tauri/src/db/circuit/operator_push.rs'), 'db::circuit::operator_push_tests');
   // Files whose tests live in a suite that covers a whole subtree: the suite
   // is declared by an ancestor, so a path walk maps them to a module that
@@ -2855,6 +2984,9 @@ test('new Vitest references to src-tauri are audited against the frontend-tests 
     "tests/unit/ipc-control-plane.test.ts: const diagnosticsCommands = readFileSync('src-tauri/src/commands/diagnostics.rs', 'utf8');",
     "tests/unit/ipc-control-plane.test.ts: const prCommands = readFileSync('src-tauri/src/commands/pr.rs', 'utf8');",
     "tests/unit/ipc-control-plane.test.ts: const ptyOutputCommands = readFileSync('src-tauri/src/commands/pty_output.rs', 'utf8');",
+    "tests/unit/no-os-wide-hotkeys.test.ts: const capability = JSON.parse(read('src-tauri/capabilities/default.json')) as { permissions: unknown[] };",
+    "tests/unit/no-os-wide-hotkeys.test.ts: expect(read('src-tauri/Cargo.toml')).not.toMatch(/tauri-plugin-global-shortcut/);",
+    "tests/unit/no-os-wide-hotkeys.test.ts: expect(read('src-tauri/src/lib.rs')).not.toMatch(/global_shortcut/);",
     'tests/unit/opencode2-attention-plugin.test.ts: const source = readFileSync("src-tauri/src/agent/provider/adapters/opencode2_attention_plugin.ts", "utf8");',
     "tests/unit/tauri-capabilities.test.ts: describe('src-tauri/capabilities/default.json', () => {",
     "tests/unit/tauri-capabilities.test.ts: readFileSync(resolve(process.cwd(), 'src-tauri/capabilities/default.json'), 'utf8'),",

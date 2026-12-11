@@ -454,6 +454,8 @@ pub struct AppPreferences {
     /// Claude Code launch configuration used for Circuit classification, independent of agent defaults.
     #[serde(default)]
     pub circuit_classifier_provider: Option<String>,
+    #[serde(default)]
+    pub subq_api_key: Option<String>,
     /// **Application-level harness defaults** (issue #1148 / #1150) — a
     /// sparse map keyed by stable harness profile id (the id the Spawn Menu
     /// uses, e.g. `"claude"`, `"codex"`, `"agy"`, plus any user-defined

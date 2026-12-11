@@ -14,12 +14,7 @@ fn fixture(source: &str) -> (tempfile::TempDir, std::path::PathBuf) {
     } else {
         format!("#!/bin/sh\nexec node '{}' \"$@\"\n", script.display())
     };
-    std::fs::write(&executable, wrapper).unwrap();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o700)).unwrap();
-    }
+    crate::env::test_helpers::write_executable(&executable, wrapper);
     (dir, executable)
 }
 

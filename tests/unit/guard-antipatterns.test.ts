@@ -131,7 +131,7 @@ describe("checkContentViolations — bare-rounded rules (#733)", () => {
   it("blocks bare `rounded` in a component className", () => {
     const v = checkContentViolations(
       "src/components/Sidebar/MeshItem.tsx",
-      'className="flex items-center gap-2 px-2 py-1 rounded text-xs bg-bg-overlay"',
+      'className="flex items-center gap-2 px-2 py-1 rounded text-micro bg-bg-overlay"',
     );
     expect(v.join()).toContain("bare-rounded-in-component");
   });
@@ -139,7 +139,7 @@ describe("checkContentViolations — bare-rounded rules (#733)", () => {
   it("blocks bare `rounded-r` (bare directional) in a component className", () => {
     const v = checkContentViolations(
       "src/components/Sidebar/Pagination.tsx",
-      'className="px-2 py-1 rounded-r text-xs bg-bg-card"',
+      'className="px-2 py-1 rounded-r text-micro bg-bg-card"',
     );
     expect(v.join()).toContain("bare-rounded-directional-in-component");
   });
@@ -147,7 +147,7 @@ describe("checkContentViolations — bare-rounded rules (#733)", () => {
   it("allows `rounded-md` in a component className (already token-bound)", () => {
     const v = checkContentViolations(
       "src/components/Sidebar/MeshItem.tsx",
-      'className="flex items-center gap-2 px-2 py-1 rounded-md text-xs bg-bg-overlay"',
+      'className="flex items-center gap-2 px-2 py-1 rounded-md text-micro bg-bg-overlay"',
     );
     expect(v).toHaveLength(0);
   });
@@ -155,7 +155,7 @@ describe("checkContentViolations — bare-rounded rules (#733)", () => {
   it("allows `rounded-r-md` in a component className (directional already sized)", () => {
     const v = checkContentViolations(
       "src/components/Sidebar/Pagination.tsx",
-      'className="px-2 py-1 rounded-r-md text-xs bg-bg-card"',
+      'className="px-2 py-1 rounded-r-md text-micro bg-bg-card"',
     );
     expect(v).toHaveLength(0);
   });
@@ -165,7 +165,7 @@ describe("checkContentViolations — bare-rounded rules (#733)", () => {
     // the directional rule must too — consistency check.
     const v = checkContentViolations(
       "src/components/Sidebar/Pagination.tsx",
-      'className="px-2 py-1 rounded-r-[6px] text-xs bg-bg-card"',
+      'className="px-2 py-1 rounded-r-[6px] text-micro bg-bg-card"',
     );
     expect(v).toHaveLength(0);
   });
@@ -192,7 +192,7 @@ describe("checkContentViolations — bare-rounded rules (#733)", () => {
   it("allows bare `rounded-r` with the `// allow-bare-rounded` escape comment", () => {
     const v = checkContentViolations(
       "src/components/Sidebar/Pagination.tsx",
-      'className="px-2 py-1 rounded-r text-xs" // allow-bare-rounded',
+      'className="px-2 py-1 rounded-r text-micro" // allow-bare-rounded',
     );
     expect(v).toHaveLength(0);
   });

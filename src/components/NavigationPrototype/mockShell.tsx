@@ -30,8 +30,8 @@ export interface PrototypeActions {
 export function Wordmark() {
   return (
     <div className="flex shrink-0 items-center gap-2 pr-1">
-      <span className="grid h-5 w-5 place-items-center rounded-md bg-accent-cyan/15 text-xs font-bold text-accent-cyan">B</span>
-      <span className="text-sm font-semibold text-text-primary">Buildmesh</span>
+      <span className="grid h-5 w-5 place-items-center rounded-md bg-accent-cyan/15 text-micro font-bold text-accent-cyan">B</span>
+      <span className="text-meta font-semibold text-text-primary">Buildmesh</span>
     </div>
   );
 }
@@ -48,17 +48,17 @@ export function PrototypeTopBar({ left, center, right }: { left?: ReactNode; cen
 
 export function CommandSearch() {
   return (
-    <div className="flex h-8 w-[min(42vw,520px)] min-w-[220px] items-center gap-2 rounded-md border border-border-default bg-bg-base px-3 text-sm text-text-muted">
+    <div className="flex h-8 w-[min(42vw,520px)] min-w-[220px] items-center gap-2 rounded-md border border-border-default bg-bg-base px-3 text-meta text-text-muted">
       <span aria-hidden>⌕</span>
       <span className="min-w-0 flex-1 truncate">Search or open…</span>
-      <kbd className="rounded-md border border-border-default bg-bg-card px-1 py-0.5 font-mono text-2xs">Ctrl K</kbd>
+      <kbd className="rounded-md border border-border-default bg-bg-card px-1 py-0.5 font-mono text-micro">Ctrl K</kbd>
     </div>
   );
 }
 
 export function UtilityCluster() {
   return (
-    <div className="flex items-center gap-1 text-xs text-text-secondary">
+    <div className="flex items-center gap-1 text-micro text-text-secondary">
       <span className="rounded-md border border-border-default px-2 py-1">Usage</span>
       <span className="rounded-md border border-border-default px-2 py-1">Settings</span>
       <span className="ml-1 flex items-center gap-1 text-text-muted"><span className="h-3 w-5 border-b border-current" /><span className="h-3 w-3 border border-current" /><span className="text-base leading-none">×</span></span>
@@ -82,7 +82,7 @@ export function ModeStrip({ current, actions, compact = false }: {
             type="button"
             aria-pressed={active}
             onClick={() => actions.selectMode(mode)}
-            className={`min-h-[24px] rounded-md px-2 py-1 text-xs font-medium whitespace-nowrap transition-colors ${active ? 'bg-bg-card text-accent-cyan' : 'text-text-secondary hover:bg-bg-card hover:text-text-primary'}`}
+            className={`min-h-[24px] rounded-md px-2 py-1 text-micro font-medium whitespace-nowrap transition-colors ${active ? 'bg-bg-card text-accent-cyan' : 'text-text-secondary hover:bg-bg-card hover:text-text-primary'}`}
           >
             {compact ? VIEW_MODE_LABELS[mode].replace('Mesh ', '').replace(' Nodes', '') : VIEW_MODE_LABELS[mode]}
           </button>
@@ -95,7 +95,7 @@ export function ModeStrip({ current, actions, compact = false }: {
 export function HistoryButtons({ nav, compact = false }: { nav: NavigationController; compact?: boolean }) {
   const previous = nav.canBack ? nav.entries[nav.index - 1] : null;
   const next = nav.canForward ? nav.entries[nav.index + 1] : null;
-  const buttonClass = `inline-flex h-7 min-w-[28px] items-center justify-center rounded-md border text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-35 ${compact ? 'border-transparent' : 'border-border-default bg-bg-base'} text-text-secondary hover:border-accent-cyan/50 hover:text-text-primary`;
+  const buttonClass = `inline-flex h-7 min-w-[28px] items-center justify-center rounded-md border text-meta transition-colors disabled:cursor-not-allowed disabled:opacity-35 ${compact ? 'border-transparent' : 'border-border-default bg-bg-base'} text-text-secondary hover:border-accent-cyan/50 hover:text-text-primary`;
   return (
     <div className="flex shrink-0 items-center gap-1" aria-label="Navigation history">
       <button
@@ -128,8 +128,8 @@ export function MockSidebar({ current, actions }: { current: PrototypePosition; 
   return (
     <aside className="flex w-[248px] shrink-0 flex-col border-r border-border-subtle bg-bg-surface" aria-label="Prototype meshes">
       <div className="flex h-10 items-center justify-between border-b border-border-subtle px-3">
-        <span className="text-xs font-semibold uppercase tracking-wide text-text-muted">Meshes</span>
-        <span className="rounded-md border border-border-default px-1.5 py-0.5 text-xs text-text-secondary">+</span>
+        <span className="text-micro font-semibold uppercase tracking-wide text-text-muted">Meshes</span>
+        <span className="rounded-md border border-border-default px-1.5 py-0.5 text-micro text-text-secondary">+</span>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto p-2">
         {MESHES.map(mesh => {
@@ -145,8 +145,8 @@ export function MockSidebar({ current, actions }: { current: PrototypePosition; 
                   aria-current={selected && current.viewMode === 'mesh' ? 'true' : undefined}
                   className="min-w-0 flex-1 px-1 py-1.5 text-left"
                 >
-                  <span className="block truncate text-sm font-medium text-text-primary">{mesh.name}</span>
-                  <span className="block truncate text-2xs text-text-muted">{nodes.length} nodes · {mesh.path}</span>
+                  <span className="block truncate text-meta font-medium text-text-primary">{mesh.name}</span>
+                  <span className="block truncate text-micro text-text-muted">{nodes.length} nodes · {mesh.path}</span>
                 </button>
                 <button
                   type="button"
@@ -154,7 +154,7 @@ export function MockSidebar({ current, actions }: { current: PrototypePosition; 
                   aria-pressed={selected && current.viewMode === 'chat'}
                   title={`Open mesh chat for ${mesh.name}`}
                   onClick={() => actions.openChat(mesh.id)}
-                  className={`mr-1 inline-flex h-6 min-w-[24px] items-center justify-center rounded-md text-xs ${selected && current.viewMode === 'chat' ? 'bg-accent-cyan/15 text-accent-cyan' : 'text-text-secondary hover:bg-bg-card-hover hover:text-text-primary'}`}
+                  className={`mr-1 inline-flex h-6 min-w-[24px] items-center justify-center rounded-md text-micro ${selected && current.viewMode === 'chat' ? 'bg-accent-cyan/15 text-accent-cyan' : 'text-text-secondary hover:bg-bg-card-hover hover:text-text-primary'}`}
                 >☰</button>
               </div>
               <div className="ml-5 mt-1 border-l border-border-subtle pl-2">
@@ -166,15 +166,15 @@ export function MockSidebar({ current, actions }: { current: PrototypePosition; 
                       type="button"
                       onClick={() => actions.openNode(mesh.id, node.id)}
                       aria-current={activeNode ? 'true' : undefined}
-                      className={`flex min-h-8 w-full items-center gap-2 rounded-md px-2 py-1 text-left text-sm ${activeNode ? 'bg-bg-selection text-text-primary' : 'text-text-secondary hover:bg-bg-card hover:text-text-primary'}`}
+                      className={`flex min-h-8 w-full items-center gap-2 rounded-md px-2 py-1 text-left text-meta ${activeNode ? 'bg-bg-selection text-text-primary' : 'text-text-secondary hover:bg-bg-card hover:text-text-primary'}`}
                     >
                       <span className={`h-2 w-2 shrink-0 rounded-full ${nodeStatusClass(node)}`} aria-hidden />
                       <span className="min-w-0 flex-1 truncate">{node.name}</span>
-                      {node.pinned && <span className="text-2xs text-accent-cyan">pin</span>}
+                      {node.pinned && <span className="text-micro text-accent-cyan">pin</span>}
                     </button>
                   );
                 })}
-                {nodes.length === 0 && <div className="px-2 py-1 text-xs text-text-muted">No nodes</div>}
+                {nodes.length === 0 && <div className="px-2 py-1 text-micro text-text-muted">No nodes</div>}
               </div>
             </div>
           );
@@ -186,7 +186,7 @@ export function MockSidebar({ current, actions }: { current: PrototypePosition; 
 
 function TerminalLines({ lines }: { lines: string[] }) {
   return (
-    <div className="min-h-[96px] flex-1 rounded-b-lg bg-bg-base p-3 font-mono text-xs leading-5 text-text-secondary">
+    <div className="min-h-[96px] flex-1 rounded-b-lg bg-bg-base p-3 font-mono text-micro leading-5 text-text-secondary">
       {lines.map((line, index) => <div key={`${line}-${index}`} className="truncate">{line}</div>)}
       <div className="mt-1 text-accent-cyan">▋</div>
     </div>
@@ -203,8 +203,8 @@ function NodeCard({ node, actions }: { node: PrototypeNode; actions: PrototypeAc
     >
       <div className="flex h-9 shrink-0 items-center gap-2 border-b border-border-subtle px-3" style={{ backgroundColor: `${mesh?.color ?? '#00d4ff'}14` }}>
         <span className={`h-2 w-2 rounded-full ${nodeStatusClass(node)}`} aria-hidden />
-        <span className="min-w-0 flex-1 truncate text-sm font-medium text-text-primary">{node.name}</span>
-        <span className="text-2xs text-text-muted">{mesh?.name}</span>
+        <span className="min-w-0 flex-1 truncate text-meta font-medium text-text-primary">{node.name}</span>
+        <span className="text-micro text-text-muted">{mesh?.name}</span>
       </div>
       <TerminalLines lines={node.lines} />
     </button>
@@ -216,8 +216,8 @@ function ChatContent({ current, actions }: { current: PrototypePosition; actions
   if (!mesh) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-3 p-8 text-center">
-        <p className="text-sm text-text-secondary">Choose a mesh to open its conversation.</p>
-        <button type="button" onClick={() => actions.openChat(1)} className="rounded-md border border-border-default px-3 py-1.5 text-sm text-text-primary hover:bg-bg-card-hover">Choose buildmesh</button>
+        <p className="text-meta text-text-secondary">Choose a mesh to open its conversation.</p>
+        <button type="button" onClick={() => actions.openChat(1)} className="rounded-md border border-border-default px-3 py-1.5 text-meta text-text-primary hover:bg-bg-card-hover">Choose buildmesh</button>
       </div>
     );
   }
@@ -227,38 +227,38 @@ function ChatContent({ current, actions }: { current: PrototypePosition; actions
       <div className="shrink-0 border-b border-border-subtle px-5 py-3">
         <div className="mx-auto flex max-w-4xl items-baseline gap-3">
           <h2 className="text-base font-semibold text-text-primary">{mesh.name}</h2>
-          <span className="text-xs text-text-secondary">{members.length} nodes</span>
+          <span className="text-micro text-text-secondary">{members.length} nodes</span>
         </div>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
         <div className="mx-auto max-w-4xl">
-          <div className="my-3 flex items-center gap-3 text-xs text-text-muted"><hr className="flex-1 border-border-subtle" />Dec 2, 2026<hr className="flex-1 border-border-subtle" /></div>
+          <div className="my-3 flex items-center gap-3 text-micro text-text-muted"><hr className="flex-1 border-border-subtle" />Dec 2, 2026<hr className="flex-1 border-border-subtle" /></div>
           {members.slice(0, 2).map((node, index) => (
             <article key={node.id} className="flex gap-3 py-2">
-              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-accent-cyan/10 text-xs font-semibold text-accent-cyan">{node.name.slice(0, 2).toUpperCase()}</span>
+              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-accent-cyan/10 text-micro font-semibold text-accent-cyan">{node.name.slice(0, 2).toUpperCase()}</span>
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-baseline gap-x-2">
-                  <button type="button" onClick={() => actions.openNode(mesh.id, node.id)} className="text-sm font-semibold text-text-primary hover:text-accent-cyan">{node.name}</button>
-                  <span className="text-2xs text-text-muted">10:{index + 2}4</span>
-                  <button type="button" className="text-xs text-text-secondary hover:text-accent-cyan">Reply</button>
+                  <button type="button" onClick={() => actions.openNode(mesh.id, node.id)} className="text-meta font-semibold text-text-primary hover:text-accent-cyan">{node.name}</button>
+                  <span className="text-micro text-text-muted">10:{index + 2}4</span>
+                  <button type="button" className="text-micro text-text-secondary hover:text-accent-cyan">Reply</button>
                 </div>
-                <p className="whitespace-pre-wrap text-sm text-text-secondary">{index === 0 ? 'Parser patch is ready for review. I kept the existing tree-sitter entry point.' : 'Which parser should I use?\n- Existing parser\n- New parser'}</p>
+                <p className="whitespace-pre-wrap text-meta text-text-secondary">{index === 0 ? 'Parser patch is ready for review. I kept the existing tree-sitter entry point.' : 'Which parser should I use?\n- Existing parser\n- New parser'}</p>
               </div>
             </article>
           ))}
           <article className="flex gap-3 py-2">
-            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-accent-violet/15 text-xs font-semibold text-accent-violet-strong">✦</span>
+            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-accent-violet/15 text-micro font-semibold text-accent-violet-strong">✦</span>
             <div className="min-w-0 flex-1">
-              <div className="flex items-baseline gap-2"><strong className="text-sm text-text-primary">Companion</strong><span className="text-2xs text-text-muted">10:31</span></div>
-              <p className="text-sm text-text-secondary">I can split the parser question off and ask the review node to compare both options.</p>
+              <div className="flex items-baseline gap-2"><strong className="text-meta text-text-primary">Companion</strong><span className="text-micro text-text-muted">10:31</span></div>
+              <p className="text-meta text-text-secondary">I can split the parser question off and ask the review node to compare both options.</p>
             </div>
           </article>
         </div>
       </div>
       <div className="shrink-0 px-5 pb-4">
         <div className="mx-auto max-w-4xl rounded-lg border border-border-default bg-bg-card">
-          <div className="px-3 pt-3 text-sm text-text-muted">Message Companion, or type @ to tag a node…</div>
-          <div className="flex items-center justify-between p-2 text-xs text-text-secondary">
+          <div className="px-3 pt-3 text-meta text-text-muted">Message Companion, or type @ to tag a node…</div>
+          <div className="flex items-center justify-between p-2 text-micro text-text-secondary">
             <span>To <span className="text-accent-violet-strong">✦ Companion</span></span>
             <span className="rounded-md bg-accent-cyan px-4 py-1 font-semibold text-on-accent-cyan">Send</span>
           </div>
@@ -273,8 +273,8 @@ function GridContent({ current, actions }: { current: PrototypePosition; actions
   if ((current.viewMode === 'mesh' || current.viewMode === 'chat') && current.meshId === null) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-3 p-8 text-center">
-        <p className="text-sm text-text-secondary">No mesh selected.</p>
-        <button type="button" onClick={() => actions.openMesh(1)} className="rounded-md border border-border-default px-3 py-1.5 text-sm text-text-primary hover:bg-bg-card-hover">Choose buildmesh</button>
+        <p className="text-meta text-text-secondary">No mesh selected.</p>
+        <button type="button" onClick={() => actions.openMesh(1)} className="rounded-md border border-border-default px-3 py-1.5 text-meta text-text-primary hover:bg-bg-card-hover">Choose buildmesh</button>
       </div>
     );
   }
@@ -283,7 +283,7 @@ function GridContent({ current, actions }: { current: PrototypePosition; actions
       <div className="mb-3 flex items-center justify-between">
         <div>
           <h2 className="text-base font-semibold text-text-primary">{positionBaseLabel(current)}</h2>
-          <p className="text-xs text-text-secondary">{nodes.length} visible nodes · click a card to solo it</p>
+          <p className="text-micro text-text-secondary">{nodes.length} visible nodes · click a card to solo it</p>
         </div>
       </div>
       <div className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-3">
@@ -303,12 +303,12 @@ function SingleContent({ current, actions }: { current: PrototypePosition; actio
         <span className={`h-2.5 w-2.5 rounded-full ${nodeStatusClass(node)}`} aria-hidden />
         <div className="min-w-0 flex-1">
           <h2 className="truncate text-base font-semibold text-text-primary">{node.name}</h2>
-          <p className="truncate text-xs text-text-secondary">{mesh?.name} · {node.branch}</p>
+          <p className="truncate text-micro text-text-secondary">{mesh?.name} · {node.branch}</p>
         </div>
-        <button type="button" onClick={() => actions.openMesh(node.meshId)} className="rounded-md border border-border-default px-2 py-1 text-xs text-text-secondary hover:bg-bg-card-hover hover:text-text-primary">Show in grid</button>
+        <button type="button" onClick={() => actions.openMesh(node.meshId)} className="rounded-md border border-border-default px-2 py-1 text-micro text-text-secondary hover:bg-bg-card-hover hover:text-text-primary">Show in grid</button>
       </div>
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-border-default bg-bg-card">
-        <div className="flex h-9 shrink-0 items-center border-b border-border-subtle px-3 text-xs text-text-muted">Terminal · interactive output retained while navigation changes</div>
+        <div className="flex h-9 shrink-0 items-center border-b border-border-subtle px-3 text-micro text-text-muted">Terminal · interactive output retained while navigation changes</div>
         <TerminalLines lines={[...node.lines, '', '$ _']} />
       </div>
     </div>
@@ -345,8 +345,8 @@ export function MockProbe({ current, actions }: { current: PrototypePosition; ac
   return (
     <aside className="flex w-[272px] shrink-0 flex-col border-l border-border-subtle bg-bg-surface" aria-label="Prototype probe panel">
       <div className="border-b border-border-subtle px-3 py-2">
-        <h2 className="text-sm font-semibold text-text-primary">Probe</h2>
-        <p className="truncate text-xs text-text-secondary">{mesh ? mesh.name : 'Host-wide'} · follows the current scope</p>
+        <h2 className="text-meta font-semibold text-text-primary">Probe</h2>
+        <p className="truncate text-micro text-text-secondary">{mesh ? mesh.name : 'Host-wide'} · follows the current scope</p>
       </div>
       <div className="grid grid-cols-2 gap-1 border-b border-border-subtle p-2">
         {PROBE_TABS.map(tab => {
@@ -357,12 +357,12 @@ export function MockProbe({ current, actions }: { current: PrototypePosition; ac
               type="button"
               aria-pressed={active}
               onClick={() => actions.openProbeTab(tab)}
-              className={`min-h-[24px] rounded-md px-2 py-1 text-left text-xs ${active ? 'bg-bg-selection text-accent-cyan' : 'text-text-secondary hover:bg-bg-card hover:text-text-primary'}`}
+              className={`min-h-[24px] rounded-md px-2 py-1 text-left text-micro ${active ? 'bg-bg-selection text-accent-cyan' : 'text-text-secondary hover:bg-bg-card hover:text-text-primary'}`}
             >{PROBE_TAB_LABELS[tab]}</button>
           );
         })}
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto p-3 text-sm text-text-secondary">
+      <div className="min-h-0 flex-1 overflow-y-auto p-3 text-meta text-text-secondary">
         {current.probeTab === 'files' && (
           <div className="space-y-2">
             <div className="rounded-md border border-border-default bg-bg-card p-2"><span className="text-accent-green">M</span> src/components/Mesh/MeshChat.tsx</div>
@@ -383,11 +383,11 @@ export function HistoryStatePanel({ nav, variant }: { nav: NavigationController;
     <aside className="fixed bottom-4 left-4 z-40 w-[360px] max-w-[calc(100vw-32px)] rounded-lg border border-border-strong bg-bg-overlay/95 shadow-2xl" aria-label="Prototype navigation state">
       <div className="border-b border-border-subtle px-3 py-2">
         <div className="flex items-center justify-between gap-2">
-          <strong className="text-xs font-semibold uppercase tracking-wide text-text-muted">Prototype state</strong>
-          <button type="button" onClick={nav.reset} className="min-h-[24px] rounded-md px-2 text-xs text-text-secondary hover:bg-bg-card-hover hover:text-text-primary">Reset</button>
+          <strong className="text-micro font-semibold uppercase tracking-wide text-text-muted">Prototype state</strong>
+          <button type="button" onClick={nav.reset} className="min-h-[24px] rounded-md px-2 text-micro text-text-secondary hover:bg-bg-card-hover hover:text-text-primary">Reset</button>
         </div>
-        <p className="mt-1 text-2xs text-text-secondary" title={PROTOTYPE_QUESTION}>{variant.name}: {variant.summary}</p>
-        <p className="mt-1 truncate text-xs text-text-primary" title={positionLabel(nav.current)}>Now: {positionLabel(nav.current)}</p>
+        <p className="mt-1 text-micro text-text-secondary" title={PROTOTYPE_QUESTION}>{variant.name}: {variant.summary}</p>
+        <p className="mt-1 truncate text-micro text-text-primary" title={positionLabel(nav.current)}>Now: {positionLabel(nav.current)}</p>
       </div>
       <ol className="max-h-36 overflow-y-auto p-2">
         {nav.entries.map((entry, index) => {
@@ -398,9 +398,9 @@ export function HistoryStatePanel({ nav, variant }: { nav: NavigationController;
               <button
                 type="button"
                 onClick={() => nav.jumpTo(index)}
-                className={`flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-xs ${current ? 'bg-bg-selection text-text-primary' : future ? 'text-text-muted hover:bg-bg-card' : 'text-text-secondary hover:bg-bg-card hover:text-text-primary'}`}
+                className={`flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-micro ${current ? 'bg-bg-selection text-text-primary' : future ? 'text-text-muted hover:bg-bg-card' : 'text-text-secondary hover:bg-bg-card hover:text-text-primary'}`}
               >
-                <span className="w-5 shrink-0 font-mono text-2xs">{index + 1}</span>
+                <span className="w-5 shrink-0 font-mono text-micro">{index + 1}</span>
                 <span className="min-w-0 flex-1 truncate">{positionLabel(entry)}</span>
                 {current && <span className="shrink-0 text-accent-cyan">current</span>}
               </button>

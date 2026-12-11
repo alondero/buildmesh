@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { closeSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, readlinkSync, unlinkSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { closeSync, copyFileSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { dirname, join, relative, resolve } from 'node:path';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { runGuarded } from './ci/run-guarded.mjs';
@@ -252,6 +252,43 @@ function gateInputs(gate, snapshot, identity, tree) {
     for (const entry of snapshot) if (gateReads(gate, entry.path)) hash.update(entry.line);
   }
   return hash.digest('hex');
+}
+function filesUnder(dir) {
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir, { recursive: true, withFileTypes: true })
+    .filter(entry => entry.isFile())
+    .map(entry => relative(dir, join(entry.parentPath, entry.name)).replaceAll('\\', '/'));
+}
+function bindingExport(root, gates, snapshot, identity, tree) {
+  const rustTests = gates.find(gate => gate.tests === 'rust');
+  if (!rustTests) return null;
+  const parent = statePath(root, 'bindings');
+  const dir = join(parent, gateInputs(rustTests, snapshot, identity, tree).slice(0, 16));
+  return {
+    gate: rustTests,
+    env: { BUILDMESH_BINDINGS_EXPORT_DIR: dir },
+    rustEnv: { TS_RS_EXPORT_DIR: dir },
+    exported: () => filesUnder(dir).length > 0,
+    reset: () => {
+      rmSync(parent, { recursive: true, force: true });
+      mkdirSync(dir, { recursive: true });
+    },
+  };
+}
+function compareBindingExport(root, exportDir) {
+  const files = filesUnder(exportDir);
+  if (!files.length) throw new Error(`The Rust tests exported no bindings into ${exportDir}; rerun npm run verify so rust-tests runs again.`);
+  const generated = join(root, 'src/types/generated');
+  const drifted = files.filter(file => {
+    const current = join(generated, file);
+    return !existsSync(current) || !readFileSync(current).equals(readFileSync(join(exportDir, file)));
+  });
+  if (!drifted.length) return;
+  for (const file of drifted) {
+    mkdirSync(dirname(join(generated, file)), { recursive: true });
+    copyFileSync(join(exportDir, file), join(generated, file));
+  }
+  throw new Error(`Generated bindings are out of date: ${drifted.map(file => `src/types/generated/${file}`).join(', ')}. The Rust tests' export was written into the tree; inspect the diff and commit it.`);
 }
 function stringList(value, name) {
   if (!Array.isArray(value) || !value.length || value.some(item => typeof item !== 'string' || !item.trim())) throw new Error(`${name} must be a nonempty array of strings.`);
@@ -513,6 +550,8 @@ export async function verify(root, { base: requestedBase, full = false, repair =
   // The gate cache is keyed on the stable identity: a probe that missed its
   // deadline must not invalidate a PASS that still applies (issue #2581).
   const identity = stableIdentity(root, base);
+  const bindings = bindingExport(root, gates, snapshot, identity, tree);
+  const bindingEnv = bindings?.env ?? { BUILDMESH_BINDINGS_EXPORT_DIR: '' };
   // The receipt carries both trees: `tree` names the run that certified it,
   // `contentTree` names the code it certified. An approval is bound to the
   // second one, because a reviewer and the implementer do not share a
@@ -547,10 +586,14 @@ export async function verify(root, { base: requestedBase, full = false, repair =
   // Persist a nonpassing receipt first so an interrupted attempt cannot leave
   // yesterday's green receipt authorizing completion.
   saveJson(statePath(root, 'receipt.json'), receipt);
+  let exportReused = false;
   const execute = async (gate, isStopped) => {
     const inputs = gateInputs(gate, snapshot, identity, tree);
     const cached = cache.gates[gate.id];
-    if (gate.id !== 'known-flakes' && cached?.outcome === 'PASS' && cached.inputs === inputs) {
+    const exportKept = gate !== bindings?.gate || bindings.exported();
+    const exportCompared = gate.id !== 'binding-drift' || !bindings || exportReused;
+    if (gate.id !== 'known-flakes' && cached?.outcome === 'PASS' && cached.inputs === inputs && exportKept && exportCompared) {
+      if (gate === bindings?.gate) exportReused = true;
       const log = cached.log && existsSync(cached.log) ? cached.log : null;
       console.log(`PASS ${gate.id} (cached, inputs ${inputs.slice(0, 12)})`);
       return { ...cached, cached: true, log };
@@ -571,7 +614,9 @@ export async function verify(root, { base: requestedBase, full = false, repair =
     }
     try {
       if (slot && isStopped?.()) return null;
-      const row = { ...await runGate(root, gate, base, paths, { ...heavyGateEnv(gate, gates, availableParallelism()), ...slotEnv }, { deferIsolation: true }), inputs };
+      if (gate === bindings?.gate) bindings.reset();
+      const exportEnv = gate === bindings?.gate ? bindings.rustEnv : gate.id === 'binding-drift' ? bindingEnv : { BUILDMESH_BINDINGS_EXPORT_DIR: '' };
+      const row = { ...await runGate(root, gate, base, paths, { ...heavyGateEnv(gate, gates, availableParallelism()), ...slotEnv, ...exportEnv }, { deferIsolation: true }), inputs };
       if (slot?.queuedMs) row.queuedMs = slot.queuedMs;
       event(root, { type: 'gate', taskId: receipt.taskId, attempt: task?.verificationAttempts ?? null, ...row });
       return row;
@@ -600,7 +645,8 @@ export async function verify(root, { base: requestedBase, full = false, repair =
     // runPlan has drained both lanes. Isolated reruns cannot compete with a
     // still-running suite, and the suite itself is never repeated here.
     for (const row of receipt.gates.filter(item => item.outcome === 'FAIL' && item.failures?.length && !item.diagnosed)) {
-      await diagnoseGate(root, gates.find(gate => gate.id === row.id), row, base, {}, isolationBudget);
+      const failed = gates.find(gate => gate.id === row.id);
+      await diagnoseGate(root, failed, row, base, failed === bindings?.gate ? bindings.rustEnv : {}, isolationBudget);
       event(root, { type: 'gate-diagnosis', taskId: receipt.taskId, ...row });
       reportRow(row);
     }
@@ -958,6 +1004,7 @@ async function internalGate(root, name) {
     // already resolved to a full commit (issue #2350).
     const expected = process.env.BUILDMESH_BINDINGS_FINGERPRINT;
     if (!expected || fingerprint(root, process.env.BUILDMESH_VERIFY_BASE, 'src/types/generated/') !== expected) throw new Error('Generated bindings changed during verification; inspect the diff and rerun.');
+    if (process.env.BUILDMESH_BINDINGS_EXPORT_DIR) compareBindingExport(root, process.env.BUILDMESH_BINDINGS_EXPORT_DIR);
   } else throw new Error('Unknown internal gate.');
 }
 function parse(argv) {

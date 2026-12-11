@@ -80,7 +80,7 @@ function SignedOutView({
         type="button"
         onClick={startSignIn}
         data-testid="opencode-sign-in"
-        className="px-5 py-2.5 bg-bg-selection border border-accent-cyan font-medium text-text-primary text-base rounded-md hover:bg-bg-card-hover"
+        className="px-5 py-2.5 border border-transparent bg-accent-cyan/80 text-on-accent-cyan hover:bg-accent-cyan active:bg-accent-blue disabled:bg-bg-card-hover disabled:text-text-muted font-medium text-base rounded-md"
       >
         Sign in with OpenCode Console
       </button>
@@ -157,7 +157,7 @@ function SignedInView({
         </span>
       </div>
       {state.workspaces.length > 1 && (
-        <p className="text-xs text-text-muted mb-4">
+        <p className="text-micro text-text-muted mb-4">
           Choose which account's live usage to fetch. You can switch at any time.
         </p>
       )}
@@ -165,7 +165,7 @@ function SignedInView({
         <div className="mb-4">
           <label
             htmlFor="opencode-account-picker"
-            className="text-sm text-text-muted mr-2"
+            className="text-meta text-text-muted mr-2"
           >
             Switch account:
           </label>
@@ -217,7 +217,7 @@ function SignedInView({
           </select>
           {state.pendingWorkspaceSwitch && (
             <span
-              className="ml-3 text-xs text-text-muted"
+              className="ml-3 text-micro text-text-muted"
               data-testid="opencode-account-switch-pending"
             >
               Switching…
@@ -321,7 +321,7 @@ function SignedInExpiredView({
         <div className="mb-4">
           <label
             htmlFor="opencode-account-picker"
-            className="text-sm text-text-muted mr-2"
+            className="text-meta text-text-muted mr-2"
           >
             Switch account:
           </label>
@@ -368,7 +368,7 @@ function SignedInExpiredView({
           </select>
           {state.pendingWorkspaceSwitch && (
             <span
-              className="ml-3 text-xs text-text-muted"
+              className="ml-3 text-micro text-text-muted"
               data-testid="opencode-account-switch-pending"
             >
               Switching…
@@ -381,7 +381,7 @@ function SignedInExpiredView({
           type="button"
           onClick={startSignIn}
           data-testid="opencode-sign-in-again"
-          className="px-4 py-2 bg-bg-selection border border-accent-cyan font-medium text-text-primary text-base rounded-md hover:bg-bg-card-hover"
+          className="px-4 py-2 border border-transparent bg-accent-cyan/80 text-on-accent-cyan hover:bg-accent-cyan active:bg-accent-blue disabled:bg-bg-card-hover disabled:text-text-muted font-medium text-base rounded-md"
         >
           Sign in again
         </button>
@@ -443,7 +443,7 @@ function ErrorView({
         type="button"
         onClick={startSignIn}
         data-testid="opencode-retry"
-        className="px-4 py-2 bg-bg-selection border border-accent-cyan font-medium text-text-primary text-base rounded-md hover:bg-bg-card-hover"
+        className="px-4 py-2 border border-transparent bg-accent-cyan/80 text-on-accent-cyan hover:bg-accent-cyan active:bg-accent-blue disabled:bg-bg-card-hover disabled:text-text-muted font-medium text-base rounded-md"
       >
         Retry sign-in
       </button>

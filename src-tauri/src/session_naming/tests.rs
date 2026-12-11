@@ -107,19 +107,14 @@ async fn codex_background_naming_reads_the_final_file_and_preserves_saved_settin
             crate::env::powershell_literal(&args_file.to_string_lossy()),
         )).unwrap();
     } else {
-        std::fs::write(&script, format!(
+        crate::env::test_helpers::write_executable(&script, format!(
             "#!/bin/sh\ninput=$(cat)\ncase \"$input\" in *'Conversation messages (JSON):'*'fix background naming'*) ;; *) exit 9;; esac\n\
              [ -z \"$OPENAI_API_KEY$OPENAI_BASE_URL$BUILDMESH_SESSION_ID\" ] || exit 7\n\
              printf '%s\\n' \"$@\" > {}\nwhile [ \"$#\" -gt 0 ]; do\n\
              if [ \"$1\" = '--output-last-message' ]; then shift; printf fix-background-naming > \"$1\"; break; fi\n\
              shift\ndone\nprintf wrong-stdout-answer\n",
             shell_words::quote(&args_file.to_string_lossy()),
-        )).unwrap();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o700)).unwrap();
-        }
+        ));
     }
     let prefs = crate::preferences::AppPreferences::default();
     let mut plan = crate::preferences::launch_configurations::capture(

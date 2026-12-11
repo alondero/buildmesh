@@ -404,7 +404,7 @@ export function FileTree({
   if (errorState) {
     if (onReadError) return null;
     return (
-      <div role="alert" className="min-w-0 break-all px-3 py-4 text-status-error text-xs">
+      <div role="alert" className="min-w-0 break-all px-3 py-4 text-status-error text-micro">
         <p className="line-clamp-3" title={errorState}>Error: {errorState}</p>
         <button type="button" onClick={retryRead} className="mt-2 block min-h-[24px] rounded-md border border-border-default px-2 text-text-primary hover:bg-bg-card-hover">Retry files</button>
       </div>
@@ -413,7 +413,7 @@ export function FileTree({
 
   if (!treeState) {
     return (
-      <div className="flex items-center justify-center h-20 text-text-muted text-xs">
+      <div className="flex items-center justify-center h-20 text-text-muted text-micro">
         No files found
       </div>
     );
@@ -422,7 +422,7 @@ export function FileTree({
   return (
     <>
     {showGitStatus && statusTruncated && changedFiles !== null && (
-      <div className="px-3 py-1 text-text-muted text-2xs">
+      <div className="px-3 py-1 text-text-muted text-micro">
         Status shown for the first {changedFiles.length} of {changedTotal} changed files.
       </div>
     )}
@@ -432,7 +432,7 @@ export function FileTree({
       aria-label={rootPath ? `Files in ${rootPath}` : 'Files'}
       onKeyDown={handleKeyDown}
       onFocus={handleFocus}
-      className="text-xs font-mono"
+      className="text-micro font-mono"
     >
       {visible.map((row, index) => {
         const expanded = expandedPaths.has(row.node.path);

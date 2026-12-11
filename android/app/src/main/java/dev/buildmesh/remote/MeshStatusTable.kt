@@ -30,17 +30,17 @@ data class MeshStatus(
  */
 object MeshStatusTable {
     val entries: List<MeshStatus> = listOf(
-        MeshStatus("pending", "Starting…", 0xff7a8492L, "dashed", "◌", true),
-        MeshStatus("spawning", "Starting…", 0xff7a8492L, "dashed", "◌", true),
+        MeshStatus("pending", "Starting…", 0xff8690a0L, "dashed", "◌", true),
+        MeshStatus("spawning", "Starting…", 0xff8690a0L, "dashed", "◌", true),
         MeshStatus("running", "Running", 0xff00d4ffL, "solid", "●", false),
-        MeshStatus("idle", "Idle", 0xff00d4ffL, "ring", "○", false),
+        MeshStatus("idle", "Idle", 0xff94a3b8L, "ring", "○", false),
         MeshStatus("awaiting_input", "Needs attention", 0xfff59e0bL, "target", "●", true),
         MeshStatus("error", "Error", 0xffef4444L, "cross", "✗", false),
         MeshStatus("lost", "Lost", 0xffef4444L, "slash", "⊘", false),
         MeshStatus("suspended", "Suspended", 0xff8b5cf6L, "half", "⏸", false),
         MeshStatus("completed", "PR opened", 0xff22c55eL, "target", "✓", false),
         MeshStatus("ready", "Ready", 0xff22c55eL, "target", "✓", false),
-        MeshStatus("archived", "Archived", 0xff7a8492L, "thin", "◌", false),
+        MeshStatus("archived", "Archived", 0xff8690a0L, "thin", "◌", false),
     )
 
     /** The marker for a status this build does not know. */

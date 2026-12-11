@@ -739,17 +739,15 @@ pub(crate) fn classify_with_prompt(
     let directory = tempfile::tempdir().map_err(|error| error.to_string())?;
     let result = directory.path().join("verdict.txt");
     let cmd = launch.command(directory.path(), &result, prompt)?;
-    let output = match run_classifier_command(
-        cmd,
-        launch.stdin_prompt(prompt),
-        std::time::Duration::from_secs(30),
-    ) {
-        Ok(output) => output,
-        Err(error) => {
-            tracing::warn!("circuit evaluator({node_id}): {error}");
-            return Err(error);
-        }
-    };
+    let input = launch.stdin_prompt(prompt);
+    let output =
+        match run_classifier_command(cmd, input.as_ref(), std::time::Duration::from_secs(30)) {
+            Ok(output) => output,
+            Err(error) => {
+                tracing::warn!("circuit evaluator({node_id}): {error}");
+                return Err(error);
+            }
+        };
     let output = launch.final_output(output, &result)?;
     let parsed = parse_classification(&output);
     tracing::info!(

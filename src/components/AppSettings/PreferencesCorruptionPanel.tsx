@@ -113,7 +113,7 @@ export function PreferencesCorruptionPanel({
           Buildmesh will not overwrite it, but settings changes are disabled
           until you choose what to do.
         </span>
-        <span className="text-sm text-text-muted">
+        <span className="text-meta text-text-muted">
           {corruption.detail} ({corruption.byte_len.toLocaleString()} bytes at{' '}
           <span className="font-mono break-all">{corruption.path}</span>)
         </span>
@@ -125,7 +125,7 @@ export function PreferencesCorruptionPanel({
             type="button"
             disabled={busy}
             onClick={() => run(api.restorePreferencesBackup)}
-            className="px-3 py-1 bg-bg-selection border border-accent-cyan font-medium text-text-primary text-sm rounded-md hover:bg-bg-card-hover disabled:opacity-50"
+            className="px-3 py-1 border border-transparent bg-accent-cyan/80 text-on-accent-cyan hover:bg-accent-cyan active:bg-accent-blue disabled:bg-bg-card-hover disabled:text-text-muted font-medium text-meta rounded-md"
             data-testid="preferences-restore"
             aria-label="Restore the last-known-good settings backup"
           >
@@ -136,7 +136,7 @@ export function PreferencesCorruptionPanel({
           type="button"
           disabled={busy}
           onClick={reveal}
-          className="px-3 py-1 bg-bg-card border border-border-default font-medium text-text-primary text-sm rounded-md hover:bg-bg-card-hover disabled:opacity-50"
+          className="px-3 py-1 bg-bg-card border border-border-default font-medium text-text-primary text-meta rounded-md hover:bg-bg-card-hover disabled:opacity-50"
           data-testid="preferences-open-location"
           aria-label="Open the folder containing the settings file"
         >
@@ -146,7 +146,7 @@ export function PreferencesCorruptionPanel({
           type="button"
           disabled={busy}
           onClick={() => setConfirmingReset(true)}
-          className="px-3 py-1 bg-bg-card border border-status-error/60 font-medium text-status-error text-sm rounded-md hover:bg-bg-card-hover disabled:opacity-50"
+          className="px-3 py-1 bg-bg-card border border-status-error/60 font-medium text-status-error text-meta rounded-md hover:bg-bg-card-hover disabled:opacity-50"
           data-testid="preferences-reset"
           aria-label="Reset settings to defaults"
         >
@@ -155,19 +155,19 @@ export function PreferencesCorruptionPanel({
       </div>
 
       {corruption.backup_available ? (
-        <p className="text-sm text-text-muted">
+        <p className="text-meta text-text-muted">
           Restoring puts back the settings Buildmesh last saved successfully. The
           current file is kept as a copy either way.
         </p>
       ) : (
-        <p className="text-sm text-text-muted">
+        <p className="text-meta text-text-muted">
           No saved backup is available to restore, so the options are opening the
           file to repair it by hand, or starting from defaults.
         </p>
       )}
 
       {error && (
-        <p className="text-sm text-status-error" data-testid="preferences-corruption-error">
+        <p className="text-meta text-status-error" data-testid="preferences-corruption-error">
           {error}
         </p>
       )}
