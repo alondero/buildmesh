@@ -154,6 +154,7 @@ fn github_feed_and_git_mutation_labels_stay_out_of_the_shared_pool() {
         "drain_pending_removals",
         "get_git_status",
         "get_mesh_git_state_batch",
+        "get_repo_open_counts",
         "get_repo_pulls",
         "http_create_node",
         "http_list_pulls",

@@ -144,6 +144,7 @@ fn lane_for(label: &str) -> BlockingLane {
             | "get_pr_mergeability"
             | "get_prs_mergeability"
             | "get_repo_issues"
+            | "get_repo_open_counts"
             | "get_repo_labels"
             | "get_repo_pulls"
             | "git_sync"

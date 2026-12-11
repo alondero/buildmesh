@@ -600,6 +600,7 @@ pub fn run() {
             commands::pr::create_pr_for_node_source,
             commands::agent::create_pr_node,
             commands::pr::get_repo_issues,
+            commands::pr::get_repo_open_counts,
             commands::pr::get_open_pr_for_node,
             commands::pr::get_open_pr_remote_state_for_node,
             commands::pr::get_repo_pulls,

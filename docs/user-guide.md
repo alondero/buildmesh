@@ -306,7 +306,10 @@ Clicking outside also closes the menu.
 
 The inspector groups **Project Files** and **Agent Changes** under **Files &
 changes**, and **GitHub Issues** and **GitHub Pull Requests** under **GitHub**.
-Switch subviews inside the panel. The header shows the tool name, then its
+Switch subviews inside the panel. When the selected project has a GitHub
+remote, the GitHub subview buttons show their current open issue and pull
+request counts and refresh while the panel is open; if a count is unavailable,
+the button shows only its name. The header shows the tool name, then its
 current scope. Host-wide tools apply across projects; Mesh and Agent tools
 follow your selection. Click or tap the scope line, or focus it and press Enter
 or Space, to read full names and scope behavior. Escape closes the details while

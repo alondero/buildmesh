@@ -188,6 +188,65 @@ impl GitHubClient {
         format!("{}/graphql", self.base_url)
     }
 
+    pub(super) fn post_graphql_repository<R, V>(
+        &self,
+        query: &str,
+        variables: &V,
+        owner: &str,
+        repo: &str,
+    ) -> Result<(R, Option<String>), GitHubError>
+    where
+        R: serde::de::DeserializeOwned,
+        V: serde::Serialize,
+    {
+        #[derive(serde::Serialize)]
+        struct GraphQLRequest<'a, V> {
+            query: &'a str,
+            variables: &'a V,
+        }
+
+        let body = GraphQLRequest { query, variables };
+        let url = self.graphql_url();
+        let resp = self
+            .client
+            .post(&url)
+            .header(AUTHORIZATION, format!("Bearer {}", self.token))
+            .header(USER_AGENT, "buildmesh")
+            .header(ACCEPT, "application/vnd.github+json")
+            .json(&body)
+            .send()?;
+
+        let status = resp.status();
+        if !status.is_success() {
+            let text = resp.text().unwrap_or_default();
+            return Err(rest_failure(status, text));
+        }
+
+        let parsed: GraphQLRepositoryResponse<R> = resp.json().map_err(GitHubError::Http)?;
+        let joined_errors: Option<String> = parsed.errors.as_ref().and_then(|errors| {
+            if errors.is_empty() {
+                None
+            } else {
+                Some(
+                    errors
+                        .iter()
+                        .map(|e| e.message.as_str())
+                        .collect::<Vec<_>>()
+                        .join("; "),
+                )
+            }
+        });
+        let data = parsed.data.ok_or_else(|| {
+            GitHubError::Api(
+                status.as_u16(),
+                joined_errors
+                    .clone()
+                    .unwrap_or_else(|| "GitHub GraphQL returned no data".to_string()),
+            )
+        })?;
+        graphql_repository_or_error(data.repository, joined_errors, status.as_u16(), owner, repo)
+    }
+
     /// Verify the token is valid by calling GET /user.
     pub fn check_auth(&self) -> bool {
         let url = self.rest_url("/user");
@@ -614,6 +673,23 @@ pub fn combine_live_and_cache<T, E>(live: Result<T, E>, cache: Option<T>) -> Pro
 pub(super) fn is_rate_limit_body(body: &str) -> bool {
     let lower = body.to_ascii_lowercase();
     lower.contains("rate limit") || lower.contains("secondary rate")
+}
+
+#[derive(Debug, serde::Deserialize)]
+struct GraphQLRepositoryResponse<R> {
+    data: Option<GraphQLRepositoryData<R>>,
+    errors: Option<Vec<GraphQLResponseError>>,
+}
+
+#[derive(Debug, serde::Deserialize)]
+struct GraphQLRepositoryData<R> {
+    repository: Option<R>,
+}
+
+#[derive(Debug, serde::Deserialize)]
+struct GraphQLResponseError {
+    #[serde(default)]
+    message: String,
 }
 
 /// Non-success REST responses stay [`GitHubError::Api`]. A 429, or a body

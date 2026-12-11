@@ -7,10 +7,7 @@ use reqwest::header::{ACCEPT, AUTHORIZATION, USER_AGENT};
 use serde::{Deserialize, Serialize};
 
 use super::pagination::{require_complete_read, GitHubIncompleteReason, GitHubPageCompleteness};
-use super::sync::{
-    graphql_repository_or_error, rest_failure, GitHubClient, GitHubError,
-    HTTP_WRITE_REQUEST_TIMEOUT,
-};
+use super::sync::{rest_failure, GitHubClient, GitHubError, HTTP_WRITE_REQUEST_TIMEOUT};
 
 /// What GitHub says happened to one pull request.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -275,6 +272,12 @@ pub struct CreatePrRequest<'a> {
     pub body: &'a str,
     pub head: &'a str,
     pub base: &'a str,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OpenIssuePrCounts {
+    pub open_issues: i64,
+    pub open_pull_requests: i64,
 }
 
 impl GitHubClient {
@@ -722,6 +725,65 @@ impl GitHubClient {
         require_complete_read(page, &format!("open pull requests labelled `{label}`"))
     }
 
+    pub fn open_issue_pr_counts(
+        &self,
+        owner: &str,
+        repo: &str,
+    ) -> Result<OpenIssuePrCounts, GitHubError> {
+        #[derive(Serialize)]
+        struct Variables<'a> {
+            owner: &'a str,
+            name: &'a str,
+        }
+
+        let variables = Variables { owner, name: repo };
+        let (repository, errors) = self.post_graphql_repository::<GraphQLCountRepository, _>(
+            OPEN_COUNTS_QUERY,
+            &variables,
+            owner,
+            repo,
+        )?;
+        if let Some(msg) = &errors {
+            tracing::warn!(
+                "GitHub GraphQL partial errors while reading {owner}/{repo} open counts: {msg}"
+            );
+        }
+
+        let open_issues = match repository
+            .issues
+            .and_then(|connection| connection.total_count)
+        {
+            Some(count) => count,
+            None => {
+                return Err(GitHubError::Api(
+                    200,
+                    errors.clone().unwrap_or_else(|| {
+                        "GitHub GraphQL omitted the open issue count".to_string()
+                    }),
+                ));
+            }
+        };
+        let open_pull_requests = match repository
+            .pull_requests
+            .and_then(|connection| connection.total_count)
+        {
+            Some(count) => count,
+            None => {
+                return Err(GitHubError::Api(
+                    200,
+                    errors.unwrap_or_else(|| {
+                        "GitHub GraphQL omitted the open pull-request count".to_string()
+                    }),
+                ));
+            }
+        };
+
+        Ok(OpenIssuePrCounts {
+            open_issues,
+            open_pull_requests,
+        })
+    }
+
     /// Fetch one page of PR summaries via GitHub's GraphQL connection.
     ///
     /// A single page carries up to `first` PRs with their mergeability
@@ -756,71 +818,18 @@ impl GitHubClient {
             first: i64,
             after: Option<&'a str>,
         }
-        #[derive(Serialize)]
-        struct GraphQLRequest<'a> {
-            query: &'a str,
-            variables: Variables<'a>,
-        }
-        let body = GraphQLRequest {
-            query,
-            variables: Variables {
-                owner,
-                name: repo,
-                states: states.to_vec(),
-                first,
-                after,
-            },
+        let variables = Variables {
+            owner,
+            name: repo,
+            states: states.to_vec(),
+            first,
+            after,
         };
-        let url = self.graphql_url();
-        let resp = self
-            .client
-            .post(&url)
-            .header(AUTHORIZATION, format!("Bearer {}", self.token))
-            .header(USER_AGENT, "buildmesh")
-            .header(ACCEPT, "application/vnd.github+json")
-            .json(&body)
-            .send()?;
-
-        let status = resp.status();
-        if !status.is_success() {
-            let text = resp.text().unwrap_or_default();
-            return Err(rest_failure(status, text));
-        }
-
-        let parsed: GraphQLResponse = resp.json().map_err(GitHubError::Http)?;
-        // Join a non-empty `errors` array once — it is the error below
-        // whenever there is no usable repository to read.
-        let joined_errors: Option<String> = parsed.errors.as_ref().and_then(|errors| {
-            if errors.is_empty() {
-                None
-            } else {
-                Some(
-                    errors
-                        .iter()
-                        .map(|e| e.message.as_str())
-                        .collect::<Vec<_>>()
-                        .join("; "),
-                )
-            }
-        });
-        let data = parsed.data.ok_or_else(|| {
-            GitHubError::Api(
-                status.as_u16(),
-                joined_errors
-                    .clone()
-                    .unwrap_or_else(|| "GitHub GraphQL returned no data".to_string()),
-            )
-        })?;
         // `repository: null` WITH errors is the error itself (rate limit,
         // SAML enforcement, missing permission) — never a 404. Only an
         // error-free null repository means "no such repo".
-        let (repo_data, errors) = graphql_repository_or_error(
-            data.repository,
-            joined_errors,
-            status.as_u16(),
-            owner,
-            repo,
-        )?;
+        let (repo_data, errors) =
+            self.post_graphql_repository::<GraphQLRepository, _>(query, &variables, owner, repo)?;
         // Partial data with errors: keep the usable rows and log the
         // rest. A null node inside `nodes` is skipped per-row below,
         // so one bad PR never fails its page.
@@ -1174,24 +1183,31 @@ query PrSummaries($owner: String!, $name: String!, $states: [PullRequestState!],
 }
 "#;
 
+const OPEN_COUNTS_QUERY: &str = r#"
+query OpenCounts($owner: String!, $name: String!) {
+  repository(owner: $owner, name: $name) {
+    issues(states: OPEN) {
+      totalCount
+    }
+    pullRequests(states: OPEN) {
+      totalCount
+    }
+  }
+}
+"#;
+
 #[derive(Debug, Deserialize)]
-struct GraphQLResponse {
+struct GraphQLCountRepository {
     #[serde(default)]
-    data: Option<GraphQLData>,
-    #[serde(default)]
-    errors: Option<Vec<GraphQLError>>,
+    issues: Option<GraphQLTotalCount>,
+    #[serde(default, rename = "pullRequests")]
+    pull_requests: Option<GraphQLTotalCount>,
 }
 
 #[derive(Debug, Deserialize)]
-struct GraphQLError {
-    #[serde(default)]
-    message: String,
-}
-
-#[derive(Debug, Deserialize)]
-struct GraphQLData {
-    #[serde(default)]
-    repository: Option<GraphQLRepository>,
+struct GraphQLTotalCount {
+    #[serde(default, rename = "totalCount")]
+    total_count: Option<i64>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -2121,6 +2137,10 @@ pub(crate) mod tests {
     /// the summaries-then-detail fallback without a second server.
     pub(crate) enum Scripted {
         Page(serde_json::Value, bool, Option<String>),
+        GraphQLRepository {
+            repository: serde_json::Value,
+            expected_query_fragments: &'static [&'static str],
+        },
         Detail,
         /// GET `/repos/{o}/{r}/pulls?head=<encoded>&state=open&per_page=1`
         /// — 200 OK with the given JSON array body. `expected_head` is the
@@ -2262,6 +2282,29 @@ pub(crate) mod tests {
                                         }
                                     }
                                 }
+                            }
+                        });
+                        let bytes = serde_json::to_vec(&body).expect("serialise");
+                        ("HTTP/1.1 200 OK\r\n".to_string(), bytes)
+                    }
+                    Scripted::GraphQLRepository {
+                        repository,
+                        expected_query_fragments,
+                    } => {
+                        assert!(
+                            request_line.starts_with("POST "),
+                            "scripted a GraphQL repository but client sent: {}",
+                            request_line.trim()
+                        );
+                        for fragment in expected_query_fragments {
+                            assert!(
+                                body_text.contains(fragment),
+                                "GraphQL request must contain {fragment:?}, got: {body_text}"
+                            );
+                        }
+                        let body = serde_json::json!({
+                            "data": {
+                                "repository": repository,
                             }
                         });
                         let bytes = serde_json::to_vec(&body).expect("serialise");

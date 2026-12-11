@@ -8,7 +8,7 @@
 
 pub(crate) use crate::services::github::feeds::{
     get_pr_files_blocking, get_pr_mergeability_blocking, get_prs_mergeability_blocking,
-    get_repo_issues_blocking, get_repo_pulls_blocking,
+    get_repo_issues_blocking, get_repo_open_counts_blocking, get_repo_pulls_blocking,
 };
 pub use crate::services::github::pr_workflow::PrSourceError;
 pub(crate) use crate::services::github::pr_workflow::{
@@ -19,8 +19,8 @@ pub(crate) use crate::services::github::pr_workflow::{
 pub(crate) use crate::services::github::repository::resolve_github_owner_repo;
 
 use crate::services::github::wire::{
-    CreatePrResult, GitHubIssueFeed, GitHubPullRequestFeed, OpenPrLookup, OpenPrRemoteState,
-    PrFileFeed, PrMergeability, PrMergeabilityEntry,
+    CreatePrResult, GitHubIssueFeed, GitHubOpenCounts, GitHubPullRequestFeed, OpenPrLookup,
+    OpenPrRemoteState, PrFileFeed, PrMergeability, PrMergeabilityEntry,
 };
 use tauri::command;
 
@@ -32,6 +32,14 @@ use tauri::command;
 pub async fn get_repo_issues(mesh_id: i64) -> Result<GitHubIssueFeed, String> {
     crate::commands::run_blocking("get_repo_issues", move || get_repo_issues_blocking(mesh_id))
         .await
+}
+
+#[command]
+pub async fn get_repo_open_counts(mesh_id: i64) -> Result<Option<GitHubOpenCounts>, String> {
+    crate::commands::run_blocking("get_repo_open_counts", move || {
+        get_repo_open_counts_blocking(mesh_id)
+    })
+    .await
 }
 
 /// Get pull requests for a mesh, filtered by `state` (`"open"` or `"closed"`).

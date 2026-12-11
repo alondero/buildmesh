@@ -2,8 +2,8 @@
 
 use super::repository::*;
 use super::wire::{
-    GitHubIssue, GitHubIssueFeed, GitHubPullRequest, GitHubPullRequestFeed, PrFileEntry,
-    PrFileFeed, PrMergeability, PrMergeabilityEntry,
+    GitHubIssue, GitHubIssueFeed, GitHubOpenCounts, GitHubPullRequest, GitHubPullRequestFeed,
+    PrFileEntry, PrFileFeed, PrMergeability, PrMergeabilityEntry,
 };
 use crate::db;
 
@@ -28,6 +28,26 @@ pub(crate) fn empty_feed_completeness() -> GitHubPageCompleteness {
 /// wraps it in `spawn_blocking` (see [`crate::commands::run_blocking`]).
 pub(crate) fn get_repo_issues_blocking(mesh_id: i64) -> Result<GitHubIssueFeed, String> {
     get_repo_issues_filtered_blocking(mesh_id, Some(true))
+}
+
+pub(crate) fn get_repo_open_counts_blocking(
+    mesh_id: i64,
+) -> Result<Option<GitHubOpenCounts>, String> {
+    let mesh = db::get_mesh_by_id(mesh_id).map_err(|e| e.to_string())?;
+
+    let Some((owner, repo)) = resolve_owner_repo(&mesh.path)? else {
+        return Ok(None);
+    };
+
+    let counts = GitHubClient::new()
+        .map_err(|e| e.to_string())?
+        .open_issue_pr_counts(&owner, &repo)
+        .map_err(|e| e.to_string())?;
+
+    Ok(Some(GitHubOpenCounts {
+        open_issues: counts.open_issues,
+        open_pull_requests: counts.open_pull_requests,
+    }))
 }
 
 pub(crate) fn get_repo_issues_filtered_blocking(
