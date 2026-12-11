@@ -135,7 +135,7 @@ export function categoryAccent(category: NodeCategory): {
       };
     case 'join':
       return {
-        graphic: 'text-accent-violet', // allow-graphic-violet: category glyph, not label text
+        graphic: 'text-accent-violet',
         text: 'text-accent-violet-strong',
         bg: 'bg-accent-violet',
         border: 'border-accent-violet',

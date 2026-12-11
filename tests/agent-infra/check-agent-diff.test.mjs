@@ -130,9 +130,6 @@ test('allows unchanged legacy code, deletions, reasoned exceptions, and paths wi
   assert.match(run.stdout, /passed/);
 });
 
-// Issue #2825: the graphic violet step is not a text colour. The rule is a
-// changed-line check so legacy lines stay put and a graphic consumer can opt
-// out with a reason.
 test('a changed line painting text with the graphic violet step is rejected (#2825)', () => {
   const source = [
     '<span className="text-accent-violet">Review</span>',
@@ -150,7 +147,6 @@ test('a changed line painting text with the graphic violet step is rejected (#28
   assert.deepEqual(only(4), [], 'washes, rings and borders are graphic, not text');
   assert.deepEqual(only(5), [], 'a documented graphic consumer is exempt');
   assert.equal(violetTextViolations(file, source, new Set([1, 2, 3, 4, 5])).length, 2);
-  // A diff-scoped rule never looks at a line this change did not add.
   assert.deepEqual(violetTextViolations(file, source, new Set()), []);
   assert.deepEqual(violetTextViolations('src/App.css', '.text-accent-violet { color: red; }', new Set([1])), []);
 });
