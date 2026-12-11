@@ -105,3 +105,95 @@ fn devin_circuit_report_uses_the_shared_transcript_format() {
     assert!(report.is_devin_final_reply());
     assert!(report.is_current());
 }
+
+fn node_without_session(provider: Provider) -> AgentNode {
+    AgentNode {
+        provider: provider.to_string(),
+        ..devin_node_without_session()
+    }
+}
+
+#[test]
+fn a_transcriptless_provider_is_unsupported_without_reading_disk() {
+    let node = node_without_session(Provider::Dsh);
+    assert_eq!(
+        transcript_tail(&node, 10),
+        TranscriptTail::Unavailable {
+            reason: UnavailableReason::Unsupported
+        }
+    );
+    assert!(digest_enrichment(&node).is_none());
+}
+
+#[test]
+fn freebuff_provider_passes_the_transcript_capability_gate() {
+    let node = node_without_session(Provider::Freebuff);
+    assert_eq!(
+        transcript_tail(&node, 10),
+        TranscriptTail::Unavailable {
+            reason: UnavailableReason::NoSession
+        }
+    );
+    assert_eq!(
+        digest_enrichment(&node),
+        Some(TranscriptTail::Unavailable {
+            reason: UnavailableReason::NoSession
+        })
+    );
+}
+
+fn node_with_session(provider: Provider, session: &str) -> AgentNode {
+    AgentNode {
+        cli_session_id: Some(session.into()),
+        ..node_without_session(provider)
+    }
+}
+
+#[test]
+fn unwired_harness_report_is_explicitly_unsupported_not_another_parser() {
+    use crate::services::transcript_reader::report_snapshot::ReportReadError;
+    for provider in [Provider::Kimi, Provider::Dsh, Provider::Terminal] {
+        let label = format!("{provider:?}");
+        assert_eq!(
+            circuit_report_snapshot(&node_with_session(provider, "sid")).err(),
+            Some(ReportReadError::Unsupported),
+            "{label} has no wired report adapter"
+        );
+    }
+}
+
+#[test]
+fn unwired_harness_dispatch_preserves_the_spine_and_flags_unavailable() {
+    use crate::coordinator::node_digest::{layered, Enrichment, EnrichmentUnavailable};
+    use crate::models::SessionStatus;
+
+    for provider in [Provider::Kimi, Provider::Dsh, Provider::Terminal] {
+        let mut node = node_with_session(provider, "a-claude-session-id");
+        node.id = 1877;
+        node.name = "Waiting node".into();
+        node.status = SessionStatus::AwaitingInput;
+        assert_eq!(TranscriptFormat::for_harness(&node.provider), None);
+        let rich = digest_enrichment(&node);
+        let changed_at = chrono::DateTime::parse_from_rfc3339("2026-09-23T10:00:00Z")
+            .unwrap()
+            .with_timezone(&chrono::Utc);
+        let digest = layered(&node, "Transcript mesh", changed_at, rich.as_ref());
+        assert_eq!(digest.id, 1877);
+        assert_eq!(digest.name, "Waiting node");
+        assert_eq!(digest.mesh, "Transcript mesh");
+        assert_eq!(digest.status, "awaiting_input");
+        assert!(digest.needs_feedback);
+        assert_eq!(digest.waiting_since, Some(changed_at));
+        assert_eq!(digest.last_activity, changed_at);
+        assert_eq!(
+            digest.enrichment,
+            Enrichment::Unavailable {
+                reason: EnrichmentUnavailable::Unsupported,
+            }
+        );
+        assert_eq!(
+            transcript_tail(&node, 1),
+            TranscriptTail::unavailable(UnavailableReason::Unsupported)
+        );
+    }
+}

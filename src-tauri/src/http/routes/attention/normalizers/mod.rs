@@ -10,6 +10,7 @@ mod grok;
 mod kimi;
 mod mcode;
 mod opencode;
+mod perch;
 
 use super::common::*;
 use serde_json::Value;
@@ -83,6 +84,10 @@ fn dispatch(provider: &str) -> Option<Normalizer> {
         "devin" => Normalizer {
             parse: devin::parse,
             classify: devin::classify,
+        },
+        "perch" => Normalizer {
+            parse: perch::parse,
+            classify: perch::classify,
         },
         _ => return None,
     })

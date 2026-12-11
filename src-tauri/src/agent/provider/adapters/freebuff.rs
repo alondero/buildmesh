@@ -47,7 +47,38 @@ impl AgentProvider for FreebuffAdapter {
             std::sync::LazyLock::new(|| crate::agent::capabilities::HarnessDescriptor {
                 supports_resume: true,
                 auto_resume_on_startup: true,
-                produces_readable_transcript: false,
+                circuit_observation: {
+                    use crate::circuit::strategy::{
+                        FinalReportSource, NativePull, ObservationStrategy, OwnedWorkCoverage,
+                        PullSource, ReconciliationPolicy, StrategyNotes, TurnIdentity,
+                    };
+                    const FREEBUFF_OWNERSHIP_LIMIT: &str = "Freebuff saved a completed foreground turn, but its chat file exposes no complete child/background registry. Inspect the agent and Recheck evidence; this turn does not establish assigned-work completion.";
+                    ObservationStrategy {
+                        pull: PullSource::NativeTurnCompletion(NativePull {
+                            source: "freebuff_chat_saved",
+                            recheck_source: "freebuff_chat_foreground_recheck",
+                            label: "Freebuff",
+                            ownership_limit: FREEBUFF_OWNERSHIP_LIMIT,
+                        }),
+                        turn_identity: TurnIdentity::None,
+                        owned_work: OwnedWorkCoverage::Unavailable {
+                            reason: "chat files do not expose a complete child/background registry",
+                        },
+                        final_report: FinalReportSource::PullMessage,
+                        reconciliation: ReconciliationPolicy {
+                            yielded_budget_ms: 60_000,
+                        },
+                        passive_watcher: None,
+                        notes: StrategyNotes {
+                            foreground: "Whole-document chat pull (Freebuff 0.2.38 saves chat-messages.json when a turn ends), fenced by input, session incarnation and the answering message's time",
+                            owned_work: "chat files do not expose a complete child/background registry",
+                            final_report: "Scrubbed final text of the last complete assistant message in the chat file",
+                            reconciliation: "Bounded native chat pull with session, input, timestamp and file-stability fences",
+                        },
+                        ..ObservationStrategy::UNWIRED
+                    }
+                },
+                produces_readable_transcript: true,
                 supports_model_override: true,
                 supports_extra_args: true,
                 supports_prefill: false,
@@ -137,22 +168,30 @@ impl AgentProvider for FreebuffAdapter {
             .filter(|effort| !effort.is_empty());
         let dir = settings_dir(input.node_id)
             .ok_or("Buildmesh application data directory is unavailable")?;
-        let seeded = dir.join(SETTINGS_FILE).is_file();
-        if model.is_none() && effort.is_none() && !seeded {
-            return Ok(None);
-        }
         let canonical = canonical_config_dir(&input.resolved.spawn_path);
-        let carry_over = (!seeded && matches!(input.session, SessionIdModeRef::Resume { .. }))
-            .then(|| project_name(&input.resolved.spawn_path))
-            .flatten();
-        prepare_settings_dir(
-            &dir,
-            canonical.as_deref(),
-            model,
-            effort,
-            carry_over.as_deref(),
-        )
-        .map_err(|error| format!("Could not prepare Freebuff launch settings: {error}"))?;
+        let private = model.is_some() || effort.is_some() || dir.join(SETTINGS_FILE).is_file();
+        if private {
+            prepare_settings_dir(&dir, canonical.as_deref(), model, effort)
+                .map_err(|error| format!("Could not prepare Freebuff launch settings: {error}"))?;
+        }
+        let (store, fallback) = if private {
+            (Some(dir.as_path()), canonical.as_deref())
+        } else {
+            (canonical.as_deref(), None)
+        };
+        if let (Some(store), Some(project), Some(binding)) = (
+            store,
+            project_name(&input.resolved.spawn_path),
+            chat_binding(input.session),
+        ) {
+            if let Err(error) = bind_chat(store, fallback, &project, binding) {
+                tracing::warn!(
+                    node_id = input.node_id,
+                    %error,
+                    "Freebuff chat could not be bound to the node's session id; --continue falls back to the most recent chat"
+                );
+            }
+        }
         Ok(None)
     }
 
@@ -175,6 +214,111 @@ impl AgentProvider for FreebuffAdapter {
 
 const SETTINGS_FILE: &str = "settings.json";
 const AUTH_FILES: &[&str] = &["credentials.json", "device-key.json"];
+const CHAT_MESSAGES_FILE: &str = "chat-messages.json";
+const CHAT_STATE_FILES: &[&str] = &["run-state.json", CHAT_MESSAGES_FILE];
+const UNUSED_SEED_AGE_SECS: u64 = 86_400;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ChatBinding<'a> {
+    Fresh(&'a str),
+    Resume(&'a str),
+}
+
+fn chat_binding(session: SessionIdModeRef<'_>) -> Option<ChatBinding<'_>> {
+    match session {
+        SessionIdModeRef::Assign(id) => Some(ChatBinding::Fresh(id)),
+        SessionIdModeRef::Resume { id, .. } => Some(ChatBinding::Resume(id)),
+        SessionIdModeRef::None => None,
+    }
+}
+
+fn chats_dir(store: &Path, project: &str) -> PathBuf {
+    store.join("projects").join(project).join("chats")
+}
+
+fn chat_folder_name(id: &str) -> Option<&str> {
+    let id = id.trim();
+    (!id.is_empty() && id != "." && id != ".." && !id.contains(['/', '\\'])).then_some(id)
+}
+
+fn chat_saved_at(chat: &Path) -> Option<std::time::SystemTime> {
+    CHAT_STATE_FILES
+        .iter()
+        .filter_map(|name| std::fs::metadata(chat.join(name)).ok()?.modified().ok())
+        .max()
+}
+
+fn latest_chat(store: &Path, project: &str) -> Option<PathBuf> {
+    std::fs::read_dir(chats_dir(store, project))
+        .ok()?
+        .filter_map(Result::ok)
+        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
+        .filter_map(|entry| Some((chat_saved_at(&entry.path())?, entry.path())))
+        .max_by_key(|(saved_at, _)| *saved_at)
+        .map(|(_, chat)| chat)
+}
+
+fn bind_chat(
+    store: &Path,
+    fallback: Option<&Path>,
+    project: &str,
+    binding: ChatBinding<'_>,
+) -> std::io::Result<()> {
+    let (id, adopt) = match binding {
+        ChatBinding::Fresh(id) => (id, false),
+        ChatBinding::Resume(id) => (id, true),
+    };
+    let Some(id) = chat_folder_name(id) else {
+        return Ok(());
+    };
+    let chat = chats_dir(store, project).join(id);
+    if chat_saved_at(&chat).is_some() {
+        return Ok(());
+    }
+    if adopt {
+        let source = fallback
+            .map(|fallback| chats_dir(fallback, project).join(id))
+            .filter(|own| chat_saved_at(own).is_some())
+            .or_else(|| latest_chat(store, project))
+            .or_else(|| fallback.and_then(|fallback| latest_chat(fallback, project)));
+        if let Some(source) = source {
+            return copy_dir_all(&source, &chat);
+        }
+    }
+    std::fs::create_dir_all(&chat)?;
+    let seed = chat.join(CHAT_MESSAGES_FILE);
+    std::fs::write(&seed, "[]")?;
+    std::fs::File::options()
+        .write(true)
+        .open(&seed)?
+        .set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(UNUSED_SEED_AGE_SECS))
+}
+
+fn newest_chat_messages(stores: &[PathBuf], project: &str, id: &str) -> Option<PathBuf> {
+    stores
+        .iter()
+        .map(|store| chats_dir(store, project).join(id).join(CHAT_MESSAGES_FILE))
+        .filter_map(|messages| {
+            Some((
+                std::fs::metadata(&messages).ok()?.modified().ok()?,
+                messages,
+            ))
+        })
+        .max_by_key(|(saved_at, _)| *saved_at)
+        .map(|(_, messages)| messages)
+}
+
+pub(crate) fn locate_chat_messages(session_id: &str, node_path: &str) -> Option<PathBuf> {
+    let id = chat_folder_name(session_id)?;
+    let project = project_name(node_path)?;
+    let mut stores: Vec<PathBuf> = canonical_config_dir(node_path).into_iter().collect();
+    if let Some(entries) = crate::preferences::app_data_dir()
+        .and_then(|root| std::fs::read_dir(root.join("freebuff-settings")).ok())
+    {
+        stores.extend(entries.filter_map(Result::ok).map(|entry| entry.path()));
+    }
+    newest_chat_messages(&stores, &project, id)
+}
 
 fn settings_dir(node_id: i64) -> Option<PathBuf> {
     crate::preferences::app_data_dir()
@@ -214,17 +358,10 @@ fn prepare_settings_dir(
     canonical: Option<&Path>,
     model: Option<&str>,
     effort: Option<&str>,
-    carry_over_project: Option<&str>,
 ) -> std::io::Result<()> {
     std::fs::create_dir_all(dir)?;
-    let created = !dir.join(SETTINGS_FILE).is_file();
     let mut settings = match canonical {
         Some(canonical) => {
-            if created {
-                if let Some(project) = carry_over_project {
-                    copy_latest_chat(canonical, project, dir);
-                }
-            }
             for name in AUTH_FILES {
                 copy_if_missing_or_newer(&canonical.join(name), &dir.join(name));
             }
@@ -292,26 +429,6 @@ fn copy_if_missing_or_newer(source: &Path, target: &Path) {
         }
     }
     let _ = std::fs::copy(source, target);
-}
-
-fn copy_latest_chat(canonical: &Path, project: &str, dir: &Path) {
-    let chats = canonical.join("projects").join(project).join("chats");
-    let Ok(entries) = std::fs::read_dir(&chats) else {
-        return;
-    };
-    let latest = entries
-        .filter_map(Result::ok)
-        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
-        .max_by_key(|entry| entry.file_name());
-    let Some(latest) = latest else {
-        return;
-    };
-    let target = dir
-        .join("projects")
-        .join(project)
-        .join("chats")
-        .join(latest.file_name());
-    let _ = copy_dir_all(&latest.path(), &target);
 }
 
 fn copy_dir_all(source: &Path, target: &Path) -> std::io::Result<()> {

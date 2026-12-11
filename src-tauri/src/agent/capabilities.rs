@@ -1174,7 +1174,7 @@ mod tests {
         assert!(freebuff.supports_resume);
         assert!(freebuff.auto_resume_on_startup);
         assert!(!freebuff.requires_attention_hook);
-        assert!(!freebuff.produces_readable_transcript);
+        assert!(freebuff.produces_readable_transcript);
         assert!(freebuff.supports_model_override);
         assert!(freebuff.supports_effort_override);
         assert!(freebuff.supports_extra_args);
@@ -1314,7 +1314,7 @@ mod tests {
         assert_eq!(perch.harness_id, "perch");
         assert!(perch.supports_resume);
         assert!(perch.auto_resume_on_startup);
-        assert!(!perch.requires_attention_hook);
+        assert!(perch.requires_attention_hook);
         assert!(!perch.supports_passive_turn_watcher);
         assert!(perch.supports_native_turn_pull);
         assert!(perch.produces_readable_transcript);

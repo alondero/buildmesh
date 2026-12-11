@@ -982,7 +982,7 @@ jobs:
   # fails with a reason instead.
   rust-bindings:
     name: Rust tests + TS bindings
-    needs: [quality, rust-build, rust-tests, rust-nonshard, changes, macos-candidate-audit-test]
+    needs: [quality, rust-build, rust-tests, rust-nonshard, changes, macos-candidate-audit-test, macos-candidate-audit-fallback]
     if: always() && inputs.profile == 'full' && !(needs.changes.outputs.rust == 'false' && needs.changes.result == 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -1002,6 +1002,7 @@ jobs:
           RUST_TESTS_RESULT: ${{ needs.rust-tests.result }}
           RUST_NONSHARD_RESULT: ${{ needs.rust-nonshard.result }}
           MACOS_AUDIT_RESULT: ${{ needs.macos-candidate-audit-test.result }}
+          MACOS_AUDIT_FALLBACK_RESULT: ${{ needs.macos-candidate-audit-fallback.result }}
           CHANGES_RESULT: ${{ needs.changes.result }}
           RUST_CHANGED: ${{ needs.changes.outputs.rust }}
           EVENT_NAME: ${{ github.event_name }}
@@ -1018,11 +1019,11 @@ jobs:
             echo "::error::quality=$QUALITY_RESULT rust-build=$RUST_BUILD_RESULT rust-tests=$RUST_TESTS_RESULT rust-nonshard=$RUST_NONSHARD_RESULT - the Rust suite is not fully green."
             exit 1
           fi
-          if [ "$EVENT_NAME" = pull_request ] && [ "$MACOS_AUDIT_RESULT" != success ]; then
-            echo "::error::macos-candidate-audit-test=$MACOS_AUDIT_RESULT - the native macOS candidate audit did not pass."
+          if [ "$EVENT_NAME" = pull_request ] && [ "$MACOS_AUDIT_RESULT" != success ] && [ "$MACOS_AUDIT_FALLBACK_RESULT" != success ]; then
+            echo "::error::macos-candidate-audit-test=$MACOS_AUDIT_RESULT macos-candidate-audit-fallback=$MACOS_AUDIT_FALLBACK_RESULT - the native macOS candidate audit did not pass."
             exit 1
           fi
-          echo "rust=$RUST_CHANGED quality=$QUALITY_RESULT rust-build=$RUST_BUILD_RESULT rust-tests=$RUST_TESTS_RESULT rust-nonshard=$RUST_NONSHARD_RESULT macos-candidate-audit-test=$MACOS_AUDIT_RESULT"
+          echo "rust=$RUST_CHANGED quality=$QUALITY_RESULT rust-build=$RUST_BUILD_RESULT rust-tests=$RUST_TESTS_RESULT rust-nonshard=$RUST_NONSHARD_RESULT macos-candidate-audit-test=$MACOS_AUDIT_RESULT macos-candidate-audit-fallback=$MACOS_AUDIT_FALLBACK_RESULT"
 
   # Issue #1257 — the Playwright verify-smoke spec (issue #157) was
   # designed to run WITHOUT a Rust compile — it boots just Vite and
@@ -1260,6 +1261,67 @@ jobs:
           set -euo pipefail
           # This throwaway key only enables archive generation; its signature
           # intentionally does not match the app's release updater public key.
+          export TAURI_SIGNING_PRIVATE_KEY="$RUNNER_TEMP/macos-audit-test.key"
+          npm run tauri -- build --debug --target x86_64-apple-darwin --config src-tauri/tauri.macos-release-intel.conf.json
+          bundle_root="src-tauri/target/x86_64-apple-darwin/debug/bundle"
+          find "$bundle_root" -type f \( -name '*.dmg' -o -name '*.app.tar.gz' -o -name '*.app.tar.gz.sig' \) | sort | tee "$RUNNER_TEMP/macos-intel-bundle-files.txt"
+          version="$(node -p "JSON.parse(require('node:fs').readFileSync('src-tauri/tauri.conf.json', 'utf8')).version")"
+          test -n "$(find "$bundle_root" -type f -name "Buildmesh_${version}_x64.dmg" -print -quit)"
+          test -n "$(find "$bundle_root" -type f -name 'Buildmesh.app.tar.gz' -print -quit)"
+          if find "$bundle_root" -type f -name "Buildmesh_${version}_x86_64.dmg" -print -quit | grep -q .; then
+            echo "::error::Tauri emitted an unexpected x86_64 DMG suffix"
+            exit 1
+          fi
+
+  macos-candidate-audit-fallback:
+    name: macOS candidate audit fallback (Intel runner)
+    needs: [changes, macos-candidate-audit-test]
+    if: ${{ !cancelled() && (needs.macos-candidate-audit-test.result == 'abandoned' || needs.macos-candidate-audit-test.result == 'cancelled') && ((github.event_name == 'pull_request' && needs.changes.outputs.rust != 'false') || (github.event_name != 'pull_request' && (github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main'))) }}
+    runs-on: macos-15-intel
+    timeout-minutes: 35
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+      CARGO_INCREMENTAL: "0"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: "22"
+
+      - name: Run the native candidate audit CLI success path
+        run: node --test tests/agent-infra/macos-candidate-audit.test.mjs
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@89b12181fb390509a0842a86cc55eeb8eb928c1d # stable
+        with:
+          targets: x86_64-apple-darwin
+
+      - name: Cache the Intel Rust dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: "src-tauri -> target"
+          shared-key: macos-intel-audit
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Install frontend dependencies
+        uses: ./.github/actions/install-frontend-deps
+
+      - name: Generate a disposable updater signing key
+        shell: bash
+        run: npm run tauri -- signer generate --ci --write-keys "$RUNNER_TEMP/macos-audit-test.key"
+
+      - name: Build and list the native Intel bundle assets
+        shell: bash
+        run: |
+          set -euo pipefail
           export TAURI_SIGNING_PRIVATE_KEY="$RUNNER_TEMP/macos-audit-test.key"
           npm run tauri -- build --debug --target x86_64-apple-darwin --config src-tauri/tauri.macos-release-intel.conf.json
           bundle_root="src-tauri/target/x86_64-apple-darwin/debug/bundle"

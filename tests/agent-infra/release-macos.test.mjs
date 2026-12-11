@@ -158,7 +158,8 @@ test('native PR verification exercises the audit CLI and reports real Intel bund
   const marker = '\n  macos-candidate-audit-test:\n';
   const start = verifyWorkflow.indexOf(marker);
   assert.notEqual(start, -1, 'verify.yml has no macOS candidate audit job');
-  const job = verifyWorkflow.slice(start);
+  const fallbackStart = verifyWorkflow.indexOf('\n  macos-candidate-audit-fallback:\n');
+  const job = fallbackStart === -1 ? verifyWorkflow.slice(start) : verifyWorkflow.slice(start, fallbackStart);
   assert.match(job, /needs: changes/);
   assert.match(job, /github\.event_name == 'pull_request' && needs\.changes\.outputs\.rust != 'false'/);
   // A pull request can restore a cache but cannot publish one the next
@@ -168,7 +169,7 @@ test('native PR verification exercises the audit CLI and reports real Intel bund
   assert.match(job, /save-if: \$\{\{ github\.ref == 'refs\/heads\/main' \}\}/);
   assert.match(job, /CARGO_PROFILE_DEV_DEBUG: "0"/);
   assert.doesNotMatch(job, /shared-key: linux-rust-target/);
-  assert.match(job, /runs-on: macos-15/);
+  assert.match(job, /runs-on: macos-15\n/);
   assert.match(job, /node --test tests\/agent-infra\/macos-candidate-audit\.test\.mjs/);
   assert.match(job, /npm run tauri -- build --debug --target x86_64-apple-darwin/);
   assert.match(job, /Buildmesh_\$\{version\}_x64\.dmg/);
@@ -176,10 +177,33 @@ test('native PR verification exercises the audit CLI and reports real Intel bund
 
   const gate = verifyWorkflow.match(/\n {2}rust-bindings:\n([\s\S]*?)(?=\n {2}[a-z][\w-]*:\n)/)?.[1];
   assert.ok(gate, 'verify.yml has no Rust tests + TS bindings aggregate');
-  assert.match(gate, /needs:\s+\[quality,\s+rust-build,\s+rust-tests,\s+rust-nonshard,\s+changes,\s+macos-candidate-audit-test\]/);
+  assert.match(gate, /needs:\s+\[quality,\s+rust-build,\s+rust-tests,\s+rust-nonshard,\s+changes,\s+macos-candidate-audit-test,\s+macos-candidate-audit-fallback\]/);
   assert.match(gate, /MACOS_AUDIT_RESULT: \$\{\{ needs\.macos-candidate-audit-test\.result \}\}/);
-  assert.match(gate, /if\s+\[\s+"\$EVENT_NAME"\s+=\s+pull_request\s+\]\s+&&\s+\[\s+"\$MACOS_AUDIT_RESULT"\s+!=\s+success\s+\];\s+then/);
+  assert.match(gate, /MACOS_AUDIT_FALLBACK_RESULT: \$\{\{ needs\.macos-candidate-audit-fallback\.result \}\}/);
+  assert.match(gate, /if\s+\[\s+"\$EVENT_NAME"\s+=\s+pull_request\s+\]\s+&&\s+\[\s+"\$MACOS_AUDIT_RESULT"\s+!=\s+success\s+\]\s+&&\s+\[\s+"\$MACOS_AUDIT_FALLBACK_RESULT"\s+!=\s+success\s+\];\s+then/);
   assert.match(gate, /the native macOS candidate audit did not pass/);
+});
+
+test('an abandoned Apple Silicon audit job falls back to a native Intel runner', () => {
+  const marker = '\n  macos-candidate-audit-fallback:\n';
+  const start = verifyWorkflow.indexOf(marker);
+  assert.notEqual(start, -1, 'verify.yml has no Intel fallback for the macOS candidate audit job');
+  const job = verifyWorkflow.slice(start);
+  assert.match(job, /needs:\s+\[changes,\s+macos-candidate-audit-test\]/);
+  assert.match(job, /!cancelled\(\)/);
+  assert.match(job, /needs\.macos-candidate-audit-test\.result == 'abandoned'/);
+  assert.match(job, /needs\.macos-candidate-audit-test\.result == 'cancelled'/);
+  assert.match(job, /github\.event_name == 'pull_request' && needs\.changes\.outputs\.rust != 'false'/);
+  assert.match(job, /github\.event_name != 'pull_request' && \(github\.event_name == 'workflow_dispatch' \|\| github\.ref == 'refs\/heads\/main'\)/);
+  assert.match(job, /runs-on: macos-15-intel/);
+  assert.match(job, /shared-key: macos-intel-audit/);
+  assert.doesNotMatch(job, /shared-key: macos-intel-cross-audit/);
+  assert.doesNotMatch(job, /shared-key: linux-rust-target/);
+  assert.match(job, /save-if: \$\{\{ github\.ref == 'refs\/heads\/main' \}\}/);
+  assert.match(job, /node --test tests\/agent-infra\/macos-candidate-audit\.test\.mjs/);
+  assert.match(job, /npm run tauri -- build --debug --target x86_64-apple-darwin/);
+  assert.match(job, /Buildmesh_\$\{version\}_x64\.dmg/);
+  assert.match(job, /Buildmesh\.app\.tar\.gz/);
 });
 
 test('the release guide records that only main publishes the Intel bundle cache', () => {
@@ -194,6 +218,10 @@ test('the release guide records that only main publishes the Intel bundle cache'
   assert.match(section, /That key is not\s+`linux-rust-target`/);
   assert.match(section, /A pull request restores that entry and must not save one\./);
   assert.match(section, /github\.ref == 'refs\/heads\/main'/);
+  assert.match(section, /macos-candidate-audit-fallback/);
+  assert.match(section, /macos-15-intel/);
+  assert.match(section, /shared-key: macos-intel-audit/);
+  assert.match(section, /abandoned/);
 });
 
 // The load-bearing invariant of the whole change: three jobs write one

@@ -333,7 +333,8 @@ after restart reads it with that same declaration. The operator diagnostics
 inspected version and platform. Adding a harness means declaring a strategy in
 its adapter, not editing the worker.
 
-Perch has no hook or passive watcher. Its native pull reads the atomically
+Perch's state report feeds node attention only; it is not Circuit evidence.
+For a Circuit, Perch's native pull reads the atomically
 rewritten `~/.perch/threads/<scope>/<thread-id>.json` document: a completion
 is admitted only when `inFlightTurn` is absent or null, the document's latest
 assistant text is the report, and the ordinary input/session/file-stability
@@ -341,10 +342,20 @@ fences still bind it to the current submission. The document carries no owned
 child/background registry or per-turn token, so ownership stays explicitly
 uncovered and turn identity is session-fenced rather than authoritative.
 
+Freebuff has no hook or passive watcher. Its native pull reads the whole
+`chat-messages.json` of the chat bound to the node's session id, which Freebuff
+0.2.38 rewrites when a turn ends. A completion is admitted only when the last
+message is an assistant message marked `isComplete` with visible text; an
+error entry, an unanswered prompt or an unfinished message is not one. The
+completion time is the file's save time, never earlier than the time embedded
+in the answering message's id, so the ordinary input, session-incarnation and
+file-stability fences bind it to the current submission. The file carries no
+child or background registry, so ownership stays explicitly uncovered.
+
 ## Result-file turn completion
 
 A harness with no attention hook, no passive watcher and no native pull
-(DeepSeek Harness and Freebuff) has no native mechanism wired in Buildmesh to
+(DeepSeek Harness) has no native mechanism wired in Buildmesh to
 tell a Circuit that its turn ended. Such a harness still writes files, so the
 [handoff file](circuits.md) a result contract
 already asks for is its turn signal. `HarnessCapabilities::supports_result_file_handoff`
