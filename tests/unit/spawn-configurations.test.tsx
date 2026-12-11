@@ -37,11 +37,6 @@ async function openModelPicker() {
   fireEvent.click(await screen.findByRole('button', { name: 'Model', exact: true }));
 }
 
-// Model discovery starts from an effect after the launch-target request
-// settles, so the call is not late when it is missing: the run is early. Polling
-// the spy with waitFor's default budget made a correct run fail when the verify
-// gates contended for the CPU (#2932). The mock now signals its own call, and
-// the test waits for that event instead of a timer.
 function deferCatalogDiscovery() {
   let resolveStarted!: () => void;
   const started = new Promise<void>((resolve) => { resolveStarted = resolve; });
