@@ -32,11 +32,13 @@ grid splitters.
   them on `mouseup` and on unmount mid-drag. `throttle: 'raf'` coalesces moves
   for grids where each move re-renders several cards.
 
-`useResizeWidth` measures synchronously in a layout effect before first paint.
-The `ResizeObserver`'s first callback is asynchronous, so without that
-measurement a narrow pane would paint one frame with every header chip visible.
-A width tier that must mount a different control (two mounted pickers would
-both answer one open request) uses `useMinWidth`, which follows `matchMedia`.
+`useResizeWidth` returns a callback ref and measures synchronously when React
+attaches it before first paint. The `ResizeObserver`'s first callback is
+asynchronous, so without that measurement a narrow pane would paint one frame
+at the widest header layout. The callback stores the host element in state,
+so attaching a replacement host re-runs observer attachment explicitly. A width
+tier that must mount a different control (two mounted pickers would both answer
+one open request) uses `useMinWidth`, which follows `matchMedia`.
 
 ## Menus, positioning and Escape
 

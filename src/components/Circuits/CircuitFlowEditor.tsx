@@ -130,8 +130,8 @@ export function CircuitFlowEditor(props: CircuitFlowEditorProps) {
 }
 
 function CircuitFlowEditorInner({ circuit, runs, onClose, onSaved }: CircuitFlowEditorProps) {
-  const editorRef = useRef<HTMLDivElement>(null);
-  const compact = useResizeWidth(editorRef) < 1100;
+  const [editorWidth, editorRef] = useResizeWidth<HTMLDivElement>();
+  const compact = editorWidth < 1100;
   const readOnly = circuit.is_preset;
   const openCircuitEditor = useUIStore((state) => state.openCircuitEditor);
   const { screenToFlowPosition } = useReactFlow();

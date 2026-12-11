@@ -114,8 +114,7 @@ export function GridNodeHeader({ nodeId, titleNodeId = nodeId, activity, attenti
   const meshesById = useMeshStore(s => s.meshesById);
   const isSingleMode = useUIStore(s => s.viewMode === 'single');
   const exitSingleMode = useUIStore(s => s.exitSingleMode);
-  const headerRef = useRef<HTMLDivElement>(null);
-  const width = useResizeWidth(headerRef);
+  const [width, headerRef] = useResizeWidth<HTMLDivElement>();
   const providerList = useProviderList();
   const regen = useRegenerateAction(node, providerList);
   const gitPath = node ? getNodeGitPath(node) : null;

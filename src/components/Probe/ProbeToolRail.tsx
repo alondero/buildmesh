@@ -1,5 +1,5 @@
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent, FocusEvent as ReactFocusEvent, ReactNode } from 'react';
 import { useUIStore } from '../../stores/uiStore';
 import type { ProbeTab } from '../../lib/probeContext';
@@ -47,7 +47,12 @@ export function ProbeToolRail({ narrow, trailing }: { narrow: boolean; trailing?
     if (width <= 0) return;
     setTabGeometry((prev) => (prev.tab === width && prev.gap === gap ? prev : { tab: width, gap }));
   }, [hasTabs]);
-  const capacity = probeRailCapacity(useResizeWidth(tablistRef), tabGeometry.tab, tabGeometry.gap);
+  const [tablistWidth, measureTablist] = useResizeWidth<HTMLDivElement>();
+  const setTablistRef = useCallback((element: HTMLDivElement | null) => {
+    tablistRef.current = element;
+    measureTablist(element);
+  }, [measureTablist]);
+  const capacity = probeRailCapacity(tablistWidth, tabGeometry.tab, tabGeometry.gap);
   const tabs = visibleProbeRailTabs(workingSet, probeTab, capacity);
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuFocusTab, setMenuFocusTab] = useState<ProbeTab>(
@@ -207,7 +212,7 @@ export function ProbeToolRail({ narrow, trailing }: { narrow: boolean; trailing?
     >
       <div className="flex items-center gap-1 px-1.5 py-1">
         <div
-          ref={tablistRef}
+          ref={setTablistRef}
           role="tablist"
           aria-label="Probe destinations"
           className="flex items-center gap-1 min-w-0 flex-1"

@@ -79,9 +79,13 @@ function ProbePanelContent() {
   // the overflow-hidden section) so the `-left-1` extension actually
   // reaches the gap with the center workspace instead of being clipped.
   const panelRef = useRef<HTMLDivElement>(null);
+  const [measuredWidth, measurePanel] = useResizeWidth<HTMLDivElement>();
+  const setPanelRef = useCallback((element: HTMLDivElement | null) => {
+    panelRef.current = element;
+    measurePanel(element);
+  }, [measurePanel]);
   const resolveWidth = useCallback((next: number) => preferredDockWidth(panelRef.current, next), []);
   const { width: bodyWidth, isResizing, handleMouseDown, setWidth: setBodyWidth } = useProbeResize(undefined, resolveWidth);
-  const measuredWidth = useResizeWidth(panelRef);
   const renderedWidth = Number.isFinite(measuredWidth) ? measuredWidth : bodyWidth;
   // Scope comes from the shared resolver so Host probes never inherit a Mesh name.
   const context = useProbeContext();
@@ -151,7 +155,7 @@ function ProbePanelContent() {
     // open; since the whole inspector unmounts on close, nothing else
     // lingers in the layout.
     <div
-      ref={panelRef}
+      ref={setPanelRef}
       data-workspace-dock
       className="relative h-full min-w-[240px] shrink animate-slide-in-right"
       style={{ width: bodyWidth }}
