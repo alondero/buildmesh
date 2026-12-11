@@ -436,6 +436,22 @@ time is not evidence that the renderer recovered. Slow application handlers do
 not trigger it, because blanking the WebView would conceal application-code
 evidence without repairing it.
 
+Each cycle records its own before and after in `buildmesh.log`, which is kept
+for weeks, unlike the renderer health file, which rotates within days. The
+trigger line carries the keyboard and pointer statistics of every evidence
+window (`w1_kb=`, `w1_ptr=`, `w2_kb=`, ...), in the same block format as
+`ev_kb=` on the health line. The sampler window that is open when the cycle
+completes began at the trigger, so it can hold interactions and late event
+timings from before the reset; it is skipped. The next window with any
+interaction is logged once as
+`first interactive window after visibility cycle lag=yes|no ev_kb=... ev_ptr=...`.
+`lag=no` with a keyboard `p50` of a few milliseconds is the evidence that the
+reset repaired that session; `lag=yes` means the visibility transition did not
+clear the stall. A failed cycle writes no outcome line. `npm run diag:report`
+counts the trigger line as the renderer recovery incident; its evidence column
+is cut at 480 characters, so read the second window's statistics from
+`buildmesh.log`.
+
 The cycle is visible as a brief blanking of the interface. If you are
 investigating a slow session, capture first (`npm run diag:capture`) unless
 typing is already unusable: the recovery is the point where the compositor

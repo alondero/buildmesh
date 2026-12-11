@@ -257,7 +257,7 @@ export function percentile(sorted: readonly number[], q: number): number {
   return sorted[index];
 }
 
-function statsBlock(stats: InteractionStats): string {
+export function formatInteractionStats(stats: InteractionStats): string {
   return [
     `n:${stats.count}`,
     `p50:${round(stats.p50)}`,
@@ -310,8 +310,8 @@ export function formatRendererHealthLine(sample: RendererHealthSample): string {
     `heap_mb=${heap}`,
     `term=${gauges.attachedTerminals}`,
     `webgl=${gauges.liveWebglRenderers}`,
-    `ev_kb=${statsBlock(sample.keyboard)}`,
-    `ev_ptr=${statsBlock(sample.pointer)}`,
+    `ev_kb=${formatInteractionStats(sample.keyboard)}`,
+    `ev_ptr=${formatInteractionStats(sample.pointer)}`,
     `lf=n:${sample.longFrames.count}/total_ms:${round(sample.longFrames.totalMs)}/max_ms:${round(sample.longFrames.maxMs)}`,
     `act=${activity}`,
     `ipc=${ipc}`,

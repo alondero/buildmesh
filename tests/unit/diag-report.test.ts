@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { RendererRecoveryController } from '../../src/lib/diagnostics/rendererRecovery';
 
 const require = createRequire(import.meta.url);
 const { DatabaseSync } = require('node:sqlite') as typeof import('node:sqlite');
@@ -206,6 +207,32 @@ describe('diag:report CLI', () => {
     expect(report().anomalies).toMatchObject([{
       id: 'webview-process-failed', measured: 3, firstSeen: first, lastSeen: last,
       evidence: [expect.stringContaining('ProcessFailed: renderer'), expect.stringContaining('ProcessFailed: GPU')],
+    }]);
+  });
+
+  it('counts a renderer recovery once from the lines the recovery controller writes', async () => {
+    const messages: string[] = [];
+    const lag = {
+      count: 4, p50: 35, p90: 60, max: 90, processingP50: 0.5, processingP90: 2, processingMax: 3,
+      presentationP50: 40, presentationP90: 70, presentationMax: 95,
+    };
+    const healthy = { ...lag, p50: 1, p90: 2, max: 3, presentationP50: 8, presentationP90: 12, presentationMax: 14 };
+    const quiet = { ...lag, count: 0 };
+    const controller = new RendererRecoveryController({
+      recover: () => Promise.resolve(), now: () => 1_000, log: message => messages.push(message),
+    });
+    controller.observeInteractionStats(lag, quiet);
+    controller.observeInteractionStats(lag, quiet);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    controller.observeInteractionStats(lag, quiet);
+    controller.observeInteractionStats(healthy, quiet);
+    expect(messages).toHaveLength(3);
+
+    log('buildmesh.log', messages.map((message, index) => traced(stamp(`09:15:1${index}`), 'frontend', message)).join(''));
+
+    expect(report().anomalies).toMatchObject([{
+      id: 'renderer-recovery', measured: 1, firstSeen: stamp('09:15:10'), lastSeen: stamp('09:15:10'),
+      evidence: [expect.stringContaining('w2_kb=n:4/p50:35')],
     }]);
   });
 

@@ -127,6 +127,98 @@ describe('RendererRecoveryController', () => {
     await new Promise(resolve => setTimeout(resolve, 0));
   });
 
+  const kbLagBlock = 'n:4/p50:35/p90:60/max:0/proc_p50:0/proc_p90:2/proc_max:0/pres_p50:40/pres_p90:70/pres_max:0';
+  const kbHealthyBlock = 'n:4/p50:1/p90:2/max:0/proc_p50:0/proc_p90:1/proc_max:0/pres_p50:8/pres_p90:12/pres_max:0';
+  const quietBlock = 'n:0/p50:0/p90:0/max:0/proc_p50:0/proc_p90:0/proc_max:0/pres_p50:0/pres_p90:0/pres_max:0';
+
+  function recordingController(recover: () => Promise<unknown>, now: () => number) {
+    const log = vi.fn<(message: string) => void>();
+    const controller = new RendererRecoveryController({ recover, now, cooldownMs: 60_000, log });
+    const messages = () => log.mock.calls.map(([message]) => message);
+    return { controller, messages };
+  }
+
+  it('records the statistics of the evidence windows that triggered the cycle', async () => {
+    let now = 1_000;
+    const { controller, messages } = recordingController(vi.fn().mockResolvedValue(undefined), () => now);
+
+    controller.observeInteractionStats(compositorLag, quiet);
+    controller.observeInteractionStats(compositorLag, quiet);
+    controller.observeInteractionStats(compositorLag, quiet);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    now += 20_000;
+    controller.observeInteractionStats(compositorLag, quiet);
+    controller.observeInteractionStats(compositorLag, quiet);
+    now += 41_000;
+    const lastWindow = stats({ ...compositorLag, p50: 50 });
+    controller.observeInteractionStats(lastWindow, quiet);
+
+    const triggers = messages().filter(message => message.includes('cycling WebView visibility'));
+    expect(triggers[0]).toBe(
+      '[renderer-recovery] compositor-style input lag persisted; cycling WebView visibility '
+        + `evidence_windows=2 w1_kb=${kbLagBlock} w1_ptr=${quietBlock} w2_kb=${kbLagBlock} w2_ptr=${quietBlock}`,
+    );
+    expect(triggers[1]).toBe(
+      '[renderer-recovery] compositor-style input lag persisted; cycling WebView visibility '
+        + `evidence_windows=2 w1_kb=${kbLagBlock} w1_ptr=${quietBlock} `
+        + `w2_kb=${kbLagBlock.replace('p50:35', 'p50:50')} w2_ptr=${quietBlock}`,
+    );
+    await new Promise(resolve => setTimeout(resolve, 0));
+  });
+
+  const outcomesOf = (messages: () => string[]) => messages().filter(message => message.includes('after visibility cycle'));
+
+  it('records the first interactive window that starts after the cycle completed, once', async () => {
+    let finishCycle: () => void = () => undefined;
+    const recover = vi.fn(() => new Promise<void>(resolve => { finishCycle = resolve; }));
+    const { controller, messages } = recordingController(recover, () => 1_000);
+
+    controller.observeInteractionStats(compositorLag, quiet);
+    controller.observeInteractionStats(compositorLag, quiet);
+    controller.observeInteractionStats(compositorLag, quiet);
+    expect(outcomesOf(messages)).toEqual([]);
+
+    finishCycle();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    const windowOpenAtCompletion = stats({ ...compositorLag, count: 2 });
+    controller.observeInteractionStats(windowOpenAtCompletion, quiet);
+    controller.observeInteractionStats(quiet, quiet);
+    expect(outcomesOf(messages)).toEqual([]);
+
+    controller.observeInteractionStats(healthyInteraction, quiet);
+    controller.observeInteractionStats(compositorLag, quiet);
+    expect(outcomesOf(messages)).toEqual([
+      `[renderer-recovery] first interactive window after visibility cycle lag=no ev_kb=${kbHealthyBlock} ev_ptr=${quietBlock}`,
+    ]);
+  });
+
+  it('reports a recovery outcome that still shows the compositor lag shape', async () => {
+    const { controller, messages } = recordingController(vi.fn().mockResolvedValue(undefined), () => 1_000);
+
+    controller.observeInteractionStats(compositorLag, quiet);
+    controller.observeInteractionStats(compositorLag, quiet);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    controller.observeInteractionStats(healthyInteraction, quiet);
+    controller.observeInteractionStats(compositorLag, quiet);
+
+    expect(outcomesOf(messages)).toEqual([
+      `[renderer-recovery] first interactive window after visibility cycle lag=yes ev_kb=${kbLagBlock} ev_ptr=${quietBlock}`,
+    ]);
+  });
+
+  it('writes no recovery outcome when the visibility cycle failed', async () => {
+    const { controller, messages } = recordingController(vi.fn().mockRejectedValue(new Error('restore failed')), () => 1_000);
+
+    controller.observeInteractionStats(compositorLag, quiet);
+    controller.observeInteractionStats(compositorLag, quiet);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    controller.observeInteractionStats(healthyInteraction, quiet);
+    controller.observeInteractionStats(healthyInteraction, quiet);
+
+    expect(messages()).toContain('[renderer-recovery] WebView visibility cycle failed: Error: restore failed');
+    expect(outcomesOf(messages)).toEqual([]);
+  });
+
   it('stays inactive in a Windows browser that only has the mock IPC bridge', () => {
     runtime.isTauriRuntime.mockReturnValue(false);
     const original = Object.getOwnPropertyDescriptor(window.navigator, 'userAgent');
