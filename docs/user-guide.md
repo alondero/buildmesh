@@ -98,10 +98,10 @@ provider's account console, quota documentation, or subscription settings instea
 Custom providers and externally managed billing omit the link. The browser uses
 its own login; choose the same account or workspace as the meter.
 
-Each meter's label row shows how long until it resets, such as **resets in
-3h 12m**; hover the countdown for the local reset date and time. The countdown
-updates while the tab is open and disappears once the reset time passes, until
-the next refresh brings the new period.
+Each meter shows how long until it resets in a clock chip beside its percentage,
+such as **3h 12m**; hover the chip for the local reset date and time. The
+countdown updates while the tab is open and disappears once the reset time
+passes, until the next refresh brings the new period.
 
 OpenCode Go usage follows your OpenCode login automatically. Connect
 **OpenCode Console** and select the workspace with your Go subscription.
