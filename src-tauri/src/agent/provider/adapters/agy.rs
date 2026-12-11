@@ -19,6 +19,14 @@ use std::path::Path;
 pub struct AgyAdapter;
 pub static AGY: AgyAdapter = AgyAdapter;
 
+impl crate::agent::provider::PromptAcceptanceReceipt
+    for crate::services::agy_session::PromptReceipt
+{
+    fn accepted(&self) -> bool {
+        crate::services::agy_session::PromptReceipt::accepted(self)
+    }
+}
+
 const AGY_EFFORT_LEVELS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
 
 fn split_effort_qualified_model(model: &str) -> Option<(&str, &'static str)> {
@@ -541,6 +549,25 @@ impl AgentProvider for AgyAdapter {
 
     fn model_encodes_effort(&self, model: &str) -> bool {
         split_effort_qualified_model(model).is_some()
+    }
+
+    fn prompt_acceptance_receipt(
+        &self,
+        node_id: i64,
+        prompt: &str,
+        context: crate::agent::provider::PromptAcceptanceContext,
+    ) -> Result<Option<Box<dyn crate::agent::provider::PromptAcceptanceReceipt>>, String> {
+        let node = crate::db::get_agent_node_by_id(node_id).map_err(|error| error.to_string())?;
+        crate::services::agy_session::PromptReceipt::capture(
+            &node,
+            prompt,
+            context == crate::agent::provider::PromptAcceptanceContext::StartupPrefill,
+        )
+        .map(|receipt| {
+            receipt.map(|receipt| {
+                Box::new(receipt) as Box<dyn crate::agent::provider::PromptAcceptanceReceipt>
+            })
+        })
     }
 
     fn prefill_args(&self, text: &str) -> Vec<String> {

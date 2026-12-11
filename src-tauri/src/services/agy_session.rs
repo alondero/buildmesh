@@ -53,7 +53,7 @@
 
 use std::collections::HashMap;
 use std::fs;
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -66,6 +66,165 @@ const RETRY_DELAYS_MS: &[u64] = &[500, 1_000, 2_000, 4_000];
 /// steps; bounding the read keeps a huge resumed transcript from stalling the
 /// poller on every retry.
 const SCAN_LINE_BUDGET: usize = 25;
+
+#[derive(Debug)]
+pub(crate) struct PromptReceipt {
+    node_id: i64,
+    brain_dir: Option<PathBuf>,
+    prompt: String,
+    state: std::sync::Mutex<PromptReceiptState>,
+}
+
+#[derive(Debug)]
+struct PromptReceiptState {
+    session_id: Option<String>,
+    offset: u64,
+    accepted: bool,
+}
+
+impl PromptReceipt {
+    pub(crate) fn capture(
+        node: &crate::models::AgentNode,
+        prompt: &str,
+        startup_prefill: bool,
+    ) -> Result<Option<Self>, String> {
+        let session_id = node
+            .cli_session_id
+            .as_deref()
+            .filter(|id| !id.is_empty())
+            .map(str::to_owned);
+        if session_id.is_none() && !startup_prefill {
+            return Err(
+                "Antigravity session identity is unavailable; follow-up was not staged".into(),
+            );
+        }
+        let directory = crate::env::node_working_path(node).spawn_path;
+        let brain_dir = crate::env::agy_brain_dir_for_env(node.env, &directory);
+        let Some(brain_dir) = brain_dir else {
+            return if startup_prefill {
+                Ok(None)
+            } else {
+                Err(
+                    "Antigravity transcript directory is unavailable; follow-up was not staged"
+                        .into(),
+                )
+            };
+        };
+        let offset = session_id
+            .as_deref()
+            .and_then(|id| {
+                crate::services::transcript_reader::adapters::agy::agy_locator_in(&brain_dir, id)
+            })
+            .and_then(|path| fs::metadata(path).ok().map(|metadata| metadata.len()))
+            .unwrap_or(0);
+        Ok(Some(Self {
+            node_id: node.id,
+            brain_dir: Some(brain_dir),
+            prompt: canonical_prompt_text(prompt),
+            state: std::sync::Mutex::new(PromptReceiptState {
+                session_id,
+                offset,
+                accepted: false,
+            }),
+        }))
+    }
+
+    pub(crate) fn accepted(&self) -> bool {
+        let mut state = match self.state.lock() {
+            Ok(state) => state,
+            Err(_) => return false,
+        };
+        if state.accepted {
+            return true;
+        }
+        let Ok(node) = crate::db::get_agent_node_by_id(self.node_id) else {
+            return false;
+        };
+        let Some(current_session) = node
+            .cli_session_id
+            .as_deref()
+            .filter(|id| !id.is_empty())
+            .map(str::to_owned)
+        else {
+            return false;
+        };
+        match state.session_id.as_deref() {
+            Some(expected) if expected != current_session => return false,
+            Some(_) => {}
+            None => state.session_id = Some(current_session.clone()),
+        }
+        let Some(brain_dir) = self.brain_dir.as_deref() else {
+            return false;
+        };
+        let Some(path) = crate::services::transcript_reader::adapters::agy::agy_locator_in(
+            brain_dir,
+            &current_session,
+        ) else {
+            return false;
+        };
+        if scan_prompt_acceptance(&path, &mut state.offset, &self.prompt) {
+            state.accepted = true;
+            true
+        } else {
+            false
+        }
+    }
+}
+
+pub(crate) fn scan_prompt_acceptance(path: &Path, offset: &mut u64, prompt: &str) -> bool {
+    let Ok(metadata) = fs::metadata(path) else {
+        return false;
+    };
+    if metadata.len() < *offset {
+        *offset = 0;
+    }
+    let Ok(mut file) = fs::File::open(path) else {
+        return false;
+    };
+    if file.seek(SeekFrom::Start(*offset)).is_err() {
+        return false;
+    }
+    let mut reader = BufReader::new(file);
+    let mut line = String::new();
+    loop {
+        line.clear();
+        let read = match reader.read_line(&mut line) {
+            Ok(0) | Err(_) => return false,
+            Ok(read) => read,
+        };
+        if !line.ends_with('\n') {
+            return false;
+        }
+        *offset += read as u64;
+        let Ok(record) = serde_json::from_str::<serde_json::Value>(&line) else {
+            continue;
+        };
+        if record.get("source").and_then(|source| source.as_str()) != Some("USER_EXPLICIT") {
+            continue;
+        }
+        let Some(content) = record.get("content").and_then(|content| content.as_str()) else {
+            continue;
+        };
+        if agy_user_input_accepts_prompt(content, prompt) {
+            return true;
+        }
+    }
+}
+
+fn canonical_prompt_text(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn agy_user_input_accepts_prompt(content: &str, canonical_prompt: &str) -> bool {
+    let request = content
+        .strip_prefix("<USER_REQUEST>\n")
+        .and_then(|rest| {
+            rest.split_once("\n</USER_REQUEST>")
+                .map(|(request, _)| request)
+        })
+        .unwrap_or(content);
+    canonical_prompt_text(request) == canonical_prompt
+}
 
 /// One Antigravity conversation candidate found under the brain root.
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -496,6 +496,12 @@ pub trait PromptAcceptanceReceipt: Send {
     fn accepted(&self) -> bool;
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PromptAcceptanceContext {
+    EstablishedTurn,
+    StartupPrefill,
+}
+
 /// Behaviour an agent provider must declare.
 ///
 /// Implementations live as zero-sized structs under `adapters/`, exposed as
@@ -665,6 +671,7 @@ pub trait AgentProvider: Send + Sync {
         &self,
         _node_id: i64,
         _prompt: &str,
+        _context: PromptAcceptanceContext,
     ) -> Result<Option<Box<dyn PromptAcceptanceReceipt>>, String> {
         Ok(None)
     }

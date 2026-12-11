@@ -27,6 +27,7 @@ Review of Antigravity CLI (`agy`) integration with Buildmesh, covering lifecycle
 | **Reasoning Effort** | **Active (#1286)** | Closed vocabulary `low`, `medium`, `high`, `xhigh`, `max` via `--effort`; Launch Configurations discover exact effort-qualified model slugs from `agy models` when available. A qualified slug such as `gemini-4-neon-low` carries the effort, so launch resolution does not add an independent `--effort` layer to it. Live ACP evidence uses High as the default thought level when offered, so a grouped catalog entry without an explicit effort uses the High slug; a singleton effort-qualified id such as `gpt-oss-120b-medium` remains one fixed exact model rather than a one-choice adjustable group |
 | **Native Sandbox** | **Active (#1287)** | Forwarded via `--sandbox` when mesh sandbox toggle is on |
 | **Transcript Reader** | **Active (#1283)** | `TranscriptFormat::Agy` reads `~/.gemini/antigravity-cli/brain/<id>/.system_generated/logs/transcript.jsonl` |
+| **Prompt Acceptance Receipt** | **Active** | Delivery verification scans the durable `USER_EXPLICIT` transcript step for the submitted prompt; PTY output is not acceptance evidence because the TUI can stay quiet while the model works |
 
 ## Background inference transport
 

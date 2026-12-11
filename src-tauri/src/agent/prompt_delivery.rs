@@ -130,6 +130,7 @@ struct LiveDelivery<'a> {
     output: Arc<OutputObservation>,
     adapter: &'a dyn AgentProvider,
     capture_receipt: bool,
+    acceptance_context: crate::agent::provider::PromptAcceptanceContext,
     receipt: std::cell::RefCell<Option<Box<dyn crate::agent::provider::PromptAcceptanceReceipt>>>,
 }
 
@@ -167,9 +168,11 @@ impl DeliveryIo for LiveDelivery<'_> {
     }
     fn prepare_receipt(&self, prompt: &PreparedPrompt) -> Result<(), String> {
         if self.capture_receipt {
-            *self.receipt.borrow_mut() = self
-                .adapter
-                .prompt_acceptance_receipt(self.node_id, prompt.text())?;
+            *self.receipt.borrow_mut() = self.adapter.prompt_acceptance_receipt(
+                self.node_id,
+                prompt.text(),
+                self.acceptance_context,
+            )?;
         }
         Ok(())
     }
@@ -221,10 +224,12 @@ fn deliver_to_process(
         output: Arc::clone(&process.delivery_output),
         adapter,
         capture_receipt: request.observation == ObservationRequirement::Required
-            && !matches!(
-                request.mode,
-                DeliveryMode::Prefilled | DeliveryMode::AutoSubmitted
-            ),
+            && request.mode != DeliveryMode::AutoSubmitted,
+        acceptance_context: if request.mode == DeliveryMode::Prefilled {
+            crate::agent::provider::PromptAcceptanceContext::StartupPrefill
+        } else {
+            crate::agent::provider::PromptAcceptanceContext::EstablishedTurn
+        },
         receipt: Default::default(),
     };
     execute(&io, adapter, &request, stamp)
@@ -549,11 +554,9 @@ fn execute(
             progress = DeliveryProgress::AutoSubmitted;
             return Ok(());
         }
+        io.prepare_receipt(request.prompt)
+            .map_err(DeliveryStop::Unverified)?;
         if request.mode != DeliveryMode::Prefilled {
-            // Capture after boot has established the native session identity,
-            // before writing this prompt (an older matching receipt is stale).
-            io.prepare_receipt(request.prompt)
-                .map_err(DeliveryStop::Unverified)?;
             let readiness = paste_readiness(
                 adapter,
                 request.prompt.text(),
