@@ -99,7 +99,9 @@ export function collectMarkdownFiles(root = repoRoot) {
   ];
   return [
     ...collected,
-    ...['README.md', 'CONTRIBUTING.md', 'CONTEXT.md', 'SECURITY.md', 'CODE_OF_CONDUCT.md']
+    ...walkMarkdown(resolve(root, '.claude')),
+    ...walkMarkdown(resolve(root, 'src-tauri', 'fuzz')),
+    ...['README.md', 'CONTRIBUTING.md', 'CONTEXT.md', 'SECURITY.md', 'CODE_OF_CONDUCT.md', 'CLAUDE.md']
       .map((file) => resolve(root, file))
       .filter(existsSync),
   ];
@@ -170,6 +172,10 @@ export function checkDocumentationImpact({ changedFiles = [], commitMessages = [
   ];
 }
 
+function isMachineLocalTarget(target) {
+  return /^file:/i.test(target) || /^(?:[a-z]:[\\/]|\\\\[^\\/])/i.test(target);
+}
+
 function isExternalTarget(target) {
   return /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(target);
 }
@@ -191,6 +197,10 @@ export function checkLocalLinks({ root = repoRoot, files = collectMarkdownFiles(
   for (const source of files) {
     const markdown = readFileSync(source, 'utf8');
     for (const { target, image, alt } of extractMarkdownLinks(markdown)) {
+      if (isMachineLocalTarget(target)) {
+        failures.push(`${relative(root, source)}: machine-local ${image ? 'image' : 'link'} "${target}" is not portable; use a repository-relative path`);
+        continue;
+      }
       if (isExternalTarget(target)) continue;
       const fragmentIndex = target.indexOf('#');
       const fragment = fragmentIndex === -1 ? '' : target.slice(fragmentIndex + 1);

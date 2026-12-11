@@ -414,6 +414,29 @@ async function preflight(root, gate, extraEnv) {
   }
   return null;
 }
+export const HOST_ENV_VARS = [
+  'BUILDMESH_PORT',
+  'BUILDMESH_SESSION_ID',
+  'FORCE_COLOR',
+  'BUILDMESH_PREFILL',
+  'CLAUDECODE',
+  'CLAUDE_CODE_CHILD_SESSION',
+  'CLAUDE_CODE_SESSION_ID',
+  'CLAUDE_CODE_SESSION_ATTENDED',
+  'CLAUDE_CODE_BRIDGE_SESSION_ID',
+  'CLAUDE_CODE_ENTRYPOINT',
+  'CLAUDE_CODE_EXECPATH',
+  'CLAUDE_CODE_MESSAGING_TOKEN',
+  'CLAUDE_CODE_MESSAGING_SOCKET',
+  'CLAUDE_PID',
+  'CLAUDE_EFFORT',
+];
+
+export function clearHostEnvironment(env = process.env) {
+  for (const key of HOST_ENV_VARS) delete env[key];
+  return env;
+}
+
 export async function runGate(root, gate, base, paths = [], extraEnv = {}, { deferIsolation = false, isolationBudget = {} } = {}) {
   mkdirSync(statePath(root, 'logs'), { recursive: true });
   const log = statePath(root, `logs/${Date.now()}-${gate.id}.log`);
@@ -1068,8 +1091,7 @@ async function main() {
     }
     process.env.NODE_ENV = 'test';
     process.env.NO_COLOR = '1';
-    delete process.env.FORCE_COLOR;
-    delete process.env.BUILDMESH_PREFILL;
+    clearHostEnvironment();
     // Match the existing Windows wrapper's native tool selection.
     if (process.platform === 'win32' && existsSync('C:/Program Files/Git/cmd/git.exe')) process.env.PATH = `C:/Program Files/Git/cmd;C:/Program Files/Git/usr/bin;${process.env.PATH}`;
     let result;

@@ -5,12 +5,12 @@ import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { join, posix } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { changedPaths, completion, contentTree, fingerprint, identityMismatch, prPreflight, runGate, runIdentity, scopePaths, verify, waitForVerify } from '../../scripts/harness.mjs';
+import { changedPaths, clearHostEnvironment, completion, contentTree, fingerprint, identityMismatch, prPreflight, runGate, runIdentity, scopePaths, verify, waitForVerify } from '../../scripts/harness.mjs';
 import { AGENT_TEST_GATE_MINUTES, executedTests, formatDiffPaths, gateReads, planGates } from '../../scripts/harness-plan.mjs';
 import { acquireSlot, heavyGateEnv, heavyGateLimit, runPlan, slotHolders } from '../../scripts/harness-lanes.mjs';
 import { testConcurrency } from '../../scripts/rust-test-shards.mjs';
 import { fastGates, frontendInScope, lintablePaths, planChecks, rustModule, rustPathModules, rustScope } from '../../scripts/harness-check.mjs';
-import { conptyPrerequisite, gatePassed, isolatedCommand, isolateTests, knownFlakes, readTestReport, reportsRuntimeError, rustFailures, validateFlakeIssues, vitestReport } from '../../scripts/harness-test-failures.mjs';
+import { conptyPrerequisite, flakeIssueLoader, gatePassed, githubToken, isolatedCommand, isolateTests, knownFlakes, readTestReport, reportsRuntimeError, rustFailures, validateFlakeIssues, vitestReport } from '../../scripts/harness-test-failures.mjs';
 import { VERSION as CONPTY_VERSION } from '../../scripts/prepare-conpty.mjs';
 import { decide as formatDecision } from '../../.claude/hooks/guard-rustfmt.mjs';
 
@@ -165,6 +165,56 @@ test('known flakes reference open GitHub issues and reject closed issues or PRs'
   await validateFlakeIssues(entries);
   await assert.rejects(validateFlakeIssues({ test: 1 }, async () => ({ state: 'closed' })), /open issue/);
   await assert.rejects(validateFlakeIssues({ test: 1 }, async () => ({ state: 'open', pull_request: {} })), /open issue/);
+});
+
+test('the known-flake lookup reads a token from the environment or the gh CLI and names the credential on rejection', async () => {
+  assert.equal(githubToken({ GH_TOKEN: 'explicit' }, () => 'cli'), 'explicit');
+  assert.equal(githubToken({ GITHUB_TOKEN: 'fallback' }, () => 'cli'), 'fallback');
+  assert.equal(githubToken({}, () => 'cli'), 'cli');
+  assert.equal(githubToken({}, () => null), null);
+
+  const authorized = [];
+  const load = flakeIssueLoader({
+    env: {},
+    readGhToken: () => 'from-gh',
+    fetchImpl: async (url, init) => { authorized.push({ url, init }); return { ok: true, json: async () => ({ state: 'open' }) }; },
+  });
+  assert.deepEqual(await load(2222), { state: 'open' });
+  assert.equal(authorized[0].init.headers.Authorization, 'Bearer from-gh');
+
+  const anonymous = [];
+  await flakeIssueLoader({
+    env: {},
+    readGhToken: () => null,
+    fetchImpl: async (url, init) => { anonymous.push(init); return { ok: true, json: async () => ({ state: 'open' }) }; },
+  })(2222);
+  assert.equal('Authorization' in anonymous[0].headers, false);
+
+  await assert.rejects(
+    flakeIssueLoader({ env: {}, readGhToken: () => null, fetchImpl: async () => ({ ok: false, status: 403 }) })(2222),
+    /HTTP 403[\s\S]*No GitHub credential was available[\s\S]*Set GH_TOKEN, or run gh auth login/,
+  );
+  await assert.rejects(
+    flakeIssueLoader({ env: { GH_TOKEN: 'stale' }, fetchImpl: async () => ({ ok: false, status: 401 }) })(2222),
+    /HTTP 401[\s\S]*credential was rejected or rate-limited[\s\S]*Set GH_TOKEN/,
+  );
+});
+
+test('a verify run clears host variables that would otherwise change gate results', () => {
+  const env = {
+    BUILDMESH_PORT: '3000',
+    BUILDMESH_SESSION_ID: 'agent-session',
+    FORCE_COLOR: '1',
+    BUILDMESH_PREFILL: '1',
+    CLAUDE_CODE_ENTRYPOINT: 'cli',
+    CLAUDE_PID: '1234',
+    KEEP: 'unrelated',
+  };
+  assert.equal(clearHostEnvironment(env), env);
+  for (const key of ['BUILDMESH_PORT', 'BUILDMESH_SESSION_ID', 'FORCE_COLOR', 'BUILDMESH_PREFILL', 'CLAUDE_CODE_ENTRYPOINT', 'CLAUDE_PID']) {
+    assert.equal(key in env, false, `${key} must not reach a gate`);
+  }
+  assert.equal(env.KEEP, 'unrelated');
 });
 
 test('closed known-flake issues surface their exact validation error in the gate row', async t => {
