@@ -1,5 +1,7 @@
 @import "./fonts.css";
-@import "tailwindcss";
+@import "tailwindcss" source(none);
+@source "../index.html";
+@source "./**/*.{ts,tsx}";
 
 @theme {
   --color-bg-base: #0a0a0e;
