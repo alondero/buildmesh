@@ -135,7 +135,7 @@ fn unknown_harness_never_borrows_a_mapping_or_reads_a_transcript() {
         assert!(result.session_id.is_none());
         assert!(result.native_hook.is_none());
     }
-    for provider in ["terminal", "freebuff", "dsh", "muse", "perch"] {
+    for provider in ["terminal", "freebuff", "dsh", "muse"] {
         let result = normalizers::normalize(Some(&payload), provider, |_| {
             panic!("hookless strategy cannot reconcile")
         });
@@ -144,6 +144,16 @@ fn unknown_harness_never_borrows_a_mapping_or_reads_a_transcript() {
         assert!(result.session_id.is_none());
         assert!(result.native_hook.is_none());
     }
+    let foreign = normalizers::normalize(Some(&payload), "perch", |_| {
+        panic!("a Perch state report names no transcript to reconcile")
+    });
+    assert_eq!(
+        foreign.classified.detail.kind,
+        Some(LifecycleKind::SignalUnavailable)
+    );
+    assert!(foreign.payload.is_none());
+    assert!(foreign.session_id.is_none());
+    assert!(foreign.native_hook.is_none());
 }
 
 #[test]

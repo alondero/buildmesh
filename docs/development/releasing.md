@@ -501,9 +501,10 @@ artifacts. `macos-candidate-audit-test` runs on `macos-15` (Apple Silicon)
 and cross-compiles `x86_64-apple-darwin`. It uses rust-cache with
 `shared-key: macos-intel-cross-audit`. That key is not
 `linux-rust-target`: a Darwin target directory must not restore over the
-Linux entry. It is also not the retired native-Intel key: build scripts and
-proc macros are compiled for the host architecture, so an Intel-host cache is
-not a valid Apple Silicon-host cache. rust-cache works around the macOS
+Linux entry. It is also not the Intel fallback job's native-Intel key (see
+below): build scripts and proc macros are compiled for the host architecture,
+so an Intel-host cache is not a valid Apple Silicon-host cache. rust-cache
+works around the macOS
 target-directory corruption that keeps the platform-smoke leg uncached, and
 this job stores dependency artifacts only. rust-cache does not store the
 workspace crate, so a source change still compiles it.
@@ -522,6 +523,21 @@ change pays the cold build once. Debug symbols are off
 `CARGO_INCREMENTAL` are `0`): the job checks bundle file names, and the
 symbols dominate the link and the cache entry. The required Rust gate still
 demands a successful result from this job only on pull requests.
+
+`macos-candidate-audit-fallback` runs the same audit and Intel bundle build
+natively on `macos-15-intel`, but only when GitHub ends the primary job
+without a runner. Since November 2026 the macOS arm64 pools repeatedly
+cancel jobs after about fifteen minutes with "The job was not acquired by
+Runner of type hosted" and no step run, which the needs context reports as
+`abandoned` (a job-level timeout or a lost runner reports `cancelled`). The
+fallback wakes on either result and on no other: a real audit or build
+failure stays red and is not re-run on Intel. It uses rust-cache with
+`shared-key: macos-intel-audit`, kept separate from
+`macos-intel-cross-audit` for the host-architecture reason above, under the
+same only-`main`-publishes rule. The required Rust gate accepts a success
+from either macOS job on a pull request, so a capacity outage on the Apple
+Silicon pool delays a pull request by one Intel build instead of failing a
+tree whose audit never ran.
 
 Those names are owned by `.github/workflows/verify.yml`. A job that calls a
 reusable workflow is reported as `<calling job> / <called job>`, so the
