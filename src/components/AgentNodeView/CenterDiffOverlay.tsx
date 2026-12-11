@@ -121,23 +121,23 @@ function CenterPrDiff({ diff, closeDiff, parentLabel }: DiffBranchProps) {
           {diff.filePath !== '' && (
             <>
               <span
-                className="font-mono text-xs text-text-primary truncate"
+                className="font-mono text-micro text-text-primary truncate"
                 title={diff.filePath}
               >
                 {diff.filePath}
               </span>
-              <span className="text-text-muted text-xs shrink-0">in</span>
+              <span className="text-text-muted text-micro shrink-0">in</span>
             </>
           )}
           <span
-            className="text-text-secondary text-xs font-mono font-medium shrink-0"
+            className="text-text-secondary text-micro font-mono font-medium shrink-0"
             title={prLabel}
           >
             {prLabel}
           </span>
-          <span className="text-text-muted text-xs shrink-0">in</span>
+          <span className="text-text-muted text-micro shrink-0">in</span>
           <span
-            className="text-text-secondary text-xs font-medium truncate"
+            className="text-text-secondary text-micro font-medium truncate"
             title={parentLabel}
           >
             {parentLabel}
@@ -358,14 +358,14 @@ function CenterHeadBaseDiff({ diff, closeDiff, parentLabel }: DiffBranchProps) {
       breadcrumb={
         <>
           <span
-            className="font-mono text-xs text-text-primary truncate"
+            className="font-mono text-micro text-text-primary truncate"
             title={diff.filePath}
           >
             {diff.filePath}
           </span>
-          <span className="text-text-muted text-xs shrink-0">in</span>
+          <span className="text-text-muted text-micro shrink-0">in</span>
           <span
-            className="text-text-secondary text-xs font-medium truncate"
+            className="text-text-secondary text-micro font-medium truncate"
             title={parentLabel}
           >
             {parentLabel}
@@ -380,7 +380,7 @@ function CenterHeadBaseDiff({ diff, closeDiff, parentLabel }: DiffBranchProps) {
           duplicating the localStorage write. */}
       {(viewMode, setViewMode) =>
         error ? (
-          <div className="h-full flex items-center justify-center text-accent-red text-xs px-3 text-center">
+          <div className="h-full flex items-center justify-center text-accent-red text-micro px-3 text-center">
             {error}
           </div>
         ) : files === null ? (
@@ -410,7 +410,7 @@ function CenterHeadBaseDiff({ diff, closeDiff, parentLabel }: DiffBranchProps) {
                   onClick={() => setDrawerOpen((v) => !v)}
                   aria-pressed={drawerOpen}
                   aria-label={drawerOpen ? 'Hide file navigation' : 'Show file navigation'}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-2xs text-text-secondary hover:text-accent-cyan hover:bg-bg-card transition-colors border border-border-subtle"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-micro text-text-secondary hover:text-accent-cyan hover:bg-bg-card transition-colors border border-border-subtle"
                 >
                   {drawerOpen ? '◂ Hide files' : '▸ Show files'}
                 </button>
@@ -426,7 +426,7 @@ function CenterHeadBaseDiff({ diff, closeDiff, parentLabel }: DiffBranchProps) {
                     role="status"
                     aria-live="polite"
                     data-testid="background-refresh-failed"
-                    className="px-3 py-1.5 bg-status-warning/10 border-b border-status-warning/30 text-2xs text-status-warning flex items-center gap-2"
+                    className="px-3 py-1.5 bg-status-warning/10 border-b border-status-warning/30 text-micro text-status-warning flex items-center gap-2"
                   >
                     <span
                       aria-hidden="true"

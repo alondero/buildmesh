@@ -59,7 +59,13 @@ for it, and that turn's registry is the only completion evidence a backgrounded
 Bash command produces. Without it a step waited on finished work until its
 evidence window expired (runs 774, 775, 781 and 782). A reduced-confidence
 snapshot only retires work; it never adds a child. A child known only from
-`OwnedStarted` still ends only with its own `OwnedTerminated`. The notification
+`OwnedStarted` still ends only with its own `OwnedTerminated`. Work reported
+live again after it ended (an `OwnedStarted` or a registry snapshot naming it)
+has restarted and is outstanding again, not a conflict: Claude Code's
+`SendMessage` resumes a finished subagent under its old agent id, sometimes
+without a fresh SubagentStart. Recording that as a conflict wedged run 1256:
+`ForegroundReconciled` is the only observation that removes a conflict, and
+only a foreground one. The notification
 turn still supersedes the prompted turn's foreground evidence and report, which
 usually only says it is waiting for the background work; readiness hands off
 the transcript's current report instead.
@@ -88,6 +94,8 @@ lifecycle evidence, and an operator must repair the record/report or pause/cance
 the run before recording completion. `EvidenceConflict` is reserved for session
 observation conflicts such as inconsistent identity, foreground, or owned-work
 evidence; its guidance directs operators to inspect and recheck those observations.
+Only identity conflicts, and conflicts persisted without a cause, also refuse a
+manual push; the others are the same session's reports disagreeing over time.
 
 Known background work keeps an active step Running and appears in the Circuit's
 current harness observation details as “Waiting for background work”. It has no

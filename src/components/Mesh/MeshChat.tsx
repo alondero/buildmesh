@@ -179,13 +179,13 @@ function Conversation({ mesh }: { mesh: Mesh }) {
     <header className="shrink-0 border-b border-border-subtle px-5 py-3">
       <div className="flex flex-wrap items-baseline gap-x-3">
         <h2 className="min-w-0 truncate text-base font-semibold text-text-primary" title={mesh.name}>{mesh.name}</h2>
-        <p className="text-xs text-text-secondary">{members.length} {members.length === 1 ? 'node' : 'nodes'}</p>
+        <p className="text-micro text-text-secondary">{members.length} {members.length === 1 ? 'node' : 'nodes'}</p>
       </div>
     </header>
     <div ref={log} role="log" aria-label={`${mesh.name} messages`} aria-live="polite" className="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden px-5 py-4"
       onScroll={e => { const el = e.currentTarget; atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48; }}>
       <div className="mt-auto w-full shrink-0">
-        {!room.messages.length && <p className="my-6 text-sm text-text-secondary">Start the conversation with Companion. New nodes will report here as they work.</p>}
+        {!room.messages.length && <p className="my-6 text-meta text-text-secondary">Start the conversation with Companion. New nodes will report here as they work.</p>}
         {room.messages.map((m, index) => {
           const date = new Date(m.at);
           const day = date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
@@ -196,18 +196,18 @@ function Conversation({ mesh }: { mesh: Mesh }) {
           const authorName = displayAuthor(m);
           const recipientName = displayRecipient(m);
           return <div key={m.id}>
-            {newDay && <div className="my-3 flex items-center gap-3 text-xs text-text-muted"><hr className="flex-1 border-border-subtle" />{day}<hr className="flex-1 border-border-subtle" /></div>}
+            {newDay && <div className="my-3 flex items-center gap-3 text-micro text-text-muted"><hr className="flex-1 border-border-subtle" />{day}<hr className="flex-1 border-border-subtle" /></div>}
             <article className="flex gap-3 py-2">
-              <span aria-hidden className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg text-xs font-semibold ${m.kind === 'assistant' ? 'bg-accent-violet/15 text-accent-violet-strong' : m.kind === 'user' ? 'bg-bg-card-hover text-text-primary' : authorGone ? 'bg-bg-card-hover text-text-muted' : 'bg-accent-cyan/10 text-accent-cyan'}`}>{m.kind === 'assistant' ? '✦' : authorName.slice(0, 2).toUpperCase()}</span>
+              <span aria-hidden className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg text-micro font-semibold ${m.kind === 'assistant' ? 'bg-accent-violet/15 text-accent-violet-strong' : m.kind === 'user' ? 'bg-bg-card-hover text-text-primary' : authorGone ? 'bg-bg-card-hover text-text-muted' : 'bg-accent-cyan/10 text-accent-cyan'}`}>{m.kind === 'assistant' ? '✦' : authorName.slice(0, 2).toUpperCase()}</span>
               <div className="min-w-0 flex-1"><div className="flex flex-wrap items-baseline gap-x-2">
                 {authorNode && authorActive
-                  ? <button type="button" title={`Open ${authorName}`} className="min-w-[24px] break-all text-left text-sm font-semibold leading-6 text-text-primary hover:text-accent-cyan hover:underline focus-visible:outline focus-visible:outline-1 focus-visible:outline-accent-cyan"
+                  ? <button type="button" title={`Open ${authorName}`} className="min-w-[24px] break-all text-left text-meta font-semibold leading-6 text-text-primary hover:text-accent-cyan hover:underline focus-visible:outline focus-visible:outline-1 focus-visible:outline-accent-cyan"
                     onClick={() => { focusAgentNode(authorNode.id); }}>{authorName}</button>
-                  : <strong className={`break-all text-sm ${authorGone ? 'text-text-muted' : 'text-text-primary'}`}
+                  : <strong className={`break-all text-meta ${authorGone ? 'text-text-muted' : 'text-text-primary'}`}
                       title={authorGone ? 'This node is no longer active' : undefined}>{authorName}</strong>}
-                {recipientName && <span className="break-all text-xs text-text-muted">to {recipientName}</span>}
-                <time dateTime={date.toISOString()} className="text-2xs text-text-muted">{date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time>
-                {members.some(n => n.id === m.nodeId && n.provider !== 'terminal') && <button type="button" className="text-xs text-text-secondary hover:text-accent-cyan" aria-label={`Reply to ${authorName}`}
+                {recipientName && <span className="break-all text-micro text-text-muted">to {recipientName}</span>}
+                <time dateTime={date.toISOString()} className="text-micro text-text-muted">{date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time>
+                {members.some(n => n.id === m.nodeId && n.provider !== 'terminal') && <button type="button" className="text-micro text-text-secondary hover:text-accent-cyan" aria-label={`Reply to ${authorName}`}
                   onClick={() => {
                     const replyNode = members.find(n => n.id === m.nodeId && n.provider !== 'terminal');
                     if (!replyNode) return;
@@ -220,8 +220,8 @@ function Conversation({ mesh }: { mesh: Mesh }) {
                       input.current?.setSelectionRange(next.length, next.length);
                     });
                   }}>Reply</button>}
-              </div><div className="whitespace-pre-wrap break-words text-sm text-text-secondary">{m.kind === 'assistant'
-                ? <Suspense fallback={m.text}><CompanionResponse response={m.text} meshId={mesh.id} /></Suspense> : m.text}</div>{m.receipt && <p className="text-xs text-status-warning">{m.receipt}</p>}</div>
+              </div><div className="whitespace-pre-wrap break-words text-meta text-text-secondary">{m.kind === 'assistant'
+                ? <Suspense fallback={m.text}><CompanionResponse response={m.text} meshId={mesh.id} /></Suspense> : m.text}</div>{m.receipt && <p className="text-micro text-status-warning">{m.receipt}</p>}</div>
             </article>
           </div>;
         })}
@@ -229,9 +229,9 @@ function Conversation({ mesh }: { mesh: Mesh }) {
     </div>
     <div className="shrink-0 px-5 pb-4">
       <div className="w-full">
-        {ownTask && taskError && <p role="alert" className="px-4 text-xs text-status-error">{taskError}</p>}
-        {room.storageError && <p role="alert" className="px-4 text-xs text-status-warning">{room.storageError}</p>}
-        {companionRunning(ownTask) && <div className="flex flex-wrap items-center gap-3 px-5 py-2 text-xs text-accent-violet-strong">
+        {ownTask && taskError && <p role="alert" className="px-4 text-micro text-status-error">{taskError}</p>}
+        {room.storageError && <p role="alert" className="px-4 text-micro text-status-warning">{room.storageError}</p>}
+        {companionRunning(ownTask) && <div className="flex flex-wrap items-center gap-3 px-5 py-2 text-micro text-accent-violet-strong">
           <span role="status">{ownTask?.steps.slice(-1)[0] || 'Companion is working…'}</span>
           {ownTask?.confirmation && <button type="button" onClick={() => void useCompanionStore.getState().respond(true)}>Confirm action</button>}
           <button type="button" onClick={() => void useCompanionStore.getState().cancel()}>Cancel task</button>
@@ -243,15 +243,15 @@ function Conversation({ mesh }: { mesh: Mesh }) {
               const status = item.kind === 'node' ? getNodeStatusConfig({ status: item.status, signal_health: null }) : null;
               return <li key={item.id} role="presentation">
               <button ref={el => { optionRefs.current[idx] = el; }} id={optionId(item.id)} type="button" role="option" aria-selected={idx === activeIndex}
-                className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm ${idx === activeIndex ? 'bg-bg-selection text-text-primary' : 'text-text-secondary hover:bg-bg-card-hover hover:text-text-primary'}`}
+                className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-meta ${idx === activeIndex ? 'bg-bg-selection text-text-primary' : 'text-text-secondary hover:bg-bg-card-hover hover:text-text-primary'}`}
                 onMouseDown={e => e.preventDefault()} onMouseEnter={() => setHighlight(idx)} onClick={() => pickMention(item)}>
                 {item.kind === 'assistant'
                   ? <><span aria-hidden className="text-accent-violet-strong">✦</span>
                       <span className="min-w-0 truncate font-medium text-text-primary">Companion</span>
-                      <span className="ml-auto shrink-0 text-xs text-text-muted">AI assistant</span></>
+                      <span className="ml-auto shrink-0 text-micro text-text-muted">AI assistant</span></>
                   : <><span aria-hidden className={`h-2 w-2 shrink-0 rounded-full ${status!.bgColor}`} />
                       <span className="min-w-0 truncate font-medium text-text-primary">{item.name}</span>
-                      <span className="ml-auto shrink-0 text-xs text-text-muted">{status!.label}</span></>}
+                      <span className="ml-auto shrink-0 text-micro text-text-muted">{status!.label}</span></>}
               </button>
             </li>;})}
           </ul>}
@@ -259,7 +259,7 @@ function Conversation({ mesh }: { mesh: Mesh }) {
             <textarea ref={input} value={draft} disabled={sending} rows={2} aria-label="Message" placeholder="Message Companion, or type @ to tag a node…"
               aria-autocomplete="list" aria-expanded={menuOpen} aria-controls={menuOpen ? mentionMenuId : undefined}
               aria-activedescendant={menuOpen && activeIndex >= 0 ? optionId(matches[activeIndex].id) : undefined}
-              className="block w-full resize-none bg-transparent px-3 pt-3 text-sm text-text-primary outline-none"
+              className="block w-full resize-none bg-transparent px-3 pt-3 text-meta text-text-primary outline-none"
               onFocus={() => { setFocused(true); setCaret(input.current?.selectionStart ?? 0); }}
               onBlur={() => setFocused(false)}
               onChange={e => { update({ draft: e.target.value }); setCaret(e.target.selectionStart ?? 0); }}
@@ -280,17 +280,17 @@ function Conversation({ mesh }: { mesh: Mesh }) {
                 }
                 if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(); }
               }} />
-            {error && <p role="alert" className="px-3 text-xs text-status-error">{error}</p>}
-            {busy && !ownTask && needsCompanion && <p role="status" className="px-3 text-xs text-text-muted">Companion is busy with another request.</p>}
+            {error && <p role="alert" className="px-3 text-micro text-status-error">{error}</p>}
+            {busy && !ownTask && needsCompanion && <p role="status" className="px-3 text-micro text-text-muted">Companion is busy with another request.</p>}
             <div className="flex items-center justify-between gap-2 p-2">
               {resolved.tagged.length === 0
-                ? <p className="min-w-0 truncate text-xs text-text-secondary">To <span className="font-medium text-accent-violet-strong">✦ Companion</span> · type <span className="font-mono text-text-primary">@</span> to tag</p>
-                : <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-text-secondary" aria-label="Message recipients"><span>To</span>
+                ? <p className="min-w-0 truncate text-micro text-text-secondary">To <span className="font-medium text-accent-violet-strong">✦ Companion</span> · type <span className="font-mono text-text-primary">@</span> to tag</p>
+                : <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-micro text-text-secondary" aria-label="Message recipients"><span>To</span>
                     {resolved.recipients.map(r => <span key={r.id} className={r.kind === 'assistant'
                       ? 'rounded-md bg-accent-violet/15 px-1.5 py-0.5 font-medium text-accent-violet-strong'
                       : 'rounded-md bg-accent-cyan/10 px-1.5 py-0.5 font-medium text-text-primary'}>{r.kind === 'assistant' ? '✦ Companion' : `@${r.name}`}</span>)}
                   </div>}
-              <button type="submit" disabled={!canSend} className="rounded-md bg-accent-cyan px-4 py-1 text-sm font-semibold text-bg-base disabled:opacity-40">{sending ? 'Sending…' : 'Send'}</button>
+              <button type="submit" disabled={!canSend} className="rounded-md bg-accent-cyan px-4 py-1 text-meta font-semibold text-bg-base disabled:opacity-40">{sending ? 'Sending…' : 'Send'}</button>
             </div>
           </form>
         </div>
@@ -307,9 +307,9 @@ export function MeshChat() {
   if (mesh) return <Conversation key={mesh.id} mesh={mesh} />;
 
   return <section aria-label="Mesh Chat" className="flex flex-1 flex-col items-center justify-center gap-3 p-5">
-    <p className="text-sm text-text-secondary">{hasMeshes ? 'Choose a mesh to open its conversation.' : 'Create a mesh to start chatting.'}</p>
+    <p className="text-meta text-text-secondary">{hasMeshes ? 'Choose a mesh to open its conversation.' : 'Create a mesh to start chatting.'}</p>
     <button type="button" onClick={hasMeshes ? openScopePicker : openCreateMesh}
-      className="min-h-6 rounded-md border border-border-default px-3 py-1 text-sm text-text-primary hover:bg-bg-card-hover">
+      className="min-h-6 rounded-md border border-border-default px-3 py-1 text-meta text-text-primary hover:bg-bg-card-hover">
       {hasMeshes ? 'Choose mesh' : 'New mesh'}
     </button>
   </section>;

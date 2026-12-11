@@ -1,21 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createKeyRepeatThrottle } from '../../src/lib/keyRepeatThrottle';
 
-/**
- * Tests the leading-edge throttle used by the arrow-traversal handler in
- * src/App.tsx to tame the OS autorepeat flood (Windows ~30 Hz, macOS ~15 Hz).
- *
- * Behavior contract:
- *   - First call always passes (the user may have tapped the key — we can't
- *     tell from the global-shortcut plugin whether the press is a fresh one
- *     or an autorepeat, but a fresh tap MUST feel instantaneous).
- *   - Subsequent calls within `intervalMs` of the last fire are blocked.
- *   - After `intervalMs` elapses, the next call passes and resets the timer.
- *
- * `performance.now()` is faked by `vi.useFakeTimers()` (vitest 4's default
- * mock surface), so the test relies only on `vi.advanceTimersByTimeAsync`
- * to step the clock — no real-time waits.
- */
 describe('createKeyRepeatThrottle', () => {
   beforeEach(() => { vi.useFakeTimers(); });
   afterEach(() => { vi.useRealTimers(); });

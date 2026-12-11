@@ -1,6 +1,6 @@
 # 43. Actionable blocked worktree cleanup with backoff and suppressed repeats
 
-Status: accepted (issue #2139; partially supersedes [ADR-0004](0004-optimistic-node-close-deferred-worktree-removal.md)'s failure surfacing)
+Status: accepted (issue #2139; partially supersedes [ADR-0004](0004-optimistic-node-close-deferred-worktree-removal.md)'s failure surfacing; partially superseded by [ADR 0067](0067-worktree-removal-recovers-from-handle-holders.md), which adds automatic recovery and a handle-level diagnosis)
 
 A worktree removal that cannot complete is persisted as a **blocked cleanup** with
 its evidence, backed off instead of retried in a loop, and reported to the user

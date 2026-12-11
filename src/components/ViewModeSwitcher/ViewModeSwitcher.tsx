@@ -124,7 +124,7 @@ export function ViewModeSwitcher() {
             aria-pressed={active}
             aria-label={label}
             onClick={() => selectViewMode(mode)}
-            className={`inline-flex min-h-[24px] items-center px-2 py-1.5 rounded-md text-sm font-sans font-medium whitespace-nowrap transition-colors ${
+            className={`inline-flex min-h-[24px] items-center px-2 py-1.5 rounded-md text-meta font-sans font-medium whitespace-nowrap transition-colors ${
               active
                 ? 'bg-bg-card text-accent-cyan'
                 : 'text-text-secondary hover:text-text-primary hover:bg-bg-card'

@@ -11,7 +11,15 @@ vi.mock('../../src/lib/tauri/agentNode', async (importOriginal) => ({
   getNodeGlance: (nodeId: number) => getNodeGlance(nodeId),
 }));
 
+const getNodeTokenUse = vi.fn<(nodeId: number, periodDays: number) => Promise<NodeTokenUseReport>>();
+vi.mock('../../src/lib/tauri/app', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/lib/tauri/app')>()),
+  getNodeTokenUse: (nodeId: number, periodDays: number) => getNodeTokenUse(nodeId, periodDays),
+}));
+
 import { NodeItem } from '../../src/components/Sidebar/NodeItem';
+import { buildDefaultFixtures } from '../../scripts/ui-mock/default-fixtures';
+import type { NodeTokenUseReport } from '../../src/types/generated/ObservedTokenUse';
 import { NodeGlancePanel } from '../../src/mobile/components/NodeGlancePanel';
 import { getMeshColor } from '../../src/lib/meshColors';
 import { useAgentNodeStore, type AgentNode } from '../../src/stores/agentNodeStore';
@@ -84,6 +92,8 @@ describe('desktop sidebar hover card', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     getNodeGlance.mockReset();
+    getNodeTokenUse.mockReset();
+    getNodeTokenUse.mockResolvedValue(structuredClone(buildDefaultFixtures().get_node_token_use));
     useAgentNodeStore.setState({ activeNodeId: null });
   });
   afterEach(() => vi.useRealTimers());
@@ -122,6 +132,18 @@ describe('desktop sidebar hover card', () => {
     const reads = getNodeGlance.mock.calls.length;
     await act(async () => { await vi.advanceTimersByTimeAsync(20_000); });
     expect(getNodeGlance.mock.calls.length).toBe(reads);
+  });
+
+  it('shows the node\'s observed token use, never as quota or spend', async () => {
+    getNodeGlance.mockResolvedValue(running);
+    render(<NodeItem node={node} meshColor={getMeshColor(3)} onSelectNode={() => {}} onDeleteNode={() => {}} />);
+    fireEvent.pointerEnter(row(), { pointerType: 'mouse' });
+    await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+    expect(getNodeTokenUse).toHaveBeenCalledWith(7, 7);
+    const tokens = screen.getByTestId('node-token-use');
+    expect(tokens.textContent).toContain('342 requests');
+    expect(tokens.textContent).toContain('not account quota or spend');
+    expect(tokens.querySelector('button')).toBeNull();
   });
 
   it('names why there is no transcript layer', async () => {

@@ -31,7 +31,7 @@ export function CircuitRunCapacity({ meshId, capacity }: { meshId: number; capac
   }
 
   return <>
-    <label className="block text-xs text-text-secondary mb-2">
+    <label className="block text-micro text-text-secondary mb-2">
       Max concurrent circuit runs
       <select aria-label="Max concurrent circuit runs" value={capacity} disabled={pending}
         className="mt-1 block w-full rounded-sm border border-border-subtle bg-bg-card p-1"
@@ -39,6 +39,6 @@ export function CircuitRunCapacity({ meshId, capacity }: { meshId: number; capac
         {[1, 2, 3, 4, 5, 6, 7, 8].map(value => <option key={value} value={value}>{value}</option>)}
       </select>
     </label>
-    {error && <p role="alert" className="text-xs text-status-error mb-2">{error}</p>}
+    {error && <p role="alert" className="text-micro text-status-error mb-2">{error}</p>}
   </>;
 }

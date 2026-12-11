@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
 import { preloadProbeTabs } from './helpers/preloadProbeTabs';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import { invoke } from '@tauri-apps/api/core';
@@ -10,7 +10,8 @@ import { seedAgentNodes } from './helpers/seedAgentNodes';
 import {
   pushProbeWorkingSet,
   EMPTY_PROBE_WORKING_SET,
-  PROBE_WORKING_SET_CAP,
+  probeRailCapacity,
+  visibleProbeRailTabs,
   type ProbeWorkingSet,
 } from '../../src/lib/probeWorkingSet';
 import { PROBE_PANEL_STORAGE_KEY } from '../../src/components/Probe/useProbeResize';
@@ -89,15 +90,45 @@ describe('pushProbeWorkingSet (ADR-0032 reducer)', () => {
     expect(next.mru).toEqual(['files', 'issues', 'usage']);
   });
 
-  it('evicts the least recently visited group beyond the cap', () => {
+  it('keeps every visited group — nothing is evicted from the session history', () => {
     let set: ProbeWorkingSet = EMPTY_PROBE_WORKING_SET;
-    for (const tab of ['files', 'issues', 'usage', 'sessions'] as const) set = pushProbeWorkingSet(set, tab);
+    for (const tab of ['files', 'issues', 'usage', 'sessions', 'circuits', 'machine'] as const) set = pushProbeWorkingSet(set, tab);
     set = pushProbeWorkingSet(set, 'pulls');
-    expect(set.tabs).toEqual(['files', 'pulls', 'usage', 'sessions']);
-    expect(set.mru).toEqual(['pulls', 'sessions', 'usage', 'files']);
-    set = pushProbeWorkingSet(set, 'circuits');
-    expect(set.tabs).toEqual(['pulls', 'usage', 'sessions', 'circuits']);
-    expect(set.tabs).toHaveLength(PROBE_WORKING_SET_CAP);
+    expect(set.tabs).toEqual(['files', 'pulls', 'usage', 'sessions', 'circuits', 'machine']);
+    expect(set.mru).toEqual(['pulls', 'machine', 'circuits', 'sessions', 'usage', 'files']);
+  });
+});
+
+describe('visibleProbeRailTabs / probeRailCapacity', () => {
+  const set: ProbeWorkingSet = {
+    tabs: ['files', 'issues', 'usage', 'sessions', 'circuits'],
+    mru: ['usage', 'circuits', 'files', 'sessions', 'issues'],
+  };
+
+  it('shows the most recently visited groups that fit, in display order', () => {
+    expect(visibleProbeRailTabs(set, 'usage', 3)).toEqual(['files', 'usage', 'circuits']);
+    expect(visibleProbeRailTabs(set, 'usage', Infinity)).toEqual(set.tabs);
+  });
+
+  it('always shows the active destination, even when it is not the most recent', () => {
+    expect(visibleProbeRailTabs(set, 'issues', 2)).toEqual(['issues', 'usage']);
+    expect(visibleProbeRailTabs(set, 'issues', 0)).toEqual(['issues']);
+  });
+
+  it('renders a group by its active or remembered subview', () => {
+    const grouped: ProbeWorkingSet = { tabs: ['files', 'pulls'], mru: ['pulls', 'files'] };
+    expect(visibleProbeRailTabs(grouped, 'review', 2)).toEqual(['review', 'pulls']);
+  });
+
+  it('derives capacity from the strip width, never below one', () => {
+    expect(probeRailCapacity(124, 28, 4)).toBe(4);
+    expect(probeRailCapacity(155, 28, 4)).toBe(4);
+    expect(probeRailCapacity(156, 28, 4)).toBe(5);
+    expect(probeRailCapacity(10, 28, 4)).toBe(1);
+    expect(probeRailCapacity(0, 28, 4)).toBe(Infinity);
+    expect(probeRailCapacity(Infinity, 28, 4)).toBe(Infinity);
+    expect(probeRailCapacity(200, 0, 4)).toBe(Infinity);
+    expect(probeRailCapacity(171.75, 22.75, 4)).toBe(6);
   });
 });
 
@@ -146,18 +177,107 @@ describe('ProbeToolRail (ADR-0032)', () => {
     expect(screen.getByTestId('probe-rail-tab-files').getAttribute('aria-selected')).toBe('true');
   });
 
-  it('caps the working set at four tabs, evicting the least recently visited', () => {
+  it('shows every visited destination when the strip has room for them', () => {
     openPanel('files');
-    for (const tab of ['review', 'issues', 'pulls', 'usage'] as const) {
+    for (const tab of ['review', 'issues', 'pulls', 'usage', 'sessions', 'circuits'] as const) {
       act(() => {
         useUIStore.getState().openProbeTab(tab);
       });
     }
 
-    expect(railTabIds()).toHaveLength(3);
-    expect(useUIStore.getState().probeWorkingSet.mru).toEqual(['usage', 'pulls', 'review']);
-    expect(useUIStore.getState().probeWorkingSet.tabs).toEqual(['review', 'pulls', 'usage']);
-    expect(screen.getByRole('tab', { name: 'Files & changes' })).toBeTruthy();
+    expect(railTabIds()).toEqual([
+      'probe-rail-tab-review',
+      'probe-rail-tab-pulls',
+      'probe-rail-tab-usage',
+      'probe-rail-tab-sessions',
+      'probe-rail-tab-circuits',
+    ]);
+  });
+
+  describe('fitting the strip width', () => {
+    let stripWidth = 0;
+    let resize: (() => void) | null = null;
+
+    beforeEach(() => {
+      stripWidth = 0;
+      resize = null;
+      const original = HTMLElement.prototype.getBoundingClientRect;
+      const rect = (width: number) => ({ width, height: 28, top: 0, left: 0, right: width, bottom: 28, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+        if (this.getAttribute('aria-label') === 'Probe destinations') return rect(stripWidth);
+        if (this.getAttribute('role') === 'tab') return rect(28);
+        return original.call(this);
+      });
+      const computed = window.getComputedStyle.bind(window);
+      vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => {
+        const style = computed(el, pseudo);
+        if (el.getAttribute('aria-label') !== 'Probe destinations') return style;
+        Object.defineProperty(style, 'columnGap', { value: '4px' });
+        return style;
+      });
+      vi.stubGlobal('ResizeObserver', class {
+        constructor(private readonly cb: ResizeObserverCallback) {}
+        observe(target: Element) {
+          if (target.getAttribute('aria-label') !== 'Probe destinations') return;
+          resize = () => this.cb([{ contentRect: { width: stripWidth } } as ResizeObserverEntry], this as unknown as ResizeObserver);
+        }
+        unobserve() {}
+        disconnect() {}
+      });
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+    });
+
+    function visit(...tabs: ProbeTab[]) {
+      for (const tab of tabs) act(() => useUIStore.getState().openProbeTab(tab));
+    }
+
+    it('hides the least recently visited destinations first and keeps the active one', () => {
+      stripWidth = 92;
+      openPanel('files');
+      visit('issues', 'usage', 'sessions', 'circuits');
+
+      expect(railTabIds()).toEqual(['probe-rail-tab-usage', 'probe-rail-tab-sessions', 'probe-rail-tab-circuits']);
+      expect(useUIStore.getState().probeWorkingSet.tabs).toEqual(['files', 'issues', 'usage', 'sessions', 'circuits']);
+
+      visit('files');
+      expect(railTabIds()).toEqual(['probe-rail-tab-files', 'probe-rail-tab-sessions', 'probe-rail-tab-circuits']);
+    });
+
+    it('reveals hidden destinations when the strip widens and hides them again when it narrows', () => {
+      stripWidth = 60;
+      openPanel('files');
+      visit('issues', 'usage', 'sessions');
+      expect(railTabIds()).toEqual(['probe-rail-tab-usage', 'probe-rail-tab-sessions']);
+
+      stripWidth = 200;
+      act(() => resize?.());
+      expect(railTabIds()).toEqual([
+        'probe-rail-tab-files',
+        'probe-rail-tab-issues',
+        'probe-rail-tab-usage',
+        'probe-rail-tab-sessions',
+      ]);
+
+      stripWidth = 10;
+      act(() => resize?.());
+      expect(railTabIds()).toEqual(['probe-rail-tab-sessions']);
+    });
+
+    it('walks only the visible tabs with the arrow keys', () => {
+      stripWidth = 60;
+      openPanel('files');
+      visit('issues', 'usage', 'sessions');
+      const tablist = screen.getByRole('tablist', { name: 'Probe destinations' });
+
+      fireEvent.keyDown(tablist, { key: 'Home' });
+      expect(useUIStore.getState().probeTab).toBe('usage');
+      fireEvent.keyDown(tablist, { key: 'End' });
+      expect(useUIStore.getState().probeTab).toBe('sessions');
+    });
   });
 
   it('walks ALL working-set entries with ArrowRight and ArrowLeft (no ping-pong)', () => {
@@ -187,7 +307,7 @@ describe('ProbeToolRail (ADR-0032)', () => {
     expect(walk('ArrowLeft')).toBe('files'); // clamped at the front
   });
 
-  it('keeps a related subview in its group slot when four visible groups are open', () => {
+  it('keeps a related subview in its group slot', () => {
     openPanel('files');
     act(() => {
       for (const tab of ['issues', 'usage', 'sessions'] as const) useUIStore.getState().openProbeTab(tab);
@@ -196,7 +316,7 @@ describe('ProbeToolRail (ADR-0032)', () => {
     expect(railTabIds()).toEqual(['probe-rail-tab-review', 'probe-rail-tab-issues', 'probe-rail-tab-usage', 'probe-rail-tab-sessions']);
     expect(useUIStore.getState().probeWorkingSet.tabs).toEqual(['review', 'issues', 'usage', 'sessions']);
     act(() => useUIStore.getState().openProbeTab('circuits'));
-    expect(useUIStore.getState().probeWorkingSet.tabs).toEqual(['review', 'usage', 'sessions', 'circuits']);
+    expect(useUIStore.getState().probeWorkingSet.tabs).toEqual(['review', 'issues', 'usage', 'sessions', 'circuits']);
   });
 
   it('keeps tab positions spatially stable across activations', () => {
@@ -209,8 +329,6 @@ describe('ProbeToolRail (ADR-0032)', () => {
     act(() => {
       useUIStore.getState().openProbeTab('files');
     });
-    // Activating the FIRST tab must not shuffle it (or anything else) —
-    // recency drives eviction only, never display position.
     expect(railTabIds()).toEqual(['probe-rail-tab-files', 'probe-rail-tab-issues']);
   });
 
@@ -239,7 +357,7 @@ describe('ProbeToolRail (ADR-0032)', () => {
     fireEvent.click(screen.getByTestId('probe-rail-all-tools'));
 
     expect(screen.getByTestId('probe-rail-all-tools').getAttribute('aria-expanded')).toBe('true');
-    expect(screen.getAllByRole('menuitemradio')).toHaveLength(12);
+    expect(screen.getAllByRole('menuitemradio')).toHaveLength(14);
     expect(screen.getByTestId('probe-tool-menu-files').getAttribute('aria-checked')).toBe('true');
     expect(screen.getByText('Code')).toBeTruthy();
     expect(screen.getByText('App-wide')).toBeTruthy();
@@ -331,7 +449,7 @@ describe('ProbeToolRail (ADR-0032)', () => {
     fireEvent.keyDown(screen.getByRole('menu', { name: 'All tools' }), { key: 'Escape' });
     fireEvent.keyDown(trigger, { key: 'ArrowUp' });
     expect(screen.getByRole('menu', { name: 'All tools' })).toBeTruthy();
-    expect(document.activeElement?.id).toBe('probe-rail-menu-notifications');
+    expect(document.activeElement?.id).toBe('probe-rail-menu-tokens');
   });
 
   it('moves menu focus with Arrow keys without switching destination (manual activation)', () => {
@@ -387,7 +505,7 @@ describe('ProbeToolRail (ADR-0032)', () => {
     fireEvent.keyDown(menu, { key: 'ArrowUp' });
     expect(document.activeElement?.id).toBe('probe-rail-menu-files');
     fireEvent.keyDown(menu, { key: 'ArrowUp' });
-    expect(document.activeElement?.id).toBe('probe-rail-menu-notifications');
+    expect(document.activeElement?.id).toBe('probe-rail-menu-tokens');
   });
 
   it('collapses tab labels to icons and stacks the menu in one column at the narrow-width breakpoint', () => {
@@ -414,15 +532,16 @@ describe('ProbeToolRail (ADR-0032)', () => {
     expect(menu.querySelector('.grid-cols-2')).toBeNull();
   });
 
-  it('keeps visible tab labels and the two-column menu at the default width', () => {
+  it('names icon tabs by tooltip and keeps the two-column menu at the default width', () => {
     openPanel('files');
     act(() => {
       useUIStore.getState().openProbeTab('issues');
     });
 
     const tab = screen.getByRole('tab', { name: 'GitHub' });
-    expect(tab.textContent).toContain('GitHub');
-    expect(tab.getAttribute('aria-label')).toBeNull();
+    expect(tab.textContent).toBe('');
+    expect(tab.getAttribute('aria-label')).toBe('GitHub');
+    expect(tab.getAttribute('title')).toBe('GitHub');
 
     fireEvent.click(screen.getByTestId('probe-rail-all-tools'));
     const menu = screen.getByRole('menu', { name: 'All tools' });

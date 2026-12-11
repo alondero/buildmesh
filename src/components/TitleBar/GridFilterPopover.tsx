@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { useUIStore, type GridSortBy, type GridSortDirection } from '../../stores/uiStore';
 import { useAllAgentNodes } from '../../stores/agentNodeStore';
 import { STATUS_CONFIG } from '../../lib/status';
@@ -15,6 +15,20 @@ export function GridFilterPopover() {
   const nodes = useAllAgentNodes();
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const focusRequest = useUIStore(s => s.focusGridSearchRequest);
+  const [focusPending, setFocusPending] = useState(false);
+  useLayoutEffect(() => {
+    if (focusRequest === 0) return;
+    setOpen(true);
+    setFocusPending(true);
+  }, [focusRequest]);
+  useLayoutEffect(() => {
+    if (!open || !focusPending) return;
+    searchRef.current?.focus();
+    searchRef.current?.select();
+    setFocusPending(false);
+  }, [open, focusPending]);
   useClickOutside(open ? 'grid-filters' : null, () => setOpen(false));
   const scope = useScope();
   const count = scope.visibleNodeCount;
@@ -34,17 +48,27 @@ export function GridFilterPopover() {
       <button ref={trigger} type="button" aria-label={`Filters and sort: ${count} of ${scopedCount} nodes, ${activeCount} active filters`}
         aria-expanded={open} aria-controls="grid-filter-panel" title="Filters and sort"
         onClick={() => setOpen(v => !v)}
-        className="flex min-h-[24px] items-center gap-1 rounded-md px-1.5 text-xs text-text-secondary hover:bg-bg-card-hover">
+        data-testid="grid-filter-trigger" data-active={changed}
+        className={`flex min-h-[24px] min-w-[24px] items-center justify-center gap-1 rounded-md px-1.5 text-micro hover:bg-bg-card-hover ${open || changed ? 'bg-bg-card-hover text-text-primary' : 'text-text-secondary'}`}>
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M3 5h18M6 12h12M10 19h4" /></svg>
-        <span aria-live="polite">{count}/{scopedCount}</span>
+        {changed && <span aria-live="polite" data-testid="grid-filter-count">{count}/{scopedCount}</span>}
         {activeCount > 0 && <span className="text-accent-cyan">({activeCount})</span>}
       </button>
       {changed && <button type="button" aria-label="Clear all filters and sorting" title="Clear all"
         onClick={actions.resetGridControls} className="min-h-[24px] min-w-[24px] rounded-md text-text-secondary hover:bg-bg-card-hover">×</button>}
       {open && (
         <div id="grid-filter-panel" role="region" aria-label="Filters and sort"
-          className="absolute left-0 top-full z-50 mt-2 w-72 max-w-[calc(100vw-16px)] space-y-3 rounded-md border border-border-default bg-bg-overlay p-3 text-xs shadow-lg">
+          className="absolute left-0 top-full z-50 mt-2 w-72 max-w-[calc(100vw-16px)] space-y-3 rounded-md border border-border-default bg-bg-overlay p-3 text-micro shadow-lg">
           <p className="text-text-secondary" role="status">{count} of {scopedCount} nodes</p>
+          <input ref={searchRef} type="search" value={query} placeholder="Filter by name…" aria-label="Search nodes"
+            data-testid="grid-search-input" className={`${fieldClass} placeholder:text-text-muted outline-none focus:border-accent-cyan`}
+            onChange={e => actions.setGridSearchQuery(e.target.value)}
+            onKeyDown={e => {
+              if (e.key !== 'Escape' || query === '') return;
+              e.preventDefault();
+              e.stopPropagation();
+              actions.setGridSearchQuery('');
+            }} />
           <label className="block text-text-secondary">Provider
             <select aria-label="Filter provider" value={provider ?? ''} className={fieldClass}
               onChange={e => actions.setGridProviderFilter(e.target.value || null)}>

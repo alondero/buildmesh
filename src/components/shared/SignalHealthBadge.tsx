@@ -9,7 +9,7 @@ export function SignalHealthBadge({ compact = false, health, capabilities }: { c
       role="img"
       aria-label={label}
       title={`${label}. ${signalHealthNote(health, capabilities)}`}
-      className="inline-flex shrink-0 items-center gap-1 text-xs text-status-warning"
+      className="inline-flex shrink-0 items-center gap-1 text-micro text-status-warning"
     >
       <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
         <path d="M8 7v4a4 4 0 0 0 8 0V7" />

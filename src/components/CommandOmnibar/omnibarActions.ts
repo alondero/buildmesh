@@ -233,6 +233,7 @@ export function executeOmnibarItem(id: string, ctx: OmnibarActionContext): void 
     if (!option || !mesh) return;
     useUIStore.getState().openCanvasSpawnMenu(mesh.id, {
       providerId: option.harness_id,
+      configurationId: option.configuration?.id,
       initialPrompt: ctx.initialPrompt,
     });
     return;
@@ -289,11 +290,7 @@ export function executeOmnibarItem(id: string, ctx: OmnibarActionContext): void 
 
 /** Harness discovery for the palette; picking one continues in the shared menu. */
 export async function loadSpawnOptions(): Promise<SpawnOption[]> {
-  try {
-    const backend = await api.listProviders();
-    if (Array.isArray(backend)) return mapBackendProviders(backend).filter(option => !option.is_proxied && !option.configuration);
-  } catch {
-    // Provider list unavailable (backend not ready, test env) — empty menu.
-  }
-  return [];
+  const backend = await api.listProviders();
+  if (!Array.isArray(backend)) throw new Error('Provider catalogue returned an unexpected response');
+  return mapBackendProviders(backend).filter(option => !option.is_proxied || Boolean(option.configuration));
 }

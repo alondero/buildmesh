@@ -35,7 +35,7 @@ import { getOrderableHarnesses } from './harnessOrder';
  */
 
 export const DRAG_HANDLE_CLASS =
-  'text-text-muted hover:text-text-secondary cursor-grab active:cursor-grabbing text-2xs select-none shrink-0 focus:outline-none focus-visible:ring-1 focus-visible:ring-accent-cyan rounded-sm disabled:opacity-50';
+  'text-text-muted hover:text-text-secondary cursor-grab active:cursor-grabbing text-micro select-none shrink-0 focus:outline-none focus-visible:ring-1 focus-visible:ring-accent-cyan rounded-sm disabled:opacity-50';
 
 /** Pure: move `activeId` to where `overId` sits, returning the new id order.
  *  Exposed so the reorder math can be unit-tested without simulating a drag

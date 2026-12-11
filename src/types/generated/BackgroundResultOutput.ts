@@ -3,4 +3,4 @@
 /**
  * The final-answer channel, separate from progress and reasoning output.
  */
-export type BackgroundResultOutput = "stdout" | "last_message_file" | "open_code_json_lines" | "assistant_json_lines" | "result_json_lines";
+export type BackgroundResultOutput = "stdout" | "last_message_file" | "open_code_json_lines" | "assistant_json_lines" | "result_json_lines" | "agy_json_lines";

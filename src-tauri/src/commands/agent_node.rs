@@ -464,6 +464,17 @@ pub async fn release_worktree_cleanup_blocker(
     .await
 }
 
+#[command]
+pub async fn release_worktree_cleanup_handles(
+    worktree_path: String,
+    pid: u32,
+) -> Result<u32, String> {
+    crate::commands::run_blocking("release_worktree_cleanup_handles", move || {
+        crate::worktree_blockers::release_handles(&worktree_path, pid)
+    })
+    .await
+}
+
 /// The reply to `dismiss_worktree_cleanup`: what the user should be told, and
 /// whether the cleanup intent was actually cancelled. `cancelled` is false when
 /// the staged copy could not be moved back — the queue row is still there, the
@@ -633,7 +644,6 @@ pub async fn toggle_node_pinned(node_id: i64) -> Result<AgentNode, String> {
 /// resize sync on the frontend.
 ///
 /// # Architecture (issue #1380 review round-2 feedback 1)
-///
 /// The synchronous load, prepare, apply and reload helpers and the
 /// two unavoidable async hops (`kill_agent`, `spawn_with_intent`) live
 /// inline in this command — not behind a service-level async

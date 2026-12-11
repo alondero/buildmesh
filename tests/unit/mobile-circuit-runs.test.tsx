@@ -373,12 +373,16 @@ it('includes a running agent with a parked Circuit gate in the attention filter'
   fetcher.mockImplementation((url: string) => Promise.resolve(response(
     url === '/api/circuit-runs' ? runs : url === '/api/nodes' ? [node, other] : url === '/api/meshes' ? [{ id: 1, name: 'Buildmesh' }] : url === '/api/providers' ? [] : { ticket: 't' },
   )));
-  render(<NodeList view="work" onOpenNode={vi.fn()} onOpenAgentNodes={vi.fn()} onOpenIssues={vi.fn()} onOffline={vi.fn()} onAuthFailed={vi.fn()} />);
+  render(<NodeList onOpenNode={vi.fn()} onOpenAgentNodes={vi.fn()} onOpenIssues={vi.fn()} onOffline={vi.fn()} onAuthFailed={vi.fn()} />);
   await screen.findByText('Working normally');
-  fireEvent.click(screen.getByRole('button', { name: 'Needs attention', exact: true }));
+  const gates = await screen.findByRole('region', { name: 'Circuit Runs need you' });
+  expect(gates.textContent).toContain('Needs review approval');
+  expect(screen.getByTestId('summary-attention').textContent).toBe('1Need you');
+  fireEvent.click(screen.getByTestId('summary-attention'));
   expect(screen.getByText('Needs review approval')).toBeTruthy();
   expect(screen.queryByText('Working normally')).toBeNull();
   runs = [];
   act(() => window.dispatchEvent(new Event('online')));
   await waitFor(() => expect(screen.queryByText('Needs review approval')).toBeNull());
+  expect(screen.getByText('Nothing needs you right now.')).toBeTruthy();
 });

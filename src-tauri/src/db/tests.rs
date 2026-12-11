@@ -1368,25 +1368,14 @@ fn reader_pool_reads_while_writer_transaction_is_active() {
         .execute("INSERT INTO probe (value) VALUES (2)", [])
         .unwrap();
 
-    std::thread::scope(|scope| {
-        let (done_tx, done_rx) = std::sync::mpsc::channel();
-        let readers = &readers;
-        scope.spawn(move || {
-            let reader = readers.checkout().unwrap();
-            let count: i64 = reader
-                .query_row("SELECT COUNT(*) FROM probe", [], |row| row.get(0))
-                .unwrap();
-            done_tx.send(count).unwrap();
-        });
-
-        assert_eq!(
-            done_rx
-                .recv_timeout(std::time::Duration::from_secs(1))
-                .expect("pooled read must not wait for the active writer transaction"),
-            1,
-            "reader must see the last committed WAL snapshot"
-        );
-    });
+    let reader = readers
+        .checkout()
+        .expect("pooled read must not wait for the active writer transaction");
+    let count: i64 = reader
+        .query_row("SELECT COUNT(*) FROM probe", [], |row| row.get(0))
+        .expect("pooled read must not wait for the active writer transaction");
+    assert_eq!(count, 1, "reader must see the last committed WAL snapshot");
+    drop(reader);
 
     writer_tx.rollback().unwrap();
 }
@@ -1406,23 +1395,18 @@ fn reader_pool_serves_a_second_reader_while_the_first_is_checked_out() {
     let mut first_statement = first_reader.prepare("SELECT value FROM probe").unwrap();
     let mut first_rows = first_statement.query([]).unwrap();
 
-    std::thread::scope(|scope| {
-        let (done_tx, done_rx) = std::sync::mpsc::channel();
-        let readers = &readers;
-        scope.spawn(move || {
-            let second_reader = readers.checkout().unwrap();
-            let count: i64 = second_reader
-                .query_row("SELECT COUNT(*) FROM probe", [], |row| row.get(0))
-                .unwrap();
-            done_tx.send(count).unwrap();
-        });
-        assert_eq!(
-            done_rx
-                .recv_timeout(std::time::Duration::from_secs(1))
-                .expect("a checked-out reader must not serialize another reader"),
-            0
-        );
-    });
+    assert!(
+        readers.available.try_lock().is_some(),
+        "a checked-out reader must not hold the pool's bookkeeping lock"
+    );
+    let second_reader = readers
+        .checkout()
+        .expect("a checked-out reader must not serialize another reader");
+    let count: i64 = second_reader
+        .query_row("SELECT COUNT(*) FROM probe", [], |row| row.get(0))
+        .expect("a checked-out reader must not serialize another reader");
+    assert_eq!(count, 0);
+    drop(second_reader);
 
     assert!(first_rows.next().unwrap().is_none());
 }

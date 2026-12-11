@@ -236,6 +236,7 @@ fn classified_run(snapshot: ReportSnapshot) -> (RunView, CircuitEvent) {
         classification: Some(crate::circuit::evaluator::Classification::Completed),
         output: Some(snapshot.text.clone()),
         binding: Some(ClassificationBinding {
+            classifier: None,
             owner: ObservationIdentity {
                 run_id: 42,
                 step_id: "await_source".into(),
@@ -2413,4 +2414,30 @@ fn perch_report_revision_is_position_anchored_when_text_repeats() {
             .unwrap()
             .revision
     );
+}
+
+#[test]
+fn the_deciding_classifier_travels_from_the_binding_into_the_recorded_classification() {
+    use crate::circuit::observation::{ClassifierBackendKind, ClassifierDecision};
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("session.jsonl");
+    fs::write(&path, "{\"type\":\"message\",\"timestamp\":\"2026-09-25T12:00:00Z\",\"message\":{\"role\":\"assistant\",\"content\":\"Finished implementation and checks.\"}}\n").unwrap();
+    let snapshot = from_file(&path, TranscriptFormat::CommandCode).unwrap();
+    let decision = ClassifierDecision {
+        backend: ClassifierBackendKind::Snap,
+        selection: "snap:subq-snap-1.3".into(),
+        model: Some("subq-snap-1.3".into()),
+        probability_per_mille: Some(880),
+        latency_ms: 199,
+    };
+    let (mut run, mut event) = classified_run(snapshot);
+    if let CircuitEvent::TurnClassified {
+        binding: Some(binding),
+        ..
+    } = &mut event
+    {
+        binding.classifier = Some(decision.clone());
+    }
+    let transition = advance(&mut run, &event);
+    assert_eq!(transition.classifications[0].classifier, Some(decision));
 }

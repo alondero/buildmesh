@@ -46,7 +46,7 @@ export function MeshRecolorModal({ meshId, meshName, currentColor, onClose }: Me
       defaultFocusRef={saveButtonRef}
     >
       <div className="flex items-start justify-between mb-4">
-        <h2 id="mesh-recolor-title" className="text-sm font-semibold text-text-primary truncate">
+        <h2 id="mesh-recolor-title" className="text-meta font-semibold text-text-primary truncate">
           Colour for {meshName}
         </h2>
         <ModalCloseButton onClose={onClose} />
@@ -56,14 +56,14 @@ export function MeshRecolorModal({ meshId, meshName, currentColor, onClose }: Me
         <MeshColorPicker value={color} onChange={setColor} />
       </fieldset>
 
-      {error && <p role="alert" className="mb-3 break-words text-xs text-status-error">{error}</p>}
+      {error && <p role="alert" className="mb-3 break-words text-micro text-status-error">{error}</p>}
 
       <div className="flex justify-end gap-2">
         <button
           type="button"
           onClick={onClose}
           disabled={saving}
-          className="px-3 py-1.5 text-xs text-text-secondary hover:text-text-primary border border-border-subtle rounded-md transition-colors"
+          className="px-3 py-1.5 text-micro text-text-secondary hover:text-text-primary border border-border-subtle rounded-md transition-colors"
         >
           Cancel
         </button>
@@ -72,7 +72,7 @@ export function MeshRecolorModal({ meshId, meshName, currentColor, onClose }: Me
           type="button"
           onClick={handleSave}
           disabled={saving}
-          className="px-3 py-1.5 text-xs font-medium text-text-primary bg-bg-selection hover:bg-bg-card-hover border border-accent-cyan rounded-md transition-colors disabled:opacity-50"
+          className="px-3 py-1.5 text-micro font-medium border border-transparent bg-accent-cyan/80 text-on-accent-cyan hover:bg-accent-cyan active:bg-accent-blue disabled:bg-bg-card-hover disabled:text-text-muted rounded-md transition-colors"
         >
           {saving ? 'Saving…' : 'Save'}
         </button>
