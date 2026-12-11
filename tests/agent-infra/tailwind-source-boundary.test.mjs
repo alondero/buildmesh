@@ -1,12 +1,3 @@
-// Issue #2471: Tailwind's automatic source detection scans whatever is on disk
-// and filters it with the repository's ignore rules, so the emitted CSS changed
-// with Git metadata — a source-archive copy carrying an ignored directory, or a
-// worktree whose `.git` was a file the scanner could not read, picked up classes
-// no build should see. `src/App.css` now declares the whole input with
-// `source(none)` plus explicit globs. This pins that boundary: every
-// class-bearing frontend file must be covered by a declared glob, so no
-// untracked or ignored file can add a utility and no new directory is silently
-// left unscanned.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -16,8 +7,6 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const appCss = join(root, 'src', 'App.css');
 
-// Directories that hold no shipped frontend source: dependencies, build
-// output, other toolchains, tests and prose.
 const SKIP = new Set([
   'node_modules', '.git', 'dist', 'target', 'coverage', 'android', 'src-tauri',
   'tests', 'scripts', 'docs', '.claude', '.agents', '.github', 'public',
@@ -68,8 +57,6 @@ function walk(directory, files = []) {
 
 const toPosix = path => path.split(sep).join('/');
 
-// An @source glob is relative to src/App.css, so a repository file is `./`
-// under src/ and `../` anywhere else.
 const toAppCssPath = file => (file.startsWith('./src/') ? `./${file.slice('./src/'.length)}` : `../${file.slice(2)}`);
 
 const scannedFiles = () => walk(root).map(file => `./${toPosix(relative(root, file))}`);
@@ -86,7 +73,6 @@ test('App.css declares the whole Tailwind input boundary (#2471)', () => {
     'src/App.css must disable automatic detection; otherwise the emitted CSS depends on which files happen to be on disk',
   );
 
-  // @source paths are relative to the CSS file.
   const specs = [...css.matchAll(/@source\s+"([^"]+)"/g)].map(match => match[1].replace(/^!/, ''));
   assert.ok(specs.length >= 2, 'the HTML shell and the frontend sources must both be declared');
   const matchers = specs.map(globToRegExp);
@@ -118,8 +104,6 @@ test('a stray component outside src/ is not part of the boundary (#2471)', () =>
   assert.equal(matchers.some(matcher => matcher.test(toAppCssPath('./index.html'))), true);
 });
 
-// The source archive is the tracked file set, so a class-bearing file outside
-// src/ would have changed the archive's CSS too — unless it is declared.
 test('every frontend file outside src/ is class-free or declared (#2471)', () => {
   const outside = classBearingFiles().filter(file => !file.startsWith('./src/') && file !== './index.html');
   assert.deepEqual(outside, [], 'a class-bearing file outside src/ would be silently excluded from the CSS build');
