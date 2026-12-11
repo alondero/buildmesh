@@ -33,6 +33,8 @@ export function useAriaMenu({
   activeIndexRef.current = activeIndex;
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  const setActiveIndexRef = useRef(setActiveIndex);
+  setActiveIndexRef.current = setActiveIndex;
   const initialActiveIndexRef = useRef(initialActiveIndex);
   initialActiveIndexRef.current = initialActiveIndex;
 
@@ -59,26 +61,26 @@ export function useAriaMenu({
       if (e.key === 'ArrowDown') {
         e.preventDefault();
         const next = focusMenuItem(root, (activeIndexRef.current + 1) % total, itemSelector, skipDisabled, 1);
-        if (next !== null) setActiveIndex(next);
+        if (next !== null) setActiveIndexRef.current(next);
         return;
       }
       if (e.key === 'ArrowUp') {
         e.preventDefault();
         const next = focusMenuItem(root, (activeIndexRef.current - 1 + total) % total, itemSelector, skipDisabled, -1);
-        if (next !== null) setActiveIndex(next);
+        if (next !== null) setActiveIndexRef.current(next);
         return;
       }
       if (e.key === 'Home') {
         e.preventDefault();
         const next = focusMenuItem(root, 0, itemSelector, skipDisabled, 1);
-        if (next !== null) setActiveIndex(next);
+        if (next !== null) setActiveIndexRef.current(next);
         return;
       }
       if (e.key === 'End') {
         e.preventDefault();
         const last = total - 1;
         const next = focusMenuItem(root, last, itemSelector, skipDisabled, -1);
-        if (next !== null) setActiveIndex(next);
+        if (next !== null) setActiveIndexRef.current(next);
         return;
       }
     };
@@ -86,7 +88,6 @@ export function useAriaMenu({
     return () => {
       document.removeEventListener('keydown', handleKeyDown);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `setActiveIndex` is a Zustand setter (stable identity across renders); adding it to the deps would re-bind the listener on every store mutation for no behavioral gain.
   }, [enabled, closeOnTab, rootRef, itemSelector, skipDisabled]);
 
   useLayoutEffect(() => {
