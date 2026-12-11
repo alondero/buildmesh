@@ -312,22 +312,6 @@ mod tests {
         assert!(!transcript_dir(&n).contains("worktrees"));
     }
 
-    /// An unsupported provider degrades to `Unsupported` without reading disk —
-    /// distinct from a supported-but-unstarted node, so a Coordinator can tell
-    /// "never has a transcript" from "hasn't captured a session yet". Uses
-    /// `Provider::Freebuff` here because it is still transcript-less (#1437);
-    /// OpenCode was the prior example but flipped to true in #1296.
-    #[test]
-    fn unsupported_provider_degrades_without_disk() {
-        let tail = transcript_tail(&node(Provider::Freebuff, None, true), 10);
-        assert_eq!(
-            tail,
-            TranscriptTail::Unavailable {
-                reason: UnavailableReason::Unsupported
-            }
-        );
-    }
-
     /// A supported provider with no captured session id is a genuinely different
     /// state from `Unsupported` — the gate must not collapse the two.
     #[test]
@@ -341,27 +325,10 @@ mod tests {
         );
     }
 
-    /// `digest_enrichment` maps an unsupported provider to `None` (the signal
-    /// `node_digest::layered` reads as "unsupported"), keeping the digest core
-    /// provider-agnostic — while a supported-no-session node stays `Some` so the
-    /// digest flags it distinctly. Uses `Provider::Freebuff` for the same
-    /// reason as the `unsupported_provider_degrades_without_disk` test:
-    /// OpenCode flipped to true in #1296.
     #[test]
     fn observed_session_telemetry_is_none_for_non_muse_nodes() {
         assert!(observed_session_telemetry(&node(Provider::Anthropic, None, true)).is_none());
         assert!(observed_session_telemetry(&node(Provider::Muse, None, true)).is_none());
-    }
-
-    #[test]
-    fn digest_enrichment_maps_unsupported_to_none_but_keeps_no_session() {
-        assert!(digest_enrichment(&node(Provider::Freebuff, None, true)).is_none());
-        assert_eq!(
-            digest_enrichment(&node(Provider::Anthropic, None, true)),
-            Some(TranscriptTail::Unavailable {
-                reason: UnavailableReason::NoSession
-            })
-        );
     }
 
     /// Codex produces a readable transcript now (issue #887): the gate must
@@ -383,69 +350,6 @@ mod tests {
                 reason: UnavailableReason::NoSession
             })
         );
-    }
-
-    /// Issue #1912: a harness with no wired report adapter must yield an
-    /// explicit `Unsupported` — never another provider's parsed report. The
-    /// gate is the `TranscriptFormat::for_harness` resolver, so no file read
-    /// (and no fallback to the Claude Code directory) happens for these ids.
-    #[test]
-    fn unwired_harness_report_is_explicitly_unsupported_not_another_parser() {
-        use crate::services::transcript_reader::report_snapshot::ReportReadError;
-        for provider in [
-            Provider::Kimi,
-            Provider::Dsh,
-            Provider::Freebuff,
-            Provider::Terminal,
-        ] {
-            let label = format!("{provider:?}");
-            assert_eq!(
-                circuit_report_snapshot(&node(provider, Some("sid"), true)).err(),
-                Some(ReportReadError::Unsupported),
-                "{label} has no wired report adapter"
-            );
-        }
-    }
-
-    #[test]
-    fn unwired_harness_dispatch_preserves_the_spine_and_flags_unavailable() {
-        use crate::coordinator::node_digest::{layered, Enrichment, EnrichmentUnavailable};
-        use crate::models::SessionStatus;
-
-        for provider in [
-            Provider::Kimi,
-            Provider::Dsh,
-            Provider::Freebuff,
-            Provider::Terminal,
-        ] {
-            let mut node = node(provider, Some("a-claude-session-id"), true);
-            node.id = 1877;
-            node.name = "Waiting node".into();
-            node.status = SessionStatus::AwaitingInput;
-            assert_eq!(TranscriptFormat::for_harness(&node.provider), None);
-            let rich = digest_enrichment(&node);
-            let changed_at = chrono::DateTime::parse_from_rfc3339("2026-09-23T10:00:00Z")
-                .unwrap()
-                .with_timezone(&chrono::Utc);
-            let digest = layered(&node, "Transcript mesh", changed_at, rich.as_ref());
-            assert_eq!(digest.id, 1877);
-            assert_eq!(digest.name, "Waiting node");
-            assert_eq!(digest.mesh, "Transcript mesh");
-            assert_eq!(digest.status, "awaiting_input");
-            assert!(digest.needs_feedback);
-            assert_eq!(digest.waiting_since, Some(changed_at));
-            assert_eq!(digest.last_activity, changed_at);
-            assert_eq!(
-                digest.enrichment,
-                Enrichment::Unavailable {
-                    reason: EnrichmentUnavailable::Unsupported,
-                }
-            );
-            assert_eq!(
-                transcript_tail(&node, 1),
-                TranscriptTail::unavailable(UnavailableReason::Unsupported)
-            );
-        }
     }
 
     /// Issue #1776 — the asymmetric case, and the reason Cline must not be

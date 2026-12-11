@@ -527,14 +527,14 @@ export const HARNESS_CATALOG = {
       "harness_id": "freebuff",
       "is_plain_terminal": false,
       "permission_modes": [],
-      "produces_readable_transcript": false,
+      "produces_readable_transcript": true,
       "requires_attention_hook": false,
       "supports_agent": false,
       "supports_effort_override": true,
       "supports_extra_args": true,
       "supports_model_effort_discovery": false,
       "supports_model_override": true,
-      "supports_native_turn_pull": false,
+      "supports_native_turn_pull": true,
       "supports_passive_turn_watcher": false,
       "supports_prefill": false,
       "supports_result_file_handoff": true,
@@ -812,7 +812,16 @@ export const HARNESS_CATALOG = {
     "perch": {
       "accepts_initial_prompt": true,
       "attention_capability": {
-        "kind": "none"
+        "events": [
+          "turn_completed",
+          "work_resumed",
+          "question_requested",
+          "permission_requested"
+        ],
+        "kind": "hook",
+        "launch_mode": "skip_permissions",
+        "min_version": "2.4.147",
+        "trust": null
       },
       "auto_resume_on_startup": true,
       "available_on": [
@@ -849,7 +858,7 @@ export const HARNESS_CATALOG = {
         }
       ],
       "produces_readable_transcript": true,
-      "requires_attention_hook": false,
+      "requires_attention_hook": true,
       "supports_agent": false,
       "supports_effort_override": true,
       "supports_extra_args": true,
