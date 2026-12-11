@@ -382,8 +382,9 @@ The result keeps progress (`NotStaged`, `TextStaged`, `EnterSent`,
 `EnterAcknowledged`, `AcceptanceObserved`, or `AutoSubmitted`) separate from why delivery stopped:
 superseded ownership, process exit, unverified evidence, or transport failure.
 An Enter write is not acceptance. `EnterAcknowledged` reports fresh PTY
-output, which can include a redraw; `AcceptanceObserved` requires Muse's
-matching session receipt. Neither result proves turn completion or approval.
+output, which can include a redraw when no authoritative receipt is armed;
+`AcceptanceObserved` requires the adapter's matching native session receipt.
+Neither result proves turn completion or approval.
 Circuit callers retain canonical payloads and submission digests and own
 checkpoint progression. Ordinary callers own attention feedback.
 

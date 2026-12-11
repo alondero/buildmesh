@@ -25,6 +25,9 @@ impl crate::agent::provider::PromptAcceptanceReceipt
     fn accepted(&self) -> bool {
         crate::services::agy_session::PromptReceipt::accepted(self)
     }
+    fn authoritative(&self) -> bool {
+        crate::services::agy_session::PromptReceipt::authoritative(self)
+    }
 }
 
 const AGY_EFFORT_LEVELS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];

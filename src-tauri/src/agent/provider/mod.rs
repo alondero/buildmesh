@@ -494,6 +494,9 @@ pub enum PasteGatePolicy {
 /// not satisfy this evidence; the adapter owns its native acceptance format.
 pub trait PromptAcceptanceReceipt: Send {
     fn accepted(&self) -> bool;
+    fn authoritative(&self) -> bool {
+        true
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

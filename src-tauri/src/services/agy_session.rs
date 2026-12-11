@@ -55,7 +55,7 @@ use std::collections::HashMap;
 use std::fs;
 use std::io::{BufRead, BufReader, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crate::models::EnvType;
 
@@ -70,7 +70,11 @@ const SCAN_LINE_BUDGET: usize = 25;
 #[derive(Debug)]
 pub(crate) struct PromptReceipt {
     node_id: i64,
-    brain_dir: Option<PathBuf>,
+    brain_dir: PathBuf,
+    summary_db_path: Option<PathBuf>,
+    spawn_directory: String,
+    startup_prefill: bool,
+    created_not_before_ms: i64,
     prompt: String,
     state: std::sync::Mutex<PromptReceiptState>,
 }
@@ -78,8 +82,28 @@ pub(crate) struct PromptReceipt {
 #[derive(Debug)]
 struct PromptReceiptState {
     session_id: Option<String>,
-    offset: u64,
+    short_offset: u64,
+    full_offset: u64,
     accepted: bool,
+    identity_mismatch: bool,
+    next_discovery_at: Option<Instant>,
+}
+
+fn acceptance_transcript_paths(brain_dir: &Path, session_id: &str) -> (PathBuf, PathBuf) {
+    let logs = brain_dir
+        .join(session_id)
+        .join(".system_generated")
+        .join("logs");
+    (
+        logs.join("transcript.jsonl"),
+        logs.join("transcript_full.jsonl"),
+    )
+}
+
+fn transcript_len(path: &Path) -> u64 {
+    fs::metadata(path)
+        .map(|metadata| metadata.len())
+        .unwrap_or(0)
 }
 
 impl PromptReceipt {
@@ -110,23 +134,57 @@ impl PromptReceipt {
                 )
             };
         };
-        let offset = session_id
+        let summary_db_path = crate::env::agy_summaries_db_for_env(node.env, &directory);
+        let (short_offset, full_offset) = session_id
             .as_deref()
-            .and_then(|id| {
-                crate::services::transcript_reader::adapters::agy::agy_locator_in(&brain_dir, id)
+            .map(|id| {
+                let (short, full) = acceptance_transcript_paths(&brain_dir, id);
+                (transcript_len(&short), transcript_len(&full))
             })
-            .and_then(|path| fs::metadata(path).ok().map(|metadata| metadata.len()))
-            .unwrap_or(0);
+            .unwrap_or((0, 0));
         Ok(Some(Self {
             node_id: node.id,
-            brain_dir: Some(brain_dir),
+            brain_dir,
+            summary_db_path,
+            spawn_directory: directory,
+            startup_prefill,
+            created_not_before_ms: node
+                .created_at
+                .timestamp_millis()
+                .saturating_sub(CAPTURE_SKEW_MS),
             prompt: canonical_prompt_text(prompt),
             state: std::sync::Mutex::new(PromptReceiptState {
                 session_id,
-                offset,
+                short_offset,
+                full_offset,
                 accepted: false,
+                identity_mismatch: false,
+                next_discovery_at: None,
             }),
         }))
+    }
+
+    pub(crate) fn authoritative(&self) -> bool {
+        self.state
+            .lock()
+            .map(|state| state.session_id.is_some() && !state.identity_mismatch)
+            .unwrap_or(false)
+    }
+
+    fn discover_startup_session(&self) -> Option<String> {
+        let summary_db_path = self.summary_db_path.clone().unwrap_or_default();
+        let candidates = collect_candidates(
+            &self.brain_dir,
+            &summary_db_path,
+            self.created_not_before_ms,
+        );
+        let session_id = select_id_for_directory(&candidates, &self.spawn_directory)?;
+        let (short, full) = acceptance_transcript_paths(&self.brain_dir, session_id);
+        let mut full_offset = 0;
+        let mut short_offset = 0;
+        (scan_prompt_acceptance(&full, &mut full_offset, &self.prompt)
+            || scan_prompt_acceptance(&short, &mut short_offset, &self.prompt))
+        .then(|| session_id.to_owned())
     }
 
     pub(crate) fn accepted(&self) -> bool {
@@ -137,32 +195,46 @@ impl PromptReceipt {
         if state.accepted {
             return true;
         }
+        if state.identity_mismatch {
+            return false;
+        }
         let Ok(node) = crate::db::get_agent_node_by_id(self.node_id) else {
             return false;
         };
-        let Some(current_session) = node
+        let current_session = node
             .cli_session_id
             .as_deref()
             .filter(|id| !id.is_empty())
-            .map(str::to_owned)
-        else {
-            return false;
-        };
-        match state.session_id.as_deref() {
-            Some(expected) if expected != current_session => return false,
-            Some(_) => {}
-            None => state.session_id = Some(current_session.clone()),
+            .map(str::to_owned);
+        if let Some(current_session) = current_session {
+            match state.session_id.as_deref() {
+                Some(expected) if expected != current_session => {
+                    state.identity_mismatch = true;
+                    return false;
+                }
+                Some(_) => {}
+                None => state.session_id = Some(current_session),
+            }
+        } else if state.session_id.is_none() && self.startup_prefill {
+            let now = Instant::now();
+            if state
+                .next_discovery_at
+                .is_none_or(|deadline| now >= deadline)
+            {
+                state.next_discovery_at = Some(now + Duration::from_secs(1));
+                if let Some(discovered) = self.discover_startup_session() {
+                    state.session_id = Some(discovered);
+                }
+            }
         }
-        let Some(brain_dir) = self.brain_dir.as_deref() else {
+        let Some(session_id) = state.session_id.clone() else {
             return false;
         };
-        let Some(path) = crate::services::transcript_reader::adapters::agy::agy_locator_in(
-            brain_dir,
-            &current_session,
-        ) else {
-            return false;
-        };
-        if scan_prompt_acceptance(&path, &mut state.offset, &self.prompt) {
+        let (short, full) = acceptance_transcript_paths(&self.brain_dir, &session_id);
+        let full_accepted = scan_prompt_acceptance(&full, &mut state.full_offset, &self.prompt);
+        let short_accepted =
+            !full_accepted && scan_prompt_acceptance(&short, &mut state.short_offset, &self.prompt);
+        if full_accepted || short_accepted {
             state.accepted = true;
             true
         } else {
