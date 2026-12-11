@@ -2,9 +2,6 @@ import { categorisePath } from './ci/changed-scope.mjs';
 import { VITEST_READS_FROM_SRC_TAURI } from './vitest-rust-inputs.mjs';
 import { stripVTControlCharacters } from 'node:util';
 
-// Re-exported for the audit in tests/agent-infra/harness.test.mjs. The list
-// itself lives in scripts/vitest-rust-inputs.mjs so the local plan and CI's
-// classification read the same inputs (issue #2323).
 export { VITEST_READS_FROM_SRC_TAURI };
 
 // Input sets. A gate lists the paths it provably does NOT read (regex sources,

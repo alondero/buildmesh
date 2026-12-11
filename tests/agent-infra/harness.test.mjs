@@ -2912,9 +2912,6 @@ test('the scoped check and the hook share one fast-gate table', () => {
   assert.deepEqual(planChecks(paths).checks.slice(0, 3).map(gate => gate.id), ['fast-agent-rules', 'fast-lint', 'fast-types']);
 });
 
-// Issue #2323: the local plan used the language split alone, so a Rust path
-// that a Vitest contract test reads scheduled Rust gates and omitted the test
-// that reads it. Scheduling and the gate's input set now agree.
 test('a Rust path read by a Vitest contract test schedules the frontend tests', () => {
   const ids = paths => planGates(paths).map(gate => gate.id);
   for (const path of ['src-tauri/src/lib.rs', 'src-tauri/src/http/routes/attention.rs', 'src-tauri/capabilities/default.json']) {
@@ -2931,7 +2928,6 @@ test('new Vitest references to src-tauri are audited against the frontend-tests 
   // Vitest gate reuse is only sound while its input list covers every src-tauri file a test reads.
   // We pin a snapshot of every referencing line so that any new or modified reference across any
   // test file (including files already referencing src-tauri) forces re-audit against
-  // VITEST_READS_FROM_SRC_TAURI in scripts/vitest-rust-inputs.mjs.
   const files = execFileSync('git', ['ls-files', '--', 'tests/unit', 'tests/integration', 'tests/e2e', 'tests/setup'], { cwd: root, encoding: 'utf8' })
     // `git ls-files` also lists files that are deleted in the working tree but
     // not yet committed. A file that is not on disk has no referencing lines

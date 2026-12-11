@@ -51,7 +51,7 @@ const RUST_TOOLING_FILES = new Set([
   '.github/actions/install-linux-build-deps/action.yml',
   'scripts/harness.mjs', // Executes gates and decides which results are accepted.
   'scripts/harness-plan.mjs', // Selects gates, commands and their input sets.
-  'scripts/vitest-rust-inputs.mjs', // Decides which Rust paths require the frontend graph.
+  'scripts/vitest-rust-inputs.mjs',
   'scripts/harness-check.mjs', // Selects the fast Rust module tests.
   'scripts/harness-lanes.mjs', // Schedules gates and propagates their outcomes.
   'scripts/harness-state.mjs', // Reads Git scope and persists verification state.
@@ -79,9 +79,6 @@ export function categorisePath(rawPath) {
   const path = String(rawPath).replaceAll('\\', '/').replace(/^\.\//, '').trim();
   if (path === '') return 'docs';
   if (DOCS_PREFIXES.some((prefix) => path.startsWith(prefix)) || DOCS_FILES.test(path)) return 'docs';
-  // A src-tauri path that a Vitest contract test reads runs both graphs: the
-  // Rust compile does not enforce those JavaScript-side invariants, so
-  // classifying the whole tree as Rust skipped the tests that do (#2323).
   if (vitestReadsSrcTauri(path)) return 'both';
   if (RUST_PREFIXES.some((prefix) => path.startsWith(prefix)) || RUST_FILES.test(path)) return 'rust';
   // Generated wire types live under src/ but are produced by ts-rs during

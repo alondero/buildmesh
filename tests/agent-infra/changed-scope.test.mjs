@@ -15,8 +15,6 @@ test('rust-only changes run the Rust graph and skip the frontend suites', () => 
   assert.deepEqual(classifyPaths(['src-tauri/src/db/mod.rs']), { rust: true, frontend: false });
 });
 
-// Issue #2323: Cargo does not enforce the invariants these files hold for the
-// JavaScript contract tests, so a change to them must also run Vitest.
 test('src-tauri paths a Vitest contract test reads run both graphs', () => {
   const paths = [
     'src-tauri/src/lib.rs',
@@ -37,8 +35,6 @@ test('src-tauri paths a Vitest contract test reads run both graphs', () => {
   }
 });
 
-// The rest of src-tauri/src is Rust-only: reserving the frontend suites for the
-// audited contract inputs keeps the Rust-only savings the split exists for.
 test('ordinary Rust implementation files stay Rust-only', () => {
   for (const path of [
     'src-tauri/src/agent/spawn.rs',
