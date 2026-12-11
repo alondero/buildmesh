@@ -1627,7 +1627,7 @@ describe('ProjectSettingsTab — worktree strategy (moved from the Worktree Mana
   it('re-fetches the pool count when pool-count-changed fires', async () => {
     mockBackend({ meshConfig: { ...MESH_CONFIG, pre_spawn_pool_size: 3 }, poolCount: 1 });
     openProbeDestination('properties');
-    selectSettingsTab('Worktrees');
+    fireEvent.click(await screen.findByRole('tab', { name: 'Worktrees' }));
     expect((await screen.findByTestId('pool-status-text')).textContent).toContain('1 / 3');
 
     // A claim or a refill in the pool worker fires this event; the badge must
@@ -1639,6 +1639,24 @@ describe('ProjectSettingsTab — worktree strategy (moved from the Worktree Mana
     });
 
     expect((await screen.findByTestId('pool-status-text')).textContent).toContain('3 / 3');
+  });
+
+  it('does not re-fetch the pool count when another mesh changes', async () => {
+    mockBackend({ meshConfig: { ...MESH_CONFIG, pre_spawn_pool_size: 3 }, poolCount: 1 });
+    openProbeDestination('properties');
+    fireEvent.click(await screen.findByRole('tab', { name: 'Worktrees' }));
+    expect((await screen.findByTestId('pool-status-text')).textContent).toContain('1 / 3');
+
+    const poolCountCalls = () =>
+      vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === 'get_mesh_pool_count').length;
+    const callsBefore = poolCountCalls();
+    mockBackend({ meshConfig: { ...MESH_CONFIG, pre_spawn_pool_size: 3 }, poolCount: 3 });
+    await act(async () => {
+      await emit(POOL_COUNT_CHANGED_EVENT, 7);
+    });
+
+    expect(poolCountCalls()).toBe(callsBefore);
+    expect(screen.getByTestId('pool-status-text').textContent).toContain('1 / 3');
   });
 
   it('hydrates the worktree directory override and effective path on first open', async () => {

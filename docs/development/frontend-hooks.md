@@ -73,6 +73,13 @@ dismissal. When the user presses Escape, the header close button, the backdrop
 or a discard-banner button, the blur that gesture causes does not save; moving
 focus within the modal does.
 
+## Event invalidation
+
+`usePoolChanged` passes the numeric Mesh id carried by `pool-count-changed` to
+its subscriber. A pool-count consumer compares that id with its active Mesh
+before querying `get_mesh_pool_count`; events for other Meshes do not refresh
+its badge.
+
 ## Shared snapshots and clocks
 
 - The spawn-option list (`useProviderList`) and the Harness Login list

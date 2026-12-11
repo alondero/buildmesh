@@ -51,10 +51,9 @@ describe('usePoolChanged', () => {
     render(<Harness refresh={refresh} />);
 
     expect(refresh).not.toHaveBeenCalled();
-    // Simulate the backend firing the event (payload is mesh_id — currently
-    // ignored by the badge, but the hook must still fire refresh on it).
     captured?.({ payload: 42 });
     expect(refresh).toHaveBeenCalledTimes(1);
+    expect(refresh).toHaveBeenCalledWith(42);
   });
 
   it('re-subscribes when the refresh function reference changes', () => {
