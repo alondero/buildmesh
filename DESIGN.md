@@ -590,6 +590,14 @@ asserts both budgets (32px and 56px) when run with `scripts/ui-shot.mjs`.
 - **Labels follow width.** Title-bar actions show text only above a named
   `HEADER_TIER_BREAKPOINTS` width; below it they are icons with an
   `aria-label` and tooltip. Width tiers swap text for icons rather than adding rows.
+- **One icon size.** The title bar's trailing controls draw one glyph
+  size: the build, Review, overflow, maximize and close glyphs are 12px,
+  measured in Chromium by the node-header ui-shot steps. Their weights
+  differ — a 1px line and a 1.25px line sit side by side — so a glyph
+  borrowed from the Probe's 16px icon set carries a raised stroke at this
+  size and lands on the 1px line of the window controls instead of reading
+  faint. The glyphs are SVGs: a Unicode symbol takes its weight and
+  baseline from the font, so it reads heavier than the SVGs around it.
 - **Precedent.** A full-width Review circuit panel (43px idle, 58px with a run)
   repeated the title-bar Circuit button, the glyph's orbit ring and the
   Overview tab. Its only new facts, run state and review round, now ride on

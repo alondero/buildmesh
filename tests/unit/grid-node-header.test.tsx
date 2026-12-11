@@ -720,6 +720,24 @@ describe('GridNodeHeader resume affordance', () => {
     expect(screen.getAllByTestId('grid-resume-button')).toHaveLength(1);
   });
 
+  it('paints the Resume control with the title bar icon family, not a text glyph', () => {
+    const node = {
+      ...NODE,
+      status: 'suspended' as const,
+      cli_session_id: 'a53dd36f-e703-4f27-9356-8e523472d94e',
+    };
+    seedAgentNodes([node], node.id);
+    const { getByTestId } = render(<GridNodeHeader nodeId={node.id} onBuildRun={vi.fn()} />);
+    const control = getByTestId('grid-resume-button');
+    const glyph = control.querySelector('svg');
+    expect(glyph).toBeTruthy();
+    expect(glyph?.getAttribute('width')).toBe('12');
+    expect(glyph?.getAttribute('height')).toBe('12');
+    expect(glyph?.getAttribute('aria-hidden')).toBe('true');
+    expect(control.textContent).toBe('');
+    expect(screen.getByRole('button', { name: 'Resume agent' })).toBeTruthy();
+  });
+
   it('does NOT render a Resume button when Suspended but cli_session_id is null (Circuit gate)', () => {
     // Circuit-gate Suspended rows are parked at creation with no
     // session id — the Circuit's "Approve Sandbox Run" action
