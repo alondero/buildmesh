@@ -414,11 +414,6 @@ async function preflight(root, gate, extraEnv) {
   }
   return null;
 }
-// The agent host and the developer's shell leak variables into a verification
-// run: a dev server port, a session id, the Claude Code child markers that
-// scripts/run-dev.ps1 already clears, and a forced colour. Clearing them here,
-// once per CLI run rather than in each caller, makes a gate's result depend on
-// the code and not on the shell that started it (issue #2222).
 export const HOST_ENV_VARS = [
   'BUILDMESH_PORT',
   'BUILDMESH_SESSION_ID',

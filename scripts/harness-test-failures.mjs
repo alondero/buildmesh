@@ -16,12 +16,6 @@ export function knownFlakes(root) {
   return entries;
 }
 
-// The harness cannot assume the caller exported GitHub credentials: a verify
-// started from a plain shell has none, and one 403 blocked every gate that
-// followed (#2222). The gh CLI keeps its own login, so read that as a fallback
-// rather than making the developer re-export GH_TOKEN by hand. A token stays
-// optional because issue state is public: it is sent when present, and only a
-// rejected or rate-limited response asks for one.
 function defaultGhToken() {
   try {
     return execFileSync('gh', ['auth', 'token'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() || null;
