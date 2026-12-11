@@ -1,7 +1,7 @@
 import { useAgentNodeStore } from '../stores/agentNodeStore';
 import { useMeshStore } from '../stores/meshStore';
 import { useNodeActivityStore, type UtilityMode } from '../stores/nodeActivityStore';
-import { useUIStore, type ProbeTab } from '../stores/uiStore';
+import { useUIStore, type ProbeTab, type ProjectSettingsView } from '../stores/uiStore';
 
 interface NodeFocusOptions {
   /** Current keeps the grid scope; mesh follows a node without leaving Single. */
@@ -9,6 +9,7 @@ interface NodeFocusOptions {
   /** Current retains the grid behind a solo card; node follows a newly created node. */
   scope?: 'current' | 'node';
   probeTab?: ProbeTab;
+  projectSettingsView?: ProjectSettingsView;
   utility?: boolean;
   utilityMode?: UtilityMode;
 }
@@ -29,11 +30,12 @@ export function focusNode(nodeId: number, options: NodeFocusOptions = {}): boole
     ui.setViewMode('single');
   }
   useNodeActivityStore.getState().activateNode(nodeId, options.utility, options.utilityMode);
-  if (options.probeTab) ui.openProbeTab(options.probeTab);
+  if (options.projectSettingsView) ui.openProjectSettings(options.projectSettingsView);
+  else if (options.probeTab) ui.openProbeTab(options.probeTab);
   return true;
 }
 
-export function enterMesh(meshId: number, options: { probeTab?: ProbeTab; nodeId?: number; view?: 'mesh' | 'chat' } = {}): boolean {
+export function enterMesh(meshId: number, options: { probeTab?: ProbeTab; projectSettingsView?: ProjectSettingsView; nodeId?: number; view?: 'mesh' | 'chat' } = {}): boolean {
   if (options.nodeId !== undefined) {
     const node = useAgentNodeStore.getState().nodesById[options.nodeId];
     if (!node || node.status === 'archived' || node.mesh_id !== meshId) return false;
@@ -44,7 +46,8 @@ export function enterMesh(meshId: number, options: { probeTab?: ProbeTab; nodeId
   }
   const ui = useUIStore.getState();
   ui.setViewMode(options.view ?? (ui.viewMode === 'chat' && options.nodeId === undefined ? 'chat' : 'mesh'));
-  if (options.probeTab) ui.openProbeTab(options.probeTab);
+  if (options.projectSettingsView) ui.openProjectSettings(options.projectSettingsView);
+  else if (options.probeTab) ui.openProbeTab(options.probeTab);
   return true;
 }
 

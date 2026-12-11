@@ -297,7 +297,7 @@ describe('AppSettingsModal — Theme group labelling (#2467)', () => {
     await openSettingsPane(/^General$/);
     const group = await screen.findByRole('group', { name: 'Theme' });
     expect(group.tagName).toBe('FIELDSET');
-    expect(within(group).getByRole('radio', { name: 'dark' })).toBeTruthy();
-    expect(within(group).getByRole('radio', { name: 'light' })).toBeTruthy();
+    expect(within(group).getByRole('radio', { name: 'Dark' })).toBeTruthy();
+    expect(within(group).getByRole('radio', { name: 'Light' })).toBeTruthy();
   });
 });

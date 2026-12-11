@@ -24,7 +24,7 @@ export async function openSettingsFromTitleBar(page: Page): Promise<void> {
     await page.getByRole('button', { name: 'Open settings', exact: true }).click();
     return;
   }
-  await page.getByRole('button', { name: 'More tools', exact: true }).click();
+  await page.getByRole('button', { name: 'More', exact: true }).click();
   await expect(page.getByTestId('titlebar-overflow-panel')).toBeVisible();
   await page.getByTestId('titlebar-overflow-settings').click();
 }
@@ -35,7 +35,7 @@ export async function openUsageFromTitleBar(page: Page): Promise<void> {
     await page.getByTestId('titlebar-usage').click();
     return;
   }
-  await page.getByRole('button', { name: 'More tools', exact: true }).click();
+  await page.getByRole('button', { name: 'More', exact: true }).click();
   await expect(page.getByTestId('titlebar-overflow-panel')).toBeVisible();
   await page.getByTestId('titlebar-overflow-usage').click();
 }

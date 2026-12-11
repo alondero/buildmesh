@@ -1,6 +1,6 @@
 ﻿import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
 import { preloadProbeTabs } from './helpers/preloadProbeTabs';
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react';
 import { invoke } from '@tauri-apps/api/core';
 import { ProbePanel } from '../../src/components/Probe/ProbePanel';
 import { useUIStore } from '../../src/stores/uiStore';
@@ -111,13 +111,27 @@ describe('ProbePanel', () => {
     expect(screen.getByTestId('probe-context-mesh-color').style.backgroundColor).toBe('rgb(18, 52, 86)');
   });
 
+  it('spends two rows on its header: the icon rail with Close, then destination and subject', () => {
+    useUIStore.setState({ probeOpen: true, probeTab: 'files' });
+    render(<ProbePanel />);
+    const rail = screen.getByTestId('probe-tool-rail');
+    const header = screen.getByTestId('probe-context-header');
+    expect(within(rail).getByRole('button', { name: 'Close panel' })).toBeTruthy();
+    expect(within(header).queryByRole('button', { name: 'Close panel' })).toBeNull();
+    const title = within(header).getByTestId('probe-context-title');
+    expect(title.className).toContain('shrink-0');
+    expect(title.className).not.toContain('truncate');
+    expect(within(header).getByTestId('probe-context-subject')).toBeTruthy();
+    expect(rail.compareDocumentPosition(header) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it('offers inline Mesh selection only for an empty Mesh lens', () => {
     useMeshStore.setState({ meshes: [MESH], selectedMeshId: null });
     seedAgentNodes([], null);
     useUIStore.setState({ probeOpen: true, probeTab: 'files', viewMode: 'all' });
     render(<ProbePanel />);
     expect(screen.queryByTestId('probe-context-mesh-color')).toBeNull();
-    fireEvent.change(screen.getByLabelText('Inspect Mesh'), { target: { value: String(MESH.id) } });
+    fireEvent.click(within(screen.getByLabelText('Inspect Mesh')).getByRole('button', { name: MESH.name }));
     expect(useMeshStore.getState().selectedMeshId).toBe(MESH.id);
     expect(useUIStore.getState().viewMode).toBe('mesh');
     expect(screen.queryByTestId('probe-context-empty')).toBeNull();
@@ -382,7 +396,6 @@ describe('ProbePanel', () => {
     // Disclosure replaced capture in #2073, so the header's subject line is
     // now the guarantee that a destination's subject does not drift unnoticed
     // while the user reads a diff or a file tree. The old treatment was a
-    // 12px run in the low-emphasis grey (`text-xs text-text-secondary`)
     // inherited from the row container — legible on its own, but the quietest
     // thing in the header.
     useUIStore.setState({ probeOpen: true, probeTab: 'files' });

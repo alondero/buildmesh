@@ -108,7 +108,7 @@ export function PrReviewerSpawnDialog({ nodeId, meshId, openPr, providers, onClo
         </div>
       </div>
       <footer className="shrink-0 space-y-2 border-t border-border-subtle px-4 py-3">
-        {error && <p role="alert" tabIndex={0} className="max-h-[25dvh] overflow-y-auto text-sm text-status-error wrap-anywhere">{error}</p>}
+        {error && <p role="alert" tabIndex={0} className="max-h-[25dvh] overflow-y-auto text-meta text-status-error wrap-anywhere">{error}</p>}
         <div className="flex justify-end">
           <button type="button" disabled={busy} onClick={close}
             className="min-h-8 rounded-md border border-border-strong px-3 py-1.5 text-label text-text-secondary hover:bg-bg-card-hover hover:text-text-primary disabled:opacity-40">

@@ -1,41 +1,10 @@
-/**
- * Position a fixed menu against a trigger while keeping it inside the
- * viewport. The menu may live in a portal, so coordinates are viewport
- * relative and ancestor overflow does not affect it.
- *
- * Positioning is kept in one hook because menus must also follow their
- * trigger while a grid, sidebar, or terminal scrolls. Scroll work is
- * coalesced into one animation-frame measurement, and ResizeObserver
- * handles menu content changing while it is open.
- *
- * Issue #2773 added the `constrainToViewport` mode. The default mode
- * keeps the historical behaviour (align, flip above, clamp into the
- * viewport) for the menus that already rely on it. The constrained mode
- * adds the two things a panel needs when it can be opened against an
- * edge: it flips its horizontal alignment when the preferred edge would
- * push it past the viewport, and it bounds its height to the room
- * available on the side it opens on so long content scrolls inside the
- * panel instead of running off the screen. The geometry itself lives in
- * `src/lib/overlayLayout.ts` so the Circuit editor — which measures in
- * canvas-wrapper pixels rather than viewport pixels — can reuse it.
- */
 import { useLayoutEffect, type RefObject } from 'react';
 import { fitPanelToBounds } from '../lib/overlayLayout';
 
 export interface UseAnchoredPositionOptions {
-  /** Align the menu's start or end edge with the trigger. */
   align?: 'start' | 'end';
-  /** Gap between the trigger and the menu in pixels. */
   gap?: number;
-  /** Minimum distance from the viewport edges in pixels. */
   margin?: number;
-  /**
-   * Keep the menu inside the viewport (issue #2773): flip the horizontal
-   * alignment when the preferred edge would overflow, and bound the
-   * menu's height to the room available on the side it opens on. The menu
-   * must scroll its own content (`overflow-y: auto`) for the height
-   * bound to keep long content reachable.
-   */
   constrainToViewport?: boolean;
 }
 
@@ -71,12 +40,6 @@ export function useAnchoredPosition(
       }
 
       if (constrainToViewport) {
-        // The natural content height, ignoring the cap this hook applied
-        // on the previous pass: `scrollHeight` reports the content height
-        // even while the box is shorter, and the border sits outside the
-        // border-box height the cap applies to. The width is left to the
-        // menu's own styles — a caller that caps it more tightly than the
-        // viewport keeps that cap.
         const computed = window.getComputedStyle(menu);
         const border = (parseFloat(computed.borderTopWidth) || 0) + (parseFloat(computed.borderBottomWidth) || 0);
         const naturalHeight = menu.scrollHeight + border;

@@ -118,7 +118,7 @@ export function ProjectFilesTab() {
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-col">
       <PathHeader path={browsePath ?? activePath} />
-      {treeFailure && <div role="alert" className="shrink-0 min-w-0 break-all border-b border-border-subtle px-3 py-2 text-xs text-status-error">
+      {treeFailure && <div role="alert" className="shrink-0 min-w-0 break-all border-b border-border-subtle px-3 py-2 text-micro text-status-error">
         <p className="line-clamp-3" title={treeFailure.error}>Files unavailable: {treeFailure.error}</p>
         <button type="button" onClick={treeFailure.retry} className="mt-2 min-h-[24px] rounded-md border border-border-default px-2 text-text-primary hover:bg-bg-card-hover">Retry files</button>
       </div>}
@@ -134,7 +134,7 @@ export function ProjectFilesTab() {
           aria-expanded={fileTreeExpanded}
           aria-controls="project-file-tree"
           onClick={() => setFileTreeExpanded(!fileTreeExpanded)}
-          className="w-full min-h-[24px] flex items-center gap-1 px-2 py-1.5 text-xs font-medium text-text-secondary hover:bg-bg-card transition-colors"
+          className="w-full min-h-[24px] flex items-center gap-1 px-2 py-1.5 text-micro font-medium text-text-secondary hover:bg-bg-card transition-colors"
         >
           <span
             className={`w-3 h-3 flex items-center justify-center text-text-muted transition-transform ${

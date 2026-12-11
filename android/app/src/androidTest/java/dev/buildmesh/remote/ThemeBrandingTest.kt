@@ -64,12 +64,12 @@ class ThemeBrandingTest {
         compose.runOnIdle {
             assertEquals(0xff1a2a3a.toInt(), palette.secondaryContainer.toArgb())
             assertEquals(0xff00d4ff.toInt(), palette.onSecondaryContainer.toArgb())
-            assertEquals(0xff111116.toInt(), palette.surfaceContainer.toArgb())
-            assertEquals(0xff15151c.toInt(), palette.surfaceContainerHigh.toArgb())
+            assertEquals(0xff131318.toInt(), palette.surfaceContainer.toArgb())
+            assertEquals(0xff1c1c24.toInt(), palette.surfaceContainerHigh.toArgb())
             assertEquals(0xffef4444.toInt(), palette.onErrorContainer.toArgb())
         }
         val pixels = compose.onNodeWithTag("navigation").captureToImage().toPixelMap()
-        assertEquals(0xff111116.toInt(), pixels[1, 1].toArgb())
+        assertEquals(0xff131318.toInt(), pixels[1, 1].toArgb())
     }
 
     @Test fun pairingRendersTheRelayBadgeAndWordmark() {

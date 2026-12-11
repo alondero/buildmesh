@@ -1,45 +1,5 @@
 import { getCurrentWindow } from '@tauri-apps/api/window';
 
-/**
- * The OS focus reader shared by the caption family and the animation gate.
- *
- * The window's focus state is an OS fact, not a UI fact, so it is read from
- * Tauri's `onFocusChanged` event — that is where an alt-tab, a taskbar click
- * or a dialog in another process show up. `isFocused()` answers the initial
- * query, because a window that is already unfocused when the page loads
- * receives no focus-change event until it is brought forward.
- *
- * The caption family and the animation gate read the focus fact through this
- * one implementation, so they answer "does the window have focus" the same
- * way: the caption buttons dim from it (ADR-0035), the macOS traffic lights
- * grey from it (ADR-0036), and the idle animation gate pauses the decorative
- * infinite animations from it (issue #2599). Each consumer asks the OS for
- * itself — this module centralises the reading, not the state — but the
- * reading is the same one, written once.
- *
- * Two other hooks subscribe to the same Tauri event for their own purposes —
- * the global shortcut dispatcher (it must not fire while the window is in the
- * background) and the path-invalidated query (it refreshes when the window
- * comes back) — and they keep their own subscription, for two reasons. Both
- * need the TRANSITION, and this module deliberately does not separate the
- * initial answer from a transition: it delivers both through one callback, so
- * a consumer of `watchWindowFocus` cannot tell "the window was already
- * unfocused" from "the window just lost focus". The path-invalidated query
- * would refetch on mount if the initial answer reached it. And the shortcut
- * dispatcher keeps the answer in a ref that its own OS-level handler checks,
- * so the TOCTOU window between the focus event and the shortcut's
- * registration stays closed.
- *
- * `onChange` is called with the initial state as soon as the query resolves
- * and again on every focus change. The consumer owns its own default for the
- * window between those two moments — the caption strip stays lit until it is
- * told otherwise, and the animation gate keeps the animations running until
- * it is told otherwise.
- *
- * The returned function tears the subscription down. It is safe to call before
- * the subscription has resolved: the pending listener is then stopped as soon
- * as it arrives, so it never outlives the consumer.
- */
 export function watchWindowFocus(onChange: (focused: boolean) => void): () => void {
   let disposed = false;
   let unlisten: (() => void) | null = null;

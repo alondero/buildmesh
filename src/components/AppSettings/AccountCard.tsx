@@ -315,11 +315,11 @@ export function AccountCard({
           </label>
           {removable && onRemove && (confirmingRemove ? (
             <div className="flex items-center gap-2">
-              <span className="text-sm text-status-error">Remove {account.name}?</span>
+              <span className="text-meta text-status-error">Remove {account.name}?</span>
               <button
                 onClick={confirmRemove}
                 disabled={busy}
-                className="px-3 py-1 text-on-destructive bg-destructive/80 hover:bg-destructive active:bg-destructive-strong disabled:bg-bg-card-hover disabled:text-text-muted text-sm rounded-md"
+                className="px-3 py-1 text-on-destructive bg-destructive/80 hover:bg-destructive active:bg-destructive-strong disabled:bg-bg-card-hover disabled:text-text-muted text-meta rounded-md"
                 aria-label={`Confirm remove ${account.name}`}
               >
                 Yes
@@ -327,7 +327,7 @@ export function AccountCard({
               <button
                 onClick={() => setConfirmingRemove(false)}
                 disabled={busy}
-                className="px-3 py-1 bg-bg-card text-text-secondary text-sm rounded-md hover:bg-bg-card/70 disabled:opacity-50"
+                className="px-3 py-1 bg-bg-card text-text-secondary text-meta rounded-md hover:bg-bg-card/70 disabled:opacity-50"
                 aria-label={`Cancel remove ${account.name}`}
               >
                 No
@@ -337,7 +337,7 @@ export function AccountCard({
             <button
               onClick={() => setConfirmingRemove(true)}
               disabled={busy}
-              className="px-3 py-1 bg-status-error/15 text-status-error text-sm rounded-md hover:bg-status-error/25 disabled:opacity-50"
+              className="px-3 py-1 bg-status-error/15 text-status-error text-meta rounded-md hover:bg-status-error/25 disabled:opacity-50"
               aria-label={`Remove ${account.name}`}
               title={`Remove ${account.name}`}
             >
@@ -353,7 +353,7 @@ export function AccountCard({
             {showApiKey && (
               <div>
                 <div className="mb-1 flex items-center gap-1.5">
-                  <span className="text-sm text-text-muted">API key</span>
+                  <span className="text-meta text-text-muted">API key</span>
                   <InfoTip label="API key">
                     Base URL and model names are set when you attach this provider under Launch Configurations.
                   </InfoTip>
@@ -371,7 +371,7 @@ export function AccountCard({
             )}
             {showBilling && (
               <div>
-                <span className="mb-1 block text-sm text-text-muted">Billing</span>
+                <span className="mb-1 block text-meta text-text-muted">Billing</span>
                 <select
                   value={billingDisplay}
                   disabled={busy}
@@ -389,7 +389,7 @@ export function AccountCard({
             <button
               onClick={saveDraft}
               disabled={busy}
-              className="px-5 py-2 bg-bg-selection border border-accent-cyan font-medium text-text-primary text-base rounded-md hover:bg-bg-card-hover disabled:opacity-50"
+              className="px-5 py-2 border border-transparent bg-accent-cyan/80 text-on-accent-cyan hover:bg-accent-cyan active:bg-accent-blue disabled:bg-bg-card-hover disabled:text-text-muted font-medium text-base rounded-md"
             >
               {saving ? 'Saving...' : 'Save'}
             </button>
@@ -398,7 +398,7 @@ export function AccountCard({
             <div
               role="alert"
               data-testid="account-card-error"
-              className="flex items-center gap-2 text-sm text-status-error"
+              className="flex items-center gap-2 text-meta text-status-error"
             >
               <span>{error}</span>
               <button

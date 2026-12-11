@@ -10,9 +10,12 @@
 import { describe, it, expect } from 'vitest';
 import {
   formatCleanupDiagnostics,
+  holderActions,
+  holderSummary,
   lastAttemptLabel,
   nextRetryLabel,
   operationLabel,
+  recommendedHolderAction,
 } from '../../src/lib/worktreeCleanupDiagnostics';
 import type { PendingWorktreeRemoval } from '../../src/types/generated/PendingWorktreeRemoval';
 import type { BlockingProcess } from '../../src/types/generated/BlockingProcess';
@@ -67,6 +70,9 @@ describe('worktree cleanup diagnostics (#2139)', () => {
         executable_path: 'C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe',
         reason: 'working-directory',
         detail: 'C:/repo/.claude/worktrees/agent-node/child',
+        handle_count: 2,
+        exited: false,
+        recommended_action: 'end-process',
       },
     ];
 
@@ -82,6 +88,7 @@ describe('worktree cleanup diagnostics (#2139)', () => {
     expect(text).toContain('Processes holding the folder (1)');
     expect(text).toContain('powershell.exe (pid 5212) — working-directory');
     expect(text).toContain('C:/repo/.claude/worktrees/agent-node/child');
+    expect(text).toContain('[2 open handle(s)]');
     // Eight fixed lines, the blocker header and one line per process.
     expect(text.split('\n').length).toBe(10);
   });
@@ -92,5 +99,68 @@ describe('worktree cleanup diagnostics (#2139)', () => {
     const text = formatCleanupDiagnostics(BLOCKED, []);
     expect(text).toMatch(/not diagnosed yet/i);
     expect(text).not.toMatch(/\(0\)/);
+  });
+
+  const SHELL: BlockingProcess = {
+    pid: 100,
+    name: 'pwsh.exe',
+    executable_path: null,
+    reason: 'working-directory',
+    detail: 'C:/repo/wt/src',
+    handle_count: 1,
+    exited: false,
+    recommended_action: 'end-process',
+  };
+  const WATCHER: BlockingProcess = {
+    ...SHELL,
+    pid: 200,
+    name: 'explorer.exe',
+    reason: 'open-handle',
+    handle_count: 3,
+    recommended_action: 'release-handles',
+  };
+  const DEAD: BlockingProcess = {
+    ...SHELL,
+    pid: 300,
+    name: 'powershell.exe',
+    exited: true,
+    recommended_action: 'release-handles',
+  };
+  const OURSELVES: BlockingProcess = {
+    ...WATCHER,
+    pid: 400,
+    name: 'buildmesh.exe',
+    recommended_action: 'none',
+  };
+
+  it('describes a holder by how it holds the folder and what state it is in', () => {
+    expect(holderSummary(SHELL)).toBe('pwsh.exe (pid 100) — running inside the folder — 1 open handle');
+    expect(holderSummary(WATCHER)).toBe('explorer.exe (pid 200) — has the folder open — 3 open handles');
+    expect(holderSummary(DEAD)).toBe(
+      'powershell.exe (pid 300) — running inside the folder — already exited — 1 open handle',
+    );
+    expect(holderSummary({ ...SHELL, name: null, reason: 'a-new-signal', handle_count: 0 })).toBe(
+      'unknown process (pid 100) — a-new-signal',
+    );
+  });
+
+  it('offers only the recoveries that can work on a holder', () => {
+    expect(holderActions(SHELL)).toEqual(['release-handles', 'end-process']);
+    expect(holderActions(WATCHER)).toEqual(['release-handles', 'end-process']);
+    expect(holderActions(DEAD)).toEqual(['release-handles']);
+    expect(holderActions({ ...SHELL, handle_count: 0 })).toEqual(['end-process']);
+    expect(holderActions(OURSELVES)).toEqual([]);
+  });
+
+  it('force remove ends what lives in the folder and only releases what looks into it', () => {
+    expect(recommendedHolderAction(SHELL)).toBe('end-process');
+    expect(recommendedHolderAction(WATCHER)).toBe('release-handles');
+    expect(recommendedHolderAction(DEAD)).toBe('release-handles');
+    expect(recommendedHolderAction(OURSELVES)).toBeNull();
+    expect(recommendedHolderAction({ ...SHELL, recommended_action: 'a-new-action' })).toBeNull();
+  });
+
+  it('labels a delete in place', () => {
+    expect(operationLabel('delete-worktree-in-place')).toMatch(/where it stands/i);
   });
 });

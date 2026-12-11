@@ -202,6 +202,54 @@ read/write counters stay separate from counted-once `prompt_tokens`. The
 Muse lifecycle task should call `telemetry::ingest_line` for every
 `MspTransport::events()` notification once that transport exists.
 
+**Observed Token Use is not a Usage Meter either (#3084).** Node- and
+Mesh-level token counts are read from harness transcripts by
+`services/node_usage/` and stored in `db/node_usage.rs`; the payloads carry
+`kind: observed_token_use`. Only harnesses whose transcripts carry counters are
+read (`counter_format_for`): Claude Code (`message.usage` per assistant record,
+merged by `message.id`; sidechain records and `<session>/subagents/*.jsonl`
+count as subagent use) and Codex (`event_msg` `token_count`
+`info.total_token_usage`, stored as deltas between cumulative readings, keyed
+by the reading so a replayed history is counted once). Every other harness
+reports `unsupported`, never zero. Triggers on `agent_nodes` record each
+`cli_session_id` a node holds in `agent_node_sessions`, so usage survives
+resume, continuation and `/clear` without each writer knowing about it. The
+session row keeps the harness the node was launched with
+(`spawn_configuration` `resolved.harness.harness`, else `provider`), and a read
+also tries the node's current harness format. A Circuit Run's figure is the
+requests of its steps' Agent Nodes between the run's `created_at` and, once
+completed, failed or cancelled, its `updated_at`, within the period; only
+runs with counted requests are listed, newest 20 first. The window is the
+run's, not each step's, so it is approximate: runs that share an Agent Node
+each count the same requests, and a paused or pending run keeps counting its
+nodes' later requests until it ends. A read
+starts at the stored offset of the last complete line
+(`agent_node_usage_sources`), or from the start when the file shrank or kept
+its length with a new modification time, and each request is one
+`agent_node_usage_records` row whose counters take the larger value on
+conflict, so a request read mid-stream is completed later and a repeated one is
+counted once. Rows older than 30 days are not written, and at most once an
+hour a read prunes them everywhere (`prune_now`). The same pass drops a session
+row only when nothing in the period can still be read from it: a removed node's
+session once the node was removed before the period, or an old session the node
+no longer holds whose harness has no counters, or whose transcript files are
+all last modified before the period or gone from a folder that can still be
+reached (checked on disk, not from the stored scan). A session never read keeps its row while the node lives. A
+`BEFORE DELETE` trigger copies the path columns of a node that held a session
+into `agent_node_usage_removed_nodes`, so a deleted node's transcripts can
+still be found and it stays in its Mesh's rollup, flagged `removed`. SQLite
+refuses `ALTER TABLE agent_nodes DROP COLUMN` on a column that trigger names,
+so a migration or test that drops one drops the trigger first. A transcript that is
+found but cannot be read reports `transcript_unreadable`, never observed zero.
+The read happens on demand from `get_node_token_use` / `get_mesh_token_use` on
+the blocking pool; the backend has no poller, and only an open Token Use tab
+re-reads every 30 seconds. Node figures appear in the
+sidebar Node Glance card and the grid node menu; Mesh figures in the Token Use
+Probe destination. Known limits: a Codex rollout that resumes with running
+totals but without replaying the earlier events counts those totals again, and
+Codex subagent use is not told apart from the parent's, and a node with one
+readable and one unreadable session reports the readable part as observed.
+
 **Usage Meter misses coalesce per credential identity (#2021).** The 5-minute TTL cache in `services/usage/cache.rs` collapses *sequential* reads; it cannot collapse a burst of *concurrent* cold reads. `cached_outcome_and_usage` therefore joins a per-`(provider, identity)` single-flight (`join_flight`) on a miss: the first caller becomes the Leader and performs the vendor fetch, concurrent callers for the same identity become Followers and wait on a `Condvar` for the leader's `(UsageOutcome, ProviderUsage)` pair. The adapter seam is synchronous, so the followers are the `spawn_blocking` threads the command already uses. No lock is held across the vendor round-trip, and a different provider *or a different credential for the same provider* gets its own slot, so unrelated providers are never serialized behind the slowest one. `force_refresh` skips the TTL read but still joins the flight: the leader is making a live request, so its result is fresh by construction (two simultaneous Refresh presses collapse to one vendor call). Followers receive the leader's **outcome**, not a value re-derived from the cached wire triple, so the `NoCredential`/`Rejected` distinction the gate depends on survives coalescing. `LeaderGuard`'s `Drop` releases the slot and publishes an `Unavailable` fallback on every exit path, including a panic, so a failed fetch stays visible and no caller can block forever. The pattern mirrors `services::gh_auth_cache.rs` (`misses: AtomicU64`).
 
 **Usage page links.** Each `UsageAdapter` owns an optional `usage_page` for
@@ -536,6 +584,7 @@ The Buildmesh-managed OAuth secrets live in Windows Credential Manager under `CR
 - **Known targets** (extend-only — never delete from this list without a migration ticket):
   - `gemini:antigravity` — written by older Antigravity CLIs, read-only here. Current CLI (1.2+) refreshes `<agy_dir>/antigravity-oauth-token` instead and leaves this target stale; the Usage Meter prefers the file, then this keyring, and retries the alternate source on HTTP 401/403.
   - `buildmesh:<profile>:provider-account:<account id>` and `buildmesh:<profile>:minimax-api-key` — a provider account's API key and the deprecated flat MiniMax key, written by `preferences::secrets` (issue #830). The blob is the key as UTF-8 text. `<profile>` is the app-data directory's leaf, i.e. the bundle identifier, so the stable and dev builds (same OS user, one vault) never read or delete each other's keys. Never rename either segment without a migration: the entry name is the only link from an account to its key.
+  - `buildmesh:<profile>:subq-api-key` — the SubQ API key for the opt-in SubQ Snap Circuit classifier (issue #3070, ADR 0070), written by `preferences::secrets` from `AppPreferences::subq_api_key` under the same rules as provider account keys. It is not a provider account, so the on-disk notice below does not report it.
   - `opencode:console` — retained for the legacy Buildmesh Console account flow (issue #956). Persisted blob is JSON `{ access_token, workspace_id, refresh_token, expires_at, server_id }`. Go usage now reads the native CLI credential described above; this blob does not authenticate the meter.
 
 - **Provider API keys** (`src-tauri/src/preferences/secrets.rs`, issue #830) are ordinary `api_key` / `minimax_api_key` fields in memory and never fields on disk. `storage::write_to_disk` calls `secrets::externalize` (store each key, blank the ones the store accepted, delete the entry of a cleared key or removed account); `storage::read_state` calls `secrets::hydrate_json` through `recovery::classify_with` **before** the read-time migrations, because ADR-0025's migration creates a pairing only for an account that has a key. Rules a change must keep: a key leaves the file only after the store accepted it (no store means it stays in the file, never lost); a key present in the file wins over the stored one (hand edit, restored backup); a file from an older build is scrubbed in place on first load (`secrets::scrub_file`: only the secret fields change, no shape migration and no fabricated backup, preserving the read-never-persists rule), and so is its `.bak`; a recovery reset deletes nothing; a full-fidelity bundle (`state_recovery::build_bundle`) inlines the keys back through `secrets::with_keys_inlined`. Non-Windows builds have no store, so keys stay in the file. Tests use a per-thread in-memory vault (`secrets::test_support`), so they never touch the real Credential Manager; the OS wrapper has its own round-trip test that skips where Credential Manager is unreachable.

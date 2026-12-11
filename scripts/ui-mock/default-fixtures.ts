@@ -24,6 +24,10 @@ import type { OpenCodeConsoleStatus } from '../../src/types/generated/OpenCodeCo
 import type { OpenPrLookup } from '../../src/types/generated/OpenPrLookup';
 import type { ChangedFileList } from '../../src/types/generated/ChangedFileList';
 import type { SavedPrompt } from '../../src/types/generated/SavedPrompt';
+import type { MachineLoad } from '../../src/types/generated/MachineLoad';
+import type { LoadStat } from '../../src/types/generated/LoadStat';
+import type { LoadUsage } from '../../src/types/generated/LoadUsage';
+import type { MeshTokenUseReport, NodeTokenUse, NodeTokenUseReport } from '../../src/types/generated/ObservedTokenUse';
 
 /** Fresh wire responses for each browser, checked by the root tsc gate. */
 export function buildDefaultFixtures() {
@@ -157,6 +161,9 @@ export function buildDefaultFixtures() {
     list_agent_nodes: agentNodes,
     list_saved_prompts: [] satisfies SavedPrompt[],
     get_default_provider: 'anthropic',
+    get_machine_load: machineLoadFixture(),
+    get_mesh_token_use: meshTokenUseFixture(),
+    get_node_token_use: nodeTokenUseFixture(),
     list_providers: providers,
     list_routing_options: providers,
     list_circuit_agent_ownerships: [] satisfies CircuitAgentOwnership[],
@@ -181,7 +188,7 @@ export function buildDefaultFixtures() {
       harness_profiles: [], provider_accounts: [], provider_account_order: [], harness_order: [],
       provider_pairings: [], pairing_verifications: [], proxied_provider_order: [],
       ad0025_account_pairings_migrated: true, naming_provider: null,
-      circuit_agent_pool_size: null, circuit_classifier_provider: null,
+      circuit_agent_pool_size: null, circuit_classifier_provider: null, subq_api_key: null,
       harness_defaults: {}, spawn_configurations: [], deleted_launch_configurations: [],
       detached_provider_routes: [], harness_logins: [], worktree_directory: null, confirm_before_quit: true,
       diag_cdp_port: null,
@@ -220,5 +227,161 @@ export function buildDefaultFixtures() {
     } satisfies ChangedFileList,
     get_open_pr_for_node: { pr: null, remote_state: 'unknown' } satisfies OpenPrLookup,
     get_mesh_pool_count: 0,
+  };
+}
+
+const GB = 1e9;
+const BINS = 60;
+
+function series(base: number, burst: number, phase: number): (number | null)[] {
+  return Array.from({ length: BINS }, (_, i) => {
+    if (i < 4) return null;
+    const wave = Math.sin((i + phase) / 5) * 0.15 + 1;
+    const spike = i >= 38 && i <= 46 ? burst : 0;
+    return Math.max(0, base * wave + spike);
+  });
+}
+
+function stat(history: (number | null)[]): LoadStat {
+  const values = history.filter((v): v is number => v !== null);
+  const sorted = [...values].sort((a, b) => a - b);
+  return {
+    now: values[values.length - 1] ?? 0,
+    avg: values.reduce((sum, v) => sum + v, 0) / Math.max(values.length, 1),
+    p95: sorted[Math.max(0, Math.ceil(sorted.length * 0.95) - 1)] ?? 0,
+    peak: sorted[sorted.length - 1] ?? 0,
+    history,
+  };
+}
+
+function usage(cpu: number, burst: number, memory: number, memoryBurst: number, phase: number): LoadUsage {
+  return {
+    cpu_cores: stat(series(cpu, burst, phase)),
+    memory_bytes: stat(series(memory * GB, memoryBurst * GB, phase)),
+  };
+}
+
+const TOKEN_USE_SINCE = 1_796_000_000;
+
+function tokenCounts(input: number, output: number, cacheRead: number, cacheWrite: number, requests: number) {
+  return {
+    requests, input_tokens: input, output_tokens: output, cache_read_tokens: cacheRead,
+    cache_write_tokens: cacheWrite, reasoning_tokens: 0, total_tokens: input + output + cacheRead + cacheWrite,
+  };
+}
+
+function tokenUseNodes(): NodeTokenUse[] {
+  return [
+    {
+      kind: 'observed_token_use', node_id: 1, mesh_id: 1, node_name: 'fix-terminal-blank', removed: false, harness: 'anthropic',
+      availability: 'observed', totals: tokenCounts(18_400, 96_200, 4_310_000, 212_000, 342),
+      subagent: tokenCounts(2_100, 11_800, 640_000, 31_000, 57),
+      context: { used_tokens: 84_300, window_tokens: null, observed_at: TOKEN_USE_SINCE + 600_000 },
+      model: 'claude-opus-5-5', sessions: 2, last_observed_at: TOKEN_USE_SINCE + 600_000,
+    },
+    {
+      kind: 'observed_token_use', node_id: 2, mesh_id: 1, node_name: 'diff-panel-refactor', removed: false, harness: 'codex',
+      availability: 'observed', totals: tokenCounts(240_000, 38_000, 1_120_000, 0, 96),
+      subagent: tokenCounts(0, 0, 0, 0, 0),
+      context: { used_tokens: 61_200, window_tokens: 272_000, observed_at: TOKEN_USE_SINCE + 500_000 },
+      model: 'gpt-5.2-codex', sessions: 1, last_observed_at: TOKEN_USE_SINCE + 500_000,
+    },
+  ];
+}
+
+function meshTokenUseFixture(): MeshTokenUseReport {
+  const nodes = tokenUseNodes();
+  const sum = (pick: (node: NodeTokenUse) => ReturnType<typeof tokenCounts>) => nodes.reduce(
+    (acc, node) => {
+      const counts = pick(node);
+      return tokenCounts(
+        acc.input_tokens + counts.input_tokens, acc.output_tokens + counts.output_tokens,
+        acc.cache_read_tokens + counts.cache_read_tokens, acc.cache_write_tokens + counts.cache_write_tokens,
+        acc.requests + counts.requests,
+      );
+    },
+    tokenCounts(0, 0, 0, 0, 0),
+  );
+  return {
+    kind: 'observed_token_use', mesh_id: 1, period_days: 7, since: TOKEN_USE_SINCE,
+    totals: sum(node => node.totals), subagent: sum(node => node.subagent), nodes,
+    circuit_runs: [
+      {
+        run_id: 41, circuit_id: 3, circuit_name: 'Fix triaged issues', state: 'running',
+        started_at: TOKEN_USE_SINCE + 400_000, ended_at: null, nodes: 2,
+        totals: tokenCounts(12_000, 30_500, 1_400_000, 64_000, 118),
+      },
+      {
+        run_id: 38, circuit_id: 3, circuit_name: 'Fix triaged issues', state: 'completed',
+        started_at: TOKEN_USE_SINCE + 100_000, ended_at: TOKEN_USE_SINCE + 160_000, nodes: 1,
+        totals: tokenCounts(4_100, 9_800, 520_000, 18_000, 41),
+      },
+    ],
+  };
+}
+
+function nodeTokenUseFixture(): NodeTokenUseReport {
+  return { period_days: 7, since: TOKEN_USE_SINCE, node: tokenUseNodes()[0] };
+}
+
+function machineLoadFixture(): MachineLoad {
+  const meshOne = usage(2.4, 3.5, 5.2, 2.5, 0);
+  const meshTwo = usage(0.6, 0.4, 1.4, 0.2, 3);
+  const app = usage(0.4, 0.1, 0.9, 0, 1);
+  const other = usage(1.8, 0.6, 9.5, 0.4, 2);
+  const sum = (...parts: LoadUsage[]): LoadUsage => {
+    const add = (pick: (u: LoadUsage) => LoadStat) =>
+      stat(Array.from({ length: BINS }, (_, i) => {
+        const values = parts.map(p => pick(p).history[i]);
+        return values.some(v => v === null) ? null : values.reduce((s: number, v) => s + (v ?? 0), 0);
+      }));
+    return { cpu_cores: add(u => u.cpu_cores), memory_bytes: add(u => u.memory_bytes) };
+  };
+  const machine = sum(meshOne, meshTwo, app, other);
+  const spareCpu = Math.max(0, 16 * 0.9 - machine.cpu_cores.p95);
+  const spareMemory = Math.max(0, 32 * GB - machine.memory_bytes.peak - 3.2 * GB);
+  const typicalCpu = 2.2;
+  const typicalMemory = 3.2 * GB;
+  const byCpu = Math.floor(spareCpu / typicalCpu);
+  const byMemory = Math.floor(spareMemory / typicalMemory);
+  return {
+    supported: true,
+    logical_cores: 16,
+    memory_total_bytes: 32 * GB,
+    window_secs: 900,
+    covered_secs: 840,
+    machine,
+    buildmesh: sum(meshOne, meshTwo, app),
+    app,
+    wsl_vm: null,
+    other,
+    meshes: [
+      {
+        mesh_id: 1,
+        usage: meshOne,
+        agents: [
+          { node_id: 1, mesh_id: 1, process_count: 14, inside_wsl_vm: false, usage: usage(1.9, 3.2, 3.6, 2.4, 0) },
+          { node_id: 2, mesh_id: 1, process_count: 5, inside_wsl_vm: false, usage: usage(0.5, 0.3, 1.6, 0.1, 2) },
+        ],
+      },
+      {
+        mesh_id: 2,
+        usage: meshTwo,
+        agents: [
+          { node_id: 3, mesh_id: 2, process_count: 4, inside_wsl_vm: true, usage: usage(0.6, 0.4, 1.4, 0.2, 3) },
+        ],
+      },
+    ],
+    headroom: {
+      verdict: 'comfortable',
+      spare_cpu_cores: spareCpu,
+      spare_memory_bytes: spareMemory,
+      reserve_fraction: 0.1,
+      typical_agent_cpu_cores: typicalCpu,
+      typical_agent_memory_bytes: typicalMemory,
+      additional_agents: Math.min(byCpu, byMemory),
+      limited_by: byMemory < byCpu ? 'memory' : 'cpu',
+    },
+    sampler: { sample_ms: 1.3, interval_secs: 2, idle_interval_secs: 10 },
   };
 }

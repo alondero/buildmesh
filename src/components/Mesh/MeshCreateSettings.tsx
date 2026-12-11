@@ -2,7 +2,7 @@ import { SpawnOptionPicker } from '../Providers/SpawnOptionPicker';
 import type { ProviderInfo } from '../../types/generated/ProviderInfo';
 import type { MeshCreateBaseRef, MeshCreateWorktreeMode } from '../../lib/meshCreateSettings';
 
-const SECTION_LABEL = 'text-2xs uppercase tracking-wide text-text-muted mb-1.5';
+const SECTION_LABEL = 'text-micro uppercase tracking-wide text-text-muted mb-1.5';
 
 export type PortabilityOffer =
   | { kind: 'none' }
@@ -79,13 +79,13 @@ export function MeshCreateSettings({
           <div className="min-w-0">
             <label
               htmlFor="mesh-create-worktrees"
-              className={`text-xs ${
+              className={`text-micro ${
                 worktreesAvailable ? 'text-text-primary cursor-pointer' : 'text-text-muted'
               }`}
             >
               Isolated worktrees
             </label>
-            <p id="mesh-create-worktrees-note" className="text-2xs text-text-secondary">
+            <p id="mesh-create-worktrees-note" className="text-micro text-text-secondary">
               {worktreeNote}
             </p>
           </div>
@@ -94,16 +94,16 @@ export function MeshCreateSettings({
 
       {worktreesAvailable && useWorktree && (
         <details className="pl-5" data-testid="mesh-create-advanced">
-          <summary className="cursor-pointer text-2xs text-accent-cyan">
+          <summary className="cursor-pointer text-micro text-accent-cyan">
             Advanced worktree options
           </summary>
           <div className="mt-2 space-y-3">
             <fieldset className="border-0 p-0 m-0 space-y-1.5">
-              <legend className="text-2xs text-text-muted mb-1">Starting point</legend>
+              <legend className="text-micro text-text-muted mb-1">Starting point</legend>
               {BASE_REF_OPTIONS.map((option) => (
                 <label
                   key={option.value}
-                  className="flex items-start gap-2 text-2xs text-text-primary cursor-pointer"
+                  className="flex items-start gap-2 text-micro text-text-primary cursor-pointer"
                 >
                   <input
                     type="radio"
@@ -119,17 +119,17 @@ export function MeshCreateSettings({
               ))}
             </fieldset>
             {baseRef === 'head' && (
-              <p className="text-2xs text-text-secondary">
+              <p className="text-micro text-text-secondary">
                 Head is stored in .claude/settings.json, so Buildmesh writes that file inside this
                 folder.
               </p>
             )}
             <fieldset className="border-0 p-0 m-0 space-y-1.5">
-              <legend className="text-2xs text-text-muted mb-1">Worktree mode</legend>
+              <legend className="text-micro text-text-muted mb-1">Worktree mode</legend>
               {WORKTREE_MODE_OPTIONS.map((option) => (
                 <label
                   key={option.value}
-                  className="flex items-start gap-2 text-2xs text-text-primary cursor-pointer"
+                  className="flex items-start gap-2 text-micro text-text-primary cursor-pointer"
                 >
                   <input
                     type="radio"
@@ -162,7 +162,7 @@ export function MeshCreateSettings({
           onSelect={(next) => onDefaultProviderChange(next ?? '')}
           disabled={disabled}
         />
-        <p className="mt-1 text-2xs text-text-secondary">
+        <p className="mt-1 text-micro text-text-secondary">
           Which agent harness new agents in this mesh start with.
         </p>
       </div>
@@ -179,10 +179,10 @@ export function MeshCreateSettings({
             className="mt-0.5 accent-accent-cyan"
           />
           <div className="min-w-0">
-            <label htmlFor="mesh-create-portability" className="text-xs text-text-primary cursor-pointer">
+            <label htmlFor="mesh-create-portability" className="text-micro text-text-primary cursor-pointer">
               Open a portability pull request now
             </label>
-            <p id="mesh-create-portability-note" className="text-2xs text-text-secondary">
+            <p id="mesh-create-portability-note" className="text-micro text-text-secondary">
               {portability.kind === 'available'
                 ? portability.summary
                 : 'If the cloned repository needs it, Buildmesh opens a pull request on its origin adding AGENTS.md, .agents/skills and an agent-harness block in .gitignore.'}

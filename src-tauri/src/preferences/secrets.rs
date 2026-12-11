@@ -27,6 +27,7 @@ use std::collections::HashSet;
 
 /// Slot of the deprecated flat `minimax_api_key` field.
 const LEGACY_MINIMAX_SLOT: &str = "minimax-api-key";
+const SUBQ_SLOT: &str = "subq-api-key";
 
 fn account_slot(account_id: &str) -> String {
     format!("provider-account:{account_id}")
@@ -68,6 +69,9 @@ fn keyed_slots(prefs: &AppPreferences) -> HashSet<String> {
     if non_empty(&prefs.minimax_api_key).is_some() {
         slots.insert(LEGACY_MINIMAX_SLOT.to_string());
     }
+    if non_empty(&prefs.subq_api_key).is_some() {
+        slots.insert(SUBQ_SLOT.to_string());
+    }
     slots
 }
 
@@ -100,6 +104,7 @@ fn visit_secret_fields(
         }
     }
     visit(root, "minimax_api_key", LEGACY_MINIMAX_SLOT.to_string());
+    visit(root, "subq_api_key", SUBQ_SLOT.to_string());
 }
 
 fn non_empty_json<'a>(
@@ -235,6 +240,7 @@ pub(crate) fn hydrate(prefs: &mut AppPreferences, profile: &str) -> bool {
         fill(&mut account.api_key, account_slot(&account.id));
     }
     fill(&mut prefs.minimax_api_key, LEGACY_MINIMAX_SLOT.to_string());
+    fill(&mut prefs.subq_api_key, SUBQ_SLOT.to_string());
     plaintext_in_file
 }
 
@@ -346,6 +352,7 @@ pub(crate) fn externalize(
         &mut on_disk.minimax_api_key,
         LEGACY_MINIMAX_SLOT.to_string(),
     );
+    move_out(&mut on_disk.subq_api_key, SUBQ_SLOT.to_string());
 
     if let Some(previous) = previous {
         let live = keyed_slots(prefs);

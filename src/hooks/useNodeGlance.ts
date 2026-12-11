@@ -5,15 +5,9 @@ import { formatError } from '../lib/errorUtils';
 export interface NodeGlanceState {
   glance: NodeGlance | null;
   error: string | null;
-  /** How long this client has held `glance`, for counting elapsed times. */
   sinceReadMs: number;
 }
 
-/**
- * Read one node's glance while `enabled`, re-reading every `intervalMs` and
- * ticking elapsed times every second. Nothing is read while disabled, so a
- * glance costs nothing until someone looks at it.
- */
 export function useNodeGlance(
   nodeId: number,
   enabled: boolean,
@@ -36,7 +30,6 @@ export function useNodeGlance(
       } catch (error) {
         if (!disposed) setResult(current => ({ ...current, nodeId, error: formatError(error) }));
       } finally {
-        // Chained, so a slow read never overlaps the next one.
         if (!disposed) timer = setTimeout(() => void tick(), intervalMs);
       }
     };

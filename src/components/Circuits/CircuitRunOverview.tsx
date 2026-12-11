@@ -175,7 +175,7 @@ export function CircuitRunOverview({ overview, error, onRefresh, onChanged, onOp
                 )}
                 {run.state === 'paused' && (
                   <button type="button" disabled={busy} onClick={() => void act(() => resumeCircuitRun(run.id))}
-                    className="inline-flex h-6 items-center rounded-md border border-accent-cyan bg-bg-selection px-2 text-meta font-medium text-text-primary hover:bg-bg-card-hover disabled:opacity-40">
+                    className="inline-flex h-6 items-center rounded-md border border-transparent bg-accent-cyan/80 text-on-accent-cyan hover:bg-accent-cyan active:bg-accent-blue disabled:bg-bg-card-hover disabled:text-text-muted px-2 text-meta font-medium">
                     Resume
                   </button>
                 )}
@@ -540,7 +540,7 @@ function StepPushControl({ push, kind, role, revision, runId, onPushed, onRefuse
           </label>
           <button type="button" disabled={pending} onClick={() => void confirm(choice)}
             data-testid={`run-overview-push-confirm-${push.node_id}`}
-            className="inline-flex h-6 items-center rounded-md border border-accent-cyan bg-bg-selection px-2 font-medium text-text-primary hover:bg-bg-card-hover disabled:opacity-40">
+            className="inline-flex h-6 items-center rounded-md border border-transparent bg-accent-cyan/80 text-on-accent-cyan hover:bg-accent-cyan active:bg-accent-blue disabled:bg-bg-card-hover disabled:text-text-muted px-2 font-medium">
             {pending ? 'Moving on…' : `Move on: ${pushOutcomeLabel(kind, choice, push.starts_next_review, push.ends_review)}`}
           </button>
         </div>

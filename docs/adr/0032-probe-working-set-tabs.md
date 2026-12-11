@@ -11,6 +11,13 @@ Scope-note amendment (2026-09-22): ADR-0031's groups are heading-only now, so
 the ⊞ menu shares tiles, labels, and descriptions with the palette's start
 screen — the per-group scope notes it also shared were removed there.
 
+Width amendment (2026-12-10): the fixed cap of four is gone. The working set
+keeps every destination opened this session, and the strip shows as many of
+the most recently visited ones as fit its measured width (a priority+ strip:
+recency decides what shows, the ⊞ menu holds everything). A wide dock no
+longer leaves empty space beside four tabs, and widening it brings back what
+a narrower dock hid.
+
 ## Context
 
 ADR-0030 left the open inspector with no in-panel switcher: destinations are
@@ -46,15 +53,21 @@ and a deliberate echo of the tool grid it opens.
 
 - **A working-set tab strip renders between the inspector header and the tab
   body** (`ProbeToolRail`). It lists only destinations opened this session,
-  capped at four (`PROBE_WORKING_SET_CAP`); the least recently visited entry
-  is evicted beyond the cap. Chrome scales with actual usage, not with the
-  full destination list.
+  as many as fit the strip's measured width (`probeRailCapacity`); when they
+  do not all fit, the least recently visited are hidden first and the active
+  one always shows (`visibleProbeRailTabs`). Nothing is evicted from the
+  session history, so widening the dock reveals hidden entries again. Chrome
+  scales with actual usage and available space, not with the full
+  destination list.
 - **Display order and recency are separate concerns.** The strip renders
-  destinations in *insertion order* — a new tab appends at the end,
-  survivors never move, and activation does not reorder anything. Recency
-  (`mru`) drives eviction only. Arrow-key navigation walks the stable
-  display positions, so every destination in the working set is reachable
-  with ArrowRight and ArrowLeft; re-rendering the strip in recency order
+  destinations in *insertion order* — a new tab appends at the end, the
+  underlying order never changes, and activation does not reorder anything.
+  When some entries are hidden, a returning one takes its own slot, so the
+  visible tabs keep their relative order. Recency
+  (`mru`) decides only which entries fit; a hidden destination reopened from
+  the ⊞ menu returns to its own slot. Arrow-key navigation walks the stable
+  display positions, so every visible destination is reachable with
+  ArrowRight and ArrowLeft; re-rendering the strip in recency order
   (an early draft) trapped every tab past index 1 behind an ArrowRight
   ping-pong and made ArrowLeft dead code, which review caught before merge.
 - **Every activation records a working-set visit.** `setProbeTab` pushes to
@@ -102,9 +115,13 @@ and a deliberate echo of the tool grid it opens.
   `pushProbeWorkingSet`). Tests that drive destinations must reset it.
   `ProbeTab` moved to `lib/probeContext.ts` (re-exported from `uiStore`)
   so pure domain modules never import from `stores/`.
-- The cap keeps the working set honest, but favourites-pinning (a stable
-  tab that never evicts) is the known follow-up if eviction surprises
-  users.
+- Width, not a count, bounds the strip once it has been measured. Capacity
+  divides the tablist's width by a rendered tab's width plus the tablist's
+  computed `column-gap`, both read from the DOM: the app's 13px rem anchor
+  makes Tailwind's spacing scale smaller than its nominal pixel values, so
+  hardcoded sizes under-fill the strip. Before the first measurement every
+  tab renders. Favourites-pinning (a stable tab that is not hidden) is the
+  known follow-up if hiding surprises users.
 - The ADR-0030 reopen surfaces (palette, title bar, contextual entries) are
   unchanged; the rail adds no reopen affordance and renders nothing while
   the inspector is closed.

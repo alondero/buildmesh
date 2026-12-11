@@ -42,10 +42,10 @@ export class ErrorBoundary extends Component<Props, State> {
               <div className="text-status-error text-2xl">⚠</div>
               <h1 className="text-xl font-semibold">Buildmesh hit a render error</h1>
             </div>
-            <div className="text-sm text-text-secondary">
+            <div className="text-meta text-text-secondary">
               The UI crashed. Details have been written to <code className="text-text-primary font-medium">buildmesh.log</code>.
             </div>
-            <pre className="text-xs text-text-primary bg-bg-base border border-border-subtle rounded-md p-3 overflow-auto max-h-64">
+            <pre className="text-micro text-text-primary bg-bg-base border border-border-subtle rounded-md p-3 overflow-auto max-h-64">
               {this.state.error.name}: {this.state.error.message}
               {this.state.error.stack ? `\n\n${this.state.error.stack}` : ''}
             </pre>

@@ -29,9 +29,9 @@ export function EmptyStateActions({ repositoryReady, harnessReady, callbacks }: 
     }
   }
 
-  const actionClass = 'min-h-[24px] rounded-md px-2 text-xs text-text-secondary transition-colors hover:bg-bg-card-hover hover:text-text-primary';
+  const actionClass = 'min-h-[24px] rounded-md px-2 text-micro text-text-secondary transition-colors hover:bg-bg-card-hover hover:text-text-primary';
   return (
-    <div className="mt-3 space-y-3 text-xs text-text-secondary">
+    <div className="mt-3 space-y-3 text-micro text-text-secondary">
       <div className="flex flex-wrap justify-center gap-2">
         {repositoryReady && callbacks.onOpenTerminal && (
           <button type="button" disabled={starting} onClick={() => void startTerminal()} className={actionClass}>

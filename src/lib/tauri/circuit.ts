@@ -163,5 +163,8 @@ export const listCircuitRuns = (circuitId: number, limit?: number) =>
 export const setCircuitClassifierProvider = (provider: string | null) =>
   _invoke<void>('set_circuit_classifier_provider', { provider });
 
+export const setSubqApiKey = (key: string | null) =>
+  _invoke<void>('set_subq_api_key', { key });
+
 export const listSemanticTurns = () =>
   _invoke<import('../../types/generated/SemanticTurnPayload').SemanticTurnPayload[]>('list_semantic_turns');
