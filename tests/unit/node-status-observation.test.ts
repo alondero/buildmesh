@@ -141,12 +141,12 @@ describe('signal health presentation', () => {
 
 
   it('uses the harness catalog when current provider rows are unavailable', () => {
-    expect(isSignalHealthProblem('unavailable', signalCapabilitiesForNode({ provider: 'perch' }, undefined))).toBe(false);
-    expect(isSignalHealthProblem('unavailable', signalCapabilitiesForNode({ provider: 'perch' }, []))).toBe(false);
-    expect(isSignalHealthProblem('unavailable', signalCapabilitiesForNode({ provider: 'perch:route' }, []))).toBe(false);
-    expect(isSignalHealthProblem('unavailable', signalCapabilitiesForNode({ provider: 'custom-perch', launch_configuration: { resolved: { harness: { id: 'custom-perch', harness: 'perch' } } } }, []))).toBe(false);
-    expect(isSignalHealthProblem('unavailable', signalCapabilitiesForNode({ provider: 'perch' }, [{ id: 'perch', harness_id: 'perch' }]))).toBe(false);
-    expect(isSignalHealthProblem('unavailable', signalCapabilitiesForNode({ provider: 'perch' }, [{ id: 'perch', harness_id: 'perch', capabilities: { supports_passive_turn_watcher: false } }]))).toBe(false);
+    expect(isSignalHealthProblem('unavailable', signalCapabilitiesForNode({ provider: 'dsh' }, undefined))).toBe(false);
+    expect(isSignalHealthProblem('unavailable', signalCapabilitiesForNode({ provider: 'dsh' }, []))).toBe(false);
+    expect(isSignalHealthProblem('unavailable', signalCapabilitiesForNode({ provider: 'dsh:route' }, []))).toBe(false);
+    expect(isSignalHealthProblem('unavailable', signalCapabilitiesForNode({ provider: 'custom-dsh', launch_configuration: { resolved: { harness: { id: 'custom-dsh', harness: 'dsh' } } } }, []))).toBe(false);
+    expect(isSignalHealthProblem('unavailable', signalCapabilitiesForNode({ provider: 'dsh' }, [{ id: 'dsh', harness_id: 'dsh' }]))).toBe(false);
+    expect(isSignalHealthProblem('unavailable', signalCapabilitiesForNode({ provider: 'dsh' }, [{ id: 'dsh', harness_id: 'dsh', capabilities: { supports_passive_turn_watcher: false } }]))).toBe(false);
   });
 
   it('does not describe a plain terminal as a limited agent-status harness', () => {

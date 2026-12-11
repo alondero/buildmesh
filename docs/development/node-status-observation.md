@@ -180,7 +180,8 @@ in `src-tauri/src/agent/provider/adapters/` remain the source of truth.
 | Cline | Native completion hook | Turn completion only is advertised; do not extrapolate request support |
 | Command Code | Native `Stop` hook | Turn completion; no question, permission or child-work coverage is claimed |
 | Meta Muse | Passive session-log watcher | Supported terminal-turn evidence; watcher activation is not proof that a record arrived |
-| DeepSeek Harness / Freebuff / Perch / Terminal | No supported lifecycle observer declared | Process lifecycle only. For agent harnesses this is a static limitation, disclosed at launch and on the node without a fault badge; Terminal is plain shell capability rather than a limitation. Inside a Circuit, an agent harness reaches Ready when its owed [result file](circuit-session-observation.md#result-file-turn-completion) settles |
+| Perch | State report through `HERDR_*` launch variables | Turn start, a wait for an approval or an answer, and turn completion. The wait kind is read from Perch's English status text; other text is reported as input required. No child or background work coverage |
+| DeepSeek Harness / Freebuff / Terminal | No supported lifecycle observer declared | Process lifecycle only. For agent harnesses this is a static limitation, disclosed at launch and on the node without a fault badge; Terminal is plain shell capability rather than a limitation. Inside a Circuit, an agent harness reaches Ready when its owed [result file](circuit-session-observation.md#result-file-turn-completion) settles |
 
 Regression tests exercise route normalization and request/child ordering, lifecycle
 transition effects, production SQLite writes and reads, schema upgrades, client

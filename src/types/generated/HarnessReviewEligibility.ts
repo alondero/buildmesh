@@ -131,7 +131,7 @@ export const HARNESS_REVIEW_ELIGIBILITY_CATALOG = {
     "freebuff": {
       "is_plain_terminal": false,
       "requires_attention_hook": false,
-      "supports_native_turn_pull": false,
+      "supports_native_turn_pull": true,
       "supports_passive_turn_watcher": false,
       "supports_result_file_handoff": true
     },
@@ -172,7 +172,7 @@ export const HARNESS_REVIEW_ELIGIBILITY_CATALOG = {
     },
     "perch": {
       "is_plain_terminal": false,
-      "requires_attention_hook": false,
+      "requires_attention_hook": true,
       "supports_native_turn_pull": true,
       "supports_passive_turn_watcher": false,
       "supports_result_file_handoff": true
