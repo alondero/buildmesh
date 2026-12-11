@@ -9,6 +9,7 @@ import { checkLineEndings } from './check-line-endings.mjs';
 import { hardcodedColourViolations } from './check-hardcoded-colours.mjs';
 import { rustTestLayoutViolations } from './check-rust-test-layout.mjs';
 import { rustTestFixtureViolations } from './check-rust-test-fixtures.mjs';
+import { violetTextViolations } from './check-violet-text.mjs';
 
 // git's stderr is captured rather than inherited, the way `harness.mjs`,
 // `self-review.mjs` and `check-line-endings.mjs` already capture theirs: the CLI
@@ -85,6 +86,7 @@ function checkDiffFrom(cwd, commit) {
     const text = lines.join('\n');
     for (const message of checkContentViolations(file, text)) failures.push(`${file}: ${message}`);
     failures.push(...hardcodedColourViolations(file, source, added));
+    failures.push(...violetTextViolations(file, source, added));
     failures.push(...rustTestLayoutViolations(file, source, added));
     failures.push(...rustTestFixtureViolations(file, source, added));
   }

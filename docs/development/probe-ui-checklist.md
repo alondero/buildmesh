@@ -169,3 +169,9 @@ The dock resizes between **240px and 720px** (`PROBE_PANEL_BOUNDS` in
       (`not.toContain('pending_slot')`).
 - [ ] If you wrote the component before the tests, stash the source and prove
       the new tests go red. A test that never failed hasn't been tested.
+- [ ] Palette row wording is derived from the destination's display label
+      (`Open <label>`), never stored a second time, so the row and the inspector
+      header cannot disagree (ADR-0030, #2825).
+- [ ] Violet label text uses `accent-violet-strong`. The agent diff rule rejects
+      a new `text-accent-violet` class on a changed line unless the line is a
+      documented graphic consumer (`// allow-graphic-violet: <reason>`).
