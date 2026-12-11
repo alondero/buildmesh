@@ -103,8 +103,6 @@ test('a descendant holding the inherited pipes cannot keep a finished process pe
   });
 });
 
-// Issue #2657: the gate exited 1 with zero tests and no diagnostic. A shard
-// that ends without a summary is named, so a future failure can be classified.
 test('a shard ending without a test summary is named instead of passing silently', () => {
   assert.equal(shardOutcome({ code: 0, seconds: 4, output: 'test result: ok. 5 passed; 0 failed' }), null);
   assert.equal(shardOutcome({ code: 101, seconds: 2, output: 'test result: FAILED. 0 passed; 1 failed' }), null);

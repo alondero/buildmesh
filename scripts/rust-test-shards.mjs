@@ -194,11 +194,6 @@ const testEnv = testEnvironment(cargoEnv, crateDir);
 // its pipes with (issue #1961, reused by `drainBounded`).
 const DRAIN_CAP_MS = 3_000;
 
-// A shard that exits 0 is not proof that it ran: a process killed by a signal
-// exits without a summary, and a runner killed from outside leaves no result at
-// all. #2657 recorded a gate that exited 1 with zero tests and no diagnostic.
-// Name every ending that produced no test summary instead of reporting it as a
-// pass, so a future failure can be classified from the log alone.
 export function shardOutcome(result) {
   if (result.signal) return `terminated by ${result.signal} after ${result.seconds}s`;
   const summaries = result.output.split(/\r?\n/).filter((line) => line.startsWith('test result:'));
@@ -208,9 +203,6 @@ export function shardOutcome(result) {
   return null;
 }
 
-// The runner can also be killed from outside, which is one way to lose the whole
-// suite's evidence. Report the termination and exit non-zero rather than
-// vanishing without a line that names what happened.
 export function installShardDiagnostics(proc = process) {
   const onSignal = (signal) => {
     console.error(`\nBLOCKED: rust-test-shards was terminated by ${signal} before the suite completed; shard results are incomplete.`);
