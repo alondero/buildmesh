@@ -80,7 +80,7 @@ describe('UsageBar (extracted, was on AccountCard)', () => {
     );
     expect(screen.getByText('Monthly')).toBeTruthy();
     expect(screen.getByText(`${percent.toFixed(1)}%`)).toBeTruthy();
-    expect(screen.getByTestId('usage-reset').textContent).toBe('resets in 9d');
+    expect(screen.getByTestId('usage-reset').textContent).toBe('9d');
     expect(screen.getByText('5-hour')).toBeTruthy();
     expect(screen.getByText('Weekly')).toBeTruthy();
     expect(screen.getByText('Additional credits: USD 5.00')).toBeTruthy();
@@ -108,11 +108,11 @@ describe('UsageBar (extracted, was on AccountCard)', () => {
 describe('UsageBar reset countdown on the label row', () => {
   const HOUR = 3600_000;
 
-  it('shows the countdown beside the label, with the full reset time on hover and no separate line', () => {
+  it('shows the countdown in the label row, with the full reset time on hover and no separate line', () => {
     const resetsAt = new Date(Date.now() + 3 * HOUR + 12 * 60_000 + 30_000).toISOString();
     render(<UsageBar window={{ label: 'Gemini Models — 5-hour', usedPercent: 0.3, resetsAt }} />);
     const reset = screen.getByTestId('usage-reset');
-    expect(reset.textContent).toBe('resets in 3h 12m');
+    expect(reset.textContent).toBe('3h 12m');
     expect(reset.getAttribute('title')).toBe(`Resets ${new Date(resetsAt).toLocaleString()}`);
     const labelRow = screen.getByText('Gemini Models — 5-hour').closest('[data-testid="usage-label-row"]');
     expect(labelRow).not.toBeNull();
@@ -121,16 +121,28 @@ describe('UsageBar reset countdown on the label row', () => {
     expect(screen.queryByText(/Resets:/)).toBeNull();
   });
 
+  it('draws the countdown as a clock chip in the value cluster, clear of the label', () => {
+    const resetsAt = new Date(Date.now() + 3 * HOUR + 12 * 60_000 + 30_000).toISOString();
+    render(<UsageBar window={{ label: 'Claude Sonnet 4.6 (Thinking)', usedPercent: 40, resetsAt }} />);
+    const reset = screen.getByTestId('usage-reset');
+    expect(screen.getByTestId('usage-value-cluster').contains(reset)).toBe(true);
+    expect(reset.querySelector('svg')).not.toBeNull();
+    expect(reset.textContent).toBe('3h 12m');
+    const labelRow = screen.getByTestId('usage-label-row');
+    expect(labelRow.children).toHaveLength(2);
+    expect(labelRow.children[0].textContent).toBe('Claude Sonnet 4.6 (Thinking)');
+  });
+
   it('keeps counting down while mounted and disappears once the reset passes', () => {
     vi.useFakeTimers();
     try {
       vi.setSystemTime(new Date('2026-12-09T20:00:00Z'));
       render(<UsageBar window={{ label: '5-hour', usedPercent: 40, resetsAt: '2026-12-09T20:12:30Z' }} />);
-      expect(screen.getByTestId('usage-reset').textContent).toBe('resets in 12m');
+      expect(screen.getByTestId('usage-reset').textContent).toBe('12m');
       act(() => { vi.advanceTimersByTime(31_000); });
-      expect(screen.getByTestId('usage-reset').textContent).toBe('resets in 11m');
+      expect(screen.getByTestId('usage-reset').textContent).toBe('11m');
       act(() => { vi.advanceTimersByTime(11 * 60_000); });
-      expect(screen.getByTestId('usage-reset').textContent).toBe('resets in <1m');
+      expect(screen.getByTestId('usage-reset').textContent).toBe('<1m');
       act(() => { vi.advanceTimersByTime(60_000); });
       expect(screen.queryByTestId('usage-reset')).toBeNull();
     } finally {
@@ -515,7 +527,7 @@ describe('ExplicitUsageMeter (issue #1671 states)', () => {
     const resetsAt = new Date(Date.now() + 2 * 24 * 3600_000 + 5 * 3600_000 + 60_000).toISOString();
     render(<ExplicitUsageMeter meter={{ state: 'metered', amount: { ...amount, resetsAt } }} />);
     const reset = screen.getByTestId('usage-reset');
-    expect(reset.textContent).toBe('resets in 2d 5h');
+    expect(reset.textContent).toBe('2d 5h');
     expect(reset.getAttribute('title')).toBe(`Resets ${new Date(resetsAt).toLocaleString()}`);
     const labelRow = screen.getByText('Usage').closest('[data-testid="usage-label-row"]');
     expect(labelRow!.contains(reset)).toBe(true);
@@ -525,7 +537,7 @@ describe('ExplicitUsageMeter (issue #1671 states)', () => {
   it('shows the reset countdown on its own row for an amount without a percentage', () => {
     const resetsAt = new Date(Date.now() + 2 * 3600_000 + 90_000).toISOString();
     render(<ExplicitUsageMeter meter={{ state: 'no_individual_limit', amount: { ...amount, limit: null, remaining: null, usedPercent: null, resetsAt } }} />);
-    expect(screen.getByTestId('usage-reset').textContent).toBe('resets in 2h 1m');
+    expect(screen.getByTestId('usage-reset').textContent).toBe('2h 1m');
     expect(screen.queryByText(/Resets:/)).toBeNull();
   });
 

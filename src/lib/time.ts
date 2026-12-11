@@ -88,18 +88,23 @@ export function formatRelativeAge(
   return `${days}d ago`;
 }
 
-export function formatResetCountdown(resetsAt: string, now: Date): string | null {
+export function formatResetDuration(resetsAt: string, now: Date): string | null {
   const resetMs = Date.parse(resetsAt);
   if (!Number.isFinite(resetMs)) return null;
   const seconds = Math.floor((resetMs - now.getTime()) / 1000);
   if (seconds <= 0) return null;
   const minutes = Math.floor(seconds / 60);
-  if (minutes < 1) return 'resets in <1m';
-  if (minutes < 60) return `resets in ${minutes}m`;
+  if (minutes < 1) return '<1m';
+  if (minutes < 60) return `${minutes}m`;
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `resets in ${hours}h${minutes % 60 ? ` ${minutes % 60}m` : ''}`;
+  if (hours < 24) return `${hours}h${minutes % 60 ? ` ${minutes % 60}m` : ''}`;
   const days = Math.floor(hours / 24);
-  return `resets in ${days}d${hours % 24 ? ` ${hours % 24}h` : ''}`;
+  return `${days}d${hours % 24 ? ` ${hours % 24}h` : ''}`;
+}
+
+export function formatResetCountdown(resetsAt: string, now: Date): string | null {
+  const duration = formatResetDuration(resetsAt, now);
+  return duration == null ? null : `resets in ${duration}`;
 }
 
 /**

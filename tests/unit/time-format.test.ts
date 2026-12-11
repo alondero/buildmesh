@@ -9,7 +9,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { formatListTimestamp, formatResetCountdown, parseSqliteTimestamp } from '../../src/lib/time';
+import { formatListTimestamp, formatResetCountdown, formatResetDuration, parseSqliteTimestamp } from '../../src/lib/time';
 
 const NOW = new Date('2026-10-18T12:00:00.000Z');
 const ago = (ms: number) => new Date(NOW.getTime() - ms).toISOString();
@@ -72,6 +72,28 @@ describe('parseSqliteTimestamp', () => {
   it('reports null for a value that is not a timestamp', () => {
     expect(parseSqliteTimestamp('not-a-timestamp')).toBeNull();
     expect(parseSqliteTimestamp('')).toBeNull();
+  });
+});
+
+describe('formatResetDuration', () => {
+  const ahead = (ms: number) => new Date(NOW.getTime() + ms).toISOString();
+  const MINUTE = 60_000;
+  const HOUR = 60 * MINUTE;
+  const DAY = 24 * HOUR;
+
+  it('returns the bare duration the meter chip paints', () => {
+    expect(formatResetDuration(ahead(3 * HOUR + 12 * MINUTE + 30_000), NOW)).toBe('3h 12m');
+    expect(formatResetDuration(ahead(3 * DAY + 4 * HOUR + 59 * MINUTE), NOW)).toBe('3d 4h');
+    expect(formatResetDuration(ahead(42 * MINUTE + 59_000), NOW)).toBe('42m');
+    expect(formatResetDuration(ahead(5 * HOUR), NOW)).toBe('5h');
+    expect(formatResetDuration(ahead(59_000), NOW)).toBe('<1m');
+  });
+
+  it('reports null for a reset that has passed or is unreadable', () => {
+    expect(formatResetDuration(NOW.toISOString(), NOW)).toBeNull();
+    expect(formatResetDuration(ahead(-HOUR), NOW)).toBeNull();
+    expect(formatResetDuration('not-a-date', NOW)).toBeNull();
+    expect(formatResetDuration('', NOW)).toBeNull();
   });
 });
 

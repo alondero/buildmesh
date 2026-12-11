@@ -32,7 +32,8 @@ import type { UsageWindow, BillingBalance, UsageAmount, UsageMeter } from '../..
 import { ProviderIcon } from '../Providers/ProviderIcon';
 import { SafeLink } from '../shared/SafeLink';
 import { OpenExternalIcon } from '../shared/OpenExternalIcon';
-import { formatRelativeAge, formatResetCountdown } from '../../lib/time';
+import { ClockIcon } from '../shared/ClockIcon';
+import { formatRelativeAge, formatResetCountdown, formatResetDuration } from '../../lib/time';
 import { getUsageAmountPacePercent, getUsageWindowPacePercent } from '../../lib/usagePace';
 
 function PaceTick({ percent }: { percent: number | null }) {
@@ -54,12 +55,13 @@ function ResetCountdown({ resetsAt, ownRow = false }: { resetsAt: string | null;
   const now = new Date();
   const remainingMs = resetsAt ? Date.parse(resetsAt) - now.getTime() : Number.NaN;
   const countdown = resetsAt ? formatResetCountdown(resetsAt, now) : null;
+  const duration = resetsAt ? formatResetDuration(resetsAt, now) : null;
   useEffect(() => {
     if (countdown == null) return undefined;
     const id = window.setTimeout(() => setTick((n) => n + 1), (remainingMs % 60_000) + 1);
     return () => window.clearTimeout(id);
   });
-  if (!resetsAt || countdown == null) return null;
+  if (!resetsAt || countdown == null || duration == null) return null;
   const absolute = new Date(resetsAt).toLocaleString();
   const text = (
     <time
@@ -67,12 +69,13 @@ function ResetCountdown({ resetsAt, ownRow = false }: { resetsAt: string | null;
       dateTime={new Date(resetsAt).toISOString()}
       aria-label={`${countdown}, at ${absolute}`}
       title={`Resets ${absolute}`}
-      className="text-text-muted tabular-nums whitespace-nowrap cursor-default"
+      className="inline-flex items-center gap-1 h-[calc(14px_*_var(--ui-text-scale,1))] px-1 leading-none rounded-md border border-border-subtle bg-bg-card text-text-muted tabular-nums whitespace-nowrap cursor-default shrink-0"
     >
-      {countdown}
+      <ClockIcon className="h-[calc(10px_*_var(--ui-text-scale,1))] w-[calc(10px_*_var(--ui-text-scale,1))]" strokeWidth={2.4} />
+      {duration}
     </time>
   );
-  return ownRow ? <p className="text-micro pt-1">{text}</p> : text;
+  return ownRow ? <p className="flex items-center text-micro pt-1">{text}</p> : text;
 }
 
 function MeterLabelRow({ label, labelClassName, resetsAt, value }: {
@@ -83,11 +86,11 @@ function MeterLabelRow({ label, labelClassName, resetsAt, value }: {
 }) {
   return (
     <div data-testid="usage-label-row" className="flex justify-between items-baseline gap-2 text-micro mb-1">
-      <div className="flex flex-wrap items-baseline gap-x-2 min-w-0">
-        <span className={`${labelClassName} truncate max-w-full`} title={label}>{label}</span>
+      <span className={`${labelClassName} truncate min-w-0`} title={label}>{label}</span>
+      <div data-testid="usage-value-cluster" className="flex items-center gap-2 shrink-0 self-center">
         <ResetCountdown resetsAt={resetsAt} />
+        {value}
       </div>
-      {value}
     </div>
   );
 }
