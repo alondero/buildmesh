@@ -455,6 +455,14 @@ settings and grouping continue to use the selected path. Sync locks and fetch
 freshness use the canonical common Git directory, so sibling folder Meshes share
 Git coordination while their pool inventories and base refs remain separate.
 
+The fallback mode for a row whose `worktree_mode` is NULL is owned by
+`agent::spawn::prepare::DEFAULT_WORKTREE_MODE` (issue #3053). A
+fixture-style Rust gate compares the committed
+`src/types/generated/WorktreeModeDefaults.ts` artifact byte-for-byte, and
+frontend fallback seams import that artifact rather than restating the
+string. The artifact carries only the default; the mode values themselves
+remain the existing `branched`/`detached` wire strings.
+
 `git::project::resolve` validates the selected folder before Git discovery. A
 missing folder reports `Project folder unavailable` with recovery guidance and
 the OS error; other folder-access failures retain their OS cause. An accessible

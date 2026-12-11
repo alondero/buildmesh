@@ -18,13 +18,6 @@ use crate::{db, env};
 
 /// Default `worktree_mode` when the mesh config leaves it unset.
 ///
-/// This was previously paired with a TS sentinel at `src/lib/worktreeMode.ts`,
-/// deleted in #411 once the TS side lost its only consumer (a self-referential
-/// test). If a future UI re-exposes a worktree-mode selector, re-introduce
-/// the TS constant alongside it and re-couple by doc comment + paired test
-/// (see [[feedback_cross-language-default-coupling]]). See
-/// `docs/development/agent-nodes.md` (Worktree Support) for the branched-vs-detached
-/// rationale.
 pub const DEFAULT_WORKTREE_MODE: &str = "branched";
 
 pub(super) static SPAWNS_IN_FLIGHT: once_cell::sync::Lazy<

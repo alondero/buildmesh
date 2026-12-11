@@ -1,6 +1,7 @@
 import { formatError } from '../lib/errorUtils';
 import { create } from 'zustand';
 import * as api from '../lib/tauri';
+import { DEFAULT_WORKTREE_MODE } from '../types/generated/WorktreeModeDefaults';
 import { getEffectiveWorktreeDir } from '../lib/paths';
 import { useMeshStore } from './meshStore';
 import type { AppPreferences, MeshCommand, MeshRow, WorktreeDirectoryConfig } from '../lib/tauri';
@@ -10,12 +11,10 @@ export type BaseRefForm = 'fresh' | 'head';
 
 export type WorktreeModeForm = 'branched' | 'detached';
 
-const DEFAULT_WORKTREE_MODE: WorktreeModeForm = 'branched';
-
 export const wireToFormBaseRef = (wire: string | null): BaseRefForm =>
   wire === 'HEAD' ? 'head' : 'fresh';
 export const wireToFormMode = (wire: string | null): WorktreeModeForm =>
-  wire === 'detached' ? 'detached' : DEFAULT_WORKTREE_MODE;
+  wire === 'detached' || wire === 'branched' ? wire : DEFAULT_WORKTREE_MODE;
 export const formToWireBaseRef = (form: BaseRefForm): 'origin/main' | 'HEAD' =>
   form === 'head' ? 'HEAD' : 'origin/main';
 
