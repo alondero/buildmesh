@@ -352,7 +352,14 @@ message marked as user input in the captured session's local database. The
 configured naming backend receives up to four secret-scrubbed, role-labelled
 messages with 4,000-byte text previews. Codex AGENTS.md injections, MiniMax's
 leading programmatic-tool-calling control paragraph, and MiniMax's leading
-reminder wrappers are filtered before truncation.
+reminder wrappers are filtered before truncation. Naming starts before the first
+reply, so a request that only points at a file would otherwise be named after
+the file. For up to two local text files the selected user messages reference,
+the backend also receives a secret-scrubbed `referenced_file` excerpt of their
+first 4,000 bytes. Files dropped into a terminal paste as absolute host paths and
+are read as written. Relative and `@`-mentioned paths resolve against the
+node's host working directory. Missing, binary and directory references are
+ignored. Absolute Linux paths typed into a WSL agent are not translated.
 
 An accepted prompt submission, work-resumed hook, or Node Turn can schedule
 naming. Starting a run with a launch prompt or resuming a conversation can
