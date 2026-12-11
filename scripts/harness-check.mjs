@@ -274,7 +274,8 @@ export function rustScope(paths, { exists = () => true, pathModules } = {}) {
   for (const path of paths) {
     // `categorisePath` resolves everything under src-tauri/ (and the manifests
     // beside it) to 'rust', so that is the whole Rust surface here.
-    if (categorisePath(path) !== 'rust') continue;
+    const category = categorisePath(path);
+    if (category !== 'rust' && !(category === 'both' && path.startsWith('src-tauri/'))) continue;
     if (!exists(path)) continue;
     const module = rustModule(path, pathModules);
     if (module) modules.add(module);

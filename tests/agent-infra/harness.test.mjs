@@ -2023,9 +2023,12 @@ test('the product plan splits into frontend and Rust lanes that wait for the bui
   assert.equal(byId('browser-smoke').after, undefined);
   assert.deepEqual(both.filter(row => row.heavy).map(row => row.id), ['frontend-tests', 'rust-tests']);
   // Without a frontend build the mobile build opens the Rust lane, so nothing needs to wait.
-  const rustOnly = planGates(['src-tauri/src/lib.rs']);
+  const rustOnly = planGates(['src-tauri/src/services/mesh.rs']);
   assert.deepEqual(rustOnly.filter(row => row.lane === 'rust').map(row => row.id).slice(0, 2), ['mobile-build', 'rust-format']);
   assert.ok(rustOnly.filter(row => row.after).every(row => row.after.length === 0));
+  const contract = planGates(['src-tauri/src/lib.rs']);
+  assert.ok(contract.some(row => row.id === 'frontend-tests'), 'a contract file Vitest reads also runs the frontend lane');
+  assert.ok(contract.filter(row => row.lane === 'rust').every(row => row.id !== 'mobile-build'));
   assert.ok(planGates(['docs/page.md']).every(row => !['frontend', 'rust'].includes(row.lane)));
 });
 test('only the quick checks run before the lanes; the slow contract suites run beside the product lanes', () => {
@@ -2114,7 +2117,7 @@ test('overlapping heavy suites split the cores, and a lone one keeps the whole m
   assert.ok(slots * Number(threads) <= 12, `the Rust half of the machine runs ${slots} x ${threads} test threads`);
   assert.deepEqual(heavyGateEnv(byId('frontend-tests'), both, 1), { VITEST_MAX_WORKERS: '2' });
   assert.deepEqual(heavyGateEnv(byId('lint'), both, 24), {});
-  for (const paths of [['src/owner.ts'], ['src-tauri/src/lib.rs']]) {
+  for (const paths of [['src/owner.ts'], ['src-tauri/src/services/mesh.rs']]) {
     const lone = planGates(paths);
     for (const row of lone.filter(item => item.heavy)) assert.deepEqual(heavyGateEnv(row, lone, 24), {}, row.id);
   }
@@ -2962,11 +2965,22 @@ test('the scoped check and the hook share one fast-gate table', () => {
   assert.deepEqual(planChecks(paths).checks.slice(0, 3).map(gate => gate.id), ['fast-agent-rules', 'fast-lint', 'fast-types']);
 });
 
+test('a Rust path read by a Vitest contract test schedules the frontend tests', () => {
+  const ids = paths => planGates(paths).map(gate => gate.id);
+  for (const path of ['src-tauri/src/lib.rs', 'src-tauri/src/http/routes/attention.rs', 'src-tauri/capabilities/default.json']) {
+    assert.ok(ids([path]).includes('frontend-tests'), `${path} must schedule the contract tests it is read by`);
+    const gate = planGates([path]).find(candidate => candidate.id === 'frontend-tests');
+    assert.equal(gateReads(gate, path), true, `${path} must also be an input of frontend-tests`);
+  }
+  const rustOnly = ids(['src-tauri/src/services/mesh.rs']);
+  assert.ok(rustOnly.includes('rust-tests'));
+  assert.equal(rustOnly.includes('frontend-tests'), false, 'ordinary Rust files keep the Rust-only plan');
+});
+
 test('new Vitest references to src-tauri are audited against the frontend-tests input list', () => {
   // Vitest gate reuse is only sound while its input list covers every src-tauri file a test reads.
   // We pin a snapshot of every referencing line so that any new or modified reference across any
   // test file (including files already referencing src-tauri) forces re-audit against
-  // VITEST_READS_FROM_SRC_TAURI in scripts/harness-plan.mjs.
   const files = execFileSync('git', ['ls-files', '--', 'tests/unit', 'tests/integration', 'tests/e2e', 'tests/setup'], { cwd: root, encoding: 'utf8' })
     // `git ls-files` also lists files that are deleted in the working tree but
     // not yet committed. A file that is not on disk has no referencing lines
