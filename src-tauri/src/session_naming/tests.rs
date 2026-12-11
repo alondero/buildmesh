@@ -60,11 +60,10 @@ async fn live_transcript_naming() {
     let harness = std::env::var("BUILDMESH_NAMING_FORMAT").unwrap();
     let expected = std::env::var("BUILDMESH_NAMING_EXPECTED").unwrap();
     let format = TranscriptFormat::for_harness(&harness).unwrap();
-    let dialogue = super::context::from_tail(transcript_reader::read_naming_from_file(
-        std::path::Path::new(&path),
-        "session",
-        format,
-    ))
+    let dialogue = super::context::from_tail(
+        transcript_reader::read_naming_from_file(std::path::Path::new(&path), "session", format),
+        None,
+    )
     .unwrap();
     let backend = std::env::var("BUILDMESH_BACKGROUND_HARNESS").unwrap();
     let prefs = crate::preferences::AppPreferences::default();

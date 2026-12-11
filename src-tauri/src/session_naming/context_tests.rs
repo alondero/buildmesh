@@ -3,6 +3,14 @@ use serde_json::json;
 use transcript_reader::TranscriptFormat;
 
 fn read_fixture(format: TranscriptFormat, lines: Vec<serde_json::Value>) -> String {
+    read_fixture_in(format, lines, None)
+}
+
+fn read_fixture_in(
+    format: TranscriptFormat,
+    lines: Vec<serde_json::Value>,
+    working_dir: Option<&Path>,
+) -> String {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("session.jsonl");
     std::fs::write(
@@ -14,9 +22,10 @@ fn read_fixture(format: TranscriptFormat, lines: Vec<serde_json::Value>) -> Stri
             .join("\n"),
     )
     .unwrap();
-    from_tail(transcript_reader::read_naming_from_file(
-        &path, "session", format,
-    ))
+    from_tail(
+        transcript_reader::read_naming_from_file(&path, "session", format),
+        working_dir,
+    )
     .unwrap()
 }
 
@@ -141,11 +150,10 @@ fn naming_readers_preserve_initial_requests_across_formats() {
         ),
     ];
     for (format, dir, file, expected) in cases {
-        let text = from_tail(transcript_reader::read_naming_from_file(
-            &fixture(dir, file),
-            "session",
-            format,
-        ))
+        let text = from_tail(
+            transcript_reader::read_naming_from_file(&fixture(dir, file), "session", format),
+            None,
+        )
         .unwrap();
         let messages: serde_json::Value = serde_json::from_str(&text).unwrap();
         assert_eq!(
@@ -225,11 +233,10 @@ fn byte_cap_inside_multibyte_tool_record_preserves_initial_request() {
     bytes.resize(1024 * 1024 - 1, b'x');
     bytes.extend_from_slice("日本語\"}\n".as_bytes());
     std::fs::write(&path, bytes).unwrap();
-    let text = from_tail(transcript_reader::read_naming_from_file(
-        &path,
-        "session",
-        TranscriptFormat::ClaudeCode,
-    ))
+    let text = from_tail(
+        transcript_reader::read_naming_from_file(&path, "session", TranscriptFormat::ClaudeCode),
+        None,
+    )
     .unwrap();
     assert_eq!(
         serde_json::from_str::<serde_json::Value>(&text).unwrap(),
@@ -256,7 +263,7 @@ fn unavailable_or_assistant_only_conversation_defers_naming() {
             last_assistant_message: None,
         },
     ] {
-        assert!(from_tail(tail).is_none());
+        assert!(from_tail(tail, None).is_none());
     }
 }
 
@@ -281,4 +288,105 @@ fn mcode_reminder_only_and_partial_reminders_are_not_requests() {
             .unwrap()
             .is_empty());
     }
+}
+
+fn user_says(text: &str) -> Vec<serde_json::Value> {
+    vec![json!({"type":"user","message":{"role":"user","content":text}})]
+}
+
+#[test]
+fn dropped_file_first_prompt_names_from_the_file_content() {
+    let workspace = tempfile::tempdir().unwrap();
+    let plans = workspace.path().join("My Plans");
+    std::fs::create_dir(&plans).unwrap();
+    let plan = plans.join("gh-2900.md");
+    let body = "# Migrate billing exports to Parquet\n\nReplace the CSV writer.";
+    std::fs::write(&plan, body).unwrap();
+    let dropped = format!("\"{}\"", plan.display());
+    let text = read_fixture_in(TranscriptFormat::ClaudeCode, user_says(&dropped), None);
+    let actual: serde_json::Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(
+        actual,
+        json!([
+            {"role":"user","text":dropped},
+            {"role":"referenced_file","path":plan.display().to_string(),"text":body}
+        ])
+    );
+}
+
+#[test]
+fn relative_and_mentioned_files_resolve_against_the_working_directory() {
+    let workspace = tempfile::tempdir().unwrap();
+    std::fs::create_dir(workspace.path().join("docs")).unwrap();
+    for (name, body) in [
+        ("docs/plan.md", "Add retry to webhooks"),
+        ("notes.txt", "Webhook retry notes"),
+        ("third.md", "Never read"),
+    ] {
+        std::fs::write(workspace.path().join(name), body).unwrap();
+    }
+    let request = "Implement @docs/plan.md, see `notes.txt`. Also third.md";
+    let text = read_fixture_in(
+        TranscriptFormat::ClaudeCode,
+        user_says(request),
+        Some(workspace.path()),
+    );
+    let actual: serde_json::Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(
+        actual,
+        json!([
+            {"role":"user","text":request},
+            {"role":"referenced_file","path":"docs/plan.md","text":"Add retry to webhooks"},
+            {"role":"referenced_file","path":"notes.txt","text":"Webhook retry notes"}
+        ])
+    );
+}
+
+#[test]
+fn unreadable_references_leave_the_dialogue_unchanged() {
+    let workspace = tempfile::tempdir().unwrap();
+    std::fs::create_dir(workspace.path().join("docs")).unwrap();
+    std::fs::write(
+        workspace.path().join("shot.png"),
+        b"\x89PNG\r\n\x1a\n\0\0\0",
+    )
+    .unwrap();
+    let request = "Look at missing.md docs/ shot.png https://example.com/plan.md";
+    let text = read_fixture_in(
+        TranscriptFormat::ClaudeCode,
+        user_says(request),
+        Some(workspace.path()),
+    );
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&text).unwrap(),
+        json!([{"role":"user","text":request}])
+    );
+}
+
+#[test]
+fn referenced_file_excerpt_is_bounded_and_scrubbed() {
+    let workspace = tempfile::tempdir().unwrap();
+    let secret = "abcdefghijklmnopqrstuvwxyz0123456789";
+    std::fs::write(
+        workspace.path().join("spec.md"),
+        format!("Authorization: Bearer {secret}\n{}", "日本語".repeat(2000)),
+    )
+    .unwrap();
+    let text = read_fixture_in(
+        TranscriptFormat::ClaudeCode,
+        user_says("spec.md"),
+        Some(workspace.path()),
+    );
+    let messages: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let excerpt = messages[1]["text"].as_str().unwrap();
+    assert_eq!(messages[1]["role"], "referenced_file");
+    assert!(!excerpt.contains(secret));
+    assert!(excerpt.len() <= transcript_reader::types::MAX_TURN_TEXT + 3);
+    assert!(excerpt.ends_with('…'));
+}
+
+#[test]
+fn naming_prompt_uses_referenced_files_to_clarify_the_request() {
+    let prompt = super::super::engine::naming_prompt("[]");
+    assert!(prompt.contains("referenced_file"));
 }
