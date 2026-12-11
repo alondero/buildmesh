@@ -3,11 +3,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { EventEmitter } from 'node:events';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { run, testConcurrency, testEnvironment } from '../../scripts/rust-test-shards.mjs';
+import { installShardDiagnostics, run, shardOutcome, testConcurrency, testEnvironment } from '../../scripts/rust-test-shards.mjs';
 
 test('a test binary gets the Cargo config [env] only where the caller has not set the variable, as cargo test does', () => {
   const crate = mkdtempSync(join(tmpdir(), 'buildmesh-shard-env-'));
@@ -100,6 +101,45 @@ test('a descendant holding the inherited pipes cannot keep a finished process pe
     // pipes rather than passing for a reason of its own.
     assert.ok(Date.now() - started >= DRAIN_CAP_MS - 50, 'the run ended before the drain cap, so the descendant was not holding the pipes');
   });
+});
+
+test('a shard ending without a test summary is named instead of passing silently', () => {
+  assert.equal(shardOutcome({ code: 0, seconds: 4, output: 'test result: ok. 5 passed; 0 failed' }), null);
+  assert.equal(shardOutcome({ code: 101, seconds: 2, output: 'test result: FAILED. 0 passed; 1 failed' }), null);
+  assert.match(
+    shardOutcome({ code: 0, seconds: 4, output: 'Compiling every Rust test target once...' }),
+    /exited 0 after 4s without reporting a test result/,
+  );
+  assert.match(shardOutcome({ code: 1, signal: 'SIGKILL', seconds: 9, output: '' }), /terminated by SIGKILL after 9s/);
+});
+
+test('a shard killed by a signal reports that signal', async (t) => {
+  if (process.platform === 'win32') return t.skip('POSIX signal exit status only');
+  const result = await run('signalled-shard', process.execPath, ['-e', "process.kill(process.pid, 'SIGKILL')"], { drainCapMs: DRAIN_CAP_MS });
+  assert.equal(result.signal, 'SIGKILL');
+  assert.match(shardOutcome(result), /terminated by SIGKILL/);
+});
+
+test('the runner names its own termination instead of exiting without a result', () => {
+  const proc = new EventEmitter();
+  proc.exited = null;
+  proc.exit = (code) => { proc.exited = code; };
+  const stop = installShardDiagnostics(proc);
+  const messages = [];
+  const original = console.error;
+  console.error = (message) => messages.push(String(message));
+  try {
+    proc.emit('SIGTERM');
+    proc.emit('uncaughtException', new Error('boom'));
+  } finally {
+    console.error = original;
+    stop();
+  }
+  const logged = messages.join('\n');
+  assert.match(logged, /terminated by SIGTERM before the suite completed/);
+  assert.match(logged, /crashed before the suite completed: Error: boom/);
+  assert.equal(proc.exited, 1, 'the last diagnostic exit wins');
+  assert.equal(proc.listenerCount('SIGTERM'), 0, 'restoring removes the handlers');
 });
 
 test('a normal shard run keeps its output and a failing exit code', async () => {

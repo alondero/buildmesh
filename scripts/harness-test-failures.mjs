@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { isAbsolute, relative } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
@@ -15,15 +16,34 @@ export function knownFlakes(root) {
   return entries;
 }
 
-export async function validateFlakeIssues(entries, loadIssue = async number => {
-  const token = process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN;
-  const response = await fetch(`https://api.github.com/repos/alondero/buildmesh/issues/${number}`, {
-    headers: { Accept: 'application/vnd.github+json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-    signal: AbortSignal.timeout(10000),
-  });
-  if (!response.ok) throw new Error(`Cannot check known-flake issue #${number}: HTTP ${response.status}`);
-  return response.json();
-}) {
+function defaultGhToken() {
+  try {
+    return execFileSync('gh', ['auth', 'token'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+export function githubToken(env = process.env, readGhToken = defaultGhToken) {
+  return env.GH_TOKEN || env.GITHUB_TOKEN || readGhToken() || null;
+}
+
+export function flakeIssueLoader({ env = process.env, readGhToken = defaultGhToken, fetchImpl = fetch } = {}) {
+  return async function loadIssue(number) {
+    const token = githubToken(env, readGhToken);
+    const response = await fetchImpl(`https://api.github.com/repos/alondero/buildmesh/issues/${number}`, {
+      headers: { Accept: 'application/vnd.github+json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!response.ok) {
+      const credential = token ? 'The configured GitHub credential was rejected or rate-limited.' : 'No GitHub credential was available.';
+      throw new Error(`Cannot check known-flake issue #${number}: HTTP ${response.status}. ${credential} Set GH_TOKEN, or run gh auth login so the harness can read the CLI login.`);
+    }
+    return response.json();
+  };
+}
+
+export async function validateFlakeIssues(entries, loadIssue = flakeIssueLoader()) {
   for (const number of new Set(Object.values(entries))) {
     const issue = await loadIssue(number);
     if (issue.state !== 'open' || issue.pull_request) throw new Error(`Known-flake issue #${number} must be an open issue.`);
