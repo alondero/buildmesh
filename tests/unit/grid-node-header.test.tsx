@@ -84,6 +84,7 @@ vi.mock('../../src/lib/tauri/agentNode', async (importOriginal) => ({
 import { GridNodeHeader } from '../../src/components/AgentNodeView/GridNodeHeader';
 import { resolveCircuitOutcome } from '../../src/lib/circuitNodePresentation';
 import { seedAgentNodes } from './helpers/seedAgentNodes';
+import { bareLaunchSnapshot, namedLaunchConfiguration } from './helpers/launchConfiguration';
 
 const NODE: AgentNode = {
   id: 1,
@@ -154,6 +155,30 @@ describe('GridNodeHeader contextual information and actions', () => {
     expect(screen.queryByRole('img', { name: 'Status unavailable' })).toBeNull();
     expect(screen.getByRole('img', { name: 'Running' }).getAttribute('title')).toContain('Live status is limited for this harness');
     expect(document.querySelector('svg title')?.textContent?.trim()).toBe('anthropic: limited live status');
+  });
+
+  it('includes the frozen launch configuration in the provider icon tooltip', () => {
+    seedAgentNodes([{ ...NODE, provider: 'opencode', launch_configuration: namedLaunchConfiguration() }], NODE.id);
+    render(<GridNodeHeader nodeId={NODE.id} onBuildRun={() => {}} />);
+    expect(screen.getByTitle('opencode | [GO] Iceman Contributor Free')).toBeTruthy();
+  });
+
+  it('keeps an automatic bare-launch snapshot provider-only in the provider icon tooltip', () => {
+    seedAgentNodes([{ ...NODE, provider: 'opencode', launch_configuration: bareLaunchSnapshot() }], NODE.id);
+    render(<GridNodeHeader nodeId={NODE.id} onBuildRun={() => {}} />);
+    expect(screen.getByTitle('opencode')).toBeTruthy();
+    expect(screen.queryByTitle('opencode | OpenCode')).toBeNull();
+  });
+
+  it('keeps the limited live status suffix after the launch configuration', () => {
+    providerListMock.mockReturnValue([{
+      id: 'opencode',
+      harness_id: 'opencode',
+      capabilities: { requires_attention_hook: false, supports_passive_turn_watcher: false, is_plain_terminal: false },
+    }]);
+    seedAgentNodes([{ ...NODE, provider: 'opencode', launch_configuration: namedLaunchConfiguration() }], NODE.id);
+    render(<GridNodeHeader nodeId={NODE.id} onBuildRun={() => {}} />);
+    expect(screen.getByTitle('opencode | [GO] Iceman Contributor Free: limited live status')).toBeTruthy();
   });
 
   it('keeps metadata available on demand without repeating it in the title', () => {

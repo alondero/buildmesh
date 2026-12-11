@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { NodeItem } from '../../src/components/Sidebar/NodeItem';
 import { getMeshColor } from '../../src/lib/meshColors';
 import { useAgentNodeStore, type AgentNode } from '../../src/stores/agentNodeStore';
+import { bareLaunchSnapshot, namedLaunchConfiguration } from './helpers/launchConfiguration';
 
 function makeNode(overrides: Partial<AgentNode> = {}): AgentNode {
   return {
@@ -34,6 +35,17 @@ describe('NodeItem', () => {
     render(<NodeItem node={makeNode()} meshColor={meshColor} onSelectNode={() => {}} onDeleteNode={() => {}} />);
     expect(screen.getByText('node-a')).toBeTruthy();
     expect(screen.getByTitle('Running')).toBeTruthy();
+  });
+
+  it('includes the frozen launch configuration in the provider icon tooltip', () => {
+    render(<NodeItem node={makeNode({ provider: 'opencode', launch_configuration: namedLaunchConfiguration() })} meshColor={meshColor} onSelectNode={() => {}} onDeleteNode={() => {}} />);
+    expect(screen.getByTitle('opencode | [GO] Iceman Contributor Free')).toBeTruthy();
+  });
+
+  it('keeps an automatic bare-launch snapshot provider-only in the provider icon tooltip', () => {
+    render(<NodeItem node={makeNode({ provider: 'opencode', launch_configuration: bareLaunchSnapshot() })} meshColor={meshColor} onSelectNode={() => {}} onDeleteNode={() => {}} />);
+    expect(screen.getByTitle('opencode')).toBeTruthy();
+    expect(screen.queryByTitle('opencode | OpenCode')).toBeNull();
   });
 
   it('exposes the node id for e2e selectors', () => {

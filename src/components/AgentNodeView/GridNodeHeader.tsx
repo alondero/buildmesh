@@ -42,6 +42,7 @@ import { PinIcon, PinnedNodeMarker } from '../shared/PinIcon';
 import { useMuseSessionTelemetry } from '../../hooks/useMuseSessionTelemetry';
 import { ObservedSessionTelemetry } from './ObservedSessionTelemetry';
 import { NodeTokenUseSummary } from './NodeTokenUseSummary';
+import { nodeProviderHoverTitle } from '../../lib/nodeLaunchHover';
 
 interface GridNodeHeaderProps {
   /// Issue #1384 — pass the id only; the header subscribes to
@@ -131,6 +132,7 @@ export function GridNodeHeader({ nodeId, titleNodeId = nodeId, activity, attenti
   const circuitPill = circuitOwnership ? getCircuitPillDetails(node, circuitOwnership) : null;
   const signalCapabilities = signalCapabilitiesForNode(node, providerList);
   const limitedLiveStatus = hasLimitedLiveStatus(signalCapabilities);
+  const providerHoverTitle = nodeProviderHoverTitle(node);
   const signalUnavailable = isSignalHealthProblem(node.signal_health, signalCapabilities);
   // The dot's tooltip is the only place an unproven signal can surface, since
   // `unverified` deliberately earns no badge (DESIGN.md principle 6). The
@@ -203,7 +205,7 @@ export function GridNodeHeader({ nodeId, titleNodeId = nodeId, activity, attenti
         <NodeStatusGlyph shape={statusGlyphShape} colorClass={statusGlyphColor}
           statusLabel={statusGlyphLabel} statusTitle={statusGlyphTitle}
           circuit={circuitPresentation} action={circuitRunAction} />
-        {!activity && <ProviderIcon providerId={node.provider} title={limitedLiveStatus ? `${node.provider}: limited live status` : undefined} className="h-3.5 w-3.5 shrink-0" />}
+        {!activity && <ProviderIcon providerId={node.provider} title={limitedLiveStatus ? `${providerHoverTitle}: limited live status` : providerHoverTitle} className="h-3.5 w-3.5 shrink-0" />}
         <span onPointerDown={event => event.stopPropagation()} onDoubleClick={event => event.stopPropagation()}
           title={titleNode.name} className="min-w-0 truncate text-label font-semibold text-text-primary">
           <InlineEditableText value={titleNode.name} onCommit={next => renameAgentNode(titleNode.id, next)}
