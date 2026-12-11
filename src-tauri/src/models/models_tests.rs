@@ -479,9 +479,14 @@ fn only_transcript_writing_providers_produce_a_readable_transcript() {
             .descriptor()
             .produces_readable_transcript
     );
-    // Issue #1437: Freebuff does not write a transcript the coordinator can parse.
     assert!(
-        !Provider::Freebuff
+        Provider::Freebuff
+            .adapter()
+            .descriptor()
+            .produces_readable_transcript
+    );
+    assert!(
+        !Provider::Dsh
             .adapter()
             .descriptor()
             .produces_readable_transcript

@@ -10,7 +10,7 @@ metadata:
 # Perch harness and subscription usage
 
 Audience: maintainers changing the Perch adapter or its usage meter.
-Status: launch, transcript and prompt-delivery evidence current against perchai-cli 2.4.147 on 2026-12-04; hosted allowance evidence is from 2.4.116 on 2026-10-24.
+Status: launch, transcript and prompt-delivery evidence current against perchai-cli 2.4.147 on 2026-12-04, attention evidence on 2026-12-10; hosted allowance evidence is from 2.4.116 on 2026-10-24.
 
 Perch is both an interactive coding CLI and a subscription. Buildmesh launches
 the interactive `perch` process, resumes it with the thread id it minted, and
@@ -131,9 +131,95 @@ pull still has the ordinary input, session-incarnation, submit-time and
 file-stability fences, so a stale idle document cannot complete a newer prompt.
 Ownership remains explicitly uncovered.
 
-There is no attention hook and no passive turn watcher. Extra CLI arguments
-from a saved configuration are forwarded. A Perch node can resume its process,
-and it does not appear in the archived-node picker.
+Extra CLI arguments from a saved configuration are forwarded. A Perch node
+can resume its process, and because it also has a transcript it appears in the
+archived-node picker.
+
+## Attention
+
+Perch has no hook file, but it reports its own state to a terminal multiplexer
+called herdr, and that report is an ordinary program call. With `HERDR_ENV=1`,
+`HERDR_PANE_ID` and `HERDR_BIN_PATH` in its environment, Perch 2.4.147 runs
+
+```text
+<HERDR_BIN_PATH> pane report-agent <pane id> --source perch --agent perch
+    --state idle|working|blocked --seq <ms> [--message <text>]
+    [--agent-session-id <thread> -- perch --thread <thread> --permission <mode>]
+```
+
+when its state changes, and `pane release-agent …` on exit. The call has no
+shell, no standard streams and a hidden window, is killed after 2 seconds, and
+calls are serialised with later states replacing a queued one. The child
+inherits Perch's environment, so `BUILDMESH_PORT` and `BUILDMESH_SESSION_ID`
+reach it.
+
+Observed live on native Windows, with Buildmesh's own executable as the
+reporter and a local listener in place of the app: `idle` at boot before any
+prompt, `working` about 0.4 seconds after a prompt was submitted, `idle` when
+the turn ended, and `blocked` with `--message "Waiting for your approval"` when
+a file write needed approval under `--permission default`. The other two
+messages (`Plan waiting for your approval`, `Waiting for your answer`) and the
+200-character limit are read from the CLI source. A report cost about 60 to 80
+milliseconds once the executable was warm.
+
+Buildmesh sets those three variables when it launches Perch:
+
+- `HERDR_BIN_PATH` is Buildmesh's own executable. Called with `pane` as its
+  first argument it never opens the application: for `pane report-agent …` it
+  exits after one loopback `POST /api/attention/<node id>`. For a WSL node it
+  is a generated shell script, `perch-settings/perch-state-report.sh` under the app-data root, which
+  posts through `curl.exe` or `curl`; that script was run inside WSL from the
+  Windows drive against a Windows-side listener.
+- `BUILDMESH_PERCH_TURN_MARKER` names a per-node file. A `working` or
+  `blocked` report creates it, and each launch removes it. An `idle` with no
+  marker is the boot report and is posted as `started`, which the route
+  ignores; an `idle` with the marker is a finished turn.
+
+| Report | Attention route result |
+|---|---|
+| `started` | Ignored |
+| `working` | Work resumed |
+| `idle` after work | Turn completed |
+| `blocked`, message containing `answer` | Question requested |
+| `blocked`, message containing `approval` | Permission requested |
+| `blocked`, any other message | Input required |
+
+Sub-sessions. Perch reads the same two variables (`HERDR_BIN_PATH` and
+`HERDR_PANE_ID`) for a second purpose: when the user starts a sub-session it
+asks herdr to open a pane for it, instead of starting the detached
+`perch run --thread <id> … --session-origin <id>` it uses when no multiplexer
+is present. It first runs `<bin> pane --help` and `<bin> pane split --help`,
+then `<bin> pane split <pane id> --cwd <dir> --command <shell command>`, and
+treats a non-zero exit as a failed launch (source). If nothing answered those
+calls Perch would fall back to `tmux split-window`, which fails outside tmux,
+so setting the variables alone would stop sub-sessions from starting.
+Buildmesh's reporter therefore answers both help calls and, for `pane split`,
+starts that detached `perch run` in the given directory, with the same
+process flags Node uses for a detached child; any other command is refused
+with exit code 1. One difference from Perch's own background launch: the
+child's output is discarded, where Perch would append it to
+`sessions/<thread>.log`. Both reporters were exercised with a
+stand-in command (native Windows executable, and the script under Git Bash and
+inside WSL). A real Perch sub-session was not started in this investigation,
+and the sub-session feature is gated per account in the CLI. Showing a
+sub-session as its own Buildmesh node is not built.
+
+Limits. The wait kind is read from Perch's English status text. A turn that
+starts and ends inside the 2-second reporting window of the boot report could
+lose its `working` report, and that first turn's `idle` would then be read as
+the boot report. Child and background work are not reported. A Circuit does not
+use these reports: it keeps the thread-document pull above.
+
+## Verified but not built
+
+`perch run - --json --mode ask [--thread <id>] [--model …] [--effort …]` reads
+a prompt from standard input, exits, and prints one JSON document with
+`status`, `threadId`, `assistantText` and the event list (live, 2.4.147). That
+is enough for a background-inference recipe (node naming, classifiers). It was
+not wired because a 4-second turn took about 20 seconds end to end against a
+30-second deadline, the result needs a new answer extractor, and the run
+writes a thread unless `PERCH_CLI_STATE_DIR` is redirected. `perch acp` (Agent
+Client Protocol) also exists and was not explored.
 
 ## Published allowances
 
@@ -216,6 +302,7 @@ was unavailable and do not echo the response body.
 ## Related
 
 - [Harness capabilities matrix](harness-capabilities-matrix.md)
+- [Attention system](../development/attention.md)
 - [User guide: harnesses](../user-guide.md#harnesses-and-capabilities)
 - [Provider usage contract](../development/providers.md)
 - [Usage page destinations](../research/provider-usage-pages.md)

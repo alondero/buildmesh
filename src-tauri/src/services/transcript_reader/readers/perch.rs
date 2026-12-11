@@ -102,6 +102,14 @@ impl TranscriptAdapter for PerchAdapter {
     ) -> Option<crate::services::transcript_reader::NativeTurnCompletion> {
         completed_turn(lines)
     }
+
+    fn is_whole_document(&self) -> bool {
+        true
+    }
+
+    fn whole_document_report(&self, text: &str) -> Option<String> {
+        assistant_report_document(text)
+    }
 }
 
 fn locate_in(threads_root: &Path, session_id: &str) -> Option<PathBuf> {

@@ -111,6 +111,9 @@ POST /admin/devices/{id}/revoke -> Admin
 GET /nodes -> CoordinatorRead
 GET /nodes/{id}/log -> CoordinatorRead
 POST /nodes/{id}/prompt -> CoordinatorWrite
+GET /meshes -> CoordinatorRead
+POST /mcp -> CoordinatorRead
+* /mcp -> CoordinatorRead
 POST /api/nodes/create -> Admin
 POST /api/nodes/{id}/input -> Admin
 POST /api/nodes/{id}/close -> Admin
