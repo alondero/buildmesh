@@ -130,8 +130,6 @@ test('allows unchanged legacy code, deletions, reasoned exceptions, and paths wi
   assert.match(run.stdout, /passed/);
 });
 
-// Issue #2823: a new fixture that rebuilds a temp path from a pid leaks it, and
-// a fixed sleep or elapsed comparison tests the machine, not the behaviour.
 test('new Rust fixtures claim their paths and observe results instead of sleeping (#2823)', () => {
   const file = 'src-tauri/src/agent/example_tests.rs';
   const source = [
@@ -151,7 +149,6 @@ test('new Rust fixtures claim their paths and observe results instead of sleepin
   assert.deepEqual(only(5), [], 'an annotated legacy seed passes');
   assert.deepEqual(only(6), [], 'an annotated watchdog passes');
   assert.deepEqual(rustTestFixtureViolations(file, source, new Set()), []);
-  // A production module that uses a temp directory is not a fixture.
   assert.deepEqual(
     rustTestFixtureViolations('src-tauri/src/agent/model_catalog.rs', 'let dir = std::env::temp_dir().join(format!("x"));\n', new Set([1])),
     [],
