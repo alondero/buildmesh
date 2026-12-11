@@ -56,7 +56,7 @@ import { useProbeResource, type ProbeLoadContext } from '../../lib/probeResource
 import { useEffect, useState, useCallback } from 'react';
 import { useMeshStore } from '../../stores/meshStore';
 import { useAgentNodeStore } from '../../stores/agentNodeStore';
-import { useUIStore } from '../../stores/uiStore';
+import { useUIStore, type ProjectSettingsView } from '../../stores/uiStore';
 import { useMeshSettingsStore, meshSettingsReady } from '../../stores/meshSettingsStore';
 import { useProbeContext } from '../../hooks/useProbeContext';
 import { useAsyncEffect } from '../../hooks/useAsyncEffect';
@@ -91,7 +91,7 @@ export async function loadProjectSettings({ meshId, meshPath, fallbackName }: Pr
   return null;
 }
 
-export type ProjectSettingsView = 'general' | 'agents' | 'commands' | 'worktrees';
+export type { ProjectSettingsView };
 
 export const PROJECT_SETTINGS_VIEWS: readonly {
   id: ProjectSettingsView;
@@ -312,7 +312,15 @@ export function ProjectSettingsTab() {
   // Launch Configuration whose harness is hidden on this host).
   const appWideDefaultLabel = useSpawnOptionLabel(providers, appWideDefault) ?? appWideDefault;
 
-  const [view, setView] = useState<ProjectSettingsView>('general');
+  const pendingProjectSettingsView = useUIStore((s) => s.pendingProjectSettingsView);
+  const consumeProjectSettingsView = useUIStore((s) => s.consumeProjectSettingsView);
+  const [view, setView] = useState<ProjectSettingsView>(() => pendingProjectSettingsView ?? 'general');
+
+  useEffect(() => {
+    if (pendingProjectSettingsView === null) return;
+    setView(pendingProjectSettingsView);
+    consumeProjectSettingsView();
+  }, [pendingProjectSettingsView, consumeProjectSettingsView]);
 
   // Without a focused mesh there is nothing to edit. The probe shell
   // already renders a friendlier "no project" empty state, so this is
@@ -353,7 +361,7 @@ export function ProjectSettingsTab() {
         {loadError !== null ? (
           <div>
             <ErrorState title="Couldn't load project settings" detail={loadError} />
-            <button type="button" className="text-xs text-text-secondary hover:text-text-primary"
+            <button type="button" className="text-micro text-text-secondary hover:text-text-primary"
               onClick={() => void resource.reload()}>Retry</button>
           </div>
         ) : loading || !settingsReady ? (
@@ -374,7 +382,7 @@ export function ProjectSettingsTab() {
                       value={form.name}
                       onChange={(e) => editForm({ name: e.target.value })}
                       onBlur={(e) => void save('name', e.target.value)}
-                      className="w-full bg-bg-overlay border border-border-subtle rounded-md px-2 py-1.5 text-sm text-text-primary focus:outline-none focus:border-accent-cyan"
+                      className="w-full bg-bg-overlay border border-border-subtle rounded-md px-2 py-1.5 text-meta text-text-primary focus:outline-none focus:border-accent-cyan"
                     />
                   </Field>
 
@@ -384,7 +392,7 @@ export function ProjectSettingsTab() {
                       type="text"
                       value={activeMeshPath}
                       readOnly
-                      className="w-full bg-bg-surface border border-border-subtle rounded-md px-2 py-1.5 text-xs text-text-secondary font-mono"
+                      className="w-full bg-bg-surface border border-border-subtle rounded-md px-2 py-1.5 text-micro text-text-secondary font-mono"
                     />
                   </Field>
                   {/* Issue #1460 — path semantics are stated, not inferred. The
@@ -414,7 +422,7 @@ export function ProjectSettingsTab() {
                     type="button"
                     onClick={() => setShowDeleteConfirm(true)}
                     data-testid="delete-mesh"
-                    className="w-full bg-status-error/10 hover:bg-status-error/20 text-status-error text-xs font-medium py-2 rounded-md transition-colors"
+                    className="w-full bg-status-error/10 hover:bg-status-error/20 text-status-error text-micro font-medium py-2 rounded-md transition-colors"
                   >
                     Delete Mesh
                   </button>
@@ -460,7 +468,7 @@ export function ProjectSettingsTab() {
                     <div>
                       <label
                         htmlFor="mesh-prop-sandbox"
-                        className="flex items-center gap-2 text-xs text-text-muted cursor-pointer"
+                        className="flex items-center gap-2 text-micro text-text-muted cursor-pointer"
                       >
                         <input
                           id="mesh-prop-sandbox"
@@ -473,7 +481,7 @@ export function ProjectSettingsTab() {
                           Sandbox agent processes (experimental)
                         </span>
                       </label>
-                      <p className="mt-1 text-xs text-text-muted">
+                      <p className="mt-1 text-micro text-text-muted">
                         Experimental, and weaker than the label suggests. macOS
                         confines the agent to its worktree via Seatbelt; Windows
                         restricts the process but does <em>not</em> deny filesystem

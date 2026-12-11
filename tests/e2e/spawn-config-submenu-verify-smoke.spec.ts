@@ -229,7 +229,7 @@ test.describe('launch configuration pointer drag-and-drop', () => {
     if (await openSettings.isVisible()) {
       await openSettings.click();
     } else {
-      await page.getByRole('button', { name: 'More tools' }).click();
+      await page.getByRole('button', { name: 'More' }).click();
       await page.getByTestId('titlebar-overflow-settings').click();
     }
     await page.getByRole('tab', { name: 'Providers' }).click();

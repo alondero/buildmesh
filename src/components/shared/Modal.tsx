@@ -430,7 +430,6 @@ export function Modal({
   // positioned wrapper resolves against the viewport, not against an
   // ancestor that creates a containing block (`filter`, `transform`,
   // `opacity`, `backdrop-filter`, `will-change`). The NodeItem row
-  // applies `hover:brightness-125` (`filter`); the MeshItem parent
   // applies dnd-kit's `transform`. With the wrapper nested under either
   // of those, `fixed inset-0` shrinks to the ancestor's box and the
   // dialog stops covering the window. Doing this once at the Modal
@@ -445,7 +444,7 @@ export function Modal({
       onMouseDownCapture={handleMouseDownCapture}
       onClick={handleBackdropClick}
     >
-      <div className="absolute inset-0 bg-bg-base/70 backdrop-blur-sm animate-fade-in" />
+      <div className="absolute inset-0 bg-bg-base/80 animate-fade-in" />
       <div
         ref={panelRef}
         role="dialog"
@@ -483,7 +482,7 @@ export function Modal({
                 type="button"
                 onClick={handleCancelDiscard}
                 data-testid="modal-discard-cancel"
-                className="px-3 py-1 text-sm rounded-md bg-bg-card text-text-secondary hover:bg-border-subtle"
+                className="px-3 py-1 text-meta rounded-md bg-bg-card text-text-secondary hover:bg-border-subtle"
               >
                 {cancelLabel}
               </button>
@@ -491,7 +490,7 @@ export function Modal({
                 type="button"
                 onClick={handleConfirmDiscard}
                 data-testid="modal-discard-confirm"
-                className="px-3 py-1 text-sm rounded-md text-on-destructive bg-destructive/80 hover:bg-destructive active:bg-destructive-strong disabled:bg-bg-card-hover disabled:text-text-muted"
+                className="px-3 py-1 text-meta rounded-md text-on-destructive bg-destructive/80 hover:bg-destructive active:bg-destructive-strong disabled:bg-bg-card-hover disabled:text-text-muted"
               >
                 {discardLabel}
               </button>

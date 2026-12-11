@@ -1,23 +1,3 @@
-/**
- * Type density — the Compact/Comfortable preference (issue #2739).
- *
- * Pins three contracts:
- *
- *   1. `src/lib/typeDensity.ts` — comfortable is the default, the choice
- *      survives a relaunch, and it lands on `<html>` as
- *      `data-type-density="compact"` so the first paint is already at the
- *      user's ladder.
- *   2. `src/App.css` — the role ladder exists, comfortable sets a functional
- *      label at 13px, and the compact variant restates the same ladder one
- *      step down (11.375px) rather than scaling it by an arbitrary factor.
- *   3. The compact variant is a *type* lever only: the root font-size stays
- *      13px, so `rem` — and therefore spacing, control heights and the title
- *      bar's width tiers — keeps its geometry.
- *
- * The CSS is parsed rather than rendered because jsdom applies no
- * custom-property cascade, the same reason the text-scale test parses
- * App.css.
- */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -115,21 +95,21 @@ describe('App.css — the type-role ladder', () => {
   });
 
   it('keeps metadata one step below the label and microcopy at the 10px floor', () => {
-    expect(APP_CSS).toMatch(/--text-meta:\s*calc\(11\.375px\s*\*\s*var\(--ui-text-scale\)\)/);
+    expect(APP_CSS).toMatch(/--text-meta:\s*calc\(11px\s*\*\s*var\(--ui-text-scale\)\)/);
     expect(APP_CSS).toMatch(/--text-micro:\s*calc\(10px\s*\*\s*var\(--ui-text-scale\)\)/);
   });
 
-  it('restates the compact ladder at the pre-#2739 sizes', () => {
+  it('restates the compact ladder one whole-pixel step down', () => {
     // Compact is not "comfortable times a factor" — it restates the exact
     // label and metadata ladder one step down. (It is a LADDER, not a
     // restoration of the old screens: before the roles existed every surface
     // chose its own size, so the ladder is what is pinned, not the old
     // pixels.)
     expect(APP_CSS).toMatch(
-      /:root\[data-type-density='compact'\]\s*\.text-label\s*{[^}]*font-size:\s*calc\(11\.375px/,
+      /:root\[data-type-density='compact'\]\s*\.text-label\s*{[^}]*font-size:\s*calc\(11px/,
     );
     expect(APP_CSS).toMatch(
-      /:root\[data-type-density='compact'\]\s*\.text-meta\s*{[^}]*font-size:\s*calc\(9\.75px/,
+      /:root\[data-type-density='compact'\]\s*\.text-meta\s*{[^}]*font-size:\s*calc\(10px/,
     );
   });
 

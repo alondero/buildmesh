@@ -70,7 +70,7 @@ export function SemanticTurnBanner({ turn, isActive, onResolve, onFinish }: Sema
       tabIndex={0}
       onKeyDown={handleKeyDown}
       aria-live="polite"
-      className="flex min-h-9 shrink-0 items-center gap-2 border-b border-accent-amber/35 bg-accent-amber/15 px-2 py-0.5 text-xs text-text-primary"
+      className="flex min-h-9 shrink-0 items-center gap-2 border-b border-accent-amber/35 bg-accent-amber/15 px-2 py-0.5 text-micro text-text-primary"
     >
       <span className="min-w-0 flex-1 truncate font-medium" title={turn.description}>
         {turn.description}{diffCounts && ` (+${diffCounts.additions} -${diffCounts.deletions})`}

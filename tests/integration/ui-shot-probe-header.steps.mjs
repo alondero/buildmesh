@@ -36,11 +36,11 @@ export default async function ({ page }) {
       const titleBox = header.firstElementChild.getBoundingClientRect();
       const closeBox = panel.querySelector('[aria-label="Close panel"]').getBoundingClientRect();
       return { rows: header.children.length, width: bounds.width,
-        scopeBelowTitle: scopeBox.top >= titleBox.bottom, scopeHitHeight: scopeBox.height,
+        scopeBesideTitle: scopeBox.left >= titleBox.right && scopeBox.top < titleBox.bottom, scopeHitHeight: scopeBox.height,
         closeInside: closeBox.left >= bounds.left && closeBox.right <= bounds.right,
         overflow: panel.scrollWidth > panel.clientWidth };
     });
-    expect(geometry, tab).toMatchObject({ rows: 2, width: 240, scopeBelowTitle: true, closeInside: true, overflow: false });
+    expect(geometry, tab).toMatchObject({ rows: 2, width: 240, scopeBesideTitle: true, closeInside: true, overflow: false });
     expect(geometry.scopeHitHeight, tab).toBeGreaterThanOrEqual(24);
   }
 

@@ -88,6 +88,20 @@ export function formatRelativeAge(
   return `${days}d ago`;
 }
 
+export function formatResetCountdown(resetsAt: string, now: Date): string | null {
+  const resetMs = Date.parse(resetsAt);
+  if (!Number.isFinite(resetMs)) return null;
+  const seconds = Math.floor((resetMs - now.getTime()) / 1000);
+  if (seconds <= 0) return null;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 1) return 'resets in <1m';
+  if (minutes < 60) return `resets in ${minutes}m`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `resets in ${hours}h${minutes % 60 ? ` ${minutes % 60}m` : ''}`;
+  const days = Math.floor(hours / 24);
+  return `resets in ${days}d${hours % 24 ? ` ${hours % 24}h` : ''}`;
+}
+
 /**
  * The timestamp label a *list row* shows: relative age while the row is
  * young, an absolute date once "Nd ago" stops meaning anything.

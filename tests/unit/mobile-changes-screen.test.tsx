@@ -105,7 +105,7 @@ describe("mobile ChangesScreen status badges", () => {
     const untrackedBadge = untrackedButton.querySelector("span");
     // Crucial check: untracked must render "?" and muted grey, NOT "M" and amber
     expect(untrackedBadge?.textContent).toBe("?");
-    expect(untrackedBadge?.style.color).toBe("rgb(122, 132, 146)"); // #7a8492
+    expect(untrackedBadge?.style.color).toBe("rgb(134, 144, 160)");
   });
 
   it("discloses the changed-file window when the desktop counted more files than it sent", async () => {

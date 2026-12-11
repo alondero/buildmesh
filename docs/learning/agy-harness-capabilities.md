@@ -28,6 +28,25 @@ Review of Antigravity CLI (`agy`) integration with Buildmesh, covering lifecycle
 | **Native Sandbox** | **Active (#1287)** | Forwarded via `--sandbox` when mesh sandbox toggle is on |
 | **Transcript Reader** | **Active (#1283)** | `TranscriptFormat::Agy` reads `~/.gemini/antigravity-cli/brain/<id>/.system_generated/logs/transcript.jsonl` |
 
+## Background inference transport
+
+For one-shot background inference Buildmesh uses Antigravity's streaming stdin
+protocol rather than putting the prompt in argv. The process starts with
+`--input-format stream-json --output-format stream-json` and no `--print`
+argument. Buildmesh writes one newline-delimited user event,
+`{"event":"user","message":{"content":"..."}}`, then closes stdin; the final
+answer is the nested `result.response` field on the terminal
+`{"event":"result",...}` line. This keeps Companion, naming, and classifier
+prompts independent of the 16,000-byte argv ceiling while preserving the existing
+`--disable-slash-commands` and `--dangerously-skip-permissions` background
+policy.
+
+Validated against `agy 1.5.27` on Windows on 2026-12-09 with a live
+stream-json request carrying a 20,000-character prompt; the process exited 0
+and returned a successful terminal result. The input shape, one-result-per-turn behavior, and output
+event shapes are documented in [Antigravity headless
+mode](https://antigravity.google/docs/cli/headless/).
+
 ## Session discovery during review
 
 Session discovery first uses transcript mtimes to identify plausible

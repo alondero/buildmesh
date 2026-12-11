@@ -11,7 +11,12 @@ import { getDefaultProvider } from '../../src/lib/tauri/provider';
 
 vi.mock('../../src/lib/tauri/preferences', () => ({ listSavedPrompts: vi.fn().mockResolvedValue([]) }));
 vi.mock('../../src/lib/tauri/provider', () => ({ getDefaultProvider: vi.fn().mockResolvedValue('claude') }));
-vi.mock('../../src/hooks/useProviderList', () => ({ useProviderList: () => [], __resetSharedProviderListForTests: () => undefined }));
+vi.mock('../../src/hooks/useProviderList', () => ({
+  useProviderReadiness: () => ({ status: 'loaded', error: null }),
+  retryProviderList: () => undefined,
+  useProviderList: () => [],
+  __resetSharedProviderListForTests: () => undefined,
+}));
 const MESH = { id: 7, name: 'Selected Mesh', path: '/selected', base_ref: 'origin/develop', use_worktree: true } as Mesh;
 const OTHER = { ...MESH, id: 8, name: 'Other Mesh', base_ref: 'origin/release' };
 beforeEach(() => {

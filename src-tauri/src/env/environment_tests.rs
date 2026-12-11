@@ -143,3 +143,158 @@ fn cline_db_path_appends_canonical_suffix_to_cline_dir_home() {
         "DB path must carry the data/db/sessions.db suffix regardless of separator"
     );
 }
+
+#[test]
+fn tests_that_read_the_home_directory_hold_the_env_lock() {
+    fn rust_sources(dir: &std::path::Path, out: &mut Vec<PathBuf>) {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                rust_sources(&path, out);
+            } else if path.extension().is_some_and(|ext| ext == "rs") {
+                out.push(path);
+            }
+        }
+    }
+
+    let reads = [
+        concat!("env::var(", "\"HOME\")"),
+        concat!("env::var(", "\"USERPROFILE\")"),
+    ];
+    let mut files = Vec::new();
+    rust_sources(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
+        &mut files,
+    );
+    let mut unlocked = Vec::new();
+    for file in files {
+        let text = std::fs::read_to_string(&file)
+            .unwrap()
+            .replace("\r\n", "\n");
+        for block in text.split("#[test]").skip(1) {
+            let header = block.split("fn ").next().unwrap_or_default();
+            if header.contains("#[ignore") {
+                continue;
+            }
+            let body = block
+                .find("\n}\n")
+                .into_iter()
+                .chain(block.find("\n    }\n"))
+                .min()
+                .map_or(block, |end| &block[..end]);
+            if reads.iter().any(|read| body.contains(read)) && !body.contains("ENV_LOCK") {
+                let name = body
+                    .split("fn ")
+                    .nth(1)
+                    .and_then(|rest| rest.split('(').next())
+                    .unwrap_or("?");
+                unlocked.push(format!("{} {name}", file.display()));
+            }
+        }
+    }
+    assert!(
+        unlocked.is_empty(),
+        "these tests read the home directory without holding ENV_LOCK, so a \
+         test that swaps HOME/USERPROFILE can change it between their reads:\n{}",
+        unlocked.join("\n")
+    );
+}
+
+#[test]
+fn cursor_dir_uses_the_current_environment_home() {
+    let _env_guard = crate::env::ENV_LOCK
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    let expected = match current_env() {
+        Environment::Wsl => std::env::var("HOME")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|_| std::path::PathBuf::from("/root"))
+            .join(".cursor"),
+        Environment::Windows => std::env::var("USERPROFILE")
+            .or_else(|_| std::env::var("HOME"))
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|_| {
+                let user = std::env::var("USERNAME").unwrap_or_else(|_| "Public".to_string());
+                std::path::PathBuf::from(format!("C:\\Users\\{user}"))
+            })
+            .join(".cursor"),
+    };
+    assert_eq!(cursor_dir(), expected);
+}
+
+#[test]
+fn grok_dir_uses_the_current_environment_home() {
+    let _env_guard = crate::env::ENV_LOCK
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    let expected = match current_env() {
+        Environment::Wsl => std::env::var("HOME")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|_| std::path::PathBuf::from("/root"))
+            .join(".grok"),
+        Environment::Windows => std::env::var("USERPROFILE")
+            .or_else(|_| std::env::var("HOME"))
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|_| {
+                let user = std::env::var("USERNAME").unwrap_or_else(|_| "Public".to_string());
+                std::path::PathBuf::from(format!("C:\\Users\\{user}"))
+            })
+            .join(".grok"),
+    };
+    assert_eq!(grok_dir(), expected);
+}
+
+#[test]
+fn cline_dir_uses_the_current_environment_home() {
+    let _env_guard = crate::env::ENV_LOCK
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    let override_dir = std::env::var("CLINE_DIR")
+        .ok()
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty());
+    let expected = match override_dir {
+        Some(dir) => std::path::PathBuf::from(dir),
+        None => match current_env() {
+            Environment::Wsl => std::env::var("HOME")
+                .map(std::path::PathBuf::from)
+                .unwrap_or_else(|_| std::path::PathBuf::from("/root"))
+                .join(".cline"),
+            Environment::Windows => std::env::var("USERPROFILE")
+                .or_else(|_| std::env::var("HOME"))
+                .map(std::path::PathBuf::from)
+                .unwrap_or_else(|_| {
+                    let user = std::env::var("USERNAME").unwrap_or_else(|_| "Public".to_string());
+                    std::path::PathBuf::from(format!("C:\\Users\\{user}"))
+                })
+                .join(".cline"),
+        },
+    };
+    assert_eq!(cline_dir(), expected);
+}
+
+#[cfg(unix)]
+#[test]
+fn scripts_written_by_write_executable_run_while_other_threads_start_processes() {
+    let dir = tempfile::tempdir().unwrap();
+    let workers: Vec<_> = (0..16)
+        .map(|worker| {
+            let dir = dir.path().to_path_buf();
+            std::thread::spawn(move || {
+                for round in 0..60 {
+                    let path = dir.join(format!("probe-{worker}-{round}"));
+                    crate::env::test_helpers::write_executable(&path, "#!/bin/sh\nexit 0\n");
+                    let status = std::process::Command::new(&path).status();
+                    assert!(
+                        status.as_ref().is_ok_and(|status| status.success()),
+                        "{}: {status:?}",
+                        path.display()
+                    );
+                }
+            })
+        })
+        .collect();
+    for worker in workers {
+        worker.join().unwrap();
+    }
+}

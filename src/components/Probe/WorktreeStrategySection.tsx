@@ -82,7 +82,7 @@ export function WorktreeStrategySection() {
     <div className="space-y-3">
       {/* Use worktree checkbox — the gate. When unchecked, the radio
           groups + the pre-spawn pool block below collapse. */}
-      <label className="flex items-center gap-2 text-xs text-text-primary cursor-pointer">
+      <label className="flex items-center gap-2 text-micro text-text-primary cursor-pointer">
         <input
           type="checkbox"
           checked={useWorktree}
@@ -101,7 +101,7 @@ export function WorktreeStrategySection() {
               should pick the warm-pool size before deciding where the
               base ref sits. */}
           <div className="space-y-2">
-            <label className="flex items-center gap-2 text-xs text-text-primary cursor-pointer">
+            <label className="flex items-center gap-2 text-micro text-text-primary cursor-pointer">
               <input
                 type="checkbox"
                 checked={poolEnabled}
@@ -128,7 +128,7 @@ export function WorktreeStrategySection() {
                 human-readable label sits in `aria-label` / `title`. */}
             {poolEnabled && <PoolStatus count={poolCount} target={preSpawnPoolSize} />}
             <label
-              className={`flex items-center gap-2 text-xs pl-4 ${
+              className={`flex items-center gap-2 text-micro pl-4 ${
                 poolEnabled
                   ? 'text-text-primary cursor-pointer'
                   : 'text-text-muted cursor-not-allowed'
@@ -159,7 +159,7 @@ export function WorktreeStrategySection() {
                 }
               />
             </label>
-            <p className="text-2xs text-text-muted pl-4">
+            <p className="text-micro text-text-muted pl-4">
               Pre-warm worktree directories at startup. Manual spawns
               land on a pre-cut directory in &lt;500ms instead of ~11s.
             </p>
@@ -167,13 +167,13 @@ export function WorktreeStrategySection() {
 
           {/* Starting point — Fresh / Head */}
           <fieldset className="border-0 p-0 m-0 space-y-2">
-            <legend className="block text-xs text-text-muted mb-1">
+            <legend className="block text-micro text-text-muted mb-1">
               Starting point
             </legend>
             {BASEREF_OPTIONS.map((o) => (
               <label
                 key={o.value}
-                className="flex items-start gap-2 text-xs text-text-primary cursor-pointer"
+                className="flex items-start gap-2 text-micro text-text-primary cursor-pointer"
               >
                 <input
                   type="radio"
@@ -190,13 +190,13 @@ export function WorktreeStrategySection() {
 
           {/* Worktree mode — Branched / Detached */}
           <fieldset className="border-0 p-0 m-0 space-y-2">
-            <legend className="block text-xs text-text-muted mb-1">
+            <legend className="block text-micro text-text-muted mb-1">
               Worktree mode
             </legend>
             {WORKTREE_MODE_OPTIONS.map((o) => (
               <label
                 key={o.value}
-                className="flex items-start gap-2 text-xs text-text-primary cursor-pointer"
+                className="flex items-start gap-2 text-micro text-text-primary cursor-pointer"
               >
                 <input
                   type="radio"
@@ -217,7 +217,7 @@ export function WorktreeStrategySection() {
               affects future nodes + pool entries only — live nodes keep their
               persisted directories. */}
           <div className="space-y-1">
-            <label className="flex flex-col gap-1 text-xs text-text-primary">
+            <label className="flex flex-col gap-1 text-micro text-text-primary">
               <span>Worktree directory</span>
               <input
                 type="text"
@@ -235,7 +235,7 @@ export function WorktreeStrategySection() {
                 className="w-full px-2 py-1 rounded-md border border-border-subtle bg-bg-overlay text-text-primary"
               />
             </label>
-            <p className="text-2xs text-text-muted" aria-live="polite">
+            <p className="text-micro text-text-muted" aria-live="polite">
               Effective: <code className="break-all">{worktreeDirEffective || '…'}</code>
               {worktreeDirectory.trim() === '' ? ' (inherited)' : ''}
             </p>
@@ -243,7 +243,7 @@ export function WorktreeStrategySection() {
               <button
                 type="button"
                 onClick={() => void save('worktreeDirectory', '')}
-                className="text-2xs text-text-muted underline hover:text-text-primary"
+                className="text-micro text-text-muted underline hover:text-text-primary"
               >
                 Reset to inherited
               </button>
@@ -256,7 +256,7 @@ export function WorktreeStrategySection() {
           the column that refused the write, which the destination-level
           `SaveIndicator` above the sections cannot do. */}
       {error && (
-        <p className="text-xs text-status-error break-words" data-testid="worktree-strategy-error">
+        <p className="text-micro text-status-error break-words" data-testid="worktree-strategy-error">
           {error}
         </p>
       )}
@@ -297,7 +297,7 @@ function PoolStatus({ count, target }: { count: number | null; target: number })
       aria-live="polite"
       aria-label={fullLabel}
       title={fullLabel}
-      className="flex items-center gap-2 pl-4 text-2xs text-text-muted"
+      className="flex items-center gap-2 pl-4 text-micro text-text-muted"
       data-testid="pool-status"
     >
       <div

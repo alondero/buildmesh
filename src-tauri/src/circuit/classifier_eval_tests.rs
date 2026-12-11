@@ -1,4 +1,5 @@
 use super::*;
+use serde_json::json;
 
 fn graph() -> CircuitGraph {
     serde_json::from_value(json!({
@@ -274,48 +275,6 @@ fn sampling_spreads_across_groups_and_prefers_recent_cases() {
         sample(cases.clone(), 4),
         sample(cases.into_iter().rev().collect(), 4)
     );
-}
-
-#[test]
-fn snap_request_offers_the_questions_options_with_their_rules() {
-    let question = QuestionKind::ReviewVerdict.question();
-    let request = snap_request("subq-snap-1.3", question, "Approved.");
-    assert_eq!(request["model"], "subq-snap-1.3");
-    assert_eq!(request["state"], "Approved.");
-    let asked = &request["questions"][SNAP_QUESTION];
-    assert_eq!(asked["type"], "choice");
-    assert_eq!(asked["instructions"], question.instructions);
-    let criteria = asked["criteria"].as_object().unwrap();
-    assert_eq!(criteria.len(), question.options.len());
-    for option in question.options {
-        assert_eq!(criteria[option.verdict.token()], option.criterion);
-    }
-}
-
-#[test]
-fn snap_responses_map_to_offered_verdicts_only() {
-    let question = QuestionKind::ReviewTurn.question();
-    let body = json!({
-        "model": "subq-snap-1.3",
-        "answers": {"verdict": {
-            "type": "choice",
-            "choice": "BLOCKED",
-            "probabilities": {"COMPLETED": 0.1, "BLOCKED": 0.85, "WORKING": 0.05},
-            "confidence": 0.7
-        }},
-        "usage": {"input_tokens": 900, "output_tokens": 0}
-    });
-    let answer = parse_snap_response(question, &body).unwrap();
-    assert_eq!(answer.verdict, Classification::Blocked);
-    assert_eq!(answer.probabilities["BLOCKED"], 0.85);
-    assert_eq!(answer.confidence, Some(0.7));
-
-    let mut stray = body.clone();
-    stray["answers"]["verdict"]["choice"] = json!("CONTINUE");
-    assert!(parse_snap_response(question, &stray)
-        .unwrap_err()
-        .contains("does not offer"));
-    assert!(parse_snap_response(question, &json!({"answers": {}})).is_err());
 }
 
 fn answer(case_id: &str, answer: &str, source: AnswerSource, at: &str) -> Answer {

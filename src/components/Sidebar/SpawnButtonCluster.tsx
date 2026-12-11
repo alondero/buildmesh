@@ -229,7 +229,7 @@ export function SpawnButtonCluster({
     // second chevron click must toggle via `onToggleDropdown`, not get
     // pre-closed by mousedown and re-opened by the click that follows it.
     <div className="relative min-w-0 max-w-full" data-dropdown-for={dropdownKey}>
-      <div className={`flex items-center rounded-md border overflow-hidden transition-colors ${isOpen ? 'border-accent-cyan shadow-glow-cyan' : 'border-accent-cyan/30'}`}>
+      <div className={`flex items-center rounded-md border overflow-hidden transition-colors ${isOpen ? 'border-accent-cyan' : 'border-border-strong'}`}>
         <button
           data-testid="spawn-default"
           onClick={(e) => { e.stopPropagation(); onSpawnDefault(e.altKey); }}
@@ -243,7 +243,7 @@ export function SpawnButtonCluster({
           // explicitly — but only when the icon is actually showing, so
           // the bare-`+` fallback keeps its visible "+" name (WCAG 2.5.3).
           aria-label={primaryAriaLabel ?? (showsDefaultMark && defaultOption && !isSpawning ? primaryTitle : undefined)}
-          className="group flex items-center justify-center px-2 min-w-[34px] h-[28px] text-label font-medium text-accent-cyan hover:bg-accent-cyan/15 active:translate-y-px disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+          className="group flex items-center justify-center px-2 min-w-[34px] h-[28px] text-label font-medium text-text-primary hover:bg-bg-card-hover active:translate-y-px disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
           title={isSpawning ? busyLabel : primaryTitle}
         >
           {isSpawning ? <span className="truncate">{busyLabel}</span> : showsDefaultMark && defaultOption ? (
@@ -258,7 +258,7 @@ export function SpawnButtonCluster({
             </>
           ) : <span className="truncate">{showsDefaultMark ? '+' : primaryLabel}</span>}
         </button>
-        <span className="w-px h-5 shrink-0 bg-accent-cyan/30" />
+        <span className="w-px h-5 shrink-0 bg-border-strong" />
         <button
           ref={triggerRef}
           data-testid="spawn-dropdown-toggle"
@@ -278,7 +278,7 @@ export function SpawnButtonCluster({
           aria-label={primaryAriaLabel
             ? `Choose provider to ${primaryAriaLabel.toLowerCase()} with`
             : 'Choose provider'}
-          className={`flex shrink-0 items-center justify-center w-[30px] h-[28px] hover:bg-bg-card-hover active:translate-y-px disabled:opacity-50 disabled:cursor-not-allowed transition-colors ${isOpen ? 'text-accent-cyan bg-bg-card' : 'text-text-secondary'}`}
+          className={`flex shrink-0 items-center justify-center w-[30px] h-[28px] hover:bg-bg-card-hover active:translate-y-px disabled:opacity-50 disabled:cursor-not-allowed transition-colors ${isOpen ? 'text-text-primary bg-bg-card-hover' : 'text-text-secondary'}`}
           title="Choose provider"
         >
           <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true" className={`transition-transform ${isOpen ? 'rotate-180' : ''}`}>

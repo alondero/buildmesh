@@ -266,7 +266,8 @@ fn settle_stale_evidence(view: &mut RunView, agent: i64, now_ms: i64) -> Result<
             .human_waits
             .iter()
             .any(|wait| wait.resolved_at_ms.is_none());
-        if !open_work && !open_waits {
+        let settled_conflicts = evidence.settle_overridden_conflicts();
+        if !open_work && !open_waits && !settled_conflicts {
             continue;
         }
         evidence

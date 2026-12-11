@@ -23,6 +23,8 @@ vi.mock('../../src/components/AgentNodeView/NodeCard', () => ({
 }));
 
 vi.mock('../../src/hooks/useProviderList', () => ({
+  useProviderReadiness: () => ({ status: 'loaded', error: null }),
+  retryProviderList: () => undefined,
   useProviderList: () => [{
     id: 'claude',
     label: 'Claude Code',

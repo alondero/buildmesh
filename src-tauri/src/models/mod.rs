@@ -6,12 +6,16 @@
 mod agent;
 mod circuit;
 mod git;
+mod machine_load;
 mod mesh;
+mod node_usage;
 
 pub use agent::*;
 pub use circuit::*;
 pub use git::*;
+pub use machine_load::*;
 pub use mesh::*;
+pub use node_usage::*;
 
 /// Re-export the wire-level Agent Harness configuration value type from
 /// the private `preferences` module so the public API can expose it

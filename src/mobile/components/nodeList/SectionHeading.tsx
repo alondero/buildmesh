@@ -1,31 +1,23 @@
-
+import type { ReactNode } from "react";
 
 export function SectionHeading({
   children,
   color,
+  swatch,
+  actions,
 }: {
-  children: React.ReactNode;
-  color: string;
+  children: ReactNode;
+  color?: string;
+  swatch?: string;
+  actions?: ReactNode;
 }) {
   return (
-    <div
-      style={{
-        display: "flex",
-        alignItems: "center",
-        padding: "10px 12px 6px",
-      }}
-    >
-      <span
-        style={{
-          fontSize: 10,
-          fontWeight: 600,
-          color,
-          textTransform: "uppercase",
-          letterSpacing: "0.05em",
-        }}
-      >
+    <div className="section-heading">
+      {swatch && <span className="section-swatch" data-testid="mesh-swatch" aria-hidden="true" style={{ background: swatch }} />}
+      <h2 className="section-title" style={color ? { color } : undefined}>
         {children}
-      </span>
+      </h2>
+      {actions}
     </div>
   );
 }

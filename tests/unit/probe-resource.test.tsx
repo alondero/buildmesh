@@ -19,7 +19,7 @@ beforeAll(preloadProbeTabs, 60_000);
 afterEach(() => vi.restoreAllMocks());
 
 it('registers a component, scoped loader, icon and context lens for every destination', async () => {
-  expect(PROBE_TAB_ORDER).toHaveLength(12);
+  expect(PROBE_TAB_ORDER).toHaveLength(14);
   for (const definition of Object.values(PROBE_TAB_DEFINITIONS)) {
     expect(definition.Component).toBeDefined();
     expect(definition.load).toBeTypeOf('function');

@@ -270,7 +270,7 @@ export function ProbeSpawnPromptsSection({
       }
     >
       {defaults === null && defaultsError !== null && (
-        <p className="text-sm text-status-error" role="alert" data-testid="probe-prompts-defaults-error">
+        <p className="text-meta text-status-error" role="alert" data-testid="probe-prompts-defaults-error">
           Could not load the built-in defaults: {defaultsError}{' '}
           <button
             type="button"
@@ -298,7 +298,7 @@ export function ProbeSpawnPromptsSection({
               <div className="flex items-center gap-2">
                 <span className="text-base font-medium text-text-primary">{meta.title}</span>
                 <span
-                  className={`text-xs px-2 py-0.5 rounded-full ${
+                  className={`text-micro px-2 py-0.5 rounded-full ${
                     hasCustom
                       ? 'bg-accent-cyan/15 text-accent-cyan'
                       : 'bg-bg-input text-text-muted'
@@ -313,7 +313,7 @@ export function ProbeSpawnPromptsSection({
                     onClick={() => void reset(kind)}
                     onMouseDown={(event) => event.preventDefault()}
                     disabled={inputsDisabled}
-                    className="ml-auto shrink-0 px-3 py-1.5 bg-status-error/15 text-status-error text-sm rounded-md hover:bg-status-error/25 disabled:opacity-50"
+                    className="ml-auto shrink-0 px-3 py-1.5 bg-status-error/15 text-status-error text-meta rounded-md hover:bg-status-error/25 disabled:opacity-50"
                     aria-label={`Reset ${meta.title} prompt to default`}
                     data-testid={`probe-prompt-reset-${meta.testId}`}
                   >
@@ -321,7 +321,7 @@ export function ProbeSpawnPromptsSection({
                   </button>
                 )}
               </div>
-              <p className="text-sm text-text-secondary">{meta.summary}</p>
+              <p className="text-meta text-text-secondary">{meta.summary}</p>
               <textarea
                 ref={(input) => { inputs.current[kind] = input ?? undefined; }}
                 value={state.draft}
@@ -338,9 +338,9 @@ export function ProbeSpawnPromptsSection({
                 rows={4}
                 aria-label={`${meta.title} prompt template`}
                 data-testid={`probe-prompt-input-${meta.testId}`}
-                className="w-full bg-bg-card border border-border-subtle rounded-md px-3 py-2 font-mono text-sm text-text-primary placeholder:text-text-muted placeholder:font-sans focus:outline-none focus:border-accent-cyan disabled:opacity-50"
+                className="w-full bg-bg-card border border-border-subtle rounded-md px-3 py-2 font-mono text-meta text-text-primary placeholder:text-text-muted placeholder:font-sans focus:outline-none focus:border-accent-cyan disabled:opacity-50"
               />
-              <p className="text-sm text-text-secondary">Insert a placeholder:</p>
+              <p className="text-meta text-text-secondary">Insert a placeholder:</p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {meta.placeholders.map((name) => (
                   <button
@@ -364,9 +364,9 @@ export function ProbeSpawnPromptsSection({
                     )}
                     className={`min-w-0 text-left border border-border-subtle rounded-md px-3 py-2 hover:bg-bg-card-hover focus-visible:outline-none focus-visible:border-accent-cyan disabled:opacity-50 ${name === 'policy' ? 'sm:col-span-2' : ''}`}
                   >
-                    <code className="text-sm text-accent-cyan">{`{{${name}}}`}</code>
-                    <span id={`${helpId}-${kind}-${name}-help`} className="block text-xs text-text-secondary mt-1">{PLACEHOLDER_HELP[name]}</span>
-                    <span id={`${helpId}-${kind}-${name}-example`} className="block text-xs text-text-secondary mt-1 break-words">
+                    <code className="text-meta text-accent-cyan">{`{{${name}}}`}</code>
+                    <span id={`${helpId}-${kind}-${name}-help`} className="block text-micro text-text-secondary mt-1">{PLACEHOLDER_HELP[name]}</span>
+                    <span id={`${helpId}-${kind}-${name}-example`} className="block text-micro text-text-secondary mt-1 break-words">
                       Example: <code>{name === 'policy'
                         ? examples[name].match(/^[\s\S]*?[.!?](?:\s|$)/)?.[0].trim() ?? examples[name]
                         : examples[name]}</code>
@@ -374,19 +374,19 @@ export function ProbeSpawnPromptsSection({
                   </button>
                 ))}
               </div>
-              <details className="text-sm text-text-secondary">
+              <details className="text-meta text-text-secondary">
                 <summary className="cursor-pointer hover:text-text-primary">Example prompt</summary>
-                <p className="my-2 text-xs">Live preview using fictional GitHub item #42 in octocat/hello-world.</p>
+                <p className="my-2 text-micro">Live preview using fictional GitHub item #42 in octocat/hello-world.</p>
                 <pre
                   data-testid={`probe-prompt-preview-${meta.testId}`}
-                  className="whitespace-pre-wrap break-words bg-bg-input border border-border-subtle rounded-md p-3 font-mono text-sm text-text-primary"
+                  className="whitespace-pre-wrap break-words bg-bg-input border border-border-subtle rounded-md p-3 font-mono text-meta text-text-primary"
                 >
                   {examplePrompt(state.draft.trim() || defaults?.[kind] || '', examples)}
                 </pre>
               </details>
               {state.dirty && (
                 <span
-                  className="text-sm text-status-warning"
+                  className="text-meta text-status-warning"
                   data-testid={`probe-prompt-dirty-${meta.testId}`}
                 >
                   Saves on blur

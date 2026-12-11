@@ -150,6 +150,7 @@ pub(crate) fn prepare_with_lifecycle_veto(
             status,
             turn_revision: report.revision.clone(),
             binding: ClassificationBinding {
+                classifier: None,
                 owner: ObservationIdentity {
                     run_id: view.run_id,
                     step_id: node_id.into(),
@@ -186,6 +187,7 @@ pub(crate) fn prepare_with_lifecycle_veto(
                     status,
                     turn_revision: native_report.revision.clone(),
                     binding: ClassificationBinding {
+                        classifier: None,
                         owner,
                         report_revision: native_report.revision,
                         input_guard: ObservationInputFence {
@@ -278,6 +280,7 @@ pub(crate) fn prepare_result_handoff(
         status: SessionStatus::Ready,
         turn_revision: turn_revision.clone(),
         binding: ClassificationBinding {
+            classifier: None,
             owner: ObservationIdentity {
                 run_id: view.run_id,
                 step_id: node_id.into(),

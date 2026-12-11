@@ -93,12 +93,7 @@ fn background_adapter_rejects_a_mismatched_binary_major() {
         } else {
             format!("#!/bin/sh\nprintf 'opencode v{actual}.2.3\\n'\n")
         };
-        std::fs::write(&path, script).unwrap();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o700)).unwrap();
-        }
+        crate::env::test_helpers::write_executable(&path, script);
         let harness = "opencode2";
         let mut plan = capture(&prefs, harness, &LaunchOverrides::default()).unwrap();
         plan.harness.executable = Some(path.clone());

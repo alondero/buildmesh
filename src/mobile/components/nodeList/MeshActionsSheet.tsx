@@ -9,12 +9,14 @@ export function MeshActionsSheet({
   onOpenAgentNodes,
   onOpenIssues,
   onOpenPulls,
+  onNewNode,
 }: {
   mesh: Mesh;
   onClose: () => void;
   onOpenAgentNodes: () => void;
   onOpenIssues: () => void;
   onOpenPulls?: () => void;
+  onNewNode?: () => void;
 }) {
   return (
     // The sheet's `label` becomes the dialog's accessible name. Without it
@@ -40,6 +42,7 @@ export function MeshActionsSheet({
       >
         {mesh.name}
       </h3>
+      {onNewNode && <SheetButton onClick={onNewNode} testId={`new-node-${mesh.id}`} label="New blank node" hint="Start a terminal without a prompt" />}
       {onOpenPulls && <SheetButton onClick={onOpenPulls} testId="mesh-sheet-pulls" label="Pull requests" hint="See open PR status" />}
       <SheetButton
         onClick={onOpenAgentNodes}

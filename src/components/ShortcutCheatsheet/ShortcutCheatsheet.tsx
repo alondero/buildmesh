@@ -69,7 +69,7 @@ export function ShortcutCheatsheet({ open, onClose }: ShortcutCheatsheetProps) {
           <h2 id="shortcut-cheatsheet-title" className="text-lg font-semibold text-text-primary">
             Keyboard shortcuts
           </h2>
-          <p className="text-xs text-text-muted mt-0.5">
+          <p className="text-micro text-text-muted mt-0.5">
             Press <Kbd>?</Kbd> to reopen this dialog.
           </p>
         </div>
@@ -80,16 +80,16 @@ export function ShortcutCheatsheet({ open, onClose }: ShortcutCheatsheetProps) {
         {groups.map(group => (
           <section key={group.group} className="mb-5 last:mb-0">
             <header className="mb-2">
-              <h3 className="text-2xs font-bold uppercase tracking-wide text-text-secondary">
+              <h3 className="text-micro font-bold uppercase tracking-wide text-text-secondary">
                 {group.title}
               </h3>
-              <p className="text-2xs text-text-muted mt-0.5">{GROUP_DESCRIPTIONS[group.group]}</p>
+              <p className="text-micro text-text-muted mt-0.5">{GROUP_DESCRIPTIONS[group.group]}</p>
             </header>
             <ul className="space-y-1.5">
               {group.entries.map(entry => (
                 <li
                   key={entry.action}
-                  className="flex items-center justify-between gap-3 text-xs"
+                  className="flex items-center justify-between gap-3 text-micro"
                 >
                   <span className="text-text-primary">{entry.description}</span>
                   <Kbd>{shortcutLabel(entry)}</Kbd>
@@ -113,7 +113,7 @@ export function ShortcutCheatsheet({ open, onClose }: ShortcutCheatsheetProps) {
  */
 function Kbd({ children }: { children: React.ReactNode }) {
   return (
-    <kbd className="px-1 py-0.5 rounded-md bg-bg-card border border-border-default text-xs text-text-muted font-mono">
+    <kbd className="px-1 py-0.5 rounded-md bg-bg-card border border-border-default text-micro text-text-muted font-mono">
       {children}
     </kbd>
   );

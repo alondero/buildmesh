@@ -20,7 +20,7 @@ export function LoadingState({ label = 'Loading…' }: { label?: string }) {
   return (
     <div role="status" className="flex flex-col items-center justify-center gap-2 py-8 animate-fade-in">
       <Spinner />
-      <span className="text-xs text-text-muted">{label}</span>
+      <span className="text-micro text-text-muted">{label}</span>
     </div>
   );
 }
@@ -84,9 +84,9 @@ export function EmptyState({ label, hint, icon, fill, testId }: EmptyStateProps)
           </svg>
         )}
       </div>
-      <span className="text-xs text-text-muted">{label}</span>
+      <span className="text-micro text-text-muted">{label}</span>
       {hint && (
-        <span className="text-2xs text-text-secondary mt-1 max-w-[280px]">{hint}</span>
+        <span className="text-micro text-text-secondary mt-1 max-w-[280px]">{hint}</span>
       )}
     </div>
   );
@@ -135,9 +135,9 @@ export function ErrorState({ title, detail, testId }: ErrorStateProps) {
           <line x1="9" y1="9" x2="15" y2="15" />
         </svg>
       </div>
-      <span className="max-w-full text-center text-xs text-status-error [overflow-wrap:anywhere]">{title}</span>
+      <span className="max-w-full text-center text-micro text-status-error [overflow-wrap:anywhere]">{title}</span>
       {detail && (
-        <span className="text-2xs text-text-muted mt-1 max-w-full text-center [overflow-wrap:anywhere]">
+        <span className="text-micro text-text-muted mt-1 max-w-full text-center [overflow-wrap:anywhere]">
           {detail}
         </span>
       )}
@@ -204,7 +204,7 @@ export function RefreshControl({
       disabled={disabled || isRefreshing}
       aria-busy={isRefreshing}
       aria-label={ariaLabel ?? label}
-      className={`text-xs ${colourClass} ${disabledClass} inline-flex items-center gap-1.5`}
+      className={`text-micro ${colourClass} ${disabledClass} inline-flex items-center gap-1.5`}
     >
       {isRefreshing && <Spinner className="w-3 h-3" />}
       {label}
