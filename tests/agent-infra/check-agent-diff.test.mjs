@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkAgentRules, checkDiff } from '../../scripts/check-agent-diff.mjs';
+import { violetTextViolations } from '../../scripts/check-violet-text.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const hook = join(root, '.claude/hooks/guard-antipatterns.mjs');
@@ -127,6 +128,35 @@ test('allows unchanged legacy code, deletions, reasoned exceptions, and paths wi
   const run = spawnSync(process.execPath, [checker], { cwd, encoding: 'utf8' });
   assert.equal(run.status, 0, run.stderr);
   assert.match(run.stdout, /passed/);
+});
+
+test('a changed line painting text with the graphic violet step is rejected (#2825)', () => {
+  const source = [
+    '<span className="text-accent-violet">Review</span>',
+    '<span className="hover:text-accent-violet/70">Review</span>',
+    '<span className="text-accent-violet-strong">Review</span>',
+    '<span className="bg-accent-violet/15 ring-accent-violet/40">Review</span>',
+    "const graphic = 'text-accent-violet'; // allow-graphic-violet: category glyph, not label text",
+  ].join('\n');
+  const file = 'src/components/AgentNodeView/AgentReviewButton.tsx';
+  const only = line => violetTextViolations(file, source, new Set([line]));
+  assert.equal(only(1).length, 1);
+  assert.match(only(1)[0], /graphic violet used as a text colour/);
+  assert.equal(only(2).length, 1);
+  assert.deepEqual(only(3), [], 'the text-safe step passes');
+  assert.deepEqual(only(4), [], 'washes, rings and borders are graphic, not text');
+  assert.deepEqual(only(5), [], 'a documented graphic consumer is exempt');
+  assert.equal(violetTextViolations(file, source, new Set([1, 2, 3, 4, 5])).length, 2);
+  assert.deepEqual(violetTextViolations(file, source, new Set()), []);
+  assert.deepEqual(violetTextViolations('src/App.css', '.text-accent-violet { color: red; }', new Set([1])), []);
+});
+
+test('the changed-code scan reports a graphic violet label through the CLI path', t => {
+  const { cwd, git, put } = repo(t);
+  put('src/components/VioletLabel.tsx', 'export const label = <span className="text-accent-violet">Review</span>;\n');
+  git('add', '.');
+  const failures = checkDiff(cwd);
+  assert.ok(failures.some(failure => /VioletLabel\.tsx.*graphic violet/.test(failure)), failures.join('\n'));
 });
 
 test('hook executable denies bad edits and accepts safe or malformed payloads', () => {

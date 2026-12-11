@@ -183,6 +183,13 @@ and pins each of those text pairs — the strong step passes, the graphic accent
 fails — and pins the two violet labels that sit outside the node header on
 their own surfaces.
 
+The rule is enforced on changed lines as well as measured at render time:
+`scripts/check-violet-text.mjs` fails `npm run check:agent` and CI when an
+added `text-accent-violet` class is not the `-strong` step. A genuine graphic
+consumer opts out on the same line with
+`// allow-graphic-violet: <reason>`, so the existing graphic usage stays and a
+new text usage needs an explicit decision.
+
 ### Action fills
 
 A filled action button paints a film of its own colour and draws its label on
