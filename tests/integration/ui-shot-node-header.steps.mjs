@@ -2,10 +2,63 @@
  * Chromium geometry for the agent-node header at a 240px pane.
  * jsdom cannot prove flex overflow; this is the layout contract.
  */
+import { ELEMENT_VISIBLE_TIMEOUT_MS } from '../../scripts/ui-shot-budgets.mjs';
+
+const TITLE_BAR_GLYPH_SIZE = 12;
+
+async function measureTitleBarGlyphs(header) {
+  const boxes = await header.evaluate((el) => {
+    const boxOf = (selector) => {
+      const rects = [...el.querySelectorAll(`${selector} svg`)]
+        .map(svg => svg.getBoundingClientRect());
+      if (rects.length === 0) return null;
+      const largest = rects.reduce((a, b) => (b.width > a.width ? b : a));
+      return {
+        width: Math.round(largest.width * 100) / 100,
+        height: Math.round(largest.height * 100) / 100,
+      };
+    };
+    return {
+      build: boxOf('[aria-label="Open build menu"]'),
+      review: boxOf('[aria-label="Start review or circuit"]'),
+      overflow: boxOf('[aria-label="Agent node actions"]'),
+      maximize: boxOf('[aria-label="Maximize agent node"]'),
+      close: boxOf('[aria-label="Close agent node"]'),
+    };
+  });
+  for (const [name, box] of Object.entries(boxes)) {
+    if (!box) throw new Error(`the ${name} glyph has no rendered box`);
+    if (
+      Math.abs(box.width - TITLE_BAR_GLYPH_SIZE) > 0.5
+      || Math.abs(box.height - TITLE_BAR_GLYPH_SIZE) > 0.5
+    ) {
+      throw new Error(
+        `the ${name} glyph measures ${box.width}x${box.height}px, `
+        + `expected ${TITLE_BAR_GLYPH_SIZE}x${TITLE_BAR_GLYPH_SIZE}px`,
+      );
+    }
+  }
+  return boxes;
+}
+
 export default async function ({ page }) {
   await page.locator('#mesh-item-name-1').click();
   const header = page.getByTestId('grid-node-header').first();
   await header.waitFor({ state: 'visible' });
+  await header.evaluate((el) => {
+    const card = el.parentElement;
+    if (!card) throw new Error('header has no parent card');
+    card.style.width = '700px';
+    card.style.maxWidth = '700px';
+    card.style.minWidth = '700px';
+  });
+  await page.waitForFunction(() => {
+    const root = document.querySelector('[data-testid="grid-node-header"]');
+    const review = root?.querySelector('[aria-label="Start review or circuit"]');
+    return Boolean(review) && (review.textContent ?? '').includes('Review');
+  }, null, { timeout: ELEMENT_VISIBLE_TIMEOUT_MS });
+  const labelledGlyphs = await measureTitleBarGlyphs(header);
+  console.log(`[node-header] labelled tier glyphs: ${JSON.stringify(labelledGlyphs)}`);
   await header.evaluate((el) => {
     const card = el.parentElement;
     if (!card) throw new Error('header has no parent card');
@@ -62,4 +115,7 @@ export default async function ({ page }) {
   if (!metrics.closeIsSvg) {
     throw new Error('close control is not an SVG icon');
   }
+
+  const compactGlyphs = await measureTitleBarGlyphs(header);
+  console.log(`[node-header] icon-only tier glyphs: ${JSON.stringify(compactGlyphs)}`);
 }

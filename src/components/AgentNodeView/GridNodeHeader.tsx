@@ -238,7 +238,12 @@ export function GridNodeHeader({ nodeId, titleNodeId = nodeId, activity, attenti
         <AgentReviewButton node={node} providerList={providerList}
           label={width >= HEADER_TIER_BREAKPOINTS.reviewLabel ? 'Review' : undefined} />
         {canResume && <button type="button" onClick={handleResume} aria-label="Resume agent" title="Resume agent"
-          data-testid="grid-resume-button" className="flex h-6 w-6 items-center justify-center rounded-md text-accent-violet-strong hover:bg-accent-violet/10">↻</button>}
+          data-testid="grid-resume-button" className="flex h-6 w-6 items-center justify-center rounded-md text-accent-violet-strong hover:bg-accent-violet/10">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
+            <path d="M21 3v5h-5" />
+          </svg>
+        </button>}
         <KebabActions key={node.id} isPinned={node.is_pinned} onTogglePin={handleTogglePin}
           onOpenInExplorer={handleOpenInExplorer} node={node} providerList={providerList}
           isRegenerateDisabled={regen.isRegenerateDisabled} hasRegenerateTargets={regen.hasRegenerateTargets}

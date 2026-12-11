@@ -201,6 +201,18 @@ describe('GridNodeHeader compact layout behaviour', () => {
     expect(screen.getByRole('button', { name: 'Start review or circuit' }).textContent).toBe(text);
   });
 
+  it.each([300, 600])('paints the review glyph at the title bar icon size (%ipx)', width => {
+    renderHeader(width);
+    const glyph = screen.getByRole('button', { name: 'Start review or circuit' }).querySelector('svg');
+    expect(glyph).toBeTruthy();
+    const classes = (glyph?.getAttribute('class') ?? '').split(/\s+/).filter(Boolean);
+    expect(classes).toContain('h-3');
+    expect(classes).toContain('w-3');
+    expect(classes).not.toContain('h-4');
+    expect(classes).not.toContain('w-4');
+    expect(glyph?.getAttribute('stroke-width')).toBe('2');
+  });
+
   it('places overflow before maximize, with close as the trailing window control', () => {
     setupWithSummaryAndPr();
     renderHeader(700);

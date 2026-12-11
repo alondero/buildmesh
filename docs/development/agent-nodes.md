@@ -18,6 +18,33 @@ failed-spawn set and node revision fence. Slices receive that ownership rather
 than creating independent ledgers or refresh clocks. Listener registration and
 snapshot reconciliation remain at the composition root.
 
+### Node card title bar chrome
+
+The desktop node card's title bar
+([`GridNodeHeader`](../../src/components/AgentNodeView/GridNodeHeader.tsx))
+draws its trailing controls at one icon size: the build, Review, overflow,
+maximize and close glyphs are 12px, and the Resume control is a 12px SVG
+rather than a Unicode character, whose weight and baseline would follow
+the font instead of the glyphs around it. The design rule is in
+[DESIGN.md node card chrome](../../DESIGN.md#node-card-chrome); this is the
+implementation contract behind it.
+
+The Review glyph reuses the Probe's `CircuitsIcon`
+([`probeIcons`](../../src/components/Probe/probeIcons.tsx)), which the
+Probe rail renders at 16px. The family stroke of 1.75 viewBox units paints
+a 1.17px line at 16px and a thinner one below that, so `CircuitsIcon` takes
+an optional `strokeWidth` and the title bar passes 2, which paints the 1px
+line the maximize and close glyphs paint. The other family icons keep the
+1.75 default, so the Probe rail's 16px renderings still paint their 1.17px
+line.
+
+The evidence sits in three places. `tests/unit/grid-node-header-responsive.test.tsx`
+pins the class contract (jsdom applies no CSS) and
+`tests/unit/grid-node-header.test.tsx` pins that the Resume control renders
+an SVG; `tests/integration/ui-shot-node-header.steps.mjs` measures the
+rendered boxes in Chromium at the labelled and icon-only tiers and fails
+when a glyph leaves the 12px box.
+
 ### Refresh fences and event handling in the node store
 
 Stores coordinate by direct calls ([ADR 0069](../adr/0069-frontend-stores-coordinate-by-direct-calls.md)).

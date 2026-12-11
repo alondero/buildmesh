@@ -160,7 +160,7 @@ export function AgentReviewButton({ node, providerList, label }: { node: AgentNo
       disabled={!activeOwnership && !eligible}
       onClick={() => { setReviewerProvider(''); setReviewerLoginId(undefined); setOpen(true); }}
       className={`inline-flex h-6 min-w-6 items-center justify-center gap-1 rounded-md text-accent-violet-strong hover:bg-accent-violet/15 disabled:opacity-40 ${label ? 'px-1.5 text-label font-medium' : 'p-1'}`}
-    ><CircuitsIcon className="h-4 w-4 shrink-0" />{label}</button>
+    ><CircuitsIcon className="h-3 w-3 shrink-0" strokeWidth={2} />{label}</button>
     {open && (
       <Modal onClose={close} defaultFocusRef={workflowRef} labelledBy={titleId} maxWidth="max-w-2xl"
         className="flex max-h-[calc(100dvh-32px)] flex-col">

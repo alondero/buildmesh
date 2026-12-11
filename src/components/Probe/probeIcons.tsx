@@ -29,20 +29,24 @@ interface IconProps {
   className?: string;
 }
 
+interface StrokeIconProps extends IconProps {
+  strokeWidth?: number;
+}
+
 export function PromptsIcon({ className }: IconProps) {
   return <Svg className={className}><path d="M8 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2h-3" /><rect x="8" y="2" width="8" height="4" rx="1" /><path d="M7 11h10M7 15h7" /></Svg>;
 }
 
 /** Shared SVG wrapper — pins the stroke idiom so each glyph is just its
  *  path data. */
-function Svg({ className, children }: IconProps & { children: React.ReactNode }) {
+function Svg({ className, strokeWidth = 1.75, children }: StrokeIconProps & { children: React.ReactNode }) {
   return (
     <svg
       className={className}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.75"
+      strokeWidth={strokeWidth}
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden
@@ -189,9 +193,9 @@ export function CompassIcon({ className }: IconProps) {
   );
 }
 
-export function CircuitsIcon({ className }: IconProps) {
+export function CircuitsIcon({ className, strokeWidth }: StrokeIconProps) {
   return (
-    <Svg className={className}>
+    <Svg className={className} strokeWidth={strokeWidth}>
       <rect width="6" height="6" x="2" y="2" rx="1.75" />
       <path d="M8 5H16" />
       <rect width="6" height="6" x="16" y="2" rx="1.75" />
