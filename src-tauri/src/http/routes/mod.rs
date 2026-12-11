@@ -9,6 +9,7 @@ pub mod coordinator;
 pub mod git;
 pub mod issues;
 pub mod launch_configurations;
+pub mod mcp;
 pub mod meshes;
 pub mod mobileconfig;
 pub mod nodes;

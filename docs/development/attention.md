@@ -212,7 +212,16 @@ retains an unresolved permission wait, and neither a generic Stop nor an
 unrelated tool result resolves it. Native hooks are
 provisioned only where the installed harness contract is verified; Terminal,
 Freebuff, and unvalidated DeepSeek profiles retain explicit capability gaps
-rather than guessing from PTY output. MiniMax's Agent-Plugin attention hook is
+rather than guessing from PTY output. Perch has no hook file to provision:
+its launch carries `HERDR_ENV`, `HERDR_PANE_ID` and `HERDR_BIN_PATH`, and Perch
+2.4.147 then runs that program when its state changes. Buildmesh names its own
+executable there (a generated shell script for a WSL node), which posts
+`working`, `blocked` or `idle` to the attention route; the idle Perch reports
+at boot, before any turn, is sent as `started` and ignored. Perch uses the
+same variables to start its sub-sessions, so that program also answers Perch's
+`pane split` call by starting the detached run Perch would otherwise start
+itself. See the
+[Perch notes](../learning/perch-harness-capabilities.md#attention). MiniMax's Agent-Plugin attention hook is
 live: `requires_attention_hook` is `true` after the issue #1797 validation
 delivered `Stop` from the installed 0.4.12 TUI. A native Windows 0.6.13 TUI
 probe with an isolated BYOK model and hook collector captured SessionStart,
