@@ -2,6 +2,7 @@ import { _invoke } from './_invoke';
 import type { AgentNode } from '../../types/generated/AgentNode';
 import type { GitHubIssue } from '../../types/generated/GitHubIssue';
 import type { GitHubIssueFeed } from '../../types/generated/GitHubIssueFeed';
+import type { GitHubOpenCounts } from '../../types/generated/GitHubOpenCounts';
 import type { GitHubPullRequestFeed } from '../../types/generated/GitHubPullRequestFeed';
 import type { GitHubPullRequest } from '../../types/generated/GitHubPullRequest';
 import type { IssueNodeDraft } from '../../types/generated/IssueNodeDraft';
@@ -55,6 +56,9 @@ export const getRepoIssues = (meshId: number) =>
 /// say it is incomplete instead of letting the panel imply that page 1 is the
 /// whole repository (issue #2024 rank 6 / #1528).
   _invoke<GitHubIssueFeed>('get_repo_issues', { meshId });
+
+export const getRepoOpenCounts = (meshId: number) =>
+  _invoke<GitHubOpenCounts | null>('get_repo_open_counts', { meshId });
 
 export const getRepoLabels = (meshId: number) =>
   _invoke<string[]>('get_repo_labels', { meshId });

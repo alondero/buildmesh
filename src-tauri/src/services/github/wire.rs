@@ -70,6 +70,15 @@ pub struct GitHubIssue {
     pub author: String,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "GitHubOpenCounts.ts")]
+pub struct GitHubOpenCounts {
+    #[ts(as = "i32")]
+    pub open_issues: i64,
+    #[ts(as = "i32")]
+    pub open_pull_requests: i64,
+}
+
 /// Wire shape of `get_repo_pulls` (desktop Tauri) — one entry per pull request.
 /// Generated to TS via ts-rs (issue #359); `i64` carries `#[ts(as = "i32")]`
 /// because serde_json emits it as a JS number, not the `bigint` ts-rs defaults

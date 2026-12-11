@@ -92,9 +92,11 @@ fn github_feeds_report_unreadable_repository() {
     let mesh = db::create_mesh("unreadable-github-feed", tmp.path().to_str().unwrap()).unwrap();
     let issues = get_repo_issues_blocking(mesh.id);
     let pulls = get_repo_pulls_blocking(mesh.id, "open".to_string(), None);
+    let counts = get_repo_open_counts_blocking(mesh.id);
     db::delete_mesh(mesh.id).unwrap();
     assert!(issues.unwrap_err().contains("git error:"));
     assert!(pulls.unwrap_err().contains("git error:"));
+    assert!(counts.unwrap_err().contains("git error:"));
 }
 
 #[test]
@@ -111,8 +113,10 @@ fn github_feeds_without_github_origin_remain_empty() {
         let mesh = db::create_mesh("non-github-feed", &path).unwrap();
         let issues = get_repo_issues_blocking(mesh.id).unwrap();
         let pulls = get_repo_pulls_blocking(mesh.id, "open".to_string(), None).unwrap();
+        let counts = get_repo_open_counts_blocking(mesh.id).unwrap();
         assert!(issues.items.is_empty());
         assert!(pulls.items.is_empty());
+        assert!(counts.is_none());
         // A read that never happened has nothing to be incomplete about,
         // and must not render as a truncation warning.
         assert!(issues.completeness.complete);
@@ -1921,6 +1925,50 @@ fn pr_source_missing_node_is_a_404_not_a_server_fault() {
     let err = resolve_pr_source_for_node(1, 987_654_321).expect_err("unknown node must fail");
     assert_eq!(err.status(), "404 Not Found");
     assert!(matches!(err, PrSourceError::NotFound(987_654_321)));
+}
+
+#[test]
+fn open_issue_pr_counts_reads_both_totals_in_one_graphql_request() {
+    let (base, count, handle) = fake_server(vec![Scripted::GraphQLRepository {
+        repository: serde_json::json!({
+            "issues": { "totalCount": 7 },
+            "pullRequests": { "totalCount": 3 },
+        }),
+        expected_query_fragments: &["issues(states: OPEN)", "pullRequests(states: OPEN)"],
+    }]);
+    let client = GitHubClient::for_test(&base, "fake-token").expect("client");
+
+    let counts = client.open_issue_pr_counts("acme", "demo").expect("counts");
+
+    assert_eq!(counts.open_issues, 7);
+    assert_eq!(counts.open_pull_requests, 3);
+    handle.join().expect("server");
+    assert_eq!(
+        count.load(Ordering::SeqCst),
+        1,
+        "both totals share one query"
+    );
+}
+
+#[test]
+fn open_issue_pr_counts_rejects_a_missing_total_instead_of_reporting_zero() {
+    let (base, _count, handle) = fake_server(vec![Scripted::GraphQLRepository {
+        repository: serde_json::json!({
+            "issues": { "totalCount": 7 },
+        }),
+        expected_query_fragments: &[],
+    }]);
+    let client = GitHubClient::for_test(&base, "fake-token").expect("client");
+
+    let error = client
+        .open_issue_pr_counts("acme", "demo")
+        .expect_err("a partial count is unknown, not zero");
+
+    assert!(
+        error.to_string().contains("open pull-request count"),
+        "unexpected error: {error}"
+    );
+    handle.join().expect("server");
 }
 
 /// The mobile/companion read reports what the walk actually did: every page
