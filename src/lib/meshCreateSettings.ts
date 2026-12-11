@@ -1,5 +1,6 @@
 import { formatError } from './errorUtils';
 import type { AiContextStatus } from '../types/generated/AiContextStatus';
+import { DEFAULT_WORKTREE_MODE } from '../types/generated/WorktreeModeDefaults';
 import {
   createAiContextPortabilityPr,
   updateMeshColumn,
@@ -55,7 +56,7 @@ export function portabilityWork(status: AiContextStatus): PortabilityWork {
 export const DEFAULT_MESH_CREATE_SETTINGS: MeshCreateSettings = {
   useWorktree: true,
   derivedUseWorktree: true,
-  worktreeMode: 'branched',
+  worktreeMode: DEFAULT_WORKTREE_MODE,
   baseRef: 'fresh',
   defaultProvider: '',
   openPortabilityPr: false,
@@ -83,8 +84,10 @@ export async function applyMeshCreateSettings(
     );
   }
   if (settings.useWorktree) {
-    if (settings.worktreeMode === 'detached') {
-      await attempt('Worktree mode', () => updateMeshColumn(meshId, 'worktree_mode', 'detached'));
+    if (settings.worktreeMode !== DEFAULT_WORKTREE_MODE) {
+      await attempt('Worktree mode', () =>
+        updateMeshColumn(meshId, 'worktree_mode', settings.worktreeMode),
+      );
     }
     if (settings.baseRef === 'head') {
       await attempt('Starting point', () => updateWorktreeBaseRef(meshId, 'head'));
