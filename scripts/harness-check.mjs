@@ -151,6 +151,7 @@ export const RUST_IMPLEMENTATION_TESTS = {
   'src-tauri/src/services/agent_node/discovery.rs': 'services::agent_node',
   'src-tauri/src/services/agent_node/cleanup.rs': 'services::agent_node',
   'src-tauri/src/services/agent_node/lifecycle.rs': 'services::agent_node',
+  'src-tauri/src/session_naming/engine.rs': 'session_naming',
   'src-tauri/src/git/worktree/create.rs': 'git::worktree',
   'src-tauri/src/git/worktree/include.rs': 'git::worktree',
   'src-tauri/src/git/worktree/maintenance.rs': 'git::worktree',
