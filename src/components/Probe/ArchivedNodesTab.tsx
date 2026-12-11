@@ -270,7 +270,18 @@ export function ArchivedNodesTab({ meshId, meshPath }: { meshId?: number; meshPa
     session: ArchivedAgentNode,
     own: ResumableProvider,
   ) => {
-    await handleResume(session, await defaultResumeId(session, own));
+    let providerId: string;
+    try {
+      providerId = await defaultResumeId(session, own);
+    } catch (e) {
+      // Issue #3052 — the Mesh default lookup now rejects instead of
+      // answering a hard-coded provider, so the default resume has to stop
+      // rather than resume through a harness nobody chose.
+      console.error('Failed to resolve the Mesh default agent:', e);
+      setResuming(null);
+      return;
+    }
+    await handleResume(session, providerId);
   };
 
   // Filter providers to only those that support resume. The backend
