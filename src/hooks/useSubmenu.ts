@@ -79,10 +79,6 @@ export function useSubmenu(opts: UseSubmenuOptions) {
     armCloseOnLeave();
   }, [armCloseOnLeave]);
 
-  const onSubmenuMouseEnter = useCallback(() => {
-    cancelPendingClose();
-  }, [cancelPendingClose]);
-
   const openSubmenuViaKeyboard = useCallback(() => {
     if (disabled || itemCount === 0) return;
     cancelPendingClose();
@@ -127,6 +123,5 @@ export function useSubmenu(opts: UseSubmenuOptions) {
     onPointerOver,
     onMouseEnter,
     onMouseLeave,
-    onSubmenuMouseEnter,
   };
 }
