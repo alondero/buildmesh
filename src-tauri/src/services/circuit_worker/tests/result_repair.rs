@@ -239,7 +239,8 @@ fn circuit_archive_preserves_work_and_publishes_only_after_cleanup_receipt() {
     db::commit_circuit_advance(run_id, Some("failed"), None, &[]).unwrap();
     let calls = std::cell::Cell::new(0);
     let claim = db::claim_circuit_agent_cleanup(node.id).unwrap().unwrap();
-    archive_failed_circuit_agent(node.id, &claim, |id, state| {
+    let sink = crate::agent::session_lifecycle::testing::RecordingSink::new();
+    archive_failed_circuit_agent(node.id, &claim, &sink, |id, state| {
         calls.set(calls.get() + 1);
         assert_eq!((id, state.as_str()), (run_id, "failed"));
         assert_eq!(
@@ -252,6 +253,14 @@ fn circuit_archive_preserves_work_and_publishes_only_after_cleanup_receipt() {
     })
     .unwrap();
     assert_eq!(calls.get(), 1);
+    let lifecycle_events = sink.lifecycle_changed();
+    assert_eq!(lifecycle_events.len(), 1);
+    assert_eq!(lifecycle_events[0].session_id, node.id);
+    assert_eq!(
+        lifecycle_events[0].kind,
+        crate::agent::session_lifecycle::LifecycleKind::Archived
+    );
+    assert_eq!(lifecycle_events[0].status, SessionStatus::Archived);
     let saved = db::get_agent_node_by_id(node.id).unwrap();
     assert_eq!(
         saved.cli_session_id.as_deref(),

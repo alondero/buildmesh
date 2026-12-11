@@ -25,6 +25,8 @@
  * tests settle it before baselining.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { invoke } from '@tauri-apps/api/core';
+import { emit } from '@tauri-apps/api/event';
 import { render, screen, act, waitFor, fireEvent } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { DndContext } from '@dnd-kit/core';
@@ -32,7 +34,7 @@ import { SortableContext } from '@dnd-kit/sortable';
 import { Sidebar } from '../../src/components/Sidebar/Sidebar';
 import { MeshItem } from '../../src/components/Sidebar/MeshItem';
 import { useMeshStore, type Mesh } from '../../src/stores/meshStore';
-import { useAgentNodeStore, type AgentNode } from '../../src/stores/agentNodeStore';
+import { resetAgentNodeListenersForTests, useAgentNodeStore, type AgentNode } from '../../src/stores/agentNodeStore';
 import type { SpawnOption } from '../../src/lib/groups';
 import type { NodeActivityCluster } from '../../src/lib/nodeActivities';
 import { seedAgentNodes } from './helpers/seedAgentNodes';
@@ -151,6 +153,7 @@ function ietCount(nodeId: number): number {
 }
 
 beforeEach(() => {
+  resetAgentNodeListenersForTests();
   clearCounts();
   seed();
 });
@@ -304,6 +307,36 @@ describe('Sidebar render isolation (issue #1748)', () => {
     expect(screen.queryByText('alpha-archived')).toBeNull();
     // The status flip itself is visible on the changed row.
     expect(screen.getByTitle('Needs attention')).toBeTruthy();
+  });
+
+  it('removes a card when its agent-lifecycle event archives the node', async () => {
+    await useAgentNodeStore.getState().initAttentionListeners();
+    render(<Sidebar />);
+    await settleSidebar();
+    expect(screen.getByText('alpha-one')).toBeTruthy();
+    vi.mocked(invoke).mockClear();
+
+    await act(async () => {
+      await emit('agent-lifecycle', {
+        session_id: 11,
+        provider: 'anthropic',
+        kind: 'archived',
+        status: 'archived',
+        message: 'Circuit cleanup archived the agent.',
+        provider_event: null,
+        provider_session_id: null,
+        completion_reason: null,
+        transcript_path: null,
+        timestamp: '2026-12-11T00:00:00Z',
+        signal_health: 'ok',
+        semantic_turn: null,
+      });
+    });
+
+    expect(useAgentNodeStore.getState().nodesById[11]?.status).toBe('archived');
+    expect(screen.queryByText('alpha-one')).toBeNull();
+    expect(screen.getByText('alpha-two')).toBeTruthy();
+    expect(invoke).not.toHaveBeenCalledWith('list_agent_nodes');
   });
 
   it('activating a node executes only that row body', async () => {

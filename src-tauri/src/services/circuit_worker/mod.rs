@@ -87,6 +87,10 @@ mod observe_parity_tests;
 mod observer_decision_tests;
 #[cfg(all(test, unix))]
 mod verification_signal_tests;
+use crate::agent::session_lifecycle::{
+    AppSessionLifecycleSink, HookSignalDetail, LifecycleChangedPayload, LifecycleKind,
+    SessionLifecycleSink, SignalHealth,
+};
 use crate::db;
 use crate::models::SessionStatus;
 use crate::process_util::run_worker_pass;
@@ -1047,7 +1051,7 @@ fn drive_run(
                 persist_transition_checked(active.run.id, view, transition)
             })
             .map_err(TransitionPersistFailure::into_message)?;
-            close_run_agents(&view);
+            close_run_agents(app, &view);
             crate::circuit::evaluator::unregister(source);
             let _ = app.emit_ipc(
                 "circuit-run-updated",
@@ -1099,7 +1103,7 @@ fn drive_run(
                         .map_err(|error| error.to_string())
                     },
                 )?;
-                close_run_agents(&view);
+                close_run_agents(app, &view);
                 if let Some(source) = active.run.source_agent_node_id {
                     crate::circuit::evaluator::unregister(source);
                 }
@@ -1176,8 +1180,6 @@ fn drive_run(
             effect_events,
             &mut |view, effects| execute_effects(&exec_app, active, view, effects),
             &mut |view, outcome, outcome_changed| {
-                // A terminal state is emitted once, after the cleanup sweep below,
-                // so a run does not fan out two refetches on the way out.
                 if !view.state.is_terminal()
                     && (!outcome.step_writes.is_empty()
                         || outcome.run_state_changed
@@ -1217,10 +1219,7 @@ fn drive_run(
         // Terminal runs stop piloting their agents. Failure retains reviewers
         // for inspection and continuation; cancellation retires all helpers.
         if view.state.is_terminal() {
-            close_run_agents(&view);
-            // The one terminal emit, after `close_run_agents` has archived the
-            // run's remaining agents — so the frontend resync observes the
-            // retired rows instead of racing the sweep.
+            close_run_agents(app, &view);
             let _ = app.emit_ipc(
                 "circuit-run-updated",
                 CircuitRunUpdatedPayload {
@@ -1651,12 +1650,8 @@ fn persist_source_agent_loss(
 /// Retire every agent attached to a failed circuit run. The operation is
 /// idempotent with the normal close effect: a missing row simply means a
 /// previous cleanup already won the race.
-///
-/// Deliberately emits nothing itself: both callers emit the terminal
-/// `circuit-run-updated` *after* this sweep returns, so the frontend resync
-/// observes the archived rows. The periodic `retry_failed_cleanup` sweep has no
-/// such caller and emits its own event.
-fn close_run_agents(view: &RunView) {
+fn close_run_agents(app: &AppHandle, view: &RunView) {
+    let sink = AppSessionLifecycleSink { app };
     let eligible = db::list_failed_circuit_agents_for_cleanup().unwrap_or_default();
     let mut agent_ids = HashSet::new();
     for agent_node_id in view.steps.iter().filter_map(|step| step.agent_node_id) {
@@ -1669,7 +1664,9 @@ fn close_run_agents(view: &RunView) {
                 else {
                     continue;
                 };
-                if let Err(error) = archive_failed_circuit_agent(agent_node_id, &claim, |_, _| {}) {
+                if let Err(error) =
+                    archive_failed_circuit_agent(agent_node_id, &claim, &sink, |_, _| {})
+                {
                     tracing::warn!(
                         "circuits: failed to clean up agent {} after run failure: {}",
                         agent_node_id,
@@ -1698,16 +1695,19 @@ fn retry_failed_cleanup(app: &AppHandle) {
     LAST_SWEEP.store(now, Ordering::Relaxed);
     match db::list_failed_circuit_agents_for_cleanup() {
         Ok(ids) => {
+            let sink = AppSessionLifecycleSink { app };
             for id in ids {
                 let Some(claim) = db::claim_circuit_agent_cleanup(id).unwrap_or(None) else {
                     continue;
                 };
-                if let Err(error) = archive_failed_circuit_agent(id, &claim, |run_id, state| {
-                    let _ = app.emit_ipc(
-                        "circuit-run-updated",
-                        CircuitRunUpdatedPayload { run_id, state },
-                    );
-                }) {
+                if let Err(error) =
+                    archive_failed_circuit_agent(id, &claim, &sink, |run_id, state| {
+                        let _ = app.emit_ipc(
+                            "circuit-run-updated",
+                            CircuitRunUpdatedPayload { run_id, state },
+                        );
+                    })
+                {
                     tracing::warn!("circuits: retrying failed cleanup for agent {id}: {error}");
                 }
             }
@@ -1724,6 +1724,7 @@ fn retry_failed_cleanup(app: &AppHandle) {
 fn archive_failed_circuit_agent(
     node_id: i64,
     claim: &str,
+    sink: &dyn SessionLifecycleSink,
     on_archived: impl Fn(i64, String),
 ) -> Result<(), String> {
     if db::claim_circuit_agent_cleanup(node_id)
@@ -1745,6 +1746,7 @@ fn archive_failed_circuit_agent(
             crate::agent::process::kill_agent_blocking(node_id)
         },
         || db::archive_circuit_agent(node_id, claim),
+        || emit_archived_lifecycle(sink, node_id),
         on_archived,
         |error| {
             // A failed external kill or archive transaction must surrender
@@ -1764,23 +1766,49 @@ fn archive_failed_circuit_agent(
     result
 }
 
-fn archive_failed_circuit_agent_with<K, A, F>(
+fn emit_archived_lifecycle(sink: &dyn SessionLifecycleSink, node_id: i64) {
+    let (provider, signal_health) = match db::get_agent_node_by_id(node_id) {
+        Ok(node) => (
+            Some(node.provider),
+            node.signal_health.unwrap_or(SignalHealth::Unverified),
+        ),
+        Err(_) => (None, SignalHealth::Unverified),
+    };
+    sink.emit_lifecycle_changed(LifecycleChangedPayload::new(
+        node_id,
+        LifecycleKind::Archived,
+        SessionStatus::Archived,
+        &HookSignalDetail {
+            provider,
+            signal_health,
+            ..Default::default()
+        },
+        "Circuit cleanup archived the agent.",
+    ));
+}
+
+fn archive_failed_circuit_agent_with<K, A, N, F>(
     node_id: i64,
     kill: K,
     archive: A,
+    on_node_archived: N,
     on_archived: impl Fn(i64, String),
     on_failure: F,
 ) -> Result<(), String>
 where
     K: FnOnce() -> Result<(), String>,
-    A: FnOnce() -> rusqlite::Result<Vec<(i64, String)>>,
+    A: FnOnce() -> rusqlite::Result<db::circuit::CircuitAgentArchiveOutcome>,
+    N: FnOnce(),
     F: FnOnce(&str),
 {
     let result: Result<(), String> = (|| {
         kill()?;
-        let runs = archive().map_err(|e| e.to_string())?;
+        let outcome = archive().map_err(|e| e.to_string())?;
         crate::circuit::evaluator::unregister(node_id);
-        for (run_id, state) in runs {
+        if outcome.archived {
+            on_node_archived();
+        }
+        for (run_id, state) in outcome.terminal_runs {
             on_archived(run_id, state);
         }
         Ok(())

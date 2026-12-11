@@ -236,6 +236,7 @@ pub enum LifecycleKind {
     /// `Running` with no session identity and no readable report past the
     /// observation window, and transitioned it to the terminal `Lost` status.
     Lost,
+    Archived,
 }
 
 /// Hook delivery health for a node (issue #1364 §3). A layered field on the
