@@ -1,18 +1,18 @@
-import { useEffect, useLayoutEffect, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
-export function useResizeWidth(ref: RefObject<HTMLElement | null>): number {
+export function useResizeWidth<T extends HTMLElement>(): [number, (element: T | null) => void] {
   const [width, setWidth] = useState<number>(Infinity);
+  const [element, setElement] = useState<T | null>(null);
 
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const measured = el.getBoundingClientRect().width;
+  const ref = useCallback((node: T | null) => {
+    setElement(node);
+    if (!node) return;
+    const measured = node.getBoundingClientRect().width;
     if (measured > 0) setWidth(measured);
-  }, [ref]);
+  }, []);
 
   useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
+    if (!element) return;
     const RO = (globalThis as unknown as { ResizeObserver?: typeof ResizeObserver }).ResizeObserver;
     if (!RO) return;
 
@@ -24,12 +24,11 @@ export function useResizeWidth(ref: RefObject<HTMLElement | null>): number {
         return Object.is(prev, next) ? prev : next;
       });
     });
-    ro.observe(el);
+    ro.observe(element);
     return () => {
       ro.disconnect();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `ref` is a `RefObject` whose `.current` is the actual mutable target; we deliberately key on `.current` (above comment) so the ResizeObserver re-attaches if the host swaps the ref. Listing `ref` itself wouldn't work either because the `RefObject` identity is stable.
-  }, [ref.current]);
+  }, [element]);
 
-  return width;
+  return [width, ref];
 }
