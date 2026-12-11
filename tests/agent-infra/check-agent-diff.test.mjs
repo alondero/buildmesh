@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkAgentRules, checkDiff } from '../../scripts/check-agent-diff.mjs';
+import { rustTestFixtureViolations } from '../../scripts/check-rust-test-fixtures.mjs';
 import { violetTextViolations } from '../../scripts/check-violet-text.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -128,6 +129,40 @@ test('allows unchanged legacy code, deletions, reasoned exceptions, and paths wi
   const run = spawnSync(process.execPath, [checker], { cwd, encoding: 'utf8' });
   assert.equal(run.status, 0, run.stderr);
   assert.match(run.stdout, /passed/);
+});
+
+test('new Rust fixtures claim their paths and observe results instead of sleeping (#2823)', () => {
+  const file = 'src-tauri/src/agent/example_tests.rs';
+  const source = [
+    'fn fixture() {',
+    '    let dir = std::env::temp_dir().join(format!("bm-example-{}", std::process::id()));',
+    '    std::thread::sleep(std::time::Duration::from_millis(50));',
+    '    assert!(started.elapsed() < std::time::Duration::from_secs(1));',
+    '    let legacy = std::env::temp_dir().join(format!("legacy-{}", pid)); // allow-handbuilt-fixture-path: seeds a retired name',
+    '    std::thread::sleep(poll); // allow-timing-assertion: watchdog bounding a stuck child',
+    '}',
+  ].join('\n');
+  const only = line => rustTestFixtureViolations(file, source, new Set([line]));
+  assert.equal(only(2).length, 1);
+  assert.match(only(2)[0], /hand-built fixture path/);
+  assert.match(only(3)[0], /timing-dependent wait/);
+  assert.match(only(4)[0], /timing-dependent wait/);
+  assert.deepEqual(only(5), [], 'an annotated legacy seed passes');
+  assert.deepEqual(only(6), [], 'an annotated watchdog passes');
+  assert.deepEqual(rustTestFixtureViolations(file, source, new Set()), []);
+  assert.deepEqual(
+    rustTestFixtureViolations('src-tauri/src/agent/model_catalog.rs', 'let dir = std::env::temp_dir().join(format!("x"));\n', new Set([1])),
+    [],
+  );
+});
+
+test('the changed-code scan reports a hand-built Rust fixture path through the CLI path', t => {
+  const { cwd, git, put } = repo(t);
+  mkdirSync(join(cwd, 'src-tauri', 'src', 'agent'), { recursive: true });
+  put('src-tauri/src/agent/leaky_tests.rs', 'fn fixture() {\n    let dir = std::env::temp_dir().join(format!("bm-leak-{}", std::process::id()));\n}\n');
+  git('add', '.');
+  const failures = checkDiff(cwd);
+  assert.ok(failures.some(failure => /leaky_tests\.rs.*hand-built fixture path/.test(failure)), failures.join('\n'));
 });
 
 test('a changed line painting text with the graphic violet step is rejected (#2825)', () => {
