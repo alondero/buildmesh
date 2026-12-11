@@ -50,6 +50,7 @@
 
 use once_cell::sync::Lazy;
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -233,18 +234,63 @@ const DEFAULT_BRANCH_PROBE_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// The branch the remote named `remote` points its `HEAD` at.
 ///
-/// Read from the local symbolic ref `refs/remotes/<remote>/HEAD` first — it
-/// costs no network round-trip — and from `git ls-remote --symref` when the
-/// local ref is missing (a repository cloned before the remote's default
-/// branch was known, or a remote re-pointed at another repository).
-///
 /// `None` when no source can answer, which is a legitimate answer: the
 /// message then says what failed without claiming a default branch.
 pub fn detect_remote_default_branch(host_path: &str, remote: &str) -> Option<String> {
+    detect_remote_default_branch_with_probe(host_path, remote, remote_default_branch)
+}
+
+fn detect_remote_default_branch_with_probe(
+    host_path: &str,
+    remote: &str,
+    probe: impl FnOnce(&str, &str) -> Option<String>,
+) -> Option<String> {
     if remote.is_empty() {
         return None;
     }
-    local_default_branch(host_path, remote).or_else(|| remote_default_branch(host_path, remote))
+    local_default_branch(host_path, remote)
+        .or_else(|| filesystem_remote_default_branch(host_path, remote))
+        .or_else(|| probe(host_path, remote))
+}
+
+fn filesystem_remote_default_branch(host_path: &str, remote: &str) -> Option<String> {
+    let repo = super::project::open(host_path).ok()?;
+    let remote_ref = repo.find_remote(remote).ok()?;
+    let path = filesystem_remote_path(remote_ref.url().ok()?)?;
+    let remote_repo = git2::Repository::open(path).ok()?;
+    let head = remote_repo.find_reference("HEAD").ok()?;
+    let target = head.symbolic_target().ok().flatten()?;
+    let branch = remote_default_branch_name(target)?;
+    remote_repo.find_reference(target).ok()?;
+    Some(branch)
+}
+
+fn remote_default_branch_name(name: &str) -> Option<String> {
+    let branch = name.strip_prefix("refs/heads/")?;
+    (!branch.is_empty()).then(|| branch.to_string())
+}
+
+fn filesystem_remote_path(url: &str) -> Option<PathBuf> {
+    if url.is_empty() || url.starts_with("//") || url.starts_with("\\\\") || url.contains("://") {
+        return None;
+    }
+    if !cfg!(windows) && url.starts_with('/') {
+        return Some(PathBuf::from(url));
+    }
+    match url.find(':') {
+        Some(1) => {
+            let bytes = url.as_bytes();
+            if cfg!(windows)
+                && bytes[0].is_ascii_alphabetic()
+                && matches!(bytes.get(2), Some(b'/') | Some(b'\\'))
+            {
+                Some(PathBuf::from(url))
+            } else {
+                None
+            }
+        }
+        _ => None,
+    }
 }
 
 /// The local `refs/remotes/<remote>/HEAD` symbolic target, if the repository
