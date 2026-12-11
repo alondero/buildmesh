@@ -253,24 +253,16 @@ export function ProjectSettingsTab() {
     };
   }, [activeMeshId, refreshWorktreeDirectory]);
 
-  // Single refresh body for the warm-pool readiness badge — mount,
-  // mesh-switch, and every `pool-count-changed` event. Stable closure via
-  // `useCallback([activeMeshId])` so `usePoolChanged` doesn't tear down and
-  // re-attach its listener on every render (the dep-array contract
-  // `usePoolChanged` documents). A null mesh clears the badge; errors are
-  // swallowed (keep stale value) so a transient SQLite hiccup doesn't blank
-  // it — same recovery rule as the config-load path.
   const refreshPoolCount = useCallback(() => {
     refreshPoolCountFor(activeMeshId);
   }, [activeMeshId, refreshPoolCountFor]);
 
   useEffect(() => { refreshPoolCount(); }, [refreshPoolCount]);
 
-  // Cross-component invalidation: re-fetch on every `pool-count-changed`
-  // event from the Rust pool service. The payload (mesh_id) is currently
-  // ignored — the badge re-fetches unconditionally on any mesh's change
-  // (one extra O(1) COUNT query per event, which is fine).
-  usePoolChanged(refreshPoolCount);
+  const handlePoolChanged = useCallback((changedMeshId: number) => {
+    if (changedMeshId === activeMeshId) refreshPoolCount();
+  }, [activeMeshId, refreshPoolCount]);
+  usePoolChanged(handlePoolChanged);
 
   // Delete Mesh. The store swallows IPC errors into `state.error` (mirrors
   // the legacy try/catch and matches the rest of the meshStore surface), so
