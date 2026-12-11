@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import {
@@ -31,6 +31,8 @@ test('the documentation contract passes for the real repository', () => {
   const failures = checkDocumentation({ root });
   assert.deepEqual(failures, [], failures.join('\n'));
   assert.ok(collectMarkdownFiles(root).includes(join(root, 'CONTEXT.md')));
+  assert.ok(collectMarkdownFiles(root).includes(join(root, 'CLAUDE.md')));
+  assert.ok(collectMarkdownFiles(root).includes(join(root, 'src-tauri', 'fuzz', 'README.md')));
   assert.ok(collectMarkdownFiles(root).includes(join(root, 'docs', 'releases', 'v1.3.0.md')));
 });
 
@@ -204,6 +206,57 @@ test('local path validation is case-sensitive even on Windows', () => {
     writeFileSync(join(fixtureRoot, 'docs', 'target.md'), '# Target\n');
     assert.equal(pathExistsExactly(fixtureRoot, join(fixtureRoot, 'docs', 'target.md')), true);
     assert.equal(pathExistsExactly(fixtureRoot, join(fixtureRoot, 'docs', 'Target.md')), false);
+  } finally {
+    rmSync(fixtureRoot, { recursive: true, force: true });
+  }
+});
+
+test('machine-local links are rejected instead of passing as external targets', () => {
+  const fixtureRoot = mkdtempSync(join(tmpdir(), 'buildmesh-doc-machine-'));
+  try {
+    const source = join(fixtureRoot, 'CLAUDE.md');
+    writeFileSync(join(fixtureRoot, 'README.md'), '# Entry\n');
+    writeFileSync(source, [
+      '# Entry',
+      '',
+      '[drive](C:\\src\\buildmesh\\docs\\guide.md)',
+      '[slash](F:/src/buildmesh/README.md)',
+      '[file](file:///F:/src/buildmesh/README.md)',
+      '[unc](\\\\server\\share\\README.md)',
+      '[remote](https://example.com/guide)',
+      '[portable](README.md#entry)',
+    ].join('\n'));
+
+    const failures = checkLocalLinks({ root: fixtureRoot, files: [source] });
+    assert.equal(failures.length, 4, failures.join('\n'));
+    for (const failure of failures) assert.match(failure, /machine-local link/);
+    assert.match(failures[0], /C:\\src/);
+    assert.match(failures[2], /file:\/\//);
+  } finally {
+    rmSync(fixtureRoot, { recursive: true, force: true });
+  }
+});
+
+test('entry documents outside docs/ and .github/ are collected and link-checked', () => {
+  const fixtureRoot = mkdtempSync(join(tmpdir(), 'buildmesh-doc-entry-'));
+  try {
+    mkdirSync(join(fixtureRoot, '.claude', 'skills', 'verify'), { recursive: true });
+    mkdirSync(join(fixtureRoot, 'src-tauri', 'fuzz'), { recursive: true });
+    writeFileSync(join(fixtureRoot, 'CLAUDE.md'), '# Entry\n\n[portable](README.md)\n');
+    writeFileSync(join(fixtureRoot, 'README.md'), '# Readme\n');
+    writeFileSync(join(fixtureRoot, '.claude', 'skills', 'verify', 'SKILL.md'), '# Verify\n\n[gone](../nope.md)\n');
+    writeFileSync(join(fixtureRoot, 'src-tauri', 'fuzz', 'README.md'), '# Fuzz\n\n[gone](../../docs/nope.md)\n');
+
+    const collected = collectMarkdownFiles(fixtureRoot);
+    for (const relativePath of ['CLAUDE.md', '.claude/skills/verify/SKILL.md', 'src-tauri/fuzz/README.md']) {
+      assert.ok(collected.includes(resolve(fixtureRoot, ...relativePath.split('/'))), collected.join('\n'));
+    }
+
+    const failures = checkLocalLinks({ root: fixtureRoot, files: collected });
+    const joined = failures.join('\n');
+    assert.match(joined, /\.claude[/\\]skills[/\\]verify[/\\]SKILL\.md: broken local link "\.\.\/nope\.md"/);
+    assert.match(joined, /src-tauri[/\\]fuzz[/\\]README\.md: broken local link "\.\.\/\.\.\/docs\/nope\.md"/);
+    assert.equal(failures.length, 2, joined);
   } finally {
     rmSync(fixtureRoot, { recursive: true, force: true });
   }
