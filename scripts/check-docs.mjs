@@ -97,10 +97,6 @@ export function collectMarkdownFiles(root = repoRoot) {
     ...walkMarkdown(resolve(root, 'docs')),
     ...walkMarkdown(resolve(root, '.github')),
   ];
-  // Entry documents that are neither under docs/ nor .github/ still carry
-  // relative links an agent follows: the always-loaded CLAUDE.md, the skill
-  // task recipes, and the fuzz corpus README whose cross-directory link broke
-  // in #2170 while this gate only walked docs/ and .github/.
   return [
     ...collected,
     ...walkMarkdown(resolve(root, '.claude')),
@@ -176,11 +172,6 @@ export function checkDocumentationImpact({ changedFiles = [], commitMessages = [
   ];
 }
 
-// A machine-local pointer works only on the computer that wrote it: a drive
-// letter or UNC share names nothing on another checkout, and a file: URL at
-// best opens the reviewer's own filesystem. External http(s)/mailto targets
-// are portable and stay external, but these two shapes must not reach the
-// external skip that used to hide them (#2065, #2824).
 function isMachineLocalTarget(target) {
   return /^file:/i.test(target) || /^(?:[a-z]:[\\/]|\\\\[^\\/])/i.test(target);
 }
