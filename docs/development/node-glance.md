@@ -96,8 +96,8 @@ and scrubs secrets from every string before the glance leaves the host.
 
 ## Limitations
 
-- Harnesses without a transcript reader (Terminal, Kimi Code, Freebuff,
-  DeepSeek) show timings and `unsupported` only. The rendered terminal is
+- Harnesses without a transcript reader (Terminal, Kimi Code, DeepSeek)
+  show timings and `unsupported` only. The rendered terminal is
   deliberately not a source, as for the Node Digest.
 - Activity is what the harness has written to its transcript. A harness that
   records a turn only when it ends shows the previous turn's activity until
