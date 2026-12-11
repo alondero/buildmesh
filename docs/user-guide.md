@@ -769,7 +769,10 @@ deletable; grouping is a view, not a merged node.
 ## Find open work in the sidebar
 
 Tab to an agent name and press Enter or Space to select it. Press F2 to rename
-the focused agent; double-clicking its name also starts a rename.
+the focused agent; double-clicking its name also starts a rename. Each agent row
+and node title bar shows the mark for the harness or provider route that launched
+it. Hover that mark to see the launch identity; when the agent started from a
+saved Launch Configuration, the tooltip reads `<harness or route> | <configuration>`.
 
 On narrow windows, terminal cards keep a readable width and the grid scrolls
 within the workspace. Selecting an offscreen card brings it into view. The

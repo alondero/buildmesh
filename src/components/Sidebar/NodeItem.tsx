@@ -25,6 +25,7 @@ import { PinIcon, PinnedNodeMarker } from '../shared/PinIcon';
 import { NodeGlanceHoverCard } from '../shared/NodeGlanceCard';
 import { useNodeGlance } from '../../hooks/useNodeGlance';
 import { getNodeGlance } from '../../lib/tauri/agentNode';
+import { nodeProviderHoverTitle } from '../../lib/nodeLaunchHover';
 
 // Issue #776 — Regenerate is the entry point for the new "restart this
 // node" flow wired up in ticket 03 of #774. We disable it (rather than
@@ -90,6 +91,7 @@ const GLANCE_CLOSE_DELAY_MS = 150;
 function NodeItemView({ node, providerList, onSelectNode, onDeleteNode }: NodeItemProps) {
   const signalCapabilities = signalCapabilitiesForNode(node, providerList);
   const limitedLiveStatus = hasLimitedLiveStatus(signalCapabilities);
+  const providerHoverTitle = nodeProviderHoverTitle(node);
   const config = getNodeStatusConfig(node, signalCapabilities);
   // Issue #1748 — the row owns its active bit (a per-id boolean) instead of
   // receiving `isActive` through `MeshItem`. Flipping the active node then
@@ -455,7 +457,7 @@ function NodeItemView({ node, providerList, onSelectNode, onDeleteNode }: NodeIt
       />
       {/* Issue #1364 §3 — node-level status-reporting fault (see GridNodeHeader). */}
       {isSignalHealthProblem(node.signal_health, signalCapabilities) && <SignalHealthBadge compact health={node.signal_health} capabilities={signalCapabilities} />}
-      <ProviderIcon providerId={node.provider} title={limitedLiveStatus ? `${node.provider}: limited live status` : undefined} className="h-3 w-3 opacity-90" />
+      <ProviderIcon providerId={node.provider} title={limitedLiveStatus ? `${providerHoverTitle}: limited live status` : providerHoverTitle} className="h-3 w-3 opacity-90" />
       <InlineEditableText
         // `id` anchors the menu's `aria-labelledby` to a name-only
         // span (not the whole row, whose textContent would include
