@@ -300,17 +300,12 @@ describe('attachAgentNodeListeners', () => {
       { method: 'patchCircuitOwnershipState', args: [9, 'paused'] },
       { method: 'refreshCircuitOwnerships', args: [] },
       { method: 'patchCircuitOwnershipState', args: [9, 'completed'] },
-      // Terminal transitions also resync the node list — for the agents a
-      // failed-run sweep archives (deleted agents ride `node-deleted`).
-      { method: 'fetchAgentNodes', args: [] },
       { method: 'patchCircuitOwnershipState', args: [9, 'failed'] },
-      { method: 'fetchAgentNodes', args: [] },
       { method: 'patchCircuitOwnershipState', args: [9, 'cancelled'] },
-      { method: 'fetchAgentNodes', args: [] },
     ]);
   });
 
-  it('terminal circuit-run-updated refetches nodes so retired agents leave the grid', async () => {
+  it('terminal circuit-run-updated patches ownership without refetching nodes', async () => {
     const mockListen = listen as ReturnType<typeof vi.fn>;
     let capturedHandler: ((event: { payload: unknown }) => void) | undefined;
     mockListen.mockImplementation((eventName: string, handler: (event: { payload: unknown }) => void) => {
@@ -324,10 +319,9 @@ describe('attachAgentNodeListeners', () => {
     capturedHandler!({ payload: { run_id: 4, state: 'completed' } });
     await Promise.resolve();
 
-    expect(surface.fetchAgentNodes).toHaveBeenCalledTimes(1);
+    expect(surface.fetchAgentNodes).not.toHaveBeenCalled();
     expect(surface.__calls).toEqual([
       { method: 'patchCircuitOwnershipState', args: [4, 'completed'] },
-      { method: 'fetchAgentNodes', args: [] },
     ]);
   });
 

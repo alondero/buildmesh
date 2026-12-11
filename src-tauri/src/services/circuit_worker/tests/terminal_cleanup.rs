@@ -219,7 +219,13 @@ fn terminal_cleanup_injected_kill_or_archive_failure_keeps_notifications_quiet()
     let kill_failed = archive_failed_circuit_agent_with(
         42,
         || Err("kill failed".to_string()),
-        || Ok(Vec::new()),
+        || {
+            Ok(crate::db::circuit::CircuitAgentArchiveOutcome {
+                archived: false,
+                terminal_runs: Vec::new(),
+            })
+        },
+        || panic!("node lifecycle notification must follow committed archive"),
         |_, _| panic!("cleanup notification must follow committed archive"),
         |error| {
             crate::db::circuit::release_circuit_agent_cleanup_inner(&kill_conn, 42, &kill_claim)
@@ -234,6 +240,7 @@ fn terminal_cleanup_injected_kill_or_archive_failure_keeps_notifications_quiet()
         42,
         || Ok(()),
         || Err(rusqlite::Error::InvalidQuery),
+        || panic!("node lifecycle notification must follow committed archive"),
         |_, _| panic!("cleanup notification must follow committed archive"),
         |error| {
             crate::db::circuit::release_circuit_agent_cleanup_inner(

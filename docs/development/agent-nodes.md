@@ -104,13 +104,16 @@ from overwriting each other:
   and the matching ownership record make `tsc` fail when a generated wire type
   gains a field the comparator does not list.
 
-The node listeners (`agentNodeListeners.ts`) follow three event rules:
+The node listeners (`agentNodeListeners.ts`) follow four event rules:
 `node-spawn-completed` refetches (a hook may already have marked the node
 during launch, and the event carries no status) and drops the node's git
 caches; `node-spawn-failed` with `node_failed: false` is a deferred attempt and
 shows neither a badge nor a toast; and a spawn failure toasts only when no toast
 with the same reason is already showing, because a missing harness binary also
-raises a `provider-error` toast that names the harness.
+raises a `provider-error` toast that names the harness; and a terminal
+`circuit-run-updated` patches Circuit ownership only. Cleanup emits one
+`agent-lifecycle` transition per archived helper, and that per-node patch is
+what removes the card rather than a terminal-run node-list refetch.
 
 ### Normalized node store and the derived full-array selector (#1384, #2021)
 

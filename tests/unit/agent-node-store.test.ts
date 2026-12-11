@@ -577,19 +577,15 @@ describe('useAgentNodeStore', () => {
       expect(mockInvoke).toHaveBeenCalledWith('list_circuit_agent_ownerships');
       expect(mockInvoke).not.toHaveBeenCalledWith('list_agent_nodes');
 
-      // A terminal transition also resyncs the node list, so agents archived by
-      // `close_run_agents` leave the grid. The mocked resync preserves node 11
-      // and its completed ownership, so the indicator still reaches its final
-      // phase while the node list is refetched.
+      mockInvoke.mockClear();
       mockInvoke.mockImplementation((cmd: string) => {
-        if (cmd === 'list_agent_nodes') return Promise.resolve([circuitNode]);
         if (cmd === 'list_circuit_agent_ownerships') return Promise.resolve([ownershipFor('completed')]);
         return Promise.resolve(undefined);
       });
       await mockEmit('circuit-run-updated', { run_id: 1, state: 'completed' });
       await waitFor(() => expect(screen.getByRole('img', { name: 'Running. Circuit done' })).toBeTruthy());
       expect(useAgentNodeStore.getState().circuitOwnerships[11]?.state).toBe('completed');
-      expect(mockInvoke).toHaveBeenCalledWith('list_agent_nodes');
+      expect(mockInvoke).not.toHaveBeenCalledWith('list_agent_nodes');
     });
 
     // Issue #1751 review: `node-deleted` is an eviction from the

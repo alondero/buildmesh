@@ -790,9 +790,9 @@ fn circuit_cleanup_retry_is_durable_and_excludes_borrowed_and_live_owners() {
         .unwrap()
         .unwrap();
     assert!(
-        super::circuit::archive_circuit_agent_inner(&conn, 1, &stale_claim)
+        !super::circuit::archive_circuit_agent_inner(&conn, 1, &stale_claim)
             .unwrap()
-            .is_empty()
+            .archived
     );
     assert_ne!(
         conn.query_row("SELECT status FROM agent_nodes WHERE id=1", [], |r| r
@@ -800,10 +800,9 @@ fn circuit_cleanup_retry_is_durable_and_excludes_borrowed_and_live_owners() {
             .unwrap(),
         "archived"
     );
-    assert_eq!(
-        super::circuit::archive_circuit_agent_inner(&conn, 1, &newer_claim).unwrap(),
-        vec![(1, "failed".into())]
-    );
+    let outcome = super::circuit::archive_circuit_agent_inner(&conn, 1, &newer_claim).unwrap();
+    assert!(outcome.archived);
+    assert_eq!(outcome.terminal_runs, vec![(1, "failed".into())]);
     assert!(
         super::circuit::failed_circuit_agents_for_cleanup_inner(&conn)
             .unwrap()
@@ -961,9 +960,9 @@ fn circuit_spawn_generation_wins_cleanup_race_and_releases_for_retry() {
         .unwrap()
         .expect("the resume must claim the durable spawn generation");
     assert!(
-        super::circuit::archive_circuit_agent_inner(&conn, 1, &cleanup_generation)
+        !super::circuit::archive_circuit_agent_inner(&conn, 1, &cleanup_generation)
             .unwrap()
-            .is_empty()
+            .archived
     );
     assert_ne!(
         conn.query_row("SELECT status FROM agent_nodes WHERE id=1", [], |row| {

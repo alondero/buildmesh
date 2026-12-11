@@ -69,9 +69,6 @@ async function registerAgentNodeListeners(
       if (update.live) {
         void surface.refreshCircuitOwnerships();
       }
-      if (update.terminal) {
-        void surface.fetchAgentNodes();
-      }
     }),
   );
 

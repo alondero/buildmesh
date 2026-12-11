@@ -658,9 +658,14 @@ pub fn count_active_circuit_agent_nodes_for_run(run_id: i64) -> SqlResult<i64> {
     )
 }
 
+pub struct CircuitAgentArchiveOutcome {
+    pub archived: bool,
+    pub terminal_runs: Vec<(i64, String)>,
+}
+
 /// Archive and acknowledge cleanup together so a later manual resume cannot
 /// be mistaken for unfinished cleanup of the old circuit attempt.
-pub fn archive_circuit_agent(node_id: i64, claim: &str) -> SqlResult<Vec<(i64, String)>> {
+pub fn archive_circuit_agent(node_id: i64, claim: &str) -> SqlResult<CircuitAgentArchiveOutcome> {
     archive_circuit_agent_inner(&crate::db::write_conn(), node_id, claim)
 }
 
@@ -668,7 +673,7 @@ pub(crate) fn archive_circuit_agent_inner(
     conn: &Connection,
     node_id: i64,
     claim: &str,
-) -> SqlResult<Vec<(i64, String)>> {
+) -> SqlResult<CircuitAgentArchiveOutcome> {
     let tx = conn.unchecked_transaction()?;
     let claim_matches: bool = tx.query_row(
         "SELECT EXISTS(SELECT 1 FROM agent_node_lifecycle_leases l
@@ -683,7 +688,10 @@ pub(crate) fn archive_circuit_agent_inner(
     )?;
     if !claim_matches {
         tx.commit()?;
-        return Ok(Vec::new());
+        return Ok(CircuitAgentArchiveOutcome {
+            archived: false,
+            terminal_runs: Vec::new(),
+        });
     }
     crate::db::update_agent_node_status_inner(
         &tx,
@@ -709,7 +717,10 @@ pub(crate) fn archive_circuit_agent_inner(
         params![node_id, claim],
     )?;
     tx.commit()?;
-    Ok(runs)
+    Ok(CircuitAgentArchiveOutcome {
+        archived: true,
+        terminal_runs: runs,
+    })
 }
 
 // Retention sweep (issue #1236) — bounding an otherwise unbounded ledger.
