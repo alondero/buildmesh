@@ -275,3 +275,31 @@ deliberately remains at 20 polls/hour; for example, four continuously active
 meshes plus 18 dormant meshes project to about 146/hour. Runtime confirmation
 should compare the `bg_sync=att` rate in subsequent DIAG samples with this
 projection rather than treating the all-active upper bound as a regression.
+
+## Amendment (2026-12-11): filesystem remotes answer `HEAD` in process
+
+Issue #2628's parallel-verify evidence showed that even the five-second
+`git ls-remote --symref` default-branch probe is a wall-clock process-startup
+budget. The default-branch lookup described above now has three tiers rather
+than two:
+
+1. the local `refs/remotes/<remote>/HEAD` symbolic ref;
+2. for an unambiguous absolute filesystem remote, a direct libgit2 read of
+   the remote repository's `HEAD`, used only when that symbolic `HEAD` names
+   an existing `refs/heads/*` branch; and
+3. the existing bounded `git ls-remote --symref` subprocess probe.
+
+"Unambiguous" is platform-conditional: a Windows drive-letter path such as
+`C:/remote.git` or `C:\remote.git` is accepted only on Windows, and a POSIX
+absolute path such as `/srv/remote.git` is accepted only off Windows. Relative
+paths, `file://` URLs, UNC/share paths, scheme URLs and SSH/scp-like
+`host:path` shapes are not guessed; they keep the subprocess transport
+boundary.
+
+The middle tier is deliberately **not** inside the five-second subprocess
+budget: it is ordinary filesystem I/O in the pool-worker thread, justified
+when the remote repository is already local. A network filesystem mounted as
+an ordinary path — a Windows mapped drive or an NFS mount, for example — is
+indistinguishable from that local shape and may still block the caller. That
+residual risk is accepted for the fast path; explicit network, SSH, UNC and
+`file://` remotes remain bounded by the subprocess probe.

@@ -1,8 +1,8 @@
 {
   "tests/integration/tauri-mock-settings.test.ts > renders Settings and prompt defaults in Chromium with the default mock IPC": 2876,
   "agent::provider::adapters::mcode::tests::attention_invocation_reaches_every_live_instance": 2628,
-  "git::fetch_failure::tests::the_detected_default_branch_comes_from_the_remote": 2628,
-  "git::fetch_failure::tests::the_permanent_failure_pauses_the_mesh_and_offers_the_default_branch": 2628,
+  "agent::provider::adapters::opencode_version::tests::private_commands_deliver_input_and_close_stdin": 3096,
+  "agent::provider::adapters::opencode_version::tests::private_commands_drain_large_stdout_and_stderr_before_exit": 3096,
   "tests/unit/spawn-configurations.test.tsx > Spawn configuration submenu placement clears a pending static effort that the discovered model does not support": 2932,
   "tests/integration/ui-shot-server.test.ts > ui-shot Vite server keeps each server's dependency cache inside this worktree and out of a shared node_modules": 3038,
   "tests/unit/guard-commit-staging.test.ts > PowerShell commands denies an empty commit run through the PowerShell tool entrypoint": 3092,

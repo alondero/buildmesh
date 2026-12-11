@@ -428,6 +428,85 @@ fn the_detected_default_branch_comes_from_the_remote() {
     );
 }
 
+#[test]
+fn a_filesystem_remote_still_answers_when_the_process_probe_cannot() {
+    let td = TestDir::new("fetch_failure_filesystem_remote_default_branch");
+    let (parent, _origin_dir) = remote_without_main(&td);
+
+    let detected =
+        detect_remote_default_branch_with_probe(parent.to_str().unwrap(), "origin", |_, _| None);
+    assert_eq!(
+        detected,
+        Some("master".to_string()),
+        "a local remote's HEAD is knowable without waiting on a git subprocess"
+    );
+}
+
+#[test]
+fn a_filesystem_head_that_names_a_missing_branch_falls_back_to_the_probe() {
+    let td = TestDir::new("fetch_failure_filesystem_missing_head_branch");
+    let (parent, origin_dir) = remote_without_main(&td);
+    let status = Command::new("git")
+        .args(["symbolic-ref", "HEAD", "refs/heads/main"])
+        .current_dir(&origin_dir)
+        .status()
+        .expect("git symbolic-ref failed");
+    assert!(status.success());
+
+    let detected =
+        detect_remote_default_branch_with_probe(parent.to_str().unwrap(), "origin", |_, _| {
+            Some("probe".to_string())
+        });
+    assert_eq!(
+        detected,
+        Some("probe".to_string()),
+        "a HEAD that names a branch the remote does not have is not a usable default branch"
+    );
+}
+
+#[test]
+fn a_network_remote_still_uses_the_process_probe() {
+    let td = TestDir::new("fetch_failure_network_remote_probe");
+    let (parent, _origin_dir) = remote_without_main(&td);
+    let status = Command::new("git")
+        .args([
+            "remote",
+            "set-url",
+            "origin",
+            "https://example.invalid/repo.git",
+        ])
+        .current_dir(&parent)
+        .status()
+        .expect("git remote set-url failed");
+    assert!(status.success());
+
+    let detected =
+        detect_remote_default_branch_with_probe(parent.to_str().unwrap(), "origin", |_, _| {
+            Some("main".to_string())
+        });
+    assert_eq!(detected, Some("main".to_string()));
+}
+
+#[test]
+fn filesystem_remote_path_detection_excludes_network_transports() {
+    assert!(filesystem_remote_path("file:///srv/repo").is_none());
+    assert!(filesystem_remote_path("../origin").is_none());
+    assert!(filesystem_remote_path("https://example.invalid/repo.git").is_none());
+    assert!(filesystem_remote_path("ssh://example.invalid/repo.git").is_none());
+    assert!(filesystem_remote_path("git@example.invalid:org/repo.git").is_none());
+    assert!(filesystem_remote_path("//server/share/repo").is_none());
+    assert!(filesystem_remote_path("\\\\server\\share\\repo").is_none());
+    if cfg!(windows) {
+        assert!(filesystem_remote_path("C:/srv/repo").is_some());
+        assert!(filesystem_remote_path("C:\\srv\\repo").is_some());
+        assert!(filesystem_remote_path("/srv/repo").is_none());
+    } else {
+        assert!(filesystem_remote_path("/srv/repo").is_some());
+        assert!(filesystem_remote_path("/srv/repo:with-colon").is_some());
+        assert!(filesystem_remote_path("C:/srv/repo").is_none());
+    }
+}
+
 /// The whole policy, end to end: the failure is permanent, so the Mesh is
 /// paused for at least an hour rather than retried on the three-minute sync
 /// cadence, and the message offers the branch to switch to.

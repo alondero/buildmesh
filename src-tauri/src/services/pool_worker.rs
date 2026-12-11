@@ -673,10 +673,6 @@ pub fn start_background_worker(app: tauri::AppHandle) {
 /// backend does not rewrite the Mesh's `base_ref` — the message states what
 /// is wrong and offers the branch the remote actually has, and the user
 /// decides (issue #2832's "out of scope" list).
-///
-/// The remote's default branch is read from the local symbolic ref first and
-/// from `git ls-remote` only when that is missing, so the common case costs
-/// no network round-trip.
 fn surface_permanent_sync_failure(
     app: &tauri::AppHandle,
     mesh_path: &str,
