@@ -44,19 +44,23 @@ export interface GroupedProviderMenuProps {
   mode?: 'spawn' | 'settings' | 'resume';
   /** Continue a harness choice made by another adapter, such as the palette. */
   initialProviderId?: string;
+  initialConfigurationId?: string;
   /** Optional footer rendered below the rows (e.g. a worktree-gated
    *  modifier hint). Omitted when undefined. */
   footer?: ReactNode;
   /** Context-owned action before the shared harness choices (e.g. Current). */
-  leadingAction?: {
-    id: string;
-    option?: SpawnOption;
-    current?: boolean;
-    label: string;
-    title?: string;
-    testId?: string;
-    onSelect: () => void;
-  };
+  leadingAction?: LeadingAction | LeadingAction[];
+}
+
+export interface LeadingAction {
+  id: string;
+  option?: SpawnOption;
+  current?: boolean;
+  label: string;
+  title?: string;
+  testId?: string;
+  unavailableReason?: string;
+  onSelect: () => void;
 }
 
 /** Harness-grouped Spawn Menu. Parent rows launch defaults; their disclosure
@@ -64,10 +68,24 @@ export interface GroupedProviderMenuProps {
  * the same active parent row. */
 export function GroupedProviderMenu({
   providers, onSelect, filter, decorate, className, onClose, closeOnTab = true,
-  mode = 'spawn', footer, leadingAction, initialProviderId, searchRef, onManageConfigurations,
+  mode = 'spawn', footer, leadingAction, initialProviderId, initialConfigurationId, searchRef, onManageConfigurations,
 }: GroupedProviderMenuProps) {
   const [submenu, setSubmenu] = useState<{ option: SpawnOption; anchor: HTMLElement; keyboard: boolean } | null>(null);
-  const [query, setQuery] = useState('');
+  const leadingActions = useMemo(
+    () => (leadingAction === undefined ? [] : Array.isArray(leadingAction) ? leadingAction : [leadingAction]),
+    [leadingAction],
+  );
+  const initialConfigurationRow = initialConfigurationId
+    ? providers.find((row) => row.configuration?.id === initialConfigurationId)
+    : undefined;
+  const initialConfiguration = initialConfigurationRow?.configuration;
+  const initialHarnessLabel = initialConfigurationRow
+    ? providers.find((row) => !row.configuration && !row.is_proxied && row.harness_id === initialConfigurationRow.harness_id)?.label
+    : undefined;
+  const initialQuery = initialConfiguration
+    ? [initialHarnessLabel, initialConfiguration.name].filter(Boolean).join(' ')
+    : '';
+  const [query, setQuery] = useState(initialQuery);
   const localInputRef = useRef<HTMLInputElement>(null);
   const inputRef = searchRef ?? localInputRef;
   const editing = useRef(false);
@@ -129,14 +147,27 @@ export function GroupedProviderMenu({
   // two rows.
   useAriaMenu({
     rootRef: menuRef,
-    itemCount: flatItems.length + (leadingAction ? 1 : 0),
+    itemCount: flatItems.length + leadingActions.length,
     itemSelector: '[data-spawn-id]',
     activeIndex,
     setActiveIndex,
     onClose: () => onClose?.(),
     closeOnTab,
-    focusOnMount: searchRef === undefined,
+    focusOnMount: searchRef === undefined && initialQuery === '',
   });
+
+  const appliedInitialConfigurationRef = useRef<string | undefined>(undefined);
+  useLayoutEffect(() => {
+    const active = document.activeElement;
+    const focusUnclaimed = !active || active === document.body || active === inputRef.current
+      || (active instanceof HTMLElement && active.getAttribute('role') === 'dialog');
+    const handoff = initialConfigurationId && initialConfiguration;
+    if (handoff && appliedInitialConfigurationRef.current !== initialConfigurationId) {
+      if (query === '') setQuery(initialQuery);
+      appliedInitialConfigurationRef.current = initialConfigurationId;
+    }
+    if (focusUnclaimed && (handoff || (searchRef !== undefined && !initialProviderId))) inputRef.current?.focus();
+  }, [initialConfigurationId, initialConfiguration, initialQuery, query, inputRef, searchRef, initialProviderId]);
 
   // Sync the roving index to the row that holds focus. Arrow keys
   // already set the index before focus lands, so for them this is an
@@ -151,9 +182,9 @@ export function GroupedProviderMenu({
   // row, since the wire contract pairs `id = harness_id[:provider_id]`).
   const flatIndexById = useMemo(() => {
     const map = new Map<string, number>();
-    flatItems.forEach((it, i) => map.set(it.id, i + (leadingAction ? 1 : 0)));
+    flatItems.forEach((it, i) => map.set(it.id, i + leadingActions.length));
     return map;
-  }, [flatItems, leadingAction]);
+  }, [flatItems, leadingActions.length]);
   const submenuHarnessId = submenu?.option.harness_id;
   const recipes = useMemo(
     () => configurationsEnabled ? providers.filter(row => row.configuration && (!filter || filter(row))) : [],
@@ -167,14 +198,14 @@ export function GroupedProviderMenu({
   const canOpenInitial = initialOption ? configurable(initialOption) : false;
   const openedInitial = useRef(false);
   useLayoutEffect(() => {
-    if (openedInitial.current || !initialOption) return;
+    if (openedInitial.current || !initialOption || initialConfigurationId) return;
     const anchor = Array.from(menuRef.current?.querySelectorAll<HTMLElement>('[data-spawn-id]') ?? [])
       .find(row => row.dataset.spawnId === initialOption.id && !row.dataset.isCurrent);
     if (!anchor) return;
     openedInitial.current = true;
     anchor.focus({ preventScroll: true });
     if (canOpenInitial) setSubmenu({ option: initialOption, anchor, keyboard: true });
-  }, [initialOption, canOpenInitial]);
+  }, [initialOption, canOpenInitial, initialConfigurationId]);
 
   const focusBrowse = (last: boolean) => {
     const items = menuRef.current?.querySelectorAll<HTMLElement>('[data-spawn-id]:not(:disabled)');
@@ -214,24 +245,29 @@ export function GroupedProviderMenu({
         }
       }}
     >
-      {leadingAction && <div role="presentation" data-regenerate-section={leadingAction.current ? 'current' : undefined} className="border-b border-border-subtle">
-        <button type="button" role="menuitem" tabIndex={activeIndex === 0 ? 0 : -1}
-          data-spawn-id={leadingAction.id} data-spawn-harness={leadingAction.option?.harness_id}
-          data-is-current={leadingAction.current ? 'true' : undefined} data-testid={leadingAction.testId}
-          disabled={Boolean(leadingAction.option?.unavailable_reason)} title={leadingAction.title}
-          onClick={leadingAction.onSelect}
-          onMouseEnter={(event) => {
-            if (editing.current) return;
-            setSubmenu(null);
-            event.currentTarget.focus({ preventScroll: true });
-          }}
-          onFocus={() => setActiveIndex(0)}
-          className={`w-full text-left px-3 py-1.5 text-xs text-text-primary font-medium focus:outline-none flex items-center gap-2 ${activeIndex === 0 ? 'bg-bg-selection' : ''}`}
-        >
-          {leadingAction.option && <ProviderIcon providerId={leadingAction.option.provider_id ?? leadingAction.option.harness_id} className="h-3.5 w-3.5 shrink-0" />}
-          <span className="flex-1 truncate">{leadingAction.label}</span>
-          {leadingAction.current && <span className="text-2xs uppercase tracking-wider text-text-secondary">current</span>}
-        </button>
+      {leadingActions.length > 0 && <div role="presentation" data-regenerate-section={leadingActions.some(action => action.current) ? 'current' : undefined} className="border-b border-border-subtle">
+        {leadingActions.map((action, index) => {
+          const unavailable = action.unavailableReason ?? action.option?.unavailable_reason;
+          return (
+            <button key={action.id} type="button" role="menuitem" tabIndex={activeIndex === index ? 0 : -1}
+              data-spawn-id={action.id} data-spawn-harness={action.option?.harness_id}
+              data-is-current={action.current ? 'true' : undefined} data-testid={action.testId}
+              disabled={Boolean(unavailable)} title={action.title ?? action.unavailableReason}
+              onClick={action.onSelect}
+              onMouseEnter={(event) => {
+                if (editing.current) return;
+                setSubmenu(null);
+                event.currentTarget.focus({ preventScroll: true });
+              }}
+              onFocus={() => setActiveIndex(index)}
+              className={`w-full text-left px-3 py-1.5 text-micro text-text-primary font-medium focus:outline-none flex items-center gap-2 ${activeIndex === index ? 'bg-bg-selection' : ''}`}
+            >
+              {action.option && <ProviderIcon providerId={action.option.provider_id ?? action.option.harness_id} className="h-3.5 w-3.5 shrink-0" />}
+              <span className="min-w-0 flex-1"><span className="block truncate">{action.label}</span>{action.unavailableReason && <span className="block whitespace-normal font-normal text-text-secondary">{action.unavailableReason}</span>}</span>
+              {action.current && <span className="text-micro uppercase tracking-wider text-text-secondary">current</span>}
+            </button>
+          );
+        })}
       </div>}
       {groups.map(([groupKey, options]) => (
         <div key={groupKey} role="presentation" data-spawn-group={groupKey} className="border-b border-border-subtle last:border-b-0">
@@ -268,17 +304,17 @@ export function GroupedProviderMenu({
                     setSubmenu(null);
                   }
                 }}
-                className={`min-w-0 flex-1 text-left py-1.5 pr-3 text-xs focus:outline-none flex items-center gap-2 ${option.is_proxied ? 'pl-7' : 'pl-3'} ${
+                className={`min-w-0 flex-1 text-left py-1.5 pr-3 text-micro focus:outline-none flex items-center gap-2 ${option.is_proxied ? 'pl-7' : 'pl-3'} ${
                   flatIndexById.get(option.id) === activeIndex ? 'bg-bg-selection text-text-primary' : option.is_proxied ? 'text-text-secondary' : 'text-text-primary'
                 }`}
               >
                 <ProviderIcon providerId={option.provider_id ?? option.harness_id} className="h-3.5 w-3.5 shrink-0" />
                 <span className="min-w-0 flex-1"><span className="block truncate">{option.label}</span>{option.unavailable_reason && <span className="block whitespace-normal text-text-secondary">{option.unavailable_reason}</span>}{option.verification_warning && <span className="block whitespace-normal text-status-warning">{option.verification_warning}</span>}</span>
-                {!option.is_proxied && !option.configuration && hasLimitedLiveStatus(option.capabilities) && <span aria-hidden="true" className="shrink-0 text-2xs text-text-muted">Limited status</span>}
+                {!option.is_proxied && !option.configuration && hasLimitedLiveStatus(option.capabilities) && <span aria-hidden="true" className="shrink-0 text-micro text-text-muted">Limited status</span>}
               </button>
               {configurable(option) && <button type="button" tabIndex={-1} aria-label={choosesLogin(option) ? `${option.label} logins` : `${option.label} configurations`}
                 aria-haspopup="menu" aria-expanded={submenu?.option.id === option.id}
-                className="px-2 text-xs text-text-secondary hover:bg-bg-selection"
+                className="px-2 text-micro text-text-secondary hover:bg-bg-selection"
                 onClick={(e) => {
                   e.stopPropagation();
                   const anchor = e.currentTarget.previousElementSibling as HTMLElement;
@@ -305,6 +341,7 @@ export function GroupedProviderMenu({
     <div className={className}>
       <SpawnChoiceSearch inputRef={inputRef} query={query} setQuery={setQuery} parents={flatItems}
         recipes={recipes} logins={logins} decorate={decorate} mode={mode} onSelect={pick}
+        preferredConfigurationId={query === initialQuery ? initialConfigurationId : undefined}
         onFocus={() => { if (!editing.current) setSubmenu(null); }} onBrowse={focusBrowse} onClose={onClose} closeOnTab={closeOnTab}
         onManage={() => {
           onClose?.();
@@ -313,7 +350,7 @@ export function GroupedProviderMenu({
         }}
       />
       {browseMenu}
-      {footer !== undefined && <div className="border-t border-border-subtle px-3 py-1.5 text-2xs text-text-muted">{footer}</div>}
+      {footer !== undefined && <div className="border-t border-border-subtle px-3 py-1.5 text-micro text-text-muted">{footer}</div>}
     </div>
   );
 }

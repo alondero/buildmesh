@@ -13,7 +13,7 @@ import {
   type LaunchVisit,
 } from "./launchVisit";
 import Connect from "./screens/Connect";
-import NodeList from "./screens/NodeList";
+import NodeList, { type HomeView } from "./screens/NodeList";
 import NodeOverview from "./screens/NodeOverview";
 import PullRequestsScreen from './screens/PullRequests';
 import { ScreenLoading } from "./ui";
@@ -193,9 +193,7 @@ export default function App() {
       active = false;
     };
   }, []);
-  const [homeView, setHomeView] = useState<"overview" | "work" | "capture">(
-    "overview",
-  );
+  const [homeView, setHomeView] = useState<HomeView>("agents");
   const [offline, setOffline] = useState(false);
   // Remount key for NodeList: "Try again" bumps it to force an immediate
   // refetch instead of waiting out the 5-second poll.

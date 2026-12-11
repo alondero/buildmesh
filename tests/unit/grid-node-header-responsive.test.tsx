@@ -67,7 +67,12 @@ afterEach(() => {
 // visible in the DOM via `data-testid="build-run"` lets us assert
 // acceptance criterion "BuildRunDropdown must never be the sole visible
 // element" by checking the title is always co-rendered.
-vi.mock('../../src/hooks/useProviderList', () => ({ useProviderList: () => [], __resetSharedProviderListForTests: () => {} }));
+vi.mock('../../src/hooks/useProviderList', () => ({
+  useProviderReadiness: () => ({ status: 'loaded', error: null }),
+  retryProviderList: () => undefined,
+  useProviderList: () => [],
+  __resetSharedProviderListForTests: () => {},
+}));
 vi.mock('../../src/components/BuildRun/BuildRunDropdown', () => ({
   BuildRunDropdown: () => <span data-testid="build-run">Build â–¼</span>,
 }));

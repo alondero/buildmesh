@@ -28,13 +28,7 @@ fn saved_opencode_binaries_are_validated_before_deferred_discovery_publishes() {
             } else {
                 format!("#!/bin/sh\nprintf 'opencode v{actual}.2.3\\n'\n")
             };
-            std::fs::write(&executable, script).unwrap();
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt;
-                std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o700))
-                    .unwrap();
-            }
+            crate::env::test_helpers::write_executable(&executable, script);
             let prefs: AppPreferences = serde_json::from_value(serde_json::json!({
                 "harness_profiles":[{"id":harness,"name":harness,"harness":harness,"executable":executable}]
             })).unwrap();
@@ -766,12 +760,7 @@ fn legacy_opencode_saved_profile_validates_with_the_opencode2_gate() {
     } else {
         "#!/bin/sh\nprintf 'opencode v2.2.3\\n'\n"
     };
-    std::fs::write(&executable, script).unwrap();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o700)).unwrap();
-    }
+    crate::env::test_helpers::write_executable(&executable, script);
     let profile = HarnessProfile {
         id: "opencode".into(),
         name: "OpenCode".into(),

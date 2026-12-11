@@ -99,18 +99,18 @@ export function MeshCreateFailurePanel({
       className="mb-3 rounded-md border border-status-error/40 bg-status-error/10 px-2.5 py-2 focus:outline-none"
     >
       <p
-        className="text-xs text-status-error break-words"
+        className="text-micro text-status-error break-words"
         data-testid="mesh-create-failure-message"
       >
         {shownMessage}
       </p>
       {hint && (
-        <p className="mt-1 text-2xs text-text-secondary break-words" data-testid="mesh-create-failure-hint">
+        <p className="mt-1 text-micro text-text-secondary break-words" data-testid="mesh-create-failure-hint">
           {hint}
         </p>
       )}
       {detail && (
-        <details className="mt-1.5 text-2xs text-text-muted">
+        <details className="mt-1.5 text-micro text-text-muted">
           <summary className="cursor-pointer min-h-[20px]">Details</summary>
           <pre
             className="mt-1 whitespace-pre-wrap break-words font-mono text-text-secondary"
@@ -121,7 +121,7 @@ export function MeshCreateFailurePanel({
           <button
             type="button"
             onClick={() => void copyDetail()}
-            className="mt-1 px-2 py-1 text-2xs text-text-secondary hover:text-text-primary border border-border-subtle rounded-md transition-colors"
+            className="mt-1 px-2 py-1 text-micro text-text-secondary hover:text-text-primary border border-border-subtle rounded-md transition-colors"
           >
             {copyState === 'copied' ? 'Copied' : 'Copy details'}
           </button>
@@ -134,7 +134,7 @@ export function MeshCreateFailurePanel({
               type="button"
               onClick={onRetry}
               data-testid="mesh-create-retry"
-              className="px-2.5 py-1 text-2xs font-medium text-text-primary bg-bg-selection hover:bg-bg-card-hover border border-accent-cyan rounded-md transition-colors"
+              className="px-2.5 py-1 text-micro font-medium border border-transparent bg-accent-cyan/80 text-on-accent-cyan hover:bg-accent-cyan active:bg-accent-blue disabled:bg-bg-card-hover disabled:text-text-muted rounded-md transition-colors"
             >
               Retry
             </button>
@@ -144,7 +144,7 @@ export function MeshCreateFailurePanel({
               type="button"
               onClick={onChangeFolder}
               data-testid="mesh-create-change-folder"
-              className="px-2.5 py-1 text-2xs text-text-secondary hover:text-text-primary border border-border-subtle rounded-md transition-colors"
+              className="px-2.5 py-1 text-micro text-text-secondary hover:text-text-primary border border-border-subtle rounded-md transition-colors"
             >
               Choose another folder…
             </button>

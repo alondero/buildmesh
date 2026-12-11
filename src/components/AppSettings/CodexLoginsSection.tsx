@@ -35,9 +35,9 @@ const defaultApi: CodexLoginsApi = {
 /** How often the list is re-read while `codex login` waits for the browser. */
 export const SIGN_IN_POLL_MS = 2000;
 
-const secondaryButton = 'px-2.5 py-1 border border-border-strong text-text-secondary text-sm rounded-md hover:bg-bg-card-hover hover:text-text-primary disabled:opacity-50';
-const primaryButton = 'px-2.5 py-1 bg-bg-selection border border-accent-cyan font-medium text-text-primary text-sm rounded-md hover:bg-bg-card-hover disabled:opacity-50';
-const inputClass = 'min-w-0 flex-1 rounded-md border border-border-default bg-bg-card px-2 py-1 text-sm text-text-primary';
+const secondaryButton = 'px-2.5 py-1 border border-border-strong text-text-secondary text-meta rounded-md hover:bg-bg-card-hover hover:text-text-primary disabled:opacity-50';
+const primaryButton = 'px-2.5 py-1 border border-transparent bg-accent-cyan/80 text-on-accent-cyan hover:bg-accent-cyan active:bg-accent-blue disabled:bg-bg-card-hover disabled:text-text-muted font-medium text-meta rounded-md';
+const inputClass = 'min-w-0 flex-1 rounded-md border border-border-default bg-bg-card px-2 py-1 text-meta text-text-primary';
 
 function statusLine(login: HarnessLoginStatus): string {
   if (!login.signed_in) return 'Not signed in';
@@ -125,11 +125,11 @@ export function CodexLoginsSection({ api = defaultApi }: { api?: CodexLoginsApi 
         </>
       }
     >
-      <p className="mb-3 text-sm text-text-muted">
+      <p className="mb-3 text-meta text-text-muted">
         Signing in opens your browser on whichever ChatGPT account it is already signed in to.
         Switch accounts there first, or open the sign-in link in a private window.
       </p>
-      {logins === null && !error && <p className="text-sm text-text-muted">Loading logins…</p>}
+      {logins === null && !error && <p className="text-meta text-text-muted">Loading logins…</p>}
       {logins && (
         <ul className="divide-y divide-border-subtle rounded-md border border-border-subtle" aria-label="Codex logins">
           {logins.map((login) => {
@@ -153,10 +153,10 @@ export function CodexLoginsSection({ api = defaultApi }: { api?: CodexLoginsApi 
                     ) : (
                       <p className="text-base font-medium text-text-primary">{login.label}</p>
                     )}
-                    <p className="text-sm text-text-secondary">{statusLine(login)}</p>
-                    <p className="truncate text-2xs text-text-muted" title={login.home}>{login.home}</p>
+                    <p className="text-meta text-text-secondary">{statusLine(login)}</p>
+                    <p className="truncate text-micro text-text-muted" title={login.home}>{login.home}</p>
                     {login.same_account_as && (
-                      <p role="note" className="text-sm text-status-warning">
+                      <p role="note" className="text-meta text-status-warning">
                         Signed in to the same ChatGPT account as {login.same_account_as}. Sign in again with the other account.
                       </p>
                     )}
@@ -182,7 +182,7 @@ export function CodexLoginsSection({ api = defaultApi }: { api?: CodexLoginsApi 
                   )}
                 </div>
                 {signIn?.running && (
-                  <div className="mt-2 rounded-md bg-bg-card px-2.5 py-2 text-sm text-text-secondary" role="status">
+                  <div className="mt-2 rounded-md bg-bg-card px-2.5 py-2 text-meta text-text-secondary" role="status">
                     {signIn.url ? (
                       <>
                         Waiting for the browser sign-in. If the wrong account opened, open this link in a private window:
@@ -199,14 +199,14 @@ export function CodexLoginsSection({ api = defaultApi }: { api?: CodexLoginsApi 
                 {signIn && !signIn.running && signIn.error && (
                   // The backend keeps a finished sign-in until it is dismissed
                   // or another sign-in starts, so the error stays until then.
-                  <div role="alert" className="mt-2 flex items-start gap-2 text-sm text-status-error">
+                  <div role="alert" className="mt-2 flex items-start gap-2 text-meta text-status-error">
                     <p className="min-w-0 flex-1">{signIn.error}</p>
                     <button type="button" className={secondaryButton} disabled={busy}
                       onClick={() => void run(() => api.cancelSignIn(login.id))}>Dismiss</button>
                   </div>
                 )}
                 {confirmRemove === login.id && (
-                  <div className="mt-2 rounded-md border border-border-subtle px-2.5 py-2 text-sm text-text-secondary" role="group" aria-label={`Remove ${login.label}`}>
+                  <div className="mt-2 rounded-md border border-border-subtle px-2.5 py-2 text-meta text-text-secondary" role="group" aria-label={`Remove ${login.label}`}>
                     Remove {login.label}? Launch Configurations pinned to it fall back to the menu pick. Its folder stays at {login.home}; adding a login with the same name later reuses it.
                     <div className="mt-2 flex gap-2">
                       <button type="button" className={primaryButton} disabled={busy}
@@ -229,7 +229,7 @@ export function CodexLoginsSection({ api = defaultApi }: { api?: CodexLoginsApi 
           value={newLabel} onChange={(e) => setNewLabel(e.target.value)} />
         <button type="submit" className={secondaryButton} disabled={busy || !newLabel.trim()}>Add login</button>
       </form>
-      {error && <p role="alert" className="mt-2 text-sm text-status-error">{error}</p>}
+      {error && <p role="alert" className="mt-2 text-meta text-status-error">{error}</p>}
     </SettingsSection>
   );
 }

@@ -69,14 +69,14 @@ export function IssueLabels({ meshId, issue, triggers, repositoryLabels, labelsL
       {visible.map(label => (
         <span key={label} data-issue-label={label} data-circuit-trigger-label={watched(label) ? label : undefined}
           title={tooltip(label)}
-          className={`max-w-full break-all rounded-md border px-1.5 py-px text-2xs ${watched(label) ? 'border-accent-violet/40 bg-accent-violet/10 text-accent-violet-strong font-medium' : 'border-border-subtle bg-bg-card text-text-secondary'}`}>
+          className={`max-w-full break-all rounded-md border px-1.5 py-px text-micro ${watched(label) ? 'border-accent-violet/40 bg-accent-violet/10 text-accent-violet-strong font-medium' : 'border-border-subtle bg-bg-card text-text-secondary'}`}>
           {watched(label) && <span aria-hidden="true">⚡ </span>}{label}
         </span>
       ))}
       {ordered.length > visible.length && (
         <button type="button" title={ordered.slice(visible.length).join(', ')}
           aria-label={`Show ${ordered.length - visible.length} more tags for issue #${issue.number}`} onClick={() => setOpen(true)}
-          className="rounded-md px-1.5 py-px text-2xs text-text-secondary hover:text-text-primary">
+          className="rounded-md px-1.5 py-px text-micro text-text-secondary hover:text-text-primary">
           +{ordered.length - visible.length}
         </button>
       )}
@@ -91,25 +91,25 @@ export function IssueLabels({ meshId, issue, triggers, repositoryLabels, labelsL
         <div id={editorId} role="group" aria-label={`Tags for issue #${issue.number}`} aria-busy={busy || labelsLoading}
           className="basis-full min-w-0 rounded-md border border-border-default bg-bg-input p-2 space-y-2">
           <input type="text" aria-label="Filter tags" placeholder="Filter tags…" value={search} onChange={event => setSearch(event.target.value)}
-            className="w-full min-w-0 rounded-sm border border-border-default bg-bg-input px-2 py-1 text-xs text-text-primary focus:outline-none focus:border-accent-cyan" />
-          {labelsLoading && <p role="status" className="text-2xs text-text-secondary">Loading tags…</p>}
-          {labelsError && <div role="alert" className="text-2xs text-accent-red break-words">
+            className="w-full min-w-0 rounded-sm border border-border-default bg-bg-input px-2 py-1 text-micro text-text-primary focus:outline-none focus:border-accent-cyan" />
+          {labelsLoading && <p role="status" className="text-micro text-text-secondary">Loading tags…</p>}
+          {labelsError && <div role="alert" className="text-micro text-accent-red break-words">
             {labelsError}<button type="button" onClick={onRetryLabels} className="block text-accent-cyan">Retry loading tags</button>
           </div>}
           {!labelsLoading && !labelsError && <div className="max-h-48 overflow-y-auto overflow-x-hidden space-y-1">
             {choices.map(label => (
-              <label key={label} title={tooltip(label)} className={`flex items-start gap-2 text-xs break-all ${watched(label) ? 'text-accent-violet-strong' : 'text-text-secondary'}`}>
+              <label key={label} title={tooltip(label)} className={`flex items-start gap-2 text-micro break-all ${watched(label) ? 'text-accent-violet-strong' : 'text-text-secondary'}`}>
                 <input type="checkbox" checked={issue.labels.some(value => value.toLowerCase() === label.toLowerCase())} disabled={busy}
                   onChange={event => void toggle(label, event.target.checked)} className="mt-0.5 shrink-0 accent-accent-cyan disabled:opacity-40" />
-                <span>{label}{watched(label) && <span className="block text-2xs">Autopilot</span>}</span>
+                <span>{label}{watched(label) && <span className="block text-micro">Autopilot</span>}</span>
               </label>
             ))}
-            {choices.length === 0 && <p className="text-2xs text-text-secondary">{search ? 'No matching tags' : 'No repository labels'}</p>}
+            {choices.length === 0 && <p className="text-micro text-text-secondary">{search ? 'No matching tags' : 'No repository labels'}</p>}
           </div>}
-          {busy && <p role="status" className="text-2xs text-text-secondary">Saving tags…</p>}
+          {busy && <p role="status" className="text-micro text-text-secondary">Saving tags…</p>}
         </div>
       )}
-      {writeError && <p role="alert" className="basis-full text-2xs text-accent-red break-words">{writeError}</p>}
+      {writeError && <p role="alert" className="basis-full text-micro text-accent-red break-words">{writeError}</p>}
     </div>
   );
 }

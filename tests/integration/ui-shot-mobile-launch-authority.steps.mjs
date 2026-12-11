@@ -32,9 +32,10 @@ export default async function ({ page }) {
   await page.route('**/api/**', async route => {
     const path = new URL(route.request().url()).pathname;
     let body;
-    if (path === '/api/session') return route.fulfill({ status: 204 });
+    if (path === '/api/session' || path === '/api/ws-ticket') return route.fulfill({ status: 204 });
     if (path === '/api/meshes') body = [meshOne, meshTwo];
     else if (path === '/api/nodes') body = nodes();
+    else if (path === '/api/providers' || path === '/api/circuit-runs') body = [];
     else if (path === '/api/meshes/1/agent-nodes/discover') body = [archived];
     else if (path === '/api/meshes/2/agent-nodes/discover') body = [];
     else if (path === '/api/meshes/1/agent-nodes/import-and-resume') {
@@ -49,7 +50,7 @@ export default async function ({ page }) {
 
   const base = new URL(page.url()).origin;
   await page.goto(`${base}/mobile/index.html`, { waitUntil: 'domcontentloaded' });
-  await page.getByRole('button', { name: 'Work', exact: true }).click();
+  await expect(page.getByTestId('node-list')).toBeVisible();
 
   // Start a resume from Mesh One's Archive.
   await page.getByTestId('mesh-actions-1').click();

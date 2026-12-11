@@ -718,7 +718,7 @@ export function GitPullRequestsTab() {
               external
               ariaLabel="Open this repo's pull requests list on GitHub"
               title="Open this repo's pull requests list on GitHub"
-              className="text-2xs font-medium text-text-secondary hover:text-text-primary transition-colors"
+              className="text-micro font-medium text-text-secondary hover:text-text-primary transition-colors"
             >
               View on GitHub
             </SafeLink>
@@ -734,7 +734,7 @@ export function GitPullRequestsTab() {
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Filter PRs…"
           aria-label="Filter pull requests"
-          className="flex-1 min-w-0 bg-bg-input border border-border-default rounded-md px-2 py-1 text-xs text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent-cyan transition-colors"
+          className="flex-1 min-w-0 bg-bg-input border border-border-default rounded-md px-2 py-1 text-micro text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent-cyan transition-colors"
         />
         <RefreshControl
           onRefresh={retryListLoad}
@@ -795,7 +795,7 @@ export function GitPullRequestsTab() {
                         <span
                           key="head-ref"
                           title={`Branch: ${pr.head_ref}`}
-                          className="inline-flex items-center gap-1 rounded-md border border-border-subtle bg-bg-card px-1.5 py-px text-2xs font-mono text-text-secondary min-w-0 max-w-full"
+                          className="inline-flex items-center gap-1 rounded-md border border-border-subtle bg-bg-card px-1.5 py-px text-micro font-mono text-text-secondary min-w-0 max-w-full"
                         >
                           <svg
                             width="9"
@@ -844,7 +844,7 @@ export function GitPullRequestsTab() {
                         <span
                           key="fork"
                           title={`From fork: ${pr.head_repo_owner}`}
-                          className="rounded-md border border-border-subtle bg-bg-card px-1.5 py-px text-2xs text-text-muted"
+                          className="rounded-md border border-border-subtle bg-bg-card px-1.5 py-px text-micro text-text-muted"
                         >
                           {pr.head_repo_owner}
                         </span>,
@@ -881,7 +881,7 @@ export function GitPullRequestsTab() {
                           onMouseDown={(e) => e.stopPropagation()}
                         >
                           {isMerging ? (
-                            <span className="px-2 py-1 text-xs text-text-muted">Merging...</span>
+                            <span className="px-2 py-1 text-micro text-text-muted">Merging...</span>
                           ) : isConfirming ? (
                             <>
                               <button
@@ -889,7 +889,7 @@ export function GitPullRequestsTab() {
                                 onClick={() => handleMerge(pr, selectedMethod)}
                                 aria-label={selectedMethodDef.confirmAria(pr.number)}
                                 title={selectedMethodDef.confirmTitle}
-                                className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-md bg-accent-green/15 text-accent-green hover:bg-accent-green/25 transition-colors"
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1 text-micro font-medium rounded-md bg-accent-green/15 text-accent-green hover:bg-accent-green/25 transition-colors"
                               >
                                 <CheckIcon className="w-3.5 h-3.5" />
                                 <span>{selectedMethodDef.shortLabel}</span>
@@ -938,7 +938,7 @@ export function GitPullRequestsTab() {
                                 aria-expanded={mergeMethodDropdown === pr.number}
                                 aria-label={`Choose merge strategy for pull request #${pr.number}`}
                                 title="Choose merge strategy"
-                                className="inline-flex items-center px-1 py-1.5 rounded-r-md bg-accent-cyan/10 text-accent-cyan/80 hover:bg-accent-cyan/20 hover:text-accent-cyan disabled:opacity-50 disabled:cursor-not-allowed transition-colors text-2xs"
+                                className="inline-flex items-center px-1 py-1.5 rounded-r-md bg-accent-cyan/10 text-accent-cyan/80 hover:bg-accent-cyan/20 hover:text-accent-cyan disabled:opacity-50 disabled:cursor-not-allowed transition-colors text-micro"
                               >
                                 ▾
                               </button>
@@ -961,7 +961,7 @@ export function GitPullRequestsTab() {
                                         setMergeMethodDropdown(null);
                                         setConfirming(pr.number);
                                       }}
-                                      className="w-full px-3 py-1.5 text-left text-xs text-text-primary hover:bg-bg-base hover:text-accent-cyan transition-colors"
+                                      className="w-full px-3 py-1.5 text-left text-micro text-text-primary hover:bg-bg-base hover:text-accent-cyan transition-colors"
                                     >
                                       {m.label}
                                     </button>
@@ -971,7 +971,7 @@ export function GitPullRequestsTab() {
                             </div>
                           ) : status.kind === 'checking' ? (
                             <span
-                              className="inline-flex items-center gap-1 px-2 py-1 text-2xs text-text-muted"
+                              className="inline-flex items-center gap-1 px-2 py-1 text-micro text-text-muted"
                               title="GitHub hasn't computed mergeability yet — retrying automatically"
                             >
                               <span className="inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-text-muted" aria-hidden="true" />
@@ -983,7 +983,7 @@ export function GitPullRequestsTab() {
                               onClick={retryUnknownRow}
                               aria-label={`Retry mergeability check for pull request #${pr.number}`}
                               title="GitHub hasn't reported mergeability — click to retry"
-                              className="px-2 py-1 text-2xs rounded-md border border-dashed border-border-subtle text-text-muted hover:text-accent-cyan hover:border-accent-cyan/40 transition-colors"
+                              className="px-2 py-1 text-micro rounded-md border border-dashed border-border-subtle text-text-muted hover:text-accent-cyan hover:border-accent-cyan/40 transition-colors"
                             >
                               Unknown
                             </button>
@@ -992,12 +992,12 @@ export function GitPullRequestsTab() {
                             // proper chip so the disabled-merge state
                             // reads as intentional, not as a missing
                             // button.
-                            <span className="rounded-md border border-border-subtle bg-bg-card px-2 py-1 text-2xs font-medium text-text-muted">
+                            <span className="rounded-md border border-border-subtle bg-bg-card px-2 py-1 text-micro font-medium text-text-muted">
                               Draft
                             </span>
                           ) : (
                             <span
-                              className="px-2 py-1 text-2xs rounded-md bg-bg-card text-text-muted"
+                              className="px-2 py-1 text-micro rounded-md bg-bg-card text-text-muted"
                               title="This pull request can't be merged"
                             >
                               {status.label}
@@ -1086,10 +1086,10 @@ export function GitPullRequestsTab() {
                     // which was almost certainly accidental anyway).
                     <>
                       {rowError && (
-                        <p role="alert" className="text-2xs text-status-error mt-1 max-w-[260px] break-words">{rowError}</p>
+                        <p role="alert" className="text-micro text-status-error mt-1 max-w-[260px] break-words">{rowError}</p>
                       )}
                       {rowSpawnError && (
-                        <p role="alert" className="text-2xs text-status-error mt-1 max-w-[260px] break-words">{rowSpawnError}</p>
+                        <p role="alert" className="text-micro text-status-error mt-1 max-w-[260px] break-words">{rowSpawnError}</p>
                       )}
                     </>
                   }
@@ -1103,12 +1103,12 @@ export function GitPullRequestsTab() {
                   onClick={() => void loadMore()}
                   disabled={loadingMore}
                   aria-label="Load older pull requests"
-                  className="w-full px-2 py-1.5 text-2xs font-medium rounded-md border border-border-subtle bg-bg-card text-text-secondary hover:text-accent-cyan hover:border-accent-cyan/40 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                  className="w-full px-2 py-1.5 text-micro font-medium rounded-md border border-border-subtle bg-bg-card text-text-secondary hover:text-accent-cyan hover:border-accent-cyan/40 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                 >
                   {loadingMore ? 'Loading more…' : `Load more (${prs.length} loaded)`}
                 </button>
                 {moreError && (
-                  <p role="alert" className="text-2xs text-status-error mt-1 break-words">{moreError}</p>
+                  <p role="alert" className="text-micro text-status-error mt-1 break-words">{moreError}</p>
                 )}
               </div>
             )}

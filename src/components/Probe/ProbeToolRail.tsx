@@ -1,48 +1,12 @@
-/**
- * ProbeToolRail — the working-set tab strip at the top of the Probe panel
- * (ADR-0032).
- *
- * ADR-0030 moved Probe navigation to the title bar and palette and left the
- * open panel with no in-panel switcher, so alternating between two or three
- * destinations meant a round trip through the palette every time. This rail
- * restores fast switching *inside* the open panel without reviving the
- * always-visible activity rail ADR-0030 rejected: it renders only while the
- * panel is open (closed-render discipline is untouched), and it shows only
- * the destinations actually visited this session (`probeWorkingSet`, capped
- * at `PROBE_WORKING_SET_CAP`) instead of all eleven.
- *
- * **Display order is spatially stable.** The strip renders the working set
- * in insertion order; activation never reorders the DOM. WAI-ARIA arrow-key
- * navigation therefore walks real positions — every destination in the set
- * is reachable with ArrowRight/ArrowLeft, Home/End jump to the row ends.
- * (An earlier draft rendered MRU order and reordered on activation, which
- * trapped every tab past index 1 behind an ArrowRight ping-pong and made
- * ArrowLeft dead code; recency now drives eviction only.)
- *
- * The trailing ⊞ button follows the WAI-ARIA menu-button contract: click,
- * ArrowDown, or ArrowUp open the menu (focusing the first/last tile
- * respectively), and it closes on Escape, focusout, or mousedown outside.
- * The menu reuses the palette's tool-discovery groups (ADR-0031) — the same
- * tiles, labels, and contextual help, so "tool grid" means one thing across
- * the omnibar and the inspector. Rows use the shared compact
- * `DestinationRow` presentation (PR #2686): one line per destination, with
- * the description kept as hover help and an accessible description. The
- * menu keeps its own responsive grid and arrow-key model. The glyph is
- * deliberately `layout-grid`, not "+": the action browses existing tools,
- * it doesn't create one.
- *
- * Narrow widths: below 320px panel width the tab labels collapse to icons
- * (names remain in `title`/`aria-label`), and the menu drops to a single
- * column — a 2-column grid truncates labels to noise at the dock's 240px
- * minimum (`probe-ui-checklist.md` §2: 240px is the case to design for).
- */
 
-import { useEffect, useRef, useState } from 'react';
-import type { KeyboardEvent as ReactKeyboardEvent, FocusEvent as ReactFocusEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { KeyboardEvent as ReactKeyboardEvent, FocusEvent as ReactFocusEvent, ReactNode } from 'react';
 import { useUIStore } from '../../stores/uiStore';
 import type { ProbeTab } from '../../lib/probeContext';
 import { PROBE_TAB_DEFINITIONS } from '../../lib/probeContext';
-import { groupedProbeTabs, probeGroup, probeGroupId } from '../../lib/probeGroups';
+import { probeGroup, probeGroupId } from '../../lib/probeGroups';
+import { probeRailCapacity, visibleProbeRailTabs } from '../../lib/probeWorkingSet';
+import { useResizeWidth } from '../../hooks/useResizeWidth';
 import {
   TOOL_DISCOVERY_GROUPS,
   TOOL_DISCOVERY_TILES,
@@ -51,10 +15,6 @@ import {
 import { DestinationRow } from '../DestinationRow';
 import { LayoutGridIcon } from './probeIcons';
 
-/** Panel width at which rail tab labels collapse to icons. The dock
- *  resizes 240–720 (`PROBE_PANEL_BOUNDS`); below 320 four labeled tabs
- *  would truncate to noise, while icon-only tabs fit comfortably.
- *  ProbePanel computes `narrow` from the live body width. */
 export const LABEL_COLLAPSE_WIDTH = 320;
 
 const tabId = (tab: ProbeTab) => `probe-rail-tab-${probeGroupId(tab)}`;
@@ -71,11 +31,24 @@ const MENU_KEYS: Record<string, ArrowDir | 'start' | 'end'> = {
   End: 'end',
 };
 
-export function ProbeToolRail({ narrow }: { narrow: boolean }) {
+export function ProbeToolRail({ narrow, trailing }: { narrow: boolean; trailing?: ReactNode }) {
   const probeTab = useUIStore((s) => s.probeTab);
   const workingSet = useUIStore((s) => s.probeWorkingSet);
   const openProbeTab = useUIStore((s) => s.openProbeTab);
-  const tabs = groupedProbeTabs(workingSet.tabs, probeTab, workingSet.mru);
+  const tablistRef = useRef<HTMLDivElement | null>(null);
+  const hasTabs = workingSet.tabs.length > 0;
+  const [tabGeometry, setTabGeometry] = useState({ tab: 0, gap: 0 });
+  useLayoutEffect(() => {
+    const list = tablistRef.current;
+    const tab = list?.querySelector<HTMLElement>('[role="tab"]');
+    if (!list || !tab) return;
+    const width = tab.getBoundingClientRect().width;
+    const gap = parseFloat(getComputedStyle(list).columnGap) || 0;
+    if (width <= 0) return;
+    setTabGeometry((prev) => (prev.tab === width && prev.gap === gap ? prev : { tab: width, gap }));
+  }, [hasTabs]);
+  const capacity = probeRailCapacity(useResizeWidth(tablistRef), tabGeometry.tab, tabGeometry.gap);
+  const tabs = visibleProbeRailTabs(workingSet, probeTab, capacity);
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuFocusTab, setMenuFocusTab] = useState<ProbeTab>(
     TOOL_DISCOVERY_TILES[0].tab,
@@ -234,6 +207,7 @@ export function ProbeToolRail({ narrow }: { narrow: boolean }) {
     >
       <div className="flex items-center gap-1 px-1.5 py-1">
         <div
+          ref={tablistRef}
           role="tablist"
           aria-label="Probe destinations"
           className="flex items-center gap-1 min-w-0 flex-1"
@@ -251,23 +225,18 @@ export function ProbeToolRail({ narrow }: { narrow: boolean }) {
                 role="tab"
                 aria-selected={active}
                 aria-controls="probe-tab-panel"
-                aria-label={narrow ? def.label : undefined}
+                aria-label={def.label}
                 tabIndex={active ? 0 : -1}
                 title={def.label}
                 data-testid={`probe-rail-tab-${tab}`}
                 onClick={() => openProbeTab(tab)}
-                className={`relative flex items-center gap-1.5 h-7 rounded-md text-label font-medium transition-colors min-w-0 ${
-                  narrow ? 'flex-none w-7 justify-center' : 'px-2'
-                } ${
+                className={`relative flex h-7 w-7 flex-none items-center justify-center rounded-md transition-colors ${
                   active
-                    ? 'bg-bg-card text-text-primary after:absolute after:inset-x-1.5 after:bottom-0 after:h-0.5 after:rounded-full after:bg-accent-cyan'
+                    ? 'bg-bg-card-hover text-text-primary after:absolute after:inset-x-1.5 after:bottom-0 after:h-0.5 after:rounded-full after:bg-accent-cyan'
                     : 'text-text-secondary hover:text-text-primary hover:bg-bg-card-hover'
                 }`}
               >
-                <Icon className="w-3.5 h-3.5 shrink-0" />
-                {!narrow && (
-                  <span className="truncate min-w-0">{def.label}</span>
-                )}
+                <Icon className="w-4 h-4 shrink-0" />
               </button>
             );
           })}
@@ -291,6 +260,7 @@ export function ProbeToolRail({ narrow }: { narrow: boolean }) {
         >
           <LayoutGridIcon className="w-4 h-4" />
         </button>
+        {trailing}
       </div>
 
       {menuOpen && (

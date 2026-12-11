@@ -124,31 +124,29 @@ export function planGates(paths, { full = false } = {}) {
   // doubling the demand (issue #2254). The gate takes that slot here rather
   // than inside the npm script, so its own deadline starts once it holds the
   // slot, exactly as a heavy gate's does.
-  scoped('agent-tests', 'test:agent', { tests: 'node', ignores: AGENT_TEST_IGNORES, minutes: AGENT_TEST_GATE_MINUTES, agentTest: true });
-  scoped('docs-tests', 'test:docs', { tests: 'node' });
-  scoped('readme-tests', 'test:readme', { tests: 'node', ignores: README_TEST_IGNORES });
-  scoped('lint-tests', 'test:lint', {
-    tests: 'node',
-    ignores: ['^(?!tests/lint-fixtures/|eslint\\.config\\.js$|scripts/check-(?:eslint-fixtures|comments)\\.mjs$|tests/agent-infra/check-(?:eslint-fixtures|comments)\\.test\\.mjs$)'],
-  });
   scoped('lint-comments', 'lint:comments', {
     command: ['npm', 'run', 'lint:comments', '--', '--base', '$BASE'],
     ignores: [DOCS, '\\.md$'],
   });
-  // ESLint already ignores docs/** and src-tauri/**; the Rust sources are not linted.
-  npm('lint', 'lint', { ignores: [DOCS, '^src-tauri/'] });
-  scoped('lint-fixtures', 'lint:fixtures', { ignores: LINT_FIXTURE_IGNORES });
-  scoped('wire-fixtures', 'check:wire-fixtures', { ignores: WIRE_FIXTURE_IGNORES });
   const rustPaths = { id: 'rust-paths', ignores: RUST_PATH_IGNORES };
   if (full || !paths.length || paths.some(path => gateReads(rustPaths, path))) {
     node(rustPaths.id, ['scripts/harness.mjs', 'gate', 'rust-paths'], { ignores: RUST_PATH_IGNORES });
   }
+  scoped('agent-tests', 'test:agent', { tests: 'node', ignores: AGENT_TEST_IGNORES, minutes: AGENT_TEST_GATE_MINUTES, agentTest: true, lane: 'infra' });
+  scoped('lint-tests', 'test:lint', {
+    tests: 'node',
+    ignores: ['^(?!tests/lint-fixtures/|eslint\\.config\\.js$|scripts/check-(?:eslint-fixtures|comments)\\.mjs$|tests/agent-infra/check-(?:eslint-fixtures|comments)\\.test\\.mjs$)'],
+    lane: 'checks',
+  });
+  scoped('readme-tests', 'test:readme', { tests: 'node', ignores: README_TEST_IGNORES, lane: 'checks' });
+  scoped('wire-fixtures', 'check:wire-fixtures', { ignores: WIRE_FIXTURE_IGNORES, lane: 'checks' });
+  scoped('lint-fixtures', 'lint:fixtures', { ignores: LINT_FIXTURE_IGNORES, lane: 'checks' });
+  scoped('docs-tests', 'test:docs', { tests: 'node', lane: 'checks' });
+  // ESLint already ignores docs/** and src-tauri/**; the Rust sources are not linted.
+  npm('lint', 'lint', { ignores: [DOCS, '^src-tauri/'], lane: 'checks' });
   if (paths.some(path => path.startsWith('android/') || /^scripts\/check-android(?:-live)?\.mjs$/.test(path) || path === '.github/workflows/android.yml')) {
-    node('android', ['scripts/check-android.mjs'], { minutes: 25, tests: 'android' });
+    node('android', ['scripts/check-android.mjs'], { minutes: 25, tests: 'android', lane: 'checks' });
   }
-  // Everything above is quick and runs first, in order. The product gates split
-  // into a frontend and a Rust lane that run concurrently (#2104), each keeping
-  // its own order and fail-fast. `heavy` gates share a machine-wide slot limit.
   // A gate that produces the bundle under test declares `nodeEnv: 'production'`.
   // Vite resolves `process.env.NODE_ENV` when it builds, and a gate without
   // this property runs with the harness-wide `test` value, so an undeclared

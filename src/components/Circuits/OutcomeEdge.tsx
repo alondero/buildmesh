@@ -82,7 +82,7 @@ export function OutcomeEdge({
           data-testid={`edge-badge-${key}`}
           onClick={() => data?.onCycle?.(id)}
           className={`
-            nodrag nopan absolute px-1 rounded-sm text-2xs font-mono border pointer-events-auto
+            nodrag nopan absolute px-1 rounded-sm text-micro font-mono border pointer-events-auto
             ${
               highlight
                 ? 'bg-accent-cyan/25 text-accent-cyan border-accent-cyan'

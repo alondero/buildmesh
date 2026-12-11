@@ -154,9 +154,11 @@ commit. Existing comments may move within a file. Removed comments drop out
 of the allowance when the base advances.
 
 Delete tautologies and stale explanations. File a GitHub issue for an
-implementation workaround and move durable decision rationale to the
-[ADR index](../adr/README.md). Keep existing tool directives until their
-dependency can be removed. The check covers authored TypeScript, JavaScript,
+implementation workaround. Move a one-way-door or architectural decision to an
+[ADR](../adr/README.md), grouped by topic, and smaller rationale an agent needs
+to the area's owner document from the [architecture index](../knowledge-primer.md).
+Keep existing tool directives until their dependency can be removed. An empty
+`catch` block is allowed without a marker comment. The check covers authored TypeScript, JavaScript,
 Rust, Kotlin, stylesheets, markup, shell scripts, and configuration including
 YAML and TOML. [ADR 0061](../adr/0061-source-comment-ratchet.md) records the
 trade-offs and source exclusions.

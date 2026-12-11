@@ -9,7 +9,7 @@ import { reportCircuitInput, watchAgentInputNotifications } from './lib/agentInp
 import { isAgentInput } from './lib/notifications';
 import { AgentInputLink } from './components/Notifications/AgentInputLink';
 import { subscribeMeshSyncWarnings } from './lib/streams/meshSyncWarningStream';
-import { useGlobalShortcuts } from './hooks/useGlobalShortcuts';
+import { useWindowShortcuts } from './hooks/useWindowShortcuts';
 import { Sidebar } from './components/Sidebar/Sidebar';
 import { TitleBar } from './components/TitleBar/TitleBar';
 import { AgentNodeView } from './components/AgentNodeView/AgentNodeView';
@@ -46,6 +46,8 @@ import { addToast, dismissToast, useToastStore } from './stores/toastStore';
 import type { CircuitNotificationPayload } from './types/generated/CircuitEvents';
 import { watchMeshRooms } from './stores/meshRoomStore';
 import './App.css';
+
+const WINDOW_SHORTCUT_BINDINGS = shortcutBindings(isMac);
 
 function App() {
   useEffect(watchMeshRooms, []);
@@ -108,55 +110,12 @@ function App() {
   // state, so a focus change never re-renders the workspace.
   useIdleAnimationGate();
 
-  // Keyboard shortcuts — Tauri's globalShortcut plugin, so they work even
-  // when an xterm.js terminal has keyboard focus (xterm intercepts window
-  // keydown events). Only register while the window is focused so they don't
-  // steal from other apps; that focus-tracking + register/unregister
-  // bookkeeping is owned by `useGlobalShortcuts` (issue #1249), which papers
-  // over the StrictMode mount→unmount→mount races.
-  //
-  // Issue #2240 — the bindings, their guards and their handlers are ONE table
-  // in `lib/shortcutDispatch.ts`; this is the only wiring App does. The table
-  // is also where the cheatsheet rows come from, so a binding and its
-  // discoverability surface cannot drift, and tests fire
-  // `dispatchShortcut(action)` instead of regexing this file. Platform
-  // branching (Alt+G vs ⌘+G, Ctrl+Shift+K vs ⌘+K, the macOS ⌘+⌥+F carve-out)
-  // lives in each row's `accelerator`.
-  useGlobalShortcuts({
-    bindings: shortcutBindings(isMac),
+  useWindowShortcuts({
+    bindings: WINDOW_SHORTCUT_BINDINGS,
     onTrigger: dispatchShortcut,
+    mac: isMac,
   });
 
-  // ?-key cheatsheet toggle (issue #731). Plain window keydown listener
-  // (NOT a Tauri global-shortcut registration) for two reasons:
-  //
-  //   1. The `?` key is shifted on US layouts and unmodified on some
-  //      European layouts — registering it as a Tauri global-shortcut
-  //      would tie us to a single key-shape string per platform and force
-  //      two registrations. A window keydown listener matches `e.key`
-  //      semantically, which is what the user means.
-  //
-  //   2. The listener is intentionally NOT in the Tauri global-shortcut
-  //      list, so a focused xterm terminal sees the keystroke first
-  //      (terminals are the only place the user might want to type `?`
-  //      as a literal character).
-  //
-  // The two keydown-shape guards stay here because they are about the
-  // *keystroke*, not the action; the action's own guards (text-input focus
-  // + 300ms cooldown) and its handler live in the dispatch table:
-  //   - `e.repeat`: a held `?` autorepeats at ~30 Hz after ~500 ms on
-  //     Windows; without this guard the modal flickers open/closed for
-  //     as long as the user keeps the key down.
-  //   - `isTerminalFocused()`: typing `?` in an agent terminal is the
-  //     user asking the agent a question — the `?` is content, not a
-  //     help request. This is the inverse of the `isTextInputFocused`
-  //     xterm carve-out used by Alt+G (which DOES want to fire from a
-  //     terminal prompt).
-  //
-  // `preventDefault()` is keyed off the dispatch outcome rather than a
-  // duplicated focus check: blocking it on `blocked-focus` is what keeps a
-  // `?` typed into an inline rename (or the terminal search box) from being
-  // swallowed by the handler.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== '?') return;
@@ -508,18 +467,18 @@ function App() {
                 {isAgentInput(toast.action) ? <AgentInputLink action={toast.action}
                   className="block w-full text-left cursor-pointer rounded-md hover:bg-bg-card-hover focus-visible:outline-2 focus-visible:outline-accent-cyan"
                   onOpen={() => dismissToast(toast.id)}>
-                  <span className="block text-2xs font-bold uppercase text-status-warning">{toast.provider}</span>
-                  <span className="block text-xs text-text-secondary break-words">{toast.message}</span>
-                  <span className="block text-xs text-accent-cyan mt-2 min-h-6">Open agent →</span>
+                  <span className="block text-micro font-bold uppercase text-status-warning">{toast.provider}</span>
+                  <span className="block text-micro text-text-secondary break-words">{toast.message}</span>
+                  <span className="block text-micro text-accent-cyan mt-2 min-h-6">Open agent →</span>
                 </AgentInputLink> : <>
                 <div
-                  className={`text-2xs font-bold uppercase ${
+                  className={`text-micro font-bold uppercase ${
                     isWarning ? 'text-status-warning' : isSuccess ? 'text-status-success' : isInfo ? 'text-text-secondary' : 'text-status-error'
                   }`}
                 >
                   {toast.provider}
                 </div>
-                <div className="text-xs text-text-secondary break-words">{toast.message}</div>
+                <div className="text-micro text-text-secondary break-words">{toast.message}</div>
                 </>}
               </div>
               <button

@@ -730,6 +730,56 @@ describe('indexSpawnOptions (issue #1410 §1)', () => {
     // palette simply has none.
     expect(indexSpawnOptions([option], [])).toEqual([]);
   });
+
+  it('emits saved launch configurations with their harness in the action label', () => {
+    const codex = makeSpawnOption({ id: 'codex', label: 'Codex', harness_id: 'codex' });
+    const recipe = makeSpawnOption({
+      id: 'launch/codex-sol',
+      label: 'Sol Max',
+      harness_id: 'codex',
+      configuration: { id: 'launch/codex-sol', name: 'Sol Max', spawn_option_id: 'codex', model: null, effort: null, extra_args: null },
+    });
+    const items = indexSpawnOptions([codex, recipe], [makeMesh({ id: 1, name: 'buildmesh' })]);
+
+    expect(items.map((item) => item.label)).toEqual([
+      'Spawn Codex on buildmesh',
+      'Spawn Codex Sol Max on buildmesh',
+    ]);
+    expect(items[1].id).toBe('spawn:launch/codex-sol:1');
+    expect(items[1].subtitle).toBe('buildmesh · Launch configuration');
+    expect(searchItems(items, 'sol max')).toHaveLength(1);
+    expect(searchItems(items, 'codex sol')).toHaveLength(1);
+  });
+
+  it('keeps bare proxied routes out while retaining their saved configurations', () => {
+    const codex = makeSpawnOption({ id: 'codex', label: 'Codex', harness_id: 'codex' });
+    const route = makeSpawnOption({
+      id: 'codex:minimax', label: 'MiniMax', harness_id: 'codex', provider_id: 'minimax', is_proxied: true,
+    });
+    const routedRecipe = makeSpawnOption({
+      id: 'launch/codex-minimax', label: 'MiniMax thinking', harness_id: 'codex', provider_id: 'minimax', is_proxied: true,
+      configuration: { id: 'launch/codex-minimax', name: 'MiniMax thinking', spawn_option_id: 'codex:minimax', model: null, effort: null, extra_args: null },
+    });
+    const items = indexSpawnOptions([codex, route, routedRecipe], [makeMesh({ id: 1, name: 'buildmesh' })]);
+
+    expect(items.map((item) => item.label)).toEqual([
+      'Spawn Codex on buildmesh',
+      'Spawn Codex MiniMax thinking on buildmesh',
+    ]);
+  });
+
+  it('shows why a saved launch configuration is unavailable before it is chosen', () => {
+    const codex = makeSpawnOption({ id: 'codex', label: 'Codex', harness_id: 'codex' });
+    const recipe = makeSpawnOption({
+      id: 'launch/missing', label: 'Missing route', harness_id: 'codex',
+      unavailable_reason: 'Provider Route is unavailable for this harness/runtime; check the provider account and Codex CLI',
+      configuration: { id: 'launch/missing', name: 'Missing route', spawn_option_id: 'codex:missing', model: null, effort: null, extra_args: null },
+    });
+    const [entry] = indexSpawnOptions([codex, recipe], [makeMesh({ id: 1, name: 'buildmesh' })]).filter((item) => item.id.startsWith('spawn:launch/'));
+
+    expect(entry.subtitle).toContain('Launch configuration');
+    expect(entry.subtitle).toContain('Provider Route is unavailable');
+  });
 });
 
 // Indexers — Mesh-scoped Probe destinations ("Open <Destination> in <Mesh>")

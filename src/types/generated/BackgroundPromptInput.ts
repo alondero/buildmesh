@@ -3,4 +3,4 @@
 /**
  * How a one-shot background request supplies its prompt without a PTY.
  */
-export type BackgroundPromptInput = { "kind": "stdin" } | { "kind": "argument", flag: string, } | { "kind": "file", flag: string, };
+export type BackgroundPromptInput = { "kind": "stdin" } | { "kind": "stdin_json_user_event" } | { "kind": "argument", flag: string, } | { "kind": "file", flag: string, };

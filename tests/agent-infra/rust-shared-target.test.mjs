@@ -5,7 +5,7 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { artifactOwnerToken, assertOwnedLibraryBinary, compileOwnedTestBinaries, localPackageNames, packageName, snapshotExecutables } from '../../scripts/rust-test-shards.mjs';
+import { artifactOwnerToken, assertOwnedLibraryBinary, compileOwnedTestBinaries, docTestJob, localPackageNames, packageName, run, snapshotExecutables } from '../../scripts/rust-test-shards.mjs';
 
 test('package name is read from the package section', () => {
   assert.equal(packageName('[package]\nname = "buildmesh"\nversion = "1.0.0"\n\n[dependencies]\nserde = "1"\n'), 'buildmesh');
@@ -80,6 +80,22 @@ ${first.stderr}`);
   assert.equal(second.status, 0, `${second.stdout}
 ${second.stderr}`);
   assert.doesNotMatch(second.stderr, /Compiling buildmesh/);
+});
+
+test('the doctest job reuses the library the compile step built instead of rebuilding the crate', { timeout: 180_000 }, async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'buildmesh-doc-reuse-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const crate = join(root, 'crate');
+  const targetDir = join(root, 'target');
+  writeCrate(crate, 'doc-field');
+  const env = { ...process.env, CARGO_TARGET_DIR: targetDir, CARGO_TERM_COLOR: 'never' };
+  const compiled = await compileOwnedTestBinaries(crate, { targetDir, env });
+  const job = docTestJob(compiled.lib, [], env);
+  const doc = await run(job.label, job.command, job.args, { env: job.env, cwd: crate });
+  assert.equal(doc.code, 0, doc.output);
+  assert.doesNotMatch(doc.output, /Compiling buildmesh/, doc.output);
+  const again = await run('compile', 'cargo', ['test', '--locked', '--no-run'], { env: { ...env, BUILDMESH_TEST_ARTIFACT_OWNER: '1' }, cwd: crate });
+  assert.doesNotMatch(again.output, /Compiling buildmesh/, again.output);
 });
 
 test('a snapshot keeps the compiled bytes after the shared file is replaced', (t) => {

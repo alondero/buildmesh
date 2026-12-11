@@ -653,3 +653,52 @@ fn the_deprecated_flat_key_is_reported_against_the_minimax_account() {
         );
     });
 }
+
+#[test]
+fn the_subq_key_lives_in_the_credential_store_and_clearing_it_deletes_it() {
+    const SUBQ_KEY: &str = "subq-live-SECRET-0003";
+    with_store(|store| {
+        store
+            .save(AppPreferences {
+                subq_api_key: Some(SUBQ_KEY.to_string()),
+                ..Default::default()
+            })
+            .unwrap();
+        for file in ["preferences.json", "preferences.json.bak"] {
+            let text = file_text(&store.profile_dir().join(file));
+            assert!(!text.contains(SUBQ_KEY), "{file} leaked the SubQ key");
+        }
+        assert_eq!(test_support::stored_values(), vec![SUBQ_KEY.to_string()]);
+        let store = restart(store);
+        assert_eq!(
+            store.load().unwrap().subq_api_key.as_deref(),
+            Some(SUBQ_KEY)
+        );
+
+        store.update(|prefs| prefs.subq_api_key = None).unwrap();
+        assert!(test_support::stored_values().is_empty());
+        assert_eq!(restart(&store).load().unwrap().subq_api_key, None);
+    });
+}
+
+#[test]
+fn a_plaintext_subq_key_is_moved_out_of_the_file_on_first_load() {
+    const SUBQ_KEY: &str = "subq-live-SECRET-0004";
+    with_store(|store| {
+        let path = store.profile_dir().join("preferences.json");
+        std::fs::write(
+            &path,
+            serde_json::json!({ "subq_api_key": SUBQ_KEY }).to_string(),
+        )
+        .unwrap();
+        assert_eq!(
+            store.load().unwrap().subq_api_key.as_deref(),
+            Some(SUBQ_KEY)
+        );
+        assert!(!file_text(&path).contains(SUBQ_KEY));
+        assert_eq!(
+            restart(store).load().unwrap().subq_api_key.as_deref(),
+            Some(SUBQ_KEY)
+        );
+    });
+}

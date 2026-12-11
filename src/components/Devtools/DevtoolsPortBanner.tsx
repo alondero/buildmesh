@@ -33,7 +33,7 @@ export function DevtoolsPortBanner() {
       role="status"
       aria-live="polite"
       data-testid="devtools-port-banner"
-      className="flex min-h-8 shrink-0 items-center gap-2 border-b border-accent-amber/35 bg-accent-amber/15 px-3 text-xs text-text-primary"
+      className="flex min-h-8 shrink-0 items-center gap-2 border-b border-accent-amber/35 bg-accent-amber/15 px-3 text-micro text-text-primary"
     >
       <span className="font-medium shrink-0">DevTools port {status.port} is open</span>
       <span className="text-text-secondary min-w-0 truncate">

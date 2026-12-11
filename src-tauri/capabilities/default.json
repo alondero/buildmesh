@@ -16,9 +16,6 @@
     "core:webview:allow-set-webview-zoom",
     "opener:default",
     "dialog:default",
-    "global-shortcut:allow-register",
-    "global-shortcut:allow-unregister",
-    "global-shortcut:allow-is-registered",
     "updater:default",
     "process:allow-restart"
   ]

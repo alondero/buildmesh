@@ -67,18 +67,18 @@ export function ExitConfirmationModal({
       <h2 id="exit-confirm-title" className="text-lg font-semibold text-text-primary mb-2">
         {title}
       </h2>
-      <p className="text-sm text-text-secondary mb-4">{formatExitBody(activeCount)}</p>
+      <p className="text-meta text-text-secondary mb-4">{formatExitBody(activeCount)}</p>
       {nonResumable.length > 0 && (
         <div
           role="alert"
           className="mb-4 border border-status-warning/40 bg-status-warning/10 rounded-md px-4 py-3 text-status-warning"
         >
-          <p className="text-sm mb-2">
+          <p className="text-meta mb-2">
             <span aria-hidden="true">⚠️ </span>
             The following session(s) do not support resumption or have not saved a session ID.
             {isRestart ? ' Restarting' : ' Exiting'} will permanently terminate their progress:
           </p>
-          <ul className="list-disc list-inside text-sm space-y-0.5">
+          <ul className="list-disc list-inside text-meta space-y-0.5">
             {nonResumable.map((n) => (
               <li key={n.id}>
                 {n.name} ({n.providerDisplay})
@@ -93,7 +93,7 @@ export function ExitConfirmationModal({
           type="button"
           onClick={onKeepWorking}
           disabled={exiting}
-          className="px-3 py-1.5 text-sm text-text-primary bg-bg-card border border-border-subtle hover:border-border-default rounded-md transition-colors disabled:opacity-50"
+          className="px-3 py-1.5 text-meta text-text-primary bg-bg-card border border-border-subtle hover:border-border-default rounded-md transition-colors disabled:opacity-50"
         >
           Keep Working
         </button>
@@ -102,7 +102,7 @@ export function ExitConfirmationModal({
           onClick={onExit}
           disabled={exiting}
           data-testid={ctaTestId}
-          className="px-3 py-1.5 text-sm text-on-destructive bg-destructive/80 hover:bg-destructive active:bg-destructive-strong disabled:bg-bg-card-hover disabled:text-text-muted rounded-md transition-colors"
+          className="px-3 py-1.5 text-meta text-on-destructive bg-destructive/80 hover:bg-destructive active:bg-destructive-strong disabled:bg-bg-card-hover disabled:text-text-muted rounded-md transition-colors"
         >
           {ctaLabel}
         </button>

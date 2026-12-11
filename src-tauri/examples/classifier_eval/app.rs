@@ -8,10 +8,9 @@ use buildmesh_lib::circuit::classifier_eval::{
     self as eval, Answer, AnswerSource, Case, LaunchBackend, Run, Verdict,
 };
 use buildmesh_lib::circuit::classifier_questions::QuestionKind;
+use buildmesh_lib::circuit::snap;
 use serde_json::{json, Value};
 
-const SNAP_ENDPOINT: &str = "https://api.subq.ai/v1/systemone";
-const SNAP_DEFAULT_MODEL: &str = "subq-snap-1.3";
 const PROFILE_NAME: &str = "com.alond.buildmesh";
 
 pub fn main() {
@@ -285,7 +284,7 @@ fn backends(options: &Options) -> Result<(), String> {
             configuration["model"].as_str().unwrap_or("default"),
         );
     }
-    println!("* = the configured Circuit classifier\nDecision model: --backend snap[:<model>] (default {SNAP_DEFAULT_MODEL}; needs SUBQ_API_KEY)");
+    println!("* = the configured Circuit classifier\nDecision model: --backend snap[:<model>] (default {}; needs SUBQ_API_KEY)", snap::DEFAULT_MODEL);
     Ok(())
 }
 
@@ -330,22 +329,15 @@ impl Backend {
 }
 
 struct Snap {
-    client: reqwest::blocking::Client,
+    http: snap::Http,
     key: String,
     model: String,
 }
 
 impl Snap {
     fn new(model: &str) -> Result<Self, String> {
-        if rustls::crypto::CryptoProvider::get_default().is_none() {
-            let _ = rustls::crypto::ring::default_provider().install_default();
-        }
-        let client = reqwest::blocking::Client::builder()
-            .timeout(Duration::from_secs(30))
-            .build()
-            .map_err(|e| e.to_string())?;
         Ok(Self {
-            client,
+            http: snap::Http::new()?,
             key: subq_key()?,
             model: model.into(),
         })
@@ -355,44 +347,20 @@ impl Snap {
         &self,
         question: &buildmesh_lib::circuit::classifier_questions::ClassifierQuestion,
         report: &str,
-    ) -> Result<eval::SnapAnswer, String> {
-        let body = eval::snap_request(&self.model, question, report);
+    ) -> Result<snap::SnapAnswer, String> {
         let mut delay = Duration::from_secs(2);
-        for attempt in 1..=4 {
-            let response = self
-                .client
-                .post(SNAP_ENDPOINT)
-                .bearer_auth(&self.key)
-                .json(&body)
-                .send();
-            let retry = match response {
-                Ok(response) => {
-                    let status = response.status();
-                    let text = response.text().unwrap_or_default();
-                    if status.is_success() {
-                        let value: Value = serde_json::from_str(&text)
-                            .map_err(|e| format!("Snap response: {e}"))?;
-                        return eval::parse_snap_response(question, &value);
-                    }
-                    let error = format!(
-                        "Snap HTTP {status}: {}",
-                        text.chars().take(300).collect::<String>()
-                    );
-                    if status.as_u16() == 429 || status.is_server_error() {
-                        error
-                    } else {
-                        return Err(error);
-                    }
+        let mut attempt = 1;
+        loop {
+            match snap::decide(&self.http, Some(&self.key), &self.model, question, report) {
+                Ok(answer) => return Ok(answer),
+                Err(error) if error.is_retryable() && attempt < 4 => {
+                    std::thread::sleep(delay);
+                    delay *= 2;
+                    attempt += 1;
                 }
-                Err(error) => format!("Snap request failed: {error}"),
-            };
-            if attempt == 4 {
-                return Err(retry);
+                Err(error) => return Err(error.to_string()),
             }
-            std::thread::sleep(delay);
-            delay *= 2;
         }
-        unreachable!()
     }
 }
 
@@ -452,11 +420,8 @@ fn run(options: &Options) -> Result<(), String> {
                     .map(|launch| Backend::Launch(Box::new(launch)))
             }),
         )
-    } else if backend_spec == "snap" || backend_spec.starts_with("snap:") {
-        let model = backend_spec
-            .strip_prefix("snap:")
-            .unwrap_or(SNAP_DEFAULT_MODEL)
-            .to_owned();
+    } else if let Some(model) = snap::model_of(backend_spec) {
+        let model = model?;
         Snap::new(&model)?;
         (
             None,
