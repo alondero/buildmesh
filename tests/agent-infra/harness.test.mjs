@@ -1973,9 +1973,12 @@ test('the product plan splits into frontend and Rust lanes that wait for the bui
   assert.equal(byId('browser-smoke').after, undefined);
   assert.deepEqual(both.filter(row => row.heavy).map(row => row.id), ['frontend-tests', 'rust-tests']);
   // Without a frontend build the mobile build opens the Rust lane, so nothing needs to wait.
-  const rustOnly = planGates(['src-tauri/src/lib.rs']);
+  const rustOnly = planGates(['src-tauri/src/services/mesh.rs']);
   assert.deepEqual(rustOnly.filter(row => row.lane === 'rust').map(row => row.id).slice(0, 2), ['mobile-build', 'rust-format']);
   assert.ok(rustOnly.filter(row => row.after).every(row => row.after.length === 0));
+  const contract = planGates(['src-tauri/src/lib.rs']);
+  assert.ok(contract.some(row => row.id === 'frontend-tests'), 'a contract file Vitest reads also runs the frontend lane');
+  assert.ok(contract.filter(row => row.lane === 'rust').every(row => row.id !== 'mobile-build'));
   assert.ok(planGates(['docs/page.md']).every(row => !['frontend', 'rust'].includes(row.lane)));
 });
 test('only the quick checks run before the lanes; the slow contract suites run beside the product lanes', () => {
@@ -2064,7 +2067,7 @@ test('overlapping heavy suites split the cores, and a lone one keeps the whole m
   assert.ok(slots * Number(threads) <= 12, `the Rust half of the machine runs ${slots} x ${threads} test threads`);
   assert.deepEqual(heavyGateEnv(byId('frontend-tests'), both, 1), { VITEST_MAX_WORKERS: '2' });
   assert.deepEqual(heavyGateEnv(byId('lint'), both, 24), {});
-  for (const paths of [['src/owner.ts'], ['src-tauri/src/lib.rs']]) {
+  for (const paths of [['src/owner.ts'], ['src-tauri/src/services/mesh.rs']]) {
     const lone = planGates(paths);
     for (const row of lone.filter(item => item.heavy)) assert.deepEqual(heavyGateEnv(row, lone, 24), {}, row.id);
   }
