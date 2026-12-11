@@ -55,6 +55,11 @@ one open request) uses `useMinWidth`, which follows `matchMedia`.
   cancellable 120 ms delay, covering the diagonal path from trigger to submenu;
   every other close is immediate. Focus uses `preventScroll` so scrolling
   ancestors do not jump.
+- **`useViewportClamp`** shifts non-portaled dropdowns upward when they
+  overflow the viewport's bottom edge. It uses the individual `translate`
+  property because entrance animations own `transform`, measures on mount, and
+  re-measures when the menu content or viewport resizes, so callers do not pass
+  dependency arrays.
 - **`useAnchoredPosition`** positions fixed, portal-friendly menus in viewport
   coordinates, follows the trigger while ancestors scroll (one animation frame
   per burst) and re-measures when the content resizes. `constrainToViewport`

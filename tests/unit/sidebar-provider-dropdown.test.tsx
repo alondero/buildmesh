@@ -194,7 +194,7 @@ describe('ProviderDropdown', () => {
 
     render(<ProviderDropdown dropdownKey="mesh-1" providers={PROVIDERS} onSelect={() => {}} />);
     const menu = document.querySelector('[data-dropdown-for="mesh-1"]') as HTMLElement;
-    expect(menu.style.transform).toMatch(/translateY\(-/);
+    expect(menu.style.translate).toMatch(/0px -/);
     rectSpy.mockRestore();
   });
 });

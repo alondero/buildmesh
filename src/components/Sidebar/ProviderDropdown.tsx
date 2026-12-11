@@ -74,7 +74,7 @@ export function ProviderDropdown({ dropdownKey, providers, onSelect, onClose, me
   const noAgent = !hasSpawnableAgent(providers);
   const menuRef = useRef<HTMLDivElement>(null);
   const unusedRef = useRef<HTMLDivElement>(null);
-  useViewportClamp(anchorRef ? unusedRef : menuRef, [providers]);
+  useViewportClamp(anchorRef ? unusedRef : menuRef);
   useAnchoredPosition(anchorRef ?? unusedRef, menuRef, !!anchorRef, { align: 'end' });
   const dropdown = (
     <div
