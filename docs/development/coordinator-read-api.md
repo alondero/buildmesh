@@ -12,6 +12,12 @@ Status: current
 
 ## What this is
 
+### Mesh selection
+
+`GET /meshes` requires coordinator-read scope and lists every Mesh as
+`{"id": 1, "name": "core"}`, without its path or settings, so a Coordinator
+can choose the `mesh_id` for `POST /nodes/create`.
+
 ### Launch Configuration selection
 
 `GET /launch-configurations` requires coordinator-read scope and returns the
@@ -75,6 +81,82 @@ curl -sS -H "Authorization: Bearer $TOKEN" http://127.0.0.1:1992/nodes | jq '.[0
 
 If you get a 401 you have the wrong token (or haven't enabled the API).
 If you get a 200, you are driving the Coordinator surface.
+
+## Use it as an MCP server
+
+The same surface is an MCP server at `POST /mcp` on the same port
+([ADR-0071](../adr/0071-coordinator-mcp-endpoint.md)). It uses MCP's
+streamable HTTP transport without sessions or SSE: every request is one
+JSON-RPC message answered with one JSON response, and `GET /mcp` answers `405`.
+Protocol versions `2025-11-25`, `2025-06-18` and `2025-03-26` are accepted.
+
+Authorization is the same as for the HTTP routes: enable the API and present a
+coordinator token as `Authorization: Bearer`. A read token sees the read tools;
+a drive token also sees the drive tools. The Admin (mobile) token is refused.
+
+| Tool | Scope | Same as |
+|---|---|---|
+| `list_nodes` | read | `GET /nodes` |
+| `get_node` (`node_id`) | read | one element of `GET /nodes` |
+| `get_node_log` (`node_id`, optional `tail`) | read | `GET /nodes/{id}/log?tail=N` |
+| `list_launch_configurations` | read | `GET /launch-configurations` |
+| `list_meshes` | read | `GET /meshes` |
+| `spawn_node` (`mesh_id`, `configuration_id`, `operation_key`, optional `prompt`, `login_id`) | drive | `POST /nodes/create` |
+| `send_prompt` (`node_id`, `prompt`, `idempotency_key`) | drive | `POST /nodes/{id}/prompt` |
+
+A successful tool returns the route's JSON body as text. A route error is a
+tool result with `isError: true` and a JSON text carrying `http_status`,
+`error` and, when the route asked for a retry, `retry_after_seconds`. A `503`
+is retryable and never means the fleet is empty. `spawn_node` requires an
+`operation_key` (the HTTP route keeps it optional for older phone clients);
+reuse the same key, or the same `idempotency_key` for `send_prompt`, when
+retrying one action.
+
+`spawn_node`'s `configuration_id` is the `id` of any row from
+`list_launch_configurations`: a harness default such as `claude`, or a saved
+Launch Configuration. The tool sends the same `provider` and
+`configuration_id` pair the phone sends for that row.
+
+### Add it to Claude Code
+
+Keep the token out of files you commit. Put it in an environment variable and
+add the server at user scope. The shell expands the variable when you run the
+command, so the token is stored in your user-level Claude Code configuration
+(`~/.claude.json`), not in the project:
+
+```bash
+export BUILDMESH_COORDINATOR_TOKEN="<paste-the-token>"
+claude mcp add --scope user --transport http buildmesh http://127.0.0.1:1992/mcp --header "Authorization: Bearer ${BUILDMESH_COORDINATOR_TOKEN}"
+```
+
+### Add it to another MCP client
+
+Any client that supports streamable HTTP with custom headers can use the
+endpoint. Many accept this configuration shape; replace the port with `2992`
+for the dev profile. `${BUILDMESH_COORDINATOR_TOKEN}` is expanded by clients
+that support environment variables in their configuration, such as Claude
+Code's `.mcp.json`. Other clients send the text literally, so paste the token
+there instead, in a file you do not commit:
+
+```json
+{
+  "mcpServers": {
+    "buildmesh": {
+      "type": "http",
+      "url": "http://127.0.0.1:1992/mcp",
+      "headers": { "Authorization": "Bearer ${BUILDMESH_COORDINATOR_TOKEN}" }
+    }
+  }
+}
+```
+
+Clients that support only stdio, or that require SSE replies, are not
+supported. A browser page on another origin is refused with `403`, because the
+server rejects cross-origin writes.
+
+Buildmesh does not add this server or a token to the Agent Nodes it spawns.
+To let a node coordinate others, add the server to that harness yourself, and
+give it a read token unless it must drive.
 
 ## The two endpoints
 
@@ -333,8 +415,9 @@ Out of scope for this PRD, deferred by design (see ADR-0008):
 - **Driving nodes.** Sending prompts is the **drive-side PRD** (#313), which
   depends on the `#178` `AgentDriver`. A read token cannot drive a node
   even if the drive surface later lands.
-- **A native MCP server.** Plain JSON-over-HTTP is the wire format *now*;
-  a thin MCP server is the fast-follow once the read model is proven.
+- **MCP sessions, SSE streams or resource subscriptions.** The MCP endpoint
+  is stateless tools only; pushing attention changes to a client is future
+  work (ADR-0071).
 - **Parsing the rendered terminal/TUI.** The transcript is the read source;
   the terminal is for humans.
 - **Transcript enrichment for providers without a reader.** Kimi and Terminal
@@ -370,6 +453,8 @@ These do not block adoption, but a Coordinator may want to know about them:
 - `src-tauri/src/services/transcript_reader/` — the JSONL parser (quarantines
   all Claude-Code-format brittleness)
 - `src-tauri/src/http/routes/coordinator.rs` — thin route handlers
+- `src-tauri/src/http/routes/mcp.rs` — the MCP JSON-RPC endpoint and its
+  tool table, over the same route cores
 - `src-tauri/src/http/mod.rs` — dispatcher with the off-by-default auth gate
 - `src/components/AppSettings/RemoteAccessPane.tsx` — the Coordinator Read
   API settings section (owns its state since issue #1880 split the Settings

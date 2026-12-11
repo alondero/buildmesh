@@ -108,17 +108,17 @@ Legend: ✅ advertised, ❌ not advertised. Column shorthand:
 | MiniMax Code | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ❌ | ❌ | ✅ | ✅ | ❌ | Session-only `--model` verified in native Windows help; `UserPromptSubmit` resumes work using the 0.6.13 hook contract; see the [capability review](mcode-harness-capabilities.md) for delivery evidence and platform limits |
 | DeepSeek Harness | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ | ❌ | ❌ | Capabilities deliberately gated (no validated profile) |
 | Command Code | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ❌ | Stop hook needs Command Code 0.26.22+ |
-| Freebuff | ✅ | ✅ | ❌ | ❌ | ❌ | ❌ | ✅ | ❌ | ✅ | ✅ | ❌ | ❌ | No `--model`/`--effort` flags: the adapter seeds a per-node `settings.json` and `FREEBUFF_CONFIG_DIR`; unknown ids or per-model effort mismatches are silently dropped; initial prompts are typed after startup |
+| Freebuff | ✅ | ✅ | ❌ | ❌ | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ❌ | ❌ | No `--model`/`--effort` flags: the adapter seeds a per-node `settings.json` and `FREEBUFF_CONFIG_DIR`; unknown ids or per-model effort mismatches are silently dropped; no prompt argument, hook or headless mode, so initial prompts are typed after startup; the chat is bound to the node by seeding `chats/<session id>/chat-messages.json`, which is also the transcript; [deep dive](freebuff-harness-capabilities.md) |
 | Meta Muse | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ❌ | Native on Windows since Muse 1.3.0; workspace trust pre-provisioned (#1706); `--reasoning-effort` closed vocabulary (#1704) |
 | Cline | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ❌ | Native Provider; hook delivers turn completion only (no clean-exit dispatch); reader over `<id>.messages.json` (#1776) |
-| Perch | ✅ | ✅ | ❌ | ❌ | ❌ | ❌ | ✅ | ❌ | ✅ | ✅ | ❌ | ❌ | Resume via `--thread`; closed `--effort`; [deep dive](perch-harness-capabilities.md) |
-| Devin | ✅ | ✅ | ✅ | ❌ | ❌ | ❌ | ✅ | ❌ | ❌ | ✅ | ✅ | ❌ | `-- <prompt>` prefill; result-file completion in Circuits; [deep dive](devin-harness-capabilities.md) |
+| Perch | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ❌ | ❌ | Resume via `--thread`; model and closed effort set through a per-node settings directory; attention through Perch's state report (2.4.147+); no interactive prompt argument; [deep dive](perch-harness-capabilities.md) |
+| Devin | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ❌ | ❌ | ✅ | ✅ | ❌ | `-- <prompt>` prefill; result-file completion in Circuits; [deep dive](devin-harness-capabilities.md) |
 | Terminal | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ | Plain shell; the only `PlainShell` launch mode |
 
-Ten harnesses are archive-resumable (Resume **and** Transcript): Claude Code,
-Codex, Cursor, Antigravity, OpenCode, Grok Code, MiniMax Code, Command Code, Meta
-Muse, and Cline. Kimi Code, Freebuff, and Perch support process resume
-but are **not** resumable from the archive picker because they have no
+Thirteen harnesses are archive-resumable (Resume **and** Transcript): Claude
+Code, Codex, Cursor, Antigravity, OpenCode, Grok Code, MiniMax Code, Command
+Code, Freebuff, Meta Muse, Cline, Perch, and Devin. Kimi Code supports process
+resume but is **not** resumable from the archive picker because it has no
 transcript reader. DeepSeek Harness and Terminal do not resume at all.
 
 ## Background inference
@@ -260,21 +260,27 @@ before.
 | Command Code | Attn hook | ✅ |
 | Meta Muse | Watcher | ✅ |
 | DeepSeek Harness | Result file | ✅ |
-| Freebuff | Result file | ✅ |
-| Perch | Result file | ✅ |
+| Freebuff | Native turn pull | ✅ |
+| Perch | Attn hook and native turn pull | ✅ |
 | Devin | Attn hook | ✅ |
 | Terminal | None (plain shell) | ❌ |
 
 Eligibility is necessary, not sufficient, and several ✅ rows are weaker than
 the rest:
 
-- **DeepSeek Harness, Freebuff and Perch** have no hook or watcher. Every Circuit
-  prompt asks them to write a result file when they finish, and that settled
-  file is their only turn signal (see
+- **DeepSeek Harness** has no hook, watcher or native pull. Every Circuit
+  prompt asks it to write a result file when it finishes, and that settled
+  file is its only turn signal (see
   [result-file turn completion](../development/circuit-session-observation.md#result-file-turn-completion)).
   It cannot report a question, a permission or background work, and a review
-  started on one of them as the source has to be moved past its first wait by
+  started on it as the source has to be moved past its first wait by
   hand, because that turn was not prompted by the Circuit.
+- **Freebuff** reports a finished turn only through its saved chat file, which
+  Freebuff writes when the turn ends. A Circuit pulls that file; nothing
+  reports a question, a permission or background work.
+- **Perch** reports working, waiting and finished to the node through its
+  state report, but a Circuit takes the finished turn from the thread document
+  it pulls, not from that report.
 - **Kimi Code** advertises a hook, but its CLI hook contract validation is still
   open (#1554, blocking #1369). Until that lands the gate admits Kimi on an
   unvalidated signal.
@@ -397,6 +403,6 @@ column here.
 - [Harness attention reliability audit](harness-attention-reliability.md) — per-harness hook evidence and remaining gaps
 - [User guide: harnesses and capabilities](../user-guide.md#harnesses-and-capabilities)
 - [Troubleshooting](../troubleshooting.md)
-- Per-harness deep dives: [Antigravity](agy-harness-capabilities.md), [Claude Code](claude-code-harness-capabilities.md), [Grok Code](grok-harness-capabilities.md), [MiniMax Code](mcode-harness-capabilities.md), [OpenCode](opencode-harness-capabilities.md), [Cline](cline-harness-capabilities.md), [Meta Muse](muse-harness-capabilities.md), [Perch](perch-harness-capabilities.md), [Devin](devin-harness-capabilities.md)
+- Per-harness deep dives: [Antigravity](agy-harness-capabilities.md), [Claude Code](claude-code-harness-capabilities.md), [Grok Code](grok-harness-capabilities.md), [MiniMax Code](mcode-harness-capabilities.md), [OpenCode](opencode-harness-capabilities.md), [Cline](cline-harness-capabilities.md), [Meta Muse](muse-harness-capabilities.md), [Perch](perch-harness-capabilities.md), [Freebuff](freebuff-harness-capabilities.md), [Devin](devin-harness-capabilities.md)
 - [Domain vocabulary](../../CONTEXT.md) — Agent Harness vs Model Provider
 - [AI context](../knowledge-primer.md)

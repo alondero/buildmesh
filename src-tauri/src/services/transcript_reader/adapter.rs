@@ -9,7 +9,8 @@ use std::path::{Path, PathBuf};
 
 use super::readers::{
     AgyAdapter, ClaudeCodeAdapter, ClineAdapter, CodexAdapter, CommandCodeAdapter, CursorAdapter,
-    DevinAdapter, GrokAdapter, McodeAdapter, MuseAdapter, OpenCode2Adapter, PerchAdapter,
+    DevinAdapter, FreebuffAdapter, GrokAdapter, McodeAdapter, MuseAdapter, OpenCode2Adapter,
+    PerchAdapter,
 };
 use super::types::{AssistantReport, Parsed, UnavailableReason};
 
@@ -123,6 +124,22 @@ pub(crate) trait TranscriptReader: Send + Sync {
         None
     }
 
+    fn is_whole_document(&self) -> bool {
+        false
+    }
+
+    fn whole_document_report(&self, _text: &str) -> Option<String> {
+        None
+    }
+
+    fn completed_turn_saved_at(
+        &self,
+        text: &str,
+        _saved_at_ms: i64,
+    ) -> Option<super::NativeTurnCompletion> {
+        self.completed_turn(text)
+    }
+
     /// Whether the latest turn ended because the user interrupted it, for a
     /// harness that records the interruption but sends no completion signal
     /// for it. `lines` is the transcript tail. Default `false`: no evidence.
@@ -188,8 +205,9 @@ static MCODE_ADAPTER: McodeAdapter = McodeAdapter;
 static MUSE_ADAPTER: MuseAdapter = MuseAdapter;
 static OPENCODE2_ADAPTER: OpenCode2Adapter = OpenCode2Adapter;
 static PERCH_ADAPTER: PerchAdapter = PerchAdapter;
+static FREEBUFF_ADAPTER: FreebuffAdapter = FreebuffAdapter;
 
-static ADAPTERS: [&'static dyn TranscriptAdapter; 12] = [
+static ADAPTERS: [&'static dyn TranscriptAdapter; 13] = [
     // The default adapter supplies token verification for compatible hooks.
     // This is NOT the
     // transcript-format resolver: `TranscriptFormat::for_harness` returns
@@ -208,6 +226,7 @@ static ADAPTERS: [&'static dyn TranscriptAdapter; 12] = [
     &MUSE_ADAPTER,
     &OPENCODE2_ADAPTER,
     &PERCH_ADAPTER,
+    &FREEBUFF_ADAPTER,
 ];
 
 /// Seam entry point: `catalog.dispatch(id)` proves the seam — not the old

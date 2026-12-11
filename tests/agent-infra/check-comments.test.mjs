@@ -21,7 +21,7 @@ test('recognizes comments in code and preserves comment-like literals', async ()
     ['workflow.yml', 'name: "a # b" # YAML\ntext: |\n  # data\n', ['# YAML']],
     ['.github/workflows/check.yml', 'steps:\n  - run: |\n      cat <<EOF\n      # data\n      EOF\n      # Bash\n  - shell: pwsh\n    run: |\n      # PowerShell\n',
       ['# Bash', '# PowerShell']],
-    ['.github/actions/install/action.yml', 'steps:\n  - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0\n  - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4\n  - run: echo ok # rationale\n',
+    ['.github/actions/install/action.yml', 'steps:\n  - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0\n  - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4\n  - uses: dtolnay/rust-toolchain@89b12181fb390509a0842a86cc55eeb8eb928c1d # stable\n  - run: echo ok # rationale\n',
       ['# rationale']],
     ['theme.toml', 'name = "a # b" # TOML', ['# TOML']],
     ['index.html', '<!-- HTML --><script>const s = "// literal"; // script\n</script><style>/* style */</style>',

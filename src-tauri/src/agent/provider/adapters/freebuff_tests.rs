@@ -91,7 +91,7 @@ fn capabilities_descriptor_shape() {
     assert!(caps.supports_model_override);
     assert!(caps.supports_effort_override);
     assert!(!caps.requires_attention_hook);
-    assert!(!caps.produces_readable_transcript);
+    assert!(caps.produces_readable_transcript);
     assert!(!caps.is_plain_terminal);
     assert_eq!(
         caps.effort_control,
@@ -163,7 +163,6 @@ fn seeded_settings_merge_the_pick_and_preserve_user_preferences() {
         Some(&canonical),
         Some("z-ai/glm-5.3-flash"),
         Some("low"),
-        None,
     )
     .unwrap();
 
@@ -188,7 +187,7 @@ fn seeded_settings_merge_the_pick_and_preserve_user_preferences() {
     assert!(generated.join("credentials.json").is_file());
     assert!(generated.join("device-key.json").is_file());
 
-    super::prepare_settings_dir(&generated, Some(&canonical), None, None, None).unwrap();
+    super::prepare_settings_dir(&generated, Some(&canonical), None, None).unwrap();
     let cleared: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(generated.join("settings.json")).unwrap())
             .unwrap();
@@ -220,17 +219,10 @@ fn clearing_an_override_drops_the_seeded_pick_without_canonical_settings() {
             canonical.map(|dir| dir.as_path()),
             Some("z-ai/glm-5.3-flash"),
             Some("low"),
-            None,
         )
         .unwrap();
-        super::prepare_settings_dir(
-            &generated,
-            canonical.map(|dir| dir.as_path()),
-            None,
-            None,
-            None,
-        )
-        .unwrap();
+        super::prepare_settings_dir(&generated, canonical.map(|dir| dir.as_path()), None, None)
+            .unwrap();
 
         let cleared: serde_json::Value = serde_json::from_str(
             &std::fs::read_to_string(generated.join("settings.json")).unwrap(),
@@ -254,7 +246,7 @@ fn unreadable_canonical_settings_surface_the_io_error() {
     let generated = temp.path().join("generated");
     std::fs::create_dir_all(canonical.join("settings.json")).unwrap();
 
-    let error = super::prepare_settings_dir(&generated, Some(&canonical), None, None, None)
+    let error = super::prepare_settings_dir(&generated, Some(&canonical), None, None)
         .expect_err("a canonical settings.json that cannot be read must not be swallowed");
     assert_ne!(error.kind(), std::io::ErrorKind::NotFound);
 }
@@ -271,7 +263,7 @@ fn effort_seeds_against_the_copied_model_when_only_effort_is_overridden() {
     )
     .unwrap();
 
-    super::prepare_settings_dir(&generated, Some(&canonical), None, Some("high"), None).unwrap();
+    super::prepare_settings_dir(&generated, Some(&canonical), None, Some("high")).unwrap();
 
     let settings: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(generated.join("settings.json")).unwrap())
@@ -283,44 +275,216 @@ fn effort_seeds_against_the_copied_model_when_only_effort_is_overridden() {
     );
 }
 
-#[test]
-fn resume_carries_the_most_recent_chat_into_a_new_node_directory() {
-    let temp = tempfile::tempdir().unwrap();
-    let canonical = temp.path().join("canonical");
-    let generated = temp.path().join("generated");
-    let chats = canonical.join("projects").join("repo").join("chats");
-    for (name, body) in [
-        ("2026-01-01T00-00-00.000Z", "older"),
-        ("2026-02-02T00-00-00.000Z", "newer"),
-    ] {
-        std::fs::create_dir_all(chats.join(name)).unwrap();
-        std::fs::write(chats.join(name).join("chat-messages.json"), body).unwrap();
-    }
-
-    super::prepare_settings_dir(
-        &generated,
-        Some(&canonical),
-        Some("z-ai/glm-5.3-flash"),
-        None,
-        Some("repo"),
-    )
-    .unwrap();
-
-    let copied = generated
+fn chat_file(store: &std::path::Path, chat: &str, name: &str) -> std::path::PathBuf {
+    store
         .join("projects")
         .join("repo")
         .join("chats")
-        .join("2026-02-02T00-00-00.000Z")
-        .join("chat-messages.json");
-    assert_eq!(std::fs::read_to_string(copied).unwrap(), "newer");
+        .join(chat)
+        .join(name)
+}
+
+fn save_chat(store: &std::path::Path, chat: &str, body: &str, saved_secs: u64) {
+    let messages = chat_file(store, chat, "chat-messages.json");
+    std::fs::create_dir_all(messages.parent().unwrap()).unwrap();
+    std::fs::write(&messages, body).unwrap();
+    std::fs::write(chat_file(store, chat, "run-state.json"), "{}").unwrap();
+    let saved = std::time::UNIX_EPOCH + std::time::Duration::from_secs(saved_secs);
+    for name in ["chat-messages.json", "run-state.json"] {
+        std::fs::File::options()
+            .write(true)
+            .open(chat_file(store, chat, name))
+            .unwrap()
+            .set_modified(saved)
+            .unwrap();
+    }
+}
+
+#[test]
+fn fresh_spawn_seeds_an_empty_chat_named_by_the_session_id() {
+    let temp = tempfile::tempdir().unwrap();
+    save_chat(
+        temp.path(),
+        "2026-02-02T00-00-00.000Z",
+        "[1]",
+        1_800_000_000,
+    );
+
+    super::bind_chat(
+        temp.path(),
+        None,
+        "repo",
+        super::ChatBinding::Fresh("sess-1"),
+    )
+    .unwrap();
+
+    let seeded = chat_file(temp.path(), "sess-1", "chat-messages.json");
+    assert_eq!(
+        std::fs::read_to_string(&seeded).unwrap(),
+        "[]",
+        "Freebuff 0.2.38 adopts --continue <id> only when the chat folder holds a message list"
+    );
     assert!(
-        !generated
-            .join("projects")
-            .join("repo")
-            .join("chats")
-            .join("2026-01-01T00-00-00.000Z")
-            .exists(),
-        "only the most recent chat is carried over"
+        !chat_file(temp.path(), "sess-1", "run-state.json").exists(),
+        "a fresh node must not inherit another chat's run state"
+    );
+    let seeded_at = std::fs::metadata(&seeded).unwrap().modified().unwrap();
+    let existing_at = std::fs::metadata(chat_file(
+        temp.path(),
+        "2026-02-02T00-00-00.000Z",
+        "chat-messages.json",
+    ))
+    .unwrap()
+    .modified()
+    .unwrap();
+    assert!(
+        seeded_at < existing_at,
+        "an unused seed must not become the folder's most recent chat"
+    );
+}
+
+#[test]
+fn binding_never_overwrites_a_chat_that_already_has_state() {
+    let temp = tempfile::tempdir().unwrap();
+    save_chat(temp.path(), "sess-1", "[\"kept\"]", 1_800_000_000);
+
+    for binding in [
+        super::ChatBinding::Fresh("sess-1"),
+        super::ChatBinding::Resume("sess-1"),
+    ] {
+        super::bind_chat(temp.path(), None, "repo", binding).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(chat_file(temp.path(), "sess-1", "chat-messages.json"))
+                .unwrap(),
+            "[\"kept\"]"
+        );
+    }
+}
+
+#[test]
+fn resume_of_an_unbound_node_adopts_the_most_recently_saved_chat() {
+    let temp = tempfile::tempdir().unwrap();
+    save_chat(
+        temp.path(),
+        "2026-01-01T00-00-00.000Z",
+        "[\"newer\"]",
+        1_800_000_500,
+    );
+    save_chat(
+        temp.path(),
+        "2026-02-02T00-00-00.000Z",
+        "[\"older\"]",
+        1_800_000_000,
+    );
+
+    super::bind_chat(
+        temp.path(),
+        None,
+        "repo",
+        super::ChatBinding::Resume("sess-9"),
+    )
+    .unwrap();
+
+    assert_eq!(
+        std::fs::read_to_string(chat_file(temp.path(), "sess-9", "chat-messages.json")).unwrap(),
+        "[\"newer\"]",
+        "the save time decides, as it does for Freebuff's own fallback, not the folder name"
+    );
+    assert!(chat_file(temp.path(), "sess-9", "run-state.json").is_file());
+}
+
+#[test]
+fn resume_with_no_stored_chat_seeds_an_empty_one() {
+    let temp = tempfile::tempdir().unwrap();
+
+    super::bind_chat(
+        temp.path(),
+        None,
+        "repo",
+        super::ChatBinding::Resume("sess-9"),
+    )
+    .unwrap();
+
+    assert_eq!(
+        std::fs::read_to_string(chat_file(temp.path(), "sess-9", "chat-messages.json")).unwrap(),
+        "[]"
+    );
+}
+
+#[test]
+fn resume_into_a_new_node_directory_adopts_the_chat_from_the_user_store() {
+    let temp = tempfile::tempdir().unwrap();
+    let canonical = temp.path().join("canonical");
+    let generated = temp.path().join("generated");
+    save_chat(
+        &canonical,
+        "2026-01-01T00-00-00.000Z",
+        "[\"older\"]",
+        1_800_000_000,
+    );
+    save_chat(
+        &canonical,
+        "2026-02-02T00-00-00.000Z",
+        "[\"newer\"]",
+        1_800_000_500,
+    );
+
+    super::bind_chat(
+        &generated,
+        Some(&canonical),
+        "repo",
+        super::ChatBinding::Resume("sess-9"),
+    )
+    .unwrap();
+    assert_eq!(
+        std::fs::read_to_string(chat_file(&generated, "sess-9", "chat-messages.json")).unwrap(),
+        "[\"newer\"]"
+    );
+
+    let rebound = temp.path().join("rebound");
+    save_chat(&canonical, "sess-9", "[\"bound\"]", 1_700_000_000);
+    super::bind_chat(
+        &rebound,
+        Some(&canonical),
+        "repo",
+        super::ChatBinding::Resume("sess-9"),
+    )
+    .unwrap();
+    assert_eq!(
+        std::fs::read_to_string(chat_file(&rebound, "sess-9", "chat-messages.json")).unwrap(),
+        "[\"bound\"]",
+        "the node's own chat wins over a more recent chat of another session"
+    );
+}
+
+#[test]
+fn a_session_id_that_is_not_a_folder_name_is_left_unbound() {
+    let temp = tempfile::tempdir().unwrap();
+    for id in ["", "..", "a/b", r"a\b"] {
+        super::bind_chat(temp.path(), None, "repo", super::ChatBinding::Fresh(id)).unwrap();
+    }
+    assert!(!temp.path().join("projects").exists());
+}
+
+#[test]
+fn the_transcript_is_the_most_recently_saved_copy_of_the_session_chat() {
+    let temp = tempfile::tempdir().unwrap();
+    let canonical = temp.path().join("canonical");
+    let node = temp.path().join("node");
+    assert_eq!(
+        super::newest_chat_messages(&[canonical.clone(), node.clone()], "repo", "sess-1"),
+        None
+    );
+    save_chat(
+        &canonical,
+        "sess-1",
+        "[\"before the switch\"]",
+        1_800_000_000,
+    );
+    save_chat(&node, "sess-1", "[\"after the switch\"]", 1_800_000_500);
+    assert_eq!(
+        super::newest_chat_messages(&[canonical, node.clone()], "repo", "sess-1"),
+        Some(chat_file(&node, "sess-1", "chat-messages.json"))
     );
 }
 
@@ -406,6 +570,9 @@ fn resume_prepare_wires_resume_args() {
 }
 
 #[test]
-fn produces_readable_transcript_is_false() {
-    assert!(!FREEBUFF.descriptor().produces_readable_transcript);
+fn chat_files_are_a_readable_transcript_and_a_native_turn_pull() {
+    let caps = crate::agent::capabilities::capabilities_for(&FREEBUFF);
+    assert!(caps.produces_readable_transcript);
+    assert!(caps.supports_native_turn_pull);
+    assert!(!caps.requires_attention_hook);
 }

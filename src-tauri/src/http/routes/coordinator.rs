@@ -41,14 +41,29 @@ pub fn list_nodes_json() -> Result<Response, Unavailable> {
     let rows = ReadOutcome::ok_or_unavailable(db::list_coordinator_node_rows()).into_result()?;
     let digests: Vec<_> = rows
         .iter()
-        .map(|(node, mesh, changed)| {
-            let tail = enrichment::digest_enrichment(node);
-            let mut digest = node_digest::layered(node, mesh, *changed, tail.as_ref());
-            digest.observed_session_telemetry = enrichment::observed_session_telemetry(node);
-            digest
-        })
+        .map(|(node, mesh, changed)| layered_digest(node, mesh, *changed))
         .collect();
     serialized("200 OK", &digests).map_err(Unavailable::Read)
+}
+
+pub fn node_json(node_id: i64) -> Result<Response, Unavailable> {
+    let rows = ReadOutcome::ok_or_unavailable(db::list_coordinator_node_rows()).into_result()?;
+    let (node, mesh, changed) = rows
+        .iter()
+        .find(|(node, _, _)| node.id == node_id)
+        .ok_or(Unavailable::Absent)?;
+    serialized("200 OK", &layered_digest(node, mesh, *changed)).map_err(Unavailable::Read)
+}
+
+fn layered_digest(
+    node: &crate::models::AgentNode,
+    mesh: &str,
+    changed: chrono::DateTime<chrono::Utc>,
+) -> node_digest::NodeDigest {
+    let tail = enrichment::digest_enrichment(node);
+    let mut digest = node_digest::layered(node, mesh, changed, tail.as_ref());
+    digest.observed_session_telemetry = enrichment::observed_session_telemetry(node);
+    digest
 }
 
 /// `GET /nodes/{id}/log?tail=N` → the raw recent transcript turns for one node.
@@ -135,9 +150,11 @@ fn validate_drive_request<'a>(
 /// - written → `200 {"verdict":..,"idempotency_key":..,"replayed":..}`
 /// - duplicate key → `200` replaying the original verdict, no second write
 pub async fn prompt(req: &ParsedRequest) -> Response {
-    let node_id = req.id0();
+    prompt_body(req.id0(), &req.body).await
+}
 
-    let parsed: PromptRequest = match serde_json::from_slice(&req.body) {
+pub async fn prompt_body(node_id: i64, body: &[u8]) -> Response {
+    let parsed: PromptRequest = match serde_json::from_slice(body) {
         Ok(r) => r,
         Err(e) => {
             return Response::json_error("400 Bad Request", &format!("Invalid JSON: {}", e));
