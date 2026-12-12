@@ -12,7 +12,7 @@ export interface RecentEntry {
 function isRecentEntry(value: unknown): value is RecentEntry {
   if (typeof value !== 'object' || value === null) return false;
   const entry = value as Record<string, unknown>;
-  return typeof entry.id === 'string' && typeof entry.at === 'number' && Number.isFinite(entry.at);
+  return typeof entry.id === 'string' && typeof entry.at === 'number' && Number.isFinite(new Date(entry.at).getTime());
 }
 
 export function loadRecentItems(): RecentEntry[] {

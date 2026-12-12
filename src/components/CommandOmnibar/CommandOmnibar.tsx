@@ -20,6 +20,7 @@
  * drops the user straight back into the terminal (or input) they came from.
  */
 import {
+  type ComponentType,
   useEffect,
   useMemo,
   useRef,
@@ -348,7 +349,7 @@ function OmnibarPalette({ mode, onClose }: { mode: OmnibarMode; onClose: () => v
       moveTileHighlight(e.key === 'ArrowDown' ? 'down' : 'up');
       return;
     }
-    if (showToolGroups && query === '' && results.length === 0) {
+    if (showToolGroups && results.length === 0) {
       if (e.key === 'Enter') {
         e.preventDefault();
         const recent = shownRecents[clampedEntry];
@@ -827,26 +828,20 @@ function RecentSection({
         {entries.map(({ item, at }, index) => {
           const active = index === activeIndex;
           return (
-            <button
+            <DestinationRow
               key={item.id}
               id={recentRowId(index)}
-              type="button"
               data-testid={recentRowId(index)}
               data-active={active || undefined}
-              title={item.subtitle ? `${item.label}: ${item.subtitle}` : item.label}
+              icon={recentIconFor(item)}
+              label={item.label}
+              description={item.subtitle}
+              active={active}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => onSelect(item)}
               onFocus={() => onFocusEntry(index)}
-              className={`flex min-h-[24px] w-full items-center gap-2 rounded-md border-l-2 px-2 py-1 text-left text-label transition-colors ${
-                active
-                  ? 'border-l-accent-cyan bg-bg-selection text-text-primary'
-                  : 'border-l-transparent text-text-primary hover:bg-bg-card-hover'
-              }`}
-            >
-              <RecentIcon item={item} />
-              <span className="min-w-0 flex-1 truncate font-medium">{item.label}</span>
-              <span className="shrink-0 text-micro text-text-muted">{formatRelativeAge(new Date(at), now)}</span>
-            </button>
+              trailing={<span className="shrink-0 text-micro text-text-muted">{formatRelativeAge(new Date(at), now)}</span>}
+            />
           );
         })}
       </div>
@@ -854,16 +849,11 @@ function RecentSection({
   );
 }
 
-function RecentIcon({ item }: { item: IndexedItem }) {
+function recentIconFor(item: IndexedItem): ComponentType<{ className?: string }> {
   const tab = item.id.startsWith('command:probe-') ? item.id.slice('command:probe-'.length) : undefined;
-  const definition = tab !== undefined && tab in PROBE_TAB_DEFINITIONS
-    ? PROBE_TAB_DEFINITIONS[tab as ProbeTab]
-    : undefined;
-  if (definition) {
-    const Icon = definition.icon;
-    return <Icon className="h-4 w-4 shrink-0 text-text-secondary" />;
-  }
-  return <HistoryGlyph className="h-4 w-4 shrink-0 text-text-secondary" />;
+  return tab !== undefined && tab in PROBE_TAB_DEFINITIONS
+    ? PROBE_TAB_DEFINITIONS[tab as ProbeTab].icon
+    : HistoryGlyph;
 }
 
 function KeyHints({ scoped }: { scoped: boolean }) {

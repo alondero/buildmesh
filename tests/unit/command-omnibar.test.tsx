@@ -1530,3 +1530,26 @@ describe('CommandOmnibar — recent storage and accessibility details', () => {
     expect(hints()).toContain('Complete');
   });
 });
+
+describe('CommandOmnibar — recent promotion in large domains', () => {
+  it('promotes a recent item that sits past the result limit in a bare tab', () => {
+    const many = Array.from({ length: 40 }, (_, i) => ({ ...node, id: 100 + i, name: `bulk-node-${i}`, position: i }));
+    seedAgentNodes(many, null);
+    const last = many[many.length - 1];
+    localStorage.setItem(RECENT_STORAGE_KEY, JSON.stringify([{ id: `node:${last.id}`, at: Date.now() }]));
+    render(<CommandOmnibar />);
+    openOmnibar('files');
+    type('@');
+    expect(options()[0].textContent).toMatch(/^bulk-node-39/);
+    type('@ ');
+    expect(options()[0].textContent).toMatch(/^bulk-node-39/);
+  });
+
+  it('drops stored timestamps outside the valid date range', () => {
+    localStorage.setItem(RECENT_STORAGE_KEY, JSON.stringify([
+      { id: `node:${node.id}`, at: 9e15 },
+      { id: 'command:git-sync', at: Date.now() },
+    ]));
+    expect(loadRecentItems().map((entry) => entry.id)).toEqual(['command:git-sync']);
+  });
+});
