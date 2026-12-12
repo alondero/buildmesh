@@ -54,7 +54,6 @@ import { useProbeResource, type ProbeLoadContext } from '../../lib/probeResource
  */
 
 import { useEffect, useState, useCallback } from 'react';
-import { deleteMeshWithCleanup } from '../../lib/meshLifecycle';
 import { formatError } from '../../lib/errorUtils';
 import { addToast } from '../../stores/toastStore';
 import { useMeshStore } from '../../stores/meshStore';
@@ -111,8 +110,10 @@ export function ProjectSettingsTab() {
   const mesh = useMeshStore((s) =>
     activeMeshId !== null ? s.meshesById.get(activeMeshId) : undefined
   );
+  // Delete Mesh. The store's `deleteMesh` calls `delete_mesh` and refetches
+  // the mesh list; `toggleProbe` closes the probe on success, matching the
   // legacy `closePropertiesPanel()` behaviour.
-  const deleteMesh = deleteMeshWithCleanup;
+  const deleteMesh = useMeshStore((s) => s.deleteMesh);
   const toggleProbe = useUIStore((s) => s.toggleProbe);
 
   // ── The editing session (issue #2242) ──────────────────────────────────
