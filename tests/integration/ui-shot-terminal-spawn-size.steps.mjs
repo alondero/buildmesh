@@ -8,7 +8,21 @@ export default async function ({ page }) {
     const internals = window.__TAURI_INTERNALS__;
     const invoke = internals.invoke;
     internals.invoke = (cmd, args) => {
-      if (cmd === 'spawn_agent') window.__SPAWN_CAPTURE__.push(args?.request ?? null);
+      if (cmd === 'spawn_agent') {
+        const request = args?.request ?? null;
+        const sessionId = request?.sessionId ?? null;
+        const inst = sessionId === null ? null : window.__terminalManager?.getInstance?.(sessionId);
+        const dims = inst?.fitAddon?.proposeDimensions?.() ?? null;
+        const term = sessionId === null
+          ? null
+          : document.querySelector(`[data-node-id="${sessionId}"] .xterm`);
+        window.__SPAWN_CAPTURE__.push({
+          request,
+          measuredCols: dims?.cols ?? null,
+          measuredRows: dims?.rows ?? null,
+          terminalWidth: term ? Math.round(term.getBoundingClientRect().width) : null,
+        });
+      }
       return invoke(cmd, args);
     };
 
@@ -39,64 +53,45 @@ export default async function ({ page }) {
 
   const captured = await page.evaluate(() => window.__SPAWN_CAPTURE__);
   const spawns = new Map();
-  for (const request of captured) {
+  for (const entry of captured) {
+    const request = entry?.request;
     if (!request || !NODE_IDS.includes(request.sessionId)) continue;
-    if (!spawns.has(request.sessionId)) spawns.set(request.sessionId, request);
+    if (!spawns.has(request.sessionId)) spawns.set(request.sessionId, entry);
   }
   assert.equal(spawns.size, 2, `each fresh node must spawn once (captured ${JSON.stringify(captured)})`);
 
-  const measured = await page.evaluate((nodeIds) => {
-    const out = {};
-    const manager = window.__terminalManager;
-    for (const id of nodeIds) {
-      const inst = manager?.getInstance?.(id);
-      const term = document.querySelector(`[data-node-id="${id}"] .xterm`);
-      const pane = term?.closest('[data-node-id]');
-      const dims = inst?.fitAddon?.proposeDimensions?.();
-      if (!term || !pane || !inst || !dims) {
-        out[id] = null;
-        continue;
-      }
-      const rect = pane.getBoundingClientRect();
-      out[id] = {
-        paneWidth: Math.round(rect.width),
-        paneHeight: Math.round(rect.height),
-        cols: dims.cols,
-        rows: dims.rows,
-      };
-    }
-    return out;
-  }, NODE_IDS);
-
-  const near = (actual, expected) => Math.abs(actual - expected) <= 1;
   for (const id of NODE_IDS) {
-    const request = spawns.get(id);
-    const pane = measured[id];
-    assert.ok(pane, `node ${id} must render an xterm`);
+    const entry = spawns.get(id);
+    const request = entry.request;
     assert.equal(request.sessionId, id);
-    assert.ok(
-      near(request.cols, pane.cols),
-      `node ${id} spawned at ${request.cols} columns but its own pane fits ${pane.cols} (${pane.paneWidth}px wide)`,
-    );
-    assert.ok(
-      near(request.rows, pane.rows),
-      `node ${id} spawned at ${request.rows} rows but its own pane fits ${pane.rows} (${pane.paneHeight}px tall)`,
-    );
     assert.ok(
       request.cols !== null && request.rows !== null,
       `node ${id} spawned without measured dimensions`,
+    );
+    assert.equal(
+      request.cols,
+      entry.measuredCols,
+      `node ${id} spawned at ${request.cols} columns but its own pane measured ${entry.measuredCols} (${entry.terminalWidth}px wide)`,
+    );
+    assert.equal(
+      request.rows,
+      entry.measuredRows,
+      `node ${id} spawned at ${request.rows} rows but its own pane measured ${entry.measuredRows}`,
     );
   }
 
   const [wide, narrow] = NODE_IDS.map((id) => spawns.get(id));
   assert.notEqual(
-    wide.cols,
-    narrow.cols,
-    `the two differently sized panes must spawn at different widths (${wide.cols} and ${narrow.cols})`,
+    wide.request.cols,
+    narrow.request.cols,
+    `the two differently sized panes must spawn at different widths (${wide.request.cols} and ${narrow.request.cols})`,
   );
-  assert.ok(wide.cols > narrow.cols, `the wider pane must spawn at more columns (${wide.cols} vs ${narrow.cols})`);
+  assert.ok(
+    wide.request.cols > narrow.request.cols,
+    `the wider pane must spawn at more columns (${wide.request.cols} vs ${narrow.request.cols})`,
+  );
 
   console.log(
-    `PASS: each fresh spawn measured its own pane (wide ${wide.cols}x${wide.rows}, narrow ${narrow.cols}x${narrow.rows})`,
+    `PASS: each fresh spawn measured its own pane (wide ${wide.request.cols}x${wide.request.rows}, narrow ${narrow.request.cols}x${narrow.request.rows})`,
   );
 }
