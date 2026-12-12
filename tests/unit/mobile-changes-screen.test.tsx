@@ -99,7 +99,7 @@ describe("mobile ChangesScreen status badges", () => {
     const renamedButton = screen.getByTestId("changes-file-renamed.ts");
     const renamedBadge = renamedButton.querySelector("span");
     expect(renamedBadge?.textContent).toBe("R");
-    expect(renamedBadge?.style.color).toBe("rgb(139, 92, 246)"); // #8b5cf6
+    expect(renamedBadge?.style.color).toBe("rgb(196, 181, 253)");
 
     const untrackedButton = screen.getByTestId("changes-file-untracked.ts");
     const untrackedBadge = untrackedButton.querySelector("span");
