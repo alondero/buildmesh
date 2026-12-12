@@ -200,10 +200,6 @@ describe('ui-shot mock mode', () => {
   }, TEST_DEADLINE_MS);
 
   it('sizes a fresh Agent Node PTY from its own pane, not the other pane or the 80x24 fallback', async () => {
-    // Issue #2896 — the jsdom auto-spawn test fakes FitAddon by measuring the
-    // first `.xterm` in the document, so it cannot catch the wrong pane
-    // furnishing the spawn dimensions. This case uses the real xterm and
-    // FitAddon in Chromium, with two differently sized panes.
     const folder = await mkdtemp(join(tmpdir(), 'buildmesh-ui-shot-spawn-size-'));
     try {
       const port = await freePort();

@@ -1,6 +1,3 @@
-// Issue #2896: two fresh (idle) Agent Nodes in the same mesh, so one workspace
-// render mounts two terminals at once. The steps file gives the two panes
-// different widths and reads the `spawn_agent` request each node sends.
 const nodeDefaults = {
   env: 'windows',
   provider: 'anthropic',

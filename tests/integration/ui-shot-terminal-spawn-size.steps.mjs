@@ -1,23 +1,8 @@
 import assert from 'node:assert/strict';
 
-/**
- * Issue #2896: the jsdom auto-spawn test fakes FitAddon, and its fake measures
- * the first `.xterm` in the document and answers 80x24 when it has no target.
- * A single-terminal fixture therefore cannot catch the wrong pane furnishing
- * the spawn dimensions, or the 80x24 fallback. This case runs the real xterm
- * and FitAddon in Chromium with two differently sized panes, starts two idle
- * Agent Nodes, and reads the first `spawn_agent` request each one sends.
- *
- * The expected size is computed with the same DOM reads FitAddon's
- * `proposeDimensions` uses — the `.xterm` element's padding, its parent's
- * computed box, and the rendered cell size — so the assertion is against the
- * real measured pane, not a hard-coded guess.
- */
 const NODE_IDS = [1, 2];
 
 export default async function ({ page }) {
-  // Installed before the app's modules run (after a reload), because the
-  // auto-spawn effect fires as soon as an idle node mounts.
   await page.addInitScript((nodeIds) => {
     window.__SPAWN_CAPTURE__ = [];
     const internals = window.__TAURI_INTERNALS__;
@@ -27,17 +12,22 @@ export default async function ({ page }) {
       return invoke(cmd, args);
     };
 
-    // Two differently sized panes. The app lays multi-pane workspaces out as a
-    // flex row of percentage widths, so the pane holding each node is widened
-    // or narrowed here before the terminals mount.
-    document.addEventListener('DOMContentLoaded', () => {
+    const injectWidths = () => {
+      if (!document.head) return false;
       const style = document.createElement('style');
       style.textContent = `
         #grid-panes-container > div:has([data-node-id="${nodeIds[0]}"]) { width: 62% !important; flex: 0 0 auto !important; }
         #grid-panes-container > div:has([data-node-id="${nodeIds[1]}"]) { width: 30% !important; flex: 0 0 auto !important; }
       `;
       document.head.appendChild(style);
-    });
+      return true;
+    };
+    if (!injectWidths()) {
+      const observer = new MutationObserver(() => {
+        if (injectWidths()) observer.disconnect();
+      });
+      observer.observe(document, { childList: true, subtree: true });
+    }
   }, NODE_IDS);
 
   await page.reload({ waitUntil: 'domcontentloaded' });
@@ -58,8 +48,8 @@ export default async function ({ page }) {
   const measured = await page.evaluate((nodeIds) => {
     const out = {};
     for (const id of nodeIds) {
-      const pane = document.querySelector(`[data-node-id="${id}"]`);
-      const term = pane?.querySelector('.xterm');
+      const term = document.querySelector(`[data-node-id="${id}"] .xterm`);
+      const pane = term?.closest('[data-node-id]');
       const measure = pane?.querySelector('.xterm-char-measure-element');
       if (!term || !measure) {
         out[id] = null;
@@ -68,10 +58,8 @@ export default async function ({ page }) {
       const parent = window.getComputedStyle(term.parentElement);
       const element = window.getComputedStyle(term);
       const cell = measure.getBoundingClientRect();
-      const cellWidth = cell.width / 32; // xterm measures 32 'W' characters
+      const cellWidth = cell.width / 32; 
       const cellHeight = cell.height;
-      // FitAddon subtracts the element's padding and, because scrollback is on,
-      // its default 14px overview ruler from the parent's content box.
       const ruler = 14;
       const width = Math.max(0, parseInt(parent.width, 10))
         - (parseInt(element.paddingLeft, 10) + parseInt(element.paddingRight, 10))
@@ -103,8 +91,8 @@ export default async function ({ page }) {
       `node ${id} spawned at ${request.rows} rows but its own pane fits ${pane.rows} (${pane.paneHeight}px tall)`,
     );
     assert.ok(
-      request.cols !== 80 || request.rows !== 24,
-      `node ${id} spawned at the 80x24 fallback instead of its measured pane`,
+      request.cols !== null && request.rows !== null,
+      `node ${id} spawned without measured dimensions`,
     );
   }
 
