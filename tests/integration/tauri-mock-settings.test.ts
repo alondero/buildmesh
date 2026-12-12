@@ -8,7 +8,7 @@ import { buildInitScript } from '../../scripts/ui-mock/tauri-mock.mjs';
 import { collectPageErrors } from '../../scripts/ui-shot-errors.mjs';
 import { startDevServer, stopDevServer } from '../../scripts/ui-shot-server.mjs';
 import { closeBrowser } from '../../scripts/ui-shot-close.mjs';
-import { NAVIGATION_TIMEOUT_MS } from '../../scripts/ui-shot-budgets.mjs';
+import { LAZY_SURFACE_TIMEOUT_MS, NAVIGATION_TIMEOUT_MS } from '../../scripts/ui-shot-budgets.mjs';
 
 it('renders Settings and prompt defaults in Chromium with the default mock IPC', async () => {
   const reservation = createServer();
@@ -34,9 +34,15 @@ it('renders Settings and prompt defaults in Chromium with the default mock IPC',
     await page.getByRole('button', { name: 'More', exact: true }).click();
     await page.getByTestId('titlebar-overflow-settings').click();
     const dialog = page.getByRole('dialog', { name: 'Settings', exact: true });
-    await browserExpect(dialog.getByRole('checkbox', { name: 'Confirm before quitting' })).toBeChecked();
+    // The first Settings render waits for the lazy Settings chunk, which is
+    // transformed on this click. Under the full suite's Vite load that takes
+    // more than Playwright's 5 s assertion default (#2876), so this wait is
+    // priced in scripts/ui-shot-budgets.mjs rather than left at the default.
+    await browserExpect(dialog.getByRole('checkbox', { name: 'Confirm before quitting' }))
+      .toBeChecked({ timeout: LAZY_SURFACE_TIMEOUT_MS });
     await dialog.getByRole('tab', { name: 'Launch Configurations', exact: true }).click();
-    await dialog.getByRole('textbox', { name: 'Claude default model', exact: true }).waitFor({ state: 'visible' });
+    await dialog.getByRole('textbox', { name: 'Claude default model', exact: true })
+      .waitFor({ state: 'visible', timeout: LAZY_SURFACE_TIMEOUT_MS });
     await dialog.getByRole('tab', { name: 'Prompts', exact: true }).click();
     const issue = dialog.getByTestId('probe-prompt-input-issue');
     await browserExpect(issue).toBeEnabled();

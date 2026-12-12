@@ -1,5 +1,4 @@
 {
-  "tests/integration/tauri-mock-settings.test.ts > renders Settings and prompt defaults in Chromium with the default mock IPC": 2876,
   "agent::provider::adapters::mcode::tests::attention_invocation_reaches_every_live_instance": 2628,
   "agent::provider::adapters::opencode_version::tests::private_commands_deliver_input_and_close_stdin": 3096,
   "agent::provider::adapters::opencode_version::tests::private_commands_drain_large_stdout_and_stderr_before_exit": 3096,
