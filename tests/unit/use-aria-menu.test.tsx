@@ -228,6 +228,42 @@ describe('useAriaMenu — WAI-ARIA keyboard contract', () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
+  it('calls the latest setActiveIndex after the caller swaps it (no stale closure)', () => {
+    // The keydown listener is attached once; the setter is read through a ref,
+    // so a caller that passes a new setter must have that one called.
+    const first = vi.fn();
+    const second = vi.fn();
+    const setterRef = { current: first };
+    function WithSwappedSetter() {
+      const rootRef = useRef<HTMLDivElement>(null);
+      const [activeIndex, setActiveIndex] = useState(0);
+      useAriaMenu({
+        rootRef,
+        itemCount: 3,
+        activeIndex,
+        setActiveIndex: setterRef.current,
+        onClose: () => {},
+      });
+      return (
+        <div ref={rootRef} role="menu">
+          {[0, 1, 2].map((i) => (
+            <button key={i} role="menuitem" tabIndex={activeIndex === i ? 0 : -1}>
+              item {i}
+            </button>
+          ))}
+        </div>
+      );
+    }
+    const { rerender } = render(<WithSwappedSetter />);
+    screen.getAllByRole('menuitem')[0].focus();
+    first.mockClear();
+    setterRef.current = second;
+    rerender(<WithSwappedSetter />);
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' });
+    expect(second).toHaveBeenLastCalledWith(1);
+    expect(first).not.toHaveBeenCalled();
+  });
+
   it('reads itemCount live from the latest render (no stale closure)', () => {
     // Re-render with `itemCount` dropping from 3 → 2 — the keydown
     // listener was attached on mount with itemCount=3 in the closure,
