@@ -1,84 +1,5 @@
 import { PROBE_TAB_DEFINITIONS } from '../../lib/probeContext';
 import { useProbeResource, type ProbeLoadContext } from '../../lib/probeResource';
-/**
- * GitPullRequestsTab — the Probe Panel's Pull Requests tab body.
- *
- * Sibling of `GitIssuesTab`: same dock-supplied header / close button, same
- * `useProbeContext` mesh scoping, same loading / error / empty skeleton. Lists
- * the active mesh's pull requests (open by default, with a toggle to closed)
- * and lets the user squash-merge a mergeable open PR straight from the panel.
- *
- * Lazy, page-at-a-time history
- * ----------------------------
- * `getRepoPulls` returns ONE page of 100 PRs plus a `next_cursor`. The tab
- * renders that page as soon as it arrives and offers "Load more", which reads
- * the next page with the cursor and appends it. The backend used to walk every
- * page (up to 10 sequential GraphQL round trips) before answering, so opening
- * the closed list on a repo with a long history waited on the whole walk
- * before showing a single row. Pages are kept on top of the first one across
- * mergeability re-polls; they are dropped when the mesh, filter, manual
- * refresh or a merge changes what the list means. `MAX_PR_PAGES` mirrors the backend's
- * page budget so a user-driven walk stays bounded like the old full read.
- *
- * Mergeability is a single cohesive query (issue #1529)
- * -----------------------------------------------------
- * `getRepoPulls` returns list fields plus `mergeable`/`mergeable_state`
- * inline via the backend's GraphQL PR-summaries connection — one HTTP
- * request per page, not one per PR. The panel never orchestrates per-row
- * enrichment calls. A draft PR is flagged without consulting mergeability.
- * Closed pages skip those per-PR fields entirely on the backend: the closed
- * view is read-only, and mergeability/checks are the expensive parts of the
- * query.
- *
- * Re-poll on `mergeable: null` (issue #419, preserved through #1529)
- * ------------------------------------------------------------------
- * GitHub computes mergeability asynchronously, so a fresh/updated PR can
- * arrive as `mergeable: null` (`UNKNOWN`). The load effect schedules ONE
- * shared timer that refetches the whole list (still a single IPC /
- * GraphQL page per attempt — the O(pages) contract holds on the retry
- * path too): first retry after 1.5s, then 3s, 4.5s, giving up after 3
- * re-polls (~9s total, mirroring the old per-PR budget). Past that the
- * row renders "Unknown" with an inline retry instead of sitting on
- * "Checking…" forever; the retry re-arms the budget and refetches.
- * Whole-list transport failures (rate limit, network) surface as the
- * panel-level error with manual retry. Stale list responses are dropped via
- * the `useAsyncEffect` abort signal when the mesh/filter changes.
- *
- * Merge strategy is the user's choice (`squash` / `merge` / `rebase` —
- * the ▾ half of the merge split button), sent to `merge_pr` and echoed
- * back in its success message; the default stays squash + delete branch,
- * which is what older callers (PrPill, mobile) still get. Gated behind an
- * inline confirm because it's an irreversible outward action. On success
- * the list refetches so the merged PR drops out of the open view.
- *
- * Read-oriented companion (issue #421): each row has a "View changes" button
- * that opens the PR's diff in the Center Workspace Diff Overlay
- * (`openDiff({ view: 'pr-list', source: 'pr', prNumber, … })`). The overlay
- * fetches via `getPrFiles` (GitHub's `/pulls/{n}/files`) and renders a
- * generous file list → click a file to see its patch. This complements the
- * merge action without overlapping it: merge writes, view reads.
- *
- * Spawn companion (issue #420): open PRs get a split spawn button (default
- * provider + ▾ picker) that mirrors `GitIssuesTab`'s issue-spawn flow. The
- * backend `create_pr_node` creates a `pending` node with the PR's head ref
- * stored in `branch` (and `source_pr` set) and starts the intent-driven
- * launch in the background — which fetches `origin/<head_ref>` and cuts
- * the worktree from it so the agent lands on the same commits the PR is
- * built from (worktree adoption, #36 follow-up). The dock stays open
- * after a successful spawn (matches the issue-tab behaviour, see memory
- * buildmesh-spawn-from-probe-keeps-dock-open).
- *
- * Read-the-body companion (issue #461): mirror of PR #459's
- * `GitIssuesTab` pattern. Body is clamped to 2 lines; clicking it flips
- * to a scrollable container (`max-h-48`, `whitespace-pre-wrap`,
- * `break-words`). Title is an `<a target="_blank" rel="noopener
- * noreferrer">` to `pr.url` — the title is the only open control — and the
- * empty-URL guard (defensive — `PullRequest.html_url` has no
- * `#[serde(default)]`, unlike the issue struct) renders the title as
- * a `<span>`. The expanded Set resets on every
- * load (mesh OR open/closed filter — PR numbers are not stable across
- * either boundary).
- */
 
 import { formatError } from '../../lib/errorUtils';
 import { useState, useCallback, useMemo, useRef, useEffect } from 'react';
@@ -685,11 +606,6 @@ export function GitPullRequestsTab() {
   };
 
   // Read-only "View changes" (issue #421). Always available — the diff is
-  // useful regardless of merge state, so we don't gate on `status.kind`.
-  // `view: 'pr-list'` opens the overlay on the PR's file list; clicking a
-  // file there drills into a single-file patch view. `nodeId` stays null
-  // because the PR's source branch may not exist locally; the overlay's
-  // auto-close is mesh-scoped only.
   const handleViewChanges = (pr: GitHubPullRequest) => {
     if (activeMeshId === null) return;
     openDiff({

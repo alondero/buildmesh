@@ -156,13 +156,11 @@ export function flushGridSearchPersistForTests(): void {
 
 export type DiffSource = 'head' | 'base' | 'pr';
 
-/** The lens every diff overlay captures at open time, for auto-close. */
 interface DiffLens {
   nodeId: number | null;
   meshId: number;
 }
 
-/** One file's diff over the local checkout (`vs HEAD` or `vs base`). */
 export interface FileDiffContext extends DiffLens {
   view: 'file';
   source: 'head' | 'base';
@@ -170,7 +168,6 @@ export interface FileDiffContext extends DiffLens {
   filePath: string;
 }
 
-/** One file's patch inside a pull request, fetched from GitHub. */
 export interface PrFileDiffContext extends DiffLens {
   view: 'pr-file';
   source: 'pr';
@@ -178,19 +175,12 @@ export interface PrFileDiffContext extends DiffLens {
   filePath: string;
 }
 
-/** A pull request's own file list — the overlay's entry view for a PR. */
 export interface PrFileListContext extends DiffLens {
   view: 'pr-list';
   source: 'pr';
   prNumber?: number;
 }
 
-/**
- * What the center diff overlay is showing. `view` names the surface
- * explicitly, so no caller has to encode "the PR's file list" as an empty
- * `filePath`, and a PR diff carries no local checkout root it never uses.
- */
-/** Both PR surfaces: the file list and one file's patch. */
 export type PrDiffContext = PrFileDiffContext | PrFileListContext;
 
 export type DiffContext = FileDiffContext | PrDiffContext;

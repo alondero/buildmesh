@@ -1,32 +1,3 @@
-/**
- * PrDiffView — issue #421.
- *
- * Renders a GitHub pull request's diff inside the Center Workspace Diff
- * Overlay (the surface #379 introduced for `source: 'head' | 'base'`). Has
- * two modes, switched by `diff.view`:
- *
- *   - **List view** (`view: 'pr-list'`): the PR's whole file list, each row
- *     clickable to drill into a single-file diff. Replaces the
- *     "click a file in the narrow 360px body" pattern with a generous
- *     center-workspace view.
- *   - **File view** (`view: 'pr-file'`): that one file's unified `patch`
- *     text, classified +/−/context line-by-line.
- *
- * The data comes from `GET /repos/{o}/{r}/pulls/{n}/files` via the
- * `get_pr_files` Tauri command, so the diff is independent of the local
- * repo state — the PR's head branch may not even exist locally, and that's
- * fine. We never call `useGitPathInvalidation` because there is no local
- * file watcher for a remote PR; the user gets a snapshot, like github.com.
- *
- * The component owns its own fetch + loading state because the
- * CenterDiffOverlay parent is intentionally source-agnostic — it sees
- * `DiffContext` and just routes.
- *
- * Issue #725: the patch body now flows through the same `<HunkBlock>` that
- * the desktop review surface uses (via `parsePatchIntoHunks`), so the
- * gutter widths and `/15` accent-fill opacity are uniform across all diff
- * surfaces.
- */
 
 import { formatError } from '../../lib/errorUtils';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -40,9 +11,6 @@ import { HunkBlock } from '../Diff/Diff';
 import { LoadingState } from '../shared/Spinner';
 
 interface PrDiffViewProps {
-  /** The PR lens — `prNumber` and `view` drive the fetch / render. `meshId` is
-   *  preserved by the caller so the overlay's auto-close (different mesh
-   *  selected) still works. */
   diff: PrDiffContext;
 }
 
