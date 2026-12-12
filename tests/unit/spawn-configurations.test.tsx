@@ -723,8 +723,14 @@ describe('Spawn configuration submenu placement', () => {
     render(<GroupedProviderMenu providers={[option]} onSelect={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Codex configurations', exact: true }));
     fireEvent.click(await screen.findByRole('menuitem', { name: /New configuration/ }));
+    // The catalog request comes from the dialog's mount effect. Awaiting the
+    // deferred promise proves the dialog opened, but under full-suite load the
+    // spy's call record is not guaranteed to be in place when that promise
+    // settles, so wait for the recorded call rather than checking it once
+    // (#2932). The wait still fails, with the same message, if the request is
+    // never issued.
+    await waitFor(() => expect(api.getHarnessModelCatalog).toHaveBeenCalledWith('codex'));
     await discovery.started;
-    expect(api.getHarnessModelCatalog).toHaveBeenCalledWith('codex');
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Exact' } });
     fireEvent.change(await screen.findByLabelText('Model'), { target: { value: 'gpt-a' } });
     fireEvent.change(screen.getByLabelText('Effort'), { target: { value: 'max' } });
