@@ -83,8 +83,6 @@ impl Lane {
 
 static GIT_LANE: LazyLock<Lane> = LazyLock::new(|| Lane::new("git-ipc", GIT_WORKERS));
 static CONTROL_LANE: LazyLock<Lane> = LazyLock::new(|| Lane::new("control-ipc", CONTROL_WORKERS));
-/// GitHub API reads. Kept apart from `GIT_LANE`: a 0.3-30 s network wait must
-/// not occupy a local git worker (issue #3135).
 static NETWORK_LANE: LazyLock<Lane> = LazyLock::new(|| Lane::new("network-ipc", NETWORK_WORKERS));
 
 #[derive(Clone, Copy)]
@@ -244,11 +242,14 @@ where
         BlockingLane::Git => spawn_lane(&GIT_LANE, BlockingLane::Git.metrics_name(), label, f)
             .await
             .map_err(|error| format!("{label} task failed: {error}"))?,
-        BlockingLane::Network => {
-            spawn_lane(&NETWORK_LANE, BlockingLane::Network.metrics_name(), label, f)
-                .await
-                .map_err(|error| format!("{label} task failed: {error}"))?
-        }
+        BlockingLane::Network => spawn_lane(
+            &NETWORK_LANE,
+            BlockingLane::Network.metrics_name(),
+            label,
+            f,
+        )
+        .await
+        .map_err(|error| format!("{label} task failed: {error}"))?,
         BlockingLane::Control => spawn_lane(
             &CONTROL_LANE,
             BlockingLane::Control.metrics_name(),
@@ -296,7 +297,13 @@ where
             spawn_lane(&GIT_LANE, BlockingLane::Git.metrics_name(), label, f).await
         }
         BlockingLane::Network => {
-            spawn_lane(&NETWORK_LANE, BlockingLane::Network.metrics_name(), label, f).await
+            spawn_lane(
+                &NETWORK_LANE,
+                BlockingLane::Network.metrics_name(),
+                label,
+                f,
+            )
+            .await
         }
         BlockingLane::Control => {
             spawn_lane(

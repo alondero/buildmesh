@@ -1,7 +1,5 @@
 use super::*;
 
-/// The lanes are process-wide statics, so a test that saturates one must not
-/// overlap another that measures it. The saturating tests in this module hold this lock.
 static LANE_SATURATION: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -198,49 +196,49 @@ fn github_api_reads_use_the_network_lane_not_the_git_lane() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn github_network_waits_do_not_delay_git_jobs() {
-    let _lane_saturation = LANE_SATURATION.lock().await;
-    use std::sync::{
-        atomic::{AtomicBool, AtomicUsize, Ordering},
-        Arc,
-    };
-    use std::time::{Duration, Instant};
+    use std::sync::{Arc, Condvar, Mutex};
 
-    let release = Arc::new(AtomicBool::new(false));
-    let parked = Arc::new(AtomicUsize::new(0));
+    let _lane_saturation = LANE_SATURATION.lock().await;
+    let gate = Arc::new((Mutex::new(false), Condvar::new()));
+    let (parked_tx, mut parked_rx) = tokio::sync::mpsc::unbounded_channel::<()>();
     let mut network = Vec::new();
     for _ in 0..NETWORK_WORKERS {
-        let release = Arc::clone(&release);
-        let parked = Arc::clone(&parked);
+        let gate = Arc::clone(&gate);
+        let parked_tx = parked_tx.clone();
         network.push(tokio::spawn(async move {
             run_blocking("get_repo_pulls", move || {
-                parked.fetch_add(1, Ordering::SeqCst);
-                while !release.load(Ordering::SeqCst) {
-                    std::thread::sleep(Duration::from_millis(5)); // allow-timing-assertion: release-flag poll; no assertion depends on its duration
+                let _ = parked_tx.send(());
+                let (lock, cv) = &*gate;
+                let mut open = lock.lock().unwrap();
+                while !*open {
+                    open = cv.wait(open).unwrap();
                 }
                 Ok::<(), String>(())
             })
             .await
         }));
     }
+    drop(parked_tx);
 
-    let wait_started = Instant::now();
-    while parked.load(Ordering::SeqCst) < NETWORK_WORKERS {
-        // allow-timing-assertion: saturation watchdog so a broken lane fails instead of hanging
-        assert!(
-            wait_started.elapsed() < Duration::from_secs(3),
-            "the network lane never saturated"
-        );
-        tokio::time::sleep(Duration::from_millis(5)).await;
-    }
+    tokio::time::timeout(std::time::Duration::from_secs(30), async {
+        for _ in 0..NETWORK_WORKERS {
+            parked_rx.recv().await.expect("network worker reported");
+        }
+    })
+    .await
+    .expect("the network lane never saturated");
 
-    // allow-timing-assertion: watchdog bound; the git job must start while the network workers are parked, and 500 ms is far above a healthy queue wait
     let git = tokio::time::timeout(
-        Duration::from_millis(500),
+        std::time::Duration::from_secs(10),
         run_blocking("get_git_status", || Ok::<(), String>(())),
     )
     .await;
 
-    release.store(true, Ordering::SeqCst);
+    {
+        let (lock, cv) = &*gate;
+        *lock.lock().unwrap() = true;
+        cv.notify_all();
+    }
     for handle in network {
         handle.await.unwrap().unwrap();
     }

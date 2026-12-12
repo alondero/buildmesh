@@ -1,9 +1,9 @@
 //! Injectable GitHub auth cache for `get_mesh_git_static`.
 //!
 //! Replaces the process-global `GH_AUTH_CACHE` / `GH_AUTH_CACHE_MISSES` statics
-//! (issue #1483). Each `GhAuthCache` owns its TTL'd slot and its miss counter,
-//! so tests can construct a per-fixture cache and drive it without contending
-//! on global state.
+//! (issue #1483). Each `GhAuthCache` owns its TTL'd `(Instant, bool)` slot and
+//! its miss counter, so tests can construct a per-fixture cache and drive it
+//! without contending on global state.
 //!
 //! Production wires a single `GhAuthCache::new()` via Tauri `manage` and the
 //! async command extracts it as `tauri::State<GhAuthCache>`. Tests construct
@@ -20,13 +20,9 @@ const GH_AUTH_CACHE_TTL: Duration = Duration::from_secs(30);
 struct Slot {
     stamp: Instant,
     value: bool,
-    /// The probe currently in flight, if any. Later callers wait on it instead
-    /// of starting another network round-trip (single-flight).
     flight: Option<Arc<Flight>>,
 }
 
-/// One in-flight auth probe. Waiters block on `done` until the leader stores
-/// the outcome; the mutex guarding the slot is never held across the probe.
 #[derive(Default)]
 struct Flight {
     outcome: Mutex<Option<bool>>,
@@ -61,9 +57,6 @@ fn lock_ignoring_poison<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
         .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-/// Clears the in-flight marker and wakes waiters when the leader finishes,
-/// including when `auth_fn` panics (waiters then see `false`, the same answer
-/// as an unavailable `gh`, and the next caller probes again).
 struct ProbeGuard<'a> {
     inner: &'a Inner,
     flight: &'a Flight,
@@ -153,10 +146,6 @@ impl GhAuthCache {
         self.0.misses.load(Ordering::Relaxed)
     }
 
-    /// Cached wrapper around `auth_fn`. Concurrent callers coalesce: the first
-    /// caller runs the probe, and callers that arrive meanwhile wait for its
-    /// outcome. The slot mutex is released before the probe runs, so a slow
-    /// `gh` call does not hold the slot lock while it runs.
     pub fn check(&self) -> bool {
         let flight = {
             let mut slot = lock_ignoring_poison(&self.0.slot);

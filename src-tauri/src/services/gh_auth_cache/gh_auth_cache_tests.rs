@@ -1,11 +1,9 @@
-//! Tests for `GhAuthCache`: TTL, backdating, clock control, and single-flight.
-
 use super::*;
 use std::sync::atomic::AtomicUsize;
+use std::sync::{mpsc, Condvar};
 use std::time::Duration;
 
 impl GhAuthCache {
-    /// Expire the entry so the next `check()` is a miss.
     pub fn expire_for_test(&self) {
         let mut slot = lock_ignoring_poison(&self.0.slot);
         let now = (self.0.now_fn)();
@@ -89,26 +87,42 @@ fn clone_shares_state() {
 #[test]
 fn concurrent_callers_coalesce_to_single_miss() {
     let calls = Arc::new(AtomicUsize::new(0));
+    let gate = Arc::new((Mutex::new(false), Condvar::new()));
+    let (started_tx, started_rx) = mpsc::channel();
     let cache = GhAuthCache::for_test_with_auth({
         let calls = Arc::clone(&calls);
+        let gate = Arc::clone(&gate);
         move || {
-            std::thread::sleep(Duration::from_millis(80)); // allow-timing-assertion: widens the window so callers join the in-flight probe; asserts on the miss count, not timing
             calls.fetch_add(1, Ordering::SeqCst);
+            let _ = started_tx.send(());
+            let (lock, cv) = &*gate;
+            let mut open = lock.lock().unwrap();
+            while !*open {
+                open = cv.wait(open).unwrap();
+            }
             true
         }
     });
-    let mut handles = Vec::new();
-    for _ in 0..5 {
+    let leader = {
         let c = cache.clone();
-        handles.push(std::thread::spawn(move || c.check()));
+        std::thread::spawn(move || c.check())
+    };
+    started_rx.recv().unwrap();
+    let followers: Vec<_> = (0..4)
+        .map(|_| {
+            let c = cache.clone();
+            std::thread::spawn(move || c.check())
+        })
+        .collect();
+    {
+        let (lock, cv) = &*gate;
+        *lock.lock().unwrap() = true;
+        cv.notify_all();
     }
-    for h in handles {
-        assert!(h.join().unwrap());
+    assert!(leader.join().unwrap());
+    for handle in followers {
+        assert!(handle.join().unwrap());
     }
-    assert_eq!(
-        cache.misses(),
-        1,
-        "5 concurrent callers on a cold cache must coalesce to 1 miss"
-    );
+    assert_eq!(cache.misses(), 1);
     assert_eq!(calls.load(Ordering::SeqCst), 1);
 }
