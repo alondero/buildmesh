@@ -34,8 +34,11 @@ grid splitters.
 
 `useResizeWidth` returns a callback ref and measures synchronously when React
 attaches it before first paint. The `ResizeObserver`'s first callback is
-asynchronous, so without that measurement a narrow pane would paint one frame
-at the widest header layout. The callback stores the host element in state,
+asynchronous, so without that measurement a pane would paint one frame at the
+wrong width. The hook starts at 0 and records the attached host's measurement
+whatever it is, zero included: a hidden or detached host is a real zero width,
+and callers read it as their narrowest layout. The callback stores the host
+element in state,
 so attaching a replacement host re-runs observer attachment explicitly. A width
 tier that must mount a different control (two mounted pickers would both answer
 one open request) uses `useMinWidth`, which follows `matchMedia`.
