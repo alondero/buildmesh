@@ -100,8 +100,6 @@ export function useResizable<T extends number | unknown[]>(
   const axisRef = useRef<ResizeAxis>('col');
   const throttleRef = useRef<ResizeThrottle>('sync');
   const lockBodyRef = useRef<boolean>(false);
-  // Whether *this* drag took the body lock. Releasing on the current option
-  // instead would leak the lock if the caller flips `lockBody` mid-drag.
   const bodyLockHeldRef = useRef<boolean>(false);
 
   if (isSplitter) {

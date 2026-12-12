@@ -362,10 +362,6 @@ describe('useResizable — splitter shape (issue #726)', () => {
   });
 
   it('REGRESSION (issue #3057): releases the body lock when lockBody flips mid-drag before unmount', () => {
-    // The unmount cleanup used to read the *current* `lockBody` option, so a
-    // caller that turned the lock off during a drag and then unmounted left
-    // `cursor: col-resize` and `user-select: none` on the body. The hook now
-    // records whether this drag took the lock and releases on that record.
     const captured: { current: ReturnType<typeof useResizable<number[]>> | null } = { current: null };
 
     function Probe({ lockBody }: { lockBody: boolean }) {
@@ -392,7 +388,6 @@ describe('useResizable — splitter shape (issue #726)', () => {
     expect(document.body.style.cursor).toBe('col-resize');
     expect(document.body.style.userSelect).toBe('none');
 
-    // The caller drops the lock option while the drag is still in flight.
     view.rerender(<Probe lockBody={false} />);
     act(() => {
       view.unmount();
