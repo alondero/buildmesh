@@ -1303,11 +1303,8 @@ describe('GitPullRequestsTab', () => {
     );
 
     // The overlay's DiffContext should pin this PR via source: 'pr' and
-    // `filePath: ''` (list mode — click a file in the overlay to drill in).
-    // `nodeId: null` because the PR's source branch may not exist locally.
     expect(useUIStore.getState().activeDiffFile).toEqual({
-      filePath: '',
-      rootPath: MESH.path,
+      view: 'pr-list',
       nodeId: null,
       meshId: MESH.id,
       source: 'pr',

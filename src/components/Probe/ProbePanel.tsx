@@ -87,7 +87,7 @@ function ProbePanelContent() {
   }, [measurePanel]);
   const resolveWidth = useCallback((next: number) => preferredDockWidth(panelRef.current, next), []);
   const { width: bodyWidth, isResizing, handleMouseDown, setWidth: setBodyWidth } = useProbeResize(undefined, resolveWidth);
-  const renderedWidth = Number.isFinite(measuredWidth) ? measuredWidth : bodyWidth;
+  const renderedWidth = measuredWidth > 0 ? measuredWidth : bodyWidth;
   // Scope comes from the shared resolver so Host probes never inherit a Mesh name.
   const context = useProbeContext();
   const mesh = useMeshStore(state => context.lens === 'host' || context.activeMeshId === null

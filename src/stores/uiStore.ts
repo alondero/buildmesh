@@ -146,22 +146,36 @@ function scheduleDebouncedSearchPersist(controls: GridControls): void {
     persistGridControls(controls);
   }, GRID_SEARCH_PERSIST_DEBOUNCE_MS);
 }
-export function flushGridSearchPersistForTests(): void {
-  if (pendingSearchPersistTimer === null) return;
-  clearTimeout(pendingSearchPersistTimer);
-  pendingSearchPersistTimer = null;
-}
-
 export type DiffSource = 'head' | 'base' | 'pr';
 
-export interface DiffContext {
-  filePath: string;
-  rootPath: string;
+interface DiffLens {
   nodeId: number | null;
   meshId: number;
-  source: DiffSource;
+}
+
+export interface FileDiffContext extends DiffLens {
+  view: 'file';
+  source: 'head' | 'base';
+  rootPath: string;
+  filePath: string;
+}
+
+export interface PrFileDiffContext extends DiffLens {
+  view: 'pr-file';
+  source: 'pr';
+  prNumber?: number;
+  filePath: string;
+}
+
+export interface PrFileListContext extends DiffLens {
+  view: 'pr-list';
+  source: 'pr';
   prNumber?: number;
 }
+
+export type PrDiffContext = PrFileDiffContext | PrFileListContext;
+
+export type DiffContext = FileDiffContext | PrDiffContext;
 
 interface UIState extends GridControls {
   probeOpen: boolean;

@@ -100,6 +100,7 @@ export function ProjectFilesTab() {
   const handleChangedFileSelect = (path: string | null) => {
     if (!path) return;
     openDiff({
+      view: 'file',
       filePath: path,
       rootPath: activePath,
       nodeId: activeNodeId,

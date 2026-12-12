@@ -82,6 +82,7 @@ vi.mock('../../src/lib/tauri/agentNode', async (importOriginal) => ({
 }));
 
 import { GridNodeHeader } from '../../src/components/AgentNodeView/GridNodeHeader';
+import { stubMeasuredWidth } from './helpers/measuredGeometry';
 import { resolveCircuitOutcome } from '../../src/lib/circuitNodePresentation';
 import { seedAgentNodes } from './helpers/seedAgentNodes';
 import { bareLaunchSnapshot, namedLaunchConfiguration } from './helpers/launchConfiguration';
@@ -114,6 +115,10 @@ const MESH: Mesh = {
   created_at: new Date(0).toISOString(),
 };
 
+
+beforeEach(() => {
+  stubMeasuredWidth((element) => (element.dataset.testid === 'grid-node-header' ? 900 : 0));
+});
 
 describe('GridNodeHeader contextual information and actions', () => {
   beforeEach(() => {
