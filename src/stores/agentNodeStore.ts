@@ -95,7 +95,7 @@ export const REFRESH_IF_STALE_MS = 10_000;
 
 export const useAgentNodeStore = create<AgentNodeState>((set, get) => {
   let circuitOwnershipsRevision = 0;
-  const runtime: AgentNodeRuntime = { nodeRevision: 0, spawnRequests: new Map(), failedAutoSpawns: new Set() };
+  const runtime: AgentNodeRuntime = { nodeRevision: 0, spawnRequests: new Map() };
   let lastFetchedAtMs = 0;
   const optimisticLedger = createOptimisticFieldLedger({
     onFieldWrite: () => { runtime.nodeRevision += 1; },
@@ -133,15 +133,15 @@ export const useAgentNodeStore = create<AgentNodeState>((set, get) => {
       const newIds: number[] = [];
       for (const n of agentNodes) {
         const old = oldById[n.id];
+        // The snapshot is authoritative: a row is painted exactly as the
+        // backend returned it (issue #3046). Only an in-flight spawn this
+        // store started keeps its optimistic status until the command
+        // settles, so an idle snapshot cannot undo it mid-request.
         const incoming = n.status === 'idle' && old && runtime.spawnRequests.has(n.id)
           ? { ...n, status: old.status }
-          : old?.status === 'error' && runtime.failedAutoSpawns.has(n.id) && n.status === 'idle'
-            ? { ...n, status: 'error' as const } : n;
+          : n;
         newById[n.id] = old && shallowEqualAgentNode(old, incoming) ? old : incoming;
         newIds.push(n.id);
-      }
-      for (const id of runtime.failedAutoSpawns) {
-        if (!newById[id] || newById[id].status === 'archived') runtime.failedAutoSpawns.delete(id);
       }
       const ownershipsStale = ownershipRevision !== circuitOwnershipsRevision;
       const reconciledOwnerships = Array.isArray(circuitOwnerships) && !ownershipsStale
@@ -221,14 +221,11 @@ export const useAgentNodeStore = create<AgentNodeState>((set, get) => {
   refreshIfStale,
 
   patchAgentNode: (id, patch) => {
-    if (patch.status === 'idle' && runtime.failedAutoSpawns.has(id)) return;
-    if (patch.status === 'error' && get().nodesById[id]) runtime.failedAutoSpawns.add(id);
     runtime.nodeRevision += 1;
     if (patch.status !== undefined) bumpRendererActivity('node_status');
     optimisticLedger.release(id, Object.keys(patch) as AgentNodeField[]);
     if (patch.status && !['idle', 'spawning', 'error'].includes(patch.status)) {
       runtime.spawnRequests.delete(id);
-      runtime.failedAutoSpawns.delete(id);
     }
     set((state) => {
       const current = state.nodesById[id];

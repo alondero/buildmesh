@@ -198,6 +198,30 @@ describe('useAgentNodeStore', () => {
       expect(useAgentNodeStore.getState().loading).toBe(false);
     });
 
+    // Issue #3046 — the snapshot is authoritative. The store used to force
+    // its own `error` over a backend `idle` after a failed auto-spawn, which
+    // is the client correcting state it cannot see.
+    it('shows the backend status when the snapshot says idle after a failed spawn', async () => {
+      const node = makeNode({ id: 41, status: 'idle' });
+      seedAgentNodes([node]);
+
+      mockInvoke.mockImplementation((command: string) => {
+        if (command === 'spawn_agent') {
+          return Promise.reject(new Error('spawn rejected before the process started'));
+        }
+        // The backend never recorded the failure, so its row still says idle.
+        if (command === 'list_agent_nodes') return Promise.resolve([{ ...node }]);
+        return Promise.resolve(undefined);
+      });
+
+      await expect(useAgentNodeStore.getState().spawnAgent(41, 'anthropic')).rejects.toThrow();
+      expect(useAgentNodeStore.getState().nodesById[41]?.status).toBe('error');
+
+      await useAgentNodeStore.getState().fetchAgentNodes();
+
+      expect(useAgentNodeStore.getState().nodesById[41]?.status).toBe('idle');
+    });
+
     // Issue #1384 — the perf contract. Polling (or any fetch) that does
     // not mutate a node must NOT change that node's object identity, so
     // per-id subscribers skip the render. Without the reconciliation,

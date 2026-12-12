@@ -124,7 +124,6 @@ export function createCloseSlice(set: SetAgentNodeState, get: GetAgentNodeState,
 
   removeAgentNode: (id) => {
     runtime.spawnRequests.delete(id);
-    runtime.failedAutoSpawns.delete(id);
     optimisticLedger.forget(id);
     if (!(id in get().nodesById)) return;
     set((state) => withoutRow(state, id) ?? state);

@@ -81,5 +81,4 @@ export type GetAgentNodeState = StoreApi<AgentNodeState>['getState'];
 export interface AgentNodeRuntime {
   nodeRevision: number;
   spawnRequests: Map<number, symbol>;
-  failedAutoSpawns: Set<number>;
 }
