@@ -20,10 +20,11 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { NodeItem } from '../../src/components/Sidebar/NodeItem';
-import { useAgentNodeStore, type AgentNode } from '../../src/stores/agentNodeStore';
+import { useAgentNodeStore } from '../../src/stores/agentNodeStore';
 import { getMeshColor } from '../../src/lib/meshColors';
 import type { SpawnOption } from '../../src/lib/groups';
 import { colorClassForProvider } from '../../src/lib/groups';
+import type { AgentNode } from '../../src/types/generated/AgentNode';
 
 function makeNode(overrides: Partial<AgentNode> = {}): AgentNode {
   return {
