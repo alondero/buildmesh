@@ -100,6 +100,6 @@ the scope pills of (B) folded in as per-group scope notes.
   highlight (Recent rows first), and a bare-prefix tab lists its recent items
   first. Recents are read once per open, and a launch recipe only resolves
   after the spawn catalogue loads (never, if that load fails), so rows can
-  appear above the highlight after mount; the highlight follows its item by
-  id instead of keeping a stale index. Discovery grouping and the tool rows
-  are unchanged.
+  appear above the highlight after mount. A highlight the user moved off the
+  first row follows its item by id; an untouched first-row highlight stays
+  on the best match. Discovery grouping and the tool rows are unchanged.
