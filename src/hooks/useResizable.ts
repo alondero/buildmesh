@@ -67,9 +67,6 @@ export function useResizable<T extends number | unknown[]>(
   const splitter = isSplitter ? (opts as UseResizableSplitterOptions<T>) : null;
   const numberOpts = isSplitter ? null : (opts as UseResizableNumberOptions);
 
-  // The value snapshot is a ref, not the render-time `value`: a mousedown
-  // handler captured by an earlier render (#301) must still see the latest
-  // value once the previous drag's onChange has committed.
   const valueRef = useRef<T | number>(opts.value);
   valueRef.current = opts.value;
 
@@ -81,6 +78,7 @@ export function useResizable<T extends number | unknown[]>(
   const signRef = useRef<1 | -1>(1);
   const rafIdRef = useRef<number | null>(null);
   const lastDeltaRef = useRef(0);
+  const bodyLockHeldRef = useRef<boolean>(false);
 
   const handleMouseDown = (e: ReactMouseEvent, baselineOverride?: unknown) => {
     e.preventDefault();
@@ -94,14 +92,12 @@ export function useResizable<T extends number | unknown[]>(
       signRef.current = numberOpts.side === 'left' ? -1 : 1;
     } else if (splitter && (splitter.lockBody ?? true)) {
       acquireBodyLock(splitter.axis ?? 'col');
+      bodyLockHeldRef.current = true;
     }
 
     setIsResizing(true);
   };
 
-  // Effect Events read the current options and callbacks without re-binding
-  // the document listeners mid-drag, so the effect keeps empty deps and needs
-  // no suppression.
   const applyDragMove = useEffectEvent((e: MouseEvent) => {
     if (!isResizingRef.current) return;
 
@@ -138,8 +134,9 @@ export function useResizable<T extends number | unknown[]>(
     isResizingRef.current = false;
     setIsResizing(false);
 
-    if (splitter && (splitter.lockBody ?? true)) {
+    if (bodyLockHeldRef.current) {
       releaseBodyLock();
+      bodyLockHeldRef.current = false;
     }
 
     if (rafIdRef.current !== null) {
@@ -158,8 +155,9 @@ export function useResizable<T extends number | unknown[]>(
       rafIdRef.current = null;
     }
     if (!isResizingRef.current) return;
-    if (splitter && (splitter.lockBody ?? true)) {
+    if (bodyLockHeldRef.current) {
       releaseBodyLock();
+      bodyLockHeldRef.current = false;
     }
     isResizingRef.current = false;
   });
