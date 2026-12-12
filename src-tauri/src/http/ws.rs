@@ -708,16 +708,12 @@ fn record_history(channel: &mut NodeChannel, data: &[u8]) {
 /// bound when some future producer hands us a whole build log in one call.
 /// Byte boundaries are preserved verbatim, so a subscriber concatenating the
 /// chunks sees the original stream.
-fn fanout_chunks(data: &[u8]) -> Vec<Bytes> {
-    data.chunks(PTY_MAX_CHUNK_BYTES)
-        .map(Bytes::copy_from_slice)
-        .collect()
+fn fanout_chunks(data: &[u8], copy_chunk: impl FnMut(&[u8]) -> Bytes) -> Vec<Bytes> {
+    data.chunks(PTY_MAX_CHUNK_BYTES).map(copy_chunk).collect()
 }
 
-pub fn send_pty_output(node_id: i64, data: impl AsRef<[u8]>) {
-    let data = data.as_ref();
-    let chunks = fanout_chunks(data);
-    if chunks.is_empty() {
+fn send_pty_output_with_copier(node_id: i64, data: &[u8], copy_chunk: impl FnMut(&[u8]) -> Bytes) {
+    if data.is_empty() {
         return;
     }
     // One write-lock acquisition for the whole batch: history order and fanout
@@ -727,7 +723,7 @@ pub fn send_pty_output(node_id: i64, data: impl AsRef<[u8]>) {
         match locked.get_mut(&node_id) {
             Some(channel) => {
                 record_history(channel, data);
-                Some(channel.sender.clone())
+                (channel.sender.receiver_count() > 0).then(|| channel.sender.clone())
             }
             // Never create here. Output for an unknown node is dropped, and a
             // retired node stays retired — the entry retirement reclaimed must
@@ -736,12 +732,16 @@ pub fn send_pty_output(node_id: i64, data: impl AsRef<[u8]>) {
         }
     };
     if let Some(sender) = sender {
-        for chunk in chunks {
+        for chunk in fanout_chunks(data, copy_chunk) {
             // No subscriber is the normal case (the phone may be asleep); the
             // history copy above is what survives until it connects.
             let _ = sender.send(chunk);
         }
     }
+}
+
+pub fn send_pty_output(node_id: i64, data: impl AsRef<[u8]>) {
+    send_pty_output_with_copier(node_id, data.as_ref(), Bytes::copy_from_slice);
 }
 
 /// Drop the retained bytes for a node whose *process* ended or was killed,
