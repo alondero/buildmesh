@@ -44,12 +44,6 @@ function createCoalescedRefresh(task: () => Promise<void>): () => Promise<void> 
   return run;
 }
 
-let resetAgentNodeListenerAttachment: (() => void) | null = null;
-
-export function resetAgentNodeListenersForTests(): void {
-  resetAgentNodeListenerAttachment?.();
-}
-
 let derivedNodesCache: {
   nodeIds: readonly number[];
   nodesById: Record<number, AgentNode>;
@@ -93,7 +87,14 @@ export function useAllAgentNodes(): readonly AgentNode[] {
 
 export const REFRESH_IF_STALE_MS = 10_000;
 
-export const useAgentNodeStore = create<AgentNodeState>((set, get) => {
+/**
+ * Build an agent-node store. The listener-attachment and in-flight-spawn
+ * state live in this factory's closure, so a test that needs a fresh
+ * instance calls the factory instead of resetting module state (issue
+ * #3045). The app uses the singleton below.
+ */
+export function createAgentNodeStore() {
+  return create<AgentNodeState>((set, get) => {
   let circuitOwnershipsRevision = 0;
   const runtime: AgentNodeRuntime = { nodeRevision: 0, spawnRequests: new Map(), failedAutoSpawns: new Set() };
   let lastFetchedAtMs = 0;
@@ -270,12 +271,6 @@ export const useAgentNodeStore = create<AgentNodeState>((set, get) => {
 
     let stallWatchAttached = false;
 
-    resetAgentNodeListenerAttachment = () => {
-      attachment = 'idle';
-      attachPromise = null;
-      stallWatchAttached = false;
-    };
-
     return {
       initTerminalInputWatch: () => {
         if (stallWatchAttached) return;
@@ -366,4 +361,7 @@ export const useAgentNodeStore = create<AgentNodeState>((set, get) => {
     });
   },
   };
-});
+  });
+}
+
+export const useAgentNodeStore = createAgentNodeStore();
