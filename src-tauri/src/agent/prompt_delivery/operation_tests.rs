@@ -1146,6 +1146,56 @@ fn agy_established_turn_without_captured_identity_falls_back_to_terminal_acknowl
 }
 
 #[test]
+fn agy_established_turn_with_missing_transcripts_still_allows_fresh_terminal_acknowledgement() {
+    let _db = crate::db::test_support::isolated();
+    let _env_guard = crate::env::ENV_LOCK
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    let temp = tempfile::TempDir::new().unwrap();
+    let gemini_home = temp.path().join("gemini");
+    crate::env::with_env_vars(&[("GEMINI_HOME", Some(gemini_home.as_os_str()))], || {
+        let path = temp.path().join("agy-missing-transcripts-node");
+        let path = path.to_string_lossy().to_string();
+        let node = create_agy_receipt_node(&path);
+        crate::db::update_cli_session_id(node.id, "315e3291-f6cc-4710-a528-81f9eb42621d").unwrap();
+        let prompt = "follow up on the existing turn";
+        let (registry, writes) = crate::agent::process::testing::capturing_registry(node.id);
+        let output = std::sync::Arc::clone(&registry.get(&node.id).unwrap().delivery_output);
+        let writer = std::thread::spawn(move || loop {
+            match writes.recv_timeout(Duration::from_secs(5)) {
+                Ok(bytes) if bytes == b"\r" => output.record("agent is working", Instant::now()),
+                Ok(bytes) => {
+                    let echo = String::from_utf8_lossy(&bytes).into_owned();
+                    output.record(&echo, Instant::now());
+                }
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+            }
+        });
+        let prepared = PreparedPrompt::for_adapter(node.id, &AGY, prompt);
+        let result = deliver(
+            &registry,
+            &AGY,
+            DeliveryRequest {
+                prompt: &prepared,
+                mode: DeliveryMode::LaterTurn,
+                observation: ObservationRequirement::Required,
+                expected_input: None,
+                still_current: &|| Ok(true),
+            },
+        );
+        registry.kill_session(node.id);
+        writer.join().unwrap();
+
+        assert_eq!(result.stop, None, "{result:?}");
+        assert_eq!(
+            result.progress,
+            DeliveryProgress::EnterAcknowledged { attempts: 1 }
+        );
+    });
+}
+
+#[test]
 fn agy_receipt_accepts_the_full_transcript_when_the_short_transcript_truncates_the_prompt() {
     let _db = crate::db::test_support::isolated();
     let _env_guard = crate::env::ENV_LOCK

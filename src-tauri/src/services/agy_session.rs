@@ -126,12 +126,19 @@ impl PromptReceipt {
             return Ok(None);
         };
         let summary_db_path = crate::env::agy_summaries_db_for_env(node.env, &directory);
-        let (short_offset, full_offset) = session_id
+        let transcript_paths = session_id
             .as_deref()
-            .map(|id| {
-                let (short, full) = acceptance_transcript_paths(&brain_dir, id);
-                (transcript_len(&short), transcript_len(&full))
-            })
+            .map(|id| acceptance_transcript_paths(&brain_dir, id));
+        if !startup_prefill
+            && !transcript_paths
+                .as_ref()
+                .is_some_and(|(short, full)| short.is_file() || full.is_file())
+        {
+            return Ok(None);
+        }
+        let (short_offset, full_offset) = transcript_paths
+            .as_ref()
+            .map(|(short, full)| (transcript_len(short), transcript_len(full)))
             .unwrap_or((0, 0));
         let session_started_ms = crate::db::session_started_at_ms(node.id).ok().flatten();
         Ok(Some(Self {
