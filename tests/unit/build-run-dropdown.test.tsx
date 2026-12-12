@@ -12,8 +12,8 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import { render, fireEvent, screen, act } from '@testing-library/react';
-import { type AgentNode } from '../../src/stores/agentNodeStore';
 import { BuildRunDropdown } from '../../src/components/BuildRun/BuildRunDropdown';
+import type { AgentNode } from '../../src/types/generated/AgentNode';
 
 const NODE: AgentNode = {
   id: 7,

@@ -18,7 +18,6 @@ import {
 import { attachAgentNodeListeners } from './agentNodeListeners';
 
 import type { AgentNode } from '../types/generated/AgentNode';
-export type { AgentNode };
 
 function createCoalescedRefresh(task: () => Promise<void>): () => Promise<void> {
   let inFlight: Promise<void> | null = null;

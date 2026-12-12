@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import type { AgentNode } from '../../stores/agentNodeStore';
 import type { UtilityMode } from '../../stores/nodeActivityStore';
 import { getStatusConfig } from '../../lib/status';
 import { activityMemberRole } from '../../lib/nodeActivities';
@@ -10,6 +9,7 @@ import { useAnchoredPosition } from '../../hooks/useAnchoredPosition';
 import { ProviderIcon } from '../Providers/ProviderIcon';
 import { PinnedNodeMarker } from '../shared/PinIcon';
 import type { OverviewTabStatus } from './overviewTabStatus';
+import type { AgentNode } from '../../types/generated/AgentNode';
 
 interface NodeActivityTabsProps {
   rootId: number;

@@ -1,9 +1,9 @@
-import type { Mesh } from '../../stores/meshStore';
 import { type SpawnOption } from '../../lib/groups';
 import { dropdownId } from '../../lib/dropdownId';
 import { isMac } from '../../lib/platform';
 import { SpawnButtonCluster } from './SpawnButtonCluster';
 import { enterMesh } from '../../lib/navigation';
+import type { Mesh } from '../../types/generated/Mesh';
 
 interface NodeCreationFormProps {
   mesh: Mesh;

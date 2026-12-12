@@ -1,6 +1,7 @@
 import { render } from '@testing-library/react';
 import { ProbePanel } from '../../../src/components/Probe/ProbePanel';
-import { useUIStore, type ProbeTab } from '../../../src/stores/uiStore';
+import { useUIStore } from '../../../src/stores/uiStore';
+import type { ProbeTab } from '../../../src/lib/probeContext';
 
 /**
  * Mount the full ProbePanel with the given inspector destination already

@@ -2,9 +2,11 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, act, waitFor, cleanup, fireEvent } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { Sidebar } from '../../src/components/Sidebar/Sidebar';
-import { useMeshStore, type Mesh } from '../../src/stores/meshStore';
-import { useAgentNodeStore, type AgentNode } from '../../src/stores/agentNodeStore';
+import { useMeshStore } from '../../src/stores/meshStore';
+import { useAgentNodeStore } from '../../src/stores/agentNodeStore';
 import { seedAgentNodes } from './helpers/seedAgentNodes';
+import type { Mesh } from '../../src/types/generated/Mesh';
+import type { AgentNode } from '../../src/types/generated/AgentNode';
 
 // Pass-through around the real memoized `NodeItem` (same shape as
 // `sidebar-render-count.test.tsx`): each invocation observes one parent

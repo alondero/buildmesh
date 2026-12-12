@@ -29,10 +29,11 @@ import { emit } from '@tauri-apps/api/event';
 import { ProbePanel } from '../../src/components/Probe/ProbePanel';
 import { useUIStore } from '../../src/stores/uiStore';
 import { enterMesh } from '../../src/lib/navigation';
-import { useMeshStore, type Mesh } from '../../src/stores/meshStore';
+import { useMeshStore } from '../../src/stores/meshStore';
 import { useAgentNodeStore } from '../../src/stores/agentNodeStore';
 import type { AgentNode } from '../../src/types/generated/AgentNode';
 import { POOL_COUNT_CHANGED_EVENT } from '../../src/hooks/usePoolChanged';
+import type { Mesh } from '../../src/types/generated/Mesh';
 
 const MESH: Mesh = {
   id: 42,

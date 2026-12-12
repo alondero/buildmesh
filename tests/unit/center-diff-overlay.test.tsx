@@ -13,10 +13,12 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { invoke } from '@tauri-apps/api/core';
 import { CenterDiffOverlay } from '../../src/components/AgentNodeView/CenterDiffOverlay';
 import { useUIStore, type DiffContext } from '../../src/stores/uiStore';
-import { useMeshStore, type Mesh } from '../../src/stores/meshStore';
-import { useAgentNodeStore, type AgentNode } from '../../src/stores/agentNodeStore';
+import { useMeshStore } from '../../src/stores/meshStore';
+import { useAgentNodeStore } from '../../src/stores/agentNodeStore';
 import type { DiffResult } from '../../src/lib/tauri';
 import { seedAgentNodes } from './helpers/seedAgentNodes';
+import type { Mesh } from '../../src/types/generated/Mesh';
+import type { AgentNode } from '../../src/types/generated/AgentNode';
 /**
  * Issue #2024 rank 6 - the GitHub feed commands return `{ items, completeness }`
  * rather than a bare array, so a truncated read can be stated instead of

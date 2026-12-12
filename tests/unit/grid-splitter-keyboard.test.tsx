@@ -22,8 +22,9 @@ import { GridSplitter } from '../../src/components/AgentNodeView/GridSplitter';
 import { useGridLayoutStore } from '../../src/stores/gridLayoutStore';
 import { useMeshStore } from '../../src/stores/meshStore';
 import { useUIStore } from '../../src/stores/uiStore';
-import { useAgentNodeStore, type AgentNode } from '../../src/stores/agentNodeStore';
+import { useAgentNodeStore } from '../../src/stores/agentNodeStore';
 import { terminalManager } from '../../src/components/Terminal/Terminal';
+import type { AgentNode } from '../../src/types/generated/AgentNode';
 
 // The node card pulls in the terminal tree; the grid's own contract is
 // the splitter, so the card is stubbed to a marker element.

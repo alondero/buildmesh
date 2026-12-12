@@ -7,9 +7,10 @@ import {
   useScope,
 } from '../../src/hooks/useScope';
 import { useMeshStore } from '../../src/stores/meshStore';
-import { useAgentNodeStore, type AgentNode } from '../../src/stores/agentNodeStore';
+import { useAgentNodeStore } from '../../src/stores/agentNodeStore';
 import { useUIStore } from '../../src/stores/uiStore';
 import { seedAgentNodes } from './helpers/seedAgentNodes';
+import type { AgentNode } from '../../src/types/generated/AgentNode';
 
 function makeNode(overrides: Partial<AgentNode> = {}): AgentNode {
   return {

@@ -23,11 +23,12 @@ import userEvent from '@testing-library/user-event';
 import { invoke } from '@tauri-apps/api/core';
 import { ArchivedNodesTab } from '../../src/components/Probe/ArchivedNodesTab';
 import { useUIStore } from '../../src/stores/uiStore';
-import { useMeshStore, type Mesh } from '../../src/stores/meshStore';
+import { useMeshStore } from '../../src/stores/meshStore';
 import { useAgentNodeStore } from '../../src/stores/agentNodeStore';
 import { __resetProviderCachesForTests } from '../../src/lib/tauri';
 import type { ArchivedAgentNode } from '../../src/lib/tauri';
 import { seedAgentNodes } from './helpers/seedAgentNodes';
+import type { Mesh } from '../../src/types/generated/Mesh';
 
 const MESH: Mesh = {
   id: 42,

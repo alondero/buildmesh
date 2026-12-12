@@ -3,11 +3,12 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 import { AgentReviewButton } from '../../src/components/AgentNodeView/AgentReviewButton';
 import type { SpawnOption } from '../../src/lib/groups';
-import { useAgentNodeStore, type AgentNode } from '../../src/stores/agentNodeStore';
+import { useAgentNodeStore } from '../../src/stores/agentNodeStore';
 import { useMeshStore } from '../../src/stores/meshStore';
 import { seedAgentNodes } from './helpers/seedAgentNodes';
 import { useUIStore } from '../../src/stores/uiStore';
 import { __resetHarnessLoginsForTests, publishHarnessLogins } from '../../src/hooks/useHarnessLogins';
+import type { AgentNode } from '../../src/types/generated/AgentNode';
 
 const { trigger, list, isRunning } = vi.hoisted(() => ({ trigger: vi.fn(), list: vi.fn(), isRunning: vi.fn() }));
 vi.mock('../../src/lib/tauri', async importOriginal => ({

@@ -3,8 +3,8 @@ import { createPortal } from 'react-dom';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { openUrl } from '@tauri-apps/plugin-opener';
-import { useMeshStore, type Mesh } from '../../stores/meshStore';
-import { useAgentNodeStore, type AgentNode } from '../../stores/agentNodeStore';
+import { useMeshStore } from '../../stores/meshStore';
+import { useAgentNodeStore } from '../../stores/agentNodeStore';
 import { getMeshColor } from '../../lib/meshColors';
 import { enterMesh } from '../../lib/navigation';
 import { PROBE_TAB_DEFINITIONS } from '../../lib/probeContext';
@@ -42,6 +42,8 @@ import {
   meshRootActionLabel,
   type MeshRootCommandAction,
 } from '../../lib/meshCommands';
+import type { Mesh } from '../../types/generated/Mesh';
+import type { AgentNode } from '../../types/generated/AgentNode';
 
 const MESH_TOOL_TABS = TOOL_DISCOVERY_TILES.map(tile => tile.tab).filter(tab =>
   PROBE_TAB_DEFINITIONS[tab].lens === 'mesh' || tab === 'sessions',

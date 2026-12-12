@@ -1,6 +1,6 @@
 import { createContext, useContext } from 'react';
-import { type AgentNode } from '../../stores/agentNodeStore';
 import { ProviderIcon } from '../Providers/ProviderIcon';
+import type { AgentNode } from '../../types/generated/AgentNode';
 
 /// What dropping right now would do, relative to a specific target node.
 /// `null` = no valid target under the pointer (e.g. cross-mesh, or off-grid).

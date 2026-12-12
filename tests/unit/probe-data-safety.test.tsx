@@ -4,10 +4,11 @@ import { invoke } from '@tauri-apps/api/core';
 import { ScratchpadTab } from '../../src/components/Probe/ScratchpadTab';
 import { ProjectSettingsTab } from '../../src/components/Probe/ProjectSettingsTab';
 import { RepositoryTab } from '../../src/components/Probe/RepositoryTab';
-import { useMeshStore, type Mesh } from '../../src/stores/meshStore';
+import { useMeshStore } from '../../src/stores/meshStore';
 import { useUIStore } from '../../src/stores/uiStore';
 import { seedAgentNodes } from './helpers/seedAgentNodes';
 import { getMeshScratchpad, setMeshScratchpad } from '../../src/lib/tauri';
+import type { Mesh } from '../../src/types/generated/Mesh';
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
