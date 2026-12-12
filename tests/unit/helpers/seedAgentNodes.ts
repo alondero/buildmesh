@@ -27,6 +27,7 @@ import { useAgentNodeStore } from '../../../src/stores/agentNodeStore';
 export function seedAgentNodes(
   nodes: AgentNode[],
   activeNodeId: number | null = null,
+  store: typeof useAgentNodeStore = useAgentNodeStore,
 ): void {
   const nodesById: Record<number, AgentNode> = {};
   const nodeIds: number[] = [];
@@ -34,5 +35,5 @@ export function seedAgentNodes(
     nodesById[n.id] = n;
     nodeIds.push(n.id);
   }
-  useAgentNodeStore.setState({ nodesById, nodeIds, activeNodeId });
+  store.setState({ nodesById, nodeIds, activeNodeId });
 }
