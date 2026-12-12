@@ -1,5 +1,4 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import type { AgentNode } from '../../stores/agentNodeStore';
 import { useAgentNodeStore } from '../../stores/agentNodeStore';
 import { enterMesh, revealRun } from '../../lib/navigation';
 import { cancelCircuitRun, isAgentRunning, listCircuits, triggerCircuitFromNode } from '../../lib/tauri';
@@ -11,6 +10,7 @@ import { GroupedProviderMenu } from '../Providers/GroupedProviderMenu';
 import { Modal, ModalCloseButton } from '../shared/Modal';
 import { CircuitsIcon } from '../Probe/probeIcons';
 import { useHarnessLogins } from '../../hooks/useHarnessLogins';
+import type { AgentNode } from '../../types/generated/AgentNode';
 
 /** A reviewer must be an agent, and Terminal is a plain shell — the backend
  *  refuses it too (`validate_reviewer_provider_id`), so it never reaches the

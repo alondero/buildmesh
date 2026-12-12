@@ -12,8 +12,8 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { NodeCreationForm } from '../../src/components/Sidebar/NodeCreationForm';
-import type { Mesh } from '../../src/stores/meshStore';
 import type { SpawnOption } from '../../src/lib/groups';
+import type { Mesh } from '../../src/types/generated/Mesh';
 
 vi.mock('../../src/lib/platform', () => ({
   isMac: true,
