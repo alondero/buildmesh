@@ -42,10 +42,12 @@ fn signed_fetch_maps_rows_to_friendly_models_and_verifies_signature() {
         r#"{"https://www.codebuff.com user:user-1":"key-abc"}"#,
     );
     let body = r#"{"protocol":1,"version":"v-test","issuedAt":1,"refreshAt":2,"plansUrl":"https://example.invalid","rows":[
-        {"key":"m-1111111111","handle":"fbm1.a","displayName":"Model One","tagline":"Fast one","access":"open","efforts":["low","high"]},
+        {"key":"m-1111111111","handle":"fbm1.a","displayName":"Model One","tagline":"Fast one","access":"open","efforts":["low","high","low"]},
         {"key":"m-2222222222","handle":"fbm1.b","displayName":"Future Model","tagline":"","access":"open","opensAt":9999999999999},
         {"key":"m-1111111111","handle":"fbm1.c","displayName":"Duplicate","access":"open"},
-        {"key":"m-3333333333","handle":"fbm1.d","displayName":"Model Two","access":"locked"}
+        {"key":"m-3333333333","handle":"fbm1.d","displayName":"Locked Model","access":"locked"},
+        {"key":"not_a_catalog_key","handle":"fbm1.e","displayName":"Bad Shape","access":"open"},
+        {"key":"m-4444444444","handle":"fbm1.f","displayName":"Model Three","access":"open","opensAt":-5}
     ]}"#;
     let (send, receive) = std::sync::mpsc::channel();
     let port = spawn_loopback(1, move |request| {
@@ -76,7 +78,11 @@ fn signed_fetch_maps_rows_to_friendly_models_and_verifies_signature() {
     assert_eq!(catalog.effort_storage, ModelEffortStorage::Separate);
     assert_eq!(catalog.allow_unlisted_models, Some(true));
     let ids: Vec<&str> = catalog.models.iter().map(|m| m.id.as_str()).collect();
-    assert_eq!(ids, ["m-1111111111", "m-3333333333"]);
+    assert_eq!(
+        ids,
+        ["m-1111111111", "m-4444444444"],
+        "locked, future, duplicate, and non-key-shaped rows are omitted"
+    );
     assert_eq!(catalog.models[0].name, "Model One");
     assert_eq!(catalog.models[0].description.as_deref(), Some("Fast one"));
     assert_eq!(
@@ -87,7 +93,7 @@ fn signed_fetch_maps_rows_to_friendly_models_and_verifies_signature() {
             .collect::<Vec<_>>(),
         ["low", "high"]
     );
-    assert_eq!(catalog.models[1].name, "Model Two");
+    assert_eq!(catalog.models[1].name, "Model Three");
     assert_eq!(catalog.models[1].description, None);
     assert!(catalog.models[1].efforts.is_empty());
 
@@ -219,7 +225,7 @@ fn live_catalog_fetch_returns_friendly_rows() {
         catalog
             .models
             .iter()
-            .all(|m| m.id.starts_with("m-") && !m.name.is_empty()),
+            .all(|m| is_catalog_key(&m.id) && !m.name.is_empty()),
         "every live row must carry a catalog key and a friendly name"
     );
     eprintln!(
@@ -231,6 +237,57 @@ fn live_catalog_fetch_returns_friendly_rows() {
             .map(|m| format!("{} ({})", m.name, m.id))
             .unwrap_or_default()
     );
+}
+
+#[test]
+fn flat_credentials_and_token_scope_registration_resolve() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(
+        dir.path().join("credentials.json"),
+        r#"{"default":{"authToken":""},"unused":true}"#,
+    )
+    .unwrap();
+    let later = tempfile::tempdir().unwrap();
+    fs::write(
+        later.path().join("credentials.json"),
+        r#"{"id":"user-9","authToken":"tok-9"}"#,
+    )
+    .unwrap();
+
+    let (found_dir, credentials) =
+        find_credentials(&[dir.path().to_path_buf(), later.path().to_path_buf()]).unwrap();
+    assert_eq!(found_dir, later.path());
+    assert_eq!(credentials.auth_token, "tok-9");
+    assert_eq!(credentials.id.as_deref(), Some("user-9"));
+
+    let mut registrations = serde_json::Map::new();
+    let scope = format!(
+        "http://127.0.0.1:9 token:{}",
+        &hex::encode(sha2::Sha256::digest(b"tok-9"))[..32]
+    );
+    registrations.insert(scope, serde_json::Value::String("key-t".into()));
+    let anonymous = Credentials {
+        id: None,
+        auth_token: "tok-9".into(),
+    };
+    let (host, _, key_id) = existing_registration(&registrations, &anonymous).unwrap();
+    assert_eq!(host, "http://127.0.0.1:9");
+    assert_eq!(key_id, "key-t");
+}
+
+#[test]
+fn non_https_catalog_url_is_refused_before_credentials_are_sent() {
+    let dir = tempfile::tempdir().unwrap();
+    write_fixture(
+        dir.path(),
+        r#"{"https://www.codebuff.com user:user-1":"key-abc"}"#,
+    );
+    let error = freebuff_model_catalog_with(
+        &[dir.path().to_path_buf()],
+        "http://127.0.0.1.evil.example/api/v1/freebuff/models",
+    )
+    .unwrap_err();
+    assert!(error.contains("HTTPS"), "{error}");
 }
 
 #[test]

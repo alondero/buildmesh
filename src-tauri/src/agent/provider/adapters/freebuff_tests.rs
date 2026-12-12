@@ -269,6 +269,36 @@ fn effort_only_override_uses_the_canonical_catalog_key_when_no_model_is_copied()
 }
 
 #[test]
+fn effort_only_override_prefers_the_canonical_key_over_the_stale_legacy_id() {
+    let temp = tempfile::tempdir().unwrap();
+    let canonical = temp.path().join("canonical");
+    let generated = temp.path().join("generated");
+    std::fs::create_dir_all(&canonical).unwrap();
+    std::fs::write(
+        canonical.join("settings.json"),
+        r#"{"freebuffModel":"deepseek/deepseek-v4-flash","freebuffModelKey":"m-abcdef0123"}"#,
+    )
+    .unwrap();
+
+    super::prepare_settings_dir(&generated, Some(&canonical), None, Some("high")).unwrap();
+
+    let settings: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(generated.join("settings.json")).unwrap())
+            .unwrap();
+    assert_eq!(
+        settings["freebuffCatalogReasoningEfforts"]["m-abcdef0123"], "high",
+        "catalog mode resolves the model by key, so the effort must be catalog-keyed"
+    );
+    assert!(
+        settings
+            .get("freebuffReasoningEfforts")
+            .and_then(|map| map.get("deepseek/deepseek-v4-flash"))
+            .is_none(),
+        "the stale legacy id must not receive the effort over the saved key"
+    );
+}
+
+#[test]
 fn clearing_an_override_drops_the_seeded_pick_without_canonical_settings() {
     let temp = tempfile::tempdir().unwrap();
     let canonical = temp.path().join("canonical");

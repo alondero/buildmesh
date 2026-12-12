@@ -12,6 +12,15 @@ use crate::services::freebuff_usage::clamp_error_body;
 use crate::services::http_client::blocking_client_builder;
 
 pub(crate) const FREEBUFF_MODELS_URL: &str = "https://www.codebuff.com/api/v1/freebuff/models";
+
+pub(crate) fn is_catalog_key(key: &str) -> bool {
+    key.strip_prefix("m-").is_some_and(|rest| {
+        (8..=32).contains(&rest.len())
+            && rest
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    })
+}
 const FREEBUFF_CATALOG_USER_AGENT: &str = "Buildmesh-Freebuff-Catalog/1.0";
 const DEVICE_KEYS_PATH: &str = "/api/v1/freebuff/device-keys";
 
@@ -169,9 +178,19 @@ fn persist_registration(dir: &Path, raw: &serde_json::Value, scope: &str, key_id
         return;
     };
     let target = dir.join("device-key.json");
-    let temporary = dir.join(format!("device-key.json.{}.tmp", std::process::id()));
-    if std::fs::write(&temporary, text).is_ok() && std::fs::rename(&temporary, &target).is_err() {
+    static TEMP_COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let counter = TEMP_COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let temporary = dir.join(format!(
+        "device-key.json.{}.{counter}.tmp",
+        std::process::id()
+    ));
+    if std::fs::write(&temporary, text).is_err() {
+        tracing::warn!("freebuff catalog: could not persist device key registration");
+        return;
+    }
+    if std::fs::rename(&temporary, &target).is_err() {
         let _ = std::fs::remove_file(&temporary);
+        tracing::warn!("freebuff catalog: could not persist device key registration");
     }
 }
 
@@ -233,10 +252,25 @@ fn register_device_key(
         .ok_or_else(|| "Freebuff catalog: registration answer carried no keyId".to_string())
 }
 
+fn url_origin_is_trusted(url: &str) -> bool {
+    let Some((scheme, rest)) = url.split_once("://") else {
+        return false;
+    };
+    if scheme == "https" {
+        return true;
+    }
+    let authority = rest.split('/').next().unwrap_or_default();
+    let host = authority.split(':').next().unwrap_or_default();
+    matches!(host, "127.0.0.1" | "localhost" | "::1")
+}
+
 pub(crate) fn freebuff_model_catalog_with(
     dirs: &[PathBuf],
     url: &str,
 ) -> Result<HarnessModelCatalog, String> {
+    if !url_origin_is_trusted(url) {
+        return Err("Freebuff catalog: refusing to send credentials to a non-HTTPS origin".into());
+    }
     let Some((dir, credentials)) = find_credentials(dirs) else {
         return Err(
             "Freebuff catalog: no Freebuff credentials found (run `freebuff login`)".into(),
@@ -333,6 +367,8 @@ struct CatalogRow {
     efforts: Option<Vec<String>>,
     #[serde(default, rename = "opensAt")]
     opens_at: Option<i64>,
+    #[serde(default)]
+    access: Option<String>,
 }
 
 fn parse_catalog(body: &str, now_ms: u128) -> Result<HarnessModelCatalog, String> {
@@ -343,20 +379,25 @@ fn parse_catalog(body: &str, now_ms: u128) -> Result<HarnessModelCatalog, String
     for row in response.rows {
         let key = row.key.trim();
         let name = row.display_name.trim();
-        if key.is_empty() || name.is_empty() || !seen.insert(key.to_string()) {
+        if !is_catalog_key(key) || name.is_empty() || !seen.insert(key.to_string()) {
+            continue;
+        }
+        if row.access.as_deref() == Some("locked") {
             continue;
         }
         if row
             .opens_at
-            .is_some_and(|opens_at| opens_at as u128 > now_ms)
+            .is_some_and(|opens_at| opens_at > 0 && opens_at as u128 > now_ms)
         {
             continue;
         }
+        let mut seen_efforts = std::collections::HashSet::new();
         let efforts: Vec<HarnessCatalogEffort> = row
             .efforts
             .unwrap_or_default()
             .iter()
             .filter(|effort| FREEBUFF_EFFORT_ALLOWED.contains(&effort.as_str()))
+            .filter(|effort| seen_efforts.insert(effort.as_str()))
             .map(|effort| HarnessCatalogEffort {
                 id: effort.clone(),
                 name: effort.clone(),

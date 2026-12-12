@@ -150,8 +150,9 @@ is only consulted when no key is saved, where it is matched to a row by
 legacy digest. The launch model picker fetches that catalog with a
 device-key-signed request (`services/freebuff_models.rs`; Ed25519 over
 `freebuff-device-v1 {METHOD} {path} {timestampMs} {bodySha256} {fetchId}`
-with the PKCS#8 key from `device-key.json`) and shows display names;
-saving a pick stores the row key as the configuration model. The
+with the PKCS#8 key from `device-key.json`) and shows display names
+(locked rows are omitted); saving a pick stores the row key as the
+configuration model. The
 adapter seeds key-shaped models (`m-<hex>`) into `freebuffModelKey` and
 effort into `freebuffCatalogReasoningEfforts`, mirroring the CLI's own
 picker persistence. Vendor/model ids keep the legacy seeding

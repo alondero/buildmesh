@@ -37,6 +37,7 @@ use std::path::{Path, PathBuf};
 #[cfg(test)]
 use crate::agent::provider::WindowsShell;
 use crate::models::EnvType;
+use crate::services::freebuff_models::is_catalog_key;
 
 pub struct FreebuffAdapter;
 pub static FREEBUFF: FreebuffAdapter = FreebuffAdapter;
@@ -359,15 +360,6 @@ fn project_name(spawn_path: &str) -> Option<String> {
         .map(str::to_string)
 }
 
-fn is_catalog_key(model: &str) -> bool {
-    model.strip_prefix("m-").is_some_and(|rest| {
-        (8..=32).contains(&rest.len())
-            && rest
-                .bytes()
-                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-    })
-}
-
 fn prepare_settings_dir(
     dir: &Path,
     canonical: Option<&Path>,
@@ -401,15 +393,15 @@ fn prepare_settings_dir(
             }
             Some(model) => Some(("freebuffReasoningEfforts", model.to_string())),
             None => settings
-                .get("freebuffModel")
+                .get("freebuffModelKey")
                 .and_then(|value| value.as_str())
-                .map(|id| ("freebuffReasoningEfforts", id.to_string()))
+                .filter(|key| is_catalog_key(key))
+                .map(|key| ("freebuffCatalogReasoningEfforts", key.to_string()))
                 .or_else(|| {
                     settings
-                        .get("freebuffModelKey")
+                        .get("freebuffModel")
                         .and_then(|value| value.as_str())
-                        .filter(|key| is_catalog_key(key))
-                        .map(|key| ("freebuffCatalogReasoningEfforts", key.to_string()))
+                        .map(|id| ("freebuffReasoningEfforts", id.to_string()))
                 }),
         };
         if let Some((map_key, effort_model)) = effort_target {
