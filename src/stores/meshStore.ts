@@ -1,12 +1,7 @@
 import { formatError } from '../lib/errorUtils';
 import { create } from 'zustand';
 import * as api from '../lib/tauri';
-import { addToast } from './toastStore';
-import { SCOPE_NOTICE_PROVIDER, meshDeletedScopeNotice } from '../lib/scopeNotices';
 import type { Mesh } from '../types/generated/Mesh';
-type DisposeTerminalFn = (nodeId: number) => void;
-type AgentNodeStoreModule = typeof import('./agentNodeStore');
-
 
 type SnapshotOutcome =
   | { status: 'applied' }
@@ -207,16 +202,6 @@ export const useMeshStore = create<MeshState>((set, get) => {
   },
 
   deleteMesh: async (id): Promise<void> => {
-    const agentNodeModule = await import('./agentNodeStore') as AgentNodeStoreModule;
-    const { useAgentNodeStore } = agentNodeModule;
-    const agentStoreBefore = useAgentNodeStore.getState();
-    const doomedNodeIds: number[] = [];
-    for (const nid of agentStoreBefore.nodeIds) {
-      const n = agentStoreBefore.nodesById[nid];
-      if (n && n.mesh_id === id) doomedNodeIds.push(nid);
-    }
-    const doomedMeshName = useMeshStore.getState().meshesById.get(id)?.name ?? `Mesh #${id}`;
-
     try {
       await api.deleteMesh(id);
     } catch (e) {
@@ -225,29 +210,8 @@ export const useMeshStore = create<MeshState>((set, get) => {
     }
 
     collectionRevision += 1;
-
     await useMeshStore.getState().fetchMeshes();
-    await useAgentNodeStore.getState().fetchAgentNodes();
 
-    if (doomedNodeIds.length > 0) {
-      const terminalModule = await import('../components/Terminal/Terminal') as {
-        disposeTerminal: DisposeTerminalFn;
-      };
-      for (const nodeId of doomedNodeIds) {
-        terminalModule.disposeTerminal(nodeId);
-      }
-    }
-
-    const { useUIStore } = await import('./uiStore');
-    const meshAfter = useMeshStore.getState();
-    if (meshAfter.selectedMeshId === id) {
-      useUIStore.getState().setViewMode('all');
-      addToast(SCOPE_NOTICE_PROVIDER, meshDeletedScopeNotice(doomedMeshName), 'info');
-    }
-    const agentAfter = useAgentNodeStore.getState();
-    if (agentAfter.activeNodeId !== null && doomedNodeIds.includes(agentAfter.activeNodeId)) {
-      agentAfter.setActiveNode(null);
-    }
   },
 
   selectMesh: (id) => set({ selectedMeshId: id }),
@@ -353,7 +317,7 @@ export const useMeshStore = create<MeshState>((set, get) => {
       return await api.getDefaultProvider(meshId);
     } catch (e) {
       set({ error: formatError(e) });
-      return 'claude';
+      throw e;
     }
   },
   });

@@ -65,3 +65,48 @@ fn known_profile_and_composite_options_use_their_actual_harness() {
         "unknown-executor"
     );
 }
+
+fn claude_permission_request(session_id: Option<&str>) -> serde_json::Value {
+    let mut payload = serde_json::json!({
+        "hook_event_name": "PermissionRequest",
+        "cwd": "F:/src/project",
+        "tool_name": "Bash",
+        "tool_input": {"command": "ls -la review/r7"},
+        "prompt_id": "6f1c2a4e-8d3b-4c55-9a77-0e2b1f3d4c5a"
+    });
+    if let Some(session_id) = session_id {
+        payload["session_id"] = session_id.into();
+    }
+    payload
+}
+
+#[test]
+fn claude_node_drops_a_callback_whose_session_id_is_not_a_claude_session() {
+    let result = normalize(
+        Some(&claude_permission_request(Some("curved-gravity"))),
+        "anthropic",
+        |_| panic!("a foreign callback must not reconcile a transcript"),
+    );
+    assert_eq!(result.classified.decision, Decision::Ignore);
+    assert_eq!(result.classified.detail.kind, None);
+    assert!(result.payload.is_none());
+    assert!(result.semantic.is_none());
+    assert!(result.session_id.is_none());
+}
+
+#[test]
+fn claude_node_keeps_permission_requests_with_a_uuid_or_no_session_id() {
+    for session_id in [Some("f3a5a848-ec41-4ebc-86fb-82df1b8fee71"), None] {
+        let result = normalize(
+            Some(&claude_permission_request(session_id)),
+            "anthropic",
+            |_| None,
+        );
+        assert_eq!(result.classified.decision, Decision::MarkInput);
+        assert_eq!(
+            result.classified.detail.kind,
+            Some(crate::agent::session_lifecycle::LifecycleKind::PermissionRequested)
+        );
+        assert!(result.semantic.is_some());
+    }
+}

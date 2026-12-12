@@ -39,9 +39,11 @@ fn classify_commandcode(
     }
 }
 
+const CLAUDE_CODE_PROVIDERS: &[&str] = &["claude", "claude_code", "anthropic"];
+
 fn dispatch(provider: &str) -> Option<Normalizer> {
     Some(match provider {
-        "claude" | "claude_code" | "anthropic" => Normalizer {
+        provider if CLAUDE_CODE_PROVIDERS.contains(&provider) => Normalizer {
             parse: claude::parse,
             classify: claude::classify,
         },
@@ -127,6 +129,15 @@ fn known_hookless(provider: &str) -> bool {
     })
 }
 
+fn carries_another_programs_session(payload: &HookPayload, provider: &str) -> bool {
+    CLAUDE_CODE_PROVIDERS.contains(&provider)
+        && payload
+            .session_id
+            .as_deref()
+            .is_some_and(|id| !id.trim().is_empty())
+        && hook_session_id_from_payload(payload, provider).is_none()
+}
+
 pub(super) fn normalize(
     raw: Option<&Value>,
     provider: &str,
@@ -146,6 +157,20 @@ pub(super) fn normalize(
         return Normalized::default();
     };
     let mut payload = raw.and_then(normalizer.parse);
+    if payload
+        .as_ref()
+        .is_some_and(|payload| carries_another_programs_session(payload, provider))
+    {
+        tracing::info!(
+            provider,
+            rejected_session_id = payload.as_ref().and_then(|payload| payload.session_id.as_deref()),
+            "attention webhook dropped: its session id is not this harness's (a program the agent launched inherited the node's hook environment)"
+        );
+        return Normalized {
+            classified: ignore(Default::default()),
+            ..Default::default()
+        };
+    }
     let mut count_pending = Some(count_pending);
     let classified = match payload.as_ref().filter(|p| **p != HookPayload::default()) {
         Some(payload) => (normalizer.classify)(payload, detail(payload, provider), &mut |path| {

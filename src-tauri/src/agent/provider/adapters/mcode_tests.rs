@@ -5,6 +5,7 @@
 use super::*;
 use crate::agent::capabilities::ResolvedAgentConfig;
 use crate::agent::launch::{HarnessLaunchInput, SessionIdModeRef};
+use std::time::Duration;
 
 #[test]
 fn id_and_ui_metadata() {
@@ -1354,7 +1355,7 @@ fn serve_one_hook() -> (u16, std::thread::JoinHandle<(String, Vec<u8>)>) {
     let port = listener.local_addr().unwrap().port();
     listener.set_nonblocking(true).unwrap();
     let server = std::thread::spawn(move || {
-        let deadline = Instant::now() + Duration::from_secs(12);
+        let deadline = Instant::now() + attention_accept_deadline();
         let mut stream = loop {
             match listener.accept() {
                 Ok((stream, _)) => break stream,
@@ -1403,7 +1404,6 @@ fn serve_one_hook() -> (u16, std::thread::JoinHandle<(String, Vec<u8>)>) {
 /// the environment, and `payload` on stdin.
 fn run_attention_invocation(urls: &[String], payload: &[u8]) -> std::process::Output {
     use std::io::{Seek, Write};
-    use std::time::Duration;
 
     let env_type = if cfg!(target_os = "windows") {
         EnvType::Windows
@@ -1430,9 +1430,15 @@ fn run_attention_invocation(urls: &[String], payload: &[u8]) -> std::process::Ou
     crate::process_util::run_command_with_timeout(
         invocation,
         "mcode attention invocation",
-        Duration::from_secs(10),
+        super::super::hook_test_support::budget(ATTENTION_REQUEST_TIMEOUT),
     )
     .unwrap()
+}
+
+const ATTENTION_REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
+
+fn attention_accept_deadline() -> Duration {
+    super::super::hook_test_support::budget(ATTENTION_REQUEST_TIMEOUT)
 }
 
 /// Provisioning contract: the hook invocation targets the currently
@@ -1540,6 +1546,33 @@ fn an_unreachable_target_never_fails_the_hook() {
         output.status.success(),
         "a hook with no reachable instance must still exit 0: {}",
         String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+#[test]
+fn attention_budget_still_fails_a_command_that_never_delivers() {
+    use std::process::Command;
+
+    let mut command = if cfg!(windows) {
+        let mut command = Command::new("ping");
+        command.args(["-n", "30", "127.0.0.1"]);
+        command
+    } else {
+        let mut command = Command::new("sleep");
+        command.arg("30");
+        command
+    };
+    let started = std::time::Instant::now();
+    let error = crate::process_util::run_command_with_timeout(
+        command,
+        "mcode attention invocation that never delivers",
+        Duration::from_millis(250),
+    )
+    .expect_err("a command that never exits must still time out");
+    assert!(error.contains("timed out"), "unexpected error: {error}");
+    assert!(
+        started.elapsed() < attention_accept_deadline(),
+        "the timeout must fire well inside the loaded-machine budget"
     );
 }
 
