@@ -185,9 +185,9 @@ pub fn unwatch_agent_node(node_id: i64) -> Result<(), String> {
     Ok(())
 }
 
-#[cfg(test)]
+#[cfg(all(test, target_os = "linux"))]
 #[path = "file_watcher_change_tests.rs"]
-mod change_tests;
+mod file_watcher_change_tests;
 
 #[cfg(test)]
 mod tests {

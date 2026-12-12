@@ -45,7 +45,6 @@ fn append(file: &Path) {
     handle.write_all(b"{\"turn\":1}\n").expect("append");
 }
 
-#[cfg(target_os = "linux")]
 #[test]
 fn default_config_wakes_on_a_read_only_open() {
     let dir = tempfile::tempdir().unwrap();
@@ -61,7 +60,6 @@ fn default_config_wakes_on_a_read_only_open() {
     );
 }
 
-#[cfg(target_os = "linux")]
 #[test]
 fn worktree_watcher_ignores_reads_and_still_sees_writes() {
     let dir = tempfile::tempdir().unwrap();
@@ -87,7 +85,6 @@ fn worktree_watcher_ignores_reads_and_still_sees_writes() {
     );
 }
 
-#[cfg(target_os = "linux")]
 #[test]
 fn session_log_watcher_ignores_its_own_reads_and_still_sees_appends() {
     let dir = tempfile::tempdir().unwrap();
@@ -113,4 +110,37 @@ fn session_log_watcher_ignores_its_own_reads_and_still_sees_appends() {
         rx.recv_timeout(WRITE_DEADLINE).is_ok(),
         "an append to the log must still wake the watcher"
     );
+}
+
+fn production_source(source: &str) -> &str {
+    source
+        .split_once("#[cfg(test)]")
+        .map_or(source, |(production, _)| production)
+}
+
+#[test]
+fn every_production_watcher_uses_the_change_config() {
+    for (name, source, defaults) in [
+        (
+            "commands/file_watcher.rs",
+            include_str!("file_watcher.rs"),
+            1,
+        ),
+        (
+            "services/muse_watcher.rs",
+            include_str!("../services/muse_watcher.rs"),
+            0,
+        ),
+    ] {
+        let production = production_source(source);
+        assert!(
+            production.contains("change_watcher_config()"),
+            "{name} must build its watcher from change_watcher_config()"
+        );
+        assert_eq!(
+            production.matches("Config::default()").count(),
+            defaults,
+            "{name} builds a watcher from Config::default(), which wakes on opens"
+        );
+    }
 }
