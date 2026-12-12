@@ -494,6 +494,15 @@ pub enum PasteGatePolicy {
 /// not satisfy this evidence; the adapter owns its native acceptance format.
 pub trait PromptAcceptanceReceipt: Send {
     fn accepted(&self) -> bool;
+    fn authoritative(&self) -> bool {
+        true
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PromptAcceptanceContext {
+    EstablishedTurn,
+    StartupPrefill,
 }
 
 /// Behaviour an agent provider must declare.
@@ -665,6 +674,7 @@ pub trait AgentProvider: Send + Sync {
         &self,
         _node_id: i64,
         _prompt: &str,
+        _context: PromptAcceptanceContext,
     ) -> Result<Option<Box<dyn PromptAcceptanceReceipt>>, String> {
         Ok(None)
     }
