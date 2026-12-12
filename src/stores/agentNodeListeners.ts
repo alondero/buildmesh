@@ -31,13 +31,6 @@ export interface AgentNodeActionSurface {
 
 const SESSION_ID_KEY = 'session_id';
 
-/**
- * Whether this bundle should listen for the test-only `node-activated`
- * event. Vite freezes `import.meta.env.MODE` at build time, so a shipped
- * build never registers the handler and never appears in its listener
- * list; `vite dev` and `vitest` keep it because the end-to-end test server
- * drives activation through it.
- */
 export function subscribesToNodeActivated(mode: string = import.meta.env.MODE): boolean {
   return mode !== 'production';
 }
@@ -137,10 +130,6 @@ async function registerAgentNodeListeners(
     }),
   );
 
-  // `node-activated` is emitted only by the HTTP end-to-end test server
-  // (`src-tauri/src/commands/test.rs`), never by the shipped backend, so
-  // only development and test bundles subscribe to it. Selecting a node is
-  // a local store write in production.
   if (subscribesToNodeActivated()) {
     unlistens.push(
       await listen<NodeActivatedPayload>('node-activated', (event) => {
