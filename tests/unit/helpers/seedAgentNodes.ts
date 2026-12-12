@@ -24,11 +24,6 @@
 import type { AgentNode } from '../../../src/types/generated/AgentNode';
 import { useAgentNodeStore } from '../../../src/stores/agentNodeStore';
 
-/**
- * `store` defaults to the app singleton. Tests that build their own store
- * with `createAgentNodeStore()` (issue #3045) pass it so the seeded rows
- * land in the instance under test.
- */
 export function seedAgentNodes(
   nodes: AgentNode[],
   activeNodeId: number | null = null,

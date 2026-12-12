@@ -87,12 +87,6 @@ export function useAllAgentNodes(): readonly AgentNode[] {
 
 export const REFRESH_IF_STALE_MS = 10_000;
 
-/**
- * Build an agent-node store. The listener-attachment and in-flight-spawn
- * state live in this factory's closure, so a test that needs a fresh
- * instance calls the factory instead of resetting module state (issue
- * #3045). The app uses the singleton below.
- */
 export function createAgentNodeStore() {
   return create<AgentNodeState>((set, get) => {
   let circuitOwnershipsRevision = 0;

@@ -1,18 +1,3 @@
-/**
- * `agentNodeStore.initAttentionListeners` attachment contract (issue #1524).
- *
- * The listener module has its own rollback tests (see
- * `agent-node-listeners.test.ts`); this file pins the *store* half: a
- * failed registration must be repairable by Retry instead of leaving the
- * store permanently deaf to lifecycle events, and the repaired
- * attachment must be exactly one subscription per event.
- *
- * The attachment state lives in a store instance's closure, so each test
- * builds its own with `createAgentNodeStore()` (issue #3045). That keeps
- * these tests independent: an earlier test that attached must not become
- * this one's precondition, and either test must pass when run alone
- * (`-t <name>`).
- */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { listen } from '@tauri-apps/api/event';
 
@@ -98,8 +83,6 @@ function makeNode(overrides: Partial<AgentNode> = {}): AgentNode {
 }
 
 describe('initAttentionListeners (issue #1524: retryable attachment)', () => {
-  // A fresh store per test: every test starts from `idle` regardless of
-  // what ran before it (or of running alone).
   let store: ReturnType<typeof createAgentNodeStore>;
   beforeEach(() => {
     store = createAgentNodeStore();
