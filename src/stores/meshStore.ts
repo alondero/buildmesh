@@ -354,8 +354,13 @@ export const useMeshStore = create<MeshState>((set, get) => {
     try {
       return await api.getDefaultProvider(meshId);
     } catch (e) {
+      // Issue #3052 — a failed lookup is not a provider choice. Record it and
+      // let the rejection reach the caller, which knows whether to retry, ask
+      // the user to pick an agent, or surface the failure. Answering `claude`
+      // here turned a backend failure into a silent spawn through a harness the
+      // user never chose.
       set({ error: formatError(e) });
-      return 'claude';
+      throw e;
     }
   },
   });

@@ -1,4 +1,6 @@
 import type { Mesh } from '../../stores/meshStore';
+import { formatError } from '../../lib/errorUtils';
+import { addToast } from '../../stores/toastStore';
 import { type SpawnOption } from '../../lib/groups';
 import { dropdownId } from '../../lib/dropdownId';
 import { isMac } from '../../lib/platform';
@@ -38,7 +40,16 @@ export function NodeCreationForm({
   // Alt-click is the explicit override to spawn the node in the mesh root,
   // regardless of the mesh default.
   const handleSpawnDefault = async (altKey: boolean) => {
-    const defaultProvider = await getDefaultProvider(mesh.id);
+    let defaultProvider: string;
+    try {
+      defaultProvider = await getDefaultProvider(mesh.id);
+    } catch (e) {
+      // Issue #3052 — the store no longer substitutes a provider when the
+      // default lookup fails, so say so instead of spawning through a harness
+      // the user never chose.
+      addToast('Spawn', formatError(e), 'error');
+      return;
+    }
     onSelectProvider(mesh, defaultProvider, altKey ? false : undefined);
   };
 
