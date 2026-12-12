@@ -35,7 +35,6 @@
  * is the integration glue that wires the input to live state.
  */
 import { useMemo } from 'react';
-import type { AgentNode } from '../../stores/agentNodeStore';
 import { useMeshStore } from '../../stores/meshStore';
 import { focusNode } from '../../lib/navigation';
 import { useAgentNodeStore } from '../../stores/agentNodeStore';
@@ -44,6 +43,7 @@ import type { DerivedScope } from '../../lib/viewModes';
 import { useProviderList } from '../../hooks/useProviderList';
 import { hasSpawnableAgent } from '../../lib/groups';
 import { CanvasEmptyState } from './CanvasEmptyState';
+import type { AgentNode } from '../../types/generated/AgentNode';
 
 interface CanvasEmptyStateContainerProps {
   selectedMeshId: number | null;

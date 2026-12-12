@@ -16,8 +16,8 @@ import userEvent from '@testing-library/user-event';
 import { emit } from '@tauri-apps/api/event';
 import { SpawnButtonCluster } from '../../src/components/Sidebar/SpawnButtonCluster';
 import { useClickOutside } from '../../src/hooks/useClickOutside';
-import { PROVIDER_LIST_CHANGED_EVENT } from '../../src/hooks/useProviderListInvalidation';
 import type { SpawnOption } from '../../src/lib/groups';
+import { PROVIDER_LIST_CHANGED_EVENT } from '../../src/lib/streams/providerListStream';
 
 // Minimal harness-grouped fixture — two harnesses, one proxied child.
 // Mirrors the wire shape `compose_provider_menu` returns so the cluster

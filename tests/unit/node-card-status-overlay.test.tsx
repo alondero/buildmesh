@@ -35,7 +35,8 @@ vi.mock('../../src/lib/tauri/agent', async (importOriginal) => {
 });
 
 import { NodeCard } from '../../src/components/AgentNodeView/NodeCard';
-import { useAgentNodeStore, type AgentNode } from '../../src/stores/agentNodeStore';
+import { useAgentNodeStore } from '../../src/stores/agentNodeStore';
+import type { AgentNode } from '../../src/types/generated/AgentNode';
 
 const realSpawnAgent = useAgentNodeStore.getState().spawnAgent;
 const realRestartFreshAgent = useAgentNodeStore.getState().restartFreshAgent;
