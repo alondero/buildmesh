@@ -33,6 +33,17 @@ async fn fanout_lock_async() -> tokio::sync::MutexGuard<'static, ()> {
     FANOUT_LOCK.lock().await
 }
 
+fn counting_copy<'a>(
+    copy_calls: &'a mut usize,
+    copied_bytes: &'a mut usize,
+) -> impl FnMut(&[u8]) -> Bytes + 'a {
+    move |chunk| {
+        *copy_calls += 1;
+        *copied_bytes += chunk.len();
+        Bytes::copy_from_slice(chunk)
+    }
+}
+
 /// Install a private database holding one `agent_nodes` row with the id the
 /// test was given, for a test that drives the real connection handler
 /// (which refuses ids with no row — issue #2019).
@@ -359,6 +370,136 @@ fn get_pty_history_returns_empty_for_unknown_node() {
 fn send_pty_output_no_panic_without_subscribers() {
     ensure_pty_channel(6666);
     send_pty_output(6666, vec![1, 2, 3]);
+}
+
+#[test]
+fn output_without_receivers_is_retained_without_a_fanout_copy() {
+    let _serial = fanout_lock();
+    let node_id = 21_008;
+    ensure_pty_channel(node_id);
+    let mut copy_calls = 0usize;
+    let mut copied_bytes = 0usize;
+
+    send_pty_output_with_copier(
+        node_id,
+        b"offline output",
+        counting_copy(&mut copy_calls, &mut copied_bytes),
+    );
+
+    assert_eq!(
+        copy_calls, 0,
+        "a channel with no receiver must not copy a broadcast payload"
+    );
+    assert_eq!(copied_bytes, 0);
+    assert_eq!(
+        get_pty_history(node_id),
+        b"offline output",
+        "skipping the fanout copy must not skip retained reconnect history"
+    );
+}
+
+#[test]
+fn empty_unknown_and_retired_output_do_not_copy_fanout_payloads() {
+    let _serial = fanout_lock();
+    let active_empty = 21_009_i64;
+    let unknown = 21_010_i64;
+    let retired = 21_011_i64;
+    ensure_pty_channel(active_empty);
+    let _rx = subscribe_pty(active_empty);
+    ensure_pty_channel(retired);
+    retire_pty_channel(retired);
+    let mut copy_calls = 0usize;
+    let mut copied_bytes = 0usize;
+
+    for (node_id, payload) in [
+        (active_empty, &b""[..]),
+        (unknown, &b"unknown node"[..]),
+        (retired, &b"retired node"[..]),
+    ] {
+        send_pty_output_with_copier(
+            node_id,
+            payload,
+            counting_copy(&mut copy_calls, &mut copied_bytes),
+        );
+    }
+
+    assert_eq!(
+        copy_calls, 0,
+        "no dead-end output may copy a fanout payload"
+    );
+    assert_eq!(copied_bytes, 0);
+    assert!(get_pty_history(active_empty).is_empty());
+    assert!(get_pty_history(unknown).is_empty());
+    assert!(get_pty_history(retired).is_empty());
+    assert!(pty_channel_state(active_empty).is_some());
+    assert!(pty_channel_state(unknown).is_none());
+    assert!(pty_channel_state(retired).is_none());
+}
+
+#[test]
+fn fanout_copying_tracks_receiver_connect_and_disconnect_during_output() {
+    let _serial = fanout_lock();
+    let node_id = 21_012_i64;
+    ensure_pty_channel(node_id);
+    let mut first = subscribe_pty(node_id);
+    let mut second = subscribe_pty(node_id);
+    let mut copy_calls = 0usize;
+    let mut copied_bytes = 0usize;
+
+    send_pty_output_with_copier(
+        node_id,
+        b"before disconnect\r\n",
+        counting_copy(&mut copy_calls, &mut copied_bytes),
+    );
+    assert_eq!(copy_calls, 1);
+    assert_eq!(copied_bytes, b"before disconnect\r\n".len());
+    assert_eq!(first.try_recv().unwrap().as_ref(), b"before disconnect\r\n");
+    assert_eq!(
+        second.try_recv().unwrap().as_ref(),
+        b"before disconnect\r\n"
+    );
+
+    drop(first);
+    drop(second);
+    send_pty_output_with_copier(
+        node_id,
+        b"while disconnected\r\n",
+        counting_copy(&mut copy_calls, &mut copied_bytes),
+    );
+    assert_eq!(
+        copy_calls, 1,
+        "output after the last disconnect must not copy a fanout payload"
+    );
+
+    let mut reconnected = subscribe_pty(node_id);
+    send_pty_output_with_copier(
+        node_id,
+        b"after reconnect\r\n",
+        counting_copy(&mut copy_calls, &mut copied_bytes),
+    );
+
+    assert_eq!(
+        copy_calls, 2,
+        "the reconnected receiver needs one live copy"
+    );
+    assert_eq!(
+        copied_bytes,
+        b"before disconnect\r\n".len() + b"after reconnect\r\n".len(),
+        "the offline batch contributes no fanout-copy bytes"
+    );
+    assert_eq!(
+        reconnected.try_recv().unwrap().as_ref(),
+        b"after reconnect\r\n"
+    );
+    assert!(matches!(
+        reconnected.try_recv(),
+        Err(broadcast::error::TryRecvError::Empty)
+    ));
+    assert_eq!(
+        get_pty_history(node_id),
+        b"before disconnect\r\nwhile disconnected\r\nafter reconnect\r\n".to_vec(),
+        "retained history stays byte ordered across connect and disconnect"
+    );
 }
 
 #[test]
