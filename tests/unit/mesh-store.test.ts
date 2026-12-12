@@ -579,9 +579,6 @@ describe('useMeshStore', () => {
   });
 
   describe('getDefaultProvider', () => {
-    // Issue #3052 — a failed lookup must reach the caller. Answering the
-    // hard-coded `claude` turned a backend failure into a spawn through a
-    // harness the user never chose.
     it('rejects instead of answering a hard-coded provider when the lookup fails', async () => {
       mockInvoke.mockRejectedValueOnce(new Error('preferences unavailable'));
 

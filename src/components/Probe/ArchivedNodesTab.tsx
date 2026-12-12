@@ -63,6 +63,8 @@ import {
 } from '../../lib/tauri';
 import { useAgentNodeStore } from '../../stores/agentNodeStore';
 import { enterMesh } from '../../lib/navigation';
+import { addToast } from '../../stores/toastStore';
+import { formatError } from '../../lib/errorUtils';
 import { useMeshStore } from '../../stores/meshStore';
 import { useUIStore } from '../../stores/uiStore';
 import { useProbeContext } from '../../hooks/useProbeContext';
@@ -274,10 +276,8 @@ export function ArchivedNodesTab({ meshId, meshPath }: { meshId?: number; meshPa
     try {
       providerId = await defaultResumeId(session, own);
     } catch (e) {
-      // Issue #3052 — the Mesh default lookup now rejects instead of
-      // answering a hard-coded provider, so the default resume has to stop
-      // rather than resume through a harness nobody chose.
       console.error('Failed to resolve the Mesh default agent:', e);
+      addToast('Resume', formatError(e), 'error');
       setResuming(null);
       return;
     }

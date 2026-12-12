@@ -44,9 +44,6 @@ export function NodeCreationForm({
     try {
       defaultProvider = await getDefaultProvider(mesh.id);
     } catch (e) {
-      // Issue #3052 — the store no longer substitutes a provider when the
-      // default lookup fails, so say so instead of spawning through a harness
-      // the user never chose.
       addToast('Spawn', formatError(e), 'error');
       return;
     }
