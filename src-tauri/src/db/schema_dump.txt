@@ -1,3 +1,7 @@
+index:idx_agent_node_sessions_mesh
+CREATE INDEX idx_agent_node_sessions_mesh
+        ON agent_node_sessions (mesh_id)
+
 index:idx_agent_node_usage_records_node_time
 CREATE INDEX idx_agent_node_usage_records_node_time
         ON agent_node_usage_records (node_id, occurred_at)
@@ -58,6 +62,10 @@ CREATE INDEX idx_circuit_runs_mesh_queue
 
 index:idx_circuit_runs_source_agent
 CREATE INDEX idx_circuit_runs_source_agent ON autopilot_circuit_runs(source_agent_node_id)
+
+index:idx_circuit_steps_agent
+CREATE INDEX idx_circuit_steps_agent
+            ON autopilot_circuit_run_steps(agent_node_id)
 
 index:idx_circuit_steps_run
 CREATE INDEX idx_circuit_steps_run ON autopilot_circuit_run_steps(run_id)

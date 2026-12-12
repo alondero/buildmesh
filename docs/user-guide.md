@@ -1509,10 +1509,11 @@ or "context"). Choose **24 h**, **7 days** or **30 days** at the top.
 
 - **The Mesh total comes first**, with requests, input, output, cache read and
   cache write, and how much of it subagents used.
-- **Agents** lists every agent in the Mesh, the largest first, with its own
-  figures, its number of sessions and how full its context window is. An
-  agent you deleted stays in the list, marked **(removed)**, while its usage
-  is in the period.
+- **Agents** lists the Mesh's active agents, the largest first, with its own
+  figures, its number of sessions and how full its context window is. An agent
+  you deleted stays in the list, marked **(removed)**, while its usage is in
+  the period. An agent you archived leaves the list; reopen it to see its
+  figures here again.
 - **Circuit runs** lists the Mesh's recent runs that used tokens, newest
   first: the tokens its agents used between the run's start and its end, its
   state and how many agents took part. Runs that share an agent each count

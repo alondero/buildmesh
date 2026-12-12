@@ -1215,6 +1215,13 @@ pub(crate) fn create_canonical_indexes_after_evolution(conn: &Connection) -> Sql
         CREATE INDEX IF NOT EXISTS idx_circuit_runs_mesh_queue
             ON autopilot_circuit_runs(mesh_id, state, queue_position);
         CREATE INDEX IF NOT EXISTS idx_circuit_steps_run ON autopilot_circuit_run_steps(run_id);
+        -- Step ownership by agent node (issue #3142). The zombie sweep asks
+        -- `EXISTS (... s.agent_node_id = a.id)` once per running node, the
+        -- Continue-review claim and the Circuit ownership reads look steps up
+        -- by agent node, and only `run_id` was indexed, so each of those was a
+        -- full scan of the step ledger.
+        CREATE INDEX IF NOT EXISTS idx_circuit_steps_agent
+            ON autopilot_circuit_run_steps(agent_node_id);
         CREATE INDEX IF NOT EXISTS idx_circuit_runs_source_agent ON autopilot_circuit_runs(source_agent_node_id);
         -- Observation dedupe lookup (issue #2600). The append path asks
         -- whether this exact observation has already been recorded for this

@@ -81,7 +81,7 @@ pub(crate) fn sessions_for_nodes_inner(
          ORDER BY node_id, first_seen_at, session_id",
         placeholders(node_ids.len())
     );
-    let mut stmt = conn.prepare(&sql)?;
+    let mut stmt = conn.prepare_cached(&sql)?;
     let rows = stmt.query_map(params_from_iter(node_ids), |row| {
         Ok(NodeSession {
             node_id: row.get(0)?,
@@ -106,19 +106,20 @@ pub fn removed_nodes_for_mesh(mesh_id: i64) -> SqlResult<Vec<RemovedNode>> {
     removed_nodes_for_mesh_inner(&conn, mesh_id)
 }
 
+pub(crate) const REMOVED_NODES_FOR_MESH_SQL: &str = "SELECT DISTINCT s.node_id, r.removed_at, \
+     r.mesh_id, r.name, r.provider, r.path, r.env, \
+     r.use_worktree, r.worktree_name, r.worktree_path, r.project_scope \
+     FROM agent_node_sessions s \
+     LEFT JOIN agent_node_usage_removed_nodes r ON r.node_id = s.node_id \
+     WHERE s.mesh_id = ?1 \
+     AND NOT EXISTS (SELECT 1 FROM agent_nodes n WHERE n.id = s.node_id) \
+     ORDER BY s.node_id";
+
 pub(crate) fn removed_nodes_for_mesh_inner(
     conn: &Connection,
     mesh_id: i64,
 ) -> SqlResult<Vec<RemovedNode>> {
-    let mut stmt = conn.prepare(
-        "SELECT DISTINCT s.node_id, r.removed_at, r.mesh_id, r.name, r.provider, r.path, r.env, \
-             r.use_worktree, r.worktree_name, r.worktree_path, r.project_scope \
-         FROM agent_node_sessions s \
-         LEFT JOIN agent_node_usage_removed_nodes r ON r.node_id = s.node_id \
-         WHERE s.mesh_id = ?1 \
-         AND NOT EXISTS (SELECT 1 FROM agent_nodes n WHERE n.id = s.node_id) \
-         ORDER BY s.node_id",
-    )?;
+    let mut stmt = conn.prepare_cached(REMOVED_NODES_FOR_MESH_SQL)?;
     let rows = stmt.query_map([mesh_id], |row| {
         let node_id: i64 = row.get(0)?;
         let name: Option<String> = row.get(3)?;
@@ -151,102 +152,133 @@ pub(crate) fn removed_nodes_for_mesh_inner(
 }
 
 pub fn source_states(node_id: i64) -> SqlResult<HashMap<String, SourceState>> {
-    let conn = read_conn()?;
-    source_states_inner(&conn, node_id)
+    Ok(source_states_for_nodes(&[node_id])?
+        .remove(&node_id)
+        .unwrap_or_default())
 }
 
-pub(crate) fn source_states_inner(
+pub fn source_states_for_nodes(
+    node_ids: &[i64],
+) -> SqlResult<HashMap<i64, HashMap<String, SourceState>>> {
+    let conn = read_conn()?;
+    source_states_for_nodes_inner(&conn, node_ids)
+}
+
+pub(crate) fn source_states_for_nodes_inner(
     conn: &Connection,
-    node_id: i64,
-) -> SqlResult<HashMap<String, SourceState>> {
-    let mut stmt = conn.prepare(
-        "SELECT source_path, scanned_len, scanned_mtime_ms, resume_state \
-         FROM agent_node_usage_sources WHERE node_id = ?1",
-    )?;
-    let rows = stmt.query_map([node_id], |row| {
+    node_ids: &[i64],
+) -> SqlResult<HashMap<i64, HashMap<String, SourceState>>> {
+    let mut out: HashMap<i64, HashMap<String, SourceState>> = HashMap::new();
+    if node_ids.is_empty() {
+        return Ok(out);
+    }
+    let sql = format!(
+        "SELECT node_id, source_path, scanned_len, scanned_mtime_ms, resume_state \
+         FROM agent_node_usage_sources WHERE node_id IN ({})",
+        placeholders(node_ids.len())
+    );
+    let mut stmt = conn.prepare_cached(&sql)?;
+    let rows = stmt.query_map(params_from_iter(node_ids), |row| {
         Ok((
-            row.get::<_, String>(0)?,
+            row.get::<_, i64>(0)?,
+            row.get::<_, String>(1)?,
             SourceState {
-                scanned_len: row.get(1)?,
-                scanned_mtime_ms: row.get(2)?,
-                resume_state: row.get(3)?,
+                scanned_len: row.get(2)?,
+                scanned_mtime_ms: row.get(3)?,
+                resume_state: row.get(4)?,
             },
         ))
     })?;
-    rows.collect()
+    for row in rows {
+        let (node_id, source_path, state) = row?;
+        out.entry(node_id).or_default().insert(source_path, state);
+    }
+    Ok(out)
 }
 
-pub fn record_source_scan(scan: &SourceScan, cutoff: i64) -> SqlResult<()> {
+const INSERT_RECORDS_SQL: &str = "INSERT INTO agent_node_usage_records (node_id, record_key, \
+     mesh_id, session_id, occurred_at, subagent, input_tokens, output_tokens, \
+     cache_read_tokens, cache_write_tokens, reasoning_tokens) \
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11) \
+     ON CONFLICT (node_id, record_key) DO UPDATE SET \
+         subagent = MAX(subagent, excluded.subagent), \
+         input_tokens = MAX(input_tokens, excluded.input_tokens), \
+         output_tokens = MAX(output_tokens, excluded.output_tokens), \
+         cache_read_tokens = MAX(cache_read_tokens, excluded.cache_read_tokens), \
+         cache_write_tokens = MAX(cache_write_tokens, excluded.cache_write_tokens), \
+         reasoning_tokens = MAX(reasoning_tokens, excluded.reasoning_tokens)";
+
+const UPSERT_SOURCE_SQL: &str = "INSERT INTO agent_node_usage_sources (node_id, source_path, \
+     session_id, scanned_len, scanned_mtime_ms, resume_state, model, context_used_tokens, \
+     context_window_tokens, context_at) \
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10) \
+     ON CONFLICT (node_id, source_path) DO UPDATE SET \
+         session_id = excluded.session_id, \
+         scanned_len = excluded.scanned_len, \
+         scanned_mtime_ms = excluded.scanned_mtime_ms, \
+         resume_state = excluded.resume_state, \
+         model = COALESCE(excluded.model, model), \
+         context_used_tokens = CASE WHEN excluded.context_used_tokens IS NULL \
+             THEN context_used_tokens ELSE excluded.context_used_tokens END, \
+         context_window_tokens = CASE WHEN excluded.context_used_tokens IS NULL \
+             THEN context_window_tokens ELSE excluded.context_window_tokens END, \
+         context_at = CASE WHEN excluded.context_used_tokens IS NULL \
+             THEN context_at ELSE excluded.context_at END";
+
+pub fn record_source_scans(scans: &[SourceScan], cutoff: i64) -> SqlResult<()> {
+    if scans.is_empty() {
+        return Ok(());
+    }
     let db = write_conn();
-    record_source_scan_inner(&db, scan, cutoff)
+    record_source_scans_inner(&db, scans, cutoff)
 }
 
-pub(crate) fn record_source_scan_inner(
+pub(crate) fn record_source_scans_inner(
     conn: &Connection,
-    scan: &SourceScan,
+    scans: &[SourceScan],
     cutoff: i64,
 ) -> SqlResult<()> {
+    if scans.is_empty() {
+        return Ok(());
+    }
     let tx = conn.unchecked_transaction()?;
     {
-        let mut insert = tx.prepare_cached(
-            "INSERT INTO agent_node_usage_records (node_id, record_key, mesh_id, session_id, \
-                 occurred_at, subagent, input_tokens, output_tokens, cache_read_tokens, \
-                 cache_write_tokens, reasoning_tokens) \
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11) \
-             ON CONFLICT (node_id, record_key) DO UPDATE SET \
-                 subagent = MAX(subagent, excluded.subagent), \
-                 input_tokens = MAX(input_tokens, excluded.input_tokens), \
-                 output_tokens = MAX(output_tokens, excluded.output_tokens), \
-                 cache_read_tokens = MAX(cache_read_tokens, excluded.cache_read_tokens), \
-                 cache_write_tokens = MAX(cache_write_tokens, excluded.cache_write_tokens), \
-                 reasoning_tokens = MAX(reasoning_tokens, excluded.reasoning_tokens)",
-        )?;
-        for row in scan.rows.iter().filter(|row| row.occurred_at >= cutoff) {
-            insert.execute(params![
+        let mut insert = tx.prepare_cached(INSERT_RECORDS_SQL)?;
+        for scan in scans {
+            for row in scan.rows.iter().filter(|row| row.occurred_at >= cutoff) {
+                insert.execute(params![
+                    scan.node_id,
+                    row.key,
+                    scan.mesh_id,
+                    scan.session_id,
+                    row.occurred_at,
+                    row.subagent as i64,
+                    row.input,
+                    row.output,
+                    row.cache_read,
+                    row.cache_write,
+                    row.reasoning,
+                ])?;
+            }
+        }
+    }
+    {
+        let mut upsert = tx.prepare_cached(UPSERT_SOURCE_SQL)?;
+        for scan in scans {
+            upsert.execute(params![
                 scan.node_id,
-                row.key,
-                scan.mesh_id,
+                scan.source_path,
                 scan.session_id,
-                row.occurred_at,
-                row.subagent as i64,
-                row.input,
-                row.output,
-                row.cache_read,
-                row.cache_write,
-                row.reasoning,
+                scan.state.scanned_len,
+                scan.state.scanned_mtime_ms,
+                scan.state.resume_state,
+                scan.model,
+                scan.context.as_ref().map(|c| c.used_tokens),
+                scan.context.as_ref().and_then(|c| c.window_tokens),
+                scan.context.as_ref().and_then(|c| c.observed_at),
             ])?;
         }
     }
-    tx.execute(
-        "INSERT INTO agent_node_usage_sources (node_id, source_path, session_id, scanned_len, \
-             scanned_mtime_ms, resume_state, model, context_used_tokens, context_window_tokens, \
-             context_at) \
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10) \
-         ON CONFLICT (node_id, source_path) DO UPDATE SET \
-             session_id = excluded.session_id, \
-             scanned_len = excluded.scanned_len, \
-             scanned_mtime_ms = excluded.scanned_mtime_ms, \
-             resume_state = excluded.resume_state, \
-             model = COALESCE(excluded.model, model), \
-             context_used_tokens = CASE WHEN excluded.context_used_tokens IS NULL \
-                 THEN context_used_tokens ELSE excluded.context_used_tokens END, \
-             context_window_tokens = CASE WHEN excluded.context_used_tokens IS NULL \
-                 THEN context_window_tokens ELSE excluded.context_window_tokens END, \
-             context_at = CASE WHEN excluded.context_used_tokens IS NULL \
-                 THEN context_at ELSE excluded.context_at END",
-        params![
-            scan.node_id,
-            scan.source_path,
-            scan.session_id,
-            scan.state.scanned_len,
-            scan.state.scanned_mtime_ms,
-            scan.state.resume_state,
-            scan.model,
-            scan.context.as_ref().map(|c| c.used_tokens),
-            scan.context.as_ref().and_then(|c| c.window_tokens),
-            scan.context.as_ref().and_then(|c| c.observed_at),
-        ],
-    )?;
     tx.commit()
 }
 
@@ -288,19 +320,19 @@ pub(crate) fn prune_expired_inner(conn: &Connection, cutoff: i64) -> SqlResult<(
 }
 
 fn delete_orphans(conn: &Connection) -> SqlResult<()> {
-    conn.execute(
+    conn.prepare_cached(
         "DELETE FROM agent_node_usage_sources WHERE NOT EXISTS ( \
              SELECT 1 FROM agent_node_sessions s \
              WHERE s.node_id = agent_node_usage_sources.node_id \
              AND s.session_id = agent_node_usage_sources.session_id)",
-        [],
-    )?;
-    conn.execute(
+    )?
+    .execute([])?;
+    conn.prepare_cached(
         "DELETE FROM agent_node_usage_removed_nodes WHERE NOT EXISTS ( \
              SELECT 1 FROM agent_node_sessions s \
              WHERE s.node_id = agent_node_usage_removed_nodes.node_id)",
-        [],
-    )?;
+    )?
+    .execute([])?;
     Ok(())
 }
 
@@ -313,7 +345,7 @@ pub(crate) fn stale_session_candidates_inner(
     conn: &Connection,
     cutoff: i64,
 ) -> SqlResult<Vec<StaleSession>> {
-    let mut stmt = conn.prepare(
+    let mut stmt = conn.prepare_cached(
         "SELECT s.node_id, s.session_id, s.provider, u.source_path, \
              COALESCE(CASE WHEN json_valid(n.spawn_configuration) THEN \
                  NULLIF(json_extract(n.spawn_configuration, '$.resolved.harness.harness'), '') \
@@ -412,7 +444,7 @@ pub(crate) fn counts_by_node_inner(
     );
     let mut values: Vec<i64> = node_ids.to_vec();
     values.push(since);
-    let mut stmt = conn.prepare(&sql)?;
+    let mut stmt = conn.prepare_cached(&sql)?;
     let rows = stmt.query_map(params_from_iter(values), |row| {
         let input: i64 = row.get(3)?;
         let output: i64 = row.get(4)?;
@@ -464,43 +496,44 @@ pub fn circuit_run_counts(mesh_id: i64, since: i64, now: i64) -> SqlResult<Vec<R
     circuit_run_counts_inner(&conn, mesh_id, since, now)
 }
 
+pub(crate) const CIRCUIT_RUN_COUNTS_SQL: &str = "WITH runs AS ( \
+     SELECT r.id, r.circuit_id, c.name AS circuit_name, r.state, \
+         unixepoch(r.created_at) AS started, \
+         CASE WHEN r.state IN ('completed', 'failed', 'cancelled') \
+             THEN unixepoch(r.updated_at) END AS ended \
+     FROM autopilot_circuit_runs r \
+     JOIN autopilot_circuits c ON c.id = r.circuit_id \
+     WHERE r.mesh_id = ?1 \
+ ), \
+ members AS ( \
+     SELECT DISTINCT s.run_id, s.agent_node_id AS node_id \
+     FROM runs CROSS JOIN autopilot_circuit_run_steps s \
+         ON s.run_id = runs.id \
+     WHERE s.agent_node_id IS NOT NULL \
+ ) \
+ SELECT runs.id, runs.circuit_id, runs.circuit_name, runs.state, runs.started, \
+     runs.ended, COUNT(DISTINCT m.node_id), COUNT(u.record_key), \
+     COALESCE(SUM(u.input_tokens), 0), COALESCE(SUM(u.output_tokens), 0), \
+     COALESCE(SUM(u.cache_read_tokens), 0), COALESCE(SUM(u.cache_write_tokens), 0), \
+     COALESCE(SUM(u.reasoning_tokens), 0) \
+ FROM runs \
+ JOIN members m ON m.run_id = runs.id \
+ LEFT JOIN agent_node_usage_records u ON u.node_id = m.node_id \
+     AND u.occurred_at >= MAX(runs.started, ?2) \
+     AND u.occurred_at <= COALESCE(runs.ended, ?3) \
+ WHERE runs.started IS NOT NULL AND COALESCE(runs.ended, ?3) >= ?2 \
+ GROUP BY runs.id \
+ HAVING COUNT(u.record_key) > 0 \
+ ORDER BY runs.started DESC, runs.id DESC \
+ LIMIT ?4";
+
 pub(crate) fn circuit_run_counts_inner(
     conn: &Connection,
     mesh_id: i64,
     since: i64,
     now: i64,
 ) -> SqlResult<Vec<RunCounts>> {
-    let mut stmt = conn.prepare(
-        "WITH runs AS ( \
-             SELECT r.id, r.circuit_id, c.name AS circuit_name, r.state, \
-                 unixepoch(r.created_at) AS started, \
-                 CASE WHEN r.state IN ('completed', 'failed', 'cancelled') \
-                     THEN unixepoch(r.updated_at) END AS ended \
-             FROM autopilot_circuit_runs r \
-             JOIN autopilot_circuits c ON c.id = r.circuit_id \
-             WHERE r.mesh_id = ?1 \
-         ), \
-         members AS ( \
-             SELECT DISTINCT s.run_id, s.agent_node_id AS node_id \
-             FROM autopilot_circuit_run_steps s \
-             WHERE s.agent_node_id IS NOT NULL \
-         ) \
-         SELECT runs.id, runs.circuit_id, runs.circuit_name, runs.state, runs.started, \
-             runs.ended, COUNT(DISTINCT m.node_id), COUNT(u.record_key), \
-             COALESCE(SUM(u.input_tokens), 0), COALESCE(SUM(u.output_tokens), 0), \
-             COALESCE(SUM(u.cache_read_tokens), 0), COALESCE(SUM(u.cache_write_tokens), 0), \
-             COALESCE(SUM(u.reasoning_tokens), 0) \
-         FROM runs \
-         JOIN members m ON m.run_id = runs.id \
-         LEFT JOIN agent_node_usage_records u ON u.node_id = m.node_id \
-             AND u.occurred_at >= MAX(runs.started, ?2) \
-             AND u.occurred_at <= COALESCE(runs.ended, ?3) \
-         WHERE runs.started IS NOT NULL AND COALESCE(runs.ended, ?3) >= ?2 \
-         GROUP BY runs.id \
-         HAVING COUNT(u.record_key) > 0 \
-         ORDER BY runs.started DESC, runs.id DESC \
-         LIMIT ?4",
-    )?;
+    let mut stmt = conn.prepare_cached(CIRCUIT_RUN_COUNTS_SQL)?;
     let rows = stmt.query_map(params![mesh_id, since, now, RUN_LIMIT as i64], |row| {
         let input: i64 = row.get(8)?;
         let output: i64 = row.get(9)?;
@@ -542,29 +575,27 @@ pub(crate) fn session_context_inner(
     session_id: &str,
 ) -> SqlResult<(Option<ObservedContextUse>, Option<String>)> {
     let context = conn
-        .query_row(
+        .prepare_cached(
             "SELECT context_used_tokens, context_window_tokens, context_at \
              FROM agent_node_usage_sources \
              WHERE node_id = ?1 AND session_id = ?2 AND context_used_tokens IS NOT NULL \
              ORDER BY COALESCE(context_at, 0) DESC LIMIT 1",
-            params![node_id, session_id],
-            |row| {
-                Ok(ObservedContextUse {
-                    used_tokens: row.get(0)?,
-                    window_tokens: row.get(1)?,
-                    observed_at: row.get(2)?,
-                })
-            },
-        )
+        )?
+        .query_row(params![node_id, session_id], |row| {
+            Ok(ObservedContextUse {
+                used_tokens: row.get(0)?,
+                window_tokens: row.get(1)?,
+                observed_at: row.get(2)?,
+            })
+        })
         .optional()?;
     let model = conn
-        .query_row(
+        .prepare_cached(
             "SELECT model FROM agent_node_usage_sources \
              WHERE node_id = ?1 AND session_id = ?2 AND model IS NOT NULL \
              ORDER BY COALESCE(context_at, 0) DESC LIMIT 1",
-            params![node_id, session_id],
-            |row| row.get(0),
-        )
+        )?
+        .query_row(params![node_id, session_id], |row| row.get(0))
         .optional()?;
     Ok((context, model))
 }

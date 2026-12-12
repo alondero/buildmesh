@@ -793,7 +793,7 @@ pub fn list_coordinator_node_rows_inner(
 }
 
 pub(crate) fn get_agent_node_by_id_inner(conn: &Connection, id: i64) -> SqlResult<AgentNode> {
-    let mut stmt = conn.prepare(&format!(
+    let mut stmt = conn.prepare_cached(&format!(
         "SELECT {} FROM agent_nodes WHERE id = ?1",
         AGENT_NODE_COLUMNS
     ))?;
@@ -1704,7 +1704,7 @@ pub fn get_agent_node_by_id(id: i64) -> SqlResult<AgentNode> {
 
 pub fn list_agent_nodes() -> SqlResult<Vec<AgentNode>> {
     let db = read_conn()?;
-    let mut stmt = db.prepare(
+    let mut stmt = db.prepare_cached(
         &format!("SELECT {} FROM agent_nodes WHERE status != 'archived' ORDER BY mesh_id ASC, position ASC, created_at ASC", AGENT_NODE_COLUMNS)
     )?;
     let rows = stmt.query_map([], map_agent_node_row)?;
@@ -1713,8 +1713,26 @@ pub fn list_agent_nodes() -> SqlResult<Vec<AgentNode>> {
 
 pub fn list_agent_nodes_by_mesh(mesh_id: i64) -> SqlResult<Vec<AgentNode>> {
     let db = read_conn()?;
-    let mut stmt = db.prepare(&format!(
+    let mut stmt = db.prepare_cached(&format!(
         "SELECT {} FROM agent_nodes WHERE mesh_id = ?1 ORDER BY position ASC, created_at ASC",
+        AGENT_NODE_COLUMNS
+    ))?;
+    let rows = stmt.query_map(params![mesh_id], map_agent_node_row)?;
+    rows.collect()
+}
+
+pub fn list_active_agent_nodes_by_mesh(mesh_id: i64) -> SqlResult<Vec<AgentNode>> {
+    let db = read_conn()?;
+    list_active_agent_nodes_by_mesh_inner(&db, mesh_id)
+}
+
+pub(crate) fn list_active_agent_nodes_by_mesh_inner(
+    conn: &Connection,
+    mesh_id: i64,
+) -> SqlResult<Vec<AgentNode>> {
+    let mut stmt = conn.prepare_cached(&format!(
+        "SELECT {} FROM agent_nodes WHERE mesh_id = ?1 AND status != 'archived' \
+         ORDER BY position ASC, created_at ASC",
         AGENT_NODE_COLUMNS
     ))?;
     let rows = stmt.query_map(params![mesh_id], map_agent_node_row)?;
@@ -1766,7 +1784,7 @@ pub(crate) fn get_agent_history_entry_inner(
     conn: &Connection,
     id: i64,
 ) -> SqlResult<crate::models::AgentHistoryEntry> {
-    let mut stmt = conn.prepare(&format!(
+    let mut stmt = conn.prepare_cached(&format!(
         "SELECT {}, session_started_at FROM agent_nodes WHERE id = ?1",
         AGENT_NODE_COLUMNS
     ))?;
@@ -2579,21 +2597,22 @@ pub fn list_zombie_candidates(threshold_ms: i64, now_ms: i64) -> SqlResult<Vec<i
     list_zombie_candidates_inner(&db, threshold_ms, now_ms)
 }
 
+pub(crate) const ZOMBIE_CANDIDATES_SQL: &str = "SELECT a.id, a.status_changed_at \
+     FROM agent_nodes a \
+     WHERE a.status = 'running' \
+       AND (a.cli_session_id IS NULL OR TRIM(a.cli_session_id) = '') \
+       AND EXISTS (SELECT 1 FROM autopilot_circuit_run_steps s \
+                   WHERE s.agent_node_id = a.id) \
+       AND NOT EXISTS (SELECT 1 FROM autopilot_circuit_runs r \
+           WHERE r.state IN ('pending','running','paused') AND (r.source_agent_node_id=a.id \
+               OR EXISTS (SELECT 1 FROM autopilot_circuit_run_steps s WHERE s.run_id=r.id AND s.agent_node_id=a.id)))";
+
 pub(crate) fn list_zombie_candidates_inner(
     conn: &Connection,
     threshold_ms: i64,
     now_ms: i64,
 ) -> SqlResult<Vec<i64>> {
-    let mut stmt = conn.prepare(
-        "SELECT a.id, a.status_changed_at FROM agent_nodes a \
-         WHERE a.status = 'running' \
-           AND (a.cli_session_id IS NULL OR TRIM(a.cli_session_id) = '') \
-           AND EXISTS (SELECT 1 FROM autopilot_circuit_run_steps s \
-                       WHERE s.agent_node_id = a.id) \
-           AND NOT EXISTS (SELECT 1 FROM autopilot_circuit_runs r \
-               WHERE r.state IN ('pending','running','paused') AND (r.source_agent_node_id=a.id \
-                   OR EXISTS (SELECT 1 FROM autopilot_circuit_run_steps s WHERE s.run_id=r.id AND s.agent_node_id=a.id)))",
-    )?;
+    let mut stmt = conn.prepare_cached(ZOMBIE_CANDIDATES_SQL)?;
     let rows = stmt.query_map([], |row| {
         Ok((row.get::<_, i64>(0)?, row.get::<_, Option<String>>(1)?))
     })?;

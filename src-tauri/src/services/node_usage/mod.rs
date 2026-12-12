@@ -137,7 +137,8 @@ pub fn node_usage(node_id: i64, period_days: u32) -> Result<NodeTokenUseReport, 
     let node = crate::db::agent_node::get_agent_node_by_id(node_id)
         .map_err(|error| format!("read node {node_id}: {error}"))?;
     let sessions = store::sessions_for_nodes(&[node_id]).map_err(|e| e.to_string())?;
-    let read = ingest_node(&node, &sessions, now)?;
+    let states = store::source_states(node_id).map_err(|e| e.to_string())?;
+    let read = ingest_node(&node, &sessions, now, states)?;
     prune_expired(now);
     let counts = store::counts_by_node(&[node_id], since).map_err(|e| e.to_string())?;
     let entry = node_entry(&node, false, &sessions, read, counts.get(&node_id))?;
@@ -152,12 +153,13 @@ pub fn mesh_usage(mesh_id: i64, period_days: u32) -> Result<MeshTokenUseReport, 
     let period_days = clamp_period(period_days);
     let now = now_secs();
     let since = now - i64::from(period_days) * DAY_SECS;
-    let nodes = crate::db::agent_node::list_agent_nodes_by_mesh(mesh_id)
+    let nodes = crate::db::agent_node::list_active_agent_nodes_by_mesh(mesh_id)
         .map_err(|error| format!("read nodes of mesh {mesh_id}: {error}"))?;
     let removed = store::removed_nodes_for_mesh(mesh_id).map_err(|e| e.to_string())?;
     let mut ids: Vec<i64> = nodes.iter().map(|node| node.id).collect();
     ids.extend(removed.iter().map(|entry| entry.node_id));
     let sessions = store::sessions_for_nodes(&ids).map_err(|e| e.to_string())?;
+    let mut states = store::source_states_for_nodes(&ids).map_err(|e| e.to_string())?;
     let mut by_node: HashMap<i64, Vec<NodeSession>> = HashMap::new();
     for session in sessions {
         by_node.entry(session.node_id).or_default().push(session);
@@ -169,7 +171,11 @@ pub fn mesh_usage(mesh_id: i64, period_days: u32) -> Result<MeshTokenUseReport, 
         .iter()
         .chain(removed.iter().filter_map(|r| r.node.as_ref()))
     {
-        reads.insert(node.id, ingest_node(node, sessions_of(node.id), now)?);
+        let states = states.remove(&node.id).unwrap_or_default();
+        reads.insert(
+            node.id,
+            ingest_node(node, sessions_of(node.id), now, states)?,
+        );
     }
     prune_expired(now);
     let counts = store::counts_by_node(&ids, since).map_err(|e| e.to_string())?;
@@ -336,6 +342,7 @@ fn ingest_node(
     node: &AgentNode,
     sessions: &[NodeSession],
     now: i64,
+    mut states: HashMap<String, SourceState>,
 ) -> Result<TranscriptRead, String> {
     let mut transcript = TranscriptRead::default();
     if sessions.is_empty() {
@@ -343,8 +350,8 @@ fn ingest_node(
     }
     let cutoff = retention_cutoff(now);
     let dir = crate::coordinator::enrichment::transcript_dir(node);
-    let mut states = store::source_states(node.id).map_err(|e| e.to_string())?;
     let node_format = counter_format_for(node_provider(node));
+    let mut scans: Vec<SourceScan> = Vec::new();
     for session in sessions {
         let mut formats: Vec<CounterFormat> =
             counter_format_for(session_provider(&session.provider))
@@ -384,7 +391,7 @@ fn ingest_node(
                         context: scanned.context,
                         model: scanned.model,
                     };
-                    store::record_source_scan(&scan, cutoff).map_err(|e| e.to_string())?;
+                    scans.push(scan);
                 }
                 Err(error) => {
                     if !subagent {
@@ -395,6 +402,7 @@ fn ingest_node(
             }
         }
     }
+    store::record_source_scans(&scans, cutoff).map_err(|e| e.to_string())?;
     Ok(transcript)
 }
 

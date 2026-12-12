@@ -268,7 +268,13 @@ all last modified before the period or gone from a folder that can still be
 reached (checked on disk, not from the stored scan). A session never read keeps its row while the node lives. A
 `BEFORE DELETE` trigger copies the path columns of a node that held a session
 into `agent_node_usage_removed_nodes`, so a deleted node's transcripts can
-still be found and it stays in its Mesh's rollup, flagged `removed`. SQLite
+still be found and it stays in its Mesh's rollup, flagged `removed`. A Mesh
+rollup lists the mesh's non-archived nodes (`list_active_agent_nodes_by_mesh`)
+and reads the listed nodes' source states in one statement
+(`source_states_for_nodes`), so an archived node's transcript is not scanned and
+the pass costs one query per mesh rather than one per node; the
+`services::node_usage::tests::a_mesh_rollup_reads_every_source_state_in_one_query_and_skips_archived_nodes`
+trace counts that read once for a three-node mesh. SQLite
 refuses `ALTER TABLE agent_nodes DROP COLUMN` on a column that trigger names,
 so a migration or test that drops one drops the trigger first. A transcript that is
 found but cannot be read reports `transcript_unreadable`, never observed zero.

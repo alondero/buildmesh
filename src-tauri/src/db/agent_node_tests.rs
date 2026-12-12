@@ -953,4 +953,31 @@ mod tests {
         let nested: serde_json::Value = serde_json::from_str(&contexts[1]).unwrap();
         assert_eq!(nested["launch"]["provider"], "launch/claude:minimax");
     }
+
+    #[test]
+    fn the_zombie_sweep_seeks_the_circuit_step_agent_index() {
+        let conn = Connection::open_in_memory().unwrap();
+        crate::db::init_schema(&conn).unwrap();
+        let plan: Vec<String> = conn
+            .prepare(&format!(
+                "EXPLAIN QUERY PLAN {}",
+                crate::db::agent_node::ZOMBIE_CANDIDATES_SQL
+            ))
+            .unwrap()
+            .query_map([], |row| row.get::<_, String>(3))
+            .unwrap()
+            .collect::<rusqlite::Result<Vec<String>>>()
+            .unwrap();
+        assert!(
+            plan.iter()
+                .any(|line| line.contains("idx_circuit_steps_agent")),
+            "the ownership probe must seek idx_circuit_steps_agent, got: {plan:?}"
+        );
+        assert!(
+            !plan
+                .iter()
+                .any(|line| line.contains("SCAN autopilot_circuit_run_steps")),
+            "the ownership probe must not scan the step ledger, got: {plan:?}"
+        );
+    }
 }

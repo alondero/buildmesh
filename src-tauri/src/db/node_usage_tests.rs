@@ -1,5 +1,15 @@
 use super::*;
 
+fn record_scan(conn: &Connection, scan: &SourceScan, cutoff: i64) -> SqlResult<()> {
+    record_source_scans_inner(conn, std::slice::from_ref(scan), cutoff)
+}
+
+fn source_states_of(conn: &Connection, node_id: i64) -> SqlResult<HashMap<String, SourceState>> {
+    Ok(source_states_for_nodes_inner(conn, &[node_id])?
+        .remove(&node_id)
+        .unwrap_or_default())
+}
+
 fn db() -> Connection {
     let conn = Connection::open_in_memory().unwrap();
     crate::db::init_schema(&conn).unwrap();
@@ -105,7 +115,7 @@ fn a_node_without_a_session_records_nothing() {
 fn a_request_read_twice_or_mid_stream_is_counted_once_with_its_final_counters() {
     let conn = db();
     let node = insert_node(&conn, 1, Some("s1"));
-    record_source_scan_inner(
+    record_scan(
         &conn,
         &scan(
             node,
@@ -116,7 +126,7 @@ fn a_request_read_twice_or_mid_stream_is_counted_once_with_its_final_counters() 
         0,
     )
     .unwrap();
-    record_source_scan_inner(
+    record_scan(
         &conn,
         &scan(
             node,
@@ -127,7 +137,7 @@ fn a_request_read_twice_or_mid_stream_is_counted_once_with_its_final_counters() 
         0,
     )
     .unwrap();
-    record_source_scan_inner(
+    record_scan(
         &conn,
         &scan(
             node,
@@ -153,7 +163,7 @@ fn counts_split_subagents_filter_by_period_and_skip_rows_outside_retention() {
     let conn = db();
     let node = insert_node(&conn, 1, Some("s1"));
     let other = insert_node(&conn, 1, Some("s9"));
-    record_source_scan_inner(
+    record_scan(
         &conn,
         &scan(
             node,
@@ -202,7 +212,7 @@ fn the_read_offset_is_stored_and_a_chunk_without_context_keeps_the_last_reading(
         observed_at: Some(10),
     });
     first.model = Some("claude-opus-5-5".into());
-    record_source_scan_inner(&conn, &first, 0).unwrap();
+    record_scan(&conn, &first, 0).unwrap();
 
     let mut second = scan(node, "s1", "/t/s1.jsonl", Vec::new());
     second.state = SourceState {
@@ -210,9 +220,9 @@ fn the_read_offset_is_stored_and_a_chunk_without_context_keeps_the_last_reading(
         scanned_mtime_ms: 8,
         resume_state: Some("1:2:3:4".into()),
     };
-    record_source_scan_inner(&conn, &second, 0).unwrap();
+    record_scan(&conn, &second, 0).unwrap();
 
-    let states = source_states_inner(&conn, node).unwrap();
+    let states = source_states_of(&conn, node).unwrap();
     assert_eq!(states["/t/s1.jsonl"], second.state);
     let (context, model) = session_context_inner(&conn, node, "s1").unwrap();
     assert_eq!(
@@ -295,7 +305,7 @@ fn expiry_drops_old_requests_and_a_removed_nodes_bookkeeping_but_never_a_live_se
         (recently_removed, "recent", "/t/recent.jsonl"),
     ] {
         let rows = vec![row(session, 10, false, 1, 1)];
-        record_source_scan_inner(&conn, &scan(node, session, path, rows), 0).unwrap();
+        record_scan(&conn, &scan(node, session, path, rows), 0).unwrap();
     }
     conn.execute("UPDATE agent_node_sessions SET first_seen_at = 0", [])
         .unwrap();
@@ -316,7 +326,7 @@ fn expiry_drops_old_requests_and_a_removed_nodes_bookkeeping_but_never_a_live_se
         "a live node's sessions wait for the transcript check"
     );
     assert!(session_ids(&conn, removed).is_empty());
-    assert!(source_states_inner(&conn, removed).unwrap().is_empty());
+    assert!(source_states_of(&conn, removed).unwrap().is_empty());
     assert_eq!(
         session_ids(&conn, recently_removed),
         vec!["recent"],
@@ -341,14 +351,14 @@ fn stale_candidates_are_old_unheld_sessions_without_requests_and_go_with_their_s
         )
         .unwrap();
     }
-    record_source_scan_inner(&conn, &scan(node, "read", "/t/read.jsonl", Vec::new()), 0).unwrap();
-    record_source_scan_inner(
+    record_scan(&conn, &scan(node, "read", "/t/read.jsonl", Vec::new()), 0).unwrap();
+    record_scan(
         &conn,
         &scan(node, "read", "/t/read/subagents/a.jsonl", Vec::new()),
         0,
     )
     .unwrap();
-    record_source_scan_inner(
+    record_scan(
         &conn,
         &scan(
             node,
@@ -398,7 +408,7 @@ fn stale_candidates_are_old_unheld_sessions_without_requests_and_go_with_their_s
         "a session resumed or counted since it was chosen stays"
     );
     assert_eq!(
-        source_states_inner(&conn, node)
+        source_states_of(&conn, node)
             .unwrap()
             .keys()
             .collect::<Vec<_>>(),
@@ -484,7 +494,7 @@ fn a_circuit_run_counts_its_nodes_requests_only_while_it_ran_and_in_the_period()
         }
     }
     let record = |node: i64, session: &str, key: &str, at: i64| {
-        record_source_scan_inner(
+        record_scan(
             &conn,
             &scan(
                 node,
@@ -523,4 +533,113 @@ fn a_circuit_run_counts_its_nodes_requests_only_while_it_ran_and_in_the_period()
         vec![2],
         "requests before the period are not counted"
     );
+}
+
+fn plan(conn: &Connection, sql: &str, params: impl rusqlite::Params) -> Vec<String> {
+    conn.prepare(&format!("EXPLAIN QUERY PLAN {sql}"))
+        .unwrap()
+        .query_map(params, |row| row.get::<_, String>(3))
+        .unwrap()
+        .collect::<SqlResult<Vec<String>>>()
+        .unwrap()
+}
+
+#[test]
+fn the_removed_node_read_seeks_the_mesh_session_index_instead_of_scanning_sessions() {
+    let conn = db();
+    let plan = plan(&conn, REMOVED_NODES_FOR_MESH_SQL, params![1_i64]);
+    assert!(
+        plan.iter()
+            .any(|line| line.contains("idx_agent_node_sessions_mesh")),
+        "removed_nodes_for_mesh must seek idx_agent_node_sessions_mesh, got: {plan:?}"
+    );
+    assert!(
+        !plan.iter().any(|line| line.contains("SCAN")),
+        "removed_nodes_for_mesh must not scan a table, got: {plan:?}"
+    );
+}
+
+#[test]
+fn the_run_count_read_deduplicates_only_the_meshs_steps() {
+    let conn = db();
+    let plan = plan(
+        &conn,
+        CIRCUIT_RUN_COUNTS_SQL,
+        params![1_i64, 0_i64, 9_999_999_999_i64, RUN_LIMIT as i64],
+    );
+    assert!(
+        plan.iter()
+            .any(|line| line.contains("idx_circuit_steps_run")),
+        "the members CTE must walk the mesh's runs into their steps, got: {plan:?}"
+    );
+    assert!(
+        !plan
+            .iter()
+            .any(|line| line.contains("SCAN autopilot_circuit_run_steps")),
+        "the members CTE must not scan every step row, got: {plan:?}"
+    );
+}
+
+#[test]
+fn source_states_are_read_for_every_listed_node_in_one_map() {
+    let conn = db();
+    let a = insert_node(&conn, 1, Some("a"));
+    let b = insert_node(&conn, 1, Some("b"));
+    let idle = insert_node(&conn, 1, Some("idle"));
+    record_scan(&conn, &scan(a, "a", "/t/a.jsonl", Vec::new()), 0).unwrap();
+    record_scan(
+        &conn,
+        &scan(a, "a", "/t/a/subagents/x.jsonl", Vec::new()),
+        0,
+    )
+    .unwrap();
+    record_scan(&conn, &scan(b, "b", "/t/b.jsonl", Vec::new()), 0).unwrap();
+
+    let states = source_states_for_nodes_inner(&conn, &[a, b, idle]).unwrap();
+    assert_eq!(states.len(), 2, "a node with no stored source is absent");
+    assert_eq!(
+        states[&a].keys().cloned().collect::<Vec<_>>().len(),
+        2,
+        "both of this node's sources come back"
+    );
+    assert!(states[&b].contains_key("/t/b.jsonl"));
+    assert_eq!(source_states_of(&conn, a).unwrap(), states[&a]);
+    assert!(source_states_for_nodes_inner(&conn, &[])
+        .unwrap()
+        .is_empty());
+}
+
+#[test]
+fn every_source_scan_of_a_node_is_written_together() {
+    let conn = db();
+    let node = insert_node(&conn, 1, Some("s1"));
+    let mut main = scan(
+        node,
+        "s1",
+        "/t/s1.jsonl",
+        vec![row("a", 1_000, false, 5, 1)],
+    );
+    main.context = Some(ContextRow {
+        used_tokens: 10,
+        window_tokens: Some(100),
+        observed_at: Some(1),
+    });
+    let sub = scan(
+        node,
+        "s1",
+        "/t/s1/subagents/x.jsonl",
+        vec![row("b", 2_000, true, 7, 2)],
+    );
+
+    record_source_scans_inner(&conn, &[main, sub], 0).unwrap();
+
+    let counts = counts_by_node_inner(&conn, &[node], 0).unwrap();
+    assert_eq!(counts[&node].totals.requests, 2);
+    assert_eq!(counts[&node].subagent.requests, 1);
+    assert_eq!(
+        source_states_of(&conn, node).unwrap().len(),
+        2,
+        "both sources carry their read offset"
+    );
+    record_source_scans_inner(&conn, &[], 0).unwrap();
 }
