@@ -24,7 +24,8 @@ vi.mock('../../src/components/AgentNodeView/nodeDrag', () => ({
 }));
 
 import { NodeCard } from '../../src/components/AgentNodeView/NodeCard';
-import { useAgentNodeStore, type AgentNode } from '../../src/stores/agentNodeStore';
+import { useAgentNodeStore } from '../../src/stores/agentNodeStore';
+import type { AgentNode } from '../../src/types/generated/AgentNode';
 
 const originalWriteToAgent = useAgentNodeStore.getState().writeToAgent;
 const originalClearAttention = useAgentNodeStore.getState().clearAttention;

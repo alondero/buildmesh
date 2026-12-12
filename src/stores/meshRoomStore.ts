@@ -1,10 +1,11 @@
 import { create } from 'zustand';
 import { getNodeStatusConfig } from '../lib/status';
-import { useAgentNodeStore, type AgentNode } from './agentNodeStore';
+import { useAgentNodeStore } from './agentNodeStore';
 import { useMeshStore } from './meshStore';
 import { useCompanionStore } from './companionStore';
 import type { CompanionTask } from '../types/generated/CompanionTask';
 import type { OpenPr } from '../lib/tauri/github';
+import type { AgentNode } from '../types/generated/AgentNode';
 
 export interface RoomMessage {
   id: string;

@@ -3,9 +3,8 @@ import { preloadProbeTabs } from './helpers/preloadProbeTabs';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import { invoke } from '@tauri-apps/api/core';
 import { ProbePanel } from '../../src/components/Probe/ProbePanel';
-import { useUIStore, type ProbeTab } from '../../src/stores/uiStore';
-import { useMeshStore, type Mesh } from '../../src/stores/meshStore';
-import type { AgentNode } from '../../src/stores/agentNodeStore';
+import { useUIStore } from '../../src/stores/uiStore';
+import { useMeshStore } from '../../src/stores/meshStore';
 import { seedAgentNodes } from './helpers/seedAgentNodes';
 import {
   pushProbeWorkingSet,
@@ -16,6 +15,9 @@ import {
 } from '../../src/lib/probeWorkingSet';
 import { PROBE_PANEL_STORAGE_KEY } from '../../src/components/Probe/useProbeResize';
 import { TOOL_DISCOVERY_GROUPS } from '../../src/components/CommandOmnibar/toolDiscovery';
+import type { ProbeTab } from '../../src/lib/probeContext';
+import type { Mesh } from '../../src/types/generated/Mesh';
+import type { AgentNode } from '../../src/types/generated/AgentNode';
 
 /**
  * ADR-0032 — the Probe tool rail: a working-set tab strip (capped) inside
