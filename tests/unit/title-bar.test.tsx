@@ -65,8 +65,7 @@ import { TitleBar } from '../../src/components/TitleBar/TitleBar';
 import { useUIStore, type ViewMode } from '../../src/stores/uiStore';
 import { useToastStore } from '../../src/stores/toastStore';
 import { enterMesh } from '../../src/lib/navigation';
-import { useMeshStore, type Mesh } from '../../src/stores/meshStore';
-import { type AgentNode } from '../../src/stores/agentNodeStore';
+import { useMeshStore } from '../../src/stores/meshStore';
 import { useProbeContext } from '../../src/hooks/useProbeContext';
 import { seedAgentNodes } from './helpers/seedAgentNodes';
 import {
@@ -74,6 +73,8 @@ import {
   setTerminalFontSize,
   terminalFontSize,
 } from '../../src/components/Terminal/terminalConfig';
+import type { Mesh } from '../../src/types/generated/Mesh';
+import type { AgentNode } from '../../src/types/generated/AgentNode';
 
 let resizeHandler: (() => void) | null = null;
 let focusHandler: ((event: { payload: boolean }) => void) | null = null;

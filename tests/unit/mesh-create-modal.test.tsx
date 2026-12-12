@@ -697,7 +697,7 @@ describe('a failed repository creation (issue #2794)', () => {
 
     // A different request fails afterwards and takes over the shared error
     // slot. The dialog must still report ITS OWN request's result.
-    await useMeshStore.getState().addMesh();
+    await expect(useMeshStore.getState().addMesh()).rejects.toThrow('another request failed');
     expect(useMeshStore.getState().error).toContain('another request failed');
     expect(screen.getByText(ACCESS_DENIED)).toBeTruthy();
     expect(screen.queryByText('another request failed')).toBeNull();

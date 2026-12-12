@@ -8,6 +8,7 @@ import { useToastStore } from '../../src/stores/toastStore';
 // the path + root to fetch, the node/mesh to label and auto-close, and the
 // source to pick the diff baseline.
 const DIFF_CTX: DiffContext = {
+  view: 'file',
   filePath: 'src/foo.ts',
   rootPath: '/repo/worktrees/agent-1',
   nodeId: 7,

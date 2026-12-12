@@ -17,10 +17,11 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, render, screen, fireEvent, within, waitFor } from '@testing-library/react';
 import { invoke } from '@tauri-apps/api/core';
 import { AgentHistoryTab } from '../../src/components/Probe/AgentHistoryTab';
-import { useAgentNodeStore, type AgentNode } from '../../src/stores/agentNodeStore';
+import { useAgentNodeStore } from '../../src/stores/agentNodeStore';
 import { useMeshStore } from '../../src/stores/meshStore';
 import { useUIStore } from '../../src/stores/uiStore';
 import { seedAgentNodes } from './helpers/seedAgentNodes';
+import type { AgentNode } from '../../src/types/generated/AgentNode';
 
 const MESH = { id: 1, name: 'api', path: '/repos/api', base_ref: 'main', use_worktree: true };
 const OTHER_MESH = { id: 2, name: 'web', path: '/repos/web', base_ref: 'main', use_worktree: true };

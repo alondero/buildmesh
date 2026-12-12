@@ -2,9 +2,9 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { NodeCreationForm } from '../../src/components/Sidebar/NodeCreationForm';
-import type { Mesh } from '../../src/stores/meshStore';
 import type { SpawnOption } from '../../src/lib/groups';
 import { useUIStore } from '../../src/stores/uiStore';
+import type { Mesh } from '../../src/types/generated/Mesh';
 
 const MESH: Mesh = {
   id: 7,
