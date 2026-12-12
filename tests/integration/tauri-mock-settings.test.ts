@@ -34,10 +34,6 @@ it('renders Settings and prompt defaults in Chromium with the default mock IPC',
     await page.getByRole('button', { name: 'More', exact: true }).click();
     await page.getByTestId('titlebar-overflow-settings').click();
     const dialog = page.getByRole('dialog', { name: 'Settings', exact: true });
-    // The first Settings render waits for the lazy Settings chunk, which is
-    // transformed on this click. Under the full suite's Vite load that takes
-    // more than Playwright's 5 s assertion default (#2876), so this wait is
-    // priced in scripts/ui-shot-budgets.mjs rather than left at the default.
     await browserExpect(dialog.getByRole('checkbox', { name: 'Confirm before quitting' }))
       .toBeChecked({ timeout: LAZY_SURFACE_TIMEOUT_MS });
     await dialog.getByRole('tab', { name: 'Launch Configurations', exact: true }).click();

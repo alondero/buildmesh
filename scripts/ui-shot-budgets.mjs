@@ -73,18 +73,6 @@ export const NAVIGATION_TIMEOUT_MS = 120000;
 /** Waiting for the app to mount something under `#root`, after navigation. */
 export const MOUNT_TIMEOUT_MS = 15000;
 
-/**
- * Waiting for the first render of a lazy-loaded surface after a click.
- *
- * `tests/integration/tauri-mock-settings.test.ts` opens Settings from the title
- * bar, and the Settings chunk is transformed and loaded on that first click. On
- * a cold or contended Vite server that outlasts Playwright's 5 s assertion
- * default: a diagnostic run against the same mock IPC saw no Settings dialog 3 s
- * after the click and the dialog with its `Confirm before quitting` checkbox
- * inside 20 s, and an isolated run of the test takes ~20.6 s end to end (#2876).
- * The assertion stays; this is the budget it is given, charged once per lazy
- * surface first render.
- */
 export const LAZY_SURFACE_TIMEOUT_MS = 25000;
 
 /** Waiting for a step's selector to become visible. */
