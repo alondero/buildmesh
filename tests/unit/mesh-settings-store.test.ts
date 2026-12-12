@@ -365,10 +365,20 @@ describe('worktree directory refresh (issue #3054)', () => {
     logged.mockRestore();
   });
 
-  it('leaves the section error channel clear when the refresh succeeds', async () => {
+  it('clears a previous refresh failure when a later refresh succeeds', async () => {
     await loadSeedMesh();
-    useMeshSettingsStore.setState({ strategyError: null });
+    mockInvoke.mockImplementation((cmd: string) => {
+      if (cmd === 'get_mesh_properties') return Promise.reject(new Error('worktree folder unreadable'));
+      return commandTable()(cmd);
+    });
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
 
+    await useMeshSettingsStore.getState().refreshWorktreeDirectory();
+
+    expect(useMeshSettingsStore.getState().strategyError).toContain('worktree folder unreadable');
+    logged.mockRestore();
+
+    mockInvoke.mockImplementation(commandTable());
     await useMeshSettingsStore.getState().refreshWorktreeDirectory();
 
     expect(useMeshSettingsStore.getState().strategyError).toBeNull();
