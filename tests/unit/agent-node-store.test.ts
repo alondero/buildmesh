@@ -1650,10 +1650,13 @@ describe('useAgentNodeStore', () => {
       expect(useAgentNodeStore.getState().error).toContain('name too long');
     });
 
-    it('is a no-op when the node is not in the store', async () => {
+    it('throws before any IPC when the node is not loaded', async () => {
       seedAgentNodes([makeNode({ id: 13 })]);
 
-      await useAgentNodeStore.getState().renameAgentNode(999, 'whatever');
+      // The pin actions reject for an unknown id, so rename does too.
+      await expect(
+        useAgentNodeStore.getState().renameAgentNode(999, 'whatever')
+      ).rejects.toThrow('not loaded');
 
       // No invoke call was made and the store is untouched.
       expect(mockInvoke).not.toHaveBeenCalled();
@@ -1739,6 +1742,15 @@ describe('useAgentNodeStore', () => {
       seedAgentNodes([makeNode({ id: 25 })]);
 
       await expect(useAgentNodeStore.getState().toggleNodePinned(999)).rejects.toThrow('not loaded');
+      expect(mockInvoke).not.toHaveBeenCalled();
+    });
+
+    it('setNodePinned throws before any IPC when the node is not loaded', async () => {
+      seedAgentNodes([makeNode({ id: 25 })]);
+
+      // One missing-node contract across renameAgentNode, setNodePinned and
+      // toggleNodePinned: reject before any IPC rather than silently no-op.
+      await expect(useAgentNodeStore.getState().setNodePinned(999, true)).rejects.toThrow('not loaded');
       expect(mockInvoke).not.toHaveBeenCalled();
     });
   });
