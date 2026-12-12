@@ -1,9 +1,9 @@
 //! Injectable GitHub auth cache for `get_mesh_git_static`.
 //!
 //! Replaces the process-global `GH_AUTH_CACHE` / `GH_AUTH_CACHE_MISSES` statics
-//! (issue #1483). Each `GhAuthCache` owns its TTL'd `(Instant, bool)` slot and
-//! its miss counter, so tests can construct a per-fixture cache and drive it
-//! without contending on global state.
+//! (issue #1483). Each `GhAuthCache` owns its TTL'd slot and its miss counter,
+//! so tests can construct a per-fixture cache and drive it without contending
+//! on global state.
 //!
 //! Production wires a single `GhAuthCache::new()` via Tauri `manage` and the
 //! async command extracts it as `tauri::State<GhAuthCache>`. Tests construct
@@ -11,17 +11,79 @@
 //! `for_test_with_clock_and_auth`.
 
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 /// How long a cached `check_gh_auth` result is reused across mesh mounts.
 const GH_AUTH_CACHE_TTL: Duration = Duration::from_secs(30);
 
+struct Slot {
+    stamp: Instant,
+    value: bool,
+    /// The probe currently in flight, if any. Later callers wait on it instead
+    /// of starting another network round-trip (single-flight).
+    flight: Option<Arc<Flight>>,
+}
+
+/// One in-flight auth probe. Waiters block on `done` until the leader stores
+/// the outcome; the mutex guarding the slot is never held across the probe.
+#[derive(Default)]
+struct Flight {
+    outcome: Mutex<Option<bool>>,
+    done: Condvar,
+}
+
+impl Flight {
+    fn wait(&self) -> bool {
+        let mut outcome = lock_ignoring_poison(&self.outcome);
+        loop {
+            if let Some(result) = *outcome {
+                return result;
+            }
+            outcome = self
+                .done
+                .wait(outcome)
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+        }
+    }
+}
+
 struct Inner {
-    slot: Mutex<(Instant, bool)>,
+    slot: Mutex<Slot>,
     misses: AtomicU64,
     now_fn: Box<dyn Fn() -> Instant + Send + Sync>,
     auth_fn: Box<dyn Fn() -> bool + Send + Sync>,
+}
+
+fn lock_ignoring_poison<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// Clears the in-flight marker and wakes waiters when the leader finishes,
+/// including when `auth_fn` panics (waiters then see `false`, the same answer
+/// as an unavailable `gh`, and the next caller probes again).
+struct ProbeGuard<'a> {
+    inner: &'a Inner,
+    flight: &'a Flight,
+    result: Option<bool>,
+}
+
+impl Drop for ProbeGuard<'_> {
+    fn drop(&mut self) {
+        let result = self.result.unwrap_or(false);
+        {
+            let mut slot = lock_ignoring_poison(&self.inner.slot);
+            if self.result.is_some() {
+                slot.stamp = (self.inner.now_fn)();
+                slot.value = result;
+            }
+            slot.flight = None;
+        }
+        *lock_ignoring_poison(&self.flight.outcome) = Some(result);
+        self.flight.done.notify_all();
+    }
 }
 
 /// Injectable cache for `check_gh_auth`.
@@ -38,7 +100,11 @@ impl GhAuthCache {
         auth_fn: Box<dyn Fn() -> bool + Send + Sync>,
     ) -> Self {
         Self(Arc::new(Inner {
-            slot: Mutex::new((expired, false)),
+            slot: Mutex::new(Slot {
+                stamp: expired,
+                value: false,
+                flight: None,
+            }),
             misses: AtomicU64::new(0),
             now_fn,
             auth_fn,
@@ -87,31 +153,39 @@ impl GhAuthCache {
         self.0.misses.load(Ordering::Relaxed)
     }
 
-    /// Cached wrapper around `auth_fn`. Holds the slot `Mutex` across the
-    /// `auth_fn` call so concurrent callers serialize and only the first
-    /// performs the HTTPS round-trip (second caller hits the fresh cache).
-    /// Runs on `spawn_blocking`, so blocking the worker thread is the
-    /// intended coalescing mechanism (see `commands::run_blocking`).
+    /// Cached wrapper around `auth_fn`. Concurrent callers coalesce: the first
+    /// caller runs the probe, and callers that arrive meanwhile wait for its
+    /// outcome. The slot mutex is released before the probe runs, so a slow
+    /// `gh` call does not hold the slot lock while it runs.
     pub fn check(&self) -> bool {
-        let mut guard = self.0.slot.lock().expect("gh-auth cache mutex poisoned");
-        let now = (self.0.now_fn)();
-        if now.duration_since(guard.0) < GH_AUTH_CACHE_TTL {
-            return guard.1;
-        }
-        let result = (self.0.auth_fn)();
-        let stamp = (self.0.now_fn)();
-        guard.0 = stamp;
-        guard.1 = result;
-        self.0.misses.fetch_add(1, Ordering::Relaxed);
-        result
+        let flight = {
+            let mut slot = lock_ignoring_poison(&self.0.slot);
+            let now = (self.0.now_fn)();
+            if now.duration_since(slot.stamp) < GH_AUTH_CACHE_TTL {
+                return slot.value;
+            }
+            if let Some(flight) = slot.flight.clone() {
+                flight
+            } else {
+                let flight = Arc::new(Flight::default());
+                slot.flight = Some(Arc::clone(&flight));
+                drop(slot);
+                return self.lead_probe(&flight);
+            }
+        };
+        flight.wait()
     }
 
-    /// Expire the entry so the next `check()` is a miss.
-    #[cfg(test)]
-    pub fn expire_for_test(&self) {
-        let mut guard = self.0.slot.lock().expect("gh-auth cache mutex poisoned");
-        let now = (self.0.now_fn)();
-        guard.0 = now - GH_AUTH_CACHE_TTL - Duration::from_secs(1);
+    fn lead_probe(&self, flight: &Flight) -> bool {
+        self.0.misses.fetch_add(1, Ordering::Relaxed);
+        let mut guard = ProbeGuard {
+            inner: &self.0,
+            flight,
+            result: None,
+        };
+        let result = (self.0.auth_fn)();
+        guard.result = Some(result);
+        result
     }
 }
 
@@ -123,123 +197,17 @@ impl Default for GhAuthCache {
 
 impl std::fmt::Debug for GhAuthCache {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let guard = self
-            .0
-            .slot
-            .lock()
-            .map(|g| *g)
-            .unwrap_or((Instant::now(), false));
+        let (cached_at, value) = {
+            let slot = lock_ignoring_poison(&self.0.slot);
+            (slot.stamp, slot.value)
+        };
         f.debug_struct("GhAuthCache")
-            .field("cached_at", &guard.0)
-            .field("value", &guard.1)
+            .field("cached_at", &cached_at)
+            .field("value", &value)
             .field("misses", &self.misses())
             .finish()
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::sync::atomic::AtomicUsize;
-    use std::time::Duration;
-
-    #[test]
-    fn new_starts_expired_with_zero_misses() {
-        let cache = GhAuthCache::new();
-        assert_eq!(cache.misses(), 0);
-        let _ = cache.check();
-        assert_eq!(cache.misses(), 1);
-    }
-
-    #[test]
-    fn hits_within_ttl() {
-        let calls = Arc::new(AtomicUsize::new(0));
-        let c = Arc::clone(&calls);
-        let cache = GhAuthCache::for_test_with_auth(move || {
-            c.fetch_add(1, Ordering::SeqCst);
-            true
-        });
-        for _ in 0..5 {
-            assert!(cache.check());
-        }
-        assert_eq!(cache.misses(), 1);
-        assert_eq!(calls.load(Ordering::SeqCst), 1);
-    }
-
-    #[test]
-    fn expires_via_backdate() {
-        let calls = Arc::new(AtomicUsize::new(0));
-        let c = Arc::clone(&calls);
-        let cache = GhAuthCache::for_test_with_auth(move || {
-            c.fetch_add(1, Ordering::SeqCst);
-            true
-        });
-        assert!(cache.check());
-        assert_eq!(cache.misses(), 1);
-        cache.expire_for_test();
-        assert!(cache.check());
-        assert_eq!(cache.misses(), 2);
-        assert_eq!(calls.load(Ordering::SeqCst), 2);
-    }
-
-    #[test]
-    fn controllable_now_advances_ttl() {
-        let now_slot = Arc::new(Mutex::new(Instant::now()));
-        let slot_clone = Arc::clone(&now_slot);
-        let now_fn = move || *slot_clone.lock().unwrap();
-        let calls = Arc::new(AtomicUsize::new(0));
-        let c = Arc::clone(&calls);
-        let cache = GhAuthCache::for_test_with_clock_and_auth(now_fn, move || {
-            c.fetch_add(1, Ordering::SeqCst);
-            false
-        });
-        let _ = cache.check();
-        assert_eq!(cache.misses(), 1);
-        let _ = cache.check();
-        assert_eq!(cache.misses(), 1);
-        {
-            let mut guard = now_slot.lock().unwrap();
-            *guard += GH_AUTH_CACHE_TTL + Duration::from_secs(1);
-        }
-        let _ = cache.check();
-        assert_eq!(cache.misses(), 2);
-        assert_eq!(calls.load(Ordering::SeqCst), 2);
-    }
-
-    #[test]
-    fn clone_shares_state() {
-        let cache = GhAuthCache::for_test_with_auth(|| true);
-        let cloned = cache.clone();
-        assert!(cache.check());
-        assert_eq!(cache.misses(), 1);
-        assert!(cloned.check());
-        assert_eq!(cloned.misses(), 1);
-    }
-
-    #[test]
-    fn concurrent_callers_coalesce_to_single_miss() {
-        let calls = Arc::new(AtomicUsize::new(0));
-        let cache = GhAuthCache::for_test_with_auth({
-            let calls = Arc::clone(&calls);
-            move || {
-                std::thread::sleep(Duration::from_millis(80));
-                calls.fetch_add(1, Ordering::SeqCst);
-                true
-            }
-        });
-        let mut handles = Vec::new();
-        for _ in 0..5 {
-            let c = cache.clone();
-            handles.push(std::thread::spawn(move || c.check()));
-        }
-        for h in handles {
-            assert!(h.join().unwrap());
-        }
-        assert_eq!(
-            cache.misses(),
-            1,
-            "5 concurrent callers on a cold cache must coalesce to 1 miss"
-        );
-        assert_eq!(calls.load(Ordering::SeqCst), 1);
-    }
-}
+mod gh_auth_cache_tests;

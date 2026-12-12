@@ -54,6 +54,7 @@ fn adopt_test_db(_handle: CapturedTestDb) -> AdoptedTestDb {
 }
 
 const GIT_WORKERS: usize = 4;
+const NETWORK_WORKERS: usize = 4;
 const CONTROL_WORKERS: usize = 2;
 
 type LaneJob = Box<dyn FnOnce() + Send>;
@@ -82,10 +83,14 @@ impl Lane {
 
 static GIT_LANE: LazyLock<Lane> = LazyLock::new(|| Lane::new("git-ipc", GIT_WORKERS));
 static CONTROL_LANE: LazyLock<Lane> = LazyLock::new(|| Lane::new("control-ipc", CONTROL_WORKERS));
+/// GitHub API reads. Kept apart from `GIT_LANE`: a 0.3-30 s network wait must
+/// not occupy a local git worker (issue #3135).
+static NETWORK_LANE: LazyLock<Lane> = LazyLock::new(|| Lane::new("network-ipc", NETWORK_WORKERS));
 
 #[derive(Clone, Copy)]
 enum BlockingLane {
     Git,
+    Network,
     Control,
     General,
 }
@@ -94,6 +99,7 @@ impl BlockingLane {
     fn metrics_name(self) -> &'static str {
         match self {
             Self::Git => "git",
+            Self::Network => "network",
             Self::Control => "control",
             Self::General => "general",
         }
@@ -106,11 +112,26 @@ fn lane_for(label: &str) -> BlockingLane {
     }
     if matches!(
         label,
-        "clone_mesh_repo"
-            | "companion_create_node"
-            | "companion_issues"
+        "companion_issues"
             | "companion_open_issues"
             | "companion_pulls"
+            | "get_mesh_git_static"
+            | "get_open_pr_for_node"
+            | "get_open_pr_remote_state_for_node"
+            | "get_pr_mergeability"
+            | "get_prs_mergeability"
+            | "get_repo_issues"
+            | "get_repo_labels"
+            | "get_repo_open_counts"
+            | "get_repo_pulls"
+            | "http_list_pulls"
+    ) {
+        return BlockingLane::Network;
+    }
+    if matches!(
+        label,
+        "clone_mesh_repo"
+            | "companion_create_node"
             | "cross_runtime_git"
             | "create_ai_context_portability_pr"
             | "create_pr_for_node_source"
@@ -136,21 +157,11 @@ fn lane_for(label: &str) -> BlockingLane {
             | "get_worktree_close_safety"
             | "get_github_url_for_mesh"
             | "get_mesh_git_state_batch"
-            | "get_mesh_git_static"
             | "get_mesh_health"
-            | "get_open_pr_for_node"
-            | "get_open_pr_remote_state_for_node"
             | "get_pr_files"
-            | "get_pr_mergeability"
-            | "get_prs_mergeability"
-            | "get_repo_issues"
-            | "get_repo_open_counts"
-            | "get_repo_labels"
-            | "get_repo_pulls"
             | "git_sync"
             | "drain_pending_removals"
             | "http_create_node"
-            | "http_list_pulls"
             | "http_spawn_issue"
             | "http_spawn_pull_request"
             | "import_discovered_agent_node"
@@ -233,6 +244,11 @@ where
         BlockingLane::Git => spawn_lane(&GIT_LANE, BlockingLane::Git.metrics_name(), label, f)
             .await
             .map_err(|error| format!("{label} task failed: {error}"))?,
+        BlockingLane::Network => {
+            spawn_lane(&NETWORK_LANE, BlockingLane::Network.metrics_name(), label, f)
+                .await
+                .map_err(|error| format!("{label} task failed: {error}"))?
+        }
         BlockingLane::Control => spawn_lane(
             &CONTROL_LANE,
             BlockingLane::Control.metrics_name(),
@@ -278,6 +294,9 @@ where
     let outcome = match lane_for(label) {
         BlockingLane::Git => {
             spawn_lane(&GIT_LANE, BlockingLane::Git.metrics_name(), label, f).await
+        }
+        BlockingLane::Network => {
+            spawn_lane(&NETWORK_LANE, BlockingLane::Network.metrics_name(), label, f).await
         }
         BlockingLane::Control => {
             spawn_lane(
