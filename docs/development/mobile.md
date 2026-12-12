@@ -615,15 +615,20 @@ consulted under the `KNOWN_NODES` write lock, and `retire_pty_channel` takes bot
 same order while holding both, so a create either happens entirely before a delete (and is then
 removed) or entirely after it (and sees the tombstone).
 
-Fanout payloads are `Bytes` chunks of at most 32 KiB: one allocation is shared by the ring and
-every receiver, and the socket path moves a chunk into the frame without copying. The retained
-history is a separate byte `VecDeque` and is *not* one of those sharers — only ring-to-receiver
-sharing scales with subscriber count. The ring's slot count is *derived* from a per-node byte
-budget rather than picked as a bare slot number, so a subscriber that never drains pins at most
-the budget instead of slots times batch size. `send_pty_output` never creates a channel, drops
-output for an unknown node, and trims an oversized write before copying it into the history
-rather than spiking the buffer to the size of the whole write. A subscriber that lags past the
-ring recovers by replaying the history tail. Pins:
+Fanout payloads are `Bytes` chunks of at most 32 KiB: when a live receiver exists, the fanout
+path allocates a payload chunk once and distributes cheap `Bytes` handles to the ring and
+subscribed receivers, and the socket path moves a chunk into the frame without copying. The
+retained history is a separate byte `VecDeque` and is *not* one of those sharers — only
+ring-to-receiver sharing scales with subscriber count. History append and the receiver check
+are one node-map critical section, so a no-receiver batch skips the fanout payload copy without
+losing reconnect history, and a subscriber racing it is covered either by the live send (when
+it subscribed first) or by the history snapshot (when it subscribed after). Empty, unknown, and
+retired-channel output pays no fanout copy. The ring's slot count is *derived* from a per-node
+byte budget rather than picked as a bare slot number, so a subscriber that stops draining is
+capped by the budget instead of slots times batch size. `send_pty_output` is not a
+channel-creation path: it drops output for an unknown node and trims an oversized write before
+copying it into the history rather than spiking the buffer to the size of the whole write. A
+subscriber that lags past the ring recovers by replaying the history tail. Pins:
 `retiring_a_deleted_node_releases_its_channel_and_its_allocations`,
 `a_create_racing_a_retire_never_leaves_a_channel_behind`,
 `a_node_deleted_before_startup_is_refused_and_creates_no_channel`,
@@ -633,7 +638,10 @@ ring recovers by replaying the history tail. Pins:
 `reconnecting_to_a_deleted_node_closes_instead_of_resurrecting_it`,
 `a_reconnecting_client_replays_history_then_receives_live_output`,
 `a_slow_subscriber_pins_at_most_the_byte_budget`,
-`repeated_node_lifetimes_reclaim_every_entry`.
+`repeated_node_lifetimes_reclaim_every_entry`,
+`output_without_receivers_is_retained_without_a_fanout_copy`,
+`empty_unknown_and_retired_output_do_not_copy_fanout_payloads`,
+`fanout_copying_tracks_receiver_connect_and_disconnect_during_output`.
 
 ## Mobile-route wire fixtures
 
