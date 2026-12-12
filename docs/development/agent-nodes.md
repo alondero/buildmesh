@@ -384,7 +384,9 @@ superseded ownership, process exit, unverified evidence, or transport failure.
 An Enter write is not acceptance. `EnterAcknowledged` reports fresh PTY
 output, which can include a redraw when no authoritative receipt is armed;
 `AcceptanceObserved` requires the adapter's matching native session receipt.
-Neither result proves turn completion or approval.
+Antigravity startup-prefill receipts are positive evidence rather than negative
+authority because session identity capture is best effort. Neither result
+proves turn completion or approval.
 Circuit callers retain canonical payloads and submission digests and own
 checkpoint progression. Ordinary callers own attention feedback.
 

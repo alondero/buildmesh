@@ -986,6 +986,166 @@ fn unarmed_agy_prefill_receipt_still_allows_fresh_terminal_acknowledgement() {
 }
 
 #[test]
+fn unmatched_armed_agy_prefill_receipt_still_allows_fresh_terminal_acknowledgement() {
+    let _db = crate::db::test_support::isolated();
+    let _env_guard = crate::env::ENV_LOCK
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    let temp = tempfile::TempDir::new().unwrap();
+    let gemini_home = temp.path().join("gemini");
+    crate::env::with_env_vars(&[("GEMINI_HOME", Some(gemini_home.as_os_str()))], || {
+        let path = temp.path().join("agy-wrongly-armed-node");
+        let path = path.to_string_lossy().to_string();
+        let node = create_agy_receipt_node(&path);
+        crate::db::update_cli_session_id(node.id, "315e3291-f6cc-4710-a528-81f9eb42621d").unwrap();
+        let prompt =
+            "Read and follow the complete task brief in this file: C:/runs/reviewer.prompt.md";
+        let (registry, writes) = crate::agent::process::testing::capturing_registry(node.id);
+        let output = std::sync::Arc::clone(&registry.get(&node.id).unwrap().delivery_output);
+        output.record(prompt, Instant::now() - Duration::from_millis(1_600));
+        let writer = std::thread::spawn(move || loop {
+            match writes.recv_timeout(Duration::from_secs(5)) {
+                Ok(_) => output.record("agent is working", Instant::now()),
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+            }
+        });
+        let prepared = PreparedPrompt::for_adapter(node.id, &AGY, prompt);
+        let result = deliver(
+            &registry,
+            &AGY,
+            DeliveryRequest {
+                prompt: &prepared,
+                mode: DeliveryMode::Prefilled,
+                observation: ObservationRequirement::Required,
+                expected_input: None,
+                still_current: &|| Ok(true),
+            },
+        );
+        registry.kill_session(node.id);
+        writer.join().unwrap();
+
+        assert_eq!(result.stop, None, "{result:?}");
+        assert_eq!(
+            result.progress,
+            DeliveryProgress::EnterAcknowledged { attempts: 1 }
+        );
+    });
+}
+
+#[test]
+fn restarted_agy_prefill_discovery_ignores_a_pre_restart_transcript() {
+    let _db = crate::db::test_support::isolated();
+    let _env_guard = crate::env::ENV_LOCK
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    let temp = tempfile::TempDir::new().unwrap();
+    let gemini_home = temp.path().join("gemini");
+    crate::env::with_env_vars(&[("GEMINI_HOME", Some(gemini_home.as_os_str()))], || {
+        let path = temp.path().join("agy-restarted-node");
+        let path = path.to_string_lossy().to_string();
+        let node = create_agy_receipt_node(&path);
+        crate::db::write_conn()
+            .execute(
+                "UPDATE agent_nodes SET created_at = '2026-12-10T00:00:00Z' WHERE id = ?1",
+                rusqlite::params![node.id],
+            )
+            .unwrap();
+        crate::db::clear_cli_session_id(node.id).unwrap();
+        let session = "93f836b1-ca83-4aea-9f7f-9cf8c028cfc9";
+        let logs = gemini_home
+            .join("antigravity-cli")
+            .join("brain")
+            .join(session)
+            .join(".system_generated")
+            .join("logs");
+        std::fs::create_dir_all(&logs).unwrap();
+        let prompt = "Continue the restarted task";
+        let user_record = serde_json::json!({
+            "step_index": 0,
+            "source": "USER_EXPLICIT",
+            "type": "USER_INPUT",
+            "status": "DONE",
+            "created_at": (chrono::Utc::now() - chrono::Duration::hours(1)).to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+            "content": format!("<USER_REQUEST>\n{prompt}\n</USER_REQUEST>")
+        });
+        std::fs::write(
+            logs.join("transcript.jsonl"),
+            format!("{}\n", serde_json::to_string(&user_record).unwrap()),
+        )
+        .unwrap();
+
+        let receipt = AGY
+            .prompt_acceptance_receipt(
+                node.id,
+                prompt,
+                crate::agent::provider::PromptAcceptanceContext::StartupPrefill,
+            )
+            .unwrap()
+            .expect("startup prefill receipt");
+        assert!(
+            !receipt.accepted(),
+            "a transcript written before this session restart is not acceptance evidence for the new process"
+        );
+    });
+}
+
+#[test]
+fn startup_agy_prefill_receipt_remains_advisory_before_acceptance() {
+    let _db = crate::db::test_support::isolated();
+    let _env_guard = crate::env::ENV_LOCK
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    let temp = tempfile::TempDir::new().unwrap();
+    let gemini_home = temp.path().join("gemini");
+    crate::env::with_env_vars(&[("GEMINI_HOME", Some(gemini_home.as_os_str()))], || {
+        let path = temp.path().join("agy-advisory-node");
+        let path = path.to_string_lossy().to_string();
+        let node = create_agy_receipt_node(&path);
+        crate::db::update_cli_session_id(node.id, "315e3291-f6cc-4710-a528-81f9eb42621d").unwrap();
+        let receipt = AGY
+            .prompt_acceptance_receipt(
+                node.id,
+                "work on the startup task",
+                crate::agent::provider::PromptAcceptanceContext::StartupPrefill,
+            )
+            .unwrap()
+            .expect("startup prefill receipt");
+
+        assert!(
+            !receipt.authoritative(),
+            "a best-effort startup identity is positive evidence only until the prompt itself matches"
+        );
+    });
+}
+
+#[test]
+fn agy_established_turn_without_captured_identity_falls_back_to_terminal_acknowledgement() {
+    let _db = crate::db::test_support::isolated();
+    let _env_guard = crate::env::ENV_LOCK
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    let temp = tempfile::TempDir::new().unwrap();
+    let gemini_home = temp.path().join("gemini");
+    crate::env::with_env_vars(&[("GEMINI_HOME", Some(gemini_home.as_os_str()))], || {
+        let path = temp.path().join("agy-missing-identity-node");
+        let path = path.to_string_lossy().to_string();
+        let node = create_agy_receipt_node(&path);
+
+        let receipt = AGY.prompt_acceptance_receipt(
+            node.id,
+            "follow up",
+            crate::agent::provider::PromptAcceptanceContext::EstablishedTurn,
+        );
+
+        assert!(
+            matches!(receipt, Ok(None)),
+            "missing best-effort AGY identity must leave the ordinary terminal acknowledgement path available"
+        );
+    });
+}
+
+#[test]
 fn agy_receipt_accepts_the_full_transcript_when_the_short_transcript_truncates_the_prompt() {
     let _db = crate::db::test_support::isolated();
     let _env_guard = crate::env::ENV_LOCK

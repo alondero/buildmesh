@@ -118,21 +118,12 @@ impl PromptReceipt {
             .filter(|id| !id.is_empty())
             .map(str::to_owned);
         if session_id.is_none() && !startup_prefill {
-            return Err(
-                "Antigravity session identity is unavailable; follow-up was not staged".into(),
-            );
+            return Ok(None);
         }
         let directory = crate::env::node_working_path(node).spawn_path;
         let brain_dir = crate::env::agy_brain_dir_for_env(node.env, &directory);
         let Some(brain_dir) = brain_dir else {
-            return if startup_prefill {
-                Ok(None)
-            } else {
-                Err(
-                    "Antigravity transcript directory is unavailable; follow-up was not staged"
-                        .into(),
-                )
-            };
+            return Ok(None);
         };
         let summary_db_path = crate::env::agy_summaries_db_for_env(node.env, &directory);
         let (short_offset, full_offset) = session_id
@@ -142,15 +133,15 @@ impl PromptReceipt {
                 (transcript_len(&short), transcript_len(&full))
             })
             .unwrap_or((0, 0));
+        let session_started_ms = crate::db::session_started_at_ms(node.id).ok().flatten();
         Ok(Some(Self {
             node_id: node.id,
             brain_dir,
             summary_db_path,
             spawn_directory: directory,
             startup_prefill,
-            created_not_before_ms: node
-                .created_at
-                .timestamp_millis()
+            created_not_before_ms: session_started_ms
+                .unwrap_or_else(|| node.created_at.timestamp_millis())
                 .saturating_sub(CAPTURE_SKEW_MS),
             prompt: canonical_prompt_text(prompt),
             state: std::sync::Mutex::new(PromptReceiptState {
@@ -167,7 +158,9 @@ impl PromptReceipt {
     pub(crate) fn authoritative(&self) -> bool {
         self.state
             .lock()
-            .map(|state| state.session_id.is_some() && !state.identity_mismatch)
+            .map(|state| {
+                !self.startup_prefill && state.session_id.is_some() && !state.identity_mismatch
+            })
             .unwrap_or(false)
     }
 
