@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { useAgentNodeStore, type AgentNode } from '../stores/agentNodeStore';
+import { useAgentNodeStore } from '../stores/agentNodeStore';
 import { REGENERATE_DISABLED_STATUSES, type RegenerateSelection } from '../lib/regenerate';
 import { addToast } from '../stores/toastStore';
 import { formatError } from '../lib/errorUtils';
 import type { SpawnOption } from '../lib/groups';
+import type { AgentNode } from '../types/generated/AgentNode';
 
 export interface PendingRegenerate {
   providerId: string;

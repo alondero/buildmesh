@@ -25,6 +25,7 @@
  * The store-level tests at the top of the file pin the state-machine
  * shape; the rendering tests below pin the component-level contract.
  */
+import { RECENT_STORAGE_KEY } from '../../src/components/CommandOmnibar/recentItems';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, fireEvent, render } from '@testing-library/react';
 
@@ -172,6 +173,7 @@ describe('Command Omnibar store lifecycle (issue #1414)', () => {
 describe('Command Omnibar component lifecycle (issue #1414)', () => {
   beforeEach(() => {
     resetStores();
+    localStorage.removeItem(RECENT_STORAGE_KEY);
   });
 
   afterEach(() => {
@@ -324,17 +326,9 @@ describe('Command Omnibar component lifecycle (issue #1414)', () => {
   it('renders a prefix hint badge for every PREFIX_FILTERS entry (discoverability)', () => {
     act(() => useUIStore.getState().openOmnibar());
     const { container } = render(<CommandOmnibar />);
-    // The footer is the prefix-discoverability strip; each PREFIX_FILTER
-    // entry renders a <kbd> per prefix (the deduplication in the
-    // component collapses '/'+' '+' by description but still emits both
-    // <kbd>s inside the same group). Asserting on the rendered keycap
-    // text — not the source array — is what makes the badge test
-    // meaningful: a future bug that stops wiring PREFIX_FILTERS into the
-    // footer would surface here even though `PREFIX_FILTERS.length` is
-    // unchanged.
-    const footer = container.querySelector('.border-t.border-border-subtle');
-    expect(footer).toBeTruthy();
-    const badgeTexts = Array.from(footer!.querySelectorAll('kbd')).map(
+    const tabs = container.querySelector('[role="tablist"]');
+    expect(tabs).toBeTruthy();
+    const badgeTexts = Array.from(tabs!.querySelectorAll('kbd')).map(
       (k) => k.textContent ?? '',
     );
     const expectedPrefixes = PREFIX_FILTERS.map((f) => f.prefix);

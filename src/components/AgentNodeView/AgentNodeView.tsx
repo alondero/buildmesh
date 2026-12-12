@@ -4,7 +4,7 @@ import {
   DndContext, DragOverlay, PointerSensor, useSensor, useSensors, pointerWithin,
   type DragStartEvent, type DragMoveEvent, type DragEndEvent,
 } from '@dnd-kit/core';
-import { useAgentNodeStore, useAllAgentNodes, type AgentNode } from '../../stores/agentNodeStore';
+import { useAgentNodeStore, useAllAgentNodes } from '../../stores/agentNodeStore';
 import { useUIStore } from '../../stores/uiStore';
 import { terminalManager } from '../Terminal/Terminal';
 import { watchAgentNode, unwatchAgentNode } from '../../lib/tauri';
@@ -27,6 +27,7 @@ import { CanvasEmptyStateContainer } from './CanvasEmptyStateContainer';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { useActiveCardScroll } from './useActiveCardScroll';
 import { useGridResizeFloor } from './useGridResizeFloor';
+import type { AgentNode } from '../../types/generated/AgentNode';
 
 function activateActivity(nodeId: number, utility?: boolean, utilityMode?: UtilityMode): void {
   focusNode(nodeId, { utility, utilityMode });
