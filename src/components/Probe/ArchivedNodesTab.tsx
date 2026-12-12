@@ -63,6 +63,8 @@ import {
 } from '../../lib/tauri';
 import { useAgentNodeStore } from '../../stores/agentNodeStore';
 import { enterMesh } from '../../lib/navigation';
+import { addToast } from '../../stores/toastStore';
+import { formatError } from '../../lib/errorUtils';
 import { useMeshStore } from '../../stores/meshStore';
 import { useUIStore } from '../../stores/uiStore';
 import { useProbeContext } from '../../hooks/useProbeContext';
@@ -270,7 +272,16 @@ export function ArchivedNodesTab({ meshId, meshPath }: { meshId?: number; meshPa
     session: ArchivedAgentNode,
     own: ResumableProvider,
   ) => {
-    await handleResume(session, await defaultResumeId(session, own));
+    let providerId: string;
+    try {
+      providerId = await defaultResumeId(session, own);
+    } catch (e) {
+      console.error('Failed to resolve the Mesh default agent:', e);
+      addToast('Resume', formatError(e), 'error');
+      setResuming(null);
+      return;
+    }
+    await handleResume(session, providerId);
   };
 
   // Filter providers to only those that support resume. The backend

@@ -1,9 +1,9 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
-import { useMeshStore, type Mesh } from '../../src/stores/meshStore';
-import { useToastStore } from '../../src/stores/toastStore';
-import { SCOPE_NOTICE_PROVIDER } from '../../src/lib/scopeNotices';
-import type { AgentNode } from '../../src/types/generated/AgentNode';
+
+import { useMeshStore } from '../../src/stores/meshStore';
+import type { Mesh } from '../../src/types/generated/Mesh';
+
 
 const DELETED_MESH: Mesh = {
   id: 1, name: 'doomed', path: '/repo/1', branch: 'main', position: 0,
@@ -14,100 +14,8 @@ const OTHER_MESH: Mesh = { ...DELETED_MESH, id: 2, name: 'survivor', path: '/rep
 
 const mockInvoke = invoke as ReturnType<typeof vi.fn>;
 
-// Issue #1247 — `deleteMesh` reaches into `useAgentNodeStore` to capture
-// doomed node ids, refetch after the IPC commits, and null `activeNodeId`
-// when it pointed into the deleted mesh. Mock the store module with a
-// hoisted shared-state object so each test can pre-load `nodesById` /
-// `nodeIds` / `activeNodeId` and observe the post-call side effects
-// (`fetchAgentNodes` invocation, `setActiveNode` invocation) without
-// driving the real store's IPC plumbing.
-//
-// The methods live on `state` (matching the real Zustand `create()`
-// shape — `useAgentNodeStore.getState()` returns the full state object
-// INCLUDING actions). Putting them on the store object instead of on
-// state produces `getState().fetchAgentNodes is not a function`.
-const agentStoreMock = vi.hoisted(() => {
-  const fetchAgentNodes = vi.fn().mockResolvedValue(undefined);
-  const setActiveNode = vi.fn();
-  const state: {
-    // Issue #1384 — normalized state (`nodesById` + `nodeIds`) replaces
-    // the previous flat `agentNodes` array. The mesh-store test only
-    // cares about the doomed-id list, so we keep a derived array in
-    // sync via a setter helper.
-    nodesById: Record<number, AgentNode>;
-    nodeIds: number[];
-    activeNodeId: number | null;
-    fetchAgentNodes: typeof fetchAgentNodes;
-    setActiveNode: typeof setActiveNode;
-  } = {
-    nodesById: {},
-    nodeIds: [],
-    activeNodeId: null,
-    fetchAgentNodes,
-    setActiveNode,
-  };
-  // Mirror the production `setActiveNode`: just `set({ activeNodeId })`.
-  // Defined here (not at construction) so `state` is in scope for the
-  // closure.
-  setActiveNode.mockImplementation((id: number | null) => {
-    state.activeNodeId = id;
-  });
-  return {
-    state,
-    useAgentNodeStore: {
-      getState: vi.fn(() => state),
-    },
-  };
-});
 
-vi.mock('../../src/stores/agentNodeStore', () => ({
-  useAgentNodeStore: agentStoreMock.useAgentNodeStore,
-}));
 
-// Issue #1247 — `deleteMesh` calls `disposeTerminal` once per doomed
-// node id after the backend delete commits. Mock the React-component
-// surface that exports `disposeTerminal` so the test can observe the
-// dispose fan-out without spinning up an xterm (Terminal.tsx loads
-// @xterm/xterm + the WebGL addon pool, which would fail jsdom).
-const disposeTerminalMock = vi.hoisted(() => vi.fn());
-vi.mock('../../src/components/Terminal/Terminal', () => ({
-  disposeTerminal: disposeTerminalMock,
-  AgentTerminal: () => null,
-}));
-
-import { disposeTerminal } from '../../src/components/Terminal/Terminal';
-const mockDisposeTerminal = disposeTerminal as ReturnType<typeof vi.fn>;
-
-function makeNode(overrides: Partial<AgentNode> = {}): AgentNode {
-  return {
-    id: 1,
-    mesh_id: 1,
-    name: 'node',
-    path: '/p',
-    branch: 'main',
-    env: 'windows',
-    provider: 'claude',
-    status: 'idle',
-    use_worktree: true,
-    position: 0,
-    created_at: '',
-    ...overrides,
-  };
-}
-
-// Issue #1384 — populate the mocked `nodesById` + `nodeIds` from an
-// array, mirroring the normalized store shape. The mesh-store test only
-// uses the doomed-id walk, so we don't care about canonical ordering.
-function seedAgentNodes(nodes: AgentNode[]) {
-  const nodesById: Record<number, AgentNode> = {};
-  const nodeIds: number[] = [];
-  for (const n of nodes) {
-    nodesById[n.id] = n;
-    nodeIds.push(n.id);
-  }
-  agentStoreMock.state.nodesById = nodesById;
-  agentStoreMock.state.nodeIds = nodeIds;
-}
 
 /** Issue #2326 — seed `meshes` and `meshesById` from the same rows. */
 function seedMeshes(meshes: Mesh[]) {
@@ -183,13 +91,6 @@ describe('useMeshStore', () => {
       loading: false,
       error: null,
     });
-    // Reset the agent-store mock state + call history so each test starts
-    // from a clean slate. `vi.clearAllMocks` only clears call history;
-    // it does NOT reset the state object the hoisted closures capture.
-    agentStoreMock.state.nodesById = {};
-    agentStoreMock.state.nodeIds = [];
-    agentStoreMock.state.activeNodeId = null;
-    useToastStore.setState({ toasts: [] });
     vi.clearAllMocks();
   });
 
@@ -262,228 +163,36 @@ describe('useMeshStore', () => {
   });
 
   describe('deleteMesh', () => {
-    // Issue #1247 — `deleteMesh` calls `fetchMeshes` (which invokes
-    // `list_meshes`) and then `useAgentNodeStore.getState().fetchAgentNodes`
-    // (which is mocked at the module seam here, so it makes NO invokes).
-    // On the happy path the production code makes exactly two invokes:
-    // `delete_mesh` and `list_meshes`. Queueing extras would leave one-time
-    // mocks in the queue that the NEXT test consumes — `vi.clearAllMocks`
-    // clears call history but does NOT clear one-time mock queues, so the
-    // wrong return value lands on the next test's first invoke. Pin the
-    // queue size to the production invoke count.
 
-    it('calls delete_mesh and refetches, returns true on success', async () => {
+    it('calls delete_mesh and refetches', async () => {
       mockInvoke
         .mockResolvedValueOnce(undefined) // delete_mesh
         .mockResolvedValueOnce([]);       // list_meshes (refetch)
 
-      const ok = await useMeshStore.getState().deleteMesh(5);
-
-      expect(ok).toBe(true);
+      await expect(useMeshStore.getState().deleteMesh(5)).resolves.toBeUndefined();
       expect(mockInvoke).toHaveBeenCalledWith('delete_mesh', { meshId: 5 });
     });
 
-    it('sets error and returns false if deletion fails', async () => {
+    it('sets error and rethrows if deletion fails', async () => {
       mockInvoke.mockRejectedValueOnce(new Error('Not found'));
 
-      const ok = await useMeshStore.getState().deleteMesh(99);
-
-      expect(ok).toBe(false);
+      await expect(useMeshStore.getState().deleteMesh(99)).rejects.toThrow('Not found');
       expect(useMeshStore.getState().error).toContain('Not found');
     });
 
-    // ---- Issue #1247 ghost-cleanup invariants ----
-    // Pre-#1247 `deleteMesh` only refetched meshes, which left:
-    //   * ghost `agentNodes` rows still clickable in the grid + sidebar,
-    //   * xterm instances + 'agent-output' listeners alive in the
-    //     TerminalRegistry,
-    //   * `selectedMeshId` / `activeNodeId` dangling into the deleted mesh.
-    // These tests pin the three cleanup steps the fix introduces.
 
-    it('refetches agent nodes after successful backend delete', async () => {
-      mockInvoke
-        .mockResolvedValueOnce(undefined)
-        .mockResolvedValueOnce([]);
+    it('owns the collection only — it does not clear the selection', async () => {
+      seedMeshes([DELETED_MESH]);
 
-      await useMeshStore.getState().deleteMesh(1);
-
-      expect(agentStoreMock.state.fetchAgentNodes).toHaveBeenCalledTimes(1);
-    });
-
-    it('does NOT refetch agent nodes when backend delete fails', async () => {
-      mockInvoke.mockRejectedValueOnce(new Error('boom'));
-
-      await useMeshStore.getState().deleteMesh(1);
-
-      expect(agentStoreMock.state.fetchAgentNodes).not.toHaveBeenCalled();
-      expect(mockDisposeTerminal).not.toHaveBeenCalled();
-    });
-
-    it('disposes each doomed node terminal after successful delete', async () => {
-      // Two doomed nodes (mesh 1) and one survivor (mesh 2). The fix
-      // must only dispose the doomed ids — the survivor's terminal
-      // stays alive because the node IS still alive.
-      seedAgentNodes([
-        makeNode({ id: 10, mesh_id: 1 }),
-        makeNode({ id: 11, mesh_id: 1 }),
-        makeNode({ id: 12, mesh_id: 2 }),
-      ]);
-      mockInvoke
-        .mockResolvedValueOnce(undefined)
-        .mockResolvedValueOnce([]);
-
-      await useMeshStore.getState().deleteMesh(1);
-
-      expect(mockDisposeTerminal).toHaveBeenCalledTimes(2);
-      expect(mockDisposeTerminal).toHaveBeenCalledWith(10);
-      expect(mockDisposeTerminal).toHaveBeenCalledWith(11);
-      expect(mockDisposeTerminal).not.toHaveBeenCalledWith(12);
-    });
-
-    it('does not dispose any terminals when the doomed mesh had no nodes', async () => {
-      // No nodes belong to mesh 7 — the doomed-id list is empty, so
-      // the dispose loop is a no-op (matches the registry's "missing
-      // id → silent no-op" discipline, TerminalRegistry.dispose).
-      seedAgentNodes([makeNode({ id: 99, mesh_id: 2 })]);
-      mockInvoke
-        .mockResolvedValueOnce(undefined)
-        .mockResolvedValueOnce([]);
-
-      await useMeshStore.getState().deleteMesh(7);
-
-      expect(mockDisposeTerminal).not.toHaveBeenCalled();
-    });
-
-    it('nulls selectedMeshId when it pointed at the deleted mesh', async () => {
       useMeshStore.setState({ selectedMeshId: 1 });
       mockInvoke
         .mockResolvedValueOnce(undefined)
-        .mockResolvedValueOnce([]);
+        .mockResolvedValueOnce([OTHER_MESH]);
 
       await useMeshStore.getState().deleteMesh(1);
 
-      expect(useMeshStore.getState().selectedMeshId).toBeNull();
-    });
+      expect(useMeshStore.getState().meshes.map((m) => m.id)).toEqual([2]);
 
-    it('leaves selectedMeshId alone when it pointed at a different mesh', async () => {
-      useMeshStore.setState({ selectedMeshId: 2 });
-      mockInvoke
-        .mockResolvedValueOnce(undefined)
-        .mockResolvedValueOnce([]);
-
-      await useMeshStore.getState().deleteMesh(1);
-
-      expect(useMeshStore.getState().selectedMeshId).toBe(2);
-    });
-
-    // #2076 — "scope changes announce themselves". Deleting the Mesh the
-    // user is looking at clears `selectedMeshId`, which the mesh→mode
-    // subscription turns into All Nodes: a scope change the user did not
-    // ask for, made silently. This is the only remaining selection-clear
-    // of that kind (#2072 removed the re-click-deselect gesture).
-    it('announces the scope move when the deleted Mesh was the selected one', async () => {
-      useMeshStore.setState({
-        meshes: [DELETED_MESH],
-        meshesById: new Map([[1, DELETED_MESH]]),
-        selectedMeshId: 1,
-      });
-      useToastStore.setState({ toasts: [] });
-      mockInvoke
-        .mockResolvedValueOnce(undefined)
-        .mockResolvedValueOnce([]);
-
-      const ok = await useMeshStore.getState().deleteMesh(1);
-
-      expect(ok).toBe(true);
-      const toasts = useToastStore.getState().toasts;
-      expect(toasts).toHaveLength(1);
-      expect(toasts[0].provider).toBe(SCOPE_NOTICE_PROVIDER);
-      expect(toasts[0].message).toBe('Mesh “doomed” was deleted — the canvas moved to All Nodes.');
-      expect(toasts[0].severity).toBe('info');
-      // The live path is untouched by the notice: the delete committed and
-      // the selection cleared.
-      expect(useMeshStore.getState().selectedMeshId).toBeNull();
-    });
-
-    it('announces nothing when a different Mesh was deleted', async () => {
-      useMeshStore.setState({
-        meshes: [DELETED_MESH, OTHER_MESH],
-        meshesById: new Map([[1, DELETED_MESH], [2, OTHER_MESH]]),
-        selectedMeshId: 2,
-      });
-      useToastStore.setState({ toasts: [] });
-      mockInvoke
-        .mockResolvedValueOnce(undefined)
-        .mockResolvedValueOnce([]);
-
-      await useMeshStore.getState().deleteMesh(1);
-
-      expect(useToastStore.getState().toasts).toEqual([]);
-      expect(useMeshStore.getState().selectedMeshId).toBe(2);
-    });
-
-    it('announces nothing when the backend delete fails — no scope changed', async () => {
-      useMeshStore.setState({
-        meshes: [DELETED_MESH],
-        meshesById: new Map([[1, DELETED_MESH]]),
-        selectedMeshId: 1,
-      });
-      useToastStore.setState({ toasts: [] });
-      mockInvoke.mockRejectedValueOnce(new Error('Not found'));
-
-      await useMeshStore.getState().deleteMesh(1);
-
-      expect(useToastStore.getState().toasts).toEqual([]);
-      expect(useMeshStore.getState().selectedMeshId).toBe(1);
-    });
-
-    it('nulls activeNodeId when it pointed at a doomed node', async () => {
-      agentStoreMock.state.activeNodeId = 10;
-      seedAgentNodes([makeNode({ id: 10, mesh_id: 1 })]);
-      mockInvoke
-        .mockResolvedValueOnce(undefined)
-        .mockResolvedValueOnce([]);
-
-      await useMeshStore.getState().deleteMesh(1);
-
-      expect(agentStoreMock.state.activeNodeId).toBeNull();
-      expect(agentStoreMock.state.setActiveNode).toHaveBeenCalledWith(null);
-    });
-
-    it('leaves activeNodeId alone when it pointed at a node in another mesh', async () => {
-      // activeNodeId points at mesh 2's node 99. Mesh 1 is being deleted
-      // (which would take nodes 10 + 11). Node 99 survives — the fix must
-      // NOT clobber a still-active node id.
-      agentStoreMock.state.activeNodeId = 99;
-      seedAgentNodes([
-        makeNode({ id: 10, mesh_id: 1 }),
-        makeNode({ id: 11, mesh_id: 1 }),
-        makeNode({ id: 99, mesh_id: 2 }),
-      ]);
-      mockInvoke
-        .mockResolvedValueOnce(undefined)
-        .mockResolvedValueOnce([]);
-
-      await useMeshStore.getState().deleteMesh(1);
-
-      expect(agentStoreMock.state.activeNodeId).toBe(99);
-      expect(agentStoreMock.state.setActiveNode).not.toHaveBeenCalled();
-    });
-
-    it('does not dispose terminals or null selection when backend delete fails', async () => {
-      // End-to-end "everything stays put on failure" — guards against a
-      // regression where the post-IPC cleanup leaks past the try/catch
-      // and quietly disposes a mesh that the backend refused to delete.
-      agentStoreMock.state.activeNodeId = 10;
-      seedAgentNodes([makeNode({ id: 10, mesh_id: 1 })]);
-      useMeshStore.setState({ selectedMeshId: 1 });
-      mockInvoke.mockRejectedValueOnce(new Error('backend says no'));
-
-      const ok = await useMeshStore.getState().deleteMesh(1);
-
-      expect(ok).toBe(false);
-      expect(mockDisposeTerminal).not.toHaveBeenCalled();
-      expect(agentStoreMock.state.activeNodeId).toBe(10);
       expect(useMeshStore.getState().selectedMeshId).toBe(1);
     });
   });
@@ -525,7 +234,7 @@ describe('useMeshStore', () => {
         .mockRejectedValueOnce(new Error('Constraint violation')) // update_mesh_positions
         .mockResolvedValueOnce(meshes); // list_meshes refetch restores original order
 
-      await useMeshStore.getState().reorderMeshes(2, 0);
+      await expect(useMeshStore.getState().reorderMeshes(2, 0)).rejects.toThrow('Constraint violation');
 
       // fetchMeshes is called as recovery, which calls list_meshes
       expect(mockInvoke).toHaveBeenCalledWith('list_meshes');
@@ -545,7 +254,7 @@ describe('useMeshStore', () => {
       expect(mockInvoke).toHaveBeenCalledWith('create_mesh', {
         name: 'newmesh', path: '/new', color: '#38bdf8',
       });
-      expect(result).toEqual({ mesh: created });
+      expect(result).toEqual(created);
       const state = useMeshStore.getState();
       expect(state.meshes).toHaveLength(1);
       expect(state.meshesById.get(7)?.color).toBe('#38bdf8');
@@ -562,8 +271,8 @@ describe('useMeshStore', () => {
       // show the real cause, instead of a `null` that left it to read the
       // shared `state.error` slot — which another request can overwrite.
       mockInvoke.mockRejectedValueOnce(new Error('Access denied creating repository workspace'));
-      const result = await useMeshStore.getState().createMesh('m', '/m', '#fff');
-      expect(result).toEqual({ error: 'Access denied creating repository workspace' });
+      await expect(useMeshStore.getState().createMesh('m', '/m', '#fff'))
+        .rejects.toThrow('Access denied creating repository workspace');
       expect(useMeshStore.getState().error).toContain('Access denied creating repository workspace');
     });
 
@@ -572,9 +281,25 @@ describe('useMeshStore', () => {
       // shared error slot may already hold a different one by the time the
       // dialog renders.
       mockInvoke.mockRejectedValueOnce(new Error('Access denied creating repository workspace'));
-      const result = await useMeshStore.getState().createMesh('m', '/m', '#fff');
+      const call = useMeshStore.getState().createMesh('m', '/m', '#fff');
       useMeshStore.setState({ error: 'a different failure from another request' });
-      expect(result).toEqual({ error: 'Access denied creating repository workspace' });
+      await expect(call).rejects.toThrow('Access denied creating repository workspace');
+    });
+  });
+
+  describe('getDefaultProvider', () => {
+    it('rejects instead of answering a hard-coded provider when the lookup fails', async () => {
+      mockInvoke.mockRejectedValueOnce(new Error('preferences unavailable'));
+
+      await expect(useMeshStore.getState().getDefaultProvider(1))
+        .rejects.toThrow('preferences unavailable');
+      expect(useMeshStore.getState().error).toContain('preferences unavailable');
+    });
+
+    it('returns the backend provider when the lookup succeeds', async () => {
+      mockInvoke.mockResolvedValueOnce('kimi');
+
+      await expect(useMeshStore.getState().getDefaultProvider(1)).resolves.toBe('kimi');
     });
   });
 
@@ -764,7 +489,7 @@ describe('useMeshStore', () => {
 
       const read = useMeshStore.getState().fetchMeshes();
       const result = await useMeshStore.getState().createMesh('fresh', '/repo/2');
-      expect(result).toEqual({ mesh: created });
+      expect(result).toEqual(created);
 
       stale.resolve([mesh({ id: 1, name: 'alpha' })]);
       await read;
@@ -789,7 +514,7 @@ describe('useMeshStore', () => {
         .mockResolvedValueOnce([OTHER_MESH]); // post-delete refetch
 
       const read = useMeshStore.getState().fetchMeshes();
-      await expect(useMeshStore.getState().deleteMesh(1)).resolves.toBe(true);
+      await expect(useMeshStore.getState().deleteMesh(1)).resolves.toBeUndefined();
 
       stale.resolve([DELETED_MESH, OTHER_MESH]);
       await read;
@@ -970,7 +695,7 @@ describe('useMeshStore', () => {
         return undefined;
       });
 
-      await useMeshStore.getState().reorderMeshes(2, 0);
+      await expect(useMeshStore.getState().reorderMeshes(2, 0)).rejects.toThrow('Constraint violation');
 
       await settleReads();
       // The recovery read starts outside the reorder window, so it is
@@ -1026,6 +751,31 @@ describe('useMeshStore', () => {
       expect(state.meshes[0]).toBe(alpha);
       expect(state.meshesById.get(2)).not.toBe(beta);
       expect(state.meshesById.get(2)?.color).toBe('#fff');
+    });
+  });
+
+  describe('failure contract (#3051)', () => {
+    const cases: Array<{ action: string; command: string; run: () => Promise<unknown>; recordsError?: boolean }> = [
+      { action: 'addMesh', command: 'add_mesh', run: () => useMeshStore.getState().addMesh() },
+      { action: 'createMesh', command: 'create_mesh', run: () => useMeshStore.getState().createMesh('m', '/m') },
+      { action: 'cloneMesh', command: 'clone_mesh_repo', run: () => useMeshStore.getState().cloneMesh('owner/repo', '/parent') },
+      { action: 'deleteMesh', command: 'delete_mesh', run: () => useMeshStore.getState().deleteMesh(1) },
+      { action: 'updateMeshLayout', command: 'update_mesh_layout', run: () => useMeshStore.getState().updateMeshLayout(1, 'single') },
+      { action: 'updateMeshName', command: 'update_mesh_name', run: () => useMeshStore.getState().updateMeshName(1, 'renamed') },
+      { action: 'updateMeshColor', command: 'update_mesh_color', run: () => useMeshStore.getState().updateMeshColor(1, '#fff') },
+      { action: 'reorderMeshes', command: 'update_mesh_positions', run: () => useMeshStore.getState().reorderMeshes(2, 0) },
+    ];
+
+    it.each(cases)('$action records the failure and rejects', async ({ command, run, recordsError = true }) => {
+      seedMeshes([mesh({ id: 1, name: 'a' }), mesh({ id: 2, name: 'b' })]);
+      mockInvoke.mockImplementation(async (cmd: string) => {
+        if (cmd === command) throw new Error(`${command} failed`);
+        if (cmd === 'list_meshes') return [mesh({ id: 1, name: 'a' }), mesh({ id: 2, name: 'b' })];
+        return undefined;
+      });
+
+      await expect(run()).rejects.toThrow(`${command} failed`);
+      if (recordsError) expect(useMeshStore.getState().error).toContain(`${command} failed`);
     });
   });
 });

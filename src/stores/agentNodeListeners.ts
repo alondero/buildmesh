@@ -31,6 +31,10 @@ export interface AgentNodeActionSurface {
 
 const SESSION_ID_KEY = 'session_id';
 
+export function subscribesToNodeActivated(mode: string = import.meta.env.MODE): boolean {
+  return mode !== 'production';
+}
+
 function runUnlistens(unlistens: ReadonlyArray<() => void>): void {
   for (const unlisten of unlistens) {
     try {
@@ -126,11 +130,13 @@ async function registerAgentNodeListeners(
     }),
   );
 
-  unlistens.push(
-    await listen<NodeActivatedPayload>('node-activated', (event) => {
-      surface.setActiveNode(event.payload.node_id);
-    }),
-  );
+  if (subscribesToNodeActivated()) {
+    unlistens.push(
+      await listen<NodeActivatedPayload>('node-activated', (event) => {
+        surface.setActiveNode(event.payload.node_id);
+      }),
+    );
+  }
 
   unlistens.push(
     await listen<NodeSpawnCompletedPayload>('node-spawn-completed', (event) => {

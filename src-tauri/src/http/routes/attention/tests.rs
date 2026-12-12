@@ -1845,7 +1845,7 @@ fn semantic_turn_recognizes_opencode_permission_asked() {
 /// A representative Stop-hook stdin payload.
 fn stop_body(transcript_path: &str) -> Vec<u8> {
     serde_json::json!({
-        "session_id": "abc-123",
+        "session_id": "0b6f3f43-5a1e-4c6d-9d7e-2f8a1c3b4d5e",
         "transcript_path": transcript_path,
         "cwd": "F:\\src\\repo",
         "hook_event_name": "Stop",

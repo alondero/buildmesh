@@ -39,14 +39,16 @@ files Freebuff reads at startup and reading the files it saves.
 | Model and effort | No flag. Read once at startup from `settings.json` | source, live |
 | Hooks | None. No lifecycle callback, notification command or plugin point | source |
 | Headless mode | None. No print, JSON or one-shot mode | source |
-| Model catalog | `/api/v1/freebuff/models` needs device-key-signed headers | source |
+| Model catalog | `/api/v1/freebuff/models` needs device-key-signed headers; Buildmesh fetches it signed for the model picker | source |
 
 The consequences for Buildmesh:
 
 - An initial prompt is typed into the terminal after the screen has drawn.
   The composer shows `Enter a coding task or / for commands` when idle. Boot
   took 12 to 20 seconds in the live runs.
-- There is no background-inference recipe and no model discovery.
+- There is no background-inference recipe. Model discovery is Buildmesh-side:
+  `services/freebuff_models.rs` performs the signed catalog fetch and feeds
+  the launch model picker; the CLI itself still has no list command.
 - Node status has no native signal. Only Circuits get a completed turn, from
   the saved chat (below).
 
@@ -57,6 +59,17 @@ override gets a private config directory under the app-data root, seeded from
 the user's `settings.json`, `credentials.json` and `device-key.json`, and the
 child is pointed at it with `FREEBUFF_CONFIG_DIR`. The launcher keeps the
 program itself in `~/.config/manicode` whatever that variable says.
+
+Two settings fields carry the pick, and precedence depends on whether the
+server catalog loads (source): `freebuffModelKey` holds an `m-…` catalog-row
+key, `freebuffModel` a bundled legacy id. A picker pick in catalog mode
+writes only the key (leaving any legacy id stale), and at startup a saved
+valid key selects its row while a stale key selects the recommended row;
+the legacy id is consulted only when no key is saved, matched to a row by
+a hash of the id (`legacyDigests`). Buildmesh mirrors this: a saved
+configuration model shaped like a catalog key seeds `freebuffModelKey`
+(plus effort under `freebuffCatalogReasoningEfforts`); a vendor/model id
+seeds `freebuffModel` and clears the key.
 
 ## Chat store
 
@@ -153,7 +166,7 @@ so ownership is declared uncovered, as for Perch.
 | Node status while a turn runs | No hook, and the chat is saved only at the end | `log.jsonl` is appended live with the start and end lines above. A passive watcher over it, like Meta Muse's, would give work-resumed and turn-completed. Not built |
 | Questions and permission prompts | Nothing is written when one opens | None found |
 | Background inference | No headless mode | None |
-| Model discovery | The catalog endpoint needs signed device headers | Not pursued |
+| Model discovery (Buildmesh picker) | Signed catalog fetch (`services/freebuff_models.rs`) maps each row's key to its display name; saving a pick stores the key as the configuration model | Done for the picker; the CLI itself still offers no list command |
 
 ## Related
 

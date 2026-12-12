@@ -141,6 +141,25 @@ under the app-data root, seeds it from the user's real `settings.json` plus
 directory is sticky per node so `--continue` keeps reading the same
 `projects/<repo>/chats` store.
 
+**Catalog keys win over legacy ids.** The CLI keeps two settings fields:
+`freebuffModel` (a bundled-catalog id, used when the server catalog is
+unavailable) and `freebuffModelKey` (an `m-…` row key from
+`GET /api/v1/freebuff/models`). When the catalog loads, a valid saved key
+selects its row and a stale key selects the recommended row; the legacy id
+is only consulted when no key is saved, where it is matched to a row by
+legacy digest. The launch model picker fetches that catalog with a
+device-key-signed request (`services/freebuff_models.rs`; Ed25519 over
+`freebuff-device-v1 {METHOD} {path} {timestampMs} {bodySha256} {fetchId}`
+with the PKCS#8 key from `device-key.json`) and shows display names
+(locked rows are omitted); saving a pick stores the row key as the
+configuration model. The
+adapter seeds key-shaped models (`m-<hex>`) into `freebuffModelKey` and
+effort into `freebuffCatalogReasoningEfforts`, mirroring the CLI's own
+picker persistence. Vendor/model ids keep the legacy seeding
+(`freebuffModel`, saved key cleared) and resolve in catalog mode only when
+their digest appears on a row, otherwise the recommended model applies —
+prefer a picker pick over a hand-typed id for catalog-only models.
+
 **Freebuff chat binding.** Freebuff opens `--continue <id>` only when
 `projects/<repo>/chats/<id>` already holds saved state; otherwise it silently
 continues the most recently saved chat of that folder name. At launch the
@@ -155,9 +174,10 @@ history. That file is also the node's transcript; see the
 model, so it uses the node's model override or else the model already in the
 user's settings; with neither, the effort alone is skipped. Freebuff silently
 drops a model id or effort its bundled catalog does not accept (the model
-default then applies), so the capability advertises the effort vocabulary but
-not the catalog — use `/model` in the CLI to see what the installed build
-offers. See
+default then applies), so the capability advertises the effort vocabulary;
+the launch picker lists the live catalog by display name when the signed
+fetch succeeds and falls back to free text (legacy ids, or `/model` in the
+CLI) when it does not. See
 `src-tauri/src/agent/provider/adapters/freebuff.rs`.
 
 **Perch subscription usage.** Perch owns its sign-in. The session file is

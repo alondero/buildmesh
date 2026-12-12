@@ -285,6 +285,16 @@ The command palette's empty search shows compact rows with a name and
 icon. The highlighted row marks the current choice; hover a tool for optional
 help. In the palette, Up/Down move through the rows and wrap at either end;
 Enter opens the highlighted tool while typing stays in the search field.
+Above the tools, **Recent** lists the last things you ran from the palette,
+with how long ago; Up/Down reach those rows first.
+
+Tabs under the search field narrow the palette: **All**, **Commands**,
+**Nodes**, **Spawn** and **GitHub**. Each tab shows the character that selects
+it when typed first (`>`, `@`, `/` or `+`, `#`), so typing `@` and clicking
+**Nodes** do the same thing. Press `Ctrl + Tab` (or `Ctrl + Shift + Tab`) to
+move between tabs without losing what you typed. A tab with nothing typed
+after its character lists its recent items first.
+
 **Usage**, **Settings** and **Mobile** have title-bar buttons on wider windows
 and move into **More** when space is limited. **More** holds only those
 controls, so it is absent while they have their own buttons.
@@ -1269,7 +1279,11 @@ allows a model not yet in the catalogue when the editor is using the ordinary
 or fallback controls. Effort choices are restricted to documented
 provider/model and harness support. Native Claude Code, Codex, OpenCode 2 and
 Antigravity can list models and their effort choices. Grok and Command Code can
-list models and keep their usual effort controls. Claude Code, Grok and Command
+list models and keep their usual effort controls. Freebuff lists its live
+server catalog by friendly display name (fetched with your Freebuff device
+key) and saves the catalog key behind the name; when that fetch is
+unavailable, type a legacy model id such as `deepseek/deepseek-v4-flash`
+instead, or pick inside Freebuff with `/model`. Claude Code, Grok and Command
 Code also offer **Custom model** for IDs outside the list.
 The editor preserves an unlisted model saved in an existing configuration.
 For a Codex configuration with a pinned Harness Login, discovery uses that

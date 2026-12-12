@@ -13,9 +13,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, fireEvent, waitFor, within } from '@testing-library/react';
 import { invoke } from '@tauri-apps/api/core';
-import { useAgentNodeStore, type AgentNode } from '../../src/stores/agentNodeStore';
+import { useAgentNodeStore } from '../../src/stores/agentNodeStore';
 import { useNodeActivityStore } from '../../src/stores/nodeActivityStore';
-import { useMeshStore, type Mesh } from '../../src/stores/meshStore';
+import { useMeshStore } from '../../src/stores/meshStore';
 import { useUIStore } from '../../src/stores/uiStore';
 
 if (!('ResizeObserver' in globalThis)) {
@@ -136,6 +136,8 @@ vi.mock('@xterm/addon-unicode11', () => ({
 
 import { AgentTerminal, terminalManager } from '../../src/components/Terminal/Terminal';
 import { seedAgentNodes } from '../unit/helpers/seedAgentNodes';
+import type { AgentNode } from '../../src/types/generated/AgentNode';
+import type { Mesh } from '../../src/types/generated/Mesh';
 
 type MockTerm = {
   hasSelection: ReturnType<typeof vi.fn>;

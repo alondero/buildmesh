@@ -112,9 +112,11 @@ fn discover_with_cache_ttl(
     target: ModelCatalogTarget<'_>,
     cache_ttl: Duration,
 ) -> Result<HarnessModelCatalog, String> {
-    let Some(probe) = adapter.model_catalog_probe() else {
+    let fetcher = adapter.model_catalog_fetcher();
+    let probe = adapter.model_catalog_probe();
+    if fetcher.is_none() && probe.is_none() {
         return Err("Harness does not support model and effort discovery".into());
-    };
+    }
     let env_type = target.runtime.unwrap_or_else(host_env_type);
     let key = format!(
         "{}:{}:{}:{}:{}",
@@ -132,7 +134,17 @@ fn discover_with_cache_ttl(
             return Ok(entry.catalog.clone());
         }
     }
-    let catalog = probe_uncached(adapter, target, env_type, probe)?;
+    let catalog = match (fetcher, probe) {
+        (Some(fetch), _) => {
+            let catalog = fetch()?;
+            if catalog.models.is_empty() {
+                return Err("Harness model catalog returned no models".into());
+            }
+            catalog
+        }
+        (None, Some(probe)) => probe_uncached(adapter, target, env_type, probe)?,
+        (None, None) => unreachable!("discovery support checked above"),
+    };
     CACHE.lock().unwrap().insert(
         key,
         CacheEntry {

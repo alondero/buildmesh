@@ -649,7 +649,8 @@ pub fn capabilities_for<A: AgentProvider + ?Sized>(adapter: &A) -> HarnessCapabi
         supports_result_file_handoff,
         produces_readable_transcript: descriptor.produces_readable_transcript,
         supports_model_override: descriptor.supports_model_override,
-        supports_model_effort_discovery: adapter.model_catalog_probe().is_some(),
+        supports_model_effort_discovery: adapter.model_catalog_probe().is_some()
+            || adapter.model_catalog_fetcher().is_some(),
         supports_agent: descriptor.supports_agent,
         supports_extra_args: descriptor.supports_extra_args,
         supports_prefill: descriptor.supports_prefill,
@@ -1176,6 +1177,7 @@ mod tests {
         assert!(!freebuff.requires_attention_hook);
         assert!(freebuff.produces_readable_transcript);
         assert!(freebuff.supports_model_override);
+        assert!(freebuff.supports_model_effort_discovery);
         assert!(freebuff.supports_effort_override);
         assert!(freebuff.supports_extra_args);
         assert!(!freebuff.supports_prefill);

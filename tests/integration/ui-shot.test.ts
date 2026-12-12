@@ -199,6 +199,27 @@ describe('ui-shot mock mode', () => {
     }
   }, TEST_DEADLINE_MS);
 
+  it('sizes a fresh Agent Node PTY from its own pane, not the other pane or the 80x24 fallback', async () => {
+    const folder = await mkdtemp(join(tmpdir(), 'buildmesh-ui-shot-spawn-size-'));
+    try {
+      const port = await freePort();
+      const result = await runUiShot([
+        '--out', join(folder, 'spawn-size.png'),
+        '--mock',
+        '--serve',
+        '--mock-url', `http://127.0.0.1:${port}`,
+        '--fixtures', resolve(repoRoot, 'tests/integration/ui-shot-terminal-spawn-size.fixtures.mjs'),
+        '--steps', resolve(repoRoot, 'tests/integration/ui-shot-terminal-spawn-size.steps.mjs'),
+        '--selector', '#grid-panes-container',
+      ]);
+      expect(result.code, result.stderr).toBe(0);
+      expect(result.stdout).toContain('PASS: each fresh spawn measured its own pane');
+      expect((await stat(join(folder, 'spawn-size.png'))).size).toBeGreaterThan(0);
+    } finally {
+      await rm(folder, { recursive: true, force: true });
+    }
+  }, TEST_DEADLINE_MS);
+
   it('serves the fixture UI, drives a circuit, and writes a screenshot', async () => {
     const folder = await mkdtemp(join(tmpdir(), 'buildmesh-ui-shot-'));
     try {

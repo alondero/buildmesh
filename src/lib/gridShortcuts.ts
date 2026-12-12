@@ -1,4 +1,6 @@
 import { useAgentNodeStore } from '../stores/agentNodeStore';
+import { addToast } from '../stores/toastStore';
+import { formatError } from './errorUtils';
 import { focusNode } from './navigation';
 import { useMeshStore } from '../stores/meshStore';
 import { useUIStore } from '../stores/uiStore';
@@ -105,8 +107,14 @@ export async function triggerNewAgentShortcut(): Promise<void> {
   if (!meshId) return;
   const mesh = meshStore.meshesById.get(meshId);
   if (!mesh) return;
-  const provider =
-    activeNode?.provider ?? (await meshStore.getDefaultProvider(mesh.id));
+  let provider: string;
+  try {
+    provider = activeNode?.provider ?? (await meshStore.getDefaultProvider(mesh.id));
+  } catch (e) {
+    console.error('Failed to resolve the Mesh default agent:', e);
+    addToast('Spawn', formatError(e), 'error');
+    return;
+  }
   const node = await nodeStore.selectProviderForMesh(mesh.id, mesh.name, mesh.path, provider, undefined);
   if (node?.id !== undefined) focusNode(node.id);
 }

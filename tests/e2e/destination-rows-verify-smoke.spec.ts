@@ -100,6 +100,7 @@ for (const theme of ['dark', 'light']) {
 
       for (const [index, [tab, name]] of destinations.entries()) {
         // Every omnibar destination works with both virtual keyboard focus and pointer.
+        await page.evaluate(() => localStorage.removeItem('buildmesh.omnibar.recent'));
         await search.click();
         for (let step = 0; step < index; step++) await page.keyboard.press('ArrowDown');
         await page.keyboard.press('Enter');

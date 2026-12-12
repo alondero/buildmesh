@@ -469,7 +469,14 @@ export const useMeshSettingsStore = create<MeshSettingsState>((set, get) => {
         ]);
         if (!ownsForm(saveMeshId)) return;
         applyWorktreeDirConfig(config, prefs, dirConfig);
-      } catch {
+        const currentError = get().strategyError;
+        if (currentError === null || currentError.startsWith('Failed to refresh worktree directory:')) {
+          set({ strategyError: null });
+        }
+      } catch (e) {
+        console.error('Worktree directory refresh failed:', e);
+        if (!ownsForm(saveMeshId)) return;
+        set({ strategyError: `Failed to refresh worktree directory: ${formatError(e)}` });
       }
     },
 

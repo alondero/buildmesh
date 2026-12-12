@@ -7,7 +7,6 @@ import {
   REFRESH_IF_STALE_MS,
   setWorktreeCloseActionResolverForTests,
   useAgentNodeStore,
-  type AgentNode,
 } from '../../src/stores/agentNodeStore';
 import * as api from '../../src/lib/tauri';
 import { attachAgentNodeListeners } from '../../src/stores/agentNodeListeners';
@@ -54,6 +53,7 @@ vi.mock('../../src/stores/toastStore', () => ({
 
 import { disposeTerminal } from '../../src/components/Terminal/Terminal';
 import { addToast } from '../../src/stores/toastStore';
+import type { AgentNode } from '../../src/types/generated/AgentNode';
 
 const mockDisposeTerminal = disposeTerminal as ReturnType<typeof vi.fn>;
 const mockAddToast = vi.mocked(addToast);
@@ -1650,10 +1650,12 @@ describe('useAgentNodeStore', () => {
       expect(useAgentNodeStore.getState().error).toContain('name too long');
     });
 
-    it('is a no-op when the node is not in the store', async () => {
+    it('throws before any IPC when the node is not loaded', async () => {
       seedAgentNodes([makeNode({ id: 13 })]);
 
-      await useAgentNodeStore.getState().renameAgentNode(999, 'whatever');
+      await expect(
+        useAgentNodeStore.getState().renameAgentNode(999, 'whatever')
+      ).rejects.toThrow('not loaded');
 
       // No invoke call was made and the store is untouched.
       expect(mockInvoke).not.toHaveBeenCalled();
@@ -1739,6 +1741,13 @@ describe('useAgentNodeStore', () => {
       seedAgentNodes([makeNode({ id: 25 })]);
 
       await expect(useAgentNodeStore.getState().toggleNodePinned(999)).rejects.toThrow('not loaded');
+      expect(mockInvoke).not.toHaveBeenCalled();
+    });
+
+    it('setNodePinned throws before any IPC when the node is not loaded', async () => {
+      seedAgentNodes([makeNode({ id: 25 })]);
+
+      await expect(useAgentNodeStore.getState().setNodePinned(999, true)).rejects.toThrow('not loaded');
       expect(mockInvoke).not.toHaveBeenCalled();
     });
   });

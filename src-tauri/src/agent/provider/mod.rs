@@ -599,6 +599,12 @@ pub trait AgentProvider: Send + Sync {
         None
     }
 
+    fn model_catalog_fetcher(
+        &self,
+    ) -> Option<fn() -> Result<crate::agent::model_catalog::HarnessModelCatalog, String>> {
+        None
+    }
+
     fn parse_model_catalog(
         &self,
         _stdout: &str,
