@@ -100,6 +100,9 @@ export function useResizable<T extends number | unknown[]>(
   const axisRef = useRef<ResizeAxis>('col');
   const throttleRef = useRef<ResizeThrottle>('sync');
   const lockBodyRef = useRef<boolean>(false);
+  // Whether *this* drag took the body lock. Releasing on the current option
+  // instead would leak the lock if the caller flips `lockBody` mid-drag.
+  const bodyLockHeldRef = useRef<boolean>(false);
 
   if (isSplitter) {
     const s = opts as UseResizableSplitterOptions<T>;
@@ -121,6 +124,7 @@ export function useResizable<T extends number | unknown[]>(
       signRef.current = (opts as UseResizableNumberOptions).side === 'left' ? -1 : 1;
     } else if (lockBodyRef.current) {
       acquireBodyLock(axisRef.current);
+      bodyLockHeldRef.current = true;
     }
 
     setIsResizing(true);
@@ -170,8 +174,9 @@ export function useResizable<T extends number | unknown[]>(
       isResizingRef.current = false;
       setIsResizing(false);
 
-      if (isSplitter && lockBodyRef.current) {
+      if (bodyLockHeldRef.current) {
         releaseBodyLock();
+        bodyLockHeldRef.current = false;
       }
 
       if (rafId !== null) {
@@ -190,8 +195,9 @@ export function useResizable<T extends number | unknown[]>(
       document.removeEventListener('mousemove', handleMouseMove);
       document.removeEventListener('mouseup', handleMouseUp);
       if (rafId !== null) cancelAnimationFrame(rafId);
-      if (isResizingRef.current && isSplitter && lockBodyRef.current) {
+      if (isResizingRef.current && bodyLockHeldRef.current) {
         releaseBodyLock();
+        bodyLockHeldRef.current = false;
         isResizingRef.current = false;
       }
     };
