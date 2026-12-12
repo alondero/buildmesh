@@ -114,6 +114,10 @@ const MESH: Mesh = {
 };
 
 
+beforeEach(() => {
+  stubMeasuredWidth((element) => (element.dataset.testid === 'grid-node-header' ? 900 : 0));
+});
+
 describe('GridNodeHeader contextual information and actions', () => {
   beforeEach(() => {
     seedAgentNodes([NODE], NODE.id);
@@ -125,7 +129,6 @@ describe('GridNodeHeader contextual information and actions', () => {
     prMock.mockReturnValue(null);
     telemetryMock.mockReturnValue(null);
     openInFileManagerMock.mockClear();
-    stubMeasuredWidth((element) => (element.dataset.testid === 'grid-node-header' ? 900 : 0));
   });
 
   it('surfaces an unproven signal in the status-dot tooltip, not as a badge', () => {
