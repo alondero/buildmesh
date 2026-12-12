@@ -79,6 +79,7 @@ export function useResizable<T extends number | unknown[]>(
   const rafIdRef = useRef<number | null>(null);
   const lastDeltaRef = useRef(0);
   const bodyLockHeldRef = useRef<boolean>(false);
+  const bodyLockHeldRef = useRef<boolean>(false);
 
   const handleMouseDown = (e: ReactMouseEvent, baselineOverride?: unknown) => {
     e.preventDefault();
