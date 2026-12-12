@@ -1,8 +1,8 @@
 // Header identity, selected-session actions, recovery, and PR interactions.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { useAgentNodeStore, type AgentNode } from '../../src/stores/agentNodeStore';
-import { useMeshStore, type Mesh } from '../../src/stores/meshStore';
+import { useAgentNodeStore } from '../../src/stores/agentNodeStore';
+import { useMeshStore } from '../../src/stores/meshStore';
 import { useUIStore } from '../../src/stores/uiStore';
 
 // Irrelevant to chip styling — stub it.
@@ -86,6 +86,8 @@ import { stubMeasuredWidth } from './helpers/measuredGeometry';
 import { resolveCircuitOutcome } from '../../src/lib/circuitNodePresentation';
 import { seedAgentNodes } from './helpers/seedAgentNodes';
 import { bareLaunchSnapshot, namedLaunchConfiguration } from './helpers/launchConfiguration';
+import type { AgentNode } from '../../src/types/generated/AgentNode';
+import type { Mesh } from '../../src/types/generated/Mesh';
 
 const NODE: AgentNode = {
   id: 1,

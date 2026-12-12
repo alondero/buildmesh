@@ -33,7 +33,7 @@ import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { DestinationRow } from '../DestinationRow';
 import { CompanionMode } from './CompanionMode';
 import { useCompanionStore } from '../../stores/companionStore';
-import { useUIStore, type OmnibarMode, type ProbeTab } from '../../stores/uiStore';
+import { useUIStore, type OmnibarMode } from '../../stores/uiStore';
 import { useAllAgentNodes } from '../../stores/agentNodeStore';
 import { useMeshStore } from '../../stores/meshStore';
 import {
@@ -47,7 +47,7 @@ import {
   type IndexedItem,
   type OmnibarIndex,
 } from '../../lib/omnibar';
-import { PROBE_TAB_DEFINITIONS } from '../../lib/probeContext';
+import { PROBE_TAB_DEFINITIONS, type ProbeTab } from '../../lib/probeContext';
 import {
   TOOL_DISCOVERY_GROUPS,
   TOOL_DISCOVERY_TILES,

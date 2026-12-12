@@ -42,7 +42,8 @@ treat a zero measurement as "not laid out" and fall back to its configured
 width. The callback stores the host element in state,
 so attaching a replacement host re-runs observer attachment explicitly. A width
 tier that must mount a different control (two mounted pickers would both answer
-one open request) uses `useMinWidth`, which follows `matchMedia`.
+one open request) uses `useMinWidth`, which requires `matchMedia`; the jsdom
+suite installs a stub for it in `tests/setup/vitest.setup.ts`.
 
 ## Menus, positioning and Escape
 

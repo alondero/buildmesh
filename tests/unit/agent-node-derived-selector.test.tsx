@@ -23,12 +23,9 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { act, render } from '@testing-library/react';
 import { createElement, useMemo } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import {
-  useAgentNodeStore,
-  useAllAgentNodes,
-  type AgentNode,
-} from '../../src/stores/agentNodeStore';
+import { useAgentNodeStore, useAllAgentNodes } from '../../src/stores/agentNodeStore';
 import { seedAgentNodes } from './helpers/seedAgentNodes';
+import type { AgentNode } from '../../src/types/generated/AgentNode';
 
 vi.mock('../../src/components/Terminal/Terminal', () => ({
   disposeTerminal: vi.fn(),

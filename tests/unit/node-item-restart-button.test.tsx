@@ -13,8 +13,9 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, fireEvent, screen } from '@testing-library/react';
 import { invoke } from '@tauri-apps/api/core';
 import { NodeItem } from '../../src/components/Sidebar/NodeItem';
-import { useAgentNodeStore, type AgentNode } from '../../src/stores/agentNodeStore';
+import { useAgentNodeStore } from '../../src/stores/agentNodeStore';
 import { seedAgentNodes } from './helpers/seedAgentNodes';
+import type { AgentNode } from '../../src/types/generated/AgentNode';
 
 const mockInvoke = invoke as ReturnType<typeof vi.fn>;
 
