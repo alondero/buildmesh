@@ -564,6 +564,7 @@ fn start(
 
     let (tx, rx) = mpsc::sync_channel(1);
     let path_for_callback = log_path.clone();
+    let config: Config = crate::commands::file_watcher::change_watcher_config();
     let mut watcher = RecommendedWatcher::new(
         move |result| match result {
             Ok(_) => {
@@ -574,7 +575,7 @@ fn start(
                 path_for_callback.display()
             ),
         },
-        Config::default().with_poll_interval(std::time::Duration::from_secs(2)),
+        config,
     )
     .map_err(|e| format!("create Muse watcher: {e}"))?;
     watcher

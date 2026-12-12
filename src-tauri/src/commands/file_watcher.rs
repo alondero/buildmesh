@@ -3,7 +3,7 @@
 use crate::db;
 use crate::diagnostics::ipc::IpcEmitter;
 use crate::env;
-use notify::{Config, Event, RecommendedWatcher, RecursiveMode, Watcher};
+use notify::{Config, Event, EventKindMask, RecommendedWatcher, RecursiveMode, Watcher};
 use std::collections::HashMap;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender};
 use std::sync::{Arc, Mutex};
@@ -26,6 +26,12 @@ pub fn active_watcher_count() -> usize {
 /// pre-existing "at most ~2 refreshes per second while an agent works"
 /// cadence that every `GIT_CHANGED` consumer was tuned against.
 const EMIT_INTERVAL: Duration = Duration::from_millis(500);
+
+pub(crate) fn change_watcher_config() -> Config {
+    Config::default()
+        .with_poll_interval(Duration::from_secs(2))
+        .with_event_kinds(EventKindMask::CORE | EventKindMask::ACCESS_CLOSE)
+}
 
 fn coalescer_channel() -> (SyncSender<()>, Receiver<()>) {
     // Signals carry no file data: one queued wake already asks the worker
@@ -144,7 +150,7 @@ pub fn watch_agent_node(node_id: i64, app_handle: tauri::AppHandle) -> Result<()
                 }
             }
         },
-        Config::default().with_poll_interval(std::time::Duration::from_secs(2)),
+        change_watcher_config(),
     )
     .map_err(|e| e.to_string())?;
 
@@ -178,6 +184,10 @@ pub fn unwatch_agent_node(node_id: i64) -> Result<(), String> {
     watchers.remove(&node_id);
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "file_watcher_change_tests.rs"]
+mod change_tests;
 
 #[cfg(test)]
 mod tests {

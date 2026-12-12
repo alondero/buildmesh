@@ -279,6 +279,19 @@ moments the cached answer becomes structurally wrong: `node-spawn-completed`
 the refetch window would suppress the next `GIT_CHANGED`, and the watcher emits
 nothing for a path until it exists. It is not called on ordinary git events.
 
+The per-node watcher in `commands::file_watcher` emits `GIT_CHANGED` for
+content changes only. notify 9's `Config::default()` also reports
+`ACCESS_OPEN`, which inotify raises when a watched file or directory is opened,
+read-only opens included. On Linux a watcher whose consumer reads the watched
+tree then wakes itself: a refetch's own directory walk re-triggered
+`GIT_CHANGED`, and `services::muse_watcher` re-read its session log in a busy
+loop. `change_watcher_config` keeps `CORE` (create, modify, remove, rename)
+and `ACCESS_CLOSE` (close-after-write, so a writer that raises no modify event
+is still seen) and drops the opens; both watchers use it.
+`file_watcher_change_tests.rs` pins the default's behaviour and the fix. The
+Windows and macOS backends do not raise access events, so the mask is not
+expected to change behaviour there.
+
 Two consequences for surfaces. A surface that asserts a *state* (a clean
 count, "No changes") must render unavailable explicitly with a retry. A
 surface that only *annotates* — the `FileTree` badges, which never claim a
