@@ -241,6 +241,12 @@ function OmnibarPalette({ mode, onClose }: { mode: OmnibarMode; onClose: () => v
 
   // Keep the active index valid as the result set shrinks/grows.
   const clampedActive = results.length === 0 ? 0 : Math.min(activeIndex, results.length - 1);
+  useStableHighlight(
+    results.map((result) => result.item.id),
+    clampedActive,
+    setActiveIndex,
+    query,
+  );
 
   useEffect(() => {
     if (results.length === 0) return;
@@ -293,6 +299,16 @@ function OmnibarPalette({ mode, onClose }: { mode: OmnibarMode; onClose: () => v
     const tile = TOOL_DISCOVERY_TILES[entry - shownRecents.length];
     return tile ? toolTileId(tile.tab) : undefined;
   };
+
+  useStableHighlight(
+    [
+      ...shownRecents.map(({ item }) => `recent:${item.id}`),
+      ...TOOL_DISCOVERY_TILES.map((tile) => `tool:${tile.tab}`),
+    ],
+    clampedEntry,
+    setActiveEntry,
+    query,
+  );
 
   const moveTileHighlight = (direction: 'up' | 'down') => {
     const delta = direction === 'down' ? 1 : -1;
@@ -479,7 +495,11 @@ function OmnibarPalette({ mode, onClose }: { mode: OmnibarMode; onClose: () => v
         </div>
 
         {!promptTarget && (
-          <CategoryTabs activeTab={activeTab} onSelect={selectTab} />
+          <CategoryTabs
+            activeTab={activeTab}
+            onSelect={selectTab}
+            controls={showingList ? LISTBOX_ID : showingTools ? GROUPS_ID : undefined}
+          />
         )}
 
         {promptTarget ? (
@@ -541,7 +561,7 @@ function OmnibarPalette({ mode, onClose }: { mode: OmnibarMode; onClose: () => v
           </div>
         )}
 
-        {!promptTarget && <KeyHints />}
+        {!promptTarget && <KeyHints scoped={isKnownPrefix(query)} />}
         </>}
       </div>
     </div>
@@ -731,9 +751,11 @@ function Highlighted({
 function CategoryTabs({
   activeTab,
   onSelect,
+  controls,
 }: {
   activeTab: OmnibarTab;
   onSelect: (tab: OmnibarTab) => void;
+  controls: string | undefined;
 }) {
   return (
     <div
@@ -753,7 +775,7 @@ function CategoryTabs({
             role="tab"
             tabIndex={-1}
             aria-selected={selected}
-            aria-controls={selected ? LISTBOX_ID : undefined}
+            aria-controls={selected ? controls : undefined}
             data-testid={omnibarTabId(tab.id)}
             title={tab.prefixes.length > 0 ? `${tab.label} — type ${tab.prefixes.join(' or ')}` : tab.label}
             onMouseDown={(e) => e.preventDefault()}
@@ -844,7 +866,7 @@ function RecentIcon({ item }: { item: IndexedItem }) {
   return <HistoryGlyph className="h-4 w-4 shrink-0 text-text-secondary" />;
 }
 
-function KeyHints() {
+function KeyHints({ scoped }: { scoped: boolean }) {
   const hint = (keys: string[], label: string) => (
     <span className="flex items-center gap-1.5">
       {keys.map((key) => (
@@ -862,7 +884,7 @@ function KeyHints() {
     >
       {hint(['↑', '↓'], 'Navigate')}
       {hint(['Ctrl', 'Tab'], 'Category')}
-      {hint(['Tab'], 'Complete')}
+      {hint(['Tab'], scoped ? 'Complete' : 'Ask Companion')}
       {hint(['Esc'], 'Close')}
       <span className="ml-auto">{hint(['↵'], 'Open')}</span>
     </div>
@@ -886,4 +908,29 @@ function HistoryGlyph({ className }: { className?: string }) {
       <path d="M12 7v5l3 2" />
     </svg>
   );
+}
+
+function useStableHighlight(
+  keys: readonly string[],
+  index: number,
+  setIndex: (index: number) => void,
+  query: string,
+): void {
+  const signature = keys.join('\n');
+  const previous = useRef<{ key: string | undefined; query: string; signature: string }>({
+    key: undefined,
+    query,
+    signature,
+  });
+  const stableKeys = useMemo(() => (signature === '' ? [] : signature.split('\n')), [signature]);
+  useEffect(() => {
+    const last = previous.current;
+    const listChanged = last.signature !== signature && last.query === query;
+    previous.current = { key: stableKeys[index], query, signature };
+    if (!listChanged || last.key === undefined || stableKeys[index] === last.key) return;
+    const moved = stableKeys.indexOf(last.key);
+    if (moved < 0) return;
+    previous.current = { key: last.key, query, signature };
+    setIndex(moved);
+  }, [stableKeys, signature, index, query, setIndex]);
 }

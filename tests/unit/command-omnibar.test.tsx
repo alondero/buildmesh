@@ -29,7 +29,13 @@ import type { SpawnOption } from '../../src/lib/groups';
 import { TOOL_DISCOVERY_GROUPS } from '../../src/components/CommandOmnibar/toolDiscovery';
 import { PROBE_TAB_ORDER } from '../../src/lib/probeContext';
 import { seedAgentNodes } from './helpers/seedAgentNodes';
-import { RECENT_STORAGE_KEY } from '../../src/components/CommandOmnibar/recentItems';
+import {
+  RECENT_SHOWN_LIMIT,
+  RECENT_STORAGE_KEY,
+  RECENT_STORED_LIMIT,
+  loadRecentItems,
+  recordRecentItem,
+} from '../../src/components/CommandOmnibar/recentItems';
 
 const { loadSpawnOptionsMock } = vi.hoisted(() => ({
   loadSpawnOptionsMock: vi.fn(),
@@ -1379,5 +1385,129 @@ describe('CommandOmnibar — recent items', () => {
     render(<CommandOmnibar />);
     openOmnibar('files');
     expect(screen.queryByTestId('command-omnibar-recent')).toBeNull();
+  });
+});
+
+describe('CommandOmnibar — recent items that resolve late', () => {
+  const spawnId = `spawn:${spawnOption.id}:${mesh.id}`;
+
+  function deferredSpawnOptions(): () => Promise<void> {
+    let resolve: (options: SpawnOption[]) => void = () => {};
+    loadSpawnOptionsMock.mockReturnValue(new Promise<SpawnOption[]>((r) => { resolve = r; }));
+    return async () => {
+      await act(async () => {
+        resolve([spawnOption]);
+      });
+    };
+  }
+
+  it('keeps the highlighted discovery row when a spawn recent appears above it', async () => {
+    localStorage.setItem(RECENT_STORAGE_KEY, JSON.stringify([
+      { id: spawnId, at: Date.now() },
+      { id: `node:${node.id}`, at: Date.now() },
+    ]));
+    const resolveSpawns = deferredSpawnOptions();
+    render(<CommandOmnibar />);
+    openOmnibar('files');
+    const input = screen.getByRole('combobox');
+    expect(input.getAttribute('aria-activedescendant')).toBe('command-omnibar-recent-0');
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    expect(input.getAttribute('aria-activedescendant')).toBe('command-omnibar-tool-files');
+    await resolveSpawns();
+    expect(screen.getByTestId('command-omnibar-recent-0').textContent).toMatch(/^Spawn Claude Code on buildmesh/);
+    expect(input.getAttribute('aria-activedescendant')).toBe('command-omnibar-tool-files');
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(useUIStore.getState().probeTab).toBe('files');
+    expect(useUIStore.getState().probeOpen).toBe(true);
+  });
+
+  it('keeps the highlighted result in a bare tab when a spawn recent is inserted above it', async () => {
+    localStorage.setItem(RECENT_STORAGE_KEY, JSON.stringify([{ id: spawnId, at: Date.now() }]));
+    const resolveSpawns = deferredSpawnOptions();
+    render(<CommandOmnibar />);
+    openOmnibar('commands');
+    const input = screen.getByRole('combobox');
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    const highlighted = () => document.getElementById(input.getAttribute('aria-activedescendant') ?? '')?.textContent;
+    const before = highlighted();
+    await resolveSpawns();
+    expect(options()[0].textContent).toMatch(/^Spawn Claude Code on buildmesh/);
+    expect(highlighted()?.startsWith(before ?? '-')).toBe(true);
+  });
+
+  it('records a spawn launched through prompt mode', async () => {
+    loadSpawnOptionsMock.mockResolvedValue([spawnOption]);
+    render(<CommandOmnibar />);
+    openOmnibar('files');
+    type('/claude');
+    await waitFor(() => expect(options()[0]?.textContent).toMatch(/Spawn Claude Code/));
+    const input = screen.getByRole('combobox');
+    fireEvent.keyDown(input, { key: 'Tab' });
+    fireEvent.change(input, { target: { value: 'fix the build' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(JSON.parse(localStorage.getItem(RECENT_STORAGE_KEY) ?? '[]')[0].id).toBe(spawnId);
+  });
+});
+
+describe('CommandOmnibar — recent storage and accessibility details', () => {
+  it('caps stored and shown recent items', () => {
+    for (let i = 0; i < RECENT_STORED_LIMIT + 3; i++) recordRecentItem(`command:x-${i}`, i);
+    const stored = loadRecentItems();
+    expect(stored).toHaveLength(RECENT_STORED_LIMIT);
+    expect(stored[0].id).toBe(`command:x-${RECENT_STORED_LIMIT + 2}`);
+    localStorage.setItem(RECENT_STORAGE_KEY, JSON.stringify(
+      PROBE_TAB_ORDER.map((tab, i) => ({ id: `command:probe-${tab}`, at: Date.now() - i })),
+    ));
+    render(<CommandOmnibar />);
+    openOmnibar('files');
+    expect(screen.queryAllByTestId(/^command-omnibar-recent-\d+$/)).toHaveLength(RECENT_SHOWN_LIMIT);
+  });
+
+  it('still runs the action when storage refuses the write', () => {
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('quota');
+    });
+    try {
+      render(<CommandOmnibar />);
+      openOmnibar('files');
+      type('>cheatsheet');
+      fireEvent.keyDown(screen.getByRole('combobox'), { key: 'Enter' });
+      expect(useUIStore.getState().cheatsheetOpen).toBe(true);
+    } finally {
+      setItem.mockRestore();
+    }
+  });
+
+  it('does not record a Companion question', () => {
+    const execute = vi.fn().mockResolvedValue(undefined);
+    useCompanionStore.setState({ execute } as never);
+    render(<CommandOmnibar />);
+    openOmnibar('files');
+    type('what is running');
+    fireEvent.keyDown(screen.getByRole('combobox'), { key: 'Enter' });
+    expect(localStorage.getItem(RECENT_STORAGE_KEY)).toBeNull();
+  });
+
+  it('points the selected tab at the popup that is actually rendered', () => {
+    render(<CommandOmnibar />);
+    openOmnibar('files');
+    const selected = () => screen.getAllByRole('tab').find((tab) => tab.getAttribute('aria-selected') === 'true')!;
+    const target = () => selected().getAttribute('aria-controls');
+    expect(target()).toBe('command-omnibar-tool-groups');
+    expect(document.getElementById(target()!)).toBeTruthy();
+    type('>sync');
+    expect(target()).toBe('command-omnibar-listbox');
+    expect(document.getElementById(target()!)).toBeTruthy();
+    type('#');
+    expect(target()).toBeNull();
+  });
+
+  it('labels plain Tab by what it does in the current scope', () => {
+    render(<CommandOmnibar />);
+    openOmnibar('files');
+    const hints = () => screen.getByTestId('command-omnibar-key-hints').textContent;
+    expect(hints()).toContain('Ask Companion');
+    type('>sync');
+    expect(hints()).toContain('Complete');
   });
 });
