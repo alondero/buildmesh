@@ -82,6 +82,7 @@ vi.mock('../../src/lib/tauri/agentNode', async (importOriginal) => ({
 }));
 
 import { GridNodeHeader } from '../../src/components/AgentNodeView/GridNodeHeader';
+import { stubMeasuredWidth } from './helpers/measuredGeometry';
 import { resolveCircuitOutcome } from '../../src/lib/circuitNodePresentation';
 import { seedAgentNodes } from './helpers/seedAgentNodes';
 import { bareLaunchSnapshot, namedLaunchConfiguration } from './helpers/launchConfiguration';
@@ -124,6 +125,9 @@ describe('GridNodeHeader contextual information and actions', () => {
     prMock.mockReturnValue(null);
     telemetryMock.mockReturnValue(null);
     openInFileManagerMock.mockClear();
+    // jsdom measures zero; the header reads a real width, so give it a wide
+    // pane and let every other element stay at zero (issue #3061).
+    stubMeasuredWidth((element) => (element.dataset.testid === 'grid-node-header' ? 900 : 0));
   });
 
   it('surfaces an unproven signal in the status-dot tooltip, not as a badge', () => {

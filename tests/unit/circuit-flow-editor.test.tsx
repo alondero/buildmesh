@@ -15,6 +15,7 @@ import userEvent from '@testing-library/user-event';
 import { invoke } from '@tauri-apps/api/core';
 import { CircuitFlowEditor } from '../../src/components/Circuits/CircuitFlowEditor';
 import { useUIStore } from '../../src/stores/uiStore';
+import { stubMeasuredWidth } from './helpers/measuredGeometry';
 import type { AutopilotCircuit } from '../../src/types/generated/AutopilotCircuit';
 import type { CircuitRunDetail } from '../../src/types/generated/CircuitRunDetail';
 
@@ -151,6 +152,9 @@ function renderEditor(runs: CircuitRunDetail[] = [RUN_COMPLETED]) {
 beforeEach(() => {
   editorWidth = 1200;
   vi.mocked(invoke).mockResolvedValue(undefined);
+  // jsdom measures zero; the editor reads a real width, so measure the editor
+  // as the test's viewport and leave every other element at zero (#3061).
+  stubMeasuredWidth((element) => (element.dataset.testid === 'circuit-flow-editor' ? editorWidth : 0));
 });
 
 describe('CircuitFlowEditor', () => {
