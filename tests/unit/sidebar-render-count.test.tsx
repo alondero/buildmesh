@@ -34,10 +34,7 @@ import { SortableContext } from '@dnd-kit/sortable';
 import { Sidebar } from '../../src/components/Sidebar/Sidebar';
 import { MeshItem } from '../../src/components/Sidebar/MeshItem';
 import { useMeshStore } from '../../src/stores/meshStore';
-import {
-  resetAgentNodeListenersForTests,
-  useAgentNodeStore,
-} from '../../src/stores/agentNodeStore';
+import { useAgentNodeStore } from '../../src/stores/agentNodeStore';
 import type { SpawnOption } from '../../src/lib/groups';
 import type { NodeActivityCluster } from '../../src/lib/nodeActivities';
 import { seedAgentNodes } from './helpers/seedAgentNodes';
@@ -158,7 +155,6 @@ function ietCount(nodeId: number): number {
 }
 
 beforeEach(() => {
-  resetAgentNodeListenersForTests();
   clearCounts();
   seed();
 });
