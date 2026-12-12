@@ -1121,8 +1121,6 @@ mod tests {
 
     #[test]
     fn get_mesh_git_static_caches_gh_auth_concurrently_coalesces() {
-        // Single-flight via Mutex held across auth: 5 concurrent callers on a
-        // cold cache must produce exactly 1 miss, not 5.
         // Frozen clock, so the cached value never expires mid-test (#1211).
         let frozen = std::time::Instant::now();
         let cache = crate::services::gh_auth_cache::GhAuthCache::for_test_with_clock_and_auth(

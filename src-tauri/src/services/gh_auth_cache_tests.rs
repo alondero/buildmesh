@@ -126,3 +126,75 @@ fn concurrent_callers_coalesce_to_single_miss() {
     assert_eq!(cache.misses(), 1);
     assert_eq!(calls.load(Ordering::SeqCst), 1);
 }
+
+#[test]
+fn dropped_probe_guard_wakes_waiters_with_false_and_keeps_the_old_entry() {
+    let cache = GhAuthCache::for_test_with_auth(|| true);
+    let flight = Arc::new(Flight::default());
+    let before = {
+        let mut slot = lock_ignoring_poison(&cache.0.slot);
+        slot.flight = Some(Arc::clone(&flight));
+        slot.stamp
+    };
+    let waiter = {
+        let flight = Arc::clone(&flight);
+        std::thread::spawn(move || flight.wait())
+    };
+    drop(ProbeGuard {
+        inner: &cache.0,
+        flight: &flight,
+        result: None,
+    });
+    assert!(!waiter.join().unwrap());
+    {
+        let slot = lock_ignoring_poison(&cache.0.slot);
+        assert!(slot.flight.is_none());
+        assert_eq!(slot.stamp, before);
+        assert!(!slot.value);
+    }
+    assert_eq!(cache.misses(), 0);
+    assert!(cache.check());
+    assert_eq!(cache.misses(), 1);
+}
+
+#[test]
+fn panicking_probe_releases_followers_and_the_next_caller_probes_again() {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let gate = Arc::new((Mutex::new(false), Condvar::new()));
+    let (started_tx, started_rx) = mpsc::channel();
+    let cache = GhAuthCache::for_test_with_auth({
+        let calls = Arc::clone(&calls);
+        let gate = Arc::clone(&gate);
+        move || {
+            if calls.fetch_add(1, Ordering::SeqCst) == 0 {
+                let _ = started_tx.send(());
+                let (lock, cv) = &*gate;
+                let mut open = lock.lock().unwrap();
+                while !*open {
+                    open = cv.wait(open).unwrap();
+                }
+                panic!("auth probe failed");
+            }
+            true
+        }
+    });
+    let leader = {
+        let c = cache.clone();
+        std::thread::spawn(move || c.check())
+    };
+    started_rx.recv().unwrap();
+    let follower = {
+        let c = cache.clone();
+        std::thread::spawn(move || c.check())
+    };
+    {
+        let (lock, cv) = &*gate;
+        *lock.lock().unwrap() = true;
+        cv.notify_all();
+    }
+    assert!(leader.join().is_err());
+    let _ = follower.join().unwrap();
+    assert!(cache.check());
+    assert_eq!(calls.load(Ordering::SeqCst), 2);
+    assert_eq!(cache.misses(), 2);
+}

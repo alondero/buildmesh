@@ -199,4 +199,5 @@ impl std::fmt::Debug for GhAuthCache {
 }
 
 #[cfg(test)]
-mod gh_auth_cache_tests;
+#[path = "gh_auth_cache_tests.rs"]
+mod tests;
