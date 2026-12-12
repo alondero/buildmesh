@@ -152,8 +152,6 @@ function renderEditor(runs: CircuitRunDetail[] = [RUN_COMPLETED]) {
 beforeEach(() => {
   editorWidth = 1200;
   vi.mocked(invoke).mockResolvedValue(undefined);
-  // jsdom measures zero; the editor reads a real width, so measure the editor
-  // as the test's viewport and leave every other element at zero (#3061).
   stubMeasuredWidth((element) => (element.dataset.testid === 'circuit-flow-editor' ? editorWidth : 0));
 });
 

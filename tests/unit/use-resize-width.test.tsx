@@ -68,9 +68,6 @@ describe('useResizeWidth', () => {
   });
 
   it('takes a zero measurement as the width instead of keeping the last one', () => {
-    // jsdom measures every element as zero. Production must treat a zero
-    // measurement as real (issue #3061), so a freshly attached host that
-    // measures zero reports 0 rather than the previous host's width.
     const view = render(<Probe swapped={false} />);
     const firstHost = screen.getByTestId('first-host');
     fireResize(firstHost, 320);

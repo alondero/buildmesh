@@ -125,8 +125,6 @@ describe('GridNodeHeader contextual information and actions', () => {
     prMock.mockReturnValue(null);
     telemetryMock.mockReturnValue(null);
     openInFileManagerMock.mockClear();
-    // jsdom measures zero; the header reads a real width, so give it a wide
-    // pane and let every other element stay at zero (issue #3061).
     stubMeasuredWidth((element) => (element.dataset.testid === 'grid-node-header' ? 900 : 0));
   });
 
