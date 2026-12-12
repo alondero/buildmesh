@@ -17,7 +17,7 @@
  * Credential editing (the account cards and the add-provider form) lives
  * in `AccountsPane`.
  */
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import * as api from '../../lib/tauri';
 import { saveCompanionSettings } from '../../lib/tauri/companion';
 import type { AppPreferences } from '../../types/generated/AppPreferences';
@@ -74,16 +74,6 @@ export function ProvidersPane({ onManageConfigurations }: { onManageConfiguratio
   });
 
   // Seed the four pickers from the latest winning preferences read *during
-  // render* (React's documented adjust-state-while-rendering pattern), so a
-  // picker is never rendered enabled while still showing the pre-load value.
-  // Each payload is a distinct object, so identity is a sufficient "this load
-  // landed" signal.
-  //
-  // The baselines are re-seeded here too, because a committed load is the
-  // authoritative value every later rollback should target. Writing them in
-  // render alongside the state they mirror is deliberate: they are this
-  // component's own derived value, not an external side effect, and the
-  // handlers that read them all run after commit.
   if (preferences && preferences !== adoptedPrefs) {
     setAdoptedPrefs(preferences);
     const stored = preferences.default_provider;
@@ -93,17 +83,20 @@ export function ProvidersPane({ onManageConfigurations }: { onManageConfiguratio
     const nextClassifier = preferences.circuit_classifier_provider ?? null;
     const storedNaming = preferences.naming_provider;
     const nextNaming = storedNaming && storedNaming.length > 0 ? storedNaming : null;
-    pickers.current = {
-      selected: nextSelected,
-      reviewer: nextReviewer,
-      classifier: nextClassifier,
-      naming: nextNaming,
-    };
     setSelected(nextSelected);
     setReviewerProvider(nextReviewer);
     setClassifierProvider(nextClassifier);
     setNamingProvider(nextNaming);
   }
+
+  useEffect(() => {
+    pickers.current = {
+      selected,
+      reviewer: reviewerProvider,
+      classifier: classifierProvider,
+      naming: namingProvider,
+    };
+  }, [selected, reviewerProvider, classifierProvider, namingProvider]);
 
   // Per-resource readiness booleans. Controls that read or write a
   // resource must gate themselves on its `loaded` state — `idle`,
@@ -218,6 +211,11 @@ export function ProvidersPane({ onManageConfigurations }: { onManageConfiguratio
       setError(null);
       void api
         .setCircuitClassifierProvider(next)
+        .then(() =>
+          loadPreferences().catch((cause: unknown) => {
+            setError(formatError(cause));
+          }),
+        )
         .catch((cause: unknown) => {
           pickers.current.classifier = previous;
           setClassifierProvider(previous);
@@ -225,7 +223,7 @@ export function ProvidersPane({ onManageConfigurations }: { onManageConfiguratio
         })
         .finally(() => setClassifierSaving(false));
     },
-    [setError],
+    [loadPreferences, setError],
   );
 
   const snapChoice = snapModel(classifierProvider) !== null && classifierProvider ? classifierProvider : 'snap';

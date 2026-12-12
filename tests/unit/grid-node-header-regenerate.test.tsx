@@ -18,9 +18,8 @@ import userEvent from '@testing-library/user-event';
 import { act } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { emit } from '@tauri-apps/api/event';
-import { PROVIDER_LIST_CHANGED_EVENT } from '../../src/hooks/useProviderListInvalidation';
-import { useAgentNodeStore, type AgentNode } from '../../src/stores/agentNodeStore';
-import { useMeshStore, type Mesh } from '../../src/stores/meshStore';
+import { useAgentNodeStore } from '../../src/stores/agentNodeStore';
+import { useMeshStore } from '../../src/stores/meshStore';
 import { useUIStore } from '../../src/stores/uiStore';
 import { __resetProviderCachesForTests } from '../../src/lib/tauri';
 import { __resetSharedProviderListForTests } from '../../src/hooks/useProviderList';
@@ -85,6 +84,9 @@ vi.mock('../../src/stores/toastStore', () => ({
 }));
 
 import { GridNodeHeader } from '../../src/components/AgentNodeView/GridNodeHeader';
+import { PROVIDER_LIST_CHANGED_EVENT } from '../../src/lib/streams/providerListStream';
+import type { AgentNode } from '../../src/types/generated/AgentNode';
+import type { Mesh } from '../../src/types/generated/Mesh';
 
 const NODE: AgentNode = {
   id: 1,

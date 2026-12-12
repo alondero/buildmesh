@@ -1,7 +1,6 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 
-import { type AgentNode } from '../../stores/agentNodeStore';
-import { useMeshStore, type Mesh } from '../../stores/meshStore';
+import { useMeshStore } from '../../stores/meshStore';
 import { enterMesh } from '../../lib/navigation';
 import { useUIStore } from '../../stores/uiStore';
 import { type DerivedScope } from '../../lib/viewModes';
@@ -12,6 +11,8 @@ import { useMinWidth } from '../../hooks/useMinWidth';
 import { useTextScale } from '../../hooks/useTextScale';
 import { dropdownId } from '../../lib/dropdownId';
 import { SCOPE_LABEL_MIN_WIDTH, tierWidthAtTextScale } from './titleBarTiers';
+import type { AgentNode } from '../../types/generated/AgentNode';
+import type { Mesh } from '../../types/generated/Mesh';
 
 /**
  * ScopeIndicator — the title-bar control that names the active scope and

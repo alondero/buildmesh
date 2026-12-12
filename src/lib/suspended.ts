@@ -11,7 +11,7 @@
 // disambiguator. Single source of truth so the sidebar and the
 // header can never disagree.
 
-import type { AgentNode } from '../stores/agentNodeStore';
+import type { AgentNode } from '../types/generated/AgentNode';
 
 /**
  * True when a Suspended node has a captured `cli_session_id` and is

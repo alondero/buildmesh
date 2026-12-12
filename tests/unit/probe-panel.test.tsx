@@ -4,11 +4,13 @@ import { render, screen, fireEvent, waitFor, act, within } from '@testing-librar
 import { invoke } from '@tauri-apps/api/core';
 import { ProbePanel } from '../../src/components/Probe/ProbePanel';
 import { useUIStore } from '../../src/stores/uiStore';
-import { useMeshStore, type Mesh } from '../../src/stores/meshStore';
-import { useAgentNodeStore, type AgentNode } from '../../src/stores/agentNodeStore';
+import { useMeshStore } from '../../src/stores/meshStore';
+import { useAgentNodeStore } from '../../src/stores/agentNodeStore';
 import type { DiffResult, FileNode, GitStatus } from '../../src/lib/tauri';
 import { seedAgentNodes } from './helpers/seedAgentNodes';
 import { changedFileList } from './helpers/changedFileList';
+import type { Mesh } from '../../src/types/generated/Mesh';
+import type { AgentNode } from '../../src/types/generated/AgentNode';
 /**
  * Issue #2024 rank 6 - the GitHub feed commands return `{ items, completeness }`
  * rather than a bare array, so a truncated read can be stated instead of

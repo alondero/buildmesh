@@ -23,9 +23,10 @@ import { invoke } from '@tauri-apps/api/core';
 import { GitIssuesTab } from '../../src/components/Probe/GitIssuesTab';
 import { requestIssueNavigation, resetIssueNavigationForTests } from '../../src/lib/omnibar/issueNavigation';
 import { useUIStore } from '../../src/stores/uiStore';
-import { useMeshStore, type Mesh } from '../../src/stores/meshStore';
+import { useMeshStore } from '../../src/stores/meshStore';
 import { addToast } from '../../src/stores/toastStore';
 import type { GitHubIssue } from '../../src/types/generated/GitHubIssue';
+import type { Mesh } from '../../src/types/generated/Mesh';
 /**
  * Issue #2024 rank 6 - the GitHub feed commands return `{ items, completeness }`
  * rather than a bare array, so a truncated read can be stated instead of

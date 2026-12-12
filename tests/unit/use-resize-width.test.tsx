@@ -66,4 +66,15 @@ describe('useResizeWidth', () => {
     fireResize(secondHost, 480);
     expect(secondHost.textContent).toBe('480');
   });
+
+  it('takes a zero measurement as the width instead of keeping the last one', () => {
+    const view = render(<Probe swapped={false} />);
+    const firstHost = screen.getByTestId('first-host');
+    fireResize(firstHost, 320);
+    expect(firstHost.textContent).toBe('320');
+
+    view.rerender(<Probe swapped />);
+    const secondHost = screen.getByTestId('second-host');
+    expect(secondHost.textContent).toBe('0');
+  });
 });

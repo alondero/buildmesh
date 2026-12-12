@@ -140,6 +140,11 @@ export function HarnessesPane({
     providersRef.current = providers;
   }, [providers]);
 
+  const pairingsRef = useRef(pairings);
+  useEffect(() => {
+    pairingsRef.current = pairings;
+  }, [pairings]);
+
   const loadDirtyChange = launchDirtyChange;
   const [launchOpen, setLaunchOpen] = useState(false);
   const launchPanelId = useId();
@@ -282,7 +287,7 @@ export function HarnessesPane({
     harnessId: string,
     newProviderIds: string[],
   ) => {
-    const previous = pairings;
+    const previous = pairingsRef.current;
     // Partition the prior pairings once: this harness's children go through
     // the reorder; every other harness's pairings stay put.
     const within = previous.filter((p) => p.harness_id === harnessId);

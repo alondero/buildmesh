@@ -13,12 +13,14 @@ import { act, render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { invoke } from '@tauri-apps/api/core';
 import { ProjectFilesTab } from '../../src/components/Probe/ProjectFilesTab';
 import { useUIStore } from '../../src/stores/uiStore';
-import { useMeshStore, type Mesh } from '../../src/stores/meshStore';
-import { useAgentNodeStore, type AgentNode } from '../../src/stores/agentNodeStore';
+import { useMeshStore } from '../../src/stores/meshStore';
+import { useAgentNodeStore } from '../../src/stores/agentNodeStore';
 import type { FileNode, GitStatus, DiffResult } from '../../src/lib/tauri';
 import { seedAgentNodes } from './helpers/seedAgentNodes';
 import { useToastStore } from '../../src/stores/toastStore';
 import { changedFileList } from './helpers/changedFileList';
+import type { Mesh } from '../../src/types/generated/Mesh';
+import type { AgentNode } from '../../src/types/generated/AgentNode';
 
 const MESH: Mesh = {
   id: 1,
@@ -82,7 +84,7 @@ describe('ProjectFilesTab (#376)', () => {
     expect(invoke).toHaveBeenCalledWith('get_git_status', { path: '/owned/scoped' });
     fireEvent.click(screen.getByText('src/app.ts'));
     await waitFor(() => expect(useUIStore.getState().activeDiffFile).toEqual({
-      filePath: 'src/app.ts', rootPath: '/owned/scoped', nodeId: scoped.id, meshId: MESH.id, source: 'head',
+      view: 'file', filePath: 'src/app.ts', rootPath: '/owned/scoped', nodeId: scoped.id, meshId: MESH.id, source: 'head',
     }));
   });
   beforeEach(() => {
@@ -249,6 +251,7 @@ describe('ProjectFilesTab (#376)', () => {
       // The overlay context is a 'head'-source diff anchored on the active
       // mesh path (no node focused in this fixture â†’ nodeId null).
       expect(state.activeDiffFile).toEqual({
+        view: 'file',
         filePath: 'src/app.ts',
         rootPath: '/repo',
         nodeId: null,
