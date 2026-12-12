@@ -70,10 +70,6 @@ describe('AppSettingsModal reviewer provider', () => {
       storedNaming = value;
       return Promise.resolve(undefined);
     });
-    // Issue #2102 (N4): the classifier picker refreshes preferences after a
-    // successful save like its three siblings, so the mock has to persist the
-    // value the way the backend does — otherwise the refresh reads back the
-    // pre-save payload and the picker reverts.
     tauriMocks.setCircuitClassifierProvider.mockReset().mockImplementation((value: string | null) => {
       storedClassifier = value;
       return Promise.resolve(undefined);

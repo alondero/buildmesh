@@ -66,15 +66,6 @@ export function ProvidersPane({ onManageConfigurations }: { onManageConfiguratio
   // selection rather than to whatever a stale closure captured — which is
   // what an effect-mirrored ref or a `const previous = state` closure gives
   // you when two writes overlap.
-  //
-  // The one rule for rollback baselines (issue #2102, N3): a control that can
-  // accept a second change while the first is still settling keeps its
-  // baseline in a ref written at selection time (these pickers); a control
-  // that is disabled while its save is in flight may take the baseline from
-  // the rendered value (`optimisticToggle`'s `current`, Remote Access); and a
-  // list-shaped rollback mirrors the committed list into an effect-ref and
-  // reads that (`providersRef`, `pairingsRef`, `devicesRef`). Pick by what the
-  // control allows, not by which pane it lives in.
   const pickers = useRef({
     selected: NO_OVERRIDE as string,
     reviewer: NO_OVERRIDE as string,
@@ -83,16 +74,6 @@ export function ProvidersPane({ onManageConfigurations }: { onManageConfiguratio
   });
 
   // Seed the four pickers from the latest winning preferences read *during
-  // render* (React's documented adjust-state-while-rendering pattern), so a
-  // picker is never rendered enabled while still showing the pre-load value.
-  // Each payload is a distinct object, so identity is a sufficient "this load
-  // landed" signal.
-  //
-  // The baselines are re-seeded to match, because a committed load is the
-  // authoritative value every later rollback should target. That mirror is a
-  // post-commit side effect, so it runs in the effect below rather than inside
-  // this render (issue #2102, N2): render may adjust state, but it does not
-  // write refs. The handlers that read a baseline only run after commit.
   if (preferences && preferences !== adoptedPrefs) {
     setAdoptedPrefs(preferences);
     const stored = preferences.default_provider;
@@ -108,10 +89,6 @@ export function ProvidersPane({ onManageConfigurations }: { onManageConfiguratio
     setNamingProvider(nextNaming);
   }
 
-  // Mirror the rendered picker values into the rollback baselines after commit
-  // (issue #2102, N2). The handlers above already write the ref synchronously
-  // at selection time; this keeps it tracking a committed load, a rollback and
-  // a failed-load reset alike.
   useEffect(() => {
     pickers.current = {
       selected,
@@ -234,12 +211,6 @@ export function ProvidersPane({ onManageConfigurations }: { onManageConfiguratio
       setError(null);
       void api
         .setCircuitClassifierProvider(next)
-        // Issue #2102 (N4) — the other three pickers refresh the preferences
-        // payload after a successful save so a backend normalisation is
-        // adopted instead of staying optimistic. The classifier skipped that
-        // refresh; it now matches them. A refresh failure must not roll back a
-        // save that succeeded, so it only surfaces (same contract as the
-        // Remote Access post-toggle refresh).
         .then(() =>
           loadPreferences().catch((cause: unknown) => {
             setError(formatError(cause));

@@ -157,9 +157,6 @@ export function RemoteAccessPane() {
     }
   };
 
-  // Issue #2102 (N3) — the revoke rollback reads the latest committed list
-  // from a ref, the same convention as `HarnessesPane`'s `providersRef`, so a
-  // handler created by an older render still restores the current list.
   const devicesRef = useRef(devices);
   useEffect(() => {
     devicesRef.current = devices;
