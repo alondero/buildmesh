@@ -268,6 +268,7 @@ const MESH_COLOR_TOKENS: Record<string, string> = {
   muted: 'text-muted',
   accent: 'accent-cyan',
   violet: 'accent-violet',
+  violetStrong: 'accent-violet-strong',
   green: 'accent-green',
   amber: 'accent-amber',
   red: 'accent-red',
@@ -296,6 +297,16 @@ describe('the Android colour mirror (#2612)', () => {
     expect(
       sameColour(actual, expected),
       `MeshColors.attentionRing is ${describeColour(actual)} but --attention-ring is ${describeColour(expected)}`,
+    ).toBe(true);
+  });
+
+  it('the strong violet wash mirrors the mobile stylesheet --violet-strong-dim', () => {
+    const mobile = read('src/mobile/styles.css');
+    const expected = cssColour(mobileToken(mobile, 'violet-strong-dim'));
+    const actual = meshColour(theme, 'violetStrongDim');
+    expect(
+      sameColour(actual, expected),
+      `MeshColors.violetStrongDim is ${describeColour(actual)} but --violet-strong-dim is ${describeColour(expected)}`,
     ).toBe(true);
   });
 

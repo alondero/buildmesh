@@ -170,18 +170,16 @@ primary action; keep `accent-violet` for the icon, the ring and the washes.
 
 Violet **text** uses the strong step throughout the app — the Review label, the
 automation chip, the resume glyph, the Companion pill and omnibar links, the
-watched issue-label chip, the "Edit Flow" chip, the Agent History worktree name
-and the Circuits join-category label. The violet that is **not** text is the
-aria-hidden `✦` companion glyph, the Circuit automation orbit ring, and the
-Circuits category glyph, stripe and border. Icons and rings need only the 3:1
-non-text floor; the stripe is a decorative wash. All of them are the graphic
-accent by design. The diff-status vocabulary in `src/lib/status.ts` is a
-further exception — its `hex` is mirrored to the phone and the native client,
-so it moves with the palette rather than with a text step (tracked in #2742).
+watched issue-label chip, the "Edit Flow" chip, the Agent History worktree name,
+the Circuits join-category label and the renamed file-diff status letter. The
+violet that is **not** text is the aria-hidden `✦` companion glyph, the Circuit
+automation orbit ring, and the Circuits category glyph, stripe and border.
+Icons and rings need only the 3:1 non-text floor; the stripe is a decorative
+wash. All of them are the graphic accent by design.
 `tests/unit/review-label-contrast.test.ts` recomposes the Mesh-tinted header
-and pins each of those text pairs — the strong step passes, the graphic accent
-fails — and pins the two violet labels that sit outside the node header on
-their own surfaces.
+and pins each non-diff violet text pair — the strong step passes, the graphic
+accent fails — and pins the two violet labels that sit outside the node header
+on their own surfaces.
 
 The rule is enforced on changed lines as well as measured at render time:
 `scripts/check-violet-text.mjs` fails `npm run check:agent` and CI when an
@@ -270,6 +268,11 @@ is a button its target is 24px without changing layout. Behaviour and rationale:
 
 File-diff status letters (A/M/D/R/?) map to green/amber/red/violet/muted via
 `fileDiffStatusMeta` in the same file — the same mapping applies on mobile.
+The letters are text, not graphic badges, so WCAG 1.4.3 applies. Renamed uses
+the text-safe violet step: `text-accent-violet-strong` on desktop, with the
+dark `#c4b5fd` foreground and its 15% wash mirrored in `hex`/`hexBg` for the
+phone and native client. The status letter differs by shape as well as colour;
+the wash is not the meaning carrier.
 
 **Signal health** (`signal_health` on the node) is a separate layer from status:
 `ok` (an observation was accepted), `degraded` (a callback arrived but could not
@@ -740,6 +743,10 @@ specificity and import order; custom properties don't.
   The mobile mirror is
   checked by `tests/unit/mobile-tokens-contrast.test.ts` for AA on mobile
   surfaces; equality with desktop token values is a design convention.
+  `tests/unit/diff-status-contrast.test.ts` recomposes the renamed diff-status
+  badge's violet wash and measures the letter at the 4.5:1 text floor in both
+  themes, while also checking the mobile and native mirrors of the shared
+  `hex`/`hexBg` pair (issue #2742).
   The native client's mirror is recomputed the same way by
   `tests/unit/android-token-mirror.test.ts`: the Material colour roles against
   the dark tokens in `src/App.css`, the status alphas against
@@ -813,8 +820,8 @@ its shorthand names but holds the **same values** as the desktop dark theme:
 | `--border` / `--border-strong` | `border-default` / `border-strong` |
 | `--text` / `--text-dim` / `--text-faint` | `text-primary` / `text-secondary` / `text-muted` |
 | `--accent` / `--accent-dim` / `--on-accent` | `accent-cyan` / `accent-blue` / `text-inverse` |
-| `--green` / `--amber` / `--red` / `--violet` | `accent-green` / `accent-amber` / `accent-red` / `accent-violet` |
-| `--green-dim` / `--amber-dim` / `--red-dim` / `--violet-dim` / `--accent-glow` | 15% alpha variants of the same hues (the desktop diff-fill / `accent-*-dim` convention) |
+| `--green` / `--amber` / `--red` / `--violet` / `--violet-strong` | `accent-green` / `accent-amber` / `accent-red` / `accent-violet` / `accent-violet-strong` |
+| `--green-dim` / `--amber-dim` / `--red-dim` / `--violet-dim` / `--violet-strong-dim` / `--accent-glow` | 15% alpha variants of the same hues (the desktop diff-fill / `accent-*-dim` convention) |
 | `--amber-border` / `--red-border` / `--attention-ring` | 25% status borders; 40% needs-attention ring |
 
 Retune a colour in both files in the same change.
@@ -857,10 +864,10 @@ with primary text.
 The native Android client mirrors the colour tokens and the status table. Its
 screens are laid out separately and do not yet follow the structure above.
 
-`accent-violet-strong` has no mobile counterpart: the phone client paints
-violet as a Material tertiary role and a status ring rather than as text — it
-has no Review control. Desktop-only tokens (the caption and macOS chrome
-palettes) are likewise unmapped.
+`accent-violet-strong` maps to `--violet-strong` and `--violet-strong-dim` in
+the mobile stylesheet and to `MeshColors.violetStrong` / `violetStrongDim` in
+the native client, because the renamed diff-status letter is text. Other
+desktop-only tokens (the caption and macOS chrome palettes) remain unmapped.
 
 ## Rules for contributors
 
