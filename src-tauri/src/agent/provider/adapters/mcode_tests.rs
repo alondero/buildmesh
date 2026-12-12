@@ -1553,7 +1553,7 @@ fn an_unreachable_target_never_fails_the_hook() {
 fn attention_budget_still_fails_a_command_that_never_delivers() {
     use std::process::Command;
 
-    let mut command = if cfg!(windows) {
+    let command = if cfg!(windows) {
         let mut command = Command::new("ping");
         command.args(["-n", "30", "127.0.0.1"]);
         command
