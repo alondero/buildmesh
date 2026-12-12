@@ -75,9 +75,8 @@ vi.mock('../../src/components/RemoteAccess/RemoteAccessModal', async () => {
 
 import { TitleBar } from '../../src/components/TitleBar/TitleBar';
 import { useUIStore } from '../../src/stores/uiStore';
-import { useMeshStore, type Mesh } from '../../src/stores/meshStore';
+import { useMeshStore } from '../../src/stores/meshStore';
 import { useToastStore } from '../../src/stores/toastStore';
-import { type AgentNode } from '../../src/stores/agentNodeStore';
 import { enterMesh } from '../../src/lib/navigation';
 import { seedAgentNodes } from './helpers/seedAgentNodes';
 import {
@@ -86,6 +85,8 @@ import {
   terminalFontSize,
 } from '../../src/components/Terminal/terminalConfig';
 import { TEXT_SCALE_DEFAULT, setTextScale } from '../../src/lib/textScale';
+import type { Mesh } from '../../src/types/generated/Mesh';
+import type { AgentNode } from '../../src/types/generated/AgentNode';
 
 const MESH_1: Mesh = {
   id: 1, name: 'demo-1', path: '/repo/1', branch: 'main', position: 0,

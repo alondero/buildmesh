@@ -1,7 +1,7 @@
 import type { RegenerateSelection } from '../../lib/regenerate';
 import { useRef, useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { useAgentNodeStore, type AgentNode } from '../../stores/agentNodeStore';
+import { useAgentNodeStore } from '../../stores/agentNodeStore';
 import { focusNode, revealRun } from '../../lib/navigation';
 import { useMeshStore } from '../../stores/meshStore';
 import { useUIStore } from '../../stores/uiStore';
@@ -43,6 +43,7 @@ import { useMuseSessionTelemetry } from '../../hooks/useMuseSessionTelemetry';
 import { ObservedSessionTelemetry } from './ObservedSessionTelemetry';
 import { NodeTokenUseSummary } from './NodeTokenUseSummary';
 import { nodeProviderHoverTitle } from '../../lib/nodeLaunchHover';
+import type { AgentNode } from '../../types/generated/AgentNode';
 
 interface GridNodeHeaderProps {
   /// Issue #1384 — pass the id only; the header subscribes to
@@ -208,7 +209,7 @@ export function GridNodeHeader({ nodeId, titleNodeId = nodeId, activity, attenti
         {!activity && <ProviderIcon providerId={node.provider} title={limitedLiveStatus ? `${providerHoverTitle}: limited live status` : providerHoverTitle} className="h-3.5 w-3.5 shrink-0" />}
         <span onPointerDown={event => event.stopPropagation()} onDoubleClick={event => event.stopPropagation()}
           title={titleNode.name} className="min-w-0 truncate text-label font-semibold text-text-primary">
-          <InlineEditableText value={titleNode.name} onCommit={next => renameAgentNode(titleNode.id, next)}
+          <InlineEditableText value={titleNode.name} onCommit={next => { void renameAgentNode(titleNode.id, next).catch(() => {}); }}
             className="text-label font-semibold text-text-primary" />
         </span>
         {titleNode.is_pinned && <PinnedNodeMarker />}

@@ -22,9 +22,10 @@ import { render, screen } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { NodeItem } from '../../src/components/Sidebar/NodeItem';
 import { getMeshColor } from '../../src/lib/meshColors';
-import { useAgentNodeStore, type AgentNode } from '../../src/stores/agentNodeStore';
+import { useAgentNodeStore } from '../../src/stores/agentNodeStore';
 import type { SpawnOption } from '../../src/lib/groups';
 import { seedAgentNodes } from './helpers/seedAgentNodes';
+import type { AgentNode } from '../../src/types/generated/AgentNode';
 
 const { ietRenders } = vi.hoisted(() => ({ ietRenders: { count: 0 } }));
 

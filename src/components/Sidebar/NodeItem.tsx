@@ -1,7 +1,6 @@
 import type { RegenerateSelection } from '../../lib/regenerate';
 import { memo, useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import type { AgentNode } from '../../stores/agentNodeStore';
 import { useAgentNodeStore } from '../../stores/agentNodeStore';
 import { SignalHealthBadge } from '../shared/SignalHealthBadge';
 import { getNodeStatusConfig, hasLimitedLiveStatus, isSignalHealthProblem, signalCapabilitiesForNode } from '../../lib/status';
@@ -26,6 +25,7 @@ import { NodeGlanceHoverCard } from '../shared/NodeGlanceCard';
 import { useNodeGlance } from '../../hooks/useNodeGlance';
 import { getNodeGlance } from '../../lib/tauri/agentNode';
 import { nodeProviderHoverTitle } from '../../lib/nodeLaunchHover';
+import type { AgentNode } from '../../types/generated/AgentNode';
 
 // Issue #776 — Regenerate is the entry point for the new "restart this
 // node" flow wired up in ticket 03 of #774. We disable it (rather than
@@ -467,7 +467,11 @@ function NodeItemView({ node, providerList, onSelectNode, onDeleteNode }: NodeIt
         value={node.name}
         ariaLabel={`Rename ${node.name}`}
         onActivate={() => { closeGlance(); handleSelect(); }}
-        onCommit={(next) => renameAgentNode(node.id, next)}
+        onCommit={(next) => {
+          renameAgentNode(node.id, next).catch((err) => {
+            addToast('Rename failed', formatError(err), 'error');
+          });
+        }}
         className="min-w-0 flex-1 truncate text-text-primary font-sans text-left text-label"
       />
       {node.is_pinned && <PinnedNodeMarker onMeshTint />}

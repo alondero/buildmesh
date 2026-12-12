@@ -7,7 +7,6 @@ import type { Mesh } from '../types/generated/Mesh';
 type DisposeTerminalFn = (nodeId: number) => void;
 type AgentNodeStoreModule = typeof import('./agentNodeStore');
 
-export type { Mesh };
 
 type SnapshotOutcome =
   | { status: 'applied' }
@@ -57,13 +56,13 @@ interface MeshState {
     name: string,
     path: string,
     color?: string | null
-  ) => Promise<{ mesh: Mesh } | { error: string }>;
+  ) => Promise<Mesh>;
   cloneMesh: (
     url: string,
     parentDir: string,
     color?: string | null
-  ) => Promise<{ mesh: Mesh } | { error: string }>;
-  deleteMesh: (id: number) => Promise<boolean>;
+  ) => Promise<Mesh>;
+  deleteMesh: (id: number) => Promise<void>;
   updateMeshColor: (id: number, color: string | null) => Promise<void>;
   selectMesh: (id: number | null) => void;
   updateMeshLayout: (id: number, layout: 'grid' | 'single') => Promise<void>;
@@ -173,6 +172,7 @@ export const useMeshStore = create<MeshState>((set, get) => {
       }));
     } catch (e) {
       set({ error: formatError(e) });
+      throw e;
     }
   },
 
@@ -184,11 +184,10 @@ export const useMeshStore = create<MeshState>((set, get) => {
         meshes: [...state.meshes, mesh],
         meshesById: new Map([...state.meshesById, [mesh.id, mesh]]),
       }));
-      return { mesh };
+      return mesh;
     } catch (e) {
-      const error = formatError(e);
-      set({ error });
-      return { error };
+      set({ error: formatError(e) });
+      throw e;
     }
   },
 
@@ -200,15 +199,14 @@ export const useMeshStore = create<MeshState>((set, get) => {
         meshes: [...state.meshes, mesh],
         meshesById: new Map([...state.meshesById, [mesh.id, mesh]]),
       }));
-      return { mesh };
+      return mesh;
     } catch (e) {
-      const error = formatError(e);
-      set({ error });
-      return { error };
+      set({ error: formatError(e) });
+      throw e;
     }
   },
 
-  deleteMesh: async (id): Promise<boolean> => {
+  deleteMesh: async (id): Promise<void> => {
     const agentNodeModule = await import('./agentNodeStore') as AgentNodeStoreModule;
     const { useAgentNodeStore } = agentNodeModule;
     const agentStoreBefore = useAgentNodeStore.getState();
@@ -223,7 +221,7 @@ export const useMeshStore = create<MeshState>((set, get) => {
       await api.deleteMesh(id);
     } catch (e) {
       set({ error: formatError(e) });
-      return false;
+      throw e;
     }
 
     collectionRevision += 1;
@@ -250,8 +248,6 @@ export const useMeshStore = create<MeshState>((set, get) => {
     if (agentAfter.activeNodeId !== null && doomedNodeIds.includes(agentAfter.activeNodeId)) {
       agentAfter.setActiveNode(null);
     }
-
-    return true;
   },
 
   selectMesh: (id) => set({ selectedMeshId: id }),
@@ -271,6 +267,7 @@ export const useMeshStore = create<MeshState>((set, get) => {
       });
     } catch (e) {
       set({ error: formatError(e) });
+      throw e;
     }
   },
 
@@ -290,21 +287,22 @@ export const useMeshStore = create<MeshState>((set, get) => {
 
     collectionRevision += 1;
     pendingReorders += 1;
-    let failed = false;
+    let failure: unknown = null;
     try {
       const currentMeshes = updatedMeshes;
       const updates = currentMeshes.map((p) => [p.id, p.position] as [number, number]);
       await api.updateMeshPositions(updates);
     } catch (e) {
       set({ error: formatError(e) });
-      failed = true;
+      failure = e;
     } finally {
       pendingReorders -= 1;
     }
-    if (failed) {
+    if (failure !== null) {
       readsDroppedDuringReorder = 0;
       await useMeshStore.getState().fetchMeshes();
-      return;
+      set({ error: formatError(failure) });
+      throw failure;
     }
     if (pendingReorders === 0 && readsDroppedDuringReorder > 0) {
       readsDroppedDuringReorder = 0;

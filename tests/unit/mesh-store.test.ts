@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
-import { useMeshStore, type Mesh } from '../../src/stores/meshStore';
+import { useMeshStore } from '../../src/stores/meshStore';
 import { useToastStore } from '../../src/stores/toastStore';
 import { SCOPE_NOTICE_PROVIDER } from '../../src/lib/scopeNotices';
 import type { AgentNode } from '../../src/types/generated/AgentNode';
@@ -76,6 +76,7 @@ vi.mock('../../src/components/Terminal/Terminal', () => ({
 }));
 
 import { disposeTerminal } from '../../src/components/Terminal/Terminal';
+import type { Mesh } from '../../src/types/generated/Mesh';
 const mockDisposeTerminal = disposeTerminal as ReturnType<typeof vi.fn>;
 
 function makeNode(overrides: Partial<AgentNode> = {}): AgentNode {
@@ -277,18 +278,14 @@ describe('useMeshStore', () => {
         .mockResolvedValueOnce(undefined) // delete_mesh
         .mockResolvedValueOnce([]);       // list_meshes (refetch)
 
-      const ok = await useMeshStore.getState().deleteMesh(5);
-
-      expect(ok).toBe(true);
+      await expect(useMeshStore.getState().deleteMesh(5)).resolves.toBeUndefined();
       expect(mockInvoke).toHaveBeenCalledWith('delete_mesh', { meshId: 5 });
     });
 
     it('sets error and returns false if deletion fails', async () => {
       mockInvoke.mockRejectedValueOnce(new Error('Not found'));
 
-      const ok = await useMeshStore.getState().deleteMesh(99);
-
-      expect(ok).toBe(false);
+      await expect(useMeshStore.getState().deleteMesh(99)).rejects.toThrow('Not found');
       expect(useMeshStore.getState().error).toContain('Not found');
     });
 
@@ -313,7 +310,7 @@ describe('useMeshStore', () => {
     it('does NOT refetch agent nodes when backend delete fails', async () => {
       mockInvoke.mockRejectedValueOnce(new Error('boom'));
 
-      await useMeshStore.getState().deleteMesh(1);
+      await expect(useMeshStore.getState().deleteMesh(1)).rejects.toThrow('boom');
 
       expect(agentStoreMock.state.fetchAgentNodes).not.toHaveBeenCalled();
       expect(mockDisposeTerminal).not.toHaveBeenCalled();
@@ -392,9 +389,8 @@ describe('useMeshStore', () => {
         .mockResolvedValueOnce(undefined)
         .mockResolvedValueOnce([]);
 
-      const ok = await useMeshStore.getState().deleteMesh(1);
+      await useMeshStore.getState().deleteMesh(1);
 
-      expect(ok).toBe(true);
       const toasts = useToastStore.getState().toasts;
       expect(toasts).toHaveLength(1);
       expect(toasts[0].provider).toBe(SCOPE_NOTICE_PROVIDER);
@@ -431,7 +427,7 @@ describe('useMeshStore', () => {
       useToastStore.setState({ toasts: [] });
       mockInvoke.mockRejectedValueOnce(new Error('Not found'));
 
-      await useMeshStore.getState().deleteMesh(1);
+      await expect(useMeshStore.getState().deleteMesh(1)).rejects.toThrow('Not found');
 
       expect(useToastStore.getState().toasts).toEqual([]);
       expect(useMeshStore.getState().selectedMeshId).toBe(1);
@@ -479,9 +475,7 @@ describe('useMeshStore', () => {
       useMeshStore.setState({ selectedMeshId: 1 });
       mockInvoke.mockRejectedValueOnce(new Error('backend says no'));
 
-      const ok = await useMeshStore.getState().deleteMesh(1);
-
-      expect(ok).toBe(false);
+      await expect(useMeshStore.getState().deleteMesh(1)).rejects.toThrow('backend says no');
       expect(mockDisposeTerminal).not.toHaveBeenCalled();
       expect(agentStoreMock.state.activeNodeId).toBe(10);
       expect(useMeshStore.getState().selectedMeshId).toBe(1);
@@ -525,7 +519,7 @@ describe('useMeshStore', () => {
         .mockRejectedValueOnce(new Error('Constraint violation')) // update_mesh_positions
         .mockResolvedValueOnce(meshes); // list_meshes refetch restores original order
 
-      await useMeshStore.getState().reorderMeshes(2, 0);
+      await expect(useMeshStore.getState().reorderMeshes(2, 0)).rejects.toThrow('Constraint violation');
 
       // fetchMeshes is called as recovery, which calls list_meshes
       expect(mockInvoke).toHaveBeenCalledWith('list_meshes');
@@ -545,7 +539,7 @@ describe('useMeshStore', () => {
       expect(mockInvoke).toHaveBeenCalledWith('create_mesh', {
         name: 'newmesh', path: '/new', color: '#38bdf8',
       });
-      expect(result).toEqual({ mesh: created });
+      expect(result).toEqual(created);
       const state = useMeshStore.getState();
       expect(state.meshes).toHaveLength(1);
       expect(state.meshesById.get(7)?.color).toBe('#38bdf8');
@@ -562,8 +556,8 @@ describe('useMeshStore', () => {
       // show the real cause, instead of a `null` that left it to read the
       // shared `state.error` slot — which another request can overwrite.
       mockInvoke.mockRejectedValueOnce(new Error('Access denied creating repository workspace'));
-      const result = await useMeshStore.getState().createMesh('m', '/m', '#fff');
-      expect(result).toEqual({ error: 'Access denied creating repository workspace' });
+      await expect(useMeshStore.getState().createMesh('m', '/m', '#fff'))
+        .rejects.toThrow('Access denied creating repository workspace');
       expect(useMeshStore.getState().error).toContain('Access denied creating repository workspace');
     });
 
@@ -572,9 +566,9 @@ describe('useMeshStore', () => {
       // shared error slot may already hold a different one by the time the
       // dialog renders.
       mockInvoke.mockRejectedValueOnce(new Error('Access denied creating repository workspace'));
-      const result = await useMeshStore.getState().createMesh('m', '/m', '#fff');
+      const call = useMeshStore.getState().createMesh('m', '/m', '#fff');
       useMeshStore.setState({ error: 'a different failure from another request' });
-      expect(result).toEqual({ error: 'Access denied creating repository workspace' });
+      await expect(call).rejects.toThrow('Access denied creating repository workspace');
     });
   });
 
@@ -780,7 +774,7 @@ describe('useMeshStore', () => {
 
       const read = useMeshStore.getState().fetchMeshes();
       const result = await useMeshStore.getState().createMesh('fresh', '/repo/2');
-      expect(result).toEqual({ mesh: created });
+      expect(result).toEqual(created);
 
       stale.resolve([mesh({ id: 1, name: 'alpha' })]);
       await read;
@@ -805,7 +799,7 @@ describe('useMeshStore', () => {
         .mockResolvedValueOnce([OTHER_MESH]); // post-delete refetch
 
       const read = useMeshStore.getState().fetchMeshes();
-      await expect(useMeshStore.getState().deleteMesh(1)).resolves.toBe(true);
+      await expect(useMeshStore.getState().deleteMesh(1)).resolves.toBeUndefined();
 
       stale.resolve([DELETED_MESH, OTHER_MESH]);
       await read;
@@ -986,7 +980,7 @@ describe('useMeshStore', () => {
         return undefined;
       });
 
-      await useMeshStore.getState().reorderMeshes(2, 0);
+      await expect(useMeshStore.getState().reorderMeshes(2, 0)).rejects.toThrow('Constraint violation');
 
       await settleReads();
       // The recovery read starts outside the reorder window, so it is
@@ -1042,6 +1036,31 @@ describe('useMeshStore', () => {
       expect(state.meshes[0]).toBe(alpha);
       expect(state.meshesById.get(2)).not.toBe(beta);
       expect(state.meshesById.get(2)?.color).toBe('#fff');
+    });
+  });
+
+  describe('failure contract (#3051)', () => {
+    const cases: Array<{ action: string; command: string; run: () => Promise<unknown>; recordsError?: boolean }> = [
+      { action: 'addMesh', command: 'add_mesh', run: () => useMeshStore.getState().addMesh() },
+      { action: 'createMesh', command: 'create_mesh', run: () => useMeshStore.getState().createMesh('m', '/m') },
+      { action: 'cloneMesh', command: 'clone_mesh_repo', run: () => useMeshStore.getState().cloneMesh('owner/repo', '/parent') },
+      { action: 'deleteMesh', command: 'delete_mesh', run: () => useMeshStore.getState().deleteMesh(1) },
+      { action: 'updateMeshLayout', command: 'update_mesh_layout', run: () => useMeshStore.getState().updateMeshLayout(1, 'single') },
+      { action: 'updateMeshName', command: 'update_mesh_name', run: () => useMeshStore.getState().updateMeshName(1, 'renamed') },
+      { action: 'updateMeshColor', command: 'update_mesh_color', run: () => useMeshStore.getState().updateMeshColor(1, '#fff') },
+      { action: 'reorderMeshes', command: 'update_mesh_positions', run: () => useMeshStore.getState().reorderMeshes(2, 0) },
+    ];
+
+    it.each(cases)('$action records the failure and rejects', async ({ command, run, recordsError = true }) => {
+      seedMeshes([mesh({ id: 1, name: 'a' }), mesh({ id: 2, name: 'b' })]);
+      mockInvoke.mockImplementation(async (cmd: string) => {
+        if (cmd === command) throw new Error(`${command} failed`);
+        if (cmd === 'list_meshes') return [mesh({ id: 1, name: 'a' }), mesh({ id: 2, name: 'b' })];
+        return undefined;
+      });
+
+      await expect(run()).rejects.toThrow(`${command} failed`);
+      if (recordsError) expect(useMeshStore.getState().error).toContain(`${command} failed`);
     });
   });
 });
