@@ -280,16 +280,8 @@ vi.mock('@tauri-apps/api/event', () => ({
   }),
 }));
 
-// Window geometry (matchMedia)
 
-// jsdom ships no `matchMedia`. `useMinWidth` requires it (issue #3065), so the
-// suite installs one stub that answers `(min-width: Npx)` against a wide
-// default viewport and every other query (for example
-// `prefers-reduced-motion`) as false. A wide default keeps the widest layout
-// that the deleted missing-`matchMedia` fallback used to report. Suites that
-// need a specific viewport stub their own — see `stubViewport` in
-// tests/unit/title-bar-compact.test.tsx.
-const DEFAULT_TEST_VIEWPORT_PX = 2560;
+const DEFAULT_TEST_VIEWPORT_PX = 3000;
 if (typeof window.matchMedia !== 'function') {
   const stubMatchMedia = (query: string): MediaQueryList => {
     const min = /\(min-width:\s*(\d+)px\)/.exec(query);
