@@ -1,5 +1,3 @@
-import { formatError } from '../../lib/errorUtils';
-import { addToast } from '../../stores/toastStore';
 import { type SpawnOption } from '../../lib/groups';
 import { dropdownId } from '../../lib/dropdownId';
 import { isMac } from '../../lib/platform';
@@ -40,13 +38,7 @@ export function NodeCreationForm({
   // Alt-click is the explicit override to spawn the node in the mesh root,
   // regardless of the mesh default.
   const handleSpawnDefault = async (altKey: boolean) => {
-    let defaultProvider: string;
-    try {
-      defaultProvider = await getDefaultProvider(mesh.id);
-    } catch (e) {
-      addToast('Spawn', formatError(e), 'error');
-      return;
-    }
+    const defaultProvider = await getDefaultProvider(mesh.id);
     onSelectProvider(mesh, defaultProvider, altKey ? false : undefined);
   };
 
