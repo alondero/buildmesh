@@ -1,18 +1,3 @@
-/**
- * `agentNodeStore.initAttentionListeners` attachment contract (issue #1524).
- *
- * The listener module has its own rollback tests (see
- * `agent-node-listeners.test.ts`); this file pins the *store* half: a
- * failed registration must be repairable by Retry instead of leaving the
- * store permanently deaf to lifecycle events, and the repaired
- * attachment must be exactly one subscription per event.
- *
- * The attachment state lives in a `create()` closure, so it is one
- * instance per test file. `resetAgentNodeListenersForTests` returns it to
- * `idle` in `beforeEach`, which is what keeps these tests independent: an
- * earlier test that attached must not become this one's precondition, and
- * either test must pass when run alone (`-t <name>`).
- */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { listen } from '@tauri-apps/api/event';
 
@@ -24,7 +9,7 @@ vi.mock('../../src/components/Terminal/Terminal', () => ({
   AgentTerminal: () => null,
 }));
 
-import { useAgentNodeStore, resetAgentNodeListenersForTests } from '../../src/stores/agentNodeStore';
+import { createAgentNodeStore } from '../../src/stores/agentNodeStore';
 import { seedAgentNodes } from './helpers/seedAgentNodes';
 import type { AgentNode } from '../../src/stores/agentNodeStore';
 
@@ -98,15 +83,14 @@ function makeNode(overrides: Partial<AgentNode> = {}): AgentNode {
 }
 
 describe('initAttentionListeners (issue #1524: retryable attachment)', () => {
-  // The attachment state is per test file, so every test starts from
-  // `idle` regardless of what ran before it (or of running alone).
+  let store: ReturnType<typeof createAgentNodeStore>;
   beforeEach(() => {
-    resetAgentNodeListenersForTests();
+    store = createAgentNodeStore();
   });
 
   it('rolls a failed attachment back, repairs it on retry, and dispatches one update per event', async () => {
     const harness = installListenHarness();
-    const init = () => useAgentNodeStore.getState().initAttentionListeners();
+    const init = () => store.getState().initAttentionListeners();
 
     // The third registration is `attention-cleared`.
     harness.failRegistration(3);
@@ -133,9 +117,9 @@ describe('initAttentionListeners (issue #1524: retryable attachment)', () => {
     }
 
     // A lifecycle event after the retry causes exactly one store update.
-    seedAgentNodes([makeNode()]);
+    seedAgentNodes([makeNode()], null, store);
     let updates = 0;
-    const unsubscribe = useAgentNodeStore.subscribe(() => { updates += 1; });
+    const unsubscribe = store.subscribe(() => { updates += 1; });
     // `process_running` is the patch-only lifecycle kind (the handler
     // returns before `setSemanticTurn`), so one dispatch = one update.
     harness.fire('agent-lifecycle', {
@@ -154,12 +138,12 @@ describe('initAttentionListeners (issue #1524: retryable attachment)', () => {
     unsubscribe();
 
     expect(updates).toBe(1);
-    expect(useAgentNodeStore.getState().nodesById[7].status).toBe('awaiting_input');
+    expect(store.getState().nodesById[7].status).toBe('awaiting_input');
   });
 
   it('does not re-register once attached', async () => {
     const harness = installListenHarness();
-    const init = () => useAgentNodeStore.getState().initAttentionListeners();
+    const init = () => store.getState().initAttentionListeners();
 
     // First call attaches the full set.
     await init();
