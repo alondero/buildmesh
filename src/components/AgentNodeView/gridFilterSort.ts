@@ -1,7 +1,7 @@
-import type { AgentNode } from '../../stores/agentNodeStore';
 import type { GridControls } from '../../stores/uiStore';
 import type { DerivedScope } from '../../lib/viewModes';
 import { groupActivityNodes, indexAgentNodes, type NodeOwnerships, type NodeGroups } from '../../lib/nodeActivities';
+import type { AgentNode } from '../../types/generated/AgentNode';
 
 type GridControlValues = Pick<
   GridControls,

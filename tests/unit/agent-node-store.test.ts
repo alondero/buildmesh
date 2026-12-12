@@ -7,7 +7,6 @@ import {
   REFRESH_IF_STALE_MS,
   setWorktreeCloseActionResolverForTests,
   useAgentNodeStore,
-  type AgentNode,
 } from '../../src/stores/agentNodeStore';
 import * as api from '../../src/lib/tauri';
 import { attachAgentNodeListeners } from '../../src/stores/agentNodeListeners';
@@ -54,6 +53,7 @@ vi.mock('../../src/stores/toastStore', () => ({
 
 import { disposeTerminal } from '../../src/components/Terminal/Terminal';
 import { addToast } from '../../src/stores/toastStore';
+import type { AgentNode } from '../../src/types/generated/AgentNode';
 
 const mockDisposeTerminal = disposeTerminal as ReturnType<typeof vi.fn>;
 const mockAddToast = vi.mocked(addToast);

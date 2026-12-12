@@ -11,8 +11,11 @@
  * Static by design: groups and tiles are module constants resolved once at
  * load, so the palette render pass allocates nothing here.
  */
-import type { ProbeTab } from '../../stores/uiStore';
-import { PROBE_TAB_DEFINITIONS, PROBE_TAB_ORDER } from '../../lib/probeContext';
+import {
+  PROBE_TAB_DEFINITIONS,
+  PROBE_TAB_ORDER,
+  type ProbeTab,
+} from '../../lib/probeContext';
 import { PROBE_DESTINATION_COMMANDS } from '../../lib/omnibar/indexers';
 
 export interface ToolDiscoveryTile {

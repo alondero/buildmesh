@@ -1,6 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render } from '@testing-library/react';
-import { useProviderListInvalidation, PROVIDER_LIST_CHANGED_EVENT } from '../../src/hooks/useProviderListInvalidation';
+import {
+  useProviderListInvalidation,
+} from '../../src/hooks/useProviderListInvalidation';
+import { PROVIDER_LIST_CHANGED_EVENT } from '../../src/lib/streams/providerListStream';
 
 const listenMock = vi.fn();
 const emitMock = vi.fn();

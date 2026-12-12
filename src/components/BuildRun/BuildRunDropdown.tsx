@@ -1,10 +1,10 @@
 import { useState, useRef, useId } from 'react';
 import { createPortal } from 'react-dom';
-import { AgentNode } from '../../stores/agentNodeStore';
 import { useClickOutside } from '../../hooks/useClickOutside';
 import { useAriaMenu } from '../../hooks/useAriaMenu';
 import { useAnchoredPosition } from '../../hooks/useAnchoredPosition';
 import { dropdownId } from '../../lib/dropdownId';
+import type { AgentNode } from '../../types/generated/AgentNode';
 
 interface BuildRunDropdownProps {
   node: AgentNode;

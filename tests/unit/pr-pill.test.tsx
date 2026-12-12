@@ -43,10 +43,10 @@ vi.mock('../../src/hooks/useOpenPr', async (importOriginal) => {
 
 import { PrPill } from '../../src/components/AgentNodeView/PrPill';
 import type { OpenPr } from '../../src/types/generated/OpenPr';
-import type { AgentNode } from '../../src/stores/agentNodeStore';
 import { useAgentNodeStore } from '../../src/stores/agentNodeStore';
 import { useNodeActivityStore } from '../../src/stores/nodeActivityStore';
 import type { SpawnOption } from '../../src/lib/groups';
+import type { AgentNode } from '../../src/types/generated/AgentNode';
 
 const OPEN_PR: OpenPr = {
   number: 123,

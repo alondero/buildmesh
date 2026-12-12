@@ -3,8 +3,9 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { NodeItem } from '../../src/components/Sidebar/NodeItem';
 import { getMeshColor } from '../../src/lib/meshColors';
-import { useAgentNodeStore, type AgentNode } from '../../src/stores/agentNodeStore';
+import { useAgentNodeStore } from '../../src/stores/agentNodeStore';
 import { bareLaunchSnapshot, namedLaunchConfiguration } from './helpers/launchConfiguration';
+import type { AgentNode } from '../../src/types/generated/AgentNode';
 
 function makeNode(overrides: Partial<AgentNode> = {}): AgentNode {
   return {
