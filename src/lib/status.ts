@@ -394,7 +394,7 @@ const FILE_DIFF_STATUS_META: Record<FileDiffStatus, FileDiffStatusMeta> = {
   added: { letter: 'A', label: 'Added', color: 'text-accent-green', hex: '#22c55e', hexBg: 'rgba(34, 197, 94, 0.15)' },
   modified: { letter: 'M', label: 'Modified', color: 'text-accent-amber', hex: '#f59e0b', hexBg: 'rgba(245, 158, 11, 0.15)' },
   deleted: { letter: 'D', label: 'Deleted', color: 'text-accent-red', hex: '#ef4444', hexBg: 'rgba(239, 68, 68, 0.15)' },
-  renamed: { letter: 'R', label: 'Renamed', color: 'text-accent-violet', hex: '#8b5cf6', hexBg: 'rgba(139, 92, 246, 0.15)' },
+  renamed: { letter: 'R', label: 'Renamed', color: 'text-accent-violet-strong', hex: '#c4b5fd', hexBg: 'rgba(196, 181, 253, 0.15)' },
   untracked: { letter: '?', label: 'Untracked', color: 'text-text-muted', hex: '#8690a0', hexBg: '#21212a' },
 };
 

@@ -23,6 +23,7 @@
   --on-accent: #0a0a0e; /* text/icons drawn on accent fills */
   --accent-glow: rgba(0, 212, 255, 0.08);
   --violet: #8b5cf6;
+  --violet-strong: #c4b5fd;
   --green: #22c55e;
   --red: #ef4444;
   --amber: #f59e0b;
@@ -30,6 +31,7 @@
   --red-dim: rgba(239, 68, 68, 0.15);
   --amber-dim: rgba(245, 158, 11, 0.15);
   --violet-dim: rgba(139, 92, 246, 0.15);
+  --violet-strong-dim: rgba(196, 181, 253, 0.15);
   /* 25% status border (banners, hint cards) and the louder 40% ring that
      marks needs-attention cards (triage deck + list rows). */
   --amber-border: rgba(245, 158, 11, 0.25);
