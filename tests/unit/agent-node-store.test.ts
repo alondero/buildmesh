@@ -1653,7 +1653,6 @@ describe('useAgentNodeStore', () => {
     it('throws before any IPC when the node is not loaded', async () => {
       seedAgentNodes([makeNode({ id: 13 })]);
 
-      // The pin actions reject for an unknown id, so rename does too.
       await expect(
         useAgentNodeStore.getState().renameAgentNode(999, 'whatever')
       ).rejects.toThrow('not loaded');
@@ -1748,8 +1747,6 @@ describe('useAgentNodeStore', () => {
     it('setNodePinned throws before any IPC when the node is not loaded', async () => {
       seedAgentNodes([makeNode({ id: 25 })]);
 
-      // One missing-node contract across renameAgentNode, setNodePinned and
-      // toggleNodePinned: reject before any IPC rather than silently no-op.
       await expect(useAgentNodeStore.getState().setNodePinned(999, true)).rejects.toThrow('not loaded');
       expect(mockInvoke).not.toHaveBeenCalled();
     });
