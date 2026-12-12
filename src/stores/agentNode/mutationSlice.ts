@@ -33,8 +33,9 @@ async function persistPositions(
 export function createMutationSlice(set: SetAgentNodeState, get: GetAgentNodeState, optimisticSurface: OptimisticSurface, optimisticLedger: OptimisticFieldLedger): Pick<AgentNodeState, 'renameAgentNode' | 'setNodePinned' | 'toggleNodePinned' | 'reorderAgentNode' | 'swapAgentNodes'> {
   return {
   renameAgentNode: async (id, name) => {
-    const prior = get().nodesById[id];
-    if (!prior) return;
+    // Same missing-node contract as the pin actions: `withOptimistic`
+    // rejects before any IPC when the row is not loaded, so a stale id
+    // fails loudly instead of silently doing nothing.
     await withOptimistic({
       surface: optimisticSurface,
       ledger: optimisticLedger,

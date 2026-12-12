@@ -208,7 +208,7 @@ export function GridNodeHeader({ nodeId, titleNodeId = nodeId, activity, attenti
         {!activity && <ProviderIcon providerId={node.provider} title={limitedLiveStatus ? `${providerHoverTitle}: limited live status` : providerHoverTitle} className="h-3.5 w-3.5 shrink-0" />}
         <span onPointerDown={event => event.stopPropagation()} onDoubleClick={event => event.stopPropagation()}
           title={titleNode.name} className="min-w-0 truncate text-label font-semibold text-text-primary">
-          <InlineEditableText value={titleNode.name} onCommit={next => renameAgentNode(titleNode.id, next)}
+          <InlineEditableText value={titleNode.name} onCommit={next => { void renameAgentNode(titleNode.id, next).catch(() => {}); }}
             className="text-label font-semibold text-text-primary" />
         </span>
         {titleNode.is_pinned && <PinnedNodeMarker />}
