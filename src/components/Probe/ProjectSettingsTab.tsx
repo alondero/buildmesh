@@ -55,6 +55,8 @@ import { useProbeResource, type ProbeLoadContext } from '../../lib/probeResource
 
 import { useEffect, useState, useCallback } from 'react';
 import { deleteMeshWithCleanup } from '../../lib/meshLifecycle';
+import { formatError } from '../../lib/errorUtils';
+import { addToast } from '../../stores/toastStore';
 import { useMeshStore } from '../../stores/meshStore';
 import { useAgentNodeStore } from '../../stores/agentNodeStore';
 import { useUIStore, type ProjectSettingsView } from '../../stores/uiStore';
@@ -274,8 +276,12 @@ export function ProjectSettingsTab() {
   // flash).
   const handleDelete = async () => {
     if (activeMeshId === null) return;
-    const ok = await deleteMesh(activeMeshId);
-    if (!ok) return;
+    try {
+      await deleteMesh(activeMeshId);
+    } catch (e) {
+      addToast('Delete Mesh', formatError(e), 'error');
+      return;
+    }
     setShowDeleteConfirm(false);
     toggleProbe();
   };

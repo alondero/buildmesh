@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
-import { useMeshStore, type Mesh } from '../../src/stores/meshStore';
+import { useMeshStore } from '../../src/stores/meshStore';
+import type { Mesh } from '../../src/types/generated/Mesh';
 import { useToastStore } from '../../src/stores/toastStore';
 import { SCOPE_NOTICE_PROVIDER } from '../../src/lib/scopeNotices';
 import type { AgentNode } from '../../src/types/generated/AgentNode';
@@ -153,9 +154,7 @@ describe('deleteMeshWithCleanup', () => {
     useMeshStore.setState({ selectedMeshId: 1 });
     stubDelete();
 
-    const deleted = await deleteMeshWithCleanup(1);
-
-    expect(deleted).toBe(true);
+    await deleteMeshWithCleanup(1);
     const toasts = useToastStore.getState().toasts;
     expect(toasts).toHaveLength(1);
     expect(toasts[0].provider).toBe(SCOPE_NOTICE_PROVIDER);
@@ -207,9 +206,7 @@ describe('deleteMeshWithCleanup', () => {
     useMeshStore.setState({ selectedMeshId: 1 });
     mockInvoke.mockRejectedValueOnce(new Error('backend says no'));
 
-    const deleted = await deleteMeshWithCleanup(1);
-
-    expect(deleted).toBe(false);
+    await expect(deleteMeshWithCleanup(1)).rejects.toThrow('backend says no');
     expect(useMeshStore.getState().error).toContain('backend says no');
     expect(disposeTerminalMock).not.toHaveBeenCalled();
     expect(agentStoreMock.state.fetchAgentNodes).not.toHaveBeenCalled();

@@ -3,9 +3,8 @@ import { useMeshStore } from '../stores/meshStore';
 import { useUIStore } from '../stores/uiStore';
 import { addToast } from '../stores/toastStore';
 import { SCOPE_NOTICE_PROVIDER, meshDeletedScopeNotice } from './scopeNotices';
-import { disposeTerminal } from '../components/Terminal/Terminal';
 
-export async function deleteMeshWithCleanup(meshId: number): Promise<boolean> {
+export async function deleteMeshWithCleanup(meshId: number): Promise<void> {
   const agentsBefore = useAgentNodeStore.getState();
   const doomedNodeIds: number[] = [];
   for (const nodeId of agentsBefore.nodeIds) {
@@ -14,13 +13,15 @@ export async function deleteMeshWithCleanup(meshId: number): Promise<boolean> {
   }
   const doomedMeshName = useMeshStore.getState().meshesById.get(meshId)?.name ?? `Mesh #${meshId}`;
 
-  const deleted = await useMeshStore.getState().deleteMesh(meshId);
-  if (!deleted) return false;
+  await useMeshStore.getState().deleteMesh(meshId);
 
   await useAgentNodeStore.getState().fetchAgentNodes();
 
+  const terminalModule = await import('../components/Terminal/Terminal') as {
+    disposeTerminal: (nodeId: number) => void;
+  };
   for (const nodeId of doomedNodeIds) {
-    disposeTerminal(nodeId);
+    terminalModule.disposeTerminal(nodeId);
   }
 
   const meshAfter = useMeshStore.getState();
@@ -33,6 +34,4 @@ export async function deleteMeshWithCleanup(meshId: number): Promise<boolean> {
   if (agentsAfter.activeNodeId !== null && doomedNodeIds.includes(agentsAfter.activeNodeId)) {
     agentsAfter.setActiveNode(null);
   }
-
-  return true;
 }
