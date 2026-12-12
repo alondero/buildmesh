@@ -1354,7 +1354,7 @@ fn serve_one_hook() -> (u16, std::thread::JoinHandle<(String, Vec<u8>)>) {
     let port = listener.local_addr().unwrap().port();
     listener.set_nonblocking(true).unwrap();
     let server = std::thread::spawn(move || {
-        let deadline = Instant::now() + Duration::from_secs(12);
+        let deadline = Instant::now() + ATTENTION_ACCEPT_DEADLINE;
         let mut stream = loop {
             match listener.accept() {
                 Ok((stream, _)) => break stream,
@@ -1430,10 +1430,21 @@ fn run_attention_invocation(urls: &[String], payload: &[u8]) -> std::process::Ou
     crate::process_util::run_command_with_timeout(
         invocation,
         "mcode attention invocation",
-        Duration::from_secs(10),
+        super::super::hook_test_support::budget(ATTENTION_REQUEST_TIMEOUT),
     )
     .unwrap()
 }
+
+/// The hook command's own budget, and the wait the local listener gives it.
+///
+/// The command starts a shell (`cmd` on Windows) that runs one transfer per
+/// target, so under load the shell start and the transfers can together
+/// outlast a tight constant. The outer wait is therefore derived from this
+/// budget with `hook_test_support::budget`, and the listener waits for this
+/// budget plus a shell-start margin: the relationship is visible here instead
+/// of resting on one magic number (issues #2049, #2628).
+const ATTENTION_REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
+const ATTENTION_ACCEPT_DEADLINE: Duration = Duration::from_secs(15);
 
 /// Provisioning contract: the hook invocation targets the currently
 /// configured `/api/attention/mcode` URL with stdin JSON as the body and
@@ -1540,6 +1551,37 @@ fn an_unreachable_target_never_fails_the_hook() {
         output.status.success(),
         "a hook with no reachable instance must still exit 0: {}",
         String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+/// Issue #2628: a generous wait must not turn a real timeout into a pass.
+///
+/// The outer budget only widens how long a loaded machine may take; a command
+/// that never delivers still fails, and it fails inside that budget.
+#[test]
+fn attention_budget_still_fails_a_command_that_never_delivers() {
+    use std::process::Command;
+
+    let mut command = if cfg!(windows) {
+        let mut command = Command::new("ping");
+        command.args(["-n", "30", "127.0.0.1"]);
+        command
+    } else {
+        let mut command = Command::new("sleep");
+        command.arg("30");
+        command
+    };
+    let started = std::time::Instant::now();
+    let error = crate::process_util::run_command_with_timeout(
+        command,
+        "mcode attention invocation that never delivers",
+        Duration::from_millis(250),
+    )
+    .expect_err("a command that never exits must still time out");
+    assert!(error.contains("timed out"), "unexpected error: {error}");
+    assert!(
+        started.elapsed() < ATTENTION_ACCEPT_DEADLINE,
+        "the timeout must fire well inside the loaded-machine budget"
     );
 }
 
