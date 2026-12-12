@@ -82,7 +82,7 @@ describe('ProjectFilesTab (#376)', () => {
     expect(invoke).toHaveBeenCalledWith('get_git_status', { path: '/owned/scoped' });
     fireEvent.click(screen.getByText('src/app.ts'));
     await waitFor(() => expect(useUIStore.getState().activeDiffFile).toEqual({
-      filePath: 'src/app.ts', rootPath: '/owned/scoped', nodeId: scoped.id, meshId: MESH.id, source: 'head',
+      view: 'file', filePath: 'src/app.ts', rootPath: '/owned/scoped', nodeId: scoped.id, meshId: MESH.id, source: 'head',
     }));
   });
   beforeEach(() => {
@@ -249,6 +249,7 @@ describe('ProjectFilesTab (#376)', () => {
       // The overlay context is a 'head'-source diff anchored on the active
       // mesh path (no node focused in this fixture â†’ nodeId null).
       expect(state.activeDiffFile).toEqual({
+        view: 'file',
         filePath: 'src/app.ts',
         rootPath: '/repo',
         nodeId: null,

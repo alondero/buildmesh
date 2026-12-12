@@ -53,7 +53,7 @@ import { useProbeResource, type ProbeLoadContext } from '../../lib/probeResource
  *
  * Read-oriented companion (issue #421): each row has a "View changes" button
  * that opens the PR's diff in the Center Workspace Diff Overlay
- * (`openDiff({ source: 'pr', prNumber, filePath: '', … })`). The overlay
+ * (`openDiff({ view: 'pr-list', source: 'pr', prNumber, … })`). The overlay
  * fetches via `getPrFiles` (GitHub's `/pulls/{n}/files`) and renders a
  * generous file list → click a file to see its patch. This complements the
  * merge action without overlapping it: merge writes, view reads.
@@ -686,15 +686,14 @@ export function GitPullRequestsTab() {
 
   // Read-only "View changes" (issue #421). Always available — the diff is
   // useful regardless of merge state, so we don't gate on `status.kind`.
-  // `filePath: ''` opens the overlay in list mode (every file in the PR);
-  // clicking a file there drills into a single-file patch view. `nodeId`
-  // stays null because the PR's source branch may not exist locally; the
-  // overlay's auto-close is mesh-scoped only.
+  // `view: 'pr-list'` opens the overlay on the PR's file list; clicking a
+  // file there drills into a single-file patch view. `nodeId` stays null
+  // because the PR's source branch may not exist locally; the overlay's
+  // auto-close is mesh-scoped only.
   const handleViewChanges = (pr: GitHubPullRequest) => {
     if (activeMeshId === null) return;
     openDiff({
-      filePath: '',
-      rootPath: activeMeshPath ?? '',
+      view: 'pr-list',
       nodeId: null,
       meshId: activeMeshId,
       source: 'pr',

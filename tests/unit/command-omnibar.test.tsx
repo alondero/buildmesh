@@ -640,8 +640,7 @@ describe('CommandOmnibar — command execution routing', () => {
     expect(useUIStore.getState().probeTab).toBe('pulls');
     expect(useUIStore.getState().probeOpen).toBe(true);
     expect(useUIStore.getState().activeDiffFile).toEqual({
-      filePath: '',
-      rootPath: mesh.path,
+      view: 'pr-list',
       nodeId: null,
       meshId: 3,
       source: 'pr',

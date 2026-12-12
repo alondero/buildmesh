@@ -3,13 +3,13 @@
  *
  * Renders a GitHub pull request's diff inside the Center Workspace Diff
  * Overlay (the surface #379 introduced for `source: 'head' | 'base'`). Has
- * two modes, switched by `diff.filePath`:
+ * two modes, switched by `diff.view`:
  *
- *   - **List view** (`filePath === ''`): the PR's whole file list, each row
+ *   - **List view** (`view: 'pr-list'`): the PR's whole file list, each row
  *     clickable to drill into a single-file diff. Replaces the
  *     "click a file in the narrow 360px body" pattern with a generous
  *     center-workspace view.
- *   - **File view** (`filePath !== ''`): that one file's unified `patch`
+ *   - **File view** (`view: 'pr-file'`): that one file's unified `patch`
  *     text, classified +/−/context line-by-line.
  *
  * The data comes from `GET /repos/{o}/{r}/pulls/{n}/files` via the
@@ -33,17 +33,17 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { getPrFiles, type PrFileEntry } from '../../lib/tauri';
 import { FeedCompletenessNote } from '../Probe/FeedCompletenessNote';
 import type { GitHubPageCompleteness } from '../../types/generated/GitHubPageCompleteness';
-import { useUIStore, type DiffContext } from '../../stores/uiStore';
+import { useUIStore, type PrDiffContext } from '../../stores/uiStore';
 import { fileDiffStatusMeta } from '../../lib/status';
 import { splitPath, parsePatchIntoHunks } from '../Diff/diffFormat';
 import { HunkBlock } from '../Diff/Diff';
 import { LoadingState } from '../shared/Spinner';
 
 interface PrDiffViewProps {
-  /** The PR lens — `prNumber` and `filePath` (`''` for list view) drive the
-   *  fetch / render. `meshId` is preserved by the caller so the overlay's
-   *  auto-close (different mesh selected) still works. */
-  diff: DiffContext;
+  /** The PR lens — `prNumber` and `view` drive the fetch / render. `meshId` is
+   *  preserved by the caller so the overlay's auto-close (different mesh
+   *  selected) still works. */
+  diff: PrDiffContext;
 }
 
 export function PrDiffView({ diff }: PrDiffViewProps) {
@@ -128,7 +128,7 @@ export function PrDiffView({ diff }: PrDiffViewProps) {
   }
 
   // ----- List view -------------------------------------------------------
-  if (diff.filePath === '') {
+  if (diff.view === 'pr-list') {
     if (files.length === 0) {
       return (
         <div className="h-full flex items-center justify-center text-text-muted text-micro">
@@ -143,7 +143,7 @@ export function PrDiffView({ diff }: PrDiffViewProps) {
           files={files}
           prNumber={prNumber}
           onSelectFile={(filename) =>
-            openDiff({ ...diff, filePath: filename })
+            openDiff({ ...diff, view: 'pr-file', filePath: filename })
           }
         />
       </div>
