@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
-import { useMeshStore, type Mesh } from '../stores/meshStore';
-import { useAgentNodeStore, useAllAgentNodes, type AgentNode } from '../stores/agentNodeStore';
+import { useMeshStore } from '../stores/meshStore';
+import { useAgentNodeStore, useAllAgentNodes } from '../stores/agentNodeStore';
 import { useUIStore } from '../stores/uiStore';
 import {
   deriveScope,
@@ -9,6 +9,8 @@ import {
   type FilterControls,
   type ScopeInput,
 } from '../lib/viewModes';
+import type { Mesh } from '../types/generated/Mesh';
+import type { AgentNode } from '../types/generated/AgentNode';
 
 const NO_MESH_NAMES: readonly Mesh[] = [];
 

@@ -7,7 +7,6 @@ import type { Mesh } from '../types/generated/Mesh';
 type DisposeTerminalFn = (nodeId: number) => void;
 type AgentNodeStoreModule = typeof import('./agentNodeStore');
 
-export type { Mesh };
 
 type SnapshotOutcome =
   | { status: 'applied' }

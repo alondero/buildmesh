@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
-import { useMeshStore, type Mesh } from '../../src/stores/meshStore';
+import { useMeshStore } from '../../src/stores/meshStore';
 import { useToastStore } from '../../src/stores/toastStore';
 import { SCOPE_NOTICE_PROVIDER } from '../../src/lib/scopeNotices';
 import type { AgentNode } from '../../src/types/generated/AgentNode';
@@ -76,6 +76,7 @@ vi.mock('../../src/components/Terminal/Terminal', () => ({
 }));
 
 import { disposeTerminal } from '../../src/components/Terminal/Terminal';
+import type { Mesh } from '../../src/types/generated/Mesh';
 const mockDisposeTerminal = disposeTerminal as ReturnType<typeof vi.fn>;
 
 function makeNode(overrides: Partial<AgentNode> = {}): AgentNode {
