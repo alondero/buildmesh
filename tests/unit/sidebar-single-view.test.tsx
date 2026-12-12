@@ -14,9 +14,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, cleanup } from '@testing-library/react';
 import { Sidebar } from '../../src/components/Sidebar/Sidebar';
-import { useMeshStore, type Mesh } from '../../src/stores/meshStore';
+import { useMeshStore } from '../../src/stores/meshStore';
 import { useAgentNodeStore } from '../../src/stores/agentNodeStore';
 import { seedAgentNodes } from './helpers/seedAgentNodes';
+import type { Mesh } from '../../src/types/generated/Mesh';
 
 vi.mock('../../src/hooks/useMeshHealth', () => ({
   useMeshHealth: () => ({ health: null, refresh: vi.fn() }),
