@@ -41,11 +41,13 @@ function deferCatalogDiscovery() {
   let resolveStarted!: () => void;
   const started = new Promise<void>((resolve) => { resolveStarted = resolve; });
   let finish!: (value: HarnessModelCatalog) => void;
-  vi.mocked(api.getHarnessModelCatalog).mockImplementation(() => {
+  const requested: string[] = [];
+  vi.mocked(api.getHarnessModelCatalog).mockImplementation((harnessId: string) => {
+    requested.push(harnessId);
     resolveStarted();
     return new Promise((resolve) => { finish = resolve; });
   });
-  return { started, finish: (value: HarnessModelCatalog) => finish(value) };
+  return { started, requested, finish: (value: HarnessModelCatalog) => finish(value) };
 }
 
 afterEach(cleanup);
@@ -705,7 +707,7 @@ describe('Spawn configuration submenu placement', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Codex configurations', exact: true }));
     fireEvent.click(await screen.findByRole('menuitem', { name: /New configuration/ }));
     await discovery.started;
-    expect(api.getHarnessModelCatalog).toHaveBeenCalledWith('codex');
+    expect(discovery.requested).toContain('codex');
 
     const model = await screen.findByLabelText('Model') as HTMLInputElement;
     expect(model.tagName).toBe('INPUT');
@@ -724,7 +726,7 @@ describe('Spawn configuration submenu placement', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Codex configurations', exact: true }));
     fireEvent.click(await screen.findByRole('menuitem', { name: /New configuration/ }));
     await discovery.started;
-    expect(api.getHarnessModelCatalog).toHaveBeenCalledWith('codex');
+    expect(discovery.requested).toContain('codex');
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Exact' } });
     fireEvent.change(await screen.findByLabelText('Model'), { target: { value: 'gpt-a' } });
     fireEvent.change(screen.getByLabelText('Effort'), { target: { value: 'max' } });
