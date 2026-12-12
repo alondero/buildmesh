@@ -917,8 +917,9 @@ function useStableHighlight(
   query: string,
 ): void {
   const signature = keys.join('\n');
-  const previous = useRef<{ key: string | undefined; query: string; signature: string }>({
+  const previous = useRef<{ key: string | undefined; index: number; query: string; signature: string }>({
     key: undefined,
+    index,
     query,
     signature,
   });
@@ -926,11 +927,11 @@ function useStableHighlight(
   useEffect(() => {
     const last = previous.current;
     const listChanged = last.signature !== signature && last.query === query;
-    previous.current = { key: stableKeys[index], query, signature };
-    if (!listChanged || last.key === undefined || stableKeys[index] === last.key) return;
+    previous.current = { key: stableKeys[index], index, query, signature };
+    if (!listChanged || last.index === 0 || last.key === undefined || stableKeys[index] === last.key) return;
     const moved = stableKeys.indexOf(last.key);
     if (moved < 0) return;
-    previous.current = { key: last.key, query, signature };
+    previous.current = { key: last.key, index: moved, query, signature };
     setIndex(moved);
   }, [stableKeys, signature, index, query, setIndex]);
 }

@@ -1429,10 +1429,23 @@ describe('CommandOmnibar — recent items that resolve late', () => {
     const input = screen.getByRole('combobox');
     fireEvent.keyDown(input, { key: 'ArrowDown' });
     const highlighted = () => document.getElementById(input.getAttribute('aria-activedescendant') ?? '')?.textContent;
-    const before = highlighted();
+    expect(highlighted()).toMatch(/^Switch view: Single/);
     await resolveSpawns();
     expect(options()[0].textContent).toMatch(/^Spawn Claude Code on buildmesh/);
-    expect(highlighted()?.startsWith(before ?? '-')).toBe(true);
+    expect(highlighted()).toMatch(/^Switch view: Single/);
+  });
+
+  it('keeps an untouched top highlight on the best match when a better match loads', async () => {
+    const resolveSpawns = deferredSpawnOptions();
+    render(<CommandOmnibar />);
+    openOmnibar('files');
+    type('claude');
+    const input = screen.getByRole('combobox');
+    const highlighted = () => document.getElementById(input.getAttribute('aria-activedescendant') ?? '')?.textContent;
+    expect(highlighted()).toMatch(/^Ask Companion/);
+    await resolveSpawns();
+    expect(options()[0].textContent).toMatch(/^Spawn Claude Code on buildmesh/);
+    expect(highlighted()).toMatch(/^Spawn Claude Code on buildmesh/);
   });
 
   it('records a spawn launched through prompt mode', async () => {
@@ -1479,13 +1492,19 @@ describe('CommandOmnibar — recent storage and accessibility details', () => {
   });
 
   it('does not record a Companion question', () => {
+    const original = useCompanionStore.getState().execute;
     const execute = vi.fn().mockResolvedValue(undefined);
     useCompanionStore.setState({ execute } as never);
-    render(<CommandOmnibar />);
-    openOmnibar('files');
-    type('what is running');
-    fireEvent.keyDown(screen.getByRole('combobox'), { key: 'Enter' });
-    expect(localStorage.getItem(RECENT_STORAGE_KEY)).toBeNull();
+    try {
+      render(<CommandOmnibar />);
+      openOmnibar('files');
+      type('what is running');
+      fireEvent.keyDown(screen.getByRole('combobox'), { key: 'Enter' });
+      expect(execute).toHaveBeenCalledWith('what is running');
+      expect(localStorage.getItem(RECENT_STORAGE_KEY)).toBeNull();
+    } finally {
+      useCompanionStore.setState({ execute: original } as never);
+    }
   });
 
   it('points the selected tab at the popup that is actually rendered', () => {
