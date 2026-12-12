@@ -480,7 +480,7 @@ it is updated too.
 
 - **Primary (desktop forms/dialogs):** one action per decision takes the
   accent-cyan fill — `bg-accent-cyan/80 text-on-accent-cyan border
-  border-accent-cyan rounded-md font-medium`, hover `bg-accent-cyan`, pressed
+  border-transparent rounded-md font-medium`, hover `bg-accent-cyan`, pressed
   `bg-accent-blue` — so Save/Create/Apply is the filled control and Cancel is
   bordered. The label token is `on-accent-cyan` in both themes; `text-inverse`
   is the wrong label on a cyan fill (issue #2775). Copy and other supporting
@@ -489,14 +489,17 @@ it is updated too.
   exceptions, and nothing else:
   - **Destructive** primary actions fill with `bg-destructive/80` and
     `text-on-destructive`.
-  - **Agent actions** keep violet: the graphic `accent-violet` for the icon,
-    and `accent-violet-strong` for the label, the link and the primary action
-    inside a violet-text surface (see [Accents](#accents)).
+  - **Agent actions** keep violet: `accent-violet-strong` for the label, the
+    link and the icon it carries (the icon inherits the label's colour); the
+    graphic `accent-violet` is for rings and washes (see
+    [Accents](#accents)).
   - **Low-emphasis calls to action inside a card, banner or settings row** —
-    the update prompt's Download/Retry and the remote-access Enable button —
-    use the accent tint `bg-accent-cyan/10 text-accent-cyan
-    border-accent-cyan/20`. They are secondary to the surface's own decision,
-    not the dialog primary.
+    the update prompt's Install & Restart / Restart now / Retry, the remote-access
+    Enable button and the diff overlay's Back to Terminals — use the accent
+    tint `bg-accent-cyan/10 text-accent-cyan` with a `border-accent-cyan/20`
+    hairline (the update prompt and the diff overlay) or `border-accent-cyan/30`
+    (the remote-access Enable button). They are secondary to the surface's own
+    decision, not the dialog primary.
   - `bg-bg-selection` is a **state** fill for selected rows, menu items and
     active filters ([Menus and list rows](#menus-and-list-rows)); it is never
     the fill of a primary action.
