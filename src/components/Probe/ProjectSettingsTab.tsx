@@ -109,9 +109,6 @@ export function ProjectSettingsTab() {
   const mesh = useMeshStore((s) =>
     activeMeshId !== null ? s.meshesById.get(activeMeshId) : undefined
   );
-  // Delete Mesh. `deleteMeshWithCleanup` writes `delete_mesh` through the
-  // store, then disposes the Mesh's terminals and moves the selection off it
-  // (issue #3050); `toggleProbe` closes the probe on success, matching the
   // legacy `closePropertiesPanel()` behaviour.
   const deleteMesh = deleteMeshWithCleanup;
   const toggleProbe = useUIStore((s) => s.toggleProbe);

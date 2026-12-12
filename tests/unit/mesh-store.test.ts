@@ -158,9 +158,6 @@ describe('useMeshStore', () => {
   });
 
   describe('deleteMesh', () => {
-    // Issue #3050 — the store owns the `delete_mesh` write and the Mesh
-    // collection only. The cross-store cleanup that follows a successful
-    // delete is covered by `tests/unit/mesh-lifecycle.test.ts`.
 
     it('calls delete_mesh and refetches, returns true on success', async () => {
       mockInvoke
@@ -183,9 +180,6 @@ describe('useMeshStore', () => {
     });
 
     it('owns the collection only — it does not clear the selection', async () => {
-      // The store must not reach into another store's cleanup: no terminal,
-      // no selection reset, no scope notice. That is
-      // `lib/meshLifecycle`'s job (#3050).
       seedMeshes([DELETED_MESH]);
       useMeshStore.setState({ selectedMeshId: 1 });
       mockInvoke

@@ -1,14 +1,3 @@
-/**
- * Mesh deletion lifecycle (issue #3050)
- *
- * `meshStore.deleteMesh` owns the `delete_mesh` write and the Mesh
- * collection. Everything that spans other stores — the Agent Nodes the Mesh
- * owned, their terminals, the selection and the scope notice — is owned by
- * `lib/meshLifecycle`, so the store needs no dynamic imports to reach them.
- *
- * These cases moved here with the code: they pin the cleanup order and the
- * "nothing happens when the backend refuses" guarantee.
- */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
 import { useMeshStore, type Mesh } from '../../src/stores/meshStore';
@@ -25,10 +14,6 @@ const OTHER_MESH: Mesh = { ...DELETED_MESH, id: 2, name: 'survivor', path: '/rep
 
 const mockInvoke = invoke as ReturnType<typeof vi.fn>;
 
-// The lifecycle reads the Agent Node rows before the write and refetches them
-// after it. Mock the module seam with a hoisted shared-state object so each
-// test can pre-load the rows and observe the post-call effects without driving
-// the real store's IPC plumbing.
 const agentStoreMock = vi.hoisted(() => {
   const fetchAgentNodes = vi.fn().mockResolvedValue(undefined);
   const setActiveNode = vi.fn();
@@ -60,9 +45,6 @@ vi.mock('../../src/stores/agentNodeStore', () => ({
   useAgentNodeStore: agentStoreMock.useAgentNodeStore,
 }));
 
-// `disposeTerminal` lives in the React component module, which loads
-// @xterm/xterm and the WebGL addon pool (unusable in jsdom). Mock the surface
-// so the dispose fan-out is observable.
 const disposeTerminalMock = vi.hoisted(() => vi.fn());
 vi.mock('../../src/components/Terminal/Terminal', () => ({
   disposeTerminal: disposeTerminalMock,
@@ -106,11 +88,10 @@ function seedMeshes(meshes: Mesh[]) {
   });
 }
 
-/** The delete write succeeds and the refetch reports `remaining`. */
 function stubDelete(remaining: Mesh[] = []) {
   mockInvoke
-    .mockResolvedValueOnce(undefined) // delete_mesh
-    .mockResolvedValueOnce(remaining); // list_meshes (refetch)
+    .mockResolvedValueOnce(undefined) 
+    .mockResolvedValueOnce(remaining); 
 }
 
 beforeEach(() => {

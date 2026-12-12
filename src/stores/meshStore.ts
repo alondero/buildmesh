@@ -204,10 +204,6 @@ export const useMeshStore = create<MeshState>((set, get) => {
     }
   },
 
-  // Issue #3050 — the store owns the Mesh collection. What else has to happen
-  // when a Mesh disappears (its Agent Nodes refetched, their terminals
-  // disposed, the selection reset and the scope move announced) belongs to
-  // `lib/meshLifecycle`, which sits above both stores and owns that order.
   deleteMesh: async (id): Promise<boolean> => {
     try {
       await api.deleteMesh(id);
