@@ -65,12 +65,6 @@ async fn recv_matching(
     .unwrap_or_else(|_| panic!("timed out waiting for {what}"))
 }
 
-/// True when `event` is the session-exited lifecycle event for `session_id`.
-///
-/// The predicate identifies the event completely, by session id *and* kind
-/// (issue #2572): a lifecycle event for the same session with another kind is
-/// a different event, so an id-only predicate would accept it and then fail
-/// the kind assertion one line later.
 fn is_session_exited_for(event: &EventMsg, session_id: i64) -> bool {
     matches!(
         event,
@@ -261,13 +255,6 @@ async fn lifecycle_event_is_checked_after_a_concurrent_unrelated_event() {
     assert_eq!(got.cleared_session_id.as_deref(), Some("stale-session-id"));
 }
 
-/// Issue #2572: a lifecycle event for the same session but another kind is a
-/// different event.
-///
-/// The decoy is published first, so an id-only predicate accepts it and fails
-/// on the kind assertion one line later. The predicate identifies its event by
-/// session id *and* kind, so the decoy is skipped and the intended event —
-/// published behind it — is the one checked in full.
 #[tokio::test]
 async fn lifecycle_correlation_skips_a_same_session_event_of_another_kind() {
     let mut rx = subscribe();

@@ -5,6 +5,7 @@
 use super::*;
 use crate::agent::capabilities::ResolvedAgentConfig;
 use crate::agent::launch::{HarnessLaunchInput, SessionIdModeRef};
+use std::time::Duration;
 
 #[test]
 fn id_and_ui_metadata() {
@@ -1354,7 +1355,7 @@ fn serve_one_hook() -> (u16, std::thread::JoinHandle<(String, Vec<u8>)>) {
     let port = listener.local_addr().unwrap().port();
     listener.set_nonblocking(true).unwrap();
     let server = std::thread::spawn(move || {
-        let deadline = Instant::now() + ATTENTION_ACCEPT_DEADLINE;
+        let deadline = Instant::now() + attention_accept_deadline();
         let mut stream = loop {
             match listener.accept() {
                 Ok((stream, _)) => break stream,
@@ -1403,7 +1404,6 @@ fn serve_one_hook() -> (u16, std::thread::JoinHandle<(String, Vec<u8>)>) {
 /// the environment, and `payload` on stdin.
 fn run_attention_invocation(urls: &[String], payload: &[u8]) -> std::process::Output {
     use std::io::{Seek, Write};
-    use std::time::Duration;
 
     let env_type = if cfg!(target_os = "windows") {
         EnvType::Windows
@@ -1435,16 +1435,11 @@ fn run_attention_invocation(urls: &[String], payload: &[u8]) -> std::process::Ou
     .unwrap()
 }
 
-/// The hook command's own budget, and the wait the local listener gives it.
-///
-/// The command starts a shell (`cmd` on Windows) that runs one transfer per
-/// target, so under load the shell start and the transfers can together
-/// outlast a tight constant. The outer wait is therefore derived from this
-/// budget with `hook_test_support::budget`, and the listener waits for this
-/// budget plus a shell-start margin: the relationship is visible here instead
-/// of resting on one magic number (issues #2049, #2628).
 const ATTENTION_REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
-const ATTENTION_ACCEPT_DEADLINE: Duration = Duration::from_secs(15);
+
+fn attention_accept_deadline() -> Duration {
+    super::super::hook_test_support::budget(ATTENTION_REQUEST_TIMEOUT)
+}
 
 /// Provisioning contract: the hook invocation targets the currently
 /// configured `/api/attention/mcode` URL with stdin JSON as the body and
@@ -1554,10 +1549,6 @@ fn an_unreachable_target_never_fails_the_hook() {
     );
 }
 
-/// Issue #2628: a generous wait must not turn a real timeout into a pass.
-///
-/// The outer budget only widens how long a loaded machine may take; a command
-/// that never delivers still fails, and it fails inside that budget.
 #[test]
 fn attention_budget_still_fails_a_command_that_never_delivers() {
     use std::process::Command;
@@ -1580,7 +1571,7 @@ fn attention_budget_still_fails_a_command_that_never_delivers() {
     .expect_err("a command that never exits must still time out");
     assert!(error.contains("timed out"), "unexpected error: {error}");
     assert!(
-        started.elapsed() < ATTENTION_ACCEPT_DEADLINE,
+        started.elapsed() < attention_accept_deadline(),
         "the timeout must fire well inside the loaded-machine budget"
     );
 }
