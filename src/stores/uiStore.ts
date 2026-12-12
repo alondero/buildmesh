@@ -148,12 +148,6 @@ function scheduleDebouncedSearchPersist(controls: GridControls): void {
     persistGridControls(controls);
   }, GRID_SEARCH_PERSIST_DEBOUNCE_MS);
 }
-export function flushGridSearchPersistForTests(): void {
-  if (pendingSearchPersistTimer === null) return;
-  clearTimeout(pendingSearchPersistTimer);
-  pendingSearchPersistTimer = null;
-}
-
 export type DiffSource = 'head' | 'base' | 'pr';
 
 export interface DiffContext {
