@@ -56,11 +56,13 @@ describe('AppSettingsModal reviewer provider', () => {
   let storedReviewer: string | null;
   let storedNaming: string | null;
   let storedCompanion: string | null;
+  let storedClassifier: string | null;
 
   beforeEach(() => {
     storedReviewer = 'codex';
     storedNaming = null;
     storedCompanion = 'codex';
+    storedClassifier = null;
     companionMocks.save.mockReset().mockImplementation(async (settings) => {
       storedCompanion = settings.launch_configuration;
     });
@@ -68,12 +70,20 @@ describe('AppSettingsModal reviewer provider', () => {
       storedNaming = value;
       return Promise.resolve(undefined);
     });
-    tauriMocks.setCircuitClassifierProvider.mockReset().mockResolvedValue(undefined);
+    // Issue #2102 (N4): the classifier picker refreshes preferences after a
+    // successful save like its three siblings, so the mock has to persist the
+    // value the way the backend does — otherwise the refresh reads back the
+    // pre-save payload and the picker reverts.
+    tauriMocks.setCircuitClassifierProvider.mockReset().mockImplementation((value: string | null) => {
+      storedClassifier = value;
+      return Promise.resolve(undefined);
+    });
     tauriMocks.getAppPreferences.mockReset().mockImplementation(() =>
       Promise.resolve({
         default_provider: null,
         reviewer_provider: storedReviewer,
         naming_provider: storedNaming,
+        circuit_classifier_provider: storedClassifier,
         companion: { launch_configuration: storedCompanion, spawn_limit: 3 },
         circuit_agent_pool_size: null,
         worktree_directory: null,

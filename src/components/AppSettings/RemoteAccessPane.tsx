@@ -18,7 +18,7 @@
  * (TLS init failed, no interface, or a per-interface bind failed), the
  * user would otherwise hand a phone a dead URL.
  */
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import * as api from '../../lib/tauri';
 import { formatError } from '../../lib/errorUtils';
 import { optimisticToggle } from '../../lib/optimisticToggle';
@@ -157,6 +157,14 @@ export function RemoteAccessPane() {
     }
   };
 
+  // Issue #2102 (N3) — the revoke rollback reads the latest committed list
+  // from a ref, the same convention as `HarnessesPane`'s `providersRef`, so a
+  // handler created by an older render still restores the current list.
+  const devicesRef = useRef(devices);
+  useEffect(() => {
+    devicesRef.current = devices;
+  }, [devices]);
+
   // Revoke a paired device: optimistically drop it from the list, then call the
   // backend (which deletes the row and force-closes any live socket it holds).
   // Roll back on failure so the list never lies about what's still authorized.
@@ -167,7 +175,7 @@ export function RemoteAccessPane() {
   // because the revoke did happen — re-showing it would be a worse lie than
   // briefly stale metadata. Mirrors `refreshNetworkStatus`'s pattern (#586).
   const handleRevokeDevice = async (id: number) => {
-    const previous = devices;
+    const previous = devicesRef.current;
     setConfirmingRevokeId(null);
     setRevokingId(id);
     setError(null);
