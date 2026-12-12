@@ -2845,6 +2845,62 @@ mod tests {
             4
         );
     }
+
+    #[test]
+    fn init_schema_adds_the_token_use_and_circuit_step_indexes_to_a_current_schema_database() {
+        let indexes = ["idx_agent_node_sessions_mesh", "idx_circuit_steps_agent"];
+        let conn = Connection::open_in_memory().unwrap();
+        super::super::init_schema(&conn).unwrap();
+        conn.execute_batch(
+            "
+            DROP INDEX idx_agent_node_sessions_mesh;
+            DROP INDEX idx_circuit_steps_agent;
+            INSERT INTO meshes (id, name, path) VALUES (1, 'perf', 'C:/perf');
+            INSERT INTO agent_nodes (id, mesh_id, name, path, status, provider, cli_session_id)
+                VALUES (1, 1, 'live', 'C:/perf', 'running', 'claude', 'sess-live');
+            INSERT INTO autopilot_circuits (id, mesh_id, name) VALUES (1, 1, 'Triage');
+            INSERT INTO autopilot_circuit_runs (id, circuit_id, mesh_id, state)
+                VALUES (1, 1, 1, 'running');
+            INSERT INTO autopilot_circuit_run_steps (run_id, node_id, agent_node_id)
+                VALUES (1, 'fix', 1);
+            ",
+        )
+        .unwrap();
+        for index in indexes {
+            assert!(
+                !index_present(&conn, index),
+                "the scenario only means something if {index} really is absent"
+            );
+        }
+
+        for _ in 0..2 {
+            super::super::init_schema(&conn).unwrap();
+            for index in indexes {
+                assert!(
+                    index_present(&conn, index),
+                    "{index} must exist after every launch, a repeat included"
+                );
+            }
+            assert_eq!(
+                conn.query_row(
+                    "SELECT COUNT(*) FROM agent_node_sessions WHERE mesh_id = 1",
+                    [],
+                    |row| row.get::<_, i64>(0),
+                )
+                .unwrap(),
+                1
+            );
+            assert_eq!(
+                conn.query_row(
+                    "SELECT COUNT(*) FROM autopilot_circuit_run_steps WHERE agent_node_id = 1",
+                    [],
+                    |row| row.get::<_, i64>(0),
+                )
+                .unwrap(),
+                1
+            );
+        }
+    }
 }
 #[test]
 fn historic_continued_review_circuits_collapse_into_the_original_circuit() {

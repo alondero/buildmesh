@@ -562,3 +562,106 @@ fn a_prune_started_elsewhere_keeps_an_old_session_with_unread_usage_in_the_perio
         },
     );
 }
+
+#[test]
+fn a_mesh_rollup_reads_every_source_state_in_one_query_and_skips_archived_nodes() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
+
+    let _db = crate::db::test_support::isolated();
+    let home = tempfile::tempdir().unwrap();
+    let home_os = home.path().as_os_str().to_owned();
+    let _env = crate::env::ENV_LOCK
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    crate::env::with_env_vars(
+        &[("HOME", Some(&home_os)), ("USERPROFILE", Some(&home_os))],
+        || {
+            let root = home.path().to_str().unwrap().to_owned();
+            let mesh_id = {
+                let conn = crate::db::write_conn();
+                conn.execute(
+                    "INSERT INTO meshes (name, path) VALUES ('API', ?1)",
+                    [&root],
+                )
+                .unwrap();
+                conn.last_insert_rowid()
+            };
+            let stamp = chrono::Utc::now().to_rfc3339();
+            let first = insert_node(
+                "first",
+                "anthropic",
+                &format!("{root}/first"),
+                "s-first",
+                mesh_id,
+            );
+            let second = insert_node(
+                "second",
+                "anthropic",
+                &format!("{root}/second"),
+                "s-second",
+                mesh_id,
+            );
+            let archived = insert_node(
+                "archived",
+                "anthropic",
+                &format!("{root}/archived"),
+                "s-archived",
+                mesh_id,
+            );
+            write_claude_transcript(first, "s-first", &[claude_line("m1", 10, &stamp)]);
+            write_claude_transcript(second, "s-second", &[claude_line("m2", 20, &stamp)]);
+            write_claude_transcript(archived, "s-archived", &[claude_line("m3", 40, &stamp)]);
+            crate::db::write_conn()
+                .execute(
+                    "UPDATE agent_nodes SET status = 'archived' WHERE id = ?1",
+                    [archived],
+                )
+                .unwrap();
+
+            let source_reads = Arc::new(AtomicUsize::new(0));
+            let traced = crate::db::test_support::trace_readers({
+                let source_reads = Arc::clone(&source_reads);
+                move |conn| {
+                    let source_reads = Arc::clone(&source_reads);
+                    conn.trace_v2(
+                        rusqlite::trace::TraceEventCodes::SQLITE_TRACE_STMT,
+                        Some(move |event: rusqlite::trace::TraceEvent<'_>| {
+                            let rusqlite::trace::TraceEvent::Stmt(statement, _) = event else {
+                                return;
+                            };
+                            if statement
+                                .sql()
+                                .contains("FROM agent_node_usage_sources WHERE node_id IN")
+                            {
+                                source_reads.fetch_add(1, Ordering::SeqCst);
+                            }
+                        }),
+                    )
+                    .unwrap();
+                }
+            });
+            assert!(
+                traced >= 1,
+                "the counter has to sit on the readers mesh_usage checks out"
+            );
+
+            let report = mesh_usage(mesh_id, 7).unwrap();
+            assert_eq!(
+                source_reads.load(Ordering::SeqCst),
+                1,
+                "one source-state read serves the whole mesh, not one per node"
+            );
+            assert_eq!(
+                report
+                    .nodes
+                    .iter()
+                    .map(|node| node.node_id)
+                    .collect::<Vec<_>>(),
+                vec![second, first],
+                "the archived node is out of the working set; the largest total leads"
+            );
+            assert_eq!(report.totals.requests, 2);
+        },
+    );
+}

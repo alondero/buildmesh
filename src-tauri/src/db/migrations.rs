@@ -2024,6 +2024,11 @@ const AGENT_NODE_USAGE_DDL: &str = "
         ON agent_node_usage_records (node_id, occurred_at);
     CREATE INDEX IF NOT EXISTS idx_agent_node_usage_records_time
         ON agent_node_usage_records (occurred_at);
+    -- The Token Use rollup asks which sessions a mesh once held, to name the
+    -- nodes that were removed since (issue #3142). Without this index that
+    -- probe scanned the whole session table.
+    CREATE INDEX IF NOT EXISTS idx_agent_node_sessions_mesh
+        ON agent_node_sessions (mesh_id);
     CREATE TABLE IF NOT EXISTS agent_node_usage_removed_nodes (
         node_id INTEGER PRIMARY KEY,
         mesh_id INTEGER NOT NULL,
