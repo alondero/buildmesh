@@ -564,7 +564,7 @@ fn start(
 
     let (tx, rx) = mpsc::sync_channel(1);
     let path_for_callback = log_path.clone();
-    let config: Config = crate::commands::file_watcher::change_watcher_config();
+    let config: Config = crate::services::fs_watch::change_watcher_config();
     let mut watcher = RecommendedWatcher::new(
         move |result| match result {
             Ok(_) => {

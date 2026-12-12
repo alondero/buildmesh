@@ -285,12 +285,14 @@ content changes only. notify 9's `Config::default()` also reports
 read-only opens included. On Linux a watcher whose consumer reads the watched
 tree then wakes itself: a refetch's own directory walk re-triggered
 `GIT_CHANGED`, and `services::muse_watcher` re-read its session log in a busy
-loop. `change_watcher_config` keeps `CORE` (create, modify, remove, rename)
-and `ACCESS_CLOSE` (close-after-write, so a writer that raises no modify event
-is still seen) and drops the opens; both watchers use it.
-`file_watcher_change_tests.rs` pins the default's behaviour and the fix. The
-Windows and macOS backends do not raise access events, so the mask is not
-expected to change behaviour there.
+loop. `services::fs_watch::change_watcher_config` keeps `CORE` (create,
+modify, remove, rename) and `ACCESS_CLOSE` (close-after-write, so a writer that
+raises no modify event is still seen) and drops the opens. Every production
+notify watcher builds from it: `fs_watch_tests.rs` scans the crate's
+production sources on every platform and fails on a watcher built any other
+way, and its Linux-only `inotify` cases pin the default's behaviour and the
+fix. The Windows and macOS backends do not raise access events, so the mask is
+not expected to change behaviour there.
 
 Two consequences for surfaces. A surface that asserts a *state* (a clean
 count, "No changes") must render unavailable explicitly with a retry. A
