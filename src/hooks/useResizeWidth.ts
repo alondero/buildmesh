@@ -1,14 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 
 export function useResizeWidth<T extends HTMLElement>(): [number, (element: T | null) => void] {
-  const [width, setWidth] = useState<number>(Infinity);
+  const [width, setWidth] = useState<number>(0);
   const [element, setElement] = useState<T | null>(null);
 
   const ref = useCallback((node: T | null) => {
     setElement(node);
     if (!node) return;
-    const measured = node.getBoundingClientRect().width;
-    if (measured > 0) setWidth(measured);
+    setWidth(node.getBoundingClientRect().width);
   }, []);
 
   useEffect(() => {

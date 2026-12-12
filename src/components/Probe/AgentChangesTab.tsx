@@ -35,6 +35,7 @@ export function AgentChangesTab() {
   // the user later focuses a different node or project.
   const handleOpenFile = (filePath: string) =>
     openDiff({
+      view: 'file',
       filePath,
       rootPath: activePath,
       nodeId: activeNodeId,
@@ -51,10 +52,11 @@ export function AgentChangesTab() {
         nodeId={activeNodeId}
         rootPath={activePath}
         selectedFile={
-          activeDiffFile?.nodeId === activeNodeId &&
+          activeDiffFile !== null &&
+          activeDiffFile.source === 'base' &&
+          activeDiffFile.nodeId === activeNodeId &&
           activeDiffFile.meshId === activeMeshId &&
-          activeDiffFile.rootPath === activePath &&
-          activeDiffFile.source === 'base'
+          activeDiffFile.rootPath === activePath
             ? activeDiffFile.filePath
             : null
         }

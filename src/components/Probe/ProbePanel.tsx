@@ -1,5 +1,5 @@
 import { Suspense, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
-import { useUIStore, type ProbeTab } from '../../stores/uiStore';
+import { useUIStore } from '../../stores/uiStore';
 import { useMeshStore } from '../../stores/meshStore';
 import { getMeshColor } from '../../lib/meshColors';
 import { enterMesh } from '../../lib/navigation';
@@ -9,6 +9,7 @@ import {
   PROBE_TAB_ORDER,
   type ProbeContext,
   type ProbeTabDefinition,
+  type ProbeTab,
 } from '../../lib/probeContext';
 import { useProbeResize, PROBE_PANEL_BOUNDS } from './useProbeResize';
 import { useResizeWidth } from '../../hooks/useResizeWidth';
@@ -86,7 +87,7 @@ function ProbePanelContent() {
   }, [measurePanel]);
   const resolveWidth = useCallback((next: number) => preferredDockWidth(panelRef.current, next), []);
   const { width: bodyWidth, isResizing, handleMouseDown, setWidth: setBodyWidth } = useProbeResize(undefined, resolveWidth);
-  const renderedWidth = Number.isFinite(measuredWidth) ? measuredWidth : bodyWidth;
+  const renderedWidth = measuredWidth > 0 ? measuredWidth : bodyWidth;
   // Scope comes from the shared resolver so Host probes never inherit a Mesh name.
   const context = useProbeContext();
   const mesh = useMeshStore(state => context.lens === 'host' || context.activeMeshId === null

@@ -1,6 +1,6 @@
 import { GridScrollViewport } from './GridScrollViewport';
 import { Fragment, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
-import { useAgentNodeStore, type AgentNode } from '../../stores/agentNodeStore';
+import { useAgentNodeStore } from '../../stores/agentNodeStore';
 import { useNodeActivityStore } from '../../stores/nodeActivityStore';
 import { useScope } from '../../hooks/useScope';
 import { useGridLayoutStore, resolveLayout } from '../../stores/gridLayoutStore';
@@ -12,6 +12,7 @@ import { useActiveCardScroll } from './useActiveCardScroll';
 import { useGridResizeFloor } from './useGridResizeFloor';
 import { Separator } from '../shared/Separator';
 import { clampResizeAdjacentPair, minPaneSizePx } from './paneResize';
+import type { AgentNode } from '../../types/generated/AgentNode';
 
 interface GridSplitterProps {
   nodes: readonly AgentNode[];

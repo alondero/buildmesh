@@ -19,8 +19,8 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, act, fireEvent } from '@testing-library/react';
-import { useAgentNodeStore, type AgentNode } from '../../src/stores/agentNodeStore';
-import { useMeshStore, type Mesh } from '../../src/stores/meshStore';
+import { useAgentNodeStore } from '../../src/stores/agentNodeStore';
+import { useMeshStore } from '../../src/stores/meshStore';
 import { useUIStore } from '../../src/stores/uiStore';
 
 if (!('ResizeObserver' in globalThis)) {
@@ -162,6 +162,8 @@ vi.mock('@xterm/addon-unicode11', () => ({
 
 import { AgentTerminal, terminalManager } from '../../src/components/Terminal/Terminal';
 import { seedAgentNodes } from '../unit/helpers/seedAgentNodes';
+import type { AgentNode } from '../../src/types/generated/AgentNode';
+import type { Mesh } from '../../src/types/generated/Mesh';
 
 // 'running' (not 'idle') so the auto-spawn effect stays out of the way — we
 // only care about the focus lifecycle here.

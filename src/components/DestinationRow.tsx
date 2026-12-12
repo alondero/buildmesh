@@ -1,14 +1,15 @@
-import type { ComponentType, ComponentPropsWithoutRef } from 'react';
+import type { ComponentType, ComponentPropsWithoutRef, ReactNode } from 'react';
 
 type DestinationRowProps = Omit<ComponentPropsWithoutRef<'button'>, 'children' | 'title'> & {
   icon: ComponentType<{ className?: string }>;
   label: string;
   description?: string;
   active?: boolean;
+  trailing?: ReactNode;
 };
 
 /** Presentation only: the disclosure or combobox keeps ownership of focus. */
-export function DestinationRow({ icon: Icon, label, description, active = false, className = '', ...props }: DestinationRowProps) {
+export function DestinationRow({ icon: Icon, label, description, active = false, trailing, className = '', ...props }: DestinationRowProps) {
   return (
     <button
       {...props}
@@ -23,6 +24,7 @@ export function DestinationRow({ icon: Icon, label, description, active = false,
     >
       <Icon className="h-4 w-4 shrink-0 text-text-secondary" />
       <span className="min-w-0 flex-1 truncate font-medium">{label}</span>
+      {trailing}
     </button>
   );
 }
