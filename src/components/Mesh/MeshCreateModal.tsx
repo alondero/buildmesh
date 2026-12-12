@@ -375,9 +375,6 @@ export function MeshCreateModal({ onClose, defaultColor }: MeshCreateModalProps)
     createInFlight.current = true;
     setCreating(true);
     setFailure(null);
-    // Issue #3051 — Mesh actions reject instead of resolving a failure
-    // sentinel, so the request's own outcome is captured here (this request's
-    // message, not whatever the shared error slot holds by the time this runs).
     let created: Mesh | null = null;
     let failureMessage: string | null = null;
     try {

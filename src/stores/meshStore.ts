@@ -52,10 +52,6 @@ interface MeshState {
   error: string | null;
   fetchMeshes: () => Promise<void>;
   refreshMeshes: () => Promise<void>;
-  // Issue #3051 — one failure contract for every mutating Mesh action: the
-  // action records the message on `error` and rejects with the backend error.
-  // No action reports a failure by resolving a sentinel (`false`,
-  // `{ error }`) or by resolving silently, so a caller handles one outcome.
   addMesh: () => Promise<void>;
   createMesh: (
     name: string,
@@ -306,6 +302,7 @@ export const useMeshStore = create<MeshState>((set, get) => {
     if (failure !== null) {
       readsDroppedDuringReorder = 0;
       await useMeshStore.getState().fetchMeshes();
+      set({ error: formatError(failure) });
       throw failure;
     }
     if (pendingReorders === 0 && readsDroppedDuringReorder > 0) {

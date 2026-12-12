@@ -696,9 +696,7 @@ describe('a failed repository creation (issue #2794)', () => {
     await screen.findByText(ACCESS_DENIED);
 
     // A different request fails afterwards and takes over the shared error
-    // slot. The dialog must still report ITS OWN request's result. (Mesh
-    // actions reject on failure — issue #3051 — so the overlap is asserted on
-    // the rejection.)
+    // slot. The dialog must still report ITS OWN request's result.
     await expect(useMeshStore.getState().addMesh()).rejects.toThrow('another request failed');
     expect(useMeshStore.getState().error).toContain('another request failed');
     expect(screen.getByText(ACCESS_DENIED)).toBeTruthy();

@@ -277,9 +277,6 @@ export function ProjectSettingsTab() {
   // flash).
   const handleDelete = async () => {
     if (activeMeshId === null) return;
-    // Issue #3051 — Mesh actions reject on failure instead of resolving a
-    // sentinel. The Mesh survives a failure, so keep this destination and the
-    // confirm dialog open and say why.
     try {
       await deleteMesh(activeMeshId);
     } catch (e) {

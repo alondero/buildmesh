@@ -44,8 +44,6 @@ export function selectVisibleOperations(operations: CloneOperation[]): CloneOper
 
 export const useCloneActivityStore = create<CloneActivityState>((set, get) => {
   async function runClone(operation: CloneOperation): Promise<void> {
-    // Issue #3051 — the Mesh actions reject on failure, so the operation's
-    // outcome is derived from the rejection instead of a `{ error }` result.
     let cloned: { id: number; name: string } | null = null;
     let failure: string | null = null;
     try {

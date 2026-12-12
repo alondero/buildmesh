@@ -213,9 +213,6 @@ export function Sidebar() {
     const activeIndex = meshes.findIndex(p => p.id === active.id);
     const overIndex = meshes.findIndex(p => p.id === over.id);
     if (activeIndex === -1 || overIndex === -1) return;
-    // Issue #3051 — a failed reorder rejects instead of resolving. The store
-    // has already restored the persisted order, so report the failure rather
-    // than leave an unhandled rejection behind the drag.
     void reorderMeshes(active.id as number, overIndex).catch((e: unknown) => {
       addToast('Mesh', formatError(e), 'error');
     });

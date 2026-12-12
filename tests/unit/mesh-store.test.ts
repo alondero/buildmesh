@@ -1022,16 +1022,7 @@ describe('useMeshStore', () => {
     });
   });
 
-  // ---- Issue #3051: one failure contract -------------------------------
-  //
-  // Every mutating Mesh action reports a failure the same way: the message is
-  // recorded on `error` and the action rejects. No action resolves `false` or
-  // a `{ error }` payload, so a caller only has one outcome to handle.
   describe('failure contract (#3051)', () => {
-    // `reorderMeshes` recovers by re-reading the collection, and that read
-    // clears the error slot on success — the failure still reaches the caller
-    // as a rejection, which is the contract. Every other action leaves its
-    // message on `error` as well.
     const cases: Array<{ action: string; command: string; run: () => Promise<unknown>; recordsError?: boolean }> = [
       { action: 'addMesh', command: 'add_mesh', run: () => useMeshStore.getState().addMesh() },
       { action: 'createMesh', command: 'create_mesh', run: () => useMeshStore.getState().createMesh('m', '/m') },
@@ -1040,7 +1031,7 @@ describe('useMeshStore', () => {
       { action: 'updateMeshLayout', command: 'update_mesh_layout', run: () => useMeshStore.getState().updateMeshLayout(1, 'single') },
       { action: 'updateMeshName', command: 'update_mesh_name', run: () => useMeshStore.getState().updateMeshName(1, 'renamed') },
       { action: 'updateMeshColor', command: 'update_mesh_color', run: () => useMeshStore.getState().updateMeshColor(1, '#fff') },
-      { action: 'reorderMeshes', command: 'update_mesh_positions', run: () => useMeshStore.getState().reorderMeshes(2, 0), recordsError: false },
+      { action: 'reorderMeshes', command: 'update_mesh_positions', run: () => useMeshStore.getState().reorderMeshes(2, 0) },
     ];
 
     it.each(cases)('$action records the failure and rejects', async ({ command, run, recordsError = true }) => {
