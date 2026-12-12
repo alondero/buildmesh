@@ -82,10 +82,11 @@ whatever padding surrounds its glyph. Give a quiet control its hover with the
 surface token rather than a colour rule: an inherited colour does not reach a
 child that sets its own. Recovery actions remain visible in
 waiting and failed rows. First-session guidance presents repository, runtime
-and session readiness before advanced shortcuts. Use a solid accent and
-inverse text for the primary action, bordered secondary actions, and the
-surface hover tokens for quiet controls. Existing reduced-motion rules apply
-to feedback and transitions on these surfaces.
+and session readiness before advanced shortcuts. Use the accent-cyan action
+fill with `text-on-accent-cyan` for the primary action (see
+[Buttons](#buttons)), bordered secondary actions, and the surface hover tokens
+for quiet controls. Existing reduced-motion rules apply to feedback and
+transitions on these surfaces.
 
 ### Affordances and progressive disclosure
 
@@ -477,14 +478,28 @@ it is updated too.
 
 ### Buttons
 
-- **Primary (desktop forms/dialogs):** `bg-bg-selection`, `text-text-primary`,
-  `font-medium`, a `border-accent-cyan` hairline and `rounded-md`. Hover uses
-  `bg-bg-card-hover`. The selection surface and accent border distinguish
-  Save/Create/Apply from Cancel without sacrificing text contrast in either
-  theme. Use one primary action per decision; Copy and other supporting
-  actions use the secondary treatment. Existing solid accent fills use
-  `text-inverse`; agent and destructive actions retain their semantic colours.
-  Disabled controls have no pointer affordance.
+- **Primary (desktop forms/dialogs):** one action per decision takes the
+  accent-cyan fill — `bg-accent-cyan/80 text-on-accent-cyan border
+  border-accent-cyan rounded-md font-medium`, hover `bg-accent-cyan`, pressed
+  `bg-accent-blue` — so Save/Create/Apply is the filled control and Cancel is
+  bordered. The label token is `on-accent-cyan` in both themes; `text-inverse`
+  is the wrong label on a cyan fill (issue #2775). Copy and other supporting
+  actions take the secondary treatment. A disabled filled button restyles to
+  `bg-bg-card-hover text-text-muted` and has no pointer affordance. Named
+  exceptions, and nothing else:
+  - **Destructive** primary actions fill with `bg-destructive/80` and
+    `text-on-destructive`.
+  - **Agent actions** keep violet: the graphic `accent-violet` for the icon,
+    and `accent-violet-strong` for the label, the link and the primary action
+    inside a violet-text surface (see [Accents](#accents)).
+  - **Low-emphasis calls to action inside a card, banner or settings row** —
+    the update prompt's Download/Retry and the remote-access Enable button —
+    use the accent tint `bg-accent-cyan/10 text-accent-cyan
+    border-accent-cyan/20`. They are secondary to the surface's own decision,
+    not the dialog primary.
+  - `bg-bg-selection` is a **state** fill for selected rows, menu items and
+    active filters ([Menus and list rows](#menus-and-list-rows)); it is never
+    the fill of a primary action.
 - **Ghost/secondary:** transparent fill, `border-border-strong` hairline,
   `text-text-secondary`; hover raises to `bg-bg-card-hover` +
   `text-text-primary`.
@@ -714,14 +729,22 @@ specificity and import order; custom properties don't.
 ## Accessibility
 
 - WCAG AA (4.5:1) is the floor for body text; 3:1 for non-text UI
-  (focus rings, borders that carry meaning).
+  (focus rings, borders that carry meaning). The 4.5:1 floor is measured for
+  the covered compositions listed below. The 3:1 non-text floor has **no
+  executable check** — the composited contrast of a 1px hairline or a glyph
+  edge is measured nowhere in the suite — so it rests on review, including a
+  rendered or native pass where it matters.
 - Text can be enlarged by the user without breaking the layout: the interface
-  text setting scales the type tokens from 100% to 150% while `rem`, spacing
-  and control sizes stay put, the text-density setting picks which type ladder
-  renders (13px functional labels, or Compact's 11px ones), and past 150%
-  the window zoom scales the whole native webview so nothing has to be
-  re-flowed to fit (see [Typography](#typography)).
-- The contract is executable: `tests/unit/theme-tokens-contrast.test.ts` and
+  text setting scales the type tokens from 100% to 150% (`TEXT_SCALE_MAX` in
+  `src/lib/textScale.ts`) while `rem`, spacing and control sizes stay put, and
+  the text-density setting picks which type ladder renders (13px functional
+  labels, or Compact's 11px ones). 150% is the shipped ceiling, chosen because
+  the dense chrome clips rather than reflows past it; the mobile SPA and the
+  Android client have their own scales. **Native window zoom at 200% is not
+  claimed**: no test or rendered audit establishes it, so it stays unverified
+  until one does.
+- Some of the contract is executable, and each check is only as wide as it
+  says. **Token checks** — `tests/unit/theme-tokens-contrast.test.ts` and
   `tests/unit/theme-tokens-light-contrast.test.ts` recompute contrast from
   the CSS and fail the build if a token regresses; a static list in the same
   test pins load-bearing text to `text-secondary`. Token-only checks compare a
@@ -754,6 +777,18 @@ specificity and import order; custom properties don't.
   states of both themes (issue #2775). The pre-fix recipe — white on
   `status-error`, white on `accent-cyan` — is measured in the same file and
   asserted to FAIL, so the check cannot pass for the wrong reason.
+- **Coverage limits.** What the checks above do *not* establish: a token pair
+  measured against a neutral surface is not a measurement of a composed
+  component (a Mesh tint, a wash, a gradient, or a translucent fill over an
+  unknown panel); text measured in jsdom is not a rendered-browser
+  measurement; and the native webview, OS text scaling, the Windows and macOS
+  renderers, and the phone's own rendering sit outside every jsdom test. A
+  passing suite means "no covered composition regressed", not "every screen is
+  AA". A surface the suites do not cover needs a rendered or native check
+  before a claim about it can be made; browser-scenario tooling is tracked by
+  #2622 and top-level mock coverage by #1540. Rendered evidence is gathered
+  with the UI verification skill (`.claude/skills/verify-ui/SKILL.md`) and
+  recorded in the change's evidence, never inferred from a green suite.
 - `scripts/check-agent-diff.mjs` flags new bare radius classes in components;
   justified exceptions use an `allow-bare-rounded` marker.
 - Keyboard focus is always visible: 1.5px accent-cyan outline on button-like
@@ -770,10 +805,22 @@ specificity and import order; custom properties don't.
   `[role='separator']:focus-visible` rule in `App.css` does not reach it
   either — that rule sits in the `base` layer, and Tailwind's `utilities`
   layer (where `outline-none` lives) is applied after it.
-- Colour is never the only signal — statuses always carry a text label on the
-  card title bar, and the circle's shape (solid, hollow, dashed, slashed,
-  half-filled, ringed dot, thin, cross) carries its own meaning so a reader
-  who cannot rely on colour can still tell them apart.
+- Colour is never the only signal, but each surface promises a different
+  thing, and the promise is not "status text is always visible". The title-bar
+  glyph is `role="img"` with the status name as its accessible name and the
+  status detail as its tooltip (`src/components/shared/NodeStatusGlyph.tsx`);
+  it paints no visible status text. The actionable-outcome chip beside it
+  paints its visible label only when the header is at least
+  `HEADER_TIER_BREAKPOINTS.attentionLabel` (500px) wide; a narrower header
+  keeps the glyph, the accessible name and the tooltip. Status **text** is
+  rendered in the Agent History rows (the status label as text,
+  `src/components/Probe/AgentHistoryTab.tsx`) and in the Activity tab list,
+  which prints the status words. The Activity tab strip, the sidebar and the
+  mesh summary use the glyph or the dot, with the status named in a tooltip. The circle's shape (solid,
+  hollow, dashed, slashed, half-filled, ringed dot, thin, cross) carries its
+  own meaning so a reader who cannot rely on colour can still tell them apart.
+  Putting visible status text back into narrow grid headers is a usability
+  follow-up tracked by #2420; this document does not promise it today.
 
   The mesh colour picker is the same rule one level down: the selected
   swatch carries a **checkmark** as well as a ring, so the selection does
@@ -789,12 +836,14 @@ specificity and import order; custom properties don't.
   The actual shape+colour collision set in `STATUS_CONFIG` is exactly two
   pairs, both deliberate:
   - `pending` and `spawning` — the same "starting" state mirrored from
-    two code paths; same dashed ring, same muted colour. The card title bar
-    always paints "Starting…" as a label, so the sidebar reads them
-    identically and that is by design.
+    two code paths; same dashed ring, same muted colour. They read
+    identically wherever only the glyph or the dot is shown — the title bar,
+    the tab strip and the sidebar — and share their label ("Starting…") in
+    the places that paint status text, Agent History and the Activity tab
+    list. That is by design.
   - `completed` and `ready` — pre-existing ✓/green grouping; both render
-    the green ringed dot. The card title bar always paints the label as
-    text, so the sidebar collision is bounded to this one pair.
+    the green ringed dot. Status text is painted in the same places, so the
+    collision is bounded to this one pair.
 
   Every other pair must differ in either shape or colour. A test in
   `tests/unit/node-status-glyph.test.tsx` guards that a future change
