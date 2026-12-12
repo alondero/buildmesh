@@ -280,6 +280,38 @@ vi.mock('@tauri-apps/api/event', () => ({
   }),
 }));
 
+
+const DEFAULT_TEST_VIEWPORT_PX = 3000;
+if (typeof window.matchMedia !== 'function') {
+  const stubMatchMedia = (query: string): MediaQueryList => {
+    const min = /\(min-width:\s*(\d+)px\)/.exec(query);
+    const listeners = new Set<(event: MediaQueryListEvent) => void>();
+    return {
+      matches: min ? DEFAULT_TEST_VIEWPORT_PX >= Number(min[1]) : false,
+      media: query,
+      onchange: null,
+      addEventListener: (_type: string, listener: (event: MediaQueryListEvent) => void) => {
+        listeners.add(listener);
+      },
+      removeEventListener: (_type: string, listener: (event: MediaQueryListEvent) => void) => {
+        listeners.delete(listener);
+      },
+      addListener: (listener: (event: MediaQueryListEvent) => void) => {
+        listeners.add(listener);
+      },
+      removeListener: (listener: (event: MediaQueryListEvent) => void) => {
+        listeners.delete(listener);
+      },
+      dispatchEvent: () => false,
+    } as unknown as MediaQueryList;
+  };
+  Object.defineProperty(window, 'matchMedia', {
+    value: stubMatchMedia,
+    writable: true,
+    configurable: true,
+  });
+}
+
 // xterm.js Mocks
 
 // Mock Terminal class - must work with 'new Terminal(options)'
