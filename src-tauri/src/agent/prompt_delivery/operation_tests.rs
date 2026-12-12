@@ -1,5 +1,5 @@
 use super::*;
-use crate::agent::provider::adapters::{ANTHROPIC, CODEX, DEVIN, MUSE, PERCH};
+use crate::agent::provider::adapters::{AGY, ANTHROPIC, CODEX, DEVIN, MUSE, PERCH};
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 
@@ -120,8 +120,14 @@ impl DeliveryIo for ScriptedIo {
     fn raw_output(&self, since: u64) -> String {
         self.output.raw_snapshot(since)
     }
-    fn receipt_accepted(&self) -> Option<bool> {
-        self.receipt.get()
+    fn receipt_observation(&self) -> Option<ReceiptObservation> {
+        self.receipt.get().map(|accepted| {
+            if accepted {
+                ReceiptObservation::Accepted
+            } else {
+                ReceiptObservation::AuthoritativePending
+            }
+        })
     }
 }
 
@@ -705,16 +711,583 @@ fn split_paste_matching_uses_the_delivery_clock_and_stops_at_its_deadline() {
     );
 }
 
+fn create_agy_receipt_node(path: &str) -> crate::models::AgentNode {
+    let mesh = crate::db::create_mesh("agy receipt", path).unwrap();
+    crate::db::create_agent_node(crate::db::NewAgentNode {
+        mesh_id: mesh.id,
+        name: "agy reviewer",
+        path,
+        branch: "main",
+        env: crate::models::EnvType::Windows,
+        provider: "agy",
+        worktree_name: None,
+        source_issue: None,
+        source_pr: None,
+        source_pr_pinned_sha: None,
+        use_worktree: false,
+        head_repo_owner: None,
+        head_repo_clone_url: None,
+        worktree_path: None,
+        spawn_configuration: None,
+    })
+    .unwrap()
+}
+
+#[test]
+fn agy_prefill_receipt_accepts_the_transcript_user_input_after_late_session_capture() {
+    let _db = crate::db::test_support::isolated();
+    let _env_guard = crate::env::ENV_LOCK
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    let temp = tempfile::TempDir::new().unwrap();
+    let gemini_home = temp.path().join("gemini");
+    crate::env::with_env_vars(&[("GEMINI_HOME", Some(gemini_home.as_os_str()))], || {
+        let path = std::env::temp_dir().join("agy-receipt-node");
+        let path = path.to_string_lossy().to_string();
+        let node = create_agy_receipt_node(&path);
+        let prompt =
+            "Read and follow the complete task brief in this file: C:/runs/reviewer.prompt.md";
+        let receipt = AGY
+            .prompt_acceptance_receipt(
+                node.id,
+                prompt,
+                crate::agent::provider::PromptAcceptanceContext::StartupPrefill,
+            )
+            .unwrap()
+            .expect("startup prefill receipt must tolerate late AGY session discovery");
+        assert!(!receipt.accepted());
+
+        let session = "4c00ded8-0d87-46ac-9229-72e2989a8d87";
+        crate::db::update_cli_session_id(node.id, session).unwrap();
+        let logs = gemini_home
+            .join("antigravity-cli")
+            .join("brain")
+            .join(session)
+            .join(".system_generated")
+            .join("logs");
+        std::fs::create_dir_all(&logs).unwrap();
+        let transcript = logs.join("transcript.jsonl");
+        let user_record = serde_json::json!({
+            "step_index": 0,
+            "source": "USER_EXPLICIT",
+            "type": "USER_INPUT",
+            "status": "DONE",
+            "created_at": "2026-12-11T20:25:51Z",
+            "content": format!("<USER_REQUEST>\n{prompt}\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nlocal time\n</ADDITIONAL_METADATA>")
+        });
+        std::fs::write(
+            &transcript,
+            format!("{}\n", serde_json::to_string(&user_record).unwrap()),
+        )
+        .unwrap();
+
+        assert!(
+            receipt.accepted(),
+            "AGY's durable USER_INPUT transcript step proves the prefill was accepted even when the TUI stays quiet"
+        );
+    });
+}
+
+#[test]
+fn quiet_agy_prefill_delivery_is_acknowledged_by_the_transcript_receipt() {
+    let _db = crate::db::test_support::isolated();
+    let _env_guard = crate::env::ENV_LOCK
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    let temp = tempfile::TempDir::new().unwrap();
+    let gemini_home = temp.path().join("gemini");
+    crate::env::with_env_vars(&[("GEMINI_HOME", Some(gemini_home.as_os_str()))], || {
+        let path = std::env::temp_dir().join("agy-quiet-prefill-node");
+        let path = path.to_string_lossy().to_string();
+        let node = create_agy_receipt_node(&path);
+        let session = "4c00ded8-0d87-46ac-9229-72e2989a8d87";
+        crate::db::update_cli_session_id(node.id, session).unwrap();
+        let logs = gemini_home
+            .join("antigravity-cli")
+            .join("brain")
+            .join(session)
+            .join(".system_generated")
+            .join("logs");
+        std::fs::create_dir_all(&logs).unwrap();
+        let transcript = logs.join("transcript.jsonl");
+        let prompt =
+            "Read and follow the complete task brief in this file: C:/runs/reviewer.prompt.md";
+        let (registry, writes) = crate::agent::process::testing::capturing_registry(node.id);
+        registry
+            .get(&node.id)
+            .unwrap()
+            .delivery_output
+            .record(prompt, Instant::now() - Duration::from_millis(1_600));
+        let writer = std::thread::spawn({
+            let transcript = transcript.clone();
+            move || {
+                if writes.recv_timeout(Duration::from_secs(5)).is_err() {
+                    return;
+                }
+                let user_record = serde_json::json!({
+                    "step_index": 0,
+                    "source": "USER_EXPLICIT",
+                    "type": "USER_INPUT",
+                    "status": "DONE",
+                    "created_at": "2026-12-11T20:25:51Z",
+                    "content": format!("<USER_REQUEST>\n{prompt}\n</USER_REQUEST>")
+                });
+                std::fs::write(
+                    &transcript,
+                    format!("{}\n", serde_json::to_string(&user_record).unwrap()),
+                )
+                .unwrap();
+            }
+        });
+        let prepared = PreparedPrompt::for_adapter(node.id, &AGY, prompt);
+        let result = deliver(
+            &registry,
+            &AGY,
+            DeliveryRequest {
+                prompt: &prepared,
+                mode: DeliveryMode::Prefilled,
+                observation: ObservationRequirement::Required,
+                expected_input: None,
+                still_current: &|| Ok(true),
+            },
+        );
+        registry.kill_session(node.id);
+        writer.join().unwrap();
+
+        assert_eq!(result.stop, None, "{result:?}");
+        assert_eq!(
+            result.progress,
+            DeliveryProgress::AcceptanceObserved { attempts: 1 }
+        );
+    });
+}
+
+#[test]
+fn quiet_agy_prefill_delivery_discovers_the_session_from_the_acceptance_transcript() {
+    let _db = crate::db::test_support::isolated();
+    let _env_guard = crate::env::ENV_LOCK
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    let temp = tempfile::TempDir::new().unwrap();
+    let gemini_home = temp.path().join("gemini");
+    crate::env::with_env_vars(&[("GEMINI_HOME", Some(gemini_home.as_os_str()))], || {
+        let path = temp.path().join("agy-discovered-node");
+        let path = path.to_string_lossy().to_string();
+        let node = create_agy_receipt_node(&path);
+        let session = "79b18ed4-fc58-4f0e-a5f2-c1b8a5e4d301";
+        let logs = gemini_home
+            .join("antigravity-cli")
+            .join("brain")
+            .join(session)
+            .join(".system_generated")
+            .join("logs");
+        let transcript = logs.join("transcript.jsonl");
+        let prompt =
+            "Read and follow the complete task brief in this file: C:/runs/reviewer.prompt.md";
+        let (registry, writes) = crate::agent::process::testing::capturing_registry(node.id);
+        registry
+            .get(&node.id)
+            .unwrap()
+            .delivery_output
+            .record(prompt, Instant::now() - Duration::from_millis(1_600));
+        let writer = std::thread::spawn({
+            let prompt = prompt.to_owned();
+            move || loop {
+                match writes.recv_timeout(Duration::from_secs(5)) {
+                    Ok(_) => {
+                        std::fs::create_dir_all(&logs).unwrap();
+                        let user_record = serde_json::json!({
+                            "step_index": 0,
+                            "source": "USER_EXPLICIT",
+                            "type": "USER_INPUT",
+                            "status": "DONE",
+                            "created_at": chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+                            "content": format!("<USER_REQUEST>\n{prompt}\n</USER_REQUEST>")
+                        });
+                        std::fs::write(
+                            &transcript,
+                            format!("{}\n", serde_json::to_string(&user_record).unwrap()),
+                        )
+                        .unwrap();
+                    }
+                    Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+                    Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+                }
+            }
+        });
+        let prepared = PreparedPrompt::for_adapter(node.id, &AGY, prompt);
+        let result = deliver(
+            &registry,
+            &AGY,
+            DeliveryRequest {
+                prompt: &prepared,
+                mode: DeliveryMode::Prefilled,
+                observation: ObservationRequirement::Required,
+                expected_input: None,
+                still_current: &|| Ok(true),
+            },
+        );
+        registry.kill_session(node.id);
+        writer.join().unwrap();
+
+        assert_eq!(result.stop, None, "{result:?}");
+        assert_eq!(
+            result.progress,
+            DeliveryProgress::AcceptanceObserved { attempts: 1 }
+        );
+    });
+}
+
+#[test]
+fn unarmed_agy_prefill_receipt_still_allows_fresh_terminal_acknowledgement() {
+    let _db = crate::db::test_support::isolated();
+    let _env_guard = crate::env::ENV_LOCK
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    let temp = tempfile::TempDir::new().unwrap();
+    let gemini_home = temp.path().join("gemini");
+    crate::env::with_env_vars(&[("GEMINI_HOME", Some(gemini_home.as_os_str()))], || {
+        let path = temp.path().join("agy-terminal-acknowledged-node");
+        let path = path.to_string_lossy().to_string();
+        let node = create_agy_receipt_node(&path);
+        let prompt =
+            "Read and follow the complete task brief in this file: C:/runs/reviewer.prompt.md";
+        let (registry, writes) = crate::agent::process::testing::capturing_registry(node.id);
+        let output = std::sync::Arc::clone(&registry.get(&node.id).unwrap().delivery_output);
+        output.record(prompt, Instant::now() - Duration::from_millis(1_600));
+        let writer = std::thread::spawn(move || loop {
+            match writes.recv_timeout(Duration::from_secs(5)) {
+                Ok(_) => output.record("agent is working", Instant::now()),
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+            }
+        });
+        let prepared = PreparedPrompt::for_adapter(node.id, &AGY, prompt);
+        let result = deliver(
+            &registry,
+            &AGY,
+            DeliveryRequest {
+                prompt: &prepared,
+                mode: DeliveryMode::Prefilled,
+                observation: ObservationRequirement::Required,
+                expected_input: None,
+                still_current: &|| Ok(true),
+            },
+        );
+        registry.kill_session(node.id);
+        writer.join().unwrap();
+
+        assert_eq!(result.stop, None, "{result:?}");
+        assert_eq!(
+            result.progress,
+            DeliveryProgress::EnterAcknowledged { attempts: 1 }
+        );
+    });
+}
+
+#[test]
+fn unmatched_armed_agy_prefill_receipt_still_allows_fresh_terminal_acknowledgement() {
+    let _db = crate::db::test_support::isolated();
+    let _env_guard = crate::env::ENV_LOCK
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    let temp = tempfile::TempDir::new().unwrap();
+    let gemini_home = temp.path().join("gemini");
+    crate::env::with_env_vars(&[("GEMINI_HOME", Some(gemini_home.as_os_str()))], || {
+        let path = temp.path().join("agy-wrongly-armed-node");
+        let path = path.to_string_lossy().to_string();
+        let node = create_agy_receipt_node(&path);
+        crate::db::update_cli_session_id(node.id, "315e3291-f6cc-4710-a528-81f9eb42621d").unwrap();
+        let prompt =
+            "Read and follow the complete task brief in this file: C:/runs/reviewer.prompt.md";
+        let (registry, writes) = crate::agent::process::testing::capturing_registry(node.id);
+        let output = std::sync::Arc::clone(&registry.get(&node.id).unwrap().delivery_output);
+        output.record(prompt, Instant::now() - Duration::from_millis(1_600));
+        let writer = std::thread::spawn(move || loop {
+            match writes.recv_timeout(Duration::from_secs(5)) {
+                Ok(_) => output.record("agent is working", Instant::now()),
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+            }
+        });
+        let prepared = PreparedPrompt::for_adapter(node.id, &AGY, prompt);
+        let result = deliver(
+            &registry,
+            &AGY,
+            DeliveryRequest {
+                prompt: &prepared,
+                mode: DeliveryMode::Prefilled,
+                observation: ObservationRequirement::Required,
+                expected_input: None,
+                still_current: &|| Ok(true),
+            },
+        );
+        registry.kill_session(node.id);
+        writer.join().unwrap();
+
+        assert_eq!(result.stop, None, "{result:?}");
+        assert_eq!(
+            result.progress,
+            DeliveryProgress::EnterAcknowledged { attempts: 1 }
+        );
+    });
+}
+
+#[test]
+fn restarted_agy_prefill_discovery_ignores_a_pre_restart_transcript() {
+    let _db = crate::db::test_support::isolated();
+    let _env_guard = crate::env::ENV_LOCK
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    let temp = tempfile::TempDir::new().unwrap();
+    let gemini_home = temp.path().join("gemini");
+    crate::env::with_env_vars(&[("GEMINI_HOME", Some(gemini_home.as_os_str()))], || {
+        let path = temp.path().join("agy-restarted-node");
+        let path = path.to_string_lossy().to_string();
+        let node = create_agy_receipt_node(&path);
+        crate::db::write_conn()
+            .execute(
+                "UPDATE agent_nodes SET created_at = '2026-12-10T00:00:00Z' WHERE id = ?1",
+                rusqlite::params![node.id],
+            )
+            .unwrap();
+        crate::db::clear_cli_session_id(node.id).unwrap();
+        let session = "93f836b1-ca83-4aea-9f7f-9cf8c028cfc9";
+        let logs = gemini_home
+            .join("antigravity-cli")
+            .join("brain")
+            .join(session)
+            .join(".system_generated")
+            .join("logs");
+        std::fs::create_dir_all(&logs).unwrap();
+        let prompt = "Continue the restarted task";
+        let user_record = serde_json::json!({
+            "step_index": 0,
+            "source": "USER_EXPLICIT",
+            "type": "USER_INPUT",
+            "status": "DONE",
+            "created_at": (chrono::Utc::now() - chrono::Duration::hours(1)).to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+            "content": format!("<USER_REQUEST>\n{prompt}\n</USER_REQUEST>")
+        });
+        std::fs::write(
+            logs.join("transcript.jsonl"),
+            format!("{}\n", serde_json::to_string(&user_record).unwrap()),
+        )
+        .unwrap();
+
+        let receipt = AGY
+            .prompt_acceptance_receipt(
+                node.id,
+                prompt,
+                crate::agent::provider::PromptAcceptanceContext::StartupPrefill,
+            )
+            .unwrap()
+            .expect("startup prefill receipt");
+        assert!(
+            !receipt.accepted(),
+            "a transcript written before this session restart is not acceptance evidence for the new process"
+        );
+    });
+}
+
+#[test]
+fn startup_agy_prefill_receipt_remains_advisory_before_acceptance() {
+    let _db = crate::db::test_support::isolated();
+    let _env_guard = crate::env::ENV_LOCK
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    let temp = tempfile::TempDir::new().unwrap();
+    let gemini_home = temp.path().join("gemini");
+    crate::env::with_env_vars(&[("GEMINI_HOME", Some(gemini_home.as_os_str()))], || {
+        let path = temp.path().join("agy-advisory-node");
+        let path = path.to_string_lossy().to_string();
+        let node = create_agy_receipt_node(&path);
+        crate::db::update_cli_session_id(node.id, "315e3291-f6cc-4710-a528-81f9eb42621d").unwrap();
+        let receipt = AGY
+            .prompt_acceptance_receipt(
+                node.id,
+                "work on the startup task",
+                crate::agent::provider::PromptAcceptanceContext::StartupPrefill,
+            )
+            .unwrap()
+            .expect("startup prefill receipt");
+
+        assert!(
+            !receipt.authoritative(),
+            "a best-effort startup identity is positive evidence only until the prompt itself matches"
+        );
+    });
+}
+
+#[test]
+fn agy_established_turn_without_captured_identity_falls_back_to_terminal_acknowledgement() {
+    let _db = crate::db::test_support::isolated();
+    let _env_guard = crate::env::ENV_LOCK
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    let temp = tempfile::TempDir::new().unwrap();
+    let gemini_home = temp.path().join("gemini");
+    crate::env::with_env_vars(&[("GEMINI_HOME", Some(gemini_home.as_os_str()))], || {
+        let path = temp.path().join("agy-missing-identity-node");
+        let path = path.to_string_lossy().to_string();
+        let node = create_agy_receipt_node(&path);
+
+        let receipt = AGY.prompt_acceptance_receipt(
+            node.id,
+            "follow up",
+            crate::agent::provider::PromptAcceptanceContext::EstablishedTurn,
+        );
+
+        assert!(
+            matches!(receipt, Ok(None)),
+            "missing best-effort AGY identity must leave the ordinary terminal acknowledgement path available"
+        );
+    });
+}
+
+#[test]
+fn agy_established_turn_with_missing_transcripts_still_allows_fresh_terminal_acknowledgement() {
+    let _db = crate::db::test_support::isolated();
+    let _env_guard = crate::env::ENV_LOCK
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    let temp = tempfile::TempDir::new().unwrap();
+    let gemini_home = temp.path().join("gemini");
+    crate::env::with_env_vars(&[("GEMINI_HOME", Some(gemini_home.as_os_str()))], || {
+        let path = temp.path().join("agy-missing-transcripts-node");
+        let path = path.to_string_lossy().to_string();
+        let node = create_agy_receipt_node(&path);
+        crate::db::update_cli_session_id(node.id, "315e3291-f6cc-4710-a528-81f9eb42621d").unwrap();
+        let prompt = "follow up on the existing turn";
+        let (registry, writes) = crate::agent::process::testing::capturing_registry(node.id);
+        let output = std::sync::Arc::clone(&registry.get(&node.id).unwrap().delivery_output);
+        let writer = std::thread::spawn(move || loop {
+            match writes.recv_timeout(Duration::from_secs(5)) {
+                Ok(bytes) if bytes == b"\r" => output.record("agent is working", Instant::now()),
+                Ok(bytes) => {
+                    let echo = String::from_utf8_lossy(&bytes).into_owned();
+                    output.record(&echo, Instant::now());
+                }
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+            }
+        });
+        let prepared = PreparedPrompt::for_adapter(node.id, &AGY, prompt);
+        let result = deliver(
+            &registry,
+            &AGY,
+            DeliveryRequest {
+                prompt: &prepared,
+                mode: DeliveryMode::LaterTurn,
+                observation: ObservationRequirement::Required,
+                expected_input: None,
+                still_current: &|| Ok(true),
+            },
+        );
+        registry.kill_session(node.id);
+        writer.join().unwrap();
+
+        assert_eq!(result.stop, None, "{result:?}");
+        assert_eq!(
+            result.progress,
+            DeliveryProgress::EnterAcknowledged { attempts: 1 }
+        );
+    });
+}
+
+#[test]
+fn agy_receipt_accepts_the_full_transcript_when_the_short_transcript_truncates_the_prompt() {
+    let _db = crate::db::test_support::isolated();
+    let _env_guard = crate::env::ENV_LOCK
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    let temp = tempfile::TempDir::new().unwrap();
+    let gemini_home = temp.path().join("gemini");
+    crate::env::with_env_vars(&[("GEMINI_HOME", Some(gemini_home.as_os_str()))], || {
+        let path = temp.path().join("agy-long-prompt-node");
+        let path = path.to_string_lossy().to_string();
+        let node = create_agy_receipt_node(&path);
+        let session = "4c00ded8-0d87-46ac-9229-72e2989a8d87";
+        crate::db::update_cli_session_id(node.id, session).unwrap();
+        let logs = gemini_home
+            .join("antigravity-cli")
+            .join("brain")
+            .join(session)
+            .join(".system_generated")
+            .join("logs");
+        std::fs::create_dir_all(&logs).unwrap();
+        let short = logs.join("transcript.jsonl");
+        let full = logs.join("transcript_full.jsonl");
+        std::fs::write(&short, "").unwrap();
+        std::fs::write(&full, "").unwrap();
+        let prompt = format!("Review this long prompt\n{}", "detail\n".repeat(600));
+        let receipt = AGY
+            .prompt_acceptance_receipt(
+                node.id,
+                &prompt,
+                crate::agent::provider::PromptAcceptanceContext::EstablishedTurn,
+            )
+            .unwrap()
+            .expect("established AGY receipt requires the stored session");
+        let record = |content: String, truncated_fields: serde_json::Value| {
+            serde_json::json!({
+                "step_index": 0,
+                "source": "USER_EXPLICIT",
+                "type": "USER_INPUT",
+                "status": "DONE",
+                "created_at": "2026-12-11T20:25:51Z",
+                "content": content,
+                "truncated_fields": truncated_fields
+            })
+        };
+        let truncated = record(
+            format!(
+                "<USER_REQUEST>\n{}\n[... truncated ...]\n</USER_REQUEST>",
+                prompt.chars().take(1_000).collect::<String>()
+            ),
+            serde_json::json!(["content"]),
+        );
+        let complete = record(
+            format!("<USER_REQUEST>\n{prompt}\n</USER_REQUEST>"),
+            serde_json::json!([]),
+        );
+        std::fs::write(
+            &short,
+            format!("{}\n", serde_json::to_string(&truncated).unwrap()),
+        )
+        .unwrap();
+        std::fs::write(
+            &full,
+            format!("{}\n", serde_json::to_string(&complete).unwrap()),
+        )
+        .unwrap();
+
+        assert!(
+            receipt.accepted(),
+            "the untruncated transcript is the acceptance evidence when the token-efficient transcript truncates a long prompt"
+        );
+    });
+}
+
 #[test]
 fn native_receipt_preparation_is_owned_by_the_adapter_and_can_prevent_staging() {
     let _db = crate::db::test_support::isolated();
     let (id, _) = crate::db::test_support::installed_node_id_range().unwrap();
     assert!(CODEX
-        .prompt_acceptance_receipt(id, "follow up")
+        .prompt_acceptance_receipt(
+            id,
+            "follow up",
+            crate::agent::provider::PromptAcceptanceContext::EstablishedTurn,
+        )
         .unwrap()
         .is_none());
     assert!(
-        MUSE.prompt_acceptance_receipt(id, "follow up").is_err(),
+        MUSE.prompt_acceptance_receipt(
+            id,
+            "follow up",
+            crate::agent::provider::PromptAcceptanceContext::EstablishedTurn,
+        )
+        .is_err(),
         "Muse must identify its native session before staging"
     );
     let (registry, writes) = crate::agent::process::testing::capturing_registry(id);

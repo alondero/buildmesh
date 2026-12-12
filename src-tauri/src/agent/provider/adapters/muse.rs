@@ -633,6 +633,7 @@ impl AgentProvider for MuseAdapter {
         &self,
         node_id: i64,
         prompt: &str,
+        _context: crate::agent::provider::PromptAcceptanceContext,
     ) -> Result<Option<Box<dyn crate::agent::provider::PromptAcceptanceReceipt>>, String> {
         let node = crate::db::get_agent_node_by_id(node_id).map_err(|error| error.to_string())?;
         crate::services::muse_watcher::PromptReceipt::capture(&node, prompt).map(|receipt| {

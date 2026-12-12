@@ -34,6 +34,8 @@ object MeshColors {
     val muted = Color(0xff8690a0)
     val accent = Color(0xff00d4ff)
     val violet = Color(0xff8b5cf6)
+    val violetStrong = Color(0xffc4b5fd)
+    val violetStrongDim = violetStrong.copy(alpha = 0.15f)
     val green = Color(0xff22c55e)
     val amber = Color(0xfff59e0b)
     val red = Color(0xffef4444)

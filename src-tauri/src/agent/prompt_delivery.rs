@@ -107,6 +107,13 @@ pub(crate) struct DeliveryRequest<'a> {
     pub still_current: &'a dyn Fn() -> Result<bool, String>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ReceiptObservation {
+    Accepted,
+    AuthoritativePending,
+    AdvisoryPending,
+}
+
 trait DeliveryIo {
     fn now(&self) -> Instant;
     fn sleep(&self, duration: Duration);
@@ -118,7 +125,7 @@ trait DeliveryIo {
     fn raw_output(&self, since: u64) -> String {
         self.output(since).text
     }
-    fn receipt_accepted(&self) -> Option<bool>;
+    fn receipt_observation(&self) -> Option<ReceiptObservation>;
     fn prepare_receipt(&self, _prompt: &PreparedPrompt) -> Result<(), String> {
         Ok(())
     }
@@ -130,6 +137,7 @@ struct LiveDelivery<'a> {
     output: Arc<OutputObservation>,
     adapter: &'a dyn AgentProvider,
     capture_receipt: bool,
+    acceptance_context: crate::agent::provider::PromptAcceptanceContext,
     receipt: std::cell::RefCell<Option<Box<dyn crate::agent::provider::PromptAcceptanceReceipt>>>,
 }
 
@@ -159,17 +167,24 @@ impl DeliveryIo for LiveDelivery<'_> {
     fn raw_output(&self, since: u64) -> String {
         self.output.raw_snapshot(since)
     }
-    fn receipt_accepted(&self) -> Option<bool> {
-        self.receipt
-            .borrow()
-            .as_ref()
-            .map(|receipt| receipt.accepted())
+    fn receipt_observation(&self) -> Option<ReceiptObservation> {
+        self.receipt.borrow().as_ref().map(|receipt| {
+            if receipt.accepted() {
+                ReceiptObservation::Accepted
+            } else if receipt.authoritative() {
+                ReceiptObservation::AuthoritativePending
+            } else {
+                ReceiptObservation::AdvisoryPending
+            }
+        })
     }
     fn prepare_receipt(&self, prompt: &PreparedPrompt) -> Result<(), String> {
         if self.capture_receipt {
-            *self.receipt.borrow_mut() = self
-                .adapter
-                .prompt_acceptance_receipt(self.node_id, prompt.text())?;
+            *self.receipt.borrow_mut() = self.adapter.prompt_acceptance_receipt(
+                self.node_id,
+                prompt.text(),
+                self.acceptance_context,
+            )?;
         }
         Ok(())
     }
@@ -221,10 +236,12 @@ fn deliver_to_process(
         output: Arc::clone(&process.delivery_output),
         adapter,
         capture_receipt: request.observation == ObservationRequirement::Required
-            && !matches!(
-                request.mode,
-                DeliveryMode::Prefilled | DeliveryMode::AutoSubmitted
-            ),
+            && request.mode != DeliveryMode::AutoSubmitted,
+        acceptance_context: if request.mode == DeliveryMode::Prefilled {
+            crate::agent::provider::PromptAcceptanceContext::StartupPrefill
+        } else {
+            crate::agent::provider::PromptAcceptanceContext::EstablishedTurn
+        },
         receipt: Default::default(),
     };
     execute(&io, adapter, &request, stamp)
@@ -456,7 +473,7 @@ fn submit(
 ) -> Result<(), DeliveryStop> {
     for attempt in 1..=MAX_ENTER_ATTEMPTS {
         check_owner(io, request, stamp)?;
-        if attempt > 1 && io.receipt_accepted() == Some(true) {
+        if attempt > 1 && io.receipt_observation() == Some(ReceiptObservation::Accepted) {
             *progress = DeliveryProgress::AcceptanceObserved {
                 attempts: attempt - 1,
             };
@@ -471,10 +488,14 @@ fn submit(
         let deadline = io.now() + ack_window;
         loop {
             check_owner(io, request, stamp)?;
-            let receipt = io.receipt_accepted();
-            let accepted = receipt.unwrap_or_else(|| io.activity().cursor > cursor);
+            let receipt = io.receipt_observation();
+            let accepted = match receipt {
+                Some(ReceiptObservation::Accepted) => true,
+                Some(ReceiptObservation::AuthoritativePending) => false,
+                Some(ReceiptObservation::AdvisoryPending) | None => io.activity().cursor > cursor,
+            };
             if accepted {
-                *progress = if receipt == Some(true) {
+                *progress = if receipt == Some(ReceiptObservation::Accepted) {
                     DeliveryProgress::AcceptanceObserved { attempts: attempt }
                 } else {
                     DeliveryProgress::EnterAcknowledged { attempts: attempt }
@@ -513,7 +534,7 @@ fn reinforce_submission(
         if check_owner(io, request, stamp).is_err() {
             return;
         }
-        if io.receipt_accepted() == Some(true) {
+        if io.receipt_observation() == Some(ReceiptObservation::Accepted) {
             return;
         }
         if io.now() >= deadline {
@@ -549,11 +570,9 @@ fn execute(
             progress = DeliveryProgress::AutoSubmitted;
             return Ok(());
         }
+        io.prepare_receipt(request.prompt)
+            .map_err(DeliveryStop::Unverified)?;
         if request.mode != DeliveryMode::Prefilled {
-            // Capture after boot has established the native session identity,
-            // before writing this prompt (an older matching receipt is stale).
-            io.prepare_receipt(request.prompt)
-                .map_err(DeliveryStop::Unverified)?;
             let readiness = paste_readiness(
                 adapter,
                 request.prompt.text(),
