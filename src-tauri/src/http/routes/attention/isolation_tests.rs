@@ -252,7 +252,7 @@ fn circuit_receipts_follow_the_trusted_nodes_own_harness_strategy() {
     // The route trusts the node's stored provider, never the payload. Proxied
     // accounts execute their harness; a harness with no declared Circuit hook
     // yields lifecycle attention but never a Circuit receipt (issue #2128).
-    let stop = json!({"hook_event_name":"Stop", "session_id":"session", "turn_id":"t1",
+    let stop = json!({"hook_event_name":"Stop", "session_id":"0b6f3f43-5a1e-4c6d-9d7e-2f8a1c3b4d5e", "turn_id":"t1",
         "last_assistant_message":"done"});
     let receipt_provider = |stored: &str| {
         let provider = normalizers::provider_for(stored);
@@ -286,18 +286,48 @@ fn circuit_receipts_follow_the_trusted_nodes_own_harness_strategy() {
 }
 
 #[test]
-fn malformed_antigravity_stop_cannot_reach_another_harnesss_circuit_state() {
-    // A Stop without a valid conversation id is malformed for Antigravity and
-    // produces no receipt; the same bytes on a Claude node follow Claude's own
-    // contract and record Claude as the parser, so no Antigravity yield or
-    // ownership vocabulary can attach to it.
+fn malformed_antigravity_stop_reaches_no_circuit_state_on_either_harness() {
     let malformed =
         json!({"hookEventName":"Stop", "conversationId":"not-a-uuid", "fullyIdle":false});
     let agy = normalizers::normalize(Some(&malformed), "agy", |_| Some(0));
     assert!(agy.native_hook.is_none());
     let claude = normalizers::normalize(Some(&malformed), "anthropic", |_| Some(0));
-    if let Some(hook) = claude.native_hook {
-        assert_eq!(hook.provider.as_deref(), Some("anthropic"));
-        assert!(!hook.background_busy);
+    assert!(claude.native_hook.is_none());
+    assert!(claude.payload.is_none());
+    assert_eq!(claude.classified.decision, Decision::Ignore);
+}
+
+#[test]
+fn devin_launched_by_a_claude_node_cannot_change_that_nodes_status() {
+    const CLAUDE_SESSION: &str = "f3a5a848-ec41-4ebc-86fb-82df1b8fee71";
+    let mut claude = NodeFixture::running();
+    claude.apply(
+        -187904,
+        "anthropic",
+        json!({"hook_event_name":"UserPromptSubmit", "session_id":CLAUDE_SESSION, "turn_id":"claude-turn"}),
+    );
+    let devin = |event: &str| {
+        json!({"hook_event_name":event, "session_id":"curved-gravity",
+            "prompt_id":"6f1c2a4e-8d3b-4c55-9a77-0e2b1f3d4c5a", "tool_name":"exec",
+            "tool_input":{"command":"ls -la review/r7"}, "request_id":"devin-approval"})
+    };
+    for event in [
+        "SessionStart",
+        "UserPromptSubmit",
+        "PermissionRequest",
+        "Stop",
+    ] {
+        claude.apply(-187904, "anthropic", devin(event));
     }
+    assert_eq!(claude.sink.status(), Some(SessionStatus::Running));
+    assert_eq!(claude.naming_activity, [LifecycleKind::WorkResumed]);
+    assert!(!claude.state.has_permission_requests());
+    assert!(claude.state.is_turn_active());
+    claude.apply(
+        -187904,
+        "anthropic",
+        json!({"hook_event_name":"Stop", "session_id":CLAUDE_SESSION, "turn_id":"claude-turn"}),
+    );
+    assert_eq!(claude.sink.status(), Some(SessionStatus::Ready));
+    crate::attention_autoclear::disarm(-187904);
 }
