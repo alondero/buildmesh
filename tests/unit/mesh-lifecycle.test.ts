@@ -91,8 +91,8 @@ function seedMeshes(meshes: Mesh[]) {
 
 function stubDelete(remaining: Mesh[] = []) {
   mockInvoke
-    .mockResolvedValueOnce(undefined) 
-    .mockResolvedValueOnce(remaining); 
+    .mockResolvedValueOnce(undefined)
+    .mockResolvedValueOnce(remaining);
 }
 
 beforeEach(() => {
