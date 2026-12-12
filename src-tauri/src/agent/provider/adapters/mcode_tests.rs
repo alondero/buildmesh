@@ -6,7 +6,6 @@ use super::*;
 use crate::agent::capabilities::ResolvedAgentConfig;
 use crate::agent::launch::{HarnessLaunchInput, SessionIdModeRef};
 use std::time::Duration;
-use std::time::Duration;
 
 #[test]
 fn id_and_ui_metadata() {
