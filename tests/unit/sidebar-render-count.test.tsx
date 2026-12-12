@@ -33,13 +33,11 @@ import { DndContext } from '@dnd-kit/core';
 import { SortableContext } from '@dnd-kit/sortable';
 import { Sidebar } from '../../src/components/Sidebar/Sidebar';
 import { MeshItem } from '../../src/components/Sidebar/MeshItem';
-import { useMeshStore } from '../../src/stores/meshStore';
-import { useAgentNodeStore } from '../../src/stores/agentNodeStore';
+import { useMeshStore, type Mesh } from '../../src/stores/meshStore';
+import { useAgentNodeStore, type AgentNode } from '../../src/stores/agentNodeStore';
 import type { SpawnOption } from '../../src/lib/groups';
 import type { NodeActivityCluster } from '../../src/lib/nodeActivities';
 import { seedAgentNodes } from './helpers/seedAgentNodes';
-import type { Mesh } from '../../src/types/generated/Mesh';
-import type { AgentNode } from '../../src/types/generated/AgentNode';
 
 // Per-file mocks (do not affect the sibling sidebar-*.test.tsx files).
 const { renderCounts, ietRenders } = vi.hoisted(() => ({
