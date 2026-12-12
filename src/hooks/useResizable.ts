@@ -1,5 +1,5 @@
 import {
-  useEffect, useEffectEvent, useRef, useState,
+  useCallback, useEffect, useRef, useState,
   type MouseEvent as ReactMouseEvent,
 } from 'react';
 
@@ -64,24 +64,53 @@ export function useResizable<T extends number | unknown[]>(
   opts: UseResizableOptions<T>,
 ): UseResizableResult {
   const isSplitter = isSplitterShape<T>(opts);
-  const splitter = isSplitter ? (opts as UseResizableSplitterOptions<T>) : null;
-  const numberOpts = isSplitter ? null : (opts as UseResizableNumberOptions);
 
   const valueRef = useRef<T | number>(opts.value);
   valueRef.current = opts.value;
 
+  const onChangeRef = useRef<unknown>(
+    isSplitter ? (opts as UseResizableSplitterOptions<T>).onChange : (opts as UseResizableNumberOptions).onChange,
+  );
+  onChangeRef.current = isSplitter
+    ? (opts as UseResizableSplitterOptions<T>).onChange
+    : (opts as UseResizableNumberOptions).onChange;
+
+  const onEndRef = useRef<undefined | (() => void)>(
+    isSplitter ? (opts as UseResizableSplitterOptions<T>).onEnd : undefined,
+  );
+  if (isSplitter) onEndRef.current = (opts as UseResizableSplitterOptions<T>).onEnd;
+
   const [isResizing, setIsResizing] = useState(false);
   const isResizingRef = useRef(false);
+
+  const minRef = useRef<number>(isSplitter ? 0 : (opts as UseResizableNumberOptions).min);
+  const maxRef = useRef<number>(isSplitter ? 0 : (opts as UseResizableNumberOptions).max);
   const startValueRef = useRef<unknown>(opts.value);
   const startXRef = useRef(0);
   const startYRef = useRef(0);
   const signRef = useRef<1 | -1>(1);
-  const rafIdRef = useRef<number | null>(null);
-  const lastDeltaRef = useRef(0);
-  const bodyLockHeldRef = useRef<boolean>(false);
+
+  if (!isSplitter) {
+    const n = opts as UseResizableNumberOptions;
+    minRef.current = n.min;
+    maxRef.current = n.max;
+  }
+
+  const computeRef = useRef<((b: T, d: number) => T) | null>(null);
+  const axisRef = useRef<ResizeAxis>('col');
+  const throttleRef = useRef<ResizeThrottle>('sync');
+  const lockBodyRef = useRef<boolean>(false);
   const bodyLockHeldRef = useRef<boolean>(false);
 
-  const handleMouseDown = (e: ReactMouseEvent, baselineOverride?: unknown) => {
+  if (isSplitter) {
+    const s = opts as UseResizableSplitterOptions<T>;
+    computeRef.current = s.compute;
+    axisRef.current = s.axis ?? 'col';
+    throttleRef.current = s.throttle ?? 'sync';
+    lockBodyRef.current = s.lockBody ?? true;
+  }
+
+  const handleMouseDown = useCallback((e: ReactMouseEvent, baselineOverride?: unknown) => {
     e.preventDefault();
     isResizingRef.current = true;
     startXRef.current = e.clientX;
@@ -89,91 +118,88 @@ export function useResizable<T extends number | unknown[]>(
 
     startValueRef.current = shallowClone(baselineOverride ?? valueRef.current);
 
-    if (numberOpts) {
-      signRef.current = numberOpts.side === 'left' ? -1 : 1;
-    } else if (splitter && (splitter.lockBody ?? true)) {
-      acquireBodyLock(splitter.axis ?? 'col');
+    if (!isSplitter) {
+      signRef.current = (opts as UseResizableNumberOptions).side === 'left' ? -1 : 1;
+    } else if (lockBodyRef.current) {
+      acquireBodyLock(axisRef.current);
       bodyLockHeldRef.current = true;
     }
 
     setIsResizing(true);
-  };
-
-  const applyDragMove = useEffectEvent((e: MouseEvent) => {
-    if (!isResizingRef.current) return;
-
-    if (numberOpts) {
-      const delta = (e.clientX - startXRef.current) * signRef.current;
-      const next = clamp((startValueRef.current as number) + delta, numberOpts.min, numberOpts.max);
-      numberOpts.onChange(next);
-      return;
-    }
-
-    if (!splitter) return;
-    const axis = splitter.axis ?? 'col';
-    lastDeltaRef.current = axis === 'row'
-      ? e.clientY - startYRef.current
-      : e.clientX - startXRef.current;
-
-    const tick = () => {
-      rafIdRef.current = null;
-      if (!isResizingRef.current) return;
-      const next = splitter.compute(startValueRef.current as T, lastDeltaRef.current);
-      splitter.onChange(next);
-    };
-
-    if ((splitter.throttle ?? 'sync') === 'raf') {
-      if (rafIdRef.current !== null) return;
-      rafIdRef.current = requestAnimationFrame(tick);
-    } else {
-      tick();
-    }
-  });
-
-  const finishDrag = useEffectEvent(() => {
-    if (!isResizingRef.current) return;
-    isResizingRef.current = false;
-    setIsResizing(false);
-
-    if (bodyLockHeldRef.current) {
-      releaseBodyLock();
-      bodyLockHeldRef.current = false;
-    }
-
-    if (rafIdRef.current !== null) {
-      cancelAnimationFrame(rafIdRef.current);
-      rafIdRef.current = null;
-    }
-
-    if (splitter?.onEnd) {
-      splitter.onEnd();
-    }
-  });
-
-  const abandonDrag = useEffectEvent(() => {
-    if (rafIdRef.current !== null) {
-      cancelAnimationFrame(rafIdRef.current);
-      rafIdRef.current = null;
-    }
-    if (!isResizingRef.current) return;
-    if (bodyLockHeldRef.current) {
-      releaseBodyLock();
-      bodyLockHeldRef.current = false;
-    }
-    isResizingRef.current = false;
-  });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
-    const onMouseMove = (e: MouseEvent) => applyDragMove(e);
-    const onMouseUp = () => finishDrag();
+    let rafId: number | null = null;
+    let lastDelta = 0;
 
-    document.addEventListener('mousemove', onMouseMove);
-    document.addEventListener('mouseup', onMouseUp);
-    return () => {
-      document.removeEventListener('mousemove', onMouseMove);
-      document.removeEventListener('mouseup', onMouseUp);
-      abandonDrag();
+    const handleMouseMove = (e: MouseEvent) => {
+      if (!isResizingRef.current) return;
+
+      if (!isSplitter) {
+        const delta = (e.clientX - startXRef.current) * signRef.current;
+        const next = clamp((startValueRef.current as number) + delta, minRef.current, maxRef.current);
+        (onChangeRef.current as (v: number) => void)(next);
+        return;
+      }
+
+      const axis = axisRef.current;
+      const deltaRaw = axis === 'row'
+        ? e.clientY - startYRef.current
+        : e.clientX - startXRef.current;
+      lastDelta = deltaRaw;
+
+      const tick = () => {
+        rafId = null;
+        if (!isResizingRef.current) return;
+        const compute = computeRef.current;
+        if (!compute) return;
+        const baseline = startValueRef.current as T;
+        const next = compute(baseline, lastDelta);
+        (onChangeRef.current as (v: T) => void)(next);
+      };
+
+      if (throttleRef.current === 'raf') {
+        if (rafId !== null) return;
+        rafId = requestAnimationFrame(tick);
+      } else {
+        tick();
+      }
     };
+
+    const handleMouseUp = () => {
+      if (!isResizingRef.current) return;
+      isResizingRef.current = false;
+      setIsResizing(false);
+
+      if (bodyLockHeldRef.current) {
+        releaseBodyLock();
+        bodyLockHeldRef.current = false;
+      }
+
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+
+      if (isSplitter && onEndRef.current) {
+        onEndRef.current();
+      }
+    };
+
+    document.addEventListener('mousemove', handleMouseMove);
+    document.addEventListener('mouseup', handleMouseUp);
+    return () => {
+      document.removeEventListener('mousemove', handleMouseMove);
+      document.removeEventListener('mouseup', handleMouseUp);
+      if (rafId !== null) cancelAnimationFrame(rafId);
+      if (isResizingRef.current && bodyLockHeldRef.current) {
+        releaseBodyLock();
+        bodyLockHeldRef.current = false;
+        isResizingRef.current = false;
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   return { isResizing, handleMouseDown };
