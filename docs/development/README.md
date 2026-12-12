@@ -217,6 +217,9 @@ when a path named in a skill does not exist.
   dialog's primary action and the other violet-text surfaces in both themes
   (issue #2737), plus the violet labels outside the node header — the Agent
   History worktree name and the Circuits join-category label (issue #2745).
+  `tests/unit/diff-status-contrast.test.ts` recomposes the renamed
+  diff-status letter's translucent chip and pins its text-safe violet step
+  in both themes (issue #2742).
 
 ## Architecture documents
 
