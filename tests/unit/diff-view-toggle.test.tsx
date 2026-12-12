@@ -82,6 +82,7 @@ const CHANGED_FILES = [
 ];
 
 const BASE_CTX: DiffContext = {
+  view: 'file',
   filePath: 'src/app.ts',
   rootPath: '/repo/worktrees/fix-the-bug',
   nodeId: 7,

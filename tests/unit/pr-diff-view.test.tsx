@@ -86,8 +86,7 @@ const FILES = [
 ];
 
 const LIST_CTX: DiffContext = {
-  filePath: '',
-  rootPath: MESH.path,
+  view: 'pr-list',
   nodeId: null,
   meshId: MESH.id,
   source: 'pr',
@@ -96,6 +95,7 @@ const LIST_CTX: DiffContext = {
 
 const FILE_CTX: DiffContext = {
   ...LIST_CTX,
+  view: 'pr-file',
   filePath: 'src/modified.ts',
 };
 
@@ -157,6 +157,7 @@ describe('PrDiffView (#421)', () => {
     const after = useUIStore.getState().activeDiffFile;
     expect(after).toEqual({
       ...LIST_CTX,
+      view: 'pr-file',
       filePath: 'src/modified.ts',
     });
   });
@@ -194,7 +195,7 @@ describe('PrDiffView (#421)', () => {
     // renames with no content change, and our #[serde(default)] sends ""
     // for binary files). The filePath must match the file's `filename`
     // (the new name), not `previous_filename` (the old name).
-    const binaryCtx: DiffContext = { ...LIST_CTX, filePath: 'src/new-name.ts' };
+    const binaryCtx: DiffContext = { ...LIST_CTX, view: 'pr-file', filePath: 'src/new-name.ts' };
     render(<CenterDiffOverlay diff={binaryCtx} />);
     expect(await screen.findByText('Binary file not shown')).toBeTruthy();
   });

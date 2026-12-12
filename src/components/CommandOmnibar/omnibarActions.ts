@@ -276,8 +276,7 @@ export function executeOmnibarItem(id: string, ctx: OmnibarActionContext): void 
     } else {
       enterMesh(mesh.id, { probeTab: 'pulls' });
       useUIStore.getState().openDiff({
-        filePath: '',
-        rootPath: mesh.path,
+        view: 'pr-list',
         nodeId: null,
         meshId: mesh.id,
         source: 'pr',

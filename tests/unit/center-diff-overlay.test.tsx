@@ -90,6 +90,7 @@ const DIFF: DiffResult = {
 };
 
 const BASE_CTX: DiffContext = {
+  view: 'file',
   filePath: 'src/app.ts',
   rootPath: '/repo/worktrees/fix-the-bug',
   nodeId: 7,
@@ -201,7 +202,9 @@ describe('CenterDiffOverlay (#379)', () => {
     await screen.findByText('src/app.ts');
 
     const prCtx: DiffContext = {
-      ...BASE_CTX,
+      view: 'pr-file',
+      nodeId: BASE_CTX.nodeId,
+      meshId: BASE_CTX.meshId,
       source: 'pr',
       prNumber: 42,
       filePath: 'src/app.ts',

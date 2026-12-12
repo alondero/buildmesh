@@ -177,6 +177,7 @@ describe('AgentChangesTab (#376)', () => {
     fireEvent.click(fileButton);
 
     expect(useUIStore.getState().activeDiffFile).toEqual({
+      view: 'file',
       filePath: 'src/app.ts',
       rootPath: NODE.path,
       nodeId: NODE.id,

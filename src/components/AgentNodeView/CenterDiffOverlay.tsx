@@ -51,7 +51,12 @@ import {
   type DiffResult,
   type FileDiff,
 } from '../../lib/tauri';
-import { useUIStore, type DiffContext } from '../../stores/uiStore';
+import {
+  useUIStore,
+  type DiffContext,
+  type FileDiffContext,
+  type PrDiffContext,
+} from '../../stores/uiStore';
 import { useMeshStore } from '../../stores/meshStore';
 import { useAgentNodeStore } from '../../stores/agentNodeStore';
 import { useToastStore } from '../../stores/toastStore';
@@ -94,8 +99,8 @@ export function CenterDiffOverlay({ diff }: CenterDiffOverlayProps) {
   return <CenterHeadBaseDiff diff={diff} closeDiff={closeDiff} parentLabel={parentLabel} />;
 }
 
-interface DiffBranchProps {
-  diff: DiffContext;
+interface DiffBranchProps<D extends DiffContext> {
+  diff: D;
   closeDiff: () => void;
   parentLabel: string;
 }
@@ -103,22 +108,22 @@ interface DiffBranchProps {
 // PR diffs (`source: 'pr'`) don't use the local-git fetch path at all —
 // PrDiffView handles its own state. The shell is the same; only the
 // breadcrumb + mode label + body differ.
-function CenterPrDiff({ diff, closeDiff, parentLabel }: DiffBranchProps) {
+function CenterPrDiff({ diff, closeDiff, parentLabel }: DiffBranchProps<PrDiffContext>) {
   const prLabel = diff.prNumber !== undefined ? `PR #${diff.prNumber}` : 'PR';
   return (
     <DiffOverlayShell
       diff={diff}
       onClose={closeDiff}
       modeLabel={{
-        text: diff.filePath === '' ? 'PR list' : 'PR file',
+        text: diff.view === 'pr-list' ? 'PR list' : 'PR file',
         title:
-          diff.filePath === ''
+          diff.view === 'pr-list'
             ? 'Files changed in this pull request'
             : 'Diff for one file in this pull request',
       }}
       breadcrumb={
         <>
-          {diff.filePath !== '' && (
+          {diff.view === 'pr-file' && (
             <>
               <span
                 className="font-mono text-micro text-text-primary truncate"
@@ -152,7 +157,7 @@ function CenterPrDiff({ diff, closeDiff, parentLabel }: DiffBranchProps) {
 
 // Head/base diffs fetch from the local git commands the existing review
 // surface uses, and live-refresh while the agent keeps editing.
-function CenterHeadBaseDiff({ diff, closeDiff, parentLabel }: DiffBranchProps) {
+function CenterHeadBaseDiff({ diff, closeDiff, parentLabel }: DiffBranchProps<FileDiffContext>) {
   const [files, setFiles] = useState<FileDiff[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   // Issue #1264 — track the most recent BACKGROUND refresh failure so a
