@@ -469,7 +469,14 @@ export const useMeshSettingsStore = create<MeshSettingsState>((set, get) => {
         ]);
         if (!ownsForm(saveMeshId)) return;
         applyWorktreeDirConfig(config, prefs, dirConfig);
-      } catch {
+      } catch (e) {
+        // Issue #3054 — a failed refresh used to disappear, so the section's
+        // "Effective:" line could stay wrong with no log and no message. Log
+        // it and report it on the same section-local error channel the
+        // strategy saves use.
+        console.error('Worktree directory refresh failed:', e);
+        if (!ownsForm(saveMeshId)) return;
+        set({ strategyError: `Failed to refresh worktree directory: ${formatError(e)}` });
       }
     },
 

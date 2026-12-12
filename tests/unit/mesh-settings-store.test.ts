@@ -349,6 +349,32 @@ describe('load', () => {
   });
 });
 
+describe('worktree directory refresh (issue #3054)', () => {
+  it('reports a failed refresh on the strategy error channel instead of swallowing it', async () => {
+    await loadSeedMesh();
+    mockInvoke.mockImplementation((cmd: string) => {
+      if (cmd === 'get_mesh_properties') return Promise.reject(new Error('worktree folder unreadable'));
+      return commandTable()(cmd);
+    });
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    await useMeshSettingsStore.getState().refreshWorktreeDirectory();
+
+    expect(useMeshSettingsStore.getState().strategyError).toContain('worktree folder unreadable');
+    expect(logged).toHaveBeenCalled();
+    logged.mockRestore();
+  });
+
+  it('leaves the section error channel clear when the refresh succeeds', async () => {
+    await loadSeedMesh();
+    useMeshSettingsStore.setState({ strategyError: null });
+
+    await useMeshSettingsStore.getState().refreshWorktreeDirectory();
+
+    expect(useMeshSettingsStore.getState().strategyError).toBeNull();
+  });
+});
+
 describe('custom commands', () => {
   it('loads and saves the full ordered command list, dropping blank draft rows', async () => {
     await loadSeedMesh();
