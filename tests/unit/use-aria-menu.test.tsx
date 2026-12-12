@@ -229,8 +229,6 @@ describe('useAriaMenu — WAI-ARIA keyboard contract', () => {
   });
 
   it('calls the latest setActiveIndex after the caller swaps it (no stale closure)', () => {
-    // The keydown listener is attached once; the setter is read through a ref,
-    // so a caller that passes a new setter must have that one called.
     const first = vi.fn();
     const second = vi.fn();
     const setterRef = { current: first };
