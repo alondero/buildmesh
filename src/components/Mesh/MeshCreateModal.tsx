@@ -375,9 +375,15 @@ export function MeshCreateModal({ onClose, defaultColor }: MeshCreateModalProps)
     createInFlight.current = true;
     setCreating(true);
     setFailure(null);
-    let result: Awaited<ReturnType<typeof createMesh>>;
+    // Issue #3051 — Mesh actions reject instead of resolving a failure
+    // sentinel, so the request's own outcome is captured here (this request's
+    // message, not whatever the shared error slot holds by the time this runs).
+    let created: Mesh | null = null;
+    let failureMessage: string | null = null;
     try {
-      result = await createMesh(target.name, target.path, color);
+      created = await createMesh(target.name, target.path, color);
+    } catch (e) {
+      failureMessage = formatError(e);
     } finally {
       // The guard is released even if the request throws, so a failure can
       // never leave the form permanently unable to submit.
@@ -388,22 +394,22 @@ export function MeshCreateModal({ onClose, defaultColor }: MeshCreateModalProps)
       // reported rather than dropped — the clone flow does the same, because a
       // silent success would leave an unexplained mesh in the sidebar and a
       // silent failure would be lost entirely (issue #2794).
-      if ('mesh' in result) {
+      if (created) {
         addToast('New mesh', 'Opened ' + target.name, 'success');
       } else {
-        addToast('New mesh', "Couldn't create the mesh: " + result.error, 'error');
+        addToast('New mesh', "Couldn't create the mesh: " + failureMessage, 'error');
       }
       return;
     }
     setCreating(false);
-    if ('mesh' in result) {
-      await finishSetup(result.mesh);
+    if (created) {
+      await finishSetup(created);
       return;
     }
     // The draft survives the failure: the folder and the colour stay on
     // screen, the controls are live again, and the real cause is shown
     // beside the operation with the recovery it supports.
-    const classified = classifyMeshCreateFailure(result.error, target.path);
+    const classified = classifyMeshCreateFailure(failureMessage ?? 'Unknown error', target.path);
     setFailure({
       message: classified.message,
       hint: classified.hint,
