@@ -50,7 +50,7 @@ export default async function ({ page }) {
     for (const id of nodeIds) {
       const term = document.querySelector(`[data-node-id="${id}"] .xterm`);
       const pane = term?.closest('[data-node-id]');
-      const measure = pane?.querySelector('.xterm-char-measure-element');
+      const measure = document.querySelector('.xterm-char-measure-element');
       if (!term || !measure) {
         out[id] = null;
         continue;
