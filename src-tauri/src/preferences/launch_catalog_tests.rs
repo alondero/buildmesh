@@ -25,6 +25,41 @@ fn claude_launch_target_exposes_every_supported_effort_level() {
 }
 
 #[test]
+fn freebuff_launch_target_enables_discovery_with_manual_fallback() {
+    let prefs = serde_json::from_value(serde_json::json!({})).unwrap();
+    let targets = targets_for(
+        &prefs,
+        vec![super::super::HarnessProfile {
+            id: "freebuff".into(),
+            name: "Freebuff".into(),
+            harness: "freebuff".into(),
+            runtime: None,
+            wsl_distro: None,
+            executable: None,
+        }],
+    );
+    let freebuff = targets
+        .iter()
+        .find(|target| target.id == "freebuff")
+        .unwrap();
+
+    assert!(freebuff.supports_model);
+    assert!(freebuff.supports_model_effort_discovery);
+    assert!(
+        freebuff.manual_model,
+        "catalog failure keeps free-text entry"
+    );
+    assert!(
+        freebuff.models.is_empty(),
+        "native row carries no static models"
+    );
+    assert_eq!(
+        freebuff.efforts,
+        crate::agent::capabilities::FREEBUFF_EFFORT_ALLOWED
+    );
+}
+
+#[test]
 fn launch_targets_only_advertise_catalogs_for_admitted_opencode_installations() {
     use crate::agent::detection;
     let previous = detection::detection_snapshot();

@@ -141,6 +141,12 @@ impl AgentProvider for FreebuffAdapter {
         true
     }
 
+    fn model_catalog_fetcher(
+        &self,
+    ) -> Option<fn() -> Result<crate::agent::model_catalog::HarnessModelCatalog, String>> {
+        Some(crate::services::freebuff_models::freebuff_model_catalog)
+    }
+
     fn validate_model_override(&self, model: &str) -> Result<(), String> {
         let trimmed = model.trim();
         if trimmed.is_empty()
@@ -353,6 +359,15 @@ fn project_name(spawn_path: &str) -> Option<String> {
         .map(str::to_string)
 }
 
+fn is_catalog_key(model: &str) -> bool {
+    model.strip_prefix("m-").is_some_and(|rest| {
+        (8..=32).contains(&rest.len())
+            && rest
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    })
+}
+
 fn prepare_settings_dir(
     dir: &Path,
     canonical: Option<&Path>,
@@ -370,25 +385,38 @@ fn prepare_settings_dir(
         None => serde_json::json!({}),
     };
     if let Some(model) = model {
-        settings["freebuffModel"] = serde_json::Value::String(model.into());
-        if let Some(object) = settings.as_object_mut() {
-            object.remove("freebuffModelKey");
+        if is_catalog_key(model) {
+            settings["freebuffModelKey"] = serde_json::Value::String(model.into());
+        } else {
+            settings["freebuffModel"] = serde_json::Value::String(model.into());
+            if let Some(object) = settings.as_object_mut() {
+                object.remove("freebuffModelKey");
+            }
         }
     }
     if let Some(effort) = effort {
-        let effort_model = match model {
-            Some(model) => Some(model.to_string()),
+        let effort_target = match model {
+            Some(model) if is_catalog_key(model) => {
+                Some(("freebuffCatalogReasoningEfforts", model.to_string()))
+            }
+            Some(model) => Some(("freebuffReasoningEfforts", model.to_string())),
             None => settings
                 .get("freebuffModel")
                 .and_then(|value| value.as_str())
-                .map(str::to_string),
+                .map(|id| ("freebuffReasoningEfforts", id.to_string()))
+                .or_else(|| {
+                    settings
+                        .get("freebuffModelKey")
+                        .and_then(|value| value.as_str())
+                        .filter(|key| is_catalog_key(key))
+                        .map(|key| ("freebuffCatalogReasoningEfforts", key.to_string()))
+                }),
         };
-        if let Some(effort_model) = effort_model {
-            if !settings["freebuffReasoningEfforts"].is_object() {
-                settings["freebuffReasoningEfforts"] = serde_json::json!({});
+        if let Some((map_key, effort_model)) = effort_target {
+            if !settings[map_key].is_object() {
+                settings[map_key] = serde_json::json!({});
             }
-            settings["freebuffReasoningEfforts"][effort_model.as_str()] =
-                serde_json::Value::String(effort.into());
+            settings[map_key][effort_model.as_str()] = serde_json::Value::String(effort.into());
         }
     }
     write_settings(&dir.join(SETTINGS_FILE), &settings)

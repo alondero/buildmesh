@@ -16,7 +16,7 @@ const FREEBUFF_USER_AGENT: &str = "Buildmesh-Usage-Probe/1.0";
 const ERROR_BODY_MAX_CHARS: usize = 120;
 
 // Respect XDG_CONFIG_HOME, then the CLI's default, then the passive WSL fallback.
-fn freebuff_credential_paths() -> Vec<PathBuf> {
+pub(crate) fn freebuff_credential_paths() -> Vec<PathBuf> {
     let mut paths = Vec::new();
 
     // 1. XDG_CONFIG_HOME override (per XDG Base Directory Specification).
@@ -127,7 +127,7 @@ fn parse_freebuff_response(body: &str) -> Result<Vec<UsageWindow>, UsageError> {
     }])
 }
 
-fn clamp_error_body(body: &str) -> String {
+pub(crate) fn clamp_error_body(body: &str) -> String {
     let trimmed = body.trim();
     if trimmed.is_empty() {
         return "usage endpoint failed".to_string();

@@ -1279,7 +1279,11 @@ allows a model not yet in the catalogue when the editor is using the ordinary
 or fallback controls. Effort choices are restricted to documented
 provider/model and harness support. Native Claude Code, Codex, OpenCode 2 and
 Antigravity can list models and their effort choices. Grok and Command Code can
-list models and keep their usual effort controls. Claude Code, Grok and Command
+list models and keep their usual effort controls. Freebuff lists its live
+server catalog by friendly display name (fetched with your Freebuff device
+key) and saves the catalog key behind the name; when that fetch is
+unavailable, type a legacy model id such as `deepseek/deepseek-v4-flash`
+instead, or pick inside Freebuff with `/model`. Claude Code, Grok and Command
 Code also offer **Custom model** for IDs outside the list.
 The editor preserves an unlisted model saved in an existing configuration.
 For a Codex configuration with a pinned Harness Login, discovery uses that

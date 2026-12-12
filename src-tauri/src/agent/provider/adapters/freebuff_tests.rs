@@ -204,6 +204,71 @@ fn seeded_settings_merge_the_pick_and_preserve_user_preferences() {
 }
 
 #[test]
+fn catalog_key_model_seeds_the_key_and_catalog_effort_not_the_legacy_id() {
+    let temp = tempfile::tempdir().unwrap();
+    let canonical = temp.path().join("canonical");
+    let generated = temp.path().join("generated");
+    std::fs::create_dir_all(&canonical).unwrap();
+    std::fs::write(
+        canonical.join("settings.json"),
+        r#"{"freebuffModel":"deepseek/deepseek-v4-flash","freebuffModelKey":"m-1111111111","freebuffReasoningEfforts":{"deepseek/deepseek-v4-flash":"high"}}"#,
+    )
+    .unwrap();
+
+    super::prepare_settings_dir(
+        &generated,
+        Some(&canonical),
+        Some("m-abcdef0123"),
+        Some("low"),
+    )
+    .unwrap();
+
+    let settings: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(generated.join("settings.json")).unwrap())
+            .unwrap();
+    assert_eq!(settings["freebuffModelKey"], "m-abcdef0123");
+    assert_eq!(
+        settings["freebuffModel"], "deepseek/deepseek-v4-flash",
+        "a catalog pick must not overwrite the legacy id; catalog mode reads the key"
+    );
+    assert_eq!(
+        settings["freebuffCatalogReasoningEfforts"]["m-abcdef0123"], "low",
+        "effort for a catalog pick belongs in the catalog-keyed map the CLI reads"
+    );
+    assert!(
+        settings["freebuffReasoningEfforts"]
+            .get("m-abcdef0123")
+            .is_none(),
+        "the by-id effort map would be dropped by the CLI parser for a key"
+    );
+}
+
+#[test]
+fn effort_only_override_uses_the_canonical_catalog_key_when_no_model_is_copied() {
+    let temp = tempfile::tempdir().unwrap();
+    let canonical = temp.path().join("canonical");
+    let generated = temp.path().join("generated");
+    std::fs::create_dir_all(&canonical).unwrap();
+    std::fs::write(
+        canonical.join("settings.json"),
+        r#"{"freebuffModelKey":"m-abcdef0123"}"#,
+    )
+    .unwrap();
+
+    super::prepare_settings_dir(&generated, Some(&canonical), None, Some("high")).unwrap();
+
+    let settings: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(generated.join("settings.json")).unwrap())
+            .unwrap();
+    assert_eq!(settings["freebuffModelKey"], "m-abcdef0123");
+    assert_eq!(
+        settings["freebuffCatalogReasoningEfforts"]["m-abcdef0123"], "high",
+        "an effort-only override must land where catalog mode looks it up"
+    );
+    assert!(settings.get("freebuffModel").is_none());
+}
+
+#[test]
 fn clearing_an_override_drops_the_seeded_pick_without_canonical_settings() {
     let temp = tempfile::tempdir().unwrap();
     let canonical = temp.path().join("canonical");
