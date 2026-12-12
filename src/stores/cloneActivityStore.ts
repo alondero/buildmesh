@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { formatError } from '../lib/errorUtils';
 import { normalizeRepoInput } from '../lib/githubRepo';
 import { useMeshStore } from './meshStore';
 import { addToast } from './toastStore';
@@ -43,11 +44,20 @@ export function selectVisibleOperations(operations: CloneOperation[]): CloneOper
 
 export const useCloneActivityStore = create<CloneActivityState>((set, get) => {
   async function runClone(operation: CloneOperation): Promise<void> {
-    const result = await useMeshStore
-      .getState()
-      .cloneMesh(operation.repo, operation.parentDir, operation.color);
+    // Issue #3051 — the Mesh actions reject on failure, so the operation's
+    // outcome is derived from the rejection instead of a `{ error }` result.
+    let cloned: { id: number; name: string } | null = null;
+    let failure: string | null = null;
+    try {
+      const mesh = await useMeshStore
+        .getState()
+        .cloneMesh(operation.repo, operation.parentDir, operation.color);
+      cloned = { id: mesh.id, name: mesh.name };
+    } catch (e) {
+      failure = formatError(e);
+    }
     const finishedAt = Date.now();
-    const succeeded = 'mesh' in result;
+    const succeeded = cloned !== null;
     set(state => ({
       operations: state.operations.map(op =>
         op.id === operation.id
@@ -55,9 +65,9 @@ export const useCloneActivityStore = create<CloneActivityState>((set, get) => {
               ...op,
               status: succeeded ? 'succeeded' : 'failed',
               finishedAt,
-              meshId: succeeded ? result.mesh.id : null,
-              meshName: succeeded ? result.mesh.name : null,
-              error: succeeded ? null : result.error,
+              meshId: cloned?.id ?? null,
+              meshName: cloned?.name ?? null,
+              error: failure,
             }
           : op
       ),
@@ -68,7 +78,7 @@ export const useCloneActivityStore = create<CloneActivityState>((set, get) => {
         'Clone',
         succeeded
           ? `Cloned ${operation.repo} into ${operation.destination}`
-          : result.error,
+          : failure ?? 'Clone failed',
         succeeded ? 'success' : 'error'
       );
     }

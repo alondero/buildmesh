@@ -54,6 +54,8 @@ import { useProbeResource, type ProbeLoadContext } from '../../lib/probeResource
  */
 
 import { useEffect, useState, useCallback } from 'react';
+import { formatError } from '../../lib/errorUtils';
+import { addToast } from '../../stores/toastStore';
 import { useMeshStore } from '../../stores/meshStore';
 import { useAgentNodeStore } from '../../stores/agentNodeStore';
 import { useUIStore, type ProjectSettingsView } from '../../stores/uiStore';
@@ -275,8 +277,15 @@ export function ProjectSettingsTab() {
   // flash).
   const handleDelete = async () => {
     if (activeMeshId === null) return;
-    const ok = await deleteMesh(activeMeshId);
-    if (!ok) return;
+    // Issue #3051 — Mesh actions reject on failure instead of resolving a
+    // sentinel. The Mesh survives a failure, so keep this destination and the
+    // confirm dialog open and say why.
+    try {
+      await deleteMesh(activeMeshId);
+    } catch (e) {
+      addToast('Delete Mesh', formatError(e), 'error');
+      return;
+    }
     setShowDeleteConfirm(false);
     toggleProbe();
   };
