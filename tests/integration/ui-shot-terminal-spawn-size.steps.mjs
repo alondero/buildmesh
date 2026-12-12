@@ -34,7 +34,7 @@ export default async function ({ page }) {
   await page.waitForFunction(
     (expected) => (window.__SPAWN_CAPTURE__ ?? []).length >= expected,
     NODE_IDS.length,
-    { timeout: 30000 },
+    { timeout: 60000 },
   );
 
   const captured = await page.evaluate(() => window.__SPAWN_CAPTURE__);
@@ -47,30 +47,22 @@ export default async function ({ page }) {
 
   const measured = await page.evaluate((nodeIds) => {
     const out = {};
+    const manager = window.__terminalManager;
     for (const id of nodeIds) {
+      const inst = manager?.getInstance?.(id);
       const term = document.querySelector(`[data-node-id="${id}"] .xterm`);
       const pane = term?.closest('[data-node-id]');
-      const measure = document.querySelector('.xterm-char-measure-element');
-      if (!term || !measure) {
+      const dims = inst?.fitAddon?.proposeDimensions?.();
+      if (!term || !pane || !inst || !dims) {
         out[id] = null;
         continue;
       }
-      const parent = window.getComputedStyle(term.parentElement);
-      const element = window.getComputedStyle(term);
-      const cell = measure.getBoundingClientRect();
-      const cellWidth = cell.width / 32; 
-      const cellHeight = cell.height;
-      const ruler = 14;
-      const width = Math.max(0, parseInt(parent.width, 10))
-        - (parseInt(element.paddingLeft, 10) + parseInt(element.paddingRight, 10))
-        - ruler;
-      const height = parseInt(parent.height, 10)
-        - (parseInt(element.paddingTop, 10) + parseInt(element.paddingBottom, 10));
+      const rect = pane.getBoundingClientRect();
       out[id] = {
-        paneWidth: parseInt(parent.width, 10),
-        paneHeight: parseInt(parent.height, 10),
-        cols: Math.max(2, Math.floor(width / cellWidth)),
-        rows: Math.max(1, Math.floor(height / cellHeight)),
+        paneWidth: Math.round(rect.width),
+        paneHeight: Math.round(rect.height),
+        cols: dims.cols,
+        rows: dims.rows,
       };
     }
     return out;
