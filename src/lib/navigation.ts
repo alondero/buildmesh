@@ -1,7 +1,8 @@
 import { useAgentNodeStore } from '../stores/agentNodeStore';
 import { useMeshStore } from '../stores/meshStore';
 import { useNodeActivityStore, type UtilityMode } from '../stores/nodeActivityStore';
-import { useUIStore, type ProbeTab, type ProjectSettingsView } from '../stores/uiStore';
+import { useUIStore, type ProjectSettingsView } from '../stores/uiStore';
+import type { ProbeTab } from './probeContext';
 
 interface NodeFocusOptions {
   /** Current keeps the grid scope; mesh follows a node without leaving Single. */

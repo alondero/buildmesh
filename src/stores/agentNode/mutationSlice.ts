@@ -33,8 +33,6 @@ async function persistPositions(
 export function createMutationSlice(set: SetAgentNodeState, get: GetAgentNodeState, optimisticSurface: OptimisticSurface, optimisticLedger: OptimisticFieldLedger): Pick<AgentNodeState, 'renameAgentNode' | 'setNodePinned' | 'toggleNodePinned' | 'reorderAgentNode' | 'swapAgentNodes'> {
   return {
   renameAgentNode: async (id, name) => {
-    const prior = get().nodesById[id];
-    if (!prior) return;
     await withOptimistic({
       surface: optimisticSurface,
       ledger: optimisticLedger,

@@ -1,8 +1,8 @@
 // Header identity, selected-session actions, recovery, and PR interactions.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { useAgentNodeStore, type AgentNode } from '../../src/stores/agentNodeStore';
-import { useMeshStore, type Mesh } from '../../src/stores/meshStore';
+import { useAgentNodeStore } from '../../src/stores/agentNodeStore';
+import { useMeshStore } from '../../src/stores/meshStore';
 import { useUIStore } from '../../src/stores/uiStore';
 
 // Irrelevant to chip styling — stub it.
@@ -82,9 +82,12 @@ vi.mock('../../src/lib/tauri/agentNode', async (importOriginal) => ({
 }));
 
 import { GridNodeHeader } from '../../src/components/AgentNodeView/GridNodeHeader';
+import { stubMeasuredWidth } from './helpers/measuredGeometry';
 import { resolveCircuitOutcome } from '../../src/lib/circuitNodePresentation';
 import { seedAgentNodes } from './helpers/seedAgentNodes';
 import { bareLaunchSnapshot, namedLaunchConfiguration } from './helpers/launchConfiguration';
+import type { AgentNode } from '../../src/types/generated/AgentNode';
+import type { Mesh } from '../../src/types/generated/Mesh';
 
 const NODE: AgentNode = {
   id: 1,
@@ -112,6 +115,10 @@ const MESH: Mesh = {
   created_at: new Date(0).toISOString(),
 };
 
+
+beforeEach(() => {
+  stubMeasuredWidth((element) => (element.dataset.testid === 'grid-node-header' ? 900 : 0));
+});
 
 describe('GridNodeHeader contextual information and actions', () => {
   beforeEach(() => {
