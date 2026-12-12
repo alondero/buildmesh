@@ -63,15 +63,6 @@ class RemoteSocketTest {
     }
 
     @Test fun aRefusedHandshakeRetriesWithTheNewTicketAndConnects() = runBlocking {
-        // A refused handshake is not the desktop's verdict on this device: 403 is
-        // a ticket minted for another target, and 401 a ticket that expired or
-        // was already used (issue #2317). Neither may revoke the device.
-        //
-        // Issue #2898: the previous version of this test served one fixture
-        // ticket for every mint and only counted mints, so a client that kept
-        // presenting the original single-use ticket and never connected still
-        // passed. Each mint now returns a distinct ticket and the dispatcher
-        // records the ticket every upgrade presents, so a replay fails here.
         listOf(403, 401).forEach { status ->
             MockWebServer().use { server ->
                 val mints = AtomicInteger()
@@ -87,8 +78,6 @@ class RemoteSocketTest {
                                 JsonObject(MobileWireFixtures.obj("ws_ticket") + ("ticket" to JsonPrimitive(ticket))).toString(),
                             )
                         }
-                        // The first upgrade is refused with the status under
-                        // test; the retry carries a fresh ticket and upgrades.
                         "/ws/events" -> {
                             presented.trySend(request.requestUrl?.queryParameter("ticket").orEmpty())
                             if (upgrades.incrementAndGet() == 1) {
