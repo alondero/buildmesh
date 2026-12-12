@@ -35,12 +35,16 @@
  *
  * A review flagged this as a god-context: `coordinator` / `devices` /
  * `network` are read by one pane and `pairings` by another, yet all panes
- * subscribe to the same value. That was measured rather than assumed. With a
- * `MutationObserver` on the Autopilot pane's pool input — a pane the user is
- * *not* looking at — a full eight-resource settle produced **one** commit
- * on that inactive pane, not one per resource transition. React batches the
- * eight loaders' `setResource` calls into a single render pass, so the
- * fan-out the shape implies does not actually occur.
+ * subscribe to the same value. Keeping one value is a trade-off judgement,
+ * not a measured render-cost result (issue #2102, N1). A `MutationObserver`
+ * on the Autopilot pane's pool input — a pane the user is *not* looking at —
+ * saw **one** commit across a full eight-resource settle, because React
+ * batches the eight loaders' `setResource` calls into a single render pass.
+ * That observer watches DOM commits, not render-function executions: hidden
+ * panes still re-render on every context change, and the batching collapses
+ * commits rather than the render work. The fan-out the shape implies is
+ * therefore smaller than it looks, but it is not zero — do not cite this as
+ * render-cost proof elsewhere.
  *
  * Slicing would also fight the reason the hook is shared at all: the resource
  * machine must stay one instance for #1935's latency argument, and a

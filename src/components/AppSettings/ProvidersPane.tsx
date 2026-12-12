@@ -17,7 +17,7 @@
  * Credential editing (the account cards and the add-provider form) lives
  * in `AccountsPane`.
  */
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import * as api from '../../lib/tauri';
 import { saveCompanionSettings } from '../../lib/tauri/companion';
 import type { AppPreferences } from '../../types/generated/AppPreferences';
@@ -66,6 +66,15 @@ export function ProvidersPane({ onManageConfigurations }: { onManageConfiguratio
   // selection rather than to whatever a stale closure captured — which is
   // what an effect-mirrored ref or a `const previous = state` closure gives
   // you when two writes overlap.
+  //
+  // The one rule for rollback baselines (issue #2102, N3): a control that can
+  // accept a second change while the first is still settling keeps its
+  // baseline in a ref written at selection time (these pickers); a control
+  // that is disabled while its save is in flight may take the baseline from
+  // the rendered value (`optimisticToggle`'s `current`, Remote Access); and a
+  // list-shaped rollback mirrors the committed list into an effect-ref and
+  // reads that (`providersRef`, `pairingsRef`, `devicesRef`). Pick by what the
+  // control allows, not by which pane it lives in.
   const pickers = useRef({
     selected: NO_OVERRIDE as string,
     reviewer: NO_OVERRIDE as string,
@@ -79,11 +88,11 @@ export function ProvidersPane({ onManageConfigurations }: { onManageConfiguratio
   // Each payload is a distinct object, so identity is a sufficient "this load
   // landed" signal.
   //
-  // The baselines are re-seeded here too, because a committed load is the
-  // authoritative value every later rollback should target. Writing them in
-  // render alongside the state they mirror is deliberate: they are this
-  // component's own derived value, not an external side effect, and the
-  // handlers that read them all run after commit.
+  // The baselines are re-seeded to match, because a committed load is the
+  // authoritative value every later rollback should target. That mirror is a
+  // post-commit side effect, so it runs in the effect below rather than inside
+  // this render (issue #2102, N2): render may adjust state, but it does not
+  // write refs. The handlers that read a baseline only run after commit.
   if (preferences && preferences !== adoptedPrefs) {
     setAdoptedPrefs(preferences);
     const stored = preferences.default_provider;
@@ -93,17 +102,24 @@ export function ProvidersPane({ onManageConfigurations }: { onManageConfiguratio
     const nextClassifier = preferences.circuit_classifier_provider ?? null;
     const storedNaming = preferences.naming_provider;
     const nextNaming = storedNaming && storedNaming.length > 0 ? storedNaming : null;
-    pickers.current = {
-      selected: nextSelected,
-      reviewer: nextReviewer,
-      classifier: nextClassifier,
-      naming: nextNaming,
-    };
     setSelected(nextSelected);
     setReviewerProvider(nextReviewer);
     setClassifierProvider(nextClassifier);
     setNamingProvider(nextNaming);
   }
+
+  // Mirror the rendered picker values into the rollback baselines after commit
+  // (issue #2102, N2). The handlers above already write the ref synchronously
+  // at selection time; this keeps it tracking a committed load, a rollback and
+  // a failed-load reset alike.
+  useEffect(() => {
+    pickers.current = {
+      selected,
+      reviewer: reviewerProvider,
+      classifier: classifierProvider,
+      naming: namingProvider,
+    };
+  }, [selected, reviewerProvider, classifierProvider, namingProvider]);
 
   // Per-resource readiness booleans. Controls that read or write a
   // resource must gate themselves on its `loaded` state — `idle`,
@@ -218,6 +234,17 @@ export function ProvidersPane({ onManageConfigurations }: { onManageConfiguratio
       setError(null);
       void api
         .setCircuitClassifierProvider(next)
+        // Issue #2102 (N4) — the other three pickers refresh the preferences
+        // payload after a successful save so a backend normalisation is
+        // adopted instead of staying optimistic. The classifier skipped that
+        // refresh; it now matches them. A refresh failure must not roll back a
+        // save that succeeded, so it only surfaces (same contract as the
+        // Remote Access post-toggle refresh).
+        .then(() =>
+          loadPreferences().catch((cause: unknown) => {
+            setError(formatError(cause));
+          }),
+        )
         .catch((cause: unknown) => {
           pickers.current.classifier = previous;
           setClassifierProvider(previous);
@@ -225,7 +252,7 @@ export function ProvidersPane({ onManageConfigurations }: { onManageConfiguratio
         })
         .finally(() => setClassifierSaving(false));
     },
-    [setError],
+    [loadPreferences, setError],
   );
 
   const snapChoice = snapModel(classifierProvider) !== null && classifierProvider ? classifierProvider : 'snap';
