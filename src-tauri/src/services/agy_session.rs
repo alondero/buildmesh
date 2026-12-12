@@ -53,9 +53,9 @@
 
 use std::collections::HashMap;
 use std::fs;
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crate::models::EnvType;
 
@@ -66,6 +66,237 @@ const RETRY_DELAYS_MS: &[u64] = &[500, 1_000, 2_000, 4_000];
 /// steps; bounding the read keeps a huge resumed transcript from stalling the
 /// poller on every retry.
 const SCAN_LINE_BUDGET: usize = 25;
+
+#[derive(Debug)]
+pub(crate) struct PromptReceipt {
+    node_id: i64,
+    brain_dir: PathBuf,
+    summary_db_path: Option<PathBuf>,
+    spawn_directory: String,
+    startup_prefill: bool,
+    created_not_before_ms: i64,
+    prompt: String,
+    state: std::sync::Mutex<PromptReceiptState>,
+}
+
+#[derive(Debug)]
+struct PromptReceiptState {
+    session_id: Option<String>,
+    short_offset: u64,
+    full_offset: u64,
+    accepted: bool,
+    identity_mismatch: bool,
+    next_discovery_at: Option<Instant>,
+}
+
+fn acceptance_transcript_paths(brain_dir: &Path, session_id: &str) -> (PathBuf, PathBuf) {
+    let logs = brain_dir
+        .join(session_id)
+        .join(".system_generated")
+        .join("logs");
+    (
+        logs.join("transcript.jsonl"),
+        logs.join("transcript_full.jsonl"),
+    )
+}
+
+fn transcript_len(path: &Path) -> u64 {
+    fs::metadata(path)
+        .map(|metadata| metadata.len())
+        .unwrap_or(0)
+}
+
+impl PromptReceipt {
+    pub(crate) fn capture(
+        node: &crate::models::AgentNode,
+        prompt: &str,
+        startup_prefill: bool,
+    ) -> Result<Option<Self>, String> {
+        let session_id = node
+            .cli_session_id
+            .as_deref()
+            .filter(|id| !id.is_empty())
+            .map(str::to_owned);
+        if session_id.is_none() && !startup_prefill {
+            return Ok(None);
+        }
+        let directory = crate::env::node_working_path(node).spawn_path;
+        let brain_dir = crate::env::agy_brain_dir_for_env(node.env, &directory);
+        let Some(brain_dir) = brain_dir else {
+            return Ok(None);
+        };
+        let summary_db_path = crate::env::agy_summaries_db_for_env(node.env, &directory);
+        let transcript_paths = session_id
+            .as_deref()
+            .map(|id| acceptance_transcript_paths(&brain_dir, id));
+        if !startup_prefill
+            && !transcript_paths
+                .as_ref()
+                .is_some_and(|(short, full)| short.is_file() || full.is_file())
+        {
+            return Ok(None);
+        }
+        let (short_offset, full_offset) = transcript_paths
+            .as_ref()
+            .map(|(short, full)| (transcript_len(short), transcript_len(full)))
+            .unwrap_or((0, 0));
+        let session_started_ms = crate::db::session_started_at_ms(node.id).ok().flatten();
+        Ok(Some(Self {
+            node_id: node.id,
+            brain_dir,
+            summary_db_path,
+            spawn_directory: directory,
+            startup_prefill,
+            created_not_before_ms: session_started_ms
+                .unwrap_or_else(|| node.created_at.timestamp_millis())
+                .saturating_sub(CAPTURE_SKEW_MS),
+            prompt: canonical_prompt_text(prompt),
+            state: std::sync::Mutex::new(PromptReceiptState {
+                session_id,
+                short_offset,
+                full_offset,
+                accepted: false,
+                identity_mismatch: false,
+                next_discovery_at: None,
+            }),
+        }))
+    }
+
+    pub(crate) fn authoritative(&self) -> bool {
+        self.state
+            .lock()
+            .map(|state| {
+                !self.startup_prefill && state.session_id.is_some() && !state.identity_mismatch
+            })
+            .unwrap_or(false)
+    }
+
+    fn discover_startup_session(&self) -> Option<String> {
+        let summary_db_path = self.summary_db_path.clone().unwrap_or_default();
+        let candidates = collect_candidates(
+            &self.brain_dir,
+            &summary_db_path,
+            self.created_not_before_ms,
+        );
+        let session_id = select_id_for_directory(&candidates, &self.spawn_directory)?;
+        let (short, full) = acceptance_transcript_paths(&self.brain_dir, session_id);
+        let mut full_offset = 0;
+        let mut short_offset = 0;
+        (scan_prompt_acceptance(&full, &mut full_offset, &self.prompt)
+            || scan_prompt_acceptance(&short, &mut short_offset, &self.prompt))
+        .then(|| session_id.to_owned())
+    }
+
+    pub(crate) fn accepted(&self) -> bool {
+        let mut state = match self.state.lock() {
+            Ok(state) => state,
+            Err(_) => return false,
+        };
+        if state.accepted {
+            return true;
+        }
+        if state.identity_mismatch {
+            return false;
+        }
+        let Ok(node) = crate::db::get_agent_node_by_id(self.node_id) else {
+            return false;
+        };
+        let current_session = node
+            .cli_session_id
+            .as_deref()
+            .filter(|id| !id.is_empty())
+            .map(str::to_owned);
+        if let Some(current_session) = current_session {
+            match state.session_id.as_deref() {
+                Some(expected) if expected != current_session => {
+                    state.identity_mismatch = true;
+                    return false;
+                }
+                Some(_) => {}
+                None => state.session_id = Some(current_session),
+            }
+        } else if state.session_id.is_none() && self.startup_prefill {
+            let now = Instant::now();
+            if state
+                .next_discovery_at
+                .is_none_or(|deadline| now >= deadline)
+            {
+                state.next_discovery_at = Some(now + Duration::from_secs(1));
+                if let Some(discovered) = self.discover_startup_session() {
+                    state.session_id = Some(discovered);
+                }
+            }
+        }
+        let Some(session_id) = state.session_id.clone() else {
+            return false;
+        };
+        let (short, full) = acceptance_transcript_paths(&self.brain_dir, &session_id);
+        let full_accepted = scan_prompt_acceptance(&full, &mut state.full_offset, &self.prompt);
+        let short_accepted =
+            !full_accepted && scan_prompt_acceptance(&short, &mut state.short_offset, &self.prompt);
+        if full_accepted || short_accepted {
+            state.accepted = true;
+            true
+        } else {
+            false
+        }
+    }
+}
+
+pub(crate) fn scan_prompt_acceptance(path: &Path, offset: &mut u64, prompt: &str) -> bool {
+    let Ok(metadata) = fs::metadata(path) else {
+        return false;
+    };
+    if metadata.len() < *offset {
+        *offset = 0;
+    }
+    let Ok(mut file) = fs::File::open(path) else {
+        return false;
+    };
+    if file.seek(SeekFrom::Start(*offset)).is_err() {
+        return false;
+    }
+    let mut reader = BufReader::new(file);
+    let mut line = String::new();
+    loop {
+        line.clear();
+        let read = match reader.read_line(&mut line) {
+            Ok(0) | Err(_) => return false,
+            Ok(read) => read,
+        };
+        if !line.ends_with('\n') {
+            return false;
+        }
+        *offset += read as u64;
+        let Ok(record) = serde_json::from_str::<serde_json::Value>(&line) else {
+            continue;
+        };
+        if record.get("source").and_then(|source| source.as_str()) != Some("USER_EXPLICIT") {
+            continue;
+        }
+        let Some(content) = record.get("content").and_then(|content| content.as_str()) else {
+            continue;
+        };
+        if agy_user_input_accepts_prompt(content, prompt) {
+            return true;
+        }
+    }
+}
+
+fn canonical_prompt_text(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn agy_user_input_accepts_prompt(content: &str, canonical_prompt: &str) -> bool {
+    let request = content
+        .strip_prefix("<USER_REQUEST>\n")
+        .and_then(|rest| {
+            rest.split_once("\n</USER_REQUEST>")
+                .map(|(request, _)| request)
+        })
+        .unwrap_or(content);
+    canonical_prompt_text(request) == canonical_prompt
+}
 
 /// One Antigravity conversation candidate found under the brain root.
 #[derive(Debug, Clone, PartialEq, Eq)]

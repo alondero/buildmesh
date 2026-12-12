@@ -2532,8 +2532,14 @@ impl DeliveryIo for TestIo<'_> {
             text: evaluator::tests::cleaned_output_since(self.node_id, since),
         }
     }
-    fn receipt_accepted(&self) -> Option<bool> {
-        self.receipt.map(|receipt| receipt.accepted())
+    fn receipt_observation(&self) -> Option<ReceiptObservation> {
+        self.receipt.map(|receipt| {
+            if receipt.accepted() {
+                ReceiptObservation::Accepted
+            } else {
+                ReceiptObservation::AuthoritativePending
+            }
+        })
     }
 }
 
