@@ -31,6 +31,7 @@ const ATTENTION_SESSION_ID: i64 = 7;
 const LIFECYCLE_SESSION_ID: i64 = 8;
 const CONCURRENT_ATTENTION_SESSION_ID: i64 = 9;
 const CONCURRENT_LIFECYCLE_SESSION_ID: i64 = 10;
+const DECOY_LIFECYCLE_SESSION_ID: i64 = 11;
 
 /// Await the next event on the process-global broadcast that `wanted`
 /// recognises, skipping the ones other tests publish in the meantime.
@@ -62,6 +63,21 @@ async fn recv_matching(
     })
     .await
     .unwrap_or_else(|_| panic!("timed out waiting for {what}"))
+}
+
+/// True when `event` is the session-exited lifecycle event for `session_id`.
+///
+/// The predicate identifies the event completely, by session id *and* kind
+/// (issue #2572): a lifecycle event for the same session with another kind is
+/// a different event, so an id-only predicate would accept it and then fail
+/// the kind assertion one line later.
+fn is_session_exited_for(event: &EventMsg, session_id: i64) -> bool {
+    matches!(
+        event,
+        EventMsg::LifecycleChanged(payload)
+            if payload.session_id == session_id
+                && payload.kind == crate::agent::session_lifecycle::LifecycleKind::SessionExited
+    )
 }
 
 /// The lifecycle payload the delivery tests publish: a node exiting, with
@@ -166,13 +182,7 @@ async fn lifecycle_changed_delivers_through_broadcast() {
     let got = recv_matching(
         &mut rx,
         &format!("the agent-lifecycle event for session {LIFECYCLE_SESSION_ID}"),
-        |event| {
-            matches!(
-                event,
-                EventMsg::LifecycleChanged(payload)
-                    if payload.session_id == LIFECYCLE_SESSION_ID
-            )
-        },
+        |event| is_session_exited_for(event, LIFECYCLE_SESSION_ID),
     )
     .await;
     let EventMsg::LifecycleChanged(got) = got else {
@@ -237,19 +247,49 @@ async fn lifecycle_event_is_checked_after_a_concurrent_unrelated_event() {
     let got = recv_matching(
         &mut rx,
         &format!("the agent-lifecycle event for session {CONCURRENT_LIFECYCLE_SESSION_ID}"),
-        |event| {
-            matches!(
-                event,
-                EventMsg::LifecycleChanged(payload)
-                    if payload.session_id == CONCURRENT_LIFECYCLE_SESSION_ID
-            )
-        },
+        |event| is_session_exited_for(event, CONCURRENT_LIFECYCLE_SESSION_ID),
     )
     .await;
     let EventMsg::LifecycleChanged(got) = got else {
         panic!("the correlated event must be a lifecycle event");
     };
     assert_eq!(got.session_id, CONCURRENT_LIFECYCLE_SESSION_ID);
+    assert_eq!(
+        got.kind,
+        crate::agent::session_lifecycle::LifecycleKind::SessionExited
+    );
+    assert_eq!(got.cleared_session_id.as_deref(), Some("stale-session-id"));
+}
+
+/// Issue #2572: a lifecycle event for the same session but another kind is a
+/// different event.
+///
+/// The decoy is published first, so an id-only predicate accepts it and fails
+/// on the kind assertion one line later. The predicate identifies its event by
+/// session id *and* kind, so the decoy is skipped and the intended event —
+/// published behind it — is the one checked in full.
+#[tokio::test]
+async fn lifecycle_correlation_skips_a_same_session_event_of_another_kind() {
+    let mut rx = subscribe();
+
+    let mut decoy = lifecycle_payload(DECOY_LIFECYCLE_SESSION_ID);
+    decoy.kind = crate::agent::session_lifecycle::LifecycleKind::TurnCompleted;
+    decoy.cleared_session_id = None;
+    emit(EventMsg::LifecycleChanged(Box::new(decoy)));
+
+    let payload = lifecycle_payload(DECOY_LIFECYCLE_SESSION_ID);
+    emit(EventMsg::LifecycleChanged(Box::new(payload)));
+
+    let got = recv_matching(
+        &mut rx,
+        &format!("the session-exited lifecycle event for session {DECOY_LIFECYCLE_SESSION_ID}"),
+        |event| is_session_exited_for(event, DECOY_LIFECYCLE_SESSION_ID),
+    )
+    .await;
+    let EventMsg::LifecycleChanged(got) = got else {
+        panic!("the correlated event must be a lifecycle event");
+    };
+    assert_eq!(got.session_id, DECOY_LIFECYCLE_SESSION_ID);
     assert_eq!(
         got.kind,
         crate::agent::session_lifecycle::LifecycleKind::SessionExited
