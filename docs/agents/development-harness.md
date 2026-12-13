@@ -663,6 +663,17 @@ are collector unit tests, with one real-browser warning case retaining the CLI
 integration. Exact millisecond search benchmarks do not belong in the shared
 correctness gate; Omnibar matching, ranking and limits remain covered there.
 
+Two unit tests stay in the parallel project but declare spawn budgets above
+the 30s default (#3092): the guard-commit-staging PowerShell-entrypoint test
+(`git init` plus two hook spawns) and the tauri-mock-loader test (two Node
+loader runs). Alone they take about 2s together; in a full-suite run at 88%
+CPU both exceeded 30s, the same saturation `app-version.test.ts` records for
+a ~75ms spawn reaching ~50s. Each spawn carries a 60s hang-detector timeout
+and each test's budget is its sequential children plus 30s of slack, so the
+owner outlives the work it supervises —
+`tests/unit/vitest-browser-projects.test.ts` pins that arithmetic and the
+removal of their `scripts/known-flakes.json` entries.
+
 React Testing Library polls an async query for 1s before it reports a miss.
 The suite gives that wait the same budget philosophy as its 30s per-test
 budget: `tests/setup/vitest.setup.ts` sets a 10s async-query budget for the

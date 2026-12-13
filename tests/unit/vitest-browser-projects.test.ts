@@ -142,3 +142,36 @@ describe('the Vitest project layout', () => {
     expect(include.some(pattern => pattern.startsWith('tests/integration/'))).toBe(true);
   });
 });
+
+describe('spawn-test budgets (issue #3092)', () => {
+  const budgetOf = (file: string, name: string) => {
+    const source = readFileSync(resolve(root, file), 'utf8');
+    const match = new RegExp(`const ${name} = ([\\d_]+);`).exec(source);
+    expect(match, `${file} must declare ${name} as a numeric literal budget`).not.toBeNull();
+    return { source, value: Number(match![1].replace(/_/g, '')) };
+  };
+
+  const guardFile = 'tests/unit/guard-commit-staging.test.ts';
+  const loaderFile = 'tests/unit/tauri-mock-loader.test.ts';
+
+  it('gives the child spawns an explicit timeout in both files', () => {
+    const timeoutSites = (source: string) => source.split('timeout: SPAWN_CHILD_TIMEOUT_MS').length - 1;
+    expect(timeoutSites(budgetOf(guardFile, 'SPAWN_CHILD_TIMEOUT_MS').source)).toBe(2);
+    expect(timeoutSites(budgetOf(loaderFile, 'SPAWN_CHILD_TIMEOUT_MS').source)).toBe(1);
+  });
+
+  it('lets each test outlive its sequential children, with a suite budget of slack', () => {
+    const guardChild = budgetOf(guardFile, 'SPAWN_CHILD_TIMEOUT_MS').value;
+    const guardTest = budgetOf(guardFile, 'SPAWN_TEST_TIMEOUT_MS').value;
+    const loaderChild = budgetOf(loaderFile, 'SPAWN_CHILD_TIMEOUT_MS').value;
+    const loaderTest = budgetOf(loaderFile, 'SPAWN_TEST_TIMEOUT_MS').value;
+    expect(guardTest).toBeGreaterThanOrEqual(3 * guardChild + 30_000);
+    expect(loaderTest).toBeGreaterThanOrEqual(2 * loaderChild + 30_000);
+  });
+
+  it('leaves both #3092 tests out of known-flakes.json', () => {
+    const flakes = JSON.parse(readFileSync(resolve(root, 'scripts/known-flakes.json'), 'utf8')) as Record<string, number>;
+    const listed = Object.entries(flakes).filter(([id, issue]) => issue === 3092 && (id.startsWith(guardFile) || id.startsWith(loaderFile)));
+    expect(listed).toEqual([]);
+  });
+});

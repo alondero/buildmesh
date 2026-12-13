@@ -1,7 +1,5 @@
 {
   "agent::provider::adapters::opencode_version::tests::private_commands_deliver_input_and_close_stdin": 3096,
   "agent::provider::adapters::opencode_version::tests::private_commands_drain_large_stdout_and_stderr_before_exit": 3096,
-  "tests/integration/ui-shot-server.test.ts > ui-shot Vite server keeps each server's dependency cache inside this worktree and out of a shared node_modules": 3038,
-  "tests/unit/guard-commit-staging.test.ts > PowerShell commands denies an empty commit run through the PowerShell tool entrypoint": 3092,
-  "tests/unit/tauri-mock-loader.test.ts > loads valid fixtures but rejects recoverable TypeScript syntax errors with a source diagnostic": 3092
+  "tests/integration/ui-shot-server.test.ts > ui-shot Vite server keeps each server's dependency cache inside this worktree and out of a shared node_modules": 3038
 }
