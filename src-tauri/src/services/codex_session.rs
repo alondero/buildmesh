@@ -394,7 +394,11 @@ pub fn start_capture_poller(node_id: i64, spawn_directory: String, env_type: Env
             );
             return;
         }
-        tracing::warn!("codex session capture: gave up for node {node_id} in {spawn_directory}");
+        if !crate::services::session_recovery::identity_already_stored(node_id).await {
+            tracing::warn!(
+                "codex session capture: gave up for node {node_id} in {spawn_directory}"
+            );
+        }
     });
 }
 

@@ -36,7 +36,7 @@ fn private_commands_drain_large_stdout_and_stderr_before_exit() {
     let output = run_private_command(
         fixture_command(&executable),
         "large reply",
-        Duration::from_secs(5),
+        PROBE_TIMEOUT,
         None,
     )
     .unwrap();
@@ -51,12 +51,28 @@ fn private_commands_deliver_input_and_close_stdin() {
     let output = run_private_command(
         fixture_command(&executable),
         "stream initialization",
-        Duration::from_secs(5),
+        PROBE_TIMEOUT,
         Some("initialize\n"),
     )
     .unwrap();
     assert!(output.status.success());
     assert_eq!(output.stdout, b"initialize\n");
+}
+
+#[test]
+fn private_commands_still_time_out_a_command_that_never_exits() {
+    let (_dir, executable) = fixture("setTimeout(() => {}, 10000);");
+    let error = run_private_command(
+        fixture_command(&executable),
+        "never-exiting fixture",
+        Duration::from_secs(1),
+        None,
+    )
+    .expect_err("a command that never exits must still time out");
+    assert!(
+        error.contains("timed out after 1s"),
+        "unexpected error: {error}"
+    );
 }
 
 #[test]
@@ -96,10 +112,7 @@ fn version_probe_removes_forced_color_from_the_child_environment() {
         .arg("--version")
         .env("FORCE_COLOR", "1")
         .env("NO_COLOR", "0");
-    assert_eq!(
-        run_version_probe(command, Duration::from_secs(5)),
-        Some((2, 2, 3))
-    );
+    assert_eq!(run_version_probe(command, PROBE_TIMEOUT), Some((2, 2, 3)));
 }
 
 #[test]

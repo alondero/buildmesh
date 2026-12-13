@@ -17,7 +17,7 @@ import { useSubmenu, focusWithoutScroll } from '../../hooks/useSubmenu';
 import { useAriaMenu } from '../../hooks/useAriaMenu';
 import { useAnchoredPosition } from '../../hooks/useAnchoredPosition';
 import { getNodeGitPath } from '../../lib/paths';
-import { getNodeStatusConfig, hasLimitedLiveStatus, isSignalHealthProblem, signalCapabilitiesForNode, signalHealthNote } from '../../lib/status';
+import { getNodeStatusConfig, hasLimitedLiveStatus, isSignalHealthProblem, isStartingStatus, signalCapabilitiesForNode, signalHealthNote } from '../../lib/status';
 import { canResumeSuspendedNode, hasLostConversation } from '../../lib/suspended';
 import { MissingSessionIdBadge } from '../shared/MissingSessionIdBadge';
 import { SignalHealthBadge } from '../shared/SignalHealthBadge';
@@ -120,7 +120,7 @@ export function GridNodeHeader({ nodeId, titleNodeId = nodeId, activity, attenti
   const providerList = useProviderList();
   const regen = useRegenerateAction(node, providerList);
   const gitPath = node ? getNodeGitPath(node) : null;
-  const { summary, error: summaryError, stale: summaryStale, unavailable: summaryUnavailable } = useGitSummary(gitPath);
+  const { summary, error: summaryError, stale: summaryStale, unavailable: summaryUnavailable } = useGitSummary(gitPath, { starting: isStartingStatus(node?.status) });
   const { pr: openPr } = useOpenPr(nodeId, gitPath);
   const museTelemetry = useMuseSessionTelemetry(nodeId, node?.provider ?? '');
   if (!node || !titleNode) return null;

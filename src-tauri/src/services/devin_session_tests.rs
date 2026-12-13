@@ -215,3 +215,108 @@ fn db_row_for_spawn_dir_resolves_to_the_resume_id() {
     );
     std::fs::remove_dir_all(&dir).ok();
 }
+
+#[test]
+fn capture_window_extends_past_the_fast_retries() {
+    let total_ms: u64 =
+        RETRY_DELAYS_MS.iter().sum::<u64>() + EXTENDED_POLL_DELAY_MS * EXTENDED_POLL_COUNT as u64;
+    assert!(
+        total_ms >= 240_000,
+        "capture must outlast a slow first flush; got {total_ms} ms"
+    );
+    assert!(
+        total_ms <= 360_000,
+        "the capture window must stay bounded; got {total_ms} ms"
+    );
+}
+
+fn isolated_devin_node(root: &std::path::Path) -> i64 {
+    let mesh = crate::db::create_mesh("devin-capture-test", &root.to_string_lossy()).unwrap();
+    let node = crate::db::create_agent_node(crate::db::NewAgentNode {
+        mesh_id: mesh.id,
+        name: "devin-node",
+        path: &root.to_string_lossy(),
+        branch: "main",
+        env: crate::models::EnvType::Windows,
+        provider: "devin",
+        worktree_name: None,
+        source_issue: None,
+        source_pr: None,
+        source_pr_pinned_sha: None,
+        use_worktree: false,
+        head_repo_owner: None,
+        head_repo_clone_url: None,
+        worktree_path: None,
+        spawn_configuration: None,
+    })
+    .unwrap();
+    node.id
+}
+
+#[test]
+fn capture_attempt_reports_already_stored_when_webhook_won() {
+    let _db = crate::db::test_support::isolated();
+    let root = tempfile::tempdir().unwrap();
+    let node_id = isolated_devin_node(root.path());
+    assert!(
+        crate::db::set_cli_session_id_if_missing(node_id, "webhook-slug").unwrap(),
+        "the webhook stores its identity first"
+    );
+    let missing_store = root.path().join("missing-sessions.db");
+    let attempt =
+        capture_attempt(node_id, &missing_store, &root.path().to_string_lossy(), 0).unwrap();
+    assert!(
+        matches!(attempt, CaptureAttempt::AlreadyStored),
+        "an identity stored by another path must complete the attempt, got {attempt:?}"
+    );
+}
+
+#[test]
+fn capture_attempt_stores_the_scanned_id_when_nothing_is_stored_yet() {
+    let _db = crate::db::test_support::isolated();
+    let root = tempfile::tempdir().unwrap();
+    let node_id = isolated_devin_node(root.path());
+    let db_path = root.path().join("sessions.db");
+    {
+        let conn = Connection::open(&db_path).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE sessions (
+              id TEXT PRIMARY KEY,
+              working_directory TEXT NOT NULL,
+              backend_type TEXT NOT NULL,
+              model TEXT NOT NULL,
+              agent_mode TEXT NOT NULL,
+              created_at INTEGER NOT NULL,
+              last_activity_at INTEGER NOT NULL,
+              title TEXT, main_chain_id INTEGER, shell_last_seen_index INTEGER DEFAULT 0,
+              cogs_json TEXT, workspace_dirs TEXT, hidden INTEGER NOT NULL DEFAULT 0,
+              metadata TEXT
+            )",
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO sessions (id, working_directory, backend_type, model, agent_mode, created_at, last_activity_at, hidden)
+             VALUES ('phantom-jellyfish', ?1, 'windsurf', '', '', ?2, ?2, 0)",
+            params![root.path().to_string_lossy().to_string(), 1_800_000_000i64],
+        )
+        .unwrap();
+    }
+    let attempt = capture_attempt(
+        node_id,
+        &db_path,
+        &root.path().to_string_lossy(),
+        1_800_000_000_000 - CAPTURE_SKEW_MS,
+    )
+    .unwrap();
+    assert_eq!(
+        attempt,
+        CaptureAttempt::Stored("phantom-jellyfish".to_string())
+    );
+    assert_eq!(
+        crate::db::get_agent_node_by_id(node_id)
+            .unwrap()
+            .cli_session_id
+            .as_deref(),
+        Some("phantom-jellyfish")
+    );
+}

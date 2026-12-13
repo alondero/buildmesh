@@ -274,8 +274,13 @@ changed-file lists, 3 s for branch status, 5 s for Mesh health (it walks the
 root and every worktree) and 60 s for the open PR (a GitHub API call). A Mesh
 or worktree whose folder was deleted stops refetching through `stopOnError:
 isMeshGitUnavailable` until it is re-pointed or refreshed by hand, because its
-sibling worktrees keep firing `GIT_CHANGED` (issue #2602). Mesh-root
-subscribers pass the effective worktree container from
+sibling worktrees keep firing `GIT_CHANGED` (issue #2602). The exception is a
+node whose spawn is still in flight (`pending`/`spawning`): its worktree
+folder may not exist yet, or may still be the warm pool's directory being
+renamed into place, so `useGitSummary` does not poll that path at all while
+`isStartingStatus` holds and resumes once the node settles — a genuinely
+deleted folder on a settled node still reports missing and stops (issue
+#2922). Mesh-root subscribers pass the effective worktree container from
 `useWorktreeEffectiveDir` as an extra path, so edits under a custom worktree
 directory invalidate them; the hook re-resolves on `worktree-directory-changed`,
 where a `null` payload means the app default moved.

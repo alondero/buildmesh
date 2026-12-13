@@ -420,3 +420,7 @@ export function fileDiffStatusMeta(status: string): FileDiffStatusMeta {
 export function needsAgentAttention(status: AgentNode['status']): boolean {
   return ['error', 'lost', 'awaiting_input', 'suspended'].includes(status);
 }
+
+export function isStartingStatus(status: AgentNode['status'] | null | undefined): boolean {
+  return status === 'pending' || status === 'spawning';
+}

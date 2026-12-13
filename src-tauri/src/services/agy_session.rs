@@ -61,6 +61,9 @@ use crate::models::EnvType;
 
 pub const CAPTURE_SKEW_MS: i64 = 2_000;
 const RETRY_DELAYS_MS: &[u64] = &[500, 1_000, 2_000, 4_000];
+
+const EXTENDED_POLL_DELAY_MS: u64 = 10_000;
+const EXTENDED_POLL_COUNT: usize = 30;
 /// Transcript lines scanned per candidate. Step 0 carries the creation
 /// timestamp and the first tool calls (with `Cwd`) appear within the opening
 /// steps; bounding the read keeps a huge resumed transcript from stalling the
@@ -813,8 +816,16 @@ pub fn start_capture_poller(node_id: i64, spawn_directory: String, env_type: Env
     let spawn_epoch_ms = chrono::Utc::now().timestamp_millis();
     tauri::async_runtime::spawn(async move {
         let not_before = spawn_epoch_ms.saturating_sub(CAPTURE_SKEW_MS);
-        for (attempt, delay) in RETRY_DELAYS_MS.iter().enumerate() {
-            tokio::time::sleep(Duration::from_millis(*delay)).await;
+        for (attempt, delay) in RETRY_DELAYS_MS
+            .iter()
+            .copied()
+            .chain(std::iter::repeat_n(
+                EXTENDED_POLL_DELAY_MS,
+                EXTENDED_POLL_COUNT,
+            ))
+            .enumerate()
+        {
+            tokio::time::sleep(Duration::from_millis(delay)).await;
             if !crate::agent::process::PROCESS_REGISTRY.contains(&node_id) {
                 return;
             }
@@ -877,9 +888,15 @@ pub fn start_capture_poller(node_id: i64, spawn_directory: String, env_type: Env
             );
             return;
         }
-        tracing::warn!("agy session capture: gave up for node {node_id} in {spawn_directory}");
+        if !crate::services::session_recovery::identity_already_stored(node_id).await {
+            tracing::warn!("agy session capture: gave up for node {node_id} in {spawn_directory}");
+        }
     });
 }
+
+#[cfg(test)]
+#[path = "agy_session_capture_tests.rs"]
+mod capture_tests;
 
 #[cfg(test)]
 mod tests {

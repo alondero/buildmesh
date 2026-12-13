@@ -22,6 +22,8 @@ struct CachedProbe {
 
 pub(super) type Version = (u64, u64, u64);
 
+const PROBE_TIMEOUT: Duration = Duration::from_secs(30);
+
 static VERSION_CACHE: LazyLock<Mutex<HashMap<PathBuf, CachedProbe>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
@@ -60,7 +62,7 @@ pub(crate) fn probe(executable: &Path) -> Option<u64> {
 }
 
 pub(super) fn probe_version(executable: &Path) -> Option<Version> {
-    probe_with_timeout(executable, Duration::from_secs(30))
+    probe_with_timeout(executable, PROBE_TIMEOUT)
 }
 
 fn probe_with_timeout(executable: &Path, timeout: Duration) -> Option<Version> {

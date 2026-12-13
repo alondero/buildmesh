@@ -256,9 +256,11 @@ pub fn start_capture_poller(node_id: i64, spawn_directory: String) {
                 return;
             }
         }
-        tracing::warn!(
-            "commandcode session capture: gave up for node {node_id} in {spawn_directory}"
-        );
+        if !node_has_cli_session_id(node_id) {
+            tracing::warn!(
+                "commandcode session capture: gave up for node {node_id} in {spawn_directory}"
+            );
+        }
     });
 }
 
