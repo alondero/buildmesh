@@ -59,7 +59,8 @@ export async function _invoke<T>(
   inFlight.delete(cmd);
   inFlight.set(cmd, active + 1);
   const collector = metrics;
-  const requestBytes = collector ? payloadBytes(args ?? {}, true) : 0;
+  const sampled = collector ? collector.takePayloadSample(cmd) : false;
+  const requestBytes = sampled ? payloadBytes(args ?? {}, true) : 0;
   const started = collector ? performance.now() : 0;
   let finished: number | undefined;
   let failed = false;
@@ -94,7 +95,7 @@ export async function _invoke<T>(
       const now = finished ?? performance.now();
       const elapsed = now - started;
       const segments = trace ? finishIpcInvocation(trace, now) : undefined;
-      if (collector.record(cmd, elapsed, now, failed, requestBytes, payloadBytes(response), segments)) {
+      if (collector.record(cmd, elapsed, now, failed, requestBytes, sampled ? payloadBytes(response) : 0, segments, sampled)) {
         logFrontend('warn', `slow operation operation=ipc_command command=${cmd} elapsed_ms=${elapsed.toFixed(1)} threshold_ms=250 failed=${failed}`);
       }
     }

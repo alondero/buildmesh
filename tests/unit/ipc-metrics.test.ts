@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
-import { IpcMetrics, payloadBytes, scheduleIpcReports } from '../../src/lib/diagnostics/ipcMetrics';
+import { IpcMetrics, PAYLOAD_SAMPLE_INTERVAL, payloadBytes, scheduleIpcReports } from '../../src/lib/diagnostics/ipcMetrics';
 import { startIpcMetrics } from '../../src/lib/tauri/app';
 import { _invoke } from '../../src/lib/tauri/_invoke';
 
@@ -55,6 +55,39 @@ describe('IPC diagnostics', () => {
     expect(payloadBytes(circular)).toBe(0);
   });
 
+  it('counts multibyte, escaped, and surrogate content at its UTF-8 JSON length', () => {
+    expect(payloadBytes({ x: '😀' })).toBe(12);
+    expect(payloadBytes('a\nb')).toBe(6);
+    expect(payloadBytes('\ud800')).toBe(8);
+  });
+
+  it('samples the first call per command and then every PAYLOAD_SAMPLE_INTERVAL-th', () => {
+    const metrics = new IpcMetrics();
+    const sampledAt: number[] = [];
+    for (let call = 1; call <= PAYLOAD_SAMPLE_INTERVAL * 2 + 1; call++) {
+      if (metrics.takePayloadSample('poll')) sampledAt.push(call);
+    }
+    expect(sampledAt).toEqual([1, PAYLOAD_SAMPLE_INTERVAL + 1, PAYLOAD_SAMPLE_INTERVAL * 2 + 1]);
+    expect(metrics.takePayloadSample('fetch')).toBe(true);
+    expect(metrics.takePayloadSample('fetch')).toBe(false);
+  });
+
+  it('scales sampled payload bytes by the window call-to-sample ratio at drain', () => {
+    const metrics = new IpcMetrics();
+    metrics.record('poll', 1, 0, false, 100, 200, {}, true);
+    metrics.record('poll', 1, 1, false, 0, 0, {}, false);
+    metrics.record('poll', 1, 2, false, 0, 0, {}, false);
+    metrics.record('poll', 1, 3, false, 0, 0, {}, false);
+    metrics.record('rare', 1, 4, false, 0, 0, {}, false);
+    const rows = metrics.drain();
+    expect(rows).toContainEqual(expect.objectContaining({
+      command: 'poll', request_bytes: 400, response_bytes: 800,
+    }));
+    expect(rows).toContainEqual(expect.objectContaining({
+      command: 'rare', request_bytes: 0, response_bytes: 0,
+    }));
+  });
+
   it('reports the empty Tauri request body while preserving the no-argument invoke', async () => {
     vi.useFakeTimers();
     startIpcMetrics();
@@ -70,5 +103,23 @@ describe('IPC diagnostics', () => {
         response_bytes: 4,
       })],
     });
+  });
+
+  it('does not stringify the response on every call, only on sampled calls', async () => {
+    vi.useFakeTimers();
+    startIpcMetrics();
+    const payload = {
+      items: Array.from({ length: 32 }, (_, i) => ({ id: i, label: `node-${i}` })),
+    };
+    vi.mocked(invoke).mockImplementation(async () => payload);
+    const stringify = vi.spyOn(JSON, 'stringify');
+    for (let i = 0; i < 64; i++) {
+      await expect(_invoke('sampled_list_command')).resolves.toBe(payload);
+    }
+    const responseStringifies = stringify.mock.calls
+      .filter(([value]) => value === payload).length;
+    stringify.mockRestore();
+    vi.mocked(invoke).mockImplementation(async () => null);
+    expect(responseStringifies).toBe(4);
   });
 });

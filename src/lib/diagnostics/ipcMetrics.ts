@@ -5,14 +5,26 @@ const REPORT_INTERVAL_MS = 10_000;
 const SLOW_MS = 250;
 const WARNING_INTERVAL_MS = 60_000;
 
+export const PAYLOAD_SAMPLE_INTERVAL = 16;
+
 type Measurements = Omit<
   IpcCommandMetrics,
-  'command' | 'latency' | 'delivery_latency' | 'callback_latency' | 'post_callback_latency'
+  | 'command'
+  | 'latency'
+  | 'delivery_latency'
+  | 'callback_latency'
+  | 'post_callback_latency'
+  | 'request_bytes'
+  | 'response_bytes'
 > & {
   latency: Map<number, number>;
   deliveryLatency: Map<number, number>;
   callbackLatency: Map<number, number>;
   postCallbackLatency: Map<number, number>;
+  calls: number;
+  byteSamples: number;
+  measuredRequestBytes: number;
+  measuredResponseBytes: number;
 };
 
 export type IpcResponseSegments = {
@@ -34,6 +46,13 @@ function addLatency(map: Map<number, number>, elapsed: number | undefined): void
 export class IpcMetrics {
   private commands = new Map<string, Measurements>();
   private lastWarning = new Map<string, number>();
+  private payloadSampleCounts = new Map<string, number>();
+
+  takePayloadSample(cmd: string): boolean {
+    const count = this.payloadSampleCounts.get(cmd) ?? 0;
+    this.payloadSampleCounts.set(cmd, count + 1);
+    return count % PAYLOAD_SAMPLE_INTERVAL === 0;
+  }
 
   record(
     cmd: string,
@@ -43,6 +62,7 @@ export class IpcMetrics {
     request: number,
     response: number,
     segments: IpcResponseSegments = {},
+    sampled = true,
   ): boolean {
     let row = this.commands.get(cmd);
     if (!row) {
@@ -50,8 +70,10 @@ export class IpcMetrics {
         errors: 0,
         total_ms: 0,
         max_ms: 0,
-        request_bytes: 0,
-        response_bytes: 0,
+        calls: 0,
+        byteSamples: 0,
+        measuredRequestBytes: 0,
+        measuredResponseBytes: 0,
         latency: new Map(),
         deliveryLatency: new Map(),
         callbackLatency: new Map(),
@@ -62,8 +84,12 @@ export class IpcMetrics {
     row.errors += Number(failed);
     row.total_ms += elapsed;
     row.max_ms = Math.max(row.max_ms, elapsed);
-    row.request_bytes += request;
-    row.response_bytes += response;
+    row.calls += 1;
+    if (sampled) {
+      row.byteSamples += 1;
+      row.measuredRequestBytes += request;
+      row.measuredResponseBytes += response;
+    }
     addLatency(row.latency, elapsed);
     addLatency(row.deliveryLatency, segments.deliveryMs);
     addLatency(row.callbackLatency, segments.callbackMs);
@@ -78,7 +104,18 @@ export class IpcMetrics {
 
   drain(): IpcCommandMetrics[] {
     const batch = Array.from(this.commands, ([command, row]) => {
-      const { latency, deliveryLatency, callbackLatency, postCallbackLatency, ...measurements } = row;
+      const {
+        latency,
+        deliveryLatency,
+        callbackLatency,
+        postCallbackLatency,
+        calls,
+        byteSamples,
+        measuredRequestBytes,
+        measuredResponseBytes,
+        ...measurements
+      } = row;
+      const scale = byteSamples > 0 ? calls / byteSamples : 0;
       return {
         ...measurements,
         command,
@@ -86,6 +123,8 @@ export class IpcMetrics {
         delivery_latency: [...deliveryLatency],
         callback_latency: [...callbackLatency],
         post_callback_latency: [...postCallbackLatency],
+        request_bytes: Math.round(measuredRequestBytes * scale),
+        response_bytes: Math.round(measuredResponseBytes * scale),
       };
     });
     this.commands.clear();
@@ -103,12 +142,35 @@ function requestValue(_key: string, value: unknown): unknown {
   return value;
 }
 
+function utf8ByteLength(text: string): number {
+  let bytes = 0;
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i);
+    if (code < 0x80) {
+      bytes += 1;
+    } else if (code < 0x800) {
+      bytes += 2;
+    } else if (code >= 0xd800 && code <= 0xdbff && i + 1 < text.length) {
+      const next = text.charCodeAt(i + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        bytes += 4;
+        i += 1;
+      } else {
+        bytes += 3;
+      }
+    } else {
+      bytes += 3;
+    }
+  }
+  return bytes;
+}
+
 export function payloadBytes(value: unknown, request = false): number {
   try {
     if (value === undefined) return 0;
     if (value instanceof ArrayBuffer || ArrayBuffer.isView(value)) return value.byteLength;
     const json = JSON.stringify(value, request ? requestValue : undefined);
-    return json === undefined ? 0 : new TextEncoder().encode(json).length;
+    return json === undefined ? 0 : utf8ByteLength(json);
   } catch {
     return 0;
   }

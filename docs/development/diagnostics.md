@@ -115,6 +115,17 @@ measured as UTF-8 JSON or raw binary payloads, excluding transport overhead.
 Percentiles use nearest rank over 1 ms buckets through 512 ms and power-of-two
 buckets thereafter. Maximum and total latency use the observed times.
 
+Payload bytes are sampled, not measured on every call (issue #3136): the
+renderer measures them on the first call per command and then every 16th
+call, counting UTF-8 bytes in place instead of encoding a throwaway buffer.
+Each ten-second batch scales the sampled bytes by its call-to-sample ratio,
+so `req_bytes` and `resp_bytes` stay totals in the same units as before
+rather than sampled subtotals. A ten-second window in which a command was
+never sampled reports zero bytes for it, and a low-rate command's byte
+totals are estimates with that lumpiness; measuring every call would
+re-serialise each request and response on the renderer main thread only to
+count its bytes.
+
 `events_by_count` shows up to ten native Tauri event names with emit counts and
 serialized payload bytes. One emit counts once even if multiple windows
 receive it. Command metrics cover the typed `_invoke` transport and event
