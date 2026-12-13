@@ -14,7 +14,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { emit } from '@tauri-apps/api/event';
 import { useGitSummary } from '../../src/hooks/useGitSummary';
 import type { GitSummary } from '../../src/lib/tauri';
-import { MESH_REPOSITORY_MISSING } from '../../src/lib/meshFolder';
+import { MESH_FOLDER_MISSING, MESH_REPOSITORY_MISSING } from '../../src/lib/meshFolder';
 
 const DIRTY: GitSummary = { total: 3, added: 1, modified: 1, deleted: 1 };
 const CLEAN: GitSummary = { total: 0, added: 0, modified: 0, deleted: 0 };
@@ -202,5 +202,54 @@ describe('useGitSummary — non-repository quarantine', () => {
       result.current.refresh();
     });
     await waitFor(() => expect(summaryCalls()).toBe(2));
+  });
+});
+
+describe('useGitSummary — in-flight create/rename stays quiet (issue #2922)', () => {
+  const summaryCalls = () =>
+    vi.mocked(invoke).mock.calls.filter((c) => c[0] === 'get_git_summary').length;
+
+  it('does not poll a starting node\u2019s worktree path, then polls once it is running', async () => {
+    const path = '/repo/.claude/worktrees/starting-node-2922';
+    vi.mocked(invoke).mockReset();
+    vi.mocked(invoke).mockResolvedValue(DIRTY);
+
+    const { result, rerender } = renderHook(
+      ({ starting }: { starting: boolean }) => useGitSummary(path, { starting }),
+      { initialProps: { starting: true } },
+    );
+
+    await act(async () => {
+      await emit('git-changed', { path });
+    });
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(summaryCalls()).toBe(0);
+    expect(result.current.error).toBeNull();
+    expect(result.current.unavailable).toBe(false);
+    expect(result.current.loading).toBe(false);
+
+    rerender({ starting: false });
+
+    await waitFor(() => expect(result.current.summary).toEqual(DIRTY));
+    expect(summaryCalls()).toBe(1);
+  });
+
+  it('still reports a genuinely missing folder for a running node', async () => {
+    const path = '/repo/.claude/worktrees/deleted-node-2922';
+    vi.mocked(invoke).mockReset();
+    vi.mocked(invoke).mockRejectedValue(new Error(`${MESH_FOLDER_MISSING} no working repository`));
+
+    const { result } = renderHook(() => useGitSummary(path, { starting: false }));
+
+    await waitFor(() => expect(result.current.error).toBeInstanceOf(Error));
+    expect(result.current.unavailable).toBe(true);
+    expect(summaryCalls()).toBe(1);
+
+    await act(async () => {
+      await emit('git-changed', { path });
+    });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(summaryCalls()).toBe(1);
   });
 });

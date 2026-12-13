@@ -19,10 +19,15 @@ export interface GitSummaryResult {
   refresh: () => void;
 }
 
-export function useGitSummary(gitPath: string | null): GitSummaryResult {
+export interface UseGitSummaryOptions {
+  starting?: boolean;
+}
+
+export function useGitSummary(gitPath: string | null, options?: UseGitSummaryOptions): GitSummaryResult {
+  const effectivePath = options?.starting ? null : gitPath;
   const { data, loading, error, refresh } = usePathInvalidatedQuery(
     summaryClient,
-    gitPath,
+    effectivePath,
   );
   const summary = data && data.total > 0 ? data : null;
   const broken = error !== null;
