@@ -41,6 +41,7 @@ fun SpawnSplitButton(
     val label = defaultName ?: "Mesh default"
     Row(horizontalArrangement = Arrangement.spacedBy(1.dp)) {
         Button(
+            colors = if (compact) buildmeshTonalButtonColors() else buildmeshButtonColors(),
             shape = corners.copy(topEnd = CornerSize(0.dp), bottomEnd = CornerSize(0.dp)),
             enabled = enabled, onClick = onDefault,
             contentPadding = PaddingValues(start = 12.dp, end = 14.dp),
@@ -55,6 +56,7 @@ fun SpawnSplitButton(
         }
         Box {
             Button(
+                colors = if (compact) buildmeshTonalButtonColors() else buildmeshButtonColors(),
                 shape = corners.copy(topStart = CornerSize(0.dp), bottomStart = CornerSize(0.dp)),
                 enabled = enabled && options.isNotEmpty(), onClick = { expanded = true },
                 contentPadding = PaddingValues(horizontal = 10.dp),
@@ -121,10 +123,12 @@ fun LaunchPicker(label: String, options: List<JsonObject>, value: String, onSele
     var open by remember { mutableStateOf(false) }
     val selection = options.firstOrNull { it.text("id") == value }
     val selectedLabel = if (value.isEmpty()) defaultLabel else selection?.text("label") ?: "Previous choice unavailable"
-    OutlinedButton(enabled = enabled, onClick = { open = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-        .semantics { contentDescription = "$label: $selectedLabel" }) {
+    OutlinedButton(colors = buildmeshSelectorColors(), border = buildmeshSelectorBorder,
+        enabled = enabled, onClick = { open = true },
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            .semantics { contentDescription = "$label: $selectedLabel" }) {
         Column(Modifier.weight(1f)) {
-            Text(label, style = MaterialTheme.typography.labelMedium)
+            Text(label, style = MaterialTheme.typography.labelMedium, color = MeshColors.secondary)
             Text(selectedLabel)
         }
         Icon(Icons.Default.ExpandMore, null)

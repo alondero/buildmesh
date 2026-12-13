@@ -545,9 +545,21 @@ it is updated too.
   (`disabled:bg-bg-card-hover disabled:text-text-muted`): the whole-control
   `opacity` fade drops the label to 2.07:1 on the light theme's white
   panel, because it fades the label and the fill together.
-- **Mobile:** `.btn-primary` (accent fill, `--on-accent` text), `.btn-ghost`,
-  `.chip-btn` (hairline chip). Touch targets are ≥ 44×44px — flex-center the
-  glyph inside an explicit box, don't pad your way to the size.
+- **Mobile:** `.btn-primary` rests at `--accent-rest` (the accent at 80%, the
+  same resting strength as `bg-accent-cyan/80`) and presses to `--accent-dim`;
+  the Android client's filled button takes the matching `MeshColors.accentRest`
+  through `buildmeshButtonColors()`. `.btn-ghost` and the Android outlined
+  button keep a **neutral** label (`--text-dim` / `text-secondary`), because
+  repeating the accent label down a column flattens the distinction the accent
+  draws between a primary action and the rest. A list card's compact spawn
+  control is **tonal** (`buildmeshTonalButtonColors()`), so the card's own
+  action does not compete with the screen's accent fill. A **form picker** —
+  the control that opens a list of choices and shows the one in force — wears
+  a text field's surface and hairline with a primary label
+  (`buildmeshSelectorColors()` and `buildmeshSelectorBorder`) rather than a
+  secondary button's outline. `.chip-btn` is a hairline chip. Touch targets
+  are ≥ 44×44px — flex-center the glyph inside an explicit box, don't pad your
+  way to the size.
 
 ### Probe selection controls
 
@@ -891,6 +903,7 @@ its shorthand names but holds the **same values** as the desktop dark theme:
 | `--border` / `--border-strong` | `border-default` / `border-strong` |
 | `--text` / `--text-dim` / `--text-faint` | `text-primary` / `text-secondary` / `text-muted` |
 | `--accent` / `--accent-dim` / `--on-accent` | `accent-cyan` / `accent-blue` / `text-inverse` |
+| `--accent-rest` | `accent-cyan` at 80% — the desktop's resting filled-action strength |
 | `--green` / `--amber` / `--red` / `--violet` / `--violet-strong` | `accent-green` / `accent-amber` / `accent-red` / `accent-violet` / `accent-violet-strong` |
 | `--green-dim` / `--amber-dim` / `--red-dim` / `--violet-dim` / `--violet-strong-dim` / `--accent-glow` | 15% alpha variants of the same hues (the desktop diff-fill / `accent-*-dim` convention) |
 | `--amber-border` / `--red-border` / `--attention-ring` | 25% status borders; 40% needs-attention ring |
@@ -923,8 +936,11 @@ with primary text.
 - **Node detail.** The app bar names the agent once, with its status beneath.
   The primary action takes a row, secondary actions share the next, and the
   reply composer is pinned under the scrolling page.
-- **Buttons.** One accent-filled primary per region: the screen's main action, plus Send in a pinned reply composer. Secondary buttons
-  (`btn-ghost`) are a tonal fill (`--surface-2`) with a hairline border.
+- **Buttons.** One accent-filled primary per region: the screen's main action, plus Send in a pinned reply composer. It rests at
+  `--accent-rest` and presses deeper, as the desktop's does. Secondary buttons
+  (`btn-ghost`) are a tonal fill (`--surface-2`) with a hairline border and a
+  neutral label; the compact spawn control on a mesh card is tonal for the same
+  reason, because the screen's one accent fill is the FAB.
 - **Icons.** `src/mobile/icons.tsx`: one 24-unit stroke set in `currentColor`.
   New icons come from it: Unicode symbols change weight and baseline with the
   platform font. A few older screens (the changes, archive and terminal

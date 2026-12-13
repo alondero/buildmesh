@@ -24,6 +24,20 @@ function relativeLuminance(hex: string): number {
   );
 }
 
+function compositeOver(rgba: string, surface: string): string {
+  const m = /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(?:,\s*([\d.]+)\s*)?\)$/.exec(
+    rgba,
+  );
+  if (!m) throw new Error(`Not an rgb/rgba colour: ${rgba}`);
+  const channels = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const alpha = m[4] === undefined ? 1 : Number(m[4]);
+  const under = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(surface);
+  if (!under) throw new Error(`Not a 6-digit hex surface: ${surface}`);
+  const hex = (n: number) => Math.round(n).toString(16).padStart(2, '0');
+  const mix = (fg: number, bg: number) => fg * alpha + bg * (1 - alpha);
+  return `#${hex(mix(channels[0], parseInt(under[1], 16)))}${hex(mix(channels[1], parseInt(under[2], 16)))}${hex(mix(channels[2], parseInt(under[3], 16)))}`;
+}
+
 function contrastRatio(fg: string, bg: string): number {
   const L1 = relativeLuminance(fg);
   const L2 = relativeLuminance(bg);
@@ -68,6 +82,14 @@ describe('mobile text contrast (WCAG AA)', () => {
     const onAccent = readMobileVar('on-accent');
     expect(contrastRatio(onAccent, readMobileVar('accent'))).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio(onAccent, readMobileVar('accent-dim'))).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('--on-accent clears 4.5:1 on the resting action fill over the surfaces it rests on', () => {
+    const onAccent = readMobileVar('on-accent');
+    for (const surface of MOBILE_SURFACES) {
+      const fill = compositeOver(readMobileVar('accent-rest'), readMobileVar(surface));
+      expect(contrastRatio(onAccent, fill)).toBeGreaterThanOrEqual(4.5);
+    }
   });
 
   it('the text hierarchy stays monotonic on --bg', () => {

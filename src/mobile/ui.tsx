@@ -149,9 +149,11 @@ export function PulseDots() {
 }
 
 export function CenterNote({
+  title,
   children,
   testId,
 }: {
+  title?: string;
   children: ReactNode;
   testId?: string;
 }) {
@@ -159,13 +161,23 @@ export function CenterNote({
     <div
       data-testid={testId}
       style={{
-        color: "var(--text-faint)",
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        gap: 6,
+        color: "var(--text-dim)",
         padding: 24,
         textAlign: "center",
         fontSize: 13,
+        lineHeight: 1.6,
       }}
     >
-      {children}
+      {title != null && (
+        <strong style={{ color: "var(--text)", fontSize: 15, fontWeight: 600 }}>
+          {title}
+        </strong>
+      )}
+      <div style={{ maxWidth: 300 }}>{children}</div>
     </div>
   );
 }
