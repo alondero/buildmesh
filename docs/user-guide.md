@@ -486,9 +486,16 @@ name, provider, status, sort and direction. Type in **Filter by name** to narrow
 the grid; the grid-search shortcut opens the panel with that box focused. It is available in **Mesh Grid**,
 **Pinned** and **All Nodes**, and hidden in **Single** and **Chat**. While a filter, a name
 or a sort is set, the button shows matching nodes out of the nodes in scope;
-with nothing set it is just the icon. Remove an active chip or use
-**Clear all** to clear search and filters and restore the default sort. Your
-choices survive a restart, including a filter with no matches.
+with nothing set it is just the icon. While any of them is set, the name of
+each active filter also appears above the grid — the search text, the
+provider under its readable name (a saved launch configuration shows the
+name you gave it, not its stored id), the status and any non-default sort —
+with how many nodes match out of the nodes in scope. Press a name there, or
+a chip in the panel, to remove only that one; **Reset all** clears the
+search, both filters and the sort together, which is a wider action than
+clearing the search text. Your choices survive a restart, including a
+filter with no matches: the row above the grid still names it, so you can
+see why the grid is empty and remove it without opening the panel.
 
 ## Configure Autopilot Circuits
 

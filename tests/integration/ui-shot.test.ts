@@ -164,6 +164,29 @@ describe('ui-shot mock mode', () => {
     }
   }, TEST_DEADLINE_MS);
 
+  it('shows persisted active grid filters above the grid at 900px, removable without the popover', async () => {
+    const folder = await mkdtemp(join(tmpdir(), 'buildmesh-ui-shot-active-filters-'));
+    try {
+      const port = await freePort();
+      const output = join(folder, 'active-filters.png');
+      const result = await runUiShot([
+        '--out', output,
+        '--mock',
+        '--serve',
+        '--mock-url', `http://127.0.0.1:${port}`,
+        '--fixtures', resolve(repoRoot, 'tests/integration/ui-shot-active-grid-filters.fixtures.mjs'),
+        '--steps', resolve(repoRoot, 'tests/integration/ui-shot-active-grid-filters.steps.mjs'),
+        '--selector', '[data-testid="active-grid-filters"]',
+      ]);
+
+      expect(result.code, result.stderr).toBe(0);
+      expect(result.stdout).toContain('PASS: persisted active grid filters are identifiable and removable without the popover at 900px');
+      expect((await stat(output)).size).toBeGreaterThan(0);
+    } finally {
+      await rm(folder, { recursive: true, force: true });
+    }
+  }, TEST_DEADLINE_MS);
+
   it('keeps narrow workspaces, circuit panels, pairing and colour-save recovery usable', async () => {
     const folder = await mkdtemp(join(tmpdir(), 'buildmesh-ui-shot-critical-ux-'));
     try {

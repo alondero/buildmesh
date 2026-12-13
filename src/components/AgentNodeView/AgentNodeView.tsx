@@ -24,6 +24,7 @@ import { useResizable, SPLITTER_HANDLE_WIDTH } from '../../hooks/useResizable';
 import { clampResizeAdjacentPair, minPanePercent } from './paneResize';
 import { Separator } from '../shared/Separator';
 import { CanvasEmptyStateContainer } from './CanvasEmptyStateContainer';
+import { ActiveGridFilters } from '../TitleBar/ActiveGridFilters';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { useActiveCardScroll } from './useActiveCardScroll';
 import { useGridResizeFloor } from './useGridResizeFloor';
@@ -391,6 +392,13 @@ export function AgentNodeView() {
     terminalManager.fitAll();
   }, [orderKey]);
 
+  const activeFilterBarVisible = viewMode !== 'single' && viewMode !== 'chat'
+    && (gridSearchQuery.trim() !== '' || gridProviderFilter !== null || gridStatusFilter !== null
+      || gridSortBy !== 'custom' || gridSortDirection !== 'asc');
+  useEffect(() => {
+    terminalManager.fitAll();
+  }, [activeFilterBarVisible]);
+
   // --- Drag-to-reorder / swap -------------------------------------------------
   // The title bar is the drag handle; collision is pointer-based (pointerWithin)
   // so the xterm canvas in a node body never blocks a drop. Drop intent (insert
@@ -502,6 +510,7 @@ export function AgentNodeView() {
           <LazyCircuitEditorOverlay />
         </Suspense>
       )}
+      <ActiveGridFilters />
       {viewMode === 'chat' ? <MeshChat /> : <div className="flex-1 flex overflow-hidden">
         <DndContext
           sensors={sensors}

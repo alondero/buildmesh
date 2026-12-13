@@ -176,7 +176,7 @@ export default async function ({ page }) {
   await page.getByLabel('Filter provider').selectOption('anthropic');
   await page.getByLabel('Filter status').selectOption('running');
 
-  const chips = page.locator('[aria-label="Active filters"] button');
+  const chips = page.locator('#grid-filter-panel [aria-label^="Remove "]');
   await expect(chips).toHaveCount(3);
 
   for (const theme of THEMES) {
@@ -201,16 +201,17 @@ export default async function ({ page }) {
   }
 
   // --- The chips remove their own filter and leave the others --------------
-  await page.getByRole('button', { name: /^Remove provider filter/ }).click();
-  await expect(page.getByRole('button', { name: /^Remove provider filter/ })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: /^Remove search filter/ })).toHaveCount(1);
-  await expect(page.getByRole('button', { name: /^Remove status filter/ })).toHaveCount(1);
+  const panel = page.locator('#grid-filter-panel');
+  await panel.getByRole('button', { name: /^Remove provider filter/ }).click();
+  await expect(panel.getByRole('button', { name: /^Remove provider filter/ })).toHaveCount(0);
+  await expect(panel.getByRole('button', { name: /^Remove search filter/ })).toHaveCount(1);
+  await expect(panel.getByRole('button', { name: /^Remove status filter/ })).toHaveCount(1);
 
   // A long search value wraps inside the chip instead of pushing it out of
   // the filter panel: the chip's label carries `break-all`, and the chip
   // itself is capped at the panel's width.
   await search.fill('a'.repeat(120));
-  const longChip = page.getByRole('button', { name: /^Remove search filter/ });
+  const longChip = panel.getByRole('button', { name: /^Remove search filter/ });
   await expect(longChip).toBeVisible();
   const panelBox = await boxOf(page.locator('#grid-filter-panel'), 'filter panel');
   const longBox = await boxOf(longChip, 'long search chip');
