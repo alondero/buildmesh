@@ -13,7 +13,7 @@
       }
       if (new URLSearchParams(location.search).get('surface') === 'android') {
         window.BuildmeshTerminal = {
-          resize() {}, scrollState() {},
+          resize() {}, scrollState() {}, modes() {}, focusInput() {},
           openUrl(uri) { window.openedLinks.push(uri); },
           ready() { window.buildmeshOutput(btoa(output)); },
         };
