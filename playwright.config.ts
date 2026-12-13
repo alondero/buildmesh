@@ -23,7 +23,7 @@ export default defineConfig({
   // and it was silently dropped — Playwright errored at `page.goto('/')`
   // with `ERR_CONNECTION_REFUSED`. Issue #1257 caught and fixed it.
   webServer: {
-    command: 'npm run dev',
+    command: 'node scripts/vite-warm-dev.mjs',
     url: 'http://localhost:1420',
     reuseExistingServer: true,
     timeout: 60000,
