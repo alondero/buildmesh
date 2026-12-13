@@ -1,4 +1,1 @@
-{
-  "agent::provider::adapters::opencode_version::tests::private_commands_deliver_input_and_close_stdin": 3096,
-  "agent::provider::adapters::opencode_version::tests::private_commands_drain_large_stdout_and_stderr_before_exit": 3096
-}
+{}
