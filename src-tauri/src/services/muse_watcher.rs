@@ -807,6 +807,9 @@ fn emit_signal(
 }
 
 #[cfg(test)]
+#[path = "muse_watcher_tests.rs"]
+mod watcher_tests;
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -1492,7 +1495,3 @@ mod tests {
         assert_eq!(completed(&turn).terminal, "completed");
     }
 }
-
-#[cfg(test)]
-#[path = "muse_watcher_tests.rs"]
-mod watcher_tests;
