@@ -534,6 +534,14 @@ describe('TerminalRegistry', () => {
       }
     });
 
+    it('does not foreground output or activate WebGL when attached hidden', async () => {
+      const container = document.createElement('div');
+      const inst = await registry.attach(1, container, false);
+
+      expect(inst!.outputForeground).toBe(false);
+      expect(terminalWebglPool.has('agent:1')).toBe(false);
+    });
+
     it('throttles output while an attached terminal is hidden', async () => {
       vi.useFakeTimers();
       try {

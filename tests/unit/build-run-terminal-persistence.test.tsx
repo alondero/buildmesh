@@ -464,6 +464,26 @@ describe('BuildRunTerminalRegistry — persistence across remount (issue: build-
     expect(buildRunCalls).toHaveLength(1);
   });
 
+  it('does not foreground output or activate WebGL when attached hidden', async () => {
+    vi.useFakeTimers();
+    try {
+      const container = document.createElement('div');
+      const inst = await buildRunTerminalManager.attach(24, 'build', true, container, undefined, false);
+      const term = terminalInstances[0];
+      term.write.mockClear();
+
+      expect(terminalWebglPool.has('buildRun:24|build|true')).toBe(false);
+      inst!.writer.append(24, 'hidden initial line\n');
+      vi.advanceTimersByTime(100);
+      expect(term.write).not.toHaveBeenCalled();
+
+      vi.advanceTimersByTime(200);
+      expect(term.write).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('throttles output while an attached build-run terminal is hidden', async () => {
     vi.useFakeTimers();
     try {

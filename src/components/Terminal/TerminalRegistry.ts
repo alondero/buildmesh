@@ -269,13 +269,13 @@ export class TerminalRegistry {
     }
   }
 
-  async attach(nodeId: number, container: HTMLElement): Promise<TerminalInstance | null> {
+  async attach(nodeId: number, container: HTMLElement, foreground = true): Promise<TerminalInstance | null> {
     const inst = await this.getOrCreate(nodeId);
     if (!inst) return null;
-    return this.attachToDOM(nodeId, inst, container);
+    return this.attachToDOM(nodeId, inst, container, foreground);
   }
 
-  private attachToDOM(nodeId: number, inst: TerminalInstance, container: HTMLElement): TerminalInstance {
+  private attachToDOM(nodeId: number, inst: TerminalInstance, container: HTMLElement, foreground: boolean): TerminalInstance {
     const wasFreshOpen = !inst.opened;
     if (!inst.opened) {
       inst.opened = true;
@@ -301,7 +301,7 @@ export class TerminalRegistry {
 
     const previousContainer = inst.attachedContainer;
     inst.attachedContainer = container;
-    this.applyOutputForeground(nodeId, inst, true);
+    this.applyOutputForeground(nodeId, inst, foreground);
 
     // Issue #2833 — the renderer health line counts terminal attach and
     // detach activity. Counted at the single point where a terminal becomes
@@ -344,9 +344,13 @@ export class TerminalRegistry {
       }
     }
 
-    // GPU context budget: this terminal just became visible, so it earns a
-    // WebGL renderer (LRU-capped pool; hidden panes fall back to DOM).
-    terminalWebglPool.activate(`agent:${nodeId}`, inst.term);
+    if (foreground) {
+      // GPU context budget: this terminal just became visible, so it earns a
+      // WebGL renderer (LRU-capped pool; hidden panes fall back to DOM).
+      terminalWebglPool.activate(`agent:${nodeId}`, inst.term);
+    } else {
+      terminalWebglPool.deprioritize(`agent:${nodeId}`);
+    }
 
     return inst;
   }

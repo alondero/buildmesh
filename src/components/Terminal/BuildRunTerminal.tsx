@@ -60,12 +60,12 @@ export function BuildRunTerminal({ sessionId, mode = 'build', useWorktree = true
   useAsyncEffect((signal) => {
     if (!containerRef.current) return;
     const container = containerRef.current;
-    buildRunTerminalManager.attach(sessionId, mode, useWorktree, container, signal).then(instance => {
+    buildRunTerminalManager.attach(sessionId, mode, useWorktree, container, signal, terminalVisibleRef.current).then(instance => {
       if (signal.aborted || !instance) return;
       buildRunTerminalManager.setOutputForeground(sessionId, mode, useWorktree, terminalVisibleRef.current);
       const deferred = deferredFocus.current;
       deferredFocus.current = null;
-      if (focusOnAttachRef.current && shouldAdoptTerminalFocus(container, deferred)) {
+      if (terminalVisibleRef.current && focusOnAttachRef.current && shouldAdoptTerminalFocus(container, deferred)) {
         instance.term.focus();
       }
     });

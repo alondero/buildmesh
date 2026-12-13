@@ -418,7 +418,7 @@ export function AgentTerminal({ nodeId, provider, focusOnAttach = true, focusReq
     const container = containerRef.current;
     setAtBottom(true);
 
-    terminalManager.attach(nodeId, container).then((inst) => {
+    terminalManager.attach(nodeId, container, terminalVisibleRef.current).then((inst) => {
       if (signal.aborted || !inst) return;
       instRef.current = inst;
       terminalManager.setOutputForeground(nodeId, terminalVisibleRef.current);
@@ -446,7 +446,7 @@ export function AgentTerminal({ nodeId, provider, focusOnAttach = true, focusReq
       // so a stale attach does not drop a newer request.
       const deferred = deferredFocus.current;
       deferredFocus.current = null;
-      const stillActive = nodeId === useAgentNodeStore.getState().activeNodeId && focusOnAttachRef.current;
+      const stillActive = terminalVisibleRef.current && nodeId === useAgentNodeStore.getState().activeNodeId && focusOnAttachRef.current;
       if (stillActive && shouldAdoptTerminalFocus(container, deferred)) {
         inst.term.focus();
       }
@@ -483,7 +483,7 @@ export function AgentTerminal({ nodeId, provider, focusOnAttach = true, focusReq
     if (!containerRef.current) return;
     const container = containerRef.current;
     (async () => {
-      const inst = await terminalManager.attach(nodeId, container);
+      const inst = await terminalManager.attach(nodeId, container, terminalVisibleRef.current);
       if (signal.aborted || !inst) return;
       const dims = inst.fitAddon.proposeDimensions();
       try {
