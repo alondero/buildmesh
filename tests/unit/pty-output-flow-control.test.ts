@@ -3,7 +3,9 @@ import { invoke } from '@tauri-apps/api/core';
 import {
   subscribeAgentOutput, unsubscribeAgentOutput,
   subscribeBuildRunOutput, unsubscribeBuildRunOutput,
+  setAgentOutputBackground,
 } from '../../src/lib/tauri';
+import { PTY_BACKGROUND_ACK_MS } from '../../src/lib/tauri/ptyOutput';
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 type TestChannel = { id: number; onmessage: (message: unknown) => void };
@@ -221,4 +223,71 @@ it('cancels a pending credit timer when its subscription is disposed', async () 
   } finally {
     vi.useRealTimers();
   }
+});
+
+describe('background agent output credit', () => {
+  const acknowledgements = () => vi.mocked(invoke).mock.calls
+    .filter(([cmd]) => cmd === 'acknowledge_pty_output')
+    .map(([, args]) => (args as { sequence: number }).sequence);
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('acknowledges a continuous trickle at most once per fallback interval', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await subscribeAgentOutput(2727, () => {});
+    setAgentOutputBackground(2727, true);
+    const output = channel('subscribe_agent_output');
+
+    for (let elapsed = 0; elapsed < PTY_BACKGROUND_ACK_MS - 10; elapsed += 10) {
+      output.onmessage(new Uint8Array([1]));
+      await vi.advanceTimersByTimeAsync(10);
+    }
+    expect(acknowledgements()).toEqual([]);
+    await vi.advanceTimersByTimeAsync(10);
+    expect(acknowledgements()).toEqual([24]);
+
+    for (let elapsed = 0; elapsed < PTY_BACKGROUND_ACK_MS; elapsed += 10) {
+      output.onmessage(new Uint8Array([1]));
+      await vi.advanceTimersByTimeAsync(10);
+    }
+    expect(acknowledgements()).toEqual([24, 49]);
+  });
+
+  it.each([
+    ['frame pressure', 32, 1],
+    ['byte pressure', 4, 32 * 1024],
+  ] as const)('still returns credit immediately under %s', async (_reason, count, size) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await subscribeAgentOutput(2727, () => {});
+    setAgentOutputBackground(2727, true);
+    const output = channel('subscribe_agent_output');
+    for (let i = 0; i < count; i++) output.onmessage(new Uint8Array(size));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(acknowledgements()).toEqual([count]);
+  });
+
+  it('returns pending credit on the foreground cadence once the terminal is attached again', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await subscribeAgentOutput(2727, () => {});
+    setAgentOutputBackground(2727, true);
+    channel('subscribe_agent_output').onmessage(new Uint8Array([1]));
+    await vi.advanceTimersByTimeAsync(100);
+    expect(acknowledgements()).toEqual([]);
+
+    setAgentOutputBackground(2727, false);
+    await vi.advanceTimersByTimeAsync(16);
+    expect(acknowledgements()).toEqual([1]);
+  });
+
+  it('leaves a Build/Run subscription with the same session id on the foreground cadence', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await subscribeAgentOutput(2727, () => {});
+    await subscribeBuildRunOutput(2727, () => {});
+    setAgentOutputBackground(2727, true);
+    channel('subscribe_build_run_output').onmessage(new Uint8Array([1]));
+    await vi.advanceTimersByTimeAsync(16);
+    expect(acknowledgements()).toEqual([1]);
+  });
 });

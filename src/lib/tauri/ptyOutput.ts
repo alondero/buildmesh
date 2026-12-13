@@ -72,10 +72,12 @@ type PtyOutputCommand = 'subscribe_agent_output' | 'subscribe_build_run_output';
 const ACK_BATCH_MS = 16;
 const ACK_BATCH_FRAMES = 32;
 const ACK_BATCH_BYTES = 128 * 1024;
+export const PTY_BACKGROUND_ACK_MS = 250;
 
 interface OutputSubscription {
   channelId: number;
   cancel: () => void;
+  setBackground: (background: boolean) => void;
   ready?: Promise<void>;
   registered: boolean;
 }
@@ -106,6 +108,7 @@ export function subscribeRawPtyOutput(
   let pendingBytes = 0;
   let acknowledging = false;
   let ackScheduled = false;
+  let background = false;
   let ackTimer: ReturnType<typeof setTimeout> | undefined;
   let cancelBody: (() => void) | null = null;
   const isBuildRun = command === 'subscribe_build_run_output';
@@ -123,7 +126,9 @@ export function subscribeRawPtyOutput(
     cancelBody = null;
     channel.onmessage = () => {};
   };
-  const subscription: OutputSubscription = { channelId: channel.id, cancel, registered: false };
+  const subscription: OutputSubscription = {
+    channelId: channel.id, cancel, setBackground: (next) => setBackground(next), registered: false,
+  };
   subscriptions.set(sessionId, subscription);
   const fail = (error: unknown) => {
     console.error(`[PTY] failed to decode ${command} Channel frame:`, error);
@@ -159,8 +164,15 @@ export function subscribeRawPtyOutput(
       ackScheduled = true;
       queueMicrotask(acknowledge);
     } else {
-      ackTimer ??= setTimeout(acknowledge, ACK_BATCH_MS);
+      ackTimer ??= setTimeout(acknowledge, background ? PTY_BACKGROUND_ACK_MS : ACK_BATCH_MS);
     }
+  };
+  const setBackground = (next: boolean) => {
+    if (background === next) return;
+    background = next;
+    if (next || ackTimer === undefined) return;
+    clearAckTimer();
+    scheduleAck();
   };
   const deliver = (bytes: Uint8Array) => {
     if (!consumer) return;
@@ -210,6 +222,10 @@ export function subscribeRawPtyOutput(
   subscription.ready = ready;
   subscriptionOwners.set(ready, subscription);
   return ready;
+}
+
+export function setRawPtyOutputBackground(command: PtyOutputCommand, sessionId: number, background: boolean): void {
+  outputSubscriptions.get(command)?.get(sessionId)?.setBackground(background);
 }
 
 export function unsubscribeRawPtyOutput(command: PtyOutputCommand, sessionId: number, owner?: Promise<void>): Promise<void> {

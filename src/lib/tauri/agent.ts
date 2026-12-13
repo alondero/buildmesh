@@ -1,5 +1,5 @@
 import type { RegenerateSelection } from '../regenerate';
-import { subscribeRawPtyOutput, unsubscribeRawPtyOutput } from './ptyOutput';
+import { setRawPtyOutputBackground, subscribeRawPtyOutput, unsubscribeRawPtyOutput } from './ptyOutput';
 export { bytesFromChannelMessage } from './ptyOutput';
 import { _invoke } from './_invoke';
 import { TerminalInputQueue, type InputStall } from '../terminalInputQueue';
@@ -111,6 +111,9 @@ export const subscribeAgentOutput = (
 /** Drop the binary Channel registered by [`subscribeAgentOutput`]. Idempotent. */
 export const unsubscribeAgentOutput = (sessionId: number, owner?: Promise<void>) =>
   unsubscribeRawPtyOutput('subscribe_agent_output', sessionId, owner);
+
+export const setAgentOutputBackground = (sessionId: number, background: boolean) =>
+  setRawPtyOutputBackground('subscribe_agent_output', sessionId, background);
 
 /**
  * Subscribe this webview to raw Build/Run PTY bytes for `sessionId`
