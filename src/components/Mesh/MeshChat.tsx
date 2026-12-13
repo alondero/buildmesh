@@ -180,10 +180,8 @@ function Conversation({ mesh }: { mesh: Mesh }) {
     replaceDraft(next.text);
     setCaret(next.caret);
     setDismissedStart(trigger.start);
-    requestAnimationFrame(() => {
-      input.current?.focus();
-      input.current?.setSelectionRange(next.caret, next.caret);
-    });
+    input.current?.focus();
+    input.current?.setSelectionRange(next.caret, next.caret);
   }
 
   async function send() {
@@ -267,10 +265,8 @@ function Conversation({ mesh }: { mesh: Mesh }) {
                     replaceDraft(next);
                     setCaret(next.length);
                     setDismissedStart(null);
-                    requestAnimationFrame(() => {
-                      input.current?.focus();
-                      input.current?.setSelectionRange(next.length, next.length);
-                    });
+                    input.current?.focus();
+                    input.current?.setSelectionRange(next.length, next.length);
                   }}>Reply</button>}
               </div><div className="whitespace-pre-wrap break-words text-meta text-text-secondary">{m.kind === 'assistant'
                 ? <Suspense fallback={m.text}><CompanionResponse response={m.text} meshId={mesh.id} /></Suspense> : m.text}</div>{m.receipt && <p className="text-micro text-status-warning">{m.receipt}</p>}</div>

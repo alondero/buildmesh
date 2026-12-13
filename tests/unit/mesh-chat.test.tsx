@@ -584,4 +584,17 @@ describe('MeshChat reply', () => {
     await waitFor(() => expect((inputBox() as HTMLTextAreaElement).value).toBe('@diff-panel-refactor '));
     await waitFor(() => expect(document.activeElement).toBe(inputBox()));
   });
+
+  it('places the reply caret in the click task so no later frame can reorder typed text', () => {
+    render(<MeshChat />);
+    act(() => postMessage(1, {
+      id: 'm1', at: Date.now(), author: 'diff-panel-refactor', nodeId: 3, kind: 'node', text: 'Parser question?',
+    }));
+    fireEvent.click(screen.getByRole('button', { name: 'Reply to diff-panel-refactor' }));
+    const input = inputBox() as HTMLTextAreaElement;
+    expect(input.value).toBe('@diff-panel-refactor ');
+    expect(document.activeElement).toBe(input);
+    expect(input.selectionStart).toBe('@diff-panel-refactor '.length);
+    expect(input.selectionEnd).toBe('@diff-panel-refactor '.length);
+  });
 });
