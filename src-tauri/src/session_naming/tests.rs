@@ -1241,7 +1241,7 @@ fn auto_rename_cannot_overwrite_a_manual_name_or_a_replaced_conversation() {
 /// dialogue was wiped.
 #[test]
 fn commit_rename_preserves_state_on_db_write_failure() {
-    let node_id = 71100;
+    let node_id = crate::db::test_support::unique_synthetic_node_id();
     cleanup(node_id);
     // Seed an in-flight rename so persistence failures must preserve state.
     // Without this, `has_state` would be false trivially and the
@@ -1282,7 +1282,7 @@ fn commit_rename_preserves_state_on_db_write_failure() {
 /// clear the dialogue/gate.
 #[test]
 fn commit_rename_emits_and_clears_on_db_write_success() {
-    let node_id = 71101;
+    let node_id = crate::db::test_support::unique_synthetic_node_id();
     cleanup(node_id);
 
     let repo = MockRepo::with_name("bold-keen-brook");

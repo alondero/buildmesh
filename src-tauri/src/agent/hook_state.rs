@@ -300,6 +300,9 @@ pub(crate) fn forget(node_id: i64) {
 }
 
 #[cfg(test)]
+#[path = "hook_state_tests.rs"]
+mod registry_tests;
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -378,33 +381,6 @@ mod tests {
         assert!(!state.finish_background_task("early-task"));
         state.background_question("early-call", "early-task");
         assert!(!state.has_questions());
-    }
-
-    #[test]
-    fn state_owner_is_shared_per_node_but_isolated_between_nodes() {
-        let first = for_node(9_900_001);
-        let same = for_node(9_900_001);
-        let other = for_node(9_900_002);
-        assert!(Arc::ptr_eq(&first, &same));
-        assert!(!Arc::ptr_eq(&first, &other));
-        first.lock().question("request", QuestionKind::Foreground);
-        assert!(same.lock().has_questions());
-        assert!(!other.lock().has_questions());
-        forget(9_900_001);
-        forget(9_900_002);
-    }
-
-    #[test]
-    fn hook_state_store_stays_bounded_when_retirement_is_missed() {
-        let first = 9_910_000;
-        for node_id in first..first + MAX_HOOK_STATES as i64 + 32 {
-            let owner = for_node(node_id);
-            owner.lock().end_turn();
-        }
-        assert!(HOOK_STATES.lock().len() <= MAX_HOOK_STATES);
-        for node_id in first..first + MAX_HOOK_STATES as i64 + 32 {
-            forget(node_id);
-        }
     }
 
     #[test]

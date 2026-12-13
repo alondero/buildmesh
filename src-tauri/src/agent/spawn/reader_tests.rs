@@ -157,6 +157,7 @@ fn reader_should_not_capture_when_provider_does_not_self_assign() {
 // every few seconds, forever. These tests pin the decision that stops it.
 
 use crate::agent::spawn::resume_guard::{self, UnusableResumeVerdict};
+use crate::db::test_support::unique_synthetic_node_id;
 
 /// The loop's own shape: a resume launch that dies before its first
 /// transcript must invalidate the stored identity, not merely go Idle.
@@ -291,7 +292,7 @@ fn the_unusable_window_outlives_the_promotion_window() {
 /// reader epilogue, which resets whenever no verdict was produced.
 #[test]
 fn a_sound_exit_starts_the_next_failure_over() {
-    let node = 98_213_779;
+    let node = unique_synthetic_node_id();
     assert_eq!(
         resume_guard::note_unusable_resume(node),
         UnusableResumeVerdict::DropIdentity
@@ -331,7 +332,7 @@ fn fresh_spawns_are_unaffected_by_the_resume_guard() {
 /// relaunch count is finite rather than the ~160 observed in #2137.
 #[test]
 fn the_relaunch_loop_is_finite_for_a_single_node() {
-    let node = 98_213_777;
+    let node = unique_synthetic_node_id();
     let mut relaunched = 0;
     let mut surfaced = false;
     // Well past the bound: the loop must have stopped long before this.
@@ -358,7 +359,7 @@ fn the_relaunch_loop_is_finite_for_a_single_node() {
 /// the budget must not carry across a working spawn.
 #[test]
 fn a_healthy_spawn_clears_the_budget_so_a_later_failure_starts_over() {
-    let node = 98_213_778;
+    let node = unique_synthetic_node_id();
     assert_eq!(
         resume_guard::note_unusable_resume(node),
         UnusableResumeVerdict::DropIdentity
