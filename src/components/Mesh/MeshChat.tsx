@@ -9,7 +9,7 @@ import { useAllAgentNodes, useAgentNodeStore } from '../../stores/agentNodeStore
 import type { AgentNode } from '../../types/generated/AgentNode';
 import { useMeshStore } from '../../stores/meshStore';
 import { companionRunning, useCompanionStore } from '../../stores/companionStore';
-import { loadRoom, postMessage, reportPullRequest, updateComposer, useComposer, useMeshRooms, useRoom, type RoomMessage } from '../../stores/meshRoomStore';
+import { loadRoom, postMessage, readComposer, reportPullRequest, updateComposer, useComposer, useMeshRooms, useRoom, type RoomMessage } from '../../stores/meshRoomStore';
 import { lookupOpenPrForNode } from '../../hooks/useOpenPr';
 import { isDocumentHidden, onNextDocumentVisible } from '../../lib/documentVisibility';
 import { useUIStore } from '../../stores/uiStore';
@@ -116,9 +116,21 @@ function Conversation({ mesh }: { mesh: Mesh }) {
   const composer = useComposer(mesh.id);
   const { sending, error } = composer;
   const [draft, setDraftState] = useState(composer.draft);
+  const draftRef = useRef(composer.draft);
   const update = (patch: Parameters<typeof updateComposer>[1]) => updateComposer(mesh.id, patch);
   const input = useRef<HTMLTextAreaElement>(null);
   const log = useRef<HTMLDivElement>(null);
+  const wasSending = useRef(composer.sending);
+  useEffect(() => {
+    const completed = wasSending.current && !sending;
+    wasSending.current = sending;
+    if (!completed) return;
+    const currentDraft = readComposer(mesh.id).draft;
+    if (currentDraft === draftRef.current) return;
+    draftRef.current = currentDraft;
+    setDraftState(currentDraft);
+    if (input.current) input.current.value = currentDraft;
+  }, [sending, mesh.id]);
   const atBottom = useRef(true);
   const busy = starting || companionRunning(task);
   const [caret, setCaret] = useState(0);
@@ -152,6 +164,7 @@ function Conversation({ mesh }: { mesh: Mesh }) {
   }, [room.messages, ownTask?.revision]);
 
   function setDraft(next: string) {
+    draftRef.current = next;
     setDraftState(next);
     update({ draft: next });
   }

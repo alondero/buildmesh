@@ -246,6 +246,23 @@ describe('MeshChat send routing', () => {
     expect((input as HTMLTextAreaElement).value).toBe('@diff-panel-refactor sync up');
   });
 
+  it('applies a partial-failure draft written while the chat was closed', async () => {
+    let rejectDiff: (error: Error) => void = () => {};
+    handoverToAgent.mockImplementation((nodeId: number) => {
+      if (nodeId === 3) return new Promise<null>((_, reject) => { rejectDiff = reject; });
+      return Promise.resolve(null);
+    });
+    const first = render(<MeshChat />);
+    type(inputBox(), '@fix-terminal-blank @diff-panel-refactor sync up');
+    fireEvent.keyDown(inputBox(), { key: 'Enter' });
+    await waitFor(() => expect(handoverToAgent).toHaveBeenCalledTimes(2));
+    first.unmount();
+    render(<MeshChat />);
+    expect((inputBox() as HTMLTextAreaElement).value).toBe('@fix-terminal-blank @diff-panel-refactor sync up');
+    act(() => rejectDiff(new Error('Node disconnected')));
+    await waitFor(() => expect((inputBox() as HTMLTextAreaElement).value).toBe('@diff-panel-refactor sync up'));
+  });
+
   it('blocks untagged send while Companion is busy but allows node sends', async () => {
     useCompanionStore.setState({ task: companionTask({ status: 'running' }), starting: false });
     render(<MeshChat />);

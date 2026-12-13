@@ -71,6 +71,10 @@ export function updateComposer(meshId: number, patch: Partial<Composer>) {
   useComposers.setState(s => ({ byMesh: { ...s.byMesh, [meshId]: { ...emptyComposer, ...s.byMesh[meshId], ...patch } } }));
 }
 
+export function readComposer(meshId: number) {
+  return useComposers.getState().byMesh[meshId] ?? emptyComposer;
+}
+
 export function loadRoom(meshId: number) {
   if (!useMeshRooms.getState().rooms[meshId]) {
     const room = readRoom(meshId);
