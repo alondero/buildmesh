@@ -421,12 +421,19 @@ fn approve_queues_the_approval_for_the_worker() {
     // run numbering at a distinctive id keeps the test from draining another
     // test's approval.
     let unique = 7_000_000 + i64::from(std::process::id());
-    db::write_conn()
-        .execute(
+    {
+        let conn = db::write_conn();
+        conn.execute(
+            "DELETE FROM sqlite_sequence WHERE name = 'autopilot_circuit_runs'",
+            [],
+        )
+        .unwrap();
+        conn.execute(
             "INSERT INTO sqlite_sequence(name, seq) VALUES ('autopilot_circuit_runs', ?1)",
             [unique - 1],
         )
         .unwrap();
+    }
     let (_, run) = review_run();
     assert_eq!(run, unique, "the run must take the seeded id");
     advance(

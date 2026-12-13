@@ -211,14 +211,17 @@ pub fn reserved_run_id_floor() -> i64 {
 /// hands out.
 pub fn seed_unique_circuit_run_ids() {
     let reserved = reserved_run_id_floor() - 1;
-    crate::db::write_conn()
-        .execute(
-            "INSERT INTO sqlite_sequence (name, seq)
-             SELECT 'autopilot_circuit_runs', ?1
-             WHERE NOT EXISTS (SELECT 1 FROM sqlite_sequence WHERE name='autopilot_circuit_runs')",
-            [reserved],
-        )
-        .unwrap();
+    let conn = crate::db::write_conn();
+    conn.execute(
+        "DELETE FROM sqlite_sequence WHERE name = 'autopilot_circuit_runs'",
+        [],
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO sqlite_sequence (name, seq) VALUES ('autopilot_circuit_runs', ?1)",
+        [reserved],
+    )
+    .unwrap();
 }
 
 /// A movable name for this thread's installed database, if it has one.

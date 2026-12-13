@@ -485,7 +485,7 @@ async function diagnoseGate(root, gate, row, base, extraEnv = {}, isolationBudge
     const reportPath = `${log}.json`;
     const command = commandFor(root, { command: isolatedCommand(test, gate.tests, reportPath) }, base);
     const effectiveEnv = { ...process.env, ...extraEnv, RUST_TEST_THREADS: '1', VITEST_MAX_WORKERS: '1' };
-    const env = { ...process.env, NODE_ENV: 'test', NO_COLOR: '1', ...extraEnv, RUST_TEST_THREADS: '1', VITEST_MAX_WORKERS: '1', ...(gate.rust ? localRustFlags(effectiveEnv) : {}) };
+    const env = { ...process.env, NODE_ENV: 'test', NO_COLOR: '1', ...extraEnv, RUST_TEST_THREADS: '1', VITEST_MAX_WORKERS: '1', ...(gate.tests === 'rust' ? { BUILDMESH_TEST_ARTIFACT_OWNER: '1' } : {}), ...(gate.rust ? localRustFlags(effectiveEnv) : {}) };
     for (const key of ['FORCE_COLOR', 'BUILDMESH_PREFILL', 'NODE_TEST_CONTEXT', 'BUILDMESH_TEST_REPORT']) delete env[key];
     const began = Date.now();
     const exitCode = await runGuarded({ minutes: Math.min(gate.minutes, 5, remainingMs / 60000), killGraceSeconds: 2, log, label: `${gate.id}: ${test.id}`, command, cwd: gate.tests === 'rust' ? join(root, 'src-tauri') : root, env, output: () => {} });

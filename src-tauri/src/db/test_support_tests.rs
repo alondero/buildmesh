@@ -78,6 +78,54 @@ fn an_unreserved_database_hands_out_ids_below_the_reserved_band() {
 }
 
 #[test]
+fn seeding_after_unreserved_runs_still_reserves_the_next_run_id() {
+    let (floor, before, after) = std::thread::spawn(|| {
+        let _db = test_support::isolated();
+        let before = run_ids(2);
+        test_support::seed_unique_circuit_run_ids();
+        let floor = test_support::reserved_run_id_floor();
+        let after = run_ids(1);
+        (floor, before, after)
+    })
+    .join()
+    .expect("the seeded database joins");
+
+    assert!(
+        before.iter().all(|id| *id < floor),
+        "runs created before seeding sit below the reserved band: {before:?} >= {floor}"
+    );
+    assert!(
+        after[0] >= floor,
+        "a run created after seeding starts at or above the reserved floor: {} < {floor}",
+        after[0]
+    );
+}
+
+#[test]
+fn seeding_twice_keeps_reserved_run_ids_unique() {
+    let (floor, first, second) = std::thread::spawn(|| {
+        let _db = test_support::isolated();
+        test_support::seed_unique_circuit_run_ids();
+        let floor = test_support::reserved_run_id_floor();
+        let first = run_ids(1)[0];
+        test_support::seed_unique_circuit_run_ids();
+        let second = run_ids(1)[0];
+        (floor, first, second)
+    })
+    .join()
+    .expect("the seeded database joins");
+
+    assert!(
+        first >= floor && second >= floor,
+        "both seeded runs sit at or above the reserved floor: {first}, {second} < {floor}"
+    );
+    assert_ne!(
+        first, second,
+        "seeding twice must not hand out the same reserved run id"
+    );
+}
+
+#[test]
 fn two_reserved_databases_hold_different_run_ids() {
     let first = std::thread::spawn(reserved_database)
         .join()
