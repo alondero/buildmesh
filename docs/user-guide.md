@@ -889,6 +889,14 @@ itself and press the key in its label. Bare Y, N, and Enter keystrokes in the
 terminal remain terminal input, so answer prompts there as the harness presented
 them.
 
+The banner's line can truncate a long request. Use its chevron button (or
+focus it and press Enter or Space) to read the full text the harness supplied
+before you decide; long paths and commands wrap inside the card, and Escape
+or the chevron again closes it and returns focus to the chevron. Reading the
+details sends nothing to the agent, and the request stays pending until you
+approve or deny it. If no further details were supplied, the expanded view
+says so — check the terminal below for any additional context.
+
 If the toast has disappeared, open the title-bar bell and find the request
 under **Needs attention**. **Open agent** works there too, including after
 restarting Buildmesh. Opening a request marks the notification read; it stays
