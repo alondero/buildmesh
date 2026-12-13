@@ -6,7 +6,12 @@ import { installBootDiagnostics } from './utils/boot-diagnostics';
 const WARMUP_TIMEOUT_MS = 120_000;
 
 export default async function globalSetup(config: FullConfig): Promise<void> {
-  const baseURL = config.use?.baseURL ?? 'http://localhost:1420';
+  const baseURL = [...config.filteredProjects, ...config.projects]
+    .find((project) => project.name === 'verify-smoke')?.use?.baseURL
+    ?? config.filteredProjects[0]?.use?.baseURL
+    ?? config.projects[0]?.use?.baseURL
+    ?? config.webServer?.url
+    ?? 'http://localhost:1420';
   const browser = await chromium.launch();
   try {
     const context = await browser.newContext({ viewport: { width: 900, height: 600 } });
