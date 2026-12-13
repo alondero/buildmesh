@@ -20,6 +20,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
 import { emit, listen } from '@tauri-apps/api/event';
 import { TERMINAL_RESIZE_QUIET_MS } from '../../src/components/Terminal/TerminalResizeScheduler';
+import { PTY_BACKGROUND_ACK_MS } from '../../src/lib/tauri/ptyOutput';
 
 // jsdom doesn't ship ResizeObserver. Keep each observer instance so the
 // resize scheduler can be driven without a module-level callback singleton.
@@ -145,6 +146,7 @@ vi.mock('@xterm/addon-webgl', () => ({
 // Imports AFTER the mock override above so the registry picks up the
 // tracked Terminal constructor.
 import { buildRunTerminalManager } from '../../src/components/Terminal/BuildRunTerminalRegistry';
+import { terminalWebglPool } from '../../src/components/Terminal/WebglRendererPool';
 
 beforeEach(() => {
   globalThis.ResizeObserver = MockResizeObserver as unknown as typeof ResizeObserver;
@@ -460,6 +462,95 @@ describe('BuildRunTerminalRegistry — persistence across remount (issue: build-
       ([cmd]) => cmd === 'build_run',
     );
     expect(buildRunCalls).toHaveLength(1);
+  });
+
+  it('does not foreground output or activate WebGL when attached hidden', async () => {
+    vi.useFakeTimers();
+    try {
+      const container = document.createElement('div');
+      const inst = await buildRunTerminalManager.attach(24, 'build', true, container, undefined, false);
+      const term = terminalInstances[0];
+      term.write.mockClear();
+
+      expect(terminalWebglPool.has('buildRun:24|build|true')).toBe(false);
+      inst!.writer.append(24, 'hidden initial line\n');
+      vi.advanceTimersByTime(100);
+      expect(term.write).not.toHaveBeenCalled();
+
+      vi.advanceTimersByTime(200);
+      expect(term.write).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('throttles output while an attached build-run terminal is hidden', async () => {
+    vi.useFakeTimers();
+    try {
+      const container = document.createElement('div');
+      const inst = await buildRunTerminalManager.attach(21, 'build', true, container);
+      const term = terminalInstances[0];
+      term.write.mockClear();
+
+      buildRunTerminalManager.setOutputForeground(21, 'build', true, false);
+      inst!.writer.append(21, 'hidden line\n');
+      vi.advanceTimersByTime(100);
+      expect(term.write).not.toHaveBeenCalled();
+
+      vi.advanceTimersByTime(200);
+      expect(term.write).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('returns build-run output credit on the background cadence while hidden', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const acknowledgements = () => vi.mocked(invoke).mock.calls
+        .filter(([command]) => command === 'acknowledge_pty_output')
+        .map(([, args]) => (args as { sequence: number }).sequence);
+      const container = document.createElement('div');
+      await buildRunTerminalManager.attach(23, 'build', true, container);
+      const subscribeCall = vi.mocked(invoke).mock.calls.find(
+        ([command]) => command === 'subscribe_build_run_output',
+      );
+      const { onChunk } = subscribeCall![1] as {
+        onChunk: { onmessage: (message: unknown) => void };
+      };
+
+      onChunk.onmessage(new Uint8Array([65]));
+      await vi.advanceTimersByTimeAsync(16);
+      expect(acknowledgements()).toEqual([1]);
+
+      buildRunTerminalManager.setOutputForeground(23, 'build', true, false);
+      onChunk.onmessage(new Uint8Array([66]));
+      await vi.advanceTimersByTimeAsync(16);
+      expect(acknowledgements()).toEqual([1]);
+      await vi.advanceTimersByTimeAsync(PTY_BACKGROUND_ACK_MS);
+      expect(acknowledgements()).toEqual([1, 2]);
+
+      buildRunTerminalManager.setOutputForeground(23, 'build', true, true);
+      onChunk.onmessage(new Uint8Array([67]));
+      await vi.advanceTimersByTimeAsync(16);
+      expect(acknowledgements()).toEqual([1, 2, 3]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('reclaims WebGL when a hidden build-run terminal becomes visible again', async () => {
+    const container = document.createElement('div');
+    await buildRunTerminalManager.attach(22, 'build', true, container);
+    const key = 'buildRun:22|build|true';
+    terminalWebglPool.release(key);
+    expect(terminalWebglPool.has(key)).toBe(false);
+
+    buildRunTerminalManager.setOutputForeground(22, 'build', true, false);
+    expect(terminalWebglPool.has(key)).toBe(false);
+    buildRunTerminalManager.setOutputForeground(22, 'build', true, true);
+
+    expect(terminalWebglPool.has(key)).toBe(true);
   });
 
   it('C: build-run-output events flow into the xterm while detached', async () => {

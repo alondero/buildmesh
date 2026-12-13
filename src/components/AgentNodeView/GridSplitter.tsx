@@ -21,11 +21,12 @@ interface GridSplitterProps {
   // custom pinned ordering is map fog). Defaults to draggable so Mesh/All
   // keep today's behaviour.
   draggable?: boolean;
+  soloNodeId?: number | null;
 }
 
 type DragAxis = 'col' | 'row';
 
-export function GridSplitter({ nodes, activityMembersByRoot, draggable = true }: GridSplitterProps) {
+export function GridSplitter({ nodes, activityMembersByRoot, draggable = true, soloNodeId = null }: GridSplitterProps) {
   const rowCounts = getGridRows(nodes.length);
   const rows = rowCounts.length;
   const rowKey = rowCounts.join(',');
@@ -36,7 +37,7 @@ export function GridSplitter({ nodes, activityMembersByRoot, draggable = true }:
   // single mesh's saved layout — they get session-local equal splits, the
   // same behaviour 'all' already had via a null selection.
   const scope = useScope();
-  const layoutMeshId = scope.viewMode === 'mesh' ? scope.selectedMeshId : null;
+  const layoutMeshId = scope.viewMode === 'mesh' || (scope.viewMode === 'single' && scope.gridMode === 'mesh') ? scope.selectedMeshId : null;
   const viewportRef = useRef<HTMLDivElement>(null);
   const { floor, capture } = useGridResizeFloor(viewportRef, `${layoutMeshId}:${rowKey}`);
 
@@ -271,13 +272,14 @@ export function GridSplitter({ nodes, activityMembersByRoot, draggable = true }:
   useActiveCardScroll(containerRef, activeNodeId);
 
   const totalHandleHeightPct = ((rows - 1) * SPLITTER_HANDLE_WIDTH / containerSize.height) * 100;
+  const soloActive = soloNodeId !== null && nodes.some(node => node.id === soloNodeId);
 
   return (
     <GridScrollViewport viewportRef={viewportRef}>
     <div
       ref={containerRef}
       className="flex h-full flex-col p-1 bg-bg-surface"
-      style={{ minWidth: Math.max(floor.width, Math.max(...rowCounts.map((count, row) => minimumGridSize(colWidths[row] ?? equalSizes(count), SPLITTER_HANDLE_WIDTH))) + 8),
+      style={soloActive ? undefined : { minWidth: Math.max(floor.width, Math.max(...rowCounts.map((count, row) => minimumGridSize(colWidths[row] ?? equalSizes(count), SPLITTER_HANDLE_WIDTH))) + 8),
         minHeight: Math.max(floor.height, minimumGridSize(rowHeights, SPLITTER_HANDLE_WIDTH) + 8) }}
     >
       {rowCounts.map((rowCount, rowIdx) => {
@@ -294,16 +296,26 @@ export function GridSplitter({ nodes, activityMembersByRoot, draggable = true }:
         const colMinPx = minPaneSizePx(rowCount);
         const rowMinPx = minPaneSizePx(rows);
 
+        const rowHasSolo = soloActive && Array.from({ length: rowCount }, (_, colIdx) => nodes[startIdx + colIdx]).some(node => node?.id === soloNodeId);
+        const rowHidden = soloActive && !rowHasSolo;
+
         return (
-          <div key={`row-${rowIdx}`} className="flex flex-col shrink-0" style={{ height: rowHeight }}>
+          <div key={`row-${rowIdx}`} className="flex flex-col shrink-0" style={{
+            height: rowHasSolo ? '100%' : rowHeight,
+            display: rowHidden ? 'none' : undefined,
+          }}>
             <div className="flex flex-1 overflow-hidden">
               {Array.from({ length: rowCount }, (_, colIdx) => {
                 const node = nodes[startIdx + colIdx];
 
-                const colStyle: React.CSSProperties = {
-                  width: `calc(${widths[colIdx] ?? 100 / rowCount}% - ${totalHandleWidthPct / rowCount}%)`,
-                  flexShrink: 0,
-                };
+                const isSoloColumn = soloActive && node.id === soloNodeId;
+                const colStyle: React.CSSProperties = isSoloColumn
+                  ? { flex: '1 1 0%', minWidth: 0 }
+                  : {
+                    width: `calc(${widths[colIdx] ?? 100 / rowCount}% - ${totalHandleWidthPct / rowCount}%)`,
+                    flexShrink: 0,
+                    display: soloActive ? 'none' : undefined,
+                  };
 
                 return (
                   <Fragment key={node.id}>
@@ -313,7 +325,8 @@ export function GridSplitter({ nodes, activityMembersByRoot, draggable = true }:
                       memberIds={activityMembersByRoot[node.id] ?? [node.id]}
                       isActive={node.id === activeNodeId}
                       onActivate={activateNode}
-                      draggable={draggable}
+                      draggable={draggable && !soloActive}
+                      terminalVisible={!soloActive || node.id === soloNodeId}
                     />
                   </div>
                     {colIdx < rowCount - 1 && (
@@ -333,7 +346,7 @@ export function GridSplitter({ nodes, activityMembersByRoot, draggable = true }:
                         onResize={next => resizeColumnByKeyboard(rowIdx, colIdx, next)}
                         onMouseDown={startDrag('col', colIdx, rowIdx)}
                         className="cursor-col-resize hover:bg-accent-cyan/30 active:bg-accent-cyan/50 transition-colors shrink-0 self-stretch rounded-sm"
-                        style={{ width: SPLITTER_HANDLE_WIDTH }}
+                        style={{ width: SPLITTER_HANDLE_WIDTH, display: soloActive ? 'none' : undefined }}
                       />
                     )}
                   </Fragment>
@@ -354,7 +367,7 @@ export function GridSplitter({ nodes, activityMembersByRoot, draggable = true }:
                 onResize={next => resizeRowByKeyboard(rowIdx, next)}
                 onMouseDown={startDrag('row', rowIdx)}
                 className="cursor-row-resize hover:bg-accent-cyan/30 active:bg-accent-cyan/50 transition-colors shrink-0 rounded-sm mx-1"
-                style={{ height: SPLITTER_HANDLE_WIDTH }}
+                style={{ height: SPLITTER_HANDLE_WIDTH, display: soloActive ? 'none' : undefined }}
               />
             )}
           </div>

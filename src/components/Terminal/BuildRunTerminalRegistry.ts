@@ -6,6 +6,7 @@ import { createTerminalOptions } from './terminalConfig';
 import { terminalWebglPool } from './WebglRendererPool';
 import { TerminalWriter } from './TerminalWriter';
 import { TerminalResizeScheduler } from './TerminalResizeScheduler';
+import { hasDisplayNoneAncestor } from './terminalVisibility';
 import { measureGlyphs } from './charSizeService';
 import { decodeBase64Bytes } from '../../lib/base64';
 import {
@@ -135,6 +136,7 @@ function payloadToBytes(payload: string | BuildRunOutputPayload): string | Uint8
 }
 
 function measureAndFit(inst: BuildRunInstance): void {
+  if (inst.attachedContainer && hasDisplayNoneAncestor(inst.attachedContainer)) return;
   measureGlyphs(inst.term);
   inst.fitAddon.fit();
 }
@@ -211,6 +213,7 @@ export class BuildRunTerminalRegistry {
     useWorktree: boolean,
     container: HTMLElement,
     signal?: AbortSignal,
+    foreground = true,
   ): Promise<BuildRunInstance | null> {
     // One queue owns the complete session lifecycle. In particular, a
     // disposal requested while buildRun is pending is ordered after that
@@ -237,11 +240,11 @@ export class BuildRunTerminalRegistry {
       if (signal?.aborted) {
         return null;
       }
-      return this.attachToDOM(inst, container);
+      return this.attachToDOM(inst, container, foreground);
     });
   }
 
-  private async attachToDOM(inst: BuildRunInstance, container: HTMLElement): Promise<BuildRunInstance | null> {
+  private async attachToDOM(inst: BuildRunInstance, container: HTMLElement, foreground: boolean): Promise<BuildRunInstance | null> {
     const key = instanceKey(inst.sessionId, inst.mode, inst.useWorktree);
     const wasFreshOpen = !inst.opened;
     if (!inst.opened) {
@@ -256,6 +259,8 @@ export class BuildRunTerminalRegistry {
 
     const previousContainer = inst.attachedContainer;
     inst.attachedContainer = container;
+    inst.writer.setAttached(inst.sessionId, foreground);
+    api.setBuildRunOutputBackground(inst.sessionId, !foreground);
 
     // Issue #2833 — the renderer health line counts terminal attach and
     // detach activity, for the build/run panes as well as the agent
@@ -322,14 +327,27 @@ export class BuildRunTerminalRegistry {
       inst.term.refresh(0, inst.term.rows - 1);
     });
 
-    // GPU context budget: this pane just became visible, so it earns a
-    // WebGL renderer (LRU-capped pool; hidden panes fall back to DOM).
-    terminalWebglPool.activate(
-      `buildRun:${instanceKey(inst.sessionId, inst.mode, inst.useWorktree)}`,
-      inst.term,
-    );
+    const poolKey = `buildRun:${instanceKey(inst.sessionId, inst.mode, inst.useWorktree)}`;
+    if (foreground) {
+      // GPU context budget: this pane just became visible, so it earns a
+      // WebGL renderer (LRU-capped pool; hidden panes fall back to DOM).
+      terminalWebglPool.activate(poolKey, inst.term);
+    } else {
+      terminalWebglPool.deprioritize(poolKey);
+    }
 
     return inst.disposed || this.instances.get(key) !== inst ? null : inst;
+  }
+
+  setOutputForeground(sessionId: number, mode: BuildRunMode, useWorktree: boolean, foreground: boolean): void {
+    const key = instanceKey(sessionId, mode, useWorktree);
+    const inst = this.instances.get(key);
+    if (!inst || !inst.attachedContainer) return;
+    const poolKey = `buildRun:${key}`;
+    if (foreground) terminalWebglPool.activate(poolKey, inst.term);
+    else terminalWebglPool.deprioritize(poolKey);
+    inst.writer.setAttached(sessionId, foreground);
+    api.setBuildRunOutputBackground(sessionId, !foreground);
   }
 
   detach(sessionId: number, mode: BuildRunMode, useWorktree: boolean): void {

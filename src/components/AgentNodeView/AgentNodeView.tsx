@@ -38,9 +38,10 @@ interface ResizablePanesProps {
   activityMembersByRoot: Readonly<Record<number, readonly number[]>>;
   // Pinned Grid mode disables card drag-reorder (wayfinder #982 / #986).
   draggable?: boolean;
+  soloNodeId?: number | null;
 }
 
-function ResizablePanes({ nodes, activityMembersByRoot, draggable = true }: ResizablePanesProps) {
+function ResizablePanes({ nodes, activityMembersByRoot, draggable = true, soloNodeId = null }: ResizablePanesProps) {
   const [widths, setWidths] = useState(() => equalSizes(nodes.length));
   // `idxRef` records which separator the user clicked, since the shared
   // `useResizable` hook fires `handleMouseDown` without knowing which divider
@@ -139,6 +140,7 @@ function ResizablePanes({ nodes, activityMembersByRoot, draggable = true }: Resi
   const activeNodeId = useAgentNodeStore(state => state.activeNodeId);
   const activateNode = activateActivity;
   const isMultiPane = nodes.length > 1;
+  const soloActive = soloNodeId !== null && nodes.some(node => node.id === soloNodeId);
 
   // The announced range of the pane separator (issue #2424): the same
   // minimum pane size the drag enforces, expressed in the container's
@@ -155,21 +157,24 @@ function ResizablePanes({ nodes, activityMembersByRoot, draggable = true }: Resi
       ref={containerRef}
       id="grid-panes-container"
       className={`flex h-full ${isMultiPane ? 'p-1 bg-bg-surface' : 'flex-col'}`}
-      style={{ minWidth: isMultiPane ? Math.max(floor.width, minimumGridSize(widths, SPLITTER_HANDLE_WIDTH) + 8) : undefined }}
+      style={{ minWidth: isMultiPane && !soloActive ? Math.max(floor.width, minimumGridSize(widths, SPLITTER_HANDLE_WIDTH) + 8) : undefined }}
     >
       {nodes.map((node, idx) => {
         return (
           <Fragment key={node.id}>
             <div
               className="flex flex-col overflow-hidden"
-              style={isMultiPane ? { width: `calc(${widths[idx]}% - ${(nodes.length - 1) * SPLITTER_HANDLE_WIDTH / nodes.length}px)`, flex: '0 0 auto' } : { flex: '1 1 0%' }}
+              style={soloActive
+                ? (node.id === soloNodeId ? { flex: '1 1 0%', minWidth: 0 } : { display: 'none' })
+                : isMultiPane ? { width: `calc(${widths[idx]}% - ${(nodes.length - 1) * SPLITTER_HANDLE_WIDTH / nodes.length}px)`, flex: '0 0 auto' } : { flex: '1 1 0%' }}
             >
               <NodeCard
                 nodeId={node.id}
                 memberIds={activityMembersByRoot[node.id] ?? [node.id]}
                 isActive={node.id === activeNodeId}
                 onActivate={activateNode}
-                draggable={draggable}
+                draggable={draggable && !soloActive}
+                terminalVisible={!soloActive || node.id === soloNodeId}
               />
             </div>
             {isMultiPane && idx < nodes.length - 1 && (
@@ -188,7 +193,7 @@ function ResizablePanes({ nodes, activityMembersByRoot, draggable = true }: Resi
                 onResize={next => resizeByKeyboard(idx, next)}
                 onMouseDown={(e) => onHandleMouseDown(e, idx)}
                 className="cursor-col-resize hover:bg-accent-cyan/30 active:bg-accent-cyan/50 transition-colors shrink-0 self-stretch rounded-sm"
-                style={{ width: SPLITTER_HANDLE_WIDTH }}
+                style={{ width: SPLITTER_HANDLE_WIDTH, display: soloActive ? 'none' : undefined }}
               />
             )}
           </Fragment>
@@ -289,6 +294,35 @@ export function AgentNodeView() {
     },
     [scope.currentNode, nodesById, ownerships, groups],
   );
+
+  const singleGridNodes = useMemo(
+    () => viewMode === 'single'
+      ? deriveVisibleNodes(
+        { ...scope, viewMode: scope.gridMode },
+        agentNodes,
+        { gridSearchQuery, gridProviderFilter, gridStatusFilter, gridSortBy, gridSortDirection },
+        ownerships,
+        groups,
+      )
+      : [],
+    [
+      viewMode,
+      scope,
+      agentNodes,
+      gridSearchQuery,
+      gridProviderFilter,
+      gridStatusFilter,
+      gridSortBy,
+      gridSortDirection,
+      ownerships,
+      groups,
+    ],
+  );
+  const preservedSingleNode = viewMode === 'single' && singleNode !== null
+    && singleGridNodes.some(node => node.id === singleNode.id)
+    ? singleNode
+    : null;
+  const gridRenderNodes = viewMode === 'single' ? singleGridNodes : visibleNodes;
 
   useEffect(() => {
     if (!activeNode) return;
@@ -493,7 +527,7 @@ export function AgentNodeView() {
               agentNodes={agentNodes}
               scope={scope}
             />
-          ) : viewMode === 'single' ? (
+          ) : viewMode === 'single' && preservedSingleNode === null ? (
             singleNode ? (
               <div className="flex-1 flex flex-col p-1 bg-bg-surface overflow-hidden">
                 <NodeCard
@@ -505,17 +539,19 @@ export function AgentNodeView() {
                 />
               </div>
             ) : null
-          ) : visibleNodes.length <= 2 ? (
+          ) : gridRenderNodes.length <= 2 ? (
             <ResizablePanes
-              nodes={visibleNodes}
+              nodes={gridRenderNodes}
               activityMembersByRoot={activityMembersByRoot}
               draggable={dragEnabled}
+              soloNodeId={preservedSingleNode?.id ?? null}
             />
           ) : (
             <GridSplitter
-              nodes={visibleNodes}
+              nodes={gridRenderNodes}
               activityMembersByRoot={activityMembersByRoot}
               draggable={dragEnabled}
+              soloNodeId={preservedSingleNode?.id ?? null}
             />
           )}
         </div>

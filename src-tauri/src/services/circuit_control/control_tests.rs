@@ -59,10 +59,11 @@ fn review_run() -> (i64, i64) {
     .unwrap();
     crate::db::update_agent_node_status(node.id, SessionStatus::Ready).unwrap();
     let run = crate::db::create_node_circuit_run(node.id, None, 3, None).unwrap();
+    let floor = crate::db::test_support::reserved_run_id_floor();
     assert!(
-        run >= crate::db::test_support::reserved_run_id_floor(),
+        run >= floor,
         "this file cancels the run id in a process-wide registry, so it must be one no other \
-         database holds: {run}"
+         database holds: {run} < {floor}"
     );
     (node.id, run)
 }

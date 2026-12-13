@@ -7,6 +7,13 @@ Startup identity recovery (#1555) lives in `services/session_recovery.rs`. List 
 
 `TerminalManager` is a **singleton**. xterm.js instances survive React remounts via a hidden container stack. Never call `dispose()` on a terminal unless the agent node is explicitly deleted — see `src/components/Terminal/Terminal.tsx`. Disposing a terminal causes permanent blanking.
 
+## Solo grid terminal retention (issue #3155)
+When Single is entered from a grid whose sequence contains the soloed node, `AgentNodeView` keeps rendering that same grid layout with `soloNodeId` rather than swapping to a separate one-card branch. `ResizablePanes` and `GridSplitter` expand the solo card and CSS-hide the other cards without unmounting their `NodeCard`/`AgentTerminal` instances, so the xterm element, scroll position and WebGL addon survive Single ↔ grid transitions. A node outside the source grid still uses the separate Single branch. Hidden cards pass `terminalVisible=false`, which keeps the terminal attached but moves its output to background cadence; hidden or zero-sized panes are not fitted, because that would collapse their PTY dimensions. `WebglRendererPool` defaults to 12 live contexts: enough for a six-terminal Mesh Grid plus utility panes, while remaining below Chromium's approximate 16-context page budget. Hidden agent terminals keep their renderers when capacity allows but become the first eviction candidates; becoming visible again reactivates the renderer if capacity pressure evicted it. Repeated fits at unchanged dimensions do not repeat `resize_agent`; the post-spawn reconciliation remains forced because a new agent process must receive the current size even when it matches the previous request.
+
+The WebGL cap exists because a live renderer holds a GPU context. Chromium's per-page budget is about 16 contexts; the original smaller LRU cap was crash mitigation after context creation/eviction churn preceded NVIDIA driver resets. Raising the process-wide pool to 12 keeps headroom inside that budget while covering a six-terminal grid and utility panes. Pool keys are namespaced as `agent:<nodeId>` and `buildRun:<sessionId>|<mode>|<useWorktree>` because the registries use colliding numeric id spaces. `activate` reserves the LRU slot synchronously while `loadWebglRenderer` dynamic-imports the addon; a release that lands before construction completes uses the loader's deferred-dispose path. Attach receives the card's visibility so a hidden initial mount does not claim a GPU slot or foreground output; becoming visible later reactivates both through `setOutputForeground`.
+
+`node scripts/terminal-switch-probe.mjs --serve` renders six mock-IPC terminals, repeats Single ↔ Mesh Grid switches, and reports click-to-paint, long-animation-frame, IPC, retained-xterm and live-WebGL counts as JSON. The probe is a measurement harness rather than a CI gate because click latency is machine-sensitive.
+
 ## Focus when a terminal attaches
 
 Activating a node focuses its terminal. The xterm chunk can still be loading, so the focus runs when `attach` resolves. A remembered activation takes effect when focus is still on the element that held it, on the document body, or already inside the terminal. A cold mount focuses the terminal when focus is on the document body or already inside the terminal. The focus guardian restores the terminal after focus has fallen to `<body>` while that node is active and the window is focused.
@@ -165,8 +172,10 @@ marks the subscription with `setAgentOutputBackground` on creation, attach and
 detach, and attaching moves a pending acknowledgement back to the 16 ms
 cadence. The half-window thresholds still apply in the background, so delivered
 output awaiting credit stays below half the window. Build/Run subscriptions
-keep the 16 ms cadence. Small direct frames still reach the consumer
-synchronously. Both maps scope credit and cancellation by Channel id, so
+keep the 16 ms cadence while foreground; an explicitly hidden Build/Run
+terminal moves to the same 250 ms background cadence and becomes visible again
+at 16 ms. Small direct frames still reach the consumer synchronously. Both
+maps scope credit and cancellation by Channel id, so
 stale completions cannot release a replacement's credit or close its
 subscription. Decode or delivery failure closes that subscription rather than
 granting credit for unread bytes.

@@ -10,6 +10,7 @@ interface BuildRunTerminalProps {
   useWorktree?: boolean;
   focusOnAttach?: boolean;
   focusRequest?: number;
+  terminalVisible?: boolean;
 }
 
 /**
@@ -29,12 +30,18 @@ interface BuildRunTerminalProps {
  * the effect runs `attach`, and the same xterm + scrollback is re-parented
  * into the new container without respawning the PTY.
  */
-export function BuildRunTerminal({ sessionId, mode = 'build', useWorktree = true, focusOnAttach = true, focusRequest = 0 }: BuildRunTerminalProps) {
+export function BuildRunTerminal({ sessionId, mode = 'build', useWorktree = true, focusOnAttach = true, focusRequest = 0, terminalVisible = true }: BuildRunTerminalProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const focusOnAttachRef = useRef(focusOnAttach);
   focusOnAttachRef.current = focusOnAttach;
+  const terminalVisibleRef = useRef(terminalVisible);
+  terminalVisibleRef.current = terminalVisible;
 
   const deferredFocus = useRef<DeferredTerminalFocus | null>(null);
+
+  useEffect(() => {
+    buildRunTerminalManager.setOutputForeground(sessionId, mode, useWorktree, terminalVisible);
+  }, [sessionId, mode, useWorktree, terminalVisible]);
 
   // The wrapper owns focus for an already-mounted xterm. A terminal that is
   // still loading remembers the focused element and applies the request when
@@ -53,11 +60,12 @@ export function BuildRunTerminal({ sessionId, mode = 'build', useWorktree = true
   useAsyncEffect((signal) => {
     if (!containerRef.current) return;
     const container = containerRef.current;
-    buildRunTerminalManager.attach(sessionId, mode, useWorktree, container, signal).then(instance => {
+    buildRunTerminalManager.attach(sessionId, mode, useWorktree, container, signal, terminalVisibleRef.current).then(instance => {
       if (signal.aborted || !instance) return;
+      buildRunTerminalManager.setOutputForeground(sessionId, mode, useWorktree, terminalVisibleRef.current);
       const deferred = deferredFocus.current;
       deferredFocus.current = null;
-      if (focusOnAttachRef.current && shouldAdoptTerminalFocus(container, deferred)) {
+      if (terminalVisibleRef.current && focusOnAttachRef.current && shouldAdoptTerminalFocus(container, deferred)) {
         instance.term.focus();
       }
     });

@@ -26,7 +26,10 @@ export class TerminalResizeScheduler {
   attach(container: HTMLElement): void {
     this.detach();
     this.attached = true;
-    this.observer = new ResizeObserver(() => this.scheduleFit());
+    this.observer = new ResizeObserver((entries) => {
+      if (entries.length > 0 && entries.every((entry) => entry.contentRect.width === 0 || entry.contentRect.height === 0)) return;
+      this.scheduleFit();
+    });
     this.observer.observe(container);
   }
 
