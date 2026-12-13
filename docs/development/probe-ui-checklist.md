@@ -92,6 +92,11 @@ The dock resizes between **240px and 720px** (`PROBE_PANEL_BOUNDS` in
 - [ ] **`truncate` needs `min-w-0` on every flex ancestor**, or it silently
       does nothing and the text pushes the action buttons off-panel. See the
       `flexbox-truncate-trap` note in `ProbeRow.tsx`.
+- [ ] **`shrink-0` on multi-word content defeats `flex-wrap`.** A timestamp
+      range or duration at 150% interface text can be wider than the whole
+      240px row, so it overflows the row instead of wrapping onto its own
+      line. Give such spans `min-w-0 break-words` and reserve
+      `shrink-0` for short single tokens.
 - [ ] **Never combine `truncate` with `flex-wrap` on the same row.** They are
       contradictory instructions; you get a clipped single line competing with
       the buttons for width.
