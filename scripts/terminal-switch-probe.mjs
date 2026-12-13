@@ -62,6 +62,8 @@ try {
   const page = await browser.newPage({ viewport: { width: width || 1920, height: height || 1080 } });
   await page.addInitScript(() => {
     window.__switchProbeLongFrames = [];
+    window.__switchProbeLongFrameObserverSupported = typeof PerformanceObserver !== 'undefined'
+      && PerformanceObserver.supportedEntryTypes?.includes('long-animation-frame') === true;
     try {
       new PerformanceObserver((list) => {
         for (const entry of list.getEntries()) {
@@ -76,6 +78,9 @@ try {
   await page.getByRole('button', { name: 'buildmesh', exact: true }).first().click();
   await page.locator('.xterm').first().waitFor({ state: 'attached', timeout: 15000 });
   await page.waitForFunction(() => document.querySelectorAll('.xterm').length >= 6, null, { timeout: 15000 });
+  await page.evaluate(() => {
+    window.__switchProbeInitialXterms = [...document.querySelectorAll('.xterm')];
+  });
   await sleep(1500);
 
   await page.evaluate(() => {
@@ -109,12 +114,27 @@ try {
       }));
     }));
     await sleep(100);
-    const extra = await page.evaluate((start) => ({
-      ipc: { ...window.__switchProbeIpc },
-      longFrames: window.__switchProbeLongFrames.filter((entry) => entry.startTime >= start),
-      xtermCount: document.querySelectorAll('.xterm').length,
-      webglCount: window.__terminalWebglPool?.size?.() ?? null,
-    }), sample.start);
+    const extra = await page.evaluate((start) => {
+      const xterms = [...document.querySelectorAll('.xterm')];
+      const visible = (element) => element.getClientRects().length > 0;
+      const liveWebgl = (element) => [...element.querySelectorAll('canvas')].some((canvas) => {
+        try {
+          const gl = canvas.getContext('webgl2');
+          return gl !== null && !gl.isContextLost();
+        } catch {
+          return false;
+        }
+      });
+      return {
+        ipc: { ...window.__switchProbeIpc },
+        longFrames: window.__switchProbeLongFrames.filter((entry) => entry.startTime >= start),
+        xtermCount: xterms.length,
+        retainedXtermCount: window.__switchProbeInitialXterms.filter((element) => document.contains(element)).length,
+        visibleLiveWebglCount: xterms.filter((element) => visible(element) && liveWebgl(element)).length,
+        webglCount: window.__terminalWebglPool?.size?.() ?? null,
+        longFrameObserverSupported: window.__switchProbeLongFrameObserverSupported === true,
+      };
+    }, sample.start);
     samples.push({
       iteration: index + 1,
       direction: enteringSingle ? 'grid-to-single' : 'single-to-grid',
@@ -126,7 +146,10 @@ try {
       watchAgentNodeCalls: extra.ipc.watch_agent_node || 0,
       unwatchAgentNodeCalls: extra.ipc.unwatch_agent_node || 0,
       xtermCount: extra.xtermCount,
+      retainedXtermCount: extra.retainedXtermCount,
+      visibleLiveWebglCount: extra.visibleLiveWebglCount,
       webglCount: extra.webglCount,
+      longFrameObserverSupported: extra.longFrameObserverSupported,
     });
     await page.evaluate(() => {
       window.__switchProbeIpc = {};
@@ -136,6 +159,10 @@ try {
 
   const paints = samples.map((sample) => sample.clickToPaintMs);
   const longFrames = samples.map((sample) => sample.maxLongAnimationFrameMs);
+  const countsByDirection = (field) => Object.fromEntries(['grid-to-single', 'single-to-grid'].map((direction) => [
+    direction,
+    [...new Set(samples.filter((sample) => sample.direction === direction).map((sample) => sample[field]))],
+  ]));
   const summary = {
     url: mockUrl,
     viewport: `${width}x${height}`,
@@ -148,6 +175,7 @@ try {
     longAnimationFrame: {
       p90MaxMs: Number(percentile(longFrames, 90)?.toFixed(2)),
       worstMs: Number(Math.max(...longFrames).toFixed(2)),
+      observerSupported: samples.every((sample) => sample.longFrameObserverSupported !== false),
     },
     ipcTotals: {
       resize_agent: samples.reduce((sum, sample) => sum + sample.resizeAgentCalls, 0),
@@ -156,6 +184,8 @@ try {
       unwatch_agent_node: samples.reduce((sum, sample) => sum + sample.unwatchAgentNodeCalls, 0),
     },
     domXtermCounts: [...new Set(samples.map((sample) => sample.xtermCount))],
+    retainedXtermCounts: [...new Set(samples.map((sample) => sample.retainedXtermCount))],
+    visibleLiveWebglCounts: countsByDirection('visibleLiveWebglCount'),
     webglCounts: [...new Set(samples.map((sample) => sample.webglCount))],
     samples,
   };
