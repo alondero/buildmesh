@@ -528,10 +528,23 @@ fn repository_identity(repo: &Repository) -> Result<String, String> {
 /// Non-Git callers retain their existing path-key behavior. Discovery happens
 /// before taking the coordination map's lock.
 pub fn coordination_key(path: &str) -> String {
-    open(path)
+    {
+        let cache = COORDINATION_KEYS
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if let Some(key) = cache.get(path) {
+            return key.clone();
+        }
+    }
+    let key = open(path)
         .ok()
         .and_then(|repo| repository_identity(&repo).ok())
-        .unwrap_or_else(|| path.to_string())
+        .unwrap_or_else(|| path.to_string());
+    COORDINATION_KEYS
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .insert(path.to_string(), key.clone());
+    key
 }
 
 #[derive(Clone)]
@@ -636,6 +649,10 @@ impl RepositoryBatch {
         Ok(active_paths_with_cache(&matched, &self.cache))
     }
 }
+
+static COORDINATION_KEYS: once_cell::sync::Lazy<
+    std::sync::Mutex<std::collections::HashMap<String, String>>,
+> = once_cell::sync::Lazy::new(|| std::sync::Mutex::new(std::collections::HashMap::new()));
 
 /// Ownership is shared by Meshes backed by the same repository, while branch
 /// names in unrelated repositories remain independent. Call outside DB locks.

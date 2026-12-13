@@ -890,7 +890,14 @@ pub fn drain_and_fill_for_mesh(app: &tauri::AppHandle, mesh_id: i64) -> bool {
         // Mesh is not worktree-enabled (or has been deleted) — nothing to drain/fill.
         return false;
     };
-    fill_mesh_to_target(app, &mesh) > 0
+    drain_and_fill_for_mesh_row(app, &mesh)
+}
+
+pub(crate) fn drain_and_fill_for_mesh_row(
+    app: &tauri::AppHandle,
+    mesh: &db::WarmPoolMeshRow,
+) -> bool {
+    fill_mesh_to_target(app, mesh) > 0
 }
 
 /// The mesh's current fill failure, if the pool does not fill it.

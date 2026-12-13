@@ -171,22 +171,43 @@ fn spawn_production_source(tx: mpsc::Sender<()>) {
 ///   syscall per second for nothing.
 #[cfg(not(target_os = "windows"))]
 async fn polling_event_loop(tx: mpsc::Sender<()>) {
-    let mut last = sorted_snapshot();
+    let initially_enabled = crate::db::lan_exposure_enabled().unwrap_or(false);
+    polling_loop(
+        tx,
+        initially_enabled,
+        crate::db::lan_exposure_enabled_cached,
+        sorted_snapshot,
+        POLL_INTERVAL,
+    )
+    .await;
+}
+
+#[cfg(any(not(target_os = "windows"), test))]
+async fn polling_loop<F, G>(
+    tx: mpsc::Sender<()>,
+    initially_enabled: bool,
+    enabled: F,
+    snapshot: G,
+    interval: Duration,
+) where
+    F: Fn() -> bool,
+    G: Fn() -> Vec<std::net::IpAddr>,
+{
+    let mut was_enabled = initially_enabled;
+    let mut last = if was_enabled { snapshot() } else { Vec::new() };
     loop {
-        tokio::time::sleep(POLL_INTERVAL).await;
-        // Skip the syscall when LAN exposure is off. `unwrap_or(false)` so a
-        // wedged DB reads as "off" rather than blocking the watcher. We
-        // still refresh `last` so an interface change during a LAN-off
-        // window doesn't produce a stale diff when the user re-enables.
-        // `crate::db`, not `super` — the setting lives on `app_settings`
-        // (`db::lan_exposure_enabled`); the old `super::` path never existed
-        // and only compiled because this whole fn is `cfg(not(windows))`
-        // and the project is built on Windows.
-        if !crate::db::lan_exposure_enabled().unwrap_or(false) {
-            last = sorted_snapshot();
+        tokio::time::sleep(interval).await;
+        let is_enabled = enabled();
+        if is_enabled && !was_enabled {
+            last = snapshot();
+            was_enabled = true;
             continue;
         }
-        let now = sorted_snapshot();
+        was_enabled = is_enabled;
+        if !is_enabled {
+            continue;
+        }
+        let now = snapshot();
         if now != last {
             last = now;
             if tx.send(()).await.is_err() {
@@ -195,6 +216,10 @@ async fn polling_event_loop(tx: mpsc::Sender<()>) {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "interface_watcher_polling_tests.rs"]
+mod polling_tests;
 
 /// Enumerate the host's interfaces and return a deterministic snapshot.
 /// Sorting by `IpAddr` makes the order match across calls regardless of the

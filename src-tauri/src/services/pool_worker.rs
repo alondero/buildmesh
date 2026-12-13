@@ -639,7 +639,7 @@ pub fn start_background_worker(app: tauri::AppHandle) {
                     let mut mesh_changed = false;
                     let took_lock = try_with_fill_lock(|| {
                         mesh_changed =
-                            crate::services::warm_pool::drain_and_fill_for_mesh(&app, mesh.id);
+                            crate::services::warm_pool::drain_and_fill_for_mesh_row(&app, &mesh);
                     });
                     if took_lock {
                         if mesh_changed {

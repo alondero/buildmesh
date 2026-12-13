@@ -42,7 +42,7 @@ mod watchdog;
 #[cfg(windows)]
 pub(crate) mod webview2;
 #[cfg(windows)]
-mod windows;
+pub(crate) mod windows;
 mod writer;
 pub(crate) use renderer::{is_renderer_health_line, write_renderer_line, RendererLineOutcome};
 pub(crate) use watchdog::{clear_expected_exit, mark_expected_exit, ExpectedExitReason};

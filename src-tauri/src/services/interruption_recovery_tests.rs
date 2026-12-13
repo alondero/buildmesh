@@ -19,6 +19,7 @@ struct Host {
     advance_during_read: Cell<bool>,
     reads_available: Cell<bool>,
     fail_reads_after_publish: Cell<bool>,
+    observations: Cell<usize>,
 }
 impl Host {
     fn new() -> Self {
@@ -46,6 +47,7 @@ impl Host {
             advance_during_read: Cell::new(false),
             reads_available: Cell::new(true),
             fail_reads_after_publish: Cell::new(false),
+            observations: Cell::new(0),
         }
     }
     fn tick(&self, state: &mut Recovery) {
@@ -66,6 +68,7 @@ impl RecoveryHost for Host {
         Ok(self.node.borrow().clone())
     }
     fn observation(&self, _: i64) -> Result<db::agent_node::AgentStatusObservation, String> {
+        self.observations.set(self.observations.get() + 1);
         if !self.reads_available.get() {
             return Err("reader pool busy".into());
         }
@@ -456,4 +459,40 @@ fn native_failure_commit_and_notice_preserve_newer_input_and_lifecycle() {
         db::get_agent_node_by_id(id).unwrap().status,
         SessionStatus::Running
     );
+}
+
+#[test]
+fn recovery_pass_with_no_live_nodes_never_lists_nodes() {
+    let h = Host::new();
+    let listed = Cell::new(false);
+    let mut states = HashMap::from([(-6559, Recovery::default())]);
+    let node = h.node.borrow().clone();
+    run_recovery_pass(&h, &mut states, &std::collections::HashSet::new(), || {
+        listed.set(true);
+        Some(vec![node])
+    });
+    assert!(!listed.get());
+    assert!(states.is_empty());
+    assert_eq!(h.observations.get(), 0);
+}
+
+#[test]
+fn recovery_pass_with_a_live_node_lists_and_observes_once() {
+    let h = Host::new();
+    let mut states = HashMap::new();
+    let node = h.node.borrow().clone();
+    let live_ids: std::collections::HashSet<i64> = [-6559].into_iter().collect();
+    run_recovery_pass(&h, &mut states, &live_ids, || Some(vec![node]));
+    assert!(h.observations.get() >= 1);
+}
+
+#[test]
+fn unsupported_format_never_runs_the_observation_query() {
+    let h = Host::new();
+    h.node.borrow_mut().provider = "claude".to_string();
+    let mut state = Recovery::default();
+    h.tick(&mut state);
+    assert_eq!(h.observations.get(), 0);
+    assert!(state.pending.is_none());
+    assert!(h.messages.borrow().is_empty());
 }

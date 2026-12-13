@@ -237,6 +237,51 @@ impl TestPool {
             Some(ResultValue::Watchdog(_))
         )
     }
+
+    pub(super) fn watchdog_once(&self, has_observed: bool, job_ran: Arc<AtomicBool>) -> bool {
+        let observed = if has_observed {
+            vec![super::ObservedRun {
+                active: db::ActiveCircuitRun {
+                    run: crate::models::AutopilotCircuitRun {
+                        id: -1,
+                        circuit_id: 0,
+                        mesh_id: 0,
+                        source_agent_node_id: None,
+                        trigger_identity: String::new(),
+                        state: "running".to_string(),
+                        context_json: String::new(),
+                        created_at: String::new(),
+                        updated_at: String::new(),
+                        attention_dismissed_at: None,
+                    },
+                    circuit_enabled: true,
+                    circuit_graph_json: String::new(),
+                    circuit_name: String::new(),
+                },
+                graph: super::CircuitGraph::walking_skeleton("watchdog-probe"),
+                context: crate::circuit::context::CircuitContext::new(),
+                steps: Vec::new(),
+            }]
+        } else {
+            Vec::new()
+        };
+        poll_watchdog(&self.pool, observed, move |_| {
+            job_ran.store(true, Ordering::Release);
+            Vec::new()
+        })
+        .is_some()
+    }
+
+    pub(super) fn watchdog_entry_count(&self) -> usize {
+        self.pool
+            .state
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .entries
+            .keys()
+            .filter(|key| key.run == -1 && key.step == "watchdog")
+            .count()
+    }
 }
 
 #[derive(PartialEq, Eq)]
@@ -295,10 +340,19 @@ pub(super) fn cancel_run(run_id: i64) {
     JOBS.retain(|key| key.run != run_id);
 }
 
-pub(super) fn watchdog(
-    app: tauri::AppHandle,
+fn poll_watchdog<F>(
+    pool: &Pool<ResultValue>,
     observed: Vec<super::ObservedRun>,
-) -> Vec<super::turn_classify::QuietClassifierFailure> {
+    job: F,
+) -> Option<Vec<super::turn_classify::QuietClassifierFailure>>
+where
+    F: FnOnce(Vec<super::ObservedRun>) -> Vec<super::turn_classify::QuietClassifierFailure>
+        + Send
+        + 'static,
+{
+    if observed.is_empty() {
+        return None;
+    }
     let key = Key {
         run: -1,
         step: "watchdog".into(),
@@ -308,14 +362,20 @@ pub(super) fn watchdog(
     };
     // The snapshot is moved into the job. If a watchdog is already in flight,
     // `poll` drops this task and that job keeps the snapshot it was given.
-    match JOBS.poll(key, None, move |_| {
-        ResultValue::Watchdog(super::turn_classify::lost_turn_watchdog_pass(
-            &app, observed,
-        ))
-    }) {
-        Some(ResultValue::Watchdog(failures)) => failures,
-        _ => Vec::new(),
+    match pool.poll(key, None, move |_| ResultValue::Watchdog(job(observed))) {
+        Some(ResultValue::Watchdog(failures)) => Some(failures),
+        _ => None,
     }
+}
+
+pub(super) fn watchdog(
+    app: tauri::AppHandle,
+    observed: Vec<super::ObservedRun>,
+) -> Vec<super::turn_classify::QuietClassifierFailure> {
+    poll_watchdog(&JOBS, observed, move |observed| {
+        super::turn_classify::lost_turn_watchdog_pass(&app, observed)
+    })
+    .unwrap_or_default()
 }
 
 /// A watchdog observes a borrowed session but may publish only while its

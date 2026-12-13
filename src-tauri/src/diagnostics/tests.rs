@@ -414,3 +414,31 @@ fn the_kill_switch_turns_the_diagnostics_off() {
     assert!(diagnostics_enabled_for(Some("")));
     assert!(!diagnostics_enabled_for(Some("0")));
 }
+
+#[cfg(windows)]
+#[test]
+fn thread_name_cache_hits_only_for_the_same_creation_time() {
+    let cache = std::collections::HashMap::from([((7, 42), (100, "worker".to_string()))]);
+    let fetches = std::cell::Cell::new(0);
+    let name = windows::resolve_thread_name(&cache, 7, 42, 100, || {
+        fetches.set(fetches.get() + 1);
+        "fetched".to_string()
+    });
+    assert_eq!(name, "worker");
+    assert_eq!(fetches.get(), 0);
+    let name = windows::resolve_thread_name(&cache, 7, 42, 101, || {
+        fetches.set(fetches.get() + 1);
+        "fetched".to_string()
+    });
+    assert_eq!(name, "fetched");
+    assert_eq!(fetches.get(), 1);
+}
+
+#[cfg(windows)]
+#[test]
+fn shared_process_snapshot_is_reused_within_its_ttl() {
+    let first = windows::shared_process_entries();
+    let second = windows::shared_process_entries();
+    assert!(std::sync::Arc::ptr_eq(&first, &second));
+    assert!(first.iter().any(|entry| entry.pid == std::process::id()));
+}

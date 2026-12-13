@@ -1,9 +1,6 @@
 use std::mem::size_of;
 
 use windows_sys::Win32::Foundation::{CloseHandle, FILETIME, HANDLE, INVALID_HANDLE_VALUE};
-use windows_sys::Win32::System::Diagnostics::ToolHelp::{
-    CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
-};
 use windows_sys::Win32::System::ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
 use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
 use windows_sys::Win32::System::Threading::{
@@ -69,40 +66,18 @@ impl Probe {
     }
 
     pub(super) fn processes(&self, _self_pid: u32) -> Vec<ProcessRow> {
-        let mut rows = Vec::new();
-        unsafe {
-            let Some(snapshot) = OwnedHandle::new(CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0))
-            else {
-                return rows;
-            };
-            let mut entry = PROCESSENTRY32W {
-                dwSize: size_of::<PROCESSENTRY32W>() as u32,
-                ..Default::default()
-            };
-            if Process32FirstW(snapshot.0, &mut entry) == 0 {
-                return rows;
-            }
-            loop {
-                let end = entry
-                    .szExeFile
-                    .iter()
-                    .position(|&unit| unit == 0)
-                    .unwrap_or(entry.szExeFile.len());
-                rows.push(ProcessRow {
-                    pid: entry.th32ProcessID,
-                    ppid: entry.th32ParentProcessID,
-                    session: None,
-                    name: String::from_utf16_lossy(&entry.szExeFile[..end]),
-                    cpu_ns: None,
-                    memory_bytes: None,
-                    start: None,
-                });
-                if Process32NextW(snapshot.0, &mut entry) == 0 {
-                    break;
-                }
-            }
-        }
-        rows
+        crate::diagnostics::windows::shared_process_entries()
+            .iter()
+            .map(|entry| ProcessRow {
+                pid: entry.pid,
+                ppid: entry.ppid,
+                session: None,
+                name: entry.exe.clone(),
+                cpu_ns: None,
+                memory_bytes: None,
+                start: None,
+            })
+            .collect()
     }
 
     pub(super) fn fill_metrics(&self, rows: &mut [ProcessRow], wanted: impl Fn(u32) -> bool) {

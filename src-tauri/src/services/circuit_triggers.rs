@@ -172,13 +172,13 @@ fn run_github_poll_pass() {
         }
     };
     for circuit in circuits {
-        let graph = match CircuitGraph::from_json(&circuit.graph_json) {
-            Ok(g) => g,
-            Err(e) => {
+        let graph = match cached_poll_graph(&circuit.graph_json) {
+            Some(g) => g,
+            None => {
                 tracing::warn!(
                     "circuits: circuit {} has unreadable graph_json: {}",
                     circuit.id,
-                    e
+                    CircuitGraph::from_json(&circuit.graph_json).unwrap_err()
                 );
                 continue;
             }
@@ -555,6 +555,10 @@ fn run_interval_pass_at(now: SystemTime) {
     schedule.graphs.retain(|json, _| present.contains(json));
     schedule.earliest = earliest;
     INTERVAL_SCHEDULE.with(|slot| *slot.borrow_mut() = schedule);
+}
+
+fn cached_poll_graph(json: &str) -> Option<CircuitGraph> {
+    INTERVAL_SCHEDULE.with(|slot| cached_interval_graph(&mut slot.borrow_mut(), json))
 }
 
 fn cached_interval_graph(schedule: &mut IntervalSchedule, json: &str) -> Option<CircuitGraph> {

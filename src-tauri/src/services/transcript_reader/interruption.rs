@@ -41,6 +41,13 @@ impl Failure {
     }
 }
 
+pub(crate) fn supports_interruption(node: &crate::models::AgentNode) -> bool {
+    matches!(
+        crate::coordinator::enrichment::native_completion_format(node),
+        Some(TranscriptFormat::Codex | TranscriptFormat::Mcode)
+    )
+}
+
 /// Outer None is unavailable evidence; inner None proves no current failure.
 pub(crate) fn read(node: &crate::models::AgentNode) -> Option<Option<Failure>> {
     let format = crate::coordinator::enrichment::native_completion_format(node)?;

@@ -2,6 +2,8 @@ use std::collections::{HashMap, HashSet};
 use std::ffi::c_void;
 use std::mem::size_of;
 use std::ptr::null_mut;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use windows_sys::Win32::Foundation::{
     CloseHandle, LocalFree, FILETIME, HANDLE, INVALID_HANDLE_VALUE,
@@ -58,31 +60,93 @@ impl CpuTimes {
     }
 }
 
+#[derive(Clone)]
+pub(crate) struct ProcessEntry {
+    pub(crate) pid: u32,
+    pub(crate) ppid: u32,
+    pub(crate) exe: String,
+    pub(crate) thread_count: u32,
+}
+
+const PROCESS_SNAPSHOT_TTL: Duration = Duration::from_secs(1);
+
+static PROCESS_SNAPSHOT: Mutex<Option<(Instant, Arc<Vec<ProcessEntry>>)>> = Mutex::new(None);
+
+pub(crate) fn shared_process_entries() -> Arc<Vec<ProcessEntry>> {
+    {
+        let cache = PROCESS_SNAPSHOT
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if let Some((at, entries)) = &*cache {
+            if at.elapsed() < PROCESS_SNAPSHOT_TTL {
+                return entries.clone();
+            }
+        }
+    }
+    let entries = Arc::new(enumerate_processes());
+    *PROCESS_SNAPSHOT
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some((Instant::now(), entries.clone()));
+    entries
+}
+
+fn enumerate_processes() -> Vec<ProcessEntry> {
+    let mut entries = Vec::new();
+    unsafe {
+        let Some(snapshot) = OwnedHandle::new(CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0))
+        else {
+            return entries;
+        };
+        let mut entry = PROCESSENTRY32W {
+            dwSize: size_of::<PROCESSENTRY32W>() as u32,
+            ..Default::default()
+        };
+        if Process32FirstW(snapshot.0, &mut entry) == 0 {
+            return entries;
+        }
+        loop {
+            let end = entry
+                .szExeFile
+                .iter()
+                .position(|&unit| unit == 0)
+                .unwrap_or(entry.szExeFile.len());
+            entries.push(ProcessEntry {
+                pid: entry.th32ProcessID,
+                ppid: entry.th32ParentProcessID,
+                exe: String::from_utf16_lossy(&entry.szExeFile[..end]),
+                thread_count: entry.cntThreads,
+            });
+            if Process32NextW(snapshot.0, &mut entry) == 0 {
+                break;
+            }
+        }
+    }
+    entries
+}
+
 #[derive(Default)]
 pub(super) struct ResourceSampler {
     threads: HashMap<(u32, u32), CpuTimes>,
     webview: HashMap<u32, (CpuTimes, &'static str)>,
+    thread_names: HashMap<(u32, u32), (u64, String)>,
 }
 
 impl ResourceSampler {
     pub fn sample(&mut self, elapsed_secs: f64) -> ResourceSample {
         let mut sample = ResourceSample::default();
         let mut next = Self::default();
-        let (process, our_pid, snapshot) = unsafe {
+        let (process, our_pid) = unsafe {
             let process = GetCurrentProcess();
             GetProcessHandleCount(process, &mut sample.vitals.handle_count);
             if let Some(mem) = memory(process) {
                 sample.vitals.working_set_bytes = mem.WorkingSetSize as u64;
                 sample.vitals.private_bytes = mem.PrivateUsage as u64;
             }
-            (
-                process,
-                GetCurrentProcessId(),
-                OwnedHandle::new(CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0)),
-            )
+            (process, GetCurrentProcessId())
         };
-        if let Some(snapshot) = snapshot {
-            self.sample_processes(&snapshot, our_pid, elapsed_secs, &mut sample, &mut next);
+        let entries = shared_process_entries();
+        if !entries.is_empty() {
+            self.sample_processes(&entries, our_pid, elapsed_secs, &mut sample, &mut next);
         }
         self.sample_own_threads(process, our_pid, elapsed_secs, &mut sample, &mut next);
         for renderer in sample
@@ -98,31 +162,18 @@ impl ResourceSampler {
 
     fn sample_processes(
         &self,
-        snapshot: &OwnedHandle,
+        entries: &[ProcessEntry],
         our_pid: u32,
         elapsed_secs: f64,
         sample: &mut ResourceSample,
         next: &mut Self,
     ) {
-        let mut entry = PROCESSENTRY32W {
-            dwSize: size_of::<PROCESSENTRY32W>() as u32,
-            ..Default::default()
-        };
-        if unsafe { Process32FirstW(snapshot.0, &mut entry) } == 0 {
-            return;
-        }
-        let mut by_parent: HashMap<u32, Vec<PROCESSENTRY32W>> = HashMap::new();
-        loop {
-            if entry.th32ProcessID == our_pid {
-                sample.vitals.thread_count = entry.cntThreads;
+        let mut by_parent: HashMap<u32, Vec<ProcessEntry>> = HashMap::new();
+        for entry in entries {
+            if entry.pid == our_pid {
+                sample.vitals.thread_count = entry.thread_count;
             } else {
-                by_parent
-                    .entry(entry.th32ParentProcessID)
-                    .or_default()
-                    .push(entry);
-            }
-            if unsafe { Process32NextW(snapshot.0, &mut entry) } == 0 {
-                break;
+                by_parent.entry(entry.ppid).or_default().push(entry.clone());
             }
         }
 
@@ -131,18 +182,12 @@ impl ResourceSampler {
         let mut frontier = vec![our_pid];
         while let Some(parent) = frontier.pop() {
             for entry in by_parent.get(&parent).into_iter().flatten() {
-                let pid = entry.th32ProcessID;
+                let pid = entry.pid;
                 if !seen.insert(pid) {
                     continue;
                 }
                 frontier.push(pid);
-                let end = entry
-                    .szExeFile
-                    .iter()
-                    .position(|&unit| unit == 0)
-                    .unwrap_or(entry.szExeFile.len());
-                let executable =
-                    String::from_utf16_lossy(&entry.szExeFile[..end]).to_ascii_lowercase();
+                let executable = entry.exe.to_ascii_lowercase();
                 counts.count(&executable);
                 if executable == WEBVIEW_EXE {
                     sample
@@ -205,11 +250,15 @@ impl ResourceSampler {
     ) {
         let mut unnamed: Option<ThreadCpu> = None;
         visit_threads(process, |thread, tid| {
-            let name = thread_name(thread);
-            let Some((times, percent)) = self.sample_thread(thread, pid, tid, elapsed_secs, next)
-            else {
+            let Some(times) = thread_times(thread) else {
                 return;
             };
+            let percent = self.thread_percent(pid, tid, times, elapsed_secs, next);
+            let name = resolve_thread_name(&self.thread_names, pid, tid, times.created, || {
+                thread_name(thread)
+            });
+            next.thread_names
+                .insert((pid, tid), (times.created, name.clone()));
             let lifetime_secs = times.used as f64 / FILETIME_UNITS_PER_SECOND;
             if name.is_empty() {
                 let group = unnamed.get_or_insert_with(|| ThreadCpu {
@@ -263,36 +312,60 @@ impl ResourceSampler {
             return;
         }
         visit_threads(process.0, |thread, tid| {
-            let target = match thread_name(thread).as_str() {
+            let Some(times) = thread_times(thread) else {
+                return;
+            };
+            let name =
+                resolve_thread_name(&self.thread_names, renderer.pid, tid, times.created, || {
+                    thread_name(thread)
+                });
+            next.thread_names
+                .insert((renderer.pid, tid), (times.created, name.clone()));
+            let target = match name.as_str() {
                 "Compositor" => &mut renderer.compositor_percent,
                 "CrRendererMain" => &mut renderer.renderer_main_percent,
                 _ => return,
             };
-            if let Some((_, percent)) =
-                self.sample_thread(thread, renderer.pid, tid, elapsed_secs, next)
-            {
-                add_percent(target, percent);
-            }
+            let percent = self.thread_percent(renderer.pid, tid, times, elapsed_secs, next);
+            add_percent(target, percent);
         });
     }
 
-    fn sample_thread(
+    fn thread_percent(
         &self,
-        thread: &OwnedHandle,
         pid: u32,
         tid: u32,
+        times: CpuTimes,
         elapsed_secs: f64,
         next: &mut Self,
-    ) -> Option<(CpuTimes, Option<f64>)> {
-        let times = unsafe { cpu_times(thread.0, GetThreadTimes) }?;
+    ) -> Option<f64> {
         let identity = (pid, tid);
         let percent = self
             .threads
             .get(&identity)
             .and_then(|last| times.interval_percent(*last, elapsed_secs));
         next.threads.insert(identity, times);
-        Some((times, percent))
+        percent
     }
+}
+
+fn thread_times(thread: &OwnedHandle) -> Option<CpuTimes> {
+    unsafe { cpu_times(thread.0, GetThreadTimes) }
+}
+
+pub(super) fn resolve_thread_name(
+    cache: &HashMap<(u32, u32), (u64, String)>,
+    pid: u32,
+    tid: u32,
+    created: u64,
+    fetch: impl FnOnce() -> String,
+) -> String {
+    if let Some((cached_created, name)) = cache.get(&(pid, tid)) {
+        if *cached_created == created {
+            return name.clone();
+        }
+    }
+    fetch()
 }
 
 fn add_percent(total: &mut Option<f64>, percent: Option<f64>) {

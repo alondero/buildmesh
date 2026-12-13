@@ -7,8 +7,8 @@
 use std::time::{Duration, SystemTime};
 
 use super::{
-    clear_interval_schedule, note_interval_wake, parse_sqlite_datetime, run_interval_pass,
-    run_interval_pass_at,
+    clear_interval_schedule, note_interval_wake, parse_sqlite_datetime, run_github_poll_pass,
+    run_interval_pass, run_interval_pass_at,
 };
 use crate::circuit::model::{graph_parse_calls, CircuitGraph, CircuitNodeKind};
 use crate::db;
@@ -283,6 +283,34 @@ fn a_non_positive_interval_does_not_mint_or_keep_listing() {
     run_interval_pass_at(epoch(11));
     assert_eq!(db::list_enabled_circuits_calls(), lists);
     assert!(interval_identities(fixture.circuit_id).is_empty());
+}
+
+#[test]
+fn the_github_poll_reuses_the_interval_graph_cache() {
+    let (_db, fixture) = enabled_interval(300);
+    let anchor = epoch(1_700_000_000);
+    seed_run(&fixture, anchor);
+
+    run_interval_pass_at(anchor + Duration::from_secs(10));
+    let parses = graph_parse_calls();
+    run_github_poll_pass();
+    assert_eq!(
+        graph_parse_calls(),
+        parses,
+        "a GitHub poll pass must not re-parse a graph the interval pass cached"
+    );
+
+    clear_interval_schedule();
+    let parses = graph_parse_calls();
+    run_github_poll_pass();
+    assert_eq!(graph_parse_calls(), parses + 1);
+    let parses = graph_parse_calls();
+    run_interval_pass_at(anchor + Duration::from_secs(11));
+    assert_eq!(
+        graph_parse_calls(),
+        parses,
+        "the interval pass must reuse the graph the GitHub poll cached"
+    );
 }
 
 #[test]

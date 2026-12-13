@@ -559,3 +559,56 @@ fn review_blueprint_close_retry_observer_stops_after_target_clears() {
         "after the reviewer association clears, close_retry must NOT re-emit (would loop forever)"
     );
 }
+
+#[test]
+fn watchdog_with_no_observed_runs_dispatches_no_job() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Arc;
+    use std::time::{Duration, Instant};
+    let pool = super::jobs::TestPool::new(Arc::new(WorkerWake::new()));
+    let ran = Arc::new(AtomicBool::new(false));
+    assert!(!pool.watchdog_once(false, ran.clone()));
+    assert!(!ran.load(Ordering::Acquire));
+    assert_eq!(pool.watchdog_entry_count(), 0);
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !pool.watchdog_once(true, ran.clone()) {
+        assert!(Instant::now() < deadline, "watchdog job never finished");
+        std::thread::yield_now();
+    }
+    assert!(ran.load(Ordering::Acquire));
+    assert_eq!(pool.watchdog_entry_count(), 0);
+}
+
+#[test]
+fn slot_baselines_are_not_read_without_active_runs() {
+    let retained_calls = std::cell::Cell::new(0);
+    let reserved_calls = std::cell::Cell::new(0);
+    let baselines = pass_slot_baselines(
+        false,
+        || {
+            retained_calls.set(retained_calls.get() + 1);
+            7
+        },
+        || {
+            reserved_calls.set(reserved_calls.get() + 1);
+            9
+        },
+    );
+    assert_eq!(baselines, (0, 0));
+    assert_eq!(retained_calls.get(), 0);
+    assert_eq!(reserved_calls.get(), 0);
+    let baselines = pass_slot_baselines(
+        true,
+        || {
+            retained_calls.set(retained_calls.get() + 1);
+            7
+        },
+        || {
+            reserved_calls.set(reserved_calls.get() + 1);
+            9
+        },
+    );
+    assert_eq!(baselines, (7, 9));
+    assert_eq!(retained_calls.get(), 1);
+    assert_eq!(reserved_calls.get(), 1);
+}

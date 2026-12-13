@@ -1,6 +1,7 @@
 //! Coordinator and device-session auth persistence (ADR-0008, issue #502).
 
 use rusqlite::{params, Connection};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::models::DeviceSession;
 
@@ -128,11 +129,20 @@ pub fn set_coordinator_api_enabled_inner(conn: &Connection, enabled: bool) -> Sq
 /// this before choosing its bind addresses.
 const LAN_EXPOSURE_ENABLED_KEY: &str = "lan_exposure_enabled";
 
+static LAN_EXPOSURE_ENABLED: AtomicBool = AtomicBool::new(false);
+
 /// Is LAN/VPN exposure enabled? Defaults to `false` (loopback-only) so a naive
 /// setup is never reachable from another machine.
 pub fn lan_exposure_enabled() -> SqlResult<bool> {
     let db = read_conn()?;
-    lan_exposure_enabled_inner(&db)
+    let enabled = lan_exposure_enabled_inner(&db)?;
+    LAN_EXPOSURE_ENABLED.store(enabled, Ordering::SeqCst);
+    Ok(enabled)
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn lan_exposure_enabled_cached() -> bool {
+    LAN_EXPOSURE_ENABLED.load(Ordering::SeqCst)
 }
 
 pub fn lan_exposure_enabled_inner(conn: &Connection) -> SqlResult<bool> {
@@ -149,7 +159,9 @@ pub fn lan_exposure_enabled_inner(conn: &Connection) -> SqlResult<bool> {
 /// Flip the LAN/VPN exposure switch. Takes effect on the next server start.
 pub fn set_lan_exposure_enabled(enabled: bool) -> SqlResult<()> {
     let db = write_conn();
-    set_lan_exposure_enabled_inner(&db, enabled)
+    set_lan_exposure_enabled_inner(&db, enabled)?;
+    LAN_EXPOSURE_ENABLED.store(enabled, Ordering::SeqCst);
+    Ok(())
 }
 
 pub fn set_lan_exposure_enabled_inner(conn: &Connection, enabled: bool) -> SqlResult<()> {

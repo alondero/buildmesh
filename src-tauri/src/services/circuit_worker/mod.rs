@@ -688,6 +688,17 @@ pub(super) struct ObservedRun {
     pub steps: Vec<StepView>,
 }
 
+fn pass_slot_baselines<F, G>(has_active_runs: bool, retained: F, reserved: G) -> (i64, i64)
+where
+    F: FnOnce() -> i64,
+    G: FnOnce() -> i64,
+{
+    if !has_active_runs {
+        return (0, 0);
+    }
+    (retained(), reserved())
+}
+
 /// One full pass over every active circuit run. Per-run failures are
 /// logged and isolated — one broken run must not starve the others.
 ///
@@ -759,10 +770,12 @@ fn run_pass(app: &AppHandle) -> Vec<ObservedRun> {
     // not hold a lease, but retained implementation PTYs still consume host
     // optional app-wide pool until their agent rows are archived/deleted;
     // include those non-leased agents in the global baseline.
-    let retained_total = db::count_unleased_circuit_agent_nodes_total().unwrap_or(i64::MAX);
+    let (retained_total, mut reserved_circuit_slots) = pass_slot_baselines(
+        !runs.is_empty(),
+        || db::count_unleased_circuit_agent_nodes_total().unwrap_or(i64::MAX),
+        || db::count_reserved_circuit_agent_slots_total().unwrap_or(i64::MAX),
+    );
     let mut unleased_slots = retained_total;
-    let mut reserved_circuit_slots =
-        db::count_reserved_circuit_agent_slots_total().unwrap_or(i64::MAX);
     for active in runs {
         // In-flight runs always drive to completion even when their circuit
         // is disabled: disabling stops NEW background work (pending

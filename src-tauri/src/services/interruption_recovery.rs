@@ -153,24 +153,54 @@ fn unpiloted(node: i64) -> Result<bool, String> {
 }
 
 pub(crate) fn start() {
-    if let Err(error) = std::thread::Builder::new().name("interruption-recovery".into()).spawn(|| {
-        let mut states = HashMap::<i64, Recovery>::new();
-        loop {
-            std::thread::sleep(Duration::from_secs(5));
-            let Ok(nodes) = db::list_agent_nodes() else { continue; };
-            states.retain(|id, _| nodes.iter().any(|n| n.id == *id && PROCESS_REGISTRY.is_alive(id)));
-            for node in nodes.iter().filter(|n| PROCESS_REGISTRY.is_alive(&n.id)) {
-                if let Err(error) = observe(&LiveHost, node, states.entry(node.id).or_default()) {
-                    tracing::debug!(node_id=node.id, %error, "native interruption observation unavailable");
-                }
+    if let Err(error) = std::thread::Builder::new()
+        .name("interruption-recovery".into())
+        .spawn(|| {
+            let mut states = HashMap::<i64, Recovery>::new();
+            loop {
+                std::thread::park_timeout(Duration::from_secs(5));
+                let live_ids: std::collections::HashSet<i64> = PROCESS_REGISTRY
+                    .session_ids()
+                    .into_iter()
+                    .filter(|id| PROCESS_REGISTRY.is_alive(id))
+                    .collect();
+                run_recovery_pass(&LiveHost, &mut states, &live_ids, || {
+                    db::list_agent_nodes().ok()
+                });
             }
+        })
+    {
+        tracing::error!(%error, "Could not start native interruption recovery");
+    }
+}
+
+fn run_recovery_pass<H: RecoveryHost>(
+    host: &H,
+    states: &mut HashMap<i64, Recovery>,
+    live_ids: &std::collections::HashSet<i64>,
+    list_nodes: impl FnOnce() -> Option<Vec<AgentNode>>,
+) {
+    if live_ids.is_empty() {
+        states.clear();
+        return;
+    }
+    let Some(nodes) = list_nodes() else {
+        return;
+    };
+    states.retain(|id, _| live_ids.contains(id) && nodes.iter().any(|n| n.id == *id));
+    for node in nodes.iter().filter(|n| live_ids.contains(&n.id)) {
+        if let Err(error) = observe(host, node, states.entry(node.id).or_default()) {
+            tracing::debug!(node_id=node.id, %error, "native interruption observation unavailable");
         }
-    }) { tracing::error!(%error, "Could not start native interruption recovery"); }
+    }
 }
 
 fn observe(host: &impl RecoveryHost, node: &AgentNode, state: &mut Recovery) -> Result<(), String> {
     if !eligible(node) {
         state.pending = None;
+        return Ok(());
+    }
+    if !interruption::supports_interruption(node) {
         return Ok(());
     }
     // Capture before external I/O: a new native turn during the read must lose
