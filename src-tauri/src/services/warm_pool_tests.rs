@@ -1877,3 +1877,39 @@ fn a_fill_killed_mid_way_is_found_by_the_startup_reconcile() {
         "the half-built worktree must be gone from disk"
     );
 }
+
+#[test]
+fn a_failed_checkout_ends_the_fill_without_trying_another_slug() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let mesh = db::WarmPoolMeshRow {
+        id: 1,
+        path: tmp.path().to_string_lossy().to_string(),
+        base_ref: "HEAD".to_string(),
+        pre_spawn_pool_size: 1,
+        worktree_directory: Some(tmp.path().join("warm").to_string_lossy().to_string()),
+    };
+    let attempts = Arc::new(Mutex::new(0_u32));
+    let deleted_rows = Arc::new(Mutex::new(Vec::new()));
+    let attempts_seen = Arc::clone(&attempts);
+    let deleted_seen = Arc::clone(&deleted_rows);
+    let deps = FillDeps {
+        insert_marker: Box::new(|_path, _slug| Ok(7)),
+        create_worktree: Box::new(move |_path, _slug| {
+            *attempts_seen.lock().unwrap() += 1;
+            Err("git worktree add timed out after 120s".to_string())
+        }),
+        mark_available: Box::new(|_row_id, _base_sha| Ok(())),
+        delete_row: Box::new(move |row_id| {
+            deleted_seen.lock().unwrap().push(row_id);
+            Ok(())
+        }),
+        head_sha: Box::new(|_path| None),
+        emit_changed: Box::new(|| {}),
+    };
+
+    let error = warm_one_with(&mesh, deps).expect_err("the checkout failure is returned");
+
+    assert_eq!(error, "git worktree add timed out after 120s");
+    assert_eq!(*attempts.lock().unwrap(), 1);
+    assert_eq!(*deleted_rows.lock().unwrap(), vec![7]);
+}

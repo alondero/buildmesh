@@ -542,6 +542,87 @@ fn create_recovers_from_empty_pre_existing_directory() {
     );
 }
 
+fn install_failing_post_checkout_hook(root: &Path) {
+    let hooks = root.join("failing-hooks");
+    fs::create_dir_all(&hooks).unwrap();
+    let hook = hooks.join("post-checkout");
+    fs::write(&hook, "#!/bin/sh\nexit 1\n").unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&hook, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    git2::Repository::open(root)
+        .unwrap()
+        .config()
+        .unwrap()
+        .set_str("core.hooksPath", hooks.to_str().unwrap())
+        .unwrap();
+}
+
+#[test]
+fn failed_branched_add_removes_the_partial_worktree_registration_and_branch() {
+    let td = TestDir::new("wt_failed_add_branched");
+    init_repo_with_commit(td.path(), &[("f.txt", "v1\n")]);
+    install_failing_post_checkout_hook(td.path());
+    let root = td.path().to_string_lossy().to_string();
+    let wt = td.path().join(".worktrees").join("wt-failed");
+
+    let error = create_git_worktree(&root, wt.to_str().unwrap(), "wt-failed", "branched", "HEAD")
+        .expect_err("a failing post-checkout hook fails the add");
+
+    assert!(error.contains("Git worktree add failed"), "{error}");
+    assert!(
+        !wt.exists(),
+        "the partial worktree directory must be removed"
+    );
+    assert_eq!(registered_worktree_paths(td.path()), Vec::<PathBuf>::new());
+    let repo = git2::Repository::open(td.path()).unwrap();
+    assert!(
+        repo.find_branch("wt-failed", git2::BranchType::Local)
+            .is_err(),
+        "the branch this call created must be deleted"
+    );
+}
+
+#[test]
+fn failed_detached_add_removes_the_partial_worktree() {
+    let td = TestDir::new("wt_failed_add_detached");
+    init_repo_with_commit(td.path(), &[("f.txt", "v1\n")]);
+    install_failing_post_checkout_hook(td.path());
+    let root = td.path().to_string_lossy().to_string();
+    let wt = td.path().join(".worktrees").join("warm-slug");
+
+    create_git_worktree(&root, wt.to_str().unwrap(), "warm-slug", "detached", "HEAD")
+        .expect_err("a failing post-checkout hook fails the add");
+
+    assert!(
+        !wt.exists(),
+        "the partial worktree directory must be removed"
+    );
+    assert_eq!(registered_worktree_paths(td.path()), Vec::<PathBuf>::new());
+}
+
+#[test]
+fn failed_add_keeps_a_branch_that_existed_before_the_call() {
+    let td = TestDir::new("wt_failed_add_existing_branch");
+    init_repo_with_commit(td.path(), &[("f.txt", "v1\n")]);
+    let repo = git2::Repository::open(td.path()).unwrap();
+    let head = repo.head().unwrap().peel_to_commit().unwrap();
+    repo.branch("taken", &head, false).unwrap();
+    let root = td.path().to_string_lossy().to_string();
+    let wt = td.path().join(".worktrees").join("taken");
+
+    let error = create_git_worktree(&root, wt.to_str().unwrap(), "taken", "branched", "HEAD")
+        .expect_err("a branch-name clash fails the add");
+
+    assert!(error.contains("already exists"), "{error}");
+    assert!(
+        repo.find_branch("taken", git2::BranchType::Local).is_ok(),
+        "a branch the call did not create must survive the rollback"
+    );
+}
+
 // ── `git worktree add` failure classification (issue #2195) ─────────────
 
 /// Every wording this repo's git can produce for the one repairable

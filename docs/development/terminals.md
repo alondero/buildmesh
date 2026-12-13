@@ -157,10 +157,19 @@ frontend body reads/queued frames. Tiny frames consume a frame slot too.
 The renderer coalesces acknowledgements for up to 16 ms with at most one IPC
 in flight per subscription. It returns credit in a microtask when the document
 is hidden or pending output reaches half the native window by frames or bytes.
-Small direct frames still reach the consumer synchronously. Both maps scope
-credit and cancellation by Channel id, so stale completions cannot release a
-replacement's credit or close its subscription. Decode or delivery failure
-closes that subscription rather than granting credit for unread bytes.
+An agent terminal that is not mounted (created and not yet attached, or
+detached) waits up to 250 ms instead of 16 ms (issue #3154): each
+acknowledgement is a round trip that the synchronous command serves on the
+hub's main thread, and nobody is watching that output. `TerminalRegistry`
+marks the subscription with `setAgentOutputBackground` on creation, attach and
+detach, and attaching moves a pending acknowledgement back to the 16 ms
+cadence. The half-window thresholds still apply in the background, so delivered
+output awaiting credit stays below half the window. Build/Run subscriptions
+keep the 16 ms cadence. Small direct frames still reach the consumer
+synchronously. Both maps scope credit and cancellation by Channel id, so
+stale completions cannot release a replacement's credit or close its
+subscription. Decode or delivery failure closes that subscription rather than
+granting credit for unread bytes.
 
 At capacity the dedicated batcher waits on a condition variable without
 holding the sink or session-map lock. The existing 256-entry reader queue

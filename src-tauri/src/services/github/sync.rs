@@ -11,8 +11,8 @@ use reqwest::blocking::Client;
 use reqwest::header::{ACCEPT, AUTHORIZATION, USER_AGENT};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
-use std::time::Duration;
+use std::sync::{Arc, Condvar, LazyLock, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
 
 use crate::process_util::command_no_window;
 use crate::services::http_client::blocking_client_builder;
@@ -126,6 +126,21 @@ fn build_http_client(
         .build()
 }
 
+static SHARED_HTTP_CLIENT: LazyLock<Arc<Client>> = LazyLock::new(|| {
+    Arc::new(
+        build_http_client(HTTP_CONNECT_TIMEOUT, HTTP_REQUEST_TIMEOUT)
+            .expect("the shared GitHub HTTP client must build"),
+    )
+});
+
+fn shared_http_client_arc() -> Arc<Client> {
+    Arc::clone(&SHARED_HTTP_CLIENT)
+}
+
+fn shared_http_client() -> Client {
+    (*shared_http_client_arc()).clone()
+}
+
 /// Default GitHub REST/GraphQL API base. Overridable in tests via
 /// `GitHubClient::for_test` (fake-server request-counter tests for issue
 /// #1529) — production always uses this value through `GitHubClient::new()`.
@@ -151,7 +166,7 @@ pub struct GitHubClient {
 impl GitHubClient {
     /// Create a new client, resolving the token from environment or gh config.
     pub fn new() -> Result<Self, GitHubError> {
-        let token = resolve_token()?;
+        let token = shared_token_cache().resolve()?;
         Self::with_token_and_base(token, DEFAULT_API_BASE)
     }
 
@@ -159,10 +174,8 @@ impl GitHubClient {
     /// normalised (trailing `/` trimmed) so `rest_url("/repos/...")` joins
     /// correctly whether the caller passes `...com` or `...com/`.
     pub fn with_token_and_base(token: String, base_url: &str) -> Result<Self, GitHubError> {
-        let client = build_http_client(HTTP_CONNECT_TIMEOUT, HTTP_REQUEST_TIMEOUT)
-            .map_err(GitHubError::Http)?;
         Ok(Self {
-            client,
+            client: shared_http_client(),
             token,
             base_url: base_url.trim_end_matches('/').to_string(),
             cancelled: Arc::new(AtomicBool::new(false)),
@@ -259,7 +272,12 @@ impl GitHubClient {
             .send();
 
         match resp {
-            Ok(r) => r.status().is_success(),
+            Ok(r) => {
+                if r.status() == reqwest::StatusCode::UNAUTHORIZED {
+                    shared_token_cache().invalidate_if_matches(&self.token);
+                }
+                r.status().is_success()
+            }
             Err(_) => false,
         }
     }
@@ -333,8 +351,174 @@ pub(super) fn encode_search_query(query: &str) -> String {
         .collect()
 }
 
-/// Resolve a GitHub token from environment or gh CLI config.
-fn resolve_token() -> Result<String, GitHubError> {
+const TOKEN_CACHE_TTL: Duration = Duration::from_secs(300);
+
+struct TokenSlot {
+    stamp: Instant,
+    value: Option<String>,
+    flight: Option<Arc<TokenFlight>>,
+}
+
+#[derive(Default)]
+struct TokenFlight {
+    outcome: Mutex<Option<Result<String, ()>>>,
+    done: Condvar,
+}
+
+impl TokenFlight {
+    fn wait(&self) -> Result<String, GitHubError> {
+        let mut outcome = lock_ignoring_poison(&self.outcome);
+        loop {
+            if let Some(result) = outcome.as_ref() {
+                return match result {
+                    Ok(token) => Ok(token.clone()),
+                    Err(()) => Err(GitHubError::NoToken),
+                };
+            }
+            outcome = self
+                .done
+                .wait(outcome)
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+        }
+    }
+}
+
+fn lock_ignoring_poison<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+struct TokenCacheInner {
+    slot: Mutex<TokenSlot>,
+    now_fn: Box<dyn Fn() -> Instant + Send + Sync>,
+    resolve_fn: Box<dyn Fn() -> Result<String, GitHubError> + Send + Sync>,
+}
+
+struct TokenGuard<'a> {
+    inner: &'a TokenCacheInner,
+    flight: &'a Arc<TokenFlight>,
+    result: Option<Result<String, ()>>,
+}
+
+impl Drop for TokenGuard<'_> {
+    fn drop(&mut self) {
+        let outcome = self.result.clone().unwrap_or(Err(()));
+        {
+            let mut slot = lock_ignoring_poison(&self.inner.slot);
+            if slot
+                .flight
+                .as_ref()
+                .is_some_and(|flight| Arc::ptr_eq(flight, self.flight))
+            {
+                if let Ok(token) = &outcome {
+                    slot.stamp = (self.inner.now_fn)();
+                    slot.value = Some(token.clone());
+                }
+                slot.flight = None;
+            }
+        }
+        *lock_ignoring_poison(&self.flight.outcome) = Some(outcome);
+        self.flight.done.notify_all();
+    }
+}
+
+#[derive(Clone)]
+struct TokenCache(Arc<TokenCacheInner>);
+
+impl TokenCache {
+    fn new_inner(
+        expired: Instant,
+        now_fn: Box<dyn Fn() -> Instant + Send + Sync>,
+        resolve_fn: Box<dyn Fn() -> Result<String, GitHubError> + Send + Sync>,
+    ) -> Self {
+        Self(Arc::new(TokenCacheInner {
+            slot: Mutex::new(TokenSlot {
+                stamp: expired,
+                value: None,
+                flight: None,
+            }),
+            now_fn,
+            resolve_fn,
+        }))
+    }
+
+    fn new() -> Self {
+        let expired = Instant::now()
+            .checked_sub(TOKEN_CACHE_TTL + Duration::from_secs(1))
+            .unwrap_or_else(Instant::now);
+        Self::new_inner(
+            expired,
+            Box::new(Instant::now),
+            Box::new(resolve_token_uncached),
+        )
+    }
+
+    fn resolve(&self) -> Result<String, GitHubError> {
+        let flight = {
+            let mut slot = lock_ignoring_poison(&self.0.slot);
+            let fresh = slot.value.is_some()
+                && (self.0.now_fn)()
+                    .checked_duration_since(slot.stamp)
+                    .unwrap_or_default()
+                    < TOKEN_CACHE_TTL;
+            if fresh {
+                return Ok(slot.value.clone().expect("fresh slot has a value"));
+            }
+            if let Some(flight) = slot.flight.clone() {
+                flight
+            } else {
+                let flight = Arc::new(TokenFlight::default());
+                slot.flight = Some(Arc::clone(&flight));
+                drop(slot);
+                return self.lead_resolve(&flight);
+            }
+        };
+        flight.wait()
+    }
+
+    fn lead_resolve(&self, flight: &Arc<TokenFlight>) -> Result<String, GitHubError> {
+        let mut guard = TokenGuard {
+            inner: &self.0,
+            flight,
+            result: None,
+        };
+        let outcome = match (self.0.resolve_fn)() {
+            Ok(token) => Ok(token),
+            Err(_) => Err(()),
+        };
+        guard.result = Some(outcome.clone());
+        match outcome {
+            Ok(token) => Ok(token),
+            Err(()) => Err(GitHubError::NoToken),
+        }
+    }
+
+    fn invalidate(&self) {
+        let mut slot = lock_ignoring_poison(&self.0.slot);
+        slot.value = None;
+        slot.stamp = (self.0.now_fn)()
+            .checked_sub(TOKEN_CACHE_TTL + Duration::from_secs(1))
+            .unwrap_or_else(|| (self.0.now_fn)());
+    }
+
+    fn invalidate_if_matches(&self, token: &str) {
+        let mut slot = lock_ignoring_poison(&self.0.slot);
+        if slot.value.as_deref() == Some(token) {
+            slot.value = None;
+            slot.stamp = (self.0.now_fn)()
+                .checked_sub(TOKEN_CACHE_TTL + Duration::from_secs(1))
+                .unwrap_or_else(|| (self.0.now_fn)());
+        }
+    }
+}
+
+fn shared_token_cache() -> &'static TokenCache {
+    static CACHE: LazyLock<TokenCache> = LazyLock::new(TokenCache::new);
+    &CACHE
+}
+
+fn resolve_token_uncached() -> Result<String, GitHubError> {
     // 1. Try GITHUB_TOKEN env var
     if let Ok(token) = std::env::var("GITHUB_TOKEN") {
         if !token.is_empty() {
@@ -601,18 +785,11 @@ fn is_valid_repo_name(name: &str) -> bool {
 /// so they cannot drift into two cadences. Recency is in-memory only: a
 /// process start is always stale, the same rule as the spawn-time fetch
 /// TTL (a restart must not trust a snapshot from a previous run).
-///
-/// The live list methods below call the GitHub client unconditionally, so
-/// they do not consult this constant; it is compiled for its tests alone
-/// rather than carried in every release binary (issue #2450).
 #[cfg(test)]
 pub const PROBE_FETCH_TTL: Duration = Duration::from_secs(60);
 
-/// Whether a probe refresh should hit the network.
-#[cfg(test)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RefreshDecision {
-    /// Last success is still inside [`PROBE_FETCH_TTL`].
     ServeCached,
     /// No fresh success, and no fetch is running. Start one live read.
     FetchNow,
@@ -624,10 +801,12 @@ pub enum RefreshDecision {
 /// this process has not seen a success. A fresh snapshot is served even
 /// when some other refresh is in flight — an in-flight call must not hide
 /// a read that already succeeded. Once the snapshot is stale, an in-flight
-/// refresh coalesces further callers onto that one request.
-#[cfg(test)]
-pub fn refresh_decision(age: Option<Duration>, refresh_in_flight: bool) -> RefreshDecision {
-    if matches!(age, Some(age) if age < PROBE_FETCH_TTL) {
+pub fn refresh_decision(
+    age: Option<Duration>,
+    ttl: Duration,
+    refresh_in_flight: bool,
+) -> RefreshDecision {
+    if matches!(age, Some(age) if age < ttl) {
         return RefreshDecision::ServeCached;
     }
     if refresh_in_flight {
@@ -637,7 +816,6 @@ pub fn refresh_decision(age: Option<Duration>, refresh_in_flight: bool) -> Refre
 }
 
 /// What a probe should show after a live attempt and an optional snapshot.
-#[cfg(test)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ProbeRead<T, E> {
     /// The live fetch succeeded. Show this, not the cache.
@@ -649,14 +827,7 @@ pub enum ProbeRead<T, E> {
 }
 
 /// Merge a live attempt with an optional cached snapshot.
-///
 /// A successful live value always wins, including when `cache` is missing
-/// or older than [`PROBE_FETCH_TTL`]. The cache is consulted only after
-/// the live fetch fails, and a missing cache then surfaces that failure
-/// rather than an empty success. That is the #1073 rule: a fallback must
-/// not discard a live result that already succeeded — and the four tests
-/// below are what hold it there (issue #2450).
-#[cfg(test)]
 pub fn combine_live_and_cache<T, E>(live: Result<T, E>, cache: Option<T>) -> ProbeRead<T, E> {
     match live {
         Ok(value) => ProbeRead::Live(value),
@@ -696,6 +867,9 @@ struct GraphQLResponseError {
 /// that says the call was rate limited, is logged and still returned as
 /// that API error — it is never rewritten into "not found".
 pub(super) fn rest_failure(status: reqwest::StatusCode, body: String) -> GitHubError {
+    if status == reqwest::StatusCode::UNAUTHORIZED {
+        shared_token_cache().invalidate();
+    }
     if status.as_u16() == 429 || is_rate_limit_body(&body) {
         tracing::warn!(
             "GitHub rate limit ({}) — not a missing repository: {}",
@@ -755,7 +929,6 @@ mod tests {
     /// worker permanently; enough of them starve the pool and every async
     /// command (agent keystrokes, other probes) stops responding while the
     /// UI stays alive.
-    ///
     /// The guard thread + `recv_timeout` turns a *hang* into a test
     /// *failure*: without the client's `.timeout(...)` the `send()` never
     /// returns, `recv_timeout` elapses, and we panic with a clear message
@@ -947,53 +1120,6 @@ mod tests {
     }
 
     #[test]
-    fn fresh_snapshot_skips_a_background_fetch() {
-        assert_eq!(
-            refresh_decision(Some(Duration::from_secs(1)), false),
-            RefreshDecision::ServeCached
-        );
-    }
-
-    #[test]
-    fn ttl_expiry_starts_a_fetch() {
-        assert_eq!(
-            refresh_decision(Some(PROBE_FETCH_TTL), false),
-            RefreshDecision::FetchNow,
-            "age equal to the TTL is expired"
-        );
-        assert_eq!(
-            refresh_decision(Some(PROBE_FETCH_TTL - Duration::from_nanos(1)), false),
-            RefreshDecision::ServeCached
-        );
-    }
-
-    #[test]
-    fn cold_start_starts_a_fetch() {
-        assert_eq!(refresh_decision(None, false), RefreshDecision::FetchNow);
-    }
-
-    #[test]
-    fn in_flight_refresh_coalesces_when_the_snapshot_is_stale() {
-        assert_eq!(
-            refresh_decision(Some(PROBE_FETCH_TTL), true),
-            RefreshDecision::JoinInFlight
-        );
-        assert_eq!(
-            refresh_decision(None, true),
-            RefreshDecision::JoinInFlight,
-            "a second caller must not start its own fetch"
-        );
-    }
-
-    #[test]
-    fn fresh_snapshot_is_served_even_if_another_refresh_is_in_flight() {
-        assert_eq!(
-            refresh_decision(Some(Duration::from_secs(5)), true),
-            RefreshDecision::ServeCached
-        );
-    }
-
-    #[test]
     fn successful_live_fetch_wins_over_a_missing_cache() {
         let read = combine_live_and_cache::<&str, &str>(Ok("live"), None);
         assert_eq!(read, ProbeRead::Live("live"));
@@ -1062,3 +1188,11 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "sync_token_cache_tests.rs"]
+mod token_cache_tests;
+
+#[cfg(test)]
+#[path = "sync_policy_tests.rs"]
+mod policy_tests;

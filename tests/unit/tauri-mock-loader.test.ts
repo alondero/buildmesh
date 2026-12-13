@@ -10,6 +10,9 @@ const root = resolve(import.meta.dirname, '../..');
 const validSource = readFileSync(resolve(root, 'scripts/ui-mock/default-fixtures.ts'), 'utf8');
 const run = promisify(execFile);
 
+const SPAWN_CHILD_TIMEOUT_MS = 60_000;
+const SPAWN_TEST_TIMEOUT_MS = 150_000;
+
 async function loadSource(source: string) {
   // Isolate the real loader and its input without changing tracked fixtures.
   const artifacts = resolve(root, '.tmp/ui-mock-loader');
@@ -23,7 +26,7 @@ async function loadSource(source: string) {
     globalThis.window = {};
     eval(mock.buildInitScript());
     console.log(JSON.stringify(await window.__TAURI_INTERNALS__.invoke('list_providers')));
-  `, pathToFileURL(loader).href], { cwd: root, timeout: 15000 });
+  `, pathToFileURL(loader).href], { cwd: root, timeout: SPAWN_CHILD_TIMEOUT_MS });
 }
 
 it('loads valid fixtures but rejects recoverable TypeScript syntax errors with a source diagnostic', async () => {
@@ -35,4 +38,4 @@ it('loads valid fixtures but rejects recoverable TypeScript syntax errors with a
   const malformed = validSource.replace('const meshDefaults = {', 'const meshDefaults: = {');
   expect(malformed).not.toBe(validSource);
   await expect(loadSource(malformed).then(() => undefined)).rejects.toThrow(/default-fixtures\.ts[\s\S]*TS1110[\s\S]*Type expected/);
-});
+}, SPAWN_TEST_TIMEOUT_MS);

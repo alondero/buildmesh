@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
 import { openUrl } from '@tauri-apps/plugin-opener';
 import { TerminalRegistry } from '../../src/components/Terminal/TerminalRegistry';
+import { PTY_BACKGROUND_ACK_MS } from '../../src/lib/tauri/ptyOutput';
 
 const terminalTestState = vi.hoisted(() => ({
   latestTerminalOptions: undefined as {
@@ -465,6 +466,43 @@ describe('TerminalRegistry', () => {
 
         vi.advanceTimersByTime(200);
         expect(writeSpy).toHaveBeenCalledTimes(1);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('returns output credit on the background cadence only while the terminal is not mounted', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      try {
+        const acknowledgements = () => vi.mocked(invoke).mock.calls
+          .filter(([command]) => command === 'acknowledge_pty_output')
+          .map(([, args]) => (args as { sequence: number }).sequence);
+        await registry.getOrCreate(1);
+        const subscribeCall = vi.mocked(invoke).mock.calls.find(
+          ([command]) => command === 'subscribe_agent_output',
+        );
+        const { onChunk } = subscribeCall![1] as {
+          onChunk: { onmessage: (message: unknown) => void };
+        };
+
+        onChunk.onmessage(new Uint8Array([65]));
+        await vi.advanceTimersByTimeAsync(16);
+        expect(acknowledgements()).toEqual([]);
+
+        await registry.attach(1, document.createElement('div'));
+        await vi.advanceTimersByTimeAsync(16);
+        expect(acknowledgements()).toEqual([1]);
+
+        onChunk.onmessage(new Uint8Array([66]));
+        await vi.advanceTimersByTimeAsync(16);
+        expect(acknowledgements()).toEqual([1, 2]);
+
+        registry.detach(1);
+        onChunk.onmessage(new Uint8Array([67]));
+        await vi.advanceTimersByTimeAsync(16);
+        expect(acknowledgements()).toEqual([1, 2]);
+        await vi.advanceTimersByTimeAsync(PTY_BACKGROUND_ACK_MS);
+        expect(acknowledgements()).toEqual([1, 2, 3]);
       } finally {
         vi.useRealTimers();
       }

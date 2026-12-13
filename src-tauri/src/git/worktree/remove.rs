@@ -481,6 +481,14 @@ pub(super) fn prune_orphaned_worktree_entry_with(
     };
     // Everything below here *is* a repository we found, so a failure means we
     // could not finish the git half and the caller must keep the tombstone.
+    prune_worktree_entry_pointing_at(&repo, host_path)
+}
+
+pub(super) fn prune_worktree_entry_pointing_at(
+    repo: &Repository,
+    host_path: &str,
+) -> Result<(), WorktreeRemovalFailure> {
+    let target = std::path::Path::new(host_path);
     let names = repo.worktrees().map_err(|e| {
         WorktreeRemovalFailure::new(
             OP_PRUNE_ADMIN_ENTRY,

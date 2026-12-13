@@ -101,7 +101,12 @@ no spawn control. An incomplete feed states its returned count, reported total
 when available, and reason; absence from a truncated feed does not establish
 that a node has no PR.
 
-The clients poll while foregrounded. The browser offers **Refresh PR status**;
+The clients poll while foregrounded. The whole-list `/pulls` read behind the
+poll is cached in the desktop backend for 20 seconds per (owner, repo,
+state) with single-flight coalescing (issue #3134), so concurrent polls
+share one upstream GraphQL walk and a failed walk serves the last good
+feed instead of an error; within that window a poll can be up to 20
+seconds behind GitHub. The browser offers **Refresh PR status**;
 the Android client refreshes by pulling down and keeps its own **Retry** on a
 failed read. Unknown
 mergeability, drafts, conflicts, policy blocks, behind-base branches, failing

@@ -694,9 +694,6 @@ fn run_rebuild_pass(app: &tauri::AppHandle, all: bool, meshes_wanted: &[i64]) {
 /// The body therefore takes nothing it does not use — no running-count
 /// parameter just to enrich a log line.
 ///
-/// Errors from `create_git_worktree` (after slug retries) propagate as
-/// `Err(String)` so the fill loop logs, stops, and lets the next pass retry.
-///
 /// Emits `pool-count-changed` after a successful fill (count +1) so a
 /// long-running multi-row fill surfaces each row becoming available
 /// immediately, instead of all-at-once at end-of-pass.
@@ -787,7 +784,6 @@ fn warm_one_with(mesh: &db::WarmPoolMeshRow, deps: FillDeps) -> Result<(), Strin
     // Issue #1519: warm entries live under the mesh's effective worktree
     // dir (Mesh override → app default → `.worktrees`), not always
     // the legacy layout.
-    let mut last_err: Option<String> = None;
     for _ in 0..4 {
         let slug = fresh_slug();
         let host_path = warm_worktree_host_path_for_mesh(mesh, &slug);
@@ -845,13 +841,12 @@ fn warm_one_with(mesh: &db::WarmPoolMeshRow, deps: FillDeps) -> Result<(), Strin
                 // Roll back the filling row so the reconcile doesn't have
                 // to garbage-collect it on the next pass.
                 let _ = (deps.delete_row)(row_id);
-                last_err = Some(e);
-                continue;
+                return Err(e);
             }
         }
     }
 
-    Err(last_err.unwrap_or_else(|| "warm_pool: exhausted slug retries".to_string()))
+    Err("warm_pool: exhausted slug retries".to_string())
 }
 
 /// Drain any excess, then fill a single mesh up to its `pre_spawn_pool_size`

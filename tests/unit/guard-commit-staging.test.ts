@@ -130,6 +130,9 @@ describe("decide", () => {
   });
 });
 
+const SPAWN_CHILD_TIMEOUT_MS = 60_000;
+const SPAWN_TEST_TIMEOUT_MS = 210_000;
+
 describe("PowerShell commands", () => {
   it("classifies a here-string commit message as message text, not commands", () => {
     const cmd = "git commit -m @'\nfix: don't stage\n\ngit add happens later\n'@";
@@ -140,7 +143,7 @@ describe("PowerShell commands", () => {
     const hookPath = join(__dirname, "..", "..", ".claude", "hooks", "guard-commit-staging.mjs");
     const repo = mkdtempSync(join(tmpdir(), "buildmesh-staging-hook-"));
     try {
-      execFileSync("git", ["init", "-q"], { cwd: repo });
+      execFileSync("git", ["init", "-q"], { cwd: repo, timeout: SPAWN_CHILD_TIMEOUT_MS });
       writeFileSync(join(repo, "a.ts"), "export {};\n");
       const env = { ...process.env };
       delete env.VITEST;
@@ -149,13 +152,17 @@ describe("PowerShell commands", () => {
           input: JSON.stringify({ tool_name: toolName, tool_input: { command: "git commit -m 'wip'" }, cwd: repo }),
           encoding: "utf8",
           env,
+          timeout: SPAWN_CHILD_TIMEOUT_MS,
         });
       const powershell = run("PowerShell");
+      expect(powershell.error, "hook spawn timed out or failed to start").toBeUndefined();
       expect(powershell.status).toBe(0);
       expect(JSON.parse(powershell.stdout).hookSpecificOutput.permissionDecision).toBe("deny");
-      expect(run("Read").stdout).toBe("");
+      const read = run("Read");
+      expect(read.error, "hook spawn timed out or failed to start").toBeUndefined();
+      expect(read.stdout).toBe("");
     } finally {
       rmSync(repo, { recursive: true, force: true });
     }
-  });
+  }, SPAWN_TEST_TIMEOUT_MS);
 });

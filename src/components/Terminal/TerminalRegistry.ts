@@ -287,6 +287,7 @@ export class TerminalRegistry {
     const previousContainer = inst.attachedContainer;
     inst.attachedContainer = container;
     this.writer.setAttached(nodeId, true);
+    api.setAgentOutputBackground(nodeId, false);
 
     // Issue #2833 — the renderer health line counts terminal attach and
     // detach activity. Counted at the single point where a terminal becomes
@@ -358,6 +359,7 @@ export class TerminalRegistry {
     inst.term.element?.remove();
     inst.attachedContainer = null;
     this.writer.setAttached(nodeId, false);
+    api.setAgentOutputBackground(nodeId, true);
     terminalWebglPool.release(`agent:${nodeId}`);
     // Issue #2833 — the matching detach counter.
     bumpRendererActivity('terminal_detach');
@@ -636,6 +638,7 @@ export class TerminalRegistry {
         this.writer.append(nodeId, bytes);
       });
       instance.outputSubscribe = outputSubscribe;
+      api.setAgentOutputBackground(nodeId, true);
       void outputSubscribe.catch(console.error);
       // Cancel decoding immediately; the transport orders native teardown after
       // this exact registration, even if a replacement subscribes in between.
