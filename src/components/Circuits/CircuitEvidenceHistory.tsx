@@ -336,7 +336,7 @@ export function CircuitEvidenceHistory({ runId, updatedAt, nodeLabel }: {
         </ul>
       </details>}
       {rows !== null && rows.length > 0 && (hiddenCount > 0 || showTechnical) && <button type="button"
-        aria-pressed={showTechnical} data-testid="history-technical-toggle" className="text-accent-cyan"
+        aria-pressed={showTechnical} data-testid="history-technical-toggle" className="min-h-[24px] text-accent-cyan"
         onClick={() => setShowTechnical((value) => !value)}>
         {showTechnical ? 'Hide technical detail' : `Show technical detail (${hiddenCount} more)`}
       </button>}

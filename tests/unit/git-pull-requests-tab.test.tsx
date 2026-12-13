@@ -156,6 +156,8 @@ function mockBackend(opts: { open?: GitHubPullRequest[]; closed?: GitHubPullRequ
         return Promise.resolve(PR_DRAFT);
       case 'merge_pr':
         return Promise.resolve('Merged (squash) via abc123 — done');
+      case 'get_github_url_for_mesh':
+        return Promise.resolve(null);
       default:
         return Promise.resolve({});
     }
@@ -300,6 +302,8 @@ describe('GitPullRequestsTab', () => {
         }
         case 'list_providers':
           return Promise.resolve(PROVIDERS);
+        case 'get_github_url_for_mesh':
+          return Promise.resolve(null);
         default:
           return Promise.resolve({});
       }
@@ -349,6 +353,8 @@ describe('GitPullRequestsTab', () => {
         }
         case 'list_providers':
           return Promise.resolve(PROVIDERS);
+        case 'get_github_url_for_mesh':
+          return Promise.resolve(null);
         default:
           return Promise.resolve({});
       }
@@ -397,6 +403,8 @@ describe('GitPullRequestsTab', () => {
         }
         case 'list_providers':
           return Promise.resolve(PROVIDERS);
+        case 'get_github_url_for_mesh':
+          return Promise.resolve(null);
         default:
           return Promise.resolve({});
       }
@@ -424,6 +432,7 @@ describe('GitPullRequestsTab', () => {
   it('surfaces backend errors with the raw message', async () => {
     vi.mocked(invoke).mockImplementation((cmd: string) => {
       if (cmd === 'get_repo_pulls') return Promise.reject(new Error('gh: not authenticated'));
+      if (cmd === 'get_github_url_for_mesh') return Promise.resolve(null);
       return Promise.resolve({});
     });
     render(<GitPullRequestsTab />);
@@ -950,6 +959,7 @@ describe('GitPullRequestsTab', () => {
             ),
           );
         }
+        if (cmd === 'get_github_url_for_mesh') return Promise.resolve(null);
         return Promise.resolve({});
       });
 
@@ -1024,6 +1034,7 @@ describe('GitPullRequestsTab', () => {
           pullsCalls += 1;
           return Promise.resolve(feed(OPEN_PRS));
         }
+        if (cmd === 'get_github_url_for_mesh') return Promise.resolve(null);
         return Promise.resolve({});
       });
 
@@ -1138,6 +1149,7 @@ describe('GitPullRequestsTab', () => {
         pullsCalls += 1;
         return (pullsCalls === 1 ? firstGate : secondGate).then(feed);
       }
+      if (cmd === 'get_github_url_for_mesh') return Promise.resolve(null);
       return Promise.resolve({});
     });
     render(<GitPullRequestsTab />);
@@ -1445,6 +1457,7 @@ describe('GitPullRequestsTab', () => {
       }
       if (cmd === 'get_default_provider') return Promise.resolve('anthropic');
       if (cmd === 'create_pr_node') return Promise.resolve(PR_DRAFT);
+      if (cmd === 'get_github_url_for_mesh') return Promise.resolve(null);
       return Promise.resolve({});
     });
     render(<GitPullRequestsTab />);
@@ -1474,6 +1487,7 @@ describe('GitPullRequestsTab', () => {
       if (cmd === 'list_providers') return Promise.resolve(PROVIDERS);
       if (cmd === 'get_default_provider') return Promise.resolve('anthropic');
       if (cmd === 'create_pr_node') return Promise.reject(new Error("PR's fork info is incomplete (head_repo_owner and head_repo_clone_url must both be present, or both absent). Reload the PR list and retry."));
+      if (cmd === 'get_github_url_for_mesh') return Promise.resolve(null);
       return Promise.resolve({});
     });
     useUIStore.setState({ probeOpen: true, probeTab: 'pulls' });
@@ -1503,6 +1517,7 @@ describe('GitPullRequestsTab', () => {
       if (cmd === 'list_providers') return Promise.resolve(PROVIDERS);
       if (cmd === 'get_default_provider') return Promise.resolve('anthropic');
       if (cmd === 'create_pr_node') return new Promise((res) => { resolveCreate = res; });
+      if (cmd === 'get_github_url_for_mesh') return Promise.resolve(null);
       return Promise.resolve({});
     });
     render(<GitPullRequestsTab />);
@@ -1822,13 +1837,6 @@ describe('GitPullRequestsTab', () => {
 
   // ----- "View on GitHub" header link (PRs probe) -----
   //
-  // The link is a `<SafeLink>` to `{githubUrl}/pulls` — same shape as
-  // the Issues probe's header, just the `/pulls` list URL. Mirrors
-  // git-issues-tab.test.tsx's "View on GitHub" cluster; the
-  // `mockBackend` helper here doesn't wire `get_github_url_for_mesh`
-  // because most tests don't care about the header, so the new tests
-  // set up the mock inline.
-
   it('renders a "View on GitHub" header link to the repo pull requests list', async () => {
     vi.mocked(invoke).mockImplementation((cmd: string) => {
       if (cmd === 'get_repo_pulls') return Promise.resolve(feed(OPEN_PRS));

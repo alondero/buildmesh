@@ -33,7 +33,7 @@ The router is dynamically imported alongside xterm and its addons in `doCreate` 
 ## Mobile terminals scroll by touch, through one shared bridge
 xterm.js v6 replaced its native overflow-scroll viewport with VS Code's `SmoothScrollableElement`, so `.xterm-viewport.scrollTop` is not the scroll axis — that element is a positional shell now, and the synthetic scrollbar re-syncs any `scrollTop` mutation back to zero. That scroller answers the mouse wheel only, and a phone has none. `attachTouchPan` (`src/components/Terminal/attachTouchPan.ts`) is the bridge: it measures the row height from the DOM renderer's `.xterm-rows`, accumulates the drag's pixel delta so a slow gesture still crosses a row, and drives xterm's public `term.scrollLines()`. Multi-touch is ignored so the gesture does not fight the OS, and `preventDefault` on `touchmove` keeps the WebView from claiming the drag.
 
-Both mobile terminal surfaces use that one module: the browser mobile client (`src/mobile/screens/TerminalScreen.tsx`) and the native Android client's WebView bundle (`android/terminal/terminal.js`). A second copy would let the native client drift back to the state it shipped in, where a finger could not move the scrollback at all — so `tests/unit/mobile-terminal-touch-scroll.test.ts` pins both clients to the single owner.
+Both mobile terminal surfaces use that one module: the browser mobile client (`src/mobile/screens/TerminalScreen.tsx`) and the native Android client's WebView bundle (`android/terminal/terminal.js`). A second copy would let the native client drift back to the state it shipped in, where a finger could not move the scrollback at all. The wiring is pinned behaviorally: `tests/e2e/mobile-terminal-scrollback.spec.ts` (issue #2897) pans a real xterm in the real browser `TerminalScreen` into its scrollback and back via Latest, and the Android instrumentation test does the same with a real WebView swipe and Latest tap. `tests/unit/mobile-terminal-touch-scroll.test.ts` keeps the one static assertion those cases do not make — that only the shared module calls `scrollLines(` — so a private second copy calling it fails that assertion.
 
 Touch scrolling is what makes a phone's terminal usable, and the soft keyboard is why: it shrinks the visible pane, so a shorter view has to be scrollable to stay worth reading. Each client therefore also reports when the viewport leaves or returns to the live tail, and offers a way back to it — the browser client's "Jump to latest output" pill, and the native pane's **Latest** app-bar control, which the WebView drives over the `BuildmeshTerminal` bridge (`scrollState(atBottom)` in, `buildmeshScrollToBottom()` out). Without that way back, a phone that panned into the history could only return to the tail by dragging the whole history forward again.
 
@@ -237,3 +237,17 @@ pages more than once; they are not unique RSS. The echo phase launches actual
 Agent and Build/Run PowerShell PTYs with xterm answering terminal queries,
 and measures input invoke to received echo, including OS PTY and batching but
 excluding final display presentation.
+
+The regression guard for the production reader → Channel → WebView path is
+the native scenario in `tests/e2e/agent-output.spec.ts` (issue #2894). It
+spawns the dev-tools release exe on an isolated profile with a CDP port,
+selects a plain-Terminal node in the real window so the frontend
+auto-spawns PowerShell and subscribes the binary Channel, makes that shell
+emit a unique marker, and asserts the marker as its own line in the
+selected node's xterm buffer via `window.__terminalManager`. Process logs
+are diagnostics on failure, never the pass signal: suppressing
+`sink.send_owned` in the reader's batch closure still spawns and starts the
+reader, but the buffer assertion must fail. Build the exe with
+`npx tauri build --features dev-tools --no-bundle`, then run the spec. The
+Claude Code reader-lifetime check remains its own scenario in the same
+spec.

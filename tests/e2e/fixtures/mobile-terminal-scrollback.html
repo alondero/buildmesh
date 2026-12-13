@@ -1,0 +1,30 @@
+<!doctype html>
+<html>
+  <head><meta name="viewport" content="width=device-width, initial-scale=1" /></head>
+  <body>
+    <div id="root"></div>
+    <script type="module">
+      const output = Array.from({ length: 600 }, (_, i) => `history ${i}`).join('\r\n') + '\r\n';
+      await import('/src/mobile/styles.css');
+      const [{ default: React }, { createRoot }, { default: TerminalScreen }] = await Promise.all([
+        import('react'), import('react-dom/client'), import('/src/mobile/screens/TerminalScreen.tsx'),
+      ]);
+      window.WebSocket = class {
+        static OPEN = 1;
+        readyState = 1;
+        constructor() {
+          setTimeout(() => {
+            this.onopen?.();
+            this.onmessage?.({ data: output });
+          });
+        }
+        send() {}
+        close() {}
+      };
+      createRoot(document.getElementById('root')).render(React.createElement(TerminalScreen, {
+        node: { id: 1, name: 'Scrollback test', provider: 'terminal', status: 'running' },
+        onBack() {},
+      }));
+    </script>
+  </body>
+</html>

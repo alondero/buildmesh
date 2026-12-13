@@ -10,6 +10,7 @@
  */
 import { test, expect } from '@playwright/test';
 import fs from 'fs';
+import { randomBytes } from 'crypto';
 import { BRIDGE_MISSING_HINT, invokeViaHttp, waitForPort, waitForPortClosed } from './utils/tauri-http';
 import {
   spawnBuildmesh,
@@ -18,6 +19,14 @@ import {
   TEST_SERVER_PORT,
   type BuildmeshProcess,
 } from './utils/buildmesh-launcher';
+import {
+  attachToNativePage,
+  findFreePort,
+  invokeInNativePage,
+  readNodeTerminalLines,
+  waitForNativePageReady,
+} from './utils/native-webview';
+import { expandMeshCards } from './utils/state-waits';
 
 // The process we last spawned. Tracked by PID so cleanup can target THAT
 // process instead of falling back to `taskkill /IM buildmesh.exe /F`
@@ -70,12 +79,9 @@ function getLogTimestamp(line: string): string | null {
 }
 
 test.describe('agent output', () => {
-  test.beforeEach(async () => {
-    // The stable hub does not bind the test bridge. Its pid file in the
-    // real profile is the signal. Phone/Android ports 1992–1994 still
-    // collide, so a live hub is a skip rather than a second writer.
+  test.beforeEach(async ({ page: _page }, testInfo) => {
     test.skip(
-      stableHubIsRunning(),
+      testInfo.title.includes('Claude Code') && stableHubIsRunning(),
       'the stable hub is running (instance-owner.pid) — pause it first per CLAUDE.local.md before this spec can run.',
     );
 
@@ -113,77 +119,125 @@ test.describe('agent output', () => {
     }
   });
 
-  test('spawned agent produces terminal output', async () => {
-    proc = spawnBuildmesh();
+  test('native PTY output reaches the desktop WebView xterm buffer', async () => {
+    test.setTimeout(180_000);
+    test.skip(process.platform !== 'win32', 'native WebView CDP attach is Windows-only');
+    const cdpPort = await findFreePort();
+    proc = spawnBuildmesh({ cdpPort });
+    let browser: Awaited<ReturnType<typeof attachToNativePage>>['browser'] | null = null;
+    try {
+      const serverReady = await waitForPort('127.0.0.1', TEST_SERVER_PORT, 15000);
+      expect(serverReady, BRIDGE_MISSING_HINT).toBe(true);
 
-    const serverReady = await waitForPort('127.0.0.1', TEST_SERVER_PORT, 15000);
-    expect(serverReady, BRIDGE_MISSING_HINT).toBe(true);
+      const attached = await attachToNativePage(cdpPort);
+      browser = attached.browser;
+      const page = attached.page;
+      await waitForNativePageReady(page, 60_000);
+      await expect(page.getByRole('img', { name: 'Buildmesh' }), 'Buildmesh wordmark should be visible once the React shell mounts').toBeVisible({ timeout: 60_000 });
 
-    const offsetBefore = await logSize();
+      const offsetBefore = await logSize();
 
-    // Use the temp dir `create_test_mesh` provisioned — never a
-    // machine-locked path (issue #1255).
-    const project = (await invokeViaHttp('create_test_mesh', {
-      name: 'Agent Output Test',
-    })) as { id: number; path: string };
-    expect(project.id).toBeGreaterThan(0);
+      const project = (await invokeViaHttp('create_test_mesh', {
+        name: 'Agent Output Test',
+      })) as { id: number; path: string };
+      expect(project.id).toBeGreaterThan(0);
 
-    const session = (await invokeViaHttp('create_agent_node', {
-      meshId: project.id,
-      name: 'Test Session',
-      path: project.path,
-      branch: 'main',
-    })) as { id: number };
-    expect(session.id).toBeGreaterThan(0);
+      const session = (await invokeViaHttp('create_agent_node', {
+        meshId: project.id,
+        name: 'Native PTY Test',
+        path: project.path,
+        branch: 'main',
+        provider: 'terminal',
+        useWorktree: false,
+      })) as { id: number };
+      expect(session.id).toBeGreaterThan(0);
 
-    const spawnResult = await invokeViaHttp('spawn_agent', {
-      nodeId: session.id,
-      provider: 'anthropic',
-    });
-    expect(spawnResult).toBeTruthy();
+      await page.reload();
+      await waitForNativePageReady(page, 60_000);
+      await expect(page.getByRole('img', { name: 'Buildmesh' }), 'Buildmesh wordmark should be visible once the React shell mounts').toBeVisible({ timeout: 60_000 });
 
-    // Poll the log until BOTH the synchronous spawn-success line AND
-    // the async reader-start line are present. The two come from
-    // different threads; resolving on the first would race the second.
-    // From PR #1271's polling refactor — preserved verbatim.
-    let newLines: string[] = [];
-    await expect
-      .poll(
-        async () => {
-          const lines = await readNewLogLines(offsetBefore);
-          const hasSpawn = lines.some((l) => l.includes('process spawned successfully'));
-          const hasReaderStart = lines.some((l) => l.includes('starting reader thread'));
-          if (hasSpawn && hasReaderStart) {
-            newLines = lines;
-            return true;
+      const row = page.locator(`[data-session-id="${session.id}"]`);
+      const xterm = page.locator(`[data-node-id="${session.id}"] .xterm`);
+      await expect
+        .poll(
+          async () => {
+            if (await xterm.isVisible().catch(() => false)) return true;
+            await expandMeshCards(page);
+            return row.isVisible().catch(() => false);
+          },
+          { timeout: 30_000, message: 'node row or its xterm should appear in the native window' },
+        )
+        .toBe(true);
+      if (!(await xterm.isVisible().catch(() => false))) {
+        await expect(row, 'created node row should appear in the native sidebar').toBeVisible({ timeout: 15_000 });
+        await row.click();
+      }
+      await expect(xterm, 'selected node should mount its real xterm in the native WebView').toBeVisible({ timeout: 30_000 });
+
+      const spawnDeadline = Date.now() + 15_000;
+      let processRunning = false;
+      while (Date.now() < spawnDeadline) {
+        processRunning = await invokeInNativePage<boolean>(page, 'is_agent_running', {
+          sessionId: session.id,
+        }).catch(() => false);
+        if (processRunning) break;
+        await new Promise((resolve) => setTimeout(resolve, 250));
+      }
+      if (!processRunning) {
+        await invokeViaHttp('spawn_agent', { nodeId: session.id, provider: 'terminal' });
+      }
+
+      const markerSuffix = randomBytes(6).toString('hex');
+      const marker = `BUILDMESH_PTY_2894_${markerSuffix}`;
+      const command = `Write-Output ('BUILDMESH_PTY_2894_' + '${markerSuffix}')\r`;
+
+      let wroteCommand = false;
+      let lastWriteAt = 0;
+      let foundMarker = false;
+      let bufferLines: string[] = [];
+      const startedAt = Date.now();
+      const deadline = startedAt + 60_000;
+      while (Date.now() < deadline) {
+        bufferLines = await readNodeTerminalLines(page, session.id).catch(() => [] as string[]);
+        if (bufferLines.some((line) => line.trim() === marker)) {
+          foundMarker = true;
+          break;
+        }
+        const promptSeen = bufferLines.some((line) => line.includes('PS ') || line.trim().endsWith('>'));
+        const now = Date.now();
+        if (!wroteCommand && now - lastWriteAt > 5_000 && (promptSeen || now - startedAt > 12_000)) {
+          lastWriteAt = now;
+          try {
+            await invokeViaHttp('write_to_agent', { nodeId: session.id, data: command });
+            wroteCommand = true;
+          } catch (error) {
+            console.log(`write_to_agent while waiting for prompt: ${String(error)}`);
           }
-          return null;
-        },
-        {
-          timeout: 15000,
-          intervals: [200, 500, 1000],
-          message: 'log should record both spawn success and reader-thread start within 15s',
-        },
-      )
-      .not.toBeNull();
+        }
+        await new Promise((resolve) => setTimeout(resolve, 250));
+      }
 
-    console.log('New log entries since spawn:');
-    newLines.forEach((l) => console.log(l));
+      if (!foundMarker) {
+        const diagnostics = (await readNewLogLines(offsetBefore))
+          .filter((line) =>
+            line.includes(`session ${session.id}`) ||
+            line.includes('process spawned successfully') ||
+            line.includes('starting reader thread') ||
+            line.includes('first_pty_output') ||
+            /ERROR|WARN/.test(line),
+          )
+          .slice(-40);
+        expect(
+          foundMarker,
+          `native PTY marker ${marker} never appeared as its own line in the selected node's xterm buffer. ` +
+            `Buffer tail:\n${bufferLines.slice(-15).join('\n')}\n` +
+            `Relevant process log lines since spawn:\n${diagnostics.join('\n') || '(none)'}`,
+        ).toBe(true);
+      }
 
-    expect(newLines.filter((l) => l.includes('process spawned successfully')).length).toBeGreaterThan(0);
-    expect(newLines.filter((l) => l.includes('starting reader thread')).length).toBeGreaterThan(0);
-
-    // Reader thread lifetime check against the same snapshot — no
-    // separate read needed.
-    const readerStartMatch = newLines.filter((l) => l.includes('starting reader thread'));
-    const readerExitMatch = newLines.filter((l) => l.includes('PTY reader thread exited'));
-
-    if (readerStartMatch.length > 0 && readerExitMatch.length > 0) {
-      const startMs = new Date(getLogTimestamp(readerStartMatch[0])!).getTime();
-      const exitMs = new Date(getLogTimestamp(readerExitMatch[readerExitMatch.length - 1])!).getTime();
-      const timeDiff = exitMs - startMs;
-      console.log(`Reader thread lifetime: ${timeDiff}ms`);
-      expect(timeDiff, `Reader thread should not exit immediately (was ${timeDiff}ms). Process likely crashed without output.`).toBeGreaterThan(1000);
+      console.log(`Native PTY marker reached the xterm buffer for session ${session.id}: ${marker}`);
+    } finally {
+      await browser?.close().catch(() => {});
     }
   });
 

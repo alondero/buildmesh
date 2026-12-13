@@ -1,11 +1,15 @@
 use super::intent;
 use super::orchestrator::{
     decide_startup_resume, intent_replaces_conversation, prepare_initial_prompt,
-    split_initial_prompt, ResumeSkipDecision,
+    spawn_with_intent_inner, split_initial_prompt, ResumeSkipDecision, SpawnEffects, SpawnOptions,
 };
+use super::prepare::SpawnInFlightClaim;
 use super::{
-    ExplicitSpawnOverrides, IssueContext, ResumeCause, SpawnIntent, SpawnRequest, TerminalSize,
+    ExplicitSpawnOverrides, IssueContext, ResumeCause, SpawnIntent, SpawnOutcome, SpawnRequest,
+    TerminalSize,
 };
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
 
 // SpawnRequest constructor + intent dispatch pins.
 // Resolver cascade coverage lives in command_tests.rs.
@@ -491,27 +495,182 @@ fn decide_startup_resume_regenerate_behaves_like_an_explicit_resume() {
     );
 }
 
-/// The in-flight claim is a named local of spawn_agent_inner, held until
-/// after the last phase. Binding it as `_claim` (or returning it from
-/// prepare as a tuple a match can ignore) reopens the #650 race.
-#[test]
-fn spawn_intent_holds_named_claim_before_identity_mutation_and_across_phases() {
-    let src = include_str!("orchestrator.rs");
+#[derive(Clone, Default)]
+struct HeldLaunchPhases {
+    invocations: Arc<AtomicUsize>,
+    reached_launch: Arc<tokio::sync::Notify>,
+    release_launch: Arc<tokio::sync::Notify>,
+}
+
+impl HeldLaunchPhases {
+    fn invocations(&self) -> usize {
+        self.invocations.load(Ordering::SeqCst)
+    }
+}
+
+impl SpawnEffects for HeldLaunchPhases {
+    fn run_phases<'a>(
+        &'a self,
+        _claim: &'a SpawnInFlightClaim,
+        opts: SpawnOptions,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), String>> + Send + 'a>> {
+        let invocations = Arc::clone(&self.invocations);
+        let reached_launch = Arc::clone(&self.reached_launch);
+        let release_launch = Arc::clone(&self.release_launch);
+        Box::pin(async move {
+            let invocation = invocations.fetch_add(1, Ordering::SeqCst) + 1;
+            crate::db::update_cli_session_id(
+                opts.session_id,
+                &format!("held-identity-{invocation}"),
+            )
+            .map_err(|e| e.to_string())?;
+            if invocation == 1 {
+                reached_launch.notify_one();
+                release_launch.notified().await;
+            }
+            Ok(())
+        })
+    }
+
+    fn report_failure(&self, _node_id: i64, _is_resume_intent: bool, _error: &str) {}
+
+    fn deliver_typed_prompt(
+        &self,
+        _node_id: i64,
+        _provider: crate::models::Provider,
+        _prompt: String,
+    ) {
+    }
+
+    fn emit_spawn_completed(&self, _node_id: i64) {}
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn overlapping_request_is_skipped_while_first_is_held_in_launch() {
+    let _db = crate::db::test_support::isolated();
+    let mesh = crate::db::create_mesh("overlap claim", "C:/overlap-claim-fixture").unwrap();
+    let node = crate::db::create_agent_node(crate::db::NewAgentNode {
+        mesh_id: mesh.id,
+        name: "overlap",
+        path: &mesh.path,
+        branch: "main",
+        env: crate::models::EnvType::Windows,
+        provider: "terminal",
+        worktree_name: None,
+        source_issue: None,
+        source_pr: None,
+        source_pr_pinned_sha: None,
+        use_worktree: false,
+        head_repo_owner: None,
+        head_repo_clone_url: None,
+        worktree_path: None,
+        spawn_configuration: None,
+    })
+    .unwrap();
+    let node_id = node.id;
+    crate::db::update_cli_session_id(node_id, "stale-identity").unwrap();
+
+    let phases = HeldLaunchPhases::default();
+    let fresh_request = || SpawnRequest::new(node_id, SpawnIntent::Fresh, TerminalSize::default());
+    let budget = std::time::Duration::from_secs(10);
+    let cli_session_id = || {
+        crate::db::get_agent_node_by_id(node_id)
+            .unwrap()
+            .cli_session_id
+    };
+
+    let first_phases = phases.clone();
+    let first_request = fresh_request();
+    let first =
+        tokio::spawn(
+            async move { spawn_with_intent_inner(None, first_request, &first_phases).await },
+        );
+    tokio::time::timeout(budget, phases.reached_launch.notified())
+        .await
+        .expect("first request must reach its launch phase while holding the claim");
+    let held_claimed = super::is_spawn_in_flight(node_id);
+    let held_identity = cli_session_id();
+
+    let second = tokio::time::timeout(
+        budget,
+        spawn_with_intent_inner(None, fresh_request(), &phases),
+    )
+    .await;
+    let identity_after_second = cli_session_id();
+    let invocations_while_held = phases.invocations();
+    let running_while_held = super::is_agent_already_running(&node_id);
+
+    phases.release_launch.notify_one();
+    let first_outcome = tokio::time::timeout(budget, first)
+        .await
+        .expect("first request must finish once its launch phase is released")
+        .expect("first request task must not panic");
+
     assert!(
-        src.contains("let Some(claim) = SpawnInFlightClaim::try_claim"),
-        "orchestrator must acquire the in-flight claim by name before the phase calls"
+        held_claimed,
+        "the first request must hold the in-flight claim while it is held in the launch phase"
+    );
+    assert_eq!(
+        held_identity.as_deref(),
+        Some("held-identity-1"),
+        "the first request must own its assigned identity while held in launch"
+    );
+    let second_outcome = second
+        .expect("second request must finish while the first is held in launch, not park behind it")
+        .expect("second request must not error");
+    match second_outcome {
+        SpawnOutcome::Skipped(node) => assert_eq!(
+            node.cli_session_id.as_deref(),
+            Some("held-identity-1"),
+            "the skipped second request must observe the winner's identity, not a cleared one"
+        ),
+        other => panic!(
+            "second request must be Skipped while the first holds the claim in launch, got {other:?}"
+        ),
+    }
+    assert_eq!(
+        identity_after_second.as_deref(),
+        Some("held-identity-1"),
+        "the second request must be rejected before it changes the session identity \
+         the first request owns"
+    );
+    assert_eq!(
+        invocations_while_held, 1,
+        "the second request must be rejected before it reaches the phases that start a process"
     );
     assert!(
-        !src.contains("let _claim") && !src.contains(", _claim"),
-        "binding the claim as _claim lets a future match drop it at the prepare seam"
+        !running_while_held,
+        "no process may be started for the node while the second request is rejected"
     );
     assert!(
-        src.contains("drop(claim)"),
-        "claim must stay live until after the last phase (explicit drop is the use)"
+        matches!(&first_outcome, Ok(SpawnOutcome::Started(_))),
+        "the held first request must complete once released, got {first_outcome:?}"
+    );
+
+    let third = tokio::time::timeout(
+        budget,
+        spawn_with_intent_inner(None, fresh_request(), &phases),
+    )
+    .await
+    .expect("third request must finish after the first releases its claim")
+    .expect("third request must not error");
+    assert!(
+        matches!(&third, SpawnOutcome::Started(_)),
+        "a subsequent request must proceed once the first releases its claim, got {third:?}"
+    );
+    assert_eq!(
+        phases.invocations(),
+        2,
+        "the third request must reach the launch phases exactly once"
+    );
+    assert_eq!(
+        cli_session_id().as_deref(),
+        Some("held-identity-2"),
+        "the third request must own the identity its launch phase assigned"
     );
     assert!(
-        src.find("SpawnInFlightClaim::try_claim(node_id)").unwrap()
-            < src.find("db::clear_cli_session_id(node_id)").unwrap()
+        !super::is_spawn_in_flight(node_id),
+        "the claim must be released once no spawn is in flight for the node"
     );
 }
 

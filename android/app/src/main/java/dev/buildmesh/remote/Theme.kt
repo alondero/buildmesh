@@ -1,5 +1,7 @@
 package dev.buildmesh.remote
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
@@ -33,6 +35,8 @@ object MeshColors {
     val secondary = Color(0xff94a3b8)
     val muted = Color(0xff8690a0)
     val accent = Color(0xff00d4ff)
+
+    val accentRest = accent.copy(alpha = 0.80f)
     val violet = Color(0xff8b5cf6)
     val violetStrong = Color(0xffc4b5fd)
     val violetStrongDim = violetStrong.copy(alpha = 0.15f)
@@ -117,6 +121,38 @@ fun buildmeshTextFieldColors() = OutlinedTextFieldDefaults.colors(
     disabledContainerColor = MeshColors.input, errorContainerColor = MeshColors.input,
     unfocusedBorderColor = MeshColors.borderDefault,
 )
+
+@Composable
+fun buildmeshButtonColors() = ButtonDefaults.buttonColors(
+    containerColor = MeshColors.accentRest,
+    contentColor = MeshColors.background,
+    disabledContainerColor = MeshColors.cardHover,
+    disabledContentColor = MeshColors.muted,
+)
+
+@Composable
+fun buildmeshSecondaryButtonColors() = ButtonDefaults.outlinedButtonColors(
+    contentColor = MeshColors.secondary,
+    disabledContentColor = MeshColors.muted,
+)
+
+@Composable
+fun buildmeshTonalButtonColors() = ButtonDefaults.buttonColors(
+    containerColor = MeshColors.cardHover,
+    contentColor = MeshColors.text,
+    disabledContainerColor = MeshColors.card,
+    disabledContentColor = MeshColors.muted,
+)
+
+@Composable
+fun buildmeshSelectorColors() = ButtonDefaults.outlinedButtonColors(
+    containerColor = MeshColors.input,
+    contentColor = MeshColors.text,
+    disabledContainerColor = MeshColors.input,
+    disabledContentColor = MeshColors.muted,
+)
+
+val buildmeshSelectorBorder = BorderStroke(1.dp, MeshColors.borderDefault)
 
 @Composable
 fun BuildmeshTheme(content: @Composable () -> Unit) {
