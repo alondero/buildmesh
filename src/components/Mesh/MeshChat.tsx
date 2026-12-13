@@ -162,14 +162,16 @@ function Conversation({ mesh }: { mesh: Mesh }) {
   }
 
   async function send() {
-    if (!canSend) return;
-    const body = resolved.body;
+    const submitted = resolveMessageTargets(input.current?.value ?? draft, mentionTargets);
+    const submittedNeedsCompanion = submitted.recipients.some(r => r.kind === 'assistant');
+    if (!submitted.body || sending || (submittedNeedsCompanion && busy)) return;
+    const body = submitted.body;
     const sentAt = Date.now();
     update({ sending: true, error: '' });
     atBottom.current = true;
     const failed: { target: MentionTarget; message: string }[] = [];
     try {
-      for (const target of resolved.recipients) {
+      for (const target of submitted.recipients) {
         try {
           if (target.kind === 'assistant') {
             const messages = useMeshRooms.getState().rooms[mesh.id]?.messages ?? room.messages;
@@ -191,7 +193,7 @@ function Conversation({ mesh }: { mesh: Mesh }) {
       }
       if (failed.length === 0) {
         update({ draft: '' });
-      } else if (failed.length === resolved.recipients.length) {
+      } else if (failed.length === submitted.recipients.length) {
         update({ error: failed.length === 1 ? failed[0].message : failed.map(f => `${f.target.name}: ${f.message}`).join('; ') });
       } else {
         update({
