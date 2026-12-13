@@ -995,7 +995,7 @@ async fn a_node_deleted_before_startup_is_refused_and_creates_no_channel() {
 #[test]
 fn a_create_racing_a_retire_never_leaves_a_channel_behind() {
     let _serial = fanout_lock();
-    let node_id = 30_001_i64;
+    let node_id = synthetic_node_id();
     let creators = 6;
     let rounds = 400;
 

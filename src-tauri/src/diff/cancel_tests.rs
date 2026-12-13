@@ -7,13 +7,14 @@
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
+use crate::db::test_support::unique_synthetic_node_id;
 use crate::diff::cancel::{acquire_diff_cancel, current_cancel_token, release_diff_cancel};
 
 /// Acquiring a fresh token returns a non-cancelled flag, so the
 /// first invocation of a `node_id` walks the full diff.
 #[test]
 fn acquire_diff_cancel_yields_fresh_flag() {
-    let node_id = 91001_i64;
+    let node_id = unique_synthetic_node_id();
     let token = acquire_diff_cancel(node_id);
     assert!(
         !token.load(Ordering::SeqCst),
@@ -29,7 +30,7 @@ fn acquire_diff_cancel_yields_fresh_flag() {
 /// of the frontend's fetch rate.
 #[test]
 fn acquire_diff_cancel_cancels_prior_token_for_same_node() {
-    let node_id = 91002_i64;
+    let node_id = unique_synthetic_node_id();
     let token_a = acquire_diff_cancel(node_id);
     let token_b = acquire_diff_cancel(node_id);
 
@@ -53,7 +54,7 @@ fn acquire_diff_cancel_cancels_prior_token_for_same_node() {
 /// very contract above.
 #[test]
 fn release_after_replace_is_a_no_op() {
-    let node_id = 91003_i64;
+    let node_id = unique_synthetic_node_id();
     let token_a = acquire_diff_cancel(node_id);
     let token_b = acquire_diff_cancel(node_id);
 
