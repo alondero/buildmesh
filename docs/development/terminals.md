@@ -170,8 +170,10 @@ marks the subscription with `setAgentOutputBackground` on creation, attach and
 detach, and attaching moves a pending acknowledgement back to the 16 ms
 cadence. The half-window thresholds still apply in the background, so delivered
 output awaiting credit stays below half the window. Build/Run subscriptions
-keep the 16 ms cadence. Small direct frames still reach the consumer
-synchronously. Both maps scope credit and cancellation by Channel id, so
+keep the 16 ms cadence while foreground; an explicitly hidden Build/Run
+terminal moves to the same 250 ms background cadence and becomes visible again
+at 16 ms. Small direct frames still reach the consumer synchronously. Both
+maps scope credit and cancellation by Channel id, so
 stale completions cannot release a replacement's credit or close its
 subscription. Decode or delivery failure closes that subscription rather than
 granting credit for unread bytes.
