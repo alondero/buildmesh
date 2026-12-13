@@ -11,7 +11,7 @@ import { useMeshStore } from '../../stores/meshStore';
 import { companionRunning, useCompanionStore } from '../../stores/companionStore';
 import { loadRoom, postMessage, reportPullRequest, updateComposer, useComposer, useMeshRooms, useRoom, type RoomMessage } from '../../stores/meshRoomStore';
 import { lookupOpenPrForNode } from '../../hooks/useOpenPr';
-import { isDocumentHidden, onDocumentVisible } from '../../lib/documentVisibility';
+import { isDocumentHidden, onNextDocumentVisible } from '../../lib/documentVisibility';
 import { useUIStore } from '../../stores/uiStore';
 import {
   buildMentionTargets, filterMentionTargets, findMentionTrigger, insertMention, prependMention,
@@ -79,7 +79,7 @@ function useRoomTranscripts(meshId: number) {
       }
       if (!active) return;
       if (isDocumentHidden()) {
-        resumeVisible ??= onDocumentVisible(() => {
+        resumeVisible ??= onNextDocumentVisible(() => {
           resumeVisible = null;
           if (active) void refresh();
         });

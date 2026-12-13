@@ -454,6 +454,66 @@ describe('MeshChat pull request reports', () => {
     expect(glance.mock.calls.map(([nodeId]) => nodeId)).toContain(3);
   });
 
+  it('does not leak visibilitychange listeners across resume cycles or unmount', async () => {
+    const { getNodeGlance } = await import('../../src/lib/tauri/agentNode');
+    const glance = vi.mocked(getNodeGlance);
+    glance.mockClear();
+    const setVisibility = (state: 'visible' | 'hidden') => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+      document.dispatchEvent(new Event('visibilitychange'));
+    };
+    const flush = async () => {
+      for (let i = 0; i < 10; i++) await Promise.resolve();
+    };
+    let adds = 0;
+    let removes = 0;
+    const originalAdd = document.addEventListener.bind(document);
+    const originalRemove = document.removeEventListener.bind(document);
+    document.addEventListener = ((type: string, ...rest: unknown[]) => {
+      if (type === 'visibilitychange') adds += 1;
+      return (originalAdd as (...args: unknown[]) => void)(type, ...rest);
+    }) as typeof document.addEventListener;
+    document.removeEventListener = ((type: string, ...rest: unknown[]) => {
+      if (type === 'visibilitychange') removes += 1;
+      return (originalRemove as (...args: unknown[]) => void)(type, ...rest);
+    }) as typeof document.removeEventListener;
+    vi.useFakeTimers();
+    try {
+      const view = render(<MeshChat />);
+      await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+      await act(flush);
+      expect(glance.mock.calls.length).toBe(3);
+      const base = glance.mock.calls.length;
+      const baselineNet = adds - removes;
+
+      setVisibility('hidden');
+      await act(async () => { await vi.advanceTimersByTimeAsync(8_000); });
+      await act(flush);
+      expect(glance.mock.calls.length).toBe(base);
+
+      setVisibility('visible');
+      await act(flush);
+      expect(glance.mock.calls.length).toBe(base + 3);
+      expect(adds - removes).toBe(baselineNet);
+
+      setVisibility('hidden');
+      await act(async () => { await vi.advanceTimersByTimeAsync(8_000); });
+      await act(flush);
+      setVisibility('visible');
+      await act(flush);
+      expect(glance.mock.calls.length).toBe(base + 6);
+      expect(adds - removes).toBe(baselineNet);
+
+      view.unmount();
+      expect(adds - removes).toBe(baselineNet);
+    } finally {
+      document.addEventListener = originalAdd;
+      document.removeEventListener = originalRemove;
+      setVisibility('visible');
+      vi.useRealTimers();
+    }
+  });
+
   it('reuses one cache entry inside the freshness window', async () => {
     getOpenPrForNode.mockResolvedValue({ pr: pullRequest(), remote_state: 'github' });
     expect(await lookupOpenPrForNode(2)).toEqual(pullRequest());

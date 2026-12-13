@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { formatError } from './errorUtils';
 import { structuralEqual } from './structuralEqual';
-import { isDocumentHidden, onDocumentVisible } from './documentVisibility';
+import { isDocumentHidden, onNextDocumentVisible } from './documentVisibility';
 
 export interface ProbeLoadContext {
   meshId: number | null;
@@ -52,7 +52,7 @@ export function createProbeResource<T>(loader: ProbeLoader<T>, context: ProbeLoa
   };
   const armVisibilityResume = () => {
     if (resumeVisible) return;
-    resumeVisible = onDocumentVisible(() => {
+    resumeVisible = onNextDocumentVisible(() => {
       resumeVisible = null;
       void resource.reload();
     });

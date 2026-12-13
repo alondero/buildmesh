@@ -215,6 +215,30 @@ describe('Probe resource background polls (issue #3141)', () => {
     resource.dispose();
   });
 
+  it('unsubscribes the one-shot resume so later visibility cycles do not reload again', async () => {
+    const load = vi.fn<ProbeLoader<number>>().mockResolvedValue(7);
+    const resource = createProbeResource(load, { meshId: 1 });
+    resource.activate();
+    setVisibility('hidden');
+    await resource.reload();
+    expect(load).toHaveBeenCalledTimes(0);
+
+    setVisibility('visible');
+    await act(async () => {});
+    expect(load).toHaveBeenCalledTimes(1);
+
+    setVisibility('hidden');
+    setVisibility('visible');
+    await act(async () => {});
+    expect(load).toHaveBeenCalledTimes(1);
+
+    resource.dispose();
+    setVisibility('hidden');
+    setVisibility('visible');
+    await act(async () => {});
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
   it('makes no poll calls for a reload requested while hidden until visible again', async () => {
     const load = vi.fn<ProbeLoader<number>>().mockResolvedValue(3);
     const resource = createProbeResource(load, { meshId: 1 }, { pollIntervalMs: 1000 });

@@ -10,3 +10,12 @@ export function onDocumentVisible(callback: () => void): () => void {
   document.addEventListener('visibilitychange', listener);
   return () => document.removeEventListener('visibilitychange', listener);
 }
+
+export function onNextDocumentVisible(callback: () => void): () => void {
+  let unsubscribe: () => void = () => undefined;
+  unsubscribe = onDocumentVisible(() => {
+    unsubscribe();
+    callback();
+  });
+  return unsubscribe;
+}

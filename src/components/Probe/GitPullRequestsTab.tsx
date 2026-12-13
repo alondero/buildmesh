@@ -416,8 +416,10 @@ export function GitPullRequestsTab() {
       return;
     }
     const timer = setTimeout(() => {
-      pollAttempts.current += 1;
-      void reload().then(() => setPollRound((round) => round + 1));
+      void reload().then((ok) => {
+        if (ok) pollAttempts.current += 1;
+        setPollRound((round) => round + 1);
+      });
     }, BASE_POLL_DELAY_MS * (pollAttempts.current + 1));
     return () => clearTimeout(timer);
   }, [loading, error, data, stateFilter, reload, prs, pollRound]);
