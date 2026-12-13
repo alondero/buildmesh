@@ -796,7 +796,9 @@ impl AgentProvider for MuseAdapter {
             // identity, so the circuit watchdog (issue #1791) fails any wait on
             // it at the first-observation window instead of burning the full
             // active budget. Say so once, with the window that elapsed.
-            if outcome == CaptureOutcome::GaveUp {
+            if outcome == CaptureOutcome::GaveUp
+                && !crate::services::session_recovery::identity_already_stored(node_id).await
+            {
                 let window_s = MUSE_CAPTURE_RETRY_MS.iter().sum::<u64>() / 1_000;
                 tracing::warn!(
                     "muse session capture: node {node_id} produced no session identity within \

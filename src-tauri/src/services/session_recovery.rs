@@ -74,6 +74,14 @@ pub(crate) fn recover_live_node(node_id: i64) -> Result<Option<String>, String> 
     }
 }
 
+pub(crate) async fn identity_already_stored(node_id: i64) -> bool {
+    crate::blocking::run_blocking("capture_identity_check", move || {
+        crate::db::cli_session_id_present(node_id).map_err(|error| error.to_string())
+    })
+    .await
+    .unwrap_or(false)
+}
+
 pub async fn recover_suspended_node(node: AgentNode) -> Result<bool, String> {
     crate::blocking::run_blocking("recover_suspended_session", move || {
         if node.cli_session_id.as_deref().is_some_and(|id| !id.is_empty())
@@ -95,6 +103,10 @@ pub async fn recover_suspended_node(node: AgentNode) -> Result<bool, String> {
         Ok(recovered)
     }).await
 }
+
+#[cfg(test)]
+#[path = "session_recovery_capture_tests.rs"]
+mod capture_tests;
 
 #[cfg(test)]
 mod tests {
