@@ -245,17 +245,10 @@ describe('MeshItem', () => {
     openUrlMock.mockResolvedValue(undefined);
     launchMeshRootActionMock.mockReset();
     launchMeshRootActionMock.mockResolvedValue(undefined);
-    // Reset the global `invoke` mock implementation so per-test
-    // `mockImplementation` calls (e.g. the URL-returning mock the
-    // "View on GitHub" tests install) don't leak into the next
-    // sibling — without this, the pre-existing keyboard-nav tests
-    // (which assume 5 menuitems) see a 6-item menu because the
-    // previous test's URL mock is still active. `mockReset` wipes
-    // the implementation AND call history, so we re-apply the
-    // default `Promise.resolve({})` afterwards. `vi.clearAllMocks`
-    // in the global setup only clears history, not implementation.
     vi.mocked(invoke).mockReset();
-    vi.mocked(invoke).mockImplementation((_cmd: string) => Promise.resolve({}));
+    vi.mocked(invoke).mockImplementation((cmd: string) =>
+      Promise.resolve(cmd === 'get_github_url_for_mesh' ? null : {}),
+    );
     // The toast store is a module singleton and now receives a notification
     // for every sync, so it has to be reset between tests or one test's sync
     // failure is the next test's "Needs attention" item.
@@ -410,6 +403,7 @@ describe('MeshItem', () => {
       if (cmd === 'get_git_branch_status') {
         return Promise.resolve({ name: 'main', ahead: 0, behind, short_sha: 'abc1234' });
       }
+      if (cmd === 'get_github_url_for_mesh') return Promise.resolve(null);
       return Promise.resolve({});
     });
 
@@ -637,7 +631,7 @@ describe('MeshItem', () => {
   it('reports when the mesh folder cannot be opened', async () => {
     vi.mocked(invoke).mockImplementation(cmd => cmd === 'open_in_file_manager'
       ? Promise.reject('Path does not exist')
-      : Promise.resolve({}));
+      : Promise.resolve(cmd === 'get_github_url_for_mesh' ? null : {}));
     renderMeshItem();
     fireEvent.contextMenu(meshTitleEl());
 
@@ -664,7 +658,7 @@ describe('MeshItem', () => {
             current_short_sha: 'abc1234',
             authenticated: false,
           })
-        : Promise.resolve({}),
+        : Promise.resolve(cmd === 'get_github_url_for_mesh' ? null : {}),
     );
     const { props } = renderMeshItem();
     const badge = await screen.findByLabelText(/^Mesh health issue/);
@@ -691,7 +685,7 @@ describe('MeshItem', () => {
             current_short_sha: 'abc1234',
             authenticated: false,
           })
-        : Promise.resolve({}),
+        : Promise.resolve(cmd === 'get_github_url_for_mesh' ? null : {}),
     );
     const { props } = renderMeshItem();
     const badge = await screen.findByLabelText(/^Mesh health issue/);
@@ -820,7 +814,7 @@ describe('MeshItem', () => {
 
   it('retries the sync when the failure badge is clicked', async () => {
     vi.mocked(invoke).mockImplementation((cmd: string) =>
-      cmd === 'git_sync' ? Promise.resolve({ fetched: true, pulled: false, new_commits: 0, message: 'Already up to date', status: 'up_to_date' }) : Promise.resolve({}),
+      cmd === 'git_sync' ? Promise.resolve({ fetched: true, pulled: false, new_commits: 0, message: 'Already up to date', status: 'up_to_date' }) : Promise.resolve(cmd === 'get_github_url_for_mesh' ? null : {}),
     );
     renderMeshItem();
     await act(async () => {
@@ -852,7 +846,7 @@ describe('MeshItem', () => {
     // cleared only by a sync that actually completed, and the failure is also
     // reported as a toast and a Needs-attention item (pinned below).
     vi.mocked(invoke).mockImplementation((cmd: string) =>
-      cmd === 'git_sync' ? Promise.reject(new Error('fetch failed: network down')) : Promise.resolve({}),
+      cmd === 'git_sync' ? Promise.reject(new Error('fetch failed: network down')) : Promise.resolve(cmd === 'get_github_url_for_mesh' ? null : {}),
     );
     renderMeshItem();
     await act(async () => {
@@ -885,7 +879,7 @@ describe('MeshItem', () => {
     vi.mocked(invoke).mockImplementation((cmd: string) =>
       cmd === 'get_git_branch_status'
         ? Promise.resolve({ name: 'main', ahead: 0, behind: 17 })
-        : Promise.resolve({}),
+        : Promise.resolve(cmd === 'get_github_url_for_mesh' ? null : {}),
     );
     renderMeshItem();
     expect(await screen.findByText('↓17')).toBeTruthy();
@@ -895,7 +889,7 @@ describe('MeshItem', () => {
     vi.mocked(invoke).mockImplementation((cmd: string) =>
       cmd === 'get_git_branch_status'
         ? Promise.resolve({ name: 'main', ahead: 0, behind: 0 })
-        : Promise.resolve({}),
+        : Promise.resolve(cmd === 'get_github_url_for_mesh' ? null : {}),
     );
     renderMeshItem();
     await screen.findByText('my-mesh');
@@ -906,6 +900,7 @@ describe('MeshItem', () => {
     let resolveSync!: (v: unknown) => void;
     vi.mocked(invoke).mockImplementation((cmd: string) => {
       if (cmd === 'git_sync') return new Promise((res) => { resolveSync = res; });
+      if (cmd === 'get_github_url_for_mesh') return Promise.resolve(null);
       return Promise.resolve({});
     });
     renderMeshItem();
@@ -928,7 +923,7 @@ describe('MeshItem', () => {
     vi.mocked(invoke).mockImplementation((cmd: string) =>
       cmd === 'git_sync'
         ? Promise.resolve({ fetched: true, pulled: true, new_commits: 3, message: 'Pulled 3 new commits', status: 'synced' })
-        : Promise.resolve({}),
+        : Promise.resolve(cmd === 'get_github_url_for_mesh' ? null : {}),
     );
     renderMeshItem();
     fireEvent.contextMenu(screen.getByText('my-mesh'));
@@ -948,7 +943,7 @@ describe('MeshItem', () => {
     vi.mocked(invoke).mockImplementation((cmd: string) =>
       cmd === 'git_sync'
         ? Promise.resolve({ fetched: true, pulled: false, new_commits: 1, message: detail, status: 'partial' })
-        : Promise.resolve({}),
+        : Promise.resolve(cmd === 'get_github_url_for_mesh' ? null : {}),
     );
     renderMeshItem();
     fireEvent.contextMenu(screen.getByText('my-mesh'));
@@ -965,7 +960,7 @@ describe('MeshItem', () => {
     vi.mocked(invoke).mockImplementation((cmd: string) =>
       cmd === 'git_sync'
         ? Promise.resolve({ fetched: false, pulled: false, new_commits: 0, message: 'Fetch failed: could not resolve host', status: 'failed' })
-        : Promise.resolve({}),
+        : Promise.resolve(cmd === 'get_github_url_for_mesh' ? null : {}),
     );
     renderMeshItem();
     fireEvent.contextMenu(screen.getByText('my-mesh'));
@@ -982,7 +977,7 @@ describe('MeshItem', () => {
     vi.mocked(invoke).mockImplementation((cmd: string) =>
       cmd === 'git_sync'
         ? Promise.resolve({ fetched: false, pulled: false, new_commits: 0, message: 'No remote configured', status: 'skipped' })
-        : Promise.resolve({}),
+        : Promise.resolve(cmd === 'get_github_url_for_mesh' ? null : {}),
     );
     renderMeshItem();
     fireEvent.contextMenu(screen.getByText('my-mesh'));
@@ -1001,7 +996,7 @@ describe('MeshItem', () => {
     vi.mocked(invoke).mockImplementation((cmd: string) =>
       cmd === 'git_sync'
         ? Promise.resolve({ fetched: false, pulled: false, new_commits: 0, message: 'No remote configured', status: 'skipped' })
-        : Promise.resolve({}),
+        : Promise.resolve(cmd === 'get_github_url_for_mesh' ? null : {}),
     );
     renderMeshItem();
     await waitFor(() => expect(vi.mocked(invoke).mock.calls.filter(c => c[0] === 'get_git_branch_status').length).toBeGreaterThan(0));
@@ -1019,7 +1014,7 @@ describe('MeshItem', () => {
     // otherwise the user stays alarmed after the mesh is demonstrably
     // fresh again.
     vi.mocked(invoke).mockImplementation((cmd: string) =>
-      cmd === 'git_sync' ? Promise.resolve({ fetched: true, pulled: true, new_commits: 0, message: 'Pulled 0 new commits', status: 'synced' }) : Promise.resolve({}),
+      cmd === 'git_sync' ? Promise.resolve({ fetched: true, pulled: true, new_commits: 0, message: 'Pulled 0 new commits', status: 'synced' }) : Promise.resolve(cmd === 'get_github_url_for_mesh' ? null : {}),
     );
     renderMeshItem();
     await act(async () => {
@@ -1541,13 +1536,6 @@ describe('MeshItem', () => {
     });
 
     it('hides "View on GitHub" when the mesh has no GitHub origin (returns null)', async () => {
-      // The default `Promise.resolve({})` for unhandled commands
-      // satisfies the contract "no URL" — the hook collapses to
-      // `url === null` and the conditional render drops the item.
-      // Pin the explicit-null branch too: a future refactor that
-      // changes the IPC to throw on non-GitHub meshes would shift
-      // the test to the error branch and would no longer match
-      // `Promise.resolve(null)` here.
       vi.mocked(invoke).mockImplementation((cmd: string) => {
         if (cmd === 'get_github_url_for_mesh') return Promise.resolve(null);
         return Promise.resolve({});

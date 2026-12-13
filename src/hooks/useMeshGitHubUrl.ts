@@ -19,6 +19,5 @@ export function useMeshGitHubUrl(meshId: number | null, meshPath: string | null)
     meshId,
     meshPath,
   );
-  const url = typeof data === 'string' ? data : null;
-  return { url, loading, refresh };
+  return { url: data, loading, refresh };
 }
