@@ -20,6 +20,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
 import { emit, listen } from '@tauri-apps/api/event';
 import { TERMINAL_RESIZE_QUIET_MS } from '../../src/components/Terminal/TerminalResizeScheduler';
+import { PTY_BACKGROUND_ACK_MS } from '../../src/lib/tauri/ptyOutput';
 
 // jsdom doesn't ship ResizeObserver. Keep each observer instance so the
 // resize scheduler can be driven without a module-level callback singleton.
@@ -478,6 +479,41 @@ describe('BuildRunTerminalRegistry — persistence across remount (issue: build-
 
       vi.advanceTimersByTime(200);
       expect(term.write).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('returns build-run output credit on the background cadence while hidden', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const acknowledgements = () => vi.mocked(invoke).mock.calls
+        .filter(([command]) => command === 'acknowledge_pty_output')
+        .map(([, args]) => (args as { sequence: number }).sequence);
+      const container = document.createElement('div');
+      await buildRunTerminalManager.attach(23, 'build', true, container);
+      const subscribeCall = vi.mocked(invoke).mock.calls.find(
+        ([command]) => command === 'subscribe_build_run_output',
+      );
+      const { onChunk } = subscribeCall![1] as {
+        onChunk: { onmessage: (message: unknown) => void };
+      };
+
+      onChunk.onmessage(new Uint8Array([65]));
+      await vi.advanceTimersByTimeAsync(16);
+      expect(acknowledgements()).toEqual([1]);
+
+      buildRunTerminalManager.setOutputForeground(23, 'build', true, false);
+      onChunk.onmessage(new Uint8Array([66]));
+      await vi.advanceTimersByTimeAsync(16);
+      expect(acknowledgements()).toEqual([1]);
+      await vi.advanceTimersByTimeAsync(PTY_BACKGROUND_ACK_MS);
+      expect(acknowledgements()).toEqual([1, 2]);
+
+      buildRunTerminalManager.setOutputForeground(23, 'build', true, true);
+      onChunk.onmessage(new Uint8Array([67]));
+      await vi.advanceTimersByTimeAsync(16);
+      expect(acknowledgements()).toEqual([1, 2, 3]);
     } finally {
       vi.useRealTimers();
     }

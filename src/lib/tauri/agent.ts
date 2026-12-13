@@ -128,6 +128,9 @@ export const subscribeBuildRunOutput = (
 export const unsubscribeBuildRunOutput = (sessionId: number, owner?: Promise<void>) =>
   unsubscribeRawPtyOutput('subscribe_build_run_output', sessionId, owner);
 
+export const setBuildRunOutputBackground = (sessionId: number, background: boolean) =>
+  setRawPtyOutputBackground('subscribe_build_run_output', sessionId, background);
+
 /** Reply to a remote-pane snapshot request from the HTTP server. The pair
  *  (`request_id`, `data`) is matched against an in-flight promise on the
  *  backend; the call returns immediately and has no result. */

@@ -342,6 +342,7 @@ export class BuildRunTerminalRegistry {
     if (foreground) terminalWebglPool.activate(poolKey, inst.term);
     else terminalWebglPool.deprioritize(poolKey);
     inst.writer.setAttached(sessionId, foreground);
+    api.setBuildRunOutputBackground(sessionId, !foreground);
   }
 
   detach(sessionId: number, mode: BuildRunMode, useWorktree: boolean): void {
