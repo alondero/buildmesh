@@ -95,6 +95,57 @@ describe('Agent History recovery actions', () => {
     expect(within(card('closed-agent')).getByRole('button', { name: 'Reopen' })).toBeTruthy();
   });
 
+  it('offers Resume only when a paused agent has a saved session identity (#2650)', async () => {
+    const spawn = vi.fn().mockResolvedValue(undefined);
+    useAgentNodeStore.setState({ spawnAgent: spawn as never });
+    seedAgentNodes([
+      node(3, 'saved-paused-agent', { status: 'suspended' }),
+      node(5, 'circuit-gate-agent', { status: 'suspended', cli_session_id: null }),
+      node(6, 'empty-session-agent', { status: 'suspended', cli_session_id: '' }),
+      node(7, 'failed-no-session', { status: 'error', cli_session_id: null }),
+      node(8, 'lost-no-session', { status: 'lost', cli_session_id: null }),
+      node(9, 'archived-no-session', { status: 'archived', cli_session_id: null }),
+    ]);
+    render(<AgentHistoryTab />);
+    await screen.findByText('saved-paused-agent');
+
+    fireEvent.click(within(card('saved-paused-agent')).getByRole('button', { name: 'Resume' }));
+    await waitFor(() => expect(spawn).toHaveBeenCalledWith(3, 'claude'));
+
+    for (const name of ['circuit-gate-agent', 'empty-session-agent']) {
+      expect(within(card(name)).queryByRole('button', { name: 'Resume' })).toBeNull();
+      expect(within(card(name)).queryByRole('button', { name: /^(Retry|Reopen)$/ })).toBeNull();
+    }
+
+    expect(within(card('failed-no-session')).getByRole('button', { name: 'Retry' })).toBeTruthy();
+    expect(within(card('lost-no-session')).getByRole('button', { name: 'Retry' })).toBeTruthy();
+    expect(within(card('archived-no-session')).getByRole('button', { name: 'Reopen' })).toBeTruthy();
+  });
+
+  it('gates Resume on the saved identity of a history-only row too (#2650)', async () => {
+    const entry = (id: number, name: string, cliSessionId: string | null) => ({
+      ...node(id, name, { status: 'suspended', cli_session_id: cliSessionId }),
+      status_changed_at: null,
+      session_started_at: null,
+    });
+    vi.mocked(invoke).mockImplementation((cmd: string) => {
+      switch (cmd) {
+        case 'list_agent_history': return Promise.resolve([
+          entry(11, 'history-saved-agent', 'saved-session'),
+          entry(12, 'history-gate-agent', null),
+        ]);
+        case 'discover_agent_nodes': return Promise.resolve([]);
+        case 'list_providers': return Promise.resolve([]);
+        default: return Promise.resolve({});
+      }
+    });
+    render(<AgentHistoryTab />);
+    await screen.findByText('history-saved-agent');
+
+    expect(within(card('history-saved-agent')).getByRole('button', { name: 'Resume' })).toBeTruthy();
+    expect(within(card('history-gate-agent')).queryByRole('button', { name: 'Resume' })).toBeNull();
+  });
+
   it('lists agents from every repository and recovers the one it names', async () => {
     const spawn = vi.fn().mockResolvedValue(undefined);
     useAgentNodeStore.setState({ spawnAgent: spawn as never });

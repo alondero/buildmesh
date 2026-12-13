@@ -10,6 +10,7 @@ import { listAgentHistory, reopenAgentNode } from '../../lib/tauri/history';
 import { formatError } from '../../lib/errorUtils';
 import { formatListTimestamp, parseSqliteTimestamp } from '../../lib/time';
 import { getNodeStatusConfig, signalCapabilitiesForNode, STATUS_CONFIG } from '../../lib/status';
+import { canResumeSuspendedNode } from '../../lib/suspended';
 import { ArchivedNodesTab } from './ArchivedNodesTab';
 import { ProbeTabBody } from './ProbeTabBody';
 import { ProbeFilterSegments } from './ProbeChoiceStrip';
@@ -246,6 +247,8 @@ export function AgentHistoryTab() {
             // the raw timestamp's trailing `Z` onto a line of its own.
             const timing = sessionTiming(node);
             const span = sessionSpan(node);
+            const showResume = canResumeSuspendedNode(node);
+            const showRecovery = node.status === 'archived' || node.status === 'error' || node.status === 'lost' || showResume;
             return <div key={node.id} className="min-w-0 rounded-md border border-border-default p-2">
               <p className="break-all text-meta text-text-primary">{node.name}</p>
               <p className="break-all text-micro text-text-secondary">{meshes.find(m => m.id === node.mesh_id)?.name ?? `Missing repository ${node.mesh_id}`} · {node.branch}</p>
@@ -254,10 +257,10 @@ export function AgentHistoryTab() {
               {span && <p className="break-words text-micro text-text-secondary" title={span.exact}>{span.label}</p>}
               <div className="mt-2 flex flex-wrap gap-2">
                 {node.status !== 'archived' && <button type="button" onClick={() => activate(node.id)} className="min-h-[24px] rounded-md border border-border-default px-2 text-micro text-text-primary hover:bg-bg-card-hover">Open terminal</button>}
-                {['archived', 'suspended', 'error', 'lost'].includes(node.status) && <button type="button" disabled={busy !== null} onClick={() => void recover(node)}
+                {showRecovery && <button type="button" disabled={busy !== null} onClick={() => void recover(node)}
                   title={node.status === 'archived' ? 'Restore this node to the workspace, preserving its session. Resume separately to start its process.' : 'Start the agent using its saved session when available'}
                   className="min-h-[24px] rounded-md border border-border-default px-2 text-micro text-text-primary hover:bg-bg-card-hover disabled:opacity-50">
-                  {busy === node.id ? 'Opening…' : node.status === 'archived' ? 'Reopen' : node.status === 'suspended' ? 'Resume' : 'Retry'}
+                  {busy === node.id ? 'Opening…' : node.status === 'archived' ? 'Reopen' : showResume ? 'Resume' : 'Retry'}
                 </button>}
               </div>
             </div>;

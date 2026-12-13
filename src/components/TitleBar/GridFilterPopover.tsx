@@ -5,6 +5,8 @@ import { STATUS_CONFIG } from '../../lib/status';
 import { useScope } from '../../hooks/useScope';
 import type { SessionStatus } from '../../types/generated/SessionStatus';
 import { useClickOutside } from '../../hooks/useClickOutside';
+import { useProviderList } from '../../hooks/useProviderList';
+import { providerFilterLabel } from './ActiveGridFilters';
 
 export function GridFilterPopover() {
   const query = useUIStore(s => s.gridSearchQuery);
@@ -34,6 +36,9 @@ export function GridFilterPopover() {
   const count = scope.visibleNodeCount;
   const scopedCount = scope.scopedNodeCount;
   const providers = [...new Set([...nodes.map(n => n.provider), ...(provider ? [provider] : [])])].sort();
+  const providerList = useProviderList();
+  const launchConfigurations = nodes.map(n => n.launch_configuration);
+  const providerLabel = provider ? providerFilterLabel(provider, providerList, launchConfigurations) : null;
   const activeCount = Number(Boolean(query.trim())) + Number(provider !== null) + Number(status !== null);
   const changed = activeCount > 0 || sort !== 'custom' || direction !== 'asc';
   const actions = useUIStore.getState();
@@ -54,7 +59,7 @@ export function GridFilterPopover() {
         {changed && <span aria-live="polite" data-testid="grid-filter-count">{count}/{scopedCount}</span>}
         {activeCount > 0 && <span className="text-accent-cyan">({activeCount})</span>}
       </button>
-      {changed && <button type="button" aria-label="Clear all filters and sorting" title="Clear all"
+      {changed && <button type="button" aria-label="Clear all filters and sorting" title="Clear all filters and sorting"
         onClick={actions.resetGridControls} className="min-h-[24px] min-w-[24px] rounded-md text-text-secondary hover:bg-bg-card-hover">×</button>}
       {open && (
         <div id="grid-filter-panel" role="region" aria-label="Filters and sort"
@@ -72,7 +77,7 @@ export function GridFilterPopover() {
           <label className="block text-text-secondary">Provider
             <select aria-label="Filter provider" value={provider ?? ''} className={fieldClass}
               onChange={e => actions.setGridProviderFilter(e.target.value || null)}>
-              <option value="">All providers</option>{providers.map(p => <option key={p} value={p}>{p}</option>)}
+              <option value="">All providers</option>{providers.map(p => <option key={p} value={p}>{providerFilterLabel(p, providerList, launchConfigurations)}</option>)}
             </select>
           </label>
           <label className="block text-text-secondary">Status
@@ -110,10 +115,10 @@ export function GridFilterPopover() {
               onClick={() => actions.setGridSearchQuery('')}>
               <span className="min-w-0 break-all">Search: {query} ×</span>
             </button>}
-            {provider && <button type="button" aria-label={`Remove provider filter: ${provider}`}
-              title="Remove provider filter" className={chipClass}
+            {provider && <button type="button" aria-label={`Remove provider filter: ${providerLabel}`}
+              title={providerLabel !== provider ? provider : 'Remove provider filter'} className={chipClass}
               onClick={() => actions.setGridProviderFilter(null)}>
-              <span className="min-w-0 break-all">Provider: {provider} ×</span>
+              <span className="min-w-0 break-all">Provider: {providerLabel} ×</span>
             </button>}
             {status && <button type="button" aria-label={`Remove status filter: ${STATUS_CONFIG[status].label}`}
               title="Remove status filter" className={chipClass}
