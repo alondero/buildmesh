@@ -237,11 +237,12 @@ describe('AgentTerminal auto-spawn (issue #302)', () => {
       const store = useAgentNodeStore.getState();
       const unlisten = await attachAgentNodeListeners(store);
       const attempts: Array<{ resolve: () => void; reject: (e: Error) => void }> = [];
+      let backendStatus: AgentNode['status'] = 'idle';
       vi.mocked(invoke).mockImplementation(async (cmd: string) => {
         if (cmd === 'spawn_agent') return new Promise<void>((resolve, reject) => {
           attempts.push({ resolve, reject });
         });
-        if (cmd === 'list_agent_nodes') return [IDLE_NODE];
+        if (cmd === 'list_agent_nodes') return [{ ...IDLE_NODE, status: backendStatus }];
         if (cmd === 'list_providers') return [{ id: 'anthropic', label: 'Claude' }];
         if (cmd === 'get_default_provider') return 'anthropic';
         return [];
@@ -253,6 +254,7 @@ describe('AgentTerminal auto-spawn (issue #302)', () => {
       await waitFor(() => expect(attempts).toHaveLength(1));
       await act(async () => {
         if (order === 'before') failure();
+        backendStatus = 'error';
         attempts[0].reject(new Error('Scoped folder missing'));
       });
       if (order === 'after') await act(async () => { failure(); });

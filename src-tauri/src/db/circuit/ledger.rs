@@ -141,6 +141,7 @@ fn resolve_preset_reviewer(
 ///
 /// The dedupe read runs lock-free on the process-global reader; the mint
 /// acquires the writer mutex.
+#[cfg(any(test, debug_assertions, feature = "dev-tools"))]
 pub fn create_node_circuit_run(
     node_id: i64,
     selected_circuit_id: Option<i64>,
@@ -174,6 +175,7 @@ pub fn create_node_circuit_run(
 /// The caller owns the store, so the preferences this run sees are the ones
 /// the caller set up — the reviewer provider it stored, the launch
 /// configurations it froze (issue #1482).
+#[cfg(any(test, debug_assertions, feature = "dev-tools"))]
 pub fn create_node_circuit_run_from(
     store: &crate::preferences::PreferencesStore,
     node_id: i64,

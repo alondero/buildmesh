@@ -90,7 +90,7 @@ export const REFRESH_IF_STALE_MS = 10_000;
 export function createAgentNodeStore() {
   return create<AgentNodeState>((set, get) => {
   let circuitOwnershipsRevision = 0;
-  const runtime: AgentNodeRuntime = { nodeRevision: 0, spawnRequests: new Map(), failedAutoSpawns: new Set() };
+  const runtime: AgentNodeRuntime = { nodeRevision: 0, spawnRequests: new Map() };
   let lastFetchedAtMs = 0;
   const optimisticLedger = createOptimisticFieldLedger({
     onFieldWrite: () => { runtime.nodeRevision += 1; },
@@ -128,15 +128,8 @@ export function createAgentNodeStore() {
       const newIds: number[] = [];
       for (const n of agentNodes) {
         const old = oldById[n.id];
-        const incoming = n.status === 'idle' && old && runtime.spawnRequests.has(n.id)
-          ? { ...n, status: old.status }
-          : old?.status === 'error' && runtime.failedAutoSpawns.has(n.id) && n.status === 'idle'
-            ? { ...n, status: 'error' as const } : n;
-        newById[n.id] = old && shallowEqualAgentNode(old, incoming) ? old : incoming;
+        newById[n.id] = old && shallowEqualAgentNode(old, n) ? old : n;
         newIds.push(n.id);
-      }
-      for (const id of runtime.failedAutoSpawns) {
-        if (!newById[id] || newById[id].status === 'archived') runtime.failedAutoSpawns.delete(id);
       }
       const ownershipsStale = ownershipRevision !== circuitOwnershipsRevision;
       const reconciledOwnerships = Array.isArray(circuitOwnerships) && !ownershipsStale
@@ -232,8 +225,6 @@ export function createAgentNodeStore() {
   refreshIfStale,
 
   patchAgentNode: (id, patch) => {
-    if (patch.status === 'idle' && runtime.failedAutoSpawns.has(id)) return;
-    if (patch.status === 'error' && get().nodesById[id]) runtime.failedAutoSpawns.add(id);
     const current = get().nodesById[id];
     const shouldClearError = current !== undefined
       && patch.status !== undefined && patch.status !== 'error'
@@ -252,7 +243,6 @@ export function createAgentNodeStore() {
     optimisticLedger.release(id, Object.keys(patch) as AgentNodeField[]);
     if (patch.status && !['idle', 'spawning', 'error'].includes(patch.status)) {
       runtime.spawnRequests.delete(id);
-      runtime.failedAutoSpawns.delete(id);
     }
     set((state) => {
       const row = state.nodesById[id];

@@ -66,7 +66,12 @@ The embedded server binds **loopback only by default** (#496). An off-by-default
   `builder_with_provider`. App startup also installs `ring` as rustls's
   process-default provider because reqwest 0.13 uses `rustls-no-provider` and
   its client builder reads that default. The embedded server remains bound to
-  its explicit provider; `aws-lc-rs` is not in the dependency tree.
+  its explicit provider; `aws-lc-rs` is not in the dependency tree. rustls
+  0.23.48 deprecates `ring::default_provider()` because *ring* has no
+  post-quantum key exchange; `services::http_client::crypto_provider()` is the
+  single construction site and carries the one suppression, so the deprecation
+  is an accepted trade-off rather than a migration target. Adopting `aws-lc-rs`
+  for post-quantum key exchange is its own dependency decision.
 
 ## Multiple instances on one machine
 

@@ -40,7 +40,6 @@ export function createLifecycleSlice(set: SetAgentNodeState, get: GetAgentNodeSt
     if (!node || node.status === 'archived') return;
     const request = Symbol('spawn');
     runtime.spawnRequests.set(nodeId, request);
-    runtime.failedAutoSpawns.delete(nodeId);
     runtime.nodeRevision += 1;
     const intent = resolveSpawnAgentIntent(options, node);
     if (['idle', 'error', 'suspended', 'lost'].includes(node.status)) {
@@ -76,7 +75,6 @@ export function createLifecycleSlice(set: SetAgentNodeState, get: GetAgentNodeSt
       if (runtime.spawnRequests.get(nodeId) === request && current &&
           ['idle', 'spawning', 'error'].includes(current.status)) {
         const message = formatError(e);
-        runtime.failedAutoSpawns.add(nodeId);
         runtime.nodeRevision += 1;
         set((state) => ({
           nodesById: {

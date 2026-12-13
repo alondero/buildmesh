@@ -2032,6 +2032,24 @@ mod tests {
     }
 
     #[test]
+    fn on_spawn_failed_persists_error_on_an_idle_node() {
+        let _db = crate::db::test_support::isolated();
+        let node = seed_node("idle");
+        on_spawn_failed(&DbOnlySink, node, "pty failed").unwrap();
+        let stored = crate::db::get_agent_node_by_id(node).unwrap();
+        assert_eq!(
+            stored.status,
+            SessionStatus::Error,
+            "a failed spawn must leave the row Error, not idle"
+        );
+        assert_eq!(
+            stored.lifecycle.as_ref().and_then(|l| l.message.as_deref()),
+            Some("pty failed"),
+            "the persisted snapshot must carry the failure reason"
+        );
+    }
+
+    #[test]
     fn on_resume_failed_writes_error_with_forbidden_set_and_emits_resume_failed() {
         let sink = RecordingSink::new();
         on_resume_failed(&sink, 7, "session expired").unwrap();

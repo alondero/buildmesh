@@ -50,7 +50,7 @@ fn validate(chain: &CertChain) -> io::Result<()> {
         client::danger::ServerCertVerifier,
         pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer, ServerName, UnixTime},
     };
-    let provider = std::sync::Arc::new(rustls::crypto::ring::default_provider());
+    let provider = std::sync::Arc::new(crate::services::http_client::crypto_provider());
     rustls::sign::CertifiedKey::from_der(
         vec![CertificateDer::from(chain.root_cert_der.clone())],
         PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(chain.root_key_der.clone())),
@@ -131,7 +131,7 @@ fn load_with_checkpoint(
         rustls::sign::CertifiedKey::from_der(
             vec![rustls::pki_types::CertificateDer::from(root.cert_der)],
             rustls::pki_types::PrivateKeyDer::Pkcs8(root.key_der.into()),
-            &rustls::crypto::ring::default_provider(),
+            &crate::services::http_client::crypto_provider(),
         )
         .map_err(io::Error::other)?;
     }

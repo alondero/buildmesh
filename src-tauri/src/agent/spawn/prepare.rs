@@ -222,6 +222,10 @@ pub(super) async fn prepare_context(
     );
     crate::agent::process::kill_agent(session_id).await.ok();
 
+    let sink = crate::agent::session_lifecycle::AppSessionLifecycleSink { app };
+    crate::agent::session_lifecycle::on_spawn_started(&sink, session_id)
+        .map_err(|e| e.to_string())?;
+
     // Load the node (skip the DB read if the caller already has it).
     let node = match preloaded_node {
         Some(n) => n,

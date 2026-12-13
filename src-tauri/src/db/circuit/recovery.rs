@@ -259,6 +259,7 @@ fn continuation_target_checked(
     }
 }
 
+#[cfg(any(test, debug_assertions, feature = "dev-tools"))]
 pub(crate) fn review_recovery_inner(
     db: &Connection,
     run_id: i64,
