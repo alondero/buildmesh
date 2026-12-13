@@ -16,7 +16,8 @@
 
 import { spawn, type ChildProcess } from 'child_process';
 import { randomBytes } from 'crypto';
-import { mkdtempSync, readFileSync, rmSync } from 'fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'fs';
+import { rm } from 'fs/promises';
 import os from 'os';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -176,10 +177,25 @@ export function removeSpawnDataRoot(dataRoot: string): void {
   if (relative === '' || relative.startsWith('..') || path.isAbsolute(relative)) return;
   if (!path.basename(root).startsWith('buildmesh-e2e-')) return;
   try {
-    rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 1000 });
+    rmSync(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 });
   } catch (error) {
     console.warn(`removeSpawnDataRoot: leaving ${root} in temp: ${String(error)}`);
   }
+}
+
+async function removeSpawnDataRootAsync(dataRoot: string): Promise<void> {
+  const root = path.resolve(dataRoot);
+  const temp = path.resolve(os.tmpdir());
+  const relative = path.relative(temp, root);
+  if (relative === '' || relative.startsWith('..') || path.isAbsolute(relative)) return;
+  if (!path.basename(root).startsWith('buildmesh-e2e-')) return;
+  for (let attempt = 0; attempt < 40; attempt++) {
+    if (!existsSync(root)) return;
+    await rm(root, { recursive: true, force: true }).catch(() => {});
+    if (!existsSync(root)) return;
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  console.warn(`removeSpawnDataRoot: leaving ${root} in temp after retries`);
 }
 
 /**
@@ -280,7 +296,7 @@ export async function terminate(
       );
     }
   } finally {
-    removeSpawnDataRoot(proc.dataRoot);
+    await removeSpawnDataRootAsync(proc.dataRoot);
   }
 }
 

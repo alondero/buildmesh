@@ -80,9 +80,6 @@ function getLogTimestamp(line: string): string | null {
 
 test.describe('agent output', () => {
   test.beforeEach(async ({ page: _page }, testInfo) => {
-    // The stable hub does not bind the test bridge. Its pid file in the
-    // real profile is the signal. Phone/Android ports 1992–1994 still
-    // collide, so a live hub is a skip rather than a second writer.
     test.skip(
       testInfo.title.includes('Claude Code') && stableHubIsRunning(),
       'the stable hub is running (instance-owner.pid) — pause it first per CLAUDE.local.md before this spec can run.',
@@ -163,13 +160,15 @@ test.describe('agent output', () => {
       const xterm = page.locator(`[data-node-id="${session.id}"] .xterm`);
       await expect
         .poll(
-          async () =>
-            (await xterm.isVisible().catch(() => false)) || (await row.isVisible().catch(() => false)),
+          async () => {
+            if (await xterm.isVisible().catch(() => false)) return true;
+            await expandMeshCards(page);
+            return row.isVisible().catch(() => false);
+          },
           { timeout: 30_000, message: 'node row or its xterm should appear in the native window' },
         )
         .toBe(true);
       if (!(await xterm.isVisible().catch(() => false))) {
-        await expandMeshCards(page);
         await expect(row, 'created node row should appear in the native sidebar').toBeVisible({ timeout: 15_000 });
         await row.click();
       }

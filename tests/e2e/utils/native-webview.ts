@@ -28,8 +28,10 @@ export async function attachToNativePage(
         .flatMap((context) => context.pages())
         .filter((candidate) => !candidate.isClosed() && !candidate.url().startsWith('devtools:'));
       const page =
-        pages.find((candidate) => candidate.url().startsWith('tauri:')) ??
-        pages.find((candidate) => candidate.url() !== 'about:blank');
+        pages.find((candidate) => {
+          const url = candidate.url();
+          return url.startsWith('tauri:') || url.includes('tauri.localhost');
+        }) ?? pages.find((candidate) => candidate.url() !== 'about:blank');
       if (page) return { browser, page };
       lastError = new Error('no WebView page reported over CDP yet');
       await browser.close().catch(() => {});
