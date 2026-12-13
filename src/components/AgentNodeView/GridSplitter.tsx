@@ -287,8 +287,7 @@ export function GridSplitter({ nodes, activityMembersByRoot, draggable = true, s
 
         const widths = colWidths[rowIdx] ?? equalSizes(rowCount);
         const totalHandleWidthPct = ((rowCount - 1) * SPLITTER_HANDLE_WIDTH / containerSize.width) * 100;
-        const rowStartIdx = rowCounts.slice(0, rowIdx).reduce((a, b) => a + b, 0);
-        const startIdx = rowStartIdx;
+        const startIdx = rowCounts.slice(0, rowIdx).reduce((a, b) => a + b, 0);
         // The pixel floor for ONE pane of this row, and the container
         // width the percentages are measured against. The keyboard path
         // (issue #2424) announces these two numbers as the separator's
@@ -297,7 +296,7 @@ export function GridSplitter({ nodes, activityMembersByRoot, draggable = true, s
         const colMinPx = minPaneSizePx(rowCount);
         const rowMinPx = minPaneSizePx(rows);
 
-        const rowHasSolo = soloActive && Array.from({ length: rowCount }, (_, colIdx) => nodes[rowStartIdx + colIdx]).some(node => node?.id === soloNodeId);
+        const rowHasSolo = soloActive && Array.from({ length: rowCount }, (_, colIdx) => nodes[startIdx + colIdx]).some(node => node?.id === soloNodeId);
         const rowHidden = soloActive && !rowHasSolo;
 
         return (
