@@ -47,9 +47,11 @@ export default async function ({ page }) {
   // Retry the click until the group actually dissolves instead of depending
   // on that window.
   await expect.poll(async () => {
-    await card(2).getByRole('button', { name: 'Move selected node out of group' }).click();
+    if (await cards.count() === 3) return 3;
+    const ungroup = card(2).getByRole('button', { name: 'Move selected node out of group' });
+    if (await ungroup.count() === 1) await ungroup.click({ timeout: 1000 }).catch(() => {});
     return cards.count();
-  }).toBe(3);
+  }, { timeout: 10000 }).toBe(3);
   await drag(1, 2, 0.75);
   await expect.poll(() => cards.evaluateAll(els => els.map(el => el.getAttribute('data-node-card-id'))))
     .toEqual(['2', '3', '1']);
