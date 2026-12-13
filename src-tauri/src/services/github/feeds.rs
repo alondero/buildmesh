@@ -1,14 +1,18 @@
 //! GitHub issue/PR feeds and batched mergeability queries using the shared GitHubClient.
 
+use super::pagination::GitHubIncompleteReason;
 use super::repository::*;
+use super::sync::{combine_live_and_cache, refresh_decision, ProbeRead, RefreshDecision};
 use super::wire::{
     GitHubIssue, GitHubIssueFeed, GitHubOpenCounts, GitHubPullRequest, GitHubPullRequestFeed,
     PrFileEntry, PrFileFeed, PrMergeability, PrMergeabilityEntry,
 };
 use crate::db;
 
-use super::pagination::GitHubIncompleteReason;
 use crate::services::github::{self, GitHubClient, GitHubError, GitHubPageCompleteness};
+use std::collections::HashMap;
+use std::sync::{Arc, Condvar, LazyLock, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
 /// A feed we never had to read: the mesh has no GitHub remote, so there is
 /// nothing that *could* be incomplete. Reported complete so the panel keeps
 /// its existing "no issues" empty state rather than showing a truncation
@@ -170,6 +174,197 @@ fn map_pull_summary(pr: github::prs::PullRequestSummary) -> GitHubPullRequest {
     }
 }
 
+pub(crate) const PULLS_CACHE_TTL: Duration = Duration::from_secs(20);
+
+pub(crate) type PullsCacheKey = (String, String, String);
+
+struct PullsEntry {
+    stamp: Instant,
+    value: Option<Arc<GitHubPullRequestFeed>>,
+    flight: Option<Arc<PullsFlight>>,
+}
+
+#[derive(Default)]
+struct PullsFlight {
+    outcome: Mutex<Option<Result<Arc<GitHubPullRequestFeed>, String>>>,
+    done: Condvar,
+}
+
+impl PullsFlight {
+    fn wait(&self) -> Result<Arc<GitHubPullRequestFeed>, String> {
+        let mut outcome = lock_ignoring_poison(&self.outcome);
+        loop {
+            if let Some(result) = outcome.as_ref() {
+                return result.clone();
+            }
+            outcome = self
+                .done
+                .wait(outcome)
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+        }
+    }
+}
+
+fn lock_ignoring_poison<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+struct PullsGuard<'a> {
+    inner: &'a PullsCacheInner,
+    key: &'a PullsCacheKey,
+    flight: &'a Arc<PullsFlight>,
+    result: Option<Result<Arc<GitHubPullRequestFeed>, String>>,
+    fresh: bool,
+}
+
+impl Drop for PullsGuard<'_> {
+    fn drop(&mut self) {
+        let outcome = self
+            .result
+            .clone()
+            .unwrap_or_else(|| Err("the /pulls walk was aborted".to_string()));
+        {
+            let mut entries = lock_ignoring_poison(&self.inner.entries);
+            if let Some(entry) = entries.get_mut(self.key) {
+                if entry
+                    .flight
+                    .as_ref()
+                    .is_some_and(|flight| Arc::ptr_eq(flight, self.flight))
+                {
+                    if self.fresh {
+                        if let Ok(feed) = &outcome {
+                            entry.stamp = (self.inner.now_fn)();
+                            entry.value = Some(Arc::clone(feed));
+                        }
+                    }
+                    entry.flight = None;
+                }
+            }
+        }
+        *lock_ignoring_poison(&self.flight.outcome) = Some(outcome);
+        self.flight.done.notify_all();
+    }
+}
+
+struct PullsCacheInner {
+    entries: Mutex<HashMap<PullsCacheKey, PullsEntry>>,
+    now_fn: Box<dyn Fn() -> Instant + Send + Sync>,
+}
+
+#[derive(Clone)]
+pub(crate) struct PullsCache(Arc<PullsCacheInner>);
+
+impl PullsCache {
+    fn new_inner(now_fn: Box<dyn Fn() -> Instant + Send + Sync>) -> Self {
+        Self(Arc::new(PullsCacheInner {
+            entries: Mutex::new(HashMap::new()),
+            now_fn,
+        }))
+    }
+
+    pub(crate) fn new() -> Self {
+        Self::new_inner(Box::new(Instant::now))
+    }
+
+    pub(crate) fn get_or_fetch<F>(
+        &self,
+        key: &PullsCacheKey,
+        fetch: F,
+    ) -> Result<Arc<GitHubPullRequestFeed>, String>
+    where
+        F: FnOnce() -> Result<GitHubPullRequestFeed, String>,
+    {
+        let (flight, stale, leader) = {
+            let mut entries = lock_ignoring_poison(&self.0.entries);
+            let entry = entries.entry(key.clone()).or_insert_with(|| PullsEntry {
+                stamp: (self.0.now_fn)(),
+                value: None,
+                flight: None,
+            });
+            let age = if entry.value.is_some() {
+                Some(
+                    (self.0.now_fn)()
+                        .checked_duration_since(entry.stamp)
+                        .unwrap_or_default(),
+                )
+            } else {
+                None
+            };
+            match refresh_decision(age, PULLS_CACHE_TTL, entry.flight.is_some()) {
+                RefreshDecision::ServeCached => {
+                    return Ok(Arc::clone(
+                        entry.value.as_ref().expect("fresh entry has a value"),
+                    ));
+                }
+                RefreshDecision::JoinInFlight => (
+                    Arc::clone(entry.flight.as_ref().expect("in-flight entry")),
+                    None,
+                    false,
+                ),
+                RefreshDecision::FetchNow => {
+                    let flight = Arc::new(PullsFlight::default());
+                    entry.flight = Some(Arc::clone(&flight));
+                    (flight, entry.value.clone(), true)
+                }
+            }
+        };
+        if !leader {
+            return flight.wait();
+        }
+
+        let mut guard = PullsGuard {
+            inner: &self.0,
+            key,
+            flight: &flight,
+            result: None,
+            fresh: false,
+        };
+        let live = fetch().map(Arc::new);
+        match combine_live_and_cache(live, stale) {
+            ProbeRead::Live(feed) => {
+                guard.fresh = true;
+                guard.result = Some(Ok(Arc::clone(&feed)));
+                Ok(feed)
+            }
+            ProbeRead::Cached(feed) => {
+                guard.result = Some(Ok(Arc::clone(&feed)));
+                Ok(feed)
+            }
+            ProbeRead::Unavailable(err) => {
+                guard.result = Some(Err(err.clone()));
+                Err(err)
+            }
+        }
+    }
+}
+
+fn shared_pulls_cache() -> &'static PullsCache {
+    static CACHE: LazyLock<PullsCache> = LazyLock::new(PullsCache::new);
+    &CACHE
+}
+
+pub(crate) fn cached_walk_all_pr_pages(
+    cache: &PullsCache,
+    client: &GitHubClient,
+    owner: &str,
+    repo: &str,
+    state: &str,
+) -> Result<GitHubPullRequestFeed, String> {
+    let key = (owner.to_string(), repo.to_string(), state.to_string());
+    let feed = cache.get_or_fetch(&key, || {
+        let (items, completeness) =
+            walk_all_pr_pages(client, owner, repo, state).map_err(|e| e.to_string())?;
+        Ok(GitHubPullRequestFeed {
+            items,
+            completeness,
+            next_cursor: None,
+        })
+    })?;
+    Ok((*feed).clone())
+}
+
 /// Follow [`GitHubPullRequestFeed::next_cursor`] to the end (bounded by the
 /// shared page budget) and return the concatenated list.
 ///
@@ -201,18 +396,11 @@ pub(crate) fn get_all_repo_pulls_blocking(
     };
 
     let client = GitHubClient::new().map_err(|e| e.to_string())?;
-    let (items, completeness) =
-        walk_all_pr_pages(&client, &owner, &repo, state).map_err(|e| e.to_string())?;
-    Ok(GitHubPullRequestFeed {
-        items,
-        completeness,
-        next_cursor: None,
-    })
+    cached_walk_all_pr_pages(shared_pulls_cache(), &client, &owner, &repo, state)
 }
 
 /// Concatenate the whole cursor chain of [`GitHubClient::list_pr_summaries_page`],
 /// bounded by the shared page budget.
-///
 /// Split from [`get_all_repo_pulls_blocking`] so the walk's reporting is
 /// testable against the fake GraphQL server without a database: the returned
 /// completeness counts every page fetched, reports the deduplicated row count,
@@ -401,7 +589,6 @@ pub(crate) fn mergeability_from_summaries(
 
 /// Pure per-PR iterator that maps a list of PR numbers onto
 /// `PrMergeabilityEntry` values, threading each through a probe closure.
-///
 /// Since #1529 this is the per-PR REST-detail fallback inside
 /// [`mergeability_from_summaries`] (numbers older than the summary cap),
 /// not the loop it used to be; its unit tests pin the per-PR
@@ -466,3 +653,7 @@ pub(crate) fn get_pr_files_blocking(mesh_id: i64, pr_number: i64) -> Result<PrFi
         completeness: page.completeness,
     })
 }
+
+#[cfg(test)]
+#[path = "feeds_tests.rs"]
+mod tests;
