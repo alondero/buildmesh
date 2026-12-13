@@ -102,6 +102,19 @@ impl<T: Send + 'static> Pool<T> {
         None
     }
 
+    fn collect_completed(&self, key: &Key) -> Option<T> {
+        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        let result = {
+            let entry = state.entries.get_mut(key)?;
+            if entry.cancelled.load(Ordering::Acquire) {
+                return None;
+            }
+            entry.result.take()?
+        };
+        state.entries.remove(key);
+        Some(result)
+    }
+
     fn retain(&self, keep: impl Fn(&Key) -> bool) {
         let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
         state.entries.retain(|key, entry| {
@@ -350,9 +363,6 @@ where
         + Send
         + 'static,
 {
-    if observed.is_empty() {
-        return None;
-    }
     let key = Key {
         run: -1,
         step: "watchdog".into(),
@@ -360,6 +370,12 @@ where
         verification: false,
         argument: String::new(),
     };
+    if observed.is_empty() {
+        return match pool.collect_completed(&key) {
+            Some(ResultValue::Watchdog(failures)) => Some(failures),
+            _ => None,
+        };
+    }
     // The snapshot is moved into the job. If a watchdog is already in flight,
     // `poll` drops this task and that job keeps the snapshot it was given.
     match pool.poll(key, None, move |_| ResultValue::Watchdog(job(observed))) {

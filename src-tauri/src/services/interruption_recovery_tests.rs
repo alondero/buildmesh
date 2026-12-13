@@ -20,6 +20,7 @@ struct Host {
     reads_available: Cell<bool>,
     fail_reads_after_publish: Cell<bool>,
     observations: Cell<usize>,
+    unpiloted_calls: Cell<usize>,
 }
 impl Host {
     fn new() -> Self {
@@ -48,6 +49,7 @@ impl Host {
             reads_available: Cell::new(true),
             fail_reads_after_publish: Cell::new(false),
             observations: Cell::new(0),
+            unpiloted_calls: Cell::new(0),
         }
     }
     fn tick(&self, state: &mut Recovery) {
@@ -90,6 +92,7 @@ impl RecoveryHost for Host {
         self.registry.input_stamp(id)
     }
     fn unpiloted(&self, _: i64) -> Result<bool, String> {
+        self.unpiloted_calls.set(self.unpiloted_calls.get() + 1);
         Ok(!self.piloted.get())
     }
     fn publish(
@@ -493,6 +496,20 @@ fn unsupported_format_never_runs_the_observation_query() {
     let mut state = Recovery::default();
     h.tick(&mut state);
     assert_eq!(h.observations.get(), 0);
+    assert_eq!(h.unpiloted_calls.get(), 0);
     assert!(state.pending.is_none());
     assert!(h.messages.borrow().is_empty());
+}
+
+#[test]
+fn recovery_pass_with_a_live_unsupported_node_creates_no_state() {
+    let h = Host::new();
+    h.node.borrow_mut().provider = "claude".to_string();
+    let node = h.node.borrow().clone();
+    let mut states = HashMap::new();
+    let live_ids: std::collections::HashSet<i64> = [-6559].into_iter().collect();
+    run_recovery_pass(&h, &mut states, &live_ids, || Some(vec![node]));
+    assert!(states.is_empty());
+    assert_eq!(h.observations.get(), 0);
+    assert_eq!(h.unpiloted_calls.get(), 0);
 }

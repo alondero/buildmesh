@@ -187,8 +187,16 @@ fn run_recovery_pass<H: RecoveryHost>(
     let Some(nodes) = list_nodes() else {
         return;
     };
-    states.retain(|id, _| live_ids.contains(id) && nodes.iter().any(|n| n.id == *id));
-    for node in nodes.iter().filter(|n| live_ids.contains(&n.id)) {
+    states.retain(|id, _| {
+        live_ids.contains(id)
+            && nodes
+                .iter()
+                .any(|n| n.id == *id && interruption::supports_interruption(n))
+    });
+    for node in nodes
+        .iter()
+        .filter(|n| live_ids.contains(&n.id) && interruption::supports_interruption(n))
+    {
         if let Err(error) = observe(host, node, states.entry(node.id).or_default()) {
             tracing::debug!(node_id=node.id, %error, "native interruption observation unavailable");
         }

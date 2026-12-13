@@ -580,6 +580,29 @@ fn watchdog_with_no_observed_runs_dispatches_no_job() {
 }
 
 #[test]
+fn an_empty_watchdog_pass_collects_the_finished_in_flight_entry() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Arc;
+    use std::time::{Duration, Instant};
+    let pool = super::jobs::TestPool::new(Arc::new(WorkerWake::new()));
+    let ran = Arc::new(AtomicBool::new(false));
+    assert!(!pool.watchdog_once(true, ran.clone()));
+    assert_eq!(pool.watchdog_entry_count(), 1);
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !pool.watchdog_once(false, ran.clone()) {
+        assert!(
+            Instant::now() < deadline,
+            "finished watchdog entry never collected"
+        );
+        std::thread::yield_now();
+    }
+    assert!(ran.load(Ordering::Acquire));
+    assert_eq!(pool.watchdog_entry_count(), 0);
+    assert!(!pool.watchdog_once(false, ran.clone()));
+    assert_eq!(pool.watchdog_entry_count(), 0);
+}
+
+#[test]
 fn slot_baselines_are_not_read_without_active_runs() {
     let retained_calls = std::cell::Cell::new(0);
     let reserved_calls = std::cell::Cell::new(0);
