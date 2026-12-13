@@ -354,21 +354,21 @@ pub(super) fn create_git_worktree_at_root(
         .map_err(|e| format!("Failed to open repository at {}: {}", project_root, e))?;
 
     let use_branched = worktree_mode == "branched";
+    let created_branch = (use_branched
+        && repo
+            .find_branch(branch_name, git2::BranchType::Local)
+            .is_err())
+    .then_some(branch_name);
 
-    match add_worktree_impl(&repo, branch_name, host_path, use_branched, base_ref) {
-        Ok(()) => {}
-        // Issue #2195: the repair decision reads the failure's *kind*, not the
-        // English in git's stderr. Only a target path that is already
-        // registered as a worktree is repairable by pruning; every other
-        // failure (including a branch-name clash, which also says "already
-        // exists") is returned to the user untouched.
-        Err(err) if err.kind() == AddWorktreeFailureKind::RegisteredWorktree => {
-            tracing::warn!("Worktree already registered in git metadata, attempting to repair...");
-            prune_stale_worktrees(&repo);
-            add_worktree_impl(&repo, branch_name, host_path, use_branched, base_ref)
-                .map_err(|e| e.message().to_string())?;
-        }
-        Err(err) => return Err(err.message().to_string()),
+    if let Err(message) =
+        add_or_repair_worktree(&repo, branch_name, host_path, use_branched, base_ref)
+    {
+        return Err(discard_failed_add(
+            &repo,
+            host_path,
+            created_branch,
+            message,
+        ));
     }
 
     crate::git::trust::ensure_linked_worktree(&repo, host_path).map_err(|e| e.to_string())?;
@@ -379,6 +379,52 @@ pub(super) fn create_git_worktree_at_root(
     }
 
     Ok(())
+}
+
+fn add_or_repair_worktree(
+    repo: &git2::Repository,
+    branch_name: &str,
+    host_path: &std::path::Path,
+    use_branched: bool,
+    base_ref: &str,
+) -> Result<(), String> {
+    match add_worktree_impl(repo, branch_name, host_path, use_branched, base_ref) {
+        Ok(()) => Ok(()),
+        // Issue #2195: the repair decision reads the failure's *kind*, not the
+        // English in git's stderr. Only a target path that is already
+        // registered as a worktree is repairable by pruning; every other
+        // failure (including a branch-name clash, which also says "already
+        // exists") is returned to the user untouched.
+        Err(err) if err.kind() == AddWorktreeFailureKind::RegisteredWorktree => {
+            tracing::warn!("Worktree already registered in git metadata, attempting to repair...");
+            prune_stale_worktrees(repo);
+            add_worktree_impl(repo, branch_name, host_path, use_branched, base_ref)
+                .map_err(|e| e.message().to_string())
+        }
+        Err(err) => Err(err.message().to_string()),
+    }
+}
+
+fn discard_failed_add(
+    repo: &git2::Repository,
+    host_path: &std::path::Path,
+    created_branch: Option<&str>,
+    message: String,
+) -> String {
+    let path = host_path.to_string_lossy();
+    tracing::warn!("Discarding the partial worktree at {path} after a failed add: {message}");
+    let cleanup = super::remove::remove_worktree_dir_with_retry(&path)
+        .and_then(|()| super::remove::prune_worktree_entry_pointing_at(repo, &path));
+    if let Some(branch) = created_branch {
+        super::remove::delete_local_branch_best_effort(repo.commondir(), branch);
+    }
+    match cleanup {
+        Ok(()) => message,
+        Err(failure) => format!(
+            "{message}; the partial worktree at {path} could not be removed: {}",
+            failure.message()
+        ),
+    }
 }
 
 /// True when `host_path` opens as a Repository AND is registered as a linked
