@@ -167,6 +167,38 @@ describe('WebglRendererPool', () => {
     expect(addon.dispose).toHaveBeenCalledTimes(1);
   });
 
+  it('deprioritizes a hidden entry without disposing its renderer', async () => {
+    const pool = new WebglRendererPool(2);
+    pool.activate('a', makeTerm());
+    pool.activate('b', makeTerm());
+    await flushAttach();
+    const aAddon = addons[0]!;
+
+    pool.deprioritize('a');
+    expect(aAddon.dispose).not.toHaveBeenCalled();
+    expect(pool.has('a')).toBe(true);
+
+    pool.activate('c', makeTerm());
+    await flushAttach();
+
+    expect(aAddon.dispose).toHaveBeenCalledTimes(1);
+    expect(pool.has('a')).toBe(false);
+    expect(pool.has('b')).toBe(true);
+    expect(pool.has('c')).toBe(true);
+  });
+
+  it('default budget covers six visible grid terminals without eviction', async () => {
+    const pool = new WebglRendererPool();
+    for (let index = 0; index < 6; index += 1) {
+      pool.activate(`agent:${index + 1}`, makeTerm());
+    }
+    await flushAttach();
+
+    expect(pool.size()).toBe(6);
+    expect(addons).toHaveLength(6);
+    expect(addons.every((addon) => addon.dispose.mock.calls.length === 0)).toBe(true);
+  });
+
   it('releaseAll disposes every entry', async () => {
     const pool = new WebglRendererPool(3);
     pool.activate('a', makeTerm());

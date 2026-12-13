@@ -5,7 +5,7 @@ import {
 } from '../../src/components/Terminal/TerminalResizeScheduler';
 
 type TestObserver = {
-  trigger: () => void;
+  trigger: (entries?: ResizeObserverEntry[]) => void;
 };
 
 const observers: TestObserver[] = [];
@@ -17,7 +17,7 @@ class MockResizeObserver {
   constructor(callback: ResizeObserverCallback) {
     this.callback = callback;
     observers.push({
-      trigger: () => this.callback([], this as unknown as ResizeObserver),
+      trigger: (entries = []) => this.callback(entries, this as unknown as ResizeObserver),
     });
   }
 
@@ -87,6 +87,19 @@ describe('TerminalResizeScheduler', () => {
 
     frames.shift()!();
     expect(fit).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores a zero-sized observation from a hidden pane', () => {
+    const fit = vi.fn();
+    const scheduler = new TerminalResizeScheduler(fit, (callback) => frames.push(callback));
+    scheduler.attach(document.createElement('div'));
+    const zeroEntry = { contentRect: { width: 0, height: 0 } } as ResizeObserverEntry;
+
+    observers[0].trigger([zeroEntry]);
+    vi.advanceTimersByTime(TERMINAL_RESIZE_QUIET_MS + 1);
+
+    expect(frames).toHaveLength(0);
+    expect(fit).not.toHaveBeenCalled();
   });
 
   it('does not fit after detaching, including a frame already queued by the timer', () => {

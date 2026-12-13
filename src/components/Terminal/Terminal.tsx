@@ -102,11 +102,13 @@ export function resetTerminalZoomListenerForTests(): void {
   terminalZoomListenerInstalled = false;
 }
 
-export function AgentTerminal({ nodeId, provider, focusOnAttach = true, focusRequest = 0 }: { nodeId: number; provider?: string; focusOnAttach?: boolean; focusRequest?: number }) {
+export function AgentTerminal({ nodeId, provider, focusOnAttach = true, focusRequest = 0, terminalVisible = true }: { nodeId: number; provider?: string; focusOnAttach?: boolean; focusRequest?: number; terminalVisible?: boolean }) {
   const focusOnAttachRef = useRef(focusOnAttach);
   focusOnAttachRef.current = focusOnAttach;
   const providerRef = useRef(provider);
   providerRef.current = provider;
+  const terminalVisibleRef = useRef(terminalVisible);
+  terminalVisibleRef.current = terminalVisible;
 
   // The element that held focus when a pointer selected this node before its
   // xterm existed. Cleared once that request is applied or dropped.
@@ -152,6 +154,10 @@ export function AgentTerminal({ nodeId, provider, focusOnAttach = true, focusReq
   // when THIS specific node changes (status flip, rename, etc.). Other
   // nodes' attention events no longer cascade into this pane.
   const node = useAgentNodeStore(state => state.nodesById[nodeId]);
+
+  useEffect(() => {
+    terminalManager.setOutputForeground(nodeId, terminalVisible);
+  }, [nodeId, terminalVisible]);
 
   // OS file drops (Explorer / Finder) are handled window-level in
   // useFileDropToTerminal — Tauri intercepts the native drop before the DOM, so
@@ -415,6 +421,7 @@ export function AgentTerminal({ nodeId, provider, focusOnAttach = true, focusReq
     terminalManager.attach(nodeId, container).then((inst) => {
       if (signal.aborted || !inst) return;
       instRef.current = inst;
+      terminalManager.setOutputForeground(nodeId, terminalVisibleRef.current);
       inst.onFindRequest = () => setSearchOpen(true);
       const harness = providerRef.current ?? useAgentNodeStore.getState().nodesById[nodeId]?.provider ?? '';
       inst.term.options.ignoreBracketedPasteMode = ignoreBracketedPasteForHarness(harness);

@@ -233,4 +233,33 @@ describe('the grid splitters (issue #2424)', () => {
     // The drag continues from the keyboard's value: +40px on top of 608.
     expect(separator.getAttribute('aria-valuenow')).toBe('648');
   });
+
+  it('preserves grid card elements while a solo card occupies the grid (issue #3155)', () => {
+    const { rerender } = renderGrid();
+    const before = new Map(screen.getAllByTestId('grid-node').map((element) => [
+      Number(element.getAttribute('data-node-id')),
+      element,
+    ]));
+
+    rerender(<GridSplitter nodes={NODES} activityMembersByRoot={{}} soloNodeId={1} />);
+
+    const soloed = new Map(screen.getAllByTestId('grid-node').map((element) => [
+      Number(element.getAttribute('data-node-id')),
+      element,
+    ]));
+    expect(soloed.size).toBe(NODES.length);
+    for (const [id, element] of soloed) {
+      expect(element).toBe(before.get(id));
+      const pane = element.parentElement as HTMLElement;
+      expect(pane.style.display).toBe(id === 1 ? '' : 'none');
+    }
+
+    rerender(<GridSplitter nodes={NODES} activityMembersByRoot={{}} soloNodeId={null} />);
+    for (const element of screen.getAllByTestId('grid-node')) {
+      const id = Number(element.getAttribute('data-node-id'));
+      expect(element).toBe(before.get(id));
+      expect((element.parentElement as HTMLElement).style.display).toBe('');
+    }
+  });
+
 });

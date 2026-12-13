@@ -8,7 +8,7 @@
  * arrow keys — inside the same minimum pane size the drag enforces.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, cleanup } from '@testing-library/react';
+import { act, render, screen, fireEvent, cleanup } from '@testing-library/react';
 import { AgentNodeView } from '../../src/components/AgentNodeView/AgentNodeView';
 import { useAgentNodeStore } from '../../src/stores/agentNodeStore';
 import { useMeshStore } from '../../src/stores/meshStore';
@@ -173,4 +173,37 @@ describe('the two-pane row separator (issue #2424)', () => {
     // The drag takes over from the keyboard's value: +40px on top of 508.
     expect(handle.getAttribute('aria-valuenow')).toBe('548');
   });
+
+  it('keeps both pane cards mounted when All Nodes enters and leaves Single (issue #3155)', () => {
+    render(<AgentNodeView />);
+    const before = new Map(screen.getAllByTestId('grid-node').map((element) => [
+      Number(element.getAttribute('data-node-id')),
+      element,
+    ]));
+
+    act(() => {
+      useUIStore.setState({ viewMode: 'single', lastNonSingleMode: 'all' });
+    });
+
+    const soloed = new Map(screen.getAllByTestId('grid-node').map((element) => [
+      Number(element.getAttribute('data-node-id')),
+      element,
+    ]));
+    expect(soloed.size).toBe(2);
+    for (const [id, element] of soloed) {
+      expect(element).toBe(before.get(id));
+      const pane = element.parentElement as HTMLElement;
+      expect(pane.style.display).toBe(id === 1 ? '' : 'none');
+    }
+
+    act(() => {
+      useUIStore.setState({ viewMode: 'all', lastNonSingleMode: 'all' });
+    });
+    for (const element of screen.getAllByTestId('grid-node')) {
+      const id = Number(element.getAttribute('data-node-id'));
+      expect(element).toBe(before.get(id));
+      expect((element.parentElement as HTMLElement).style.display).toBe('');
+    }
+  });
+
 });

@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
 import { openUrl } from '@tauri-apps/plugin-opener';
 import { TerminalRegistry } from '../../src/components/Terminal/TerminalRegistry';
+import { terminalWebglPool } from '../../src/components/Terminal/WebglRendererPool';
 import { PTY_BACKGROUND_ACK_MS } from '../../src/lib/tauri/ptyOutput';
 
 const terminalTestState = vi.hoisted(() => ({
@@ -527,10 +528,83 @@ describe('TerminalRegistry', () => {
         vi.runAllTimers();
         expect(inst!.fitAddon.fit).toHaveBeenCalledTimes(1);
         expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'resize_agent'))
-          .toEqual([['resize_agent', { sessionId: 1, rows: 24, cols: 80 }]]);
+          .toEqual([]);
       } finally {
         vi.useRealTimers();
       }
+    });
+
+    it('throttles output while an attached terminal is hidden', async () => {
+      vi.useFakeTimers();
+      try {
+        const container = document.createElement('div');
+        const inst = await registry.attach(1, container);
+        vi.runOnlyPendingTimers();
+        const writeSpy = vi.mocked(inst!.term.write);
+        writeSpy.mockClear();
+        const subscribeCall = vi.mocked(invoke).mock.calls.find(
+          ([command]) => command === 'subscribe_agent_output',
+        );
+        const { onChunk } = subscribeCall![1] as {
+          onChunk: { onmessage: (message: unknown) => void };
+        };
+
+        registry.setOutputForeground(1, false);
+        onChunk.onmessage(new Uint8Array(64).fill(65));
+        vi.advanceTimersByTime(100);
+        expect(writeSpy).not.toHaveBeenCalled();
+
+        vi.advanceTimersByTime(200);
+        expect(writeSpy).toHaveBeenCalledTimes(1);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('reclaims WebGL when a hidden terminal becomes visible again', async () => {
+      const container = document.createElement('div');
+      await registry.attach(1, container);
+      terminalWebglPool.release('agent:1');
+      expect(terminalWebglPool.has('agent:1')).toBe(false);
+
+      registry.setOutputForeground(1, false);
+      expect(terminalWebglPool.has('agent:1')).toBe(false);
+      registry.setOutputForeground(1, true);
+
+      expect(terminalWebglPool.has('agent:1')).toBe(true);
+    });
+
+    it('sends resize_agent only when the terminal dimensions change', async () => {
+      const container = document.createElement('div');
+      const inst = await registry.attach(1, container);
+      vi.mocked(invoke).mockClear();
+      const term = inst!.term as unknown as {
+        resizeCallback?: (size: { cols: number; rows: number }) => void;
+      };
+
+      term.resizeCallback?.({ cols: 100, rows: 30 });
+      term.resizeCallback?.({ cols: 100, rows: 30 });
+      term.resizeCallback?.({ cols: 120, rows: 40 });
+
+      expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'resize_agent'))
+        .toEqual([
+          ['resize_agent', { sessionId: 1, rows: 30, cols: 100 }],
+          ['resize_agent', { sessionId: 1, rows: 40, cols: 120 }],
+        ]);
+    });
+
+    it('does not fit a terminal hidden inside a display:none pane', async () => {
+      const container = document.createElement('div');
+      const inst = await registry.attach(1, container);
+      vi.mocked(inst!.fitAddon.fit).mockClear();
+
+      container.style.display = 'none';
+      registry.fit(1);
+      expect(inst!.fitAddon.fit).not.toHaveBeenCalled();
+
+      container.style.display = '';
+      registry.fit(1);
+      expect(inst!.fitAddon.fit).toHaveBeenCalledTimes(1);
     });
 
     it('cancels a pending resize fit when the terminal detaches', async () => {

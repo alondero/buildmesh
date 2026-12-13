@@ -6,6 +6,7 @@ import { createTerminalOptions } from './terminalConfig';
 import { terminalWebglPool } from './WebglRendererPool';
 import { TerminalWriter } from './TerminalWriter';
 import { TerminalResizeScheduler } from './TerminalResizeScheduler';
+import { hasDisplayNoneAncestor } from './terminalVisibility';
 import { measureGlyphs } from './charSizeService';
 import { decodeBase64Bytes } from '../../lib/base64';
 import {
@@ -135,6 +136,7 @@ function payloadToBytes(payload: string | BuildRunOutputPayload): string | Uint8
 }
 
 function measureAndFit(inst: BuildRunInstance): void {
+  if (inst.attachedContainer && hasDisplayNoneAncestor(inst.attachedContainer)) return;
   measureGlyphs(inst.term);
   inst.fitAddon.fit();
 }
@@ -330,6 +332,16 @@ export class BuildRunTerminalRegistry {
     );
 
     return inst.disposed || this.instances.get(key) !== inst ? null : inst;
+  }
+
+  setOutputForeground(sessionId: number, mode: BuildRunMode, useWorktree: boolean, foreground: boolean): void {
+    const key = instanceKey(sessionId, mode, useWorktree);
+    const inst = this.instances.get(key);
+    if (!inst || !inst.attachedContainer) return;
+    const poolKey = `buildRun:${key}`;
+    if (foreground) terminalWebglPool.activate(poolKey, inst.term);
+    else terminalWebglPool.deprioritize(poolKey);
+    inst.writer.setAttached(sessionId, foreground);
   }
 
   detach(sessionId: number, mode: BuildRunMode, useWorktree: boolean): void {

@@ -145,6 +145,7 @@ vi.mock('@xterm/addon-webgl', () => ({
 // Imports AFTER the mock override above so the registry picks up the
 // tracked Terminal constructor.
 import { buildRunTerminalManager } from '../../src/components/Terminal/BuildRunTerminalRegistry';
+import { terminalWebglPool } from '../../src/components/Terminal/WebglRendererPool';
 
 beforeEach(() => {
   globalThis.ResizeObserver = MockResizeObserver as unknown as typeof ResizeObserver;
@@ -460,6 +461,40 @@ describe('BuildRunTerminalRegistry — persistence across remount (issue: build-
       ([cmd]) => cmd === 'build_run',
     );
     expect(buildRunCalls).toHaveLength(1);
+  });
+
+  it('throttles output while an attached build-run terminal is hidden', async () => {
+    vi.useFakeTimers();
+    try {
+      const container = document.createElement('div');
+      const inst = await buildRunTerminalManager.attach(21, 'build', true, container);
+      const term = terminalInstances[0];
+      term.write.mockClear();
+
+      buildRunTerminalManager.setOutputForeground(21, 'build', true, false);
+      inst!.writer.append(21, 'hidden line\n');
+      vi.advanceTimersByTime(100);
+      expect(term.write).not.toHaveBeenCalled();
+
+      vi.advanceTimersByTime(200);
+      expect(term.write).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('reclaims WebGL when a hidden build-run terminal becomes visible again', async () => {
+    const container = document.createElement('div');
+    await buildRunTerminalManager.attach(22, 'build', true, container);
+    const key = 'buildRun:22|build|true';
+    terminalWebglPool.release(key);
+    expect(terminalWebglPool.has(key)).toBe(false);
+
+    buildRunTerminalManager.setOutputForeground(22, 'build', true, false);
+    expect(terminalWebglPool.has(key)).toBe(false);
+    buildRunTerminalManager.setOutputForeground(22, 'build', true, true);
+
+    expect(terminalWebglPool.has(key)).toBe(true);
   });
 
   it('C: build-run-output events flow into the xterm while detached', async () => {

@@ -1,29 +1,3 @@
-/**
- * GPU context-loss crash mitigation (2026-08-26 diagnosis). Every xterm
- * that loads the WebGL renderer holds a live WebGL context. Chromium caps
- * active WebGL contexts at ~16 per process; Buildmesh routinely runs 15+
- * agent terminals plus build/run panes, so context creation was constantly
- * evicting older contexts — the repeated "webgl context not restored;
- * firing onContextLoss" warnings in buildmesh.log — churning the GPU right
- * before the NVIDIA driver resets that killed the whole app.
- *
- * The pool caps live WebGL contexts at a small LRU window (default 4).
- * Only the most recently attached terminals get the GPU renderer; the rest
- * fall back to xterm's DOM renderer, which costs almost nothing for
- * non-visible panes. Registries call `activate` on DOM attach and
- * `release` on detach/dispose.
- *
- * Keys are namespaced by the caller (`agent:${nodeId}` vs
- * `buildRun:${sessionId}`) because the two registries use colliding numeric
- * id spaces — same reason their writers are separate registries.
- *
- * Issue #1568 — `loadWebglRenderer.ts` itself dynamic-imports
- * `@xterm/addon-webgl`, so the WebGL renderer chunk only loads when the
- * first WebGL attach fires. `activate` / `release` stay synchronous here;
- * `loadWebglRenderer`'s internal Promise handles the case where
- * `release()` runs before the WebGL addon has been constructed (see
- * `loadWebglRenderer.ts` for the deferred-dispose path).
- */
 import type { Terminal } from '@xterm/xterm';
 import { loadWebglRenderer } from './loadWebglRenderer';
 import {
@@ -31,7 +5,7 @@ import {
   registerLiveWebglCounter,
 } from '../../lib/diagnostics/rendererHealthCounters';
 
-export const MAX_ACTIVE_WEBGL_CONTEXTS = 4;
+export const MAX_ACTIVE_WEBGL_CONTEXTS = 12;
 
 interface PoolEntry {
   term: Terminal;
@@ -68,6 +42,12 @@ export class WebglRendererPool {
     this.touch(key);
     const detachRenderer = loadWebglRenderer(term);
     this.entries.set(key, { term, detachRenderer });
+  }
+
+  deprioritize(key: string): void {
+    if (!this.entries.has(key)) return;
+    this.lru = this.lru.filter((k) => k !== key);
+    this.lru.unshift(key);
   }
 
   /** Drop `key` from the pool, disposing its WebGL addon if still held. */
@@ -114,3 +94,7 @@ export const terminalWebglPool = new WebglRendererPool();
 // count as a page-size gauge. Only the process-wide pool is registered: a
 // test's private pool is not part of the running app's page size.
 registerLiveWebglCounter('webgl', () => terminalWebglPool.size());
+
+if (import.meta.env.DEV && typeof window !== 'undefined') {
+  (window as unknown as { __terminalWebglPool?: WebglRendererPool }).__terminalWebglPool = terminalWebglPool;
+}

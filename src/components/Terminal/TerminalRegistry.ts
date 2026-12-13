@@ -29,6 +29,7 @@ import { decodeBase64Bytes } from '../../lib/base64';
 import { bumpRendererActivity } from '../../lib/diagnostics/rendererHealthCounters';
 import { setTheme, type ThemeName } from '../../lib/theme';
 import { TerminalResizeScheduler } from './TerminalResizeScheduler';
+import { hasDisplayNoneAncestor } from './terminalVisibility';
 import { measureGlyphs } from './charSizeService';
 import { createWin32InputModeTracker, encodeWin32InputModeKey, type Win32InputModeTracker } from '../../lib/win32InputMode';
 
@@ -46,6 +47,8 @@ export interface TerminalInstance {
   useNativeClipboardPaste: boolean;
   win32InputMode: Win32InputModeTracker;
   outputSubscribe?: Promise<void>;
+  lastResizeRequest: { rows: number; cols: number } | null;
+  outputForeground: boolean;
 }
 
 function terminalDataFromPayload(payload: AgentOutputPayload): TerminalWriteData | null {
@@ -139,8 +142,20 @@ class PendingCreation {
 }
 
 function measureAndFit(inst: TerminalInstance): void {
+  if (inst.attachedContainer && hasDisplayNoneAncestor(inst.attachedContainer)) return;
   measureGlyphs(inst.term);
   inst.fitAddon.fit();
+}
+
+function resizePty(nodeId: number, inst: TerminalInstance, rows: number, cols: number, force = false): void {
+  const last = inst.lastResizeRequest;
+  if (!force && last?.rows === rows && last.cols === cols) return;
+  inst.lastResizeRequest = { rows, cols };
+  api.resizeAgent(nodeId, rows, cols).catch(err => {
+    if (err !== 'Agent not running') {
+      console.error(`[TerminalRegistry] Resize failed for node ${nodeId}:`, err);
+    }
+  });
 }
 
 export class TerminalRegistry {
@@ -286,8 +301,7 @@ export class TerminalRegistry {
 
     const previousContainer = inst.attachedContainer;
     inst.attachedContainer = container;
-    this.writer.setAttached(nodeId, true);
-    api.setAgentOutputBackground(nodeId, false);
+    this.applyOutputForeground(nodeId, inst, true);
 
     // Issue #2833 — the renderer health line counts terminal attach and
     // detach activity. Counted at the single point where a terminal becomes
@@ -337,6 +351,21 @@ export class TerminalRegistry {
     return inst;
   }
 
+  setOutputForeground(nodeId: number, foreground: boolean): void {
+    const inst = this.instances.get(nodeId);
+    if (!inst || !inst.attachedContainer) return;
+    if (foreground) terminalWebglPool.activate(`agent:${nodeId}`, inst.term);
+    else terminalWebglPool.deprioritize(`agent:${nodeId}`);
+    this.applyOutputForeground(nodeId, inst, foreground);
+  }
+
+  private applyOutputForeground(nodeId: number, inst: TerminalInstance, foreground: boolean): void {
+    if (inst.outputForeground === foreground) return;
+    inst.outputForeground = foreground;
+    this.writer.setAttached(nodeId, foreground);
+    api.setAgentOutputBackground(nodeId, !foreground);
+  }
+
   async pasteClipboard(nodeId: number): Promise<void> {
     const inst = this.instances.get(nodeId);
     if (!inst) return;
@@ -358,8 +387,7 @@ export class TerminalRegistry {
     inst.resizeScheduler.detach();
     inst.term.element?.remove();
     inst.attachedContainer = null;
-    this.writer.setAttached(nodeId, false);
-    api.setAgentOutputBackground(nodeId, true);
+    this.applyOutputForeground(nodeId, inst, false);
     terminalWebglPool.release(`agent:${nodeId}`);
     // Issue #2833 — the matching detach counter.
     bumpRendererActivity('terminal_detach');
@@ -419,11 +447,7 @@ export class TerminalRegistry {
     if (!inst || !inst.attachedContainer) return;
     measureAndFit(inst);
     const { cols, rows } = inst.term;
-    api.resizeAgent(nodeId, rows, cols).catch((err) => {
-      if (err !== 'Agent not running') {
-        console.error(`[TerminalRegistry] PTY size sync failed for node ${nodeId}:`, err);
-      }
-    });
+    resizePty(nodeId, inst, rows, cols, true);
   }
 
   dispose(nodeId: number): void {
@@ -587,6 +611,8 @@ export class TerminalRegistry {
         onFindRequest: null,
         useNativeClipboardPaste: false,
         win32InputMode,
+        lastResizeRequest: null,
+        outputForeground: false,
       };
 
       // The scheduler is owned as soon as the instance exists, so a deletion
@@ -705,11 +731,7 @@ export class TerminalRegistry {
       });
 
       term.onResize(({ cols, rows }) => {
-        api.resizeAgent(nodeId, rows, cols).catch(err => {
-          if (err !== 'Agent not running') {
-            console.error(`[TerminalRegistry] Resize failed for node ${nodeId}:`, err);
-          }
-        });
+        resizePty(nodeId, instance, rows, cols);
       });
 
       // `finally`, not a plain sequence: a throw from one unlisten must not skip

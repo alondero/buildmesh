@@ -33,6 +33,7 @@ interface NodeCardProps {
   /// When false (e.g. the maximized solo view), the card is not a drag target
   /// or handle — there's nothing to reorder against.
   draggable?: boolean;
+  terminalVisible?: boolean;
 }
 
 /// The single source of truth for an agent node's card: tinted header + agent
@@ -56,7 +57,7 @@ interface NodeCardProps {
 /// is a drop target; collision is rect/pointer-based, so the xterm canvas in
 /// the body never blocks a drop. We deliberately ignore the draggable transform
 /// (a DragOverlay renders the moving preview) and just dim the source instead.
-function NodeCardView({ nodeId, memberIds: memberIdsProp, isActive, onActivate, draggable = true }: NodeCardProps) {
+function NodeCardView({ nodeId, memberIds: memberIdsProp, isActive, onActivate, draggable = true, terminalVisible = true }: NodeCardProps) {
   const [keyboardSelection, setKeyboardSelection] = useState<{ nodeId: number; utility: boolean } | null>(null);
   const [focusRequest, setFocusRequest] = useState(0);
   const [dismissedOverlayKey, setDismissedOverlayKey] = useState<string | null>(null);
@@ -252,11 +253,11 @@ function NodeCardView({ nodeId, memberIds: memberIdsProp, isActive, onActivate, 
           <Suspense fallback={<span className="p-2 text-text-muted">Loading terminal…</span>}>
             <BuildRunTerminal key={`${node.id}-${selectedUtilityMode}`} sessionId={node.id}
               mode={selectedUtilityMode} useWorktree={node.use_worktree} focusOnAttach={focusOnAttach}
-              focusRequest={focusRequest} />
+              focusRequest={focusRequest} terminalVisible={terminalVisible} />
           </Suspense>
         ) : (
           <>
-            <AgentTerminal key={node.id} nodeId={node.id} provider={node.provider} focusOnAttach={focusOnAttach} focusRequest={focusRequest} />
+            <AgentTerminal key={node.id} nodeId={node.id} provider={node.provider} focusOnAttach={focusOnAttach} focusRequest={focusRequest} terminalVisible={terminalVisible} />
             {!isClosing && isOverlayStatus(node.status) && dismissedOverlayKey !== `${node.id}:${node.status}` && (
               <NodeTerminalOverlay
                 node={node}
@@ -304,5 +305,6 @@ export const NodeCard = memo(NodeCardView, (previous, next) =>
   previous.nodeId === next.nodeId
   && previous.isActive === next.isActive
   && previous.draggable === next.draggable
+  && (previous.terminalVisible ?? true) === (next.terminalVisible ?? true)
   && previous.onActivate === next.onActivate
   && sameMemberIds(previous.memberIds ?? [previous.nodeId], next.memberIds ?? [next.nodeId]));
