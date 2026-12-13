@@ -189,6 +189,52 @@ pub(crate) async fn spawn_with_intent(
     spawn_with_intent_from(store.as_ref(), app, request).await
 }
 
+pub(super) trait SpawnEffects {
+    fn run_phases<'a>(
+        &'a self,
+        claim: &'a SpawnInFlightClaim,
+        opts: SpawnOptions,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), String>> + Send + 'a>>;
+
+    fn report_failure(&self, node_id: i64, is_resume_intent: bool, error: &str);
+    fn deliver_typed_prompt(&self, node_id: i64, provider: crate::models::Provider, prompt: String);
+    fn emit_spawn_completed(&self, node_id: i64);
+}
+
+struct AppSpawnEffects<'a> {
+    app: &'a tauri::AppHandle,
+}
+
+impl SpawnEffects for AppSpawnEffects<'_> {
+    fn run_phases<'a>(
+        &'a self,
+        claim: &'a SpawnInFlightClaim,
+        opts: SpawnOptions,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), String>> + Send + 'a>> {
+        Box::pin(spawn_agent_inner(self.app, claim, opts))
+    }
+
+    fn report_failure(&self, node_id: i64, is_resume_intent: bool, error: &str) {
+        report_spawn_failure(self.app, node_id, is_resume_intent, error);
+    }
+
+    fn deliver_typed_prompt(
+        &self,
+        node_id: i64,
+        provider: crate::models::Provider,
+        prompt: String,
+    ) {
+        super::startup_prompt::deliver_after_boot(self.app.clone(), node_id, provider, prompt);
+    }
+
+    fn emit_spawn_completed(&self, node_id: i64) {
+        let _ = self.app.emit_ipc(
+            "node-spawn-completed",
+            crate::commands::agent::NodeSpawnCompletedPayload { node_id },
+        );
+    }
+}
+
 /// Explicit-store path — the caller owns the store.
 ///
 /// `store` is the preferences store whose profile directory the handover
@@ -199,6 +245,14 @@ pub(crate) async fn spawn_with_intent_from(
     store: Option<&crate::preferences::PreferencesStore>,
     app: &tauri::AppHandle,
     request: SpawnRequest,
+) -> Result<SpawnOutcome, String> {
+    spawn_with_intent_inner(store, request, &AppSpawnEffects { app }).await
+}
+
+pub(super) async fn spawn_with_intent_inner<E: SpawnEffects + Sync>(
+    store: Option<&crate::preferences::PreferencesStore>,
+    request: SpawnRequest,
+    effects: &E,
 ) -> Result<SpawnOutcome, String> {
     let SpawnRequest {
         node_id,
@@ -365,7 +419,7 @@ pub(crate) async fn spawn_with_intent_from(
     let prefill = match prefill_result {
         Ok(prefill) => prefill,
         Err(error) => {
-            report_spawn_failure(app, node_id, is_resume_intent, &error);
+            effects.report_failure(node_id, is_resume_intent, &error);
             return Err(error);
         }
     };
@@ -399,7 +453,7 @@ pub(crate) async fn spawn_with_intent_from(
         })
         .await
         {
-            report_spawn_failure(app, node_id, is_resume_intent, &error);
+            effects.report_failure(node_id, is_resume_intent, &error);
             return Err(error);
         }
     }
@@ -410,56 +464,56 @@ pub(crate) async fn spawn_with_intent_from(
         // their new id fill-only after launch; retaining an old id here would
         // make the next startup resume the wrong conversation.
         if let Err(error) = db::clear_cli_session_id(node_id).map_err(|e| e.to_string()) {
-            report_spawn_failure(app, node_id, is_resume_intent, &error);
+            effects.report_failure(node_id, is_resume_intent, &error);
             return Err(error);
         }
     }
 
-    let result = spawn_agent_inner(
-        app,
-        &claim,
-        SpawnOptions {
-            session_id: node_id,
-            provider,
-            resume,
-            // Issue #1550 — the intent's cause decides the resume flag
-            // shape. Only `Resume` intents carry a meaningful cause; a
-            // fresh spawn records `Explicit` so an accidental
-            // `resume: Some(..)` on a non-resume intent still composes the
-            // in-place resume args rather than a fork.
-            resume_cause,
-            rows: terminal_size.rows,
-            cols: terminal_size.cols,
-            prefill,
-            node: Some(node.clone()),
-            // Issue #1358: per-spawn extra_args ride the explicit layer
-            // through to launch, where `resolve_spawn_config`
-            // capability-masks them against `HarnessCapabilities
-            // .supports_extra_args` (Terminal drops; every interactive
-            // harness keeps).
-            explicit_extra_args: explicit.extra_args,
-            // Cascade layer-1 overrides flow through verbatim. Empty /
-            // whitespace-only values are normalised at `cascade_inputs_for`
-            // in `command` so the cascade falls through to the next layer
-            // rather than forwarding a synthetic blank arg to the harness
-            // (issue #1148 AC #32 + #1155 AC #3).
-            explicit_model: explicit.model,
-            explicit_effort: explicit.effort,
-            explicit_agent: explicit.agent,
-            // #1219: per-step wall-clock budget from the AST.
-            // Threaded into SpawnOptions → LaunchParams so the launch
-            // phase logs it (and a future process-level watchdog can
-            // consume it without re-deriving from the AST). Circuit-level
-            // enforcement reads the graph node in `observe_waits`.
-            // `Some(0)` is collapsed to `None` at the carrier seam
-            // (`resolve_circuit_spawn_inputs` for circuit authors,
-            // `ExplicitSpawnOverrides` for direct spawn requests) so
-            // we never wire an instant-expiry timeout through.
-            explicit_timeout_seconds: explicit.timeout_seconds,
-            worktree_policy,
-        },
-    )
-    .await;
+    let result = effects
+        .run_phases(
+            &claim,
+            SpawnOptions {
+                session_id: node_id,
+                provider,
+                resume,
+                // Issue #1550 — the intent's cause decides the resume flag
+                // shape. Only `Resume` intents carry a meaningful cause; a
+                // fresh spawn records `Explicit` so an accidental
+                // `resume: Some(..)` on a non-resume intent still composes the
+                // in-place resume args rather than a fork.
+                resume_cause,
+                rows: terminal_size.rows,
+                cols: terminal_size.cols,
+                prefill,
+                node: Some(node.clone()),
+                // Issue #1358: per-spawn extra_args ride the explicit layer
+                // through to launch, where `resolve_spawn_config`
+                // capability-masks them against `HarnessCapabilities
+                // .supports_extra_args` (Terminal drops; every interactive
+                // harness keeps).
+                explicit_extra_args: explicit.extra_args,
+                // Cascade layer-1 overrides flow through verbatim. Empty /
+                // whitespace-only values are normalised at `cascade_inputs_for`
+                // in `command` so the cascade falls through to the next layer
+                // rather than forwarding a synthetic blank arg to the harness
+                // (issue #1148 AC #32 + #1155 AC #3).
+                explicit_model: explicit.model,
+                explicit_effort: explicit.effort,
+                explicit_agent: explicit.agent,
+                // #1219: per-step wall-clock budget from the AST.
+                // Threaded into SpawnOptions → LaunchParams so the launch
+                // phase logs it (and a future process-level watchdog can
+                // consume it without re-deriving from the AST). Circuit-level
+                // enforcement reads the graph node in `observe_waits`.
+                // `Some(0)` is collapsed to `None` at the carrier seam
+                // (`resolve_circuit_spawn_inputs` for circuit authors,
+                // `ExplicitSpawnOverrides` for direct spawn requests) so
+                // we never wire an instant-expiry timeout through.
+                explicit_timeout_seconds: explicit.timeout_seconds,
+                worktree_policy,
+            },
+        )
+        .await;
 
     let outcome = match result {
         Ok(()) => {
@@ -467,17 +521,14 @@ pub(crate) async fn spawn_with_intent_from(
                 claim.mark_succeeded();
             }
             if let Some(prompt) = typed_prompt {
-                super::startup_prompt::deliver_after_boot(app.clone(), node_id, provider, prompt);
+                effects.deliver_typed_prompt(node_id, provider, prompt);
             }
             let refreshed = db::get_agent_node_by_id(node_id).map_err(|e| e.to_string())?;
-            let _ = app.emit_ipc(
-                "node-spawn-completed",
-                crate::commands::agent::NodeSpawnCompletedPayload { node_id },
-            );
+            effects.emit_spawn_completed(node_id);
             Ok(SpawnOutcome::Started(refreshed))
         }
         Err(error) => {
-            report_spawn_failure(app, node_id, is_resume_intent, &error);
+            effects.report_failure(node_id, is_resume_intent, &error);
             Err(error)
         }
     };
