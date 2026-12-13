@@ -1088,13 +1088,13 @@ describe('useAgentNodeStore', () => {
       expect(useAgentNodeStore.getState().nodesById[node.id]?.status).toBe('spawning');
     });
 
-    it('an idle poll cannot re-arm a pending launch (#2295)', async () => {
+    it('a backend spawning poll during a pending launch (#2295, #3046)', async () => {
       const node = makeNode({ id: 2298 });
       seedAgentNodes([node]);
       let resolve!: () => void;
       mockInvoke.mockImplementation((cmd: string) => {
         if (cmd === 'spawn_agent') return new Promise<void>(done => { resolve = done; });
-        if (cmd === 'list_agent_nodes') return Promise.resolve([node]);
+        if (cmd === 'list_agent_nodes') return Promise.resolve([{ ...node, status: 'spawning' }]);
         return Promise.resolve([]);
       });
       const pending = useAgentNodeStore.getState().spawnAgent(node.id, 'anthropic');
@@ -1163,6 +1163,25 @@ describe('useAgentNodeStore', () => {
 
       expect(useAgentNodeStore.getState().nodesById[42]?.status).toBe('error');
       expect(useAgentNodeStore.getState().error).toContain('pty failed');
+    });
+
+    it('shows the backend status when a snapshot says idle after a failed spawn (#3046)', async () => {
+      const existing = makeNode({ id: 3046, provider: 'anthropic', status: 'idle' });
+      useAgentNodeStore.setState({ nodesById: { [existing.id]: existing }, nodeIds: [existing.id] });
+      mockInvoke.mockImplementation((cmd: string) => {
+        if (cmd === 'spawn_agent') return Promise.reject(new Error('pty failed'));
+        if (cmd === 'list_agent_nodes') return Promise.resolve([existing]);
+        return Promise.resolve([]);
+      });
+
+      await expect(
+        useAgentNodeStore.getState().spawnAgent(existing.id, 'anthropic', { prefill: 'go' }),
+      ).rejects.toThrow('pty failed');
+      expect(useAgentNodeStore.getState().nodesById[existing.id]?.status).toBe('error');
+
+      await useAgentNodeStore.getState().fetchAgentNodes();
+
+      expect(useAgentNodeStore.getState().nodesById[existing.id]?.status).toBe('idle');
     });
   });
 

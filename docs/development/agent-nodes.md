@@ -13,8 +13,8 @@ interface and selector hooks stay in the store. `types.ts` defines the shared
 state contract; `reconciliation.ts` owns row and Circuit ownership comparison.
 
 The store creates one optimistic field ledger and one runtime object per store
-instance. Lifecycle, removal and refresh paths share the same spawn tokens,
-failed-spawn set and node revision fence. Slices receive that ownership rather
+instance. Lifecycle, removal and refresh paths share the same spawn tokens
+and node revision fence. Slices receive that ownership rather
 than creating independent ledgers or refresh clocks. Listener registration and
 snapshot reconciliation remain at the composition root.
 
@@ -72,7 +72,12 @@ from overwriting each other:
   read beside `list_agent_nodes`; a failure keeps their last known state.
 - **Spawn ordering.** `spawnAgent` flips `idle`/`error`/`suspended`/`lost` to
   `spawning` before its first await, so the Terminal's idle auto-spawn cannot
-  start a second spawn. The list refresh after a launch is independent of the
+  start a second spawn. The backend records the launch in the row itself:
+  prepare writes `spawning` after its stale-process kill (before provision),
+  and a failed launch persists `error` with the reason, so a snapshot is
+  authoritative and `fetchAgentNodes` stores the row it received rather than
+  correcting an `idle` backend status from client-side spawn state
+  (issue #3046). The list refresh after a launch is independent of the
   launch result. `regenerateAgentNode` refetches instead of patching, because
   the row it returns is the pre-spawn snapshot.
 - **Row removal is one transition.** `withoutRow` removes the id from

@@ -440,6 +440,22 @@ fn committed_worktree_mode_defaults_match_the_rust_default() {
 }
 
 #[test]
+fn prepare_records_spawning_after_the_stale_kill() {
+    let src = include_str!("prepare.rs");
+    let kill = src
+        .find("kill_agent(session_id)")
+        .expect("prepare must kill stale processes before launching");
+    let spawning = src
+        .find("on_spawn_started")
+        .expect("prepare must record the in-flight spawn (on_spawn_started)");
+    assert!(
+        kill < spawning,
+        "the Spawning write must follow the stale-process kill, which \
+         writes Idle unconditionally and would erase an earlier write"
+    );
+}
+
+#[test]
 #[ignore = "regenerates the committed worktree mode defaults artifact"]
 fn write_the_committed_worktree_mode_defaults() {
     let path = worktree_mode_defaults_path();

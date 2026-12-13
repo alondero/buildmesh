@@ -388,7 +388,7 @@ pub(crate) async fn spawn_with_intent_from(
         };
         // Explicit user overrides become the next saved launch; absent overrides
         // preserve the snapshot without consulting today's defaults or routes.
-        crate::commands::run_blocking("resolve_launch_snapshot", move || {
+        if let Err(error) = crate::commands::run_blocking("resolve_launch_snapshot", move || {
             let resolved =
                 crate::preferences::launch_configurations::resolve_snapshot(&plan, &overrides)?;
             crate::db::set_node_launch_snapshot(
@@ -397,7 +397,11 @@ pub(crate) async fn spawn_with_intent_from(
             )
             .map_err(String::from)
         })
-        .await?;
+        .await
+        {
+            report_spawn_failure(app, node_id, is_resume_intent, &error);
+            return Err(error);
+        }
     }
 
     if intent_replaces_conversation(&intent) {
@@ -405,7 +409,10 @@ pub(crate) async fn spawn_with_intent_from(
         // may survive it. In particular, self-assigning providers persist
         // their new id fill-only after launch; retaining an old id here would
         // make the next startup resume the wrong conversation.
-        db::clear_cli_session_id(node_id).map_err(|e| e.to_string())?;
+        if let Err(error) = db::clear_cli_session_id(node_id).map_err(|e| e.to_string()) {
+            report_spawn_failure(app, node_id, is_resume_intent, &error);
+            return Err(error);
+        }
     }
 
     let result = spawn_agent_inner(
