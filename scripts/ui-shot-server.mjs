@@ -59,8 +59,7 @@ export async function stopDevServer(child) {
   if (!child?.pid) return;
 
   if (!hasExited(child)) {
-    child.kill();
-    await new Promise((resolvePromise) => {
+    const waitForClose = () => new Promise((resolvePromise) => {
       let settled = false;
       const finish = () => {
         if (settled) return;
@@ -71,6 +70,12 @@ export async function stopDevServer(child) {
       const timeout = setTimeout(finish, DEV_SERVER_STOP_MS);
       child.once('close', finish);
     });
+    child.kill();
+    await waitForClose();
+    if (!hasExited(child)) {
+      child.kill('SIGKILL');
+      await waitForClose();
+    }
   }
   // Never remove a cache while its owner may still be writing it.
   if (hasExited(child) && caches.has(child)) {
