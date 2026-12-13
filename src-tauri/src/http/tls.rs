@@ -3,6 +3,7 @@
 //! a validated, owner-only generation through one atomic pointer. Legacy flat
 //! files are migrated on first use; explicit reset rotates the trust anchor.
 //! All multi-file writes below run inside an unpublished staging directory.
+#![cfg_attr(test, allow(deprecated))]
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::path::Path;
@@ -571,7 +572,7 @@ pub fn acceptor_from(cert: &SelfSignedCert) -> Result<TlsAcceptor, rustls::Error
     let key_der = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(cert.key_der.clone()));
 
     let config = rustls::ServerConfig::builder_with_provider(Arc::new(
-        rustls::crypto::ring::default_provider(),
+        crate::services::http_client::crypto_provider(),
     ))
     .with_safe_default_protocol_versions()?
     .with_no_client_auth()

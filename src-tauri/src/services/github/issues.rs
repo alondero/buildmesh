@@ -236,6 +236,7 @@ static MARKDOWN_CODE_RE: Lazy<Regex> = Lazy::new(|| {
 /// there's no match, so the common case (no links, no code spans)
 /// is allocation-free apart from the `cleaned` join in the
 /// short-circuit above.
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn parse_blocked_by(body: &str) -> Vec<i64> {
     parse_blocked_by_for(body, None)
 }

@@ -144,6 +144,7 @@ pub fn is_valid_port(port: u16) -> bool {
 ///
 /// A blank value, a non-number, and a privileged port are all "not a port":
 /// an unusable value must not become one.
+#[cfg(any(test, debug_assertions, feature = "dev-tools"))]
 pub fn parse_port(raw: &str) -> Option<u16> {
     let port = raw.trim().parse::<u16>().ok()?;
     is_valid_port(port).then_some(port)

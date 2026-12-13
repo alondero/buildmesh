@@ -96,6 +96,7 @@ fn parse_str(s: String) -> Option<String> {
 /// entrypoints derive `use_worktree` from the folder's repository and call
 /// [`create_mesh_with_worktree`] so a mesh over a non-repository folder does
 /// not boot promising worktrees it cannot cut.
+#[cfg(any(test, debug_assertions, feature = "dev-tools"))]
 pub fn create_mesh(name: &str, path: &str) -> SqlResult<Mesh> {
     let db = write_conn();
     create_mesh_inner(&db, name, path)
@@ -135,6 +136,7 @@ pub fn create_mesh_with_base_ref_and_worktree(
 /// the process-global writer connection; this helper takes an explicit
 /// `&Connection` so parallel tests can each operate against their own
 /// in-memory DB without contending on the global mutex (issue #1691).
+#[cfg(any(test, debug_assertions, feature = "dev-tools"))]
 pub(crate) fn create_mesh_inner(db: &Connection, name: &str, path: &str) -> SqlResult<Mesh> {
     create_mesh_with_base_ref_inner(db, name, path, "origin/main", true)
 }
