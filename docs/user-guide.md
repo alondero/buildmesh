@@ -479,7 +479,7 @@ panel. Its **Lifecycle** view lists agents from every repository; in the
 **All lifecycle states** dropdown, choose **Needs attention**, **Error**,
 **Lost** or **Suspended** to list exactly those. Each of those rows opens that
 agent's terminal, and offers **Retry** for a failed or lost one and **Resume**
-for a paused one.
+for a paused one that has a saved session identity.
 
 Beside the view switcher, the sliders button opens **Filters and sort** for
 name, provider, status, sort and direction. Type in **Filter by name** to narrow
