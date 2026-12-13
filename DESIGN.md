@@ -146,12 +146,15 @@ not use `text-muted` for information the user needs to act on — that is what
 | Token | Dark | Light | Use |
 |---|---|---|---|
 | `accent-cyan` | `#00d4ff` | `#0891b2` | Brand, focus rings, active states, interactive links |
+| `accent-cyan-strong` | `#00d4ff` | `#155e75` | The cyan **as text** — Circuits trigger-category labels |
 | `accent-cyan-dim` / `-glow` | 15% / 8% alpha | same hue | Selected fills, hover washes |
 | `accent-blue` | `#0ea5e9` | `#0284c7` | Pressed/deep step of the accent |
 | `accent-violet` | `#8b5cf6` | `#7c3aed` | AI/agent actions only (spawn, autopilot, rename suggestion) |
 | `accent-violet-strong` | `#c4b5fd` | `#5b21b6` | The violet **as text** — labels and links on agent actions |
 | `accent-green` | `#22c55e` | `#16a34a` | Success / diff-added |
+| `status-success-strong` | `#22c55e` | `#166534` | The green **as text** — Circuits action-category labels |
 | `accent-amber` | `#f59e0b` | `#d97706` | Warning / diff-modified / needs attention |
+| `status-warning-strong` | `#f59e0b` | `#92400e` | The amber **as text** — Circuits gate-category labels |
 | `accent-red` | `#ef4444` | `#dc2626` | Error / diff-deleted / destructive |
 
 On light backgrounds the accents darken one step (cyan-500 → cyan-600 etc.)
@@ -181,6 +184,19 @@ wash. All of them are the graphic accent by design.
 and pins each non-diff violet text pair — the strong step passes, the graphic
 accent fails — and pins the two violet labels that sit outside the node header
 on their own surfaces.
+
+**Circuits category labels are text, so every category has a text-safe
+step** (issue #2781). `categoryAccent()` in `circuitGraphModel.ts` separates
+the graphic step (glyph, stripe, border) from the label step for all four
+categories: `accent-cyan-strong`, `status-success-strong`,
+`status-warning-strong` and `accent-violet-strong`. In the dark theme the
+cyan, green and amber graphic steps already clear AA, so their text steps
+coincide with the graphic step there; in the light theme each text step is
+the 800 step of its hue, because the 700 step still measured under 4.5:1 on
+the node card's category stripe. The same contrast suite pins every category
+label on the card title strip, the inspector, the node palette and the
+quick-connect menu (hover included), in both themes, and asserts the graphic
+accent fails the card-strip pair in the light theme.
 
 The rule is enforced on changed lines as well as measured at render time:
 `scripts/check-violet-text.mjs` fails `npm run check:agent` and CI when an
@@ -762,7 +778,10 @@ specificity and import order; custom properties don't.
   both themes, over the palette and the corners of the RGB cube (issue #2737).
   The violet labels that live outside the node header — the Agent History
   worktree name and the Circuits join-category label — are measured on their
-  own surfaces, the card's accent stripe included (issue #2745).
+  own surfaces, the card's accent stripe included (issue #2745). The other
+  three Circuits category labels (trigger, action, gate) are measured on the
+  same five surfaces, with their `-strong` text steps asserted to pass where
+  the graphic accents fail in the light theme (issue #2781).
   The same suite measures the Probe header's Mesh wash over the app backing
   surface and its subject hover fill, reading the text tokens and wash alpha
   from the component source (issue #2791).

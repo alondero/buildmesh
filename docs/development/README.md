@@ -216,7 +216,10 @@ when a path named in a skill does not exist.
   pins the Review label, the automation chip, the resume glyph, the review
   dialog's primary action and the other violet-text surfaces in both themes
   (issue #2737), plus the violet labels outside the node header — the Agent
-  History worktree name and the Circuits join-category label (issue #2745).
+  History worktree name and the Circuits join-category label (issue #2745) —
+  and all four Circuits category labels on their five surfaces, where the
+  trigger, action and gate graphics fail in the light theme and their
+  `-strong` text steps pass (issue #2781).
   `tests/unit/diff-status-contrast.test.ts` recomposes the renamed
   diff-status letter's translucent chip and pins its text-safe violet step
   in both themes (issue #2742).

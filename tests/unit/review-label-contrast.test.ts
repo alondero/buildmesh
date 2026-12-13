@@ -296,15 +296,28 @@ const archiveWorktreeToken = foregroundToken(
   /text-micro text-(accent-violet(?:-strong)?) font-mono/,
   'the Agent History worktree name class',
 );
-/**
- * The label colour of the Circuits "join" category — the one category whose
- * palette accent is also a text colour.
- */
-const joinCategoryToken = (() => {
-  const match = /case 'join':[\s\S]*?text: 'text-(accent-violet(?:-strong)?)'/.exec(CIRCUIT_GRAPH_MODEL);
-  if (!match) throw new Error('Could not find the join category label class in circuitGraphModel.ts');
+const CIRCUIT_CATEGORIES = ['trigger', 'action', 'gate', 'join'] as const;
+type CircuitCategory = (typeof CIRCUIT_CATEGORIES)[number];
+
+function categoryClassToken(category: CircuitCategory, field: 'graphic' | 'text'): string {
+  const match = new RegExp(`case '${category}':[\\s\\S]*?${field}: 'text-([a-z0-9-]+)'`).exec(
+    CIRCUIT_GRAPH_MODEL,
+  );
+  if (!match) {
+    throw new Error(`Could not find the ${category} category ${field} class in circuitGraphModel.ts`);
+  }
   return match[1];
-})();
+}
+
+const CIRCUIT_CATEGORY_TOKENS: Array<{
+  category: CircuitCategory;
+  graphicToken: string;
+  textToken: string;
+}> = CIRCUIT_CATEGORIES.map(category => ({
+  category,
+  graphicToken: categoryClassToken(category, 'graphic'),
+  textToken: categoryClassToken(category, 'text'),
+}));
 
 /** The header tint: `${meshColor.hex}14` — 8% of the Mesh colour. */
 const headerTintAlpha = (() => {
@@ -707,21 +720,15 @@ describe('the Agent History worktree name (#2745)', () => {
   });
 });
 
-describe('the Circuits join-category label (#2745)', () => {
-  /**
-   * The join category is the one whose palette accent is also a text colour,
-   * and its label sits on four surfaces: the node card's category stripe, the
-   * inspector, the node palette and the quick-connect menu (at rest and on
-   * hover). The stripe is a *composed* surface — the category wash over the
-   * card — so the label is measured against the composition, not the token.
-   */
+describe('the Circuits category labels (#2745, #2781)', () => {
   const SURFACES: Array<{
     name: string;
-    surface: (tokens: Map<string, string>) => Rgb;
+    surface: (tokens: Map<string, string>, graphicToken: string) => Rgb;
   }> = [
     {
       name: 'the node card title strip',
-      surface: tokens => over(token(tokens, 'accent-violet'), cardStripeAlpha, token(tokens, 'bg-card')),
+      surface: (tokens, graphicToken) =>
+        over(token(tokens, graphicToken), cardStripeAlpha, token(tokens, 'bg-card')),
     },
     {
       name: 'the inspector panel',
@@ -741,30 +748,50 @@ describe('the Circuits join-category label (#2745)', () => {
     },
   ];
 
-  it.each(SURFACES)('$name clears 4.5:1', ({ surface }) => {
-    for (const theme of ['dark', 'light'] as const) {
-      const tokens = theme === 'dark' ? DARK : LIGHT;
-      const ratio = contrastRatio(token(tokens, joinCategoryToken), surface(tokens));
-      expect(
-        ratio,
-        `${theme}: the join-category label — ${ratio.toFixed(2)}:1`,
-      ).toBeGreaterThanOrEqual(AA_BODY_TEXT);
+  it.each(CIRCUIT_CATEGORY_TOKENS)('$category: the label clears 4.5:1 on every surface', ({ category, graphicToken, textToken }) => {
+    for (const { name, surface } of SURFACES) {
+      for (const theme of ['dark', 'light'] as const) {
+        const tokens = theme === 'dark' ? DARK : LIGHT;
+        const ratio = contrastRatio(token(tokens, textToken), surface(tokens, graphicToken));
+        expect(
+          ratio,
+          `${theme}: the ${category}-category label (${textToken}) on ${name} — ${ratio.toFixed(2)}:1`,
+        ).toBeGreaterThanOrEqual(AA_BODY_TEXT);
+      }
     }
   });
 
-  it('uses the text-safe violet step', () => {
-    expect(joinCategoryToken).not.toBe('accent-violet');
+  it.each(CIRCUIT_CATEGORY_TOKENS)('$category: the label uses the text-safe step, not the graphic accent', ({ category, graphicToken, textToken }) => {
+    expect(
+      textToken,
+      `${category}: label token ${textToken} must differ from the graphic token ${graphicToken}`,
+    ).not.toBe(graphicToken);
   });
 
-  it('the baseline accent FAILS on the card title strip, so this check is not vacuous', () => {
-    for (const theme of ['dark', 'light'] as const) {
-      const tokens = theme === 'dark' ? DARK : LIGHT;
-      const baseline = token(tokens, 'accent-violet');
-      const ratio = contrastRatio(baseline, over(token(tokens, 'accent-violet'), cardStripeAlpha, token(tokens, 'bg-card')));
+  it.each(CIRCUIT_CATEGORY_TOKENS)(
+    '$category: the graphic accent FAILS on the card title strip in the light theme, so this check is not vacuous',
+    ({ category, graphicToken }) => {
+      const tokens = LIGHT;
+      const ratio = contrastRatio(
+        token(tokens, graphicToken),
+        over(token(tokens, graphicToken), cardStripeAlpha, token(tokens, 'bg-card')),
+      );
       expect(
         ratio,
-        `${theme}: the graphic accent on the card title strip — ${ratio.toFixed(2)}:1`,
+        `light: the ${category} graphic accent (${graphicToken}) on the card title strip — ${ratio.toFixed(2)}:1`,
       ).toBeLessThan(AA_BODY_TEXT);
-    }
+    },
+  );
+
+  it('join: the graphic accent also FAILS on the card title strip in the dark theme (#2745)', () => {
+    const tokens = DARK;
+    const ratio = contrastRatio(
+      token(tokens, 'accent-violet'),
+      over(token(tokens, 'accent-violet'), cardStripeAlpha, token(tokens, 'bg-card')),
+    );
+    expect(
+      ratio,
+      `dark: the join graphic accent on the card title strip — ${ratio.toFixed(2)}:1`,
+    ).toBeLessThan(AA_BODY_TEXT);
   });
 });
