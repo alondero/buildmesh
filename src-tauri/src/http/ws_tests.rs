@@ -954,7 +954,7 @@ async fn a_node_deleted_before_startup_is_refused_and_creates_no_channel() {
     // An isolated database with no node row at all: exactly what a restart
     // looks like to the socket handler.
     let db = crate::db::test_support::isolated();
-    let node_id = 7_000_001_i64;
+    let node_id = synthetic_node_id();
     let (url, server) = serve_terminal_ws(node_id, None, &db.handle(), 1);
 
     let (mut ws, _) = connect_async(&url).await.unwrap();

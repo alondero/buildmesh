@@ -2801,6 +2801,7 @@ test('a Rust file attached with #[path] selects the module that owns it', () => 
   assert.equal(moduleFor('src-tauri/src/agent/spawn/preflight.rs'), 'agent::spawn::preflight_tests');
   assert.equal(moduleFor('src-tauri/src/agent/spawn/reader.rs'), 'agent::spawn::reader_tests');
   assert.equal(moduleFor('src-tauri/src/agent/spawn/streams.rs'), 'agent::spawn::streams_tests');
+  assert.equal(moduleFor('src-tauri/src/commands/mesh.rs'), 'commands::mesh_tests');
   assert.equal(moduleFor('src-tauri/src/companion/runner.rs'), 'companion::tests');
   assert.equal(moduleFor('src-tauri/src/db/circuit/operator_push.rs'), 'db::circuit::operator_push_tests');
   // Files whose tests live in a suite that covers a whole subtree: the suite

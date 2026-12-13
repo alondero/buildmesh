@@ -281,4 +281,93 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn a_mesh_over_a_folder_without_a_repository_boots_with_worktrees_off() {
+        let _db = ensure_db();
+        let td = crate::env::test_helpers::TestDir::new("mesh-create-plain-folder");
+        assert!(
+            git2::Repository::discover(td.path()).is_err(),
+            "fixture precondition: temp dir must not sit inside a git repository"
+        );
+
+        let mesh =
+            crate::commands::mesh::create_mesh_blocking("plain", td.path().to_str().unwrap(), None)
+                .expect("create mesh over a plain folder");
+
+        assert!(
+            !mesh.use_worktree,
+            "a folder with no repository cannot back a Worktree Node"
+        );
+        assert_eq!(mesh.pre_spawn_pool_size, 0);
+        assert!(!crate::db::get_mesh_by_id(mesh.id).unwrap().use_worktree);
+    }
+
+    #[test]
+    fn a_mesh_over_a_repository_boots_with_worktrees_on() {
+        let _db = ensure_db();
+        let td = crate::env::test_helpers::TestDir::new("mesh-create-repo");
+        crate::env::test_helpers::init_repo_with_commit(td.path(), &[("file.txt", "repository\n")]);
+
+        let mesh =
+            crate::commands::mesh::create_mesh_blocking("repo", td.path().to_str().unwrap(), None)
+                .expect("create mesh over a repository");
+
+        assert!(mesh.use_worktree);
+        assert_eq!(mesh.pre_spawn_pool_size, 1);
+    }
+
+    #[test]
+    fn deleting_a_mesh_retires_every_cascaded_nodes_channel() {
+        let _db = ensure_db();
+        let (_, last) = crate::db::test_support::installed_node_id_range().unwrap();
+        let node_ids: Vec<i64> = (last - 2..=last).collect();
+        let mesh_id = {
+            let mesh =
+                crate::db::create_mesh("cascade", "C:/buildmesh-cascade").expect("create_mesh");
+            let conn = crate::db::write_conn();
+            for id in &node_ids {
+                conn.execute(
+                    "INSERT INTO agent_nodes (id, mesh_id, name, path, status) \
+                     VALUES (?1, ?2, ?3, ?4, 'idle')",
+                    (
+                        id,
+                        mesh.id,
+                        format!("cascade-{id}"),
+                        format!("C:/buildmesh-cascade/{id}"),
+                    ),
+                )
+                .expect("seed node with an explicit id");
+            }
+            mesh.id
+        };
+        for id in &node_ids {
+            crate::http::ws::ensure_pty_channel(*id);
+            crate::http::ws::send_pty_output(*id, b"live");
+        }
+        assert!(
+            node_ids
+                .iter()
+                .all(|id| !crate::http::ws::get_pty_history(*id).is_empty()),
+            "every seeded node must start with a channel and history"
+        );
+
+        crate::commands::mesh::delete_mesh_inner(mesh_id).expect("mesh delete should succeed");
+
+        for id in &node_ids {
+            crate::http::ws::ensure_pty_channel(*id);
+            crate::http::ws::send_pty_output(*id, b"after the delete");
+            assert!(
+                crate::http::ws::get_pty_history(*id).is_empty(),
+                "a cascaded node must not keep a PTY channel after its mesh is gone"
+            );
+            assert!(
+                matches!(
+                    crate::http::ws::subscribe_pty(*id).try_recv(),
+                    Err(tokio::sync::broadcast::error::TryRecvError::Closed)
+                ),
+                "a cascaded node must be fenced, not handed a fresh channel"
+            );
+        }
+    }
 }

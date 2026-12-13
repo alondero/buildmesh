@@ -1,7 +1,7 @@
 use super::*;
 use crate::agent::process::{AgentProcess, AgentProcessParams, InputQueueGauge};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 struct RunningAgent(i64);
 
@@ -82,7 +82,7 @@ async fn close_removes_only_its_node_preserves_files_and_can_be_retried() {
     let mut node = make_node("close-me");
     // Process registries are global even though each test's database is private.
     // Give this process its own id instead of registering the usual first row.
-    let process_id = 8_400_001;
+    let (_, process_id) = db::test_support::installed_node_id_range().unwrap();
     db::write_conn()
         .execute(
             "UPDATE agent_nodes SET id = ?1 WHERE id = ?2",
