@@ -473,7 +473,7 @@ test('a listed flake named after a runtime error can still be accepted (#2204)',
 test('real Cargo gate names a suite failure and reruns just that library test', async t => {
   const fixture = repo(t);
   fixture.put('src-tauri/Cargo.toml', '[package]\nname="harness-fixture"\nversion="0.1.0"\nedition="2021"\n');
-  fixture.put('src-tauri/src/lib.rs', '#[test] fn transient() { assert!(std::env::args().any(|arg| arg == "--exact") && std::env::var("BUILDMESH_TEST_ARTIFACT_OWNER").as_deref() == Ok("1")); }\n#[test] fn sibling() {}\n');
+  fixture.put('src-tauri/src/lib.rs', '#[test] fn transient() { assert!(std::env::args().any(|arg| arg == "--exact") && std::env::var("BUILDMESH_TEST_ARTIFACT_OWNER").as_deref() == Ok("1")); }\n#[test] fn stamped() { assert!(std::env::var("BUILDMESH_TEST_ARTIFACT_OWNER").as_deref() == Ok("1")); }\n#[test] fn sibling() {}\n');
   const row = await runGate(fixture.cwd, { id: 'rust-tests', command: ['cargo', 'test'], cwd: 'src-tauri', tests: 'rust', rust: process.platform === 'win32', minutes: FIXTURE_GATE_MINUTES }, fixture.base, [], {
     CARGO_TARGET_DIR: join(fixture.cwd, 'src-tauri/target'),
     BUILDMESH_RUST_DEBUG_SYMBOLS: undefined,
@@ -483,8 +483,9 @@ test('real Cargo gate names a suite failure and reruns just that library test', 
     RUSTFLAGS: undefined,
   });
   assert.equal(row.outcome, 'FLAKY', JSON.stringify(row));
+  assert.equal(row.failures.length, 1, JSON.stringify(row.failures));
   assert.equal(row.failures[0].id, 'transient');
-  assert.equal(row.count, 1);
+  assert.equal(row.count, 2);
   assert.equal(row.failures[0].rerun.count, 1);
   assert.deepEqual(row.failures[0].rerun.command.slice(1), ['test', '--locked', '--lib', 'transient', '--', '--exact', '--test-threads=1']);
   if (process.platform === 'win32') {

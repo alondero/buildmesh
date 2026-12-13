@@ -459,6 +459,7 @@ export async function runGate(root, gate, base, paths = [], extraEnv = {}, { def
     delete env.BUILDMESH_PREFILL;
     delete env.NODE_TEST_CONTEXT;
     if (gate.tests === 'rust') env.BUILDMESH_TEST_REPORT = reportPath;
+    if (gate.tests === 'rust') env.BUILDMESH_TEST_ARTIFACT_OWNER = '1';
     const commandStarted = Date.now();
     const code = await runGuarded({ minutes: gate.minutes, killGraceSeconds: 2, log, label: gate.id, command, cwd: gate.cwd ? join(root, gate.cwd) : root, env, output: () => {} });
     result = { ...classify(gate, code, readFileSync(log, 'utf8'), paths), exitCode: code };
