@@ -434,9 +434,8 @@ export default function NodeList({
               <PulseDots />
             </div>
           ) : meshes.length === 0 ? (
-            <CenterNote>
-              No meshes configured. Add a mesh on your desktop app to get
-              started.
+            <CenterNote title="No meshes yet">
+              Add a repository in the desktop app and its meshes appear here.
             </CenterNote>
           ) : (
             <div

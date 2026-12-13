@@ -16,7 +16,8 @@
 
 import { spawn, type ChildProcess } from 'child_process';
 import { randomBytes } from 'crypto';
-import { mkdtempSync, readFileSync, rmSync } from 'fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'fs';
+import { rm } from 'fs/promises';
 import os from 'os';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -175,7 +176,26 @@ export function removeSpawnDataRoot(dataRoot: string): void {
   const relative = path.relative(temp, root);
   if (relative === '' || relative.startsWith('..') || path.isAbsolute(relative)) return;
   if (!path.basename(root).startsWith('buildmesh-e2e-')) return;
-  rmSync(root, { recursive: true, force: true });
+  try {
+    rmSync(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 });
+  } catch (error) {
+    console.warn(`removeSpawnDataRoot: leaving ${root} in temp: ${String(error)}`);
+  }
+}
+
+async function removeSpawnDataRootAsync(dataRoot: string): Promise<void> {
+  const root = path.resolve(dataRoot);
+  const temp = path.resolve(os.tmpdir());
+  const relative = path.relative(temp, root);
+  if (relative === '' || relative.startsWith('..') || path.isAbsolute(relative)) return;
+  if (!path.basename(root).startsWith('buildmesh-e2e-')) return;
+  for (let attempt = 0; attempt < 40; attempt++) {
+    if (!existsSync(root)) return;
+    await rm(root, { recursive: true, force: true }).catch(() => {});
+    if (!existsSync(root)) return;
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  console.warn(`removeSpawnDataRoot: leaving ${root} in temp after retries`);
 }
 
 /**
@@ -186,7 +206,7 @@ export function removeSpawnDataRoot(dataRoot: string): void {
  * With one, the failure surfaces through the returned handle and the
  * caller can decide to wait it out or bail.
  */
-export function spawnBuildmesh(): BuildmeshProcess {
+export function spawnBuildmesh(options: { cdpPort?: number } = {}): BuildmeshProcess {
   const dataRoot = mkdtempSync(path.join(os.tmpdir(), `buildmesh-e2e-${process.pid}-`));
   const profileDir = isolatedProfileDir(dataRoot);
   const bridgeToken = randomBytes(32).toString('hex');
@@ -201,6 +221,10 @@ export function spawnBuildmesh(): BuildmeshProcess {
     [BRIDGE_TOKEN_ENV]: bridgeToken,
     [PROFILE_DIR_ENV]: profileDir,
   };
+  if (options.cdpPort !== undefined) {
+    env.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = `--remote-debugging-port=${options.cdpPort}`;
+    env.BUILDMESH_DISABLE_CRASH_WATCHDOG = '1';
+  }
 
   const child = spawn(EXE_PATH, [], {
     stdio: 'ignore',
@@ -272,7 +296,7 @@ export async function terminate(
       );
     }
   } finally {
-    removeSpawnDataRoot(proc.dataRoot);
+    await removeSpawnDataRootAsync(proc.dataRoot);
   }
 }
 

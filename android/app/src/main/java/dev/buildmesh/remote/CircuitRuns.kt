@@ -98,10 +98,10 @@ fun CircuitRunPanel(run: NodeCircuitRun, vm: BuildmeshViewModel, openTerminal: (
             })
             need.detail?.let { Text(it, color = MeshColors.secondary) }
             when (need.kind) {
-                "approval" -> OutlinedButton(enabled = !state.busy, onClick = { choose("approve", need.step) }) { Text("Approve…") }
-                "input" -> need.agent_node_id?.let { id -> OutlinedButton(onClick = { openTerminal(id) }) { Text("Open terminal to answer") } }
+                "approval" -> OutlinedButton(colors = buildmeshSecondaryButtonColors(), enabled = !state.busy, onClick = { choose("approve", need.step) }) { Text("Approve…") }
+                "input" -> need.agent_node_id?.let { id -> OutlinedButton(colors = buildmeshSecondaryButtonColors(), onClick = { openTerminal(id) }) { Text("Open terminal to answer") } }
                 "unverified" -> need.actions.forEach { action ->
-                    OutlinedButton(enabled = !state.busy, onClick = {
+                    OutlinedButton(colors = buildmeshSecondaryButtonColors(), enabled = !state.busy, onClick = {
                         if (action == "recheck") vm.action { it.actOnCircuit(CircuitDecision(run.run_id, run.revision, "outcome", need.step.node_id, need.step.attempt, action), "Checked again from the phone.") }
                         else choose("outcome", need.step, action)
                     }) { Text(checkpointLabels[action] ?: action) }
@@ -111,7 +111,7 @@ fun CircuitRunPanel(run: NodeCircuitRun, vm: BuildmeshViewModel, openTerminal: (
         run.recovery?.let { recovery ->
             Text("Run Recovery", style = MaterialTheme.typography.titleSmall)
             recovery.options.forEach { option ->
-                if (option.available) OutlinedButton(enabled = !state.busy, onClick = {
+                if (option.available) OutlinedButton(colors = buildmeshSecondaryButtonColors(), enabled = !state.busy, onClick = {
                     val next = CircuitDecision(run.run_id, run.revision, "recover", recovery.node_id, recovery.attempt, option.action)
                     if (option.action == "retry") vm.action { it.actOnCircuit(next, "") }
                     else { reason = ""; decision = next }
@@ -177,7 +177,7 @@ fun StartReviewButton(nodeId: Long, vm: BuildmeshViewModel) {
         catch (e: CancellationException) { throw e }
         catch (e: Exception) { readError = friendlyError(e); vm.report(e) }
     }
-    OutlinedButton(enabled = !state.busy, onClick = { vm.dismissError(); reviewer = ""; open = true }, modifier = Modifier.fillMaxWidth()) { Text("Start review…") }
+    OutlinedButton(colors = buildmeshSecondaryButtonColors(), enabled = !state.busy, onClick = { vm.dismissError(); reviewer = ""; open = true }, modifier = Modifier.fillMaxWidth()) { Text("Start review…") }
     if (open) AlertDialog(onDismissRequest = { if (!state.busy) open = false }, title = { Text("Start review") },
         text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (readError.isNotEmpty()) {

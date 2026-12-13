@@ -14,6 +14,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebView
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
@@ -63,7 +64,10 @@ class TerminalRenderingTest {
             val vm = BuildmeshViewModel(app)
             try {
                 compose.setContent { BuildmeshTheme { TerminalPane(api, 7, vm) } }
-                compose.waitUntil(10000) { compose.onAllNodesWithText("Connected").fetchSemanticsNodes().isNotEmpty() }
+                compose.waitUntil(10000) {
+                    compose.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Connected"))
+                        .fetchSemanticsNodes().isNotEmpty()
+                }
                 lateinit var view: WebView
                 compose.runOnUiThread { view = webView(compose.activity.window.decorView) ?: error("Native terminal missing") }
                 // Block the browser activity while checking the real WebView
@@ -147,7 +151,10 @@ class TerminalRenderingTest {
             val vm = BuildmeshViewModel(app)
             try {
                 compose.setContent { BuildmeshTheme { TerminalPane(api, 7, vm) } }
-                compose.waitUntil(10000) { compose.onAllNodesWithText("Connected").fetchSemanticsNodes().isNotEmpty() }
+                compose.waitUntil(10000) {
+                    compose.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Connected"))
+                        .fetchSemanticsNodes().isNotEmpty()
+                }
                 lateinit var view: WebView
                 compose.runOnUiThread { view = webView(compose.activity.window.decorView) ?: error("Native terminal missing") }
                 try {

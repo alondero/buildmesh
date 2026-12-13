@@ -47,6 +47,8 @@ const hangingImportSteps = resolve(repoRoot, 'tests', 'integration', 'ui-shot-ha
 const recordingSteps = resolve(repoRoot, 'tests', 'integration', 'ui-shot-recording.steps.mjs');
 const idleAnimationSteps = resolve(repoRoot, 'tests', 'integration', 'ui-shot-idle-animation.steps.mjs');
 const meshChatWidthSteps = resolve(repoRoot, 'tests', 'integration', 'ui-shot-mesh-chat-width.steps.mjs');
+const semanticTurnBannerSteps = resolve(repoRoot, 'tests', 'integration', 'ui-shot-semantic-turn-banner.steps.mjs');
+const semanticTurnBannerFixtures = resolve(repoRoot, 'tests', 'integration', 'ui-shot-semantic-turn-banner.fixtures.mjs');
 
 async function freePort() {
   const server = createTcpServer();
@@ -263,6 +265,26 @@ describe('ui-shot mock mode', () => {
       expect(result.code, result.stderr).toBe(0);
       expect(result.stdout).toContain('PASS: the Activity summary states running, queued and attention work apart');
       expect((await stat(join(folder, 'circuit-activity.png'))).size).toBeGreaterThan(0);
+    } finally {
+      await rm(folder, { recursive: true, force: true });
+    }
+  }, TEST_DEADLINE_MS);
+
+  it('lets a person inspect the full permission request before approval at 240px, 380px and 500px in both themes', async () => {
+    const folder = await mkdtemp(join(tmpdir(), 'buildmesh-ui-shot-semantic-banner-'));
+    try {
+      const port = await freePort();
+      const result = await runUiShot([
+        '--out', join(folder, 'semantic-banner.png'),
+        '--mock',
+        '--serve',
+        '--mock-url', `http://127.0.0.1:${port}`,
+        '--fixtures', semanticTurnBannerFixtures,
+        '--steps', semanticTurnBannerSteps,
+      ]);
+      expect(result.code, result.stderr).toBe(0);
+      expect(result.stdout).toContain('PASS: the full permission request expands by keyboard, pointer and touch');
+      expect((await stat(join(folder, 'semantic-banner.png'))).size).toBeGreaterThan(0);
     } finally {
       await rm(folder, { recursive: true, force: true });
     }

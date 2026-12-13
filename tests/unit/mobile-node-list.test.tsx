@@ -2235,6 +2235,15 @@ describe("Agents screen", () => {
     );
   }
 
+  it("names an empty workspace before it explains the empty workspace", async () => {
+    mockApi([], { meshes: [] });
+    renderList();
+
+    const title = await screen.findByText("No meshes yet");
+    expect(title.tagName).toBe("STRONG");
+    expect(screen.getByText(/Add a repository in the desktop app/)).toBeTruthy();
+  });
+
   it("lists attention first, then each mesh without the nodes already shown", async () => {
     mockMixedWorkspace();
     renderList();

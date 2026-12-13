@@ -5,7 +5,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -88,11 +92,30 @@ fun UsageScreen(api: BuildmeshApi, vm: BuildmeshViewModel) {
 }
 
 @Composable
+private fun RowScope.UsageValue(text: String, color: Color = MeshColors.text) {
+    Text(text, style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+        color = color, textAlign = TextAlign.End, modifier = Modifier.weight(1f, fill = false))
+}
+
+@Composable
+private fun UsageRow(label: String, value: String) {
+    Row(
+        Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.Top,
+    ) {
+        Text(label, color = MeshColors.secondary, modifier = Modifier.weight(1f))
+        Spacer(Modifier.width(12.dp))
+        UsageValue(value)
+    }
+}
+
+@Composable
 private fun UsagePercent(label: String, value: Double?) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(label, modifier = Modifier.weight(1f))
-            Text(value?.let { String.format(Locale.getDefault(), "%.1f%%", it) } ?: "Unavailable")
+            UsageValue(value?.let { String.format(Locale.getDefault(), "%.1f%%", it) } ?: "Unavailable")
         }
         if (value != null) LinearProgressIndicator(progress = { (value / 100).toFloat().coerceIn(0f, 1f) },
             modifier = Modifier.fillMaxWidth(), color = when { value > 80 -> MeshColors.red; value > 60 -> MeshColors.amber; else -> MeshColors.accent })
@@ -106,7 +129,7 @@ private fun UsageReset(at: String) {
 
 @Composable
 private fun UsageAmountRow(label: String, value: Double?, unit: String) {
-    if (value != null) Text("$label: ${amount(value, unit)}")
+    if (value != null) UsageRow(label, amount(value, unit))
 }
 
 @Composable
@@ -144,13 +167,14 @@ fun UsageCard(row: JsonObject) {
                                 a.decimal("usedPercent")?.let { UsagePercent("Usage", it) }
                                 UsageReset(a.text("resetsAt"))
                             }
-                            "unlimited" -> Text("Unlimited")
+                            "unlimited" -> UsageRow("Limit", "Unlimited")
                             "managed_externally" -> Text("Managed by ${item.text("platform")}")
                             else -> Text("Unavailable")
                         }
                     }
                     if (windows.isEmpty() && explicit.isEmpty() && usage.objectAt("balance") == null) Text("Unavailable")
-                    if (usage.text("detail").isNotEmpty()) Text(usage.text("detail"), style = MaterialTheme.typography.bodySmall)
+                    if (usage.text("detail").isNotEmpty()) Text(usage.text("detail"),
+                        style = MaterialTheme.typography.bodySmall, color = MeshColors.secondary)
                 }
             }
             meter.decimal("cachedAt")?.let { Text("Last known value · ${usageTime(Instant.ofEpochSecond(it.toLong()).toString())}",

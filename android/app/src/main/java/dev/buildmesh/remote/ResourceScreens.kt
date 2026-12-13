@@ -89,7 +89,7 @@ private fun ArchiveResourceScreen(api: BuildmeshApi, meshId: Long, state: Remote
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(item.text("first_message").ifEmpty { "Archived session" }, style = MaterialTheme.typography.titleMedium)
                         Text("${item.text("branch")} · ${item.text("timestamp")}", color = MeshColors.secondary)
-                        Button(shape = MaterialTheme.shapes.small, enabled = !state.busy && options.isNotEmpty(), onClick = { selected = item }) { Text("Import and resume") }
+                        Button(colors = buildmeshButtonColors(), shape = MaterialTheme.shapes.small, enabled = !state.busy && options.isNotEmpty(), onClick = { selected = item }) { Text("Import and resume") }
                     }
                 }
             }
@@ -179,7 +179,7 @@ fun CreatePrScreen(api: BuildmeshApi, meshId: Long, nodeId: Long, vm: BuildmeshV
         OutlinedTextField(colors = buildmeshTextFieldColors(), enabled = !state.busy, value = title, onValueChange = { title = it; vm.saveDraft("pr-title-$nodeId", it) }, label = { Text("Title") }, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(colors = buildmeshTextFieldColors(), enabled = !state.busy, value = body, onValueChange = { body = it; vm.saveDraft("pr-body-$nodeId", it) }, label = { Text("Description") }, minLines = 4, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(colors = buildmeshTextFieldColors(), enabled = !state.busy && source != null, value = base, onValueChange = { base = it }, label = { Text("Base branch") }, modifier = Modifier.fillMaxWidth())
-        Button(shape = MaterialTheme.shapes.small, enabled = !state.busy && source != null && title.isNotBlank() && result.isEmpty(), onClick = {
+        Button(colors = buildmeshButtonColors(), shape = MaterialTheme.shapes.small, enabled = !state.busy && source != null && title.isNotBlank() && result.isEmpty(), onClick = {
             val previewed = source ?: return@Button
             vm.action { client ->
                 val auth = client.get("/api/gh/auth").obj()

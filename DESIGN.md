@@ -146,12 +146,15 @@ not use `text-muted` for information the user needs to act on — that is what
 | Token | Dark | Light | Use |
 |---|---|---|---|
 | `accent-cyan` | `#00d4ff` | `#0891b2` | Brand, focus rings, active states, interactive links |
+| `accent-cyan-strong` | `#00d4ff` | `#155e75` | The cyan **as text** — Circuits trigger-category labels |
 | `accent-cyan-dim` / `-glow` | 15% / 8% alpha | same hue | Selected fills, hover washes |
 | `accent-blue` | `#0ea5e9` | `#0284c7` | Pressed/deep step of the accent |
 | `accent-violet` | `#8b5cf6` | `#7c3aed` | AI/agent actions only (spawn, autopilot, rename suggestion) |
 | `accent-violet-strong` | `#c4b5fd` | `#5b21b6` | The violet **as text** — labels and links on agent actions |
 | `accent-green` | `#22c55e` | `#16a34a` | Success / diff-added |
+| `status-success-strong` | `#22c55e` | `#166534` | The green **as text** — Circuits action-category labels |
 | `accent-amber` | `#f59e0b` | `#d97706` | Warning / diff-modified / needs attention |
+| `status-warning-strong` | `#f59e0b` | `#92400e` | The amber **as text** — Circuits gate-category labels |
 | `accent-red` | `#ef4444` | `#dc2626` | Error / diff-deleted / destructive |
 
 On light backgrounds the accents darken one step (cyan-500 → cyan-600 etc.)
@@ -181,6 +184,19 @@ wash. All of them are the graphic accent by design.
 and pins each non-diff violet text pair — the strong step passes, the graphic
 accent fails — and pins the two violet labels that sit outside the node header
 on their own surfaces.
+
+**Circuits category labels are text, so every category has a text-safe
+step** (issue #2781). `categoryAccent()` in `circuitGraphModel.ts` separates
+the graphic step (glyph, stripe, border) from the label step for all four
+categories: `accent-cyan-strong`, `status-success-strong`,
+`status-warning-strong` and `accent-violet-strong`. In the dark theme the
+cyan, green and amber graphic steps already clear AA, so their text steps
+coincide with the graphic step there; in the light theme each text step is
+the 800 step of its hue, because the 700 step still measured under 4.5:1 on
+the node card's category stripe. The same contrast suite pins every category
+label on the card title strip, the inspector, the node palette and the
+quick-connect menu (hover included), in both themes, and asserts the graphic
+accent fails the card-strip pair in the light theme.
 
 The rule is enforced on changed lines as well as measured at render time:
 `scripts/check-violet-text.mjs` fails `npm run check:agent` and CI when an
@@ -529,9 +545,21 @@ it is updated too.
   (`disabled:bg-bg-card-hover disabled:text-text-muted`): the whole-control
   `opacity` fade drops the label to 2.07:1 on the light theme's white
   panel, because it fades the label and the fill together.
-- **Mobile:** `.btn-primary` (accent fill, `--on-accent` text), `.btn-ghost`,
-  `.chip-btn` (hairline chip). Touch targets are ≥ 44×44px — flex-center the
-  glyph inside an explicit box, don't pad your way to the size.
+- **Mobile:** `.btn-primary` rests at `--accent-rest` (the accent at 80%, the
+  same resting strength as `bg-accent-cyan/80`) and presses to `--accent-dim`;
+  the Android client's filled button takes the matching `MeshColors.accentRest`
+  through `buildmeshButtonColors()`. `.btn-ghost` and the Android outlined
+  button keep a **neutral** label (`--text-dim` / `text-secondary`), because
+  repeating the accent label down a column flattens the distinction the accent
+  draws between a primary action and the rest. A list card's compact spawn
+  control is **tonal** (`buildmeshTonalButtonColors()`), so the card's own
+  action does not compete with the screen's accent fill. A **form picker** —
+  the control that opens a list of choices and shows the one in force — wears
+  a text field's surface and hairline with a primary label
+  (`buildmeshSelectorColors()` and `buildmeshSelectorBorder`) rather than a
+  secondary button's outline. `.chip-btn` is a hairline chip. Touch targets
+  are ≥ 44×44px — flex-center the glyph inside an explicit box, don't pad your
+  way to the size.
 
 ### Probe selection controls
 
@@ -762,7 +790,10 @@ specificity and import order; custom properties don't.
   both themes, over the palette and the corners of the RGB cube (issue #2737).
   The violet labels that live outside the node header — the Agent History
   worktree name and the Circuits join-category label — are measured on their
-  own surfaces, the card's accent stripe included (issue #2745).
+  own surfaces, the card's accent stripe included (issue #2745). The other
+  three Circuits category labels (trigger, action, gate) are measured on the
+  same five surfaces, with their `-strong` text steps asserted to pass where
+  the graphic accents fail in the light theme (issue #2781).
   The same suite measures the Probe header's Mesh wash over the app backing
   surface and its subject hover fill, reading the text tokens and wash alpha
   from the component source (issue #2791).
@@ -872,6 +903,7 @@ its shorthand names but holds the **same values** as the desktop dark theme:
 | `--border` / `--border-strong` | `border-default` / `border-strong` |
 | `--text` / `--text-dim` / `--text-faint` | `text-primary` / `text-secondary` / `text-muted` |
 | `--accent` / `--accent-dim` / `--on-accent` | `accent-cyan` / `accent-blue` / `text-inverse` |
+| `--accent-rest` | `accent-cyan` at 80% — the desktop's resting filled-action strength |
 | `--green` / `--amber` / `--red` / `--violet` / `--violet-strong` | `accent-green` / `accent-amber` / `accent-red` / `accent-violet` / `accent-violet-strong` |
 | `--green-dim` / `--amber-dim` / `--red-dim` / `--violet-dim` / `--violet-strong-dim` / `--accent-glow` | 15% alpha variants of the same hues (the desktop diff-fill / `accent-*-dim` convention) |
 | `--amber-border` / `--red-border` / `--attention-ring` | 25% status borders; 40% needs-attention ring |
@@ -904,8 +936,11 @@ with primary text.
 - **Node detail.** The app bar names the agent once, with its status beneath.
   The primary action takes a row, secondary actions share the next, and the
   reply composer is pinned under the scrolling page.
-- **Buttons.** One accent-filled primary per region: the screen's main action, plus Send in a pinned reply composer. Secondary buttons
-  (`btn-ghost`) are a tonal fill (`--surface-2`) with a hairline border.
+- **Buttons.** One accent-filled primary per region: the screen's main action, plus Send in a pinned reply composer. It rests at
+  `--accent-rest` and presses deeper, as the desktop's does. Secondary buttons
+  (`btn-ghost`) are a tonal fill (`--surface-2`) with a hairline border and a
+  neutral label; the compact spawn control on a mesh card is tonal for the same
+  reason, because the screen's one accent fill is the FAB.
 - **Icons.** `src/mobile/icons.tsx`: one 24-unit stroke set in `currentColor`.
   New icons come from it: Unicode symbols change weight and baseline with the
   platform font. A few older screens (the changes, archive and terminal

@@ -655,7 +655,7 @@ export default function TerminalScreen({
               position: "absolute",
               right: 14,
               bottom: 14,
-              background: "var(--accent)",
+              background: "var(--accent-rest)",
               color: "var(--on-accent)",
               border: "none",
               borderRadius: 999,

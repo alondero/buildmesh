@@ -434,7 +434,7 @@ export function CircuitRunCard({
               onClick={onPause}
               disabled={busy}
               data-testid={`run-pause-${run.id}`}
-              className="px-1.5 py-0.5 text-micro rounded-md bg-text-muted/10 text-text-muted hover:text-text-primary disabled:opacity-40"
+              className="min-h-[24px] px-1.5 py-0.5 text-micro rounded-md bg-text-muted/10 text-text-muted hover:text-text-primary disabled:opacity-40"
             >
               Pause
             </button>
@@ -445,7 +445,7 @@ export function CircuitRunCard({
               onClick={onResume}
               disabled={busy}
               data-testid={`run-resume-${run.id}`}
-              className="px-1.5 py-0.5 text-micro rounded-md bg-accent-cyan/15 text-accent-cyan hover:bg-accent-cyan/25 disabled:opacity-40"
+              className="min-h-[24px] px-1.5 py-0.5 text-micro rounded-md bg-accent-cyan/15 text-accent-cyan hover:bg-accent-cyan/25 disabled:opacity-40"
             >
               Resume
             </button>
@@ -456,7 +456,7 @@ export function CircuitRunCard({
               onClick={onCancel}
               disabled={busy}
               data-testid={`run-cancel-${run.id}`}
-              className="px-1.5 py-0.5 text-micro rounded-md text-status-error hover:bg-status-error/10 disabled:opacity-40"
+              className="min-h-[24px] px-1.5 py-0.5 text-micro rounded-md text-status-error hover:bg-status-error/10 disabled:opacity-40"
             >
               Cancel
             </button>
@@ -474,7 +474,7 @@ export function CircuitRunCard({
                 disabled={busy || run.state !== 'running'}
                 aria-label={`Approve ${s.node_id} on run ${run.id}`}
                 data-testid={`approve-${run.id}-${s.node_id}`}
-                className="px-1 rounded-md bg-status-warning/25 hover:bg-status-warning/40 font-semibold shrink-0 disabled:opacity-40"
+                className="min-h-[24px] min-w-[24px] px-1 rounded-md bg-status-warning/25 hover:bg-status-warning/40 font-semibold shrink-0 disabled:opacity-40"
               >
                 Approve
               </button>
@@ -622,13 +622,13 @@ export function CircuitRunCard({
                         <span className="font-mono break-words min-w-0 text-text-muted">{s.node_id}</span>
                       )}
                       {Number.isFinite(stepStarted) && (
-                        <span className="shrink-0 text-text-muted" data-testid={`run-step-times-${run.id}-${s.node_id}`}>
+                        <span className="min-w-0 break-words text-text-muted" data-testid={`run-step-times-${run.id}-${s.node_id}`}>
                           · {formatWallClock(stepStarted, clock)}
                           {Number.isFinite(stepFinished) ? ` → ${formatWallClock(stepFinished, clock)}` : ''}
                         </span>
                       )}
                       {stepDuration !== null && (
-                        <span className="shrink-0 text-text-muted">· {formatDurationMs(stepDuration)}</span>
+                        <span className="min-w-0 break-words text-text-muted">· {formatDurationMs(stepDuration)}</span>
                       )}
                       {/* Wraps rather than refusing to shrink: at 1.5x text a long
                           agent name otherwise pushed the 240px Probe sideways. */}
@@ -643,7 +643,7 @@ export function CircuitRunCard({
                             onClick={() => onFocusAgent(stepAgent)}
                             disabled={openingAgentId !== null}
                             data-testid={`run-step-agent-open-${run.id}-${s.node_id}`}
-                            className="ml-1 text-accent-cyan hover:underline"
+                            className="ml-1 inline-flex min-h-[24px] min-w-[24px] items-center justify-center text-accent-cyan hover:underline"
                           >
                             {openingAgentId === stepAgent ? 'Opening…' : 'Open'}
                           </button>

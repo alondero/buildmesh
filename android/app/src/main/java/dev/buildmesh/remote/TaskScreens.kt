@@ -61,12 +61,12 @@ fun NodeScreen(node: JsonObject, vm: BuildmeshViewModel, terminal: () -> Unit, c
             OutlinedTextField(colors = buildmeshTextFieldColors(), enabled = !state.busy, value = draft, onValueChange = { draft = it; vm.saveDraft("reply-$id", it) }, label = { Text("Your reply") }, modifier = Modifier.fillMaxWidth(), minLines = 3, maxLines = 8)
             val fits = runCatching { inputBody(draft.trim() + "\r") }.isSuccess
             if (!fits) Text("Reply is too long. Use the terminal for longer text.", color = MeshColors.amber)
-            Button(shape = MaterialTheme.shapes.small, enabled = canReply && fits && draft.isNotBlank(), onClick = { send(draft.trim() + "\r") }, modifier = Modifier.fillMaxWidth()) { Text("Send reply") }
+            Button(colors = buildmeshButtonColors(), shape = MaterialTheme.shapes.small, enabled = canReply && fits && draft.isNotBlank(), onClick = { send(draft.trim() + "\r") }, modifier = Modifier.fillMaxWidth()) { Text("Send reply") }
         }
         if (waiting) vm.api?.let { NodeGlancePanel(it, id) }
-        Button(shape = MaterialTheme.shapes.small, onClick = terminal, modifier = Modifier.fillMaxWidth()) { Text("Open terminal") }
-        OutlinedButton(shape = MaterialTheme.shapes.small, onClick = changes, modifier = Modifier.fillMaxWidth()) { Text("Review changes") }
-        OutlinedButton(shape = MaterialTheme.shapes.small, onClick = createPr, modifier = Modifier.fillMaxWidth()) { Text("Create pull request") }
+        Button(colors = buildmeshButtonColors(), shape = MaterialTheme.shapes.small, onClick = terminal, modifier = Modifier.fillMaxWidth()) { Text("Open terminal") }
+        OutlinedButton(colors = buildmeshSecondaryButtonColors(), shape = MaterialTheme.shapes.small, onClick = changes, modifier = Modifier.fillMaxWidth()) { Text("Review changes") }
+        OutlinedButton(colors = buildmeshSecondaryButtonColors(), shape = MaterialTheme.shapes.small, onClick = createPr, modifier = Modifier.fillMaxWidth()) { Text("Create pull request") }
         vm.api?.let { PullRequestsPanel(it, node.number("mesh_id"), vm, id) }
         state.circuitRuns.firstOrNull { it.node_id == id }?.let { CircuitRunPanel(it, vm, circuitTerminal) }
         if (node.text("provider") != "terminal") StartReviewButton(id, vm)
@@ -160,7 +160,7 @@ fun TaskScreen(state: RemoteState, vm: BuildmeshViewModel, selectedMesh: Long, s
         if (promptRejected) Text("${chosen?.text("label")} can't take an initial prompt. Clear the prompt to open a plain session, or choose another launch configuration.", color = MeshColors.amber)
         val fits = prompt.toByteArray(Charsets.UTF_8).size <= 16_000
         if (!fits) Text("The prompt must be at most 16000 bytes.", color = MeshColors.amber)
-        Button(shape = MaterialTheme.shapes.small, enabled = !state.busy && speechNamespace == null && mesh != null && unavailable.isEmpty() && !promptRejected && fits, onClick = {
+        Button(colors = buildmeshButtonColors(), shape = MaterialTheme.shapes.small, enabled = !state.busy && speechNamespace == null && mesh != null && unavailable.isEmpty() && !promptRejected && fits, onClick = {
             val key = operationKey.ifEmpty { newOperationKey() }
             operationKey = key
             vm.action { api ->

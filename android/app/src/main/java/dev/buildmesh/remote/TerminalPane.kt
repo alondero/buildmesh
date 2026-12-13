@@ -26,6 +26,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.layout.onSizeChanged
@@ -65,7 +66,7 @@ fun TerminalPane(api: BuildmeshApi, nodeId: Long, vm: BuildmeshViewModel) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope { Dispatchers.Main.immediate }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    var status by remember { mutableStateOf("Loading terminal…") }
+    var status by remember { mutableStateOf("") }
     // The Compose sheet's draft survives closing the sheet and recreation, so
     // dismissing it by accident never loses a long prompt.
     var draft by rememberSaveable(nodeId) { mutableStateOf("") }
@@ -184,9 +185,21 @@ fun TerminalPane(api: BuildmeshApi, nodeId: Long, vm: BuildmeshViewModel) {
         if (ready && viewport.width > 0 && viewport.height > 0) view.evaluateJavascript("window.buildmeshLayout()", null)
     }
 
-    Column(Modifier.fillMaxSize().imePadding()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(status, style = MaterialTheme.typography.labelMedium)
+    val connected = status == "Connected"
+    var failed by remember(nodeId) { mutableStateOf(false) }
+    LaunchedEffect(status) {
+        if (connected) failed = false else if (status.startsWith("Disconnected")) failed = true
+    }
+    Column(Modifier.fillMaxSize().imePadding().semantics { stateDescription = status }) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 12.dp),
+            horizontalArrangement = if (connected) Arrangement.End else Arrangement.SpaceBetween,
+        ) {
+            if (!connected && status.isNotEmpty()) {
+                val faulted = status.startsWith("Disconnected") || status == "Reconnecting…"
+                Text(status, style = MaterialTheme.typography.labelMedium,
+                    color = if (faulted) MeshColors.amber else MeshColors.secondary)
+            }
             Row {
                 // Appears only while the user is reading back through the
                 // scrollback: the phone has no wheel, so the live tail is
@@ -197,17 +210,34 @@ fun TerminalPane(api: BuildmeshApi, nodeId: Long, vm: BuildmeshViewModel) {
                 if (!liveTail) {
                     TextButton(onClick = { view.evaluateJavascript("window.buildmeshScrollToBottom()", null) }) { Text("Latest") }
                 }
-                TextButton(onClick = { socket.stop(); socket.start() }) { Text("Reconnect") }
+                if (failed) {
+                    TextButton(onClick = { socket.stop(); socket.start() }) { Text("Reconnect") }
+                }
             }
         }
         SemanticTurnBand(request, reply)
-        AndroidView(factory = { surface }, modifier = Modifier.fillMaxWidth().weight(1f).onSizeChanged { viewport = it })
+        if (connected) {
+            AndroidView(factory = { surface }, modifier = Modifier.fillMaxWidth().weight(1f).onSizeChanged { viewport = it })
+        } else {
+            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                Text(
+                    when {
+                        status.startsWith("Disconnected") -> "The terminal is not connected. Reconnect to try again."
+                        failed -> "Reconnecting to the terminal…"
+                        else -> "Opening the terminal…"
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (failed) MeshColors.secondary else MeshColors.muted,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 32.dp),
+                )
+            }
+        }
         // One row: the keyboard toggle and Compose, then the keys that stop an
         // agent, then Shift and Ctrl, then Tab, the arrows and Enter. A
         // modifier applies to the next key. There is no second prompt box —
         // typing goes into the agent's own input, which is where its menus
         // and completion are.
-        val connected = status == "Connected"
         val keyboardOpen = WindowInsets.isImeVisible
         // The generation is the snapshot this row subscribes to. The latch
         // flags are plain fields, so reading them alone would leave Shift
@@ -302,7 +332,7 @@ private fun TerminalComposeSheet(
                 modifier = Modifier.fillMaxWidth().focusRequester(focus))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                 TextButton(enabled = enabled && draft.isNotBlank(), onClick = { onInsert(false) }) { Text("Insert") }
-                Button(shape = MaterialTheme.shapes.small, enabled = enabled && draft.isNotBlank(), onClick = { onInsert(true) }) { Text("Send") }
+                Button(colors = buildmeshButtonColors(), shape = MaterialTheme.shapes.small, enabled = enabled && draft.isNotBlank(), onClick = { onInsert(true) }) { Text("Send") }
             }
         }
         // The sheet's content lives in its own window and attaches after the

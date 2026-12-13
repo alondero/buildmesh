@@ -371,6 +371,82 @@ route validates text size. Whether the harness can take an initial prompt is
 the rule in services::agent_node, shared with the desktop commands.
 Mobile never races terminal startup by injecting the idea as keystrokes.
 
+## One control vocabulary per phone client
+
+Both phone clients follow one small set of rules, so the same shape means the same thing
+on either screen. The browser's rules live in `src/mobile/styles.css`, the native
+client's in `Theme.kt`, and each is a reading of
+[DESIGN.md](../../DESIGN.md#mobile-patterns):
+
+| Meaning | Browser | Android |
+|---|---|---|
+| The region's one filled action | `.btn-primary`, resting at `--accent-rest` | `buildmeshButtonColors()` |
+| A secondary action | `.btn-ghost` — neutral label, hairline | `buildmeshSecondaryButtonColors()` |
+| A list card's compact spawn control | `.spawn-split-compact` — tonal | `buildmeshTonalButtonColors()` |
+| A form picker | grouped `<select>` or sheet | `buildmeshSelectorColors()` with `buildmeshSelectorBorder` |
+| A text field | `.field` | `buildmeshTextFieldColors()` |
+
+Bar and overlay chrome rest at the same fill without being `.btn-primary`: the browser's
+Capture pill (`.mobile-nav-plus`) and the terminal's jump-to-latest button both paint
+`--accent-rest`, because each is the one action of the region it sits in.
+
+The shared constructors settle several rules that are easy to get wrong:
+
+- **A picker is not a secondary button.** Android's `Selector` (mesh, review rounds) and
+  `LaunchPicker` (launch configuration) both open a list of choices and show the one in
+  force. Giving one of them the outlined-secondary recipe would have made the two look
+  like different kinds of control on the same form, and its neutral label reads as
+  disabled. Both take the text field's surface and hairline with a primary label instead.
+  They keep different label layouts on purpose: `LaunchPicker` stacks a small field name
+  above the choice because a launch label can be long, while `Selector` stays one line
+  (`Mesh: buildmesh`) so a selector reads as a row in a form. `LaunchPicker` sets
+  `contentDescription` from its label and choice; `Selector`'s accessible name is its
+  visible text.
+- **A verdict chip keeps its verdict colour.** The approve and deny chips in
+  `ReplyControls.kt` pass their own `contentColor` on purpose, so the neutral secondary
+  recipe does not apply to a control whose colour *is* the information.
+- **A filled control restyles when disabled, rather than fading.** `buildmeshButtonColors()`
+  swaps the accent fill for `cardHover` and the label for `muted`. The desktop rule it
+  mirrors is in [DESIGN.md](../../DESIGN.md#action-fills): fading the fill and the label
+  together takes the label below the contrast floor, and a phone reads a translucent
+  accent as a pressed or broken control.
+- **A connected terminal shows no status text.** A "Connected" label above live output
+  competes with the agent's own text, and **Reconnect** offered during a first attempt
+  reads as a fault the user is expected to fix, so the status is drawn only while the pane
+  is connecting or disconnected, with the wait centred in the space the terminal will
+  take. **Latest** keeps its place whenever the viewport is panned back into the
+  scrollback, connected or not: that control is how a phone returns to the live tail, and
+  it is the one thing this row exists for. The pane publishes its connection state as
+  `stateDescription` instead, which is what `TerminalRenderingTest` waits on, so
+  assistive tech still hears the state. The status text is the socket's own, so an
+  automatic retry reads "Reconnecting…" rather than starting over at "Connecting…", and a
+  failure stays latched: **Reconnect** remains offered through the attempts that follow it
+  instead of disappearing as soon as one is made. The latch decides the button, not the
+  colour — an attempt the user started reads as an ordinary connection attempt until it
+  fails again. A dropped connection unmounts the terminal view and this panel takes its
+  place; a reconnect asks for the node's terminal again, and the desktop replays the
+  snapshot it retained for that channel. The re-mount of the client's own `WebView` is
+  not covered by an instrumentation test.
+  The row keeps a fixed minimum height whether or not it holds a control. Hiding the row
+  when the terminal is live would resize the `AndroidView`; the page re-fits to the taller
+  viewport and ends up showing output above the newest line, so **Latest** reappears the
+  moment it is used. `TerminalRenderingTest`'s
+  `realTerminalRendersSnapshotAndBinaryOutputWithUsableGeometryAndInput` is the test that
+  failed when the row was removed instead of reserved.
+
+A meter card answers its label in a value column: `UsageRow` and `UsageValue` put the
+reading right-aligned in tabular figures, so a scan down the card lines up, and an
+"Unlimited" plan states its own label rather than floating a bare word in the meter's
+place.
+
+The disabled-fill and picker rules apply to the native client; the browser keeps its own
+`.btn-primary` and `.btn-ghost` from the same recipe.
+`tests/unit/mobile-tokens-contrast.test.ts` recomputes the browser's contrast ratios
+from the stylesheet, and `tests/unit/android-token-mirror.test.ts` checks the native
+constants — including that `MeshColors.accentRest` is the accent at the alpha
+`--accent-rest` declares — so the resting fill is measured across both clients rather
+than only inside each one.
+
 ## Phone events connection lifecycle
 
 `useWsEvents` owns one connection for its mounted screen, including the ticket

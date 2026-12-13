@@ -194,7 +194,7 @@ private fun BuildmeshShell(vm: BuildmeshViewModel, invitation: String, requested
             if (showNavigation && !wide && destination == Destination.Meshes) ExtendedFloatingActionButton(
                 onClick = startTask,
                 modifier = Modifier.semantics { contentDescription = "New task" },
-                containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary,
+                containerColor = MeshColors.accentRest, contentColor = MeshColors.background,
                 icon = { Icon(Icons.Default.Add, null) }, text = { Text("New task") },
             )
         }, snackbarHost = { SnackbarHost(snackbar) },
@@ -203,7 +203,7 @@ private fun BuildmeshShell(vm: BuildmeshViewModel, invitation: String, requested
             if (showNavigation && wide) NavigationRail(Modifier.testTag("navigation-rail"), containerColor = MeshColors.surface,
                 windowInsets = WindowInsets(0),
                 header = {
-                    FloatingActionButton(onClick = startTask, containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) {
+                    FloatingActionButton(onClick = startTask, containerColor = MeshColors.accentRest, contentColor = MeshColors.background) {
                         Icon(Icons.Default.Add, "New task")
                     }
                 }) {
@@ -298,12 +298,12 @@ fun PairScreen(invitation: String, busy: Boolean, pair: (String, String) -> Unit
         BuildmeshWordmark(markSize = 64.dp)
         Text("Your agents, wherever you are.", color = MeshColors.secondary)
         Text("On your desktop, enable Settings → Remote Access. Connect to the same network or VPN, then scan the pairing QR code.")
-        Button(shape = MaterialTheme.shapes.small, enabled = !busy, onClick = {
+        Button(colors = buildmeshButtonColors(), shape = MaterialTheme.shapes.small, enabled = !busy, onClick = {
             scanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setPrompt("Scan the Buildmesh pairing QR").setBeepEnabled(false).setOrientationLocked(false))
         }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.QrCodeScanner, null); Spacer(Modifier.width(8.dp)); Text("Scan pairing QR") }
         OutlinedTextField(colors = buildmeshTextFieldColors(), value = url, onValueChange = { url = it }, label = { Text("Pairing URL") }, supportingText = { Text("Or paste the complete URL, including #pair=…") }, modifier = Modifier.fillMaxWidth(), maxLines = 4, enabled = !busy)
         if (!url.contains("&ca=")) OutlinedTextField(colors = buildmeshTextFieldColors(), value = fingerprint, onValueChange = { fingerprint = it }, label = { Text("Root CA SHA-256 fingerprint") }, supportingText = { Text("For older desktops, copy this from Remote Access → Certificate.") }, modifier = Modifier.fillMaxWidth(), maxLines = 3, enabled = !busy)
-        Button(shape = MaterialTheme.shapes.small, enabled = !busy && url.isNotBlank(), onClick = { pair(url, fingerprint) }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Pairing…" else "Pair with desktop") }
+        Button(colors = buildmeshButtonColors(), shape = MaterialTheme.shapes.small, enabled = !busy && url.isNotBlank(), onClick = { pair(url, fingerprint) }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Pairing…" else "Pair with desktop") }
         Text("Invitations expire after five minutes and work once. Your paired device can be revoked from the desktop.", style = MaterialTheme.typography.bodySmall, color = MeshColors.secondary)
     }
 }
@@ -491,7 +491,7 @@ private fun MeshActivitySummary(nodes: List<JsonObject>) {
 fun <T> Selector(label: String, choices: List<Pair<T, String>>, value: T, onChange: (T) -> Unit, enabled: Boolean = true) {
     var expanded by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxWidth()) {
-        OutlinedButton(shape = MaterialTheme.shapes.small, enabled = enabled, onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
+        OutlinedButton(colors = buildmeshSelectorColors(), border = buildmeshSelectorBorder, shape = MaterialTheme.shapes.small, enabled = enabled, onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
             Text("$label: ${choices.firstOrNull { it.first == value }?.second ?: "Choose"}", modifier = Modifier.weight(1f))
             Icon(Icons.Default.ExpandMore, null)
         }
@@ -540,8 +540,8 @@ fun ConnectionScreen(origin: String, vm: BuildmeshViewModel, onForgot: () -> Uni
         Text("Paired desktop", style = MaterialTheme.typography.titleLarge)
         Text(origin, color = MeshColors.secondary)
         Text("Your device session is encrypted on this phone. To revoke access, remove this device in the desktop's Authorized Devices settings.")
-        Button(shape = MaterialTheme.shapes.small, onClick = vm::refresh) { Text("Retry connection") }
-        OutlinedButton(shape = MaterialTheme.shapes.small, onClick = { confirm = true }) { Text("Forget this desktop") }
+        Button(colors = buildmeshButtonColors(), shape = MaterialTheme.shapes.small, onClick = vm::refresh) { Text("Retry connection") }
+        OutlinedButton(colors = buildmeshSecondaryButtonColors(), shape = MaterialTheme.shapes.small, onClick = { confirm = true }) { Text("Forget this desktop") }
         HorizontalDivider()
         Text("Background notifications", style = MaterialTheme.typography.titleMedium)
         Text(

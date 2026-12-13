@@ -99,6 +99,7 @@ async function probeRunCard(page, mock) {
       const { scroll, client, width } = await body.evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth, width: el.getBoundingClientRect().width }));
       expect(width, 'the Probe did not reach its minimum width').toBeLessThanOrEqual(241);
       expect(scroll, `Probe ${theme} ${scale}x: an opened run scrolled sideways`).toBeLessThanOrEqual(client);
+      await assertFits(page.getByTestId('run-card-91'), `Probe ${theme} ${scale}x`);
       await page.getByTestId('run-card-91').screenshot({ path: `.tmp/circuit-overview-probe-${theme}-${scale}x.png`, animations: 'disabled' });
     }
   }

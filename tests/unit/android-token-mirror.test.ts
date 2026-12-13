@@ -290,6 +290,20 @@ describe('the Android colour mirror (#2612)', () => {
     },
   );
 
+  it('the resting action fill is the accent at one alpha in both clients', () => {
+    const mobile = read('src/mobile/styles.css');
+    const rest = /--accent-rest:\s*rgba\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*([\d.]+)\s*\)/.exec(mobile);
+    expect(rest, 'src/mobile/styles.css must declare --accent-rest as rgba(r, g, b, a)').not.toBeNull();
+    const kotlin = /val accentRest = accent\.copy\(alpha = ([\d.]+)f\)/.exec(theme);
+    expect(kotlin, 'Theme.kt must derive MeshColors.accentRest from MeshColors.accent').not.toBeNull();
+    const hover = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(mobileToken(mobile, 'accent').trim());
+    expect(hover, 'src/mobile/styles.css must declare --accent as a 6-digit hex').not.toBeNull();
+    expect([Number(rest![1]), Number(rest![2]), Number(rest![3])]).toEqual([
+      parseInt(hover![1], 16), parseInt(hover![2], 16), parseInt(hover![3], 16),
+    ]);
+    expect(Number(kotlin![1])).toBeCloseTo(Number(rest![4]), 5);
+  });
+
   it('the needs-attention ring mirrors the mobile stylesheet --attention-ring', () => {
     const mobile = read('src/mobile/styles.css');
     const expected = cssColour(mobileToken(mobile, 'attention-ring'));

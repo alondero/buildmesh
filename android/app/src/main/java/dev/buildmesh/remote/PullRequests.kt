@@ -170,7 +170,7 @@ private fun OwnedPullRequestsPanel(api: BuildmeshApi, meshId: Long, vm: Buildmes
                     Text("Review: ${pr.review?.replace('_', ' ') ?: "no decision reported"}")
                     if (openNode != null) SpawnSplitButton(defaultName, options, "PR #${pr.number}", !state.busy && !merging, { start(pr, null) }, { start(pr, it) })
                     if (pr.url.startsWith("https://")) ExternalLink(pr.url, "Open on GitHub")
-                    if (nodeId != null) Button(shape = MaterialTheme.shapes.small, enabled = !state.busy && !merging && pr.canMerge,
+                    if (nodeId != null) Button(colors = buildmeshButtonColors(), shape = MaterialTheme.shapes.small, enabled = !state.busy && !merging && pr.canMerge,
                         onClick = { confirming = pr }) { Text(if (merging) "Merging…" else "Squash and merge") }
                 }
             }
