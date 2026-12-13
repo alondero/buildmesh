@@ -110,9 +110,11 @@ fn lane_for(label: &str) -> BlockingLane {
     }
     if matches!(
         label,
-        "companion_issues"
+        "check_gh_auth"
+            | "companion_issues"
             | "companion_open_issues"
             | "companion_pulls"
+            | "create_pr_for_node_source"
             | "get_mesh_git_static"
             | "get_open_pr_for_node"
             | "get_pr_files"
@@ -123,6 +125,8 @@ fn lane_for(label: &str) -> BlockingLane {
             | "get_repo_open_counts"
             | "get_repo_pulls"
             | "http_list_pulls"
+            | "merge_pr"
+            | "set_issue_label"
     ) {
         return BlockingLane::Network;
     }
@@ -132,7 +136,6 @@ fn lane_for(label: &str) -> BlockingLane {
             | "companion_create_node"
             | "cross_runtime_git"
             | "create_ai_context_portability_pr"
-            | "create_pr_for_node_source"
             | "delete_branches"
             | "delete_worktrees"
             | "create_agent_node"
@@ -163,7 +166,6 @@ fn lane_for(label: &str) -> BlockingLane {
             | "http_spawn_issue"
             | "http_spawn_pull_request"
             | "import_discovered_agent_node"
-            | "merge_pr"
             | "node_changed_files"
             | "node_changed_summary"
             | "prune_remote_tracking"
@@ -172,7 +174,6 @@ fn lane_for(label: &str) -> BlockingLane {
             | "spawn_issue_agent_mesh"
             | "spawn_new_agent_impl_create"
             | "revert_file"
-            | "set_issue_label"
             | "stage_file"
     ) {
         BlockingLane::Git

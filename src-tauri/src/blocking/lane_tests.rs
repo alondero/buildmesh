@@ -172,11 +172,13 @@ fn github_feed_and_git_mutation_labels_stay_out_of_the_shared_pool() {
 }
 
 #[test]
-fn github_api_reads_use_the_network_lane_not_the_git_lane() {
+fn github_api_calls_use_the_network_lane_not_the_git_lane() {
     for label in [
+        "check_gh_auth",
         "companion_issues",
         "companion_open_issues",
         "companion_pulls",
+        "create_pr_for_node_source",
         "get_mesh_git_static",
         "get_open_pr_for_node",
         "get_pr_files",
@@ -187,6 +189,8 @@ fn github_api_reads_use_the_network_lane_not_the_git_lane() {
         "get_repo_open_counts",
         "get_repo_pulls",
         "http_list_pulls",
+        "merge_pr",
+        "set_issue_label",
     ] {
         assert!(
             matches!(lane_for(label), BlockingLane::Network),

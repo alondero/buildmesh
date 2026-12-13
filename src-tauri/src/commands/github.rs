@@ -29,7 +29,11 @@ pub async fn check_gh_auth() -> bool {
     // same fail-closed default as a token-resolution error — but logged so a
     // real panic (poisoned mutex, malformed token state) isn't silently
     // invisible behind a plain `false`.
-    match tauri::async_runtime::spawn_blocking(check_gh_auth_blocking).await {
+    match crate::commands::run_blocking("check_gh_auth", || {
+        Ok::<bool, String>(check_gh_auth_blocking())
+    })
+    .await
+    {
         Ok(authed) => authed,
         Err(e) => {
             tracing::warn!(
@@ -87,3 +91,7 @@ pub async fn set_issue_label(
     })
     .await
 }
+
+#[cfg(test)]
+#[path = "github_tests.rs"]
+mod tests;
