@@ -185,12 +185,12 @@ describe('MeshChat send routing', () => {
     expect(executeCompanionPrompt).not.toHaveBeenCalled();
   });
 
-  it('submits the control text when the store render lags behind typing', async () => {
+  it('does not roll back typed control text when the mirrored store render lags behind typing', async () => {
     render(<MeshChat />);
     const input = inputBox() as HTMLTextAreaElement;
-    type(input, '@fix-terminal-blank se the existing parser.U');
-    input.value = '@fix-terminal-blank Use the existing parser.';
-    input.setSelectionRange(input.value.length, input.value.length);
+    type(input, '@fix-terminal-blank Use the existing parser.');
+    act(() => updateComposer(1, { draft: '@fix-terminal-blank se the existing parser.U' }));
+    expect(input.value).toBe('@fix-terminal-blank Use the existing parser.');
     fireEvent.keyDown(input, { key: 'Enter' });
     await waitFor(() => expect(handoverToAgent).toHaveBeenCalledWith(2, 'Use the existing parser.', 1));
     expect(executeCompanionPrompt).not.toHaveBeenCalled();

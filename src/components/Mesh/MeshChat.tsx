@@ -113,7 +113,9 @@ function Conversation({ mesh }: { mesh: Mesh }) {
   const starting = useCompanionStore(s => s.starting);
   const ownTask = task?.mesh_id === mesh.id ? task : null;
   useRoomTranscripts(mesh.id);
-  const { draft, sending, error } = useComposer(mesh.id);
+  const composer = useComposer(mesh.id);
+  const { sending, error } = composer;
+  const [draft, setDraftState] = useState(composer.draft);
   const update = (patch: Parameters<typeof updateComposer>[1]) => updateComposer(mesh.id, patch);
   const input = useRef<HTMLTextAreaElement>(null);
   const log = useRef<HTMLDivElement>(null);
@@ -149,10 +151,20 @@ function Conversation({ mesh }: { mesh: Mesh }) {
     if (atBottom.current && log.current) log.current.scrollTop = log.current.scrollHeight;
   }, [room.messages, ownTask?.revision]);
 
+  function setDraft(next: string) {
+    setDraftState(next);
+    update({ draft: next });
+  }
+
+  function replaceDraft(next: string) {
+    if (input.current) input.current.value = next;
+    setDraft(next);
+  }
+
   function pickMention(item: MentionTarget) {
     if (!trigger) return;
     const next = insertMention(draft, trigger, item);
-    update({ draft: next.text });
+    replaceDraft(next.text);
     setCaret(next.caret);
     setDismissedStart(trigger.start);
     requestAnimationFrame(() => {
@@ -192,14 +204,12 @@ function Conversation({ mesh }: { mesh: Mesh }) {
         }
       }
       if (failed.length === 0) {
-        update({ draft: '' });
+        replaceDraft('');
       } else if (failed.length === submitted.recipients.length) {
         update({ error: failed.length === 1 ? failed[0].message : failed.map(f => `${f.target.name}: ${f.message}`).join('; ') });
       } else {
-        update({
-          draft: `${failed.map(f => `@${f.target.name}`).join(' ')} ${body}`,
-          error: failed.map(f => `${f.target.name}: ${f.message}`).join('; '),
-        });
+        replaceDraft(`${failed.map(f => `@${f.target.name}`).join(' ')} ${body}`);
+        update({ error: failed.map(f => `${f.target.name}: ${f.message}`).join('; ') });
       }
     } finally { update({ sending: false }); }
   }
@@ -240,8 +250,8 @@ function Conversation({ mesh }: { mesh: Mesh }) {
                   onClick={() => {
                     const replyNode = members.find(n => n.id === m.nodeId && n.provider !== 'terminal');
                     if (!replyNode) return;
-                    const next = prependMention(draft, { id: String(replyNode.id), name: replyNode.name }, mentionTargets);
-                    update({ draft: next });
+                    const next = prependMention(input.current?.value ?? draft, { id: String(replyNode.id), name: replyNode.name }, mentionTargets);
+                    replaceDraft(next);
                     setCaret(next.length);
                     setDismissedStart(null);
                     requestAnimationFrame(() => {
@@ -285,13 +295,13 @@ function Conversation({ mesh }: { mesh: Mesh }) {
             </li>;})}
           </ul>}
           <form className="rounded-lg border border-border-default bg-bg-card focus-within:border-accent-cyan" onSubmit={e => { e.preventDefault(); void send(); }}>
-            <textarea ref={input} value={draft} disabled={sending} rows={2} aria-label="Message" placeholder="Message Companion, or type @ to tag a node…"
+            <textarea ref={input} defaultValue={composer.draft} disabled={sending} rows={2} aria-label="Message" placeholder="Message Companion, or type @ to tag a node…"
               aria-autocomplete="list" aria-expanded={menuOpen} aria-controls={menuOpen ? mentionMenuId : undefined}
               aria-activedescendant={menuOpen && activeIndex >= 0 ? optionId(matches[activeIndex].id) : undefined}
               className="block w-full resize-none bg-transparent px-3 pt-3 text-meta text-text-primary outline-none"
               onFocus={() => { setFocused(true); setCaret(input.current?.selectionStart ?? 0); }}
               onBlur={() => setFocused(false)}
-              onChange={e => { update({ draft: e.target.value }); setCaret(e.target.selectionStart ?? 0); }}
+              onChange={e => { setDraft(e.target.value); setCaret(e.target.selectionStart ?? 0); }}
               onSelect={e => setCaret(e.currentTarget.selectionStart ?? 0)}
               onClick={e => setCaret(e.currentTarget.selectionStart ?? 0)}
               onKeyUp={e => setCaret(e.currentTarget.selectionStart ?? 0)}
