@@ -144,7 +144,8 @@ test.describe('terminal switching (issue #2895)', () => {
     await page.getByTestId('view-selector-mode-single').click();
 
     await expect(scopeLabel(page)).toHaveAttribute('aria-label', 'Single · diff-panel-refactor · buildmesh');
-    await expect(terminalPane(page, FIX_TERMINAL_NODE_ID), 'previous node\'s pane should unmount in Single').toHaveCount(0);
+    await expect(terminalPane(page, FIX_TERMINAL_NODE_ID), 'previous node\'s pane should stay mounted in Single').toHaveCount(1);
+    await expect(terminalPane(page, FIX_TERMINAL_NODE_ID), 'previous node\'s pane should be hidden in Single').toBeHidden();
     await expectUsableTerminal(page, DIFF_PANEL_NODE_ID, SINGLE_PANE);
   });
 
