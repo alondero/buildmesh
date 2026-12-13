@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { RendererRecoveryController } from '../../src/lib/diagnostics/rendererRecovery';
+import { COMPOSITOR_RECOVERY_SAMPLES, RendererRecoveryController } from '../../src/lib/diagnostics/rendererRecovery';
 
 const require = createRequire(import.meta.url);
 const { DatabaseSync } = require('node:sqlite') as typeof import('node:sqlite');
@@ -233,6 +233,30 @@ describe('diag:report CLI', () => {
     expect(report().anomalies).toMatchObject([{
       id: 'renderer-recovery', measured: 1, firstSeen: stamp('09:15:10'), lastSeen: stamp('09:15:10'),
       evidence: [expect.stringContaining('w2_kb=n:4/p50:35')],
+    }]);
+  });
+
+  it('counts a compositor-triggered renderer recovery once from the controller lines', async () => {
+    const messages: string[] = [];
+    let now = 100_000;
+    const controller = new RendererRecoveryController({
+      recover: () => Promise.resolve(), now: () => now, log: message => messages.push(message),
+    });
+    const sample = (percent: number) => {
+      controller.observeCompositorLoad({ percent, ageMs: 0, windowMs: 5_000 }, 'unfocused');
+      now += 5_000;
+    };
+    for (let index = 0; index < COMPOSITOR_RECOVERY_SAMPLES; index += 1) sample(48);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    sample(48);
+    sample(4);
+    expect(messages).toHaveLength(3);
+
+    log('buildmesh.log', messages.map((message, index) => traced(stamp(`09:15:1${index}`), 'frontend', message)).join(''));
+
+    expect(report().anomalies).toMatchObject([{
+      id: 'renderer-recovery', measured: 1, firstSeen: stamp('09:15:10'), lastSeen: stamp('09:15:10'),
+      evidence: [expect.stringContaining('trigger=compositor')],
     }]);
   });
 

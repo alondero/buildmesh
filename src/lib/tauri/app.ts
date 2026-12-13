@@ -1,4 +1,5 @@
 import { _invoke, recentInFlightCommands } from './_invoke';
+import type { CompositorLoad } from '../../types/generated/CompositorLoad';
 import type { DiagnosticPaths } from '../../types/generated/DiagnosticPaths';
 import type { MachineLoad } from '../../types/generated/MachineLoad';
 import type { MeshTokenUseReport, NodeTokenUseReport } from '../../types/generated/ObservedTokenUse';
@@ -22,7 +23,7 @@ export const resetRendererFramePipeline = () =>
   _invoke('reset_renderer_frame_pipeline');
 
 export const sendRendererHeartbeat = (visible: boolean) =>
-  _invoke('renderer_heartbeat', { visible, ipcInFlight: recentInFlightCommands() });
+  _invoke<CompositorLoad | null>('renderer_heartbeat', { visible, ipcInFlight: recentInFlightCommands() });
 
 /** Confirmed exit (issue #1501): backend lifecycle shutdown for the
  *  exit-confirmation modal. A custom command, not a window IPC — window

@@ -442,3 +442,92 @@ fn shared_process_snapshot_is_reused_within_its_ttl() {
     assert!(std::sync::Arc::ptr_eq(&first, &second));
     assert!(first.iter().any(|entry| entry.pid == std::process::id()));
 }
+
+fn webview_process(kind: &'static str, compositor_percent: Option<f64>) -> WebViewProcess {
+    WebViewProcess {
+        pid: 7,
+        kind,
+        percent: None,
+        working_set_bytes: None,
+        compositor_percent,
+        renderer_main_percent: None,
+    }
+}
+
+#[test]
+fn compositor_share_is_the_busiest_renderer_compositor() {
+    let webview = vec![
+        webview_process("browser", Some(80.0)),
+        webview_process("renderer", Some(12.5)),
+        webview_process("renderer", Some(41.0)),
+        webview_process("renderer", None),
+    ];
+    assert_eq!(busiest_renderer_compositor_percent(&webview), Some(41.0));
+    assert_eq!(
+        busiest_renderer_compositor_percent(&[webview_process("renderer", None)]),
+        None
+    );
+    assert_eq!(busiest_renderer_compositor_percent(&[]), None);
+}
+
+#[test]
+fn compositor_load_reports_its_age_and_window_while_fresh() {
+    let at = std::time::Instant::now();
+    let window = Duration::from_secs(5);
+    let entry = Some(CompositorSample {
+        percent: 37.5,
+        at,
+        window,
+    });
+    assert_eq!(
+        fresh_compositor_load(entry, at + Duration::from_millis(1_250)),
+        Some(CompositorLoad {
+            percent: 37.5,
+            age_ms: 1_250,
+            window_ms: 5_000,
+        })
+    );
+    assert!(fresh_compositor_load(entry, at + COMPOSITOR_SAMPLE_MAX_AGE).is_some());
+    assert_eq!(
+        fresh_compositor_load(
+            entry,
+            at + COMPOSITOR_SAMPLE_MAX_AGE + Duration::from_millis(1)
+        ),
+        None
+    );
+    assert_eq!(fresh_compositor_load(None, at), None);
+}
+
+#[test]
+fn compositor_load_freshness_scales_with_a_long_sampler_interval() {
+    let at = std::time::Instant::now();
+    let entry = Some(CompositorSample {
+        percent: 30.0,
+        at,
+        window: Duration::from_secs(20),
+    });
+    assert!(fresh_compositor_load(entry, at + Duration::from_secs(60)).is_some());
+    assert_eq!(
+        fresh_compositor_load(entry, at + Duration::from_millis(60_001)),
+        None
+    );
+}
+
+#[test]
+fn published_compositor_load_reaches_the_heartbeat_reader() {
+    let sample = ResourceSample {
+        webview: vec![webview_process("renderer", Some(55.0))],
+        ..Default::default()
+    };
+    publish_renderer_compositor(&sample, std::time::Instant::now(), Duration::from_secs(5));
+    let load = renderer_compositor_load().expect("fresh load");
+    assert_eq!(load.percent, 55.0);
+    assert_eq!(load.window_ms, 5_000);
+
+    publish_renderer_compositor(
+        &ResourceSample::default(),
+        std::time::Instant::now(),
+        Duration::from_secs(5),
+    );
+    assert_eq!(renderer_compositor_load(), None);
+}

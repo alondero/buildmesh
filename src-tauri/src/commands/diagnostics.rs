@@ -64,10 +64,16 @@ pub fn get_diagnostic_paths() -> Result<DiagnosticPaths, String> {
 }
 
 #[command]
-pub fn renderer_heartbeat(webview: tauri::Webview, visible: bool, ipc_in_flight: Vec<String>) {
-    if webview.label() == "main" {
-        crate::diagnostics::heartbeat::receive(visible, ipc_in_flight);
+pub fn renderer_heartbeat(
+    webview: tauri::Webview,
+    visible: bool,
+    ipc_in_flight: Vec<String>,
+) -> Option<crate::diagnostics::CompositorLoad> {
+    if webview.label() != "main" {
+        return None;
     }
+    crate::diagnostics::heartbeat::receive(visible, ipc_in_flight);
+    crate::diagnostics::renderer_compositor_load()
 }
 
 impl DiagnosticPaths {

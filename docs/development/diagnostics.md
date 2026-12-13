@@ -447,6 +447,27 @@ time is not evidence that the renderer recovered. Slow application handlers do
 not trigger it, because blanking the WebView would conceal application-code
 evidence without repairing it.
 
+Typing waits on the JavaScript main thread rather than the compositor, so a
+session can carry the accumulated cost for hours without any input showing
+it (issue #3152). A second trigger therefore uses measured cost. The
+diagnostics sampler publishes the busiest renderer `Compositor` thread's CPU
+share from each sample. `renderer_heartbeat` returns it as `CompositorLoad`
+(`percent`, `ageMs`, `windowMs`) while the sample is no older than 15
+seconds or three sampler intervals, whichever is longer; otherwise, and on
+platforms without the per-thread sampler, it returns `null`. The page counts
+each sample once: the visibility changes of a cycle send extra heartbeats that
+return the same sample again. Six consecutive samples at or above 25% of a core
+arm the trigger, and a low or missing sample restarts the streak.
+
+The cycle runs only while the user is not interacting: the window is
+unfocused, or 30 seconds have passed without a keydown, pointerdown or wheel
+event. A hidden page waits instead: it produces no compositor frames, so the
+cost is paused, and a cycle on a hidden page has not been measured. The compositor trigger runs at most once per 30 minutes, and only after
+the ten-minute cooldown of the previous cycle of either kind;
+`observeCompositorLoad` checks both. A fresh page measures well under 10%
+while streaming. A cycle on an accumulated page measured 3.37 ms → 0.03 ms per
+frame, with the renderer process going from 86% to 17% of a core.
+
 Each cycle records its own before and after in `buildmesh.log`, which is kept
 for weeks, unlike the renderer health file, which rotates within days. The
 trigger line carries the keyboard and pointer statistics of every evidence
@@ -458,8 +479,15 @@ interaction is logged once as
 `first interactive window after visibility cycle lag=yes|no ev_kb=... ev_ptr=...`.
 `lag=no` with a keyboard `p50` of a few milliseconds is the evidence that the
 reset repaired that session; `lag=yes` means the visibility transition did not
-clear the stall. A failed cycle writes no outcome line. `npm run diag:report`
-counts the trigger line as the renderer recovery incident; its evidence column
+clear the stall. The input trigger line carries `trigger=input`; the
+compositor trigger writes
+`compositor load persisted; cycling WebView visibility trigger=compositor idle=<reason> threshold_pct=25 compositor_pct=<samples>`.
+After a completed cycle of either kind, the first sample whose whole window
+starts after completion is logged as
+`compositor share after visibility cycle pct=...`. A sample whose window
+overlaps the cycle is not logged, because part of it measured the page before
+the reset. A failed cycle writes no outcome line. `npm run diag:report`
+counts either trigger line as the renderer recovery incident; its evidence column
 is cut at 480 characters, so read the second window's statistics from
 `buildmesh.log`.
 

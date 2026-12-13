@@ -66,4 +66,28 @@ describe('renderer heartbeat', () => {
     await vi.advanceTimersByTimeAsync(5_000);
     expect(invoke).toHaveBeenCalledTimes(2);
   });
+
+  it('hands the Compositor share the backend returns to the load observer', async () => {
+    const onCompositorLoad = vi.fn();
+    const load = { percent: 42.5, ageMs: 1_200, windowMs: 5_000 };
+    vi.mocked(invoke).mockResolvedValueOnce(load).mockResolvedValueOnce(null).mockResolvedValueOnce(undefined);
+    stop = startRendererHeartbeat({ onCompositorLoad });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(onCompositorLoad).toHaveBeenLastCalledWith(load);
+
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(onCompositorLoad).toHaveBeenLastCalledWith(null);
+
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(onCompositorLoad).toHaveBeenLastCalledWith(null);
+    expect(onCompositorLoad).toHaveBeenCalledTimes(3);
+  });
+
+  it('reports no Compositor share when the heartbeat fails', async () => {
+    const onCompositorLoad = vi.fn();
+    vi.mocked(invoke).mockRejectedValueOnce(new Error('closed'));
+    stop = startRendererHeartbeat({ onCompositorLoad });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(onCompositorLoad).toHaveBeenCalledWith(null);
+  });
 });

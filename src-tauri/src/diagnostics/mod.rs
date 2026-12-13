@@ -61,6 +61,67 @@ use windows::ResourceSampler;
 #[cfg(test)]
 mod tests;
 
+const COMPOSITOR_SAMPLE_MAX_AGE: Duration = Duration::from_secs(15);
+static RENDERER_COMPOSITOR: std::sync::Mutex<Option<CompositorSample>> =
+    std::sync::Mutex::new(None);
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct CompositorSample {
+    percent: f64,
+    at: std::time::Instant,
+    window: Duration,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "CompositorLoad.ts")]
+pub struct CompositorLoad {
+    pub percent: f64,
+    pub age_ms: u32,
+    pub window_ms: u32,
+}
+
+fn busiest_renderer_compositor_percent(webview: &[resources::WebViewProcess]) -> Option<f64> {
+    webview
+        .iter()
+        .filter(|process| process.kind == "renderer")
+        .filter_map(|process| process.compositor_percent)
+        .max_by(f64::total_cmp)
+}
+
+fn millis(duration: Duration) -> u32 {
+    u32::try_from(duration.as_millis()).unwrap_or(u32::MAX)
+}
+
+fn fresh_compositor_load(
+    entry: Option<CompositorSample>,
+    now: std::time::Instant,
+) -> Option<CompositorLoad> {
+    let sample = entry?;
+    let age = now.saturating_duration_since(sample.at);
+    (age <= COMPOSITOR_SAMPLE_MAX_AGE.max(sample.window * 3)).then(|| CompositorLoad {
+        percent: sample.percent,
+        age_ms: millis(age),
+        window_ms: millis(sample.window),
+    })
+}
+
+fn publish_renderer_compositor(sample: &ResourceSample, at: std::time::Instant, window: Duration) {
+    if let Ok(mut slot) = RENDERER_COMPOSITOR.lock() {
+        *slot =
+            busiest_renderer_compositor_percent(&sample.webview).map(|percent| CompositorSample {
+                percent,
+                at,
+                window,
+            });
+    }
+}
+
+pub(crate) fn renderer_compositor_load() -> Option<CompositorLoad> {
+    let entry = *RENDERER_COMPOSITOR.lock().ok()?;
+    fresh_compositor_load(entry, std::time::Instant::now())
+}
+
 // ---- Main tracing-log writer -------------------------------------------
 
 /// Byte cap / retention for the main `buildmesh.log`. Larger than the
@@ -492,6 +553,7 @@ fn run_sampler(log_dir: std::path::PathBuf, interval: Duration, build_fields: &s
         let log_bytes = MAIN_LOG_BYTES.load(Ordering::Relaxed);
         let circuit = crate::services::circuit_worker::diagnostic_counts();
         let resource_sample = resources.sample(elapsed_secs);
+        publish_renderer_compositor(&resource_sample, now, elapsed);
         let (pty_queue_messages, pty_queue_bytes) =
             crate::agent::process::PROCESS_REGISTRY.input_queue_totals();
         let sample = Sample {

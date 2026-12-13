@@ -352,7 +352,8 @@ export function collectLogAnomalies({ since, now, thresholds: t }, pendingRuns) 
     if (group.uiHang) {
       collectEvent('ui-hang', 'UI hang records', point, renderer, 1);
     }
-    if (target === 'frontend' && message.startsWith('[renderer-recovery] compositor-style input lag persisted')) {
+    if (target === 'frontend' && (message.startsWith('[renderer-recovery] compositor-style input lag persisted')
+      || message.startsWith('[renderer-recovery] compositor load persisted'))) {
       collectEvent('renderer-recovery', 'Renderer visibility recovery triggered', point,
         'src/lib/diagnostics/rendererRecovery.ts', 1);
     }
