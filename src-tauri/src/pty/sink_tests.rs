@@ -111,7 +111,7 @@ fn send_after_subscribe_goes_to_channel_without_cloning_per_chunk() {
 fn reattached_live_agent_channel_replays_recent_output_before_new_bytes() {
     let first_received = Arc::new(Mutex::new(Vec::new()));
     let second_received = Arc::new(Mutex::new(Vec::new()));
-    let id = 9_000_209;
+    let id = crate::db::test_support::unique_synthetic_node_id();
     AGENT.register(id, collecting_channel(&first_received));
     let reader = AGENT.ensure(id);
     reader.send_owned(b"echo before-reload\r\n".to_vec());
@@ -389,7 +389,7 @@ fn closed_sink_drops_further_sends() {
 
 #[test]
 fn ensure_returns_the_same_arc_for_a_session() {
-    let id = 9_000_201;
+    let id = crate::db::test_support::unique_synthetic_node_id();
     let a = AGENT.ensure(id);
     let b = AGENT.ensure(id);
     assert!(Arc::ptr_eq(&a, &b));
@@ -400,7 +400,7 @@ fn ensure_returns_the_same_arc_for_a_session() {
 fn register_replaces_previous_channel() {
     let first_hits = Arc::new(AtomicUsize::new(0));
     let second_hits = Arc::new(AtomicUsize::new(0));
-    let id = 9_000_202;
+    let id = crate::db::test_support::unique_synthetic_node_id();
     AGENT.register(id, counting_channel(&first_hits));
     AGENT.register(id, counting_channel(&second_hits));
     AGENT.ensure(id).send_owned(b"x".to_vec());
@@ -411,7 +411,7 @@ fn register_replaces_previous_channel() {
 
 #[test]
 fn unregister_is_idempotent() {
-    let id = 9_000_203;
+    let id = crate::db::test_support::unique_synthetic_node_id();
     let sink = AGENT.ensure(id);
     AGENT.unregister(id);
     AGENT.unregister(id);
@@ -425,7 +425,7 @@ fn replacement_reader_reuses_the_live_channel() {
     // terminal already subscribed, not a fresh Pending buffer the
     // frontend never sees.
     let received = Arc::new(Mutex::new(Vec::new()));
-    let id = 9_000_204;
+    let id = crate::db::test_support::unique_synthetic_node_id();
     BUILD_RUN.register(id, collecting_channel(&received));
     let first_reader = BUILD_RUN.ensure(id);
     first_reader.send_owned(b"boot".to_vec());
@@ -444,7 +444,7 @@ fn replacement_reader_reuses_the_live_channel() {
 fn unregister_starts_a_fresh_pending_sink() {
     let first = Arc::new(Mutex::new(Vec::new()));
     let second = Arc::new(Mutex::new(Vec::new()));
-    let id = 9_000_205;
+    let id = crate::db::test_support::unique_synthetic_node_id();
     BUILD_RUN.register(id, collecting_channel(&first));
     BUILD_RUN.unregister(id);
 
@@ -466,7 +466,7 @@ fn unregister_starts_a_fresh_pending_sink() {
 #[test]
 fn agent_and_build_run_maps_do_not_cross_talk() {
     // Same numeric id, two surfaces. The reason the maps are separate.
-    let id = 9_000_206;
+    let id = crate::db::test_support::unique_synthetic_node_id();
     let agent_got = Arc::new(Mutex::new(Vec::new()));
     let build_got = Arc::new(Mutex::new(Vec::new()));
     AGENT.register(id, collecting_channel(&agent_got));
@@ -488,7 +488,7 @@ fn pending_buffer_truncates_to_cap_without_panicking_or_reordering() {
     // The retained tail must be the LAST PENDING_CAP bytes in arrival
     // order, with no panic, no deadlock, and no interleaving between
     // chunks that arrived in separate send_owned calls.
-    let id = 9_000_207;
+    let id = crate::db::test_support::unique_synthetic_node_id();
     let sink = OutputSink::new();
     let chunk = vec![0xAB_u8; 64 * 1024]; // 64 KiB -- typical batcher batch
     let chunk_count = (PENDING_CAP / chunk.len()) + 8; // ~overflow by 8 chunks
@@ -547,7 +547,7 @@ fn pending_buffer_single_chunk_larger_than_cap_keeps_only_its_tail() {
     // A single oversize send (e.g. one mega-payload from a noisy tool)
     // must keep the LAST PENDING_CAP bytes of that single chunk --
     // dropping the leading bytes, not the trailing ones.
-    let id = 9_000_208;
+    let id = crate::db::test_support::unique_synthetic_node_id();
     let sink = OutputSink::new();
     let big: Vec<u8> = (0..(PENDING_CAP * 2) as u32)
         .map(|i| ((i % 94) + 32) as u8)

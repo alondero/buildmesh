@@ -927,7 +927,7 @@ fn should_trigger_rename(repo: &dyn SessionNamingRepository, id: i64) -> Option<
 
 #[test]
 fn naming_uses_short_dialogue_on_first_turn() {
-    let id = 70999;
+    let id = crate::db::test_support::unique_synthetic_node_id();
     cleanup(id);
     let repo = MockRepo::with_name("bold-keen-brook");
     let trigger = should_trigger_rename(&repo, id).unwrap();
@@ -944,7 +944,7 @@ fn naming_uses_short_dialogue_on_first_turn() {
 
 #[test]
 fn unavailable_dialogue_retries_without_spending_attempts() {
-    let id = 71000;
+    let id = crate::db::test_support::unique_synthetic_node_id();
     cleanup(id);
     let mut repo = MockRepo::with_name("bold-keen-brook");
     repo.context = None;
@@ -963,7 +963,7 @@ fn unavailable_dialogue_retries_without_spending_attempts() {
 
 #[test]
 fn named_nodes_and_failed_reads_never_start_inference() {
-    let id = 71001;
+    let id = crate::db::test_support::unique_synthetic_node_id();
     cleanup(id);
     assert!(should_trigger_rename(&MockRepo::with_name("my-task-name"), id).is_none());
     assert!(!has_state(id));
@@ -975,7 +975,7 @@ fn named_nodes_and_failed_reads_never_start_inference() {
 
 #[test]
 fn inference_failures_lock_out_until_reset() {
-    let id = 71002;
+    let id = crate::db::test_support::unique_synthetic_node_id();
     cleanup(id);
     let repo = MockRepo::with_name("bold-keen-brook");
     for attempt in 1..=MAX_RENAME_ATTEMPTS {
@@ -990,7 +990,7 @@ fn inference_failures_lock_out_until_reset() {
 
 #[test]
 fn stale_reservation_cannot_release_or_charge_resumed_naming() {
-    let id = 71004;
+    let id = crate::db::test_support::unique_synthetic_node_id();
     cleanup(id);
     let repo = MockRepo::with_name("bold-keen-brook");
     let old = should_trigger_rename(&repo, id).unwrap();
@@ -1017,7 +1017,7 @@ fn stale_reservation_cannot_release_or_charge_resumed_naming() {
 
 #[test]
 fn old_completion_after_new_success_cannot_restore_stale_name() {
-    let id = 71006;
+    let id = crate::db::test_support::unique_synthetic_node_id();
     cleanup(id);
     let repo = MockRepo::with_name("bold-keen-brook");
     let old = should_trigger_rename(&repo, id).unwrap();
@@ -1058,7 +1058,7 @@ fn reset_during_transcript_read_discards_the_prepared_rename() {
             self.0.naming_context(node)
         }
     }
-    let id = 71005;
+    let id = crate::db::test_support::unique_synthetic_node_id();
     cleanup(id);
     let repo = ResetDuringRead(MockRepo::with_name("bold-keen-brook"));
     let reservation = reserve_rename(id).unwrap();
@@ -1092,7 +1092,7 @@ async fn naming_retries_transcript_lag_and_backend_timeout_without_another_turn(
         }
     }
 
-    let id = 71003;
+    let id = crate::db::test_support::unique_synthetic_node_id();
     let repo = Arc::new(LateTranscript {
         base: MockRepo::with_name("bold-keen-brook"),
         reads: AtomicUsize::new(0),
@@ -1129,7 +1129,7 @@ async fn naming_retries_transcript_lag_and_backend_timeout_without_another_turn(
     assert_eq!(emitted, ["fix-login-redirect"]);
     assert_eq!(*repo.base.updates.lock().unwrap(), [(id, slug)]);
 
-    let id = 71007;
+    let id = crate::db::test_support::unique_synthetic_node_id();
     let repo = Arc::new(LateTranscript {
         base: MockRepo::with_name("bold-keen-brook"),
         reads: AtomicUsize::new(0),

@@ -2886,22 +2886,18 @@ fn operator_close_keeps_worktree_out_of_cleanup_when_node_delete_fails() {
 #[test]
 fn closing_a_node_retires_its_channel_only_once_the_row_is_gone() {
     let _db = crate::db::test_support::isolated();
-    // An id no other test can reach: every isolated database numbers its
-    // rows from 1, and `delete` now records a tombstone for the id it
-    // deletes — so a database-assigned id here could be fenced by an
-    // unrelated test that deletes its own node 1.
-    const NODE_ID: i64 = 9_500_101;
     let mesh_id = fresh_mesh();
-    {
+    let node_id = {
         let conn = db::write_conn();
         conn.execute(
-            "INSERT INTO agent_nodes (id, mesh_id, name, path, status) \
-                 VALUES (?1, ?2, 'close-retires', '/tmp/buildmesh_close_retires', 'idle')",
-            (NODE_ID, mesh_id),
+            "INSERT INTO agent_nodes (mesh_id, name, path, status) \
+                 VALUES (?1, 'close-retires', '/tmp/buildmesh_close_retires', 'idle')",
+            (mesh_id,),
         )
-        .expect("seed node with an explicit id should succeed");
-    }
-    let node = crate::db::get_agent_node_by_id(NODE_ID).expect("the seeded node should exist");
+        .expect("seed node should succeed");
+        conn.last_insert_rowid()
+    };
+    let node = crate::db::get_agent_node_by_id(node_id).expect("the seeded node should exist");
 
     // A live node must keep a working channel.
     crate::http::ws::ensure_pty_channel(node.id);

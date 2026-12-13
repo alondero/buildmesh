@@ -79,7 +79,7 @@
 use std::cell::RefCell;
 use std::marker::PhantomData;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 use std::sync::OnceLock;
 use std::sync::{Arc, Mutex};
 
@@ -179,6 +179,11 @@ pub fn installed_node_id_range() -> Option<(i64, i64)> {
     INSTALLED.with(|slot| slot.borrow().as_ref().map(|i| i.node_id_range))
 }
 
+pub fn unique_synthetic_node_id() -> i64 {
+    static NEXT: AtomicI64 = AtomicI64::new(0);
+    -1 - NEXT.fetch_add(1, Ordering::Relaxed)
+}
+
 /// The lowest circuit-run id a reserved database hands out.
 ///
 /// A database that does not reserve its run ids numbers its runs from 1, and
@@ -211,14 +216,21 @@ pub fn reserved_run_id_floor() -> i64 {
 /// hands out.
 pub fn seed_unique_circuit_run_ids() {
     let reserved = reserved_run_id_floor() - 1;
-    crate::db::write_conn()
-        .execute(
-            "INSERT INTO sqlite_sequence (name, seq)
-             SELECT 'autopilot_circuit_runs', ?1
-             WHERE NOT EXISTS (SELECT 1 FROM sqlite_sequence WHERE name='autopilot_circuit_runs')",
-            [reserved],
-        )
-        .unwrap();
+    let db = crate::db::write_conn();
+    db.execute(
+        "INSERT INTO sqlite_sequence (name, seq)
+         SELECT 'autopilot_circuit_runs', ?1
+         WHERE NOT EXISTS (SELECT 1 FROM sqlite_sequence WHERE name='autopilot_circuit_runs')",
+        [reserved],
+    )
+    .unwrap();
+    db.execute(
+        "UPDATE sqlite_sequence
+         SET seq = MAX(seq, ?1)
+         WHERE name = 'autopilot_circuit_runs'",
+        [reserved],
+    )
+    .unwrap();
 }
 
 /// A movable name for this thread's installed database, if it has one.

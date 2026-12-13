@@ -94,3 +94,22 @@ fn two_reserved_databases_hold_different_run_ids() {
          keyed by"
     );
 }
+
+#[test]
+fn seeding_after_an_unreserved_run_still_advances_into_the_reserved_band() {
+    let _db = test_support::isolated();
+    let first = run_ids(1)[0];
+    assert!(
+        first < test_support::reserved_run_id_floor(),
+        "the fixture starts unreserved: {first}"
+    );
+
+    test_support::seed_unique_circuit_run_ids();
+    let reserved = run_ids(1)[0];
+
+    assert!(
+        reserved >= test_support::reserved_run_id_floor(),
+        "seeding after the sequence exists must still advance it: {reserved} < {}",
+        test_support::reserved_run_id_floor()
+    );
+}

@@ -1,7 +1,7 @@
 // Circuit worker observer recovery tests. Included in the existing tests scope.
 #[test]
 fn observer_recovery_includes_silent_borrowed_sources_and_is_throttled() {
-    let source = 9_860_001;
+    let source = crate::db::test_support::unique_synthetic_node_id();
     let mut view = RunView {
         run_id: 86,
         graph: CircuitGraph::agent_review(None, None, 3),
@@ -86,7 +86,7 @@ fn observer_restart_dispatches_muse_only() {
 #[test]
 fn recovery_restarts_a_dropped_muse_watcher() {
     let mut node = observer_node("muse", Some("12345678-1234-4234-8234-123456789abc"));
-    node.id = 9_860_777;
+    node.id = crate::db::test_support::unique_synthetic_node_id();
     // The watcher is not observing anything at recovery time.
     crate::services::muse_watcher::stop(node.id);
 
@@ -104,7 +104,7 @@ fn recovery_restarts_a_dropped_muse_watcher() {
 
 #[test]
 fn observer_recovery_covers_a_running_muse_agent() {
-    let muse_agent = 9_860_778;
+    let muse_agent = crate::db::test_support::unique_synthetic_node_id();
     let view = RunView {
         run_id: 87,
         graph: CircuitGraph::agent_review(None, None, 3),
@@ -195,7 +195,7 @@ fn circuit_old_close_cannot_retire_next_review_round() {
 #[test]
 fn circuit_restart_restores_completed_spawn_ownership_at_every_downstream_gate() {
     use crate::circuit::evaluator;
-    let id = 910_018;
+    let id = crate::db::test_support::unique_synthetic_node_id();
     for gate in [
         "implementation_classifier",
         "finish_classifier",
@@ -295,7 +295,11 @@ fn reviewer_report_hands_off_through_the_review_round_join() {
 #[test]
 fn terminal_run_stops_piloting_every_agent_it_hands_back() {
     use crate::circuit::evaluator;
-    let (implementer, reviewer, source) = (910_041, 910_042, 910_043);
+    let (implementer, reviewer, source) = (
+        crate::db::test_support::unique_synthetic_node_id(),
+        crate::db::test_support::unique_synthetic_node_id(),
+        crate::db::test_support::unique_synthetic_node_id(),
+    );
     let attached = |node_id: &str, agent: i64| StepView {
         node_id: node_id.into(),
         agent_node_id: Some(agent),

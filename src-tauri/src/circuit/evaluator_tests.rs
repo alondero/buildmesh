@@ -401,7 +401,7 @@ fn tokenless_or_empty_output_degrades_to_none() {
 
 #[test]
 fn on_output_ignores_unregistered_nodes_and_buffers_registered_ones() {
-    let id = 910_001;
+    let id = crate::db::test_support::unique_synthetic_node_id();
     on_output(id, "dropped");
     assert_eq!(cleaned_tail(id), "", "unregistered node buffers nothing");
 
@@ -416,7 +416,7 @@ fn on_output_ignores_unregistered_nodes_and_buffers_registered_ones() {
 
 #[test]
 fn note_turn_start_isolates_current_turn_output() {
-    let id = 910_004;
+    let id = crate::db::test_support::unique_synthetic_node_id();
     register(id);
     on_output(id, "turn 1 boot output\n");
     assert_eq!(cleaned_tail(id), "turn 1 boot output\n");
@@ -435,7 +435,7 @@ fn note_turn_start_isolates_current_turn_output() {
 
 #[test]
 fn output_cursor_keeps_immediate_paste_output_without_moving_turn_start() {
-    let id = 910_019;
+    let id = crate::db::test_support::unique_synthetic_node_id();
     register(id);
     on_output(id, "old [Pasted Content 20 chars]");
     note_turn_start(id);
@@ -453,7 +453,7 @@ fn output_cursor_keeps_immediate_paste_output_without_moving_turn_start() {
 
 #[test]
 fn circuit_turn_tail_survives_buffer_rollover() {
-    let id = 910_016;
+    let id = crate::db::test_support::unique_synthetic_node_id();
     register_circuit(id);
     on_output(id, &"x".repeat(MAX_TAIL_CHARS - 10));
     note_turn_start(id);
@@ -467,7 +467,7 @@ fn circuit_turn_tail_survives_buffer_rollover() {
 
 #[test]
 fn circuit_new_turn_without_output_does_not_reuse_previous_report() {
-    let id = 910_017;
+    let id = crate::db::test_support::unique_synthetic_node_id();
     register_circuit(id);
     on_output(id, "Previous implementation complete");
     note_turn_start(id);
@@ -477,7 +477,7 @@ fn circuit_new_turn_without_output_does_not_reuse_previous_report() {
 
 #[test]
 fn tail_is_capped_at_max_chars() {
-    let id = 910_002;
+    let id = crate::db::test_support::unique_synthetic_node_id();
     register(id);
     let chunk = "x".repeat(10_000);
     on_output(id, &chunk);
@@ -491,7 +491,7 @@ fn tail_is_capped_at_max_chars() {
 
 #[test]
 fn note_evaluation_is_tracked_and_unregister_clears_it() {
-    let id = 910_003;
+    let id = crate::db::test_support::unique_synthetic_node_id();
     register(id);
     assert_eq!(
         millis_since_last_evaluation(id),
@@ -513,7 +513,7 @@ fn note_evaluation_is_tracked_and_unregister_clears_it() {
 
 #[test]
 fn probe_gate_only_reopens_for_fresh_output_or_due_retry() {
-    let id = 910_006;
+    let id = crate::db::test_support::unique_synthetic_node_id();
     register_circuit(id);
     let key = "run:gate:1";
     let generation =
@@ -541,7 +541,7 @@ fn probe_gate_only_reopens_for_fresh_output_or_due_retry() {
 
 #[test]
 fn circuit_probe_cooldown_does_not_reset_classifier_retry_clock() {
-    let id = 910_007;
+    let id = crate::db::test_support::unique_synthetic_node_id();
     register_circuit(id);
     note_evaluation(id);
     let before = NODES
@@ -565,7 +565,7 @@ fn circuit_probe_cooldown_does_not_reset_classifier_retry_clock() {
 
 #[test]
 fn circuit_registration_buffers_output_and_unregister_drops_it() {
-    let id = 910_005;
+    let id = crate::db::test_support::unique_synthetic_node_id();
     register_circuit(id);
     assert!(is_circuit_piloted(id));
     on_output(id, "circuit output");

@@ -140,15 +140,7 @@ fn starting_a_review_uses_the_desktop_run_and_deduplicates_retries() {
             home: "C:/codex-work".into(),
         });
     store.save(preferences).unwrap();
-    let unique = 89_000_000 + i64::from(std::process::id());
-    db::write_conn()
-        .execute(
-            "UPDATE sqlite_sequence SET seq = ?1 WHERE name = 'agent_nodes'",
-            [unique - 1],
-        )
-        .unwrap();
     let (node, old_run) = review_run();
-    assert_eq!(node, unique);
     db::commit_circuit_advance(old_run, Some("completed"), None, &[]).unwrap();
     let registry = &crate::agent::process::PROCESS_REGISTRY;
     crate::agent::process::testing::insert_standin(registry, node);
@@ -288,6 +280,7 @@ fn step(node_id: &str, status: &str, attempt: i32, error: Option<&str>) -> Circu
 
 /// An implementation node with a node-started review run.
 fn review_run() -> (i64, i64) {
+    db::test_support::seed_unique_circuit_run_ids();
     let mesh = db::create_mesh(
         "circuit-routes",
         &format!("/tmp/circuit-routes-{}", std::process::id()),
@@ -313,6 +306,7 @@ fn review_run() -> (i64, i64) {
     .unwrap();
     db::update_agent_node_status(node.id, SessionStatus::Ready).unwrap();
     let run = db::create_node_circuit_run(node.id, None, 3, None).unwrap();
+    assert!(run >= db::test_support::reserved_run_id_floor());
     (node.id, run)
 }
 
@@ -416,19 +410,7 @@ fn approve_refuses_a_step_that_is_not_waiting_without_logging_the_phone_out() {
 #[test]
 fn approve_queues_the_approval_for_the_worker() {
     let _db = db::test_support::isolated();
-    // The worker's approval queue is process-wide and keyed by run id, while
-    // every test database numbers its runs from 1. Starting this database's
-    // run numbering at a distinctive id keeps the test from draining another
-    // test's approval.
-    let unique = 7_000_000 + i64::from(std::process::id());
-    db::write_conn()
-        .execute(
-            "INSERT INTO sqlite_sequence(name, seq) VALUES ('autopilot_circuit_runs', ?1)",
-            [unique - 1],
-        )
-        .unwrap();
     let (_, run) = review_run();
-    assert_eq!(run, unique, "the run must take the seeded id");
     advance(
         run,
         "running",

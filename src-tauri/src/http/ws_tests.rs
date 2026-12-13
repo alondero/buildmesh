@@ -33,6 +33,10 @@ async fn fanout_lock_async() -> tokio::sync::MutexGuard<'static, ()> {
     FANOUT_LOCK.lock().await
 }
 
+fn synthetic_node_id() -> i64 {
+    crate::db::test_support::unique_synthetic_node_id()
+}
+
 fn counting_copy<'a>(
     copy_calls: &'a mut usize,
     copied_bytes: &'a mut usize,
@@ -44,23 +48,10 @@ fn counting_copy<'a>(
     }
 }
 
-/// Install a private database holding one `agent_nodes` row with the id the
-/// test was given, for a test that drives the real connection handler
-/// (which refuses ids with no row — issue #2019).
-///
-/// The id is written explicitly rather than let the database choose it.
-/// Every isolated database numbers its rows from 1, while `KNOWN_NODES` and
-/// the tombstone fence are process-global and keyed by node id — so a
-/// database-assigned id would collide with every other test that created
-/// node 1. That is not a theoretical collision either: `agent_node::delete`
-/// now records a tombstone for the id it deletes, so one unrelated test
-/// deleting node 1 is enough to fence another test's channel. A high,
-/// test-local id is in no other test's reach.
-///
 /// The caller must already hold the module lock — this fixture is sync and
 /// the lock is not. The handler thread adopts the same database through
 /// [`serve_terminal_ws`].
-fn terminal_ws_node(node_id: i64, name: &str) -> (crate::db::test_support::IsolatedDbGuard, i64) {
+fn terminal_ws_node(name: &str) -> (crate::db::test_support::IsolatedDbGuard, i64) {
     let db = crate::db::test_support::isolated();
     let mesh = crate::db::create_mesh(
         &format!("ws-{name}"),
@@ -69,16 +60,12 @@ fn terminal_ws_node(node_id: i64, name: &str) -> (crate::db::test_support::Isola
     .expect("terminal_ws_node: create_mesh should succeed");
     let row = crate::db::write_conn();
     row.execute(
-        "INSERT INTO agent_nodes (id, mesh_id, name, path, status) \
-             VALUES (?1, ?2, ?3, ?4, 'idle')",
-        (
-            node_id,
-            mesh.id,
-            format!("ws-{name}"),
-            format!("/tmp/ws/{name}"),
-        ),
+        "INSERT INTO agent_nodes (mesh_id, name, path, status) \
+             VALUES (?1, ?2, ?3, 'idle')",
+        (mesh.id, format!("ws-{name}"), format!("/tmp/ws/{name}")),
     )
-    .expect("terminal_ws_node: insert node with an explicit id should succeed");
+    .expect("terminal_ws_node: insert node should succeed");
+    let node_id = row.last_insert_rowid();
     drop(row);
     (db, node_id)
 }
@@ -151,7 +138,7 @@ async fn revoking_the_device_closes_its_live_terminal_ws() {
     // only thing that ends the stream is the revocation signal.
     let device_id = 7777_i64;
     let _serial = fanout_lock_async().await;
-    let (_db, node_id) = terminal_ws_node(9_500_001, "revocation");
+    let (_db, node_id) = terminal_ws_node("revocation");
     ensure_pty_channel(node_id);
 
     let (url, _server) = serve_terminal_ws(node_id, Some(device_id), &_db.handle(), 1);
@@ -179,7 +166,7 @@ async fn revoking_the_device_closes_its_live_terminal_ws() {
 #[tokio::test]
 async fn ws_replays_history_on_connect() {
     let _serial = fanout_lock_async().await;
-    let (_db, node_id) = terminal_ws_node(9_500_002, "replay-history");
+    let (_db, node_id) = terminal_ws_node("replay-history");
     ensure_pty_channel(node_id);
     send_pty_output(node_id, b"hello from history\r\n");
 
@@ -193,7 +180,7 @@ async fn ws_replays_history_on_connect() {
 #[tokio::test]
 async fn ws_receives_live_pty_output() {
     let _serial = fanout_lock_async().await;
-    let (_db, node_id) = terminal_ws_node(9_500_003, "live-output");
+    let (_db, node_id) = terminal_ws_node("live-output");
     ensure_pty_channel(node_id);
 
     let (url, _server) = serve_terminal_ws(node_id, None, &_db.handle(), 1);
@@ -216,7 +203,7 @@ async fn ws_receives_live_pty_output() {
 #[tokio::test]
 async fn ws_write_task_survives_broadcast_lag() {
     let _serial = fanout_lock_async().await;
-    let (_db, node_id) = terminal_ws_node(9_500_004, "broadcast-lag");
+    let (_db, node_id) = terminal_ws_node("broadcast-lag");
     ensure_pty_channel(node_id);
 
     let (url, _server) = serve_terminal_ws(node_id, None, &_db.handle(), 1);
@@ -282,7 +269,7 @@ async fn ws_write_task_survives_broadcast_lag() {
 #[tokio::test]
 async fn ws_history_then_live_output() {
     let _serial = fanout_lock_async().await;
-    let (_db, node_id) = terminal_ws_node(9_500_005, "history-then-live");
+    let (_db, node_id) = terminal_ws_node("history-then-live");
     ensure_pty_channel(node_id);
     send_pty_output(node_id, b"old output\r\n");
 
@@ -304,7 +291,7 @@ async fn ws_history_then_live_output() {
 #[tokio::test]
 async fn ws_input_reaches_write_to_pty() {
     let _serial = fanout_lock_async().await;
-    let (_db, node_id) = terminal_ws_node(9_500_006, "input-forwarding");
+    let (_db, node_id) = terminal_ws_node("input-forwarding");
     ensure_pty_channel(node_id);
 
     let (url, _server) = serve_terminal_ws(node_id, None, &_db.handle(), 1);
@@ -318,64 +305,70 @@ async fn ws_input_reaches_write_to_pty() {
 
 #[test]
 fn ensure_pty_channel_is_idempotent() {
-    ensure_pty_channel(9999);
-    ensure_pty_channel(9999);
+    let node_id = synthetic_node_id();
+    ensure_pty_channel(node_id);
+    ensure_pty_channel(node_id);
     let nodes = get_known_nodes();
     let locked = nodes.read();
-    assert!(locked.contains_key(&9999));
+    assert!(locked.contains_key(&node_id));
 }
 
 #[test]
 fn subscribe_pty_creates_channel_if_missing() {
-    let _rx = subscribe_pty(8888);
+    let node_id = synthetic_node_id();
+    let _rx = subscribe_pty(node_id);
     let nodes = get_known_nodes();
     let locked = nodes.read();
-    assert!(locked.contains_key(&8888));
+    assert!(locked.contains_key(&node_id));
 }
 
 #[test]
 fn send_pty_output_delivers_to_subscriber() {
-    ensure_pty_channel(7777);
-    let mut rx = subscribe_pty(7777);
-    send_pty_output(7777, vec![0x41, 0x42, 0x43]);
+    let node_id = synthetic_node_id();
+    ensure_pty_channel(node_id);
+    let mut rx = subscribe_pty(node_id);
+    send_pty_output(node_id, vec![0x41, 0x42, 0x43]);
     let received = rx.try_recv().unwrap();
     assert_eq!(received, vec![0x41, 0x42, 0x43]);
 }
 
 #[test]
 fn send_pty_output_appends_to_history() {
-    ensure_pty_channel(5555);
-    send_pty_output(5555, vec![0x41, 0x42]);
-    send_pty_output(5555, vec![0x43, 0x44]);
-    let history = get_pty_history(5555);
+    let node_id = synthetic_node_id();
+    ensure_pty_channel(node_id);
+    send_pty_output(node_id, vec![0x41, 0x42]);
+    send_pty_output(node_id, vec![0x43, 0x44]);
+    let history = get_pty_history(node_id);
     assert_eq!(history, vec![0x41, 0x42, 0x43, 0x44]);
 }
 
 #[test]
 fn history_buffer_caps_at_limit() {
-    ensure_pty_channel(4444);
+    let node_id = synthetic_node_id();
+    ensure_pty_channel(node_id);
     let big_chunk = vec![0x58; HISTORY_BUFFER_CAP + 100];
-    send_pty_output(4444, big_chunk);
-    let history = get_pty_history(4444);
+    send_pty_output(node_id, big_chunk);
+    let history = get_pty_history(node_id);
     assert_eq!(history.len(), HISTORY_BUFFER_CAP);
 }
 
 #[test]
 fn get_pty_history_returns_empty_for_unknown_node() {
-    let history = get_pty_history(3333);
+    let history = get_pty_history(synthetic_node_id());
     assert!(history.is_empty());
 }
 
 #[test]
 fn send_pty_output_no_panic_without_subscribers() {
-    ensure_pty_channel(6666);
-    send_pty_output(6666, vec![1, 2, 3]);
+    let node_id = synthetic_node_id();
+    ensure_pty_channel(node_id);
+    send_pty_output(node_id, vec![1, 2, 3]);
 }
 
 #[test]
 fn output_without_receivers_is_retained_without_a_fanout_copy() {
     let _serial = fanout_lock();
-    let node_id = 21_008;
+    let node_id = synthetic_node_id();
     ensure_pty_channel(node_id);
     let mut copy_calls = 0usize;
     let mut copied_bytes = 0usize;
@@ -401,9 +394,9 @@ fn output_without_receivers_is_retained_without_a_fanout_copy() {
 #[test]
 fn empty_unknown_and_retired_output_do_not_copy_fanout_payloads() {
     let _serial = fanout_lock();
-    let active_empty = 21_009_i64;
-    let unknown = 21_010_i64;
-    let retired = 21_011_i64;
+    let active_empty = synthetic_node_id();
+    let unknown = synthetic_node_id();
+    let retired = synthetic_node_id();
     ensure_pty_channel(active_empty);
     let _rx = subscribe_pty(active_empty);
     ensure_pty_channel(retired);
@@ -439,7 +432,7 @@ fn empty_unknown_and_retired_output_do_not_copy_fanout_payloads() {
 #[test]
 fn fanout_copying_tracks_receiver_connect_and_disconnect_during_output() {
     let _serial = fanout_lock();
-    let node_id = 21_012_i64;
+    let node_id = synthetic_node_id();
     ensure_pty_channel(node_id);
     let mut first = subscribe_pty(node_id);
     let mut second = subscribe_pty(node_id);
@@ -504,27 +497,29 @@ fn fanout_copying_tracks_receiver_connect_and_disconnect_during_output() {
 
 #[test]
 fn send_pty_output_no_panic_for_unknown_node() {
-    send_pty_output(1111, vec![1, 2, 3]);
+    send_pty_output(synthetic_node_id(), vec![1, 2, 3]);
 }
 
 #[test]
 fn scrollback_captures_output() {
-    ensure_pty_channel(50055);
-    let _rx = subscribe_pty(50055);
-    send_pty_output(50055, vec![0x48, 0x65, 0x6c, 0x6c, 0x6f]);
-    send_pty_output(50055, vec![0x20, 0x57, 0x6f, 0x72, 0x6c, 0x64]);
-    let history = get_pty_history(50055);
+    let node_id = synthetic_node_id();
+    ensure_pty_channel(node_id);
+    let _rx = subscribe_pty(node_id);
+    send_pty_output(node_id, vec![0x48, 0x65, 0x6c, 0x6c, 0x6f]);
+    send_pty_output(node_id, vec![0x20, 0x57, 0x6f, 0x72, 0x6c, 0x64]);
+    let history = get_pty_history(node_id);
     assert_eq!(history, b"Hello World");
 }
 
 #[test]
 fn scrollback_respects_max_size() {
-    ensure_pty_channel(40044);
-    let _rx = subscribe_pty(40044);
+    let node_id = synthetic_node_id();
+    ensure_pty_channel(node_id);
+    let _rx = subscribe_pty(node_id);
     let chunk = vec![0x41; HISTORY_BUFFER_CAP];
-    send_pty_output(40044, chunk);
-    send_pty_output(40044, vec![0x42, 0x43]);
-    let history = get_pty_history(40044);
+    send_pty_output(node_id, chunk);
+    send_pty_output(node_id, vec![0x42, 0x43]);
+    let history = get_pty_history(node_id);
     assert_eq!(history.len(), HISTORY_BUFFER_CAP);
     assert_eq!(history[history.len() - 1], 0x43);
     assert_eq!(history[history.len() - 2], 0x42);
@@ -532,20 +527,21 @@ fn scrollback_respects_max_size() {
 
 #[test]
 fn scrollback_empty_for_unknown_node() {
-    let history = get_pty_history(30033);
+    let history = get_pty_history(synthetic_node_id());
     assert!(history.is_empty());
 }
 
 #[test]
 fn clear_scrollback_removes_buffer() {
-    ensure_pty_channel(20022);
-    let _rx = subscribe_pty(20022);
-    send_pty_output(20022, vec![1, 2, 3]);
-    clear_scrollback(20022);
-    let history = get_pty_history(20022);
+    let node_id = synthetic_node_id();
+    ensure_pty_channel(node_id);
+    let _rx = subscribe_pty(node_id);
+    send_pty_output(node_id, vec![1, 2, 3]);
+    clear_scrollback(node_id);
+    let history = get_pty_history(node_id);
     assert!(history.is_empty());
     assert!(
-        pty_channel_state(20022).is_some(),
+        pty_channel_state(node_id).is_some(),
         "a kill drops the retained bytes but keeps the channel — the node id \
              comes back on restart (issue #2019)"
     );
@@ -562,7 +558,7 @@ fn clear_scrollback_removes_buffer() {
 #[test]
 fn retiring_a_deleted_node_releases_its_channel_and_its_allocations() {
     let _serial = fanout_lock();
-    let node_id = 21_001;
+    let node_id = synthetic_node_id();
     ensure_pty_channel(node_id);
     let _rx = subscribe_pty(node_id);
     send_pty_output(node_id, vec![0x41; HISTORY_BUFFER_CAP]);
@@ -606,7 +602,7 @@ fn retiring_a_deleted_node_releases_its_channel_and_its_allocations() {
 #[test]
 fn a_process_exit_keeps_the_channel_so_a_restart_reuses_it() {
     let _serial = fanout_lock();
-    let node_id = 21_002;
+    let node_id = synthetic_node_id();
     ensure_pty_channel(node_id);
     send_pty_output(node_id, b"before the kill");
 
@@ -639,7 +635,7 @@ fn a_process_exit_keeps_the_channel_so_a_restart_reuses_it() {
 #[test]
 fn deleting_one_node_leaves_its_sibling_streaming() {
     let _serial = fanout_lock();
-    let (deleted, survivor) = (21_003_i64, 21_004_i64);
+    let (deleted, survivor) = (synthetic_node_id(), synthetic_node_id());
     ensure_pty_channel(deleted);
     ensure_pty_channel(survivor);
     send_pty_output(deleted, b"retired node");
@@ -665,13 +661,14 @@ fn repeated_node_lifetimes_reclaim_every_entry() {
     // Thousands of create/delete cycles is what a churny workspace does over
     // a week of opening and closing agent nodes.
     const CYCLES: i64 = 2000;
-    const BASE: i64 = 9_000_000;
-    let survivor = BASE - 1;
+    let survivor = synthetic_node_id();
     ensure_pty_channel(survivor);
     send_pty_output(survivor, b"still here");
+    let mut cycled = std::collections::HashSet::new();
 
     for cycle in 0..CYCLES {
-        let node_id = BASE + cycle;
+        let node_id = synthetic_node_id();
+        cycled.insert(node_id);
         ensure_pty_channel(node_id);
         let _rx = subscribe_pty(node_id);
         send_pty_output(node_id, vec![b'y'; 4096]);
@@ -691,7 +688,7 @@ fn repeated_node_lifetimes_reclaim_every_entry() {
         locked
             .keys()
             .copied()
-            .filter(|id| *id >= BASE && *id < BASE + CYCLES)
+            .filter(|id| cycled.contains(id))
             .count()
     };
     assert_eq!(leaked, 0, "create/delete churn must not accumulate entries");
@@ -710,7 +707,7 @@ fn repeated_node_lifetimes_reclaim_every_entry() {
 #[test]
 fn one_chunk_allocation_is_shared_by_every_subscriber() {
     let _serial = fanout_lock();
-    let node_id = 21_005;
+    let node_id = synthetic_node_id();
     ensure_pty_channel(node_id);
     let mut first = subscribe_pty(node_id);
     let mut second = subscribe_pty(node_id);
@@ -732,7 +729,7 @@ fn one_chunk_allocation_is_shared_by_every_subscriber() {
 #[test]
 fn a_slow_subscriber_pins_at_most_the_byte_budget() {
     let _serial = fanout_lock();
-    let node_id = 21_006;
+    let node_id = synthetic_node_id();
     ensure_pty_channel(node_id);
     // The slow client: subscribed, then deliberately never read during the
     // flood, exactly like a phone on a stalled link.
@@ -792,7 +789,7 @@ fn a_slow_subscriber_pins_at_most_the_byte_budget() {
 #[test]
 fn an_oversized_pty_write_is_split_without_losing_or_reordering_bytes() {
     let _serial = fanout_lock();
-    let node_id = 21_007;
+    let node_id = synthetic_node_id();
     ensure_pty_channel(node_id);
     let mut rx = subscribe_pty(node_id);
     let payload: Vec<u8> = (0..(PTY_MAX_CHUNK_BYTES * 3 + 17))
@@ -819,7 +816,7 @@ fn an_oversized_pty_write_is_split_without_losing_or_reordering_bytes() {
 #[tokio::test]
 async fn deleting_a_node_closes_its_live_terminal_socket() {
     let _serial = fanout_lock_async().await;
-    let (_db, node_id) = terminal_ws_node(9_500_007, "delete-live-socket");
+    let (_db, node_id) = terminal_ws_node("delete-live-socket");
     ensure_pty_channel(node_id);
     let (url, _server) = serve_terminal_ws(node_id, None, &_db.handle(), 1);
     let (mut ws, _) = connect_async(&url).await.unwrap();
@@ -853,7 +850,7 @@ async fn reconnecting_to_a_deleted_node_closes_instead_of_resurrecting_it() {
     // automatically; that reconnect must not re-create the channel the
     // retirement just reclaimed.
     let _serial = fanout_lock_async().await;
-    let (_db, node_id) = terminal_ws_node(9_500_008, "reconnect-deleted");
+    let (_db, node_id) = terminal_ws_node("reconnect-deleted");
     retire_pty_channel(node_id);
     let (url, _server) = serve_terminal_ws(node_id, None, &_db.handle(), 1);
 
@@ -884,7 +881,7 @@ async fn reconnecting_to_a_deleted_node_closes_instead_of_resurrecting_it() {
 #[tokio::test]
 async fn a_reconnecting_client_replays_history_then_receives_live_output() {
     let _serial = fanout_lock_async().await;
-    let (_db, node_id) = terminal_ws_node(9_500_009, "reconnect-history");
+    let (_db, node_id) = terminal_ws_node("reconnect-history");
     ensure_pty_channel(node_id);
 
     let (first, _server) = serve_terminal_ws(node_id, None, &_db.handle(), 2);
@@ -919,7 +916,7 @@ async fn a_reconnecting_client_replays_history_then_receives_live_output() {
 #[tokio::test]
 async fn a_restarted_node_replays_nothing_and_then_streams_live_output() {
     let _serial = fanout_lock_async().await;
-    let (_db, node_id) = terminal_ws_node(9_500_010, "restart-streams");
+    let (_db, node_id) = terminal_ws_node("restart-streams");
     ensure_pty_channel(node_id);
     send_pty_output(node_id, b"stale pre-kill bytes");
     // The kill path: retained bytes go, channel stays.
@@ -1489,7 +1486,7 @@ fn autoclear_predicate_no_newline_does_not_autoclear() {
 fn mobile_input_uses_streaming_registry_evidence_for_attention() {
     // A submit looks the node up to decide on a confirmation check.
     let _db = crate::db::test_support::isolated();
-    let id = -930_023;
+    let id = synthetic_node_id();
     let (registry, received) = crate::agent::process::testing::capturing_registry(id);
     let sink = RecordingSink::new();
     let original = registry.input_stamp(id).unwrap();

@@ -439,7 +439,7 @@ fn repeated_ticks_on_a_parked_gate_append_no_ledger_rows() {
 #[test]
 fn circuit_report_selection_rejects_pre_prompt_transcript_and_resume_redraw() {
     use crate::circuit::evaluator;
-    let id = 910_019;
+    let id = crate::db::test_support::unique_synthetic_node_id();
     let old = "Implementation complete.";
     let old_report = || {
         Some(crate::services::transcript_reader::AssistantReport {

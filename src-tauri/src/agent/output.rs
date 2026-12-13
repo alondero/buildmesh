@@ -63,7 +63,7 @@ mod tests {
 
     #[test]
     fn ensure_returns_the_same_arc_for_a_session() {
-        let id = 9_000_211;
+        let id = crate::db::test_support::unique_synthetic_node_id();
         let a = ensure(id);
         let b = ensure(id);
         assert!(Arc::ptr_eq(&a, &b));
@@ -86,7 +86,7 @@ mod tests {
         // `ensure`. That must be the same Live sink the terminal already
         // subscribed, not a fresh Pending buffer the frontend never sees.
         let received = Arc::new(Mutex::new(Vec::new()));
-        let id = 9_000_212;
+        let id = crate::db::test_support::unique_synthetic_node_id();
         register(id, collecting_channel(&received));
         let first_reader = ensure(id);
         first_reader.send_owned(b"boot".to_vec());
@@ -369,7 +369,7 @@ mod tests {
             s.fetch_add(1, Ordering::SeqCst);
             Ok(())
         });
-        let id = 9_000_213;
+        let id = crate::db::test_support::unique_synthetic_node_id();
         register(id, ch1);
         register(id, ch2);
         ensure(id).send_owned(b"x".to_vec());

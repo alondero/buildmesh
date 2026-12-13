@@ -134,13 +134,13 @@ fn grok_staged_prompt_write_normalizes_newlines_and_brackets_payload() {
 #[test]
 fn piloted_node_without_db_row_fails_preparation_loudly() {
     let _db = crate::db::test_support::isolated();
-    let id = 999_999;
+    let id = crate::db::test_support::unique_synthetic_node_id();
     let (registry, _) = crate::agent::process::testing::capturing_registry(id);
     evaluator::register(id);
 
     let err = PreparedPrompt::prepare(id, "prompt").unwrap_err();
     assert!(
-        err.contains("could not identify prompt target 999999"),
+        err.contains(&format!("could not identify prompt target {id}")),
         "expected target identification error, got: {err}"
     );
 
