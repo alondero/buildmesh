@@ -184,8 +184,7 @@ pub async fn get_git_status(path: String) -> Result<ChangedFileList, String> {
 
 /// Sync core for [`get_git_status`].
 pub(crate) fn get_git_status_blocking(path: String) -> Result<ChangedFileList, String> {
-    let state = state::status_at(&path).map_err(|e| e.to_string())?;
-    let project = crate::git::project::resolve(&path)?;
+    let (state, project) = state::status_with_project_at(&path)?;
 
     let files = state
         .files
@@ -685,12 +684,21 @@ pub async fn get_mesh_health(mesh_id: i64) -> Result<MeshHealth, String> {
 
 /// Sync core for [`get_mesh_health`].
 pub(crate) fn get_mesh_health_blocking(mesh_id: i64) -> Result<MeshHealth, String> {
-    get_mesh_health_blocking_with_topology(mesh_id, &TopologyCache::default())
+    get_mesh_health_blocking_with_topology(
+        mesh_id,
+        &TopologyCache::default(),
+        &crate::git::project::RepositoryBatch::default(),
+    )
+}
+
+fn fetch_agent_nodes_for_health() -> Result<Vec<crate::models::AgentNode>, String> {
+    db::list_agent_nodes().map_err(|e| format!("failed to list agent nodes: {e}"))
 }
 
 fn get_mesh_health_blocking_with_topology(
     mesh_id: i64,
     topology: &TopologyCache,
+    batch: &crate::git::project::RepositoryBatch,
 ) -> Result<MeshHealth, String> {
     let mesh =
         db::get_mesh_by_id(mesh_id).map_err(|e| format!("mesh {} not found: {}", mesh_id, e))?;
@@ -699,13 +707,7 @@ fn get_mesh_health_blocking_with_topology(
     let mut snapshot = health::mesh_health_at_with_topology(
         &host_path,
         &mesh.base_ref,
-        || {
-            let nodes = crate::git::project::repository_nodes(
-                &mesh.path,
-                db::list_agent_nodes().map_err(|e| format!("failed to list agent nodes: {e}"))?,
-            )?;
-            Ok(crate::git::project::active_paths(&nodes))
-        },
+        || batch.active_paths_for(&mesh.path, fetch_agent_nodes_for_health),
         topology,
     )
     .map_err(|e| {
@@ -838,11 +840,13 @@ pub(crate) fn get_mesh_git_state_batch_blocking_with_rows(
             )
             .collect::<std::collections::VecDeque<_>>();
         let work = std::sync::Arc::new(std::sync::Mutex::new(work));
+        let health_batch = std::sync::Arc::new(crate::git::project::RepositoryBatch::default());
         std::thread::scope(|scope| {
             for _ in 0..total.min(MAX_MESH_GIT_STATE_BATCH_WORKERS) {
                 let tx = tx.clone();
                 let topology = topology.clone();
                 let work = work.clone();
+                let health_batch = health_batch.clone();
                 scope.spawn(move || {
                     let _worker = worker_setup.map(|setup| setup());
                     loop {
@@ -860,7 +864,9 @@ pub(crate) fn get_mesh_git_state_batch_blocking_with_rows(
                             }
                             MeshGitWorkItem::Health(index, mesh_id) => {
                                 let computed = match get_mesh_health_blocking_with_topology(
-                                    mesh_id, &topology,
+                                    mesh_id,
+                                    &topology,
+                                    &health_batch,
                                 ) {
                                     Ok(health) => (Some(health), None),
                                     Err(error) => (None, Some(error)),

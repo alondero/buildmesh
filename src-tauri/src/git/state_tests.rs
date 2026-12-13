@@ -7,7 +7,12 @@
 
 use std::collections::HashMap;
 
-use super::{changed_file_list_at, status_at, summarize_statuses, Baseline};
+use super::{changed_file_list_at, changed_summary_at, summarize_statuses, Baseline};
+
+fn status_at(path: &str) -> Result<super::StatusList, super::GitQueryError> {
+    let repo = primitives::open_at(path).map_err(super::GitQueryError::Open)?;
+    super::status_in(&repo)
+}
 use crate::env::test_helpers::{init_repo_with_commit, TestDir};
 use crate::git::primitives;
 
@@ -260,6 +265,52 @@ fn a_clean_repository_reports_nothing_changed() {
     assert!(!unborn);
     assert!(branch.is_some());
     assert!(!short_sha.is_empty());
+}
+
+#[test]
+fn summary_only_read_matches_the_list_summary_without_counting_lines() {
+    let td = mixed_change_set();
+    let path = td.path().to_str().unwrap();
+
+    let list = changed_file_list_at(path, Baseline::BaseRef("HEAD".to_string())).unwrap();
+    crate::git::status_stats::status_metrics::take();
+    let summary = changed_summary_at(path, Baseline::BaseRef("HEAD".to_string())).unwrap();
+    assert_eq!(
+        crate::git::status_stats::status_metrics::take(),
+        [0, 0, 0],
+        "the summary-only read must not walk statuses or count lines"
+    );
+    assert_eq!(summary, list.summary);
+}
+
+#[test]
+fn summary_only_read_counts_a_rename_the_same_way_the_list_does() {
+    let td = TestDir::new("state_summary_rename");
+    let root = td.path();
+    init_repo_with_commit(root, &[("before.txt", "one\ntwo\n")]);
+    std::fs::rename(root.join("before.txt"), root.join("after.txt")).unwrap();
+    let repo = git2::Repository::open(root).unwrap();
+    let mut index = repo.index().unwrap();
+    index
+        .remove_path(std::path::Path::new("before.txt"))
+        .unwrap();
+    index.add_path(std::path::Path::new("after.txt")).unwrap();
+    index.write().unwrap();
+
+    let path = root.to_str().unwrap();
+    let list = changed_file_list_at(path, Baseline::BaseRef("HEAD".to_string())).unwrap();
+    let summary = changed_summary_at(path, Baseline::BaseRef("HEAD".to_string())).unwrap();
+    assert_eq!(summary, list.summary);
+    assert_eq!(
+        summary,
+        super::StatusSummary {
+            total: 1,
+            added: 0,
+            modified: 1,
+            deleted: 0,
+        },
+        "a collapsed rename reads as one modified file in both views"
+    );
 }
 
 /// The header summary is a fold of the very same list — so the header count

@@ -155,7 +155,12 @@ pub fn node_changed_files(node_id: i64) -> Result<ChangedFileList, DiffError> {
 
 /// The counts over the files an Agent Node changed since it branched.
 pub fn node_changed_summary(node_id: i64) -> Result<StatusSummary, DiffError> {
-    Ok(node_changed_files(node_id)?.summary)
+    let baseline = node_baseline(node_id)?;
+    crate::git::state::changed_summary_at(
+        &baseline.repo_path,
+        crate::git::state::Baseline::BaseRef(baseline.base_ref.clone()),
+    )
+    .map_err(|e| DiffError::Git(e.to_string()))
 }
 
 /// The total added/removed lines in an Agent Node's change set.

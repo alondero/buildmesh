@@ -209,3 +209,141 @@ fn mesh_git_state_batch_workers_are_bounded() {
         starts.load(std::sync::atomic::Ordering::SeqCst)
     );
 }
+
+#[test]
+fn mesh_git_state_batch_marks_a_held_base_branch_active_from_the_shared_nodes() {
+    let _db = crate::db::test_support::isolated();
+    let dir = TestDir::new("mesh-git-state-batch-held-base");
+    let repo = init_repo_with_commit(dir.path(), &[("sub/file.txt", "initial\n")]);
+    let repo_path = dir.path().to_string_lossy().into_owned();
+    let base_branch = repo.head().unwrap().shorthand().unwrap().to_string();
+    let head_commit = repo.head().unwrap().peel_to_commit().unwrap();
+    repo.branch("feat/root", &head_commit, false).unwrap();
+    let tree = repo.head().unwrap().peel_to_tree().unwrap();
+    repo.checkout_tree(&tree.into_object(), None).unwrap();
+    repo.set_head("refs/heads/feat/root").unwrap();
+
+    let holder = dir.sibling("holder");
+    std::fs::remove_dir(&holder).unwrap();
+    let reference = repo
+        .find_branch(&base_branch, git2::BranchType::Local)
+        .unwrap()
+        .into_reference();
+    repo.worktree(
+        "holder",
+        &holder,
+        Some(git2::WorktreeAddOptions::new().reference(Some(&reference))),
+    )
+    .unwrap();
+    assert_eq!(
+        crate::git::primitives::head_branch_name(&git2::Repository::open(&holder).unwrap())
+            .as_deref(),
+        Some(base_branch.as_str()),
+        "fixture precondition: the holder worktree must sit on the Base Ref branch"
+    );
+    drop(head_commit);
+    drop(reference);
+    drop(repo);
+    let holder_path = holder.to_string_lossy().into_owned();
+
+    let mesh_one = crate::db::create_mesh_with_base_ref_and_worktree(
+        "held one",
+        &repo_path,
+        &base_branch,
+        true,
+    )
+    .unwrap();
+    let sub_path = dir.path().join("sub").to_string_lossy().into_owned();
+    let mesh_two = crate::db::create_mesh_with_base_ref_and_worktree(
+        "held two",
+        &sub_path,
+        &base_branch,
+        true,
+    )
+    .unwrap();
+
+    let other_dir = TestDir::new("mesh-git-state-batch-held-base-other");
+    init_repo_with_commit(other_dir.path(), &[("file.txt", "other\n")]);
+    let other_path = other_dir.path().to_string_lossy().into_owned();
+    let mesh_other = crate::db::create_mesh_with_base_ref_and_worktree(
+        "held other",
+        &other_path,
+        &base_branch,
+        true,
+    )
+    .unwrap();
+
+    crate::db::create_agent_node(crate::db::NewAgentNode {
+        mesh_id: mesh_one.id,
+        name: "holder node",
+        path: &repo_path,
+        branch: &base_branch,
+        env: crate::models::EnvType::Windows,
+        provider: "anthropic",
+        worktree_name: Some("holder"),
+        source_issue: None,
+        source_pr: None,
+        source_pr_pinned_sha: None,
+        use_worktree: true,
+        head_repo_owner: None,
+        head_repo_clone_url: None,
+        worktree_path: Some(&holder_path),
+        spawn_configuration: None,
+    })
+    .unwrap();
+    crate::db::create_agent_node(crate::db::NewAgentNode {
+        mesh_id: mesh_other.id,
+        name: "other node",
+        path: &other_path,
+        branch: &base_branch,
+        env: crate::models::EnvType::Windows,
+        provider: "anthropic",
+        worktree_name: None,
+        source_issue: None,
+        source_pr: None,
+        source_pr_pinned_sha: None,
+        use_worktree: false,
+        head_repo_owner: None,
+        head_repo_clone_url: None,
+        worktree_path: None,
+        spawn_configuration: None,
+    })
+    .unwrap();
+
+    let setup = worker_db_setup(_db.handle());
+    let batch = crate::commands::git::get_mesh_git_state_batch_blocking_with_rows(
+        &crate::git::topology::TopologyCache::default(),
+        vec![],
+        vec![mesh_one.id, mesh_two.id, mesh_other.id],
+        None,
+        Some(&setup),
+    )
+    .expect("held-base meshes remain per-row results");
+
+    assert_eq!(batch.mesh_healths.len(), 3);
+    for row in batch.mesh_healths.iter().take(2) {
+        assert_eq!(row.error, None);
+        let holder = row
+            .health
+            .as_ref()
+            .expect("health computed")
+            .base_branch_holder
+            .as_ref()
+            .expect("the linked worktree holds the Base Ref");
+        assert!(
+            holder.path.contains("holder"),
+            "holder must point at the linked worktree: {}",
+            holder.path
+        );
+        assert!(
+            holder.is_active,
+            "a live Worktree Node on the holder must mark it active: {holder:?}"
+        );
+    }
+    let other = &batch.mesh_healths[2];
+    assert_eq!(other.error, None);
+    assert!(
+        other.health.as_ref().unwrap().base_branch_holder.is_none(),
+        "a root already on its Base Ref has no holder in another repository"
+    );
+}

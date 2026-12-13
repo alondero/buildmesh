@@ -17,7 +17,21 @@ pub(crate) fn is_not_a_repository(selected: &str) -> bool {
     )
 }
 
+thread_local! {
+    static REPOSITORY_OPENS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+fn record_repository_open() {
+    REPOSITORY_OPENS.with(|opens| opens.set(opens.get() + 1));
+}
+
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) fn take_repository_opens() -> usize {
+    REPOSITORY_OPENS.with(|opens| opens.replace(0))
+}
+
 pub(crate) fn open(selected: &str) -> Result<Repository, git2::Error> {
+    record_repository_open();
     let host = crate::env::to_host_path(selected);
     match Repository::discover(&host) {
         Err(error) if cfg!(windows) && error.code() == git2::ErrorCode::Owner => {
@@ -54,6 +68,18 @@ pub fn resolve(selected: &str) -> Result<ProjectRepository, String> {
 pub(crate) fn resolve_with_head(
     selected: &str,
 ) -> Result<(ProjectRepository, Option<git2::Oid>), String> {
+    let folder = canonical_project_folder(selected)?;
+    let repo =
+        open(selected).map_err(|e| format!("No working Git repository for {selected}: {e}"))?;
+    resolve_with_head_in(&repo, selected, &folder)
+}
+
+pub(crate) fn resolve_in(repo: &Repository, selected: &str) -> Result<ProjectRepository, String> {
+    let folder = canonical_project_folder(selected)?;
+    resolve_with_head_in(repo, selected, &folder).map(|(project, _head)| project)
+}
+
+fn canonical_project_folder(selected: &str) -> Result<std::path::PathBuf, String> {
     let folder = std::fs::canonicalize(crate::env::to_host_path(selected)).map_err(|e| {
         if e.kind() == std::io::ErrorKind::NotFound {
             format!(
@@ -67,12 +93,18 @@ pub(crate) fn resolve_with_head(
     if !folder.is_dir() {
         return Err(format!("Project folder {selected} is not a directory"));
     }
-    let repo =
-        open(selected).map_err(|e| format!("No working Git repository for {selected}: {e}"))?;
-    let head = crate::git::sha::resolve_sha(&repo, &crate::git::sha::ShaSource::LocalHead).ok();
+    Ok(folder)
+}
+
+fn resolve_with_head_in(
+    repo: &Repository,
+    selected: &str,
+    folder: &std::path::Path,
+) -> Result<(ProjectRepository, Option<git2::Oid>), String> {
+    let head = crate::git::sha::resolve_sha(repo, &crate::git::sha::ShaSource::LocalHead).ok();
     let root = repo
         .workdir()
-        .ok_or_else(|| no_working_directory_reason(selected, &repo))?;
+        .ok_or_else(|| no_working_directory_reason(selected, repo))?;
     let root = std::fs::canonicalize(root).map_err(|e| e.to_string())?;
     let comparable = |path: &std::path::Path| {
         crate::env::wsl_host_path_aliases(path)
@@ -81,7 +113,7 @@ pub(crate) fn resolve_with_head(
             .map(std::path::PathBuf::from)
             .unwrap_or_else(|| path.to_path_buf())
     };
-    let comparable_folder = comparable(&folder);
+    let comparable_folder = comparable(folder);
     let comparable_root = comparable(&root);
     let relative = comparable_folder
         .strip_prefix(&comparable_root)
@@ -92,7 +124,7 @@ pub(crate) fn resolve_with_head(
         ProjectRepository {
             working_root: crate::env::canonical_host_path_string(&root),
             relative_folder,
-            identity: repository_identity(&repo)?,
+            identity: repository_identity(repo)?,
         },
         head,
     ))
@@ -502,38 +534,153 @@ pub fn coordination_key(path: &str) -> String {
         .unwrap_or_else(|| path.to_string())
 }
 
+#[derive(Clone)]
+struct CachedRepositoryPath {
+    identity: Option<String>,
+    identity_error: Option<String>,
+    workdir: Option<String>,
+}
+
+#[derive(Default)]
+pub(crate) struct RepositoryCache {
+    entries: std::sync::Mutex<std::collections::HashMap<String, CachedRepositoryPath>>,
+    opens: std::sync::atomic::AtomicUsize,
+}
+
+impl RepositoryCache {
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(crate) fn opens(&self) -> usize {
+        self.opens.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    fn entry_for(&self, path: &str) -> CachedRepositoryPath {
+        if let Some(entry) = self.entries.lock().unwrap().get(path).cloned() {
+            return entry;
+        }
+        self.opens.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let entry = match open(path) {
+            Ok(repo) => {
+                let (identity, identity_error) = match repository_identity(&repo) {
+                    Ok(identity) => (Some(identity), None),
+                    Err(error) => (None, Some(error)),
+                };
+                CachedRepositoryPath {
+                    identity,
+                    identity_error,
+                    workdir: repo.workdir().map(crate::env::canonical_host_path_string),
+                }
+            }
+            Err(error) => CachedRepositoryPath {
+                identity: None,
+                identity_error: Some(error.to_string()),
+                workdir: None,
+            },
+        };
+        self.entries
+            .lock()
+            .unwrap()
+            .entry(path.to_string())
+            .or_insert_with(|| entry.clone())
+            .clone()
+    }
+
+    fn identity_for(&self, path: &str) -> Option<String> {
+        self.entry_for(path).identity
+    }
+
+    fn identity_required(&self, path: &str) -> Result<String, String> {
+        let entry = self.entry_for(path);
+        entry.identity.ok_or_else(|| {
+            entry
+                .identity_error
+                .unwrap_or_else(|| format!("no repository identity for {path}"))
+        })
+    }
+
+    fn workdir_for(&self, path: &str) -> Option<String> {
+        self.entry_for(path).workdir
+    }
+}
+
+pub(crate) struct RepositoryBatch {
+    cache: RepositoryCache,
+    nodes: std::sync::OnceLock<Result<Vec<crate::models::AgentNode>, String>>,
+}
+
+impl Default for RepositoryBatch {
+    fn default() -> Self {
+        Self {
+            cache: RepositoryCache::default(),
+            nodes: std::sync::OnceLock::new(),
+        }
+    }
+}
+
+impl RepositoryBatch {
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(crate) fn opens(&self) -> usize {
+        self.cache.opens()
+    }
+
+    pub(crate) fn active_paths_for(
+        &self,
+        mesh_path: &str,
+        fetch_nodes: impl FnOnce() -> Result<Vec<crate::models::AgentNode>, String>,
+    ) -> Result<Vec<String>, String> {
+        let nodes = self
+            .nodes
+            .get_or_init(fetch_nodes)
+            .as_ref()
+            .map_err(Clone::clone)?;
+        let matched = repository_nodes_with_cache(mesh_path, nodes, &self.cache)?;
+        Ok(active_paths_with_cache(&matched, &self.cache))
+    }
+}
+
 /// Ownership is shared by Meshes backed by the same repository, while branch
 /// names in unrelated repositories remain independent. Call outside DB locks.
 pub fn repository_nodes(
     path: &str,
     nodes: Vec<crate::models::AgentNode>,
 ) -> Result<Vec<crate::models::AgentNode>, String> {
-    let identity = repository_identity(&open(path).map_err(|e| e.to_string())?)?;
+    let cache = RepositoryCache::default();
+    repository_nodes_with_cache(path, &nodes, &cache)
+}
+
+pub(crate) fn repository_nodes_with_cache(
+    path: &str,
+    nodes: &[crate::models::AgentNode],
+    cache: &RepositoryCache,
+) -> Result<Vec<crate::models::AgentNode>, String> {
+    let identity = cache.identity_required(path)?;
     Ok(nodes
-        .into_iter()
+        .iter()
         .filter(|node| {
             let owned = crate::env::node_git_path(node);
             let matches = [node.path.as_str(), owned.host_path.as_str()]
                 .into_iter()
-                .any(|path| {
-                    open(path)
-                        .ok()
-                        .and_then(|repo| repository_identity(&repo).ok())
-                        .as_ref()
-                        == Some(&identity)
-                });
+                .any(|candidate| cache.identity_for(candidate).as_ref() == Some(&identity));
             matches
         })
+        .cloned()
         .collect())
 }
 
 pub fn active_paths(nodes: &[crate::models::AgentNode]) -> Vec<String> {
+    let cache = RepositoryCache::default();
+    active_paths_with_cache(nodes, &cache)
+}
+
+pub(crate) fn active_paths_with_cache(
+    nodes: &[crate::models::AgentNode],
+    cache: &RepositoryCache,
+) -> Vec<String> {
     let mut paths = crate::env::active_node_paths(nodes);
-    paths.extend(nodes.iter().filter_map(|node| {
-        open(&node.path)
-            .ok()
-            .and_then(|repo| repo.workdir().map(crate::env::canonical_host_path_string))
-    }));
+    paths.extend(
+        nodes
+            .iter()
+            .filter_map(|node| cache.workdir_for(&node.path)),
+    );
     paths
 }
 
@@ -588,6 +735,10 @@ pub fn scope_for_checkout(
     }
     resolve(selected).map(|project| Some(project.relative_folder))
 }
+
+#[cfg(test)]
+#[path = "project_batch_tests.rs"]
+mod batch_tests;
 
 #[cfg(test)]
 mod tests {

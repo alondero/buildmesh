@@ -248,9 +248,13 @@ pub fn wrapup_state_at(host_path: &str, env_type: crate::models::EnvType) -> Wra
     }
 }
 
-pub fn status_at(host_path: &str) -> Result<StatusList, GitQueryError> {
-    let repo = primitives::open_at(host_path).map_err(GitQueryError::Open)?;
-    status_in(&repo)
+pub fn status_with_project_at(
+    host_path: &str,
+) -> Result<(StatusList, super::project::ProjectRepository), String> {
+    let repo = primitives::open_at(host_path).map_err(|e| e.to_string())?;
+    let status = status_in(&repo).map_err(|e| e.to_string())?;
+    let project = super::project::resolve_in(&repo, host_path)?;
+    Ok((status, project))
 }
 
 pub fn changed_file_list_at(
@@ -260,6 +264,17 @@ pub fn changed_file_list_at(
     let repo = primitives::open_at(host_path).map_err(GitQueryError::Open)?;
     changed_file_list_in(&repo, &baseline)
 }
+
+pub fn changed_summary_at(
+    host_path: &str,
+    baseline: Baseline,
+) -> Result<StatusSummary, GitQueryError> {
+    let repo = primitives::open_at(host_path).map_err(GitQueryError::Open)?;
+    let (diff, _) = diff::build_diff(&repo, &baseline, None, diff::RenameDetection::Collapse)?;
+    let entries = status_stats::delta_entries(&diff);
+    Ok(summarize_statuses(entries.iter().map(|entry| entry.status)))
+}
+
 /// How far the current branch is from its upstream.
 ///
 /// `None` when there is no branch to report: an unreadable repository, an

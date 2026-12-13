@@ -52,6 +52,38 @@ fn assert_native_counts(repo: &Repository, rows: &[GitStatus]) {
 }
 
 #[test]
+fn get_git_status_opens_the_repository_once() {
+    let td = TestDir::new("status-one-open");
+    init_repo_with_commit(
+        td.path(),
+        &[("nested/file.txt", "before\n"), ("outside.txt", "before\n")],
+    );
+    let selected = td.path().join("nested");
+    fs::write(selected.join("file.txt"), "after\n").unwrap();
+    fs::write(td.path().join("outside.txt"), "after\n").unwrap();
+
+    crate::git::project::take_repository_opens();
+    let rows = read(&selected);
+    assert_eq!(
+        crate::git::project::take_repository_opens(),
+        1,
+        "one get_git_status call must open the repository once"
+    );
+    let nested = rows
+        .iter()
+        .find(|row| row.path == "nested/file.txt")
+        .unwrap();
+    assert_eq!(nested.project_path.as_deref(), Some("file.txt"));
+    assert_eq!(
+        rows.iter()
+            .find(|row| row.path == "outside.txt")
+            .unwrap()
+            .project_path,
+        None
+    );
+}
+
+#[test]
 fn clean_status_never_enters_the_line_diff_path() {
     let td = TestDir::new("status-clean-walks");
     init_repo_with_commit(td.path(), &[("file.txt", "before\n")]);

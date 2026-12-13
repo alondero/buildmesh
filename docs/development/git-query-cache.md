@@ -45,6 +45,13 @@ falls back to opening that one worktree only when the metadata is missing or
 malformed; it no longer opens every linked worktree repository for every
 mesh-health refresh.
 
+The health rows also share one agent-node list and one repository-identity
+cache for the duration of a batch (`git::project::RepositoryBatch`, issue
+#3140). The first worker that needs the node list fetches it, and the cache
+opens a distinct path spelling once to read that path's repository identity
+and working root, however many requested meshes match nodes through it. The
+cache is dropped when the batch ends, so the next refresh re-reads both.
+
 ## Three independent clocks
 
 A key's freshness is not one setting. Three distinct mechanisms, often with
@@ -367,6 +374,16 @@ directory is the same.
 The overlap benchmark found that summary's extra walk was small compared
 with status's line-count work. Keeping it independent avoids making a cheap
 summary wait for line statistics or introducing a second freshness policy.
+
+One status call opens the repository a single time (issue #3140):
+`git::state::status_with_project_at` runs the status walk and then resolves
+the project facts from that handle (`git::project::resolve_in`), instead of
+discovering the repository again for the `project_path` projection. The
+status read still runs first, so its errors keep their existing shape. The
+mobile change-set summary (`diff::node_changed_summary`) reads through the
+summary-only `git::state::changed_summary_at`, which folds the same
+rename-detecting diff as the changed-file list but skips the per-file line
+counts the list carries.
 
 ### Bounded changed-file reads
 
