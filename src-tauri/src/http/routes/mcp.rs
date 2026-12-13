@@ -5,7 +5,6 @@ use crate::http::read_status::read_response;
 use crate::http::response::Response;
 use crate::http::router::{ParsedRequest, DEFAULT_LOG_TAIL};
 use crate::http::routes::{coordinator, meshes, nodes, providers};
-use crate::read_outcome::Unavailable;
 
 pub const MAX_BODY_BYTES: usize = 256 * 1024;
 
@@ -302,21 +301,15 @@ async fn call_tool(tool: &Tool, arguments: &Map<String, Value>, can_drive: bool)
         ));
     }
     let response = match tool.name {
-        "list_nodes" => {
-            read_tool(
-                "mcp_list_nodes",
-                "No nodes found",
-                coordinator::list_nodes_json,
-            )
-            .await
-        }
+        "list_nodes" => match coordinator::list_nodes_json().await {
+            Ok(response) => response,
+            Err(failure) => read_response(&failure, "No nodes found"),
+        },
         "get_node" => match integer_argument(arguments, "node_id") {
-            Ok(node_id) => {
-                read_tool("mcp_get_node", "Unknown node", move || {
-                    coordinator::node_json(node_id)
-                })
-                .await
-            }
+            Ok(node_id) => match coordinator::node_json(node_id).await {
+                Ok(response) => response,
+                Err(failure) => read_response(&failure, "Unknown node"),
+            },
             Err(message) => return tool_error(&message),
         },
         "get_node_log" => {
@@ -332,10 +325,10 @@ async fn call_tool(tool: &Tool, arguments: &Map<String, Value>, can_drive: bool)
                     None => return tool_error("tail must be a positive integer"),
                 },
             };
-            read_tool("mcp_get_node_log", "Unknown node", move || {
-                coordinator::log_json(node_id, tail)
-            })
-            .await
+            match coordinator::log_json(node_id, tail).await {
+                Ok(response) => response,
+                Err(failure) => read_response(&failure, "Unknown node"),
+            }
         }
         "list_launch_configurations" => match providers::list_json().await {
             Ok(response) => response,
@@ -363,16 +356,6 @@ async fn call_tool(tool: &Tool, arguments: &Map<String, Value>, can_drive: bool)
         other => return tool_error(&format!("Unknown tool: {other}")),
     };
     tool_result(&response)
-}
-
-async fn read_tool<F>(label: &'static str, absent_message: &str, read: F) -> Response
-where
-    F: FnOnce() -> Result<Response, Unavailable> + Send + 'static,
-{
-    match crate::commands::run_blocking_typed::<Response, Unavailable, _>(label, read).await {
-        Ok(response) => response,
-        Err(failure) => read_response(&failure, absent_message),
-    }
 }
 
 fn integer_argument(arguments: &Map<String, Value>, name: &str) -> Result<i64, String> {
