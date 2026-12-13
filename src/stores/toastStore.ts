@@ -9,6 +9,7 @@ import {
   type Notification, type NotificationAction, type WorktreeNotice,
 } from '../lib/notifications';
 import { bumpRendererActivity } from '../lib/diagnostics/rendererHealthCounters';
+import { structuralEqual } from '../lib/structuralEqual';
 
 export interface AddToastOptions {
   silent?: boolean;
@@ -131,7 +132,11 @@ export const useToastStore = create<ToastState>()(persist((set) => ({
       };
       notifications = [notice, ...notifications.filter(n => n.id !== notice.id)];
     }
-    return { notifications: limitNotifications(notifications), worktreeRevision: state.worktreeRevision + 1 };
+    const limited = limitNotifications(notifications);
+    const unchanged = limited.length === state.notifications.length
+      && limited.every((notice, index) => structuralEqual(notice, state.notifications[index]));
+    if (unchanged) return state;
+    return { notifications: limited, worktreeRevision: state.worktreeRevision + 1 };
   }),
 }), {
   name: 'buildmesh-notifications', version: 1, storage,

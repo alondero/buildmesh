@@ -106,6 +106,41 @@ it('does not resurrect a manually resolved problem from a stale queue read', asy
   expect(useToastStore.getState().notifications.filter(needsAttention)).toHaveLength(0);
 });
 
+it('keeps notification identity when a poll reconciles to no change (issue #3141)', async () => {
+  vi.mocked(api.listPendingWorktreeRemovals).mockResolvedValue([entry]);
+  await refreshWorktreeNotifications();
+  const settled = useToastStore.getState().notifications;
+  expect(settled).toHaveLength(1);
+
+  await refreshWorktreeNotifications();
+  expect(useToastStore.getState().notifications).toBe(settled);
+});
+
+it('makes no watcher poll calls while the document is hidden (issue #3141)', async () => {
+  vi.mocked(api.listPendingWorktreeRemovals).mockResolvedValue([entry]);
+  const setVisibility = (state: 'visible' | 'hidden') => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+    document.dispatchEvent(new Event('visibilitychange'));
+  };
+  vi.useFakeTimers();
+  try {
+    const stop = watchWorktreeNotifications();
+    await vi.waitFor(() => expect(api.listPendingWorktreeRemovals).toHaveBeenCalledTimes(1));
+
+    setVisibility('hidden');
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(api.listPendingWorktreeRemovals).toHaveBeenCalledTimes(1);
+
+    setVisibility('visible');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(api.listPendingWorktreeRemovals.mock.calls.length).toBeGreaterThan(1);
+    stop();
+  } finally {
+    setVisibility('visible');
+    vi.useRealTimers();
+  }
+});
+
 it('keeps last known problems on a failed read and clears the error after recovery', async () => {
   addToast('Worktree', 'Failed', 'warning', action);
   vi.mocked(api.listPendingWorktreeRemovals).mockRejectedValueOnce(new Error('queue locked')).mockResolvedValueOnce([entry]);

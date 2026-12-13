@@ -137,6 +137,102 @@ describe('Probe resource authority', () => {
   });
 });
 
+describe('Probe resource background polls (issue #3141)', () => {
+  function setVisibility(state: 'visible' | 'hidden') {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }
+
+  afterEach(() => {
+    setVisibility('visible');
+    vi.useRealTimers();
+  });
+
+  it('does not publish loading for a background reload when data is already held', async () => {
+    const second = deferred<string>();
+    const load = vi.fn<ProbeLoader<string>>()
+      .mockResolvedValueOnce('first')
+      .mockReturnValueOnce(second.promise);
+    const resource = createProbeResource(load, { meshId: 1 });
+    resource.activate();
+    await resource.reload();
+    const settled = resource.getSnapshot();
+    expect(settled).toMatchObject({ data: 'first', loading: false });
+
+    const pending = resource.reload();
+    expect(resource.getSnapshot()).toBe(settled);
+
+    second.resolve('second');
+    await pending;
+    expect(resource.getSnapshot()).toMatchObject({ data: 'second', loading: false });
+    resource.dispose();
+  });
+
+  it('keeps the previous data (and snapshot) identity when a poll returns structurally equal data', async () => {
+    const load = vi.fn<ProbeLoader<Map<string, string[]>>>()
+      .mockResolvedValueOnce(new Map([['ci', ['nightly']]]))
+      .mockResolvedValueOnce(new Map([['ci', ['nightly']]]));
+    const resource = createProbeResource(load, { meshId: 1 });
+    resource.activate();
+    await resource.reload();
+    const settled = resource.getSnapshot();
+    const firstData = settled.data;
+
+    await resource.reload();
+
+    expect(resource.getSnapshot()).toBe(settled);
+    expect(resource.getSnapshot().data).toBe(firstData);
+    resource.dispose();
+  });
+
+  it('publishes new data when a poll returns different data', async () => {
+    const load = vi.fn<ProbeLoader<number>>()
+      .mockResolvedValueOnce(1)
+      .mockResolvedValueOnce(2);
+    const resource = createProbeResource(load, { meshId: 1 });
+    resource.activate();
+    await resource.reload();
+    await resource.reload();
+    expect(resource.getSnapshot().data).toBe(2);
+    resource.dispose();
+  });
+
+  it('makes no poll calls while the document is hidden and resumes on visibility', async () => {
+    vi.useFakeTimers();
+    const load = vi.fn<ProbeLoader<number>>().mockResolvedValue(1);
+    const resource = createProbeResource(load, { meshId: 1 }, { pollIntervalMs: 1000 });
+    resource.activate();
+    await resource.reload();
+    expect(load).toHaveBeenCalledTimes(1);
+
+    setVisibility('hidden');
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(load).toHaveBeenCalledTimes(1);
+
+    setVisibility('visible');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(load.mock.calls.length).toBeGreaterThan(1);
+    resource.dispose();
+  });
+
+  it('makes no poll calls for a reload requested while hidden until visible again', async () => {
+    const load = vi.fn<ProbeLoader<number>>().mockResolvedValue(3);
+    const resource = createProbeResource(load, { meshId: 1 }, { pollIntervalMs: 1000 });
+    resource.activate();
+    await resource.reload();
+    expect(load).toHaveBeenCalledTimes(1);
+
+    setVisibility('hidden');
+    await resource.reload();
+    expect(load).toHaveBeenCalledTimes(1);
+
+    setVisibility('visible');
+    await act(async () => {});
+    expect(load).toHaveBeenCalledTimes(2);
+    resource.dispose();
+  });
+});
+
 it('routes production path-cache reads through the registered loaders', async () => {
   const files = [{ path: 'changed.ts', status: 'modified' as const, additions: 1, deletions: 0 }];
   const projectRead = vi.spyOn(PROBE_TAB_DEFINITIONS.files, 'load').mockResolvedValue(changedFileList(files));

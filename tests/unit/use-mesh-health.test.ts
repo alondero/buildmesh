@@ -197,8 +197,16 @@ describe('useMeshHealth — dual-key shape integration', () => {
     await act(async () => {
       focusCb?.({ payload: true });
     });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(callsTo('get_mesh_git_state_batch')).toBe(1);
+
+    const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 6_000);
+    await act(async () => {
+      focusCb?.({ payload: true });
+    });
     await waitFor(() => expect(callsTo('get_mesh_git_state_batch')).toBe(2));
     expect(result.current.health).toEqual(HEALTH_DRIFTED);
+    nowSpy.mockRestore();
 
     // Losing focus does NOT refetch.
     await act(async () => {

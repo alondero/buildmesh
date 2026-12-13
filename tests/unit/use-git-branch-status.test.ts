@@ -228,12 +228,18 @@ describe('useGitBranchStatus', () => {
     await waitFor(() => expect(result.current.branchStatus?.behind).toBe(0));
     expect(focusCb).not.toBeNull();
 
-    // The user may have run `git fetch` in an external terminal while
-    // the app was unfocused — refetch on focus gain.
+    await act(async () => {
+      focusCb?.({ payload: true });
+    });
+    await new Promise(r => setTimeout(r, 0));
+    expect(calls).toBe(1);
+
+    const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 4_000);
     await act(async () => {
       focusCb?.({ payload: true });
     });
     await waitFor(() => expect(result.current.branchStatus?.behind).toBe(1));
+    nowSpy.mockRestore();
 
     // Losing focus does NOT refetch.
     await act(async () => {

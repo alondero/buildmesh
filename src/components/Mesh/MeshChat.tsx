@@ -11,6 +11,7 @@ import { useMeshStore } from '../../stores/meshStore';
 import { companionRunning, useCompanionStore } from '../../stores/companionStore';
 import { loadRoom, postMessage, reportPullRequest, updateComposer, useComposer, useMeshRooms, useRoom, type RoomMessage } from '../../stores/meshRoomStore';
 import { lookupOpenPrForNode } from '../../hooks/useOpenPr';
+import { isDocumentHidden, onDocumentVisible } from '../../lib/documentVisibility';
 import { useUIStore } from '../../stores/uiStore';
 import {
   buildMentionTargets, filterMentionTargets, findMentionTrigger, insertMention, prependMention,
@@ -26,15 +27,31 @@ function useRoomTranscripts(meshId: number) {
   useEffect(() => {
     let active = true;
     let timer: ReturnType<typeof setTimeout>;
+    const lastSeen = new Map<number, string>();
     async function reportTranscript(node: AgentNode) {
+      if (node.status === 'archived') return;
       try {
         const glance = await getNodeGlance(node.id);
         const transcript = glance.transcript;
         if (!active || !transcript?.message_after_prompt || !transcript.last_message) return;
-        const latest = [...(useMeshRooms.getState().rooms[meshId]?.messages ?? [])].reverse()
-          .find(m => m.nodeId === node.id && m.id.startsWith('transcript/'));
-        if (latest?.text === transcript.last_message) return;
+        const current = useAgentNodeStore.getState().nodesById[node.id];
+        if (!current || current.mesh_id !== meshId || current.status === 'archived') return;
+        if (lastSeen.get(node.id) === transcript.last_message) return;
+        const messages = useMeshRooms.getState().rooms[meshId]?.messages ?? [];
+        let latestText: string | undefined;
+        for (let i = messages.length - 1; i >= 0; i -= 1) {
+          const message = messages[i];
+          if (message.nodeId === node.id && message.id.startsWith('transcript/')) {
+            latestText = message.text;
+            break;
+          }
+        }
+        if (latestText === transcript.last_message) {
+          lastSeen.set(node.id, transcript.last_message);
+          return;
+        }
         const at = transcript.updated_at_ms ?? glance.observed_at_ms;
+        lastSeen.set(node.id, transcript.last_message);
         postMessage(meshId, { id: `transcript/${node.id}/${at}`, at: glance.observed_at_ms, author: node.name,
           nodeId: node.id, kind: 'node', text: transcript.last_message });
       } catch { return; }
@@ -42,27 +59,36 @@ function useRoomTranscripts(meshId: number) {
     async function reportOpenPr(node: AgentNode) {
       if (node.status === 'archived') return;
       const pr = await lookupOpenPrForNode(node.id);
-      if (!active || document.hidden || !pr) return;
+      if (!active || isDocumentHidden() || !pr) return;
       const current = useAgentNodeStore.getState().nodesById[node.id];
       if (!current || current.mesh_id !== meshId || current.status === 'archived') return;
       reportPullRequest(current, pr);
     }
+    let resumeVisible: (() => void) | null = null;
     async function refresh() {
       const nodes = useAgentNodeStore.getState().getAgentNodes();
-      if (active && !document.hidden) {
+      if (active && !isDocumentHidden()) {
         for (const node of nodes) {
           if (node.mesh_id === meshId) void reportOpenPr(node);
         }
         for (const node of nodes) {
-          if (!active || document.hidden) break;
+          if (!active || isDocumentHidden()) break;
           if (node.mesh_id !== meshId) continue;
           await reportTranscript(node);
         }
       }
-      if (active) timer = setTimeout(() => void refresh(), TRANSCRIPT_POLL_INTERVAL_MS);
+      if (!active) return;
+      if (isDocumentHidden()) {
+        resumeVisible ??= onDocumentVisible(() => {
+          resumeVisible = null;
+          if (active) void refresh();
+        });
+      } else {
+        timer = setTimeout(() => void refresh(), TRANSCRIPT_POLL_INTERVAL_MS);
+      }
     }
     void refresh();
-    return () => { active = false; clearTimeout(timer); };
+    return () => { active = false; clearTimeout(timer); resumeVisible?.(); };
   }, [meshId]);
 }
 

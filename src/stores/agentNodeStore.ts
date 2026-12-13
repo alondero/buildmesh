@@ -7,6 +7,7 @@ import type { AgentNodeState, AgentNodeRuntime } from './agentNode/types';
 export type { SpawnAgentOptions } from './agentNode/types';
 export { setWorktreeCloseActionResolverForTests } from './agentNode/closeSlice';
 import { formatError } from '../lib/errorUtils';
+import { structuralEqual } from '../lib/structuralEqual';
 import { bumpRendererActivity } from '../lib/diagnostics/rendererHealthCounters';
 import { create } from 'zustand';
 import * as api from '../lib/tauri';
@@ -148,14 +149,30 @@ export function createAgentNodeStore() {
         const id = Number(rawId);
         if (newById[id]?.status === 'error') nextErrors[id] = msg;
       }
+      const prevState = get();
+      const rowsUnchanged = newIds.length === prevState.nodeIds.length
+        && newIds.every((id, index) => prevState.nodeIds[index] === id && newById[id] === prevState.nodesById[id]);
+      let nextSemanticTurns = prevState.semanticTurns;
+      if (Array.isArray(semanticTurns)) {
+        const prevTurns = prevState.semanticTurns;
+        const turns: Record<number, (typeof semanticTurns)[number]> = {};
+        let turnsUnchanged = Object.keys(prevTurns).length === semanticTurns.length;
+        for (const turn of semanticTurns) {
+          const prevTurn = prevTurns[turn.node_id];
+          const unchanged = prevTurn !== undefined && structuralEqual(prevTurn, turn);
+          turns[turn.node_id] = unchanged ? prevTurn : turn;
+          if (!unchanged) turnsUnchanged = false;
+        }
+        nextSemanticTurns = turnsUnchanged ? prevTurns : turns;
+      }
+      const errorsUnchanged = Object.keys(prevErrors).length === Object.keys(nextErrors).length
+        && Object.entries(nextErrors).every(([id, msg]) => prevErrors[Number(id)] === msg);
       set({
-        nodesById: newById,
-        nodeIds: newIds,
+        nodesById: rowsUnchanged ? prevState.nodesById : newById,
+        nodeIds: rowsUnchanged ? prevState.nodeIds : newIds,
         circuitOwnerships: reconciledOwnerships,
-        semanticTurns: !Array.isArray(semanticTurns)
-          ? get().semanticTurns
-          : Object.fromEntries(semanticTurns.map((turn) => [turn.node_id, turn])),
-        nodeErrors: nextErrors,
+        semanticTurns: nextSemanticTurns,
+        nodeErrors: errorsUnchanged ? prevErrors : nextErrors,
         loading: false,
       });
       lastFetchedAtMs = Date.now();
@@ -217,6 +234,19 @@ export function createAgentNodeStore() {
   patchAgentNode: (id, patch) => {
     if (patch.status === 'idle' && runtime.failedAutoSpawns.has(id)) return;
     if (patch.status === 'error' && get().nodesById[id]) runtime.failedAutoSpawns.add(id);
+    const current = get().nodesById[id];
+    const shouldClearError = current !== undefined
+      && patch.status !== undefined && patch.status !== 'error'
+      && get().nodeErrors[id] !== undefined;
+    const isNoOp = current !== undefined && !shouldClearError
+      && Object.entries(patch).every(([key, value]) => {
+        const held = (current as unknown as Record<string, unknown>)[key];
+        return Object.is(held, value) || structuralEqual(held, value);
+      });
+    if (isNoOp) {
+      optimisticLedger.release(id, Object.keys(patch) as AgentNodeField[]);
+      return;
+    }
     runtime.nodeRevision += 1;
     if (patch.status !== undefined) bumpRendererActivity('node_status');
     optimisticLedger.release(id, Object.keys(patch) as AgentNodeField[]);
@@ -225,18 +255,18 @@ export function createAgentNodeStore() {
       runtime.failedAutoSpawns.delete(id);
     }
     set((state) => {
-      const current = state.nodesById[id];
-      if (!current) return state;
-      const shouldClearError = patch.status !== undefined && patch.status !== 'error' && state.nodeErrors[id] !== undefined;
-      if (!shouldClearError) {
+      const row = state.nodesById[id];
+      if (!row) return state;
+      const clearError = patch.status !== undefined && patch.status !== 'error' && state.nodeErrors[id] !== undefined;
+      if (!clearError) {
         return {
-          nodesById: { ...state.nodesById, [id]: { ...current, ...patch } },
+          nodesById: { ...state.nodesById, [id]: { ...row, ...patch } },
         };
       }
       const nextErrors = { ...state.nodeErrors };
       delete nextErrors[id];
       return {
-        nodesById: { ...state.nodesById, [id]: { ...current, ...patch } },
+        nodesById: { ...state.nodesById, [id]: { ...row, ...patch } },
         nodeErrors: nextErrors,
       };
     });
@@ -318,6 +348,8 @@ export function createAgentNodeStore() {
 
   setSemanticTurn: (id, turn) => {
     set((state) => {
+      const held = state.semanticTurns[id];
+      if (turn ? (held !== undefined && structuralEqual(held, turn)) : held === undefined) return state;
       const semanticTurns = { ...state.semanticTurns };
       if (turn) semanticTurns[id] = turn;
       else delete semanticTurns[id];

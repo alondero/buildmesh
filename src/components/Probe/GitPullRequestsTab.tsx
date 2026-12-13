@@ -323,6 +323,7 @@ export function GitPullRequestsTab() {
   // The bounded mergeability budget is a domain policy, independent of read freshness.
   const pollAttempts = useRef(0);
   const [pollExhausted, setPollExhausted] = useState(false);
+  const [pollRound, setPollRound] = useState(0);
   // "View on GitHub" header button — resolves the active mesh's
   // `origin` to a `https://github.com/{owner}/{repo}/pulls` URL.
   // Mirror of GitIssuesTab's hook call; both tabs share the same
@@ -416,10 +417,10 @@ export function GitPullRequestsTab() {
     }
     const timer = setTimeout(() => {
       pollAttempts.current += 1;
-      void reload();
+      void reload().then(() => setPollRound((round) => round + 1));
     }, BASE_POLL_DELAY_MS * (pollAttempts.current + 1));
     return () => clearTimeout(timer);
-  }, [loading, error, data, stateFilter, reload, prs]);
+  }, [loading, error, data, stateFilter, reload, prs, pollRound]);
 
   // Fetch the provider list once at mount (issue #420, mirrors
   // `GitIssuesTab`). Platform filtering is enforced server-side via

@@ -53,6 +53,35 @@ describe('usePathInvalidatedQuery refetchOnFocus', () => {
     expect(calls).toBe(2);
   });
 
+  it('applies the client refetch floor to focus refreshes (issue #3141)', async () => {
+    let calls = 0;
+    const client = createPathKeyedCache<number>({
+      fetcher: async () => ++calls,
+      minRefetchIntervalMs: 60_000,
+    });
+
+    const { result } = renderHook(() =>
+      usePathInvalidatedQuery(client, 'k', { refetchOnFocus: true }),
+    );
+    await waitFor(() => expect(result.current.data).toBe(1));
+    expect(focusCb).not.toBeNull();
+
+    await act(async () => {
+      focusCb?.({ payload: true });
+    });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(calls).toBe(1);
+    expect(result.current.loading).toBe(false);
+
+    const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 61_000);
+    await act(async () => {
+      focusCb?.({ payload: true });
+    });
+    await waitFor(() => expect(result.current.data).toBe(2));
+    expect(calls).toBe(2);
+    nowSpy.mockRestore();
+  });
+
   it('does not subscribe to focus when the option is off (default)', async () => {
     let calls = 0;
     const client = createPathKeyedCache<number>({

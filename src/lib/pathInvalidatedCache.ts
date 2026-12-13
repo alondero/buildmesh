@@ -195,6 +195,7 @@ export interface PathKeyedClient<V> {
    * return value directly. */
   read(key: string): V | null | undefined;
   fetchedAt(key: string): number | undefined;
+  refetchIntervalMs?(key: string): number;
   /** Fetches the value for `key`, deduping with any concurrent caller. On
    * rejection, the cache is left untouched and the in-flight is cleared; the
    * returned promise resolves to `null` so callers can `await` without
@@ -253,6 +254,7 @@ export interface DualKeyClient<K, V> {
    * A cached `null` is returned as `null` (not `undefined`). */
   read(key: K): V | null | undefined;
   fetchedAt(key: K): number | undefined;
+  refetchIntervalMs?(key: K): number;
   /** Fetches the value for `key`, deduping with any concurrent caller. On
    * rejection, the cache is left untouched and the in-flight is cleared.
    * The thrown error is recorded per key — see `lastError(key)`. Issue #342. */
@@ -561,6 +563,7 @@ interface InternalClient<K, V> {
    * A cached `null` is returned as `null` (not `undefined`). */
   read(key: K): V | null | undefined;
   fetchedAt(key: K): number | undefined;
+  refetchIntervalMs(key: K): number;
   /** Fetches the value for `key`, deduping with any concurrent caller. On
    * rejection, the cache is left untouched and the in-flight is cleared. */
   refresh(key: K): Promise<V | null>;
@@ -840,6 +843,10 @@ function createInternalClient<K, V>(
       return lastFetchedAt.get(key);
     },
 
+    refetchIntervalMs(key) {
+      return effectiveInterval(key);
+    },
+
     refresh(key) {
       const inFlight = pending.get(key);
       if (inFlight) return inFlight;
@@ -1081,10 +1088,11 @@ export function createDualKeyCache<K, V>(
   const { fetcher, name = 'pathInvalidatedCache', minRefetchIntervalMs, inactiveEntryTtlMs, maxInactiveEntries, stopOnError, refetchIntervalFor } = options;
   const internal = createInternalClient<K, V>(fetcher, name, minRefetchIntervalMs, inactiveEntryTtlMs, maxInactiveEntries, stopOnError, refetchIntervalFor);
 
-  const { read, fetchedAt, refresh, lastError, invalidate, subscribeOn, notifyByPath } = internal;
+  const { read, fetchedAt, refetchIntervalMs, refresh, lastError, invalidate, subscribeOn, notifyByPath } = internal;
   return {
     read,
     fetchedAt,
+    refetchIntervalMs,
     refresh,
     lastError,
     invalidate,

@@ -440,6 +440,20 @@ describe('MeshChat pull request reports', () => {
     expect(getOpenPrForNode).not.toHaveBeenCalled();
   });
 
+  it('does not poll a glance for an archived node (issue #3141)', async () => {
+    const { getNodeGlance } = await import('../../src/lib/tauri/agentNode');
+    const glance = vi.mocked(getNodeGlance);
+    glance.mockClear();
+    seedAgentNodes([
+      makeAgentNode({ id: 2, mesh_id: 1, position: 0, name: 'gone', provider: 'claude', status: 'archived' }),
+      makeAgentNode({ id: 3, mesh_id: 1, position: 1, name: 'alive', provider: 'claude', status: 'running' }),
+    ]);
+    render(<MeshChat />);
+    await act(async () => { await Promise.resolve(); });
+    expect(glance.mock.calls.map(([nodeId]) => nodeId)).not.toContain(2);
+    expect(glance.mock.calls.map(([nodeId]) => nodeId)).toContain(3);
+  });
+
   it('reuses one cache entry inside the freshness window', async () => {
     getOpenPrForNode.mockResolvedValue({ pr: pullRequest(), remote_state: 'github' });
     expect(await lookupOpenPrForNode(2)).toEqual(pullRequest());

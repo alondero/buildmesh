@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { createDualKeyCache } from '../lib/pathInvalidatedCache';
+import { isDocumentHidden, onDocumentVisible } from '../lib/documentVisibility';
 import { usePathInvalidatedQuery } from './usePathInvalidatedQuery';
 import {
   getOpenPrForNode,
@@ -41,6 +42,7 @@ export function useOpenPr(nodeId: number, gitPath: string | null): {
     if (!isPermanentNegativeRemote(remoteState)) return;
     let cancelled = false;
     const probe = () => {
+      if (cancelled || isDocumentHidden()) return;
       getOpenPrRemoteStateForNode(nodeId)
         .then((state) => {
           if (!cancelled && state === 'github') refresh();
@@ -48,9 +50,11 @@ export function useOpenPr(nodeId: number, gitPath: string | null): {
         .catch(() => undefined);
     };
     const timer = setInterval(probe, REMOTE_REPROBE_INTERVAL_MS);
+    const resumeVisible = onDocumentVisible(probe);
     return () => {
       cancelled = true;
       clearInterval(timer);
+      resumeVisible();
     };
   }, [nodeId, remoteState, refresh]);
 

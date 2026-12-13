@@ -15,7 +15,7 @@ import { CenterDiffOverlay } from './CenterDiffOverlay';
 import { LazyCircuitEditorOverlay } from '../lazySurfaces';
 import { MeshChat } from '../Mesh/MeshChat';
 import { NodeCard } from './NodeCard';
-import { activityMemberIds, activityRootId } from '../../lib/nodeActivities';
+import { activityMemberIds, activityRootId, indexAgentNodes } from '../../lib/nodeActivities';
 import { focusNode } from '../../lib/navigation';
 import { useNodeActivityStore, type UtilityMode } from '../../stores/nodeActivityStore';
 import { DropIntentContext, NodeDragPreview, computeDropIntent, type DropIntent } from './nodeDrag';
@@ -220,7 +220,9 @@ export function AgentNodeView() {
   // changes.
   const agentNodes = useAllAgentNodes();
   const activeNodeId = useAgentNodeStore(state => state.activeNodeId);
-  const nodesById = useAgentNodeStore(state => state.nodesById);
+  const activeNode = useAgentNodeStore(state =>
+    state.activeNodeId === null ? null : (state.nodesById[state.activeNodeId] ?? null));
+  const nodesById = useMemo(() => indexAgentNodes(agentNodes), [agentNodes]);
   const ownerships = useAgentNodeStore(state => state.circuitOwnerships);
   const groups = useNodeActivityStore(state => state.groups);
   const activeRootId = activeNodeId === null ? null : activityRootId(activeNodeId, nodesById, ownerships, groups);
@@ -236,11 +238,6 @@ export function AgentNodeView() {
   const activateNode = activateActivity;
   const reorderAgentNode = useAgentNodeStore(state => state.reorderAgentNode);
   const swapAgentNodes = useAgentNodeStore(state => state.swapAgentNodes);
-
-  const activeNode = useMemo(
-    () => (activeNodeId === null ? null : nodesById[activeNodeId] ?? null),
-    [nodesById, activeNodeId],
-  );
 
   // View Modes (wayfinder #982): 'single' solos the active node (it subsumes
   // the old maximizedNodeId). The grid modes and the Single fallback come
@@ -372,10 +369,8 @@ export function AgentNodeView() {
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
   );
 
-  const activeDragNode = useMemo(
-    () => (activeDragNodeId == null ? null : nodesById[activeDragNodeId] ?? null),
-    [activeDragNodeId, nodesById],
-  );
+  const activeDragNode = useAgentNodeStore(state =>
+    activeDragNodeId == null ? null : (state.nodesById[activeDragNodeId] ?? null));
   const dragEnabled = viewMode !== 'pinned' && gridSortBy === 'custom';
 
   const intentFromEvent = (e: DragMoveEvent | DragEndEvent): DropIntent => {

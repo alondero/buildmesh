@@ -472,6 +472,55 @@ describe('useAgentNodeStore', () => {
     });
   });
 
+  describe('patchAgentNode no-op identity (issue #3141)', () => {
+    it('keeps state, nodesById and node identity when every patched field is already equal', () => {
+      const node = makeNode({ id: 5, status: 'running', signal_health: 'unavailable' });
+      seedAgentNodes([node]);
+      const before = useAgentNodeStore.getState();
+
+      useAgentNodeStore.getState().patchAgentNode(5, { signal_health: 'unavailable' });
+
+      const after = useAgentNodeStore.getState();
+      expect(after).toBe(before);
+      expect(after.nodesById).toBe(before.nodesById);
+      expect(after.nodesById[5]).toBe(node);
+
+      useAgentNodeStore.getState().patchAgentNode(5, { status: 'running', name: node.name });
+      expect(useAgentNodeStore.getState()).toBe(before);
+    });
+
+    it('treats a structurally equal lifecycle payload as a no-op', () => {
+      const lifecycle = { kind: 'turn_running', status: 'running', timestamp: 't0' } as unknown as AgentNode['lifecycle'];
+      const node = makeNode({ id: 5, status: 'running', lifecycle });
+      seedAgentNodes([node]);
+      const before = useAgentNodeStore.getState();
+
+      useAgentNodeStore.getState().patchAgentNode(5, {
+        lifecycle: { kind: 'turn_running', status: 'running', timestamp: 't0' } as unknown as AgentNode['lifecycle'],
+      });
+
+      expect(useAgentNodeStore.getState()).toBe(before);
+      expect(useAgentNodeStore.getState().nodesById[5]).toBe(node);
+    });
+
+    it('still publishes a real change, and still clears a node error on a status patch', () => {
+      const node = makeNode({ id: 5, status: 'running' });
+      seedAgentNodes([node]);
+      useAgentNodeStore.setState({ nodeErrors: { 5: 'boom' } });
+      const withError = useAgentNodeStore.getState();
+
+      useAgentNodeStore.getState().patchAgentNode(5, { status: 'running' });
+      const cleared = useAgentNodeStore.getState();
+      expect(cleared).not.toBe(withError);
+      expect(cleared.nodeErrors[5]).toBeUndefined();
+
+      useAgentNodeStore.getState().patchAgentNode(5, { status: 'idle' });
+      const changed = useAgentNodeStore.getState();
+      expect(changed.nodesById[5]).not.toBe(cleared.nodesById[5]);
+      expect(changed.nodesById[5].status).toBe('idle');
+    });
+  });
+
   describe('attention event handling via initAttentionListeners', () => {
     // initAttentionListeners uses a closure guard (listenersAttached) that only
     // registers once per process. We test all scenarios in one test to keep

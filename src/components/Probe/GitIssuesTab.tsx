@@ -23,6 +23,7 @@ import { useMeshStore } from '../../stores/meshStore';
 import { registerIssueNavigation, type IssueNavigationRequest } from '../../lib/omnibar/issueNavigation';
 import { addToast } from '../../stores/toastStore'; // Issue #1001
 import { useProbeContext } from '../../hooks/useProbeContext';
+import { subscribeCircuitRunUpdates } from '../../lib/streams/circuitRunStream';
 import { useAsyncEffect } from '../../hooks/useAsyncEffect';
 import { useToggleSet } from '../../hooks/useToggleSet';
 import { useClickOutside } from '../../hooks/useClickOutside';
@@ -115,8 +116,13 @@ export function GitIssuesTab() {
   // title/body). No debounce needed — the list is already in memory.
   const [search, setSearch] = useState('');
   const triggers = useProbeResource(loadIssueTriggers, { meshId: activeMeshId }, String(activeMeshId), {
-    pollIntervalMs: 5000, discardOnError: true,
+    pollIntervalMs: 30_000, discardOnError: true,
   });
+  const triggersReload = triggers.reload;
+  useEffect(
+    () => subscribeCircuitRunUpdates(() => { void triggersReload(); }),
+    [triggersReload],
+  );
   const triggerLabels = triggers.state.data ?? new Map<string, string[]>();
   const triggerError = triggers.state.error;
   const labels = useProbeResource(loadIssueLabels, { meshId: activeMeshId }, String(activeMeshId));

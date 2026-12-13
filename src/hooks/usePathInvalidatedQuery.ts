@@ -122,6 +122,11 @@ export function usePathInvalidatedQuery(
     getCurrentWindow()
       .onFocusChanged(({ payload: focused }) => {
         if (!focused || signal.aborted) return;
+        const floorMs = client.refetchIntervalMs?.(key as never) ?? 0;
+        if (floorMs > 0) {
+          const fetchedAt = client.fetchedAt(key as never);
+          if (fetchedAt !== undefined && Date.now() - fetchedAt < floorMs) return;
+        }
         setLoading(true);
         setError(null);
         settle(client.refresh(key as never), key, () => !signal.aborted);

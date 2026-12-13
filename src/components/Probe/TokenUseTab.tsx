@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { getMeshTokenUse } from '../../lib/tauri/app';
 import { useProbeContext } from '../../hooks/useProbeContext';
+import { useDocumentVisible } from '../../hooks/useDocumentVisible';
 import { useProbeResource, type ProbeLoadContext, type ProbeLoader } from '../../lib/probeResource';
 import {
   DEFAULT_TOKEN_USE_PERIOD,
@@ -44,16 +45,6 @@ function loaderFor(periodDays: number): ProbeLoader<MeshTokenUseReport | null> {
 
 export function loadTokenUse(context: ProbeLoadContext, signal: AbortSignal) {
   return loaderFor(Number(DEFAULT_TOKEN_USE_PERIOD))(context, signal);
-}
-
-function useDocumentVisible(): boolean {
-  const [visible, setVisible] = useState(() => document.visibilityState !== 'hidden');
-  useEffect(() => {
-    const update = () => setVisible(document.visibilityState !== 'hidden');
-    document.addEventListener('visibilitychange', update);
-    return () => document.removeEventListener('visibilitychange', update);
-  }, []);
-  return visible;
 }
 
 export function TokenUseTab() {

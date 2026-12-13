@@ -2,6 +2,7 @@ import { listPendingWorktreeRemovals } from './tauri';
 import { operationLabel } from './worktreeCleanupDiagnostics';
 import { blockedCleanupToastMessage } from './worktreeCleanupAlerts';
 import { useToastStore } from '../stores/toastStore';
+import { isDocumentHidden, onDocumentVisible } from './documentVisibility';
 import type { PendingWorktreeRemoval } from '../types/generated/PendingWorktreeRemoval';
 import type { WorktreeNotice } from './notifications';
 
@@ -47,9 +48,13 @@ export async function refreshWorktreeNotifications(): Promise<void> {
 
 export function watchWorktreeNotifications(): () => void {
   void refreshWorktreeNotifications();
-  const timer = window.setInterval(() => void refreshWorktreeNotifications(), 30_000);
+  const timer = window.setInterval(() => {
+    if (!isDocumentHidden()) void refreshWorktreeNotifications();
+  }, 30_000);
+  const resumeVisible = onDocumentVisible(() => void refreshWorktreeNotifications());
   return () => {
     window.clearInterval(timer);
+    resumeVisible();
     ++request;
     useToastStore.setState({ cleanupLoading: false });
   };

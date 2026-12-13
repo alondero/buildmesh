@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { getMachineLoad } from '../../lib/tauri/app';
 import { useProbeResource, type ProbeLoadContext, type ProbeLoader } from '../../lib/probeResource';
+import { useDocumentVisible } from '../../hooks/useDocumentVisible';
 import {
   DEFAULT_LOAD_WINDOW,
   LOAD_WINDOWS,
@@ -49,16 +50,6 @@ function waitUntilAborted(_context: ProbeLoadContext, signal: AbortSignal): Prom
   return new Promise((_resolve, reject) => {
     signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true });
   });
-}
-
-function useDocumentVisible(): boolean {
-  const [visible, setVisible] = useState(() => document.visibilityState !== 'hidden');
-  useEffect(() => {
-    const update = () => setVisible(document.visibilityState !== 'hidden');
-    document.addEventListener('visibilitychange', update);
-    return () => document.removeEventListener('visibilitychange', update);
-  }, []);
-  return visible;
 }
 
 function useMeshIdentity(): (meshId: number) => MeshIdentity {

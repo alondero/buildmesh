@@ -1,5 +1,6 @@
 import type { AgentNode } from '../../types/generated/AgentNode';
 import type { CircuitAgentOwnership } from '../../types/generated/CircuitAgentOwnership';
+import { structuralEqual } from '../../lib/structuralEqual';
 
 type ReconciledKey = keyof Omit<AgentNode, 'id'>;
 const AGENT_NODE_RECONCILE_SCHEMA: Record<ReconciledKey, true> = {
@@ -34,7 +35,7 @@ const AGENT_NODE_RECONCILE_FIELDS = Object.keys(
 export function shallowEqualAgentNode(a: AgentNode, b: AgentNode): boolean {
   for (const k of AGENT_NODE_RECONCILE_FIELDS) {
     if (k === 'launch_configuration' || k === 'lifecycle') {
-      if (JSON.stringify(a[k]) !== JSON.stringify(b[k])) return false;
+      if (!structuralEqual(a[k], b[k])) return false;
       continue;
     }
     if (a[k] !== b[k]) return false;

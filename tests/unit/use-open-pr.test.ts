@@ -138,6 +138,46 @@ describe('useOpenPr', () => {
     }
   });
 
+  it('makes no remote reprobe calls while the document is hidden (issue #3141)', async () => {
+    mockInvoke.mockImplementation(async (command: string) => {
+      if (command === 'get_open_pr_for_node') return { pr: null, remote_state: 'missing' };
+      if (command === 'get_open_pr_remote_state_for_node') return 'missing';
+      return null;
+    });
+    const setVisibility = (state: 'visible' | 'hidden') => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+      document.dispatchEvent(new Event('visibilitychange'));
+    };
+    vi.useFakeTimers();
+    try {
+      const flush = async () => {
+        for (let i = 0; i < 5; i++) await Promise.resolve();
+      };
+      const { result } = renderHook(() => useOpenPr(7, GIT_PATH));
+      await act(flush);
+      expect(result.current.loading).toBe(false);
+      const probes = () => mockInvoke.mock.calls.filter(([command]) => command === 'get_open_pr_remote_state_for_node').length;
+      expect(probes()).toBe(0);
+
+      setVisibility('hidden');
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(180_000);
+        await flush();
+      });
+      expect(probes()).toBe(0);
+
+      setVisibility('visible');
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(60_000);
+        await flush();
+      });
+      expect(probes()).toBeGreaterThan(0);
+    } finally {
+      setVisibility('visible');
+      vi.useRealTimers();
+    }
+  });
+
   it('serves the cache (no second IPC call) when a second subscriber mounts', async () => {
     mockInvoke.mockResolvedValue(lookup(PR_A));
     const first = renderHook(() => useOpenPr(7, GIT_PATH));
