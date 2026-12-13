@@ -77,15 +77,131 @@ function transientSocketFailure(error: unknown) {
   return error instanceof TypeError && ['ECONNRESET', 'ECONNREFUSED', 'EPIPE'].includes(cause?.code ?? '');
 }
 
-async function fetchText(resource: string | URL) {
+interface ServerContext {
+  label: string;
+  child?: any;
+}
+
+const childOutput = new WeakMap<object, () => string>();
+
+function hasExited(child: any) {
+  return child.exitCode !== null || child.signalCode !== null;
+}
+
+function describeChild(child: any) {
+  if (!child) return 'no child process was recorded';
+  const how = child.exitCode !== null && child.exitCode !== undefined
+    ? `exited with code ${child.exitCode}`
+    : child.signalCode
+      ? `was killed by signal ${child.signalCode}`
+      : 'is still running';
+  return `child pid=${child.pid ?? 'unknown'} ${how}`;
+}
+
+function rememberOutput(current: string, chunk: unknown) {
+  return `${current}${chunk}`.slice(-4000);
+}
+
+function runLookup(command: string, args: string[], timeoutMs = 20000) {
+  return new Promise<string>((resolvePromise) => {
+    let output = '';
+    let settled = false;
+    const child = spawn(command, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+    const settle = (value: string) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolvePromise(value);
+    };
+    const timer = setTimeout(() => {
+      child.kill();
+      settle(output);
+    }, timeoutMs);
+    child.stdout?.on('data', (chunk) => { output += chunk; });
+    child.stderr?.resume();
+    child.once('error', () => settle(output));
+    child.once('close', () => settle(output));
+  });
+}
+
+async function listeningProcesses(port: number): Promise<{ pid: number; name?: string }[]> {
+  try {
+    if (process.platform === 'win32') {
+      const script = `$connections = Get-NetTCPConnection -LocalPort ${port} -State Listen -ErrorAction SilentlyContinue; if ($connections) { foreach ($ownerPid in ($connections.OwningProcess | Sort-Object -Unique)) { $process = Get-Process -Id $ownerPid -ErrorAction SilentlyContinue; if ($process) { "pid=$ownerPid name=$($process.ProcessName)" } else { "pid=$ownerPid" } } }`;
+      const output = await runLookup('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script]);
+      return [...output.matchAll(/pid=(\d+)(?: name=(\S+))?/g)]
+        .map((match) => ({ pid: Number(match[1]), name: match[2] }));
+    }
+    const lsof = await runLookup('lsof', ['-nP', `-iTCP:${port}`, '-sTCP:LISTEN', '-F', 'pc'], 5000);
+    const fromLsof = [...lsof.matchAll(/^p(\d+)\r?\nc(\S+)/gm)]
+      .map((match) => ({ pid: Number(match[1]), name: match[2] }));
+    if (fromLsof.length > 0) return fromLsof;
+    const ss = await runLookup('ss', ['-ltnp', `sport = :${port}`], 5000);
+    return [...ss.matchAll(/users:\(\("([^"]+)",pid=(\d+)/g)]
+      .map((match) => ({ pid: Number(match[2]), name: match[1] }));
+  } catch {
+    return [];
+  }
+}
+
+async function describePortOwner(resource: string, child?: any) {
+  let port: number;
+  try {
+    port = Number(new URL(resource).port);
+  } catch {
+    return '';
+  }
+  if (!port) return '';
+  const owners = await listeningProcesses(port).catch(() => []);
+  if (owners.length === 0) return `no process is listening on port ${port}`;
+  return owners.map((owner) => {
+    const relationship = child?.pid === undefined
+      ? 'owns the port'
+      : child.pid === owner.pid
+        ? 'the child itself still owns the port'
+        : 'a different process owns the port';
+    return `port ${port}: pid=${owner.pid}${owner.name ? ` name=${owner.name}` : ''} (${relationship})`;
+  }).join('; ');
+}
+
+async function describeFetchFailure(resource: string | URL, attempts: number, error: unknown, context?: ServerContext) {
+  const cause = (error as { cause?: { code?: string; message?: string } }).cause;
+  const detail = [cause?.code, cause?.message].filter(Boolean).join(': ')
+    || (error as Error)?.message
+    || String(error);
+  const parts = [`fetch to ${String(resource)} failed after ${attempts} attempt(s): ${detail}`];
+  if (context?.label) parts.push(`server: ${context.label}`);
+  if (context?.child) parts.push(describeChild(context.child));
+  const output = context?.child ? childOutput.get(context.child)?.().trim() : undefined;
+  if (output) parts.push(`child output: ${output}`);
+  const owner = await describePortOwner(String(resource), context?.child);
+  if (owner) parts.push(owner);
+  return parts.join('; ');
+}
+
+async function fetchWithRetries<T>(resource: string | URL, context: ServerContext | undefined, run: () => Promise<T>) {
   for (let attempt = 0; ; attempt++) {
     try {
-      return await (await fetch(resource)).text();
+      return await run();
     } catch (error) {
-      if (!transientSocketFailure(error) || attempt >= 19) throw error;
+      if (!transientSocketFailure(error) || attempt >= 19) {
+        throw new Error(await describeFetchFailure(resource, attempt + 1, error, context), { cause: error });
+      }
       await new Promise((resolvePromise) => setTimeout(resolvePromise, 250));
     }
   }
+}
+
+async function fetchText(resource: string | URL, context?: ServerContext) {
+  return fetchWithRetries(resource, context, async () => (await fetch(resource)).text());
+}
+
+async function fetchStatus(resource: string | URL, context?: ServerContext) {
+  return fetchWithRetries(resource, context, async () => {
+    const response = await fetch(resource);
+    await response.text().catch(() => undefined);
+    return response.status;
+  });
 }
 
 /**
@@ -93,10 +209,10 @@ async function fetchText(resource: string | URL) {
  * URLs it hands the browser. A served URL names the cache directory, so this
  * observes where the server really put its optimizer output.
  */
-async function dependencyDirectory(url: string, root = repoRoot) {
-  const text = await fetchText(`${url}/src/main.tsx`);
+async function dependencyDirectory(url: string, root = repoRoot, context?: ServerContext) {
+  const text = await fetchText(`${url}/src/main.tsx`, context);
   const match = text.match(/["']([^"']+\/deps\/[^"']+)["']/);
-  if (!match) throw new Error(`the server at ${url} served no optimized dependency URL`);
+  if (!match) throw new Error(`the ${context?.label ?? 'unknown'} server at ${url} served no optimized dependency URL`);
   const pathname = decodeURIComponent(new URL(match[1], url).pathname);
   // `/@fs/C:/checkout/.tmp/vite/deps/react.js` names an absolute path;
   // `/.tmp/vite/deps/react.js` is relative to the server's root.
@@ -113,13 +229,13 @@ async function dependencyDirectory(url: string, root = repoRoot) {
  * The optimized dependency graph a browser fetches: the entry's shims and the
  * bundles those shims re-export from.
  */
-async function dependencyGraph(url: string) {
-  const text = await fetchText(`${url}/src/main.tsx`);
+async function dependencyGraph(url: string, context?: ServerContext) {
+  const text = await fetchText(`${url}/src/main.tsx`, context);
   const shims = [...text.matchAll(/from\s+["']([^"']+\/deps\/[^"']+)["']/g)]
     .map((match) => new URL(match[1], url));
   const bundles: URL[] = [];
   for (const shim of shims) {
-    const body = await fetchText(shim);
+    const body = await fetchText(shim, context);
     for (const match of body.matchAll(/from\s+["']([^"']+\/deps\/[^"']+)["']/g)) {
       bundles.push(new URL(match[1], shim));
     }
@@ -140,19 +256,62 @@ async function startWorktreeDevServer(url: string, timeoutMs = 120000) {
     { cwd: repoRoot, env, stdio: ['ignore', 'pipe', 'pipe'] },
   );
   children.add(child);
-  // Drain the child's pipes: a full pipe buffer would block the server, and
-  // the test would wait for a server that had stopped making progress.
-  child.stdout?.resume();
-  child.stderr?.resume();
+  let output = '';
+  const remember = (chunk: unknown) => { output = rememberOutput(output, chunk); };
+  child.stdout?.on('data', remember);
+  child.stderr?.on('data', remember);
+  childOutput.set(child, () => output);
+  const exited = () => (hasExited(child)
+    ? new Error(`the worktree dev server at ${url}: ${describeChild(child)} before it could answer.${output.trim() ? `\n${output.trim()}` : ''}`)
+    : null);
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
+    const exitBeforeProbe = exited();
+    if (exitBeforeProbe) throw exitBeforeProbe;
+    let ready = false;
     try {
-      const response = await fetch(url);
-      if (response.ok) return child;
+      const probeMs = Math.min(Math.max(1, deadline - Date.now()), 5000);
+      const response = await fetch(url, { signal: AbortSignal.timeout(probeMs) });
+      ready = response.ok;
     } catch { /* the server is not answering yet */ }
+    if (ready) {
+      const exitAfterProbe = exited();
+      if (exitAfterProbe) throw exitAfterProbe;
+      return child;
+    }
+    const exitAfterFailedProbe = exited();
+    if (exitAfterFailedProbe) throw exitAfterFailedProbe;
     await new Promise((resolvePromise) => setTimeout(resolvePromise, 200));
   }
-  throw new Error(`the worktree dev server did not answer at ${url} within ${timeoutMs}ms`);
+  const owner = await describePortOwner(url, child);
+  const state = describeChild(child);
+  const tail = output.trim();
+  await stopDevServer(child);
+  throw new Error(
+    `the worktree dev server did not answer at ${url} within ${timeoutMs}ms; ${state}; ${owner}${tail ? `; child output: ${tail}` : ''}`,
+  );
+}
+
+async function startOnFreshPort(
+  label: string,
+  start: (url: string, timeoutMs: number) => Promise<any>,
+  budgetMs = 90000,
+) {
+  const deadline = Date.now() + budgetMs;
+  let lastError: unknown;
+  let attempts = 0;
+  while (Date.now() < deadline) {
+    attempts++;
+    const url = `http://127.0.0.1:${await freePort()}`;
+    try {
+      const child = await start(url, Math.max(1, deadline - Date.now()));
+      if (!child) throw new Error(`did not start a server at ${url} (another process already serves that URL)`);
+      return { url, child };
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  throw new Error(`the ${label} server did not start within ${budgetMs}ms after ${attempts} attempt(s) on fresh ports`, { cause: lastError });
 }
 
 describe('ui-shot Vite server', () => {
@@ -167,18 +326,21 @@ describe('ui-shot Vite server', () => {
     // Dep)` instead of the app (#2515). The served dependency URLs name the
     // directory each server used, so this observes the layout instead of
     // reading the configuration text.
-    const port = await freePort();
-    const url = `http://127.0.0.1:${port}`;
-    const worktree = await startWorktreeDevServer(url);
+    const worktreeServer = await startOnFreshPort('worktree', (serverUrl, timeoutMs) => startWorktreeDevServer(serverUrl, timeoutMs));
+    const url = worktreeServer.url;
+    const worktree = worktreeServer.child;
 
-    const uiShotPort = await freePort();
-    const uiShotUrl = `http://127.0.0.1:${uiShotPort}`;
-    const uiShot = await startDevServer(uiShotUrl);
-    expect(uiShot).not.toBeNull();
+    const uiShotServer = await startOnFreshPort('ui-shot', (serverUrl, timeoutMs) => startDevServer(serverUrl, { timeoutMs }));
+    const uiShotUrl = uiShotServer.url;
+    const uiShot = uiShotServer.child;
     children.add(uiShot);
 
-    const worktreeCache = await dependencyDirectory(url);
-    const uiShotCache = await dependencyDirectory(uiShotUrl);
+    const servers: ServerContext[] = [
+      { label: 'worktree', child: worktree },
+      { label: 'ui-shot', child: uiShot },
+    ];
+    const worktreeCache = await dependencyDirectory(url, repoRoot, servers[0]);
+    const uiShotCache = await dependencyDirectory(uiShotUrl, repoRoot, servers[1]);
 
     // Inside this checkout: a sibling worktree's directory is a different path.
     expect(isInside(worktreeCache, repoRoot)).toBe(true);
@@ -192,18 +354,50 @@ describe('ui-shot Vite server', () => {
     expect(comparable(worktreeCache)).not.toBe(comparable(uiShotCache));
 
     // Each server still serves its dependency graph while the other one runs.
-    for (const server of [url, uiShotUrl]) {
-      const { bundles } = await dependencyGraph(server);
+    for (const [index, serverUrl] of [url, uiShotUrl].entries()) {
+      const { bundles } = await dependencyGraph(serverUrl, servers[index]);
       expect(bundles.length, 'the optimizer must expose bundles behind the dependency shims').toBeGreaterThan(0);
       for (const bundle of bundles) {
-        const response = await fetch(bundle);
-        expect(response.status, `${bundle.pathname} must survive the other server`).toBe(200);
+        const status = await fetchStatus(bundle, servers[index]);
+        expect(status, `${bundle.pathname} must survive the other server`).toBe(200);
       }
     }
 
     await stopDevServer(worktree);
     children.delete(worktree);
   }, 180000);
+
+  it('names the server, its child and the process listening on the port when fetches keep failing', async () => {
+    const resetter = await listening((socket) => {
+      socket.on('error', () => {});
+      socket.destroy();
+    });
+    const child = { pid: 424242, exitCode: 7, signalCode: null };
+    try {
+      const failure = await dependencyGraph(`http://127.0.0.1:${resetter.port}`, { label: 'worktree', child })
+        .catch((error: unknown) => error);
+      const message = (failure as Error)?.message;
+      expect(typeof message).toBe('string');
+      expect(message).toContain('server: worktree');
+      expect(message).toContain(`http://127.0.0.1:${resetter.port}/src/main.tsx`);
+      expect(message).toContain('child pid=424242 exited with code 7');
+      expect(message).toContain(`port ${resetter.port}`);
+      expect(message).toContain('a different process owns the port');
+      if (process.platform === 'win32') expect(message).toContain(`pid=${process.pid}`);
+    } finally {
+      await resetter.close();
+    }
+  }, 120000);
+
+  it('reports the worktree server exiting instead of polling a port it no longer owns', async () => {
+    const occupied = await listening();
+    try {
+      const url = `http://127.0.0.1:${occupied.port}`;
+      await expect(startWorktreeDevServer(url, 20000)).rejects.toThrow(/exited with code/);
+    } finally {
+      await occupied.close();
+    }
+  }, 60000);
 
   it('isolates optimizer caches for concurrent servers and removes them on stop', async () => {
     const cacheRoot = await mkdtemp(join(tmpdir(), 'buildmesh-vite-caches-'));
@@ -214,14 +408,17 @@ describe('ui-shot Vite server', () => {
       // Warm the first graph before starting the second. Each must remain
       // readable after the other server initializes its optimizer.
       for (let i = 0; i < 2; i++) {
-        const url = `http://127.0.0.1:${await freePort()}`;
-        const child = await startDevServer(url, { cacheRoot });
-        expect(child).not.toBeNull();
+        const started = await startOnFreshPort(
+          'ui-shot',
+          (serverUrl, timeoutMs) => startDevServer(serverUrl, { timeoutMs, cacheRoot }),
+          45000,
+        );
+        const url = started.url;
+        const child = started.child;
         owned.push(child);
         children.add(child);
-        const entry = await fetch(`${url}/src/main.tsx`);
-        expect(entry.ok).toBe(true);
-        const imports = [...(await entry.text()).matchAll(/from\s+["']([^"']+\/deps\/[^"']+)["']/g)];
+        const entryText = await fetchText(`${url}/src/main.tsx`);
+        const imports = [...entryText.matchAll(/from\s+["']([^"']+\/deps\/[^"']+)["']/g)];
         expect(imports.length).toBeGreaterThan(0);
         dependencies.push(...imports.map(match => new URL(match[1], url)));
         servedDirectories.push(await dependencyDirectory(url));
@@ -238,8 +435,8 @@ describe('ui-shot Vite server', () => {
       }));
       for (const graph of metadata) expect(Object.keys(graph.optimized)).toContain('react');
       for (const dependency of dependencies) {
-        const response = await fetch(dependency);
-        expect(response.status, `${dependency} must survive the other optimizer's startup`).toBe(200);
+        const status = await fetchStatus(dependency);
+        expect(status, `${dependency} must survive the other optimizer's startup`).toBe(200);
       }
       await Promise.all(owned.map(child => stopDevServer(child)));
       expect(await readdir(cacheRoot)).toEqual([]);
@@ -257,8 +454,7 @@ describe('ui-shot Vite server', () => {
     expect(child).not.toBeNull();
     children.add(child);
 
-    const response = await fetch(url);
-    expect(response.ok).toBe(true);
+    expect(await fetchStatus(url)).toBe(200);
     expect(child.exitCode).toBeNull();
 
     await stopDevServer(child);
