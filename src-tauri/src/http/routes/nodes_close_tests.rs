@@ -1,7 +1,7 @@
 use super::*;
 use crate::agent::process::{AgentProcess, AgentProcessParams, InputQueueGauge};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 
 struct RunningAgent(i64);
 
