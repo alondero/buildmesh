@@ -175,7 +175,11 @@ export function removeSpawnDataRoot(dataRoot: string): void {
   const relative = path.relative(temp, root);
   if (relative === '' || relative.startsWith('..') || path.isAbsolute(relative)) return;
   if (!path.basename(root).startsWith('buildmesh-e2e-')) return;
-  rmSync(root, { recursive: true, force: true });
+  try {
+    rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 1000 });
+  } catch (error) {
+    console.warn(`removeSpawnDataRoot: leaving ${root} in temp: ${String(error)}`);
+  }
 }
 
 /**
@@ -186,7 +190,7 @@ export function removeSpawnDataRoot(dataRoot: string): void {
  * With one, the failure surfaces through the returned handle and the
  * caller can decide to wait it out or bail.
  */
-export function spawnBuildmesh(): BuildmeshProcess {
+export function spawnBuildmesh(options: { cdpPort?: number } = {}): BuildmeshProcess {
   const dataRoot = mkdtempSync(path.join(os.tmpdir(), `buildmesh-e2e-${process.pid}-`));
   const profileDir = isolatedProfileDir(dataRoot);
   const bridgeToken = randomBytes(32).toString('hex');
@@ -201,6 +205,10 @@ export function spawnBuildmesh(): BuildmeshProcess {
     [BRIDGE_TOKEN_ENV]: bridgeToken,
     [PROFILE_DIR_ENV]: profileDir,
   };
+  if (options.cdpPort !== undefined) {
+    env.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = `--remote-debugging-port=${options.cdpPort}`;
+    env.BUILDMESH_DISABLE_CRASH_WATCHDOG = '1';
+  }
 
   const child = spawn(EXE_PATH, [], {
     stdio: 'ignore',

@@ -237,3 +237,17 @@ pages more than once; they are not unique RSS. The echo phase launches actual
 Agent and Build/Run PowerShell PTYs with xterm answering terminal queries,
 and measures input invoke to received echo, including OS PTY and batching but
 excluding final display presentation.
+
+The regression guard for the production reader → Channel → WebView path is
+the native scenario in `tests/e2e/agent-output.spec.ts` (issue #2894). It
+spawns the dev-tools release exe on an isolated profile with a CDP port,
+selects a plain-Terminal node in the real window so the frontend
+auto-spawns PowerShell and subscribes the binary Channel, makes that shell
+emit a unique marker, and asserts the marker as its own line in the
+selected node's xterm buffer via `window.__terminalManager`. Process logs
+are diagnostics on failure, never the pass signal: suppressing
+`sink.send_owned` in the reader's batch closure still spawns and starts the
+reader, but the buffer assertion must fail. Build the exe with
+`npx tauri build --features dev-tools --no-bundle`, then run the spec. The
+Claude Code reader-lifetime check remains its own scenario in the same
+spec.
