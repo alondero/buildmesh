@@ -34,6 +34,9 @@ pub struct DiffCounts {
     pub additions: usize,
     #[ts(as = "i32")]
     pub deletions: usize,
+    #[serde(default)]
+    #[ts(as = "i32")]
+    pub large_files: usize,
 }
 
 /// A single file diff.
@@ -64,6 +67,14 @@ pub struct FileDiff {
     /// instead of dumping bytes.
     #[serde(default)]
     pub binary: bool,
+    #[serde(default)]
+    pub large: bool,
+    #[serde(default)]
+    #[ts(as = "i32")]
+    pub old_bytes: usize,
+    #[serde(default)]
+    #[ts(as = "i32")]
+    pub new_bytes: usize,
 }
 
 /// A hunk within a diff.

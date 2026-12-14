@@ -2,6 +2,7 @@ import { useState } from "react";
 import { AgentNode, DiffHunk, DiffResult, diffFile, isAuthError } from "../api";
 import { AppBar, CenterNote, PulseDots } from "../ui";
 import { useAsyncEffect } from "../../hooks/useAsyncEffect";
+import { formatDiffBytes } from "../../components/Diff/diffFormat";
 
 type Props = {
   node: AgentNode;
@@ -21,9 +22,11 @@ export default function DiffScreen({
 }: Props) {
   const [diff, setDiff] = useState<DiffResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [includeLarge, setIncludeLarge] = useState(false);
+  const [retryNonce, setRetryNonce] = useState(0);
 
   useAsyncEffect((signal) => {
-    diffFile(node.id, filePath)
+    diffFile(node.id, filePath, includeLarge)
       .then((d) => {
         if (signal.aborted) return;
         setDiff(d);
@@ -36,7 +39,7 @@ export default function DiffScreen({
         }
         setError((e as Error).message);
       });
-  }, [node.id, filePath, onAuthFailed]);
+  }, [node.id, filePath, onAuthFailed, includeLarge, retryNonce]);
 
   return (
     <div data-testid="diff-screen" className="screen">
@@ -67,7 +70,25 @@ export default function DiffScreen({
       >
         {error && (
           <div style={{ color: "var(--red)", padding: 16, fontSize: 13 }}>
-            {error}
+            {error}{" "}
+            <button
+              type="button"
+              data-testid="diff-retry"
+              onClick={() => {
+                setError(null);
+                setRetryNonce((n) => n + 1);
+              }}
+              style={{
+                color: "var(--accent)",
+                background: "none",
+                border: "none",
+                padding: 0,
+                fontSize: 13,
+                textDecoration: "underline",
+              }}
+            >
+              Retry
+            </button>
           </div>
         )}
         {!error && diff === null && (
@@ -75,14 +96,48 @@ export default function DiffScreen({
             <PulseDots />
           </div>
         )}
-        {diff && <DiffBody diff={diff} />}
+        {diff && (
+          <DiffBody
+            diff={diff}
+            onLoadLarge={() => setIncludeLarge(true)}
+          />
+        )}
       </div>
     </div>
   );
 }
 
-function DiffBody({ diff }: { diff: DiffResult }) {
+function DiffBody({
+  diff,
+  onLoadLarge,
+}: {
+  diff: DiffResult;
+  onLoadLarge: () => void;
+}) {
   const file = diff.files[0];
+  if (file?.large) {
+    return (
+      <div style={{ padding: 16, fontSize: 13, color: "var(--text)" }}>
+        <CenterNote testId="diff-large">{explainHunklessDiff(diff)}</CenterNote>
+        <button
+          type="button"
+          data-testid="diff-load-large"
+          onClick={onLoadLarge}
+          style={{
+            marginTop: 12,
+            color: "var(--accent)",
+            background: "none",
+            border: "1px solid var(--border)",
+            borderRadius: 8,
+            padding: "6px 12px",
+            fontSize: 13,
+          }}
+        >
+          Load full diff
+        </button>
+      </div>
+    );
+  }
   if (file === undefined || file.hunks.length === 0) {
     return (
       <CenterNote testId="diff-empty">{explainHunklessDiff(diff)}</CenterNote>
@@ -130,6 +185,9 @@ function explainHunklessDiff(diff: DiffResult): string {
   }
   if (file.binary) {
     return "Binary file changed — no text diff to show.";
+  }
+  if (file.large) {
+    return `Large file (${formatDiffBytes(file.old_bytes)} before · ${formatDiffBytes(file.new_bytes)} after) — diff not computed.`;
   }
   const renamed = file.status === "renamed" || file.old_path !== null;
   if (renamed && file.additions === 0 && file.deletions === 0) {

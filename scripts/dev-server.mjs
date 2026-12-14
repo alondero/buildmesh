@@ -152,8 +152,11 @@ async function worker(port, token) {
       response.writeHead(403).end();
       return;
     }
+    let stopGuard;
     try {
       if (request.url === '/stop') {
+        stopGuard = setTimeout(() => process.exit(0), 9000);
+        stopGuard.unref();
         await vite.close();
         // Vite up to 7 owned an esbuild service process for its config and
         // dependency bundling, and its Windows cwd handle outlived the close
@@ -176,8 +179,14 @@ async function worker(port, token) {
       response.setHeader('Connection', 'close');
       response.setHeader('Content-Type', 'application/json');
       response.end(JSON.stringify({ pid: process.pid, token }));
-      if (request.url === '/stop') server.close(() => process.exit(0));
+      if (request.url === '/stop') {
+        clearTimeout(stopGuard);
+        const forceExit = setTimeout(() => process.exit(0), 4000);
+        forceExit.unref();
+        server.close(() => {});
+      }
     } catch (error) {
+      clearTimeout(stopGuard);
       console.error(error);
       response.writeHead(500).end('{}');
     }

@@ -88,3 +88,5 @@ Use the next numeric filename and include:
 - [0070: SubQ Snap is an opt-in Circuit classifier that never guesses](0070-subq-snap-opt-in-circuit-classifier.md)
 
 - [0071: The Coordinator API is also an MCP endpoint on the embedded server](0071-coordinator-mcp-endpoint.md)
+
+- [0072: Bound large-file diffs behind an explicit load](0072-bound-large-file-diffs-behind-an-explicit-load.md)

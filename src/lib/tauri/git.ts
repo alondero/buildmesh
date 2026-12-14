@@ -44,11 +44,19 @@ export type FileDiffStatus =
   | 'untracked';
 
 // Diff
-export const diffFiles = (oldPath: string, newPath: string) =>
-  _invoke<DiffResult>('diff_files', { oldPath, newPath });
+export const diffFiles = (oldPath: string, newPath: string, includeLargeFiles = false) =>
+  _invoke<DiffResult>('diff_files', { oldPath, newPath, includeLargeFiles });
 
-export const diffFileAgainstHead = (sessionPath: string, filePath: string) =>
-  _invoke<DiffResult>('diff_file_against_head', { sessionPath, filePath });
+export const diffFileAgainstHead = (
+  sessionPath: string,
+  filePath: string,
+  includeLargeFiles = false,
+) =>
+  _invoke<DiffResult>('diff_file_against_head', {
+    sessionPath,
+    filePath,
+    includeLargeFiles,
+  });
 
 // Every file an agent changed since branching (merge-base with mesh base_ref;
 // see ADR 0005). One call returns the whole change set for the review panel.
@@ -81,6 +89,7 @@ export const diffNodeFileAgainstBase = (
   nodeId: number,
   filePath: string,
   signal?: AbortSignal,
+  includeLargeFiles = false,
 ): Promise<DiffResult> => {
   // Issue #1181 — see `diffNodeAgainstBase` for the rationale. Per-file
   // diffs share the same pool-pressure concern (the overlay's rapid
@@ -89,7 +98,11 @@ export const diffNodeFileAgainstBase = (
   if (signal?.aborted) {
     return Promise.reject(new DOMException('aborted', 'AbortError'));
   }
-  return _invoke<DiffResult>('diff_node_file_against_base', { nodeId, filePath });
+  return _invoke<DiffResult>('diff_node_file_against_base', {
+    nodeId,
+    filePath,
+    includeLargeFiles,
+  });
 };
 
 /** Counts-only read of a node's change set — the turn-finished banner's

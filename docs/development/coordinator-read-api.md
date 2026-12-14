@@ -445,6 +445,22 @@ These do not block adoption, but a Coordinator may want to know about them:
   conflation (the headline is #339), large-file streaming, tool-call cap,
   multi-block discovery test, live-`curl` verification.
 
+## Threading boundary (implementer note)
+
+The read cores are synchronous — SQLite rows, preferences/path resolution
+and `std::fs` transcript reads — and the HTTP server shares Tauri's async
+runtime with terminal input and WebSockets. So `GET /nodes`,
+`GET /nodes/{id}/log` (and their MCP tool equivalents) run the whole core
+as **one** blocking task per request via `run_blocking_typed`
+(issue #2329; not one task per node). The synchronous halves keep the
+`_blocking` suffix (`list_nodes_json_blocking`, `node_json_blocking`,
+`log_json_blocking`) and may only run on a blocking thread; every function
+in `coordinator/enrichment.rs` inherits the same rule. A blocking-task
+failure answers `503`, never a successful empty payload. The reader
+connection is released before transcript filesystem reads run. The prompt
+route's drive was already offloaded; its not-live lookup now offloads too,
+while body parsing/validation stays async because it is in-memory.
+
 ## Files for the implementer
 
 - `src-tauri/src/coordinator/node_digest.rs` — the pure Node Digest builder

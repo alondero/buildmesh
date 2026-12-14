@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { expandMeshCards } from './utils/state-waits';
+import { installBootDiagnostics } from './utils/boot-diagnostics';
 import { openSettingsFromTitleBar } from './utils/title-bar';
 import { buildInitScript, defaultFixtures } from '../../scripts/ui-mock/tauri-mock.mjs';
 import reviewerPickerFixtures from '../integration/ui-shot-node-review.fixtures.mjs';
@@ -109,7 +110,7 @@ for (const size of [{ width: 900, height: 600 }, { width: 1280, height: 800 }, {
   for (const theme of ['dark', 'light']) {
     for (const reducedMotion of ['no-preference', 'reduce'] as const) {
       const exerciseSettingsInteractions = theme === 'dark' && reducedMotion === 'no-preference';
-      test(`desktop polish ${size.width}x${size.height} ${theme} motion=${reducedMotion}${exerciseSettingsInteractions ? ' with settings interactions' : ''}`, async ({ page }) => {
+      test(`desktop polish ${size.width}x${size.height} ${theme} motion=${reducedMotion}${exerciseSettingsInteractions ? ' with settings interactions' : ''}`, async ({ page }, testInfo) => {
         await page.setViewportSize(size);
         await page.emulateMedia({ reducedMotion });
         await page.addInitScript({ content: buildInitScript({
@@ -139,21 +140,34 @@ for (const size of [{ width: 900, height: 600 }, { width: 1280, height: 800 }, {
           ],
         }) });
         await page.addInitScript(theme => localStorage.setItem('buildmesh.theme', theme), theme);
-        await page.goto('/');
-        await page.mouse.move(size.width - 1, size.height - 1);
-        const colour = page.getByRole('button', { name: /^Change mesh colour for / });
-        const reorder = page.getByRole('button', { name: /^Reorder / });
-        const resume = page.getByRole('button', { name: `Resume ${SMOKE_NODE_NAME}`, exact: true });
-        const restart = page.getByRole('button', { name: 'Restart failed-node', exact: true });
-        const close = page.getByRole('button', { name: `Delete ${SMOKE_NODE_NAME}`, exact: true });
+        const boot = installBootDiagnostics(page);
         const disclosure = page.getByRole('button', { name: 'Choose provider', exact: true });
-        for (const control of [colour, reorder, resume, restart, close, disclosure]) {
-          await expect(control).toBeVisible();
-          const bounds = await control.boundingBox();
-          expect(bounds?.width).toBeGreaterThanOrEqual(24);
-          expect(bounds?.height).toBeGreaterThanOrEqual(24);
-          await expect(control).toHaveAttribute('title', /.+/);
-          expect(await control.evaluate(element => getComputedStyle(element).opacity)).toBe('1');
+        try {
+          boot.mark('goto-start');
+          await page.goto('/');
+          boot.mark('goto-returned');
+          await page.mouse.move(size.width - 1, size.height - 1);
+          const colour = page.getByRole('button', { name: /^Change mesh colour for / });
+          const reorder = page.getByRole('button', { name: /^Reorder / });
+          const resume = page.getByRole('button', { name: `Resume ${SMOKE_NODE_NAME}`, exact: true });
+          const restart = page.getByRole('button', { name: 'Restart failed-node', exact: true });
+          const close = page.getByRole('button', { name: `Delete ${SMOKE_NODE_NAME}`, exact: true });
+          for (const control of [colour, reorder, resume, restart, close, disclosure]) {
+            await expect(control).toBeVisible();
+            const bounds = await control.boundingBox();
+            expect(bounds?.width).toBeGreaterThanOrEqual(24);
+            expect(bounds?.height).toBeGreaterThanOrEqual(24);
+            await expect(control).toHaveAttribute('title', /.+/);
+            expect(await control.evaluate(element => getComputedStyle(element).opacity)).toBe('1');
+          }
+          boot.mark('controls-visible');
+        } catch (error) {
+          const report = await boot.report();
+          await testInfo.attach('boot-diagnostics', {
+            body: JSON.stringify(report, null, 2),
+            contentType: 'application/json',
+          });
+          throw error;
         }
         await disclosure.click();
         await expect(disclosure).toHaveAttribute('aria-expanded', 'true');

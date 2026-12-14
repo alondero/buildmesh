@@ -80,6 +80,7 @@ describe('Issue #1181 — diff cancellation wrapper', () => {
     expect(invoke).toHaveBeenCalledWith('diff_node_file_against_base', {
       nodeId: 7,
       filePath: 'src/app.ts',
+      includeLargeFiles: false,
     });
   });
 

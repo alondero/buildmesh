@@ -6,6 +6,7 @@ const browserSmokeWorkers = Math.min(6, Math.max(1, Math.floor(availableParallel
 
 export default defineConfig({
   ...baseConfig,
+  globalSetup: './tests/e2e/global-setup.ts',
   // Issue #1261 — auto-start Vite so `npm run test:e2e` works without
   // a manually running dev server. `reuseExistingServer: true` means
   // a user with `npm run dev` (or `npm run tauri dev`) already up

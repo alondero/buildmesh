@@ -23,6 +23,9 @@
           "old_start": 10
         }
       ],
+      "large": false,
+      "new_bytes": 0,
+      "old_bytes": 0,
       "old_path": null,
       "path": "src/lib.rs",
       "status": "modified"

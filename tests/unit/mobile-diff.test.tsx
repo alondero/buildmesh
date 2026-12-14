@@ -12,7 +12,7 @@
  * shape (issue #359: never hand-mirror a Rust type).
  */
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import DiffScreen from "../../src/mobile/screens/DiffScreen";
 import { sortAgentNodes } from "../../src/mobile/screens/ArchivedNodesScreen";
 import type { AgentNode, DiffResult, ArchivedAgentNode } from "../../src/mobile/api";
@@ -40,6 +40,9 @@ function fileDiff(overrides: Partial<DiffResult["files"][number]> = {}) {
     additions: 0,
     deletions: 0,
     binary: false,
+    large: false,
+    old_bytes: 0,
+    new_bytes: 0,
     ...overrides,
   };
 }
@@ -170,6 +173,44 @@ describe("DiffScreen — hunk-less diffs are not all 'no changes' (issue #2024 r
   it("still reports a genuinely unchanged file as unchanged", async () => {
     const note = await renderEmptyNote({ files: [] });
     expect(note).toMatch(/no changes/i);
+  });
+
+  it("announces a large file with sizes and loads the full diff on demand (issue 2020)", async () => {
+    const large: DiffResult = {
+      files: [
+        fileDiff({
+          path: "huge.lock",
+          large: true,
+          old_bytes: 3 * 1024 * 1024,
+          new_bytes: 3 * 1024 * 1024,
+        }),
+      ],
+    };
+    const urls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        urls.push(url);
+        return {
+          ok: true,
+          status: 200,
+          json: async () => (url.includes("include_large=1") ? twoHunks : large),
+        };
+      }),
+    );
+    render(<DiffScreen node={node} filePath="huge.lock" onBack={() => {}} />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("diff-large")).toBeTruthy();
+    });
+    expect(screen.getByTestId("diff-large").textContent).toMatch(/large file/i);
+    expect(screen.getByTestId("diff-large").textContent).toContain("3.0 MiB");
+
+    fireEvent.click(screen.getByTestId("diff-load-large"));
+    await waitFor(() => {
+      expect(screen.getByTestId("diff-body")).toBeTruthy();
+    });
+    expect(urls.some((u) => u.includes("include_large=1"))).toBe(true);
   });
 
   it("states the branch-point baseline rather than HEAD", async () => {

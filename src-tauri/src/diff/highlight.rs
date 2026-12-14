@@ -13,6 +13,7 @@
 
 use crate::models::DiffLine;
 use once_cell::sync::Lazy;
+use std::sync::atomic::AtomicBool;
 use syntect::highlighting::ThemeSet;
 #[cfg(test)] // allow-test-in-production: whole-string highlighting is the legacy test seam.
 use syntect::html::highlighted_html_for_string;
@@ -70,12 +71,18 @@ pub fn html_escape(s: &str) -> String {
         .replace('>', "&gt;")
 }
 
+pub const HIGHLIGHT_CANCEL_POLL_INTERVAL: usize = 128;
+
 /// Highlight each line of a hunk independently, returning inline HTML aligned
 /// 1:1 with `group`. Two stateful highlighters (one per side) are advanced in
 /// lockstep so multi-line constructs — block comments, multi-line strings —
 /// stay coloured correctly: a context line advances both sides, an add advances
 /// only the new side, a remove only the old side.
-pub fn highlight_group_lines(group: &[DiffLine], path: &str) -> Vec<String> {
+pub fn highlight_group_lines_cancellable(
+    group: &[DiffLine],
+    path: &str,
+    cancel: Option<&AtomicBool>,
+) -> Result<Vec<String>, super::DiffError> {
     use syntect::easy::HighlightLines;
     use syntect::html::{styled_line_to_highlighted_html, IncludeBackground};
 
@@ -98,24 +105,22 @@ pub fn highlight_group_lines(group: &[DiffLine], path: &str) -> Vec<String> {
             .unwrap_or_else(|| html_escape(&line.content))
     };
 
-    group
-        .iter()
-        .map(|line| {
-            // HighlightLines expects a trailing newline to terminate the line;
-            // the stray `\n` lands inside a span and collapses harmlessly in
-            // the single-line row the frontend renders.
-            let with_nl = format!("{}\n", line.content);
-            match line.line_type.as_str() {
-                "add" => render(line, new_h.highlight_line(&with_nl, &SYNTAX_SET)),
-                "remove" => render(line, old_h.highlight_line(&with_nl, &SYNTAX_SET)),
-                _ => {
-                    // context: keep both sides' parser state in sync, emit new.
-                    let _ = old_h.highlight_line(&with_nl, &SYNTAX_SET);
-                    render(line, new_h.highlight_line(&with_nl, &SYNTAX_SET))
-                }
+    let mut highlighted = Vec::with_capacity(group.len());
+    for (index, line) in group.iter().enumerate() {
+        if index % HIGHLIGHT_CANCEL_POLL_INTERVAL == 0 && super::cancel::cancel_requested(cancel) {
+            return Err(super::DiffError::Cancelled);
+        }
+        let with_nl = format!("{}\n", line.content);
+        highlighted.push(match line.line_type.as_str() {
+            "add" => render(line, new_h.highlight_line(&with_nl, &SYNTAX_SET)),
+            "remove" => render(line, old_h.highlight_line(&with_nl, &SYNTAX_SET)),
+            _ => {
+                let _ = old_h.highlight_line(&with_nl, &SYNTAX_SET);
+                render(line, new_h.highlight_line(&with_nl, &SYNTAX_SET))
             }
-        })
-        .collect()
+        });
+    }
+    Ok(highlighted)
 }
 
 /// Get file extension from path

@@ -90,17 +90,31 @@ function alive(pid) {
   catch (error) { if (error.code === 'ESRCH') return false; throw error; }
 }
 
+async function removeFixture(dir) {
+  const deadline = Date.now() + 30000;
+  for (;;) {
+    try { await rm(dir, { recursive: true, force: true }); return; }
+    catch (error) {
+      if (Date.now() >= deadline) throw error;
+      await new Promise(resolvePromise => setTimeout(resolvePromise, 100));
+    }
+  }
+}
+
 test('detached Vite returns, survives its CLI, and stops only its worktree server', { timeout: 120000 }, async () => {
   const first = fixture();
   const second = fixture();
   const cli = dir => join(dir, 'scripts', 'dev-server.mjs');
   const state = dir => JSON.parse(readFileSync(join(dir, '.harness', 'dev-server.json'), 'utf8'));
+  const workers = [];
+  let failure;
   try {
     const port = await freePort();
     let result = await run(process.execPath, [cli(first), 'start', '--port', String(port)]);
     assert.equal(result.code, 0, result.output);
     assert.match(result.output, /OK - Vite ready/);
     const owned = state(first);
+    workers.push(owned.pid);
     assert.equal(alive(owned.pid), true);
     assert.match(await (await fetch(owned.url)).text(), /detached fixture/);
 
@@ -128,19 +142,33 @@ test('detached Vite returns, survives its CLI, and stops only its worktree serve
     result = await run(process.execPath, [cli(second), 'start', '--port', String(await freePort())]);
     assert.equal(result.code, 0, result.output);
     const other = state(second);
+    workers.push(other.pid);
     result = await run(process.execPath, [cli(first), 'stop']);
     assert.equal(result.code, 0, result.output);
     assert.equal(alive(owned.pid), false);
     assert.equal(alive(other.pid), true, 'stop leaves the other worktree running');
     assert.equal((await fetch(other.url)).ok, true);
-  } finally {
-    for (const dir of [first, second]) {
+  } catch (error) {
+    failure = error;
+  }
+  for (const dir of [first, second]) {
+    try {
       const stopped = await run(process.execPath, [cli(dir), 'stop']);
       assert.equal(stopped.code, 0, stopped.output);
-      // Let pending child-process handle cleanup run during bounded removal.
-      await rm(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+    } catch (error) {
+      failure ??= error;
     }
   }
+  for (const pid of workers) {
+    const deadline = Date.now() + 5000;
+    while (alive(pid) && Date.now() < deadline) await new Promise(resolvePromise => setTimeout(resolvePromise, 50));
+    if (alive(pid)) failure ??= new Error(`detached Vite PID ${pid} did not exit after stop`);
+  }
+  for (const dir of [first, second]) {
+    try { await removeFixture(dir); }
+    catch (error) { failure ??= error; }
+  }
+  if (failure) throw failure;
 });
 
 test('stop shuts the server down even when the optional bundler is unresolvable', { timeout: 120000 }, async () => {
@@ -572,6 +600,7 @@ test('out-of-range ports are invalid values for a known option', async () => {
 
 test('Vite readiness timeout kills its new child and leaves no ownership record', { timeout: 60000 }, async () => {
   const dir = fixture();
+  let failure;
   try {
     // The real Vite config boundary stays pending, so no listen receipt arrives.
     writeFileSync(join(dir, 'vite.config.mjs'), `import { writeFileSync } from 'node:fs';\nwriteFileSync(${JSON.stringify(join(dir, 'worker-pid'))}, String(process.pid));\nexport default async () => { await new Promise(() => {}); };\n`);
@@ -582,7 +611,12 @@ test('Vite readiness timeout kills its new child and leaves no ownership record'
     assert.ok(pid, result.output);
     assert.equal(alive(pid), false);
     assert.throws(() => readFileSync(join(dir, '.harness', 'dev-server.json')), { code: 'ENOENT' });
-  } finally { rmSync(dir, { recursive: true, force: true }); }
+  } catch (error) {
+    failure = error;
+  }
+  try { await removeFixture(dir); }
+  catch (error) { failure ??= error; }
+  if (failure) throw failure;
 });
 
 // Exercise the shipped launcher and a long-lived fixture executable. The build

@@ -218,6 +218,7 @@ describe('ChangedFilesSection', () => {
       expect(invoke).toHaveBeenCalledWith('diff_file_against_head', {
         sessionPath: '/repo',
         filePath: 'src/app.ts',
+        includeLargeFiles: false,
       })
     );
     await waitFor(() => expect(onSelect).toHaveBeenCalledWith('src/app.ts', DIFF));
@@ -255,6 +256,7 @@ describe('ChangedFilesSection', () => {
       expect(invoke).toHaveBeenCalledWith('diff_file_against_head', {
         sessionPath: '/repo',
         filePath: 'src/app.ts',
+        includeLargeFiles: false,
       }),
     );
     await waitFor(() =>

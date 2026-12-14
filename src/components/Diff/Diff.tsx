@@ -1,7 +1,7 @@
-import { useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { DiffHunk, DiffLine, FileDiff } from '../../lib/tauri';
 import { fileDiffStatusMeta } from '../../lib/status';
-import { splitPath, alignHunkRows, type SplitRow } from './diffFormat';
+import { splitPath, alignHunkRows, formatDiffBytes, type SplitRow } from './diffFormat';
 
 /** Where the Unified/Split preference is saved (issue #1374). */
 export const DIFF_VIEW_STORAGE_KEY = 'buildmesh.diff-view';
@@ -129,6 +129,61 @@ export function diffCardId(path: string): string {
   return `diff-file-${path}`;
 }
 
+export const DIFF_ROW_WINDOW = 200;
+
+export const DIFF_HUNK_WINDOW = 20;
+
+function useWindowedReveal(total: number, windowSize: number) {
+  const [visible, setVisible] = useState(() => Math.min(windowSize, total));
+  const effective = Math.min(total, Math.max(visible, Math.min(windowSize, total)));
+  const reveal = useCallback(() => {
+    setVisible((v) =>
+      Math.min(total, Math.max(v, Math.min(windowSize, total)) + windowSize),
+    );
+  }, [total, windowSize]);
+  return { visible: effective, hasMore: effective < total, reveal };
+}
+
+function RevealControl({
+  hasMore,
+  remaining,
+  label,
+  onReveal,
+}: {
+  hasMore: boolean;
+  remaining: number;
+  label: string;
+  onReveal: () => void;
+}) {
+  const sentinelRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const element = sentinelRef.current;
+    if (!element || !hasMore || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) onReveal();
+      },
+      { rootMargin: '480px' },
+    );
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [hasMore, onReveal]);
+
+  if (!hasMore) return null;
+  return (
+    <div ref={sentinelRef}>
+      <button
+        type="button"
+        aria-label={`${label} (${remaining} remaining)`}
+        onClick={onReveal}
+        className="w-full text-left px-3 py-1.5 font-mono text-micro text-text-muted hover:text-accent-cyan transition-colors"
+      >
+        Show more ({remaining} remaining)
+      </button>
+    </div>
+  );
+}
+
 function lineBg(type: DiffLine['line_type']): string {
   if (type === 'add') return DIFF_LINE_BG.add;
   if (type === 'remove') return DIFF_LINE_BG.remove;
@@ -181,14 +236,21 @@ export function DiffLineRow({ line, html }: { line: DiffLine; html?: string }) {
  *  it through the same body — `PrPatch` builds `DiffLine[]` per `@@` group
  *  and threads them through here. */
 export function HunkBlock({ hunk, last }: { hunk: DiffHunk; last: boolean }) {
+  const rows = useWindowedReveal(hunk.lines.length, DIFF_ROW_WINDOW);
   return (
     <div className={last ? '' : 'border-b border-border-subtle'}>
       <div className="px-2 py-0.5 bg-bg-overlay/60 text-text-muted select-none">
         @@ -{hunk.old_start},{hunk.old_lines} +{hunk.new_start},{hunk.new_lines} @@
       </div>
-      {hunk.lines.map((line, i) => (
+      {hunk.lines.slice(0, rows.visible).map((line, i) => (
         <DiffLineRow key={i} line={line} html={hunk.lines_highlighted?.[i]} />
       ))}
+      <RevealControl
+        hasMore={rows.hasMore}
+        remaining={hunk.lines.length - rows.visible}
+        label={`Show more lines in this hunk (@@ -${hunk.old_start},${hunk.old_lines} +${hunk.new_start},${hunk.new_lines} @@)`}
+        onReveal={rows.reveal}
+      />
     </div>
   );
 }
@@ -250,14 +312,77 @@ function SplitRowView({ row }: { row: SplitRow }) {
  *  paired by `alignHunkRows` (issue #1374) — a remove+add run shares one
  *  row, so left and right panes stay in sync without line desynchronization. */
 export function SplitHunkBlock({ hunk, last }: { hunk: DiffHunk; last: boolean }) {
+  const aligned = useMemo(() => alignHunkRows(hunk), [hunk]);
+  const rows = useWindowedReveal(aligned.length, DIFF_ROW_WINDOW);
   return (
     <div className={last ? '' : 'border-b border-border-subtle'}>
       <div className="px-2 py-0.5 bg-bg-overlay/60 text-text-muted select-none">
         @@ -{hunk.old_start},{hunk.old_lines} +{hunk.new_start},{hunk.new_lines} @@
       </div>
-      {alignHunkRows(hunk).map((row, i) => (
+      {aligned.slice(0, rows.visible).map((row, i) => (
         <SplitRowView key={i} row={row} />
       ))}
+      <RevealControl
+        hasMore={rows.hasMore}
+        remaining={aligned.length - rows.visible}
+        label={`Show more lines in this hunk (@@ -${hunk.old_start},${hunk.old_lines} +${hunk.new_start},${hunk.new_lines} @@)`}
+        onReveal={rows.reveal}
+      />
+    </div>
+  );
+}
+
+function LargeFileNotice({
+  file,
+  onLoadLargeFile,
+}: {
+  file: FileDiff;
+  onLoadLargeFile?: (path: string) => void | Promise<void>;
+}) {
+  const [loadState, setLoadState] = useState<
+    { status: 'idle' } | { status: 'loading' } | { status: 'error'; message: string }
+  >({ status: 'idle' });
+
+  const load = async () => {
+    if (!onLoadLargeFile || loadState.status === 'loading') return;
+    setLoadState({ status: 'loading' });
+    try {
+      await onLoadLargeFile(file.path);
+      setLoadState({ status: 'idle' });
+    } catch (e) {
+      setLoadState({
+        status: 'error',
+        message: e instanceof Error ? e.message : String(e),
+      });
+    }
+  };
+
+  return (
+    <div className="px-3 py-2 text-text-muted flex flex-wrap items-center gap-2">
+      <span>
+        Large file — diff not computed ({formatDiffBytes(file.old_bytes)} before ·{' '}
+        {formatDiffBytes(file.new_bytes)} after).
+      </span>
+      {onLoadLargeFile && (
+        <button
+          type="button"
+          onClick={() => void load()}
+          disabled={loadState.status === 'loading'}
+          title="Compute the complete diff for this file. Very large files can take a while."
+          className="px-2 py-0.5 rounded-md text-text-secondary hover:text-accent-cyan hover:bg-bg-card transition-colors border border-border-subtle disabled:opacity-50"
+        >
+          {loadState.status === 'loading'
+            ? 'Loading…'
+            : loadState.status === 'error'
+              ? 'Retry loading full diff'
+              : 'Load full diff'}
+        </button>
+      )}
+      {loadState.status === 'error' && (
+        <span role="status" className="text-accent-red">
+          {loadState.message}
+        </span>
+      )}
     </div>
   );
 }
@@ -266,11 +391,13 @@ export function FileDiffCard({
   file,
   defaultOpen = true,
   onOpenFile,
+  onLoadLargeFile,
   mode,
   onModeChange,
 }: {
   file: FileDiff;
   defaultOpen?: boolean;
+  onLoadLargeFile?: (path: string) => void | Promise<void>;
   /** When set, the header shows an "open in the center overlay" button that
    *  calls this with the file's path (issue #379). Omit it where there's no
    *  spacious surface to open into (e.g. the overlay renders its own diff). */
@@ -286,6 +413,7 @@ export function FileDiffCard({
   onModeChange: (mode: DiffViewMode) => void;
 }) {
   const [open, setOpen] = useState(defaultOpen);
+  const hunkWindow = useWindowedReveal(file.hunks.length, DIFF_HUNK_WINDOW);
   // `mode` is fully controlled by the parent — no local state, no
   // localStorage write here. The inline toggle calls `onModeChange`,
   // which propagates to whatever store the parent uses
@@ -409,24 +537,38 @@ export function FileDiffCard({
             <div className="px-3 py-2 text-text-muted italic">
               Binary file not shown
             </div>
+          ) : file.large ? (
+            <LargeFileNotice file={file} onLoadLargeFile={onLoadLargeFile} />
           ) : file.hunks.length === 0 ? (
             <div className="px-3 py-2 text-text-muted italic">No changes</div>
-          ) : mode === 'split' ? (
-            file.hunks.map((hunk, i) => (
-              <SplitHunkBlock
-                key={i}
-                hunk={hunk}
-                last={i === file.hunks.length - 1}
-              />
-            ))
           ) : (
-            file.hunks.map((hunk, i) => (
-              <HunkBlock
-                key={i}
-                hunk={hunk}
-                last={i === file.hunks.length - 1}
+            <>
+              {(mode === 'split'
+                ? file.hunks
+                    .slice(0, hunkWindow.visible)
+                    .map((hunk, i) => (
+                      <SplitHunkBlock
+                        key={i}
+                        hunk={hunk}
+                        last={i === file.hunks.length - 1}
+                      />
+                    ))
+                : file.hunks
+                    .slice(0, hunkWindow.visible)
+                    .map((hunk, i) => (
+                      <HunkBlock
+                        key={i}
+                        hunk={hunk}
+                        last={i === file.hunks.length - 1}
+                      />
+                    )))}
+              <RevealControl
+                hasMore={hunkWindow.hasMore}
+                remaining={file.hunks.length - hunkWindow.visible}
+                label="Show more hunks"
+                onReveal={hunkWindow.reveal}
               />
-            ))
+            </>
           )}
         </div>
       )}
@@ -462,12 +604,14 @@ export function diffTotals(files: FileDiff[]): DiffTotals {
 export function Diff({
   files,
   onOpenFile,
+  onLoadLargeFile,
   mode,
   onModeChange,
 }: {
   files: FileDiff[];
   /** Threaded to each card's "open in center overlay" affordance (#379). */
   onOpenFile?: (path: string) => void;
+  onLoadLargeFile?: (path: string) => void | Promise<void>;
   /** Diff view mode — REQUIRED (issue #1374). Pass the value from
    *  `useDiffViewMode()`. */
   mode: DiffViewMode;
@@ -488,6 +632,7 @@ export function Diff({
           key={file.path}
           file={file}
           onOpenFile={onOpenFile}
+          onLoadLargeFile={onLoadLargeFile}
           mode={mode}
           onModeChange={onModeChange}
         />

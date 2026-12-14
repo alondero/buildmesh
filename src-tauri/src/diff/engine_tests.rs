@@ -10,7 +10,7 @@ use crate::diff::cancel::{cancel_poll_count, set_cancel_poll_probe, DIFF_CANCELL
 use crate::diff::engine::{
     build_hunk, build_hunk_with, build_sides, compute_file_diff, count_file_changes,
     diff_against_base, diff_against_base_impl, diff_counts_against_base, group_into_hunks,
-    HunkHighlight, CONTEXT_LINES,
+    HunkHighlight, CONTEXT_LINES, MAX_DIFF_COMBINED_BYTES, MAX_DIFF_COMBINED_LINES,
 };
 use crate::diff::file_against_head;
 use crate::diff::work_metrics;
@@ -43,7 +43,7 @@ fn scoped_project_diffs_remain_repository_relative() {
         .join("family/parents")
         .to_string_lossy()
         .to_string();
-    let diff = file_against_head(&selected, "family/parents/file.txt").unwrap();
+    let diff = file_against_head(&selected, "family/parents/file.txt", false).unwrap();
     assert_eq!(diff.files[0].path, "family/parents/file.txt");
     assert!(!diff.files[0].hunks.is_empty());
     let diff = diff_against_base(&selected, "HEAD", None, None).unwrap();
@@ -462,6 +462,7 @@ fn compute_file_diff_bounds_context_for_small_change_in_large_file() {
     let result = rt.block_on(crate::commands::diff::diff_files(
         old.to_string_lossy().to_string(),
         new.to_string_lossy().to_string(),
+        None,
     ));
     let result = result.expect("diff_files should succeed");
 
@@ -664,6 +665,9 @@ fn many_file_counts_read_avoids_hunk_highlighting_and_payload() {
         None,
         None,
         HunkHighlight::Sides,
+        MAX_DIFF_COMBINED_BYTES,
+        MAX_DIFF_COMBINED_LINES,
+        false,
     )
     .unwrap();
     let legacy_ms = started.elapsed().as_secs_f64() * 1000.0;
@@ -1035,7 +1039,7 @@ fn lean_hunks_omit_whole_hunk_html_that_no_current_client_reads() {
     assert!(lean.new_highlighted.is_empty());
     assert!(!lean.lines_highlighted.is_empty());
 
-    let full = build_hunk_with(&groups[0], "main.rs", HunkHighlight::Sides);
+    let full = build_hunk_with(&groups[0], "main.rs", HunkHighlight::Sides, None).unwrap();
     assert_eq!(full.lines_highlighted, lean.lines_highlighted);
     assert!(!full.old_highlighted.is_empty());
     assert!(!full.new_highlighted.is_empty());
@@ -1614,5 +1618,332 @@ fn parse_keep_fixtures_accepts_only_one() {
             "parse_keep_fixtures({:?}) = {}, expected {}",
             input, got, expected
         );
+    }
+}
+
+fn large_body(lines: usize, changed_at: Option<usize>) -> String {
+    let mut body = String::new();
+    for i in 0..lines {
+        if Some(i) == changed_at {
+            body.push_str(&format!("line {i} CHANGED\n"));
+        } else {
+            body.push_str(&format!("line {i}\n"));
+        }
+    }
+    body
+}
+
+#[test]
+fn large_file_is_flagged_without_hunks_or_highlight_work() {
+    let tmp = DiffFixture::new();
+    init_repo_with_base(&tmp);
+    let body = large_body(40, None);
+    std::fs::write(tmp.join("big.txt"), &body).unwrap();
+
+    work_metrics::take();
+    let result = diff_against_base_impl(
+        tmp.to_str().unwrap(),
+        "base",
+        Some("big.txt"),
+        None,
+        HunkHighlight::LinesOnly,
+        64,
+        MAX_DIFF_COMBINED_LINES,
+        false,
+    )
+    .unwrap();
+    let work = work_metrics::take();
+
+    let file = result.files.iter().find(|f| f.path == "big.txt").unwrap();
+    assert!(file.large, "oversized file must be flagged large: {file:?}");
+    assert!(file.hunks.is_empty(), "large file carries no hunks");
+    assert!(!file.binary);
+    assert_eq!(file.old_bytes, 0);
+    assert_eq!(file.new_bytes, body.len());
+    assert_eq!(file.status, "untracked");
+    assert_eq!(
+        work,
+        [0, 0, 0],
+        "the bounded read must not construct hunks or highlight"
+    );
+}
+
+#[test]
+fn including_large_recovers_the_full_diff() {
+    let tmp = DiffFixture::new();
+    let repo = init_repo_with_base(&tmp);
+    std::fs::write(tmp.join("big.txt"), large_body(40, None)).unwrap();
+    commit_all(&repo, "add big");
+    let head_oid = repo.head().unwrap().peel_to_commit().unwrap().id();
+    repo.reference("refs/heads/base", head_oid, true, "test")
+        .unwrap();
+    drop(repo);
+    std::fs::write(tmp.join("big.txt"), large_body(40, Some(20))).unwrap();
+
+    let result = diff_against_base_impl(
+        tmp.to_str().unwrap(),
+        "base",
+        Some("big.txt"),
+        None,
+        HunkHighlight::LinesOnly,
+        64,
+        MAX_DIFF_COMBINED_LINES,
+        true,
+    )
+    .unwrap();
+    let file = result.files.iter().find(|f| f.path == "big.txt").unwrap();
+    assert!(!file.large, "forced load clears the large flag");
+    assert!(!file.hunks.is_empty(), "forced load returns hunks");
+    assert!(
+        file.hunks
+            .iter()
+            .flat_map(|h| h.lines.iter())
+            .any(|l| l.content == "line 20 CHANGED"),
+        "forced diff must contain the changed line"
+    );
+    assert_eq!(file.additions, 1);
+    assert_eq!(file.deletions, 1);
+}
+
+#[test]
+fn large_renamed_file_preserves_status_and_old_path() {
+    let tmp = DiffFixture::new();
+    let repo = init_repo_with_base(&tmp);
+    std::fs::write(tmp.join("big.txt"), large_body(40, None)).unwrap();
+    commit_all(&repo, "add big");
+    let head_oid = repo.head().unwrap().peel_to_commit().unwrap().id();
+    repo.reference("refs/heads/base", head_oid, true, "test")
+        .unwrap();
+    std::fs::remove_file(tmp.join("big.txt")).unwrap();
+    std::fs::write(tmp.join("renamed-big.txt"), large_body(40, Some(3))).unwrap();
+    {
+        let mut index = repo.index().unwrap();
+        index.remove_path(std::path::Path::new("big.txt")).unwrap();
+        index
+            .add_path(std::path::Path::new("renamed-big.txt"))
+            .unwrap();
+        index.write().unwrap();
+    }
+    commit_all(&repo, "rename big");
+    drop(repo);
+
+    let result = diff_against_base_impl(
+        tmp.to_str().unwrap(),
+        "base",
+        None,
+        None,
+        HunkHighlight::LinesOnly,
+        64,
+        MAX_DIFF_COMBINED_LINES,
+        false,
+    )
+    .unwrap();
+    let file = result
+        .files
+        .iter()
+        .find(|f| f.path == "renamed-big.txt")
+        .unwrap_or_else(|| panic!("renamed file missing: {:?}", result.files));
+    assert_eq!(file.status, "renamed");
+    assert_eq!(file.old_path.as_deref(), Some("big.txt"));
+    assert!(file.large, "oversized rename is still flagged large");
+    assert!(file.hunks.is_empty());
+}
+
+#[test]
+fn oversized_binary_prefix_is_binary_not_large() {
+    let tmp = DiffFixture::new();
+    init_repo_with_base(&tmp);
+    let mut bytes = vec![0u8, 1, 2, 0, 255, 7];
+    bytes.extend(std::iter::repeat_n(b'x', 4096));
+    std::fs::write(tmp.join("blob.bin"), &bytes).unwrap();
+
+    let result = diff_against_base_impl(
+        tmp.to_str().unwrap(),
+        "base",
+        Some("blob.bin"),
+        None,
+        HunkHighlight::LinesOnly,
+        64,
+        MAX_DIFF_COMBINED_LINES,
+        false,
+    )
+    .unwrap();
+    let file = result.files.iter().find(|f| f.path == "blob.bin").unwrap();
+    assert!(file.binary, "NUL-prefixed oversized file is binary");
+    assert!(!file.large);
+    assert!(file.hunks.is_empty());
+}
+
+#[test]
+fn default_bound_flags_a_file_over_the_real_threshold() {
+    let tmp = DiffFixture::new();
+    init_repo_with_base(&tmp);
+    let mut body = String::new();
+    let mut i = 0usize;
+    while body.len() <= MAX_DIFF_COMBINED_BYTES {
+        body.push_str(&format!("line {i}\n"));
+        i += 1;
+    }
+    std::fs::write(tmp.join("huge.txt"), &body).unwrap();
+
+    work_metrics::take();
+    let result = diff_against_base(tmp.to_str().unwrap(), "base", Some("huge.txt"), None).unwrap();
+    let work = work_metrics::take();
+
+    let file = result.files.iter().find(|f| f.path == "huge.txt").unwrap();
+    assert!(file.large);
+    assert!(file.new_bytes > MAX_DIFF_COMBINED_BYTES);
+    assert!(file.hunks.is_empty());
+    assert_eq!(work, [0, 0, 0]);
+}
+
+#[test]
+fn cancellation_inside_a_hunks_highlight_pass_returns_cancelled() {
+    let old = large_body(300, None);
+    let new = large_body(300, Some(150));
+    let lines = compute_file_diff(&old, &new);
+    let groups = group_into_hunks(&lines, CONTEXT_LINES);
+    assert!(!groups.is_empty());
+
+    let token = AtomicBool::new(true);
+    let result = build_hunk_with(
+        &groups[0],
+        "big.txt",
+        HunkHighlight::LinesOnly,
+        Some(&token),
+    );
+    assert_eq!(
+        result.as_ref().err().map(|error| error.to_string()),
+        Some(DIFF_CANCELLED.to_string()),
+        "a pre-set flag must stop the highlight pass with the sentinel"
+    );
+}
+
+#[test]
+fn line_bound_flags_many_line_file_and_include_large_recovers_it() {
+    let tmp = DiffFixture::new();
+    init_repo_with_base(&tmp);
+    std::fs::write(tmp.join("many.txt"), large_body(40, None)).unwrap();
+
+    let bounded = diff_against_base_impl(
+        tmp.to_str().unwrap(),
+        "base",
+        Some("many.txt"),
+        None,
+        HunkHighlight::LinesOnly,
+        usize::MAX,
+        10,
+        false,
+    )
+    .unwrap();
+    let file = bounded.files.iter().find(|f| f.path == "many.txt").unwrap();
+    assert!(file.large, "many-line file exceeds the line bound");
+    assert!(file.hunks.is_empty());
+
+    let forced = diff_against_base_impl(
+        tmp.to_str().unwrap(),
+        "base",
+        Some("many.txt"),
+        None,
+        HunkHighlight::LinesOnly,
+        usize::MAX,
+        10,
+        true,
+    )
+    .unwrap();
+    let file = forced.files.iter().find(|f| f.path == "many.txt").unwrap();
+    assert!(!file.large);
+    assert!(!file.hunks.is_empty());
+}
+
+#[test]
+fn counts_exclude_oversized_files_and_disclose_them() {
+    let tmp = DiffFixture::new();
+    init_repo_with_base(&tmp);
+    std::fs::write(tmp.join("small.txt"), "one\n").unwrap();
+    let mut huge = String::new();
+    let mut i = 0usize;
+    while huge.len() <= MAX_DIFF_COMBINED_BYTES {
+        huge.push_str(&format!("line {i}\n"));
+        i += 1;
+    }
+    std::fs::write(tmp.join("huge.txt"), &huge).unwrap();
+
+    let counts = diff_counts_against_base(tmp.to_str().unwrap(), "base", None).unwrap();
+    assert_eq!(
+        counts.large_files, 1,
+        "the oversized file is disclosed, not counted"
+    );
+    assert_eq!(
+        counts.additions, 1,
+        "only the small file's lines are counted"
+    );
+    assert_eq!(counts.deletions, 0);
+}
+
+#[test]
+#[ignore = "benchmark: generates up to 100 MiB fixtures; run explicitly with --ignored"]
+fn bench_large_file_default_reads() {
+    for mib in [1usize, 10, 100] {
+        let tmp = DiffFixture::new();
+        let target = mib * 1024 * 1024;
+        let mut old = String::with_capacity(target + 64);
+        let mut i = 0usize;
+        while old.len() < target {
+            old.push_str(&format!(
+                "line {i} some representative lockfile text padding\n"
+            ));
+            i += 1;
+        }
+        let mut new = old.clone();
+        let pos = new.rfind("line ").unwrap();
+        new.replace_range(pos..pos + 12, "line CHANGED");
+        let old_path = tmp.join("old.txt");
+        let new_path = tmp.join("new.txt");
+        std::fs::write(&old_path, &old).unwrap();
+        std::fs::write(&new_path, &new).unwrap();
+        drop(old);
+        drop(new);
+
+        work_metrics::take();
+        let memory_before = process_memory();
+        let started = std::time::Instant::now();
+        let result = crate::diff::diff_files(
+            old_path.to_str().unwrap(),
+            new_path.to_str().unwrap(),
+            false,
+        )
+        .unwrap();
+        let elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;
+        let work = work_metrics::take();
+        let payload_bytes = serde_json::to_vec(&result).unwrap().len();
+        let memory_after = process_memory();
+
+        eprintln!(
+            "DIFF_LARGE_BENCH {}",
+            serde_json::json!({
+                "mib": mib,
+                "ms": elapsed_ms,
+                "payload_bytes": payload_bytes,
+                "work": work,
+                "large": result.files[0].large,
+                "hunks": result.files[0].hunks.len(),
+                "memory": {
+                    "note": "process-lifetime peaks, not per-phase deltas",
+                    "before": memory_before,
+                    "after": memory_after,
+                },
+            })
+        );
+
+        if mib * 1024 * 1024 * 2 > MAX_DIFF_COMBINED_BYTES {
+            assert!(result.files[0].large, "{mib} MiB change must be flagged");
+            assert!(result.files[0].hunks.is_empty());
+            assert_eq!(work, [0, 0, 0], "bounded read does no hunk/highlight work");
+            assert!(
+                payload_bytes < 4096,
+                "bounded payload stays metadata-sized, got {payload_bytes}"
+            );
+        }
     }
 }
