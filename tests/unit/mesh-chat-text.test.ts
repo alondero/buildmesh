@@ -4,7 +4,7 @@ import { filePathFromCode, filePathFromLink, findIssueReferences, isWebUrl, reso
 describe('filePathFromCode', () => {
   it('recognises paths with a directory and strips a line suffix', () => {
     expect(filePathFromCode('src/components/Terminal/TerminalManager.ts')).toBe('src/components/Terminal/TerminalManager.ts');
-    expect(filePathFromCode('src-tauri/src/pty/mod.rs:120')).toBe('src-tauri/src/pty/mod.rs');
+    expect(filePathFromCode('crates/core/src/pty/mod.rs:120')).toBe('crates/core/src/pty/mod.rs');
     expect(filePathFromCode('./docs/guide.md:4:2')).toBe('./docs/guide.md');
     expect(filePathFromCode('C:\\repo\\src\\main.rs')).toBe('C:\\repo\\src\\main.rs');
     expect(filePathFromCode('/home/user/repo/notes.md')).toBe('/home/user/repo/notes.md');
