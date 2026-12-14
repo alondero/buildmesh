@@ -626,7 +626,7 @@ PASS having never run.
 | Contract-test inputs only | agent-infra contract tests, README drift tests, lint violation tests and fixtures — when a changed path is one those gates read |
 | Frontend | TypeScript + desktop/mobile builds, bundle budget, all Vitest unit/integration tests, Playwright verify-smoke |
 | Android | APK and instrumentation compilation, executed JVM tests, strict Android lint through `scripts/check-android.mjs`; device instrumentation runs separately |
-| Rust | Fresh mobile build (or frontend build), Rust formatting, all-targets Clippy, locked Rust tests (the CI shards as concurrent multi-threaded processes, `scripts/rust-test-shards.mjs`), generated-binding drift |
+| Rust | Fresh mobile build (or frontend build), Rust formatting, strict all-targets Clippy (`-D warnings`), locked Rust tests (the CI shards as concurrent multi-threaded processes, `scripts/rust-test-shards.mjs`), generated-binding drift |
 
 Cargo runs inside `src-tauri` so its binding-export configuration applies.
 The Rust test gate compiles once, then runs the CI shards, integration
@@ -799,10 +799,13 @@ now fails after the startup budget instead of being treated as absent and spawne
 over.
 
 There is no established frontend formatter, so this harness uses ESLint and
-Git whitespace checks rather than imposing a new formatting policy. Clippy's
-existing warning backlog remains visible as `warningCount`; any warning in a
-touched file fails. This is not a repository-wide zero-warning certificate.
-Rust formatting is stricter, because the crate is rustfmt-clean (#2022):
+Git whitespace checks rather than imposing a new formatting policy. Clippy
+runs strict over all targets — `cargo clippy --locked --all-targets --
+-D warnings` — because the crate is warning-free (#1491); any diagnostic,
+in any file, fails the gate by exit code. The same invocation runs in CI's
+`rust-build` job, on the merge path through the `Rust tests + TS bindings`
+aggregate. Rust formatting is equally strict, because the crate is
+rustfmt-clean (#2022):
 `cargo fmt --all --check` runs over the whole crate and **any** diff fails,
 not only one in a touched file. From the repository root, run
 `node scripts/rustfmt-touched.mjs <file.rs>...` with the files named in the failure,

@@ -8,12 +8,18 @@
 //! Buildmesh's AI-context portability command records, and only when every
 //! identity check proves that the checkout is an untouched placeholder.
 
+#[cfg(target_os = "windows")]
 use std::path::{Path, PathBuf};
 
+#[cfg(target_os = "windows")]
 const AGENTS_PATH: &str = "AGENTS.md";
+#[cfg(target_os = "windows")]
 const AGENTS_TARGET: &[u8] = b"CLAUDE.md";
+#[cfg(target_os = "windows")]
 const SKILLS_PATH: &str = ".agents/skills";
+#[cfg(target_os = "windows")]
 const SKILLS_TARGET: &[u8] = b"../.claude/skills";
+#[cfg(target_os = "windows")]
 const TRANSACTION_PREFIX: &str = ".buildmesh-muse-context-";
 
 /// Restore the exact AI-context symlinks needed by a Muse launch on Windows.

@@ -99,7 +99,7 @@ where
     // We replace the host-specific prefix with the original guest path
     let host_path_str = path.to_string_lossy().to_string();
     let internal_path = if let Some(stripped) = host_path_str.strip_prefix(host_base) {
-        format!("{}{}", base_path, &stripped.replace('\\', "/"))
+        format!("{}{}", base_path, stripped.replace('\\', "/"))
     } else {
         host_path_str.replace('\\', "/")
     };

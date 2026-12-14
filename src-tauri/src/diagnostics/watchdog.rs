@@ -10,7 +10,10 @@
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+#[cfg(target_os = "windows")]
+use std::time::{Duration, Instant};
 
 const WATCHDOG_ARG: &str = "--buildmesh-crash-watchdog";
 const RELAUNCH_COMMIT_PREFIX: &str = ".auto_relaunch_commit_";
@@ -87,7 +90,7 @@ pub fn start(log_dir: &Path) -> Result<(), String> {
     #[cfg(not(target_os = "windows"))]
     {
         let _ = log_dir;
-        return Ok(());
+        Ok(())
     }
 
     #[cfg(target_os = "windows")]
@@ -226,6 +229,7 @@ fn write_ready(marker: &Path) -> std::io::Result<()> {
     file.sync_all()
 }
 
+#[cfg(target_os = "windows")]
 fn ready_path(marker: &Path) -> PathBuf {
     let mut value = marker.as_os_str().to_os_string();
     value.push(".ready");
@@ -327,6 +331,7 @@ fn remove_old_relaunch_commit_markers(log_dir: &Path) {
     }
 }
 
+#[cfg(any(target_os = "windows", test))]
 fn uncommitted_relaunch_owned_by(log_dir: &Path, owner_pid: u32) -> bool {
     let Ok(value) = std::fs::read_to_string(log_dir.join("auto_relaunched_at")) else {
         return false;
@@ -343,6 +348,7 @@ fn uncommitted_relaunch_owned_by(log_dir: &Path, owner_pid: u32) -> bool {
     !relaunch_commit_exists(log_dir, timestamp, owner_pid)
 }
 
+#[cfg(any(target_os = "windows", test))]
 fn relaunch_commit_exists(log_dir: &Path, now_ms: u128, owner_pid: u32) -> bool {
     let prefix = format!("{RELAUNCH_COMMIT_PREFIX}{now_ms}_{owner_pid}_");
     std::fs::read_dir(log_dir).is_ok_and(|entries| {
@@ -352,6 +358,7 @@ fn relaunch_commit_exists(log_dir: &Path, now_ms: u128, owner_pid: u32) -> bool 
     })
 }
 
+#[cfg(any(target_os = "windows", test))]
 fn clear_uncommitted_relaunch_owned_by(log_dir: &Path, owner_pid: u32) -> bool {
     if !uncommitted_relaunch_owned_by(log_dir, owner_pid) {
         return false;
@@ -408,6 +415,7 @@ impl Drop for RelaunchReservationLock {
     }
 }
 
+#[cfg(any(target_os = "windows", test))]
 fn clear_relaunch_lock_owned_by(log_dir: &Path, owner_pid: u32) -> bool {
     let path = log_dir.join(".auto_relaunch_lock");
     let owned_by_parent = std::fs::read_to_string(path.join("acquired_at"))

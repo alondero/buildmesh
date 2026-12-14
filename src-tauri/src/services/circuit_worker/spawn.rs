@@ -255,10 +255,9 @@ pub(super) fn circuit_step_node_name(
         }
     } else if let Some(issue) = context_number(view, "issue.number") {
         issue_node_name(issue, view.context.get("issue.title").unwrap_or(""))
-    } else if let Some(pr) = context_number(view, "pr.number") {
-        pr_node_name(pr, view.context.get("pr.title").unwrap_or(""))
     } else {
-        return None;
+        let pr = context_number(view, "pr.number")?;
+        pr_node_name(pr, view.context.get("pr.title").unwrap_or(""))
     };
     Some(disambiguate_node_name(&base, taken))
 }

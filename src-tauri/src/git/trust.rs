@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use git2::{Config, Error, ErrorClass, ErrorCode, Repository};
 
-#[cfg(test)]
+#[cfg(all(test, windows))]
 // allow-test-in-production: the store-scoped twin of `ensure_linked_worktree` names the
 // store type, and only the sibling suite that owns a store calls it.
 use crate::preferences::PreferencesStore;
@@ -34,7 +34,7 @@ fn store_path_in(profile: Option<&Path>) -> Result<PathBuf, Error> {
 ///
 /// The caller owns the store, so the trust file this names is the one beside
 /// *that* profile directory (issue #1482).
-#[cfg(test)]
+#[cfg(all(test, windows))]
 // allow-test-in-production: the store-scoped path helper is reached from the sibling suite
 // that owns a store.
 fn store_path_from(store: &PreferencesStore) -> Result<PathBuf, Error> {
@@ -142,7 +142,7 @@ pub(super) fn ensure_linked_worktree(parent: &Repository, candidate: &Path) -> R
 ///
 /// The caller owns the store, so the grants this records land in *that*
 /// profile's trust file (issue #1482).
-#[cfg(test)]
+#[cfg(all(test, windows))]
 // allow-test-in-production: the store-scoped twin of `ensure_linked_worktree`, reached from
 // the sibling suite that owns a store.
 pub(super) fn ensure_linked_worktree_from(

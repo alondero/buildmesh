@@ -165,11 +165,17 @@ export function planGates(paths, { full = false } = {}) {
     // `vite build` empties dist/ (including dist/mobile/), which the Rust crate
     // embeds, so compiling must not overlap the build. rust-format only parses.
     const built = frontend ? ['frontend-build'] : [];
-    const cargo = (id, args, options = {}) => gates.push({ id, command: ['cargo', ...args, '--manifest-path', 'Cargo.toml'], cwd: 'src-tauri', minutes: 30, rust: true, ignores: RUST_IGNORES, lane: 'rust', ...options });
+    const cargo = (id, args, options = {}) => {
+      const separator = args.indexOf('--');
+      const command = separator === -1
+        ? ['cargo', ...args, '--manifest-path', 'Cargo.toml']
+        : ['cargo', ...args.slice(0, separator), '--manifest-path', 'Cargo.toml', ...args.slice(separator)];
+      gates.push({ id, command, cwd: 'src-tauri', minutes: 30, rust: true, ignores: RUST_IGNORES, lane: 'rust', ...options });
+    };
     // The crate is rustfmt-clean (#2022), so any diff here is a regression the
     // change under review introduced, not inherited debt.
     cargo('rust-format', ['fmt', '--all', '--check']);
-    cargo('rust-clippy', ['clippy', '--locked', '--all-targets', '--message-format=json'], { warnings: true, after: built, heavy: true });
+    cargo('rust-clippy', ['clippy', '--locked', '--all-targets', '--', '-D', 'warnings'], { after: built, heavy: true });
     // All targets include the desktop binary (compile smoke); isolated failures
     // are rerun after both lanes drain.
     gates.push({ id: 'rust-tests', command: ['node', 'scripts/rust-test-shards.mjs'], minutes: 30, rust: true, tests: 'rust', ignores: RUST_IGNORES, lane: 'rust', heavy: true, after: built });

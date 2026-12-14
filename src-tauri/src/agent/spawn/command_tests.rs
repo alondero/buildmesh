@@ -547,7 +547,9 @@ fn mcode_spawn_validates_final_model_for_fresh_and_resumed_sessions() {
                     .decode(argv.last().unwrap().as_bytes())
                     .unwrap();
                 let utf16: Vec<_> = bytes
-                    .chunks_exact(2)
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
                     .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
                     .collect();
                 let script = String::from_utf16(&utf16).unwrap();
@@ -662,7 +664,9 @@ fn codex_spawn_carries_attention_hooks_for_the_launched_node() {
                         .decode(encoded.as_bytes())
                         .unwrap();
                     let utf16: Vec<_> = bytes
-                        .chunks_exact(2)
+                        .as_chunks::<2>()
+                        .0
+                        .iter()
                         .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
                         .collect();
                     String::from_utf16(&utf16).unwrap()
@@ -741,7 +745,9 @@ fn codex_launch_carries_the_review_prompt_next_to_its_attention_hooks() {
                     .decode(encoded.as_bytes())
                     .unwrap();
                 let utf16: Vec<_> = bytes
-                    .chunks_exact(2)
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
                     .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
                     .collect();
                 String::from_utf16(&utf16).unwrap()
@@ -1563,7 +1569,9 @@ fn rendered_spawn_command(command: &portable_pty::CommandBuilder) -> String {
             .decode(&args[index + 1])
             .unwrap();
         let utf16: Vec<_> = bytes
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
+            .iter()
             .map(|b| u16::from_le_bytes([b[0], b[1]]))
             .collect();
         String::from_utf16(&utf16).unwrap()
