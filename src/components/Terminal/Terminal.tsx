@@ -12,7 +12,7 @@ import { resolveZoomKeyAction } from './terminalKeyAction';
 import { isMac, isWindows } from '../../lib/platform';
 import { TerminalRegistry, type TerminalInstance } from './TerminalRegistry';
 import { useAsyncEffect } from '../../hooks/useAsyncEffect';
-import { shouldAdoptTerminalFocus, type DeferredTerminalFocus } from './terminalFocus';
+import { shouldAdoptTerminalFocus, terminalRemainsCoveredByDiff, type DeferredTerminalFocus } from './terminalFocus';
 import { useClickOutside } from '../../hooks/useClickOutside';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { dropdownId } from '../../lib/dropdownId';
@@ -122,7 +122,7 @@ export function AgentTerminal({ nodeId, provider, focusOnAttach = true, focusReq
   useEffect(() => {
     if (focusRequest === 0) return;
     useNodeActivityStore.getState().consumeTerminalFocusRequest(nodeId);
-    if (nodeId !== useAgentNodeStore.getState().activeNodeId) return;
+    if (nodeId !== useAgentNodeStore.getState().activeNodeId || terminalRemainsCoveredByDiff()) return;
     const inst = terminalManager.getInstance(nodeId);
     if (inst && inst.attachedContainer === containerRef.current) {
       deferredFocus.current = null;
@@ -449,7 +449,7 @@ export function AgentTerminal({ nodeId, provider, focusOnAttach = true, focusReq
       deferredFocus.current = null;
       const stillActive = terminalVisibleRef.current && nodeId === useAgentNodeStore.getState().activeNodeId
         && (focusOnAttachRef.current || deferred !== null);
-      if (stillActive && shouldAdoptTerminalFocus(container, deferred)) {
+      if (stillActive && !terminalRemainsCoveredByDiff() && shouldAdoptTerminalFocus(container, deferred)) {
         inst.term.focus();
       }
     });

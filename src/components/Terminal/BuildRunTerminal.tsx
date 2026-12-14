@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import '@xterm/xterm/css/xterm.css';
 import { useAsyncEffect } from '../../hooks/useAsyncEffect';
 import { buildRunTerminalManager } from './BuildRunTerminalRegistry';
-import { shouldAdoptTerminalFocus, type DeferredTerminalFocus } from './terminalFocus';
+import { shouldAdoptTerminalFocus, terminalRemainsCoveredByDiff, type DeferredTerminalFocus } from './terminalFocus';
 import { useNodeActivityStore } from '../../stores/nodeActivityStore';
 
 interface BuildRunTerminalProps {
@@ -51,6 +51,7 @@ export function BuildRunTerminal({ sessionId, mode = 'build', useWorktree = true
   useEffect(() => {
     if (focusRequest === 0) return;
     useNodeActivityStore.getState().consumeTerminalFocusRequest(sessionId);
+    if (terminalRemainsCoveredByDiff()) return;
     const inst = buildRunTerminalManager.getInstance(sessionId, mode, useWorktree);
     if (inst && inst.attachedContainer === containerRef.current) {
       deferredFocus.current = null;
@@ -68,7 +69,7 @@ export function BuildRunTerminal({ sessionId, mode = 'build', useWorktree = true
       buildRunTerminalManager.setOutputForeground(sessionId, mode, useWorktree, terminalVisibleRef.current);
       const deferred = deferredFocus.current;
       deferredFocus.current = null;
-      if (terminalVisibleRef.current && (focusOnAttachRef.current || deferred !== null) && shouldAdoptTerminalFocus(container, deferred)) {
+      if (terminalVisibleRef.current && (focusOnAttachRef.current || deferred !== null) && !terminalRemainsCoveredByDiff() && shouldAdoptTerminalFocus(container, deferred)) {
         instance.term.focus();
       }
     });
