@@ -1,5 +1,7 @@
 //! Circuit run queue: pending-list, neighbour swaps, and explicit reorder.
 
+use std::fmt::Write as _;
+
 use rusqlite::{params, Connection, OptionalExtension};
 
 use crate::db::{DbError, SqlResult};
@@ -258,13 +260,51 @@ pub(crate) fn reorder_queued_circuit_runs_locked(
         params![mesh_id],
         |row| row.get(0),
     )?;
-    for (index, run_id) in ordered_run_ids.iter().enumerate() {
-        tx.execute(
-            "UPDATE autopilot_circuit_runs SET queue_position = ?2 \
-             WHERE id = ?1 AND state = 'pending'",
-            params![run_id, base + index as i64],
-        )?;
+    let updates: Vec<(i64, i64)> = ordered_run_ids
+        .iter()
+        .enumerate()
+        .map(|(index, run_id)| (*run_id, base + index as i64))
+        .collect();
+    let updated = update_pending_queue_positions_inner(&tx, &updates)?;
+    if updated != updates.len() {
+        return Err(DbError::conflict(
+            "queue changed while reordering (stale or foreign run ids) - refresh and retry",
+        ));
     }
     tx.commit()?;
     Ok(ordered_run_ids.len())
+}
+
+pub(crate) fn update_pending_queue_positions_inner(
+    db: &Connection,
+    updates: &[(i64, i64)],
+) -> SqlResult<usize> {
+    if updates.is_empty() {
+        return Ok(0);
+    }
+    const CHUNK_SIZE: usize = 300;
+    let mut updated = 0usize;
+    for chunk in updates.chunks(CHUNK_SIZE) {
+        let mut sql = String::with_capacity(96 + chunk.len() * 24);
+        sql.push_str("UPDATE autopilot_circuit_runs SET queue_position = CASE id ");
+        for i in 0..chunk.len() {
+            let _ = write!(sql, "WHEN ?{} THEN ?{} ", 2 * i + 1, 2 * i + 2);
+        }
+        sql.push_str("END WHERE state = 'pending' AND id IN (");
+        for i in 0..chunk.len() {
+            if i > 0 {
+                sql.push(',');
+            }
+            let _ = write!(sql, "?{}", 2 * i + 1);
+        }
+        sql.push(')');
+
+        let mut params_vec: Vec<&dyn rusqlite::ToSql> = Vec::with_capacity(chunk.len() * 2);
+        for (id, position) in chunk {
+            params_vec.push(id);
+            params_vec.push(position);
+        }
+        updated += db.execute(&sql, params_vec.as_slice())?;
+    }
+    Ok(updated)
 }

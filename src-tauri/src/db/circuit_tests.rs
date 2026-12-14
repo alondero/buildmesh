@@ -3105,6 +3105,285 @@ fn pending_run_queue_supports_jump_to_edge_and_explicit_reorder() {
     assert!(err.contains("duplicate"), "unexpected error: {}", err);
 }
 
+fn create_pending_queue(conn: &mut Connection, count: usize) -> (i64, Vec<i64>) {
+    let mesh = create_mesh_inner(conn, "queue-bulk", "/tmp/queue-bulk").unwrap();
+    let circuit =
+        create_autopilot_circuit_inner(conn, mesh.id, "queue-bulk", "", &sample_graph_json())
+            .unwrap();
+    let mut ids = Vec::with_capacity(count);
+    for i in 0..count {
+        ids.push(
+            create_circuit_run_locked(conn, circuit.id, mesh.id, &format!("manual:{i}"), "{}")
+                .unwrap(),
+        );
+    }
+    (mesh.id, ids)
+}
+
+fn read_queue_positions(conn: &Connection, ids: &[i64]) -> Vec<i64> {
+    ids.iter()
+        .map(|id| {
+            conn.query_row(
+                "SELECT queue_position FROM autopilot_circuit_runs WHERE id = ?1",
+                params![id],
+                |row| row.get(0),
+            )
+            .unwrap()
+        })
+        .collect()
+}
+
+#[test]
+fn reorder_queued_circuit_runs_locked_zero_rows_is_noop_and_single_row() {
+    let mut conn = isolated_test_conn();
+    let (mesh_id, ids) = create_pending_queue(&mut conn, 1);
+
+    assert_eq!(
+        reorder_queued_circuit_runs_locked(&mut conn, mesh_id, &[]).unwrap(),
+        0
+    );
+    let before = read_queue_positions(&conn, &ids);
+    assert_eq!(
+        reorder_queued_circuit_runs_locked(&mut conn, mesh_id, &ids).unwrap(),
+        1
+    );
+    assert_eq!(read_queue_positions(&conn, &ids), before);
+}
+
+#[test]
+fn reorder_queued_circuit_runs_locked_six_hundred_rows_spans_chunks() {
+    let mut conn = isolated_test_conn();
+    let (mesh_id, ids) = create_pending_queue(&mut conn, 600);
+    let base = *read_queue_positions(&conn, &ids).iter().min().unwrap();
+
+    let mut reversed = ids.clone();
+    reversed.reverse();
+    assert_eq!(
+        reorder_queued_circuit_runs_locked(&mut conn, mesh_id, &reversed).unwrap(),
+        600
+    );
+
+    let listed = list_queued_circuit_runs_inner(&conn, mesh_id)
+        .unwrap()
+        .into_iter()
+        .map(|(run, _)| run.id)
+        .collect::<Vec<_>>();
+    assert_eq!(listed, reversed);
+    assert_eq!(
+        read_queue_positions(&conn, &reversed),
+        (0..600).map(|i| base + i).collect::<Vec<_>>()
+    );
+}
+
+#[test]
+fn reorder_queued_circuit_runs_locked_matches_per_row_baseline() {
+    let mut conn_new = isolated_test_conn();
+    let (mesh_new, ids_new) = create_pending_queue(&mut conn_new, 50);
+    let mut reversed_new = ids_new.clone();
+    reversed_new.reverse();
+    reorder_queued_circuit_runs_locked(&mut conn_new, mesh_new, &reversed_new).unwrap();
+
+    let mut conn_old = isolated_test_conn();
+    let (mesh_old, ids_old) = create_pending_queue(&mut conn_old, 50);
+    let mut reversed_old = ids_old.clone();
+    reversed_old.reverse();
+    let base_old: i64 = conn_old
+        .query_row(
+            "SELECT COALESCE(MIN(queue_position), 0) FROM autopilot_circuit_runs \
+             WHERE mesh_id = ?1 AND state = 'pending'",
+            params![mesh_old],
+            |row| row.get(0),
+        )
+        .unwrap();
+    {
+        let tx = conn_old.transaction().unwrap();
+        for (index, run_id) in reversed_old.iter().enumerate() {
+            tx.execute(
+                "UPDATE autopilot_circuit_runs SET queue_position = ?2 \
+                 WHERE id = ?1 AND state = 'pending'",
+                params![run_id, base_old + index as i64],
+            )
+            .unwrap();
+        }
+        tx.commit().unwrap();
+    }
+
+    assert_eq!(
+        read_queue_positions(&conn_new, &ids_new),
+        read_queue_positions(&conn_old, &ids_old)
+    );
+}
+
+#[test]
+fn reorder_queue_bulk_update_query_plan_uses_primary_key() {
+    let conn = isolated_test_conn();
+    let mut stmt = conn
+        .prepare(
+            "EXPLAIN QUERY PLAN UPDATE autopilot_circuit_runs \
+             SET queue_position = CASE id WHEN ?1 THEN ?2 WHEN ?3 THEN ?4 END \
+             WHERE state = 'pending' AND id IN (?1, ?3)",
+        )
+        .unwrap();
+    let plan = stmt
+        .query_map(params![1_i64, 10_i64, 2_i64, 20_i64], |row| {
+            row.get::<_, String>(3)
+        })
+        .unwrap()
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap();
+    assert!(
+        plan.iter()
+            .any(|line| line.contains("PRIMARY KEY") || line.contains("rowid")),
+        "bulk UPDATE must use the INTEGER PRIMARY KEY index, got plan: {plan:?}"
+    );
+}
+
+#[test]
+fn reorder_queued_circuit_runs_locked_rolls_back_on_trigger_error() {
+    let mut conn = isolated_test_conn();
+    let (mesh_id, ids) = create_pending_queue(&mut conn, 3);
+    let sentinel = ids[1];
+    let before = read_queue_positions(&conn, &ids);
+
+    conn.execute_batch(&format!(
+        "CREATE TRIGGER abort_on_sentinel BEFORE UPDATE ON autopilot_circuit_runs \
+         WHEN OLD.id = {sentinel} \
+         BEGIN SELECT RAISE(ABORT, 'sentinel'); END;"
+    ))
+    .unwrap();
+
+    let mut reversed = ids.clone();
+    reversed.reverse();
+    let err = reorder_queued_circuit_runs_locked(&mut conn, mesh_id, &reversed)
+        .expect_err("trigger must abort the reorder");
+    assert!(
+        err.to_string().contains("sentinel"),
+        "error must surface the trigger's message, got {err}"
+    );
+    assert_eq!(
+        read_queue_positions(&conn, &ids),
+        before,
+        "every row must survive the rollback at its original position"
+    );
+}
+
+#[test]
+fn update_pending_queue_positions_inner_skips_non_pending_rows() {
+    let mut conn = isolated_test_conn();
+    let (_mesh_id, ids) = create_pending_queue(&mut conn, 3);
+    conn.execute(
+        "UPDATE autopilot_circuit_runs SET state = 'running' WHERE id = ?1",
+        params![ids[2]],
+    )
+    .unwrap();
+    let before = read_queue_positions(&conn, &ids);
+
+    assert_eq!(
+        circuit::queue::update_pending_queue_positions_inner(&conn, &[]).unwrap(),
+        0
+    );
+    let updated = circuit::queue::update_pending_queue_positions_inner(
+        &conn,
+        &[(ids[0], 900), (ids[1], 901), (ids[2], 902)],
+    )
+    .unwrap();
+    assert_eq!(updated, 2);
+    assert_eq!(read_queue_positions(&conn, &ids), vec![900, 901, before[2]]);
+}
+
+#[test]
+fn reorder_queued_circuit_runs_locked_including_non_pending_run_aborts() {
+    let mut conn = isolated_test_conn();
+    let (mesh_id, ids) = create_pending_queue(&mut conn, 3);
+    conn.execute(
+        "UPDATE autopilot_circuit_runs SET state = 'running' WHERE id = ?1",
+        params![ids[2]],
+    )
+    .unwrap();
+    let before = read_queue_positions(&conn, &ids);
+
+    let err = reorder_queued_circuit_runs_locked(&mut conn, mesh_id, &ids)
+        .unwrap_err()
+        .to_string();
+    assert!(
+        err.contains("expected 2 pending runs"),
+        "unexpected error: {}",
+        err
+    );
+    assert_eq!(read_queue_positions(&conn, &ids), before);
+}
+
+#[test]
+#[ignore = "issue #1841 bench; run with --ignored --nocapture to print before/after numbers"]
+fn reorder_queued_circuit_runs_bench_500_rows() {
+    let _db = crate::db::test_support::isolated_file();
+    let run_id = uuid::Uuid::new_v4();
+    let mesh = crate::db::create_mesh(&format!("bench-{run_id}"), &format!("/tmp/bench-{run_id}"))
+        .unwrap();
+    let circuit = crate::db::create_autopilot_circuit(
+        mesh.id,
+        &format!("bench-{run_id}"),
+        "",
+        &sample_graph_json(),
+    )
+    .unwrap();
+    let mut ids = Vec::with_capacity(500);
+    for i in 0..500 {
+        ids.push(
+            crate::db::create_circuit_run(
+                circuit.id,
+                mesh.id,
+                &format!("manual:bench-{run_id}-{i}"),
+                "{}",
+            )
+            .unwrap(),
+        );
+    }
+    let base: i64 = crate::db::write_conn()
+        .query_row(
+            "SELECT COALESCE(MIN(queue_position), 0) FROM autopilot_circuit_runs \
+             WHERE mesh_id = ?1 AND state = 'pending'",
+            params![mesh.id],
+            |row| row.get(0),
+        )
+        .unwrap();
+    let mut reversed = ids.clone();
+    reversed.reverse();
+
+    crate::db::reorder_queued_circuit_runs(mesh.id, &reversed).unwrap();
+
+    let started = std::time::Instant::now();
+    crate::db::reorder_queued_circuit_runs(mesh.id, &ids).unwrap();
+    let bulk_elapsed = started.elapsed();
+
+    let started = std::time::Instant::now();
+    {
+        let db = crate::db::write_conn();
+        let tx = db.unchecked_transaction().unwrap();
+        for (index, id) in reversed.iter().enumerate() {
+            tx.execute(
+                "UPDATE autopilot_circuit_runs SET queue_position = ?2 \
+                 WHERE id = ?1 AND state = 'pending'",
+                params![id, base + index as i64],
+            )
+            .unwrap();
+        }
+        tx.commit().unwrap();
+    }
+    let per_row_elapsed = started.elapsed();
+
+    eprintln!(
+        "[bench #1841] reorder_queued_circuit_runs x500 rows (WAL, global DB): \
+         bulk={bulk_elapsed:?}, per_row={per_row_elapsed:?}, \
+         speedup={speedup:.1}x",
+        speedup = per_row_elapsed.as_secs_f64() / bulk_elapsed.as_secs_f64(),
+    );
+    assert!(
+        per_row_elapsed.as_secs_f64() / bulk_elapsed.as_secs_f64() >= 1.0,
+        "bulk form regressed below 1x: bulk={bulk_elapsed:?}, per_row={per_row_elapsed:?}",
+    );
+}
+
 #[test]
 fn cancelling_a_missing_run_is_a_quiet_noop_not_an_error() {
     let mut conn = isolated_test_conn();
