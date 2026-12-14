@@ -36,6 +36,20 @@ const vendorCodeSplitting = {
   ],
 };
 
+const normalizeModulePath = (id: string) => id.replace(/\\/g, "/");
+
+const isReactCompilerDirectiveWarning = (log: { code?: string; id?: string }) =>
+  log.code === "MODULE_LEVEL_DIRECTIVE"
+  && typeof log.id === "string"
+  && normalizeModulePath(log.id).endsWith("node_modules/react-compiler-runtime/dist/index.js");
+
+const isNavigationCycleWarning = (log: { code?: string; id?: string; ids?: string[] }) =>
+  log.code === "INEFFECTIVE_DYNAMIC_IMPORT"
+  && typeof log.id === "string"
+  && normalizeModulePath(log.id).endsWith("src/lib/navigation.ts")
+  && Array.isArray(log.ids)
+  && log.ids.some((id) => normalizeModulePath(id).endsWith("src/stores/agentNode/creationSlice.ts"));
+
 export default defineConfig(async ({ mode }) => {
   const isMobile = mode === "mobile";
 
@@ -55,6 +69,14 @@ export default defineConfig(async ({ mode }) => {
       rolldownOptions: {
         output: {
           codeSplitting: vendorCodeSplitting,
+        },
+        onLog(level, log, defaultHandler) {
+          if (
+            level === "warn"
+            && typeof log !== "string"
+            && (isReactCompilerDirectiveWarning(log) || isNavigationCycleWarning(log))
+          ) return;
+          defaultHandler(level, log);
         },
       },
       ...(isMobile

@@ -13,6 +13,7 @@ interface NodeFocusOptions {
   projectSettingsView?: ProjectSettingsView;
   utility?: boolean;
   utilityMode?: UtilityMode;
+  focusTerminal?: boolean;
 }
 
 /** Returns false when a stale target can no longer be displayed. */
@@ -30,7 +31,7 @@ export function focusNode(nodeId: number, options: NodeFocusOptions = {}): boole
     }
     ui.setViewMode('single');
   }
-  useNodeActivityStore.getState().activateNode(nodeId, options.utility, options.utilityMode);
+  useNodeActivityStore.getState().activateNode(nodeId, options.utility, options.utilityMode, options.focusTerminal);
   if (options.projectSettingsView) ui.openProjectSettings(options.projectSettingsView);
   else if (options.probeTab) ui.openProbeTab(options.probeTab);
   return true;

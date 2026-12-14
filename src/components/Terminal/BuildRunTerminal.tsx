@@ -2,7 +2,8 @@ import { useEffect, useRef } from 'react';
 import '@xterm/xterm/css/xterm.css';
 import { useAsyncEffect } from '../../hooks/useAsyncEffect';
 import { buildRunTerminalManager } from './BuildRunTerminalRegistry';
-import { rememberTerminalFocusRequest, shouldAdoptTerminalFocus, type DeferredTerminalFocus } from './terminalFocus';
+import { shouldAdoptTerminalFocus, terminalRemainsCovered, type DeferredTerminalFocus } from './terminalFocus';
+import { useNodeActivityStore } from '../../stores/nodeActivityStore';
 
 interface BuildRunTerminalProps {
   sessionId: number;
@@ -10,6 +11,7 @@ interface BuildRunTerminalProps {
   useWorktree?: boolean;
   focusOnAttach?: boolean;
   focusRequest?: number;
+  focusRequestTarget?: Element | null;
   terminalVisible?: boolean;
 }
 
@@ -30,7 +32,7 @@ interface BuildRunTerminalProps {
  * the effect runs `attach`, and the same xterm + scrollback is re-parented
  * into the new container without respawning the PTY.
  */
-export function BuildRunTerminal({ sessionId, mode = 'build', useWorktree = true, focusOnAttach = true, focusRequest = 0, terminalVisible = true }: BuildRunTerminalProps) {
+export function BuildRunTerminal({ sessionId, mode = 'build', useWorktree = true, focusOnAttach = true, focusRequest = 0, focusRequestTarget, terminalVisible = true }: BuildRunTerminalProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const focusOnAttachRef = useRef(focusOnAttach);
   focusOnAttachRef.current = focusOnAttach;
@@ -47,15 +49,17 @@ export function BuildRunTerminal({ sessionId, mode = 'build', useWorktree = true
   // still loading remembers the focused element and applies the request when
   // attach resolves, unless the user has moved to another control.
   useEffect(() => {
-    if (focusRequest === 0 || !focusOnAttachRef.current) return;
+    if (focusRequest === 0) return;
+    useNodeActivityStore.getState().consumeTerminalFocusRequest(sessionId);
+    if (terminalRemainsCovered()) return;
     const inst = buildRunTerminalManager.getInstance(sessionId, mode, useWorktree);
-    if (inst) {
+    if (inst && inst.attachedContainer === containerRef.current) {
       deferredFocus.current = null;
       inst.term.focus();
     } else {
-      deferredFocus.current = rememberTerminalFocusRequest();
+      deferredFocus.current = { target: focusRequestTarget === undefined ? document.activeElement : focusRequestTarget };
     }
-  }, [focusRequest, sessionId, mode, useWorktree]);
+  }, [focusRequest, focusRequestTarget, sessionId, mode, useWorktree]);
 
   useAsyncEffect((signal) => {
     if (!containerRef.current) return;
@@ -65,7 +69,7 @@ export function BuildRunTerminal({ sessionId, mode = 'build', useWorktree = true
       buildRunTerminalManager.setOutputForeground(sessionId, mode, useWorktree, terminalVisibleRef.current);
       const deferred = deferredFocus.current;
       deferredFocus.current = null;
-      if (terminalVisibleRef.current && focusOnAttachRef.current && shouldAdoptTerminalFocus(container, deferred)) {
+      if (terminalVisibleRef.current && (focusOnAttachRef.current || deferred !== null) && !terminalRemainsCovered() && shouldAdoptTerminalFocus(container, deferred)) {
         instance.term.focus();
       }
     });

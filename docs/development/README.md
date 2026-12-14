@@ -68,6 +68,13 @@ stops the server recorded by this worktree. Native dev launches can use
 See the [development harness](../agents/development-harness.md#detached-dev-processes)
 for timeout and ownership details.
 
+`npm run build` should finish without bundler warnings. Generated font CSS
+refers to font files by filesystem-relative paths so the bundler does not
+depend on package-export resolution for those assets. Rolldown warning
+filtering is limited to the upstream `react-compiler-runtime` directive and the
+deliberate dynamic navigation import that breaks the agent-node store
+initialization cycle.
+
 ## Verification matrix
 
 Start with `npm run verify` for an active harness task, or pass

@@ -13,7 +13,7 @@ const sources = [
 const body = sources.map(({ pkg, file, from, to }) =>
   readFileSync(join(root, 'node_modules', pkg, file), 'utf8')
     .replaceAll(`'${from}'`, `'${to}'`)
-    .replaceAll('url(./files/', `url(${pkg}/files/`)
+    .replaceAll('url(./files/', `url(../node_modules/${pkg}/files/`)
     .replace(/\/\*[\s\S]*?\*\/\n?/g, '')
     .trim()).join('\n\n');
 

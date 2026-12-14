@@ -64,7 +64,7 @@ describe('NodeItem', () => {
     const onSelectNode = vi.fn();
     render(<NodeItem node={makeNode()} meshColor={meshColor} onSelectNode={onSelectNode} onDeleteNode={() => {}} />);
     await userEvent.click(screen.getByText('node-a'));
-    expect(onSelectNode).toHaveBeenCalledWith(10, 3);
+    expect(onSelectNode).toHaveBeenCalledWith(10, 3, true);
   });
 
   it('selects a node with Enter or Space and keeps F2 available for renaming', async () => {
@@ -75,7 +75,7 @@ describe('NodeItem', () => {
     select.focus();
     await user.keyboard('{Enter} ');
     expect(onSelectNode).toHaveBeenCalledTimes(2);
-    expect(onSelectNode).toHaveBeenLastCalledWith(10, 3);
+    expect(onSelectNode).toHaveBeenLastCalledWith(10, 3, false);
     expect(screen.queryByRole('textbox')).toBeNull();
     await user.keyboard('{F2}');
     expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Rename node-a' }));

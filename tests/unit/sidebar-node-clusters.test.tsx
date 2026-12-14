@@ -140,7 +140,7 @@ describe('sidebar node-activity clusters', () => {
 
     renderMeshItem(clusterActivityNodes([root, reviewer], ownerships, []), onActivateNode);
     fireEvent.click(screen.getByText('reviewer'));
-    expect(onActivateNode).toHaveBeenCalledWith(2);
+    expect(onActivateNode).toHaveBeenCalledWith(2, true);
   });
 
   it('resolves a hand-persisted group the way drag-to-group persists it', () => {

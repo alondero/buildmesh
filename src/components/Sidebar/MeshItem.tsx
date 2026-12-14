@@ -94,7 +94,7 @@ interface MeshItemProps {
    *  membership. Replaces the flat `meshNodes` list; each cluster carries its
    *  own ordered members. */
   nodeClusters: NodeActivityCluster[];
-  onActivateNode: (id: number) => void;
+  onActivateNode: (id: number, focusTerminal?: boolean) => void;
   onDeleteNode: (e: React.MouseEvent, nodeId: number) => void;
   getDefaultProvider: (meshId: number) => Promise<string>;
   /**
@@ -347,8 +347,8 @@ function MeshItemView({
     }
   };
 
-  const handleSelectNode = useCallback((nodeId: number) => {
-    onActivateNode(nodeId);
+  const handleSelectNode = useCallback((nodeId: number, _meshId: number, focusTerminal?: boolean) => {
+    onActivateNode(nodeId, focusTerminal);
   }, [onActivateNode]);
 
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
