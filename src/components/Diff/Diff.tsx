@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { DiffHunk, DiffLine, FileDiff } from '../../lib/tauri';
 import { fileDiffStatusMeta } from '../../lib/status';
-import { splitPath, alignHunkRows, type SplitRow } from './diffFormat';
+import { splitPath, alignHunkRows, formatDiffBytes, type SplitRow } from './diffFormat';
 
 /** Where the Unified/Split preference is saved (issue #1374). */
 export const DIFF_VIEW_STORAGE_KEY = 'buildmesh.diff-view';
@@ -182,12 +182,6 @@ function RevealControl({
       </button>
     </div>
   );
-}
-
-export function formatDiffBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KiB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MiB`;
 }
 
 function lineBg(type: DiffLine['line_type']): string {

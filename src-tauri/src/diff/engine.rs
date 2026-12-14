@@ -282,7 +282,7 @@ fn file_has_nul_prefix(path: &Path) -> bool {
     buf[..read].contains(&0)
 }
 
-fn metadata_len(path: &Path) -> usize {
+pub(crate) fn metadata_len(path: impl AsRef<Path>) -> usize {
     std::fs::metadata(path)
         .map(|m| m.len() as usize)
         .unwrap_or(0)

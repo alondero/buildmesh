@@ -202,8 +202,7 @@ function CenterHeadBaseDiff({ diff, closeDiff, parentLabel }: DiffBranchProps<Fi
       abortRef.current?.abort();
       const controller = new AbortController();
       abortRef.current = controller;
-      if (opts?.includeLarge) includeLargeRef.current = true;
-      const includeLarge = includeLargeRef.current;
+      const includeLarge = Boolean(opts?.includeLarge || includeLargeRef.current);
       if (!opts?.background) {
         setFiles(null);
         // A new explicit load is the user's "I'm paying attention now"
@@ -220,6 +219,7 @@ function CenterHeadBaseDiff({ diff, closeDiff, parentLabel }: DiffBranchProps<Fi
       return promise
         .then((d) => {
           if (reqId.current !== myId) return;
+          if (opts?.includeLarge) includeLargeRef.current = true;
           setFiles(d.files);
           // A successful refresh — background OR explicit — clears the
           // chip so a transient error doesn't haunt the overlay past

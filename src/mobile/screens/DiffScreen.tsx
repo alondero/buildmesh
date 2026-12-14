@@ -2,6 +2,7 @@ import { useState } from "react";
 import { AgentNode, DiffHunk, DiffResult, diffFile, isAuthError } from "../api";
 import { AppBar, CenterNote, PulseDots } from "../ui";
 import { useAsyncEffect } from "../../hooks/useAsyncEffect";
+import { formatDiffBytes } from "../../components/Diff/diffFormat";
 
 type Props = {
   node: AgentNode;
@@ -106,12 +107,6 @@ export default function DiffScreen({
   );
 }
 
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KiB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MiB`;
-}
-
 function DiffBody({
   diff,
   onLoadLarge,
@@ -192,7 +187,7 @@ function explainHunklessDiff(diff: DiffResult): string {
     return "Binary file changed — no text diff to show.";
   }
   if (file.large) {
-    return `Large file (${formatBytes(file.old_bytes)} before · ${formatBytes(file.new_bytes)} after) — diff not computed.`;
+    return `Large file (${formatDiffBytes(file.old_bytes)} before · ${formatDiffBytes(file.new_bytes)} after) — diff not computed.`;
   }
   const renamed = file.status === "renamed" || file.old_path !== null;
   if (renamed && file.additions === 0 && file.deletions === 0) {

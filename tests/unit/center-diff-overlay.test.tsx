@@ -11,6 +11,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { invoke } from '@tauri-apps/api/core';
+import { emit } from '@tauri-apps/api/event';
+import { resetPathInvalidatedCacheForTests } from '../../src/lib/pathInvalidatedCache';
 import { CenterDiffOverlay } from '../../src/components/AgentNodeView/CenterDiffOverlay';
 import { useUIStore, type DiffContext } from '../../src/stores/uiStore';
 import { useMeshStore } from '../../src/stores/meshStore';
@@ -177,6 +179,49 @@ describe('CenterDiffOverlay (#379)', () => {
     );
     expect(await screen.findByText('new')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /load full diff/i })).toBeNull();
+  });
+
+  it('does not make a failed large load sticky for background refreshes', async () => {
+    resetPathInvalidatedCacheForTests();
+    const largeDiff: DiffResult = {
+      files: [
+        {
+          ...DIFF.files[0],
+          hunks: [],
+          additions: 0,
+          deletions: 0,
+          large: true,
+          old_bytes: 4 * 1024 * 1024,
+          new_bytes: 4 * 1024 * 1024,
+        },
+      ],
+    };
+    vi.mocked(invoke).mockImplementation((cmd: string, args?: unknown) => {
+      if (cmd === 'diff_node_file_against_base') {
+        const includeLarge = (args as { includeLargeFiles?: boolean })?.includeLargeFiles;
+        if (includeLarge) return Promise.reject(new Error('boom'));
+        return Promise.resolve(largeDiff);
+      }
+      return Promise.resolve({});
+    });
+
+    render(<CenterDiffOverlay diff={BASE_CTX} />);
+    fireEvent.click(await screen.findByRole('button', { name: /load full diff/i }));
+    expect(await screen.findByText(/boom/)).toBeTruthy();
+
+    vi.mocked(invoke).mockClear();
+    await emit('git-changed', { path: BASE_CTX.rootPath });
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith('diff_node_file_against_base', {
+        nodeId: 7,
+        filePath: 'src/app.ts',
+        includeLargeFiles: false,
+      }),
+    );
+    expect(invoke).not.toHaveBeenCalledWith(
+      'diff_node_file_against_base',
+      expect.objectContaining({ includeLargeFiles: true }),
+    );
   });
 
   it('fetches the uncommitted diff for a head-source context', async () => {

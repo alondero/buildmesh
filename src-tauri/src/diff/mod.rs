@@ -86,8 +86,8 @@ pub fn diff_files(
     new_path: &str,
     include_large: bool,
 ) -> Result<DiffResult, DiffError> {
-    let old_bytes = metadata_len_of(old_path);
-    let new_bytes = metadata_len_of(new_path);
+    let old_bytes = engine::metadata_len(old_path);
+    let new_bytes = engine::metadata_len(new_path);
     if !include_large && old_bytes + new_bytes > engine::MAX_DIFF_COMBINED_BYTES {
         return Ok(DiffResult {
             files: vec![FileDiff {
@@ -147,7 +147,7 @@ pub fn file_against_head(
         .map_err(|e| DiffError::Git(e.to_string()))?;
 
     let old_content = head.content.as_deref().unwrap_or("");
-    let new_bytes = metadata_len_of(head.root.join(file_path));
+    let new_bytes = engine::metadata_len(head.root.join(file_path));
     if !include_large && old_content.len() + new_bytes > engine::MAX_DIFF_COMBINED_BYTES {
         return Ok(DiffResult {
             files: vec![FileDiff {
@@ -197,12 +197,6 @@ pub fn file_against_head(
             ..Default::default()
         }],
     })
-}
-
-fn metadata_len_of(path: impl AsRef<std::path::Path>) -> usize {
-    std::fs::metadata(path)
-        .map(|m| m.len() as usize)
-        .unwrap_or(0)
 }
 
 /// Every file an Agent Node changed since it branched — committed *and*

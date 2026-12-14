@@ -93,6 +93,12 @@ export function alignHunkRows(hunk: DiffHunk): SplitRow[] {
   return rows;
 }
 
+export function formatDiffBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KiB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MiB`;
+}
+
 /** Split a path into its (dimmed) directory and (emphasised) filename. */
 export function splitPath(path: string): { dir: string; name: string } {
   const idx = path.lastIndexOf('/');
