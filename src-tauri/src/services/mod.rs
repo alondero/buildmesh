@@ -64,3 +64,4 @@ pub(crate) mod warm_pool_backoff;
 /// `docs/development/providers.md` for the credentials section.
 #[cfg(windows)]
 pub mod windows_cred;
+pub mod worktree_env;

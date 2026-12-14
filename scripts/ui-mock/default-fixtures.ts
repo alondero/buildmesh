@@ -24,6 +24,9 @@ import type { OpenCodeConsoleStatus } from '../../src/types/generated/OpenCodeCo
 import type { OpenPrLookup } from '../../src/types/generated/OpenPrLookup';
 import type { ChangedFileList } from '../../src/types/generated/ChangedFileList';
 import type { SavedPrompt } from '../../src/types/generated/SavedPrompt';
+import type { WorktreeEnvironment } from '../../src/types/generated/WorktreeEnvironment';
+import type { ResolvedWorktreeVariable } from '../../src/types/generated/ResolvedWorktreeVariable';
+import type { WorktreeEnvironmentSuggestion } from '../../src/types/generated/WorktreeEnvironmentSuggestion';
 import type { MachineLoad } from '../../src/types/generated/MachineLoad';
 import type { LoadStat } from '../../src/types/generated/LoadStat';
 import type { LoadUsage } from '../../src/types/generated/LoadUsage';
@@ -161,6 +164,26 @@ export function buildDefaultFixtures() {
     list_agent_nodes: agentNodes,
     list_saved_prompts: [] satisfies SavedPrompt[],
     get_default_provider: 'anthropic',
+    get_mesh_worktree_environment: {
+      setup_command: 'npm ci',
+      variables: [{ name: 'PORT', value: '{port}' }],
+    } satisfies WorktreeEnvironment,
+    preview_worktree_variables: [
+      { name: 'BUILDMESH_WORKTREE_SLOT', value: '1', built_in: true },
+      { name: 'BUILDMESH_WORKTREE_PORT', value: '21000', built_in: true },
+      { name: 'PORT', value: '21000', built_in: false },
+    ] satisfies ResolvedWorktreeVariable[],
+    detect_mesh_worktree_environment: {
+      environment: {
+        setup_command: 'npm ci',
+        variables: [{ name: 'COMPOSE_PROJECT_NAME', value: 'demo-{slot}' }],
+      },
+      findings: [
+        { kind: 'dependencies', file: 'package-lock.json', detail: 'A new worktree has no installed packages.', covered: true },
+        { kind: 'fixed_port', file: 'vite.config.ts', detail: 'The dev server uses port 1420 in every checkout.', covered: false },
+      ],
+      agent_prompt: 'Make vite.config.ts read its port from the PORT environment variable.',
+    } satisfies WorktreeEnvironmentSuggestion,
     get_machine_load: machineLoadFixture(),
     get_mesh_token_use: meshTokenUseFixture(),
     get_node_token_use: nodeTokenUseFixture(),

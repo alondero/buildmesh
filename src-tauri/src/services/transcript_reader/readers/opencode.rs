@@ -59,9 +59,6 @@ pub(crate) fn opencode_resolve<'a>(
     }
     let env_type = env::runtime_for_spawn_path(node_path);
     let db_path = opencode_db_path(env_type).ok_or(UnavailableReason::NoTranscript)?;
-    if !db_path.exists() {
-        return Err(UnavailableReason::NoTranscript);
-    }
     Ok((db_path, session_id))
 }
 

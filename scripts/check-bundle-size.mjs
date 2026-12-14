@@ -27,6 +27,8 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
 import { gzipSync } from 'node:zlib';
 
+import { staticClosure } from './check-bundle-composition.mjs';
+
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..');
 const defaultBudgetPath = join(root, 'scripts', 'bundle-budget.json');
@@ -120,20 +122,26 @@ function listAssets(distDir) {
   return out;
 }
 
-function evaluate(budget, distDir) {
+export function evaluate(budget, distDir) {
   const assets = listAssets(distDir);
   const results = [];
   const allChecks = [...budget.checks];
   for (const check of allChecks) {
     const assetPath = findAsset(distDir, check.pattern);
-    const raw = readFileSync(assetPath);
-    const rawSize = raw.byteLength;
-    const gzSize = gzipSize(raw);
+    const initialFiles = assetPath.endsWith('.js') ? [...staticClosure(assetPath).keys()] : [assetPath];
+    let rawSize = 0;
+    let gzSize = 0;
+    for (const file of initialFiles) {
+      const bytes = readFileSync(file);
+      rawSize += bytes.byteLength;
+      gzSize += gzipSize(bytes);
+    }
     const overRaw = check.maxRaw != null && rawSize > check.maxRaw;
     const overGzip = check.maxGzip != null && gzSize > check.maxGzip;
     results.push({
       pattern: check.pattern,
       file: assetPath.split(/[\\/]/).pop(),
+      initialFileCount: initialFiles.length,
       label: check.label,
       rawBytes: rawSize,
       gzipBytes: gzSize,
@@ -162,10 +170,11 @@ function printReport(report) {
     const status = r.overBudget ? 'OVER' : 'ok  ';
     const rawBudget = r.maxRaw != null ? ` (limit ${fmtBytes(r.maxRaw)})` : '';
     const gzipBudget = r.maxGzip != null ? ` (limit ${fmtBytes(r.maxGzip)})` : '';
+    const closureNote = r.initialFileCount > 1 ? ` [${r.file} + ${r.initialFileCount - 1} static chunks]` : '';
     console.log(
       `[${status}] ${r.label.padEnd(36)} ` +
       `raw=${fmtBytes(r.rawBytes).padStart(8)}${rawBudget.padEnd(20)} ` +
-      `gzip=${fmtBytes(r.gzipBytes).padStart(8)}${gzipBudget}`,
+      `gzip=${fmtBytes(r.gzipBytes).padStart(8)}${gzipBudget}${closureNote}`,
     );
   }
   console.log('-'.repeat(72));
@@ -218,4 +227,6 @@ function main() {
   process.exit(0);
 }
 
-main();
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main();
+}

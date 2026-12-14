@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { Suspense, useCallback, useEffect, useState } from 'react';
 import { listen } from './lib/tauri/eventListen';
 import type { ProviderErrorPayload } from './types/generated/ProviderErrorPayload';
 import type { ProviderWarningPayload } from './types/generated/ProviderWarningPayload';
@@ -12,16 +12,23 @@ import { subscribeMeshSyncWarnings } from './lib/streams/meshSyncWarningStream';
 import { useWindowShortcuts } from './hooks/useWindowShortcuts';
 import { Sidebar } from './components/Sidebar/Sidebar';
 import { TitleBar } from './components/TitleBar/TitleBar';
-import { AgentNodeView } from './components/AgentNodeView/AgentNodeView';
-import { ProbePanel } from './components/Probe/ProbePanel';
 import { WorktreeCloseDialog } from './components/WorktreeCloseDialog/WorktreeCloseDialog';
 import { WindowCloseGuard } from './components/WindowCloseGuard/WindowCloseGuard';
-import { CanvasSpawnMenu } from './components/AgentNodeView/CanvasSpawnMenu';
-import { MeshCreateModal } from './components/Mesh/MeshCreateModal';
 import { CloneActivityEntry } from './components/Mesh/CloneActivityEntry';
-import { CloneProgressModal } from './components/Mesh/CloneProgressModal';
-import { ShortcutCheatsheet } from './components/ShortcutCheatsheet/ShortcutCheatsheet';
-import { CommandOmnibar } from './components/CommandOmnibar/CommandOmnibar';
+import {
+  LazyAgentNodeView,
+  LazyCanvasSpawnMenu,
+  LazyCloneProgressModal,
+  LazyCommandOmnibar,
+  LazyMeshCreateModal,
+  LazyProbePanel,
+  LazyShortcutCheatsheet,
+  loadAgentNodeView,
+} from './components/lazySurfaces';
+import {
+  PROBE_PANEL_BOUNDS,
+  readStoredProbePanelWidth,
+} from './components/Probe/useProbeResize';
 import { UpdatePrompt } from './components/UpdatePrompt/UpdatePrompt';
 import { BootErrorPanel } from './components/BootErrorPanel/BootErrorPanel';
 import { DevtoolsPortBanner } from './components/Devtools/DevtoolsPortBanner';
@@ -48,6 +55,32 @@ import { watchMeshRooms } from './stores/meshRoomStore';
 import './App.css';
 
 const WINDOW_SHORTCUT_BINDINGS = shortcutBindings(isMac);
+
+function AgentNodeViewSkeleton() {
+  return (
+    <div
+      role="status"
+      aria-label="Loading workspace"
+      className="flex flex-1 items-center justify-center"
+    >
+      <div className="text-accent-cyan text-2xl animate-pulse">●</div>
+    </div>
+  );
+}
+
+function ProbePanelSkeleton() {
+  const width = readStoredProbePanelWidth(PROBE_PANEL_BOUNDS.DEFAULT_WIDTH);
+  return (
+    <div
+      role="status"
+      aria-label="Loading panel"
+      className="relative h-full min-w-[240px] shrink-0 flex items-center justify-center border-l border-border-subtle"
+      style={{ width }}
+    >
+      <span className="inline-block h-5 w-5 animate-spin rounded-full border-2 border-text-muted border-t-transparent" />
+    </div>
+  );
+}
 
 function App() {
   useEffect(watchMeshRooms, []);
@@ -99,6 +132,8 @@ function App() {
   const closeCloneProgress = useUIStore((s) => s.closeCloneProgress);
   const canvasSpawnMenuMeshId = useUIStore((s) => s.canvasSpawnMenuMeshId);
   const canvasSpawnMenuRequestId = useUIStore((s) => s.canvasSpawnMenuRequestId);
+  const probeOpen = useUIStore((s) => s.probeOpen);
+  const omnibarOpen = useUIStore((s) => s.omnibarOpen);
   // Paste absolute file paths into the hovered agent terminal on OS file drop.
   useFileDropToTerminal();
 
@@ -241,6 +276,7 @@ function App() {
     // restored yet cannot overwrite the saved subjects with its own empty
     // defaults.
     installNavigationSnapshotPersistence();
+    void loadAgentNodeView().catch(() => undefined);
     init();
   }, [init]);
 
@@ -391,9 +427,15 @@ function App() {
       <div className="flex flex-1 overflow-hidden">
         <Sidebar />
         <div data-testid="terminal-workspace" className="min-w-[300px] flex-[1_0_300px] flex flex-col overflow-hidden">
-          <AgentNodeView />
+          <Suspense fallback={<AgentNodeViewSkeleton />}>
+            <LazyAgentNodeView />
+          </Suspense>
         </div>
-        <ProbePanel />
+        {probeOpen && (
+          <Suspense fallback={<ProbePanelSkeleton />}>
+            <LazyProbePanel />
+          </Suspense>
+        )}
       </div>
 
       <WorktreeCloseDialog />
@@ -411,16 +453,20 @@ function App() {
         // App.tsx used to read `useMeshStore.getState().meshes.length`
         // inside the JSX render — a concurrent-render tear-safety
         // anti-pattern. Senior-review round 4 fixed.
-        <MeshCreateModal onClose={closeCreateMesh} />
+        <Suspense fallback={null}>
+          <LazyMeshCreateModal onClose={closeCreateMesh} />
+        </Suspense>
       )}
       {/* Issue #2795 — the durable view of a clone operation. It mounts only
           while the compact activity entry asks for it, so a clone that is
           running in the background has a place the user can return to. */}
       {cloneProgressOperationId !== null && (
-        <CloneProgressModal
-          operationId={cloneProgressOperationId}
-          onClose={closeCloneProgress}
-        />
+        <Suspense fallback={null}>
+          <LazyCloneProgressModal
+            operationId={cloneProgressOperationId}
+            onClose={closeCloneProgress}
+          />
+        </Suspense>
       )}
       {/* `canvasSpawnMenuMeshId !== null` is the ONLY mount trigger.
           The modal's internal fallback-to-first-mesh logic (an earlier
@@ -431,15 +477,25 @@ function App() {
           always sets a specific mesh id (resolved in AgentNodeView's
           onOpenSpawnMenu callback) and `null` strictly means "closed". */}
       {canvasSpawnMenuMeshId !== null && (
-        <CanvasSpawnMenu key={canvasSpawnMenuRequestId} meshId={canvasSpawnMenuMeshId} />
+        <Suspense fallback={null}>
+          <LazyCanvasSpawnMenu key={canvasSpawnMenuRequestId} meshId={canvasSpawnMenuMeshId} />
+        </Suspense>
       )}
       <WindowCloseGuard />
-      <ShortcutCheatsheet open={cheatsheetOpen} onClose={() => useUIStore.getState().closeCheatsheet()} />
+      {cheatsheetOpen && (
+        <Suspense fallback={null}>
+          <LazyShortcutCheatsheet open={cheatsheetOpen} onClose={() => useUIStore.getState().closeCheatsheet()} />
+        </Suspense>
+      )}
       {/* Universal Command Omnibar (issue #1411). Same mount/unmount
           discipline as the cheatsheet: it renders only while
           `omnibarOpen` is true, so the overlay never touches the terminal
           grid underneath — xterm instances stay mounted and focused. */}
-      <CommandOmnibar />
+      {omnibarOpen && (
+        <Suspense fallback={null}>
+          <LazyCommandOmnibar />
+        </Suspense>
+      )}
       <UpdatePrompt />
 
       {/* Toast notifications. Each toast carries role="status" (implicit

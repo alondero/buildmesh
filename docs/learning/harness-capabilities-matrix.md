@@ -281,9 +281,13 @@ the rest:
 - **Perch** reports working, waiting and finished to the node through its
   state report, but a Circuit takes the finished turn from the thread document
   it pulls, not from that report.
-- **Kimi Code** advertises a hook, but its CLI hook contract validation is still
-  open (#1554, blocking #1369). Until that lands the gate admits Kimi on an
-  unvalidated signal.
+- **Kimi Code** advertises a hook validated against native Kimi Code 0.27.0
+  (the installed binary and `kimi doctor`; see
+  [Harness attention reliability](harness-attention-reliability.md)). The
+  earlier open validation (#1554, blocking #1369) is closed, and the
+  advertised events and `min_version` are pinned in
+  `inventory_matches_research_matrix` (issue #1818), so the gate admits Kimi
+  on a validated signal.
 - **Kimi Code** has no transcript reader, so its reviewer report comes from the
   PTY tail rather than a parsed transcript. `produces_readable_transcript` is a
   quality-and-recovery factor, not a gate: the transcript is the *preferred*

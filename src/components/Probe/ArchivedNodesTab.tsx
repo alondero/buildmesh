@@ -54,11 +54,10 @@ import { useProbeResource, type ProbeLoadContext } from '../../lib/probeResource
  * walk; we don't reach into `meshesById` directly.
  */
 
-import { useState, useMemo, useCallback } from 'react';
+import { useState, useMemo } from 'react';
 import {
   discoverAgentNodes,
   importDiscoveredAgentNode,
-  listProviders,
   type ArchivedAgentNode,
 } from '../../lib/tauri';
 import { useAgentNodeStore } from '../../stores/agentNodeStore';
@@ -68,9 +67,9 @@ import { formatError } from '../../lib/errorUtils';
 import { useMeshStore } from '../../stores/meshStore';
 import { useUIStore } from '../../stores/uiStore';
 import { useProbeContext } from '../../hooks/useProbeContext';
-import { useAsyncEffect } from '../../hooks/useAsyncEffect';
 import { useClickOutside } from '../../hooks/useClickOutside';
-import { useProviderListInvalidation } from '../../hooks/useProviderListInvalidation';
+import { useProviderListWithResumable } from '../../hooks/useProviderList';
+import { useFeedRowSpawn } from '../../hooks/useFeedRowSpawn';
 import { SpawnButtonCluster } from '../Sidebar/SpawnButtonCluster';
 import {
   EmptyState,
@@ -80,7 +79,7 @@ import {
 } from '../shared/Spinner';
 import { ProbeTabBody } from './ProbeTabBody';
 import { ProbeToolbar } from './ProbeToolbar';
-import { mapBackendProviders, type SpawnOption } from '../../lib/groups';
+import type { SpawnOption } from '../../lib/groups';
 import { dropdownId } from '../../lib/dropdownId';
 import { formatListTimestamp } from '../../lib/time';
 import { adapterIdFromProvider, archiveHarnessLabel, resumeOptionForHarness } from '../../lib/archiveProvenance';
@@ -139,46 +138,11 @@ export function ArchivedNodesTab({ meshId, meshPath }: { meshId?: number; meshPa
   const { loading, error } = resource.state;
   const sessions = useMemo(() => resource.state.data ?? [], [resource.state.data]);
   const [search, setSearch] = useState('');
-  const [resuming, setResuming] = useState<string | null>(null);
-  const [openDropdown, setOpenDropdown] = useState<string | null>(null);
-  const [providerList, setProviderList] = useState<ResumableProvider[]>([]);
-  // Fetch providers once at mount. Platform filtering is enforced
-  // server-side; the `resumable` flag comes straight from the backend
-  // (`ProviderInfo.resumable`, derived from
-  // `supports_resume() && produces_readable_transcript()`) so custom
-  // Claude-compatible profiles (e.g. "DeepSeek via Claude") advertise
-  // themselves correctly without a frontend allow-list (#550 follow-up).
-  // Wrapped in useCallback so `useProviderListInvalidation` can re-fire the
-  // same fetch on the `provider-list-changed` event when the user adds or
-  // removes an account in App Settings — without that, our local list goes
-  // stale and the picker keeps showing accounts that no longer exist.
-  // Issue #575 / ADR-0016 — preserve the Spawn Option shape so the
-  // `GroupedProviderMenu` can render the harness-grouped, always-expanded
-  // picker (harness header + indented Proxied children). The picker is
-  // filtered to `resumable: true` rows so a non-resumable harness header
-  // (e.g. Terminal) collapses to nothing rather than offering a useless
-  // "click to spawn fresh" entry on a resume flow.
-  // The 8-field projection lives in `mapBackendProviders`; `resumable`
-  // is the one field this picker alone needs, so it's merged in here
-  // rather than widening the shared `SpawnOption` shape (issue #583).
-  const refreshProviderList = useCallback(() => {
-    listProviders()
-      .then(backendProviders => {
-        const resumableById = new Map(backendProviders.map(p => [p.id, p.resumable]));
-        setProviderList(
-          mapBackendProviders(backendProviders).map(o => ({
-            ...o,
-            resumable: resumableById.get(o.id) ?? false,
-          })),
-        );
-      })
-      .catch(err => console.error('listProviders failed:', err));
-  }, []);
-
-  useAsyncEffect(() => {
-    refreshProviderList();
-  }, [refreshProviderList]);
-  useProviderListInvalidation(refreshProviderList);
+  const spawn = useFeedRowSpawn<string>({
+    logLabel: 'Failed to resume session:',
+    onError: (e) => addToast('Resume', formatError(e), 'error'),
+  });
+  const providerList = useProviderListWithResumable();
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -201,37 +165,35 @@ export function ArchivedNodesTab({ meshId, meshPath }: { meshId?: number; meshPa
   // (`dropdownId('session', ...)`) — the raw session id matches nothing,
   // which today is only masked by the row's mousedown stopPropagation
   // wrapper around the cluster.
-  useClickOutside(openDropdown !== null ? dropdownId('session', openDropdown) : null, () => setOpenDropdown(null));
+  useClickOutside(spawn.openDropdownKey !== null ? dropdownId('session', spawn.openDropdownKey) : null, spawn.closeDropdown);
+
+  const resumeWithProvider = async (session: ArchivedAgentNode, providerId: string) => {
+    if (activeMeshId === null || activeMeshPath === null) return;
+    spawn.closeDropdown();
+    const node = await importDiscoveredAgentNode(
+      activeMeshId,
+      activeMeshPath,
+      session.session_id,
+      session.branch || 'main',
+      session.worktree_name,
+      providerId,
+    );
+    // Import already returned the durable row; a failed refresh must not
+    // prevent the explicit resume from acting on that successful result.
+    adoptAgentNode(node);
+    await fetchAgentNodes();
+    enterMesh(node.mesh_id, { nodeId: node.id });
+    // Spawn the slow PTY-bound work first, then hide the dock. If we
+    // hid first a fast user click could orphan the imported node in
+    // the DB with no PTY attached.
+    await spawnAgent(node.id, providerId);
+    // Hide the dock so the user lands on the terminal — mirrors the
+    // legacy modal's `onClose()` call after a successful resume.
+    toggleProbe();
+  };
 
   const handleResume = async (session: ArchivedAgentNode, providerId: string) => {
-    if (activeMeshId === null || activeMeshPath === null) return;
-    setResuming(session.session_id);
-    setOpenDropdown(null);
-    try {
-      const node = await importDiscoveredAgentNode(
-        activeMeshId,
-        activeMeshPath,
-        session.session_id,
-        session.branch || 'main',
-        session.worktree_name,
-        providerId,
-      );
-      // Import already returned the durable row; a failed refresh must not
-      // prevent the explicit resume from acting on that successful result.
-      adoptAgentNode(node);
-      await fetchAgentNodes();
-      enterMesh(node.mesh_id, { nodeId: node.id });
-      // Spawn the slow PTY-bound work first, then hide the dock. If we
-      // hid first a fast user click could orphan the imported node in
-      // the DB with no PTY attached.
-      await spawnAgent(node.id, providerId);
-      // Hide the dock so the user lands on the terminal — mirrors the
-      // legacy modal's `onClose()` call after a successful resume.
-      toggleProbe();
-    } catch (e) {
-      console.error('Failed to resume session:', e);
-      setResuming(null);
-    }
+    await spawn.run(session.session_id, () => resumeWithProvider(session, providerId));
   };
 
   // Issue #2332 — Resume runs through the harness that owns the conversation.
@@ -272,16 +234,10 @@ export function ArchivedNodesTab({ meshId, meshPath }: { meshId?: number; meshPa
     session: ArchivedAgentNode,
     own: ResumableProvider,
   ) => {
-    let providerId: string;
-    try {
-      providerId = await defaultResumeId(session, own);
-    } catch (e) {
-      console.error('Failed to resolve the Mesh default agent:', e);
-      addToast('Resume', formatError(e), 'error');
-      setResuming(null);
-      return;
-    }
-    await handleResume(session, providerId);
+    await spawn.run(session.session_id, async () => {
+      const providerId = await defaultResumeId(session, own);
+      await resumeWithProvider(session, providerId);
+    });
   };
 
   // Filter providers to only those that support resume. The backend
@@ -290,7 +246,9 @@ export function ArchivedNodesTab({ meshId, meshPath }: { meshId?: number; meshPa
   // Claude-compatible profiles (e.g. "DeepSeek via Claude") appear
   // here automatically — no frontend allow-list to maintain (#550
   // follow-up).
-  const resumableProviders = providerList.filter(p => p.resumable);
+  const resumableProviders = providerList.filter(
+    (p): p is ResumableProvider => p.resumable === true,
+  );
 
   return (
     <div className="flex flex-col h-full">
@@ -398,18 +356,16 @@ export function ArchivedNodesTab({ meshId, meshPath }: { meshId?: number; meshPa
                         // (session ids are stringly-typed but the
                         // collision risk is the same shape).
                         dropdownKey={dropdownId('session', session.session_id)}
-                        isOpen={openDropdown === session.session_id}
+                        isOpen={spawn.isOpen(session.session_id)}
                         primaryLabel="Resume"
                         mode="resume"
                         busyLabel="Resuming…"
                         primaryAriaLabel="Resume session"
-                        onToggleDropdown={() =>
-                          setOpenDropdown(openDropdown === session.session_id ? null : session.session_id)
-                        }
+                        onToggleDropdown={() => spawn.toggleDropdown(session.session_id)}
                         onSpawnDefault={() => handleDefaultResume(session, ownOption)}
                         onSelectProvider={(providerId) => handleResume(session, providerId)}
-                        disabled={resuming !== null}
-                        isSpawning={resuming === session.session_id}
+                        disabled={spawn.busy}
+                        isSpawning={spawn.isSpawning(session.session_id)}
                         // Issue #2332 — the tooltip has to name the executor
                         // this button will actually use, which is the
                         // conversation's own harness (or the mesh default

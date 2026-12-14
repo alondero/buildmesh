@@ -24,14 +24,18 @@
     {
       "value": 1150000,
       "reason": "Issue #2332 (harness provenance for archive resume) added `src/lib/archiveProvenance.ts` and the originating-harness wiring in `src/components/Probe/ArchivedNodesTab.tsx` to the entry chunk: +18 B minified raw (measured 1,140,013 B vs the 1,140,000 B cap; the pre-change baseline measured 1,139,995 B, so the cap had 5 B of headroom and this feature tripped it rather than regressed it). Merged on top of the 1,141,000 cap above, so the entry chunk carries both features and needs the larger value; the 10 kB step also matches the four earlier entries and absorbs the Windows-vs-Linux build variance they document. The gzip cap stays unchanged at 360 kB (transfer axis retains ~19 kB of headroom, unchanged by 18 B) and the entry CSS cap is unaffected (no new styles)."
+    },
+    {
+      "value": 800000,
+      "reason": "Issue #1750 code-split the remaining eager App surfaces (workspace canvas, Probe panel shell, omnibar, mesh-create/clone-progress/spawn modals, cheatsheet) behind `src/components/lazySurfaces.ts` and added the `vite.config.ts` vendor `codeSplitting` groups. The vendor groups move react and the shared stores into chunks the entry imports statically, so the budget's JS check now measures the entry's whole static-import closure instead of the index file alone (measuring only `index-*.js` would report 275651 B while first paint loads 712579 B). Baseline closure (the old index-only build, which had no static edges) measured 947922 B raw; the new closure measures 712579 B raw / 221982 B summed-gzip, and the 800000/250000 caps keep roughly 12% headroom on both axes for the Windows-vs-Linux build variance the earlier entries document. This is a tightening and a redefinition, not a raise: 800000 is below every previous value. The CSS cap is unchanged (measured 108853 B raw)."
     }
   ],
   "checks": [
     {
-      "label": "Desktop entry JS (dist/assets/index-*.js)",
+      "label": "Desktop initial JS (entry + static closure)",
       "pattern": "index-*.js",
-      "maxRaw": 1150000,
-      "maxGzip": 360000
+      "maxRaw": 800000,
+      "maxGzip": 250000
     },
     {
       "label": "Desktop entry CSS (dist/assets/index-*.css)",

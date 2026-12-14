@@ -3126,3 +3126,57 @@ fn v54_adds_node_usage_tables_and_backfills_current_sessions() {
         "a removed node keeps where its transcripts are"
     );
 }
+
+#[test]
+fn v55_adds_worktree_environment_columns_with_empty_settings() {
+    let _db = crate::db::test_support::isolated();
+    let conn = crate::db::write_conn();
+    conn.execute_batch(
+        "INSERT INTO meshes (id, name, path) VALUES (9055, 'v55', 'C:/v55');
+         INSERT INTO agent_nodes (id, mesh_id, name, path, provider, use_worktree, worktree_name)
+             VALUES (9055, 9055, 'existing', 'C:/v55', 'claude', 1, 'existing');
+         INSERT INTO warm_worktrees (id, mesh_id, path, preassigned_name, status)
+             VALUES (9055, 9055, 'C:/v55/.worktrees/warm', 'warm', 'available');
+         ALTER TABLE meshes DROP COLUMN worktree_environment;
+         ALTER TABLE agent_nodes DROP COLUMN worktree_slot;
+         ALTER TABLE agent_nodes DROP COLUMN worktree_setup_pending;
+         ALTER TABLE warm_worktrees DROP COLUMN setup_fingerprint;",
+    )
+    .expect("a v54 database with a mesh, a node and a pool entry");
+
+    crate::db::migrations::evolve_to(crate::db::migrations::SCHEMA_VERSION, &conn)
+        .expect("the runner adds the columns");
+    crate::db::migrations::evolve_to(crate::db::migrations::SCHEMA_VERSION, &conn)
+        .expect("the migration is idempotent");
+
+    let environment: String = conn
+        .query_row(
+            "SELECT worktree_environment FROM meshes WHERE id = 9055",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(environment, "{}");
+    let (slot, pending): (Option<i64>, i64) = conn
+        .query_row(
+            "SELECT worktree_slot, worktree_setup_pending FROM agent_nodes WHERE id = 9055",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(slot, None);
+    assert_eq!(pending, 0, "an existing node must not owe a setup run");
+    let fingerprint: Option<String> = conn
+        .query_row(
+            "SELECT setup_fingerprint FROM warm_worktrees WHERE id = 9055",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(fingerprint, None);
+    drop(conn);
+    assert_eq!(
+        crate::db::worktree_env::mesh_worktree_environment(9055).unwrap(),
+        crate::models::WorktreeEnvironment::default()
+    );
+}

@@ -90,3 +90,5 @@ Use the next numeric filename and include:
 - [0071: The Coordinator API is also an MCP endpoint on the embedded server](0071-coordinator-mcp-endpoint.md)
 
 - [0072: Bound large-file diffs behind an explicit load](0072-bound-large-file-diffs-behind-an-explicit-load.md)
+
+- [0073: Worktree Environment — a port block, variables and a setup command per Worktree Node](0073-worktree-environment.md)

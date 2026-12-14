@@ -592,6 +592,42 @@ Buildmesh creates a dedicated worktree per agent node **itself**, via `git2` in 
 
 **Worktree Provisioner** (`git/worktree/provision.rs`) is the four-branch decision that turns a Spawn Context into an on-disk worktree (`Reused` / `Adopted` / `Upgraded` / `Created`). The spawn pipeline (`agent/spawn/`) is four phases coordinated by `spawn_agent_inner` (issue #1427): prepare returns **workspace params** (git/disk) and **launch params** (PTY size, prefill, cascade overrides) as separate values; provision takes only workspace params; launch takes the provisioned workspace *plus* launch params; streams register the process. Do not courier launch knobs through the provision DTO — git worktree provisioning does not care about terminal columns. `spawn_agent_inner` acquires the in-flight claim as a named local before the phase calls (never a discarded `_claim` tuple from prepare — that reopens the #650 race). `spawn_with_intent` is the sole owner of `node-spawn-failed` and session-lifecycle Error writes; phase modules return `Result` so Resume can still call `on_resume_failed`. Prepare reads the mesh/node/warm-pool rows into `WorkspaceToProvision`. Provision builds a `SpawnContext` from those fields, hands it to `provision_for_spawn`, and lets the provisioner own post-spawn bookkeeping (forget-after-spawn, name adoption, status writes) internally — a provision `Err` is returned to the orchestrator, not handled here. Base-ref resolution (`SpawnContext.base_ref`) reaches the cold-path `add_worktree_impl` end-to-end via this seam (pinned by `provision_for_spawn_cold_created_uses_spawn_context_base_ref_not_local_head` for issues #230, #248). `.worktreeinclude` is applied by `apply_worktree_include` (`git/worktree/mod.rs`) on every cold-path `Created` and warm-path `Upgraded` outcome — including **recursive directory copy** as of #248 (previously log-and-skipped; pinned by `apply_worktree_include_copies_directory_recursively`).
 
+### Worktree Environment
+
+A Mesh's Worktree Environment (ADR 0073, issue #3080) is a setup command and a
+list of variables, stored as JSON in `meshes.worktree_environment`. The owner
+is `services::worktree_env`; `db::worktree_env` holds its statements and
+`commands::worktree_env` its four commands (`get_`, `update_` and `detect_`
+`mesh_worktree_environment`, and `preview_worktree_variables`). The
+provisioner in `git/worktree` is unchanged and still names no service.
+
+| Step | Where | What happens |
+|---|---|---|
+| Pool fill | `warm_pool::run_pool_setup` | After the checkout, the setup command runs in the entry's project folder. Success records `warm_worktrees.setup_fingerprint`; failure removes the worktree and returns the error to the fill's backoff. |
+| Spawn | `agent/spawn/provision.rs` → `worktree_env::prepare_node` | Maps the provision outcome to a `WorktreeOrigin`, runs the setup command when `setup_is_due`, then resolves the node's variables. |
+| Launch | `agent/spawn/launch.rs` → `worktree_env::apply_to_command` | Sets each variable the command does not already carry and lists it in `WSLENV` for WSL launches. |
+| Build, Run, Terminal | `commands/build_run.rs` | The same variables, for Worktree Nodes. |
+
+`setup_is_due` is the whole rule: a created worktree always runs setup, an
+adopted pool entry runs it when its fingerprint differs from the current
+command, and an existing worktree runs it only while
+`agent_nodes.worktree_setup_pending` is set. That flag is written before the
+command starts and cleared after it succeeds, so a failed launch retries setup
+and a resumed node does not repeat it.
+
+`ports::ensure_slot` gives a node its Worktree Slot. It keeps the stored slot
+unless another live node holds it, otherwise it picks the lowest slot that no
+live node holds and whose ports are unbound, and claims it with a conditional
+update that fails when another node took it first. A node with no slot (the
+range is exhausted, or the database is unavailable) starts without worktree
+variables and logs a warning; it is not a launch failure.
+
+The setup command runs through `process_util::run_command_logged`, which writes
+output to a file rather than a pipe: an install can print more than a pipe
+holds, and the deadline loop does not drain pipes. `cmd.exe /d /s /c` runs it
+on Windows, `sh -c` elsewhere, and `wsl.exe -e sh -lc` for a WSL Mesh on
+Windows.
+
 **Resume:** worktrees are created only when the directory does not already exist (the `if !host_path.exists()` guard in `agent/spawn/provision.rs`), so resume simply re-spawns inside the existing worktree — no re-creation, and none of the old `-w` "already checked out" failures.
 
 **A failed spawn records why.** The spawn failure paths write the `Error`

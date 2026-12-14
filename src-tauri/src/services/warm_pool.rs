@@ -706,10 +706,14 @@ fn warm_one_body(app: &tauri::AppHandle, mesh: &db::WarmPoolMeshRow) -> Result<(
     let mesh_path = mesh.path.clone();
     let base_ref = mesh.base_ref.clone();
     let mesh_id = mesh.id;
+    let setup_command = mesh.setup_command.clone();
     let deps = FillDeps {
         insert_marker: Box::new(move |path, slug| db::begin_warm_fill(mesh_id, path, slug)),
         create_worktree: Box::new(move |path, slug| {
-            crate::git::worktree::create_git_worktree(&mesh_path, path, slug, "detached", &base_ref)
+            crate::git::worktree::create_git_worktree(
+                &mesh_path, path, slug, "detached", &base_ref,
+            )?;
+            run_pool_setup(&mesh_path, setup_command.as_deref(), path)
         }),
         mark_available: Box::new(|row_id, base_sha| {
             db::mark_warm_worktree_available(row_id, base_sha)
@@ -729,6 +733,41 @@ fn warm_one_body(app: &tauri::AppHandle, mesh: &db::WarmPoolMeshRow) -> Result<(
         emit_changed: Box::new(move || emit_pool_changed(&app, mesh_id)),
     };
     warm_one_with(mesh, deps)
+}
+
+fn run_pool_setup(mesh_path: &str, command: Option<&str>, path: &str) -> Result<(), String> {
+    run_pool_setup_with(mesh_path, command, path, |command, cwd, env_type| {
+        crate::services::worktree_env::setup::run(command, cwd, env_type)
+    })
+}
+
+pub(crate) fn run_pool_setup_with(
+    mesh_path: &str,
+    command: Option<&str>,
+    path: &str,
+    run: impl Fn(&str, &Path, crate::models::EnvType) -> Result<(), String>,
+) -> Result<(), String> {
+    let Some(command) = command else {
+        return Ok(());
+    };
+    let scope = crate::git::project::resolve(mesh_path)
+        .map(|project| project.relative_folder)
+        .unwrap_or_default();
+    let cwd = Path::new(path).join(scope);
+    let env_type = crate::env::resolve_raw_path(mesh_path).env_type;
+    let recorded = run(command, &cwd, env_type).and_then(|()| {
+        let fingerprint = crate::services::worktree_env::setup::fingerprint(command);
+        db::worktree_env::set_warm_setup_fingerprint(path, Some(&fingerprint))
+            .map(|_| ())
+            .map_err(|e| format!("warm_pool: could not record the setup run: {e}"))
+    });
+    if let Err(error) = &recorded {
+        tracing::warn!("warm_pool: setup failed for {path}, discarding the worktree: {error}");
+        if let Err(cleanup) = crate::git::worktree::remove_one_worktree(path) {
+            tracing::warn!("warm_pool: could not remove {path} after a failed setup: {cleanup}");
+        }
+    }
+    recorded
 }
 
 /// The fill's side-effecting dependencies, injected so the crash-recovery
@@ -1033,7 +1072,8 @@ fn fill_fingerprint(mesh: &db::WarmPoolMeshRow, head: Option<&str>) -> String {
         mesh.pre_spawn_pool_size,
         mesh.worktree_directory.as_deref().unwrap_or_default(),
         head.unwrap_or_default()
-    )
+    ) + "|"
+        + mesh.setup_command.as_deref().unwrap_or_default()
 }
 
 /// Drain any excess, then fill a single mesh up to its `pre_spawn_pool_size`

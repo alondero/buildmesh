@@ -76,6 +76,7 @@ pub mod mesh_properties;
 pub mod node_usage;
 pub mod semantic_turns;
 pub mod warm_pool;
+pub mod worktree_env;
 
 pub use agent_node::*;
 pub use auth::*;

@@ -237,7 +237,13 @@ pub(crate) fn read(
         // exercised against a temporary DB without touching `$HOME`.
         let (path, session_id) =
             opencode_resolve(Some(session_id), node_path).map_err(|_| E::NoTranscript)?;
-        return read_opencode2_file(&path, session_id);
+        return read_opencode2_file(&path, session_id).map_err(|error| {
+            if error == E::Unreadable && !path.exists() {
+                E::NoTranscript
+            } else {
+                error
+            }
+        });
     }
     if format == TranscriptFormat::Cline {
         // Issue #1776: Cline *has* a transcript reader (the Node Digest reads

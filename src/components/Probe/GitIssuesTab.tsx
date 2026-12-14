@@ -2,7 +2,7 @@ import { PROBE_TAB_DEFINITIONS } from '../../lib/probeContext';
 import { useProbeResource, type ProbeLoadContext } from '../../lib/probeResource';
 
 import { formatError } from '../../lib/errorUtils';
-import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 // `openUrl` is intentionally imported here even though the title
 // links now route through `<SafeLink>`. The blocked-by button (further
 // down in this file) is a `<button>`, not an `<a>`, so SafeLink
@@ -16,7 +16,6 @@ import {
   getRepoLabels,
   listCircuits,
   createIssueNode,
-  listProviders,
   type GitHubIssue,
 } from '../../lib/tauri';
 import { useMeshStore } from '../../stores/meshStore';
@@ -24,12 +23,11 @@ import { registerIssueNavigation, type IssueNavigationRequest } from '../../lib/
 import { addToast } from '../../stores/toastStore'; // Issue #1001
 import { useProbeContext } from '../../hooks/useProbeContext';
 import { subscribeCircuitRunUpdates } from '../../lib/streams/circuitRunStream';
-import { useAsyncEffect } from '../../hooks/useAsyncEffect';
 import { useToggleSet } from '../../hooks/useToggleSet';
 import { useClickOutside } from '../../hooks/useClickOutside';
-import { useProviderListInvalidation } from '../../hooks/useProviderListInvalidation';
+import { useProviderList } from '../../hooks/useProviderList';
+import { useFeedRowSpawn } from '../../hooks/useFeedRowSpawn';
 import { useMeshGitHubUrl } from '../../hooks/useMeshGitHubUrl';
-import { mapBackendProviders, type SpawnOption } from '../../lib/groups';
 import { SpawnButtonCluster } from '../Sidebar/SpawnButtonCluster';
 import { dropdownId } from '../../lib/dropdownId';
 import { ProbeRow } from './ProbeRow';
@@ -110,7 +108,10 @@ export function GitIssuesTab() {
   const { loading, error } = resource.state;
   const issues = useMemo(() => resource.state.data?.items ?? [], [resource.state.data]);
   const completeness = resource.state.data?.completeness ?? null;
-  const [spawning, setSpawning] = useState<number | null>(null);
+  const spawn = useFeedRowSpawn<number>({
+    logLabel: 'Failed to spawn issue agent:',
+    onError: (e) => addToast('Spawn', formatError(e), 'error'),
+  });
   // Client-side search over the loaded list. Mirrors the pattern
   // `ArchivedNodesTab` already uses (`useState('')` + memo filter on
   // title/body). No debounce needed — the list is already in memory.
@@ -128,11 +129,7 @@ export function GitIssuesTab() {
   const labels = useProbeResource(loadIssueLabels, { meshId: activeMeshId }, String(activeMeshId));
   const repoLabels = { names: labels.state.data ?? [], loading: labels.state.loading, error: labels.state.error };
   const refresh = () => { void resource.reload(); void triggers.reload(); void labels.reload(); };
-  // Only one dropdown open at a time, keyed by issue number — mirrors
-  // the SessionBrowserModal pattern so the click-outside handling
-  // stays simple.
-  const [openDropdown, setOpenDropdown] = useState<number | null>(null);
-  const [providerList, setProviderList] = useState<SpawnOption[]>([]);
+  const providerList = useProviderList();
   // Per-row expand state for the issue body. Set keyed by issue number
   // (not a single boolean) so cross-referencing two long issues stays
   // possible — the dock is 360px wide, but a user can scroll it freely.
@@ -193,26 +190,6 @@ export function GitIssuesTab() {
     setNavigationRequest(null);
   }, [activeMeshId, error, issues, loading, navigationRequest]);
 
-  // Fetch the provider list once at mount. Platform filtering (e.g.
-  // macOS-only Anthropic) is enforced server-side via
-  // AgentProvider::available_on(). Re-fetching on every render would
-  // be wasteful, but the list can change during a session when the user
-  // adds or removes a custom provider in App Settings — the hook below
-  // re-fires this fetch on the `provider-list-changed` event so the spawn
-  // picker drops stale accounts without an app restart.
-  // Issue #575 / ADR-0016 — preserve the Spawn Option shape so the
-  // `ProviderDropdown` can render the harness-grouped, always-expanded
-  // menu (harness header + indented Proxied children). The 8-field
-  // projection lives in `mapBackendProviders` (issue #583 cleanup).
-  const refreshProviderList = useCallback(() => {
-    listProviders()
-      .then(backendProviders => setProviderList(mapBackendProviders(backendProviders)))
-      .catch(err => console.error('listProviders failed:', err));
-  }, []);
-
-  useAsyncEffect(() => { refreshProviderList(); }, [refreshProviderList]);
-  useProviderListInvalidation(refreshProviderList);
-
   // Close the provider dropdown when clicking outside of it. The menu tags
   // itself with the SURFACE-PREFIXED key (`dropdownId('issue', n)` →
   // e.g. "issue-101") — the hook MUST receive that same string, not the
@@ -226,8 +203,8 @@ export function GitIssuesTab() {
   // scoped selector so a future caller can't reintroduce the
   // loose-selector drift from Sidebar.
   useClickOutside<string>(
-    openDropdown !== null ? dropdownId('issue', openDropdown) : null,
-    () => setOpenDropdown(null),
+    spawn.openDropdownKey !== null ? dropdownId('issue', spawn.openDropdownKey) : null,
+    spawn.closeDropdown,
   );
 
   // One backend-owned acceptance call. `create_issue_node` commits the
@@ -240,16 +217,9 @@ export function GitIssuesTab() {
   // switching to a non-issues tab) when they're done.
   const handleSpawn = async (issue: GitHubIssue, providerId: string, configurationId?: string, loginId?: string) => {
     if (activeMeshId === null) return;
-    setSpawning(issue.number);
-    try {
+    await spawn.run(issue.number, async () => {
       await createIssueNode(activeMeshId, issue.number, issue.title, providerId, configurationId, loginId);
-      setOpenDropdown(null);
-      setSpawning(null);
-    } catch (e) {
-      console.error('Failed to spawn issue agent:', e);
-      addToast('Spawn', formatError(e), 'error');
-      setSpawning(null);
-    }
+    });
   };
 
   // Primary "Spawn" button uses the mesh's resolved default provider —
@@ -263,17 +233,10 @@ export function GitIssuesTab() {
   // user can retry.
   const handleDefaultSpawn = async (issue: GitHubIssue) => {
     if (activeMeshId === null) return;
-    setSpawning(issue.number);
-    try {
+    await spawn.run(issue.number, async () => {
       const defaultProvider = await getDefaultProvider(activeMeshId);
       await createIssueNode(activeMeshId, issue.number, issue.title, defaultProvider);
-      setOpenDropdown(null);
-      setSpawning(null);
-    } catch (e) {
-      console.error('Failed to spawn issue agent:', e);
-      addToast('Spawn', formatError(e), 'error');
-      setSpawning(null);
-    }
+    });
   };
 
   return (
@@ -453,14 +416,12 @@ export function GitIssuesTab() {
                         // same resolver so its quick-spawn icon matches
                         // the action (mirrors ArchivedNodesTab).
                         getDefaultProvider={activeMeshId !== null ? () => getDefaultProvider(activeMeshId) : undefined}
-                        isOpen={openDropdown === issue.number}
-                        onToggleDropdown={() =>
-                          setOpenDropdown(openDropdown === issue.number ? null : issue.number)
-                        }
+                        isOpen={spawn.isOpen(issue.number)}
+                        onToggleDropdown={() => spawn.toggleDropdown(issue.number)}
                         onSpawnDefault={() => handleDefaultSpawn(issue)}
                         onSelectProvider={(providerId, _altKey, configurationId, loginId) => handleSpawn(issue, providerId, configurationId, loginId)}
-                        disabled={spawning !== null}
-                        isSpawning={spawning === issue.number}
+                        disabled={spawn.busy}
+                        isSpawning={spawn.isSpawning(issue.number)}
                       />
 
                     </div>

@@ -202,6 +202,20 @@ fn unavailable_v2_schema_does_not_fall_back_to_v1() {
 }
 
 #[test]
+fn archive_discovery_on_missing_store_is_empty_not_an_error() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("missing.db");
+    let rows = discover(
+        &path,
+        "/repo",
+        "/repo/.worktrees",
+        &std::collections::HashSet::new(),
+    )
+    .unwrap();
+    assert!(rows.is_empty(), "missing store must discover nothing");
+}
+
+#[test]
 fn archive_discovery_is_scoped_and_stamps_v2_provenance() {
     let (_dir, path, conn) = store();
     conn.execute_batch("CREATE TABLE session_v2(id TEXT,directory TEXT,time_updated INTEGER,title TEXT,parent_id TEXT);").unwrap();

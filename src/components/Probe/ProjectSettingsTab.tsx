@@ -64,7 +64,7 @@ import { useMeshSettingsStore, meshSettingsReady } from '../../stores/meshSettin
 import { useProbeContext } from '../../hooks/useProbeContext';
 import { useAsyncEffect } from '../../hooks/useAsyncEffect';
 import { usePoolChanged } from '../../hooks/usePoolChanged';
-import { useProviderListInvalidation } from '../../hooks/useProviderListInvalidation';
+import { useProviderList } from '../../hooks/useProviderList';
 import {
   concernsMesh,
   subscribeWorktreeDirectoryChanges,
@@ -76,9 +76,7 @@ import { SpawnOptionPicker, useSpawnOptionLabel } from '../Providers/SpawnOption
 import {
   checkGhAuth,
   getAppPreferences,
-  listProviders,
   sandboxDevModeEnabled,
-  type ProviderInfo,
 } from '../../lib/tauri';
 import { ErrorState, LoadingState } from '../shared/Spinner';
 import { ProbeViewTabs, ProbeViewTabPanel } from './ProbeChoiceStrip';
@@ -86,6 +84,7 @@ import { ProbeScopeNote, ProbeSection } from './ProbeSection';
 import { Field } from './Field';
 import { WorktreeStrategySection } from './WorktreeStrategySection';
 import { ProjectSettingsCommandsSection } from './ProjectSettingsCommandsSection';
+import { ProjectSettingsWorktreeEnvironmentSection } from './ProjectSettingsWorktreeEnvironmentSection';
 
 export async function loadProjectSettings({ meshId, meshPath, fallbackName }: ProbeLoadContext) {
   if (meshId !== null && meshPath) {
@@ -134,7 +133,7 @@ export function ProjectSettingsTab() {
   // a control that appears to work while the spawn path discards it is worse
   // than no control. Defaults to false so the toggle never flashes in.
   const [sandboxDevMode, setSandboxDevMode] = useState(false);
-  const [providers, setProviders] = useState<ProviderInfo[]>([]);
+  const providers = useProviderList();
   // App-wide default provider id (from preferences.json). Drives the
   // `<Default> ({X})` label on the dropdown's first option so Adam can
   // see at a glance whether `<Default>` would route through Claude Code
@@ -156,26 +155,6 @@ export function ProjectSettingsTab() {
   // Delete-Mesh confirm dialog. The trigger lives in the danger zone; the
   // dialog uses the shared `<ConfirmDialog>` shape.
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
-
-  // Fetch the provider list once on mount; the catalogue is mostly static
-  // for the life of the session, so a re-fetch per mesh switch would be
-  // wasted work — but it CAN change when the user adds or removes a custom
-  // provider in App Settings, so the hook below re-fires this fetch on the
-  // `provider-list-changed` event.
-  //
-  // A payload that is not a list is treated as an empty catalogue, the same as
-  // a rejected read. `useSpawnOptionLabel` maps the array on every render, so a
-  // non-array that survives here crashes the whole destination on the next
-  // render for any other reason — an async store update, a mesh switch. The
-  // boundary that fetches the payload is the right place to normalise it.
-  const refreshProviders = useCallback(() => {
-    listProviders()
-      .then((next) => setProviders(Array.isArray(next) ? next : []))
-      .catch(() => setProviders([]));
-  }, []);
-
-  useEffect(() => { refreshProviders(); }, [refreshProviders]);
-  useProviderListInvalidation(refreshProviders);
 
   // Fetch the app-wide default provider id once. The label is purely
   // informational (it tells Adam what `<Default>` would route to), so
@@ -520,6 +499,9 @@ export function ProjectSettingsTab() {
               >
                 <WorktreeStrategySection />
               </ProbeSection>
+            )}
+            {view === 'worktrees' && activeMeshId !== null && (
+              <ProjectSettingsWorktreeEnvironmentSection meshId={activeMeshId} />
             )}
           </>
         )}

@@ -966,7 +966,7 @@ pub(crate) fn list_worktree_enabled_meshes_for_warm_inner(
     conn: &Connection,
 ) -> SqlResult<Vec<WarmPoolMeshRow>> {
     let mut stmt = conn.prepare(
-        "SELECT id, path, base_ref, pre_spawn_pool_size, COALESCE(worktree_directory, '') FROM meshes WHERE use_worktree = 1",
+        "SELECT id, path, base_ref, pre_spawn_pool_size, COALESCE(worktree_directory, ''), COALESCE(worktree_environment, '{}') FROM meshes WHERE use_worktree = 1",
     )?;
     let rows = stmt.query_map([], |row| {
         let raw_dir: String = row.get(4)?;
@@ -981,6 +981,11 @@ pub(crate) fn list_worktree_enabled_meshes_for_warm_inner(
             base_ref: row.get(2)?,
             pre_spawn_pool_size: row.get(3)?,
             worktree_directory,
+            setup_command: serde_json::from_str::<crate::models::WorktreeEnvironment>(
+                &row.get::<_, String>(5)?,
+            )
+            .ok()
+            .and_then(|environment| environment.setup_command),
         })
     })?;
     rows.collect()
@@ -1002,6 +1007,7 @@ pub struct WarmPoolMeshRow {
     /// inherit the application default. The pool resolves the effective
     /// dir per mesh via `env::effective_worktree_dir_raw`.
     pub worktree_directory: Option<String>,
+    pub setup_command: Option<String>,
 }
 
 /// What a claim hands back to the spawn path: the four columns it actually

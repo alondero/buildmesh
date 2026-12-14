@@ -94,6 +94,7 @@ pub(super) async fn launch_process(
         resolved,
         routing,
         checkout_host_path,
+        worktree_variables,
     } = provisioned;
     let LaunchParams {
         rows,
@@ -230,7 +231,7 @@ pub(super) async fn launch_process(
     // raised here rather than carried as a poisoned command (#2034).
     let launch_prompt =
         launch_carries_prompt(adapter.descriptor().supports_prefill, prefill.as_deref());
-    let cmd = build_spawn_command_prepared(SpawnCommandInput {
+    let mut cmd = build_spawn_command_prepared(SpawnCommandInput {
         resolved: &resolved,
         provider,
         routing: &routing,
@@ -245,6 +246,11 @@ pub(super) async fn launch_process(
         adapter.on_process_terminated(session_id);
         emit_provider_error(app, session_id, provider, error);
     })?;
+    crate::services::worktree_env::apply_to_command(
+        &mut cmd,
+        resolved.env_type,
+        &worktree_variables,
+    );
     timer.checkpoint("after_command_build");
 
     // A resumed Command Code process can append its first turn immediately.

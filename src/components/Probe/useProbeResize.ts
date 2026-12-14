@@ -52,7 +52,7 @@ export const PROBE_PANEL_STORAGE_KEY = STORAGE_KEY;
 
 /** Read the persisted width, clamped so a stale/garbage value can't wedge
  *  the probe panel off-screen. Falls back to the caller's initial width. */
-function loadStoredWidth(fallback: number): number {
+export function readStoredProbePanelWidth(fallback: number): number {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     // `null` means the key was never written. `''` is what
@@ -79,7 +79,7 @@ function clampToBounds(n: number): number {
 }
 
 export function useProbeResize(initialWidth = DEFAULT_WIDTH, resolveWidth?: (visibleWidth: number) => number) {
-  const [width, setRawWidth] = useState(() => loadStoredWidth(initialWidth));
+  const [width, setRawWidth] = useState(() => readStoredProbePanelWidth(initialWidth));
 
   // Persist on settle rather than every mousemove frame — localStorage
   // writes are synchronous and would jank the drag.

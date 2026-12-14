@@ -1014,9 +1014,28 @@ mod tests {
         assert_eq!(terminal.effort_control, EffortControlKind::None);
 
         // Kimi Code is the remaining interactive TUI without prefill
-        // (positional prompt is a Grok / Cursor / mcode shape). No
-        // effort, no attention hook (issue #886).
         let kimi = kimi_caps();
+        assert!(kimi.requires_attention_hook);
+        assert!(
+            matches!(
+                &kimi.attention_capability,
+                AttentionCapability::Hook {
+                    events,
+                    launch_mode: AttentionLaunchMode::PermissionAsk,
+                    trust: None,
+                    min_version: Some(version),
+                } if version.as_str() == "0.27.0"
+                    && events.as_slice()
+                        == [
+                            crate::agent::session_lifecycle::LifecycleKind::TurnCompleted,
+                            crate::agent::session_lifecycle::LifecycleKind::InputRequired,
+                            crate::agent::session_lifecycle::LifecycleKind::QuestionRequested,
+                            crate::agent::session_lifecycle::LifecycleKind::PermissionRequested,
+                        ]
+            ),
+            "Kimi's validated 0.27.0 hook descriptor drifted (issue #1818; \
+             evidence in docs/learning/harness-attention-reliability.md)"
+        );
         assert!(kimi.supports_model_override);
         assert!(!kimi.supports_effort_override);
         assert!(kimi.supports_extra_args);

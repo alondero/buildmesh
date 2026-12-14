@@ -665,6 +665,11 @@ fn build_run_blocking(node_id: i64, mode: BuildRunMode, app: AppHandle) -> Resul
     let mut cmd = build_shell_command(mode, command, resolved.env_type);
     cmd.cwd(shell_cwd);
     crate::pty::strip_git_env_vars(&mut cmd);
+    crate::services::worktree_env::apply_to_command(
+        &mut cmd,
+        resolved.env_type,
+        &crate::services::worktree_env::variables_for_node(&node),
+    );
 
     let child = pair
         .slave

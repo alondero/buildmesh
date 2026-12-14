@@ -194,6 +194,69 @@ fn read_git_output(file: File) -> io::Result<Vec<u8>> {
     Ok(output)
 }
 
+fn wait_with_deadline(
+    child: &mut std::process::Child,
+    job: Option<JobHandle>,
+    op_name: &str,
+    timeout: Duration,
+    git_operation: Option<&'static str>,
+) -> Result<std::process::ExitStatus, String> {
+    let deadline = Instant::now() + timeout;
+    loop {
+        if let Some(status) = child
+            .try_wait()
+            .map_err(|e| format!("{op_name} try_wait failed: {e}"))?
+        {
+            if let Some(job) = job {
+                job.release();
+            }
+            return Ok(status);
+        }
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            #[cfg(unix)]
+            kill_process_group(child.id());
+            match &job {
+                Some(job) => job.terminate(),
+                None => kill_process_tree(child.id()),
+            }
+            let _ = child.kill();
+            let _ = child.wait();
+            if let Some(operation) = git_operation {
+                crate::diagnostics::record_git_subprocess_timeout(operation, timeout);
+            }
+            return Err(format!("{op_name} timed out after {}s", timeout.as_secs()));
+        }
+        std::thread::sleep(remaining.min(Duration::from_millis(100)));
+    }
+}
+
+pub fn run_command_logged(
+    mut cmd: Command,
+    op_name: &str,
+    timeout: Duration,
+    log: &std::fs::File,
+) -> Result<std::process::ExitStatus, String> {
+    let clone = |what: &str| {
+        log.try_clone()
+            .map_err(|e| format!("{op_name} could not open its {what} log: {e}"))
+    };
+    cmd.stdin(Stdio::null())
+        .stdout(clone("output")?)
+        .stderr(clone("error")?);
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        cmd.process_group(0);
+    }
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| format!("failed to spawn {op_name}: {e}"))?;
+    drop(cmd);
+    let job = JobHandle::contain(child.id());
+    wait_with_deadline(&mut child, job, op_name, timeout, None)
+}
+
 fn run_with_timeout(
     mut cmd: Command,
     op_name: &str,
@@ -216,35 +279,7 @@ fn run_with_timeout(
         .map_err(|e| format!("failed to spawn {op_name}: {e}"))?;
     drop(cmd);
     let job = JobHandle::contain(child.id());
-
-    let deadline = Instant::now() + timeout;
-    let status = loop {
-        if let Some(status) = child
-            .try_wait()
-            .map_err(|e| format!("{op_name} try_wait failed: {e}"))?
-        {
-            if let Some(job) = job {
-                job.release();
-            }
-            break status;
-        }
-        let remaining = deadline.saturating_duration_since(Instant::now());
-        if remaining.is_zero() {
-            #[cfg(unix)]
-            kill_process_group(child.id());
-            match &job {
-                Some(job) => job.terminate(),
-                None => kill_process_tree(child.id()),
-            }
-            let _ = child.kill();
-            let _ = child.wait();
-            if let Some(operation) = git_operation {
-                crate::diagnostics::record_git_subprocess_timeout(operation, timeout);
-            }
-            return Err(format!("{op_name} timed out after {}s", timeout.as_secs()));
-        }
-        std::thread::sleep(remaining.min(Duration::from_millis(100)));
-    };
+    let status = wait_with_deadline(&mut child, job, op_name, timeout, git_operation)?;
 
     if let Some((stdout, stderr)) = capture {
         let read =

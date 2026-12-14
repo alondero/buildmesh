@@ -1,7 +1,6 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
-import bundleBudget from "./scripts/bundle-budget.json" with { type: "json" };
 
 // @ts-expect-error process is a nodejs global
 const { TAURI_DEV_HOST: host, BUILDMESH_VITE_CACHE_DIR: cacheDir } = process.env;
@@ -15,9 +14,27 @@ const { TAURI_DEV_HOST: host, BUILDMESH_VITE_CACHE_DIR: cacheDir } = process.env
 // everything tauri-build needs to embed.
 const keepFontsAsFiles = (filePath: string) => (filePath.endsWith(".woff2") ? false : undefined);
 
-const desktopEntryBudgetBytes = bundleBudget.checks.find((check) => check.pattern === "index-*.js")?.maxRaw;
-if (typeof desktopEntryBudgetBytes !== "number") throw new Error("scripts/bundle-budget.json must define the desktop entry raw budget");
-const desktopChunkSizeWarningLimitKb = desktopEntryBudgetBytes / 1000;
+const vendorCodeSplitting = {
+  groups: [
+    {
+      name: "vendor-react",
+      test: /node_modules[\\/](?:react|react-dom|scheduler)[\\/]/,
+      priority: 30,
+    },
+    {
+      name: "vendor-xyflow",
+      test: /node_modules[\\/]@xyflow[\\/]/,
+      priority: 20,
+      includeDependenciesRecursively: false,
+    },
+    {
+      name: "vendor-qrcode",
+      test: /node_modules[\\/]qrcode[\\/]/,
+      priority: 20,
+      includeDependenciesRecursively: false,
+    },
+  ],
+};
 
 const normalizeModulePath = (id: string) => id.replace(/\\/g, "/");
 
@@ -50,6 +67,9 @@ export default defineConfig(async ({ mode }) => {
     build: {
       assetsInlineLimit: keepFontsAsFiles,
       rolldownOptions: {
+        output: {
+          codeSplitting: vendorCodeSplitting,
+        },
         onLog(level, log, defaultHandler) {
           if (
             level === "warn"
@@ -64,7 +84,7 @@ export default defineConfig(async ({ mode }) => {
             outDir: "../dist/mobile",
             emptyOutDir: true,
           }
-        : { chunkSizeWarningLimit: desktopChunkSizeWarningLimitKb }),
+        : {}),
     },
 
     clearScreen: false,

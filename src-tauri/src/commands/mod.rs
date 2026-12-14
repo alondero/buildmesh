@@ -67,3 +67,4 @@ pub mod state_recovery;
 pub mod test;
 pub mod usage;
 pub mod wire_payload;
+pub mod worktree_env;
