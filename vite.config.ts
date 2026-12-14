@@ -1,6 +1,7 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
+import bundleBudget from "./scripts/bundle-budget.json" with { type: "json" };
 
 // @ts-expect-error process is a nodejs global
 const { TAURI_DEV_HOST: host, BUILDMESH_VITE_CACHE_DIR: cacheDir } = process.env;
@@ -13,6 +14,24 @@ const { TAURI_DEV_HOST: host, BUILDMESH_VITE_CACHE_DIR: cacheDir } = process.env
 // `npm run build` runs both back-to-back so a single build pass produces
 // everything tauri-build needs to embed.
 const keepFontsAsFiles = (filePath: string) => (filePath.endsWith(".woff2") ? false : undefined);
+
+const desktopEntryBudgetBytes = bundleBudget.checks.find((check) => check.pattern === "index-*.js")?.maxRaw;
+if (typeof desktopEntryBudgetBytes !== "number") throw new Error("scripts/bundle-budget.json must define the desktop entry raw budget");
+const desktopChunkSizeWarningLimitKb = desktopEntryBudgetBytes / 1000;
+
+const normalizeModulePath = (id: string) => id.replace(/\\/g, "/");
+
+const isReactCompilerDirectiveWarning = (log: { code?: string; id?: string }) =>
+  log.code === "MODULE_LEVEL_DIRECTIVE"
+  && typeof log.id === "string"
+  && normalizeModulePath(log.id).endsWith("node_modules/react-compiler-runtime/dist/index.js");
+
+const isNavigationCycleWarning = (log: { code?: string; id?: string; ids?: string[] }) =>
+  log.code === "INEFFECTIVE_DYNAMIC_IMPORT"
+  && typeof log.id === "string"
+  && normalizeModulePath(log.id).endsWith("src/lib/navigation.ts")
+  && Array.isArray(log.ids)
+  && log.ids.some((id) => normalizeModulePath(id).endsWith("src/stores/agentNode/creationSlice.ts"));
 
 export default defineConfig(async ({ mode }) => {
   const isMobile = mode === "mobile";
@@ -28,13 +47,25 @@ export default defineConfig(async ({ mode }) => {
     // to the rust-embed bundle. Desktop continues at `/` inside the
     // Tauri webview.
     base: "/",
-    build: isMobile
-      ? {
-          outDir: "../dist/mobile",
-          emptyOutDir: true,
-          assetsInlineLimit: keepFontsAsFiles,
-        }
-      : { assetsInlineLimit: keepFontsAsFiles },
+    build: {
+      assetsInlineLimit: keepFontsAsFiles,
+      rolldownOptions: {
+        onLog(level, log, defaultHandler) {
+          if (
+            level === "warn"
+            && typeof log !== "string"
+            && (isReactCompilerDirectiveWarning(log) || isNavigationCycleWarning(log))
+          ) return;
+          defaultHandler(level, log);
+        },
+      },
+      ...(isMobile
+        ? {
+            outDir: "../dist/mobile",
+            emptyOutDir: true,
+          }
+        : { chunkSizeWarningLimit: desktopChunkSizeWarningLimitKb }),
+    },
 
     clearScreen: false,
     server: {
