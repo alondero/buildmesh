@@ -238,7 +238,7 @@ describe('AgentTerminal focus guardian', () => {
     vi.clearAllMocks();
     seedAgentNodes([RUNNING_NODE], RUNNING_NODE.id);
     useMeshStore.setState({ meshesById: new Map([[MESH.id, MESH]]), selectedMeshId: MESH.id });
-    useUIStore.setState({ dragTargetNodeId: null, activeDiffFile: null });
+    useUIStore.setState({ dragTargetNodeId: null, activeDiffFile: null, activeCircuitEditorId: null });
     useNodeActivityStore.setState({ selections: {}, utilities: {}, terminalFocusRequests: {}, consumedTerminalFocusRequests: {}, groups: [] });
     terminalManager.dispose(RUNNING_NODE.id);
     // jsdom's hasFocus() can be unreliable across versions; pin it true so the
@@ -539,6 +539,20 @@ describe('AgentTerminal focus guardian', () => {
         nodeId: RUNNING_NODE.id, meshId: MESH.id,
       },
     });
+    const view = render(<AgentTerminal nodeId={RUNNING_NODE.id} focusOnAttach={false} focusRequest={0} />);
+    await act(async () => {
+      await vi.waitFor(() => expect(terminalManager.getInstance(RUNNING_NODE.id)).toBeDefined());
+    });
+    const inst = terminalManager.getInstance(RUNNING_NODE.id);
+    vi.mocked(inst!.term.focus).mockClear();
+    await act(async () => {
+      view.rerender(<AgentTerminal nodeId={RUNNING_NODE.id} focusOnAttach={false} focusRequest={1} />);
+    });
+    expect(inst!.term.focus).not.toHaveBeenCalled();
+  });
+
+  it('does not focus a terminal covered by the circuit editor overlay', async () => {
+    useUIStore.setState({ activeCircuitEditorId: 7 });
     const view = render(<AgentTerminal nodeId={RUNNING_NODE.id} focusOnAttach={false} focusRequest={0} />);
     await act(async () => {
       await vi.waitFor(() => expect(terminalManager.getInstance(RUNNING_NODE.id)).toBeDefined());

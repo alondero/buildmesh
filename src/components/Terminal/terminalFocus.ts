@@ -18,8 +18,10 @@ export interface DeferredTerminalFocus {
   target: Element | null;
 }
 
-export function terminalRemainsCoveredByDiff(): boolean {
-  const diff = useUIStore.getState().activeDiffFile;
+export function terminalRemainsCovered(): boolean {
+  const ui = useUIStore.getState();
+  if (ui.activeCircuitEditorId !== null) return true;
+  const diff = ui.activeDiffFile;
   if (!diff) return false;
   return !diffLensDiverged(
     {
