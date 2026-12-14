@@ -148,7 +148,12 @@ reported readiness. Counting cannot detect this class of loss; staging the right
 bytes is the only defense.
 
 `docs/learning/grok-terminal-paste.md` holds the per-ending ConPTY probe table for
-Codex 0.162.1, Grok 1.0.50 and the runtime used. That probe was a scratch harness
-and is not checked in; building a runnable replacement is tracked in
-[#2290](https://github.com/alondero/buildmesh/issues/2290). The regressions here
-cover the byte stream and the count, which is what the fix depends on.
+Codex 0.162.1, Grok 1.0.50 and the runtime used. The probe is now a checked-in
+`#[ignore]`d test (`paste_line_endings_survive_a_bracketed_paste_on_conpty` in
+`src-tauri/src/pty/conpty_tests.rs`), re-recorded on 2026-12-14 against Codex
+0.177.3: CR preserved 12/12 in every run, CRLF dropped line 1 (11/12), and LF
+preserved in steady state but glued once during a slow startup — see that doc
+for the full table and the probe's measured fidelity limits. Grok 1.0.92 could
+not be re-recorded because the probe environment had no Grok sign-in. The
+regressions here cover the byte stream and the count, which is what the fix
+depends on.

@@ -131,6 +131,103 @@ asserts the literal staged bytes for LF, CRLF and CR input, and
 and one marker match across all three. Both run in CI; they pin the byte stream and the
 proof, which is all the fix depends on.
 
-The live ConPTY probe that produced the table above is a scratch harness and is not
-checked in. Re-recording it — and the measurement problems that come with reading a
-TUI transcript as text — is tracked in [#2290](https://github.com/alondero/buildmesh/issues/2290).
+The live ConPTY probe that produced the table above was a scratch harness and was
+not checked in. It is now checked in as an `#[ignore]`d test (below), re-recorded
+against the versions installed on 2026-12-14
+([#2290](https://github.com/alondero/buildmesh/issues/2290)).
+
+#### Re-recorded with the checked-in probe (2026-12-14)
+
+The probe is `paste_line_endings_survive_a_bracketed_paste_on_conpty` in
+`src-tauri/src/pty/conpty_tests.rs`. It launches the CLI on native ConPTY at
+140-by-35 with the bundled 1.24.260710001 runtime (flags `0x2 | 0x4` via
+`portable-pty`), waits for first output and then a completed quiet window,
+stages one 12-line bracketed paste, never sends Enter, and kills the CLI. Run
+it from the repository root:
+
+```powershell
+Set-Location src-tauri
+cargo test --lib paste_line_endings -- --ignored --nocapture
+$env:CODEX_PASTE_PROBE_HARNESS = 'grok'   # other harness; results differ per CLI
+```
+
+`CODEX_PASTE_PROBE_HARNESS` must name a native executable: an npm-installed
+Codex is a `.cmd` shim on `PATH`, which `CreateProcessW` cannot run, so point
+it at the vendor `codex.exe` under
+`%APPDATA%\npm\node_modules\@openai\codex\node_modules\@openai\codex-win32-x64\vendor\x86_64-pc-windows-msvc\bin\`.
+Setting `CODEX_PASTE_PROBE_TRANSCRIPT_DIR` also writes each raw transcript
+there as `<harness>-<ending>.bin`. Only the rendered screen is read — exactly
+what a user sees — never a CLI's internals.
+
+**Codex 0.177.3** (six probe runs, 2026-12-14). Two rows differ from the
+0.162.1 table above; CR does not:
+
+| Line endings in the paste | Result in Codex composer (0.177.3) |
+| --- | --- |
+| LF | Preserved 12/12 in five steady-state runs; glued 0/12 in one slow-start run (see fidelity note). Startup-state-dependent on this version. |
+| CRLF | 11/12 in all six runs. Line 1 never appears on screen or anywhere in the transcript; lines 2–12 are preserved, each on its own row with a blank row between them. No submitted-message echo of line 1 is rendered. |
+| CR | One composer draft with every newline intact, 12/12 in all six runs. |
+
+Nothing was submitted by the probe in any run. The CRLF change matters for
+reading the old table, not for production: Buildmesh stages CR for Codex, and
+CR preserved every line in every observed run on both versions. The steady-state
+LF result on 0.177.3 must not be read as "LF is now safe": 0.162.1 glued LF, and
+one 0.177.3 slow-start run glued it too. CR remains the only ending preserved
+in every run recorded.
+
+**Grok 1.0.92 could not be re-recorded.** The installed binary is current, but
+its local auth file is empty, so a probe launch renders the browser sign-in
+screen (`Approve in your browser to finish signing in`) instead of a composer.
+The probe classifies all 12 lines absent for every ending and fails with an
+authentication diagnosis rather than a line-ending result — an auth wall is not
+evidence about line endings. The Grok table above (1.0.50, including the CRLF
+row: line 1 submitted, the rest queued as separate messages) therefore stands
+as recorded on 2026-10-10, unconfirmed and uncorrected for 1.0.92. Sign Grok
+in, then re-run the probe above to refresh it.
+
+#### Probe fidelity limits (measured, not assumed)
+
+- **Replay vs an independent emulator.** The same Codex transcripts were
+  replayed through `pyte`, a mature terminal emulator, offline. Probe-line
+  classifications agreed exactly (latest run: LF 12 preserved, CRLF 11 with
+  line 1 absent, CR 12), and the token rows coincide. Remaining differences
+  are outside the composer tokens (below).
+- **Modelled:** absolute/relative cursor motion, erase in line/display,
+  carriage return/newline/backspace, wrapping with a deferred right-margin
+  wrap, scrolling regions (`CSI r`) with reverse index (`ESC M`), save/restore
+  cursor, OSC consumption, and the alternate screen (`CSI ?1049h`, which Codex
+  enters at startup). The probe prints any sequence it does not apply; the
+  Codex 0.177.3 and Grok sign-in transcripts contained none beyond SGR,
+  answered queries, and private-mode toggles, which draw nothing by design.
+- **Not modelled:** insert/delete lines or characters (`CSI L/M/P/@`), scroll
+  up/down (`CSI S/T`), erase characters (`CSI X`), character repeat (`CSI b`),
+  insert mode, tab stops, and wide characters — the replay counts every
+  character as one cell, so emoji-width glyphs in banners (for example the
+  sparkle in Codex's update box) can shift those rows. Composer tokens are
+  ASCII and Codex addresses them absolutely, which is why the token rows still
+  agreed with `pyte`; a transcript using the unmodelled operations above would
+  be reported in the probe's per-run inventory rather than silently trusted.
+- **Terminal queries must be answered.** Before drawing, Codex 0.177.3 and
+  Grok both emit `CSI 1t`, `CSI 6n` and `CSI c` and wait; ConPTY forwards the
+  queries to the master instead of answering them, so a read-only probe
+  records a 27-byte transcript and an empty screen. The probe answers from
+  its replayed cursor (cursor position, device attributes, window size),
+  including queries split across read chunks; unit tests pin this.
+- **Readiness is quiet-after-first-output, and that is not foolproof.** One
+  0.177.3 LF run glued (418 synchronized frames arrived before the paste,
+  versus ~51 in steady-state runs): the paste was staged after a completed
+  quiet window, but the CLI was still in an unusually long animated startup.
+  The probe prints every replayed screen so a human re-recording can spot
+  that case; its automated assertion covers CR only, which held in all runs.
+- **Checker rule (decided stricter).** A line counts as preserved only if it
+  is the sole probe token on its rendered row and that row carries no other
+  word characters besides composer framing (borders, a prompt glyph).
+  The earlier rule — the token appears as a word anywhere — also
+  credited a token surviving inside unrelated text, which proves its
+  characters survived a repaint, not its newline. Trade-off: a future
+  composer that numbers its draft lines would be undercounted by the strict
+  rule; the printed screens remain the fallback record.
+- **Only CR is asserted, still.** LF and CRLF are printed with a per-line
+  classification (preserved / shared-or-embedded / glued / absent) but not
+  asserted, because they differ per CLI — and, as the 0.177.3 LF/CRLF rows
+  show, per CLI version and startup state too.
