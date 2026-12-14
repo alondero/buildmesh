@@ -357,6 +357,43 @@ describe('SpawnButtonCluster (#575 / ADR-0016)', () => {
     expect(screen.queryByRole('menu', { name: 'Select a provider' })).toBeNull();
   });
 
+  it('returns focus to the toggle on Escape without waiting for a frame', async () => {
+    const scheduleFrame = vi.fn(() => 0);
+    vi.stubGlobal('requestAnimationFrame', scheduleFrame);
+    try {
+      function ToggleHarness() {
+        const [open, setOpen] = useState(false);
+        useClickOutside(open ? 'mesh-1' : null, () => setOpen(false));
+        return (
+          <SpawnButtonCluster
+            providers={PROVIDERS}
+            dropdownKey="mesh-1"
+            isOpen={open}
+            onToggleDropdown={() => setOpen(prev => !prev)}
+            onSpawnDefault={() => {}}
+            onSelectProvider={() => {}}
+          />
+        );
+      }
+
+      render(<ToggleHarness />);
+      const toggle = screen.getByTestId('spawn-dropdown-toggle');
+      await userEvent.click(toggle);
+      const menu = screen.getByRole('menu', { name: 'Select a provider' });
+      expect(toggle.getAttribute('aria-expanded')).toBe('true');
+
+      expect(menu.contains(document.activeElement)).toBe(true);
+
+      await userEvent.keyboard('{Escape}');
+
+      expect(screen.queryByRole('menu', { name: 'Select a provider' })).toBeNull();
+      expect(toggle.getAttribute('aria-expanded')).toBe('false');
+      expect(document.activeElement).toBe(toggle);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('fetches the default on mount so the icon shows without hovering', async () => {
     // Issue 1: the quick-spawn half showed `+` until first hover because
     // the default was only fetched on hover/focus. It must resolve on
