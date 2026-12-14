@@ -14,6 +14,28 @@ const { TAURI_DEV_HOST: host, BUILDMESH_VITE_CACHE_DIR: cacheDir } = process.env
 // everything tauri-build needs to embed.
 const keepFontsAsFiles = (filePath: string) => (filePath.endsWith(".woff2") ? false : undefined);
 
+const vendorCodeSplitting = {
+  groups: [
+    {
+      name: "vendor-react",
+      test: /node_modules[\\/](?:react|react-dom|scheduler)[\\/]/,
+      priority: 30,
+    },
+    {
+      name: "vendor-xyflow",
+      test: /node_modules[\\/]@xyflow[\\/]/,
+      priority: 20,
+      includeDependenciesRecursively: false,
+    },
+    {
+      name: "vendor-qrcode",
+      test: /node_modules[\\/]qrcode[\\/]/,
+      priority: 20,
+      includeDependenciesRecursively: false,
+    },
+  ],
+};
+
 export default defineConfig(async ({ mode }) => {
   const isMobile = mode === "mobile";
 
@@ -28,13 +50,20 @@ export default defineConfig(async ({ mode }) => {
     // to the rust-embed bundle. Desktop continues at `/` inside the
     // Tauri webview.
     base: "/",
-    build: isMobile
-      ? {
-          outDir: "../dist/mobile",
-          emptyOutDir: true,
-          assetsInlineLimit: keepFontsAsFiles,
-        }
-      : { assetsInlineLimit: keepFontsAsFiles },
+    build: {
+      assetsInlineLimit: keepFontsAsFiles,
+      rolldownOptions: {
+        output: {
+          codeSplitting: vendorCodeSplitting,
+        },
+      },
+      ...(isMobile
+        ? {
+            outDir: "../dist/mobile",
+            emptyOutDir: true,
+          }
+        : {}),
+    },
 
     clearScreen: false,
     server: {

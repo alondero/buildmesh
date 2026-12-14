@@ -36,6 +36,13 @@ import { lazy } from 'react';
 import type { CircuitEditorOverlay } from './Circuits/CircuitEditorOverlay';
 import type { AppSettingsModal } from './AppSettings/AppSettingsModal';
 import type { RemoteAccessModal } from './RemoteAccess/RemoteAccessModal';
+import type { AgentNodeView } from './AgentNodeView/AgentNodeView';
+import type { ProbePanel } from './Probe/ProbePanel';
+import type { CommandOmnibar } from './CommandOmnibar/CommandOmnibar';
+import type { MeshCreateModal } from './Mesh/MeshCreateModal';
+import type { CloneProgressModal } from './Mesh/CloneProgressModal';
+import type { CanvasSpawnMenu } from './AgentNodeView/CanvasSpawnMenu';
+import type { ShortcutCheatsheet } from './ShortcutCheatsheet/ShortcutCheatsheet';
 
 /** The circuit canvas editor overlay (issue #1209). */
 export function loadCircuitEditorOverlay(): Promise<{ default: typeof CircuitEditorOverlay }> {
@@ -56,6 +63,42 @@ export const LazyCircuitEditorOverlay = lazy(loadCircuitEditorOverlay);
 export const LazyAppSettingsModal = lazy(loadAppSettingsModal);
 export const LazyRemoteAccessModal = lazy(loadRemoteAccessModal);
 
+export function loadAgentNodeView(): Promise<{ default: typeof AgentNodeView }> {
+  return import('./AgentNodeView/AgentNodeView').then((m) => ({ default: m.AgentNodeView }));
+}
+
+export function loadProbePanel(): Promise<{ default: typeof ProbePanel }> {
+  return import('./Probe/ProbePanel').then((m) => ({ default: m.ProbePanel }));
+}
+
+export function loadCommandOmnibar(): Promise<{ default: typeof CommandOmnibar }> {
+  return import('./CommandOmnibar/CommandOmnibar').then((m) => ({ default: m.CommandOmnibar }));
+}
+
+export function loadMeshCreateModal(): Promise<{ default: typeof MeshCreateModal }> {
+  return import('./Mesh/MeshCreateModal').then((m) => ({ default: m.MeshCreateModal }));
+}
+
+export function loadCloneProgressModal(): Promise<{ default: typeof CloneProgressModal }> {
+  return import('./Mesh/CloneProgressModal').then((m) => ({ default: m.CloneProgressModal }));
+}
+
+export function loadCanvasSpawnMenu(): Promise<{ default: typeof CanvasSpawnMenu }> {
+  return import('./AgentNodeView/CanvasSpawnMenu').then((m) => ({ default: m.CanvasSpawnMenu }));
+}
+
+export function loadShortcutCheatsheet(): Promise<{ default: typeof ShortcutCheatsheet }> {
+  return import('./ShortcutCheatsheet/ShortcutCheatsheet').then((m) => ({ default: m.ShortcutCheatsheet }));
+}
+
+export const LazyAgentNodeView = lazy(loadAgentNodeView);
+export const LazyProbePanel = lazy(loadProbePanel);
+export const LazyCommandOmnibar = lazy(loadCommandOmnibar);
+export const LazyMeshCreateModal = lazy(loadMeshCreateModal);
+export const LazyCloneProgressModal = lazy(loadCloneProgressModal);
+export const LazyCanvasSpawnMenu = lazy(loadCanvasSpawnMenu);
+export const LazyShortcutCheatsheet = lazy(loadShortcutCheatsheet);
+
 /**
  * The lazy surfaces this module owns, by name.
  *
@@ -68,6 +111,13 @@ export const LAZY_SURFACE_LOADERS = {
   circuitEditor: loadCircuitEditorOverlay,
   appSettings: loadAppSettingsModal,
   remoteAccess: loadRemoteAccessModal,
+  agentNodeView: loadAgentNodeView,
+  probePanel: loadProbePanel,
+  commandOmnibar: loadCommandOmnibar,
+  meshCreateModal: loadMeshCreateModal,
+  cloneProgressModal: loadCloneProgressModal,
+  canvasSpawnMenu: loadCanvasSpawnMenu,
+  shortcutCheatsheet: loadShortcutCheatsheet,
 } as const;
 
 /** The name of a lazy surface this module owns. */

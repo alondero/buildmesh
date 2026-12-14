@@ -321,23 +321,30 @@ cargo test               # Rust unit tests (run inside src-tauri/)
 
 ## Bundle size budget
 
-The desktop entry chunk (`dist/assets/index-*.js`) is the single largest
-byte-cost on first paint. After the lazy-xterm + lazy-Probe-tab
-split, it sits at roughly 894 kB minified / 274 kB gzip — with xterm and
-its five addons (≈430 kB / ≈100 kB gzip) only fetched the first time a
-terminal pane is opened, and each Probe tab (≈2–24 kB / ≈1–7 kB gzip)
-only fetched when the user actually opens that destination.
+The desktop's initial JS — the entry chunk (`dist/assets/index-*.js`)
+plus every chunk it statically imports — is the largest byte-cost on
+first paint. After the lazy-xterm, lazy-Probe-tab and later
+App-surface splits (workspace canvas, Probe panel, omnibar and the
+on-demand modals), it sits at roughly 713 kB raw across those chunks,
+with xterm and its five addons (≈430 kB / ≈100 kB gzip) only fetched
+the first time a terminal pane is opened, and each Probe tab
+(≈2–24 kB / ≈1–7 kB gzip) only fetched when the user actually opens
+that destination. The `@xterm/*` packages are deliberately not merged
+into a single vendor chunk: the terminal registries dynamic-import them
+per package (the build-run terminal loads only the core + fit, and the
+WebGL addon attaches separately), so each already emits its own lazy
+chunk.
 
 The build is gated by [`scripts/check-bundle-size.mjs`](scripts/check-bundle-size.mjs)
 against the **budget limits** in [`scripts/bundle-budget.json`](scripts/bundle-budget.json):
 
 | Asset | Budget limit (raw) | Budget limit (gzip) |
 |---|---|---|
-| `dist/assets/index-*.js` | 1.05 MB | 360 KB |
-| `dist/assets/index-*.css` | 117 KB | 20 KB |
+| Initial JS (entry + static closure) | 800 KB | 250 KB |
+| `dist/assets/index-*.css` | 120 KB | 20 KB |
 
 The numbers above are **upper bounds**, not the current size — the
-table deliberately leaves headroom (~20% raw, ~30% gzip) so a typical
+table deliberately leaves headroom (roughly 12%) so a typical
 regression surfaces as a visible budget breach instead of a cliff-edge
 green/red flip. Run `npm run check:bundle` after `npm run build` to see
 the current numbers and the headroom remaining.
@@ -347,13 +354,13 @@ npm run build           # produces dist/
 npm run check:bundle    # reads dist/ and compares against scripts/bundle-budget.json
 ```
 
-The budget says how large the entry chunk may get, but not what belongs in
+The budget says how large the initial JS may get, but not what belongs in
 it. [`scripts/check-bundle-composition.mjs`](scripts/check-bundle-composition.mjs)
-is the second half of the gate: it asserts that xterm + its addons and every
-Probe tab are still split into their own lazy chunks, so re-importing one
-eagerly fails the build instead of quietly re-growing the entry chunk under a
-raised budget. It reads the same `dist/` and fails with the offending import and the
-file that pulled it in.
+is the second half of the gate: it asserts that xterm + its addons, every
+Probe tab and the lazy App surfaces are still split into their own lazy
+chunks, so re-importing one eagerly fails the build instead of quietly
+re-growing the initial JS under a raised budget. It reads the same
+`dist/` and fails with the offending import and the file that pulled it in.
 
 ```bash
 npm run check:bundle-composition   # reads dist/ and fails if a lazy chunk was inlined

@@ -33,11 +33,6 @@
 //   2. that chunk is not reachable from `dist/assets/index-*.js` through
 //      *static* `import` edges (only `import()` may reach it).
 //
-// Both are checked rather than assumed: as built today the desktop entry has
-// no static import edges at all, so the second fact is decided by walking the
-// static import closure, which stays correct if a `manualChunks` config ever
-// introduces shared static chunks.
-//
 // When a chunk has gone missing the gate names the eager import that inlined
 // it, by scanning `src/` for a *static* import of the same specifier. That is
 // the file a reviewer has to change.
@@ -114,6 +109,9 @@ export const FORBIDDEN = [
     'ScratchpadTab',
     'UsageTab',
     'NotificationsTab',
+    'MachineLoadTab',
+    'PromptsProbeTab',
+    'TokenUseTab',
   ].map((tab) => ({
     specifier: `./${tab}`,
     stem: tab,
@@ -144,6 +142,41 @@ export const FORBIDDEN = [
     specifier: './RemoteAccess/RemoteAccessModal',
     stem: 'RemoteAccessModal',
     why: 'lazySurfaces lazy-loads it so the qrcode encoder costs nothing until it opens',
+  },
+  {
+    specifier: './AgentNodeView/AgentNodeView',
+    stem: 'AgentNodeView',
+    why: 'lazySurfaces lazy-loads the workspace so the grid and its drag-and-drop code cost nothing on first paint',
+  },
+  {
+    specifier: './Probe/ProbePanel',
+    stem: 'ProbePanel',
+    why: 'lazySurfaces lazy-loads the Probe panel shell so it costs nothing until the probe opens',
+  },
+  {
+    specifier: './CommandOmnibar/CommandOmnibar',
+    stem: 'CommandOmnibar',
+    why: 'lazySurfaces lazy-loads the omnibar palette so it costs nothing until the palette opens',
+  },
+  {
+    specifier: './Mesh/MeshCreateModal',
+    stem: 'MeshCreateModal',
+    why: 'lazySurfaces lazy-loads it so mesh creation costs nothing until the modal opens',
+  },
+  {
+    specifier: './Mesh/CloneProgressModal',
+    stem: 'CloneProgressModal',
+    why: 'lazySurfaces lazy-loads it so clone progress costs nothing until a clone is running',
+  },
+  {
+    specifier: './AgentNodeView/CanvasSpawnMenu',
+    stem: 'CanvasSpawnMenu',
+    why: 'lazySurfaces lazy-loads it so the spawn menu costs nothing until the canvas asks for it',
+  },
+  {
+    specifier: './ShortcutCheatsheet/ShortcutCheatsheet',
+    stem: 'ShortcutCheatsheet',
+    why: 'lazySurfaces lazy-loads it so the cheatsheet costs nothing until it opens',
   },
 ];
 
