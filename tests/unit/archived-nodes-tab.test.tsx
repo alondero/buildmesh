@@ -25,6 +25,7 @@ import { ArchivedNodesTab } from '../../src/components/Probe/ArchivedNodesTab';
 import { useUIStore } from '../../src/stores/uiStore';
 import { useMeshStore } from '../../src/stores/meshStore';
 import { useAgentNodeStore } from '../../src/stores/agentNodeStore';
+import { useToastStore } from '../../src/stores/toastStore';
 import { __resetProviderCachesForTests } from '../../src/lib/tauri';
 import type { ArchivedAgentNode } from '../../src/lib/tauri';
 import { seedAgentNodes } from './helpers/seedAgentNodes';
@@ -573,6 +574,27 @@ describe('ArchivedNodesTab (#378)', () => {
         provider: 'claude:minimax',
       }));
     });
+  });
+
+  it('shows an error when the import behind Resume rejects (issue #2241)', async () => {
+    useToastStore.setState({ toasts: [], notifications: [] });
+    vi.mocked(invoke).mockImplementation((cmd: string) => {
+      if (cmd === 'discover_agent_nodes') return Promise.resolve([SESSIONS[0]]);
+      if (cmd === 'list_providers') return Promise.resolve(PROVIDERS);
+      if (cmd === 'get_default_provider') return Promise.resolve('anthropic');
+      if (cmd === 'import_discovered_agent_node') return Promise.reject(new Error('no transcript on disk'));
+      return Promise.resolve({});
+    });
+    render(<ArchivedNodesTab meshId={MESH.id} meshPath={MESH.path} />);
+
+    await userEvent.click(await screen.findByText('Resume'));
+
+    await waitFor(() => {
+      expect(useToastStore.getState().toasts.some(
+        (t) => t.severity === 'error' && t.message.includes('no transcript on disk'),
+      )).toBe(true);
+    });
+    await waitFor(() => expect(screen.queryByText('Resuming…')).toBeNull());
   });
 
   it('surfaces backend errors from discover_agent_nodes with the raw message', async () => {

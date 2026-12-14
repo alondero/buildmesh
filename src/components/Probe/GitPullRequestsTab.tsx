@@ -7,7 +7,6 @@ import {
   getRepoPulls,
   mergePr,
   createPrNode,
-  listProviders,
   type GitHubPullRequest,
 } from '../../lib/tauri';
 import { useMeshStore } from '../../stores/meshStore';
@@ -15,13 +14,12 @@ import { useAgentNodeStore } from '../../stores/agentNodeStore';
 import { useProbeContext } from '../../hooks/useProbeContext';
 import { refreshOpenPrByPath } from '../../hooks/useOpenPr';
 import { getNodeGitPath } from '../../lib/paths';
-import { useAsyncEffect } from '../../hooks/useAsyncEffect';
 import { useToggleSet } from '../../hooks/useToggleSet';
 import { useClickOutside } from '../../hooks/useClickOutside';
-import { useProviderListInvalidation } from '../../hooks/useProviderListInvalidation';
+import { useProviderList } from '../../hooks/useProviderList';
+import { useFeedRowSpawn } from '../../hooks/useFeedRowSpawn';
 import { useMeshGitHubUrl } from '../../hooks/useMeshGitHubUrl';
 import { useUIStore } from '../../stores/uiStore';
-import { mapBackendProviders, type SpawnOption } from '../../lib/groups';
 import { dropdownId } from '../../lib/dropdownId';
 import { SpawnButtonCluster } from '../Sidebar/SpawnButtonCluster';
 import { ProbeRow } from './ProbeRow';
@@ -300,14 +298,8 @@ export function GitPullRequestsTab() {
   const [mergeMethodByPr, setMergeMethodByPr] = useState<Record<number, string>>({});
   // Per-row merge failure message (transient `gh`/network hiccup, etc.).
   const [mergeError, setMergeError] = useState<Record<number, string>>({});
-  // Spawn state (issue #420) — mirrors the issue-tab pattern: a per-PR
-  // "spawning" flag for the button, an "open dropdown" for the ▾ picker, and
-  // a per-PR spawn error so a rejected `create_pr_node` surfaces inline
-  // rather than vanishing into the console.
-  const [spawning, setSpawning] = useState<number | null>(null);
-  const [openDropdown, setOpenDropdown] = useState<number | null>(null);
-  const [spawnError, setSpawnError] = useState<Record<number, string>>({});
-  const [providerList, setProviderList] = useState<SpawnOption[]>([]);
+  const spawn = useFeedRowSpawn<number>({ logLabel: 'Failed to spawn PR agent:' });
+  const providerList = useProviderList();
   const [mergeMethodDropdown, setMergeMethodDropdown] = useState<number | null>(null);
   // Client-side search over the loaded list — mirrors GitIssuesTab and
   // ArchivedNodesTab. Matches title, body, and head_ref so a branch name
@@ -424,25 +416,6 @@ export function GitPullRequestsTab() {
     return () => clearTimeout(timer);
   }, [loading, error, data, stateFilter, reload, prs, pollRound]);
 
-  // Fetch the provider list once at mount (issue #420, mirrors
-  // `GitIssuesTab`). Platform filtering is enforced server-side via
-  // `AgentProvider::available_on()`. The list can change during a session
-  // when the user adds or removes a custom provider in App Settings — the
-  // hook below re-fires this fetch on the `provider-list-changed` event so
-  // the PR-spawn picker drops stale accounts without an app restart.
-  // Issue #575 / ADR-0016 — preserve the Spawn Option shape so the
-  // `ProviderDropdown` can render the harness-grouped, always-expanded
-  // menu (harness header + indented Proxied children). The 8-field
-  // projection lives in `mapBackendProviders` (issue #583 cleanup).
-  const refreshProviderList = useCallback(() => {
-    listProviders()
-      .then((backendProviders) => setProviderList(mapBackendProviders(backendProviders)))
-      .catch((err) => console.error('listProviders failed:', err));
-  }, []);
-
-  useAsyncEffect(() => { refreshProviderList(); }, [refreshProviderList]);
-  useProviderListInvalidation(refreshProviderList);
-
   // Close the provider dropdown when clicking outside it. The menu tags
   // itself with the SURFACE-PREFIXED key (`dropdownId('pr', n)` → e.g.
   // "pr-201") — the hook MUST receive that same string, not the bare
@@ -456,8 +429,8 @@ export function GitPullRequestsTab() {
   // hook; the scoped selector lives in the hook so a future caller
   // cannot reintroduce the loose-selector drift #492 fixed in Sidebar.
   useClickOutside<string>(
-    openDropdown !== null ? dropdownId('pr', openDropdown) : null,
-    () => setOpenDropdown(null),
+    spawn.openDropdownKey !== null ? dropdownId('pr', spawn.openDropdownKey) : null,
+    spawn.closeDropdown,
   );
   // Merge-method picker — separate click-outside scope (`pr-method-<n>`,
   // not the provider picker's `pr-<n>`) so the two menus can't trip
@@ -476,13 +449,7 @@ export function GitPullRequestsTab() {
   // spawner has registered (or rejected) the PTY.
   const handleSpawn = async (pr: GitHubPullRequest, providerId: string, configurationId?: string, loginId?: string) => {
     if (activeMeshId === null) return;
-    setSpawning(pr.number);
-    setSpawnError((prev) => {
-      const next = { ...prev };
-      delete next[pr.number];
-      return next;
-    });
-    try {
+    await spawn.run(pr.number, async () => {
       await createPrNode(
         activeMeshId,
         pr.number,
@@ -503,16 +470,7 @@ export function GitPullRequestsTab() {
         undefined,
         loginId,
       );
-      setOpenDropdown(null);
-      setSpawning(null);
-    } catch (e) {
-      console.error('Failed to spawn PR agent:', e);
-      setSpawnError((prev) => ({
-        ...prev,
-        [pr.number]: formatError(e),
-      }));
-      setSpawning(null);
-    }
+    });
   };
 
   // Primary "Spawn" button uses the mesh's resolved default provider —
@@ -525,13 +483,7 @@ export function GitPullRequestsTab() {
   // catch clears `spawning` so the user can retry.
   const handleDefaultSpawn = async (pr: GitHubPullRequest) => {
     if (activeMeshId === null) return;
-    setSpawning(pr.number);
-    setSpawnError((prev) => {
-      const next = { ...prev };
-      delete next[pr.number];
-      return next;
-    });
-    try {
+    await spawn.run(pr.number, async () => {
       const defaultProvider = await getDefaultProvider(activeMeshId);
       await createPrNode(
         activeMeshId,
@@ -543,16 +495,7 @@ export function GitPullRequestsTab() {
         pr.head_repo_owner,
         pr.head_repo_clone_url,
       );
-      setOpenDropdown(null);
-      setSpawning(null);
-    } catch (e) {
-      console.error('Failed to spawn PR agent:', e);
-      setSpawnError((prev) => ({
-        ...prev,
-        [pr.number]: formatError(e),
-      }));
-      setSpawning(null);
-    }
+    });
   };
 
   const handleMerge = async (pr: GitHubPullRequest, method: string) => {
@@ -592,9 +535,6 @@ export function GitPullRequestsTab() {
           }
         }
       }
-      // Refetch so the merged PR drops out of the open list. Bumping
-      // Refresh through the same owner as polling and manual reloads.
-      // — see the useAsyncEffect deps at the top of this component.
       clearRows();
       void reload();
     } catch (e) {
@@ -685,9 +625,9 @@ export function GitPullRequestsTab() {
               const selectedMethodDef =
                 MERGE_METHODS.find((m) => m.value === selectedMethod) ?? MERGE_METHODS[0];
               const rowError = mergeError[pr.number];
-              const isSpawning = spawning === pr.number;
-              const isDropdownOpen = openDropdown === pr.number;
-              const rowSpawnError = spawnError[pr.number];
+              const isSpawning = spawn.isSpawning(pr.number);
+              const isDropdownOpen = spawn.isOpen(pr.number);
+              const rowSpawnError = spawn.errorFor(pr.number);
               const isExpanded = expanded.isExpanded(pr.number);
               return (
                 <ProbeRow
@@ -954,12 +894,10 @@ export function GitPullRequestsTab() {
                             // matches the action (mirrors ArchivedNodesTab).
                             getDefaultProvider={activeMeshId !== null ? () => getDefaultProvider(activeMeshId) : undefined}
                             isOpen={isDropdownOpen}
-                            onToggleDropdown={() =>
-                              setOpenDropdown(isDropdownOpen ? null : pr.number)
-                            }
+                            onToggleDropdown={() => spawn.toggleDropdown(pr.number)}
                             onSpawnDefault={() => handleDefaultSpawn(pr)}
                             onSelectProvider={(providerId, _altKey, configurationId, loginId) => handleSpawn(pr, providerId, configurationId, loginId)}
-                            disabled={spawning !== null}
+                            disabled={spawn.busy}
                             isSpawning={isSpawning}
                           />
                         </div>
