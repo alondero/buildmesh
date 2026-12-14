@@ -357,6 +357,15 @@ fn no_prefill_support() {
 }
 
 #[test]
+fn kimi_hook_min_version_is_pinned() {
+    assert_eq!(KIMI_MIN_HOOK_VERSION, "0.27.0");
+    assert!(
+        !KIMI_MIN_HOOK_VERSION.contains(".."),
+        "version must not contain '..' (would silently match anything): {KIMI_MIN_HOOK_VERSION}"
+    );
+}
+
+#[test]
 fn supports_resume_model_override_and_native_attention_hooks() {
     assert!(KIMI.descriptor().supports_resume);
     assert!(KIMI.descriptor().supports_model_override);
