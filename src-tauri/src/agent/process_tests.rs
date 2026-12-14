@@ -1001,11 +1001,45 @@ fn write_bytes_errors_on_missing() {
 }
 
 #[test]
-fn resize_pty_errors_on_missing() {
+fn resize_pty_to_missing_session_is_a_noop_success() {
     let registry = AgentProcessRegistry::new();
     let result = registry.resize_pty(999, 80, 24);
-    assert!(result.is_err());
-    assert!(result.unwrap_err().contains("not running"));
+    assert!(
+        result.is_ok(),
+        "resizing a session with no running process must be a no-op, got: {result:?}"
+    );
+}
+
+#[test]
+fn resize_pty_applies_to_a_running_session() {
+    let registry = AgentProcessRegistry::new();
+    let id = -915_1645;
+    insert_trivial_agent(&registry, id);
+    let result = registry.resize_pty(id, 120, 40);
+    assert!(
+        result.is_ok(),
+        "resizing a live PTY must succeed, got: {result:?}"
+    );
+    registry.kill_session(id);
+}
+
+#[test]
+fn resize_pty_on_present_but_closed_master_still_errors() {
+    let registry = AgentProcessRegistry::new();
+    let id = -915_1646;
+    insert_trivial_agent(&registry, id);
+    let agent = registry.get(&id).unwrap();
+    agent.master.lock().unwrap().take();
+    let result = registry.resize_pty(id, 80, 24);
+    assert!(
+        result.is_err(),
+        "a present process with a closed PTY master must still surface the failure"
+    );
+    assert!(
+        result.unwrap_err().contains("already closed"),
+        "the closed-master failure keeps its distinct message"
+    );
+    registry.kill_session(id);
 }
 
 #[test]

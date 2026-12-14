@@ -2156,14 +2156,20 @@ pub(crate) fn clear_cli_session_id_inner(conn: &Connection, id: i64) -> SqlResul
 }
 
 pub fn session_started_at_ms(id: i64) -> SqlResult<Option<i64>> {
-    use rusqlite::OptionalExtension;
     let conn = read_conn()?;
-    conn.query_row(
+    session_started_at_ms_inner(&conn, id)
+}
+
+pub(crate) fn session_started_at_ms_inner(conn: &Connection, id: i64) -> SqlResult<Option<i64>> {
+    match conn.query_row(
         "SELECT session_started_at FROM agent_nodes WHERE id = ?1",
         params![id],
-        |row| row.get(0),
-    )
-    .optional()
+        |row| row.get::<_, Option<i64>>(0),
+    ) {
+        Ok(value) => Ok(value),
+        Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+        Err(error) => Err(error),
+    }
 }
 
 /// Persist a provider-assigned session id without overwriting an id captured

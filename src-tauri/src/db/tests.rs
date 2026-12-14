@@ -112,6 +112,28 @@ fn recovery_does_not_overwrite_or_share_an_identity_or_revive_a_changed_node() {
 }
 
 #[test]
+fn session_started_at_ms_reads_null_valid_and_missing_rows() {
+    let conn = suspended_recovery_schema();
+    assert_eq!(
+        super::agent_node::session_started_at_ms_inner(&conn, 42).unwrap(),
+        None
+    );
+    conn.execute(
+        "UPDATE agent_nodes SET session_started_at = 1234 WHERE id = 43",
+        [],
+    )
+    .unwrap();
+    assert_eq!(
+        super::agent_node::session_started_at_ms_inner(&conn, 43).unwrap(),
+        Some(1234)
+    );
+    assert_eq!(
+        super::agent_node::session_started_at_ms_inner(&conn, 999_999).unwrap(),
+        None
+    );
+}
+
+#[test]
 fn live_identity_recovery_rejects_regeneration_relocation_and_duplicate_claims() {
     let conn = suspended_recovery_schema();
     let nodes = super::list_suspended_nodes_inner(&conn).unwrap();

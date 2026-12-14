@@ -601,6 +601,47 @@ describe('TerminalRegistry', () => {
         ]);
     });
 
+    it('does not surface the legacy not-running resize rejection', async () => {
+      const container = document.createElement('div');
+      const inst = await registry.attach(1, container);
+      vi.mocked(invoke).mockClear().mockRejectedValueOnce('Agent not running');
+      const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      try {
+        const term = inst!.term as unknown as {
+          resizeCallback?: (size: { cols: number; rows: number }) => void;
+        };
+        term.resizeCallback?.({ cols: 100, rows: 30 });
+        await new Promise((resolve) => setTimeout(resolve, 0));
+
+        expect(errorSpy.mock.calls.some(([message]) =>
+          String(message).includes('[TerminalRegistry] Resize failed'),
+        )).toBe(false);
+      } finally {
+        errorSpy.mockRestore();
+      }
+    });
+
+    it('surfaces a real live-PTY resize failure', async () => {
+      const container = document.createElement('div');
+      const inst = await registry.attach(1, container);
+      vi.mocked(invoke).mockClear().mockRejectedValueOnce('PTY master already closed');
+      const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      try {
+        const term = inst!.term as unknown as {
+          resizeCallback?: (size: { cols: number; rows: number }) => void;
+        };
+        term.resizeCallback?.({ cols: 100, rows: 30 });
+        await new Promise((resolve) => setTimeout(resolve, 0));
+
+        expect(errorSpy).toHaveBeenCalledWith(
+          '[TerminalRegistry] Resize failed for node 1:',
+          'PTY master already closed',
+        );
+      } finally {
+        errorSpy.mockRestore();
+      }
+    });
+
     it('does not fit a terminal hidden inside a display:none pane', async () => {
       const container = document.createElement('div');
       const inst = await registry.attach(1, container);
