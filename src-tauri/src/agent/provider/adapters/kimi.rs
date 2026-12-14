@@ -47,6 +47,8 @@ fn hook_command(windows: bool) -> String {
     }
 }
 
+pub const KIMI_MIN_HOOK_VERSION: &str = "0.27.0";
+
 /// Kimi Code 0.27.0 reads flat `[[hooks]]` entries from its global config.
 /// Declared once as provisioning data: the shared TOML adapter performs the
 /// read/compare/atomic-write sequence, and the callback stays runtime-bound
@@ -150,7 +152,7 @@ impl AgentProvider for KimiAdapter {
                         ],
                         launch_mode: AttentionLaunchMode::PermissionAsk,
                         trust: None,
-                        min_version: Some("0.27.0".into()),
+                        min_version: Some(KIMI_MIN_HOOK_VERSION.into()),
                     }
                 },
                 produces_readable_transcript: false,
