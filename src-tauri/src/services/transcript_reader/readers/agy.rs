@@ -57,6 +57,11 @@ impl TranscriptAdapter for AgyAdapter {
     }
 }
 
+fn openable_regular_file(path: &Path) -> bool {
+    std::fs::File::open(path)
+        .is_ok_and(|file| file.metadata().is_ok_and(|metadata| metadata.is_file()))
+}
+
 /// Pure AgY locator — split from the env-aware wrapper so the contract
 /// test drives the resolve against a temp brain root instead of touching
 /// `~/.gemini`. `pub(crate)` so the AGY capture poller
@@ -70,11 +75,11 @@ pub(crate) fn agy_locator_in(brain_root: &Path, session_id: &str) -> Option<Path
         .join(".system_generated")
         .join("logs");
     let short = logs.join("transcript.jsonl");
-    if std::fs::File::open(&short).is_ok() {
+    if openable_regular_file(&short) {
         return Some(short);
     }
     let full = logs.join("transcript_full.jsonl");
-    if std::fs::File::open(&full).is_ok() {
+    if openable_regular_file(&full) {
         return Some(full);
     }
     None

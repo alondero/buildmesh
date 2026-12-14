@@ -26,4 +26,8 @@ fn agy_locator_falls_back_when_short_transcript_disappears_mid_poll() {
         agy_locator_in(root, "conv-456").as_deref(),
         Some(full.as_path())
     );
+
+    std::fs::remove_file(&full).unwrap();
+    std::fs::create_dir_all(&full).unwrap();
+    assert_eq!(agy_locator_in(root, "conv-456"), None);
 }
