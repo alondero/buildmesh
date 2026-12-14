@@ -25,7 +25,10 @@
 //! for Windows-style paths via `// allow-wsl-path` per-line escape — that's
 //! the side of the rule, this module is the open side.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{LazyLock, Mutex, MutexGuard};
 
 use crate::models::{AgentNode, EnvType, SessionStatus};
 
@@ -46,20 +49,30 @@ pub(crate) fn windows_path_from_wsl(path: &str) -> String {
     if is_windows_path(path) {
         return path.to_string();
     }
-    let default_mounts: Vec<_> = ('a'..='z')
-        .map(|drive| (drive, format!("/mnt/{drive}")))
-        .collect();
-    let mounts = WSL_DRIVE_MOUNTS.get().unwrap_or(&default_mounts);
-    for (drive, mount) in mounts {
-        if let Some(tail) = path.strip_prefix(mount.trim_end_matches('/')) {
-            if tail.is_empty() || tail.starts_with('/') {
-                return format!(
-                    "{}:\\{}",
-                    drive.to_ascii_uppercase(),
-                    tail.trim_start_matches('/').replace('/', "\\")
-                );
+    if let Some(mounts) = WSL_DRIVE_MOUNTS.get() {
+        for (drive, mount) in mounts {
+            if let Some(tail) = path.strip_prefix(mount.trim_end_matches('/')) {
+                if tail.is_empty() || tail.starts_with('/') {
+                    return format!(
+                        "{}:\\{}",
+                        drive.to_ascii_uppercase(),
+                        tail.trim_start_matches('/').replace('/', "\\")
+                    );
+                }
             }
         }
+    } else if path.len() >= 6
+        && path.starts_with("/mnt/")
+        && path.as_bytes()[5].is_ascii_lowercase()
+        && (path.len() == 6 || path.as_bytes()[6] == b'/')
+    {
+        let drive = (path.as_bytes()[5] as char).to_ascii_uppercase();
+        let tail = &path[6..];
+        return format!(
+            "{}:\\{}",
+            drive,
+            tail.trim_start_matches('/').replace('/', "\\")
+        );
     }
     let distro = std::env::var("WSL_DISTRO_NAME").unwrap_or_default();
     format!(
@@ -71,10 +84,67 @@ pub(crate) fn windows_path_from_wsl(path: &str) -> String {
 
 static WSL_DRIVE_MOUNTS: std::sync::OnceLock<Vec<(char, String)>> = std::sync::OnceLock::new();
 
+const HOST_PATH_CACHE_CAPACITY: usize = 1024;
+
+#[derive(Debug)]
+struct HostPathCache {
+    entries: Mutex<HashMap<String, (u64, String)>>,
+    generation: AtomicU64,
+    capacity: usize,
+}
+
+impl HostPathCache {
+    fn new(capacity: usize) -> Self {
+        Self {
+            entries: Mutex::new(HashMap::new()),
+            generation: AtomicU64::new(0),
+            capacity,
+        }
+    }
+
+    fn lock_entries(&self) -> MutexGuard<'_, HashMap<String, (u64, String)>> {
+        self.entries
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn get_or_compute(&self, path: &str, compute: impl FnOnce() -> String) -> String {
+        let generation = self.generation.load(Ordering::SeqCst);
+        if let Some((cached_generation, hit)) = self.lock_entries().get(path) {
+            if *cached_generation == generation {
+                return hit.clone();
+            }
+        }
+        let value = compute();
+        let mut entries = self.lock_entries();
+        if self.generation.load(Ordering::SeqCst) == generation {
+            if entries.len() >= self.capacity && !entries.contains_key(path) {
+                entries.clear();
+            }
+            entries.insert(path.to_string(), (generation, value.clone()));
+        }
+        value
+    }
+
+    fn clear(&self) {
+        self.generation.fetch_add(1, Ordering::SeqCst);
+        self.lock_entries().clear();
+    }
+}
+
+static HOST_PATH_CACHE: LazyLock<HostPathCache> =
+    LazyLock::new(|| HostPathCache::new(HOST_PATH_CACHE_CAPACITY));
+
+pub(crate) fn clear_to_host_path_cache() {
+    HOST_PATH_CACHE.clear();
+}
+
 /// Installed by the startup guest probe. Path resolution itself remains free
 /// of subprocesses and filesystem access, including callers holding a DB row.
 pub(crate) fn set_wsl_drive_mounts(mounts: Vec<(char, String)>) {
-    let _ = WSL_DRIVE_MOUNTS.set(mounts);
+    if WSL_DRIVE_MOUNTS.set(mounts).is_ok() {
+        clear_to_host_path_cache();
+    }
 }
 
 // ── Path-conversion primitives ─────────────────────────────────────────────
@@ -234,7 +304,7 @@ pub fn env_for_path(path: &Path) -> Environment {
 /// the `\\`-prefixed input is returned unchanged — both forms keep their
 /// distro embedded rather than being rewritten to the default distro.
 pub fn to_host_path(path: &str) -> String {
-    to_host_path_with_distro(path, default_wsl_distro)
+    HOST_PATH_CACHE.get_or_compute(path, || to_host_path_with_distro(path, default_wsl_distro))
 }
 
 /// The live distro lookup behind [`to_host_path`]. Reading the cached
@@ -1095,6 +1165,10 @@ pub fn active_node_branches(nodes: &[AgentNode]) -> Vec<String> {
         .map(|n| n.branch.clone())
         .collect()
 }
+
+#[cfg(test)]
+#[path = "host_path_cache_tests.rs"]
+mod host_path_cache_tests;
 
 #[cfg(test)]
 mod tests {

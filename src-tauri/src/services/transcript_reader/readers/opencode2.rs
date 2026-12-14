@@ -175,20 +175,32 @@ pub(crate) fn discover(
     worktrees: &str,
     tracked: &std::collections::HashSet<String>,
 ) -> Result<Vec<crate::services::agent_node_discovery::ArchivedAgentNode>, String> {
-    if !path.exists() {
-        return Ok(vec![]);
-    }
-    let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)
-        .map_err(|e| e.to_string())?;
+    let conn = match Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY) {
+        Ok(conn) => conn,
+        Err(error) => {
+            return if path.exists() {
+                Err(error.to_string())
+            } else {
+                Ok(vec![])
+            };
+        }
+    };
     conn.busy_timeout(std::time::Duration::from_millis(100))
         .map_err(|e| e.to_string())?;
-    let has_v2: bool = conn
-        .query_row(
-            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='session_v2')",
-            [],
-            |row| row.get(0),
-        )
-        .map_err(|e| e.to_string())?;
+    let has_v2: bool = match conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='session_v2')",
+        [],
+        |row| row.get(0),
+    ) {
+        Ok(has_v2) => has_v2,
+        Err(error) => {
+            return if path.exists() {
+                Err(error.to_string())
+            } else {
+                Ok(vec![])
+            };
+        }
+    };
     if !has_v2 {
         return Ok(vec![]);
     }

@@ -70,11 +70,11 @@ pub(crate) fn agy_locator_in(brain_root: &Path, session_id: &str) -> Option<Path
         .join(".system_generated")
         .join("logs");
     let short = logs.join("transcript.jsonl");
-    if short.exists() {
+    if std::fs::File::open(&short).is_ok() {
         return Some(short);
     }
     let full = logs.join("transcript_full.jsonl");
-    if full.exists() {
+    if std::fs::File::open(&full).is_ok() {
         return Some(full);
     }
     None
@@ -400,6 +400,10 @@ mod contract_tests {
         std::fs::remove_dir_all(&temp).ok();
     }
 }
+
+#[cfg(test)]
+#[path = "agy_locator_tests.rs"]
+mod agy_locator_tests;
 
 #[cfg(test)]
 mod file_contract_tests {
