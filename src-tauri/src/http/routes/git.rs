@@ -134,7 +134,17 @@ pub async fn diff(req: &ParsedRequest) -> Response {
     if let Err(response) = require_agent(agent_id) {
         return response;
     }
-    match crate::commands::diff::diff_node_file_against_base(agent_id, file_path).await {
+    let include_large = matches!(
+        req.query_param("include_large").as_deref(),
+        Some("1") | Some("true")
+    );
+    match crate::commands::diff::diff_node_file_against_base(
+        agent_id,
+        file_path,
+        Some(include_large),
+    )
+    .await
+    {
         Ok(diff) => serialized_or_500("200 OK", &diff),
         Err(e) => Response::json_error("500 Internal Server Error", &e),
     }

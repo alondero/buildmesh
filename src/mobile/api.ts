@@ -386,8 +386,9 @@ export async function gitBranch(agentId: number, signal?: AbortSignal): Promise<
 export async function diffFile(
   agentId: number,
   filePath: string,
+  includeLarge = false,
 ): Promise<DiffResult> {
-  const q = `path=${encodeURIComponent(filePath)}`;
+  const q = `path=${encodeURIComponent(filePath)}${includeLarge ? '&include_large=1' : ''}`;
   return (await apiFetch(`/api/agents/${agentId}/diff?${q}`)).json();
 }
 

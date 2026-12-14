@@ -28,7 +28,11 @@ interface SemanticTurnBannerProps {
 }
 
 export function SemanticTurnBanner({ turn, isActive, onResolve, onFinish }: SemanticTurnBannerProps) {
-  const [diffCounts, setDiffCounts] = useState<{ additions: number; deletions: number } | null>(null);
+  const [diffCounts, setDiffCounts] = useState<{
+    additions: number;
+    deletions: number;
+    largeFiles: number;
+  } | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const detailsId = useId();
   const toggleRef = useRef<HTMLButtonElement>(null);
@@ -49,7 +53,11 @@ export function SemanticTurnBanner({ turn, isActive, onResolve, onFinish }: Sema
     void diffNodeCountsAgainstBase(turn.node_id, controller.signal)
       .then((counts) => {
         if (controller.signal.aborted) return;
-        setDiffCounts({ additions: counts.additions, deletions: counts.deletions });
+        setDiffCounts({
+          additions: counts.additions,
+          deletions: counts.deletions,
+          largeFiles: counts.large_files ?? 0,
+        });
       })
       .catch(() => {
         // Diff stats are enrichment; the action remains usable when the repo
@@ -96,7 +104,13 @@ export function SemanticTurnBanner({ turn, isActive, onResolve, onFinish }: Sema
   const isFinished = turn.kind === 'turn_finished';
   const approveLabel = turn.kind === 'command_confirmation' ? 'Approve (Y)' : 'Allow (Y)';
   const rejectLabel = turn.kind === 'command_confirmation' ? 'Deny (N)' : 'Reject (N)';
-  const countsSuffix = diffCounts ? ` (+${diffCounts.additions} -${diffCounts.deletions})` : '';
+  const countsSuffix = diffCounts
+    ? ` (+${diffCounts.additions} -${diffCounts.deletions}${
+        diffCounts.largeFiles > 0
+          ? `; ${diffCounts.largeFiles} large file${diffCounts.largeFiles === 1 ? '' : 's'} excluded`
+          : ''
+      })`
+    : '';
   const hasDescription = turn.description.trim().length > 0;
   const detailText = hasDescription
     ? `${turn.description}${countsSuffix}`
@@ -119,7 +133,7 @@ export function SemanticTurnBanner({ turn, isActive, onResolve, onFinish }: Sema
     >
       <div className="flex min-h-9 items-center gap-2 px-2 py-0.5">
         <span className="min-w-0 flex-1 truncate font-medium" title={turn.description}>
-          {turn.description}{diffCounts && ` (+${diffCounts.additions} -${diffCounts.deletions})`}
+          {turn.description}{countsSuffix}
         </span>
         <button
           ref={toggleRef}

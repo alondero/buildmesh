@@ -156,7 +156,7 @@ describe('ProjectFilesTab (#376)', () => {
     render(<ProjectFilesTab />);
     fireEvent.click(await screen.findByRole('treeitem', { name: /app.ts/ }));
     await waitFor(() => expect(useUIStore.getState().activeDiffFile).toMatchObject({ filePath: 'app.ts', rootPath: '/repo', source: 'head' }));
-    expect(invoke).toHaveBeenCalledWith('diff_file_against_head', {sessionPath:'/repo',filePath:'app.ts'});
+    expect(invoke).toHaveBeenCalledWith('diff_file_against_head', {sessionPath:'/repo',filePath:'app.ts',includeLargeFiles:false});
     expect(vi.mocked(invoke).mock.calls.some(([cmd]) => cmd === 'open_in_editor')).toBe(false);
     fireEvent.click(screen.getByRole('treeitem', { name: /readme.md/ }));
     await waitFor(() => expect(invoke).toHaveBeenCalledWith('open_in_editor', {path:'/repo/readme.md'}));

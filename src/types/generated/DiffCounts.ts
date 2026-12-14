@@ -9,4 +9,4 @@
  * Generated to src/types/generated/DiffCounts.ts. `usize` counters carry
  * `#[ts(as = "i32")]` so they emit `number`.
  */
-export type DiffCounts = { additions: number, deletions: number, };
+export type DiffCounts = { additions: number, deletions: number, large_files: number, };

@@ -84,7 +84,7 @@ describe('FileTree git status reconciliation', () => {
     expect(row.textContent).toContain('M');
     fireEvent.click(row);
     await waitFor(() => expect(invoke).toHaveBeenCalledWith('diff_file_against_head', {
-      sessionPath: queryPath, filePath: changed.path,
+      sessionPath: queryPath, filePath: changed.path, includeLargeFiles: false,
     }));
     await waitFor(() => expect(selected).toHaveBeenCalledWith(tree.children[0].path, DIFF, changed.path));
     statuses = [{ ...changed, status: 'added' }];
@@ -142,6 +142,7 @@ describe('FileTree git status reconciliation', () => {
       expect(invoke).toHaveBeenCalledWith('diff_file_against_head', {
         sessionPath: '/repo',
         filePath: 'src/app.ts',
+        includeLargeFiles: false,
       })
     );
     await waitFor(() => expect(onChangedFileSelect).toHaveBeenCalledWith('/repo/src/app.ts', DIFF, 'src/app.ts'));
@@ -237,6 +238,7 @@ describe('FileTree git status reconciliation', () => {
       expect(invoke).toHaveBeenCalledWith('diff_file_against_head', {
         sessionPath: '/repo',
         filePath: 'src/app.ts',
+        includeLargeFiles: false,
       }),
     );
     // Toast surfaces the failure (provider + message + severity match

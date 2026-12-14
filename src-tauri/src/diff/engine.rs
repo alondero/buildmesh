@@ -17,7 +17,7 @@ use crate::models::{DiffCounts, DiffHunk, DiffLine, DiffResult, FileDiff};
 use super::cancel::cancel_requested;
 #[cfg(test)] // allow-test-in-production: the legacy whole-hunk renderer is a test seam.
 use super::highlight::highlight_content;
-use super::highlight::highlight_group_lines;
+use super::highlight::highlight_group_lines_cancellable;
 use super::DiffError;
 
 #[cfg(test)]
@@ -29,6 +29,15 @@ mod tests;
 /// diff view, so the user sees the change with enough surrounding code to
 /// orient themselves but is not flooded with the whole file.
 pub const CONTEXT_LINES: usize = 3;
+
+pub const MAX_DIFF_COMBINED_BYTES: usize = 2 * 1024 * 1024;
+
+pub const MAX_DIFF_COMBINED_LINES: usize = 20_000;
+
+pub(crate) fn count_lines(bytes: &[u8]) -> usize {
+    let newlines = bytes.iter().filter(|b| **b == b'\n').count();
+    newlines + usize::from(!bytes.is_empty() && bytes.last() != Some(&b'\n'))
+}
 
 /// Compute a diff between two strings, returning DiffLine structs
 pub fn compute_file_diff(old_content: &str, new_content: &str) -> Vec<DiffLine> {
@@ -199,18 +208,19 @@ pub enum HunkHighlight {
 /// a test-only seam behind [`HunkHighlight::Sides`], which does not exist in
 /// production builds.
 pub fn build_hunk(group: &[DiffLine], highlight_path: &str) -> DiffHunk {
-    build_hunk_with(group, highlight_path, HunkHighlight::LinesOnly)
+    build_hunk_with(group, highlight_path, HunkHighlight::LinesOnly, None)
+        .expect("building a hunk without a cancel token cannot be cancelled")
 }
 
 /// Build a single DiffHunk with an explicit hunk-rendering seam.
 ///
 /// Production constructs only [`HunkHighlight::LinesOnly`]; the `Sides`
-/// branch exists for tests that measure the legacy payload.
 pub fn build_hunk_with(
     group: &[DiffLine],
     highlight_path: &str,
     whole_hunk_html: HunkHighlight,
-) -> DiffHunk {
+    cancel: Option<&AtomicBool>,
+) -> Result<DiffHunk, DiffError> {
     #[cfg(test)]
     // allow-test-in-production: the hunk counter is the seam the counts-only read is measured with.
     super::work_metrics::hunk();
@@ -233,8 +243,8 @@ pub fn build_hunk_with(
     let new_start = group.iter().find_map(|l| l.new_num).unwrap_or(0);
     let old_lines = group.iter().filter(|l| l.line_type == "remove").count();
     let new_lines = group.iter().filter(|l| l.line_type == "add").count();
-    let lines_highlighted = highlight_group_lines(group, highlight_path);
-    DiffHunk {
+    let lines_highlighted = highlight_group_lines_cancellable(group, highlight_path, cancel)?;
+    Ok(DiffHunk {
         old_start,
         old_lines,
         new_start,
@@ -243,7 +253,7 @@ pub fn build_hunk_with(
         new_highlighted: new_hl,
         lines: group.to_vec(),
         lines_highlighted,
-    }
+    })
 }
 
 /// Read a changed file's working-tree bytes and decide whether the delta is
@@ -260,35 +270,79 @@ fn entry_content(root: &Path, entry: &crate::git::diff::DiffEntry) -> (Option<Ve
     (raw, is_binary)
 }
 
+fn file_has_nul_prefix(path: &Path) -> bool {
+    use std::io::Read;
+    let Ok(mut file) = std::fs::File::open(path) else {
+        return false;
+    };
+    let mut buf = [0u8; 8192];
+    let Ok(read) = file.read(&mut buf) else {
+        return false;
+    };
+    buf[..read].contains(&0)
+}
+
+fn metadata_len(path: &Path) -> usize {
+    std::fs::metadata(path)
+        .map(|m| m.len() as usize)
+        .unwrap_or(0)
+}
+
 /// Diff the working directory against the merge-base with `base_ref`, so the
 /// result is everything the agent changed since branching — committed *and*
 /// uncommitted (ADR 0005). `only`, when set, restricts to one repo-relative
 /// path. Files are returned sorted by path for a stable review order.
 ///
-/// `cancel`, when set, is polled between deltas and between per-file hunks;
-/// a flipped flag returns the cancellation sentinel so the calling
-/// `#[command]` wrapper can short-circuit the blocking pool task
-/// (issue #1181).
 pub fn diff_against_base(
     repo_path: &str,
     base_ref: &str,
     only: Option<&str>,
     cancel: Option<&AtomicBool>,
 ) -> Result<DiffResult, DiffError> {
-    diff_against_base_impl(repo_path, base_ref, only, cancel, HunkHighlight::LinesOnly)
+    diff_against_base_impl(
+        repo_path,
+        base_ref,
+        only,
+        cancel,
+        HunkHighlight::LinesOnly,
+        MAX_DIFF_COMBINED_BYTES,
+        MAX_DIFF_COMBINED_LINES,
+        false,
+    )
 }
 
-/// [`diff_against_base`] with an explicit hunk-rendering seam.
+pub fn diff_against_base_with_options(
+    repo_path: &str,
+    base_ref: &str,
+    only: Option<&str>,
+    cancel: Option<&AtomicBool>,
+    include_large: bool,
+) -> Result<DiffResult, DiffError> {
+    diff_against_base_impl(
+        repo_path,
+        base_ref,
+        only,
+        cancel,
+        HunkHighlight::LinesOnly,
+        MAX_DIFF_COMBINED_BYTES,
+        MAX_DIFF_COMBINED_LINES,
+        include_large,
+    )
+}
+
 ///
 /// The production read is the lean `LinesOnly` path. The test-only `Sides`
 /// variant pins the legacy whole-hunk representation for the payload/work
-/// comparison (issue #2726).
+#[allow(clippy::too_many_arguments)]
 fn diff_against_base_impl(
     repo_path: &str,
     base_ref: &str,
     only: Option<&str>,
     cancel: Option<&AtomicBool>,
     hunk_html: HunkHighlight,
+    max_combined_bytes: usize,
+    max_combined_lines: usize,
+    include_large: bool,
 ) -> Result<DiffResult, DiffError> {
     // Reject path traversal at the core so every caller inherits it — the
     // desktop IPC path and the mobile /diff route both land here. The HTTP
@@ -319,18 +373,81 @@ fn diff_against_base_impl(
         if cancel_requested(cancel) {
             return Err(DiffError::Cancelled);
         }
-        let (raw, is_binary) = entry_content(&root, &entry);
         let rel = entry.path;
         let status = entry.status;
         let old_path = entry.old_path;
         let old_content = entry.old_content;
+        let old_bytes = old_content.len();
+        let new_path = root.join(&rel);
+        let new_bytes = metadata_len(&new_path);
 
+        if entry.binary || old_content.as_bytes().contains(&0) {
+            files.push(FileDiff {
+                path: rel,
+                status,
+                old_path,
+                binary: true,
+                old_bytes,
+                new_bytes,
+                ..Default::default()
+            });
+            continue;
+        }
+
+        if !include_large && old_bytes + new_bytes > max_combined_bytes {
+            if file_has_nul_prefix(&new_path) {
+                files.push(FileDiff {
+                    path: rel,
+                    status,
+                    old_path,
+                    binary: true,
+                    old_bytes,
+                    new_bytes,
+                    ..Default::default()
+                });
+            } else {
+                files.push(FileDiff {
+                    path: rel,
+                    status: status.to_string(),
+                    old_path,
+                    large: true,
+                    old_bytes,
+                    new_bytes,
+                    ..Default::default()
+                });
+            }
+            continue;
+        }
+
+        let raw = std::fs::read(&new_path).ok();
+        let is_binary = raw.as_ref().map(|b| b.contains(&0)).unwrap_or(false);
         if is_binary {
             files.push(FileDiff {
                 path: rel,
                 status,
                 old_path,
                 binary: true,
+                old_bytes,
+                new_bytes: raw.as_ref().map(|b| b.len()).unwrap_or(new_bytes),
+                ..Default::default()
+            });
+            continue;
+        }
+
+        let new_bytes = raw.as_ref().map(|b| b.len()).unwrap_or(new_bytes);
+
+        if !include_large
+            && count_lines(old_content.as_bytes())
+                + raw.as_ref().map(|b| count_lines(b)).unwrap_or(0)
+                > max_combined_lines
+        {
+            files.push(FileDiff {
+                path: rel,
+                status: status.to_string(),
+                old_path,
+                large: true,
+                old_bytes,
+                new_bytes,
                 ..Default::default()
             });
             continue;
@@ -344,20 +461,15 @@ fn diff_against_base_impl(
         let additions = lines.iter().filter(|l| l.line_type == "add").count();
         let deletions = lines.iter().filter(|l| l.line_type == "remove").count();
         let groups = group_into_hunks(&lines, CONTEXT_LINES);
-        // Per-hunk poll — the per-line syntect pass is the costliest step
-        // on a busy worktree, so a single huge file would otherwise pin a
-        // worker for seconds after cancellation. The check is one atomic
-        // load; syntect dominates the cost by orders of magnitude.
         let hunks = groups
             .iter()
             .map(|g| {
                 if cancel_requested(cancel) {
-                    return Err(());
+                    return Err(DiffError::Cancelled);
                 }
-                Ok(build_hunk_with(g, &rel, hunk_html))
+                build_hunk_with(g, &rel, hunk_html, cancel)
             })
-            .collect::<Result<Vec<_>, ()>>()
-            .map_err(|_| DiffError::Cancelled)?;
+            .collect::<Result<Vec<_>, DiffError>>()?;
 
         files.push(FileDiff {
             path: rel,
@@ -367,6 +479,9 @@ fn diff_against_base_impl(
             additions,
             deletions,
             binary: false,
+            large: false,
+            old_bytes,
+            new_bytes,
         });
     }
 
@@ -402,8 +517,25 @@ pub fn diff_counts_against_base(
         if cancel_requested(cancel) {
             return Err(DiffError::Cancelled);
         }
+        if entry.binary || entry.old_content.as_bytes().contains(&0) {
+            continue;
+        }
+        let new_path = root.join(&entry.path);
+        if entry.old_content.len() + metadata_len(&new_path) > MAX_DIFF_COMBINED_BYTES {
+            if !file_has_nul_prefix(&new_path) {
+                counts.large_files += 1;
+            }
+            continue;
+        }
         let (raw, is_binary) = entry_content(&root, &entry);
         if is_binary {
+            continue;
+        }
+        if count_lines(entry.old_content.as_bytes())
+            + raw.as_ref().map(|b| count_lines(b)).unwrap_or(0)
+            > MAX_DIFF_COMBINED_LINES
+        {
+            counts.large_files += 1;
             continue;
         }
         let new_content = raw

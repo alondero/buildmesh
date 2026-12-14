@@ -26,4 +26,4 @@ additions: number, deletions: number,
  * True for binary files — `hunks` is empty and the UI shows a placeholder
  * instead of dumping bytes.
  */
-binary: boolean, };
+binary: boolean, large: boolean, old_bytes: number, new_bytes: number, };

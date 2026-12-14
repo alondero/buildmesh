@@ -20,9 +20,15 @@ use tauri::command;
 // line diff + the per-line syntect pass per hunk are CPU/IO work that
 // would otherwise park a Tauri async worker.
 #[command]
-pub async fn diff_files(old_path: String, new_path: String) -> Result<DiffResult, String> {
+pub async fn diff_files(
+    old_path: String,
+    new_path: String,
+    include_large_files: Option<bool>,
+) -> Result<DiffResult, String> {
+    let include_large = include_large_files.unwrap_or(false);
     crate::commands::run_blocking("diff_files", move || {
-        crate::diff::diff_files(&old_path, &new_path).map_err(|error| error.to_string())
+        crate::diff::diff_files(&old_path, &new_path, include_large)
+            .map_err(|error| error.to_string())
     })
     .await
 }
@@ -33,9 +39,12 @@ pub async fn diff_files(old_path: String, new_path: String) -> Result<DiffResult
 pub async fn diff_file_against_head(
     session_path: String,
     file_path: String,
+    include_large_files: Option<bool>,
 ) -> Result<DiffResult, String> {
+    let include_large = include_large_files.unwrap_or(false);
     crate::commands::run_blocking("diff_file_against_head", move || {
-        crate::diff::file_against_head(&session_path, &file_path).map_err(|error| error.to_string())
+        crate::diff::file_against_head(&session_path, &file_path, include_large)
+            .map_err(|error| error.to_string())
     })
     .await
 }
@@ -75,9 +84,11 @@ pub async fn diff_node_against_base(node_id: i64) -> Result<DiffResult, String> 
 pub async fn diff_node_file_against_base(
     node_id: i64,
     file_path: String,
+    include_large_files: Option<bool>,
 ) -> Result<DiffResult, String> {
+    let include_large = include_large_files.unwrap_or(false);
     crate::commands::run_blocking("diff_node_file_against_base", move || {
-        crate::diff::node_file_change_set(node_id, &file_path)
+        crate::diff::node_file_change_set(node_id, &file_path, include_large)
             .map(|files| DiffResult { files })
             .map_err(|error| error.to_string())
     })

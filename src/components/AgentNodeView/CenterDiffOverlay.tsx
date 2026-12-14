@@ -193,14 +193,17 @@ function CenterHeadBaseDiff({ diff, closeDiff, parentLabel }: DiffBranchProps<Fi
   // or a burst of GIT_CHANGED events) can't overwrite the newest result.
   const reqId = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
+  const includeLargeRef = useRef(false);
 
   const fetchDiff = useCallback(
-    (opts?: { background?: boolean }) => {
+    (opts?: { background?: boolean; includeLarge?: boolean }) => {
       const myId = ++reqId.current;
       // Abort the prior fetch (if any) before kicking off a new one.
       abortRef.current?.abort();
       const controller = new AbortController();
       abortRef.current = controller;
+      if (opts?.includeLarge) includeLargeRef.current = true;
+      const includeLarge = includeLargeRef.current;
       if (!opts?.background) {
         setFiles(null);
         // A new explicit load is the user's "I'm paying attention now"
@@ -212,9 +215,9 @@ function CenterHeadBaseDiff({ diff, closeDiff, parentLabel }: DiffBranchProps<Fi
       setError(null);
       const promise: Promise<DiffResult> =
         diff.source === 'base' && diff.nodeId !== null
-          ? diffNodeFileAgainstBase(diff.nodeId, diff.filePath, controller.signal)
-          : diffFileAgainstHead(diff.rootPath, diff.filePath);
-      promise
+          ? diffNodeFileAgainstBase(diff.nodeId, diff.filePath, controller.signal, includeLarge)
+          : diffFileAgainstHead(diff.rootPath, diff.filePath, includeLarge);
+      return promise
         .then((d) => {
           if (reqId.current !== myId) return;
           setFiles(d.files);
@@ -229,6 +232,9 @@ function CenterHeadBaseDiff({ diff, closeDiff, parentLabel }: DiffBranchProps<Fi
           // fetch — surface it as nothing so a background-refresh
           // abort doesn't masquerade as a real failure.
           if (controller.signal.aborted) return;
+          if (opts?.includeLarge) {
+            throw e;
+          }
           if (opts?.background) {
             // The diff is still showing the last-successful result;
             // surface the failure as a non-blocking chip so the user
@@ -241,6 +247,17 @@ function CenterHeadBaseDiff({ diff, closeDiff, parentLabel }: DiffBranchProps<Fi
         });
     },
     [diff.source, diff.nodeId, diff.filePath, diff.rootPath],
+  );
+
+  useEffect(() => {
+    includeLargeRef.current = false;
+  }, [diff.filePath, diff.source, diff.nodeId, diff.rootPath]);
+
+  const loadLargeFile = useCallback(
+    async (_path: string) => {
+      await fetchDiff({ background: true, includeLarge: true });
+    },
+    [fetchDiff],
   );
 
   useEffect(() => {
@@ -443,7 +460,12 @@ function CenterHeadBaseDiff({ diff, closeDiff, parentLabel }: DiffBranchProps<Fi
                     </span>
                   </div>
                 )}
-                <Diff files={files} mode={viewMode} onModeChange={setViewMode} />
+                <Diff
+                  files={files}
+                  mode={viewMode}
+                  onModeChange={setViewMode}
+                  onLoadLargeFile={loadLargeFile}
+                />
               </div>
             </div>
           </div>
@@ -480,6 +502,9 @@ function buildDiffClipboardText(
     if (f.old_path && f.old_path !== f.path) {
       lines.push(`rename from ${f.old_path}`);
       lines.push(`rename to ${f.path}`);
+    }
+    if (f.large) {
+      lines.push(`(large file: full diff not loaded; ${f.old_bytes} -> ${f.new_bytes} bytes)`);
     }
     for (const h of f.hunks) {
       lines.push(`@@ -${h.old_start},${h.old_lines} +${h.new_start},${h.new_lines} @@`);

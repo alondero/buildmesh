@@ -73,6 +73,9 @@ const DIFF: DiffResult = {
       additions: 1,
       deletions: 1,
       binary: false,
+      large: false,
+      old_bytes: 10,
+      new_bytes: 10,
       hunks: [
         {
           old_start: 1,
@@ -134,8 +137,46 @@ describe('CenterDiffOverlay (#379)', () => {
       expect(invoke).toHaveBeenCalledWith('diff_node_file_against_base', {
         nodeId: 7,
         filePath: 'src/app.ts',
+        includeLargeFiles: false,
       });
     });
+  });
+
+  it('loads a large file\'s full diff on demand with includeLargeFiles (issue 2020)', async () => {
+    const largeDiff: DiffResult = {
+      files: [
+        {
+          ...DIFF.files[0],
+          hunks: [],
+          additions: 0,
+          deletions: 0,
+          large: true,
+          old_bytes: 4 * 1024 * 1024,
+          new_bytes: 4 * 1024 * 1024,
+        },
+      ],
+    };
+    vi.mocked(invoke).mockImplementation((cmd: string, args?: unknown) => {
+      if (cmd === 'diff_node_file_against_base') {
+        const includeLarge = (args as { includeLargeFiles?: boolean })?.includeLargeFiles;
+        return Promise.resolve(includeLarge ? DIFF : largeDiff);
+      }
+      return Promise.resolve({});
+    });
+
+    render(<CenterDiffOverlay diff={BASE_CTX} />);
+    expect(await screen.findByRole('button', { name: /load full diff/i })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /load full diff/i }));
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith('diff_node_file_against_base', {
+        nodeId: 7,
+        filePath: 'src/app.ts',
+        includeLargeFiles: true,
+      }),
+    );
+    expect(await screen.findByText('new')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /load full diff/i })).toBeNull();
   });
 
   it('fetches the uncommitted diff for a head-source context', async () => {
@@ -145,6 +186,7 @@ describe('CenterDiffOverlay (#379)', () => {
       expect(invoke).toHaveBeenCalledWith('diff_file_against_head', {
         sessionPath: '/repo',
         filePath: 'src/app.ts',
+        includeLargeFiles: false,
       });
     });
   });

@@ -81,11 +81,43 @@ impl std::error::Error for DiffError {}
 ///
 /// Offloaded by the caller: the file reads and the per-line syntect pass per
 /// hunk are CPU/IO work that would otherwise park a Tauri async worker
-/// (issue #762).
-pub fn diff_files(old_path: &str, new_path: &str) -> Result<DiffResult, DiffError> {
+pub fn diff_files(
+    old_path: &str,
+    new_path: &str,
+    include_large: bool,
+) -> Result<DiffResult, DiffError> {
+    let old_bytes = metadata_len_of(old_path);
+    let new_bytes = metadata_len_of(new_path);
+    if !include_large && old_bytes + new_bytes > engine::MAX_DIFF_COMBINED_BYTES {
+        return Ok(DiffResult {
+            files: vec![FileDiff {
+                path: new_path.to_string(),
+                large: true,
+                old_bytes,
+                new_bytes,
+                ..Default::default()
+            }],
+        });
+    }
     let old_content = std::fs::read_to_string(old_path).unwrap_or_default();
     let new_content = std::fs::read_to_string(new_path).unwrap_or_default();
+    if !include_large
+        && engine::count_lines(old_content.as_bytes()) + engine::count_lines(new_content.as_bytes())
+            > engine::MAX_DIFF_COMBINED_LINES
+    {
+        return Ok(DiffResult {
+            files: vec![FileDiff {
+                path: new_path.to_string(),
+                large: true,
+                old_bytes: old_content.len(),
+                new_bytes: new_content.len(),
+                ..Default::default()
+            }],
+        });
+    }
     let lines = engine::compute_file_diff(&old_content, &new_content);
+    let additions = lines.iter().filter(|l| l.line_type == "add").count();
+    let deletions = lines.iter().filter(|l| l.line_type == "remove").count();
     let groups = engine::group_into_hunks(&lines, engine::CONTEXT_LINES);
     let hunks = groups
         .iter()
@@ -96,20 +128,58 @@ pub fn diff_files(old_path: &str, new_path: &str) -> Result<DiffResult, DiffErro
         files: vec![FileDiff {
             path: new_path.to_string(),
             hunks,
+            additions,
+            deletions,
+            old_bytes: old_content.len(),
+            new_bytes: new_content.len(),
             ..Default::default()
         }],
     })
 }
 
 /// Diff a single file against `HEAD`.
-pub fn file_against_head(repo_path: &str, file_path: &str) -> Result<DiffResult, DiffError> {
+pub fn file_against_head(
+    repo_path: &str,
+    file_path: &str,
+    include_large: bool,
+) -> Result<DiffResult, DiffError> {
     let head = crate::git::diff::head_file_at(repo_path, file_path)
         .map_err(|e| DiffError::Git(e.to_string()))?;
 
+    let old_content = head.content.as_deref().unwrap_or("");
+    let new_bytes = metadata_len_of(head.root.join(file_path));
+    if !include_large && old_content.len() + new_bytes > engine::MAX_DIFF_COMBINED_BYTES {
+        return Ok(DiffResult {
+            files: vec![FileDiff {
+                path: file_path.to_string(),
+                large: true,
+                old_bytes: old_content.len(),
+                new_bytes,
+                ..Default::default()
+            }],
+        });
+    }
+
     let current_content = std::fs::read_to_string(head.root.join(file_path)).unwrap_or_default();
 
-    let old_content = head.content.as_deref().unwrap_or("");
+    if !include_large
+        && engine::count_lines(old_content.as_bytes())
+            + engine::count_lines(current_content.as_bytes())
+            > engine::MAX_DIFF_COMBINED_LINES
+    {
+        return Ok(DiffResult {
+            files: vec![FileDiff {
+                path: file_path.to_string(),
+                large: true,
+                old_bytes: old_content.len(),
+                new_bytes: current_content.len(),
+                ..Default::default()
+            }],
+        });
+    }
     let lines = engine::compute_file_diff(old_content, &current_content);
+    let additions = lines.iter().filter(|l| l.line_type == "add").count();
+    let deletions = lines.iter().filter(|l| l.line_type == "remove").count();
     let groups = engine::group_into_hunks(&lines, engine::CONTEXT_LINES);
     let hunks = groups
         .iter()
@@ -120,9 +190,19 @@ pub fn file_against_head(repo_path: &str, file_path: &str) -> Result<DiffResult,
         files: vec![FileDiff {
             path: file_path.to_string(),
             hunks,
+            additions,
+            deletions,
+            old_bytes: old_content.len(),
+            new_bytes: current_content.len(),
             ..Default::default()
         }],
     })
+}
+
+fn metadata_len_of(path: impl AsRef<std::path::Path>) -> usize {
+    std::fs::metadata(path)
+        .map(|m| m.len() as usize)
+        .unwrap_or(0)
 }
 
 /// Every file an Agent Node changed since it branched — committed *and*
@@ -134,12 +214,15 @@ pub fn file_against_head(repo_path: &str, file_path: &str) -> Result<DiffResult,
 /// The walk is cancellable: a fresher request for the same node flips the
 /// prior flag, so a stale walk exits at its next poll (issue #1181).
 pub fn node_change_set(node_id: i64) -> Result<Vec<FileDiff>, DiffError> {
-    node_change_set_of(node_id, None)
+    node_change_set_of(node_id, None, false)
 }
 
-/// One file of an Agent Node's change set.
-pub fn node_file_change_set(node_id: i64, file_path: &str) -> Result<Vec<FileDiff>, DiffError> {
-    node_change_set_of(node_id, Some(file_path))
+pub fn node_file_change_set(
+    node_id: i64,
+    file_path: &str,
+    include_large: bool,
+) -> Result<Vec<FileDiff>, DiffError> {
+    node_change_set_of(node_id, Some(file_path), include_large)
 }
 
 /// The files an Agent Node changed since it branched — committed *and*
@@ -181,15 +264,28 @@ pub fn node_change_counts(node_id: i64) -> Result<DiffCounts, DiffError> {
 }
 
 /// The change set of a node, optionally restricted to one path.
-fn node_change_set_of(node_id: i64, only: Option<&str>) -> Result<Vec<FileDiff>, DiffError> {
+fn node_change_set_of(
+    node_id: i64,
+    only: Option<&str>,
+    include_large: bool,
+) -> Result<Vec<FileDiff>, DiffError> {
     let token = cancel::acquire_diff_cancel(node_id);
     let _guard = cancel::DiffCancelGuard::new(node_id, Arc::clone(&token));
     if token.load(Ordering::SeqCst) {
         return Err(DiffError::Cancelled);
     }
     let baseline = node_baseline(node_id)?;
-    let result =
-        engine::diff_against_base(&baseline.repo_path, &baseline.base_ref, only, Some(&token))?;
+    let result = if include_large {
+        engine::diff_against_base_with_options(
+            &baseline.repo_path,
+            &baseline.base_ref,
+            only,
+            Some(&token),
+            true,
+        )?
+    } else {
+        engine::diff_against_base(&baseline.repo_path, &baseline.base_ref, only, Some(&token))?
+    };
     Ok(result.files)
 }
 
