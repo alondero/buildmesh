@@ -11,13 +11,14 @@ fn id_and_ui_metadata() {
 }
 
 #[test]
-fn spawn_recipe_is_bare_dsh_with_per_platform_shell() {
+fn spawn_recipe_bakes_profile_web_with_free_port_and_per_platform_shell() {
     for platform in [Platform::Linux, Platform::Macos] {
         let recipe = DSH.spawn_recipe(platform, EnvType::Windows);
         assert_eq!(recipe.binary, "dsh");
-        assert!(
-            recipe.base_args.is_empty(),
-            "no profile / no app args while gated; got {:?}",
+        assert_eq!(
+            recipe.base_args,
+            vec!["--profile", "web", "--port", "0"],
+            "bare dsh exits with `--profile <name> is required`; got {:?}",
             recipe.base_args
         );
         assert!(recipe.trailing_args.is_empty());
@@ -30,9 +31,59 @@ fn spawn_recipe_is_bare_dsh_with_per_platform_shell() {
     }
     let win_recipe = DSH.spawn_recipe(Platform::Windows, EnvType::Windows);
     assert_eq!(win_recipe.binary, "dsh");
-    assert!(win_recipe.base_args.is_empty());
+    assert_eq!(
+        win_recipe.base_args,
+        vec!["--profile", "web", "--port", "0"]
+    );
     assert!(win_recipe.trailing_args.is_empty());
     assert!(matches!(win_recipe.windows_shell, WindowsShell::Cmd));
+}
+
+fn prepare_with_extra_args(extra_args: &str) -> crate::agent::launch::PreparedHarnessLaunch {
+    let config = crate::agent::capabilities::ResolvedAgentConfig {
+        model: None,
+        effort: None,
+        extra_args: Some(extra_args.to_string()),
+        permission_mode: None,
+        agent: None,
+    };
+    DSH.prepare_launch(HarnessLaunchInput {
+        routing: None,
+        node_id: None,
+        platform: Platform::Linux,
+        runtime: EnvType::Windows,
+        session: SessionIdModeRef::None,
+        config: &config,
+        prefill: None,
+        sandbox: false,
+    })
+}
+
+#[test]
+fn prepare_launch_lets_extra_args_override_the_baked_profile() {
+    let prepared = prepare_with_extra_args("--profile tui");
+    assert_eq!(prepared.recipe.base_args, vec!["--profile", "tui"]);
+
+    let prepared = prepare_with_extra_args("--profile=custom --patch ./extra.yml");
+    assert_eq!(
+        prepared.recipe.base_args,
+        vec!["--profile", "custom", "--patch", "./extra.yml"]
+    );
+
+    let prepared = prepare_with_extra_args("--profile web --port 3099");
+    assert_eq!(
+        prepared.recipe.base_args,
+        vec!["--profile", "web", "--port", "3099"]
+    );
+}
+
+#[test]
+fn prepare_launch_without_profile_override_keeps_baked_profile_and_quoting() {
+    let prepared = prepare_with_extra_args("--contract 'two words'");
+    assert_eq!(
+        prepared.recipe.base_args,
+        vec!["--profile", "web", "--port", "0", "--contract", "two words"]
+    );
 }
 
 #[test]
@@ -76,6 +127,11 @@ fn default_prepare_emits_no_session_id_or_model() {
     let prepared = DSH.prepare_launch(input);
     assert_eq!(prepared.recipe.binary, "dsh");
     let args = &prepared.recipe.base_args;
+    assert!(
+        args.windows(2)
+            .any(|w| w[0] == "--profile" && w[1] == "web"),
+        "baked `--profile web` must survive prepare_launch; got {args:?}"
+    );
     assert!(
         !args.iter().any(|a| a == "--session-id"),
         "--session-id must not be in the recipe when supports_resume = false; \

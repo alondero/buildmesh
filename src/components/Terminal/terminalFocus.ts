@@ -1,3 +1,8 @@
+import { diffLensDiverged } from '../../hooks/useScope';
+import { useAgentNodeStore } from '../../stores/agentNodeStore';
+import { useMeshStore } from '../../stores/meshStore';
+import { useUIStore } from '../../stores/uiStore';
+
 /**
  * Whether a terminal that has just finished attaching may take keyboard focus.
  *
@@ -13,8 +18,18 @@ export interface DeferredTerminalFocus {
   target: Element | null;
 }
 
-export function rememberTerminalFocusRequest(): DeferredTerminalFocus {
-  return { target: document.activeElement };
+export function terminalRemainsCovered(): boolean {
+  const ui = useUIStore.getState();
+  if (ui.activeCircuitEditorId !== null) return true;
+  const diff = ui.activeDiffFile;
+  if (!diff) return false;
+  return !diffLensDiverged(
+    {
+      activeNodeId: useAgentNodeStore.getState().activeNodeId,
+      selectedMeshId: useMeshStore.getState().selectedMeshId,
+    },
+    diff,
+  );
 }
 
 export function shouldAdoptTerminalFocus(

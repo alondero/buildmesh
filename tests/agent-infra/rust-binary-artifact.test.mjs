@@ -39,6 +39,20 @@ test('Rust test jobs restore the binary artifact instead of the Cargo target cac
   }
 });
 
+test('rust-build lints with strict Clippy before packaging the test binaries (#1491)', () => {
+  const build = jobBlock('rust-build');
+  const clippy = build.indexOf('cargo clippy --locked --all-targets -- -D warnings');
+  assert.notEqual(clippy, -1, 'rust-build does not run strict Clippy over all targets');
+  assert.ok(build.includes('components: clippy'), 'rust-build does not install the clippy component (dtolnay installs a minimal profile)');
+  assert.ok(clippy > build.indexOf('npm run build:mobile'), 'strict Clippy must run after the mobile bundle it embeds');
+  assert.ok(clippy < build.indexOf('package-rust-test-binaries.mjs'), 'strict Clippy must run before the test binaries are packaged');
+  assert.match(
+    jobBlock('rust-bindings').match(/needs: \[[^\]]*\]/)?.[0] ?? '',
+    /rust-build/,
+    '`rust-bindings` no longer requires `rust-build`, so strict Clippy would run off the merge path',
+  );
+});
+
 test('the non-shard pass runs export and integration binaries directly', () => {
   assert.ok(jobBlock('rust-nonshard').includes('run-rust-nonshard.mjs'), 'rust-nonshard does not use the direct test-binary runner');
 });

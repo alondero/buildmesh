@@ -1171,6 +1171,10 @@ pub fn active_node_branches(nodes: &[AgentNode]) -> Vec<String> {
 mod host_path_cache_tests;
 
 #[cfg(test)]
+#[path = "host_path_tests.rs"]
+mod host_path_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -1411,34 +1415,6 @@ mod tests {
     // `to_host_path` panicked on the bare string `/mnt/` (no drive letter).
     // These tests pin the consolidated behavior so a regression on either
     // axis fails fast.
-
-    /// Generic-drive detection — `D:\Code\MyRepo` must become
-    /// `/mnt/d/Code/MyRepo`, not silently fall through (issue #1226 step 1).
-    #[test]
-    fn windows_to_wsl_converts_any_drive_letter() {
-        // Each drive letter A..Z round-trips on a distinct body so a
-        // copy-paste in the test can't hide a drive-stripping bug.
-        for (drive_letter, drive_path) in [
-            ('D', r"D:\Code\MyRepo"),
-            ('E', r"E:\proj"),
-            ('F', r"F:\src\repo"),
-            ('Z', r"Z:\very\deep\nested\dir"),
-        ] {
-            // `after` in `windows_to_wsl` starts at byte `colon_pos + 1`,
-            // so slice from index 2 to keep the leading separator.
-            let expected = format!(
-                "/mnt/{}{}",
-                drive_letter.to_ascii_lowercase(),
-                &drive_path[2..].replace('\\', "/")
-            );
-            assert_eq!(windows_to_wsl(drive_path), expected);
-        }
-        // Forward slashes are accepted too (`D:/Code/MyRepo` — what some
-        // tools serialize). The output must still be POSIX.
-        assert_eq!(windows_to_wsl("D:/Code/MyRepo"), "/mnt/d/Code/MyRepo");
-        // Mixed-case drive letter is lowercased; the body is verbatim.
-        assert_eq!(windows_to_wsl("d:\\Code\\MyRepo"), "/mnt/d/Code/MyRepo");
-    }
 
     /// Case preservation — only the drive letter is case-folded; directory
     /// names are byte-for-byte from the input. A case-sensitive DrvFs mount

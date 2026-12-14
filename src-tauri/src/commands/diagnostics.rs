@@ -108,6 +108,7 @@ async fn reset_renderer_frame_pipeline_inner(app: tauri::AppHandle) -> Result<()
     Ok(())
 }
 
+#[cfg(any(windows, test))]
 async fn restore_visibility_with_retries<Op, Fut>(mut restore: Op) -> Result<(), String>
 where
     Op: FnMut() -> Fut,
@@ -132,6 +133,7 @@ where
     }
 }
 
+#[cfg(any(windows, test))]
 fn restore_retry_delay(failures: u32) -> std::time::Duration {
     let step = failures.saturating_sub(1).min(4);
     std::time::Duration::from_millis(250u64 << step)

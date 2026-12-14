@@ -462,7 +462,7 @@ export async function runGate(root, gate, base, paths = [], extraEnv = {}, { def
     if (gate.tests === 'rust') env.BUILDMESH_TEST_ARTIFACT_OWNER = '1';
     const commandStarted = Date.now();
     const code = await runGuarded({ minutes: gate.minutes, killGraceSeconds: 2, log, label: gate.id, command, cwd: gate.cwd ? join(root, gate.cwd) : root, env, output: () => {} });
-    result = { ...classify(gate, code, readFileSync(log, 'utf8'), paths), exitCode: code };
+    result = { ...classify(gate, code, readFileSync(log, 'utf8')), exitCode: code };
     if (result.outcome === 'TIMEOUT') {
       // Queueing and prerequisite probes precede the command's deadline.
       // Keep its elapsed time separate from the whole gate's duration.
@@ -503,7 +503,7 @@ async function diagnoseGate(root, gate, row, base, extraEnv = {}, isolationBudge
   row.diagnosed = true;
   row.durationMs += Date.now() - started;
 }
-function classify(gate, code, output, paths) {
+function classify(gate, code, output) {
   if (code === 124) return { outcome: 'TIMEOUT', reason: 'Deadline exceeded; investigate a hang or resource contention before retrying.' };
   if (code === 127) return { outcome: 'BLOCKED', reason: 'The command could not be started.' };
   if (code === 2 && (gate.id === 'known-flakes' || gate.tests === 'rust')) {
@@ -528,23 +528,6 @@ function classify(gate, code, output, paths) {
   if (gate.tests && !count) return gate.emptyOk
     ? { outcome: 'PASS', count: 0, reason: 'No test is related to this diff; npm run verify still runs the full suite.' }
     : { outcome: 'FAIL', count: 0, reason: 'No passing tests were executed (or the reporter format is unrecognised).' };
-  if (gate.warnings) {
-    const diagnostics = output.split('\n').flatMap(line => {
-      try { const message = JSON.parse(line); return message.reason === 'compiler-message' && message.message.level === 'warning' ? [message.message] : []; } catch { return []; }
-    });
-    // The repository has an acknowledged Clippy backlog. Cached dependencies
-    // need not replay warnings; Cargo JSON reports current crate diagnostics.
-    // Cargo writes `file_name` with the host separator, so a Windows span reads
-    // `src\services\reader.rs` and matched no git path until both sides were
-    // folded to slashes — the gate reported PASS for touched-file warnings (#2352).
-    const touchedPaths = new Set(paths.map(path => path.replaceAll('\\', '/')));
-    const touched = diagnostics.filter(message => message.spans.some(span => {
-      const file = span.file_name.replaceAll('\\', '/');
-      return touchedPaths.has(file) || touchedPaths.has(`src-tauri/${file}`);
-    }));
-    if (touched.length) return { outcome: 'FAIL', reason: `${touched.length} Rust warnings in touched files.`, warningCount: diagnostics.length };
-    return { outcome: 'PASS', count, warningCount: diagnostics.length };
-  }
   return { outcome: 'PASS', count };
 }
 // `plan` lets tests substitute fake gates for the real npm/cargo plan; a substituted plan also skips

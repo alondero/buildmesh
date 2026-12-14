@@ -11,7 +11,7 @@ interface NodeClusterProps {
   cluster: NodeActivityCluster;
   meshColor: MeshColor;
   providerList: SpawnOption[];
-  onSelectNode: (nodeId: number, meshId: number) => void;
+  onSelectNode: (nodeId: number, meshId: number, focusTerminal?: boolean) => void;
   onDeleteNode: (e: React.MouseEvent, nodeId: number) => void;
 }
 

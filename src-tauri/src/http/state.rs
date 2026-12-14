@@ -431,6 +431,7 @@ pub(crate) fn enumerate_interfaces() -> Vec<IpAddr> {
 /// the `list_afinet_netifas` IP list with an empty classes map. The bind path
 /// can still proceed with range-heuristic ranking; LAN exposure degrades to
 /// "no gateway awareness" but stays functional (#630 review).
+#[cfg(target_os = "windows")]
 pub(crate) fn enumerate_interfaces_with_classes_fallback(
 ) -> (Vec<IpAddr>, HashMap<IpAddr, interface_rank::IfaceClass>) {
     (enumerate_interfaces(), HashMap::new())

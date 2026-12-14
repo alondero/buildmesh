@@ -613,7 +613,7 @@ describe('MeshItem', () => {
     expect(screen.queryByText('node-a')).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Show agents for my-mesh' }));
     await userEvent.click(screen.getByText('node-a'));
-    expect(props.onActivateNode).toHaveBeenCalledWith(10);
+    expect(props.onActivateNode).toHaveBeenCalledWith(10, true);
   });
 
   it('opens the clicked mesh directory in the native file manager', async () => {

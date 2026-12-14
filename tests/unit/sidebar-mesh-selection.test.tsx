@@ -23,9 +23,11 @@ import { ViewModeSwitcher } from '../../src/components/ViewModeSwitcher/ViewMode
 import { useMeshStore } from '../../src/stores/meshStore';
 import { useUIStore, type ViewMode } from '../../src/stores/uiStore';
 import { useAgentNodeStore } from '../../src/stores/agentNodeStore';
+import { useNodeActivityStore } from '../../src/stores/nodeActivityStore';
 import { executeOmnibarItem } from '../../src/components/CommandOmnibar/omnibarActions';
 import { seedAgentNodes } from './helpers/seedAgentNodes';
 import type { Mesh } from '../../src/types/generated/Mesh';
+import type { AgentNode } from '../../src/types/generated/AgentNode';
 
 // Mutable so the Worktree Manager destination can be exercised: the drift
 // badge that opens it only renders when the Mesh reports drift, which the
@@ -75,6 +77,7 @@ function seed(viewMode: ViewMode, selectedMeshId: number | null) {
   });
   seedAgentNodes([]);
   useAgentNodeStore.setState({ circuitOwnerships: {}, closingNodeIds: new Set(), error: null, activeNodeId: null });
+  useNodeActivityStore.setState({ selections: {}, utilities: {}, terminalFocusRequests: {}, consumedTerminalFocusRequests: {}, groups: [] });
   useUIStore.setState({ viewMode: 'all', lastNonSingleMode: 'all' });
   if (selectedMeshId !== null) useMeshStore.getState().selectMesh(selectedMeshId);
   useUIStore.setState({ viewMode, lastNonSingleMode: viewMode === 'single' ? 'all' : viewMode });
@@ -165,6 +168,41 @@ describe('Sidebar Mesh selection gesture (issue #2072)', () => {
 
     expect(useMeshStore.getState().selectedMeshId).toBe(GAMMA.id);
     expect(useUIStore.getState().viewMode).toBe('mesh');
+  });
+
+  it('clicking a node row requests terminal focus again even when that node is already active', async () => {
+    seed('mesh', ALPHA.id);
+    const agent = {
+      id: 41, mesh_id: ALPHA.id, name: 'implementer', path: '/repos/mesh-alpha', branch: 'main',
+      env: 'wsl', provider: 'anthropic', status: 'running', use_worktree: false, position: 0,
+      created_at: '2026-01-01',
+    } as AgentNode;
+    seedAgentNodes([agent], agent.id);
+    await renderSidebar();
+
+    const row = await screen.findByText('implementer');
+    fireEvent.click(row);
+    expect(useAgentNodeStore.getState().activeNodeId).toBe(agent.id);
+    expect(useNodeActivityStore.getState().terminalFocusRequests[agent.id]?.sequence).toBe(1);
+
+    fireEvent.click(row);
+    expect(useNodeActivityStore.getState().terminalFocusRequests[agent.id]?.sequence).toBe(2);
+  });
+
+  it('keyboard activation of a node name selects it without stealing focus for the terminal', async () => {
+    seed('mesh', ALPHA.id);
+    const agent = {
+      id: 42, mesh_id: ALPHA.id, name: 'implementer', path: '/repos/mesh-alpha', branch: 'main',
+      env: 'wsl', provider: 'anthropic', status: 'running', use_worktree: false, position: 0,
+      created_at: '2026-01-01',
+    } as AgentNode;
+    seedAgentNodes([agent], null);
+    await renderSidebar();
+
+    const name = await screen.findByRole('button', { name: 'Select implementer' });
+    fireEvent.keyDown(name, { key: 'Enter' });
+    expect(useAgentNodeStore.getState().activeNodeId).toBe(agent.id);
+    expect(useNodeActivityStore.getState().terminalFocusRequests[agent.id]).toBeUndefined();
   });
 
   it('picking a Mesh from All Nodes selects it and returns the canvas to its Mesh Grid', async () => {

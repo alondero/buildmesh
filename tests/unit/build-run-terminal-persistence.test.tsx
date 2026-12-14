@@ -57,6 +57,7 @@ const terminalInstances: Array<{
   dispose: ReturnType<typeof vi.fn>;
   refresh: ReturnType<typeof vi.fn>;
   scrollToBottom: ReturnType<typeof vi.fn>;
+  focus: ReturnType<typeof vi.fn>;
   rows: number;
   cols: number;
   element: HTMLElement | null;
@@ -696,6 +697,42 @@ describe('BuildRunTerminal component — survival of the user-reported bug', () 
     expect(closeCalls).toHaveLength(0);
 
     unmount2();
+  });
+
+  it('defers explicit focus while a preserved xterm is reattaching to a new pane', async () => {
+    const { BuildRunTerminal } = await import('../../src/components/Terminal/BuildRunTerminal');
+    const { render, waitFor, act } = await import('@testing-library/react');
+
+    const first = render(<BuildRunTerminal sessionId={51} mode="terminal" useWorktree={true} focusOnAttach={false} />);
+    await waitFor(() => expect(buildRunTerminalManager.getInstance(51, 'terminal', true)?.attachedContainer).not.toBeNull());
+    const inst = buildRunTerminalManager.getInstance(51, 'terminal', true);
+    if (!inst) throw new Error('build-run terminal instance was not created');
+    first.unmount();
+    expect(inst.attachedContainer).toBeNull();
+    vi.mocked(inst.term.focus).mockClear();
+
+    let releaseGate: () => void = () => {};
+    const gate = new Promise<void>((resolve) => { releaseGate = resolve; });
+    const attach = buildRunTerminalManager.attach.bind(buildRunTerminalManager);
+    const spy = vi.spyOn(buildRunTerminalManager, 'attach').mockImplementation(async (sessionId, mode, useWorktree, container, signal, foreground) => {
+      await gate;
+      return attach(sessionId, mode, useWorktree, container, signal, foreground);
+    });
+    try {
+      const view = render(<BuildRunTerminal sessionId={51} mode="terminal" useWorktree={true} focusOnAttach={false} focusRequest={0} />);
+      await act(async () => {
+        view.rerender(<BuildRunTerminal sessionId={51} mode="terminal" useWorktree={true} focusOnAttach={false} focusRequest={1} />);
+      });
+      expect(inst.term.focus).not.toHaveBeenCalled();
+
+      releaseGate();
+      await waitFor(() => expect(inst.term.focus).toHaveBeenCalled());
+      expect(inst.attachedContainer).not.toBeNull();
+      view.unmount();
+    } finally {
+      releaseGate();
+      spy.mockRestore();
+    }
   });
 
   it('G: build-run-exited-{sessionId} sentinel marks ptyAlive=false and writes banner if attached', async () => {

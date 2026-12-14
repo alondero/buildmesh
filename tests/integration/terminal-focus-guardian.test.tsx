@@ -20,6 +20,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, act, fireEvent } from '@testing-library/react';
 import { useAgentNodeStore } from '../../src/stores/agentNodeStore';
+import { useNodeActivityStore } from '../../src/stores/nodeActivityStore';
 import { useMeshStore } from '../../src/stores/meshStore';
 import { useUIStore } from '../../src/stores/uiStore';
 
@@ -237,7 +238,8 @@ describe('AgentTerminal focus guardian', () => {
     vi.clearAllMocks();
     seedAgentNodes([RUNNING_NODE], RUNNING_NODE.id);
     useMeshStore.setState({ meshesById: new Map([[MESH.id, MESH]]), selectedMeshId: MESH.id });
-    useUIStore.setState({ dragTargetNodeId: null });
+    useUIStore.setState({ dragTargetNodeId: null, activeDiffFile: null, activeCircuitEditorId: null });
+    useNodeActivityStore.setState({ selections: {}, utilities: {}, terminalFocusRequests: {}, consumedTerminalFocusRequests: {}, groups: [] });
     terminalManager.dispose(RUNNING_NODE.id);
     // jsdom's hasFocus() can be unreliable across versions; pin it true so the
     // guardian's "window still focused" guard doesn't gate the test.
@@ -508,6 +510,122 @@ describe('AgentTerminal focus guardian', () => {
       await pending.release();
       previous.remove();
     }
+  });
+
+  it('judges a stale deferred request by the activation-time focus owner', async () => {
+    const owner = outsideButton('Sidebar node');
+    const search = outsideButton('Grid search');
+    const pending = holdAttach();
+    try {
+      owner.focus();
+      const requestTarget = owner;
+      search.focus();
+      render(<AgentTerminal nodeId={RUNNING_NODE.id} focusOnAttach={false} focusRequest={1} focusRequestTarget={requestTarget} />);
+      await pending.release();
+      const inst = terminalManager.getInstance(RUNNING_NODE.id);
+      expect(inst?.term.focus).not.toHaveBeenCalled();
+      expect(document.activeElement).toBe(search);
+    } finally {
+      await pending.release();
+      owner.remove();
+      search.remove();
+    }
+  });
+
+  it('does not focus a terminal that remains covered by its diff overlay', async () => {
+    useUIStore.setState({
+      activeDiffFile: {
+        view: 'file', source: 'head', rootPath: '/repo', filePath: 'src/file.ts',
+        nodeId: RUNNING_NODE.id, meshId: MESH.id,
+      },
+    });
+    const view = render(<AgentTerminal nodeId={RUNNING_NODE.id} focusOnAttach={false} focusRequest={0} />);
+    await act(async () => {
+      await vi.waitFor(() => expect(terminalManager.getInstance(RUNNING_NODE.id)).toBeDefined());
+    });
+    const inst = terminalManager.getInstance(RUNNING_NODE.id);
+    vi.mocked(inst!.term.focus).mockClear();
+    await act(async () => {
+      view.rerender(<AgentTerminal nodeId={RUNNING_NODE.id} focusOnAttach={false} focusRequest={1} />);
+    });
+    expect(inst!.term.focus).not.toHaveBeenCalled();
+  });
+
+  it('does not focus a terminal covered by the circuit editor overlay', async () => {
+    useUIStore.setState({ activeCircuitEditorId: 7 });
+    const view = render(<AgentTerminal nodeId={RUNNING_NODE.id} focusOnAttach={false} focusRequest={0} />);
+    await act(async () => {
+      await vi.waitFor(() => expect(terminalManager.getInstance(RUNNING_NODE.id)).toBeDefined());
+    });
+    const inst = terminalManager.getInstance(RUNNING_NODE.id);
+    vi.mocked(inst!.term.focus).mockClear();
+    await act(async () => {
+      view.rerender(<AgentTerminal nodeId={RUNNING_NODE.id} focusOnAttach={false} focusRequest={1} />);
+    });
+    expect(inst!.term.focus).not.toHaveBeenCalled();
+  });
+
+  it('applies an explicit deferred focus request even when cold-attach focus is suppressed', async () => {
+    const previous = outsideButton('Previous');
+    const pending = holdAttach();
+    try {
+      const view = render(<AgentTerminal nodeId={RUNNING_NODE.id} focusOnAttach={false} focusRequest={0} />);
+      previous.focus();
+      await act(async () => {
+        view.rerender(<AgentTerminal nodeId={RUNNING_NODE.id} focusOnAttach={false} focusRequest={1} />);
+      });
+      await pending.release();
+      const inst = terminalManager.getInstance(RUNNING_NODE.id);
+      expect(inst?.term.focus).toHaveBeenCalled();
+      expect(document.activeElement).toBe(inst?.term.helperTextarea);
+    } finally {
+      await pending.release();
+      previous.remove();
+    }
+  });
+
+  it('defers explicit focus while a preserved xterm is reattaching to a new pane', async () => {
+    const first = await mountAndSettle();
+    const inst = first.inst;
+    first.unmount();
+    expect(inst.attachedContainer).toBeNull();
+
+    const previous = outsideButton('Previous');
+    const pending = holdAttach();
+    try {
+      const view = render(<AgentTerminal nodeId={RUNNING_NODE.id} focusOnAttach={false} focusRequest={0} />);
+      previous.focus();
+      await act(async () => {
+        view.rerender(<AgentTerminal nodeId={RUNNING_NODE.id} focusOnAttach={false} focusRequest={1} />);
+      });
+      expect(inst.term.focus).not.toHaveBeenCalled();
+
+      await pending.release();
+      expect(inst.term.focus).toHaveBeenCalled();
+      expect(document.activeElement).toBe(inst.term.helperTextarea);
+    } finally {
+      await pending.release();
+      previous.remove();
+    }
+  });
+
+  it('consumes an explicit focus request so a later remount cannot replay it', async () => {
+    useNodeActivityStore.setState({ terminalFocusRequests: { [RUNNING_NODE.id]: { sequence: 1, target: null } } });
+    const pending = holdAttach();
+    const first = render(<AgentTerminal nodeId={RUNNING_NODE.id} focusOnAttach={false} focusRequest={1} />);
+    await pending.release();
+    const inst = terminalManager.getInstance(RUNNING_NODE.id);
+    expect(inst?.term.focus).toHaveBeenCalled();
+    expect(useNodeActivityStore.getState().consumedTerminalFocusRequests[RUNNING_NODE.id]).toBe(1);
+    first.unmount();
+
+    vi.mocked(inst!.term.focus).mockClear();
+    render(<AgentTerminal nodeId={RUNNING_NODE.id} focusOnAttach={false} focusRequest={0} />);
+    await act(async () => {
+      await vi.waitFor(() => expect(inst!.attachedContainer).not.toBeNull());
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(inst!.term.focus).not.toHaveBeenCalled();
   });
 
   it('renders the right-click context menu on document.body, not inside the terminal host (#1291)', async () => {

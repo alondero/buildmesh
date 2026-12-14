@@ -57,7 +57,7 @@ interface NodeItemProps {
   providerList?: SpawnOption[];
   // Issue #1748 — id-keyed stable handlers (not per-row closures), so the
   // memo comparator below can cover every function prop by reference.
-  onSelectNode: (nodeId: number, meshId: number) => void;
+  onSelectNode: (nodeId: number, meshId: number, focusTerminal?: boolean) => void;
   onDeleteNode: (e: React.MouseEvent, nodeId: number) => void;
 }
 
@@ -232,7 +232,7 @@ function NodeItemView({ node, providerList, onSelectNode, onDeleteNode }: NodeIt
   // Issue #1748 — bind the row's ids here, inside the body that already
   // executes per render, so `MeshItem` can pass the id-keyed handlers
   // straight through without allocating per-row closures of its own.
-  const handleSelect = () => onSelectNode(node.id, node.mesh_id);
+  const handleSelect = (focusTerminal = true) => onSelectNode(node.id, node.mesh_id, focusTerminal);
   const handleDelete = (e: React.MouseEvent) => onDeleteNode(e, node.id);
 
   // Issue #814 — outside-mousedown close goes through the shared
@@ -466,7 +466,7 @@ function NodeItemView({ node, providerList, onSelectNode, onDeleteNode }: NodeIt
         id={`node-item-name-${node.id}`}
         value={node.name}
         ariaLabel={`Rename ${node.name}`}
-        onActivate={() => { closeGlance(); handleSelect(); }}
+        onActivate={() => { closeGlance(); handleSelect(false); }}
         onCommit={(next) => {
           renameAgentNode(node.id, next).catch((err) => {
             addToast('Rename failed', formatError(err), 'error');
