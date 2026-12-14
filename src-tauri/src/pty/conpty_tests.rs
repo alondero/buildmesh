@@ -235,7 +235,7 @@ struct Screen {
     pending_wrap: bool,
     scroll_top: usize,
     scroll_bottom: usize,
-    saved_cursor: (usize, usize),
+    saved_cursor: (usize, usize, bool),
     parked_cells: Vec<Vec<char>>,
     in_alt_screen: bool,
     alt_via_1049: bool,
@@ -253,7 +253,7 @@ impl Screen {
             pending_wrap: false,
             scroll_top: 0,
             scroll_bottom: rows.saturating_sub(1),
-            saved_cursor: (0, 0),
+            saved_cursor: (0, 0, false),
             parked_cells: vec![vec![' '; cols]; rows],
             in_alt_screen: false,
             alt_via_1049: false,
@@ -484,7 +484,7 @@ impl Screen {
         }
         self.alt_via_1049 = modes.contains(&"1049");
         if self.alt_via_1049 {
-            self.saved_cursor = (self.row, self.col);
+            self.save_cursor();
         }
         if !self.in_alt_screen {
             std::mem::swap(&mut self.cells, &mut self.parked_cells);
@@ -516,12 +516,11 @@ impl Screen {
     }
 
     fn save_cursor(&mut self) {
-        self.saved_cursor = (self.row, self.col);
+        self.saved_cursor = (self.row, self.col, self.pending_wrap);
     }
 
     fn restore_cursor(&mut self) {
-        (self.row, self.col) = self.saved_cursor;
-        self.pending_wrap = false;
+        (self.row, self.col, self.pending_wrap) = self.saved_cursor;
     }
 
     fn put(&mut self, ch: char) {
@@ -807,6 +806,39 @@ fn erase_at_the_right_margin_does_not_panic() {
 }
 
 #[test]
+fn save_and_restore_at_the_right_margin_does_not_panic() {
+    let mut decsc = Screen::new(4, 8);
+    decsc.feed("abcdefgh\x1b7\x1b[1;1H\x1b8Z");
+    assert_eq!(
+        decsc.rendered_rows()[0],
+        "abcdefgh",
+        "{:?}",
+        decsc.rendered_rows()
+    );
+    assert_eq!(decsc.rendered_rows()[1], "Z", "{:?}", decsc.rendered_rows());
+
+    let mut csi = Screen::new(4, 8);
+    csi.feed("abcdefgh\x1b[s\x1b[1;1H\x1b[uZ");
+    assert_eq!(
+        csi.rendered_rows()[0],
+        "abcdefgh",
+        "{:?}",
+        csi.rendered_rows()
+    );
+    assert_eq!(csi.rendered_rows()[1], "Z", "{:?}", csi.rendered_rows());
+
+    let mut alt = Screen::new(4, 8);
+    alt.feed("abcdefgh\x1b[?1049h\x1b[?1049lZ");
+    assert_eq!(
+        alt.rendered_rows()[0],
+        "abcdefgh",
+        "{:?}",
+        alt.rendered_rows()
+    );
+    assert_eq!(alt.rendered_rows()[1], "Z", "{:?}", alt.rendered_rows());
+}
+
+#[test]
 fn scroll_region_and_reverse_index_are_applied() {
     let mut screen = Screen::new(6, 12);
     screen.feed("\x1b[1;1Ha\r\nb\r\nc\r\nd\r\ne\r\nf");
@@ -987,15 +1019,19 @@ fn probe_paste_into_composer(harness: &str, label: &str, text: &str) -> Vec<u8> 
     let paste_deadline = Instant::now() + PASTE_BUDGET;
     let mut paste_settled = Instant::now();
     while Instant::now() < paste_deadline && paste_settled.elapsed() < QUIET {
-        if let Ok(bytes) = rx.recv_timeout(Duration::from_millis(100)) {
-            probe_absorb_chunk(
-                &mut transcript,
-                &mut live_screen,
-                &mut query_tail,
-                &mut writer,
-                &bytes,
-            );
-            paste_settled = Instant::now();
+        match rx.recv_timeout(Duration::from_millis(100)) {
+            Ok(bytes) => {
+                probe_absorb_chunk(
+                    &mut transcript,
+                    &mut live_screen,
+                    &mut query_tail,
+                    &mut writer,
+                    &bytes,
+                );
+                paste_settled = Instant::now();
+            }
+            Err(mpsc::RecvTimeoutError::Disconnected) => break,
+            Err(mpsc::RecvTimeoutError::Timeout) => {}
         }
     }
     eprintln!(

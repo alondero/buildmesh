@@ -147,8 +147,8 @@ it from the repository root:
 
 ```powershell
 Set-Location src-tauri
+$env:CODEX_PASTE_PROBE_HARNESS = 'grok'   # other harness; results differ per CLI (omit for codex)
 cargo test --lib paste_line_endings -- --ignored --nocapture
-$env:CODEX_PASTE_PROBE_HARNESS = 'grok'   # other harness; results differ per CLI
 ```
 
 `CODEX_PASTE_PROBE_HARNESS` must name a native executable: an npm-installed
