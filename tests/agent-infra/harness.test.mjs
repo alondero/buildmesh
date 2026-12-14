@@ -2023,7 +2023,7 @@ test('the product plan splits into frontend and Rust lanes that wait for the bui
   assert.deepEqual(byId('rust-tests').after, ['frontend-build']);
   assert.equal(byId('rust-format').after, undefined);
   assert.equal(byId('browser-smoke').after, undefined);
-  assert.deepEqual(both.filter(row => row.heavy).map(row => row.id), ['frontend-tests', 'rust-tests']);
+  assert.deepEqual(both.filter(row => row.heavy).map(row => row.id), ['frontend-tests', 'rust-clippy', 'rust-tests']);
   // Without a frontend build the mobile build opens the Rust lane, so nothing needs to wait.
   const rustOnly = planGates(['src-tauri/src/services/mesh.rs']);
   assert.deepEqual(rustOnly.filter(row => row.lane === 'rust').map(row => row.id).slice(0, 2), ['mobile-build', 'rust-format']);
@@ -2114,6 +2114,7 @@ test('overlapping heavy suites split the cores, and a lone one keeps the whole m
   const both = planGates(['unknown/input']);
   const byId = id => both.find(row => row.id === id);
   assert.deepEqual(heavyGateEnv(byId('frontend-tests'), both, 24), { VITEST_MAX_WORKERS: '12' });
+  assert.deepEqual(heavyGateEnv(byId('rust-clippy'), both, 24), { CARGO_BUILD_JOBS: '12' });
   assert.deepEqual(heavyGateEnv(byId('rust-tests'), both, 24), { BUILDMESH_RUST_TEST_CORES: '12', BUILDMESH_RUST_TEST_JOBS: '2' });
   const { slots, threads } = testConcurrency(heavyGateEnv(byId('rust-tests'), both, 24), 24);
   assert.ok(slots * Number(threads) <= 12, `the Rust half of the machine runs ${slots} x ${threads} test threads`);

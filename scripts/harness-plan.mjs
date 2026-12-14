@@ -169,7 +169,7 @@ export function planGates(paths, { full = false } = {}) {
     // The crate is rustfmt-clean (#2022), so any diff here is a regression the
     // change under review introduced, not inherited debt.
     cargo('rust-format', ['fmt', '--all', '--check']);
-    cargo('rust-clippy', ['clippy', '--locked', '--all-targets', '--message-format=json'], { warnings: true, after: built });
+    cargo('rust-clippy', ['clippy', '--locked', '--all-targets', '--message-format=json'], { warnings: true, after: built, heavy: true });
     // All targets include the desktop binary (compile smoke); isolated failures
     // are rerun after both lanes drain.
     gates.push({ id: 'rust-tests', command: ['node', 'scripts/rust-test-shards.mjs'], minutes: 30, rust: true, tests: 'rust', ignores: RUST_IGNORES, lane: 'rust', heavy: true, after: built });
