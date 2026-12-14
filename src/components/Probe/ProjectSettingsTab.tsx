@@ -84,6 +84,7 @@ import { ProbeScopeNote, ProbeSection } from './ProbeSection';
 import { Field } from './Field';
 import { WorktreeStrategySection } from './WorktreeStrategySection';
 import { ProjectSettingsCommandsSection } from './ProjectSettingsCommandsSection';
+import { ProjectSettingsWorktreeEnvironmentSection } from './ProjectSettingsWorktreeEnvironmentSection';
 
 export async function loadProjectSettings({ meshId, meshPath, fallbackName }: ProbeLoadContext) {
   if (meshId !== null && meshPath) {
@@ -498,6 +499,9 @@ export function ProjectSettingsTab() {
               >
                 <WorktreeStrategySection />
               </ProbeSection>
+            )}
+            {view === 'worktrees' && activeMeshId !== null && (
+              <ProjectSettingsWorktreeEnvironmentSection meshId={activeMeshId} />
             )}
           </>
         )}

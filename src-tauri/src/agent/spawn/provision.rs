@@ -46,6 +46,7 @@ pub(super) struct ProvisionedWorkspace {
     pub resolved: crate::env::ResolvedPath,
     pub routing: crate::agent::launch_routing::PreparedLaunchRouting,
     pub checkout_host_path: String,
+    pub worktree_variables: Vec<crate::models::ResolvedWorktreeVariable>,
 }
 
 pub(super) fn should_prepare_muse_context(
@@ -524,15 +525,28 @@ pub(super) async fn provision_workspace(
     let provision_sink = WarmPoolSink { warm_claim };
     timer.checkpoint("before_provision");
     let provision_result = tokio::task::spawn_blocking(move || {
+        let claimed_setup = provision_ctx
+            .warm_entry
+            .as_ref()
+            .filter(|_| crate::db::is_initialized())
+            .and_then(|entry| {
+                crate::db::worktree_env::warm_setup_fingerprint(entry.id)
+                    .ok()
+                    .flatten()
+            });
         provision_for_spawn(provision_ctx, &provision_hooks, &provision_sink)
+            .map(|outcome| worktree_origin(&outcome, claimed_setup))
     })
     .await
     .unwrap_or_else(|e| Err(format!("provision_for_spawn task panicked: {}", e)));
     timer.checkpoint("after_provision");
-    if let Err(e) = provision_result {
-        tracing::error!("provision_workspace: provision_for_spawn failed: {}", e);
-        return Err(e);
-    }
+    let worktree_origin = match provision_result {
+        Ok(origin) => origin,
+        Err(e) => {
+            tracing::error!("provision_workspace: provision_for_spawn failed: {}", e);
+            return Err(e);
+        }
+    };
 
     let filesystem_env = crate::env::resolve_raw_path(&resolved.raw_path).env_type;
     let git_paths = resolved.clone();
@@ -559,6 +573,19 @@ pub(super) async fn provision_workspace(
     // Git preparation and ownership use the complete checkout; all provider
     // provisioning, hooks and the eventual process launch use the saved cwd.
     let resolved = env::node_working_path(&node);
+
+    timer.checkpoint("before_worktree_environment");
+    let environment_node = node.clone();
+    let environment_directory = resolved.clone();
+    let worktree_variables = crate::blocking::run_blocking("worktree_environment", move || {
+        crate::services::worktree_env::prepare_node(
+            &environment_node,
+            &environment_directory,
+            &worktree_origin,
+        )
+    })
+    .await?;
+    timer.checkpoint("after_worktree_environment");
 
     // Muse's WSL and native Windows runtimes scan project rules and skills
     // before the PTY is usable. Windows Git may have checked the tracked
@@ -764,5 +791,23 @@ pub(super) async fn provision_workspace(
         resolved,
         routing,
         checkout_host_path,
+        worktree_variables,
     })
+}
+
+pub(super) fn worktree_origin(
+    outcome: &crate::git::worktree::provision::ProvisionOutcome,
+    claimed_setup: Option<String>,
+) -> crate::services::worktree_env::WorktreeOrigin {
+    use crate::git::worktree::provision::ProvisionOutcome;
+    use crate::services::worktree_env::WorktreeOrigin;
+    match outcome {
+        ProvisionOutcome::Reused { .. } => WorktreeOrigin::Existing,
+        ProvisionOutcome::Created { .. } => WorktreeOrigin::Created,
+        ProvisionOutcome::Adopted { .. } | ProvisionOutcome::Upgraded { .. } => {
+            WorktreeOrigin::Adopted {
+                setup_fingerprint: claimed_setup,
+            }
+        }
+    }
 }

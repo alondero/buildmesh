@@ -191,7 +191,7 @@ CREATE TABLE agent_nodes (
             spawn_configuration TEXT,
             lifecycle_snapshot TEXT,
             project_scope TEXT
-        , source_issue INTEGER)
+        , source_issue INTEGER, worktree_slot INTEGER, worktree_setup_pending INTEGER NOT NULL DEFAULT 0)
 
 table:app_settings
 CREATE TABLE app_settings (
@@ -367,7 +367,7 @@ CREATE TABLE meshes (
             position INTEGER NOT NULL DEFAULT 0,
             created_at TEXT NOT NULL DEFAULT (datetime('now')),
             worktree_directory TEXT
-        , build_command TEXT, run_command TEXT, model TEXT, effort TEXT, use_worktree INTEGER NOT NULL DEFAULT 1, worktree_mode TEXT, default_provider TEXT, base_ref TEXT NOT NULL DEFAULT 'origin/main', scratchpad TEXT NOT NULL DEFAULT '', sandbox INTEGER NOT NULL DEFAULT 0, pre_spawn_pool_size INTEGER NOT NULL DEFAULT 0, color TEXT, autopilot_enabled INTEGER NOT NULL DEFAULT 0, autopilot_trigger_label TEXT, autopilot_concurrency_limit INTEGER NOT NULL DEFAULT 2, autopilot_provider TEXT, autopilot_action_on_success TEXT, root_build_command TEXT, root_run_command TEXT, autopilot_mode TEXT NOT NULL DEFAULT 'issue_driven', loop_initial_prompt TEXT, loop_suffix_prompt TEXT, loop_max_iterations INTEGER, loop_interval_seconds INTEGER NOT NULL DEFAULT 0, loop_consecutive_failures INTEGER NOT NULL DEFAULT 0, circuit_run_capacity INTEGER NOT NULL DEFAULT 2, custom_commands TEXT NOT NULL DEFAULT '[]')
+        , build_command TEXT, run_command TEXT, model TEXT, effort TEXT, use_worktree INTEGER NOT NULL DEFAULT 1, worktree_mode TEXT, default_provider TEXT, base_ref TEXT NOT NULL DEFAULT 'origin/main', scratchpad TEXT NOT NULL DEFAULT '', sandbox INTEGER NOT NULL DEFAULT 0, pre_spawn_pool_size INTEGER NOT NULL DEFAULT 0, color TEXT, autopilot_enabled INTEGER NOT NULL DEFAULT 0, autopilot_trigger_label TEXT, autopilot_concurrency_limit INTEGER NOT NULL DEFAULT 2, autopilot_provider TEXT, autopilot_action_on_success TEXT, root_build_command TEXT, root_run_command TEXT, autopilot_mode TEXT NOT NULL DEFAULT 'issue_driven', loop_initial_prompt TEXT, loop_suffix_prompt TEXT, loop_max_iterations INTEGER, loop_interval_seconds INTEGER NOT NULL DEFAULT 0, loop_consecutive_failures INTEGER NOT NULL DEFAULT 0, circuit_run_capacity INTEGER NOT NULL DEFAULT 2, custom_commands TEXT NOT NULL DEFAULT '[]', worktree_environment TEXT NOT NULL DEFAULT '{}')
 
 table:pending_worktree_removals
 CREATE TABLE pending_worktree_removals (
@@ -409,7 +409,7 @@ CREATE TABLE warm_worktrees (
             base_sha TEXT,
             created_at TEXT NOT NULL DEFAULT (datetime('now')),
             updated_at TEXT NOT NULL DEFAULT (datetime('now'))
-        )
+        , setup_fingerprint TEXT)
 
 trigger:agent_node_sessions_on_delete
 CREATE TRIGGER agent_node_sessions_on_delete

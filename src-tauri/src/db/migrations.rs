@@ -180,7 +180,7 @@ use rusqlite::{params, Connection, OptionalExtension, Result as SqlResult};
 /// run/node/attempt/source. The hub had reached 1.95M history rows (~1 GB)
 /// and a 1.58 GB write-ahead log because repeated observations were
 /// appended verbatim.
-pub(crate) const SCHEMA_VERSION: u32 = 54;
+pub(crate) const SCHEMA_VERSION: u32 = 55;
 
 // ColumnSpec — one column the runner knows how to add and read back.
 
@@ -675,6 +675,13 @@ const SPECS: &[ColumnSpec] = &[
         type_with_default: "TEXT NOT NULL DEFAULT '[]'",
         read_default: ReadDefault::CoalesceText("[]"),
     },
+    ColumnSpec {
+        version: 55,
+        table: "meshes",
+        column: "worktree_environment",
+        type_with_default: "TEXT NOT NULL DEFAULT '{}'",
+        read_default: ReadDefault::CoalesceText("{}"),
+    },
     // agent_nodes
     // Initial CREATE columns. No COALESCE in the projection (these
     // are read via `Option<i64>`/`Option<String>` directly — the
@@ -882,6 +889,20 @@ const SPECS: &[ColumnSpec] = &[
         column: "project_scope",
         type_with_default: "TEXT",
         read_default: ReadDefault::Nullable,
+    },
+    ColumnSpec {
+        version: 55,
+        table: "agent_nodes",
+        column: "worktree_slot",
+        type_with_default: "INTEGER",
+        read_default: ReadDefault::Nullable,
+    },
+    ColumnSpec {
+        version: 55,
+        table: "agent_nodes",
+        column: "worktree_setup_pending",
+        type_with_default: "INTEGER NOT NULL DEFAULT 0",
+        read_default: ReadDefault::CoalesceInt(0),
     },
     // pending_worktree_removals
     // v47 — blocked cleanup is persisted, backed off, and suppressed instead of
@@ -1144,6 +1165,13 @@ const SPECS: &[ColumnSpec] = &[
         table: "coordinator_drive_prompts",
         column: "prompt_hash",
         type_with_default: "TEXT NOT NULL DEFAULT ''",
+        read_default: ReadDefault::Nullable,
+    },
+    ColumnSpec {
+        version: 55,
+        table: "warm_worktrees",
+        column: "setup_fingerprint",
+        type_with_default: "TEXT",
         read_default: ReadDefault::Nullable,
     },
 ];

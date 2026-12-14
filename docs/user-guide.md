@@ -1169,6 +1169,36 @@ For IDEs that discourage nested worktrees, including
 choose an absolute directory outside the Mesh, such as a sibling
 `myproject-worktrees` folder.
 
+### Prepare each worktree and keep nodes apart
+
+A new worktree is a bare checkout: no installed packages, and the same ports
+and names as every other checkout of the project. **Project Settings →
+Worktrees → Worktree environment** fixes both for a Mesh.
+
+- **Setup command** runs once in each new worktree, for example `npm ci`.
+  Pre-spawn worktrees run it ahead of time, so a new node still starts at
+  once. When the command fails, the node does not start and the error shows
+  the end of its output and the path of the full log; **Retry** runs it again.
+  It has 15 minutes to finish. Leave the field empty to run nothing.
+- **Variables** are set for the agent and for the node's Build, Run and
+  Terminal. Each worktree node owns 20 ports that no other node has: write
+  `{port}` for the first, `{port+1}` to `{port+19}` for the others, and
+  `{slot}` for a small number unique to the node, as in `PORT={port}` or
+  `COMPOSE_PROJECT_NAME=shop-{slot}`. The preview shows the values the first
+  node receives.
+- `BUILDMESH_WORKTREE_PORT` and `BUILDMESH_WORKTREE_SLOT` are set as well, so a
+  project script can use them without any variables of your own.
+- **Detect from project** reads the project folder and proposes a setup
+  command and variables. It also lists ports written into project files, which
+  only a change to the project can fix; **Copy instructions for an agent**
+  gives you a prompt that asks an agent to make them read a variable.
+  **Apply suggestions** adds what is missing and keeps what you already set.
+
+These settings affect worktree nodes only. A node started at the Mesh root
+uses your own environment. Changing them does not re-run setup in existing
+worktrees. To turn the feature off, clear the setup command and delete the
+variables.
+
 ## Project Settings and Repository
 
 Two separate views cover everything you can do to a Mesh, and they never mix:
@@ -1184,7 +1214,7 @@ kind of change you are making:
 | General | The project's display name and its directory on disk, plus the danger zone for deleting the project |
 | Agents | The default provider, whether agents run sandboxed, and AI context portability |
 | Commands | Build and Run commands, optional Root overrides, project presets, and custom mesh commands |
-| Worktrees | Whether new nodes get a worktree, the starting point and mode, the pre-spawn warm pool, and the worktree directory |
+| Worktrees | Whether new nodes get a worktree, the starting point and mode, the pre-spawn warm pool, the worktree directory, and the worktree environment (setup command and per-node variables) |
 
 Everything here applies to the project root. A focused node's worktree is a
 different path, and these settings never change it retroactively.

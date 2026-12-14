@@ -655,6 +655,7 @@ fn mesh_row(id: i64, target: i64) -> db::WarmPoolMeshRow {
         pre_spawn_pool_size: target,
         base_ref: "origin/main".to_string(),
         worktree_directory: None,
+        setup_command: None,
     }
 }
 
@@ -1018,6 +1019,7 @@ fn mesh_row_at(id: i64, target: i64, path: &std::path::Path) -> db::WarmPoolMesh
         pre_spawn_pool_size: target,
         base_ref: "origin/main".to_string(),
         worktree_directory: None,
+        setup_command: None,
     }
 }
 
@@ -1773,6 +1775,7 @@ fn a_fill_killed_mid_way_is_found_by_the_startup_reconcile() {
         base_ref: "HEAD".to_string(),
         pre_spawn_pool_size: 1,
         worktree_directory: Some(worktrees_dir.to_string_lossy().to_string()),
+        setup_command: None,
     };
 
     // The kill: the checkout succeeds, then the flip to `available` fails
@@ -1887,6 +1890,7 @@ fn a_failed_checkout_ends_the_fill_without_trying_another_slug() {
         base_ref: "HEAD".to_string(),
         pre_spawn_pool_size: 1,
         worktree_directory: Some(tmp.path().join("warm").to_string_lossy().to_string()),
+        setup_command: None,
     };
     let attempts = Arc::new(Mutex::new(0_u32));
     let deleted_rows = Arc::new(Mutex::new(Vec::new()));
@@ -1912,4 +1916,81 @@ fn a_failed_checkout_ends_the_fill_without_trying_another_slug() {
     assert_eq!(error, "git worktree add timed out after 120s");
     assert_eq!(*attempts.lock().unwrap(), 1);
     assert_eq!(*deleted_rows.lock().unwrap(), vec![7]);
+}
+
+#[test]
+fn pool_setup_records_the_command_it_ran_for_the_entry() {
+    let _db = crate::db::test_support::isolated();
+    let folder = tempfile::tempdir().unwrap();
+    let mesh_path = folder.path().to_string_lossy().to_string();
+    let entry_path = folder.path().join("entry").to_string_lossy().to_string();
+    let mesh = db::create_mesh("pool-setup", &mesh_path).unwrap();
+    let row = db::begin_warm_fill(mesh.id, &entry_path, "entry").unwrap();
+    let seen = Arc::new(Mutex::new(Vec::<(String, String)>::new()));
+    let record = Arc::clone(&seen);
+
+    run_pool_setup_with(
+        &mesh_path,
+        Some("npm ci"),
+        &entry_path,
+        move |command, cwd, _env| {
+            record
+                .lock()
+                .unwrap()
+                .push((command.to_string(), cwd.to_string_lossy().to_string()));
+            Ok(())
+        },
+    )
+    .expect("a successful setup keeps the entry");
+
+    assert_eq!(seen.lock().unwrap().len(), 1);
+    assert_eq!(seen.lock().unwrap()[0].0, "npm ci");
+    assert!(seen.lock().unwrap()[0].1.starts_with(&entry_path));
+    assert_eq!(
+        db::worktree_env::warm_setup_fingerprint(row).unwrap(),
+        Some(crate::services::worktree_env::setup::fingerprint("npm ci"))
+    );
+}
+
+#[test]
+fn pool_setup_failure_is_returned_and_records_nothing() {
+    let _db = crate::db::test_support::isolated();
+    let folder = tempfile::tempdir().unwrap();
+    let mesh_path = folder.path().to_string_lossy().to_string();
+    let entry_path = folder.path().join("entry").to_string_lossy().to_string();
+    let mesh = db::create_mesh("pool-setup-failure", &mesh_path).unwrap();
+    let row = db::begin_warm_fill(mesh.id, &entry_path, "entry").unwrap();
+
+    let error = run_pool_setup_with(&mesh_path, Some("npm ci"), &entry_path, |_, _, _| {
+        Err("Worktree setup command failed with exit code 1: npm ci".to_string())
+    })
+    .expect_err("the fill must see the setup failure");
+
+    assert!(error.contains("exit code 1"), "{error}");
+    assert_eq!(db::worktree_env::warm_setup_fingerprint(row).unwrap(), None);
+}
+
+#[test]
+fn pool_setup_is_skipped_when_the_mesh_has_no_command() {
+    let ran = Arc::new(Mutex::new(false));
+    let record = Arc::clone(&ran);
+    run_pool_setup_with(
+        "/tmp/buildmesh-no-setup",
+        None,
+        "/tmp/buildmesh-no-setup/entry",
+        move |_, _, _| {
+            *record.lock().unwrap() = true;
+            Ok(())
+        },
+    )
+    .expect("nothing to run is not a failure");
+    assert!(!*ran.lock().unwrap());
+}
+
+#[test]
+fn the_fill_fingerprint_changes_with_the_setup_command() {
+    let mut mesh = mesh_row(1, 1);
+    let before = fill_fingerprint(&mesh, Some("abc"));
+    mesh.setup_command = Some("npm ci".to_string());
+    assert_ne!(before, fill_fingerprint(&mesh, Some("abc")));
 }

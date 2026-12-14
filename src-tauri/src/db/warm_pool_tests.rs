@@ -1393,7 +1393,8 @@ mod tests {
                 -- v37 (issue #1519): per-mesh worktree container override.
                 -- Listed here (not grown via evolve_to) for the same
                 -- reason: the projection under test must find it.
-                worktree_directory TEXT
+                worktree_directory TEXT,
+                worktree_environment TEXT NOT NULL DEFAULT '{}'
             );
             INSERT INTO meshes (name, path, use_worktree) VALUES ('enabled', '/r/enabled', 1);
             INSERT INTO meshes (name, path, use_worktree) VALUES ('disabled', '/r/disabled', 0);

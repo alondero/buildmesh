@@ -6,6 +6,9 @@ import type { Mesh } from '../../types/generated/Mesh';
 import type { AiContextStatus } from '../../types/generated/AiContextStatus';
 import type { MeshRow } from '../../types/generated/MeshRow';
 import type { PickedFolder } from '../../types/generated/PickedFolder';
+import type { WorktreeEnvironment } from '../../types/generated/WorktreeEnvironment';
+import type { ResolvedWorktreeVariable } from '../../types/generated/ResolvedWorktreeVariable';
+import type { WorktreeEnvironmentSuggestion } from '../../types/generated/WorktreeEnvironmentSuggestion';
 import type { DetectedProject } from '../projectPresets';
 
 // Mesh — renamed from `*Project` to `*Mesh` in issue #490.
@@ -106,6 +109,18 @@ export type { MeshCommand } from '../../types/generated/MeshCommand';
 
 export const updateMeshCustomCommands = (meshId: number, commands: import('../../types/generated/MeshCommand').MeshCommand[]) =>
   _invoke<void>('update_mesh_custom_commands', { meshId, commands });
+
+export const getMeshWorktreeEnvironment = (meshId: number) =>
+  _invoke<WorktreeEnvironment>('get_mesh_worktree_environment', { meshId });
+
+export const updateMeshWorktreeEnvironment = (meshId: number, environment: WorktreeEnvironment) =>
+  _invoke<WorktreeEnvironment>('update_mesh_worktree_environment', { meshId, environment });
+
+export const previewWorktreeVariables = (environment: WorktreeEnvironment) =>
+  _invoke<ResolvedWorktreeVariable[]>('preview_worktree_variables', { environment });
+
+export const detectMeshWorktreeEnvironment = (meshId: number) =>
+  _invoke<WorktreeEnvironmentSuggestion>('detect_mesh_worktree_environment', { meshId });
 
 export const updateMeshUseWorktree = (meshId: number, useWorktree: boolean) =>
   _invoke<void>('update_mesh_use_worktree', { meshId, useWorktree });
