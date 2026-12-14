@@ -512,6 +512,7 @@ describe('MeshChat pull request reports', () => {
     }) as typeof document.removeEventListener;
     vi.useFakeTimers();
     try {
+      const beforeMount = adds - removes;
       const view = render(<MeshChat />);
       await act(async () => { await vi.advanceTimersByTimeAsync(0); });
       await act(flush);
@@ -538,7 +539,7 @@ describe('MeshChat pull request reports', () => {
       expect(adds - removes).toBe(baselineNet);
 
       view.unmount();
-      expect(adds - removes).toBe(baselineNet);
+      expect(adds - removes).toBe(beforeMount);
     } finally {
       document.addEventListener = originalAdd;
       document.removeEventListener = originalRemove;

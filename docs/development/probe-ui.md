@@ -31,7 +31,9 @@ React surfaces read that answer through `useScope` (`src/hooks/useScope.ts`). Th
   shared by the recap card and the header's merged-today count. Merges come
   from the closed pull request feed's `merged_at`, because that feed reports
   a merge and a close as the same state. The unread marker is per Mesh and
-  per device, and never moves backwards.
+  per device, and never moves backwards. It advances only while the
+  conversation is at the bottom of a visible window, and the sidebar badge
+  loads a Mesh's saved room itself, so it does not depend on chat being opened.
 - **all** — Every loaded node, across every mesh. All Nodes carries a one-way invariant: `viewMode === 'all'` requires `selectedMeshId === null`. `setViewMode` enforces this transition directly so callers remain side-effect-free.
 Search and the provider/status filters narrow the chosen Mesh, Pinned, or All Nodes scope. The title bar keeps that scope visible and offers search and reset. Single preserves the grid scope and filters it was entered from. Ctrl/Cmd+F returns from Single to that grid and focuses search; Ctrl/Cmd+Alt+G cycles Mesh, Pinned, and All Nodes.
 

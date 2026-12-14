@@ -391,7 +391,10 @@ When you come back after ten minutes or more, chat opens on a recap of what
 happened while you were away: pull requests merged and opened, questions
 asked, nodes that finished or failed, and Circuit Runs. A **New** line marks
 the first message you have not seen, and the speech bubble in the sidebar
-shows a count of unread messages for each Mesh. **Recap** in the header opens
+shows a count of unread messages for each Mesh, including ones saved before
+a restart. A Mesh counts as read once its conversation is scrolled to the
+latest message in a visible window; leaving while scrolled up keeps the
+count. **Recap** in the header opens
 the same summary for the last hour, today or the last 24 hours.
 
 The desktop keeps the latest 300 messages per Mesh on this device. Node names

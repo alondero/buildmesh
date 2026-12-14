@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { create } from 'zustand';
 import { getNodeStatusConfig, nodeInputRequest } from '../lib/status';
 import { useAgentNodeStore } from './agentNodeStore';
@@ -136,6 +137,7 @@ export function unreadCount(messages: RoomMessage[], readAt: number | undefined)
 }
 
 export function useUnreadCount(meshId: number): number {
+  useEffect(() => { loadRoom(meshId); }, [meshId]);
   return useMeshRooms(s => unreadCount(s.rooms[meshId]?.messages ?? emptyRoom.messages, s.readAt[meshId]));
 }
 

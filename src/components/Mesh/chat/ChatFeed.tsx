@@ -238,7 +238,7 @@ export function ChatFeed({ messages, context, unreadSince, unreadUntil }: ChatFe
     const previous = index > 0 ? messages[index - 1] : undefined;
     const date = new Date(message.at);
     const newDay = !previous || date.toDateString() !== new Date(previous.at).toDateString();
-    const unreadStart = !unreadShown && unreadSince !== undefined && index > 0 && message.at > unreadSince
+    const unreadStart = !unreadShown && unreadSince !== undefined && message.at > unreadSince
       && (unreadUntil === undefined || message.at <= unreadUntil) && message.kind !== 'user';
     if (unreadStart) unreadShown = true;
     const kind = rowKind(message);

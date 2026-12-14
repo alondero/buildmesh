@@ -91,7 +91,7 @@ function ChatMarkdown({ text, meshId, basePath, githubUrl }: ChatMarkdownProps) 
       }
       if (href.startsWith('#')) return <span>{children}</span>;
       const path = filePathFromLink(href);
-      return path ? <FileButton path={path} basePath={basePath}>{children}</FileButton> : <span>{children}</span>;
+      return path && basePath ? <FileButton path={path} basePath={basePath}>{children}</FileButton> : <span>{children}</span>;
     },
     img: ({ src, alt }) => <ChatImage src={typeof src === 'string' ? src : undefined} alt={alt} />,
     code: ({ className, children }) => {
@@ -99,7 +99,7 @@ function ChatMarkdown({ text, meshId, basePath, githubUrl }: ChatMarkdownProps) 
       const block = /language-/.test(className ?? '') || value.includes('\n');
       if (block) return <code className={className}>{children}</code>;
       const path = filePathFromCode(value);
-      if (path) return <FileButton path={path} basePath={basePath}>{children}</FileButton>;
+      if (path && basePath) return <FileButton path={path} basePath={basePath}>{children}</FileButton>;
       return <code className="rounded-sm bg-bg-card px-1 font-mono text-meta text-text-primary">{children}</code>;
     },
     pre: ({ children }) => <pre className="my-1 max-h-[320px] overflow-auto rounded-md border border-border-subtle bg-bg-input p-2 font-mono text-meta text-text-primary">{children}</pre>,

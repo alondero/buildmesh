@@ -13,7 +13,7 @@ import {
   loadRoom, markRoomRead, messageEvent, postMessage, readComposer, updateComposer, useComposer, useMeshRooms, useRoom,
   type RoomMessage,
 } from '../../stores/meshRoomStore';
-import { isDocumentHidden } from '../../lib/documentVisibility';
+import { isDocumentHidden, onDocumentVisible } from '../../lib/documentVisibility';
 import { useUIStore } from '../../stores/uiStore';
 import {
   COMPANION_MENTION_TARGET, buildMentionTargets, filterMentionTargets, findMentionTrigger, insertMention, prependMention,
@@ -107,7 +107,14 @@ function Conversation({ mesh }: { mesh: Mesh }) {
   useEffect(() => {
     if (atBottom.current && !isDocumentHidden()) markRoomRead(mesh.id);
   }, [room.messages, mesh.id]);
-  useEffect(() => () => { if (!isDocumentHidden()) markRoomRead(mesh.id); }, [mesh.id]);
+  useEffect(() => {
+    const read = () => { if (atBottom.current && !isDocumentHidden()) markRoomRead(mesh.id); };
+    const stop = onDocumentVisible(read);
+    return () => {
+      stop();
+      read();
+    };
+  }, [mesh.id]);
   const awayRange = unreadSince !== undefined && openedAt - unreadSince >= DIGEST_AWAY_MS;
   const [digestRange, setDigestRange] = useState<DigestRange | null>(awayRange ? 'away' : null);
   const [digestRequested, setDigestRequested] = useState(false);
@@ -252,7 +259,7 @@ function Conversation({ mesh }: { mesh: Mesh }) {
         try {
           if (target.kind === 'assistant') {
             const messages = useMeshRooms.getState().rooms[mesh.id]?.messages ?? room.messages;
-            const context = messages.slice(-12).map(m => ({ author: displayAuthor(m), to: displayRecipient(m), text: m.text.slice(-400) }));
+            const context = messages.slice(-12).map(m => ({ author: displayAuthor(m), to: displayRecipient(m), text: m.text.length > 400 ? `${m.text.slice(0, 280)} … ${m.text.slice(-100)}` : m.text }));
             const ok = await useCompanionStore.getState().execute(body, mesh.id, JSON.stringify(context));
             if (!ok) throw new Error(useCompanionStore.getState().error || 'Companion is working on another request.');
           } else {

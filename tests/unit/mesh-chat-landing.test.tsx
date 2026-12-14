@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { MeshChat } from '../../src/components/Mesh/MeshChat';
 import { reportRepositoryActivity } from '../../src/components/Mesh/chat/useRoomActivity';
 import { sortRoster } from '../../src/components/Mesh/chat/ChatRoster';
 import { useMeshStore } from '../../src/stores/meshStore';
 import { useCompanionStore } from '../../src/stores/companionStore';
 import {
-  markRoomRead, postMessage, reportClosedPullRequest, reportPullRequest, unreadCount, updateComposer, useMeshRooms, watchMeshRooms,
+  markRoomRead, postMessage, reportClosedPullRequest, reportPullRequest, unreadCount, updateComposer, useMeshRooms, useUnreadCount, watchMeshRooms,
   type RoomMessage,
 } from '../../src/stores/meshRoomStore';
 import { resetPathInvalidatedCacheForTests } from '../../src/lib/pathInvalidatedCache';
@@ -428,6 +428,59 @@ describe('catching up', () => {
     render(<MeshChat />);
     act(() => postMessage(1, { id: 'n', at: Date.now(), author: 'fix-terminal-blank', nodeId: 2, kind: 'node', text: 'Fresh' }));
     expect(unreadCount(roomMessages(), useMeshRooms.getState().readAt[1])).toBe(0);
+  });
+
+  it('counts unread messages saved before a restart without opening the chat', () => {
+    markRoomRead(1, 1000);
+    postMessage(1, { id: 'saved', at: 2000, author: 'fix-terminal-blank', nodeId: 2, kind: 'node', text: 'While you were out' });
+    useMeshRooms.setState({ rooms: {} });
+    const { result } = renderHook(() => useUnreadCount(1));
+    expect(result.current).toBe(1);
+  });
+
+  it('leaves a room unread when the user leaves while scrolled up', () => {
+    markRoomRead(1, 1000);
+    const view = render(<MeshChat />);
+    const scroller = log();
+    Object.defineProperties(scroller, {
+      scrollHeight: { configurable: true, value: 2000 }, clientHeight: { configurable: true, value: 400 },
+      scrollTop: { configurable: true, writable: true, value: 0 },
+    });
+    fireEvent.scroll(scroller);
+    act(() => postMessage(1, { id: 'below', at: Date.now(), author: 'fix-terminal-blank', nodeId: 2, kind: 'node', text: 'Below the fold' }));
+    view.unmount();
+    expect(unreadCount(roomMessages(), useMeshRooms.getState().readAt[1])).toBe(1);
+  });
+
+  it('marks the room read when a hidden window comes back to a conversation at the bottom', () => {
+    markRoomRead(1, 1000);
+    render(<MeshChat />);
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    try {
+      act(() => postMessage(1, { id: 'hidden', at: Date.now(), author: 'fix-terminal-blank', nodeId: 2, kind: 'node', text: 'Arrived unseen' }));
+      expect(unreadCount(roomMessages(), useMeshRooms.getState().readAt[1])).toBe(1);
+      visibility.mockReturnValue('visible');
+      act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+      expect(unreadCount(roomMessages(), useMeshRooms.getState().readAt[1])).toBe(0);
+    } finally { visibility.mockRestore(); }
+  });
+
+  it('puts the New divider above the first message when everything in the room is unread', () => {
+    markRoomRead(1, 1000);
+    postMessage(1, { id: 'first', at: 2000, author: 'fix-terminal-blank', nodeId: 2, kind: 'node', text: 'First ever' });
+    postMessage(1, { id: 'second', at: 3000, author: 'diff-panel-refactor', nodeId: 3, kind: 'node', text: 'Second' });
+    render(<MeshChat />);
+    const divider = within(log()).getByText('New');
+    expect(divider.compareDocumentPosition(within(log()).getByText('First ever')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(log()).getAllByText('New')).toHaveLength(1);
+  });
+
+  it('shows a file path from a node that is gone as plain text', async () => {
+    render(<MeshChat />);
+    act(() => postMessage(1, { id: 'gone', at: Date.now(), author: 'retired-node', nodeId: 99, kind: 'node', text: 'See `src/gone.ts` and [notes](docs/notes.md).' }));
+    await within(log()).findByText('src/gone.ts');
+    expect(within(log()).queryByRole('button', { name: 'src/gone.ts' })).toBeNull();
+    expect(within(log()).queryByRole('button', { name: 'notes' })).toBeNull();
   });
 });
 
