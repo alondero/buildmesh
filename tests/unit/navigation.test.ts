@@ -23,7 +23,7 @@ describe('desktop navigation intents', () => {
   beforeEach(() => {
     seedAgentNodes([NODE]);
     useMeshStore.setState({ selectedMeshId: 7 });
-    useNodeActivityStore.setState({ selections: {}, utilities: {}, groups: [] });
+    useNodeActivityStore.setState({ selections: {}, utilities: {}, terminalFocusRequests: {}, consumedTerminalFocusRequests: {}, groups: [] });
     useUIStore.setState({ viewMode: 'pinned', lastNonSingleMode: 'pinned',
       probeOpen: false, probeTab: 'files', pendingCircuitRunFocus: null, pendingProjectSettingsView: null });
   });
@@ -32,6 +32,14 @@ describe('desktop navigation intents', () => {
     expect(focusNode(900)).toBe(true);
     expect(tuple()).toEqual([7, 900, 'pinned', false, 'files', null]);
     expect(useNodeActivityStore.getState().selections[900]).toEqual({ nodeId: 900, utility: false });
+  });
+
+  it('records terminal focus only for navigation that explicitly requests it', () => {
+    focusNode(900);
+    expect(useNodeActivityStore.getState().terminalFocusRequests[900]).toBeUndefined();
+    focusNode(900, { focusTerminal: true });
+    focusNode(900, { focusTerminal: true });
+    expect(useNodeActivityStore.getState().terminalFocusRequests[900]).toBe(2);
   });
 
   it('follows a node into its mesh and optionally opens its Probe destination', () => {

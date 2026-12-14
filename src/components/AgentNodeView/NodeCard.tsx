@@ -29,7 +29,7 @@ interface NodeCardProps {
   nodeId: number;
   memberIds?: readonly number[];
   isActive: boolean;
-  onActivate: (nodeId: number, utility?: boolean, utilityMode?: UtilityMode) => void;
+  onActivate: (nodeId: number, utility?: boolean, utilityMode?: UtilityMode, focusTerminal?: boolean) => void;
   /// When false (e.g. the maximized solo view), the card is not a drag target
   /// or handle — there's nothing to reorder against.
   draggable?: boolean;
@@ -59,7 +59,6 @@ interface NodeCardProps {
 /// (a DragOverlay renders the moving preview) and just dim the source instead.
 function NodeCardView({ nodeId, memberIds: memberIdsProp, isActive, onActivate, draggable = true, terminalVisible = true }: NodeCardProps) {
   const [keyboardSelection, setKeyboardSelection] = useState<{ nodeId: number; utility: boolean } | null>(null);
-  const [focusRequest, setFocusRequest] = useState(0);
   const [dismissedOverlayKey, setDismissedOverlayKey] = useState<string | null>(null);
   const memberIds = memberIdsProp ?? [nodeId];
   const memberIdKey = memberIds.join(',');
@@ -84,6 +83,10 @@ function NodeCardView({ nodeId, memberIds: memberIdsProp, isActive, onActivate, 
   const selectedId = selectedActivityMember(members, activeNodeId, selection?.nodeId, nodeId);
   const selectedUtilityMode = utilities.get(selectedId);
   const showingUtility = selection?.nodeId === selectedId && !!selection?.utility && !!selectedUtilityMode;
+  const focusRequest = useNodeActivityStore(s => {
+    const request = s.terminalFocusRequests[selectedId] ?? 0;
+    return request > (s.consumedTerminalFocusRequests[selectedId] ?? 0) ? request : 0;
+  });
   const focusOnAttach = keyboardSelection?.nodeId !== selectedId || keyboardSelection.utility !== showingUtility;
   const cardActive = isActive || !!activeMember;
   // Per-id subscription — see component docstring.
@@ -159,8 +162,7 @@ function NodeCardView({ nodeId, memberIds: memberIdsProp, isActive, onActivate, 
     // monotonically changing focus request; it focuses itself once mounted,
     // so a cold lazy utility attach cannot lose a request in an animation
     // frame race.
-    onActivate(id, utility);
-    if (focusTerminal) setFocusRequest(request => request + 1);
+    onActivate(id, utility, undefined, focusTerminal);
   };
   const status = activityStatus(root, members, grouped);
   const openAgent = async (id: number) => {
@@ -210,8 +212,7 @@ function NodeCardView({ nodeId, memberIds: memberIdsProp, isActive, onActivate, 
         onReveal={revealAttention}
         onBuildRun={(id, mode) => {
           setKeyboardSelection(null);
-          onActivate(id, true, mode);
-          setFocusRequest(request => request + 1);
+          onActivate(id, true, mode, true);
         }}
         dragHandleProps={draggable ? { ...listeners, ...attributes } : undefined}
       />

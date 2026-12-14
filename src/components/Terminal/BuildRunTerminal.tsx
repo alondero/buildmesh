@@ -3,6 +3,7 @@ import '@xterm/xterm/css/xterm.css';
 import { useAsyncEffect } from '../../hooks/useAsyncEffect';
 import { buildRunTerminalManager } from './BuildRunTerminalRegistry';
 import { rememberTerminalFocusRequest, shouldAdoptTerminalFocus, type DeferredTerminalFocus } from './terminalFocus';
+import { useNodeActivityStore } from '../../stores/nodeActivityStore';
 
 interface BuildRunTerminalProps {
   sessionId: number;
@@ -47,9 +48,10 @@ export function BuildRunTerminal({ sessionId, mode = 'build', useWorktree = true
   // still loading remembers the focused element and applies the request when
   // attach resolves, unless the user has moved to another control.
   useEffect(() => {
-    if (focusRequest === 0 || !focusOnAttachRef.current) return;
+    if (focusRequest === 0) return;
+    useNodeActivityStore.getState().consumeTerminalFocusRequest(sessionId);
     const inst = buildRunTerminalManager.getInstance(sessionId, mode, useWorktree);
-    if (inst) {
+    if (inst && inst.attachedContainer === containerRef.current) {
       deferredFocus.current = null;
       inst.term.focus();
     } else {
@@ -65,7 +67,7 @@ export function BuildRunTerminal({ sessionId, mode = 'build', useWorktree = true
       buildRunTerminalManager.setOutputForeground(sessionId, mode, useWorktree, terminalVisibleRef.current);
       const deferred = deferredFocus.current;
       deferredFocus.current = null;
-      if (terminalVisibleRef.current && focusOnAttachRef.current && shouldAdoptTerminalFocus(container, deferred)) {
+      if (terminalVisibleRef.current && (focusOnAttachRef.current || deferred !== null) && shouldAdoptTerminalFocus(container, deferred)) {
         instance.term.focus();
       }
     });

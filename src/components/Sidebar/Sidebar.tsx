@@ -122,7 +122,7 @@ export function Sidebar() {
   // Issue #1748 — `Sidebar` no longer subscribes to `activeNodeId`: each
   // `NodeItem` owns its own active bit, so activating a node re-renders
   // only the rows whose bit flips instead of the whole sidebar.
-  const activateNode = useCallback((nodeId: number) => { focusNode(nodeId, { view: 'mesh' }); }, []);
+  const activateNode = useCallback((nodeId: number, focusTerminal = true) => { focusNode(nodeId, { view: 'mesh', focusTerminal }); }, []);
   const selectProviderForMesh = useAgentNodeStore(state => state.selectProviderForMesh);
   const deleteAgentNode = useAgentNodeStore(state => state.deleteAgentNode);
   // Issue #1264 — the open-id is a pre-prefixed string (built via

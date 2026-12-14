@@ -30,8 +30,8 @@ import { useActiveCardScroll } from './useActiveCardScroll';
 import { useGridResizeFloor } from './useGridResizeFloor';
 import type { AgentNode } from '../../types/generated/AgentNode';
 
-function activateActivity(nodeId: number, utility?: boolean, utilityMode?: UtilityMode): void {
-  focusNode(nodeId, { utility, utilityMode });
+function activateActivity(nodeId: number, utility?: boolean, utilityMode?: UtilityMode, focusTerminal?: boolean): void {
+  focusNode(nodeId, { utility, utilityMode, focusTerminal });
 }
 
 interface ResizablePanesProps {

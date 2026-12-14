@@ -23,7 +23,7 @@ const { disposeUtility, focusAgentTerminal } = vi.hoisted(() => ({
 }));
 vi.mock('../../src/components/Terminal/Terminal', () => ({
   AgentTerminal: ({ nodeId, focusRequest }: { nodeId: number; focusRequest?: number }) => {
-    useEffect(() => { if (focusRequest) focusAgentTerminal(); }, [focusRequest]);
+    useEffect(() => { if (focusRequest) focusAgentTerminal(nodeId); }, [focusRequest, nodeId]);
     return <textarea aria-label={`Agent ${nodeId}`} />;
   },
   terminalManager: { getInstance: () => ({ term: { focus: focusAgentTerminal } }) },
@@ -75,14 +75,14 @@ const scope = (
 
 function card() {
   return <NodeCard nodeId={1} memberIds={[1, 2, 4]} isActive
-    onActivate={(id, utility, utilityMode) => useNodeActivityStore.getState().activateNode(id, utility, utilityMode)} />;
+    onActivate={(id, utility, utilityMode, focusTerminal) => useNodeActivityStore.getState().activateNode(id, utility, utilityMode, focusTerminal)} />;
 }
 
 beforeEach(() => {
   localStorage.removeItem('buildmesh.node-groups');
   useAgentNodeStore.setState({ nodeIds: nodes.map(n => n.id), nodesById: Object.fromEntries(nodes.map(n => [n.id, n])),
     circuitOwnerships: ownerships, activeNodeId: 1, closingNodeIds: new Set(), semanticTurns: {} });
-  useNodeActivityStore.setState({ selections: {}, utilities: {}, groups: [] });
+  useNodeActivityStore.setState({ selections: {}, utilities: {}, terminalFocusRequests: {}, consumedTerminalFocusRequests: {}, groups: [] });
   disposeUtility.mockClear();
   focusAgentTerminal.mockClear();
 });
@@ -342,7 +342,16 @@ describe('node activities', () => {
     await userEvent.click(screen.getByRole('button', { name: 'All sessions (3)' }));
     await userEvent.click(screen.getByRole('menuitem', { name: /Review.*Reviewer/ }));
     await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-    expect(focusAgentTerminal).toHaveBeenCalled();
+    expect(focusAgentTerminal).toHaveBeenCalledWith(2);
+  });
+
+  it('passes repeated external terminal focus requests to the already-active node', () => {
+    render(card());
+    act(() => useNodeActivityStore.getState().activateNode(1, false, undefined, true));
+    expect(focusAgentTerminal).toHaveBeenCalledTimes(1);
+    expect(focusAgentTerminal).toHaveBeenLastCalledWith(1);
+    act(() => useNodeActivityStore.getState().activateNode(1, false, undefined, true));
+    expect(focusAgentTerminal).toHaveBeenCalledTimes(2);
   });
 
   it('opens the All sessions caret on the selected session, not row 0', async () => {

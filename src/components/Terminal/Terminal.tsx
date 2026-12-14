@@ -110,6 +110,7 @@ export function AgentTerminal({ nodeId, provider, focusOnAttach = true, focusReq
   const terminalVisibleRef = useRef(terminalVisible);
   terminalVisibleRef.current = terminalVisible;
 
+  const containerRef = useRef<HTMLDivElement>(null);
   // The element that held focus when a pointer selected this node before its
   // xterm existed. Cleared once that request is applied or dropped.
   const deferredFocus = useRef<DeferredTerminalFocus | null>(null);
@@ -119,17 +120,17 @@ export function AgentTerminal({ nodeId, provider, focusOnAttach = true, focusReq
   // selects it. A terminal that is still loading remembers the focused
   // element and applies the request when attach resolves.
   useEffect(() => {
-    if (focusRequest === 0 || !focusOnAttachRef.current) return;
+    if (focusRequest === 0) return;
+    useNodeActivityStore.getState().consumeTerminalFocusRequest(nodeId);
     if (nodeId !== useAgentNodeStore.getState().activeNodeId) return;
     const inst = terminalManager.getInstance(nodeId);
-    if (inst) {
+    if (inst && inst.attachedContainer === containerRef.current) {
       deferredFocus.current = null;
       inst.term.focus();
     } else {
       deferredFocus.current = rememberTerminalFocusRequest();
     }
   }, [focusRequest, nodeId]);
-  const containerRef = useRef<HTMLDivElement>(null);
   const instRef = useRef<TerminalInstance | null>(null);
   const scrollDisposableRef = useRef<{ dispose: () => void } | null>(null);
   const isDragging = useUIStore(state => state.dragTargetNodeId === nodeId);
@@ -446,7 +447,8 @@ export function AgentTerminal({ nodeId, provider, focusOnAttach = true, focusReq
       // so a stale attach does not drop a newer request.
       const deferred = deferredFocus.current;
       deferredFocus.current = null;
-      const stillActive = terminalVisibleRef.current && nodeId === useAgentNodeStore.getState().activeNodeId && focusOnAttachRef.current;
+      const stillActive = terminalVisibleRef.current && nodeId === useAgentNodeStore.getState().activeNodeId
+        && (focusOnAttachRef.current || deferred !== null);
       if (stillActive && shouldAdoptTerminalFocus(container, deferred)) {
         inst.term.focus();
       }
