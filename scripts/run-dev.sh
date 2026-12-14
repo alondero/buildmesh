@@ -153,6 +153,14 @@ if [ -f "$INSTANCE_RECORD" ]; then
   recorded_offset="$(sed -n 's/.*"portOffset"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p' "$INSTANCE_RECORD" | head -1)"
 fi
 
+pid_alive() {
+  kill -0 "$1" 2> /dev/null || return 1
+  local stat
+  stat="$(ps -p "$1" -o stat= 2> /dev/null | tr -d '[:space:]')"
+  case "$stat" in Z*|X*|x*) return 1 ;; esac
+  return 0
+}
+
 # 1. Stop the DEV instance this worktree launched, and only that one.
 #
 #    Process name alone is not an identity: every worktree's dev build is
@@ -162,7 +170,7 @@ fi
 #    are confirmed against this worktree's own absolute executable path.
 is_our_instance() {
   [ -n "${1:-}" ] || return 1
-  kill -0 "$1" 2> /dev/null || return 1
+  pid_alive "$1" || return 1
   ps -p "$1" -o command= 2> /dev/null | grep -qF -- "$BINARY"
 }
 
@@ -174,7 +182,7 @@ if [ -n "$recorded_pid" ]; then
   if is_our_instance "$recorded_pid"; then
     STOPPED="$STOPPED $recorded_pid"
     kill "$recorded_pid" 2> /dev/null || true
-  elif kill -0 "$recorded_pid" 2> /dev/null; then
+  elif pid_alive "$recorded_pid"; then
     echo "Left PID $recorded_pid alone: recorded for this worktree but not running $BINARY"
   fi
 fi
@@ -321,7 +329,7 @@ if "$DETACH"; then
   stop_launch() {
     kill "$PID" 2>/dev/null || true
     STOP_DEADLINE=$((SECONDS + 3))
-    while kill -0 "$PID" 2>/dev/null && [ "$SECONDS" -lt "$STOP_DEADLINE" ]; do sleep 0.1; done
+    while pid_alive "$PID" && [ "$SECONDS" -lt "$STOP_DEADLINE" ]; do sleep 0.1; done
     kill -KILL "$PID" 2>/dev/null || true
     wait "$PID" 2>/dev/null || true
     # The instance the record names no longer exists.
@@ -372,7 +380,7 @@ if "$DETACH"; then
         exit 1
       fi
     done
-    if ! kill -0 "$PID" 2>/dev/null; then
+    if ! pid_alive "$PID"; then
       echo "ERROR: Buildmesh Dev exited before readiness (PID $PID)"
       rm -f "$INSTANCE_RECORD"
       exit 1
@@ -426,7 +434,7 @@ if [ -f "$LOG_PATH" ]; then
 fi
 
 # Fallback: check process is alive
-if kill -0 "$PID" 2>/dev/null; then
+if pid_alive "$PID"; then
   echo "OK - Process alive (no log confirmation)"
   exit 0
 fi

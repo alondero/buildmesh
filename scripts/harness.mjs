@@ -19,8 +19,20 @@ import { localRustFlags } from './rust-local-rustflags.mjs';
 
 const USAGE = 'harness start --spec <json> | update --spec <json> | status | metrics | ' + REVIEW_USAGE + ' | pr-preflight <PR number or URL> [--ci-run <id>] | check [--base <commit>] | verify [--base <commit>] [--full] [--repair] | wait [--max-seconds <n>] | finish | evaluate [--case <id>] | checkpoint | record-rollback --ref <commit> | ' + WORKTREE_DEPS_USAGE;
 const EXIT = { PASS: 0, FAIL: 1, FLAKY: 1, BLOCKED: 2, TIMEOUT: 124 };
+function isZombie(pid) {
+  if (process.platform !== 'linux') return false;
+  try {
+    const stat = readFileSync(`/proc/${pid}/stat`, 'utf8');
+    const state = stat.slice(stat.lastIndexOf(')') + 2).charAt(0);
+    return state === 'Z' || state === 'X' || state === 'x';
+  } catch {
+    return false;
+  }
+}
 function alive(pid) {
-  try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; }
+  let exists;
+  try { process.kill(pid, 0); exists = true; } catch (error) { exists = error.code === 'EPERM'; }
+  return exists && !isZombie(pid);
 }
 function lock(root, name = 'lock', action = null) {
   mkdirSync(statePath(root, ''), { recursive: true });

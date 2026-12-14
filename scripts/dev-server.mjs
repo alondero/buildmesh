@@ -16,10 +16,22 @@ const logPath = join(stateDir, 'logs', 'dev-server.log');
 const lockPath = join(stateDir, 'dev-server.lock');
 const delay = ms => new Promise(resolvePromise => setTimeout(resolvePromise, ms));
 
+function isZombie(pid) {
+  if (process.platform !== 'linux') return false;
+  try {
+    const stat = readFileSync(`/proc/${pid}/stat`, 'utf8');
+    const state = stat.slice(stat.lastIndexOf(')') + 2).charAt(0);
+    return state === 'Z' || state === 'X' || state === 'x';
+  } catch {
+    return false;
+  }
+}
+
 function alive(pid) {
   if (!Number.isSafeInteger(pid) || pid <= 0) throw new Error('Invalid recorded PID');
-  try { process.kill(pid, 0); return true; }
+  try { process.kill(pid, 0); }
   catch (error) { if (error.code === 'ESRCH') return false; throw error; }
+  return !isZombie(pid);
 }
 
 function readState(path = statePath) {

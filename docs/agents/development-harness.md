@@ -169,7 +169,16 @@ browser checks do not replace required real-runtime acceptance evidence.
 
 ## Worktree setup
 
-Use `npm ci` in a fresh checkout. In a secondary worktree, link the main
+Use `npm ci` in a fresh checkout. Fetch the release tags too: run
+`git fetch --tags` (add `--unshallow` in a shallow clone). The app-version
+test resolves the latest published release with `git describe`, so a clone
+with no tag reachable from HEAD cannot run that comparison. It reports
+that as a skip naming this remedy rather than a failure — a skip with a
+printed reason, visible in the test output — and the comparison runs again
+once the tags are present. CI checks out full history (`fetch-depth: 0`),
+so the comparison runs there regardless.
+
+In a secondary worktree, link the main
 checkout's installed packages instead:
 
 ```powershell

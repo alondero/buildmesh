@@ -5,6 +5,14 @@ cd "$(dirname "$0")/.."
 
 BINARY="src-tauri/target/release/buildmesh"
 
+pid_alive() {
+  kill -0 "$1" 2> /dev/null || return 1
+  local stat
+  stat="$(ps -p "$1" -o stat= 2> /dev/null | tr -d '[:space:]')"
+  case "$stat" in Z*|X*|x*) return 1 ;; esac
+  return 0
+}
+
 # Resolve the per-platform log dir the same way the Rust code does. Tauri
 # uses `dirs::data_dir()` (XDG_DATA_HOME first, $HOME/.local/share fallback
 # on Linux; $HOME/Library/Application Support on macOS) and the early panic
@@ -105,7 +113,7 @@ if [ -f "$LOG_PATH" ]; then
 fi
 
 # Fallback: check process is alive
-if kill -0 "$PID" 2>/dev/null; then
+if pid_alive "$PID"; then
   echo "OK - Process alive (no log confirmation)"
   exit 0
 fi

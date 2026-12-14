@@ -46,6 +46,25 @@ function latestTagVersion(): string {
   return tag.replace(/^v/, "");
 }
 
+const NO_TAG_REACHABLE =
+  /no names found|cannot describe|no (?:annotated )?tags can describe/i;
+
+function noReachableTagReason(error: unknown): string | null {
+  const err = error as { stderr?: unknown; message?: unknown };
+  const text = [err.stderr, err.message]
+    .filter((part): part is string => typeof part === "string" && part.length > 0)
+    .join("\n");
+  const gitSaid =
+    text.split("\n").find((line) => NO_TAG_REACHABLE.test(line)) ??
+    "git describe found no tag";
+  if (!NO_TAG_REACHABLE.test(text)) return null;
+  return (
+    `no release tags available in this clone: ${gitSaid.trim()}; ` +
+    "fetch them with `git fetch --tags` (add `--unshallow` in a shallow " +
+    "clone) — see the worktree setup in docs/agents/development-harness.md"
+  );
+}
+
 const SEMVER = /^\d+\.\d+\.\d+(-[\w.-]+)?$/;
 
 function parseSemver(v: string) {
@@ -102,9 +121,24 @@ describe("app version manifests", () => {
     expect(pkg).toMatch(SEMVER);
   }, SUBPROCESS_TIMEOUT_MS);
 
-  it("is at least as new as the latest published release (no update prompt for local builds)", () => {
+  it("is at least as new as the latest published release (no update prompt for local builds)", (ctx) => {
     const { pkg } = manifestVersions();
-    const latestRelease = latestTagVersion();
+    let latestRelease: string;
+    try {
+      latestRelease = latestTagVersion();
+    } catch (error) {
+      const reason = noReachableTagReason(error);
+      if (reason !== null) {
+        console.warn(`app-version: skipping release comparison: ${reason}`);
+        ctx.skip(reason);
+      }
+      throw new Error(
+        `could not resolve the latest release tag with git describe: ${
+          (error as { message?: unknown }).message ?? error
+        }`,
+        { cause: error },
+      );
+    }
     // Equal is allowed transiently (the stripped commit between tagging a
     // release and bumping back to the next -0 version), but the manifests
     // must never fall behind the published release.

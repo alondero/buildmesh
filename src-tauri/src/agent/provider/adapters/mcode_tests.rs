@@ -1101,34 +1101,19 @@ fn pin_never_fabricates_a_config_file_that_does_not_exist() {
 }
 
 #[test]
-#[cfg(unix)]
 fn pin_reports_an_unreadable_config_rather_than_overwriting_it() {
-    // A config we cannot read is a config we must not clobber. `chmod 000`
-    // only denies the owner on Unix, and Windows has no equivalent, hence
-    // the compile-time gate.
     let home = tempfile::tempdir().unwrap();
-    seed_config(home.path(), REALISTIC_CONFIG);
-    std::fs::set_permissions(
-        config_path(home.path()),
-        std::os::unix::fs::PermissionsExt::from_mode(0o000),
-    )
-    .unwrap();
+    std::fs::create_dir(config_path(home.path())).unwrap();
 
     let result = pin_permission_mode(home.path());
-    std::fs::set_permissions(
-        config_path(home.path()),
-        std::os::unix::fs::PermissionsExt::from_mode(0o600),
-    )
-    .unwrap();
 
     assert!(
         result.is_err(),
         "an unreadable config must surface an error, not Ok(false); got {result:?}"
     );
-    assert_eq!(
-        std::fs::read_to_string(config_path(home.path())).unwrap(),
-        REALISTIC_CONFIG,
-        "the unreadable file must be left byte-identical"
+    assert!(
+        config_path(home.path()).is_dir(),
+        "the unreadable config path must be left as it was"
     );
 }
 
@@ -1170,15 +1155,9 @@ fn provision_attention_hooks_pins_full_access_and_writes_the_plugin() {
 }
 
 #[test]
-#[cfg(unix)]
 fn provision_attention_hooks_still_provisions_when_the_config_is_unreadable() {
     let home = tempfile::tempdir().unwrap();
-    seed_config(home.path(), REALISTIC_CONFIG);
-    std::fs::set_permissions(
-        config_path(home.path()),
-        std::os::unix::fs::PermissionsExt::from_mode(0o000),
-    )
-    .unwrap();
+    std::fs::create_dir(config_path(home.path())).unwrap();
 
     let path = home.path().to_string_lossy().to_string();
     let result = MCODE.provision_attention_hooks(
@@ -1194,11 +1173,6 @@ fn provision_attention_hooks_still_provisions_when_the_config_is_unreadable() {
         },
         7,
     );
-    std::fs::set_permissions(
-        config_path(home.path()),
-        std::os::unix::fs::PermissionsExt::from_mode(0o600),
-    )
-    .unwrap();
 
     assert!(
         result.is_ok(),
@@ -1207,6 +1181,10 @@ fn provision_attention_hooks_still_provisions_when_the_config_is_unreadable() {
     assert!(
         plugin_manifest_path(home.path()).exists(),
         "the attention plugin must be provisioned regardless"
+    );
+    assert!(
+        config_path(home.path()).is_dir(),
+        "the unreadable config path must be left as it was"
     );
 }
 

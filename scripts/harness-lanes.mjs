@@ -13,8 +13,20 @@ export const DEFAULT_HEAVY_GATE_LIMIT = 2;
 // overlap (#2126) and a suite that held one for minutes would serialise them.
 export const DEFAULT_AGENT_TEST_LIMIT = 1;
 
+function isZombie(pid) {
+  if (process.platform !== 'linux') return false;
+  try {
+    const stat = readFileSync(`/proc/${pid}/stat`, 'utf8');
+    const state = stat.slice(stat.lastIndexOf(')') + 2).charAt(0);
+    return state === 'Z' || state === 'X' || state === 'x';
+  } catch {
+    return false;
+  }
+}
 function alive(pid) {
-  try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; }
+  let exists;
+  try { process.kill(pid, 0); exists = true; } catch (error) { exists = error.code === 'EPERM'; }
+  return exists && !isZombie(pid);
 }
 
 // Run a verification plan. Gates without a `lane` run first, in order, and the
