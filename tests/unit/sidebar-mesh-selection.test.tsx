@@ -183,10 +183,10 @@ describe('Sidebar Mesh selection gesture (issue #2072)', () => {
     const row = await screen.findByText('implementer');
     fireEvent.click(row);
     expect(useAgentNodeStore.getState().activeNodeId).toBe(agent.id);
-    expect(useNodeActivityStore.getState().terminalFocusRequests[agent.id]).toBe(1);
+    expect(useNodeActivityStore.getState().terminalFocusRequests[agent.id]?.sequence).toBe(1);
 
     fireEvent.click(row);
-    expect(useNodeActivityStore.getState().terminalFocusRequests[agent.id]).toBe(2);
+    expect(useNodeActivityStore.getState().terminalFocusRequests[agent.id]?.sequence).toBe(2);
   });
 
   it('keyboard activation of a node name selects it without stealing focus for the terminal', async () => {

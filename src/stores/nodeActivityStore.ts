@@ -21,11 +21,12 @@ function saveGroups(groups: NodeGroups) {
 
 export type UtilityMode = 'build' | 'run' | 'terminal';
 type Selection = { nodeId: number; utility: boolean; overview?: boolean };
+export type TerminalFocusRequest = { sequence: number; target: Element | null };
 
 export const useNodeActivityStore = create<{
   selections: Record<number, Selection>;
   utilities: Record<number, UtilityMode>;
-  terminalFocusRequests: Record<number, number>;
+  terminalFocusRequests: Record<number, TerminalFocusRequest>;
   consumedTerminalFocusRequests: Record<number, number>;
   groups: NodeGroups;
   groupNodes: (sourceId: number, targetId: number) => void;
@@ -93,8 +94,14 @@ export const useNodeActivityStore = create<{
     const agentState = useAgentNodeStore.getState();
     const rootId = activityRootId(nodeId, agentState.nodesById, agentState.circuitOwnerships, get().groups);
     agentState.setActiveNode(nodeId);
-    const focusRequests = (s: { terminalFocusRequests: Record<number, number> }) => focusTerminal
-      ? { ...s.terminalFocusRequests, [nodeId]: (s.terminalFocusRequests[nodeId] ?? 0) + 1 }
+    const focusRequests = (s: { terminalFocusRequests: Record<number, TerminalFocusRequest> }) => focusTerminal
+      ? {
+        ...s.terminalFocusRequests,
+        [nodeId]: {
+          sequence: (s.terminalFocusRequests[nodeId]?.sequence ?? 0) + 1,
+          target: typeof document === 'undefined' ? null : document.activeElement,
+        },
+      }
       : s.terminalFocusRequests;
     if (utility && utilityMode) {
       set(s => ({
@@ -111,8 +118,11 @@ export const useNodeActivityStore = create<{
   },
   consumeTerminalFocusRequest: (nodeId) => set(s => {
     const request = s.terminalFocusRequests[nodeId];
-    if (request === undefined || (s.consumedTerminalFocusRequests[nodeId] ?? 0) >= request) return s;
-    return { consumedTerminalFocusRequests: { ...s.consumedTerminalFocusRequests, [nodeId]: request } };
+    if (request === undefined || (s.consumedTerminalFocusRequests[nodeId] ?? 0) >= request.sequence) return s;
+    return {
+      terminalFocusRequests: { ...s.terminalFocusRequests, [nodeId]: { ...request, target: null } },
+      consumedTerminalFocusRequests: { ...s.consumedTerminalFocusRequests, [nodeId]: request.sequence },
+    };
   }),
   select: (rootId, nodeId, utility = false) => set(s => ({
     selections: { ...s.selections, [rootId]: { nodeId, utility } },

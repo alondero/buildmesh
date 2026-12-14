@@ -13,10 +13,6 @@ export interface DeferredTerminalFocus {
   target: Element | null;
 }
 
-export function rememberTerminalFocusRequest(): DeferredTerminalFocus {
-  return { target: document.activeElement };
-}
-
 export function shouldAdoptTerminalFocus(
   container: HTMLElement,
   deferred: DeferredTerminalFocus | null,

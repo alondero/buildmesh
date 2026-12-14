@@ -512,6 +512,26 @@ describe('AgentTerminal focus guardian', () => {
     }
   });
 
+  it('judges a stale deferred request by the activation-time focus owner', async () => {
+    const owner = outsideButton('Sidebar node');
+    const search = outsideButton('Grid search');
+    const pending = holdAttach();
+    try {
+      owner.focus();
+      const requestTarget = owner;
+      search.focus();
+      render(<AgentTerminal nodeId={RUNNING_NODE.id} focusOnAttach={false} focusRequest={1} focusRequestTarget={requestTarget} />);
+      await pending.release();
+      const inst = terminalManager.getInstance(RUNNING_NODE.id);
+      expect(inst?.term.focus).not.toHaveBeenCalled();
+      expect(document.activeElement).toBe(search);
+    } finally {
+      await pending.release();
+      owner.remove();
+      search.remove();
+    }
+  });
+
   it('applies an explicit deferred focus request even when cold-attach focus is suppressed', async () => {
     const previous = outsideButton('Previous');
     const pending = holdAttach();
@@ -557,7 +577,7 @@ describe('AgentTerminal focus guardian', () => {
   });
 
   it('consumes an explicit focus request so a later remount cannot replay it', async () => {
-    useNodeActivityStore.setState({ terminalFocusRequests: { [RUNNING_NODE.id]: 1 } });
+    useNodeActivityStore.setState({ terminalFocusRequests: { [RUNNING_NODE.id]: { sequence: 1, target: null } } });
     const pending = holdAttach();
     const first = render(<AgentTerminal nodeId={RUNNING_NODE.id} focusOnAttach={false} focusRequest={1} />);
     await pending.release();

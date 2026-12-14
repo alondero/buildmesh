@@ -37,9 +37,14 @@ describe('desktop navigation intents', () => {
   it('records terminal focus only for navigation that explicitly requests it', () => {
     focusNode(900);
     expect(useNodeActivityStore.getState().terminalFocusRequests[900]).toBeUndefined();
+    const owner = document.createElement('button');
+    document.body.appendChild(owner);
+    owner.focus();
     focusNode(900, { focusTerminal: true });
     focusNode(900, { focusTerminal: true });
-    expect(useNodeActivityStore.getState().terminalFocusRequests[900]).toBe(2);
+    expect(useNodeActivityStore.getState().terminalFocusRequests[900]?.sequence).toBe(2);
+    expect(useNodeActivityStore.getState().terminalFocusRequests[900]?.target).toBe(owner);
+    owner.remove();
   });
 
   it('follows a node into its mesh and optionally opens its Probe destination', () => {

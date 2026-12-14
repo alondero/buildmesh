@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import '@xterm/xterm/css/xterm.css';
 import { useAsyncEffect } from '../../hooks/useAsyncEffect';
 import { buildRunTerminalManager } from './BuildRunTerminalRegistry';
-import { rememberTerminalFocusRequest, shouldAdoptTerminalFocus, type DeferredTerminalFocus } from './terminalFocus';
+import { shouldAdoptTerminalFocus, type DeferredTerminalFocus } from './terminalFocus';
 import { useNodeActivityStore } from '../../stores/nodeActivityStore';
 
 interface BuildRunTerminalProps {
@@ -11,6 +11,7 @@ interface BuildRunTerminalProps {
   useWorktree?: boolean;
   focusOnAttach?: boolean;
   focusRequest?: number;
+  focusRequestTarget?: Element | null;
   terminalVisible?: boolean;
 }
 
@@ -31,7 +32,7 @@ interface BuildRunTerminalProps {
  * the effect runs `attach`, and the same xterm + scrollback is re-parented
  * into the new container without respawning the PTY.
  */
-export function BuildRunTerminal({ sessionId, mode = 'build', useWorktree = true, focusOnAttach = true, focusRequest = 0, terminalVisible = true }: BuildRunTerminalProps) {
+export function BuildRunTerminal({ sessionId, mode = 'build', useWorktree = true, focusOnAttach = true, focusRequest = 0, focusRequestTarget, terminalVisible = true }: BuildRunTerminalProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const focusOnAttachRef = useRef(focusOnAttach);
   focusOnAttachRef.current = focusOnAttach;
@@ -55,9 +56,9 @@ export function BuildRunTerminal({ sessionId, mode = 'build', useWorktree = true
       deferredFocus.current = null;
       inst.term.focus();
     } else {
-      deferredFocus.current = rememberTerminalFocusRequest();
+      deferredFocus.current = { target: focusRequestTarget === undefined ? document.activeElement : focusRequestTarget };
     }
-  }, [focusRequest, sessionId, mode, useWorktree]);
+  }, [focusRequest, focusRequestTarget, sessionId, mode, useWorktree]);
 
   useAsyncEffect((signal) => {
     if (!containerRef.current) return;

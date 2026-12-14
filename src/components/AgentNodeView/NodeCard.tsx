@@ -84,8 +84,8 @@ function NodeCardView({ nodeId, memberIds: memberIdsProp, isActive, onActivate, 
   const selectedUtilityMode = utilities.get(selectedId);
   const showingUtility = selection?.nodeId === selectedId && !!selection?.utility && !!selectedUtilityMode;
   const focusRequest = useNodeActivityStore(s => {
-    const request = s.terminalFocusRequests[selectedId] ?? 0;
-    return request > (s.consumedTerminalFocusRequests[selectedId] ?? 0) ? request : 0;
+    const request = s.terminalFocusRequests[selectedId];
+    return request !== undefined && request.sequence > (s.consumedTerminalFocusRequests[selectedId] ?? 0) ? request : null;
   });
   const focusOnAttach = keyboardSelection?.nodeId !== selectedId || keyboardSelection.utility !== showingUtility;
   const cardActive = isActive || !!activeMember;
@@ -254,11 +254,11 @@ function NodeCardView({ nodeId, memberIds: memberIdsProp, isActive, onActivate, 
           <Suspense fallback={<span className="p-2 text-text-muted">Loading terminal…</span>}>
             <BuildRunTerminal key={`${node.id}-${selectedUtilityMode}`} sessionId={node.id}
               mode={selectedUtilityMode} useWorktree={node.use_worktree} focusOnAttach={focusOnAttach}
-              focusRequest={focusRequest} terminalVisible={terminalVisible} />
+              focusRequest={focusRequest?.sequence ?? 0} focusRequestTarget={focusRequest?.target ?? null} terminalVisible={terminalVisible} />
           </Suspense>
         ) : (
           <>
-            <AgentTerminal key={node.id} nodeId={node.id} provider={node.provider} focusOnAttach={focusOnAttach} focusRequest={focusRequest} terminalVisible={terminalVisible} />
+            <AgentTerminal key={node.id} nodeId={node.id} provider={node.provider} focusOnAttach={focusOnAttach} focusRequest={focusRequest?.sequence ?? 0} focusRequestTarget={focusRequest?.target ?? null} terminalVisible={terminalVisible} />
             {!isClosing && isOverlayStatus(node.status) && dismissedOverlayKey !== `${node.id}:${node.status}` && (
               <NodeTerminalOverlay
                 node={node}

@@ -12,7 +12,7 @@ import { resolveZoomKeyAction } from './terminalKeyAction';
 import { isMac, isWindows } from '../../lib/platform';
 import { TerminalRegistry, type TerminalInstance } from './TerminalRegistry';
 import { useAsyncEffect } from '../../hooks/useAsyncEffect';
-import { rememberTerminalFocusRequest, shouldAdoptTerminalFocus, type DeferredTerminalFocus } from './terminalFocus';
+import { shouldAdoptTerminalFocus, type DeferredTerminalFocus } from './terminalFocus';
 import { useClickOutside } from '../../hooks/useClickOutside';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { dropdownId } from '../../lib/dropdownId';
@@ -102,7 +102,7 @@ export function resetTerminalZoomListenerForTests(): void {
   terminalZoomListenerInstalled = false;
 }
 
-export function AgentTerminal({ nodeId, provider, focusOnAttach = true, focusRequest = 0, terminalVisible = true }: { nodeId: number; provider?: string; focusOnAttach?: boolean; focusRequest?: number; terminalVisible?: boolean }) {
+export function AgentTerminal({ nodeId, provider, focusOnAttach = true, focusRequest = 0, focusRequestTarget, terminalVisible = true }: { nodeId: number; provider?: string; focusOnAttach?: boolean; focusRequest?: number; focusRequestTarget?: Element | null; terminalVisible?: boolean }) {
   const focusOnAttachRef = useRef(focusOnAttach);
   focusOnAttachRef.current = focusOnAttach;
   const providerRef = useRef(provider);
@@ -128,9 +128,9 @@ export function AgentTerminal({ nodeId, provider, focusOnAttach = true, focusReq
       deferredFocus.current = null;
       inst.term.focus();
     } else {
-      deferredFocus.current = rememberTerminalFocusRequest();
+      deferredFocus.current = { target: focusRequestTarget === undefined ? document.activeElement : focusRequestTarget };
     }
-  }, [focusRequest, nodeId]);
+  }, [focusRequest, focusRequestTarget, nodeId]);
   const instRef = useRef<TerminalInstance | null>(null);
   const scrollDisposableRef = useRef<{ dispose: () => void } | null>(null);
   const isDragging = useUIStore(state => state.dragTargetNodeId === nodeId);
