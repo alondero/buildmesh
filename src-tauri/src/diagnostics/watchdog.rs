@@ -63,12 +63,10 @@ fn decide_relaunch(expected_exit: bool, cooldown_active: bool) -> RelaunchDecisi
 pub fn run_if_requested() -> bool {
     let mut args = std::env::args_os();
     let _exe = args.next();
-    if args.next().as_deref() != Some(std::ffi::OsStr::new(WATCHDOG_ARG)) {
-        return false;
-    }
+    let requested = args.next().as_deref() == Some(std::ffi::OsStr::new(WATCHDOG_ARG));
 
     #[cfg(target_os = "windows")]
-    {
+    if requested {
         let parent_pid = args
             .next()
             .and_then(|arg| arg.to_str().and_then(|value| value.parse::<u32>().ok()));
@@ -77,7 +75,7 @@ pub fn run_if_requested() -> bool {
             run_supervisor(parent_pid, &marker);
         }
     }
-    true
+    requested
 }
 
 /// Start one detached supervisor for this app process.
