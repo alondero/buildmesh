@@ -26,6 +26,7 @@
 //! flyout with no other symptom — the single most expensive failure mode in
 //! this problem space.
 
+#[cfg(target_os = "windows")]
 use parking_lot::Mutex;
 
 /// The maximise button's box as measured from the DOM, in logical (CSS) pixels.
@@ -48,12 +49,14 @@ pub struct MaximizeMetrics {
 /// measured. That is what makes installation lazy — there is nothing to do on
 /// macOS or Linux, and no chance of a mispositioned overlay before layout
 /// settles. `snap_overlay` reads this both on install and on every `WM_SIZE`.
+#[cfg(target_os = "windows")]
 static MAXIMIZE_METRICS: Mutex<Option<MaximizeMetrics>> = Mutex::new(None);
 
 #[cfg(target_os = "windows")]
 mod snap_overlay;
 
 /// Scale a logical-pixel measurement to physical pixels for `dpi`.
+#[cfg(any(target_os = "windows", test))]
 fn scale(value: f64, dpi: u32) -> i32 {
     (value * dpi as f64 / 96.0).round() as i32
 }
@@ -65,6 +68,7 @@ fn scale(value: f64, dpi: u32) -> i32 {
 /// unit-tested and the flyout cannot be captured by a screenshot (it is a
 /// separate OS window owned by the shell), which makes this the one part of the
 /// geometry that gets a real regression test.
+#[cfg(any(target_os = "windows", test))]
 fn overlay_rect(metrics: &MaximizeMetrics, client_width: i32, dpi: u32) -> (i32, i32, i32, i32) {
     // A zero extent would leave the overlay nothing to hit-test, so a
     // degenerate measurement (taken before layout settles) still yields a

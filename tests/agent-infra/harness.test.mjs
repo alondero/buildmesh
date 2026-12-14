@@ -239,36 +239,23 @@ test('doctest failures remain named and FAIL without an unsupported isolation at
   assert.match(row.reason, /Doctest isolation unavailable/);
 });
 
-test('a clippy warning in a touched file fails the gate for a Windows span path (#2352)', async t => {
-  // Cargo reports `file_name` with the host separator while git reports the
-  // touched path with slashes, so a backslash span missed the touched set and
-  // the gate answered PASS for a warning in a file the branch touched (measured
-  // on PR #2351; the backslash span is fed explicitly, so the case is covered
-  // wherever the suite runs, not only on Windows).
+test('the rust-clippy gate is strict over all targets (#1491)', async t => {
+  const gate = planGates(['src-tauri/src/lib.rs']).find(candidate => candidate.id === 'rust-clippy');
+  assert.deepEqual(gate.command, ['cargo', 'clippy', '--locked', '--all-targets', '--manifest-path', 'Cargo.toml', '--', '-D', 'warnings']);
+  assert.equal(gate.warnings, undefined);
+  assert.equal(gate.heavy, true);
+
   const fixture = repo(t);
-  const paths = ['src-tauri/src/services/transcript_reader/readers/claude_code.rs', 'src-tauri/src/lib.rs'];
-  const warning = file => JSON.stringify({ reason: 'compiler-message', message: { level: 'warning', message: 'calls to `.last()` on a `DoubleEndedIterator`', code: { code: 'double_ended_iterator_last' }, spans: [{ file_name: file, is_primary: true }] } });
-  const clippy = (...files) => ({
-    id: 'rust-clippy', warnings: true, minutes: FIXTURE_GATE_MINUTES,
-    command: ['node', '-e', files.map(file => `console.log(${JSON.stringify(warning(file))})`).join(';')],
+  const clippy = code => ({
+    id: 'rust-clippy', minutes: FIXTURE_GATE_MINUTES,
+    command: ['node', '-e', code],
   });
-  // The gate runs with `src-tauri` as its cwd, so its spans are crate-relative.
-  const gate = async files => runGate(fixture.cwd, clippy(...files), fixture.base, paths);
 
-  const windows = await gate(['src\\services\\transcript_reader\\readers\\claude_code.rs']);
-  assert.equal(windows.outcome, 'FAIL', JSON.stringify(windows));
-  assert.match(windows.reason, /^1 Rust warnings in touched files\.$/);
+  const failing = await runGate(fixture.cwd, clippy('console.error("error: calls to `.last()` on a `DoubleEndedIterator`"); process.exit(101);'), fixture.base, []);
+  assert.equal(failing.outcome, 'FAIL', JSON.stringify(failing));
 
-  // The posix spelling keeps failing, and a backslash span still resolves
-  // through the `src-tauri/` prefix the crate-relative form needs.
-  const both = await gate(['src/services/transcript_reader/readers/claude_code.rs', 'src\\lib.rs']);
-  assert.equal(both.outcome, 'FAIL', JSON.stringify(both));
-  assert.equal(both.reason, '2 Rust warnings in touched files.');
-
-  // A warning outside the diff is still the acknowledged backlog, not a failure.
-  const elsewhere = await gate(['src\\services\\probe\\unrelated.rs']);
-  assert.equal(elsewhere.outcome, 'PASS', JSON.stringify(elsewhere));
-  assert.equal(elsewhere.warningCount, 1);
+  const passing = await runGate(fixture.cwd, clippy('console.log("Finished `dev` profile");'), fixture.base, []);
+  assert.equal(passing.outcome, 'PASS', JSON.stringify(passing));
 });
 
 test('isolation shares a total deadline across gates and leaves remaining failures TIMEOUT', async t => {
@@ -2023,7 +2010,7 @@ test('the product plan splits into frontend and Rust lanes that wait for the bui
   assert.deepEqual(byId('rust-tests').after, ['frontend-build']);
   assert.equal(byId('rust-format').after, undefined);
   assert.equal(byId('browser-smoke').after, undefined);
-  assert.deepEqual(both.filter(row => row.heavy).map(row => row.id), ['frontend-tests', 'rust-tests']);
+  assert.deepEqual(both.filter(row => row.heavy).map(row => row.id), ['frontend-tests', 'rust-clippy', 'rust-tests']);
   // Without a frontend build the mobile build opens the Rust lane, so nothing needs to wait.
   const rustOnly = planGates(['src-tauri/src/services/mesh.rs']);
   assert.deepEqual(rustOnly.filter(row => row.lane === 'rust').map(row => row.id).slice(0, 2), ['mobile-build', 'rust-format']);
@@ -2114,6 +2101,7 @@ test('overlapping heavy suites split the cores, and a lone one keeps the whole m
   const both = planGates(['unknown/input']);
   const byId = id => both.find(row => row.id === id);
   assert.deepEqual(heavyGateEnv(byId('frontend-tests'), both, 24), { VITEST_MAX_WORKERS: '12' });
+  assert.deepEqual(heavyGateEnv(byId('rust-clippy'), both, 24), { CARGO_BUILD_JOBS: '12' });
   assert.deepEqual(heavyGateEnv(byId('rust-tests'), both, 24), { BUILDMESH_RUST_TEST_CORES: '12', BUILDMESH_RUST_TEST_JOBS: '2' });
   const { slots, threads } = testConcurrency(heavyGateEnv(byId('rust-tests'), both, 24), 24);
   assert.ok(slots * Number(threads) <= 12, `the Rust half of the machine runs ${slots} x ${threads} test threads`);

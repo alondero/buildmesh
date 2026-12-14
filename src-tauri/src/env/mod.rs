@@ -558,6 +558,10 @@ pub(crate) mod test_helpers {
 }
 
 #[cfg(test)]
+#[path = "live_wsl_tests.rs"]
+mod live_wsl_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     // `AgentNode` is consumed by the worktree-rule tests below. It used to
@@ -1024,88 +1028,6 @@ mod tests {
         )
         .expect("windows host-path must resolve");
         assert_eq!(raw_windows, host_windows, "Windows paths must be no-ops");
-    }
-
-    /// Issue #2082: the one test that exercises the *real* WSL path — a live
-    /// distribution's guest home and its actual registered distro name.
-    /// `#[ignore]` rather than a runtime skip, so `cargo test` reports it as
-    /// **not run** instead of passing silently on a host with no WSL. Opt in
-    /// with `cargo test -- --ignored cline_db_path_for_host` on a host with a
-    /// running WSL2 distribution.
-    ///
-    /// The hermetic sibling above is what keeps the gate green everywhere;
-    /// this one only catches a drift a fake distro could not reveal — e.g. the
-    /// guest home probe and the distro parser disagreeing on a real machine.
-    #[ignore = "requires a live WSL distribution; run with `cargo test -- --ignored`"]
-    #[cfg(target_os = "windows")]
-    #[test]
-    fn cline_db_path_for_host_against_a_live_wsl_distro() {
-        use crate::models::EnvType;
-        // No runtime skip here: the caller already opted in, so a host that
-        // cannot provide a distribution is a failure to report, not a skip.
-        match wsl_test_probe() {
-            WslTestProbe::Ready => {}
-            WslTestProbe::Unavailable(reason) => {
-                panic!("live WSL probe failed on a host running an --ignored test: {reason}");
-            }
-        }
-        // On non-WSL env types the host-path helper must equal the raw
-        // helper (Windows / WindowsInterop stay on the host).
-        let raw_windows =
-            cline_db_path_for_env(EnvType::Windows, "").expect("windows home must resolve");
-        let host_windows =
-            cline_db_path_for_host(EnvType::Windows, "").expect("windows host-path must resolve");
-        assert_eq!(raw_windows, host_windows, "Windows paths must be no-ops");
-        // On WSL the host-path helper must differ from the raw guest path —
-        // every Windows-side reader needs the UNC translation. The test only
-        // asserts the difference, not the exact UNC string (which depends on
-        // the active distro).
-        let guest = cline_db_path_for_env(EnvType::Wsl, "/home/alond/repo")
-            .expect("WSL guest home must resolve");
-        let host = cline_db_path_for_host(EnvType::Wsl, "/home/alond/repo")
-            .expect("WSL host-path must resolve");
-        let host_str = host.to_string_lossy();
-        assert_ne!(
-            guest, host,
-            "WSL host-path must differ from raw guest path (UNC translation)"
-        );
-        assert!(
-            host_str.starts_with("\\\\wsl") || host_str.starts_with("//wsl"),
-            "WSL host-path must start with the UNC prefix; got: {host_str}"
-        );
-    }
-
-    /// WSL availability probe used by the `#[ignore]`-gated live-WSL test.
-    /// It reports why the host cannot start a distribution so that test fails
-    /// with the real cause instead of a bare `expect` panic (issue #2082).
-    fn wsl_test_probe() -> WslTestProbe {
-        use std::time::Duration;
-        const PROBE_TIMEOUT: Duration = Duration::from_secs(10);
-        let Some(distro) = super::detect_default_wsl_distro() else {
-            return WslTestProbe::Unavailable(
-                "no WSL distribution is registered (the WSL2 feature or kernel may be missing)"
-                    .into(),
-            );
-        };
-        let mut command = crate::process_util::command_no_window("wsl.exe");
-        command.args(["-d", &distro, "--", "sh", "-c", "true"]);
-        match crate::process_util::run_command_with_timeout(
-            command,
-            "WSL test gate probe",
-            PROBE_TIMEOUT,
-        ) {
-            Ok(output) if output.status.success() => WslTestProbe::Ready,
-            Ok(output) => WslTestProbe::Unavailable(format!(
-                "wsl.exe could not start {distro}: exit {}",
-                output.status
-            )),
-            Err(error) => WslTestProbe::Unavailable(format!("wsl.exe is not usable here: {error}")),
-        }
-    }
-
-    enum WslTestProbe {
-        Ready,
-        Unavailable(String),
     }
 
     /// Test: when worktree_name is None, resolve_agent_path returns base_path directly

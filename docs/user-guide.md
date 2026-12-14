@@ -967,7 +967,7 @@ The current built-in catalog is:
 | Cursor | Yes | Hook | Effort control is not available through Buildmesh |
 | Kimi Code | Yes | Hook | Needs Kimi Code 0.27.0 or newer; has no transcript reader |
 | MiniMax Code | Yes | Hook | Reports completed turns and clears attention when another prompt starts; supports session model selection, no effort override; launched in Full Access |
-| DeepSeek Harness | Yes | None | Use the terminal for progress when no signal is available. Circuits use its result file (below) |
+| DeepSeek Harness | Yes | None | Starts the harness's own web UI (`dsh --profile web`) on a free port and prints its URL in the node terminal; work in the browser UI rather than typing in the terminal. Circuits use its result file (below). Set extra args to `--profile <name>` to boot a different installed profile instead |
 | Command Code | Yes | Hook | Needs Command Code 0.26.22 or newer for its Stop hook. If typing does nothing, see [Command Code does not accept typing](troubleshooting.md#command-code-does-not-accept-typing) |
 | Freebuff | Yes | None | Model and effort overrides are available. Each node keeps its own Freebuff chat, which Buildmesh also reads as its transcript. Freebuff saves the chat when a turn ends, so the summary and Circuits catch up then; use the terminal while a turn is running |
 | Cline | Yes | Hook | Needs Cline 3.0.62 or newer. Manage providers with `cline auth`; Buildmesh injects account credentials at spawn |
@@ -1707,8 +1707,9 @@ full layout, which a maximised window on a 1920px display gives you.
 **Probe spawn prompts** (Settings → Prompts) customise the initial prompt
 for agents spawned from the Probe's GitHub Issues and Pull Requests tabs.
 Every agent harness can take one; only a plain Terminal cannot. A harness
-without a startup prompt option (Freebuff, Kimi Code, Perch, DeepSeek Harness)
-starts normally, and Buildmesh types the prompt into its terminal and presses
+without a startup prompt option (Freebuff, Kimi Code, Perch)
+starts normally — DeepSeek Harness instead starts its web UI, so paste the
+prompt there — and Buildmesh types the prompt into its terminal and presses
 Enter once its screen has finished drawing. If you start typing in that
 terminal first, Buildmesh leaves the prompt to you. If the Mesh default is a
 Terminal, the Issues tab shows an error toast; pick another harness from the

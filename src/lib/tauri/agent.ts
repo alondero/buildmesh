@@ -90,12 +90,6 @@ export const spawnHandoverAgent = (meshId: number, prefill: string, provider?: s
   _invoke<AgentNode>('spawn_handover_agent', { meshId, prefill, provider });
 
 // ── Agent PTY transport ────────────────────────────────────────────────────
-//
-// `writeToAgent` is declared above next to the other agent IPCs; `resizeAgent`
-// here completes the PTY-side surface used by `TerminalRegistry`. It rejects
-// with the string `'Agent not running'` while the PTY isn't up yet — callers
-// match on that exact value to ignore the expected race (see
-// `TerminalRegistry.syncPtySize`).
 export const resizeAgent = (sessionId: number, rows: number, cols: number) =>
   _invoke('resize_agent', { sessionId, rows, cols });
 

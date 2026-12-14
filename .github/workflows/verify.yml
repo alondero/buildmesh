@@ -590,6 +590,8 @@ jobs:
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@89b12181fb390509a0842a86cc55eeb8eb928c1d # stable
+        with:
+          components: clippy
 
       - name: Cache Rust build
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
@@ -610,6 +612,10 @@ jobs:
       # at compile time, so the missing desktop bundle cannot fail this build.
       - name: Build the mobile bundle
         run: npm run build:mobile
+
+      - name: Lint the Rust crate (strict Clippy)
+        run: cargo clippy --locked --all-targets -- -D warnings
+        working-directory: src-tauri
 
       - name: Compile and package the Rust test binaries
         run: node scripts/ci/package-rust-test-binaries.mjs

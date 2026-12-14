@@ -709,7 +709,7 @@ describe('Spawn configuration submenu placement', () => {
     await discovery.started;
     expect(discovery.requested).toContain('codex');
 
-    const model = await screen.findByLabelText('Model') as HTMLInputElement;
+    const model = screen.getByLabelText('Model') as HTMLInputElement;
     expect(model.tagName).toBe('INPUT');
     expect(model.disabled).toBe(false);
     expect(within(screen.getByLabelText('Effort')).getAllByRole('option').map((o) => o.textContent)).toEqual(['Default', 'low', 'high', 'max']);
@@ -728,7 +728,7 @@ describe('Spawn configuration submenu placement', () => {
     await discovery.started;
     expect(discovery.requested).toContain('codex');
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Exact' } });
-    fireEvent.change(await screen.findByLabelText('Model'), { target: { value: 'gpt-a' } });
+    fireEvent.change(screen.getByLabelText('Model'), { target: { value: 'gpt-a' } });
     fireEvent.change(screen.getByLabelText('Effort'), { target: { value: 'max' } });
 
     await act(async () => discovery.finish({
@@ -736,11 +736,11 @@ describe('Spawn configuration submenu placement', () => {
       models: [{ id: 'gpt-a', name: 'GPT A', efforts: [{ id: 'low', name: 'low' }] }],
     }));
 
-    await waitFor(() => expect((screen.getByLabelText('Effort') as HTMLSelectElement).value).toBe(''));
+    expect((screen.getByLabelText('Effort') as HTMLSelectElement).value).toBe('');
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(api.saveSpawnConfiguration).toHaveBeenCalledWith(expect.objectContaining({
+    expect(api.saveSpawnConfiguration).toHaveBeenCalledWith(expect.objectContaining({
       model: 'gpt-a', effort: null,
-    })));
+    }));
   });
 
   it('clears a hidden independent effort when saving an encoded-effort catalog configuration', async () => {
@@ -784,9 +784,9 @@ describe('Spawn configuration submenu placement', () => {
     await discovery.started;
     expect(api.getHarnessModelCatalog).toHaveBeenCalledWith('codex');
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(api.saveSpawnConfiguration).toHaveBeenCalledWith(expect.objectContaining({
+    expect(api.saveSpawnConfiguration).toHaveBeenCalledWith(expect.objectContaining({
       model: 'swe-2-1-high', effort: 'high',
-    })));
+    }));
 
     await act(async () => discovery.finish({
       harness_id: 'codex', effort_storage: 'encoded_in_model',
@@ -820,11 +820,11 @@ describe('Spawn configuration submenu placement', () => {
       ] }],
     }));
 
-    await waitFor(() => expect(screen.queryByLabelText('Effort')).toBeNull());
+    expect(screen.queryByLabelText('Effort')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(api.saveSpawnConfiguration).toHaveBeenCalledWith(expect.objectContaining({
+    expect(api.saveSpawnConfiguration).toHaveBeenCalledWith(expect.objectContaining({
       model: 'custom-unmatched', effort: null,
-    })));
+    }));
   });
 
   it('clears a pending static effort when discovery leaves the default model unmatched', async () => {

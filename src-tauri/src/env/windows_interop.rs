@@ -24,7 +24,9 @@ pub(crate) fn decode_powershell_command(command: &str) -> Option<String> {
         return None;
     }
     let units: Vec<_> = bytes
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
         .collect();
     String::from_utf16(&units).ok()

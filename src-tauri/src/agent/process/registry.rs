@@ -270,9 +270,9 @@ impl AgentProcessRegistry {
 
     pub fn resize_pty(&self, session_id: i64, cols: u16, rows: u16) -> Result<(), String> {
         use portable_pty::PtySize;
-        let agent = self
-            .get(&session_id)
-            .ok_or_else(|| "Agent not running".to_string())?;
+        let Some(agent) = self.get(&session_id) else {
+            return Ok(());
+        };
         let master = agent.master.lock().unwrap();
         let Some(m) = master.as_ref() else {
             return Err("PTY master already closed".to_string());

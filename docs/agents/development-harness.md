@@ -445,12 +445,17 @@ includes termination and bounded output draining; it excludes prerequisite
 probes and time queued for a machine-wide slot. A timeout stops further gates
 from starting and remains `TIMEOUT` in the receipt.
 
-When both lanes hold a heavy gate, each of `frontend-tests` and `rust-tests` is
-limited to half the cores (`VITEST_MAX_WORKERS`, and `BUILDMESH_RUST_TEST_CORES`
-with two concurrent Rust test processes). Left at one worker per core each, the two
-suites oversubscribe the machine and tests with real-time bounds (process
-spawns, pipe drains) fail on load instead of on a defect. A lone heavy gate
-keeps the whole machine.
+When both lanes hold a heavy gate, each of `frontend-tests`, `rust-clippy` and
+`rust-tests` is limited to half the cores (`VITEST_MAX_WORKERS`,
+`CARGO_BUILD_JOBS`, and `BUILDMESH_RUST_TEST_CORES` with two concurrent Rust
+test processes). Left at one worker per core each, the suites oversubscribe
+the machine and tests with real-time bounds (process spawns, pipe drains) fail
+on load instead of on a defect. A lone heavy gate keeps the whole machine.
+`rust-clippy` is heavy for the same reason: unmarked, `cargo clippy
+--all-targets` compiled using the host's full core count beside the frontend
+lane's `frontend-tests` gate, a contention first flagged in the #2558 review and
+left outside that change (#3180). It now takes a machine-wide slot like the
+two suites and runs at half cores when the lanes overlap.
 
 `scripts/rust-test-shards.mjs` treats its cores (the budget, or the whole
 machine) as shared by its concurrent test processes: each runs
@@ -461,9 +466,10 @@ and 306 s with no failures at 6 threads per process, against 338 s with two
 load failures at the default. `BUILDMESH_RUST_TEST_THREADS` or
 `RUST_TEST_THREADS` still sets the per-process count explicitly.
 
-Gates from several worktrees compete for the same CPU, so the two heavy gates,
-`rust-tests` and `frontend-tests`, take a machine-wide slot first: at most 2 run
-at once across all worktrees (set `BUILDMESH_HEAVY_GATE_LIMIT` to change it). A
+Gates from several worktrees compete for the same CPU, so the heavy gates,
+`rust-clippy`, `rust-tests` and `frontend-tests`, take a machine-wide slot
+first: at most 2 run at once across all worktrees (set
+`BUILDMESH_HEAVY_GATE_LIMIT` to change it). A
 gate that has to wait prints `QUEUED <gate>: ...` naming the holders, repeats
 the notice every minute, and records `queuedMs` in its receipt row; its own
 `durationMs` and deadline start only once it holds a slot. Slots are files under
@@ -620,7 +626,7 @@ PASS having never run.
 | Contract-test inputs only | agent-infra contract tests, README drift tests, lint violation tests and fixtures — when a changed path is one those gates read |
 | Frontend | TypeScript + desktop/mobile builds, bundle budget, all Vitest unit/integration tests, Playwright verify-smoke |
 | Android | APK and instrumentation compilation, executed JVM tests, strict Android lint through `scripts/check-android.mjs`; device instrumentation runs separately |
-| Rust | Fresh mobile build (or frontend build), Rust formatting, all-targets Clippy, locked Rust tests (the CI shards as concurrent multi-threaded processes, `scripts/rust-test-shards.mjs`), generated-binding drift |
+| Rust | Fresh mobile build (or frontend build), Rust formatting, strict all-targets Clippy (`-D warnings`), locked Rust tests (the CI shards as concurrent multi-threaded processes, `scripts/rust-test-shards.mjs`), generated-binding drift |
 
 Cargo runs inside `src-tauri` so its binding-export configuration applies.
 The Rust test gate compiles once, then runs the CI shards, integration
@@ -688,6 +694,25 @@ more contention burst failed a test that passes in isolation. The ceiling
 applies to the wait, not to the expectation: a query that is already
 satisfied resolves on its first check, so a larger ceiling only widens the
 window in which a slow render can still land.
+
+A test's own budget has the same owner rule as the query budget: it must
+outlive the waits it supervises, in sum, not one at a time. The
+spawn-configuration effort test (#3180, recurrence of #2932) stacked four
+timed waits — two `findBy*` queries and two `waitFor` polls, each with the
+10s ceiling above — against the 30s per-test budget, leaving no slack: each
+wait could succeed inside its own ceiling and the test still expire as a
+bare `Test timed out in 30000ms`. Alone the test takes 76ms inside the full
+suite (344ms run filtered), and a step probe under 240 busy CPU processes on
+this 24-core host put each step between 6ms and 40ms, so the waits were polling for
+conditions the preceding events had already settled: the deferred-discovery
+promise resolves inside the catalog mock, `act` flushes the
+catalog-driven effort clear, and the save mock is called synchronously by
+the submit handler. The test now keeps the one wait that names a real event
+(the menu item that appears when the configuration list loads) and asserts
+the settled conditions directly, and
+`tests/unit/vitest-browser-projects.test.ts` pins that single timed wait
+and the removal of its `known-flakes.json` entry. The deferred-discovery
+sibling tests take the same event synchronization instead of polling.
 
 Vite's ordinary optimizer cache lives in this worktree's `.tmp/vite`, outside
 the potentially shared `node_modules`. Each `ui-shot --serve` child instead gets
@@ -774,10 +799,13 @@ now fails after the startup budget instead of being treated as absent and spawne
 over.
 
 There is no established frontend formatter, so this harness uses ESLint and
-Git whitespace checks rather than imposing a new formatting policy. Clippy's
-existing warning backlog remains visible as `warningCount`; any warning in a
-touched file fails. This is not a repository-wide zero-warning certificate.
-Rust formatting is stricter, because the crate is rustfmt-clean (#2022):
+Git whitespace checks rather than imposing a new formatting policy. Clippy
+runs strict over all targets — `cargo clippy --locked --all-targets --
+-D warnings` — because the crate is warning-free (#1491); any diagnostic,
+in any file, fails the gate by exit code. The same invocation runs in CI's
+`rust-build` job, on the merge path through the `Rust tests + TS bindings`
+aggregate. Rust formatting is equally strict, because the crate is
+rustfmt-clean (#2022):
 `cargo fmt --all --check` runs over the whole crate and **any** diff fails,
 not only one in a touched file. From the repository root, run
 `node scripts/rustfmt-touched.mjs <file.rs>...` with the files named in the failure,

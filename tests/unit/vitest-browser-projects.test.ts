@@ -175,3 +175,29 @@ describe('spawn-test budgets (issue #3092)', () => {
     expect(listed).toEqual([]);
   });
 });
+
+describe('spawn-configuration effort-test budget (issue #3180)', () => {
+  const spawnFile = 'tests/unit/spawn-configurations.test.tsx';
+  const effortTest = 'clears a pending static effort that the discovered model does not support';
+
+  const effortTestBlock = () => {
+    const source = readFileSync(resolve(root, spawnFile), 'utf8');
+    const start = source.indexOf(`it('${effortTest}'`);
+    expect(start, `${spawnFile} must declare the ${effortTest} test`).toBeGreaterThanOrEqual(0);
+    const end = source.indexOf("\n  it(", start + 1);
+    expect(end, `${spawnFile} must declare a test after ${effortTest}`).toBeGreaterThan(start);
+    return source.slice(start, end);
+  };
+
+  it('leaves the effort test with one timed async wait, inside the suite test budget', () => {
+    const timedWaits = effortTestBlock().match(/\b(?:findBy\w*|waitFor)\s*\(/g) ?? [];
+    expect(timedWaits).toHaveLength(1);
+    expect(effortTestBlock()).toContain('findByRole');
+  });
+
+  it('leaves the effort test out of known-flakes.json', () => {
+    const flakes = JSON.parse(readFileSync(resolve(root, 'scripts/known-flakes.json'), 'utf8')) as Record<string, number>;
+    const listed = Object.entries(flakes).filter(([id, issue]) => issue === 3180 && id.startsWith(spawnFile));
+    expect(listed).toEqual([]);
+  });
+});

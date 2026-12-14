@@ -50,9 +50,12 @@ pub use stream::MaybeTls;
 pub use state::{current_http_port, fulfill_snapshot, port_offset, realized_binds, RealizedBind};
 
 pub(crate) use state::{
-    app_handle, enumerate_interfaces_with_classes_fallback, local_classes_if_populated,
-    local_interface_ips, read_interface_override_for_test, request_terminal_snapshot,
+    app_handle, local_classes_if_populated, local_interface_ips, read_interface_override_for_test,
+    request_terminal_snapshot,
 };
+
+#[cfg(target_os = "windows")]
+pub(crate) use state::enumerate_interfaces_with_classes_fallback;
 
 // `enumerate_interfaces` has two distinct consumers: the production
 // `#[cfg(not(target_os = "windows"))]` paths (`interface_watcher::sorted_snapshot`

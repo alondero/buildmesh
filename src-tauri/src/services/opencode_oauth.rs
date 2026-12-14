@@ -25,6 +25,7 @@
 //! credential sink is not.
 
 use crate::services::http_client::blocking_client_builder;
+#[cfg(any(windows, test))]
 use crate::services::usage::types::UsageError;
 use reqwest::blocking::Client;
 use serde::{Deserialize, Serialize};
@@ -834,6 +835,7 @@ pub(crate) struct OpenCodeConsoleCred {
 /// - Non-UTF-8 bytes → `UsageError::Shape`
 /// - Malformed JSON (or wrong types for any field) → `UsageError::Shape`
 /// - Valid JSON → all five fields populated with their serialized values
+#[cfg(any(windows, test))]
 pub(crate) fn parse_opencode_console_full_credential(
     blob: &[u8],
 ) -> Result<OpenCodeConsoleCred, UsageError> {
