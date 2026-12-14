@@ -162,6 +162,7 @@ fn map_pull_summary(pr: github::prs::PullRequestSummary) -> GitHubPullRequest {
         url: pr.html_url,
         state: pr.state,
         draft: pr.draft,
+        merged_at: pr.merged_at,
         head_ref: pr.head_ref,
         head_repo_owner: pr.head_repo_owner,
         head_repo_clone_url: pr.head_repo_clone_url,

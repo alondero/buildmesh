@@ -1,118 +1,72 @@
-import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { handoverToAgent } from '../../lib/tauri/agent';
-import { getNodeGlance } from '../../lib/tauri/agentNode';
+import { getGitHubUrlForMesh } from '../../lib/tauri/github';
 import { formatError } from '../../lib/errorUtils';
-import { focusAgentNode } from '../../lib/focusAgentNode';
-import { getNodeStatusConfig } from '../../lib/status';
+import { getNodeStatusConfig, nodeInputRequest } from '../../lib/status';
+import { getMeshColor } from '../../lib/meshColors';
+import { buildDigest, startOfDay } from '../../lib/meshChatDigest';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { useAllAgentNodes, useAgentNodeStore } from '../../stores/agentNodeStore';
-import type { AgentNode } from '../../types/generated/AgentNode';
 import { useMeshStore } from '../../stores/meshStore';
 import { companionRunning, useCompanionStore } from '../../stores/companionStore';
-import { loadRoom, postMessage, readComposer, reportPullRequest, updateComposer, useComposer, useMeshRooms, useRoom, type RoomMessage } from '../../stores/meshRoomStore';
-import { lookupOpenPrForNode } from '../../hooks/useOpenPr';
-import { isDocumentHidden, onNextDocumentVisible } from '../../lib/documentVisibility';
+import {
+  loadRoom, markRoomRead, messageEvent, postMessage, readComposer, updateComposer, useComposer, useMeshRooms, useRoom,
+  type RoomMessage,
+} from '../../stores/meshRoomStore';
+import { isDocumentHidden } from '../../lib/documentVisibility';
 import { useUIStore } from '../../stores/uiStore';
 import {
-  buildMentionTargets, filterMentionTargets, findMentionTrigger, insertMention, prependMention,
+  COMPANION_MENTION_TARGET, buildMentionTargets, filterMentionTargets, findMentionTrigger, insertMention, prependMention,
   resolveMessageTargets, type MentionTarget,
 } from './meshChatMentions';
 import type { Mesh } from '../../types/generated/Mesh';
+import { ChatDigest, type DigestRange } from './chat/ChatDigest';
+import { ChatFeed, type ChatFeedContext } from './chat/ChatFeed';
+import { ChatRoster, type ChatView } from './chat/ChatRoster';
+import { useRoomActivity } from './chat/useRoomActivity';
 
-const CompanionResponse = lazy(() => import('../CommandOmnibar/CompanionResponse'));
+const DIGEST_AWAY_MS = 10 * 60_000;
+const HOUR_MS = 60 * 60_000;
 
-const TRANSCRIPT_POLL_INTERVAL_MS = 8000;
+const QUICK_ASKS = [
+  { label: 'Catch me up', prompt: 'Catch me up: what has this mesh done since I last checked, and what needs my decision?' },
+  { label: 'Who needs me?', prompt: 'Which nodes are waiting on me, and what is each one asking?' },
+  { label: 'What merged today?', prompt: 'Which pull requests merged today? List each with its link and the node that raised it.' },
+  { label: 'Status of every node', prompt: 'Give me a one-line status for every node in this mesh, flagging anything stuck or failing.' },
+];
 
-function useRoomTranscripts(meshId: number) {
-  useEffect(() => {
-    let active = true;
-    let timer: ReturnType<typeof setTimeout>;
-    const lastSeen = new Map<number, string>();
-    async function reportTranscript(node: AgentNode) {
-      if (node.status === 'archived') return;
-      try {
-        const glance = await getNodeGlance(node.id);
-        const transcript = glance.transcript;
-        if (!active || !transcript?.message_after_prompt || !transcript.last_message) return;
-        const current = useAgentNodeStore.getState().nodesById[node.id];
-        if (!current || current.mesh_id !== meshId || current.status === 'archived') return;
-        if (lastSeen.get(node.id) === transcript.last_message) return;
-        const messages = useMeshRooms.getState().rooms[meshId]?.messages ?? [];
-        let latestText: string | undefined;
-        for (let i = messages.length - 1; i >= 0; i -= 1) {
-          const message = messages[i];
-          if (message.nodeId === node.id && message.id.startsWith('transcript/')) {
-            latestText = message.text;
-            break;
-          }
-        }
-        if (latestText === transcript.last_message) {
-          lastSeen.set(node.id, transcript.last_message);
-          return;
-        }
-        const at = transcript.updated_at_ms ?? glance.observed_at_ms;
-        lastSeen.set(node.id, transcript.last_message);
-        postMessage(meshId, { id: `transcript/${node.id}/${at}`, at: glance.observed_at_ms, author: node.name,
-          nodeId: node.id, kind: 'node', text: transcript.last_message });
-      } catch { return; }
-    }
-    async function reportOpenPr(node: AgentNode) {
-      if (node.status === 'archived') return;
-      const pr = await lookupOpenPrForNode(node.id);
-      if (!active || isDocumentHidden() || !pr) return;
-      const current = useAgentNodeStore.getState().nodesById[node.id];
-      if (!current || current.mesh_id !== meshId || current.status === 'archived') return;
-      reportPullRequest(current, pr);
-    }
-    let resumeVisible: (() => void) | null = null;
-    async function refresh() {
-      const nodes = useAgentNodeStore.getState().getAgentNodes();
-      if (active && !isDocumentHidden()) {
-        for (const node of nodes) {
-          if (node.mesh_id === meshId) void reportOpenPr(node);
-        }
-        for (const node of nodes) {
-          if (!active || isDocumentHidden()) break;
-          if (node.mesh_id !== meshId) continue;
-          await reportTranscript(node);
-        }
-      }
-      if (!active) return;
-      if (isDocumentHidden()) {
-        resumeVisible ??= onNextDocumentVisible(() => {
-          resumeVisible = null;
-          if (active) void refresh();
-        });
-      } else {
-        timer = setTimeout(() => void refresh(), TRANSCRIPT_POLL_INTERVAL_MS);
-      }
-    }
-    void refresh();
-    return () => { active = false; clearTimeout(timer); resumeVisible?.(); };
-  }, [meshId]);
+function viewMatches(view: ChatView, message: RoomMessage): boolean {
+  switch (view.kind) {
+    case 'all': return true;
+    case 'attention': return false;
+    case 'prs': return messageEvent(message) === 'pr';
+    case 'companion': return message.kind === 'assistant' || (message.kind === 'user' && message.recipient === 'Companion');
+    case 'node': return message.nodeId === view.nodeId || message.recipientNodeId === view.nodeId;
+  }
 }
 
 function Conversation({ mesh }: { mesh: Mesh }) {
   const nodes = useAllAgentNodes();
-  const members = useMemo(() => nodes.filter(n => n.mesh_id === mesh.id), [mesh.id, nodes]);
+  const members = useMemo(() => nodes.filter(n => n.mesh_id === mesh.id && n.status !== 'archived'), [mesh.id, nodes]);
   const nodeById = useMemo(() => new Map(nodes.map(n => [n.id, n])), [nodes]);
   const nodeNames = useMeshRooms(s => s.nodeNames);
-  const displayAuthor = (m: RoomMessage): string => {
+  const openPrs = useMeshRooms(s => s.openPrs);
+  const displayAuthor = useCallback((m: RoomMessage): string => {
     if (m.nodeId === undefined) return m.author;
     return nodeById.get(m.nodeId)?.name ?? nodeNames[m.nodeId] ?? m.author;
-  };
-  const displayRecipient = (m: RoomMessage): string | undefined => {
+  }, [nodeById, nodeNames]);
+  const displayRecipient = useCallback((m: RoomMessage): string | undefined => {
     if (m.recipient === undefined) return undefined;
     if (m.recipientNodeId === undefined) return m.recipient;
     return nodeById.get(m.recipientNodeId)?.name ?? nodeNames[m.recipientNodeId] ?? m.recipient;
-  };
+  }, [nodeById, nodeNames]);
   const mentionTargets = useMemo(() => buildMentionTargets(members), [members]);
   const room = useRoom(mesh.id);
   const task = useCompanionStore(s => s.task);
   const taskError = useCompanionStore(s => s.error);
   const starting = useCompanionStore(s => s.starting);
   const ownTask = task?.mesh_id === mesh.id ? task : null;
-  useRoomTranscripts(mesh.id);
+  useRoomActivity(mesh.id);
   const composer = useComposer(mesh.id);
   const { sending, error } = composer;
   const [draft, setDraftState] = useState(composer.draft);
@@ -133,6 +87,74 @@ function Conversation({ mesh }: { mesh: Mesh }) {
   }, [sending, mesh.id]);
   const atBottom = useRef(true);
   const busy = starting || companionRunning(task);
+
+  const [view, setView] = useState<ChatView>({ kind: 'all' });
+  const viewNode = view.kind === 'node' ? nodeById.get(view.nodeId) : undefined;
+  useEffect(() => {
+    if (view.kind === 'node' && (!viewNode || viewNode.mesh_id !== mesh.id || viewNode.status === 'archived')) setView({ kind: 'all' });
+  }, [view, viewNode, mesh.id]);
+  const fallbackTarget = useMemo(
+    () => (view.kind === 'node' ? mentionTargets.find(t => t.kind === 'node' && t.nodeId === view.nodeId) : undefined) ?? COMPANION_MENTION_TARGET,
+    [view, mentionTargets]);
+
+  const [unreadSince] = useState(() => useMeshRooms.getState().readAt[mesh.id]);
+  const [openedAt] = useState(() => Date.now());
+  const [now, setNow] = useState(openedAt);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
+  useEffect(() => {
+    if (atBottom.current && !isDocumentHidden()) markRoomRead(mesh.id);
+  }, [room.messages, mesh.id]);
+  useEffect(() => () => { if (!isDocumentHidden()) markRoomRead(mesh.id); }, [mesh.id]);
+  const awayRange = unreadSince !== undefined && openedAt - unreadSince >= DIGEST_AWAY_MS;
+  const [digestRange, setDigestRange] = useState<DigestRange | null>(awayRange ? 'away' : null);
+  const [digestRequested, setDigestRequested] = useState(false);
+  const digestSince = digestRange === 'away' ? unreadSince ?? openedAt
+    : digestRange === 'hour' ? now - HOUR_MS
+    : digestRange === 'day' ? now - 24 * HOUR_MS
+    : startOfDay(now);
+  const digest = useMemo(() => buildDigest(room.messages, digestSince, digestRange === 'away' ? openedAt : undefined),
+    [room.messages, digestSince, digestRange, openedAt]);
+  const digestVisible = digestRange !== null && (digestRequested || !digest.empty);
+  const mergedToday = useMemo(() => buildDigest(room.messages, startOfDay(now)).merged.length, [room.messages, now]);
+
+  const [githubUrl, setGithubUrl] = useState<string | null>(null);
+  useEffect(() => {
+    let active = true;
+    getGitHubUrlForMesh(mesh.id).then(url => { if (active) setGithubUrl(url); }).catch(() => undefined);
+    return () => { active = false; };
+  }, [mesh.id]);
+
+  const waiting = useMemo(() => members.filter(n => n.status === 'awaiting_input'), [members]);
+  const working = members.filter(n => n.status === 'running' || n.status === 'spawning' || n.status === 'pending').length;
+  const openPrCount = members.filter(n => openPrs[n.id]).length;
+  const { openQuestions, attentionMessages } = useMemo(() => {
+    const open = new Set<string>();
+    const current: RoomMessage[] = [];
+    for (const node of waiting) {
+      const request = nodeInputRequest(node);
+      if (!request) continue;
+      let asked: RoomMessage | undefined;
+      for (let i = room.messages.length - 1; i >= 0; i -= 1) {
+        const message = room.messages[i];
+        if (message.nodeId !== node.id || messageEvent(message) !== 'question') continue;
+        if (!message.requestKey || message.requestKey === request.key) asked = message;
+        break;
+      }
+      asked ??= { id: `live-question/${node.id}/${request.key}`, at: Date.parse(node.lifecycle?.timestamp ?? '') || openedAt,
+        author: node.name, nodeId: node.id, kind: 'node', event: 'question', status: node.status, requestKey: request.key,
+        text: request.message ?? getNodeStatusConfig(node).label, ...(request.choices.length ? { choices: request.choices } : {}) };
+      open.add(asked.id);
+      current.push(asked);
+    }
+    return { openQuestions: open, attentionMessages: current.sort((a, b) => a.at - b.at) };
+  }, [waiting, room.messages, openedAt]);
+  const visibleMessages = useMemo(
+    () => view.kind === 'attention' ? attentionMessages : view.kind === 'all' ? room.messages : room.messages.filter(m => viewMatches(view, m)),
+    [view, attentionMessages, room.messages]);
+
   const [caret, setCaret] = useState(0);
   const [focused, setFocused] = useState(false);
   const [dismissedStart, setDismissedStart] = useState<number | null>(null);
@@ -154,14 +176,24 @@ function Conversation({ mesh }: { mesh: Mesh }) {
   useEffect(() => {
     if (activeIndex >= 0) optionRefs.current[activeIndex]?.scrollIntoView?.({ block: 'nearest' });
   }, [activeIndex]);
-  const resolved = useMemo(() => resolveMessageTargets(draft, mentionTargets), [draft, mentionTargets]);
+  const resolved = useMemo(() => resolveMessageTargets(draft, mentionTargets, fallbackTarget), [draft, mentionTargets, fallbackTarget]);
   const needsCompanion = resolved.recipients.some(r => r.kind === 'assistant');
   const canSend = !!resolved.body && !sending && (!needsCompanion || !busy);
   useEscapeKey(() => { if (trigger) setDismissedStart(trigger.start); }, menuOpen);
   useEffect(() => { loadRoom(mesh.id); }, [mesh.id]);
   useEffect(() => {
     if (atBottom.current && log.current) log.current.scrollTop = log.current.scrollHeight;
-  }, [room.messages, ownTask?.revision]);
+  }, [visibleMessages, ownTask?.revision]);
+  useEffect(() => {
+    const scroller = log.current;
+    const content = scroller?.firstElementChild;
+    if (!scroller || !content || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => {
+      if (atBottom.current) scroller.scrollTop = scroller.scrollHeight;
+    });
+    observer.observe(content);
+    return () => observer.disconnect();
+  }, []);
 
   function setDraft(next: string) {
     draftRef.current = next;
@@ -184,8 +216,30 @@ function Conversation({ mesh }: { mesh: Mesh }) {
     input.current?.setSelectionRange(next.caret, next.caret);
   }
 
-  async function send() {
-    const submitted = resolveMessageTargets(input.current?.value ?? draft, mentionTargets);
+  function replyTo(nodeId: number) {
+    const replyNode = members.find(n => n.id === nodeId && n.provider !== 'terminal');
+    if (!replyNode) return;
+    const next = prependMention(input.current?.value ?? draft, { id: String(replyNode.id), name: replyNode.name }, mentionTargets);
+    replaceDraft(next);
+    setCaret(next.length);
+    setDismissedStart(null);
+    input.current?.focus();
+    input.current?.setSelectionRange(next.length, next.length);
+  }
+
+  async function deliverToNode(nodeId: number, name: string, body: string, sentAt: number) {
+    if (useAgentNodeStore.getState().nodesById[nodeId]?.mesh_id !== mesh.id) {
+      throw new Error('The selected node is no longer in this mesh.');
+    }
+    const receipt = await handoverToAgent(nodeId, body, mesh.id);
+    postMessage(mesh.id, { id: crypto.randomUUID(), at: sentAt, author: 'You', kind: 'user',
+      recipient: name, recipientNodeId: nodeId, receipt: receipt ?? undefined, text: body });
+  }
+
+  async function send(quickAsk?: string) {
+    const submitted = quickAsk !== undefined
+      ? resolveMessageTargets(quickAsk, [], COMPANION_MENTION_TARGET)
+      : resolveMessageTargets(input.current?.value ?? draft, mentionTargets, fallbackTarget);
     const submittedNeedsCompanion = submitted.recipients.some(r => r.kind === 'assistant');
     if (!submitted.body || sending || (submittedNeedsCompanion && busy)) return;
     const body = submitted.body;
@@ -202,21 +256,15 @@ function Conversation({ mesh }: { mesh: Mesh }) {
             const ok = await useCompanionStore.getState().execute(body, mesh.id, JSON.stringify(context));
             if (!ok) throw new Error(useCompanionStore.getState().error || 'Companion is working on another request.');
           } else {
-            if (useAgentNodeStore.getState().nodesById[target.nodeId]?.mesh_id !== mesh.id) {
-              throw new Error('The selected node is no longer in this mesh.');
-            }
-            const receipt = await handoverToAgent(target.nodeId, body, mesh.id);
-            postMessage(mesh.id, { id: crypto.randomUUID(), at: sentAt, author: 'You', kind: 'user',
-              recipient: target.name, recipientNodeId: target.kind === 'node' ? target.nodeId : undefined,
-              receipt: receipt ?? undefined, text: body });
+            await deliverToNode(target.nodeId, target.name, body, sentAt);
           }
         } catch (cause) {
           failed.push({ target, message: formatError(cause) });
         }
       }
       if (failed.length === 0) {
-        replaceDraft('');
-      } else if (failed.length === submitted.recipients.length) {
+        if (quickAsk === undefined) replaceDraft('');
+      } else if (failed.length === submitted.recipients.length || quickAsk !== undefined) {
         update({ error: failed.length === 1 ? failed[0].message : failed.map(f => `${f.target.name}: ${f.message}`).join('; ') });
       } else {
         replaceDraft(`${failed.map(f => `@${f.target.name}`).join(' ')} ${body}`);
@@ -225,124 +273,190 @@ function Conversation({ mesh }: { mesh: Mesh }) {
     } finally { update({ sending: false }); }
   }
 
-  return <section aria-label="Mesh Chat" className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-    <header className="shrink-0 border-b border-border-subtle px-5 py-3">
-      <div className="flex flex-wrap items-baseline gap-x-3">
-        <h2 className="min-w-0 truncate text-base font-semibold text-text-primary" title={mesh.name}>{mesh.name}</h2>
-        <p className="text-micro text-text-secondary">{members.length} {members.length === 1 ? 'node' : 'nodes'}</p>
-      </div>
-    </header>
-    <div ref={log} role="log" aria-label={`${mesh.name} messages`} aria-live="polite" className="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden px-5 py-4"
-      onScroll={e => { const el = e.currentTarget; atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48; }}>
-      <div className="mt-auto w-full shrink-0">
-        {!room.messages.length && <p className="my-6 text-meta text-text-secondary">Start the conversation with Companion. New nodes will report here as they work.</p>}
-        {room.messages.map((m, index) => {
-          const date = new Date(m.at);
-          const day = date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
-          const newDay = !index || date.toDateString() !== new Date(room.messages[index - 1].at).toDateString();
-          const authorNode = m.nodeId !== undefined ? nodeById.get(m.nodeId) : undefined;
-          const authorActive = authorNode !== undefined && authorNode.status !== 'archived';
-          const authorGone = m.nodeId !== undefined && !authorActive;
-          const authorName = displayAuthor(m);
-          const recipientName = displayRecipient(m);
-          return <div key={m.id}>
-            {newDay && <div className="my-3 flex items-center gap-3 text-micro text-text-muted"><hr className="flex-1 border-border-subtle" />{day}<hr className="flex-1 border-border-subtle" /></div>}
-            <article className="flex gap-3 py-2">
-              <span aria-hidden className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg text-micro font-semibold ${m.kind === 'assistant' ? 'bg-accent-violet/15 text-accent-violet-strong' : m.kind === 'user' ? 'bg-bg-card-hover text-text-primary' : authorGone ? 'bg-bg-card-hover text-text-muted' : 'bg-accent-cyan/10 text-accent-cyan'}`}>{m.kind === 'assistant' ? '✦' : authorName.slice(0, 2).toUpperCase()}</span>
-              <div className="min-w-0 flex-1"><div className="flex flex-wrap items-baseline gap-x-2">
-                {authorNode && authorActive
-                  ? <button type="button" title={`Open ${authorName}`} className="min-w-[24px] break-all text-left text-meta font-semibold leading-6 text-text-primary hover:text-accent-cyan hover:underline focus-visible:outline focus-visible:outline-1 focus-visible:outline-accent-cyan"
-                    onClick={() => { focusAgentNode(authorNode.id); }}>{authorName}</button>
-                  : <strong className={`break-all text-meta ${authorGone ? 'text-text-muted' : 'text-text-primary'}`}
-                      title={authorGone ? 'This node is no longer active' : undefined}>{authorName}</strong>}
-                {recipientName && <span className="break-all text-micro text-text-muted">to {recipientName}</span>}
-                <time dateTime={date.toISOString()} className="text-micro text-text-muted">{date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time>
-                {members.some(n => n.id === m.nodeId && n.provider !== 'terminal') && <button type="button" className="text-micro text-text-secondary hover:text-accent-cyan" aria-label={`Reply to ${authorName}`}
-                  onClick={() => {
-                    const replyNode = members.find(n => n.id === m.nodeId && n.provider !== 'terminal');
-                    if (!replyNode) return;
-                    const next = prependMention(input.current?.value ?? draft, { id: String(replyNode.id), name: replyNode.name }, mentionTargets);
-                    replaceDraft(next);
-                    setCaret(next.length);
-                    setDismissedStart(null);
-                    input.current?.focus();
-                    input.current?.setSelectionRange(next.length, next.length);
-                  }}>Reply</button>}
-              </div><div className="whitespace-pre-wrap break-words text-meta text-text-secondary">{m.kind === 'assistant'
-                ? <Suspense fallback={m.text}><CompanionResponse response={m.text} meshId={mesh.id} /></Suspense> : m.text}</div>{m.receipt && <p className="text-micro text-status-warning">{m.receipt}</p>}</div>
-            </article>
-          </div>;
-        })}
-      </div>
-    </div>
-    <div className="shrink-0 px-5 pb-4">
-      <div className="w-full">
-        {ownTask && taskError && <p role="alert" className="px-4 text-micro text-status-error">{taskError}</p>}
-        {room.storageError && <p role="alert" className="px-4 text-micro text-status-warning">{room.storageError}</p>}
-        {companionRunning(ownTask) && <div className="flex flex-wrap items-center gap-3 px-5 py-2 text-micro text-accent-violet-strong">
-          <span role="status">{ownTask?.steps.slice(-1)[0] || 'Companion is working…'}</span>
-          {ownTask?.confirmation && <button type="button" onClick={() => void useCompanionStore.getState().respond(true)}>Confirm action</button>}
-          <button type="button" onClick={() => void useCompanionStore.getState().cancel()}>Cancel task</button>
-        </div>}
-        <div className="relative mt-1">
-          {menuOpen && <ul id={mentionMenuId} role="listbox" aria-label="Tag a node or Companion" data-testid="mesh-chat-mention-menu"
-            className="absolute bottom-full left-0 right-0 z-30 mb-1.5 max-h-56 overflow-y-auto rounded-lg border border-border-default bg-bg-overlay py-1 shadow-lg">
-            {matches.map((item, idx) => {
-              const status = item.kind === 'node' ? getNodeStatusConfig({ status: item.status, signal_health: null }) : null;
-              return <li key={item.id} role="presentation">
-              <button ref={el => { optionRefs.current[idx] = el; }} id={optionId(item.id)} type="button" role="option" aria-selected={idx === activeIndex}
-                className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-meta ${idx === activeIndex ? 'bg-bg-selection text-text-primary' : 'text-text-secondary hover:bg-bg-card-hover hover:text-text-primary'}`}
-                onMouseDown={e => e.preventDefault()} onMouseEnter={() => setHighlight(idx)} onClick={() => pickMention(item)}>
-                {item.kind === 'assistant'
-                  ? <><span aria-hidden className="text-accent-violet-strong">✦</span>
-                      <span className="min-w-0 truncate font-medium text-text-primary">Companion</span>
-                      <span className="ml-auto shrink-0 text-micro text-text-muted">AI assistant</span></>
-                  : <><span aria-hidden className={`h-2 w-2 shrink-0 rounded-full ${status!.bgColor}`} />
-                      <span className="min-w-0 truncate font-medium text-text-primary">{item.name}</span>
-                      <span className="ml-auto shrink-0 text-micro text-text-muted">{status!.label}</span></>}
+  function draftAnswer(message: RoomMessage, choice: string) {
+    const replyNode = members.find(n => n.id === message.nodeId && n.provider !== 'terminal');
+    if (!replyNode) return;
+    const current = (input.current?.value ?? draft).trim();
+    const answer = choice.replace(/`/g, '');
+    const next = prependMention(current ? `${current} ${answer}` : answer, { id: String(replyNode.id), name: replyNode.name }, mentionTargets);
+    replaceDraft(next);
+    setCaret(next.length);
+    setDismissedStart(null);
+    input.current?.focus();
+    input.current?.setSelectionRange(next.length, next.length);
+  }
+
+  const meshHex = getMeshColor(mesh.id, mesh.color).hex;
+  const feedContext: ChatFeedContext = {
+    meshId: mesh.id, meshHex, meshPath: mesh.path, githubUrl, nodeById,
+    authorName: displayAuthor, recipientName: displayRecipient, openQuestions,
+    canReply: nodeId => members.some(n => n.id === nodeId && n.provider !== 'terminal'),
+    onReply: replyTo, onAnswer: draftAnswer,
+  };
+  const digestRanges: DigestRange[] = unreadSince !== undefined ? ['away', 'hour', 'today', 'day'] : ['hour', 'today', 'day'];
+  const tabs: { view: ChatView; label: string; count?: number }[] = [
+    { view: { kind: 'all' }, label: 'Activity' },
+    { view: { kind: 'attention' }, label: 'Needs you', count: waiting.length },
+    { view: { kind: 'prs' }, label: 'Pull requests' },
+  ];
+  const memberTab = view.kind === 'companion' ? 'Companion' : viewNode ? viewNode.name : null;
+  const emptyText = view.kind === 'attention' ? 'Nobody is waiting on you.'
+    : view.kind === 'prs' ? 'No pull requests yet. They appear here as nodes open and merge them.'
+    : view.kind === 'companion' ? 'Ask Companion how the mesh is getting on, or pick a question below.'
+    : view.kind === 'node' ? `No messages with ${viewNode?.name ?? 'this node'} yet.${fallbackTarget.kind === 'node' ? ' Anything you send here goes to it.' : ' It is a plain terminal, so messages here still go to Companion.'}`
+    : 'Start the conversation with Companion. New nodes will report here as they work.';
+  const tabClass = (selected: boolean) => `flex min-h-6 items-center gap-1.5 rounded-md px-2 text-meta font-medium ${selected ? 'bg-bg-card-hover text-text-primary' : 'text-text-secondary hover:bg-bg-card-hover hover:text-text-primary'}`;
+
+  return <section aria-label="Mesh Chat" className="@container/chat flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+    <header className="shrink-0 border-b border-border-subtle px-5 pb-2 pt-3">
+      <div className="flex flex-col gap-2">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <div className="flex min-w-0 items-center gap-2">
+            <span aria-hidden className="h-4 w-1 shrink-0 rounded-full" style={{ backgroundColor: meshHex }} />
+            <h2 className="min-w-0 truncate text-base font-semibold text-text-primary" title={mesh.name}>{mesh.name}</h2>
+            <p className="shrink-0 text-micro text-text-secondary">{members.length} {members.length === 1 ? 'node' : 'nodes'}</p>
+          </div>
+          <ul aria-label="Mesh at a glance" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-text-secondary">
+            {working > 0 && <li className="flex items-center gap-1.5"><span aria-hidden className="h-2 w-2 rounded-full bg-status-running" /><span className="font-semibold tabular-nums text-text-primary">{working}</span> working</li>}
+            {waiting.length > 0 && <li>
+              <button type="button" onClick={() => setView({ kind: 'attention' })} title={waiting.map(n => n.name).join(', ')}
+                className="flex min-h-6 items-center gap-1.5 rounded-md bg-accent-amber/10 px-2 font-medium text-status-warning-strong ring-1 ring-inset ring-accent-amber/30 hover:bg-accent-amber/15">
+                <span className="font-semibold tabular-nums">{waiting.length}</span> {waiting.length === 1 ? 'needs you' : 'need you'}
               </button>
-            </li>;})}
-          </ul>}
-          <form className="rounded-lg border border-border-default bg-bg-card focus-within:border-accent-cyan" onSubmit={e => { e.preventDefault(); void send(); }}>
-            <textarea ref={input} defaultValue={composer.draft} disabled={sending} rows={2} aria-label="Message" placeholder="Message Companion, or type @ to tag a node…"
-              aria-autocomplete="list" aria-expanded={menuOpen} aria-controls={menuOpen ? mentionMenuId : undefined}
-              aria-activedescendant={menuOpen && activeIndex >= 0 ? optionId(matches[activeIndex].id) : undefined}
-              className="block w-full resize-none bg-transparent px-3 pt-3 text-meta text-text-primary outline-none"
-              onFocus={() => { setFocused(true); setCaret(input.current?.selectionStart ?? 0); }}
-              onBlur={() => setFocused(false)}
-              onChange={e => { setDraft(e.target.value); setCaret(e.target.selectionStart ?? 0); }}
-              onSelect={e => setCaret(e.currentTarget.selectionStart ?? 0)}
-              onClick={e => setCaret(e.currentTarget.selectionStart ?? 0)}
-              onKeyUp={e => setCaret(e.currentTarget.selectionStart ?? 0)}
-              onKeyDown={e => {
-                if (e.nativeEvent.isComposing) return;
-                if (menuOpen) {
-                  if (e.key === 'ArrowDown') { e.preventDefault(); setHighlight((activeIndex + 1) % matches.length); return; }
-                  if (e.key === 'ArrowUp') { e.preventDefault(); setHighlight((activeIndex - 1 + matches.length) % matches.length); return; }
-                  if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Tab') {
-                    e.preventDefault();
-                    const item = matches[activeIndex];
-                    if (item) pickMention(item);
-                    return;
-                  }
-                }
-                if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(); }
-              }} />
-            {error && <p role="alert" className="px-3 text-micro text-status-error">{error}</p>}
-            {busy && !ownTask && needsCompanion && <p role="status" className="px-3 text-micro text-text-muted">Companion is busy with another request.</p>}
-            <div className="flex items-center justify-between gap-2 p-2">
-              {resolved.tagged.length === 0
-                ? <p className="min-w-0 truncate text-micro text-text-secondary">To <span className="font-medium text-accent-violet-strong">✦ Companion</span> · type <span className="font-mono text-text-primary">@</span> to tag</p>
-                : <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-micro text-text-secondary" aria-label="Message recipients"><span>To</span>
-                    {resolved.recipients.map(r => <span key={r.id} className={r.kind === 'assistant'
-                      ? 'rounded-md bg-accent-violet/15 px-1.5 py-0.5 font-medium text-accent-violet-strong'
-                      : 'rounded-md bg-accent-cyan/10 px-1.5 py-0.5 font-medium text-text-primary'}>{r.kind === 'assistant' ? '✦ Companion' : `@${r.name}`}</span>)}
-                  </div>}
-              <button type="submit" disabled={!canSend} className="rounded-md bg-accent-cyan px-4 py-1 text-meta font-semibold text-bg-base disabled:opacity-40">{sending ? 'Sending…' : 'Send'}</button>
-            </div>
-          </form>
+            </li>}
+            {openPrCount > 0 && <li><span className="font-semibold tabular-nums text-text-primary">{openPrCount}</span> open {openPrCount === 1 ? 'pull request' : 'pull requests'}</li>}
+            {mergedToday > 0 && <li><span className="font-semibold tabular-nums text-status-success-strong">{mergedToday}</span> merged today</li>}
+          </ul>
+          <button type="button" aria-pressed={digestVisible}
+            onClick={() => {
+              if (digestVisible) { setDigestRange(null); setDigestRequested(false); return; }
+              setDigestRequested(true);
+              setDigestRange(awayRange ? 'away' : 'today');
+            }}
+            className={`ml-auto min-h-6 rounded-md border border-border-default px-2 text-meta ${digestVisible ? 'bg-bg-card-hover text-text-primary' : 'text-text-secondary hover:bg-bg-card-hover hover:text-text-primary'}`}>Recap</button>
+        </div>
+        <div role="tablist" aria-label="Conversation view" className="flex flex-wrap items-center gap-1">
+          {tabs.map(tab => {
+            const selected = tab.view.kind === view.kind;
+            return <button key={tab.label} type="button" role="tab" aria-selected={selected} onClick={() => setView(tab.view)} className={tabClass(selected)}>
+              {tab.label}
+              {tab.count !== undefined && tab.count > 0 && <span className="rounded-pill bg-accent-amber/15 px-1.5 text-micro font-semibold tabular-nums text-status-warning-strong">{tab.count}</span>}
+            </button>;
+          })}
+          {memberTab && <span className="flex items-center rounded-md bg-bg-card-hover">
+            <button type="button" role="tab" aria-selected className="flex min-h-6 items-center gap-1.5 pl-2 pr-1 text-meta font-medium text-text-primary">
+              {view.kind === 'companion' && <span aria-hidden className="text-accent-violet-strong">✦</span>}{memberTab}
+            </button>
+            <button type="button" aria-label={`Close conversation with ${memberTab}`} title="Back to all activity" onClick={() => setView({ kind: 'all' })}
+              className="grid h-6 w-6 place-items-center rounded-md text-text-secondary hover:text-text-primary">
+              <svg aria-hidden width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg>
+            </button>
+          </span>}
         </div>
       </div>
+    </header>
+    <div className="flex min-h-0 flex-1">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        {digestVisible && digestRange && <ChatDigest digest={digest} range={digestRange} ranges={digestRanges} now={now} authorName={displayAuthor}
+          onRange={range => { setDigestRequested(true); setDigestRange(range); }}
+          onShowQuestions={() => setView({ kind: 'attention' })}
+          onClose={() => { setDigestRange(null); setDigestRequested(false); }} />}
+        <div ref={log} role="log" aria-label={`${mesh.name} messages`} aria-live="polite" className="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden px-5 py-4"
+          onScroll={e => {
+            const el = e.currentTarget;
+            atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
+            if (atBottom.current && !isDocumentHidden()) markRoomRead(mesh.id);
+          }}>
+          <div className="mt-auto w-full shrink-0">
+            {!visibleMessages.length && <p className="my-6 text-meta text-text-secondary">{emptyText}</p>}
+            <ChatFeed messages={visibleMessages} context={feedContext} unreadSince={view.kind === 'attention' ? undefined : unreadSince} unreadUntil={openedAt} />
+          </div>
+        </div>
+        <div className="shrink-0 px-5 pb-4">
+          <div className="w-full">
+            {ownTask && taskError && <p role="alert" className="px-4 text-micro text-status-error">{taskError}</p>}
+            {room.storageError && <p role="alert" className="px-4 text-micro text-status-warning-strong">{room.storageError}</p>}
+            {companionRunning(ownTask) && <div className="flex flex-wrap items-center gap-2 py-2 text-meta text-text-secondary">
+              <span aria-hidden className="animate-pulse text-accent-violet-strong">✦</span>
+              <span role="status" className="text-accent-violet-strong">{ownTask?.steps.slice(-1)[0] || 'Companion is working…'}</span>
+              {ownTask?.confirmation && <button type="button" onClick={() => void useCompanionStore.getState().respond(true)}
+                className="min-h-6 rounded-md bg-accent-cyan px-2 text-meta font-semibold text-on-accent-cyan">Confirm action</button>}
+              <button type="button" onClick={() => void useCompanionStore.getState().cancel()}
+                className="min-h-6 rounded-md border border-border-default px-2 text-meta text-text-primary hover:bg-bg-card-hover">Cancel task</button>
+            </div>}
+            {!draft && !busy && (view.kind === 'all' || view.kind === 'companion') && <div role="group" aria-label="Ask Companion" className="flex flex-wrap gap-1.5 pb-2">
+              {QUICK_ASKS.map(ask => <button key={ask.label} type="button" disabled={sending} title={ask.prompt} onClick={() => void send(ask.prompt)}
+                className="flex min-h-6 items-center gap-1.5 rounded-pill border border-border-default px-2.5 text-meta text-text-secondary hover:bg-bg-card-hover hover:text-text-primary disabled:opacity-50">
+                <span aria-hidden className="text-accent-violet-strong">✦</span>{ask.label}
+              </button>)}
+            </div>}
+            <div className="relative mt-1">
+              {menuOpen && <ul id={mentionMenuId} role="listbox" aria-label="Tag a node or Companion" data-testid="mesh-chat-mention-menu"
+                className="absolute bottom-full left-0 right-0 z-30 mb-1.5 max-h-56 overflow-y-auto rounded-lg border border-border-default bg-bg-overlay py-1 shadow-lg">
+                {matches.map((item, idx) => {
+                  const status = item.kind === 'node' ? getNodeStatusConfig({ status: item.status, signal_health: null }) : null;
+                  return <li key={item.id} role="presentation">
+                  <button ref={el => { optionRefs.current[idx] = el; }} id={optionId(item.id)} type="button" role="option" aria-selected={idx === activeIndex}
+                    className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-meta ${idx === activeIndex ? 'bg-bg-selection text-text-primary' : 'text-text-secondary hover:bg-bg-card-hover hover:text-text-primary'}`}
+                    onMouseDown={e => e.preventDefault()} onMouseEnter={() => setHighlight(idx)} onClick={() => pickMention(item)}>
+                    {item.kind === 'assistant'
+                      ? <><span aria-hidden className="text-accent-violet-strong">✦</span>
+                          <span className="min-w-0 truncate font-medium text-text-primary">Companion</span>
+                          <span className="ml-auto shrink-0 text-micro text-text-muted">AI assistant</span></>
+                      : <><span aria-hidden className={`h-2 w-2 shrink-0 rounded-full ${status!.bgColor}`} />
+                          <span className="min-w-0 truncate font-medium text-text-primary">{item.name}</span>
+                          <span className="ml-auto shrink-0 text-micro text-text-muted">{status!.label}</span></>}
+                  </button>
+                </li>;})}
+              </ul>}
+              <form className="rounded-lg border border-border-default bg-bg-input focus-within:border-border-active" onSubmit={e => { e.preventDefault(); void send(); }}>
+                <textarea ref={input} defaultValue={composer.draft} disabled={sending} rows={2} aria-label="Message"
+                  placeholder={fallbackTarget.kind === 'node' ? `Message ${fallbackTarget.name}, or type @ to tag someone else…` : 'Message Companion, or type @ to tag a node…'}
+                  aria-autocomplete="list" aria-expanded={menuOpen} aria-controls={menuOpen ? mentionMenuId : undefined}
+                  aria-activedescendant={menuOpen && activeIndex >= 0 ? optionId(matches[activeIndex].id) : undefined}
+                  className="block w-full resize-none bg-transparent px-3 pt-3 text-label text-text-primary outline-none placeholder:text-text-muted"
+                  onFocus={() => { setFocused(true); setCaret(input.current?.selectionStart ?? 0); }}
+                  onBlur={() => setFocused(false)}
+                  onChange={e => { setDraft(e.target.value); setCaret(e.target.selectionStart ?? 0); }}
+                  onSelect={e => setCaret(e.currentTarget.selectionStart ?? 0)}
+                  onClick={e => setCaret(e.currentTarget.selectionStart ?? 0)}
+                  onKeyUp={e => setCaret(e.currentTarget.selectionStart ?? 0)}
+                  onKeyDown={e => {
+                    if (e.nativeEvent.isComposing) return;
+                    if (menuOpen) {
+                      if (e.key === 'ArrowDown') { e.preventDefault(); setHighlight((activeIndex + 1) % matches.length); return; }
+                      if (e.key === 'ArrowUp') { e.preventDefault(); setHighlight((activeIndex - 1 + matches.length) % matches.length); return; }
+                      if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Tab') {
+                        e.preventDefault();
+                        const item = matches[activeIndex];
+                        if (item) pickMention(item);
+                        return;
+                      }
+                    }
+                    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(); }
+                  }} />
+                {error && <p role="alert" className="px-3 text-micro text-status-error">{error}</p>}
+                {busy && !ownTask && needsCompanion && <p role="status" className="px-3 text-micro text-text-muted">Companion is busy with another request.</p>}
+                <div className="flex items-center justify-between gap-2 p-2">
+                  {resolved.tagged.length === 0
+                    ? <p className="min-w-0 truncate text-micro text-text-secondary">To {fallbackTarget.kind === 'node'
+                        ? <span className="font-medium text-text-primary">@{fallbackTarget.name}</span>
+                        : <span className="font-medium text-accent-violet-strong">✦ Companion</span>} · type <span className="font-mono text-text-primary">@</span> to tag</p>
+                    : <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-micro text-text-secondary" aria-label="Message recipients"><span>To</span>
+                        {resolved.recipients.map(r => <span key={r.id} className={r.kind === 'assistant'
+                          ? 'rounded-md bg-accent-violet/15 px-1.5 py-0.5 font-medium text-accent-violet-strong'
+                          : 'rounded-md bg-bg-card-hover px-1.5 py-0.5 font-medium text-text-primary'}>{r.kind === 'assistant' ? '✦ Companion' : `@${r.name}`}</span>)}
+                      </div>}
+                  <button type="submit" disabled={!canSend} className="min-h-6 rounded-md bg-accent-cyan px-4 py-1 text-meta font-semibold text-on-accent-cyan disabled:opacity-40">{sending ? 'Sending…' : 'Send'}</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+      </div>
+      <ChatRoster members={members} messages={room.messages} openPrs={openPrs} view={view} onSelect={setView} now={now}
+        companionBusy={companionRunning(ownTask)}
+        companionLine={companionRunning(ownTask) ? ownTask?.steps.slice(-1)[0] || 'Working…' : 'Ask how the mesh is getting on'} />
     </div>
   </section>;
 }

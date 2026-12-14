@@ -72,7 +72,7 @@ beforeEach(() => {
     companionTask({ prompt, mesh_id: meshId ?? null }));
   useMeshStore.setState({ meshes: [mesh], meshesById: new Map([[1, mesh]]), selectedMeshId: 1 });
   useCompanionStore.setState({ task: null, visible: false, starting: false, error: null });
-  useMeshRooms.setState({ rooms: {}, nodeNames: {} });
+  useMeshRooms.setState({ rooms: {}, nodeNames: {}, readAt: {}, openPrs: {} });
   updateComposer(1, { draft: '', sending: false, error: '' });
   useUIStore.setState({ viewMode: 'chat', lastNonSingleMode: 'mesh' });
   seedNodes();
@@ -297,7 +297,7 @@ describe('MeshChat node navigation', () => {
       postMessage(1, { id: 'assistant-message', at: 3, author: 'Companion', kind: 'assistant', text: 'Companion update' });
     });
 
-    const nodeArticle = screen.getByText('Node update').closest('article') as HTMLElement;
+    const nodeArticle = within(screen.getByRole('log')).getByText('Node update').closest('article') as HTMLElement;
     fireEvent.click(within(nodeArticle).getByRole('button', { name: 'diff-panel-refactor', exact: true }));
 
     expect(useAgentNodeStore.getState().activeNodeId).toBe(3);
@@ -388,7 +388,7 @@ describe('MeshChat node identity', () => {
           makeAgentNode({ id: 4, mesh_id: 1, position: 2, name: 'shell', provider: 'terminal' }),
         ]);
       });
-      const article = screen.getByText('Node update').closest('article') as HTMLElement;
+      const article = within(screen.getByRole('log')).getByText('Node update').closest('article') as HTMLElement;
       expect(within(article).getByRole('button', { name: 'second-name', exact: true })).toBeTruthy();
 
       act(() => {
@@ -423,8 +423,13 @@ describe('MeshChat pull request reports', () => {
       ? { pr: pullRequest(), remote_state: 'github' }
       : { pr: null, remote_state: 'github' });
     render(<MeshChat />);
-    await waitFor(() => expect(screen.getByText(
-      /Pull request #42 is open: Fix the parser — https:\/\/github\.com\/alondero\/buildmesh\/pull\/42/)).toBeTruthy());
+    const card = await screen.findByTestId('chat-pr-open-42');
+    expect(within(card).getByText('Open', { exact: true })).toBeTruthy();
+    const link = within(card).getByRole('link', { name: /#42\s+Fix the parser/ });
+    expect(link.getAttribute('href')).toBe('https://github.com/alondero/buildmesh/pull/42');
+    expect(within(card).getByRole('button', { name: 'fix-terminal-blank', exact: true })).toBeTruthy();
+    expect(useMeshRooms.getState().rooms[1].messages.find(m => m.id === 'pr/2/42')?.text)
+      .toBe('Pull request #42 is open: Fix the parser — https://github.com/alondero/buildmesh/pull/42');
   });
 
   it('does not repeat the line for the same pull request', () => {

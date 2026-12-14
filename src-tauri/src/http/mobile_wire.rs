@@ -304,6 +304,7 @@ fn pulls_feed() -> crate::services::github::wire::GitHubPullRequestFeed {
             url: "https://github.com/octo/r/pull/42".to_string(),
             state: "open".to_string(),
             draft: false,
+            merged_at: None,
             head_ref: "feat/deadline".to_string(),
             head_repo_owner: "octo".to_string(),
             head_repo_clone_url: "https://github.com/octo/r.git".to_string(),

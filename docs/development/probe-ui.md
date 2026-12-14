@@ -22,7 +22,16 @@ React surfaces read that answer through `useScope` (`src/hooks/useScope.ts`). Th
   and title bar picker switch the Mesh in place. With no selection, opening
   Mesh Chat asks for one. Selecting a node in the sidebar opens its grid,
   clicking a node author in the conversation solos that node in Single view,
-  and a saved Chat view restores with its Mesh on relaunch.
+  and a saved Chat view restores with its Mesh on relaunch. The room is a
+  log of typed events in `meshRoomStore` (status, question, pull request,
+  transcript, Circuit Run), each with a plain-text line so Companion's room
+  context and older saved history keep working. `useRoomActivity` feeds it
+  while the conversation is on screen; `buildDigest` in
+  `src/lib/meshChatDigest.ts` is the one definition of "what happened since",
+  shared by the recap card and the header's merged-today count. Merges come
+  from the closed pull request feed's `merged_at`, because that feed reports
+  a merge and a close as the same state. The unread marker is per Mesh and
+  per device, and never moves backwards.
 - **all** — Every loaded node, across every mesh. All Nodes carries a one-way invariant: `viewMode === 'all'` requires `selectedMeshId === null`. `setViewMode` enforces this transition directly so callers remain side-effect-free.
 Search and the provider/status filters narrow the chosen Mesh, Pinned, or All Nodes scope. The title bar keeps that scope visible and offers search and reset. Single preserves the grid scope and filters it was entered from. Ctrl/Cmd+F returns from Single to that grid and focuses search; Ctrl/Cmd+Alt+G cycles Mesh, Pinned, and All Nodes.
 

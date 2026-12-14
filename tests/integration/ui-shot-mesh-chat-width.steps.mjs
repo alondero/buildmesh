@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 export default async function ({ page }) {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.getByRole('button', { name: 'Open mesh chat for buildmesh', exact: true }).click();
-  await page.getByRole('log', { name: 'buildmesh messages' }).waitFor();
-  await page.getByText('Running', { exact: true }).waitFor();
+  const transcript = page.getByRole('log', { name: 'buildmesh messages' });
+  await transcript.waitFor();
+  await transcript.getByText('Running', { exact: true }).waitFor();
 
   const geometry = await page.evaluate(() => {
     const contentBoxWidth = (element) => {

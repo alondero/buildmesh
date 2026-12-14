@@ -354,17 +354,59 @@ a centered narrow column. Select another Mesh in the sidebar or title bar to
 switch conversations. Choose **Mesh Grid** or open an Agent Node to return to
 the node view.
 
-Each conversation shows its Mesh's named Agent Nodes, their latest lifecycle
-reports, questions, available transcript summaries, and a line when one of
-the nodes has an open pull request. The desktop keeps the
-latest 300 messages per Mesh on this device. Node names in messages stay
-current: renaming a node updates its earlier messages, and once a node is
-archived or deleted its messages stay but show the name muted.
+Chat is the place to see how a Mesh is getting on without opening each
+terminal. The header counts the nodes that are working, the nodes that need
+you, the open pull requests and the pull requests merged today. The **Team**
+list on the right shows every node with its status, what it last said, how
+long ago, and a link to its open pull request; nodes waiting on you are listed
+first. The list hides when the workspace is too narrow for it.
 
-Messages go to Companion by default. Ask it to investigate a report, direct an
-existing node, or spawn a Worktree Node for a new task. Companion uses recent
-messages for context and scopes its tools to the channel's Mesh. Confirm or
-cancel an action in the channel when prompted.
+The conversation shows what each node reports:
+
+- **Messages** render Markdown. Links open in your browser, images show
+  inline, a file path in backticks opens that file from the node's checkout,
+  and an issue or pull request number such as `#123` links to the repository.
+  Long messages collapse behind **Show more**.
+- **Pull requests** appear as a card when a node opens one; the card becomes
+  a merged card when it merges, with a link to GitHub. Chat reads the repository's recently closed
+  pull requests, so merges from the last three days appear even if Buildmesh
+  was closed when they happened.
+- **Questions** appear as amber cards. When the agent listed its answers,
+  choose one to draft it as a reply to that node, then press **Send**;
+  otherwise use **Reply** or **Open terminal**. The answer is delivered as a
+  message, so when the agent is showing its own selection menu, pick the
+  option in its terminal instead. Chat offers no answers for a permission
+  prompt: open the terminal to decide.
+- **Status changes** and finished **Circuit Runs** are compact lines; several
+  in a row fold into one line you can expand.
+
+Use the tabs under the header to narrow the conversation: **Activity** shows
+everything, **Needs you** lists the nodes waiting on you right now, and
+**Pull requests** shows only pull request cards. Choose a member in the Team
+list to see only your conversation with that node; while it is open, a message
+without an `@` tag goes to that node. Choose **Companion** there to see only
+your conversation with Companion.
+
+When you come back after ten minutes or more, chat opens on a recap of what
+happened while you were away: pull requests merged and opened, questions
+asked, nodes that finished or failed, and Circuit Runs. A **New** line marks
+the first message you have not seen, and the speech bubble in the sidebar
+shows a count of unread messages for each Mesh. **Recap** in the header opens
+the same summary for the last hour, today or the last 24 hours.
+
+The desktop keeps the latest 300 messages per Mesh on this device. Node names
+in messages stay current: renaming a node updates its earlier messages, and
+once a node is archived or deleted its messages stay but show the name muted.
+
+Messages go to Companion by default. Ask it how the Mesh is getting on, to
+investigate a report, direct an existing node, or spawn a Worktree Node for a
+new task. The buttons above the message box (**Catch me up**, **Who needs
+me?**, **What merged today?**, **Status of every node**) send that question
+to Companion in one click. In a Mesh's chat Companion answers as the manager
+of that Mesh's nodes: it checks node health, pull requests and Circuit Runs,
+leads with the answer, and links the nodes and pull requests it mentions. It
+uses recent messages for context and scopes its tools to the channel's Mesh.
+Confirm or cancel an action in the channel when prompted.
 
 To message one or more nodes directly, type `@` in the message box. A menu
 opens above the chat bar listing Companion and the non-terminal nodes in the

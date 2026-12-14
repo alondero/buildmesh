@@ -47,6 +47,7 @@ const hangingImportSteps = resolve(repoRoot, 'tests', 'integration', 'ui-shot-ha
 const recordingSteps = resolve(repoRoot, 'tests', 'integration', 'ui-shot-recording.steps.mjs');
 const idleAnimationSteps = resolve(repoRoot, 'tests', 'integration', 'ui-shot-idle-animation.steps.mjs');
 const meshChatWidthSteps = resolve(repoRoot, 'tests', 'integration', 'ui-shot-mesh-chat-width.steps.mjs');
+const meshChatLandingSteps = resolve(repoRoot, 'tests', 'integration', 'ui-shot-mesh-chat-landing.steps.mjs');
 const semanticTurnBannerSteps = resolve(repoRoot, 'tests', 'integration', 'ui-shot-semantic-turn-banner.steps.mjs');
 const semanticTurnBannerFixtures = resolve(repoRoot, 'tests', 'integration', 'ui-shot-semantic-turn-banner.fixtures.mjs');
 
@@ -218,6 +219,28 @@ describe('ui-shot mock mode', () => {
 
       expect(result.code, result.stderr).toBe(0);
       expect(result.stdout).toContain('PASS: Mesh Chat transcript, header and composer fill the workspace content width');
+      expect((await stat(output)).size).toBeGreaterThan(0);
+    } finally {
+      await rm(folder, { recursive: true, force: true });
+    }
+  }, TEST_DEADLINE_MS);
+
+  it('lands a returning user in Mesh Chat: glance, roster, catch-up, answers and Companion', async () => {
+    const folder = await mkdtemp(join(tmpdir(), 'buildmesh-ui-shot-mesh-chat-landing-'));
+    try {
+      const port = await freePort();
+      const output = join(folder, 'mesh-chat-landing.png');
+      const result = await runUiShot([
+        '--out', output,
+        '--mock',
+        '--serve',
+        '--mock-url', `http://127.0.0.1:${port}`,
+        '--steps', meshChatLandingSteps,
+        '--selector', 'section[aria-label="Mesh Chat"]',
+      ], WRAPPER_DEADLINE_MS, { MESH_CHAT_SHOT: 'full' });
+
+      expect(result.code, result.stderr).toBe(0);
+      expect(result.stdout).toContain('PASS: Mesh Chat landing');
       expect((await stat(output)).size).toBeGreaterThan(0);
     } finally {
       await rm(folder, { recursive: true, force: true });

@@ -102,6 +102,9 @@ pub struct GitHubPullRequest {
     /// `true` for draft PRs. Drafts can't be merged, so the panel flags them
     /// without needing a per-PR mergeability call.
     pub draft: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub merged_at: Option<String>,
     /// PR's source-branch ref name (e.g. `"feature/some-thing"`). Captured from
     /// GitHub's `head.ref` so the spawn button (#420) can pass it to the
     /// backend, which fetches it and uses it as the worktree's `base_ref`.

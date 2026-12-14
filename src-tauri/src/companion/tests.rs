@@ -426,3 +426,13 @@ console.log(JSON.stringify({event:'result',result:{status:'SUCCESS',response:rep
     let reply: serde_json::Value = serde_json::from_str(&raw).unwrap();
     assert_eq!(reply["response"], prompt);
 }
+
+#[test]
+fn room_brief_scopes_the_task_and_explains_merged_pull_requests() {
+    let brief = runner::room_brief(42);
+    assert!(brief
+        .starts_with("This conversation belongs to Mesh 42. All tools are scoped to that Mesh."));
+    assert!(brief.contains("merged_at"));
+    assert!(brief.contains("buildmesh://node/ID"));
+    assert!(!brief.contains('\n'), "one system line in the history JSON");
+}

@@ -13,6 +13,7 @@ fn fake_feed(number: i64) -> GitHubPullRequestFeed {
             url: format!("https://github.com/acme/demo/pull/{number}"),
             state: "open".to_string(),
             draft: false,
+            merged_at: None,
             head_ref: "feature".to_string(),
             head_repo_owner: "acme".to_string(),
             head_repo_clone_url: String::new(),
@@ -279,4 +280,19 @@ fn cached_walk_refetches_after_the_ttl() {
         "one page per walk, two walks"
     );
     handle.join().expect("server");
+}
+
+#[test]
+fn pull_request_wire_row_reports_a_merge_time_only_when_merged() {
+    let mut feed = fake_feed(7);
+    let open = serde_json::to_value(&feed.items[0]).expect("row serialises");
+    assert!(open.get("merged_at").is_none(), "absent, not null: {open}");
+
+    feed.items[0].merged_at = Some("2026-12-14T09:30:00Z".to_string());
+    let merged = serde_json::to_value(&feed.items[0]).expect("row serialises");
+    assert_eq!(merged["merged_at"], "2026-12-14T09:30:00Z");
+
+    let legacy: GitHubPullRequest =
+        serde_json::from_value(open).expect("a row without the field still parses");
+    assert_eq!(legacy.merged_at, None);
 }

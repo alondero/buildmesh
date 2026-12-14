@@ -1022,6 +1022,7 @@ pub struct PullRequestSummary {
     /// the REST list's vocabulary and the frontend's `StateFilter`).
     pub state: String,
     pub draft: bool,
+    pub merged_at: Option<String>,
     pub head_ref: String,
     pub head_repo_owner: String,
     pub head_repo_clone_url: String,
@@ -1125,6 +1126,7 @@ query PrSummaries($owner: String!, $name: String!, $states: [PullRequestState!],
         url
         state
         isDraft
+        mergedAt
         headRefName
         headRefOid
         author { login }
@@ -1166,6 +1168,7 @@ query PrSummaries($owner: String!, $name: String!, $states: [PullRequestState!],
         url
         state
         isDraft
+        mergedAt
         headRefName
         headRefOid
         author { login }
@@ -1241,6 +1244,8 @@ struct GraphQLPrNode {
     state: Option<String>,
     #[serde(default, rename = "isDraft")]
     is_draft: Option<bool>,
+    #[serde(default, rename = "mergedAt")]
+    merged_at: Option<String>,
     #[serde(default, rename = "headRefName")]
     head_ref_name: Option<String>,
     #[serde(default, rename = "headRefOid")]
@@ -1330,6 +1335,7 @@ impl PullRequestSummary {
                 .map(|s| map_graphql_state(&s))
                 .unwrap_or_else(|| "open".to_string()),
             draft: node.is_draft.unwrap_or(false),
+            merged_at: node.merged_at.filter(|at| !at.is_empty()),
             head_ref: node.head_ref_name.unwrap_or_default(),
             head_repo_owner: head_owner,
             head_repo_clone_url: head_clone_url,
@@ -2013,6 +2019,38 @@ pub(crate) mod tests {
             "closed",
             "REST reports merged as closed and the frontend filter only knows open/closed"
         );
+    }
+
+    #[test]
+    fn pr_summary_carries_the_merge_time_only_for_a_merged_pr() {
+        let node = |state: &str, merged_at: serde_json::Value| -> PullRequestSummary {
+            let node: GraphQLPrNode = serde_json::from_value(serde_json::json!({
+                "number": 9,
+                "state": state,
+                "mergedAt": merged_at,
+            }))
+            .expect("node parses");
+            PullRequestSummary::from_graphql_node(node)
+        };
+
+        let merged = node("MERGED", serde_json::json!("2026-12-14T09:30:00Z"));
+        assert_eq!(merged.state, "closed");
+        assert_eq!(merged.merged_at.as_deref(), Some("2026-12-14T09:30:00Z"));
+
+        let closed = node("CLOSED", serde_json::Value::Null);
+        assert_eq!(closed.state, "closed");
+        assert_eq!(closed.merged_at, None, "closed unmerged has no merge time");
+
+        let open: GraphQLPrNode =
+            serde_json::from_value(serde_json::json!({"number": 9, "state": "OPEN"}))
+                .expect("a node without mergedAt parses");
+        assert_eq!(PullRequestSummary::from_graphql_node(open).merged_at, None);
+    }
+
+    #[test]
+    fn both_pr_list_queries_request_the_merge_time() {
+        assert!(PR_SUMMARIES_QUERY.contains("mergedAt"));
+        assert!(PR_SUMMARIES_LIST_QUERY.contains("mergedAt"));
     }
 
     #[test]

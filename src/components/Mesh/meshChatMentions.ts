@@ -118,13 +118,17 @@ function skipLeadingSpans(text: string, spans: MentionSpan[]): number {
   }
 }
 
-export function resolveMessageTargets(text: string, targets: MentionTarget[]): ResolvedMessageTargets {
+export function resolveMessageTargets(
+  text: string,
+  targets: MentionTarget[],
+  fallback: MentionTarget = COMPANION_MENTION_TARGET,
+): ResolvedMessageTargets {
   const spans = scanMentionSpans(text, targets);
   const tagged: MentionTarget[] = [];
   for (const span of spans) {
     if (!tagged.some(t => t.id === span.target.id)) tagged.push(span.target);
   }
-  const recipients = tagged.length > 0 ? tagged : [COMPANION_MENTION_TARGET];
+  const recipients = tagged.length > 0 ? tagged : [fallback];
   const pos = skipLeadingSpans(text, spans);
   return { tagged, recipients, body: text.slice(pos).trim() };
 }

@@ -59,7 +59,9 @@ test('Mesh Chat fills the canvas and keeps messages with the selected mesh acros
   await expect(page.getByRole('log')).not.toContainText('Which parser');
   await sidebarMesh(1).click();
   const question = log.getByRole('article').filter({ hasText: 'Which parser should I use?' });
-  await expect(question).toContainText(/Which parser should I use\?\n- Existing parser\n- New parser/);
+  await expect(question).toContainText('Which parser should I use?');
+  await expect(question.getByRole('group', { name: 'Answers for diff-panel-refactor' }).getByRole('button'))
+    .toHaveText(['Existing parser', 'New parser']);
   const input = page.getByRole('textbox', { name: 'Message', exact: true });
 
   await question.getByRole('button', { name: 'Reply to diff-panel-refactor' }).click();

@@ -719,6 +719,33 @@ Tab enters the selected panel; inactive panels stay mounted to retain drafts.
 `text-text-muted`. Mobile `.field` additionally uses 16px text (iOS
 auto-zoom) and a 10px radius.
 
+### Mesh Chat
+
+Mesh Chat is the one conversational surface, and it follows the same colour
+contract as the rest of the app rather than a chat product's palette:
+
+- **Identity is the Mesh colour.** Node avatars are the Mesh colour at 22%
+  with primary text, and the header carries the Mesh's rail. Avatars are never
+  cyan: cyan in the roster means a node is working.
+- **Amber is the only loud thing.** An open question is an amber-washed card
+  (10% fill, 30% border) and the header's "needs you" count is an amber chip.
+  A question that has been answered, or whose node moved on, drops to a
+  neutral border. A listed answer is a neutral button that drafts a reply;
+  it does not send, because a keystroke into a terminal is not proof the
+  harness took the answer.
+- **Events are shaped, not coloured.** A pull request is a card on `bg-card`
+  whose state is a chip: green for merged, neutral for open, draft and closed.
+  Status changes and Circuit Runs are single metadata-size lines with the
+  status glyph; four or more in a row fold into one.
+- **Links are underlined primary text**, not cyan, so a long agent report does
+  not read as a wall of accent. In-app links from Companion stay violet.
+- **Message text is a functional label** (`text-label`); names, times and
+  activity lines are `text-meta` and `text-micro`. Styles for Markdown an
+  agent wrote live in the `.chat-markdown` block in `src/App.css`.
+- **The Team list is a `@container` child**: it shows from a 56rem chat
+  column and is otherwise hidden, so the conversation never drops below a
+  readable measure.
+
 ### Banners and toasts
 
 Banner = inline strip at the top of a region; toast = floating card above

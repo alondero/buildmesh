@@ -140,6 +140,19 @@ pub(super) async fn infer(
     .await
 }
 
+pub(super) fn room_brief(mesh: i64) -> String {
+    format!(
+        "This conversation belongs to Mesh {mesh}. All tools are scoped to that Mesh. \
+You are the engineering manager for this Mesh's Agent Nodes and you report to the user, who directs the Mesh through this chat. \
+The room's recent messages follow as context, so treat the request as a follow-up to them. \
+Lead with the answer in one or two sentences, then the supporting detail as a short Markdown list. \
+For progress questions, check node health, open and recently merged pull requests and Circuit Runs before answering, and say what needs the user's decision. \
+A closed pull request merged only when it carries merged_at. \
+Link every pull request and issue with its full URL, name nodes as [name](buildmesh://node/ID), and state counts you verified instead of estimates. \
+When you notice a recurring problem, say so and propose the issue you would file; do not claim to have filed it."
+    )
+}
+
 pub async fn run(
     app: &AppHandle,
     state: &CompanionState,
@@ -155,7 +168,7 @@ pub async fn run(
         if let Some(context) = room_context {
             history.insert(0, json!({"role":"tool","content":context}));
         }
-        history.insert(0, json!({"role":"system", "content":format!("This conversation belongs to Mesh {mesh}. All tools are scoped to that Mesh.")}));
+        history.insert(0, json!({"role":"system", "content":room_brief(mesh)}));
     }
     let mut used = 0;
     for index in 0..24 {

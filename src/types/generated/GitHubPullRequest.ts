@@ -24,7 +24,7 @@ state: string,
  * `true` for draft PRs. Drafts can't be merged, so the panel flags them
  * without needing a per-PR mergeability call.
  */
-draft: boolean, 
+draft: boolean, merged_at?: string, 
 /**
  * PR's source-branch ref name (e.g. `"feature/some-thing"`). Captured from
  * GitHub's `head.ref` so the spawn button (#420) can pass it to the
