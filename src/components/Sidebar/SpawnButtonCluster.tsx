@@ -250,6 +250,7 @@ export function SpawnButtonCluster({
             <>
               <ProviderIcon
                 providerId={defaultOption.provider_id ?? defaultOption.harness_id}
+                brandId={defaultOption.brand_id}
                 className="h-3.5 w-3.5 shrink-0"
               />
               <span className="max-w-0 truncate opacity-0 transition-all group-hover:max-w-[120px] group-hover:opacity-100 group-hover:ml-1.5 group-focus-visible:max-w-[120px] group-focus-visible:opacity-100 group-focus-visible:ml-1.5">

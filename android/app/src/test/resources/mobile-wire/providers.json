@@ -1,5 +1,6 @@
 [
   {
+    "brand_id": "terminal",
     "capabilities": {
       "accepts_initial_prompt": false,
       "attention_capability": {
@@ -24,11 +25,11 @@
       "supports_extra_args": true,
       "supports_model_effort_discovery": false,
       "supports_model_override": true,
+      "supports_native_turn_pull": false,
       "supports_passive_turn_watcher": false,
       "supports_prefill": false,
       "supports_result_file_handoff": false,
-      "supports_resume": false,
-      "supports_native_turn_pull": false
+      "supports_resume": false
     },
     "color": "#5b6472",
     "group_key": "terminal",
@@ -41,6 +42,7 @@
     "resumable": false
   },
   {
+    "brand_id": "anthropic",
     "capabilities": {
       "accepts_initial_prompt": true,
       "attention_capability": {
@@ -65,11 +67,11 @@
       "supports_extra_args": true,
       "supports_model_effort_discovery": false,
       "supports_model_override": true,
+      "supports_native_turn_pull": false,
       "supports_passive_turn_watcher": false,
       "supports_prefill": true,
       "supports_result_file_handoff": true,
-      "supports_resume": true,
-      "supports_native_turn_pull": false
+      "supports_resume": true
     },
     "color": "#5b6472",
     "configuration": {
@@ -91,6 +93,7 @@
     "resumable": true
   },
   {
+    "brand_id": "minimax",
     "capabilities": {
       "accepts_initial_prompt": true,
       "attention_capability": {
@@ -115,11 +118,11 @@
       "supports_extra_args": true,
       "supports_model_effort_discovery": false,
       "supports_model_override": true,
+      "supports_native_turn_pull": false,
       "supports_passive_turn_watcher": false,
       "supports_prefill": true,
       "supports_result_file_handoff": true,
-      "supports_resume": true,
-      "supports_native_turn_pull": false
+      "supports_resume": true
     },
     "color": "#5b6472",
     "group_key": "claude",
@@ -132,6 +135,7 @@
     "resumable": true
   },
   {
+    "brand_id": "codex",
     "capabilities": {
       "accepts_initial_prompt": true,
       "attention_capability": {
@@ -156,11 +160,11 @@
       "supports_extra_args": true,
       "supports_model_effort_discovery": false,
       "supports_model_override": true,
+      "supports_native_turn_pull": false,
       "supports_passive_turn_watcher": false,
       "supports_prefill": true,
       "supports_result_file_handoff": true,
-      "supports_resume": true,
-      "supports_native_turn_pull": false
+      "supports_resume": true
     },
     "color": "#5b6472",
     "group_key": "codex",

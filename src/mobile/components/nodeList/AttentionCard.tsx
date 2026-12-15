@@ -104,6 +104,7 @@ export function AttentionCard({
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <ProviderIcon
             providerId={node.provider}
+            brandId={providerMeta?.brand_id}
             withBackground
             backgroundColor={providerMeta?.color}
             fallbackGlyph={providerMeta?.icon}

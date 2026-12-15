@@ -162,6 +162,16 @@ describe('mapBackendProviders', () => {
     });
   });
 
+  it('carries canonical brand identity through the projection', () => {
+    const native = { ...row('kimi-preview-3', 'kimi-preview-3', false), brand_id: 'kimi' };
+    const proxied = { ...row('claude:minimax', 'claude', true), brand_id: 'minimax' };
+    const result = mapBackendProviders([native, proxied]);
+    expect(result[0].brand_id).toBe('kimi');
+    expect(result[0].color).toBe(colorClassForProvider('kimi'));
+    expect(result[1].brand_id).toBe('minimax');
+    expect(result[1].color).toBe(colorClassForProvider('minimax'));
+  });
+
   it('drops backend-only metadata (resumable, hex color) from the projected shape', () => {
     // The projection is the frontend's view — backend metadata that no
     // spawn surface reads (e.g. `resumable`) must NOT bleed into the

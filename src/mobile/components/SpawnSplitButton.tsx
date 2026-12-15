@@ -89,6 +89,7 @@ export function SpawnSplitButton({
                   // harness's — the same key the desktop's cluster and the
                   // phone's provider picker use.
                   providerId={provider.provider_id ?? provider.harness_id}
+                  brandId={provider.brand_id}
                   // The wire glyph stands in for a harness with no registered
                   // brand mark, the way the phone's node rows and provider
                   // picker do.

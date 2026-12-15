@@ -176,6 +176,9 @@ fn provider_row(row: MenuRow) -> crate::agent::provider::ProviderInfo {
         resumable: !row.plain_terminal,
         harness_id: row.harness_id.to_string(),
         provider_id: row.provider_id.map(str::to_string),
+        brand_id: Some(row.provider_id.map(str::to_string).unwrap_or_else(|| {
+            crate::agent::harness_catalog::harness_adapter_id(row.harness_id).to_string()
+        })),
         is_proxied: row.provider_id.is_some(),
         group_key: row.harness_id.to_string(),
         capabilities: harness_capabilities(

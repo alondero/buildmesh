@@ -71,6 +71,12 @@ describe('ProviderIcon', () => {
     expect(container.querySelector('span')).toBeNull();
   });
 
+  it('uses the backend brand id for a native profile id with no runtime suffix', () => {
+    const { container } = render(<ProviderIcon providerId="kimi-preview-3" brandId="kimi" />);
+    expect(container.querySelector('svg')).toBeTruthy();
+    expect(container.querySelector('span.bg-text-muted')).toBeNull();
+  });
+
   it('falls back to a coloured dot span for unknown provider ids', () => {
     const { container } = render(<ProviderIcon providerId="mystery" />);
     const span = container.querySelector('span');

@@ -15,6 +15,7 @@ type SpawnChoice = {
   label: string;
   context?: string;
   icon: string;
+  brandId?: string;
   unavailable?: string | null;
   warning?: string | null;
   limitedLiveStatus?: boolean;
@@ -34,7 +35,7 @@ function findChoices(query: string, parents: SpawnOption[], recipes: SpawnOption
       const key = JSON.stringify([row.providerId, row.configurationId, row.loginId]);
       add({ ...row, key, icon: rowIcon });
     };
-    addChoice({ providerId: parent.id, label: parent.label, unavailable: parent.unavailable_reason, warning: parent.verification_warning, limitedLiveStatus });
+    addChoice({ providerId: parent.id, label: parent.label, brandId: parent.brand_id, unavailable: parent.unavailable_reason, warning: parent.verification_warning, limitedLiveStatus });
 
     const addRecipes = (login?: HarnessLoginStatus) => {
       for (const row of recipes) {
@@ -49,6 +50,7 @@ function findChoices(query: string, parents: SpawnOption[], recipes: SpawnOption
           unavailable: row.unavailable_reason ?? decorate?.(row).unavailable_reason,
           warning: row.verification_warning,
           limitedLiveStatus,
+          brandId: row.brand_id ?? parent.brand_id,
         }, row.provider_id ?? icon);
       }
     };
@@ -59,7 +61,7 @@ function findChoices(query: string, parents: SpawnOption[], recipes: SpawnOption
     }
     for (const login of harnessLogins) {
       const unavailable = loginUnavailableReason(login);
-      addChoice({ providerId: parent.id, loginId: login.id, label: login.label, context: parent.label, unavailable: unavailable ?? parent.unavailable_reason, limitedLiveStatus });
+      addChoice({ providerId: parent.id, loginId: login.id, label: login.label, context: parent.label, brandId: parent.brand_id, unavailable: unavailable ?? parent.unavailable_reason, limitedLiveStatus });
       if (!unavailable) addRecipes(login);
     }
   }
@@ -217,7 +219,7 @@ export function SpawnChoiceSearch({
         onClick={event => { event.stopPropagation(); select(choice, event.altKey); }}
         className={`flex min-h-6 items-start gap-2 px-3 py-1.5 text-meta text-text-primary ${index === activeIndex ? 'bg-bg-selection' : 'hover:bg-bg-card-hover'}`}
       >
-        <ProviderIcon providerId={choice.icon} className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+        <ProviderIcon providerId={choice.icon} brandId={choice.brandId} className="mt-0.5 h-3.5 w-3.5 shrink-0" />
         <span className="min-w-0 break-words">
           <span className="block">{choice.label}</span>
           {choice.context && <span className="block text-text-secondary">{choice.context}</span>}

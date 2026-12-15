@@ -55,7 +55,8 @@ pub(crate) fn provider_info_for(
 }
 
 fn profile_row(profile: &crate::preferences::HarnessProfile) -> ProviderInfo {
-    let adapter = crate::models::Provider::from_db_str(&profile.harness).adapter();
+    let executor = crate::models::Provider::from_db_str(&profile.harness);
+    let adapter = executor.adapter();
     let ui = adapter.ui();
     // Backend-derived answer to "can this provider resume an archived
     // session in place?" — both flags must be true: supports_resume()
@@ -74,6 +75,7 @@ fn profile_row(profile: &crate::preferences::HarnessProfile) -> ProviderInfo {
         resumable,
         harness_id: profile.id.clone(),
         provider_id: None,
+        brand_id: Some(executor.to_string()),
         is_proxied: false,
         group_key: profile.id.clone(),
         capabilities: crate::agent::capabilities::capabilities_for(adapter),
@@ -140,6 +142,7 @@ pub(super) fn provider_info_for_pairing(
             && adapter.descriptor().produces_readable_transcript,
         harness_id: pairing.harness_id.clone(),
         provider_id: Some(pairing.provider_id.clone()),
+        brand_id: Some(pairing.provider_id.clone()),
         is_proxied: true,
         group_key: pairing.harness_id.clone(),
         capabilities: crate::agent::capabilities::capabilities_for(adapter),
@@ -848,6 +851,9 @@ fn configuration_menu(
         row.id = configuration.id.clone();
         row.label = configuration.name.clone();
         row.provider_id = id.provider_id.clone();
+        if let Some(provider_id) = &id.provider_id {
+            row.brand_id = Some(provider_id.clone());
+        }
         row.is_proxied = id.is_proxied();
         row.configuration = Some(configuration.clone());
         row.configurations.clear();

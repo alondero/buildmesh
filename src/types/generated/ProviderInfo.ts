@@ -86,7 +86,7 @@ harness_id: string,
  * Credential/endpoint id when this is a Proxied Provider pairing
  * (`None` for native rows).
  */
-provider_id: string | null, 
+provider_id: string | null, brand_id?: string, 
 /**
  * `true` iff this row is a Proxied Provider pairing (i.e. has a
  * `provider_id`); the frontend uses this to render the indented

@@ -54,7 +54,7 @@ export function ProviderPicker({
               return <button type="button" key={choice.id} className="spawn-menu-item"
                 data-testid={`${choice.configurationId ? 'configuration' : 'provider'}-${choice.id}`} disabled={!!choice.unavailableReason}
                 onClick={() => onPick(choice.provider, choice.configurationId, choice.loginId)}>
-                {provider && <ProviderIcon providerId={provider.provider_id ?? provider.harness_id}
+                {provider && <ProviderIcon providerId={provider.provider_id ?? provider.harness_id} brandId={provider.brand_id}
                   withBackground backgroundColor={provider.color} fallbackGlyph={provider.icon}
                   chipTestId={`picker-avatar-${choice.id}`} title={provider.label} className="h-4 w-4" />}
                 {choice.label}

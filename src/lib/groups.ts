@@ -28,6 +28,7 @@ export type SpawnOption = Pick<
   | 'icon'
   | 'harness_id'
   | 'provider_id'
+  | 'brand_id'
   | 'is_proxied'
   | 'group_key'
   | 'runtime'
@@ -66,9 +67,10 @@ export function mapBackendProviders(backend: SpawnOption[]): SpawnOption[] {
     icon: p.icon,
     harness_id: p.harness_id,
     provider_id: p.provider_id,
+    brand_id: p.brand_id,
     is_proxied: p.is_proxied,
     group_key: p.group_key,
-    color: colorClassForProvider(p.provider_id ?? p.harness_id),
+    color: colorClassForProvider(p.provider_id ?? p.brand_id ?? p.harness_id),
   }));
 }
 

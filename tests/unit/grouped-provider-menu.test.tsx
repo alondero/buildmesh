@@ -55,6 +55,14 @@ afterEach(() => cleanup());
 
 describe('GroupedProviderMenu', () => {
 
+  it('uses backend brand identity for a custom native profile icon', () => {
+    const custom = { ...native('kimi-preview-3'), label: 'Kimi Preview', brand_id: 'kimi' };
+    render(<GroupedProviderMenu providers={[custom]} onSelect={() => {}} />);
+    const row = screen.getByRole('menuitem', { name: /kimi preview/i });
+    expect(row.querySelector('svg')).toBeTruthy();
+    expect(row.querySelector('span.bg-text-muted')).toBeNull();
+  });
+
   it('discloses a static live-status limit on the native harness row', () => {
     const limited = {
       ...native('perch'),

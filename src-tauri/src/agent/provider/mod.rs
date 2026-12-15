@@ -418,6 +418,9 @@ pub struct ProviderInfo {
     /// Credential/endpoint id when this is a Proxied Provider pairing
     /// (`None` for native rows).
     pub provider_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub brand_id: Option<String>,
     /// `true` iff this row is a Proxied Provider pairing (i.e. has a
     /// `provider_id`); the frontend uses this to render the indented
     /// child style.

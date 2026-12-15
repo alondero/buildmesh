@@ -262,7 +262,7 @@ export function GroupedProviderMenu({
               onFocus={() => setActiveIndex(index)}
               className={`w-full text-left px-3 py-1.5 text-micro text-text-primary font-medium focus:outline-none flex items-center gap-2 ${activeIndex === index ? 'bg-bg-selection' : ''}`}
             >
-              {action.option && <ProviderIcon providerId={action.option.provider_id ?? action.option.harness_id} className="h-3.5 w-3.5 shrink-0" />}
+              {action.option && <ProviderIcon providerId={action.option.provider_id ?? action.option.harness_id} brandId={action.option.brand_id} className="h-3.5 w-3.5 shrink-0" />}
               <span className="min-w-0 flex-1"><span className="block truncate">{action.label}</span>{action.unavailableReason && <span className="block whitespace-normal font-normal text-text-secondary">{action.unavailableReason}</span>}</span>
               {action.current && <span className="text-micro uppercase tracking-wider text-text-secondary">current</span>}
             </button>
@@ -308,7 +308,7 @@ export function GroupedProviderMenu({
                   flatIndexById.get(option.id) === activeIndex ? 'bg-bg-selection text-text-primary' : option.is_proxied ? 'text-text-secondary' : 'text-text-primary'
                 }`}
               >
-                <ProviderIcon providerId={option.provider_id ?? option.harness_id} className="h-3.5 w-3.5 shrink-0" />
+                <ProviderIcon providerId={option.provider_id ?? option.harness_id} brandId={option.brand_id} className="h-3.5 w-3.5 shrink-0" />
                 <span className="min-w-0 flex-1"><span className="block truncate">{option.label}</span>{option.unavailable_reason && <span className="block whitespace-normal text-text-secondary">{option.unavailable_reason}</span>}{option.verification_warning && <span className="block whitespace-normal text-status-warning">{option.verification_warning}</span>}</span>
                 {!option.is_proxied && !option.configuration && hasLimitedLiveStatus(option.capabilities) && <span aria-hidden="true" className="shrink-0 text-micro text-text-muted">Limited status</span>}
               </button>

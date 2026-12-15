@@ -1232,6 +1232,13 @@ route `GET /api/providers`) and `list_providers_blocking` (the `list_providers`
 Tauri command) — go through `agent::provider_menu::derived_menu`, which serves a
 memoized `Vec<ProviderInfo>` instead of re-deriving.
 
+Each row separates execution identity from brand identity: `harness_id` is the
+possibly user-named or runtime-suffixed harness profile used for grouping and
+launch resolution, while `brand_id` is the canonical backing harness adapter
+for a native row or the account provider for a proxied row. Icon lookup uses
+`brand_id` first and keeps profile-id parsing only as a compatibility fallback
+for stored node provider ids and older callers.
+
 Clients read the menu on a timer, not on demand: the Android client polls its
 mesh/node/provider snapshot every 5s while foregrounded (`BuildmeshViewModel`), so
 a paired phone idling on the node list used to re-derive the whole menu — the

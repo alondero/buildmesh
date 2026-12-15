@@ -14,6 +14,19 @@ describe('brandFor', () => {
     expect(brandFor('claude')).toBe(brandFor('anthropic'));
   });
 
+  it('uses the backend brand id when a native profile id has no recognisable suffix', () => {
+    expect(brandFor('kimi-preview-3')).toBeUndefined();
+    expect(brandFor('kimi-preview-3', 'kimi')).toBe(brandFor('kimi'));
+  });
+
+  it('keeps the provider brand for a proxied option', () => {
+    expect(brandFor('claude:minimax', 'minimax')).toBe(brandFor('minimax'));
+  });
+
+  it('falls back to suffix parsing when the backend brand id does not resolve', () => {
+    expect(brandFor('kimi-wsl-3f2a', 'unknown-brand')).toBe(brandFor('kimi'));
+  });
+
   it('keeps Kimi identity stable across canonical and composite ids', () => {
     const kimi = brandFor('kimi');
     expect(brandFor('claude:kimi')).toBe(kimi);

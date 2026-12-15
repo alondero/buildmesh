@@ -67,6 +67,7 @@ export function NodeRow({
       <ProviderIcon
         // `backgroundColor` drives the chip from the live `meta.color`
         providerId={node.provider}
+        brandId={providerMeta?.brand_id}
         withBackground
         backgroundColor={providerMeta?.color}
         fallbackGlyph={providerMeta?.icon}

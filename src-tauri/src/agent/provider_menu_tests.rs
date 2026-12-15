@@ -190,6 +190,7 @@ fn stamp_effective_permission_uses_row_capabilities_and_prefs_snapshot() {
             resumable: false,
             harness_id: harness.to_string(),
             provider_id: None,
+            brand_id: Some(harness.to_string()),
             is_proxied: false,
             group_key: harness.to_string(),
             capabilities: crate::agent::capabilities::capabilities_for(adapter),
@@ -535,6 +536,7 @@ fn row_native(id: &str) -> ProviderInfo {
         resumable: false,
         harness_id: id.to_string(),
         provider_id: None,
+        brand_id: Some(id.to_string()),
         is_proxied: false,
         group_key: id.to_string(),
         capabilities: caps_all_false(id),
@@ -593,6 +595,11 @@ fn launch_configurations_keep_harness_parents_for_spawn_submenus() {
         .find(|row| row.id == "codex")
         .expect("saved Codex recipe keeps an unavailable harness parent");
     assert!(codex.unavailable_reason.is_some());
+    let proxied_recipe = unavailable
+        .iter()
+        .find(|row| row.id == "launch/claude:minimax")
+        .expect("saved proxied recipe keeps its row when the route is unavailable");
+    assert_eq!(proxied_recipe.brand_id.as_deref(), Some("minimax"));
 }
 
 #[test]
@@ -897,6 +904,24 @@ fn provider_info_for_marks_native_row_with_no_provider_id() {
     );
     assert!(!info.is_proxied);
     assert_eq!(info.group_key, "claude");
+    assert_eq!(info.brand_id.as_deref(), Some("anthropic"));
+}
+
+#[test]
+fn provider_info_for_carries_the_backing_harness_brand_for_a_custom_profile_id() {
+    let custom = crate::preferences::HarnessProfile {
+        id: "kimi-preview-3".to_string(),
+        name: "Kimi Preview".to_string(),
+        harness: "kimi".to_string(),
+        runtime: None,
+        wsl_distro: None,
+        executable: None,
+    };
+    let info = provider_info_for(&custom, Platform::Windows)
+        .expect("kimi profile is available on Windows");
+    assert_eq!(info.id, "kimi-preview-3");
+    assert_eq!(info.harness_id, "kimi-preview-3");
+    assert_eq!(info.brand_id.as_deref(), Some("kimi"));
 }
 
 /// A pairing surfaces as a Proxied Provider row with the composite id
@@ -933,6 +958,7 @@ fn provider_info_for_pairing_marks_proxied_row_with_composite_id() {
     assert_eq!(info.id, "claude:minimax");
     assert_eq!(info.harness_id, "claude");
     assert_eq!(info.provider_id.as_deref(), Some("minimax"));
+    assert_eq!(info.brand_id.as_deref(), Some("minimax"));
     assert!(info.is_proxied);
     assert_eq!(info.group_key, "claude");
 }
@@ -1030,6 +1056,7 @@ fn row_proxied(harness_id: &str, provider_id: &str) -> ProviderInfo {
         resumable: false,
         harness_id: harness_id.to_string(),
         provider_id: Some(provider_id.to_string()),
+        brand_id: Some(provider_id.to_string()),
         is_proxied: true,
         group_key: harness_id.to_string(),
         capabilities: caps_all_false(harness_id),
@@ -1942,6 +1969,7 @@ fn memo_row() -> ProviderInfo {
         resumable: false,
         harness_id: "terminal".to_string(),
         provider_id: None,
+        brand_id: Some("terminal".to_string()),
         is_proxied: false,
         group_key: "terminal".to_string(),
         capabilities: crate::agent::capabilities::capabilities_for(&TERMINAL),
