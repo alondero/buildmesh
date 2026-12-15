@@ -302,18 +302,18 @@ describe('Launch Configuration editor', () => {
     await screen.findByRole('option', { name: /GPT Native/ });
   });
 
-  it('saves the catalog key behind a Freebuff friendly model name', async () => {
+  it('saves the catalog key behind a friendly model name', async () => {
     const target: LaunchTarget = {
-      id: 'freebuff', harness_id: 'freebuff', harness_name: 'Freebuff', provider_name: 'Native authentication',
+      id: 'catalog-cli', harness_id: 'catalog-cli', harness_name: 'Catalog CLI', provider_name: 'Native authentication',
       models: [], efforts: ['minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'],
       route_attached: false, manual_model: true, supports_model: true,
       supports_model_effort_discovery: true, supports_extra_args: true, supports_agent: false,
     };
     const value: SpawnConfiguration = {
-      id: 'launch/freebuff-test', name: 'Freebuff test', spawn_option_id: 'freebuff', model: null, effort: null, extra_args: null,
+      id: 'launch/catalog-test', name: 'Catalog test', spawn_option_id: 'catalog-cli', model: null, effort: null, extra_args: null,
     };
     const modelCatalog = vi.fn().mockResolvedValue({
-      harness_id: 'freebuff', effort_storage: 'separate', allow_unlisted_models: true,
+      harness_id: 'catalog-cli', effort_storage: 'separate', allow_unlisted_models: true,
       models: [
         { id: 'm-abcdef0123', name: 'Muse Spark 1.3', efforts: [{ id: 'low', name: 'low' }, { id: 'high', name: 'high' }] },
         { id: 'm-1111111111', name: 'DeepSeek V4.1 Flash Fast', efforts: [] },
@@ -322,7 +322,7 @@ describe('Launch Configuration editor', () => {
     const save = vi.fn().mockResolvedValue(undefined);
     render(<LaunchConfigurationEditor value={value} targets={[target]} onSave={save} onCancel={vi.fn()} getModelCatalog={modelCatalog} />);
 
-    await waitFor(() => expect(modelCatalog).toHaveBeenCalledWith('freebuff'));
+    await waitFor(() => expect(modelCatalog).toHaveBeenCalledWith('catalog-cli'));
     fireEvent.click(await screen.findByRole('button', { name: 'Model', exact: true }));
     fireEvent.click(await screen.findByRole('option', { name: /Muse Spark 1\.3 \(m-abcdef0123\)/ }));
     fireEvent.change(screen.getByLabelText('Effort'), { target: { value: 'high' } });

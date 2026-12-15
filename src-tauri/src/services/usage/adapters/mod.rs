@@ -1,13 +1,5 @@
 //! Per-provider [`crate::services::usage::adapter::UsageAdapter`] implementations.
 //!
-//! A new provider's usage endpoint goes in a new file here — rather than in
-//! `usage.rs`, which is orchestration only (issue #2528). The file owns that
-//! provider's whole fetch: the credential read, the HTTP request, the response
-//! parse and the wording its provider uses for a failure. (`freebuff` is the
-//! one adapter whose fetch lives elsewhere:
-//! [`crate::services::freebuff_usage`].) `docs/development/providers.md`
-//! carries the contributor-facing version of this map.
-//!
 //! The shared driver in [`crate::services::usage::adapter`] owns the
 //! request → status → parse flow for the adapters that use it (`agy`,
 //! `commandcode`, `grok`, `minimax`, `opencode`): the adapter supplies the
@@ -28,7 +20,6 @@ pub(crate) mod commandcode;
 pub(crate) mod cursor;
 pub(crate) mod deepseek;
 pub(crate) mod devin;
-pub(crate) mod freebuff;
 pub(crate) mod grok;
 pub(crate) mod kimi;
 pub(crate) mod minimax;
@@ -45,7 +36,6 @@ pub(crate) use commandcode::CommandcodeAdapter;
 pub(crate) use cursor::CursorAdapter;
 pub(crate) use deepseek::DeepseekAdapter;
 pub(crate) use devin::DevinAdapter;
-pub(crate) use freebuff::FreebuffAdapter;
 pub(crate) use grok::GrokAdapter;
 pub(crate) use kimi::KimiAdapter;
 pub(crate) use minimax::MinimaxAdapter;

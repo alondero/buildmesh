@@ -75,8 +75,7 @@ reading paths; a failed read does not manufacture zero usage or reset dates.
 `UsageAdapter` (`services/usage/adapter.rs`), and a new provider's file under
 `services/usage/adapters/` owns that provider's whole fetch: the credential
 read, the HTTP request, the response parse, and the wording that provider
-uses for a failure. (`freebuff` is the one adapter whose fetch lives
-elsewhere, in `services/freebuff_usage.rs`.) The shared `fetch_usage` driver
+uses for a failure. The shared `fetch_usage` driver
 in the same module owns the request → status → parse flow for the adapters
 that use it — the list is in `adapters/mod.rs`; the adapter supplies the
 request builder, the parse step and a `ResponsePolicy` (in
@@ -91,94 +90,28 @@ under `services/usage/adapters/`, registered in `adapters/mod.rs` and
 dispatched from `catalog.rs`. `services/usage.rs` is orchestration only: it
 holds no provider HTTP code, token read, or response parse (issue #2528).
 
-**Freebuff daily allowance.** The native adapter reads the CLI's
-`$XDG_CONFIG_HOME/manicode/credentials.json` or
-`~/.config/manicode/credentials.json`, accepting the current
-`{"default":{"authToken":"..."}}` shape and the legacy flat login. A present
-`default` entry takes precedence over a top-level token. Sign in through the
-Freebuff CLI if the credential is missing or rejected; browser login alone
-does not create this file.
-
-Verified against the authenticated [Freebuff usage page](https://freebuff.com/?settings=usage)
-on 2026-10-22: `GET https://freebuff.com/api/web/freebuff-session` returns the
-daily meter in `freebucks.daily`. A separate request with the local CLI bearer
-and `Buildmesh-Usage-Probe/1.0` User-Agent returned the same allowance without
-cookies, email, fingerprint, or timezone headers; an anonymous GET returned 401.
-The minimal observed shape is:
-
-```json
-{
-  "status": "none",
-  "freebucks": {
-    "daily": {
-      "limit": 20,
-      "spent": 15,
-      "remaining": 5,
-      "resetAt": "2026-10-22T23:00:00.000Z",
-      "resetTimeZone": "Europe/London"
-    }
-  }
-}
-```
-
-`spent / limit * 100` supplies the Daily percentage (75% in this snapshot).
-Use the server's `resetAt` verbatim rather than inferring midnight or Pacific
-time. `status: "none"` describes the active session and does not hide the daily
-allowance. Missing or invalid daily data reports unavailable instead of a
-healthy empty reading. The response's `freebucks.wallet` contains allowance
-credits, not USD; `rateLimitsByModel` and `/api/web/usage-summary` activity
-statistics do not supply this daily percentage. Neither is projected as a cash
-balance or additional quota. The former Codebuff `/api/usage` route and
-`windows`/`earnedSessions` response assumption have been replaced.
-
-**Freebuff model and effort overrides.** The CLI has no `--model` or
-`--effort` flag; it reads both once at startup from `settings.json` in its
-config directory (`FREEBUFF_CONFIG_DIR`, default `~/.config/manicode`, or
-`$XDG_CONFIG_HOME/manicode` when that variable is set). The
-adapter gives each node that asks for an override a private config directory
-under the app-data root, seeds it from the user's real `settings.json` plus
-`credentials.json` and `device-key.json`, and points the child at it. The
-directory is sticky per node so `--continue` keeps reading the same
-`projects/<repo>/chats` store.
-
-**Catalog keys win over legacy ids.** The CLI keeps two settings fields:
-`freebuffModel` (a bundled-catalog id, used when the server catalog is
-unavailable) and `freebuffModelKey` (an `m-…` row key from
-`GET /api/v1/freebuff/models`). When the catalog loads, a valid saved key
-selects its row and a stale key selects the recommended row; the legacy id
-is only consulted when no key is saved, where it is matched to a row by
-legacy digest. The launch model picker fetches that catalog with a
-device-key-signed request (`services/freebuff_models.rs`; Ed25519 over
-`freebuff-device-v1 {METHOD} {path} {timestampMs} {bodySha256} {fetchId}`
-with the PKCS#8 key from `device-key.json`) and shows display names
-(locked rows are omitted); saving a pick stores the row key as the
-configuration model. The
-adapter seeds key-shaped models (`m-<hex>`) into `freebuffModelKey` and
-effort into `freebuffCatalogReasoningEfforts`, mirroring the CLI's own
-picker persistence. Vendor/model ids keep the legacy seeding
-(`freebuffModel`, saved key cleared) and resolve in catalog mode only when
-their digest appears on a row, otherwise the recommended model applies —
-prefer a picker pick over a hand-typed id for catalog-only models.
-
-**Freebuff chat binding.** Freebuff opens `--continue <id>` only when
-`projects/<repo>/chats/<id>` already holds saved state; otherwise it silently
-continues the most recently saved chat of that folder name. At launch the
-adapter therefore makes the node's session id a real chat: a fresh node gets
-`chats/<id>/chat-messages.json` containing `[]`, given an old modified time so
-an unused seed does not outrank a chat the user really had. A
-resume whose chat is missing adopts a copy of the node's chat from the user's
-store, else of the most recently saved chat, so nodes created before the
-binding and nodes that switch to a private config directory keep their
-history. That file is also the node's transcript; see the
-[Freebuff notes](../learning/freebuff-harness-capabilities.md). An effort override is keyed by
-model, so it uses the node's model override or else the model already in the
-user's settings; with neither, the effort alone is skipped. Freebuff silently
-drops a model id or effort its bundled catalog does not accept (the model
-default then applies), so the capability advertises the effort vocabulary;
-the launch picker lists the live catalog by display name when the signed
-fetch succeeds and falls back to free text (legacy ids, or `/model` in the
-CLI) when it does not. See
-`src-tauri/src/agent/provider/adapters/freebuff.rs`.
+**Freebuff runs only as its own official client.** Freebuff's terms allow its
+free tier only through its official clients and require a person to submit
+each request, so Buildmesh makes no request to Freebuff's servers: Freebuff has
+no usage meter and no model catalog fetcher, and the Providers page shows its
+usage as not tracked. The adapter never sets `FREEBUFF_CONFIG_DIR`, copies the
+CLI's `credentials.json` or `device-key.json`, or writes `settings.json`, so
+Freebuff offers no model or effort override; the person picks a model with
+`/model`. The descriptor declares `person_submits_prompts`: Freebuff accepts no
+initial prompt, has no Circuit result-file handoff or turn signal (the Circuit
+and reviewer gates refuse it), and every automated input path refuses it with a
+message to type the prompt (`prompt_delivery::deliver`,
+`PreparedPrompt::prepare`, and the Coordinator's `PtyDriver::send_prompt`, which
+answers HTTP 409 `person_submits_prompts`). Agents cannot start a Freebuff
+session either: the Coordinator's `/nodes/create` route and the MCP
+`spawn_node` tool answer HTTP 403 `person_starts_session`, and
+`auto_resume_on_startup` is false. A fresh launch passes no chat id; the
+adapter records, read-only, the earliest chat folder Freebuff started for the
+project at or after the launch, once it holds saved state, and resumes it with
+`--continue <id>`. The decision and its history are in
+[ADR 0074](../adr/0074-freebuff-runs-only-as-its-own-official-client.md); the
+chat store layout is in the
+[Freebuff notes](../learning/freebuff-harness-capabilities.md).
 
 **Perch subscription usage.** Perch owns its sign-in. The session file is
 `~/.perch/cli-auth-session.json`, or `$PERCH_CLI_AUTH_DIR/cli-auth-session.json`.

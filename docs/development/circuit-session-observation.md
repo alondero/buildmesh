@@ -342,15 +342,10 @@ fences still bind it to the current submission. The document carries no owned
 child/background registry or per-turn token, so ownership stays explicitly
 uncovered and turn identity is session-fenced rather than authoritative.
 
-Freebuff has no hook or passive watcher. Its native pull reads the whole
-`chat-messages.json` of the chat bound to the node's session id, which Freebuff
-0.2.38 rewrites when a turn ends. A completion is admitted only when the last
-message is an assistant message marked `isComplete` with visible text; an
-error entry, an unanswered prompt or an unfinished message is not one. The
-completion time is the file's save time, never earlier than the time embedded
-in the answering message's id, so the ordinary input, session-incarnation and
-file-stability fences bind it to the current submission. The file carries no
-child or background registry, so ownership stays explicitly uncovered.
+Freebuff has no Circuit observation. A person types every Freebuff prompt
+([ADR 0074](../adr/0074-freebuff-runs-only-as-its-own-official-client.md)), so
+the compatibility and reviewer gates refuse it and a step spawn on Freebuff,
+authored Circuits included, is refused before anything is staged.
 
 ## Result-file turn completion
 

@@ -551,7 +551,6 @@ mod tests {
                 ("agy", PushKind::Hooks, PullKind::None),
                 ("codex", PushKind::Hooks, PullKind::NativeTurnCompletion),
                 ("commandcode", PushKind::Hooks, PullKind::None),
-                ("freebuff", PushKind::None, PullKind::NativeTurnCompletion),
                 ("perch", PushKind::None, PullKind::NativeTurnCompletion),
             ]
         );
@@ -567,14 +566,7 @@ mod tests {
             .collect();
         assert_eq!(
             foreground,
-            vec![
-                "anthropic",
-                "agy",
-                "codex",
-                "commandcode",
-                "freebuff",
-                "perch"
-            ]
+            vec!["anthropic", "agy", "codex", "commandcode", "perch"]
         );
         for id in ["opencode2", "grok", "mcode", "cline"] {
             assert!(!for_stored(id).has_foreground_source(), "{id}");

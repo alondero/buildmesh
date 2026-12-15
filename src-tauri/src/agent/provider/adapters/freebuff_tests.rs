@@ -1,6 +1,7 @@
 use super::*;
 use crate::agent::capabilities::ResolvedAgentConfig;
 use crate::agent::launch::{HarnessLaunchInput, SessionIdModeRef};
+use crate::agent::provider::{SessionPreparation, WindowsShell};
 
 #[test]
 fn id_and_ui_metadata() {
@@ -55,318 +56,151 @@ fn available_on_all_three_platforms() {
     assert!(platforms.contains(&Platform::Macos));
 }
 
-#[test]
-fn does_not_self_assign_session_id() {
-    // Must be false so Buildmesh generates the session UUID on fresh spawn.
-    assert!(!FREEBUFF.self_assigns_session_id());
-}
-
-#[test]
-fn session_assign_args_format() {
-    let args = FREEBUFF.session_assign_args("sess-1234");
-    assert_eq!(args, vec!["--continue", "sess-1234"]);
-}
-
-#[test]
-fn resume_args_format() {
-    let args = FREEBUFF.resume_args("sess-1234");
-    assert_eq!(args, vec!["--continue", "sess-1234"]);
-}
-
-#[test]
-fn initial_prompt_is_typed_not_prefilled() {
-    assert!(!FREEBUFF.descriptor().supports_prefill);
-    assert!(FREEBUFF.descriptor().accepts_initial_prompt());
-}
-
-#[test]
-fn capabilities_descriptor_shape() {
-    let caps = crate::agent::capabilities::capabilities_for(&FREEBUFF);
-    assert_eq!(caps.harness_id, "freebuff");
-    assert!(caps.supports_resume);
-    assert!(caps.auto_resume_on_startup);
-    assert!(!caps.supports_prefill);
-    assert!(caps.accepts_initial_prompt);
-    assert!(caps.supports_extra_args);
-    assert!(caps.supports_model_override);
-    assert!(caps.supports_effort_override);
-    assert!(!caps.requires_attention_hook);
-    assert!(caps.produces_readable_transcript);
-    assert!(!caps.is_plain_terminal);
-    assert_eq!(
-        caps.effort_control,
-        crate::agent::capabilities::EffortControlKind::Closed {
-            allowed: crate::agent::capabilities::FREEBUFF_EFFORT_ALLOWED
-                .iter()
-                .map(|level| level.to_string())
-                .collect(),
-        }
-    );
-}
-
-#[test]
-fn model_and_effort_never_reach_argv() {
-    let config = ResolvedAgentConfig {
-        model: Some("z-ai/glm-5.3-flash".into()),
-        effort: Some("low".into()),
+fn no_config() -> ResolvedAgentConfig {
+    ResolvedAgentConfig {
+        model: None,
+        effort: None,
         extra_args: None,
         permission_mode: None,
         agent: None,
-    };
-    let prepared = FREEBUFF.prepare_launch(HarnessLaunchInput {
-        routing: None,
-        node_id: None,
-        platform: Platform::Windows,
-        runtime: EnvType::Windows,
-        session: SessionIdModeRef::Assign("fresh-uuid-101"),
-        config: &config,
-        prefill: None,
-        sandbox: false,
-    });
-    assert_eq!(
-        prepared.recipe.base_args,
-        vec!["--continue", "fresh-uuid-101"],
-        "Freebuff has no model/effort flags; the pick travels in settings.json"
-    );
-}
-
-#[test]
-fn model_override_rejects_flags_and_newlines() {
-    assert!(FREEBUFF
-        .validate_model_override("deepseek/deepseek-v4-flash")
-        .is_ok());
-    assert!(FREEBUFF.validate_model_override("").is_err());
-    assert!(FREEBUFF.validate_model_override("--model").is_err());
-    assert!(FREEBUFF.validate_model_override("glm\nflash").is_err());
-}
-
-#[test]
-fn seeded_settings_merge_the_pick_and_preserve_user_preferences() {
-    let temp = tempfile::tempdir().unwrap();
-    let canonical = temp.path().join("canonical");
-    let generated = temp.path().join("generated");
-    std::fs::create_dir_all(&canonical).unwrap();
-    std::fs::write(
-        canonical.join("settings.json"),
-        r#"{"mode":"DEFAULT","adsEnabled":true,"freebuffModel":"deepseek/deepseek-v4-flash","freebuffModelKey":"m-8db1ccbba6","freebuffReasoningEfforts":{"deepseek/deepseek-v4-flash":"high"}}"#,
-    )
-    .unwrap();
-    std::fs::write(
-        canonical.join("credentials.json"),
-        r#"{"default":{"authToken":"t"}}"#,
-    )
-    .unwrap();
-    std::fs::write(canonical.join("device-key.json"), r#"{"key":"k"}"#).unwrap();
-
-    super::prepare_settings_dir(
-        &generated,
-        Some(&canonical),
-        Some("z-ai/glm-5.3-flash"),
-        Some("low"),
-    )
-    .unwrap();
-
-    let settings: serde_json::Value =
-        serde_json::from_str(&std::fs::read_to_string(generated.join("settings.json")).unwrap())
-            .unwrap();
-    assert_eq!(settings["mode"], "DEFAULT");
-    assert_eq!(settings["adsEnabled"], true);
-    assert_eq!(settings["freebuffModel"], "z-ai/glm-5.3-flash");
-    assert_eq!(
-        settings["freebuffReasoningEfforts"]["z-ai/glm-5.3-flash"],
-        "low"
-    );
-    assert_eq!(
-        settings["freebuffReasoningEfforts"]["deepseek/deepseek-v4-flash"], "high",
-        "a per-model effort map from the user's settings must survive the merge"
-    );
-    assert!(
-        settings.get("freebuffModelKey").is_none(),
-        "a stale catalog-row key must not outlive an explicit model id"
-    );
-    assert!(generated.join("credentials.json").is_file());
-    assert!(generated.join("device-key.json").is_file());
-
-    super::prepare_settings_dir(&generated, Some(&canonical), None, None).unwrap();
-    let cleared: serde_json::Value =
-        serde_json::from_str(&std::fs::read_to_string(generated.join("settings.json")).unwrap())
-            .unwrap();
-    assert_eq!(
-        cleared["freebuffModel"], "deepseek/deepseek-v4-flash",
-        "clearing the override must fall back to the user's own pick, not keep the last seeded model"
-    );
-    assert!(
-        cleared["freebuffReasoningEfforts"]
-            .get("z-ai/glm-5.3-flash")
-            .is_none(),
-        "the seeded effort entry must not outlive the override"
-    );
-}
-
-#[test]
-fn catalog_key_model_seeds_the_key_and_catalog_effort_not_the_legacy_id() {
-    let temp = tempfile::tempdir().unwrap();
-    let canonical = temp.path().join("canonical");
-    let generated = temp.path().join("generated");
-    std::fs::create_dir_all(&canonical).unwrap();
-    std::fs::write(
-        canonical.join("settings.json"),
-        r#"{"freebuffModel":"deepseek/deepseek-v4-flash","freebuffModelKey":"m-1111111111","freebuffReasoningEfforts":{"deepseek/deepseek-v4-flash":"high"}}"#,
-    )
-    .unwrap();
-
-    super::prepare_settings_dir(
-        &generated,
-        Some(&canonical),
-        Some("m-abcdef0123"),
-        Some("low"),
-    )
-    .unwrap();
-
-    let settings: serde_json::Value =
-        serde_json::from_str(&std::fs::read_to_string(generated.join("settings.json")).unwrap())
-            .unwrap();
-    assert_eq!(settings["freebuffModelKey"], "m-abcdef0123");
-    assert_eq!(
-        settings["freebuffModel"], "deepseek/deepseek-v4-flash",
-        "a catalog pick must not overwrite the legacy id; catalog mode reads the key"
-    );
-    assert_eq!(
-        settings["freebuffCatalogReasoningEfforts"]["m-abcdef0123"], "low",
-        "effort for a catalog pick belongs in the catalog-keyed map the CLI reads"
-    );
-    assert!(
-        settings["freebuffReasoningEfforts"]
-            .get("m-abcdef0123")
-            .is_none(),
-        "the by-id effort map would be dropped by the CLI parser for a key"
-    );
-}
-
-#[test]
-fn effort_only_override_uses_the_canonical_catalog_key_when_no_model_is_copied() {
-    let temp = tempfile::tempdir().unwrap();
-    let canonical = temp.path().join("canonical");
-    let generated = temp.path().join("generated");
-    std::fs::create_dir_all(&canonical).unwrap();
-    std::fs::write(
-        canonical.join("settings.json"),
-        r#"{"freebuffModelKey":"m-abcdef0123"}"#,
-    )
-    .unwrap();
-
-    super::prepare_settings_dir(&generated, Some(&canonical), None, Some("high")).unwrap();
-
-    let settings: serde_json::Value =
-        serde_json::from_str(&std::fs::read_to_string(generated.join("settings.json")).unwrap())
-            .unwrap();
-    assert_eq!(settings["freebuffModelKey"], "m-abcdef0123");
-    assert_eq!(
-        settings["freebuffCatalogReasoningEfforts"]["m-abcdef0123"], "high",
-        "an effort-only override must land where catalog mode looks it up"
-    );
-    assert!(settings.get("freebuffModel").is_none());
-}
-
-#[test]
-fn effort_only_override_prefers_the_canonical_key_over_the_stale_legacy_id() {
-    let temp = tempfile::tempdir().unwrap();
-    let canonical = temp.path().join("canonical");
-    let generated = temp.path().join("generated");
-    std::fs::create_dir_all(&canonical).unwrap();
-    std::fs::write(
-        canonical.join("settings.json"),
-        r#"{"freebuffModel":"deepseek/deepseek-v4-flash","freebuffModelKey":"m-abcdef0123"}"#,
-    )
-    .unwrap();
-
-    super::prepare_settings_dir(&generated, Some(&canonical), None, Some("high")).unwrap();
-
-    let settings: serde_json::Value =
-        serde_json::from_str(&std::fs::read_to_string(generated.join("settings.json")).unwrap())
-            .unwrap();
-    assert_eq!(
-        settings["freebuffCatalogReasoningEfforts"]["m-abcdef0123"], "high",
-        "catalog mode resolves the model by key, so the effort must be catalog-keyed"
-    );
-    assert!(
-        settings
-            .get("freebuffReasoningEfforts")
-            .and_then(|map| map.get("deepseek/deepseek-v4-flash"))
-            .is_none(),
-        "the stale legacy id must not receive the effort over the saved key"
-    );
-}
-
-#[test]
-fn clearing_an_override_drops_the_seeded_pick_without_canonical_settings() {
-    let temp = tempfile::tempdir().unwrap();
-    let canonical = temp.path().join("canonical");
-    std::fs::create_dir_all(&canonical).unwrap();
-
-    for (label, canonical) in [
-        ("existing canonical directory", Some(&canonical)),
-        ("missing canonical directory", None),
-    ] {
-        let generated = temp.path().join(label.replace(' ', "_"));
-        super::prepare_settings_dir(
-            &generated,
-            canonical.map(|dir| dir.as_path()),
-            Some("z-ai/glm-5.3-flash"),
-            Some("low"),
-        )
-        .unwrap();
-        super::prepare_settings_dir(&generated, canonical.map(|dir| dir.as_path()), None, None)
-            .unwrap();
-
-        let cleared: serde_json::Value = serde_json::from_str(
-            &std::fs::read_to_string(generated.join("settings.json")).unwrap(),
-        )
-        .unwrap();
-        assert!(
-            cleared.get("freebuffModel").is_none(),
-            "{label}: clearing the override must not resurrect the seeded model"
-        );
-        assert!(
-            cleared.get("freebuffReasoningEfforts").is_none(),
-            "{label}: the seeded effort must not survive clearing the override"
-        );
     }
 }
 
-#[test]
-fn unreadable_canonical_settings_surface_the_io_error() {
-    let temp = tempfile::tempdir().unwrap();
-    let canonical = temp.path().join("canonical");
-    let generated = temp.path().join("generated");
-    std::fs::create_dir_all(canonical.join("settings.json")).unwrap();
-
-    let error = super::prepare_settings_dir(&generated, Some(&canonical), None, None)
-        .expect_err("a canonical settings.json that cannot be read must not be swallowed");
-    assert_ne!(error.kind(), std::io::ErrorKind::NotFound);
+fn launch_args(session: SessionIdModeRef<'_>, config: &ResolvedAgentConfig) -> Vec<String> {
+    FREEBUFF
+        .prepare_launch(HarnessLaunchInput {
+            routing: None,
+            node_id: None,
+            platform: Platform::Windows,
+            runtime: EnvType::Windows,
+            session,
+            config,
+            prefill: Some("start work"),
+            sandbox: false,
+        })
+        .recipe
+        .base_args
 }
 
 #[test]
-fn effort_seeds_against_the_copied_model_when_only_effort_is_overridden() {
-    let temp = tempfile::tempdir().unwrap();
-    let canonical = temp.path().join("canonical");
-    let generated = temp.path().join("generated");
-    std::fs::create_dir_all(&canonical).unwrap();
-    std::fs::write(
-        canonical.join("settings.json"),
-        r#"{"freebuffModel":"z-ai/glm-5.3-flash"}"#,
-    )
-    .unwrap();
+fn a_fresh_launch_lets_freebuff_name_its_own_chat() {
+    assert!(FREEBUFF.self_assigns_session_id());
+    assert!(
+        !FREEBUFF.captures_session_id_from_pty(),
+        "Freebuff chat ids are folder names, not UUIDs on the terminal"
+    );
+    assert!(
+        launch_args(SessionIdModeRef::None, &no_config()).is_empty(),
+        "a fresh launch must not name a chat Freebuff has never created"
+    );
+}
 
-    super::prepare_settings_dir(&generated, Some(&canonical), None, Some("high")).unwrap();
+#[test]
+fn a_resume_continues_the_captured_chat() {
+    let config = no_config();
+    let args = launch_args(
+        SessionIdModeRef::Resume {
+            id: "2026-12-15T10-00-00.000Z",
+            cause: crate::agent::spawn::ResumeCause::Explicit,
+        },
+        &config,
+    );
+    assert_eq!(args, vec!["--continue", "2026-12-15T10-00-00.000Z"]);
+}
 
-    let settings: serde_json::Value =
-        serde_json::from_str(&std::fs::read_to_string(generated.join("settings.json")).unwrap())
-            .unwrap();
-    assert_eq!(settings["freebuffModel"], "z-ai/glm-5.3-flash");
+#[test]
+fn a_person_types_every_prompt() {
+    let caps = crate::agent::capabilities::capabilities_for(&FREEBUFF);
+    assert!(!caps.supports_prefill);
+    assert!(
+        !caps.accepts_initial_prompt,
+        "Freebuff's terms require a person to submit each request"
+    );
+    assert!(
+        !FREEBUFF.descriptor().accepts_initial_prompt(),
+        "the spawn and node-create gates read the descriptor"
+    );
+    assert!(!caps.supports_result_file_handoff);
+}
+
+#[test]
+fn freebuff_is_launched_with_its_own_model_and_settings() {
+    let caps = crate::agent::capabilities::capabilities_for(&FREEBUFF);
+    assert!(!caps.supports_model_override);
+    assert!(!caps.supports_effort_override);
+    assert!(
+        !caps.supports_model_effort_discovery,
+        "the model list is Freebuff's own /model picker"
+    );
+    assert!(FREEBUFF.model_catalog_fetcher().is_none());
     assert_eq!(
-        settings["freebuffReasoningEfforts"]["z-ai/glm-5.3-flash"],
-        "high"
+        caps.effort_control,
+        crate::agent::capabilities::EffortControlKind::None
+    );
+    assert!(caps.supports_extra_args);
+    assert!(caps.supports_resume);
+    assert!(
+        !caps.auto_resume_on_startup,
+        "a person starts every Freebuff session, including a resume after a restart"
+    );
+}
+
+#[test]
+fn a_launch_leaves_freebuffs_config_alone() {
+    let resolved = crate::env::ResolvedPath {
+        host_path: r"F:\src\repo".into(),
+        spawn_path: r"F:\src\repo".into(),
+        raw_path: r"F:\src\repo".into(),
+        env_type: EnvType::Windows,
+    };
+    let config = ResolvedAgentConfig {
+        model: Some("m-0123456789abcdef".into()),
+        effort: Some("high".into()),
+        ..no_config()
+    };
+    for session in [
+        SessionIdModeRef::None,
+        SessionIdModeRef::Resume {
+            id: "sess-1",
+            cause: crate::agent::spawn::ResumeCause::Explicit,
+        },
+    ] {
+        assert_eq!(
+            FREEBUFF.prepare_session(SessionPreparation {
+                resolved: &resolved,
+                executable: None,
+                node_id: 7,
+                session,
+                config: &config,
+                sandbox: false,
+            }),
+            Ok(None)
+        );
+    }
+    assert!(
+        FREEBUFF.launch_environment(&resolved, 7).is_empty(),
+        "FREEBUFF_CONFIG_DIR must never point Freebuff at a copied config"
+    );
+    assert_eq!(
+        launch_args(SessionIdModeRef::None, &config),
+        Vec::<String>::new(),
+        "no model or effort travels on the command line either"
+    );
+}
+
+#[test]
+fn circuits_do_not_observe_freebuff_turns() {
+    let caps = crate::agent::capabilities::capabilities_for(&FREEBUFF);
+    assert!(!caps.supports_native_turn_pull);
+    assert!(!caps.requires_attention_hook);
+    assert!(!caps.supports_passive_turn_watcher);
+    assert!(
+        crate::circuit::compatibility::reviewer_harness_reason("freebuff").is_some(),
+        "Freebuff cannot review: a Circuit would submit prompts without a person"
+    );
+    assert!(
+        caps.produces_readable_transcript,
+        "the node transcript is still read from Freebuff's own chat store"
     );
 }
 
@@ -379,225 +213,184 @@ fn chat_file(store: &std::path::Path, chat: &str, name: &str) -> std::path::Path
         .join(name)
 }
 
-fn save_chat(store: &std::path::Path, chat: &str, body: &str, saved_secs: u64) {
-    let messages = chat_file(store, chat, "chat-messages.json");
-    std::fs::create_dir_all(messages.parent().unwrap()).unwrap();
-    std::fs::write(&messages, body).unwrap();
-    std::fs::write(chat_file(store, chat, "run-state.json"), "{}").unwrap();
-    let saved = std::time::UNIX_EPOCH + std::time::Duration::from_secs(saved_secs);
-    for name in ["chat-messages.json", "run-state.json"] {
-        std::fs::File::options()
-            .write(true)
-            .open(chat_file(store, chat, name))
-            .unwrap()
-            .set_modified(saved)
-            .unwrap();
-    }
+fn write_chat_file(store: &std::path::Path, chat: &str, name: &str) {
+    let path = chat_file(store, chat, name);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, "[]").unwrap();
+}
+
+const LAUNCH_MS: i64 = 1_797_000_000_000;
+
+fn chat_name(ms: i64) -> String {
+    chrono::DateTime::from_timestamp_millis(ms)
+        .unwrap()
+        .format("%Y-%m-%dT%H-%M-%S%.3fZ")
+        .to_string()
 }
 
 #[test]
-fn fresh_spawn_seeds_an_empty_chat_named_by_the_session_id() {
-    let temp = tempfile::tempdir().unwrap();
-    save_chat(
-        temp.path(),
-        "2026-02-02T00-00-00.000Z",
-        "[1]",
-        1_800_000_000,
-    );
-
-    super::bind_chat(
-        temp.path(),
-        None,
-        "repo",
-        super::ChatBinding::Fresh("sess-1"),
-    )
-    .unwrap();
-
-    let seeded = chat_file(temp.path(), "sess-1", "chat-messages.json");
+fn chat_folder_names_parse_as_their_start_time() {
     assert_eq!(
-        std::fs::read_to_string(&seeded).unwrap(),
-        "[]",
-        "Freebuff 0.2.38 adopts --continue <id> only when the chat folder holds a message list"
+        super::chat_started_at_ms("2026-11-28T14-57-23.796Z"),
+        Some(1_795_877_843_796)
     );
-    assert!(
-        !chat_file(temp.path(), "sess-1", "run-state.json").exists(),
-        "a fresh node must not inherit another chat's run state"
+    assert_eq!(
+        super::chat_started_at_ms(&chat_name(LAUNCH_MS)),
+        Some(LAUNCH_MS)
     );
-    let seeded_at = std::fs::metadata(&seeded).unwrap().modified().unwrap();
-    let existing_at = std::fs::metadata(chat_file(
+    assert_eq!(
+        super::chat_started_at_ms("4598ff94-e138-4118-b397-9e57b894c5cc"),
+        None
+    );
+    assert_eq!(super::chat_started_at_ms(""), None);
+}
+
+#[test]
+fn a_chat_is_claimed_once_freebuff_saved_state_in_it() {
+    let temp = tempfile::tempdir().unwrap();
+    let ours = chat_name(LAUNCH_MS + 500);
+    write_chat_file(temp.path(), &ours, "log.jsonl");
+    write_chat_file(
         temp.path(),
-        "2026-02-02T00-00-00.000Z",
+        "4598ff94-e138-4118-b397-9e57b894c5cc",
         "chat-messages.json",
-    ))
-    .unwrap()
-    .modified()
-    .unwrap();
-    assert!(
-        seeded_at < existing_at,
-        "an unused seed must not become the folder's most recent chat"
+    );
+    assert_eq!(super::find_chat(temp.path(), "repo", LAUNCH_MS, true), None);
+
+    write_chat_file(temp.path(), &ours, "chat-messages.json");
+    assert_eq!(
+        super::find_chat(temp.path(), "repo", LAUNCH_MS, true),
+        Some(ours)
+    );
+    assert_eq!(
+        super::find_chat(temp.path(), "missing", LAUNCH_MS, true),
+        None
     );
 }
 
 #[test]
-fn binding_never_overwrites_a_chat_that_already_has_state() {
+fn the_first_chat_freebuff_started_after_the_launch_becomes_the_session() {
     let temp = tempfile::tempdir().unwrap();
-    save_chat(temp.path(), "sess-1", "[\"kept\"]", 1_800_000_000);
+    let before = chat_name(LAUNCH_MS - 600_000);
+    let ours = chat_name(LAUNCH_MS + 3_000);
+    let later = chat_name(LAUNCH_MS + 9_000);
+    write_chat_file(temp.path(), &before, "chat-messages.json");
+    write_chat_file(temp.path(), &ours, "run-state.json");
+    write_chat_file(temp.path(), &later, "chat-messages.json");
 
-    for binding in [
-        super::ChatBinding::Fresh("sess-1"),
-        super::ChatBinding::Resume("sess-1"),
-    ] {
-        super::bind_chat(temp.path(), None, "repo", binding).unwrap();
-        assert_eq!(
-            std::fs::read_to_string(chat_file(temp.path(), "sess-1", "chat-messages.json"))
-                .unwrap(),
-            "[\"kept\"]"
+    assert_eq!(
+        super::find_chat(temp.path(), "repo", LAUNCH_MS, true),
+        Some(ours)
+    );
+}
+
+#[test]
+fn a_node_never_takes_the_chat_of_a_node_launched_after_it() {
+    let temp = tempfile::tempdir().unwrap();
+    let first_launch = LAUNCH_MS;
+    let second_launch = LAUNCH_MS + 120_000;
+    let first_chat = chat_name(first_launch + 1_500);
+    let second_chat = chat_name(second_launch + 1_500);
+    write_chat_file(temp.path(), &first_chat, "log.jsonl");
+    write_chat_file(temp.path(), &second_chat, "log.jsonl");
+    write_chat_file(temp.path(), &second_chat, "chat-messages.json");
+
+    assert_eq!(
+        super::find_chat(temp.path(), "repo", first_launch, true),
+        None,
+        "the first node's own chat has no saved state yet"
+    );
+    assert_eq!(
+        super::find_chat(temp.path(), "repo", second_launch, true),
+        Some(second_chat)
+    );
+}
+
+#[test]
+fn a_chat_started_long_after_the_launch_is_not_the_launch_chat() {
+    let temp = tempfile::tempdir().unwrap();
+    write_chat_file(
+        temp.path(),
+        &chat_name(LAUNCH_MS + 10 * 60_000),
+        "chat-messages.json",
+    );
+    assert_eq!(super::find_chat(temp.path(), "repo", LAUNCH_MS, true), None);
+}
+
+#[test]
+fn a_node_without_a_recorded_launch_time_is_never_bound() {
+    let temp = tempfile::tempdir().unwrap();
+    write_chat_file(
+        temp.path(),
+        &chat_name(LAUNCH_MS + 3_000),
+        "chat-messages.json",
+    );
+    assert_eq!(
+        super::find_chat(temp.path(), "repo", LAUNCH_MS, false),
+        None
+    );
+}
+
+#[test]
+fn freebuff_never_reads_the_legacy_private_store() {
+    let source = include_str!("freebuff.rs");
+    for legacy in ["freebuff-settings", "app_data_dir", "fn launch_environment"] {
+        assert!(
+            !source.contains(legacy),
+            "the adapter must not reach the per-node config copies: found {legacy:?}"
         );
     }
 }
 
 #[test]
-fn resume_of_an_unbound_node_adopts_the_most_recently_saved_chat() {
+fn capture_and_recovery_only_read_the_chat_store() {
     let temp = tempfile::tempdir().unwrap();
-    save_chat(
-        temp.path(),
-        "2026-01-01T00-00-00.000Z",
-        "[\"newer\"]",
-        1_800_000_500,
-    );
-    save_chat(
-        temp.path(),
-        "2026-02-02T00-00-00.000Z",
-        "[\"older\"]",
-        1_800_000_000,
-    );
+    let ours = chat_name(LAUNCH_MS + 3_000);
+    write_chat_file(temp.path(), &ours, "chat-messages.json");
+    let before = snapshot(temp.path());
 
-    super::bind_chat(
-        temp.path(),
-        None,
-        "repo",
-        super::ChatBinding::Resume("sess-9"),
-    )
-    .unwrap();
+    let _ = super::find_chat(temp.path(), "repo", LAUNCH_MS, true);
+    let _ = super::find_chat(temp.path(), "repo", LAUNCH_MS, false);
+    let _ = super::chat_messages_in(temp.path(), "repo", &ours);
 
-    assert_eq!(
-        std::fs::read_to_string(chat_file(temp.path(), "sess-9", "chat-messages.json")).unwrap(),
-        "[\"newer\"]",
-        "the save time decides, as it does for Freebuff's own fallback, not the folder name"
-    );
-    assert!(chat_file(temp.path(), "sess-9", "run-state.json").is_file());
+    assert_eq!(snapshot(temp.path()), before);
 }
 
-#[test]
-fn resume_with_no_stored_chat_seeds_an_empty_one() {
-    let temp = tempfile::tempdir().unwrap();
+type StoreSnapshot = Vec<(std::path::PathBuf, Option<(std::time::SystemTime, Vec<u8>)>)>;
 
-    super::bind_chat(
-        temp.path(),
-        None,
-        "repo",
-        super::ChatBinding::Resume("sess-9"),
-    )
-    .unwrap();
-
-    assert_eq!(
-        std::fs::read_to_string(chat_file(temp.path(), "sess-9", "chat-messages.json")).unwrap(),
-        "[]"
-    );
-}
-
-#[test]
-fn resume_into_a_new_node_directory_adopts_the_chat_from_the_user_store() {
-    let temp = tempfile::tempdir().unwrap();
-    let canonical = temp.path().join("canonical");
-    let generated = temp.path().join("generated");
-    save_chat(
-        &canonical,
-        "2026-01-01T00-00-00.000Z",
-        "[\"older\"]",
-        1_800_000_000,
-    );
-    save_chat(
-        &canonical,
-        "2026-02-02T00-00-00.000Z",
-        "[\"newer\"]",
-        1_800_000_500,
-    );
-
-    super::bind_chat(
-        &generated,
-        Some(&canonical),
-        "repo",
-        super::ChatBinding::Resume("sess-9"),
-    )
-    .unwrap();
-    assert_eq!(
-        std::fs::read_to_string(chat_file(&generated, "sess-9", "chat-messages.json")).unwrap(),
-        "[\"newer\"]"
-    );
-
-    let rebound = temp.path().join("rebound");
-    save_chat(&canonical, "sess-9", "[\"bound\"]", 1_700_000_000);
-    super::bind_chat(
-        &rebound,
-        Some(&canonical),
-        "repo",
-        super::ChatBinding::Resume("sess-9"),
-    )
-    .unwrap();
-    assert_eq!(
-        std::fs::read_to_string(chat_file(&rebound, "sess-9", "chat-messages.json")).unwrap(),
-        "[\"bound\"]",
-        "the node's own chat wins over a more recent chat of another session"
-    );
-}
-
-#[test]
-fn a_session_id_that_is_not_a_folder_name_is_left_unbound() {
-    let temp = tempfile::tempdir().unwrap();
-    for id in ["", "..", "a/b", r"a\b"] {
-        super::bind_chat(temp.path(), None, "repo", super::ChatBinding::Fresh(id)).unwrap();
+fn snapshot(root: &std::path::Path) -> StoreSnapshot {
+    let mut entries = Vec::new();
+    let mut pending = vec![root.to_path_buf()];
+    while let Some(dir) = pending.pop() {
+        for entry in std::fs::read_dir(dir).unwrap().filter_map(Result::ok) {
+            let meta = entry.metadata().unwrap();
+            let file = if meta.is_dir() {
+                pending.push(entry.path());
+                None
+            } else {
+                Some((
+                    meta.modified().unwrap(),
+                    std::fs::read(entry.path()).unwrap(),
+                ))
+            };
+            entries.push((entry.path(), file));
+        }
     }
-    assert!(!temp.path().join("projects").exists());
+    entries.sort();
+    entries
 }
 
 #[test]
-fn the_transcript_is_the_most_recently_saved_copy_of_the_session_chat() {
+fn the_transcript_is_the_session_chat_in_freebuffs_store() {
     let temp = tempfile::tempdir().unwrap();
-    let canonical = temp.path().join("canonical");
-    let node = temp.path().join("node");
+    assert_eq!(super::chat_messages_in(temp.path(), "repo", "sess-1"), None);
+    write_chat_file(temp.path(), "sess-1", "chat-messages.json");
     assert_eq!(
-        super::newest_chat_messages(&[canonical.clone(), node.clone()], "repo", "sess-1"),
-        None
+        super::chat_messages_in(temp.path(), "repo", "sess-1"),
+        Some(chat_file(temp.path(), "sess-1", "chat-messages.json"))
     );
-    save_chat(
-        &canonical,
-        "sess-1",
-        "[\"before the switch\"]",
-        1_800_000_000,
-    );
-    save_chat(&node, "sess-1", "[\"after the switch\"]", 1_800_000_500);
-    assert_eq!(
-        super::newest_chat_messages(&[canonical, node.clone()], "repo", "sess-1"),
-        Some(chat_file(&node, "sess-1", "chat-messages.json"))
-    );
-}
-
-#[test]
-fn freebuff_config_dir_is_translated_for_wsl() {
-    let resolved = crate::env::ResolvedPath {
-        host_path: "wsl".into(),
-        spawn_path: "/home/u/repo".into(),
-        raw_path: "/home/u/repo".into(),
-        env_type: EnvType::Wsl,
-    };
-    assert_eq!(
-        super::settings_env_value(
-            &resolved,
-            std::path::Path::new(r"C:\Users\u\AppData\Roaming\freebuff-settings\7")
-        ),
-        "/mnt/c/Users/u/AppData/Roaming/freebuff-settings/7"
-    );
+    assert_eq!(super::chat_messages_in(temp.path(), "repo", ".."), None);
+    assert_eq!(super::chat_messages_in(temp.path(), "repo", "a/b"), None);
 }
 
 #[test]
@@ -605,69 +398,4 @@ fn project_name_reads_both_path_separators() {
     assert_eq!(super::project_name(r"F:\src\repo"), Some("repo".into()));
     assert_eq!(super::project_name("/home/u/repo/"), Some("repo".into()));
     assert_eq!(super::project_name(""), None);
-}
-
-#[test]
-fn fresh_spawn_prepare_wires_session_assign_args() {
-    let config = ResolvedAgentConfig {
-        model: None,
-        effort: None,
-        extra_args: None,
-        permission_mode: None,
-        agent: None,
-    };
-    let input = HarnessLaunchInput {
-        routing: None,
-        node_id: None,
-        platform: Platform::Windows,
-        runtime: EnvType::Windows,
-        session: SessionIdModeRef::Assign("fresh-uuid-99"),
-        config: &config,
-        prefill: Some("start work"),
-        sandbox: false,
-    };
-    let prepared = FREEBUFF.prepare_launch(input);
-    assert_eq!(
-        prepared.recipe.base_args,
-        vec!["--continue", "fresh-uuid-99"],
-        "fresh spawn must pass the assigned session id and never the prompt on argv"
-    );
-}
-
-#[test]
-fn resume_prepare_wires_resume_args() {
-    let config = ResolvedAgentConfig {
-        model: None,
-        effort: None,
-        extra_args: None,
-        permission_mode: None,
-        agent: None,
-    };
-    let input = HarnessLaunchInput {
-        routing: None,
-        node_id: None,
-        platform: Platform::Linux,
-        runtime: EnvType::Windows,
-        session: SessionIdModeRef::Resume {
-            id: "existing-uuid-100",
-            cause: crate::agent::spawn::ResumeCause::Explicit,
-        },
-        config: &config,
-        prefill: None,
-        sandbox: false,
-    };
-    let prepared = FREEBUFF.prepare_launch(input);
-    assert_eq!(
-        prepared.recipe.base_args,
-        vec!["--continue", "existing-uuid-100"],
-        "resume spawn must pass resume args via --continue"
-    );
-}
-
-#[test]
-fn chat_files_are_a_readable_transcript_and_a_native_turn_pull() {
-    let caps = crate::agent::capabilities::capabilities_for(&FREEBUFF);
-    assert!(caps.produces_readable_transcript);
-    assert!(caps.supports_native_turn_pull);
-    assert!(!caps.requires_attention_hook);
 }

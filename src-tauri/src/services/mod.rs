@@ -22,8 +22,6 @@ pub mod create_operation;
 /// cannot stay a live Admin credential for the life of the install.
 pub mod device_session_expiry;
 pub mod devin_session;
-pub mod freebuff_models;
-pub mod freebuff_usage;
 pub(crate) mod fs_watch;
 pub mod gh_auth_cache;
 pub mod github;

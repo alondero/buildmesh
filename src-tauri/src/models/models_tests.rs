@@ -378,12 +378,12 @@ fn provider_capabilities_split_correctly() {
         .requires_attention_hook());
     assert!(Provider::Freebuff.adapter().descriptor().supports_resume);
     assert!(
-        Provider::Freebuff
+        !Provider::Freebuff
             .adapter()
             .descriptor()
             .supports_model_override
     );
-    assert_ne!(
+    assert_eq!(
         Provider::Freebuff.adapter().descriptor().effort_control,
         crate::agent::capabilities::EffortControlKind::None
     );
@@ -774,7 +774,18 @@ fn anthropic_and_terminal_do_not_self_assign() {
     assert!(!Provider::OpenCode2.adapter().self_assigns_session_id());
     assert!(!Provider::OpenCode2.adapter().captures_session_id_from_pty());
     assert!(!Provider::Terminal.adapter().self_assigns_session_id());
-    assert!(!Provider::Freebuff.adapter().self_assigns_session_id());
+}
+
+#[test]
+fn freebuff_names_its_own_chats() {
+    let adapter = Provider::Freebuff.adapter();
+    assert!(adapter.self_assigns_session_id());
+    assert!(!adapter.captures_session_id_from_pty());
+    assert!(adapter.session_assign_args("test-id").is_empty());
+    assert_eq!(
+        adapter.resume_args("test-id"),
+        vec!["--continue", "test-id"]
+    );
 }
 
 /// `is_plain_terminal` is the single trait method that switches the

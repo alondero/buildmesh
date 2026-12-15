@@ -28,7 +28,11 @@ menu rather than constructing them. Legacy `provider` requests remain accepted;
 when both fields are supplied they must identify the same launch selection.
 The returned Agent Node includes a secret-free `launch_configuration` snapshot.
 Missing recipes, credentials, or incompatible routes return a client error
-rather than switching providers.
+rather than switching providers. A harness whose sessions a person must start
+(Freebuff, `person_submits_prompts`) is refused with `403`
+`person_starts_session` before anything is committed; the MCP `spawn_node` tool
+shares this check
+([ADR 0074](../adr/0074-freebuff-runs-only-as-its-own-official-client.md)).
 
 `POST /nodes/create` answers a **typed outcome**, not a bare Agent Node, because
 the node row may commit and the process start then fail (issue #2331). Branch on

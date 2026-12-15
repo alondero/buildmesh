@@ -251,6 +251,12 @@ pub async fn prompt_body(node_id: i64, body: &[u8]) -> Response {
         Err(drive::DriveError::WriteFailed(e)) => {
             Response::json_error("500 Internal Server Error", &e)
         }
+        Err(drive::DriveError::PersonSubmitsPrompts(harness)) => Response::json_error(
+            "409 Conflict",
+            &format!(
+                "person_submits_prompts: {harness} takes prompts only from a person typing in its terminal"
+            ),
+        ),
         // Issue #1530: the node's PTY input queue refused the prompt. The
         // prompt was never queued, so the ledger claim was released and a
         // retry with the same key is safe. 503 + `Retry-After` matches the

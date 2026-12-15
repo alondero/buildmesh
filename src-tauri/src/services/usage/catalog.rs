@@ -11,8 +11,8 @@
 use super::adapter::{api_key_for, UsageAdapter};
 use super::adapters::{
     AgyAdapter, AnthropicAdapter, CodexAdapter, CommandcodeAdapter, CursorAdapter, DeepseekAdapter,
-    DevinAdapter, FreebuffAdapter, GrokAdapter, KimiAdapter, MinimaxAdapter, MuseCodeAdapter,
-    OpenaiAdapter, OpencodeAdapter, OpenrouterAdapter, PerchAdapter,
+    DevinAdapter, GrokAdapter, KimiAdapter, MinimaxAdapter, MuseCodeAdapter, OpenaiAdapter,
+    OpencodeAdapter, OpenrouterAdapter, PerchAdapter,
 };
 use super::cache::{FlightTicket, LeaderGuard};
 use super::outcome::UsageOutcome;
@@ -32,12 +32,11 @@ static OPENCODE_ADAPTER: OpencodeAdapter = OpencodeAdapter;
 static COMMANDCODE_ADAPTER: CommandcodeAdapter = CommandcodeAdapter;
 static OPENAI_ADAPTER: OpenaiAdapter = OpenaiAdapter;
 static DEEPSEEK_ADAPTER: DeepseekAdapter = DeepseekAdapter;
-static FREEBUFF_ADAPTER: FreebuffAdapter = FreebuffAdapter;
 static MUSE_CODE_ADAPTER: MuseCodeAdapter = MuseCodeAdapter;
 static PERCH_ADAPTER: PerchAdapter = PerchAdapter;
 static DEVIN_ADAPTER: DevinAdapter = DevinAdapter;
 
-static USAGE_METERS: [&'static dyn UsageAdapter; 16] = [
+static USAGE_METERS: [&'static dyn UsageAdapter; 15] = [
     &ANTHROPIC_ADAPTER,
     &CODEX_ADAPTER,
     &CURSOR_ADAPTER,
@@ -55,8 +54,6 @@ static USAGE_METERS: [&'static dyn UsageAdapter; 16] = [
     &OPENAI_ADAPTER,
     // DeepSeek exposes a keyed cash-balance endpoint rather than plan windows.
     &DEEPSEEK_ADAPTER,
-    // Freebuff self-authenticates through its CLI-managed credentials file.
-    &FREEBUFF_ADAPTER,
     // Muse Code subscription quota is counted locally against Meta's published
     // static tier table. Detection-gated on the `muse` harness.
     &MUSE_CODE_ADAPTER,
@@ -477,11 +474,20 @@ mod tests {
     }
 
     #[test]
+    fn freebuff_has_no_usage_meter() {
+        assert!(
+            dispatch("freebuff").is_none(),
+            "Freebuff allows its endpoints only from its official clients"
+        );
+        assert!(!contains("freebuff"));
+        assert_eq!(native_harness("freebuff"), None);
+    }
+
+    #[test]
     fn native_adapters_report_their_harness_and_keyed_report_none() {
         // Native self-auth meters are detection-gated on their harness id.
         assert_eq!(native_harness("anthropic"), Some("anthropic"));
         assert_eq!(native_harness("codex"), Some("codex"));
-        assert_eq!(native_harness("freebuff"), Some("freebuff"));
         assert_eq!(native_harness("opencode"), Some("opencode"));
         assert_eq!(native_harness("muse-code"), Some("muse"));
         // Keyed meters have no harness gate — card always visible.
@@ -599,7 +605,6 @@ mod tests {
             ("commandcode", Some("commandcode")),
             ("openai", None),
             ("deepseek", None),
-            ("freebuff", Some("freebuff")),
             ("muse-code", Some("muse")),
             ("perch", Some("perch")),
             ("devin", Some("devin")),
@@ -678,7 +683,6 @@ mod tests {
             "commandcode",
             "openai",
             "deepseek",
-            "freebuff",
             "muse-code",
             "perch",
             "devin",

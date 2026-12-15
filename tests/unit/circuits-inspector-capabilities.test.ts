@@ -118,12 +118,13 @@ describe('effortAllowedFor', () => {
 });
 
 describe('blocksReviewCircuit', () => {
-  it('blocks only the plain shell among shipped harnesses', () => {
+  it('blocks the plain shell and Freebuff among shipped harnesses', () => {
     expect(blocksReviewCircuit('terminal')).toBe(true);
+    expect(blocksReviewCircuit('freebuff')).toBe(true);
   });
 
   it('allows a harness with a native hook, a passive turn watcher or a result-file handoff', () => {
-    for (const id of ['anthropic', 'codex', 'commandcode', 'muse', 'cline', 'dsh', 'freebuff', 'perch', 'devin']) {
+    for (const id of ['anthropic', 'codex', 'commandcode', 'muse', 'cline', 'dsh', 'perch', 'devin']) {
       expect(blocksReviewCircuit(id), id).toBe(false);
     }
   });
@@ -147,8 +148,7 @@ describe('blocksReviewCircuit', () => {
     expect(blocksReviewCircuit('claude:minimax')).toBe(false);
     // Issue #1775: Cline now provisions a native hook, so it is eligible.
     expect(blocksReviewCircuit('cline:some-account')).toBe(false);
-    // Freebuff has no lifecycle of its own; it completes through its result file.
-    expect(blocksReviewCircuit('freebuff:some-account')).toBe(false);
+    expect(blocksReviewCircuit('freebuff:some-account')).toBe(true);
     expect(blocksReviewCircuit('terminal:some-account')).toBe(true);
   });
 
@@ -179,7 +179,7 @@ describe('blocksReviewCircuit', () => {
 describe('review-circuit eligibility across the shipped catalog', () => {
   it('admits every harness that can yield a turn', () => {
     expect(HARNESS_IDS.filter(id => !blocksReviewCircuit(id)))
-      .toEqual(HARNESS_IDS.filter(id => id !== 'terminal'));
+      .toEqual(HARNESS_IDS.filter(id => id !== 'terminal' && id !== 'freebuff'));
   });
 
   it('admits the harnesses with no lifecycle only through their result file', () => {
@@ -188,13 +188,15 @@ describe('review-circuit eligibility across the shipped catalog', () => {
       return !caps.requires_attention_hook && !caps.supports_passive_turn_watcher && !caps.is_plain_terminal;
     });
     expect(fileOnly).toEqual(['dsh', 'freebuff']);
+    expect(HARNESS_CAPABILITIES.dsh.supports_result_file_handoff).toBe(true);
+    expect(HARNESS_CAPABILITIES.freebuff.supports_result_file_handoff).toBe(false);
     for (const id of fileOnly) {
-      expect(HARNESS_CAPABILITIES[id].supports_result_file_handoff, id).toBe(true);
+      expect(blocksReviewCircuit(id), id).toBe(!HARNESS_CAPABILITIES[id].supports_result_file_handoff);
     }
   });
 
-  it('excludes only the plain shell', () => {
-    expect(HARNESS_IDS.filter(id => blocksReviewCircuit(id))).toEqual(['terminal']);
+  it('excludes only the plain shell and Freebuff', () => {
+    expect(HARNESS_IDS.filter(id => blocksReviewCircuit(id))).toEqual(['freebuff', 'terminal']);
   });
 });
 

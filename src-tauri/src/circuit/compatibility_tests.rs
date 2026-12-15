@@ -478,40 +478,39 @@ fn evaluate_allows_hookless_harnesses_through_result_file_handoff() {
 
 #[test]
 fn a_native_turn_pull_alone_is_a_lifecycle_signal() {
-    let caps = lookup_capabilities("freebuff").expect("freebuff known");
-    assert!(!caps.requires_attention_hook);
-    assert!(!caps.supports_passive_turn_watcher);
+    let mut caps = lookup_capabilities("perch").expect("perch known");
+    caps.requires_attention_hook = false;
+    caps.supports_passive_turn_watcher = false;
+    caps.supports_result_file_handoff = false;
     assert!(caps.supports_native_turn_pull);
     assert!(harness_has_lifecycle_signal(&caps));
     assert!(!completes_by_result_file_only(&caps));
     let result = evaluate(CircuitCompatibilityInput {
-        resolved_spawn_option: "freebuff",
-        resolved_harness_id: "freebuff",
+        resolved_spawn_option: "perch",
+        resolved_harness_id: "perch",
         capabilities: Some(caps),
         mesh_use_worktree: true,
         explicit_circuit_provider: false,
     });
     assert!(result.allowed, "{:?}", result.reasons);
-    assert_eq!(reviewer_harness_reason("freebuff"), None);
     let perch = lookup_capabilities("perch").expect("perch known");
     assert!(perch.requires_attention_hook && perch.supports_native_turn_pull);
     assert!(harness_has_lifecycle_signal(&perch));
     assert_eq!(reviewer_harness_reason("perch"), None);
 }
 
-/// Every agent harness Buildmesh ships can be asked for a result file; only
-/// the plain shell cannot. A harness that opts out of the handoff and has no
-/// lifecycle of its own is still refused with `MissingAttentionHook`.
 #[test]
-fn only_the_plain_shell_lacks_result_file_handoff() {
+fn only_the_plain_shell_and_person_typed_harnesses_lack_result_file_handoff() {
     for provider in crate::models::Provider::all() {
+        let descriptor = provider.adapter().descriptor();
         let caps = crate::agent::capabilities::capabilities_for(provider.adapter());
+        let excluded = caps.is_plain_terminal || descriptor.person_submits_prompts;
         assert_eq!(
-            caps.supports_result_file_handoff, !caps.is_plain_terminal,
+            caps.supports_result_file_handoff, !excluded,
             "{}",
             caps.harness_id
         );
-        if !caps.is_plain_terminal {
+        if !excluded {
             assert!(harness_has_turn_signal(&caps), "{}", caps.harness_id);
         }
     }
@@ -568,7 +567,6 @@ fn reviewer_gate_reuses_reason_enum_and_catalog_labels() {
     );
     // Eligible harnesses (hook, passive watcher or result file) yield no reason.
     for harness in [
-        "freebuff",
         "perch",
         "dsh",
         "claude",
@@ -607,8 +605,10 @@ fn validate_reviewer_provider_id_splits_composite_and_collapses_blank() {
     assert!(validate_reviewer_provider_id("antigravity").is_ok());
     // Issue #1775: Cline now carries a hook, so it is an eligible reviewer.
     assert!(validate_reviewer_provider_id("cline:minimax").is_ok());
-    // Freebuff hands off through its result file.
-    assert!(validate_reviewer_provider_id("freebuff:minimax").is_ok());
+    assert_eq!(
+        validate_reviewer_provider_id("freebuff:minimax").unwrap_err(),
+        "Freebuff cannot be used as the reviewer provider: it has no turn-completion signal."
+    );
     let err = validate_reviewer_provider_id("  terminal:foo  ").unwrap_err();
     assert_eq!(err, "Terminal cannot be used as the reviewer provider.");
 }
@@ -948,4 +948,25 @@ fn compute_for_mesh_worktree_disabled_is_always_incompatible() {
         .reasons
         .iter()
         .any(|r| matches!(r, CircuitCompatibilityReason::WorktreeDisabled)));
+}
+
+#[test]
+fn freebuff_cannot_be_driven_by_a_circuit() {
+    let caps = lookup_capabilities("freebuff").expect("freebuff known");
+    assert!(!harness_has_turn_signal(&caps));
+    let result = evaluate(CircuitCompatibilityInput {
+        resolved_spawn_option: "freebuff",
+        resolved_harness_id: "freebuff",
+        capabilities: Some(caps),
+        mesh_use_worktree: true,
+        explicit_circuit_provider: false,
+    });
+    assert!(!result.allowed);
+    assert_eq!(
+        result.reasons,
+        vec![CircuitCompatibilityReason::MissingAttentionHook {
+            harness_id: "freebuff".into()
+        }]
+    );
+    assert!(reviewer_harness_reason("freebuff").is_some());
 }

@@ -2735,3 +2735,66 @@ fn press_enter_until_output_guarded(
         Err(error) => Err(stop_error(error)),
     }
 }
+
+#[test]
+fn automated_delivery_never_types_into_freebuff() {
+    let id = crate::db::test_support::unique_synthetic_node_id();
+    let (registry, writes) = crate::agent::process::testing::capturing_registry(id);
+    let adapter = &crate::agent::provider::adapters::FREEBUFF;
+    let prompt = PreparedPrompt::for_adapter(id, adapter, "review this change");
+
+    let outcome = deliver(
+        &registry,
+        adapter,
+        DeliveryRequest {
+            prompt: &prompt,
+            mode: DeliveryMode::LaterTurn,
+            observation: ObservationRequirement::Unobserved,
+            expected_input: None,
+            still_current: &|| Ok(true),
+        },
+    );
+
+    assert_eq!(outcome.progress, DeliveryProgress::NotStaged);
+    let reason = outcome.stop.expect("delivery must stop").to_string();
+    assert!(
+        reason.contains("Freebuff") && reason.contains("type"),
+        "the refusal must tell the person to type it themselves: {reason}"
+    );
+    assert_eq!(
+        writes.try_recv(),
+        Err(std::sync::mpsc::TryRecvError::Empty),
+        "not one byte may reach Freebuff's terminal"
+    );
+    registry.kill_session(id);
+}
+
+#[test]
+fn circuit_prompt_preparation_refuses_a_freebuff_node() {
+    let _db = crate::db::test_support::isolated();
+    let path = std::env::temp_dir().join("freebuff-person-only");
+    let path = path.to_string_lossy();
+    let mesh = crate::db::create_mesh("Freebuff person only", &path).unwrap();
+    let node = crate::db::create_agent_node(crate::db::NewAgentNode {
+        mesh_id: mesh.id,
+        name: "freebuff",
+        path: &path,
+        branch: "main",
+        env: crate::models::EnvType::Windows,
+        provider: "freebuff",
+        worktree_name: None,
+        source_issue: None,
+        source_pr: None,
+        source_pr_pinned_sha: None,
+        use_worktree: false,
+        head_repo_owner: None,
+        head_repo_clone_url: None,
+        worktree_path: None,
+        spawn_configuration: None,
+    })
+    .unwrap();
+
+    let error = PreparedPrompt::prepare(node.id, "continue")
+        .expect_err("a Circuit prompt for Freebuff must be refused");
+    assert!(error.contains("Freebuff"), "{error}");
+}

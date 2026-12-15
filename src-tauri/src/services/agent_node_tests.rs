@@ -1918,32 +1918,40 @@ fn create_blocking_propagates_use_worktree_override_on_pending_path() {
 
 #[test]
 fn prompted_terminal_create_rejects_and_inserts_nothing() {
-    let _db = crate::db::test_support::isolated();
-    let mesh_id = fresh_mesh();
-    let err = create_blocking(
-        NodeCreateParams {
-            mesh_id,
-            // The runner reads the path from the mesh row it looks up.
-            path: "",
-            branch: "main",
-            provider: Some("terminal"),
-            source_issue: None,
-            source_pr: None,
-            source_pr_pinned_sha: None,
-            use_worktree_override: Some(false),
-            name_override: None,
-            head_repo_owner: None,
-            head_repo_clone_url: None,
-            configuration: None,
-            initial_prompt: Some("ship this"),
-            operation: None,
-        },
-        false,
-    )
-    .expect_err("a prompt for Terminal must be rejected");
-    assert!(matches!(err, AgentNodeError::InitialPromptUnsupported));
-    assert_eq!(err.to_string(), INITIAL_PROMPT_UNSUPPORTED);
-    assert!(db::list_agent_nodes_by_mesh(mesh_id).unwrap().is_empty());
+    for harness in ["terminal", "freebuff"] {
+        let _db = crate::db::test_support::isolated();
+        let mesh_id = fresh_mesh();
+        let err = create_blocking(
+            NodeCreateParams {
+                mesh_id,
+                // The runner reads the path from the mesh row it looks up.
+                path: "",
+                branch: "main",
+                provider: Some(harness),
+                source_issue: None,
+                source_pr: None,
+                source_pr_pinned_sha: None,
+                use_worktree_override: Some(false),
+                name_override: None,
+                head_repo_owner: None,
+                head_repo_clone_url: None,
+                configuration: None,
+                initial_prompt: Some("ship this"),
+                operation: None,
+            },
+            false,
+        )
+        .expect_err("a prompt for a harness that takes none must be rejected");
+        assert!(
+            matches!(err, AgentNodeError::InitialPromptUnsupported),
+            "{harness}"
+        );
+        assert_eq!(err.to_string(), INITIAL_PROMPT_UNSUPPORTED);
+        assert!(
+            db::list_agent_nodes_by_mesh(mesh_id).unwrap().is_empty(),
+            "{harness}"
+        );
+    }
 }
 
 #[test]

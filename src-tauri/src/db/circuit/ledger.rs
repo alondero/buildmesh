@@ -3098,27 +3098,21 @@ mod reviewer_tests {
         }
     }
 
-    /// `dsh` and `freebuff` were the issue's named rejections; they have no
-    /// lifecycle of their own but now hand off through their result file, so
-    /// they pass through like any eligible harness, including through a
-    /// composite `harness:provider` id and uppercase input. Only the plain
-    /// shell is still refused.
     #[test]
-    fn reviewer_accepts_result_file_harnesses() {
-        for picked in [
-            "dsh",
-            "DSH",
-            "freebuff",
-            "FREEBUFF",
-            "freebuff:minimax",
-            "perch",
-        ] {
+    fn reviewer_accepts_result_file_harnesses_and_refuses_freebuff() {
+        for picked in ["dsh", "DSH", "perch"] {
             assert_eq!(
                 normalize_reviewer_provider(Some(picked.into()))
                     .unwrap()
                     .as_deref(),
                 Some(picked),
                 "{picked:?} must pass through"
+            );
+        }
+        for picked in ["freebuff", "FREEBUFF", "freebuff:minimax"] {
+            assert!(
+                normalize_reviewer_provider(Some(picked.into())).is_err(),
+                "{picked:?} must be refused"
             );
         }
     }

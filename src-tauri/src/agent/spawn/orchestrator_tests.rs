@@ -92,8 +92,6 @@ fn initial_prompt_rides_argv_with_prefill_and_is_typed_without_it() {
     );
 }
 
-/// An issue spawn on Freebuff (no CLI prefill) keeps its prompt for typed
-/// delivery; a plain terminal still drops it.
 #[test]
 fn issue_prompt_is_kept_for_interactive_harnesses_without_prefill() {
     let intent = SpawnIntent::Issue(IssueContext {
@@ -104,10 +102,10 @@ fn issue_prompt_is_kept_for_interactive_harnesses_without_prefill() {
         template: None,
     });
     let node = crate::models::AgentNode::default();
-    let freebuff = prepare_initial_prompt(&node, &intent, crate::models::Provider::Freebuff, None)
+    let kimi = prepare_initial_prompt(&node, &intent, crate::models::Provider::Kimi, None)
         .expect("issue prompt needs no staging");
     assert_eq!(
-        freebuff.as_deref(),
+        kimi.as_deref(),
         intent
             .initial_prompt()
             .as_ref()
@@ -116,6 +114,9 @@ fn issue_prompt_is_kept_for_interactive_harnesses_without_prefill() {
     let terminal = prepare_initial_prompt(&node, &intent, crate::models::Provider::Terminal, None)
         .expect("issue prompt needs no staging");
     assert_eq!(terminal, None);
+    let freebuff = prepare_initial_prompt(&node, &intent, crate::models::Provider::Freebuff, None)
+        .expect("issue prompt needs no staging");
+    assert_eq!(freebuff, None);
 }
 
 #[test]

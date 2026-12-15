@@ -119,6 +119,7 @@ pub enum DriveError {
     /// [`IN_PROGRESS_WAIT_TIMEOUT`] for the peer to finalize; the route
     /// surfaces this as `409 Conflict` with `Retry-After: 1`.
     InProgress,
+    PersonSubmitsPrompts(String),
 }
 
 /// Maximum time `drive_node_idempotent` will briefly wait for a peer holding
@@ -148,6 +149,9 @@ pub trait DriveTarget {
     /// Is the node a plain terminal (shell) with no LLM attention state? Such a
     /// node must not have its status flipped on a write — see [`AgentDriver`].
     fn is_plain_terminal(&self, node_id: i64) -> bool;
+    fn person_submits_prompts(&self, _node_id: i64) -> Option<String> {
+        None
+    }
     /// Write the (already newline-terminated) payload into the node's PTY.
     ///
     /// Returns the disposition rather than a bare `Ok(())` so a drive can tell
@@ -204,6 +208,9 @@ impl<T: DriveTarget> AgentDriver for PtyDriver<T> {
             return Err(DriveError::NotLive);
         }
         let prior = self.target.status(node_id).ok_or(DriveError::NotLive)?;
+        if let Some(harness) = self.target.person_submits_prompts(node_id) {
+            return Err(DriveError::PersonSubmitsPrompts(harness));
+        }
         // Newline submits the prompt, exactly as `send_to_agent` does for a
         // human keystroke — the PTY's stdin *is* the input box.
         let payload = format!("{prompt}\n");
@@ -259,6 +266,15 @@ impl DriveTarget for RegistryTarget {
 
     fn is_plain_terminal(&self, node_id: i64) -> bool {
         crate::agent::session_lifecycle::node_is_plain_terminal(node_id)
+    }
+
+    fn person_submits_prompts(&self, node_id: i64) -> Option<String> {
+        let node = crate::db::get_agent_node_by_id(node_id).ok()?;
+        let adapter = crate::agent::provider::resolve_node_provider(&node).adapter();
+        adapter
+            .descriptor()
+            .person_submits_prompts
+            .then(|| adapter.ui().label)
     }
 
     fn clear_attention(&self, node_id: i64) {
@@ -548,6 +564,10 @@ where
         ))),
     }
 }
+
+#[cfg(test)]
+#[path = "drive_person_tests.rs"]
+mod person_tests;
 
 #[cfg(test)]
 mod tests {

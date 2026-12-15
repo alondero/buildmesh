@@ -555,3 +555,31 @@ async fn a_disabled_drive_switch_turns_the_drive_token_away() {
     let read = tool_names(&rpc(&tokens.read, list).await);
     assert!(!read.contains(&"send_prompt".to_string()));
 }
+
+#[tokio::test]
+#[allow(clippy::await_holding_lock)]
+async fn an_agent_cannot_start_a_freebuff_session() {
+    let _serial = crate::db::test_support::shared_global_db();
+    let tokens = enable_coordinator();
+    let mesh = crate::db::create_mesh(
+        &format!("freebuff-agent-{}", std::process::id()),
+        "/tmp/bm-freebuff-agent",
+    )
+    .unwrap();
+    let nodes_before = count("agent_nodes");
+
+    let body =
+        json!({ "mesh_id": mesh.id, "provider": "freebuff", "operation_key": "op-freebuff" })
+            .to_string();
+    let response = send(
+        "POST",
+        "/nodes/create",
+        Some(&tokens.drive),
+        "",
+        body.as_bytes(),
+    )
+    .await;
+    assert_eq!(response.status_code(), 403);
+    assert!(String::from_utf8_lossy(response.body()).contains("Freebuff"));
+    assert_eq!(count("agent_nodes"), nodes_before);
+}

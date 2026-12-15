@@ -88,6 +88,7 @@ it('keeps unavailable reviewers visible, excludes terminals and bare routes, and
     { id: 'codex', label: 'Codex', harness_id: 'codex', group_key: 'codex', is_proxied: false },
     { id: 'launch/missing', label: 'Offline reviewer', harness_id: 'codex', group_key: 'codex', is_proxied: false, configuration: { id: 'launch/missing', name: 'Offline reviewer' }, unavailable_reason: 'Route is disabled' },
     { id: 'codex:proxy', label: 'Bare route', harness_id: 'codex', group_key: 'codex', is_proxied: true },
+    { id: 'perch', label: 'Perch', harness_id: 'perch', group_key: 'perch', is_proxied: false },
     { id: 'freebuff', label: 'Freebuff', harness_id: 'freebuff', group_key: 'freebuff', is_proxied: false },
     { id: 'terminal', label: 'Terminal', harness_id: 'terminal', group_key: 'terminal', is_proxied: false },
   ] : [{ circuit_id: null, name: 'Built-in Review Blueprint' }]))));
@@ -95,10 +96,9 @@ it('keeps unavailable reviewers visible, excludes terminals and bare routes, and
   fireEvent.click(screen.getByRole('button', { name: 'Start review…' }));
   await screen.findByRole('option', { name: 'Codex' });
   const options = [...(screen.getByLabelText('Reviewer launch configuration') as HTMLSelectElement).options];
-  expect(options.map((option) => option.value)).toEqual(['', 'codex', 'launch/missing', 'freebuff']);
+  expect(options.map((option) => option.value)).toEqual(['', 'codex', 'launch/missing', 'perch']);
   expect(options[2].disabled).toBe(true);
   expect(options[2].text).toContain('Route is disabled');
-  // Freebuff has no hook or watcher but hands off through its result file.
   expect(options[3].disabled).toBe(false);
   expect(options[3].text).not.toContain('No turn-completion signal');
 });

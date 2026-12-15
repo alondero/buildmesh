@@ -93,7 +93,7 @@ Legend: ✅ advertised, ❌ not advertised. Column shorthand:
 - **Agent** — `supports_agent` (session-API `agent` on OpenCode, `run --agent` for background; issue #1552 / #2716).
 - **Effort** — `supports_effort_override` (see [Effort control vocabulary](#effort-control-vocabulary)).
 - **Extra args** — `supports_extra_args`; verbatim CLI flags from configuration are forwarded.
-- **Prefill** — `supports_prefill`; a seed prompt is delivered on the launch command line. Every other harness except Terminal still takes issue, PR and prompt spawns (`accepts_initial_prompt`): it launches plain and the prompt is typed into its terminal once the TUI has booted.
+- **Prefill** — `supports_prefill`; a seed prompt is delivered on the launch command line. Every other harness except Terminal and Freebuff still takes issue, PR and prompt spawns (`accepts_initial_prompt`): it launches plain and the prompt is typed into its terminal once the TUI has booted.
 - **Plain shell** — `is_plain_terminal`; all LLM paths are skipped.
 
 | Harness | Resume | Auto-resume | Attn hook | Watcher | Transcript | Archive | Model | Agent | Effort | Extra args | Prefill | Plain shell | Notes |
@@ -108,7 +108,7 @@ Legend: ✅ advertised, ❌ not advertised. Column shorthand:
 | MiniMax Code | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ❌ | ❌ | ✅ | ✅ | ❌ | Session-only `--model` verified in native Windows help; `UserPromptSubmit` resumes work using the 0.6.13 hook contract; see the [capability review](mcode-harness-capabilities.md) for delivery evidence and platform limits |
 | DeepSeek Harness | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ | ❌ | ❌ | Capabilities deliberately gated (no validated profile) |
 | Command Code | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ❌ | Stop hook needs Command Code 0.26.22+ |
-| Freebuff | ✅ | ✅ | ❌ | ❌ | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ❌ | ❌ | No `--model`/`--effort` flags: the adapter seeds a per-node `settings.json` and `FREEBUFF_CONFIG_DIR`; unknown ids or per-model effort mismatches are silently dropped; no prompt argument, hook or headless mode, so initial prompts are typed after startup; the chat is bound to the node by seeding `chats/<session id>/chat-messages.json`, which is also the transcript; [deep dive](freebuff-harness-capabilities.md) |
+| Freebuff | ✅ | ✅ | ❌ | ❌ | ✅ | ✅ | ❌ | ❌ | ❌ | ✅ | ❌ | ❌ | A person types every prompt (`person_submits_prompts`): no initial prompt, no automated delivery, no Circuits or reviews; no model, effort or usage reads, and the CLI keeps its own config ([ADR 0074](../adr/0074-freebuff-runs-only-as-its-own-official-client.md)); the chat Freebuff names itself is recorded read-only after launch; [deep dive](freebuff-harness-capabilities.md) |
 | Meta Muse | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ❌ | Native on Windows since Muse 1.3.0; workspace trust pre-provisioned (#1706); `--reasoning-effort` closed vocabulary (#1704) |
 | Cline | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ❌ | Native Provider; hook delivers turn completion only (no clean-exit dispatch); reader over `<id>.messages.json` (#1776) |
 | Perch | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ❌ | ❌ | Resume via `--thread`; model and closed effort set through a per-node settings directory; attention through Perch's state report (2.4.147+); no interactive prompt argument; [deep dive](perch-harness-capabilities.md) |
@@ -232,7 +232,8 @@ reviewer agent node. Authored Circuits carry their reviewer provider in the
 graph and are intentionally exempt from the Autopilot compatibility gate
 (`services/circuit_worker/spawn.rs`), so an author may still build a graph whose
 reviewer harness has no turn signal — such a run advances only if nothing waits
-on that agent. The gate also passes any provider id it cannot resolve, because
+on that agent. The exception is Freebuff: every step spawn refuses it, because
+a Circuit step is driven by prompts Buildmesh submits. The gate also passes any provider id it cannot resolve, because
 the column holds user-defined harness profile ids that resolve to a real
 executor at the spawn seam.
 
@@ -260,7 +261,7 @@ before.
 | Command Code | Attn hook | ✅ |
 | Meta Muse | Watcher | ✅ |
 | DeepSeek Harness | Result file | ✅ |
-| Freebuff | Native turn pull | ✅ |
+| Freebuff | None (a person types every prompt) | ❌ |
 | Perch | Attn hook and native turn pull | ✅ |
 | Devin | Attn hook | ✅ |
 | Terminal | None (plain shell) | ❌ |
@@ -275,9 +276,6 @@ the rest:
   It cannot report a question, a permission or background work, and a review
   started on it as the source has to be moved past its first wait by
   hand, because that turn was not prompted by the Circuit.
-- **Freebuff** reports a finished turn only through its saved chat file, which
-  Freebuff writes when the turn ends. A Circuit pulls that file; nothing
-  reports a question, a permission or background work.
 - **Perch** reports working, waiting and finished to the node through its
   state report, but a Circuit takes the finished turn from the thread document
   it pulls, not from that report.
@@ -340,7 +338,7 @@ chooses its own and Buildmesh recovers it.
 | MiniMax Code | Self-assigns | Yes |
 | DeepSeek Harness | Buildmesh mints | No |
 | Command Code | Self-assigns | No |
-| Freebuff | Buildmesh mints | No |
+| Freebuff | Self-assigns (read from its chat store after launch) | No |
 | Meta Muse | Self-assigns | No |
 | Cline | Self-assigns | No |
 | Perch | Buildmesh mints | No |

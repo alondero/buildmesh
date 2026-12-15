@@ -25,7 +25,7 @@ fn claude_launch_target_exposes_every_supported_effort_level() {
 }
 
 #[test]
-fn freebuff_launch_target_enables_discovery_with_manual_fallback() {
+fn freebuff_launch_target_offers_no_model_effort_or_discovery() {
     let prefs = serde_json::from_value(serde_json::json!({})).unwrap();
     let targets = targets_for(
         &prefs,
@@ -43,20 +43,16 @@ fn freebuff_launch_target_enables_discovery_with_manual_fallback() {
         .find(|target| target.id == "freebuff")
         .unwrap();
 
-    assert!(freebuff.supports_model);
-    assert!(freebuff.supports_model_effort_discovery);
     assert!(
-        freebuff.manual_model,
-        "catalog failure keeps free-text entry"
+        !freebuff.supports_model,
+        "Freebuff picks its model in /model"
     );
     assert!(
-        freebuff.models.is_empty(),
-        "native row carries no static models"
+        !freebuff.supports_model_effort_discovery,
+        "listing models would call Freebuff's servers"
     );
-    assert_eq!(
-        freebuff.efforts,
-        crate::agent::capabilities::FREEBUFF_EFFORT_ALLOWED
-    );
+    assert!(freebuff.models.is_empty());
+    assert!(freebuff.efforts.is_empty());
 }
 
 #[test]

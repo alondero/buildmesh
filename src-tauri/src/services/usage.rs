@@ -51,8 +51,5 @@ pub use cache::{invalidate_cache, invalidate_provider_cache};
 // `cache`. Internal callers reach them through `super::types::...` or
 // `super::cache::...` directly.
 
-/// Re-export the loopback HTTP fixture at the parent module level so
-/// `services::freebuff_usage::tests` (a sibling test mod) can share it
-/// instead of duplicating the implementation.
 #[cfg(test)]
 pub(crate) use crate::services::usage::adapter::spawn_loopback;

@@ -98,6 +98,16 @@ provider's account console, quota documentation, or subscription settings instea
 Custom providers and externally managed billing omit the link. The browser uses
 its own login; choose the same account or workspace as the meter.
 
+Freebuff shows **Usage not tracked**. Freebuff allows its servers to be used
+only from its own apps, so Buildmesh does not read your daily allowance; check
+it in Freebuff or on [freebuff.com](https://freebuff.com).
+
+Development builds made after v1.8.0 could copy your Freebuff login and device
+key into a `freebuff-settings` folder inside Buildmesh's data folder (**Settings
+→ Data & Diagnostics → Open data folder**). If that folder exists, Buildmesh no
+longer reads it and deleting it is safe: Freebuff keeps its own login in its own
+folder.
+
 Each meter shows how long until it resets in a clock chip beside its percentage,
 such as **3h 12m**; hover the chip for the local reset date and time. The
 countdown updates while the tab is open and disappears once the reset time
@@ -1014,7 +1024,7 @@ The current built-in catalog is:
 | MiniMax Code | Yes | Hook | Reports completed turns and clears attention when another prompt starts; supports session model selection, no effort override; launched in Full Access |
 | DeepSeek Harness | Yes | None | Starts the harness's own web UI (`dsh --profile web`) on a free port and prints its URL in the node terminal; work in the browser UI rather than typing in the terminal. Circuits use its result file (below). Set extra args to `--profile <name>` to boot a different installed profile instead |
 | Command Code | Yes | Hook | Needs Command Code 0.26.22 or newer for its Stop hook. If typing does nothing, see [Command Code does not accept typing](troubleshooting.md#command-code-does-not-accept-typing) |
-| Freebuff | Yes | None | Model and effort overrides are available. Each node keeps its own Freebuff chat, which Buildmesh also reads as its transcript. Freebuff saves the chat when a turn ends, so the summary and Circuits catch up then; use the terminal while a turn is running |
+| Freebuff | Yes | None | Starts Freebuff exactly as you would: type every prompt yourself and pick a model with `/model` inside Freebuff. Buildmesh sends it no prompts, cannot use it in Circuits or reviews, and never starts it for an agent, because Freebuff's terms require a person to start each session and submit each request. After Buildmesh restarts, a Freebuff node stays suspended until you resume it. Buildmesh reads the chat Freebuff saves for the node as its transcript; Freebuff saves it when a turn ends, so the summary catches up then |
 | Cline | Yes | Hook | Needs Cline 3.0.62 or newer. Manage providers with `cline auth`; Buildmesh injects account credentials at spawn |
 | Meta Muse | Yes | Passive watcher | Native on Windows since v1.3.0; WSL guest otherwise. Reasoning effort is available as `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`, or `ultra` |
 | Perch | Yes | Hook | Needs Perch 2.4.147 or newer. Reports when it starts working, waits for an approval or an answer, and finishes a turn. Model and effort overrides are available |
@@ -1031,9 +1041,8 @@ from such a harness, so answer those in its terminal. If the agent finishes
 without writing the file, the Circuit waits; open its terminal and ask it to
 write the file named in its prompt. A review you start on one of these agents
 cannot tell when its current turn ends, so its first step waits until you move
-it on from the Overview tab. Freebuff has no attention signal either, but
-Buildmesh reads the end of each turn from the chat Freebuff saves, so a Circuit
-does not depend on the result file to see that a Freebuff turn ended.
+it on from the Overview tab. Freebuff is the exception: it cannot run in a
+Circuit or a review at all, because Buildmesh would have to send it prompts.
 
 OpenCode's `opencode` command is offered once detection reads a 2.x version,
 which happens after the initial startup scan, so the menu entry may appear a few
@@ -1369,11 +1378,8 @@ allows a model not yet in the catalogue when the editor is using the ordinary
 or fallback controls. Effort choices are restricted to documented
 provider/model and harness support. Native Claude Code, Codex, OpenCode 2 and
 Antigravity can list models and their effort choices. Grok and Command Code can
-list models and keep their usual effort controls. Freebuff lists its live
-server catalog by friendly display name (fetched with your Freebuff device
-key) and saves the catalog key behind the name; when that fetch is
-unavailable, type a legacy model id such as `deepseek/deepseek-v4-flash`
-instead, or pick inside Freebuff with `/model`. Claude Code, Grok and Command
+list models and keep their usual effort controls. Freebuff has no model or
+effort control in Buildmesh; pick inside Freebuff with `/model`. Claude Code, Grok and Command
 Code also offer **Custom model** for IDs outside the list.
 The editor preserves an unlisted model saved in an existing configuration.
 For a Codex configuration with a pinned Harness Login, discovery uses that
@@ -1751,14 +1757,15 @@ full layout, which a maximised window on a 1920px display gives you.
 
 **Probe spawn prompts** (Settings → Prompts) customise the initial prompt
 for agents spawned from the Probe's GitHub Issues and Pull Requests tabs.
-Every agent harness can take one; only a plain Terminal cannot. A harness
-without a startup prompt option (Freebuff, Kimi Code, Perch)
+Every agent harness except Freebuff can take one: a plain Terminal has no
+agent, and Freebuff only takes prompts you type. A harness without a startup
+prompt option (Kimi Code, Perch)
 starts normally — DeepSeek Harness instead starts its web UI, so paste the
 prompt there — and Buildmesh types the prompt into its terminal and presses
 Enter once its screen has finished drawing. If you start typing in that
 terminal first, Buildmesh leaves the prompt to you. If the Mesh default is a
-Terminal, the Issues tab shows an error toast; pick another harness from the
-spawn menu.
+Terminal or Freebuff, the Issues tab shows an error toast; pick another harness
+from the spawn menu.
 The built-in templates appear as editable text, so you can adjust their wording
 directly. Changes save when you leave the editor. Click a placeholder button to
 insert it at the cursor or replace selected text; each button explains its value

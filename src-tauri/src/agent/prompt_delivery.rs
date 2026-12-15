@@ -52,6 +52,7 @@ pub(crate) enum DeliveryStop {
     ProcessExited,
     Unverified(String),
     TransportFailure(InputWriteError),
+    PersonSubmitsPrompts(String),
 }
 
 impl std::fmt::Display for DeliveryStop {
@@ -61,6 +62,7 @@ impl std::fmt::Display for DeliveryStop {
             Self::ProcessExited => f.write_str("The agent process exited before delivery finished"),
             Self::Unverified(reason) => f.write_str(reason),
             Self::TransportFailure(error) => write!(f, "Could not write to the agent terminal: {error}"),
+            Self::PersonSubmitsPrompts(harness) => write!(f, "{}", person_submits_prompts(harness)),
         }
     }
 }
@@ -557,6 +559,10 @@ fn reinforce_submission(
     }
 }
 
+pub(crate) fn person_submits_prompts(harness: &str) -> String {
+    format!("{harness} takes prompts only from you: type it in its terminal")
+}
+
 fn execute(
     io: &impl DeliveryIo,
     adapter: &dyn AgentProvider,
@@ -564,6 +570,12 @@ fn execute(
     mut stamp: String,
 ) -> DeliveryOutcome {
     let mut progress = DeliveryProgress::NotStaged;
+    if adapter.descriptor().person_submits_prompts {
+        return DeliveryOutcome {
+            progress,
+            stop: Some(DeliveryStop::PersonSubmitsPrompts(adapter.ui().label)),
+        };
+    }
     let result = (|| {
         wait_ready(io, adapter, request, &stamp)?;
         if request.mode == DeliveryMode::AutoSubmitted {
@@ -750,7 +762,11 @@ impl PreparedPrompt {
         let node = crate::db::get_agent_node_by_id(node_id)
             .map_err(|error| format!("could not identify prompt target {node_id}: {error}"))?;
         let resolved = crate::preferences::resolve_harness_provider(&node.provider);
-        Ok(Self::for_adapter(node_id, resolved.adapter(), text))
+        let adapter = resolved.adapter();
+        if adapter.descriptor().person_submits_prompts {
+            return Err(person_submits_prompts(&adapter.ui().label));
+        }
+        Ok(Self::for_adapter(node_id, adapter, text))
     }
 
     pub(crate) fn for_adapter(node_id: i64, adapter: &dyn AgentProvider, text: &str) -> Self {

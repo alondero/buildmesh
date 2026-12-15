@@ -239,10 +239,10 @@ describe("the phone's Spawn Menu (issue #2385)", () => {
 
     it("keeps a harness without startup prefill that takes a typed prompt", () => {
       const choices = launchChoices([
-        { ...plainOption, id: "freebuff", label: "Freebuff", capabilities: { supports_prefill: false, accepts_initial_prompt: true } },
+        { ...plainOption, id: "kimi", label: "Kimi Code", capabilities: { supports_prefill: false, accepts_initial_prompt: true } },
       ] as Provider[]);
 
-      expect(choices.map((choice) => choice.id)).toEqual(["freebuff"]);
+      expect(choices.map((choice) => choice.id)).toEqual(["kimi"]);
     });
 
     it("drops an unavailable row", () => {

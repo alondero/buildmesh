@@ -1,13 +1,5 @@
 //! Result-file turn completion: the lowest-fidelity Circuit turn signal.
 //!
-//! A Circuit prompt with a result contract asks the agent to write its final
-//! report to a per-step result file (`circuit::handoff`, issue #2134), and only
-//! once it has finished. A harness with no hook, watcher or native pull
-//! (Freebuff, Perch, DeepSeek Harness) has no other way to say that its turn
-//! ended, so it is asked for that file on every Circuit prompt and the settled
-//! file becomes its turn completion. For a harness that does report its own
-//! lifecycle, the same file recovers a turn whose completion signal was lost.
-//!
 //! The file proves a finished report and nothing more: no question, permission,
 //! progress or owned background work. Those gaps stay explicit in the
 //! diagnostics, and the shared report-admission policy still vetoes a handoff

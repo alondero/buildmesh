@@ -640,7 +640,9 @@ fn queued_prompt_spawns_follow_the_issue_worktree_contract() {
         super::spawn::circuit_spawn_worktree_policy(&view, None),
         crate::agent::spawn::WorktreePolicy::ForceBranched
     );
-    assert!(super::spawn::circuit_spawn_requires_compatibility_gate(&view, None));
+    assert!(super::spawn::circuit_spawn_requires_compatibility_gate(
+        &view, None
+    ));
 }
 
 #[test]
@@ -656,7 +658,9 @@ fn ordinary_manual_spawns_still_respect_the_mesh_worktree_choice() {
         super::spawn::circuit_spawn_worktree_policy(&view, None),
         crate::agent::spawn::WorktreePolicy::RespectMesh
     );
-    assert!(!super::spawn::circuit_spawn_requires_compatibility_gate(&view, None));
+    assert!(!super::spawn::circuit_spawn_requires_compatibility_gate(
+        &view, None
+    ));
 }
 
 #[test]
@@ -686,5 +690,23 @@ fn queued_prompt_spawns_recognise_a_legacy_issue_review_graph() {
         super::spawn::circuit_spawn_worktree_policy(&view, None),
         crate::agent::spawn::WorktreePolicy::ForceBranched
     );
-    assert!(super::spawn::circuit_spawn_requires_compatibility_gate(&view, None));
+    assert!(super::spawn::circuit_spawn_requires_compatibility_gate(
+        &view, None
+    ));
+}
+
+#[test]
+fn an_authored_circuit_cannot_spawn_freebuff() {
+    let refused = super::spawn::refuse_person_typed_harness("freebuff")
+        .expect_err("a Circuit step never runs on Freebuff");
+    assert!(
+        refused.contains("Freebuff") && refused.contains("type"),
+        "{refused}"
+    );
+    for harness in ["anthropic", "codex", "dsh", "perch", "terminal"] {
+        assert!(
+            super::spawn::refuse_person_typed_harness(harness).is_ok(),
+            "{harness}"
+        );
+    }
 }

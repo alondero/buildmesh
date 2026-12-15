@@ -237,6 +237,7 @@ pub struct HarnessDescriptor {
     pub effort_control: EffortControlKind,
     pub permission_modes: Vec<PermissionModeOption>,
     pub prefill_auto_submits: bool,
+    pub person_submits_prompts: bool,
 }
 
 impl Default for HarnessDescriptor {
@@ -256,6 +257,7 @@ impl Default for HarnessDescriptor {
             effort_control: EffortControlKind::None,
             permission_modes: Vec::new(),
             prefill_auto_submits: false,
+            person_submits_prompts: false,
         }
     }
 }
@@ -268,13 +270,13 @@ impl HarnessDescriptor {
         self.circuit_observation.passive_watcher.is_some()
     }
     pub fn accepts_initial_prompt(&self) -> bool {
-        self.supports_prefill || !self.is_plain_terminal
+        !self.person_submits_prompts && (self.supports_prefill || !self.is_plain_terminal)
     }
     pub fn default_permission_mode(&self) -> Option<String> {
         self.permission_modes.first().map(|m| m.id.clone())
     }
     pub fn supports_result_file_handoff(&self) -> bool {
-        !self.is_plain_terminal
+        !self.is_plain_terminal && !self.person_submits_prompts
     }
 }
 
@@ -705,9 +707,6 @@ pub const CLINE_EFFORT_ALLOWED: &[&str] = &["none", "low", "medium", "high", "xh
 /// The closed vocabulary Perch's `--effort` flag accepts (perchai-cli 2.4.116).
 pub const PERCH_EFFORT_ALLOWED: &[&str] =
     &["off", "low", "medium", "high", "xhigh", "max", "ultra"];
-
-pub const FREEBUFF_EFFORT_ALLOWED: &[&str] =
-    &["minimal", "low", "medium", "high", "xhigh", "max", "ultra"];
 
 /// The closed vocabulary Muse Code's `--reasoning-effort <EFFORT>` accepts
 /// (issue #1704). Verified against the installed `Muse Code 1.3.0
@@ -1192,25 +1191,18 @@ mod tests {
         let freebuff = freebuff_caps();
         assert_eq!(freebuff.harness_id, "freebuff");
         assert!(freebuff.supports_resume);
-        assert!(freebuff.auto_resume_on_startup);
+        assert!(!freebuff.auto_resume_on_startup);
         assert!(!freebuff.requires_attention_hook);
         assert!(freebuff.produces_readable_transcript);
-        assert!(freebuff.supports_model_override);
-        assert!(freebuff.supports_model_effort_discovery);
-        assert!(freebuff.supports_effort_override);
+        assert!(!freebuff.supports_model_override);
+        assert!(!freebuff.supports_model_effort_discovery);
+        assert!(!freebuff.supports_effort_override);
         assert!(freebuff.supports_extra_args);
         assert!(!freebuff.supports_prefill);
-        assert!(freebuff.accepts_initial_prompt);
+        assert!(!freebuff.accepts_initial_prompt);
+        assert!(!freebuff.supports_result_file_handoff);
         assert!(!freebuff.is_plain_terminal);
-        assert_eq!(
-            freebuff.effort_control,
-            EffortControlKind::Closed {
-                allowed: FREEBUFF_EFFORT_ALLOWED
-                    .iter()
-                    .map(|s| s.to_string())
-                    .collect(),
-            }
-        );
+        assert_eq!(freebuff.effort_control, EffortControlKind::None);
         assert_eq!(
             freebuff.available_on,
             vec![

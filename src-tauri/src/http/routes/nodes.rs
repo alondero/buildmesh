@@ -161,6 +161,7 @@ fn mesh_default_provider(mesh_id: i64) -> Result<String, (&'static str, String)>
 async fn run_create(
     request: CreateNodeRequest,
     start: &dyn crate::services::create_operation::AgentStart,
+    initiator: Initiator,
 ) -> Response {
     let mesh_id = request.mesh_id;
     let prompt = match request.prompt.clone() {
@@ -199,6 +200,28 @@ async fn run_create(
             }
         }
     };
+
+    if initiator == Initiator::Agent {
+        let selection = provider.clone();
+        match crate::commands::run_blocking("http_create_node_initiator", move || {
+            let adapter = crate::preferences::resolve_harness_provider(&selection).adapter();
+            Ok(adapter
+                .descriptor()
+                .person_submits_prompts
+                .then(|| adapter.ui().label))
+        })
+        .await
+        {
+            Ok(None) => {}
+            Ok(Some(label)) => {
+                return Response::json_error(
+                    "403 Forbidden",
+                    &format!("person_starts_session: {label} sessions are started by a person in Buildmesh, never by an agent"),
+                )
+            }
+            Err(message) => return Response::json_error("500 Internal Server Error", &message),
+        }
+    }
 
     let operation_key = match request.operation_key.as_deref() {
         Some(key) if key.trim().is_empty() => {
@@ -356,6 +379,24 @@ pub async fn create(req: &ParsedRequest) -> Response {
 }
 
 pub async fn create_from_body(body: &[u8]) -> Response {
+    create_with_initiator(body, Initiator::Person).await
+}
+
+pub async fn create_for_agent(req: &ParsedRequest) -> Response {
+    create_for_agent_from_body(&req.body).await
+}
+
+pub async fn create_for_agent_from_body(body: &[u8]) -> Response {
+    create_with_initiator(body, Initiator::Agent).await
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Initiator {
+    Person,
+    Agent,
+}
+
+async fn create_with_initiator(body: &[u8], initiator: Initiator) -> Response {
     let parsed: CreateNodeRequest = match serde_json::from_slice(body) {
         Ok(r) => r,
         Err(e) => {
@@ -368,12 +409,18 @@ pub async fn create_from_body(body: &[u8]) -> Response {
     // is the whole point of #2331 — the old handler answered a bare 503 here,
     // after the row was already committed.
     let Some(app) = state::app_handle() else {
-        return run_create(parsed, &crate::services::create_operation::UnreadyStart).await;
+        return run_create(
+            parsed,
+            &crate::services::create_operation::UnreadyStart,
+            initiator,
+        )
+        .await;
     };
 
     run_create(
         parsed,
         &crate::services::create_operation::TauriStart::new(app),
+        initiator,
     )
     .await
 }

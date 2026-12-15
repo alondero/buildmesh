@@ -658,12 +658,7 @@ fn inject_pty_effect_claims_then_writes_the_prompt() {
 /// owes one. A harness with hooks keeps the contract-only behaviour.
 #[test]
 fn inject_pty_asks_a_file_only_harness_for_a_result_file() {
-    for (provider, owes_result) in [
-        ("dsh", true),
-        ("freebuff", false),
-        ("perch", false),
-        ("grok", false),
-    ] {
+    for (provider, owes_result) in [("dsh", true), ("perch", false), ("grok", false)] {
         let scratch = Scratch::new();
         // The profile this case owns: the brief and the turn marker the
         // dispatch path stages live under it (issue #1482).
@@ -1243,4 +1238,48 @@ fn github_effect_claims_then_records_an_uncertain_dispatch() {
             || reason.contains("isn't a GitHub URL"),
         "missing origin fails before a GitHub client is built: {reason}"
     );
+}
+
+#[test]
+fn inject_pty_types_nothing_into_freebuff() {
+    let scratch = Scratch::new();
+    let store = crate::preferences::PreferencesStore::new(scratch.dir.path().join("app-data"));
+    let agent = scratch.agent_on("freebuff");
+    db::update_agent_node_status(agent.id, SessionStatus::Ready).unwrap();
+    let mut context = CircuitContext::new();
+    context.set("source.agent_id", agent.id.to_string());
+    let mut world = scratch.start(
+        one_node(
+            "inject",
+            CircuitNodeKind::InjectPty {
+                prompt: "follow up".into(),
+                target_node_id: Some("$source".into()),
+            },
+        ),
+        vec![running_step("inject", None)],
+        &[intent("inject", EffectKind::Prompt)],
+        context,
+        None,
+    );
+    let host = FakeHost::default();
+    *host.input_stamp_value.borrow_mut() = Some("stamp-1".into());
+    let refused = dispatch_effects_from(
+        &store,
+        &host,
+        &world.active,
+        &mut world.view,
+        &[Effect::InjectPty {
+            node_id: "inject".into(),
+            prompt: "follow up".into(),
+            target_node_id: Some("$source".into()),
+        }],
+        None,
+    )
+    .err()
+    .expect("a Circuit prompt into Freebuff is refused");
+    assert!(
+        refused.contains("Freebuff") && refused.contains("type"),
+        "{refused}"
+    );
+    assert!(host.prompts.borrow().is_empty());
 }

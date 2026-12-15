@@ -339,7 +339,7 @@ async fn call_tool(tool: &Tool, arguments: &Map<String, Value>, can_drive: bool)
             Err(failure) => read_response(&failure, "No meshes found"),
         },
         "spawn_node" => match spawn_body(arguments).await {
-            Ok(body) => nodes::create_from_body(&body).await,
+            Ok(body) => nodes::create_for_agent_from_body(&body).await,
             Err(message) => return tool_error(&message),
         },
         "send_prompt" => {

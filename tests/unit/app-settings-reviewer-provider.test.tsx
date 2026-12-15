@@ -202,10 +202,11 @@ describe('AppSettingsModal reviewer provider', () => {
     expect(await screen.findByText('settings write failed')).toBeTruthy();
   });
 
-  it('offers a result-file harness as a pickable reviewer and hides the plain shell', async () => {
+  it('offers a result-file harness as a pickable reviewer, refuses Freebuff and hides the plain shell', async () => {
     tauriMocks.listProviders.mockResolvedValue([
       provider('anthropic', 'Anthropic'),
       provider('cline', 'Cline'),
+      provider('perch', 'Perch'),
       provider('freebuff', 'Freebuff'),
       provider('terminal', 'Terminal'),
     ]);
@@ -213,10 +214,12 @@ describe('AppSettingsModal reviewer provider', () => {
     const trigger = await renderModal();
     await user.click(trigger);
 
-    const freebuff = await screen.findByRole('menuitem', { name: 'Freebuff' });
-    // Freebuff has no hook or watcher; it hands off through its result file.
-    expect(freebuff.getAttribute('aria-disabled')).toBe('false');
-    expect(freebuff.textContent).not.toContain('no review support');
+    const perch = await screen.findByRole('menuitem', { name: 'Perch' });
+    expect(perch.getAttribute('aria-disabled')).toBe('false');
+    expect(perch.textContent).not.toContain('no review support');
+    const freebuff = screen.getByRole('menuitem', { name: /Freebuff/ });
+    expect(freebuff.getAttribute('aria-disabled')).toBe('true');
+    expect(freebuff.textContent).toContain('no review support');
     expect(screen.getByRole('menuitem', { name: 'Anthropic' }).getAttribute('aria-disabled')).toBe('false');
     // Issue #1775: Cline carries a native attention hook now and is pickable.
     expect(screen.getByRole('menuitem', { name: 'Cline' }).getAttribute('aria-disabled')).toBe('false');

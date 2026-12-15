@@ -500,11 +500,11 @@ export const HARNESS_CATALOG = {
       "supports_resume": false
     },
     "freebuff": {
-      "accepts_initial_prompt": true,
+      "accepts_initial_prompt": false,
       "attention_capability": {
         "kind": "none"
       },
-      "auto_resume_on_startup": true,
+      "auto_resume_on_startup": false,
       "available_on": [
         "windows",
         "linux",
@@ -513,16 +513,7 @@ export const HARNESS_CATALOG = {
       "background_inference": null,
       "default_permission_mode": null,
       "effort_control": {
-        "allowed": [
-          "minimal",
-          "low",
-          "medium",
-          "high",
-          "xhigh",
-          "max",
-          "ultra"
-        ],
-        "kind": "closed"
+        "kind": "none"
       },
       "harness_id": "freebuff",
       "is_plain_terminal": false,
@@ -530,14 +521,14 @@ export const HARNESS_CATALOG = {
       "produces_readable_transcript": true,
       "requires_attention_hook": false,
       "supports_agent": false,
-      "supports_effort_override": true,
+      "supports_effort_override": false,
       "supports_extra_args": true,
-      "supports_model_effort_discovery": true,
-      "supports_model_override": true,
-      "supports_native_turn_pull": true,
+      "supports_model_effort_discovery": false,
+      "supports_model_override": false,
+      "supports_native_turn_pull": false,
       "supports_passive_turn_watcher": false,
       "supports_prefill": false,
-      "supports_result_file_handoff": true,
+      "supports_result_file_handoff": false,
       "supports_resume": true
     },
     "grok": {

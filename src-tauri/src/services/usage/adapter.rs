@@ -7,9 +7,6 @@
 //! ```text
 //! usage module (types + outcome + cache only, deep: small interface, shared taxonomy)
 //!              │ seam: UsageAdapter { id(), fetch(accounts) -> UsageOutcome }
-//!    ┌─────────┼──────────┬──────────────┬─── …nth adapter
-//! anthropic  minimax   opencode   freebuff
-//! adapter    adapter   adapter    adapter
 //! ```
 //!
 //! **Issue #1745** changed the return type of `fetch` from `ProviderUsage` to
@@ -139,17 +136,6 @@ pub(crate) fn api_key_for<'a>(
 }
 
 /// One shared HTTP client for all adapters (issue #1657 step 6).
-///
-/// Previously every fetcher built its own `reqwest::blocking::Client` inline,
-/// so tests could only intercept at the loopback-HTTP layer. Construction is
-/// centralised here behind a process-wide `OnceLock`; the test-only
-/// [`with_client_override`] seam lets the timeout test drive the production
-/// [`fetch_usage`] path with a 1-second client so the assertion is a
-/// narrow band tied to the configured value (1s) instead of a 5..20s band
-/// that admits a regression. Timeout is 15s, matching the Freebuff fetcher;
-/// `fetch_usage` callers previously built an unbounded client, so this adds
-/// a timeout there (behaviour change covered by
-/// [`shared_client_applies_a_configured_request_timeout`]).
 static SHARED_CLIENT: std::sync::OnceLock<Result<Client, String>> = std::sync::OnceLock::new();
 
 pub(crate) fn shared_client() -> Result<Client, String> {
@@ -193,9 +179,6 @@ fn current_client_override() -> Option<Client> {
 /// Generic loopback HTTP fixture for adapter integration tests
 /// (moved from `services::usage::tests` in ARCH-1 so provider test
 /// modules own their fixtures without depending on the god-module).
-/// Stands up a `tiny_http` server on `127.0.0.1:0` that dispatches
-/// on `req.url()`; the re-export at `crate::services::usage::spawn_loopback`
-/// keeps existing users (`freebuff_usage`, `cursor`, `anthropic`) working.
 #[cfg(test)]
 pub(crate) fn spawn_loopback<F>(max_requests: usize, handler: F) -> u16
 where
