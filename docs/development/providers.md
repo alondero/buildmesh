@@ -156,8 +156,12 @@ to `POST {api_server_url}/exa.seat_management_pb.SeatManagementService/GetUserSt
 (defaulting `api_server_url` to `https://server.codeium.com`), renders Daily and
 Weekly quota windows (`100 - remainingPercent`), surfaces positive
 `overageBalanceMicros` as a `USD` balance, and falls back to ACU/dollar
-billing-cycle meters or legacy prompt credits when quota windows are absent. The
-usage link is `https://app.devin.ai/settings/usage` (**View usage**).
+billing-cycle meters or legacy prompt credits when quota windows are absent.
+ConnectRPC JSON omits zero-valued scalar fields, so a fully consumed quota has
+no `*QuotaRemainingPercent` member; when that window's reset timestamp is still
+present, the absent remainder means zero remaining (a full 100% bar), not an
+absent window. The usage link is
+`https://app.devin.ai/settings/usage` (**View usage**).
 
 **Observed Session Telemetry is not a Usage Meter.** Muse MSP
 `session/tokenUsage` and `session/contextUsage` notifications are ingested by
