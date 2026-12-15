@@ -137,6 +137,24 @@ fn applying_variables_keeps_values_the_launch_already_set() {
 }
 
 #[test]
+fn a_wsl_launch_forwards_the_slot_and_port_that_replaced_a_parent_nodes() {
+    let mut cmd = portable_pty::CommandBuilder::new("wsl.exe");
+    cmd.env("WSLENV", "EXISTING/u");
+    cmd.env(SLOT_VARIABLE, "10");
+    cmd.env(PORT_VARIABLE, "21180");
+    let resolved = node_variables(&environment(vec![]), slot(1));
+    apply_to_command(&mut cmd, crate::models::EnvType::Wsl, &resolved);
+    let wslenv = cmd
+        .get_env("WSLENV")
+        .unwrap()
+        .to_string_lossy()
+        .into_owned();
+    let entries: Vec<&str> = wslenv.split(':').collect();
+    assert!(entries.contains(&format!("{PORT_VARIABLE}/u").as_str()));
+    assert!(entries.contains(&format!("{SLOT_VARIABLE}/u").as_str()));
+}
+
+#[test]
 fn applying_variables_to_a_wsl_launch_forwards_them_through_wslenv() {
     let mut cmd = portable_pty::CommandBuilder::new("wsl.exe");
     cmd.env("WSLENV", "EXISTING/u");
