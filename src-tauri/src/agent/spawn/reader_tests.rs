@@ -372,3 +372,26 @@ fn a_healthy_spawn_clears_the_budget_so_a_later_failure_starts_over() {
     );
     resume_guard::reset(node);
 }
+
+#[test]
+fn a_harness_a_person_drives_waits_for_the_person_after_it_exits() {
+    assert_eq!(
+        person_resumes_after_exit(PostExitAction::MarkIdle, true),
+        PostExitAction::MarkSuspended,
+        "Idle would let the terminal's auto-spawn start Freebuff again by itself"
+    );
+    assert_eq!(
+        person_resumes_after_exit(PostExitAction::MarkIdle, false),
+        PostExitAction::MarkIdle
+    );
+    for action in [
+        PostExitAction::LeaveStatusAlone,
+        PostExitAction::MarkErrorResumeFailed,
+    ] {
+        assert_eq!(person_resumes_after_exit(action, true), action);
+    }
+    assert_eq!(
+        classify_post_exit(PostExitAction::MarkSuspended, None),
+        EpilogueOutcome::MarkSuspended
+    );
+}

@@ -94,12 +94,13 @@ two seconds before the launch (clock skew) and thirty seconds after it (CLI
 start-up). Two folders in that window mean two launches in one project started
 together, and neither is recorded rather than risk swapping chats; a Freebuff
 node launched more than thirty seconds later starts its folder outside this
-node's window. The adapter checks every 10 seconds while the process runs, and
-once more after it exits, and records the id once that folder holds saved
-state, however long the person waits before the first prompt. If the chat is
-saved after the last check (for example at exit while Buildmesh is closing),
-startup recovery records it the next time Buildmesh starts, without resuming
-the node. A person who runs `/new` before the first turn leaves the launch
+node's window. The adapter checks every 10 seconds while the process runs and
+records the id once that folder holds saved state, however long the person
+waits before the first prompt. If the chat is first saved after the last check
+(at exit), the node is suspended without an id and startup recovery records it
+the next time Buildmesh starts, without resuming the node; a Resume clicked
+before then starts a fresh chat. When the person exits Freebuff the node is
+suspended, not idle, so its terminal does not start Freebuff again. A person who runs `/new` before the first turn leaves the launch
 folder without saved state, so nothing is recorded. A node without a recorded
 launch time records nothing. A resume passes
 `--continue <id>` with the recorded id. Buildmesh does not resume Freebuff by

@@ -85,7 +85,9 @@ impl AgentProvider for FreebuffAdapter {
         tauri::async_runtime::spawn(async move {
             loop {
                 tokio::time::sleep(std::time::Duration::from_millis(CAPTURE_POLL_MS)).await;
-                let exited = !crate::agent::process::PROCESS_REGISTRY.contains(&node_id);
+                if !crate::agent::process::PROCESS_REGISTRY.contains(&node_id) {
+                    return;
+                }
                 let captured =
                     crate::blocking::run_blocking("freebuff_session_capture", move || {
                         crate::services::session_recovery::recover_live_node(node_id)
@@ -93,7 +95,6 @@ impl AgentProvider for FreebuffAdapter {
                     .await;
                 match captured {
                     Ok(Some(_)) => return,
-                    Ok(None) if exited => return,
                     Ok(None) => {}
                     Err(error) => {
                         tracing::warn!("freebuff session capture: node {node_id}: {error}");

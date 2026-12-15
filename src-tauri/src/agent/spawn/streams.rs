@@ -116,6 +116,7 @@ pub(super) async fn start_streams(
             spawned_at,
             needs_session_capture,
             is_plain_terminal: adapter.descriptor().is_plain_terminal,
+            person_submits_prompts: adapter.descriptor().person_submits_prompts,
             generation,
             resume_attempt,
         },

@@ -36,6 +36,17 @@ pub(crate) enum PostExitAction {
     /// is in that write's exclusion list) — the node showed "failed to
     /// start" while the replacing agent booted fine seconds later.
     LeaveStatusAlone,
+    MarkSuspended,
+}
+
+pub(crate) fn person_resumes_after_exit(
+    action: PostExitAction,
+    person_submits_prompts: bool,
+) -> PostExitAction {
+    match action {
+        PostExitAction::MarkIdle if person_submits_prompts => PostExitAction::MarkSuspended,
+        other => other,
+    }
 }
 
 pub(crate) fn post_exit_action(
@@ -76,6 +87,7 @@ pub(crate) enum EpilogueOutcome {
     MarkIdle,
     /// Immediate death → Error + `resume-failed`.
     MarkErrorResumeFailed,
+    MarkSuspended,
 }
 
 /// Fold the exit heuristic and the resume guard (issue #2137) into one
@@ -100,6 +112,7 @@ pub(crate) fn classify_post_exit(
         }
         None => match action {
             PostExitAction::MarkIdle => EpilogueOutcome::MarkIdle,
+            PostExitAction::MarkSuspended => EpilogueOutcome::MarkSuspended,
             _ => EpilogueOutcome::MarkErrorResumeFailed,
         },
     }
@@ -144,6 +157,9 @@ fn apply_status_verdict(
                 Some(id) => session_lifecycle::on_pty_eof_clearing_session(sink, session_id, id),
                 None => session_lifecycle::on_pty_eof(sink, session_id),
             };
+        }
+        PostExitAction::MarkSuspended => {
+            let _ = session_lifecycle::on_pty_eof_suspended(sink, session_id, cleared_session_id);
         }
         PostExitAction::MarkErrorResumeFailed => {
             tracing::warn!(
@@ -318,6 +334,7 @@ pub(super) struct ReaderStart {
     /// A plain terminal harness (Terminal) gets a bare status flip on exit;
     /// an agent harness does not (see [`post_exit_action`]).
     pub is_plain_terminal: bool,
+    pub person_submits_prompts: bool,
     /// The registry generation `register_agent` returned, used by the
     /// epilogue's compare-and-remove reap (issue #1531).
     pub generation: u64,
@@ -370,6 +387,7 @@ pub(super) fn start_reader(
         spawned_at,
         needs_session_capture,
         is_plain_terminal,
+        person_submits_prompts,
         generation,
         resume_attempt,
     } = start;
@@ -499,10 +517,13 @@ pub(super) fn start_reader(
         // immediately after it was created?" — a slow 14s pipeline
         // followed by a 1s-later death must still read as an early exit.
         let elapsed = spawned_at.elapsed();
-        let action = post_exit_action(
-            is_plain_terminal,
-            deliberate_kill.load(Ordering::SeqCst),
-            elapsed,
+        let action = person_resumes_after_exit(
+            post_exit_action(
+                is_plain_terminal,
+                deliberate_kill.load(Ordering::SeqCst),
+                elapsed,
+            ),
+            person_submits_prompts,
         );
         // Issue #2137 — a `--resume <id>` that dies this soon after process
         // creation cannot have been resumed: the stored id names a
@@ -581,7 +602,9 @@ pub(super) fn start_reader(
                 let sink = session_lifecycle::AppSessionLifecycleSink { app: &app_clone };
                 apply_status_verdict(&sink, session_id, action, elapsed, cleared.as_deref());
             }
-            EpilogueOutcome::MarkIdle | EpilogueOutcome::MarkErrorResumeFailed => {
+            EpilogueOutcome::MarkIdle
+            | EpilogueOutcome::MarkSuspended
+            | EpilogueOutcome::MarkErrorResumeFailed => {
                 let sink = session_lifecycle::AppSessionLifecycleSink { app: &app_clone };
                 apply_status_verdict(&sink, session_id, action, elapsed, None);
             }

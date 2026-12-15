@@ -911,6 +911,29 @@ pub fn on_pty_eof_clearing_session(
     Ok(())
 }
 
+pub fn on_pty_eof_suspended(
+    sink: &dyn SessionLifecycleSink,
+    node_id: i64,
+    cleared_session_id: Option<&str>,
+) -> Result<(), String> {
+    let mut payload = LifecycleChangedPayload::new(
+        node_id,
+        LifecycleKind::SessionExited,
+        SessionStatus::Suspended,
+        &HookSignalDetail::default(),
+        "agent process exited; a person resumes it",
+    );
+    payload.cleared_session_id = cleared_session_id.map(str::to_string);
+    if sink.commit_lifecycle(&mut payload, &[])? {
+        sink.emit_lifecycle_changed(payload);
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+#[path = "person_exit_tests.rs"]
+mod person_exit_tests;
+
 /// A resume attempt failed — write `Error` (unless already terminal)
 /// and emit `resume-failed`. Covers both detection paths:
 /// the PTY reader thread's early-exit heuristic (process died inside

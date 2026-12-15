@@ -104,8 +104,9 @@ message to type the prompt (`prompt_delivery::deliver`,
 `PreparedPrompt::prepare`, and the Coordinator's `PtyDriver::send_prompt`, which
 answers HTTP 409 `person_submits_prompts`). Agents cannot start a Freebuff
 session either: the Coordinator's `/nodes/create` route and the MCP
-`spawn_node` tool answer HTTP 403 `person_starts_session`, and
-`auto_resume_on_startup` is false. A fresh launch passes no chat id; the
+`spawn_node` tool answer HTTP 403 `person_starts_session`,
+`auto_resume_on_startup` is false, and a clean exit marks the node `Suspended`
+rather than `Idle` so the terminal's idle auto-spawn does not relaunch it. A fresh launch passes no chat id; the
 adapter records, read-only, the only chat folder Freebuff started for the
 project within thirty seconds of the launch, once it holds saved state (two
 such folders record nothing), and resumes it with `--continue <id>`. Startup

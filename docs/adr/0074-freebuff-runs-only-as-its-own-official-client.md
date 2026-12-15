@@ -58,8 +58,10 @@ person is using:
    and the MCP `spawn_node` tool, which agents call, refuse a
    `person_submits_prompts` harness with HTTP 403 `person_starts_session`.
    Buildmesh does not resume Freebuff by itself when it restarts
-   (`auto_resume_on_startup` is false); the node stays suspended until the
-   person resumes it. The phone's create route and the desktop launch menus are
+   (`auto_resume_on_startup` is false), and when the person exits Freebuff the
+   node is marked suspended rather than idle, because an idle node is started
+   again automatically by its terminal. Either way the node waits for the
+   person to resume it. The phone's create route and the desktop launch menus are
    used by a person and still start Freebuff.
 5. **No Circuits.** Freebuff declares no turn signal, so the Circuit and
    reviewer gates refuse it, and a Circuit step spawn refuses it before
@@ -70,12 +72,12 @@ person is using:
    only chat folder for the project that started between two seconds before the
    launch (clock skew) and thirty seconds after it (the CLI's start-up time).
    Buildmesh binds it once it holds saved state, checking every ten seconds
-   while the process runs and once more after it exits, and resumes it with
-   `--continue <id>`. Two folders in that window mean two launches in the same
+   while the process runs, and resumes it with `--continue <id>`. Two folders in that window mean two launches in the same
    project started together, so neither is bound rather than risk swapping
-   chats. Startup recovery looks again for a node whose chat was saved after
-   capture stopped; it only reads the store, and the node still waits for the
-   person to resume it. A node without a recorded launch time is never bound.
+   chats. A chat saved after the last check (at exit) is recorded by startup
+   recovery the next time Buildmesh starts; it only reads the store, and the
+   node still waits for the person to resume it. A Resume clicked before then
+   starts a fresh Freebuff chat. A node without a recorded launch time is never bound.
    The node transcript is read from the same store.
 
 ## Alternatives and consequences
