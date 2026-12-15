@@ -97,7 +97,7 @@ export function NodeGlanceHoverCard({ anchor, id, name, nodeId, state, onPointer
       onPointerEnter={onPointerEnter}
       onPointerLeave={onPointerLeave}
       style={{ top: position?.top ?? 0, left: position?.left ?? 0, width: CARD_WIDTH, visibility: position ? 'visible' : 'hidden' }}
-      className="fixed z-[90] max-h-[60vh] overflow-y-auto rounded-md border border-border-subtle bg-bg-overlay p-3 shadow-md"
+      className="fixed z-40 max-h-[60vh] overflow-y-auto rounded-md border border-border-subtle bg-bg-overlay p-3 shadow-md"
     >
       <p className="mb-2 truncate text-meta font-medium text-text-primary">{name}</p>
       <NodeGlanceSummary state={state} />
