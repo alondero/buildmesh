@@ -67,13 +67,16 @@ person is using:
 6. **Read-only chat binding.** A fresh launch passes no chat id. Freebuff
    creates its chat folder when the CLI starts and names it after that moment;
    the person's first message is saved later. The node's chat is therefore the
-   earliest chat folder for the project that started at or after the launch
-   (allowing two seconds of clock skew), provided it started within two minutes
-   of the launch. Buildmesh binds it once it holds saved state, checking every
-   ten seconds while the process runs, and resumes it with `--continue <id>`.
-   A Freebuff node started later in the same project has a later folder, so it
-   never takes the earlier node's chat. A node without a recorded launch time is
-   never bound. The node transcript is read from the same store.
+   only chat folder for the project that started between two seconds before the
+   launch (clock skew) and thirty seconds after it (the CLI's start-up time).
+   Buildmesh binds it once it holds saved state, checking every ten seconds
+   while the process runs and once more after it exits, and resumes it with
+   `--continue <id>`. Two folders in that window mean two launches in the same
+   project started together, so neither is bound rather than risk swapping
+   chats. Startup recovery looks again for a node whose chat was saved after
+   capture stopped; it only reads the store, and the node still waits for the
+   person to resume it. A node without a recorded launch time is never bound.
+   The node transcript is read from the same store.
 
 ## Alternatives and consequences
 

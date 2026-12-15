@@ -106,9 +106,11 @@ answers HTTP 409 `person_submits_prompts`). Agents cannot start a Freebuff
 session either: the Coordinator's `/nodes/create` route and the MCP
 `spawn_node` tool answer HTTP 403 `person_starts_session`, and
 `auto_resume_on_startup` is false. A fresh launch passes no chat id; the
-adapter records, read-only, the earliest chat folder Freebuff started for the
-project at or after the launch, once it holds saved state, and resumes it with
-`--continue <id>`. The decision and its history are in
+adapter records, read-only, the only chat folder Freebuff started for the
+project within thirty seconds of the launch, once it holds saved state (two
+such folders record nothing), and resumes it with `--continue <id>`. Startup
+identity recovery runs for Freebuff even though it is not auto-resumed
+(`session_recovery::recovers_identity_at_startup`). The decision and its history are in
 [ADR 0074](../adr/0074-freebuff-runs-only-as-its-own-official-client.md); the
 chat store layout is in the
 [Freebuff notes](../learning/freebuff-harness-capabilities.md).

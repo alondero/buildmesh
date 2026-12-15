@@ -105,8 +105,9 @@ it in Freebuff or on [freebuff.com](https://freebuff.com).
 Development builds made after v1.8.0 could copy your Freebuff login and device
 key into a `freebuff-settings` folder inside Buildmesh's data folder (**Settings
 → Data & Diagnostics → Open data folder**). If that folder exists, Buildmesh no
-longer reads it and deleting it is safe: Freebuff keeps its own login in its own
-folder.
+longer reads it, and deleting it does not affect Freebuff, which keeps its own
+login in its own folder. It also holds the chats of nodes that had a model
+override; deleting it discards those chats.
 
 Each meter shows how long until it resets in a clock chip beside its percentage,
 such as **3h 12m**; hover the chip for the local reset date and time. The

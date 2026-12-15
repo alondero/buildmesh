@@ -142,3 +142,17 @@ async fn valid_session_start_reads_back_and_startup_recovery_completes() {
         "startup recovery completes for a valid-generation node"
     );
 }
+
+#[test]
+fn startup_recovers_the_identity_of_a_harness_a_person_resumes() {
+    let descriptor = |provider: crate::models::Provider| provider.adapter().descriptor();
+    assert!(recovers_identity_at_startup(descriptor(
+        crate::models::Provider::from_db_str("freebuff")
+    )));
+    assert!(recovers_identity_at_startup(descriptor(
+        crate::models::Provider::from_db_str("codex")
+    )));
+    assert!(!recovers_identity_at_startup(descriptor(
+        crate::models::Provider::from_db_str("dsh")
+    )));
+}

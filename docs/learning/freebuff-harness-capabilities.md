@@ -89,13 +89,19 @@ folder holds only `log.jsonl`.
 ## Recording which chat a node uses
 
 A fresh launch passes no chat id, so Freebuff creates its own time-named chat.
-The launch's chat is the earliest chat folder for the project that started at
-or after the launch (two seconds of clock skew allowed), provided it started
-within two minutes of the launch. A Freebuff node launched later in the same
-project starts a later folder, so it never takes this node's chat. The adapter
-checks every 10 seconds while the process runs and records the id once that
-folder holds saved state, however long the person waits before the first
-prompt. A node without a recorded launch time records nothing. A resume passes
+The launch's chat is the only chat folder for the project that started between
+two seconds before the launch (clock skew) and thirty seconds after it (CLI
+start-up). Two folders in that window mean two launches in one project started
+together, and neither is recorded rather than risk swapping chats; a Freebuff
+node launched more than thirty seconds later starts its folder outside this
+node's window. The adapter checks every 10 seconds while the process runs, and
+once more after it exits, and records the id once that folder holds saved
+state, however long the person waits before the first prompt. If the chat is
+saved after the last check (for example at exit while Buildmesh is closing),
+startup recovery records it the next time Buildmesh starts, without resuming
+the node. A person who runs `/new` before the first turn leaves the launch
+folder without saved state, so nothing is recorded. A node without a recorded
+launch time records nothing. A resume passes
 `--continue <id>` with the recorded id. Buildmesh does not resume Freebuff by
 itself after a restart; the person resumes the node.
 

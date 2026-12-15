@@ -82,10 +82,16 @@ pub(crate) async fn identity_already_stored(node_id: i64) -> bool {
     .unwrap_or(false)
 }
 
+pub(crate) fn recovers_identity_at_startup(
+    descriptor: &crate::agent::capabilities::HarnessDescriptor,
+) -> bool {
+    descriptor.auto_resume_on_startup || descriptor.person_submits_prompts
+}
+
 pub async fn recover_suspended_node(node: AgentNode) -> Result<bool, String> {
     crate::blocking::run_blocking("recover_suspended_session", move || {
         if node.cli_session_id.as_deref().is_some_and(|id| !id.is_empty())
-            || !crate::preferences::resolve_harness_provider(&node.provider).adapter().descriptor().auto_resume_on_startup
+            || !recovers_identity_at_startup(crate::preferences::resolve_harness_provider(&node.provider).adapter().descriptor())
             // A suspended Autopilot node without an identity may be awaiting
             // sandbox approval and must never be started by transcript matching.
             || crate::db::legacy_retirement::has_history(node.id).map_err(|e| e.to_string())?

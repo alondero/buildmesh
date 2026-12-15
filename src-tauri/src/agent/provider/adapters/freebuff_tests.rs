@@ -273,7 +273,7 @@ fn the_first_chat_freebuff_started_after_the_launch_becomes_the_session() {
     let temp = tempfile::tempdir().unwrap();
     let before = chat_name(LAUNCH_MS - 600_000);
     let ours = chat_name(LAUNCH_MS + 3_000);
-    let later = chat_name(LAUNCH_MS + 9_000);
+    let later = chat_name(LAUNCH_MS + 60_000);
     write_chat_file(temp.path(), &before, "chat-messages.json");
     write_chat_file(temp.path(), &ours, "run-state.json");
     write_chat_file(temp.path(), &later, "chat-messages.json");
@@ -303,6 +303,33 @@ fn a_node_never_takes_the_chat_of_a_node_launched_after_it() {
     assert_eq!(
         super::find_chat(temp.path(), "repo", second_launch, true),
         Some(second_chat)
+    );
+}
+
+#[test]
+fn two_launches_in_one_project_while_freebuff_starts_claim_nothing() {
+    let temp = tempfile::tempdir().unwrap();
+    let first_launch = LAUNCH_MS;
+    let second_launch = LAUNCH_MS + 3_000;
+    write_chat_file(
+        temp.path(),
+        &chat_name(first_launch + 4_000),
+        "chat-messages.json",
+    );
+    write_chat_file(
+        temp.path(),
+        &chat_name(second_launch + 4_000),
+        "chat-messages.json",
+    );
+
+    assert_eq!(
+        super::find_chat(temp.path(), "repo", first_launch, true),
+        None
+    );
+    assert_eq!(
+        super::find_chat(temp.path(), "repo", second_launch, true),
+        None,
+        "the second node must not take the chat the first node's CLI started"
     );
 }
 

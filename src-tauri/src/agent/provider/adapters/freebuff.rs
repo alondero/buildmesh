@@ -21,7 +21,7 @@ pub static FREEBUFF: FreebuffAdapter = FreebuffAdapter;
 const CHAT_MESSAGES_FILE: &str = "chat-messages.json";
 const CHAT_STATE_FILES: &[&str] = &["run-state.json", CHAT_MESSAGES_FILE];
 const CAPTURE_POLL_MS: u64 = 10_000;
-const CHAT_START_WINDOW_MS: i64 = 120_000;
+const CHAT_START_WINDOW_MS: i64 = 30_000;
 
 impl AgentProvider for FreebuffAdapter {
     fn descriptor(&self) -> &'static crate::agent::capabilities::HarnessDescriptor {
@@ -85,9 +85,7 @@ impl AgentProvider for FreebuffAdapter {
         tauri::async_runtime::spawn(async move {
             loop {
                 tokio::time::sleep(std::time::Duration::from_millis(CAPTURE_POLL_MS)).await;
-                if !crate::agent::process::PROCESS_REGISTRY.contains(&node_id) {
-                    return;
-                }
+                let exited = !crate::agent::process::PROCESS_REGISTRY.contains(&node_id);
                 let captured =
                     crate::blocking::run_blocking("freebuff_session_capture", move || {
                         crate::services::session_recovery::recover_live_node(node_id)
@@ -95,6 +93,7 @@ impl AgentProvider for FreebuffAdapter {
                     .await;
                 match captured {
                     Ok(Some(_)) => return,
+                    Ok(None) if exited => return,
                     Ok(None) => {}
                     Err(error) => {
                         tracing::warn!("freebuff session capture: node {node_id}: {error}");
@@ -162,10 +161,12 @@ fn find_chat(store: &Path, project: &str, anchor_ms: i64, recorded_start: bool) 
         return None;
     }
     let cutoff = anchor_ms.saturating_sub(crate::services::session_recovery::CLOCK_SKEW_MS);
-    let (started, name, saved) = chat_folders(store, project)
+    let limit = anchor_ms.saturating_add(CHAT_START_WINDOW_MS);
+    let mut started = chat_folders(store, project)
         .into_iter()
-        .find(|(started, _, _)| *started >= cutoff)?;
-    (saved && started <= anchor_ms.saturating_add(CHAT_START_WINDOW_MS)).then_some(name)
+        .filter(|(started, _, _)| (cutoff..=limit).contains(started));
+    let (_, name, saved) = started.next()?;
+    (saved && started.next().is_none()).then_some(name)
 }
 
 fn chat_messages_in(store: &Path, project: &str, id: &str) -> Option<PathBuf> {
