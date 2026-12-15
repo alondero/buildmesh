@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { ELEMENT_VISIBLE_TIMEOUT_MS, MOUNT_TIMEOUT_MS } from '../../scripts/ui-shot-budgets.mjs';
+import { ELEMENT_VISIBLE_TIMEOUT_MS, LAZY_SURFACE_TIMEOUT_MS, MOUNT_TIMEOUT_MS } from '../../scripts/ui-shot-budgets.mjs';
 
 const LONG_CONFIG_ID = 'launch/careful-reviewer-for-the-long-running-payment-migration-2026';
 const LONG_CONFIG_LABEL = 'Careful reviewer for the long-running payment migration';
@@ -18,6 +18,7 @@ export default async function ({ page }) {
     }, controls);
     await page.reload({ waitUntil: 'domcontentloaded' });
     await page.locator('#root > *').first().waitFor({ state: 'attached', timeout: MOUNT_TIMEOUT_MS });
+    await expect(bar).toBeVisible({ timeout: LAZY_SURFACE_TIMEOUT_MS });
   };
 
   const focusedLabel = () =>

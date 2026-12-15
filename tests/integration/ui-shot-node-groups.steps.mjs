@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { MOUNT_TIMEOUT_MS } from '../../scripts/ui-shot-budgets.mjs';
+import { LAZY_SURFACE_TIMEOUT_MS } from '../../scripts/ui-shot-budgets.mjs';
 
 /** Actual pointer geometry and reload persistence, with mock IPC only. */
 export default async function ({ page }) {
@@ -14,7 +14,7 @@ export default async function ({ page }) {
     await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height * portion, { steps: 15 });
     if (release) await page.mouse.up();
   };
-  await expect(cards).toHaveCount(3, { timeout: MOUNT_TIMEOUT_MS });
+  await expect(cards).toHaveCount(3, { timeout: LAZY_SURFACE_TIMEOUT_MS });
   await drag(1, 2, 0.2, false);
   await expect(page.getByText('Group as tabs', { exact: true })).toBeVisible();
   await expect(page.getByText('⇄ Swap', { exact: true })).toBeVisible();
@@ -26,7 +26,7 @@ export default async function ({ page }) {
   await page.keyboard.press('ArrowRight');
   await expect(card(2).getByRole('tab').nth(1)).toBeFocused();
   await page.reload({ waitUntil: 'domcontentloaded' });
-  await expect(cards).toHaveCount(2, { timeout: MOUNT_TIMEOUT_MS });
+  await expect(cards).toHaveCount(2, { timeout: LAZY_SURFACE_TIMEOUT_MS });
   await expect(card(2).getByRole('tab')).toHaveCount(2);
 
   // Preserve position writes across the frontend's normal polling/refetches.
