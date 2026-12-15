@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { focusAgentNode } from '../../../lib/focusAgentNode';
 import { getStatusConfig, nodeInputRequest } from '../../../lib/status';
 import { messageEvent, type RoomMessage } from '../../../stores/meshRoomStore';
@@ -9,8 +9,7 @@ import type { AgentNode } from '../../../types/generated/AgentNode';
 const ChatMarkdown = lazy(() => import('./ChatMarkdown'));
 
 const GROUP_WINDOW_MS = 5 * 60_000;
-const LONG_MESSAGE_CHARS = 900;
-const LONG_MESSAGE_LINES = 14;
+const COLLAPSED_MESSAGE_PX = 220;
 const ACTIVITY_FOLD = 4;
 
 export interface ChatFeedContext {
@@ -83,16 +82,32 @@ function Body({ message, context }: { message: RoomMessage; context: ChatFeedCon
 }
 
 function Collapsible({ text, children }: { text: string; children: ReactNode }) {
-  const long = text.length > LONG_MESSAGE_CHARS || text.split('\n').length > LONG_MESSAGE_LINES;
   const [open, setOpen] = useState(false);
-  if (!long) return <>{children}</>;
+  const [overflowing, setOverflowing] = useState(false);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const bodyId = useId();
+  useLayoutEffect(() => {
+    const content = contentRef.current;
+    if (!content) return;
+    const measure = () => setOverflowing(content.scrollHeight > COLLAPSED_MESSAGE_PX + 1);
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(content);
+    return () => observer.disconnect();
+  }, [text]);
+  const collapsed = overflowing && !open;
   return <div>
-    <div className={open ? '' : 'relative max-h-[220px] overflow-hidden'}>
-      {children}
-      {!open && <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-bg-base to-transparent" />}
+    <div id={bodyId} className={collapsed ? 'relative overflow-hidden' : undefined} style={collapsed ? { maxHeight: COLLAPSED_MESSAGE_PX } : undefined}>
+      <div ref={contentRef}>{children}</div>
+      {collapsed && <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-bg-base to-transparent" />}
     </div>
-    <button type="button" aria-expanded={open} onClick={() => setOpen(value => !value)}
-      className="mt-1 min-h-6 text-meta text-text-secondary underline decoration-border-strong underline-offset-2 hover:text-text-primary">{open ? 'Show less' : 'Show more'}</button>
+    {overflowing && <button type="button" aria-expanded={open} aria-controls={bodyId} onClick={() => setOpen(value => !value)}
+      className="-ml-1.5 mt-1 inline-flex min-h-6 items-center gap-1 rounded-md px-1.5 text-meta font-medium text-text-secondary hover:bg-bg-card-hover hover:text-text-primary">
+      {open ? 'Show less' : 'Show full message'}
+      <svg aria-hidden width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
+        className={`transition-transform ${open ? 'rotate-180' : ''}`}><path d="m6 9 6 6 6-6" /></svg>
+    </button>}
   </div>;
 }
 

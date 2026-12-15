@@ -366,7 +366,7 @@ The conversation shows what each node reports:
 - **Messages** render Markdown. Links open in your browser, images show
   inline, a file path in backticks opens that file from the node's checkout,
   and an issue or pull request number such as `#123` links to the repository.
-  Long messages collapse behind **Show more**.
+  Long messages collapse behind **Show full message**.
 - **Pull requests** appear as a card when a node opens one; the card becomes
   a merged card when it merges, with a link to GitHub. Chat reads the repository's recently closed
   pull requests, so merges from the last three days appear even if Buildmesh

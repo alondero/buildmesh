@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MeshChat } from '../../src/components/Mesh/MeshChat';
 import { useMeshStore } from '../../src/stores/meshStore';
@@ -577,6 +577,52 @@ describe('MeshChat pull request reports', () => {
       nowSpy.mockRestore();
     }
     expect(getOpenPrForNode).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('MeshChat long messages', () => {
+  const originalScrollHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollHeight');
+
+  afterEach(() => {
+    if (originalScrollHeight) Object.defineProperty(HTMLElement.prototype, 'scrollHeight', originalScrollHeight);
+    else delete (HTMLElement.prototype as unknown as { scrollHeight?: unknown }).scrollHeight;
+  });
+
+  function mockContentHeight(marker: string, height: number) {
+    Object.defineProperty(HTMLElement.prototype, 'scrollHeight', {
+      configurable: true,
+      get() { return this.textContent?.includes(marker) ? height : 0; },
+    });
+  }
+
+  it('offers Show full message when a message is taller than the collapsed cap', async () => {
+    const marker = 'Medium length report';
+    mockContentHeight(marker, 420);
+    render(<MeshChat />);
+    act(() => postMessage(1, {
+      id: 'tall-message', at: Date.now(), author: 'Companion', kind: 'assistant',
+      text: `${marker} that still wraps past the collapsed height in a narrow chat pane.`,
+    }));
+    const article = (await screen.findByText(new RegExp(marker))).closest('article') as HTMLElement;
+    const show = await within(article).findByRole('button', { name: 'Show full message' });
+    expect(show.getAttribute('aria-expanded')).toBe('false');
+
+    fireEvent.click(show);
+    const less = within(article).getByRole('button', { name: 'Show less' });
+    expect(less.getAttribute('aria-expanded')).toBe('true');
+
+    fireEvent.click(less);
+    expect(within(article).getByRole('button', { name: 'Show full message' }).getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('does not add an expansion control to a short message', async () => {
+    mockContentHeight('short marker', 0);
+    render(<MeshChat />);
+    act(() => postMessage(1, {
+      id: 'short-message', at: Date.now(), author: 'Companion', kind: 'assistant', text: 'A short marker message.',
+    }));
+    const article = (await screen.findByText('A short marker message.')).closest('article') as HTMLElement;
+    expect(within(article).queryByRole('button', { name: /Show full message|Show less/ })).toBeNull();
   });
 });
 
