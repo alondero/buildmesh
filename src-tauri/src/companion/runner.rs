@@ -5,7 +5,7 @@ use crate::{
     blocking::run_blocking,
 };
 use serde::Deserialize;
-use serde_json::json;
+use serde_json::{json, Value};
 use std::{process::Stdio, sync::Arc, time::Duration};
 use tauri::AppHandle;
 use tokio::{
@@ -153,6 +153,93 @@ When you notice a recurring problem, say so and propose the issue you would file
     )
 }
 
+const MAX_PROMPT_BYTES: usize = 512_000;
+
+pub(super) fn prompt_budget(launch: &BackgroundLaunch) -> usize {
+    launch
+        .max_prompt_bytes()
+        .map_or(MAX_PROMPT_BYTES, |limit| limit.min(MAX_PROMPT_BYTES))
+}
+
+const DROPPED_RESULT: &str =
+    "Earlier tool result removed to fit the harness input limit; call the tool again if you still need it.";
+
+const CUT_NOTE: &str =
+    "Result cut to fit the harness input limit; narrow the query (mesh_id, status, limit or one node) to see the rest.";
+
+fn result_text(result: &Value) -> (String, usize) {
+    match (result["truncated"].as_bool(), result["partial"].as_str()) {
+        (Some(true), Some(partial)) => (
+            partial.to_owned(),
+            result["total_bytes"].as_u64().unwrap_or_default() as usize,
+        ),
+        _ => {
+            let text = match result {
+                Value::String(text) => text.clone(),
+                other => other.to_string(),
+            };
+            let total = text.len();
+            (text, total)
+        }
+    }
+}
+
+fn cut_result(result: &Value, cap: usize) -> Option<Value> {
+    let (text, total) = result_text(result);
+    if text.len() <= cap {
+        return None;
+    }
+    let mut end = cap;
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    Some(json!({
+        "truncated": true,
+        "total_bytes": total,
+        "note": CUT_NOTE,
+        "partial": &text[..end],
+    }))
+}
+
+pub(super) fn record_step(history: &mut Vec<Value>, raw: String, result: Value, budget: usize) {
+    let result = cut_result(&result, budget / 4).unwrap_or(result);
+    history.push(json!({"role":"assistant", "content":raw}));
+    history.push(json!({"role":"tool", "content":result}));
+}
+
+pub(super) fn render_prompt(
+    limit: u32,
+    history: &mut [Value],
+    budget: usize,
+) -> Result<String, String> {
+    let latest_result = history.iter().rposition(|entry| entry["role"] == "tool");
+    loop {
+        let prompt = format!("You are Buildmesh Companion, a single-intent fleet coordinator. Spawn budget for this task: {limit}.\n{}\nConversation JSON:\n{}", tools::CATALOG, serde_json::to_string(&history).map_err(|e| e.to_string())?);
+        if prompt.len() <= budget {
+            return Ok(prompt);
+        }
+        let oldest = history.iter().enumerate().position(|(index, entry)| {
+            entry["role"] == "tool"
+                && Some(index) != latest_result
+                && entry["content"] != DROPPED_RESULT
+        });
+        if let Some(oldest) = oldest {
+            history[oldest]["content"] = json!(DROPPED_RESULT);
+            continue;
+        }
+        let overflow = prompt.len() - budget;
+        let shorter = latest_result.and_then(|latest| {
+            let content = &history[latest]["content"];
+            let cap = result_text(content).0.len().checked_sub(overflow + 256)?;
+            cut_result(content, cap).map(|cut| (latest, cut))
+        });
+        let Some((latest, cut)) = shorter else {
+            return Err("Task context limit reached; narrow the request".into());
+        };
+        history[latest]["content"] = cut;
+    }
+}
+
 pub async fn run(
     app: &AppHandle,
     state: &CompanionState,
@@ -170,15 +257,13 @@ pub async fn run(
         }
         history.insert(0, json!({"role":"system", "content":room_brief(mesh)}));
     }
-    let mut used = 0;
+    let budget = prompt_budget(&launch);
+    let mut spawns = tools::SpawnLedger::default();
     for index in 0..24 {
         if *cancel.borrow() {
             return Err("Task cancelled".into());
         }
-        let prompt = format!("You are Buildmesh Companion, a single-intent fleet coordinator. Spawn budget for this task: {limit}.\n{}\nConversation JSON:\n{}", tools::CATALOG, serde_json::to_string(&history).map_err(|e| e.to_string())?);
-        if prompt.len() > 512_000 {
-            return Err("Task context limit reached; narrow the request".into());
-        }
+        let prompt = render_prompt(limit, &mut history, budget)?;
         let raw = infer(
             launch.clone(),
             directory.clone(),
@@ -215,7 +300,7 @@ pub async fn run(
                         index,
                     },
                     tool,
-                    &mut used,
+                    &mut spawns,
                 )
                 .await;
                 state.update(app, &task.id, "companion://step", |t| {
@@ -229,8 +314,11 @@ pub async fn run(
                         name.replace('_', " ")
                     ))
                 });
-                history.push(json!({"role":"assistant", "content":raw}));
-                history.push(json!({"role":"tool", "content": match result { Ok(value) => value, Err(error) => json!({"error":error}) }}));
+                let result = match result {
+                    Ok(value) => value,
+                    Err(error) => json!({"error":error}),
+                };
+                record_step(&mut history, raw, result, budget);
             }
         }
     }

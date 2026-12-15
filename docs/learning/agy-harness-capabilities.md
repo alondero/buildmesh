@@ -42,6 +42,14 @@ prompts independent of the 16,000-byte argv ceiling while preserving the existin
 `--disable-slash-commands` and `--dangerously-skip-permissions` background
 policy.
 
+Antigravity accepts at most 192,000 bytes of one user event: it cuts longer
+input, appends `<truncated N bytes>`, and still answers successfully. The
+recipe therefore declares a 180,000-byte prompt limit. Companion keeps its
+growing tool history under that limit; otherwise the cut removes the newest
+history first. Observed with Gemini 4 Hydrogen on 2026-12-15: a 185 KB fleet
+overview pushed every later turn past the cut, so the model never saw its own
+spawn results and spawned the same prompt five times.
+
 Validated against `agy 1.5.27` on Windows on 2026-12-09 with a live
 stream-json request carrying a 20,000-character prompt; the process exited 0
 and returned a successful terminal result. The input shape, one-result-per-turn behavior, and output

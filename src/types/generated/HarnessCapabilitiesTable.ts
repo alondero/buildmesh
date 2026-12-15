@@ -68,7 +68,7 @@ export const HARNESS_CATALOG = {
         "macos"
       ],
       "background_inference": {
-        "max_prompt_bytes": null,
+        "max_prompt_bytes": 180000,
         "prompt_input": {
           "kind": "stdin_json_user_event"
         },

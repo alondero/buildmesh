@@ -31,6 +31,7 @@ impl crate::agent::provider::PromptAcceptanceReceipt
 }
 
 const AGY_EFFORT_LEVELS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
+const AGY_MAX_PROMPT_BYTES: u32 = 180_000;
 
 fn split_effort_qualified_model(model: &str) -> Option<(&str, &'static str)> {
     AGY_EFFORT_LEVELS.iter().rev().find_map(|level| {
@@ -450,11 +451,13 @@ impl AgentProvider for AgyAdapter {
         ]
         .map(str::to_owned)
         .to_vec();
-        Some(BackgroundRecipe::new(
+        let mut recipe = BackgroundRecipe::new(
             spawn,
             BackgroundPromptInput::StdinJsonUserEvent,
             BackgroundResultOutput::AgyJsonLines,
-        ))
+        );
+        recipe.capability.max_prompt_bytes = Some(AGY_MAX_PROMPT_BYTES);
+        Some(recipe)
     }
 
     fn ensure_workspace_trusted(

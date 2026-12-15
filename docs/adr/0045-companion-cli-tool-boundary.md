@@ -25,6 +25,14 @@ instead dispatches a closed tool enum over existing coordinator/spawn services;
 model output cannot approve its own destructive actions. A task owns one spawn
 budget across all calls and one revision-bound, single-use confirmation.
 
+Amended 2026-12-15: a task refuses a later spawn call for a prompt or issue it
+already requested, once that request's issue titles resolved. Each turn's
+prompt is fitted to the adapter's declared input limit: oversized tool results
+are shortened, the oldest results are replaced first, and the newest result is
+shortened further only when nothing older remains. Assistant tool calls stay
+listed. A task whose fixed text alone exceeds the limit fails with a
+context-limit error.
+
 The Rust task outlives its Omnibar sheet. Cancellation kills the inference
 process tree, rejects a pending confirmation, and stops subsequent actions.
 An already-started provisioning operation settles and reports its result before

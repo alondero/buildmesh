@@ -116,6 +116,82 @@ pub fn reserve_spawns(used: &mut u32, requested: usize, limit: u32) -> Result<()
     Ok(())
 }
 
+#[derive(Default)]
+pub struct SpawnLedger {
+    pub(super) used: u32,
+    dispatched: std::collections::HashSet<String>,
+}
+
+impl SpawnLedger {
+    fn key(request: &SpawnInput) -> String {
+        match (request.issue_number, &request.initial_prompt) {
+            (Some(number), _) => format!("issue:{number}"),
+            (None, prompt) => format!(
+                "prompt:{}",
+                prompt
+                    .as_deref()
+                    .unwrap_or_default()
+                    .split_whitespace()
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            ),
+        }
+    }
+
+    pub fn check(&self, requests: &[SpawnInput], limit: u32) -> Result<(), String> {
+        let numbers: Vec<_> = requests.iter().filter_map(|r| r.issue_number).collect();
+        if numbers
+            .iter()
+            .collect::<std::collections::HashSet<_>>()
+            .len()
+            != numbers.len()
+        {
+            return Err("Duplicate issues in spawn request".into());
+        }
+        if let Some(repeat) = requests
+            .iter()
+            .map(Self::key)
+            .find(|key| self.dispatched.contains(key))
+        {
+            let what = match repeat.split_once(':') {
+                Some(("issue", number)) => format!("issue #{number}"),
+                _ => "this prompt".to_string(),
+            };
+            return Err(format!("This task already requested a node for {what}; see the earlier result for its outcome instead of spawning again"));
+        }
+        reserve_spawns(&mut self.used.clone(), requests.len(), limit)
+    }
+
+    pub fn admit(
+        &mut self,
+        requests: Vec<SpawnInput>,
+        limit: u32,
+        open_issues: &[crate::services::github::wire::GitHubIssue],
+    ) -> Result<Vec<(SpawnInput, Option<String>)>, String> {
+        self.check(&requests, limit)?;
+        let mut prepared = Vec::new();
+        for request in requests {
+            let title = request
+                .issue_number
+                .map(|number| {
+                    open_issues
+                        .iter()
+                        .find(|issue| issue.number == number)
+                        .map(|issue| issue.title.clone())
+                        .ok_or_else(|| {
+                            format!("Issue #{number} is not in the current open issue list")
+                        })
+                })
+                .transpose()?;
+            prepared.push((request, title));
+        }
+        reserve_spawns(&mut self.used, prepared.len(), limit)?;
+        self.dispatched
+            .extend(prepared.iter().map(|(request, _)| Self::key(request)));
+        Ok(prepared)
+    }
+}
+
 fn inventory(mesh_id: Option<i64>, status: Option<String>) -> Result<Value, String> {
     let mut rows = db::list_coordinator_node_rows().map_err(|e| e.to_string())?;
     rows.retain(|(node, _, _)| {
@@ -214,7 +290,7 @@ pub struct ToolContext<'a> {
 pub async fn execute(
     context: ToolContext<'_>,
     call: Tool,
-    used: &mut u32,
+    spawns: &mut SpawnLedger,
 ) -> Result<Value, String> {
     let ToolContext {
         app,
@@ -363,16 +439,6 @@ pub async fn execute(
             Ok(json!(outcomes))
         }
         Tool::SpawnWorktreeNodes { mesh_id, requests } => {
-            reserve_spawns(used, requests.len(), limit)?;
-            let numbers: Vec<_> = requests.iter().filter_map(|r| r.issue_number).collect();
-            if numbers
-                .iter()
-                .collect::<std::collections::HashSet<_>>()
-                .len()
-                != numbers.len()
-            {
-                return Err("Duplicate issues in spawn request".into());
-            }
             for request in &requests {
                 if request.issue_number.is_some() == request.initial_prompt.is_some()
                     || request
@@ -383,26 +449,13 @@ pub async fn execute(
                     return Err("Each spawn needs either one issue number or an initial prompt (1-16000 bytes)".into());
                 }
             }
-            let feed = if numbers.is_empty() {
-                None
+            spawns.check(&requests, limit)?;
+            let open_issues = if requests.iter().any(|r| r.issue_number.is_some()) {
+                run_blocking("companion_open_issues", move || crate::services::github::feeds::get_repo_issues_blocking(mesh_id)).await?.items
             } else {
-                Some(run_blocking("companion_open_issues", move || crate::services::github::feeds::get_repo_issues_blocking(mesh_id)).await?)
+                Vec::new()
             };
-            let mut prepared = Vec::new();
-            for request in requests {
-                let title = request
-                    .issue_number
-                    .map(|number| {
-                        feed.as_ref()
-                            .and_then(|feed| feed.items.iter().find(|issue| issue.number == number))
-                            .map(|issue| issue.title.clone())
-                            .ok_or_else(|| {
-                                format!("Issue #{number} is not in the current open issue list")
-                            })
-                    })
-                    .transpose()?;
-                prepared.push((request, title));
-            }
+            let prepared = spawns.admit(requests, limit, &open_issues)?;
             let count = prepared.len();
             let mut outcomes = Vec::new();
             for (request, title) in prepared {

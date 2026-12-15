@@ -162,7 +162,9 @@ Both the auto-naming and Circuit-classifier settings pickers consume the same
 descriptor, including custom profiles backed by a supported adapter.
 Argument transports (Kimi Code) advertise a 16,000-byte prompt limit to stay
 below Windows command-line limits; larger reports fail explicitly. Stdin and
-prompt-file transports do not have this argument-size restriction.
+prompt-file transports do not have this argument-size restriction, except
+Antigravity, which declares 180,000 bytes because it silently truncates longer
+stdin events. Companion fits its prompt to the declared limit.
 
 Sources for the recipes: installed CLI help (Claude Code 2.1.286, Codex 0.159.3,
 OpenCode 2.2.3, Kimi Code 0.27.0, Grok Code 1.0.44, Command Code 1.72.4,

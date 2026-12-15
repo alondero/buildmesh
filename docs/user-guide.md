@@ -451,7 +451,8 @@ routes need adapter routing support, and extra CLI arguments are rejected.
 Native configurations use the harness login; explicitly selected API provider
 routes use their configured credentials and billing. Check that login or route
 if inference fails. **Settings > General > Companion AI** sets the per-task
-spawn limit (default 5, maximum 10).
+spawn limit (default 5, maximum 10). Within one task, a later spawn call for a
+prompt or issue Companion already requested is refused and reported.
 
 Companion can inspect nodes and transcript tails, read GitHub issues and PRs,
 summarize Circuits, spawn isolated Worktree Nodes, and deliver follow-up prompts.

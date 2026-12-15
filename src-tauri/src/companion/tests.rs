@@ -436,3 +436,192 @@ fn room_brief_scopes_the_task_and_explains_merged_pull_requests() {
     assert!(brief.contains("buildmesh://node/ID"));
     assert!(!brief.contains('\n'), "one system line in the history JSON");
 }
+
+fn conversation(prompt: &str) -> Vec<serde_json::Value> {
+    serde_json::from_str(prompt.split_once("Conversation JSON:\n").unwrap().1).unwrap()
+}
+
+#[test]
+fn prompt_keeps_the_latest_spawn_visible_when_history_exceeds_the_harness_limit() {
+    use serde_json::json;
+    let budget = 180_000;
+    let request = "spawn a node to move companion results to notifications";
+    let mut history = vec![json!({"role":"user","content":request})];
+    let nodes: Vec<_> = (0..2000)
+        .map(|id| json!({"id": id, "digest": "x".repeat(90)}))
+        .collect();
+    runner::record_step(
+        &mut history,
+        r#"{"tool":"get_fleet_overview"}"#.into(),
+        json!({"nodes": nodes}),
+        budget,
+    );
+    let prompt = runner::render_prompt(5, &mut history, budget).unwrap();
+    assert!(prompt.len() <= budget, "{} bytes", prompt.len());
+    let seen = conversation(&prompt);
+    let overview = &seen.last().unwrap()["content"];
+    assert_eq!(overview["truncated"], true, "{overview}");
+    assert!(overview["note"].as_str().unwrap().contains("narrow"));
+
+    let spawn = r#"{"tool":"spawn_worktree_nodes","mesh_id":65,"requests":[{"initial_prompt":"move companion results to notifications"}]}"#;
+    runner::record_step(
+        &mut history,
+        spawn.into(),
+        json!([{"node_id": 8391, "link": "buildmesh://node/8391"}]),
+        budget,
+    );
+    let prompt = runner::render_prompt(5, &mut history, budget).unwrap();
+    assert!(prompt.len() <= budget, "{} bytes", prompt.len());
+    let seen = conversation(&prompt);
+    assert_eq!(seen[0]["content"], request);
+    assert_eq!(seen[seen.len() - 2]["content"], spawn);
+    assert_eq!(seen[seen.len() - 1]["content"][0]["node_id"], 8391);
+}
+
+#[test]
+fn prompt_drops_the_oldest_results_first_across_a_long_task() {
+    use serde_json::json;
+    let budget = 180_000;
+    let mut history = vec![json!({"role":"user","content":"survey the fleet"})];
+    for step in 0..24 {
+        runner::record_step(
+            &mut history,
+            format!(r#"{{"tool":"inspect_node","node_id":{step}}}"#),
+            json!({"step": step, "transcript": "y".repeat(40_000)}),
+            budget,
+        );
+        let prompt = runner::render_prompt(5, &mut history, budget).unwrap();
+        assert!(
+            prompt.len() <= budget,
+            "step {step}: {} bytes",
+            prompt.len()
+        );
+        let seen = conversation(&prompt);
+        assert_eq!(seen.len(), 1 + 2 * (step + 1), "every action stays listed");
+        assert_eq!(seen.last().unwrap()["content"]["step"], step);
+        let kept: Vec<_> = seen[2..]
+            .iter()
+            .step_by(2)
+            .map(|result| result["content"].is_object())
+            .collect();
+        assert!(
+            kept.windows(2).all(|pair| pair[0] <= pair[1]),
+            "step {step}: a result is dropped only after every older one: {kept:?}"
+        );
+        assert!(
+            step < 4 || !kept[0],
+            "step {step}: an over-budget task drops the oldest result"
+        );
+    }
+}
+
+#[test]
+fn agy_companion_prompts_stay_below_antigravity_input_truncation() {
+    use crate::preferences::{
+        launch_configurations::{capture, LaunchOverrides},
+        AppPreferences,
+    };
+    let prefs = AppPreferences::default();
+    let plan = capture(&prefs, "agy", &LaunchOverrides::default()).unwrap();
+    let launch = crate::agent::background::resolve_plan(plan, &prefs).unwrap();
+    let antigravity_truncates_after = 192_000 - "<USER_REQUEST>\n".len();
+    assert!(
+        runner::prompt_budget(&launch) < antigravity_truncates_after,
+        "{}",
+        runner::prompt_budget(&launch)
+    );
+}
+
+#[test]
+fn a_task_never_spawns_the_same_request_twice() {
+    let prompt = |text: &str| tools::SpawnInput {
+        issue_number: None,
+        initial_prompt: Some(text.into()),
+        launch_config_id: None,
+    };
+    let issue = |number| tools::SpawnInput {
+        issue_number: Some(number),
+        initial_prompt: None,
+        launch_config_id: None,
+    };
+    let open = |number: i64| crate::services::github::wire::GitHubIssue {
+        number,
+        title: format!("Issue {number}"),
+        body: String::new(),
+        url: String::new(),
+        state: "open".into(),
+        labels: vec![],
+        blocked_by: vec![],
+        author: String::new(),
+    };
+    let mut ledger = tools::SpawnLedger::default();
+    ledger
+        .admit(vec![prompt("move companion results")], 5, &[])
+        .unwrap();
+    let error = ledger
+        .admit(vec![prompt("  move companion results\n")], 5, &[])
+        .unwrap_err();
+    assert!(error.contains("already requested"), "{error}");
+    assert!(!error.contains("spawned a node"), "{error}");
+    assert!(ledger
+        .check(&[prompt("move companion results")], 5)
+        .is_err());
+
+    let missing = ledger.admit(vec![issue(7)], 5, &[open(9)]).unwrap_err();
+    assert!(
+        missing.contains("not in the current open issue list"),
+        "{missing}"
+    );
+    let prepared = ledger.admit(vec![issue(7)], 5, &[open(7)]).unwrap();
+    assert_eq!(
+        prepared[0].1.as_deref(),
+        Some("Issue 7"),
+        "a failed lookup does not block a retry"
+    );
+
+    assert!(ledger
+        .admit(vec![issue(7), prompt("other")], 5, &[open(7)])
+        .is_err());
+    assert!(ledger
+        .admit(vec![issue(8), issue(8)], 5, &[open(8)])
+        .is_err());
+    assert_eq!(ledger.used, 2, "rejected requests reserve no budget");
+    ledger
+        .admit(vec![prompt("best of two"), prompt("best of two")], 5, &[])
+        .unwrap();
+    assert_eq!(ledger.used, 4);
+}
+
+#[test]
+fn prompt_keeps_the_latest_result_visible_at_an_argument_transport_limit() {
+    use serde_json::json;
+    let budget = 16_000;
+    let mut history = vec![
+        json!({"role":"system","content":runner::room_brief(65)}),
+        json!({"role":"user","content":"z".repeat(2_000)}),
+    ];
+    for step in 0..24 {
+        let rows: Vec<_> = (0..300).map(|row| json!({"\"q\"": row})).collect();
+        runner::record_step(
+            &mut history,
+            format!(r#"{{"tool":"list_nodes","status":"working","page":{step}}}"#),
+            json!([format!("step-{step}"), rows]),
+            budget,
+        );
+        let prompt = runner::render_prompt(5, &mut history, budget)
+            .unwrap_or_else(|error| panic!("step {step}: {error}"));
+        assert!(
+            prompt.len() <= budget,
+            "step {step}: {} bytes",
+            prompt.len()
+        );
+        let seen = conversation(&prompt);
+        assert_eq!(seen.len(), 2 + 2 * (step + 1), "every action stays listed");
+        assert!(
+            seen.last().unwrap()["content"]
+                .to_string()
+                .contains(&format!("step-{step}")),
+            "step {step}: the latest result stays visible"
+        );
+    }
+}

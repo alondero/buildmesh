@@ -157,6 +157,13 @@ pub(crate) fn resolve_plan(
 }
 
 impl BackgroundLaunch {
+    pub(crate) fn max_prompt_bytes(&self) -> Option<usize> {
+        self.recipe
+            .capability
+            .max_prompt_bytes
+            .map(|limit| limit as usize)
+    }
+
     pub(crate) fn command(
         &self,
         directory: &Path,
@@ -180,13 +187,16 @@ impl BackgroundLaunch {
         prompt: &str,
         claude: &crate::session_naming::ClaudeSearch,
     ) -> Result<std::process::Command, String> {
-        if self
+        if let Some(limit) = self
             .recipe
             .capability
             .max_prompt_bytes
-            .is_some_and(|limit| prompt.len() > limit as usize)
+            .filter(|limit| prompt.len() > *limit as usize)
         {
-            return Err("Background prompt exceeds the argument transport limit of 16000 bytes; select a stdin or file-backed harness".into());
+            return Err(match self.recipe.capability.prompt_input {
+                BackgroundPromptInput::Argument { .. } => format!("Background prompt exceeds the argument transport limit of {limit} bytes; select a stdin or file-backed harness"),
+                _ => format!("Background prompt exceeds this harness's input limit of {limit} bytes"),
+            });
         }
         for (path, content) in &self.recipe.project_files {
             crate::agent::managed_config::atomic_write(&directory.join(path), content)
@@ -741,7 +751,11 @@ mod tests {
         let mut plan = plan("agy");
         plan.harness.executable = Some(std::env::current_exe().unwrap());
         let launch = resolve_plan(plan, &AppPreferences::default()).unwrap();
-        assert_eq!(launch.recipe.capability.max_prompt_bytes, None);
+        assert_eq!(launch.recipe.capability.max_prompt_bytes, Some(180_000));
+        let error = launch
+            .command(directory.path(), &result, &"x".repeat(180_001))
+            .unwrap_err();
+        assert!(error.contains("input limit of 180000 bytes"), "{error}");
         let prompt = "first line\nquotes ' \" unicode snowman ☃";
         let input = launch.stdin_prompt(prompt);
         assert!(input.ends_with('\n'));
