@@ -723,6 +723,38 @@ the settled conditions directly, and
 and the removal of its `known-flakes.json` entry. The deferred-discovery
 sibling tests take the same event synchronization instead of polling.
 
+The three flakes recorded in #3182 are the same owner rule in three shapes.
+The Mesh Chat verify-smoke spec typed its reply with `pressSequentially`:
+one character at a time into a composer whose every keystroke
+re-renders it, so under load a character could land after the rest
+(`Use the existing parser.` arrived as `se the existing parser.U`). The
+spec now writes the reply with one `fill` and asserts the value before
+Enter, like every later send in the same spec; Playwright gates have no
+isolation path, so a `known-flakes.json` entry could never have covered
+it. The ui-shot critical-UX wait for `editor-save` inherited Playwright's
+30s default although the circuit editor is a `React.lazy` chunk whose
+first transform is the work being waited for: `LAZY_SURFACE_TIMEOUT_MS`
+is now 60s in `scripts/ui-shot-budgets.mjs` (priced from the
+20s Settings observation in #2876 and this >30s editor observation; the
+diagnostic for this change measured 368ms quiet and 1.9s under 168 busy
+CPU processes, so the overrun is host contention a CPU-only load does
+not reproduce), the editor wait names it, and the Settings test's own
+budget is now the navigation budget plus both lazy waits plus slack.
+The Rust `git_fetch_deadline` test gave git 4s to spawn, initialise and
+reach its HTTP transport before the deadline it asserts — 2 failed of 6
+runs under 72 busy CPU processes, each with the observer's 6s accept
+deadline expiring first — so it now runs on the production
+`SPAWN_FETCH_TIMEOUT` and the observer's accept and read deadlines are
+that fetch deadline plus 30s of slack. `vitest-browser-projects.test.ts`
+pins all three budgets and the absence of #3182 from
+`scripts/known-flakes.json`. Running that verify across midnight also
+exposed a fourth, pre-existing shape in the landing fixtures added by
+#3211: their “merged today” pull requests were dated by elapsed time
+alone, so in the early hours the glance's merged-today count was zero
+and the waits for it timed out; the fixtures now clamp those merges to
+just after the start of the current day (the digest counts a message
+only strictly after its since bound).
+
 Vite's ordinary optimizer cache lives in this worktree's `.tmp/vite`, outside
 the potentially shared `node_modules`. Each `ui-shot --serve` child instead gets
 a private directory under `.tmp/ui-shot-vite`, passed through

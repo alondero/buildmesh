@@ -3034,6 +3034,7 @@ test('new Vitest references to src-tauri are audited against the frontend-tests 
     "tests/unit/tauri-dev-config.test.ts: readFileSync(resolve(process.cwd(), 'src-tauri/tauri.dev.conf.json'), 'utf8'),",
     "tests/unit/test-bridge-auth.test.ts: path.resolve(__dirname, '..', '..', 'src-tauri', 'src', 'commands', 'test.rs'),",
     "tests/unit/test-bridge-auth.test.ts: path.resolve(__dirname, '..', '..', 'src-tauri', 'src', 'startup', 'mod.rs'),",
+    "tests/unit/vitest-browser-projects.test.ts: const rust = readFileSync(resolve(root, 'src-tauri/src/process_util_git_timeout_tests.rs'), 'utf8');",
   ]);
 
   // Every actual read of a src-tauri file/subpath identified across those lines must be covered by frontend-tests:
@@ -3057,6 +3058,7 @@ test('new Vitest references to src-tauri are audited against the frontend-tests 
     'src-tauri/src/commands/pty_output.rs',
     'src-tauri/src/agent/provider/adapters/opencode_attention_plugin.js',
     'src-tauri/src/agent/provider/adapters/opencode2_attention_plugin.ts',
+    'src-tauri/src/process_util_git_timeout_tests.rs',
   ]) {
     assert.ok(gateReads(frontendGate, readPath), `frontend-tests must read ${readPath}`);
   }

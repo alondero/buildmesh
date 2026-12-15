@@ -21,6 +21,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import vitestConfig from '../../vitest.config';
+import { LAZY_SURFACE_TIMEOUT_MS, STEP_SCRIPT_TIMEOUT_MS } from '../../scripts/ui-shot-budgets.mjs';
 
 const root = resolve(import.meta.dirname, '../..');
 
@@ -199,5 +200,46 @@ describe('spawn-configuration effort-test budget (issue #3180)', () => {
     const flakes = JSON.parse(readFileSync(resolve(root, 'scripts/known-flakes.json'), 'utf8')) as Record<string, number>;
     const listed = Object.entries(flakes).filter(([id, issue]) => issue === 3180 && id.startsWith(spawnFile));
     expect(listed).toEqual([]);
+  });
+});
+
+describe('recorded-flake budgets (issue #3182)', () => {
+  it('leaves all three #3182 tests out of known-flakes.json', () => {
+    const flakes = JSON.parse(readFileSync(resolve(root, 'scripts/known-flakes.json'), 'utf8')) as Record<string, number>;
+    const listed = Object.entries(flakes).filter(([id, issue]) => issue === 3182
+      || id.includes('keeps narrow workspaces')
+      || id.includes('git_fetch_deadline'));
+    expect(listed).toEqual([]);
+  });
+
+  it('writes the Mesh Chat reply with one deterministic fill, not per-character keystrokes', () => {
+    const spec = readFileSync(resolve(root, 'tests/e2e/mesh-chat-verify-smoke.spec.ts'), 'utf8');
+    expect(spec).not.toContain('pressSequentially');
+    expect(spec).toContain("await input.fill('@diff-panel-refactor Use the existing parser.');");
+    expect(spec).toContain("await expect(input).toHaveValue('@diff-panel-refactor Use the existing parser.');");
+  });
+
+  it('prices the circuit-editor lazy-surface wait above the Playwright default, inside the step budget', () => {
+    expect(LAZY_SURFACE_TIMEOUT_MS).toBeGreaterThan(30000);
+    expect(LAZY_SURFACE_TIMEOUT_MS).toBeLessThan(STEP_SCRIPT_TIMEOUT_MS);
+    const steps = readFileSync(resolve(root, 'tests/integration/ui-shot-critical-ux.steps.mjs'), 'utf8');
+    expect(steps).toContain("getByTestId('editor-save').waitFor({ state: 'visible', timeout: LAZY_SURFACE_TIMEOUT_MS })");
+    const settings = readFileSync(resolve(root, 'tests/integration/tauri-mock-settings.test.ts'), 'utf8');
+    expect(settings).toContain('NAVIGATION_TIMEOUT_MS + 2 * LAZY_SURFACE_TIMEOUT_MS');
+  });
+
+  it('keeps the Mesh Chat landing fixture merged PRs inside today after midnight', () => {
+    const steps = readFileSync(resolve(root, 'tests/integration/ui-shot-mesh-chat-landing.steps.mjs'), 'utf8');
+    expect(steps).toContain('Math.max(startOfToday + 1, now - pr.ago)');
+    const unit = readFileSync(resolve(root, 'tests/unit/mesh-chat-landing.test.tsx'), 'utf8');
+    expect(unit).toContain('Math.max(startOfToday + 1, now - 2 * HOUR)');
+    expect(unit).toContain('Math.max(startOfToday + 1, now - 1 * HOUR)');
+  });
+
+  it('gives the git fetch transport observer deadlines that outlive the fetch deadline', () => {
+    const rust = readFileSync(resolve(root, 'src-tauri/src/process_util_git_timeout_tests.rs'), 'utf8');
+    expect(rust).toContain('SPAWN_FETCH_TIMEOUT');
+    expect(rust).not.toContain('Duration::from_secs(4)');
+    expect(rust).toContain('fetch_deadline + OBSERVER_SLACK');
   });
 });

@@ -31,17 +31,18 @@ function scenario() {
     4: { number: 3217, title: 'test(probe): pin the 240px scroll surface', draft: true },
   };
   const merged = [
-    { number: 3213, title: 'docs(release): notes for 1.9.0', author: 'alondero', ago: 35 * minute },
-    { number: 3211, title: 'fix(wsl): convert paths through to_host_path in the file tree', author: 'alondero', ago: 80 * minute },
-    { number: 3209, title: 'test(frontend): stop the spawn-configuration effort test stacking timed waits', author: 'alondero', ago: 2 * hour },
-    { number: 3208, title: 'chore(rust): restore strict clippy baseline', author: 'alondero', ago: 2.6 * hour },
+    { number: 3213, title: 'docs(release): notes for 1.9.0', author: 'alondero', ago: 35 * minute, today: true },
+    { number: 3211, title: 'fix(wsl): convert paths through to_host_path in the file tree', author: 'alondero', ago: 80 * minute, today: true },
+    { number: 3209, title: 'test(frontend): stop the spawn-configuration effort test stacking timed waits', author: 'alondero', ago: 2 * hour, today: true },
+    { number: 3208, title: 'chore(rust): restore strict clippy baseline', author: 'alondero', ago: 2.6 * hour, today: true },
     { number: 3190, title: 'feat(circuits): queue reorder', author: 'alondero', ago: 30 * hour },
   ];
+  const startOfToday = new Date(now).setHours(0, 0, 0, 0);
   const pull = pr => ({
     number: pr.number, title: pr.title, body: '', url: `${repo}/pull/${pr.number}`, state: 'closed', draft: false,
     head_ref: `claude/pr-${pr.number}`, head_repo_owner: 'alondero', head_repo_clone_url: '', head_sha: '', author: pr.author,
     mergeable: null, mergeable_state: 'unknown', checks_state: null, review_decision: null,
-    ...(pr.ago === undefined ? {} : { merged_at: iso(now - pr.ago) }),
+    ...(pr.ago === undefined ? {} : { merged_at: iso(pr.today ? Math.max(startOfToday + 1, now - pr.ago) : now - pr.ago) }),
   });
   const run = (id, state, ago) => ({
     run: { id, circuit_id: 101, mesh_id: 1, source_agent_node_id: null, attention_dismissed_at: null, trigger_identity: `issue:${id}`,

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
+import { LAZY_SURFACE_TIMEOUT_MS } from '../../scripts/ui-shot-budgets.mjs';
 
 // Real frontend geometry and interaction, fixture IPC only. Run with ui-shot --mock --serve.
 export default async function ({ page, mock }) {
@@ -122,7 +123,7 @@ export default async function ({ page, mock }) {
     description: '', created_at: '', updated_at: '', graph_json: JSON.stringify(graph) });
   await mock.on('list_circuit_runs', []);
   await state('openCircuitEditor', 101);
-  await page.getByTestId('editor-save').waitFor();
+  await page.getByTestId('editor-save').waitFor({ state: 'visible', timeout: LAZY_SURFACE_TIMEOUT_MS });
   assert.equal(await page.getByTestId('circuit-palette').count(), 0);
   await page.getByTestId('toggle-node-palette').click();
   const palette = await page.getByTestId('circuit-palette').boundingBox();

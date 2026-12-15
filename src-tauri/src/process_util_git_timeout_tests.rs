@@ -4,6 +4,9 @@ use std::net::TcpListener;
 use std::thread;
 use std::time::{Duration, Instant};
 
+const FETCH_DEADLINE: Duration = crate::git::sync::SPAWN_FETCH_TIMEOUT;
+const OBSERVER_SLACK: Duration = Duration::from_secs(30);
+
 #[test]
 fn git_fetch_deadline_names_the_operation_and_closes_its_http_transport() {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -24,24 +27,30 @@ fn git_fetch_deadline_names_the_operation_and_closes_its_http_transport() {
         .with_ansi(false)
         .with_writer(log.reopen().unwrap())
         .finish();
-    let transport = thread::spawn(move || observe_http_transport(listener));
+    let transport = thread::spawn(move || observe_http_transport(listener, FETCH_DEADLINE));
     let result = tracing::subscriber::with_default(subscriber, || {
-        run_command_with_timeout(cmd, "git fetch", Duration::from_secs(4))
+        run_command_with_timeout(cmd, "git fetch", FETCH_DEADLINE)
     });
     transport.join().unwrap();
-    assert_eq!(result.unwrap_err(), "git fetch timed out after 4s");
+    assert_eq!(
+        result.unwrap_err(),
+        format!("git fetch timed out after {}s", FETCH_DEADLINE.as_secs())
+    );
 
     let log = std::fs::read_to_string(log.path()).unwrap();
     assert!(
-        log.contains(r#"Git subprocess deadline exceeded operation="fetch" timeout_ms=4000"#),
+        log.contains(&format!(
+            r#"Git subprocess deadline exceeded operation="fetch" timeout_ms={}"#,
+            FETCH_DEADLINE.as_millis()
+        )),
         "{log}"
     );
     assert!(!log.contains(&url), "{log}");
 }
 
-fn observe_http_transport(listener: TcpListener) {
+fn observe_http_transport(listener: TcpListener, fetch_deadline: Duration) {
     listener.set_nonblocking(true).unwrap();
-    let accept_deadline = Instant::now() + Duration::from_secs(6);
+    let accept_deadline = Instant::now() + fetch_deadline + OBSERVER_SLACK;
     let mut connection = loop {
         match listener.accept() {
             Ok((connection, _)) => break connection,
@@ -55,7 +64,7 @@ fn observe_http_transport(listener: TcpListener) {
     };
     connection.set_nonblocking(false).unwrap();
     connection
-        .set_read_timeout(Some(Duration::from_secs(10)))
+        .set_read_timeout(Some(fetch_deadline + OBSERVER_SLACK))
         .unwrap();
     let mut request = Vec::new();
     let closed = connection.read_to_end(&mut request);

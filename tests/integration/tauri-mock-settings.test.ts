@@ -57,7 +57,4 @@ it('renders Settings and prompt defaults in Chromium with the default mock IPC',
     if (browser) await closeBrowser(browser, { timeoutMs: 15000, graceMs: 15000 });
     if (server) await stopDevServer(server);
   }
-  // Navigation is the only phase that can legitimately need minutes on a cold
-  // Vite server; twice its budget leaves room for setup, interactions and
-  // bounded teardown.
-}, NAVIGATION_TIMEOUT_MS * 2);
+}, NAVIGATION_TIMEOUT_MS + 2 * LAZY_SURFACE_TIMEOUT_MS + 30000);

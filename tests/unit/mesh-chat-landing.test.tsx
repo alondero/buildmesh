@@ -377,8 +377,9 @@ describe('catching up', () => {
     markRoomRead(1, now - 3 * HOUR);
     postMessage(1, { id: 'old', at: now - 4 * HOUR, author: 'fix-terminal-blank', nodeId: 2, kind: 'node', text: 'Before you left' });
     postMessage(1, merged(40, now - 5 * HOUR));
-    postMessage(1, merged(41, now - 2 * HOUR));
-    postMessage(1, merged(42, now - 1 * HOUR));
+    const startOfToday = new Date(now).setHours(0, 0, 0, 0);
+    postMessage(1, merged(41, Math.max(startOfToday + 1, now - 2 * HOUR)));
+    postMessage(1, merged(42, Math.max(startOfToday + 1, now - 1 * HOUR)));
 
     render(<MeshChat />);
 

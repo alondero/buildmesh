@@ -66,15 +66,15 @@ test('Mesh Chat fills the canvas and keeps messages with the selected mesh acros
 
   await question.getByRole('button', { name: 'Reply to diff-panel-refactor' }).click();
   await expect(input).toHaveValue('@diff-panel-refactor ');
-  await input.pressSequentially('Use the existing parser.');
+  await input.fill('@diff-panel-refactor Use the existing parser.');
+  await expect(input).toHaveValue('@diff-panel-refactor Use the existing parser.');
   await input.press('Enter');
   await expect(log).toContainText('Use the existing parser.');
   await expect.poll(() => page.evaluate(() => (window as unknown as { __handovers: { targetNodeId: number; text: string }[] }).__handovers))
     .toEqual([{ targetNodeId: 2, text: 'Use the existing parser.', meshId: 1 }]);
   await expect.poll(() => page.evaluate(() => (window as unknown as { __companionCalls?: number }).__companionCalls ?? 0)).toBe(0);
 
-  await input.click();
-  await input.pressSequentially('@');
+  await input.fill('@');
   const menu = page.getByTestId('mesh-chat-mention-menu');
   await expect(menu).toBeVisible();
   await expect(menu).toContainText('Companion');

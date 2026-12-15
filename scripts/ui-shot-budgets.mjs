@@ -73,7 +73,7 @@ export const NAVIGATION_TIMEOUT_MS = 120000;
 /** Waiting for the app to mount something under `#root`, after navigation. */
 export const MOUNT_TIMEOUT_MS = 15000;
 
-export const LAZY_SURFACE_TIMEOUT_MS = 25000;
+export const LAZY_SURFACE_TIMEOUT_MS = 60000;
 
 /** Waiting for a step's selector to become visible. */
 export const ELEMENT_VISIBLE_TIMEOUT_MS = 10000;
