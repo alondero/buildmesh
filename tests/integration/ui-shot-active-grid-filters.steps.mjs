@@ -1,4 +1,5 @@
 import { expect } from '@playwright/test';
+import { ELEMENT_VISIBLE_TIMEOUT_MS, MOUNT_TIMEOUT_MS } from '../../scripts/ui-shot-budgets.mjs';
 
 const LONG_CONFIG_ID = 'launch/careful-reviewer-for-the-long-running-payment-migration-2026';
 const LONG_CONFIG_LABEL = 'Careful reviewer for the long-running payment migration';
@@ -16,6 +17,7 @@ export default async function ({ page }) {
       localStorage.setItem('buildmesh.grid-controls', JSON.stringify(payload));
     }, controls);
     await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.locator('#root > *').first().waitFor({ state: 'attached', timeout: MOUNT_TIMEOUT_MS });
   };
 
   const focusedLabel = () =>
@@ -26,7 +28,7 @@ export default async function ({ page }) {
   await expect(bar).toBeVisible();
   await expect(panel).toHaveCount(0);
   const providerChip = page.getByRole('button', { name: `Remove provider filter: ${LONG_CONFIG_LABEL}` });
-  await expect(providerChip).toBeVisible();
+  await expect(providerChip).toBeVisible({ timeout: ELEMENT_VISIBLE_TIMEOUT_MS });
   await expect(providerChip).toContainText(LONG_CONFIG_LABEL);
   await expect(bar).toContainText('0 of 3 nodes');
   expect(await providerChip.getAttribute('title')).toContain(LONG_CONFIG_ID);
@@ -80,7 +82,7 @@ export default async function ({ page }) {
   await expect(page.getByText('No nodes match')).toHaveCount(0);
 
   await persistAndReload({ searchQuery: '', provider: LONG_CONFIG_ID, status: null, sortBy: 'custom', sortDirection: 'asc' });
-  await expect(page.getByRole('button', { name: `Remove provider filter: ${LONG_CONFIG_LABEL}` })).toBeVisible();
+  await expect(page.getByRole('button', { name: `Remove provider filter: ${LONG_CONFIG_LABEL}` })).toBeVisible({ timeout: ELEMENT_VISIBLE_TIMEOUT_MS });
   await expect(bar).toContainText('0 of 3 nodes');
 
   console.log('PASS: persisted active grid filters are identifiable and removable without the popover at 900px');

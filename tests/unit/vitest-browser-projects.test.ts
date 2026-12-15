@@ -21,7 +21,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import vitestConfig from '../../vitest.config';
-import { LAZY_SURFACE_TIMEOUT_MS, STEP_SCRIPT_TIMEOUT_MS } from '../../scripts/ui-shot-budgets.mjs';
+import { ELEMENT_VISIBLE_TIMEOUT_MS, LAZY_SURFACE_TIMEOUT_MS, MOUNT_TIMEOUT_MS, STEP_SCRIPT_TIMEOUT_MS } from '../../scripts/ui-shot-budgets.mjs';
 
 const root = resolve(import.meta.dirname, '../..');
 
@@ -241,5 +241,15 @@ describe('recorded-flake budgets (issue #3182)', () => {
     expect(rust).toContain('SPAWN_FETCH_TIMEOUT');
     expect(rust).not.toContain('Duration::from_secs(4)');
     expect(rust).toContain('fetch_deadline + OBSERVER_SLACK');
+  });
+});
+
+describe('active grid filter chips after a reload', () => {
+  it('waits for the remount and the configuration label on the runner budgets, not the 5s default', () => {
+    const steps = readFileSync(resolve(root, 'tests/integration/ui-shot-active-grid-filters.steps.mjs'), 'utf8');
+    expect(steps).toContain("page.locator('#root > *').first().waitFor({ state: 'attached', timeout: MOUNT_TIMEOUT_MS })");
+    expect(steps.match(/Remove provider filter: \$\{LONG_CONFIG_LABEL\}` \}\)\)\.toBeVisible\(\{ timeout: ELEMENT_VISIBLE_TIMEOUT_MS \}\)/g)).toHaveLength(1);
+    expect(steps).toContain('await expect(providerChip).toBeVisible({ timeout: ELEMENT_VISIBLE_TIMEOUT_MS });');
+    expect(MOUNT_TIMEOUT_MS + ELEMENT_VISIBLE_TIMEOUT_MS).toBeLessThan(STEP_SCRIPT_TIMEOUT_MS);
   });
 });
