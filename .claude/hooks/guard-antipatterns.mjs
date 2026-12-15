@@ -39,7 +39,7 @@ const RULES = [
     message:
       "Calling .dispose() on an xterm.js terminal causes permanent terminal blanking. " +
       "TerminalManager is a singleton whose instances must survive React remounts. " +
-      "Only dispose when the agent node is actually deleted — if so, add `// allow-dispose` on that line.",
+      "Only dispose when the agent node is actually deleted or archived — if so, add `// allow-dispose` on that line.",
   },
   {
     id: "wsl-path-outside-env",

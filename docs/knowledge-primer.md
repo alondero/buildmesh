@@ -80,7 +80,7 @@ history back into this file.
 | Invariant | Owner / enforcement |
 |---|---|
 | Failed automatic launches stay `error`; explicit retry owns a new request. | [Agent Nodes](development/agent-nodes.md); `agent/spawn/reader_tests.rs` |
-| Terminal instances survive React remounts; dispose only when the node is deleted. | [Terminals](development/terminals.md); `check:agent` |
+| Terminal instances survive React remounts; dispose only when the node is deleted or archived. | [Terminals](development/terminals.md); `check:agent` |
 | Convert host/WSL paths through `env::to_host_path`. | [Windows](development/windows.md); `check:agent` |
 | Usage probes use typed token/HTTP paths rather than spawning a provider CLI. | [Providers](development/providers.md) |
 | Pass one DB connection through helpers, keep external I/O outside DB locks, and propagate reader-pool busy. | [Rust conventions](development/rust-conventions.md); DB seam tests |

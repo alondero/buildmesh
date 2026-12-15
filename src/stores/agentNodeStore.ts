@@ -17,6 +17,7 @@ import {
   type OptimisticSurface,
 } from '../lib/optimistic';
 import { attachAgentNodeListeners } from './agentNodeListeners';
+import { disposeTerminal } from '../components/Terminal/Terminal';
 
 import type { AgentNode } from '../types/generated/AgentNode';
 
@@ -168,6 +169,13 @@ export function createAgentNodeStore() {
         nodeErrors: errorsUnchanged ? prevErrors : nextErrors,
         loading: false,
       });
+      for (const [rawId, old] of Object.entries(oldById)) {
+        const id = Number(rawId);
+        const next = newById[id];
+        if (old.status !== 'archived' && (!next || next.status === 'archived')) {
+          disposeTerminal(id);
+        }
+      }
       lastFetchedAtMs = Date.now();
     } catch (e) {
       set({ error: formatError(e), loading: false });
@@ -260,6 +268,7 @@ export function createAgentNodeStore() {
         nodeErrors: nextErrors,
       };
     });
+    if (patch.status === 'archived') disposeTerminal(id);
   },
   patchCircuitOwnershipState: (runId, state) => {
     circuitOwnershipsRevision += 1;

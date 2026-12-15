@@ -368,6 +368,11 @@ describe('catching up', () => {
     event: 'pr', pr: { number, url: `${REPO}/pull/${number}`, title: `Merged work ${number}`, state: 'merged' }, text: `merged ${number}` });
 
   it('opens on what merged while the user was away, with links, and marks the first new message', () => {
+    const noon = new Date();
+    noon.setHours(12, 0, 0, 0);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(noon);
+    try {
     const now = Date.now();
     markRoomRead(1, now - 3 * HOUR);
     postMessage(1, { id: 'old', at: now - 4 * HOUR, author: 'fix-terminal-blank', nodeId: 2, kind: 'node', text: 'Before you left' });
@@ -389,6 +394,9 @@ describe('catching up', () => {
     const firstNew = within(log()).getByText('New').closest('div')!.parentElement!;
     expect(firstNew.contains(articles.find(a => a.getAttribute('data-testid') === 'chat-pr-merged-41')!)).toBe(true);
     expect(within(screen.getByRole('list', { name: 'Mesh at a glance' })).getByText('merged today', { exact: false })).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('stays out of the way after a short absence or when nothing happened', () => {

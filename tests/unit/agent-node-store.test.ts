@@ -521,6 +521,86 @@ describe('useAgentNodeStore', () => {
     });
   });
 
+  describe('archived terminal disposal (issue #3138)', () => {
+    it('disposes the terminal when a patch archives the node, keeping the archived row', () => {
+      const node = makeNode({ id: 5, status: 'running' });
+      seedAgentNodes([node]);
+
+      useAgentNodeStore.getState().patchAgentNode(5, { status: 'archived' });
+
+      expect(useAgentNodeStore.getState().nodesById[5]?.status).toBe('archived');
+      expect(mockDisposeTerminal).toHaveBeenCalledTimes(1);
+      expect(mockDisposeTerminal).toHaveBeenCalledWith(5);
+    });
+
+    it('does not dispose the terminal for a non-archived patch', () => {
+      seedAgentNodes([makeNode({ id: 5, status: 'running' })]);
+
+      useAgentNodeStore.getState().patchAgentNode(5, { status: 'awaiting_input' });
+
+      expect(mockDisposeTerminal).not.toHaveBeenCalled();
+    });
+
+    it('does not dispose the terminal when a patch restores an archived node', () => {
+      seedAgentNodes([makeNode({ id: 5, status: 'archived' })]);
+
+      useAgentNodeStore.getState().patchAgentNode(5, { status: 'suspended' });
+
+      expect(useAgentNodeStore.getState().nodesById[5]?.status).toBe('suspended');
+      expect(mockDisposeTerminal).not.toHaveBeenCalled();
+    });
+
+    it('disposes the terminal when fetch reconcile sees the node archived', async () => {
+      const node = makeNode({ id: 5, status: 'running' });
+      seedAgentNodes([node]);
+      mockInvoke.mockImplementation((command: string) => command === 'list_agent_nodes'
+        ? Promise.resolve([{ ...node, status: 'archived' }])
+        : Promise.resolve([]));
+
+      await useAgentNodeStore.getState().fetchAgentNodes();
+
+      expect(useAgentNodeStore.getState().nodesById[5]?.status).toBe('archived');
+      expect(mockDisposeTerminal).toHaveBeenCalledWith(5);
+    });
+
+    it('disposes the terminal when fetch reconcile drops the node from the active snapshot', async () => {
+      seedAgentNodes([makeNode({ id: 5, status: 'running' }), makeNode({ id: 6, status: 'running' })]);
+      mockInvoke.mockImplementation((command: string) => command === 'list_agent_nodes'
+        ? Promise.resolve([makeNode({ id: 6, status: 'running' })])
+        : Promise.resolve([]));
+
+      await useAgentNodeStore.getState().fetchAgentNodes();
+
+      expect(useAgentNodeStore.getState().nodesById[5]).toBeUndefined();
+      expect(mockDisposeTerminal).toHaveBeenCalledWith(5);
+      expect(mockDisposeTerminal).not.toHaveBeenCalledWith(6);
+    });
+
+    it('keeps the terminal when fetch keeps the node live', async () => {
+      const node = makeNode({ id: 5, status: 'running' });
+      seedAgentNodes([node]);
+      mockInvoke.mockImplementation((command: string) => command === 'list_agent_nodes'
+        ? Promise.resolve([node])
+        : Promise.resolve([]));
+
+      await useAgentNodeStore.getState().fetchAgentNodes();
+
+      expect(mockDisposeTerminal).not.toHaveBeenCalled();
+    });
+
+    it('does not dispose terminals when fetch fails', async () => {
+      seedAgentNodes([makeNode({ id: 5, status: 'running' })]);
+      mockInvoke.mockImplementation((command: string) => command === 'list_agent_nodes'
+        ? Promise.reject(new Error('db locked'))
+        : Promise.resolve([]));
+
+      await useAgentNodeStore.getState().fetchAgentNodes();
+
+      expect(useAgentNodeStore.getState().nodesById[5]?.status).toBe('running');
+      expect(mockDisposeTerminal).not.toHaveBeenCalled();
+    });
+  });
+
   describe('attention event handling via initAttentionListeners', () => {
     // initAttentionListeners uses a closure guard (listenersAttached) that only
     // registers once per process. We test all scenarios in one test to keep

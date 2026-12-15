@@ -148,7 +148,7 @@ engineering contract for their scope and limits; none proves behavior on its own
 
 | Rule | Source | Why it matters |
 |---|---|---|
-| Never call `.dispose()` on an xterm.js terminal unless the agent node is deleted | `.claude/hooks/guard-antipatterns.mjs` | Causes permanent terminal blanking — `TerminalManager` is a singleton, instances survive React remounts |
+| Never call `.dispose()` on an xterm.js terminal unless the agent node is deleted or archived | `.claude/hooks/guard-antipatterns.mjs` | Causes permanent terminal blanking — `TerminalManager` is a singleton, instances survive React remounts |
 | Never pass Linux/WSL paths to Windows-side APIs | `.claude/hooks/guard-antipatterns.mjs` | Use `env::to_host_path` (`src-tauri/src/env/host_path.rs`); build `\\wsl$\` paths only inside that module |
 | Never hand-declare a TS interface for a Rust wire type | CI drift-gate on `src/types/generated/` | Use `#[derive(TS)]` and import the generated type instead. Annotate 64-bit ints with `#[ts(as = "i32")]`. See *Shared Rust↔TS Types* in `docs/knowledge-primer.md` |
 | Inside a worktree, only edit paths under your worktree root | `.claude/hooks/guard-antipatterns.mjs` | Otherwise you silently edit the main checkout on a different branch |
