@@ -11,7 +11,7 @@ export default async function ({ page }) {
   const panel = page.locator('#grid-filter-panel');
 
   const persistAndReload = async (controls) => {
-    await page.evaluate((payload) => {
+    await page.addInitScript((payload) => {
       localStorage.setItem('buildmesh.scoped-search-migrated', '1');
       localStorage.setItem('buildmesh.view-mode', 'all');
       localStorage.setItem('buildmesh.grid-controls', JSON.stringify(payload));

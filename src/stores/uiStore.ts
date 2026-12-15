@@ -122,6 +122,7 @@ function loadGridControls(): GridControls {
 }
 
 function persistGridControls(controls: GridControls): void {
+  cancelPendingSearchPersist();
   const payload: PersistedGridControls = {
     searchQuery: controls.gridSearchQuery,
     provider: controls.gridProviderFilter,
@@ -137,13 +138,17 @@ function persistGridControls(controls: GridControls): void {
 
 const GRID_SEARCH_PERSIST_DEBOUNCE_MS = 300;
 let pendingSearchPersistTimer: ReturnType<typeof setTimeout> | null = null;
-function scheduleDebouncedSearchPersist(controls: GridControls): void {
+function cancelPendingSearchPersist(): void {
   if (pendingSearchPersistTimer !== null) {
     clearTimeout(pendingSearchPersistTimer);
+    pendingSearchPersistTimer = null;
   }
+}
+function scheduleDebouncedSearchPersist(current: () => GridControls): void {
+  cancelPendingSearchPersist();
   pendingSearchPersistTimer = setTimeout(() => {
     pendingSearchPersistTimer = null;
-    persistGridControls(controls);
+    persistGridControls(current());
   }, GRID_SEARCH_PERSIST_DEBOUNCE_MS);
 }
 export type DiffSource = 'head' | 'base' | 'pr';
@@ -433,7 +438,7 @@ export const useUIStore = create<UIState>((set, get) => {
     setGridSearchQuery: (query) => {
       if (get().gridSearchQuery === query) return;
       set({ gridSearchQuery: query });
-      scheduleDebouncedSearchPersist(get());
+      scheduleDebouncedSearchPersist(get);
     },
 
     setGridProviderFilter: (provider) => {

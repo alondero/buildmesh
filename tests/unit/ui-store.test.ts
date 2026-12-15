@@ -341,6 +341,31 @@ describe('useUIStore', () => {
         });
       });
 
+      it('a pending search write does not undo a filter chosen right after typing', () => {
+        vi.useFakeTimers();
+        try {
+          useUIStore.getState().setGridSearchQuery('auth');
+          useUIStore.getState().setGridProviderFilter('minimax');
+          vi.advanceTimersByTime(300);
+          expect(stored()).toMatchObject({ searchQuery: 'auth', provider: 'minimax' });
+        } finally {
+          vi.useRealTimers();
+        }
+      });
+
+      it('an immediate write cancels the pending search write', () => {
+        vi.useFakeTimers();
+        try {
+          useUIStore.getState().setGridSearchQuery('auth');
+          useUIStore.getState().setGridStatusFilter('running');
+          localStorage.setItem(KEY, 'written-elsewhere');
+          vi.advanceTimersByTime(300);
+          expect(localStorage.getItem(KEY)).toBe('written-elsewhere');
+        } finally {
+          vi.useRealTimers();
+        }
+      });
+
       it('does not touch localStorage on a same-value no-op', () => {
         useUIStore.setState({ gridSortBy: 'name' });
         localStorage.removeItem(KEY);
