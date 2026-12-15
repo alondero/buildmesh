@@ -1,17 +1,3 @@
-//! Time-and-size bounded coalescing of PTY read chunks (issue #1385).
-//!
-//! The OS PTY reader yields many small `&[u8]` slices during a build storm.
-//! Emitting each slice as its own IPC message is the bulk of the old
-//! Base64+JSON overhead. This batcher sits on a dedicated thread, drains a
-//! channel of raw chunks, and flushes when either:
-//!
-//! - [`FLUSH_BYTES`] have accumulated (four PTY fills — see [`PTY_READ_BUF`]), or
-//! - [`FLUSH_WINDOW`] has elapsed since the first byte of the batch (keeps
-//!   keystroke echo inside the issue's <16 ms interactive budget).
-//!
-//! Disconnect on the producer side always flushes whatever is buffered, so
-//! the last bytes of a session are not dropped.
-
 use std::sync::mpsc::{self, RecvTimeoutError, TryRecvError};
 use std::time::{Duration, Instant};
 
@@ -19,16 +5,8 @@ use std::time::{Duration, Instant};
 /// returns up to this many bytes in one OS read.
 pub const PTY_READ_BUF: usize = 8192;
 
-/// Cap on unflushed bytes before a batch is forced out. Four PTY fills
-/// (32 KiB) so a storm of *full* 8 KiB `read()`s actually coalesces
-/// instead of flushing on the first fill. Tiny interactive reads still
-/// flush on [`FLUSH_WINDOW`].
 pub const FLUSH_BYTES: usize = PTY_READ_BUF * 4;
 
-/// Maximum time a byte sits in the batcher before being dispatched.
-/// 8 ms is half a 60 Hz frame and well inside the <16 ms keystroke budget
-/// (the frontend `TerminalWriter` already skips `requestAnimationFrame`
-/// for ≤16-byte echoes — issue #1122).
 pub const FLUSH_WINDOW: Duration = Duration::from_millis(8);
 
 /// Bound on the reader→batcher queue. The sender blocks when full, which
@@ -62,6 +40,22 @@ pub fn with_batcher(
     let _ = batcher.join();
 }
 
+fn coalescing_deadline(
+    last_flush: Option<Instant>,
+    now: Instant,
+    window: Duration,
+) -> Option<Instant> {
+    match last_flush {
+        Some(flushed) if now.saturating_duration_since(flushed) < window => Some(flushed + window),
+        _ => None,
+    }
+}
+
+fn push_chunk(buf: &mut Vec<u8>, chunk: Vec<u8>, max_bytes: usize) {
+    buf.reserve(max_bytes.saturating_sub(buf.len()));
+    buf.extend_from_slice(&chunk);
+}
+
 /// Test-visible variant with injectable thresholds so the time-window
 /// test does not depend on the production 8 ms constant.
 pub fn drain_batched_with(
@@ -70,52 +64,73 @@ pub fn drain_batched_with(
     max_bytes: usize,
     mut on_batch: impl FnMut(Vec<u8>),
 ) {
+    let mut last_flush: Option<Instant> = None;
     loop {
         let first = match rx.recv() {
             Ok(chunk) => chunk,
             Err(_) => return,
         };
+        let coalescing_deadline = coalescing_deadline(last_flush, Instant::now(), window);
+
         // An isolated echo keeps its small read buffer. Reserve the bulk
         // budget only when another chunk actually arrives to coalesce.
         let mut buf = first;
-        let deadline = Instant::now() + window;
 
-        loop {
-            if buf.len() >= max_bytes {
-                break;
-            }
-            let chunk = match rx.try_recv() {
-                Ok(chunk) => chunk,
-                Err(TryRecvError::Disconnected) => {
-                    on_batch(buf);
-                    return;
-                }
-                Err(TryRecvError::Empty) => {
-                    let remaining = deadline.saturating_duration_since(Instant::now());
-                    if remaining.is_zero() {
+        match coalescing_deadline {
+            None => {
+                loop {
+                    if buf.len() >= max_bytes {
                         break;
                     }
-                    match rx.recv_timeout(remaining) {
-                        Ok(chunk) => chunk,
-                        Err(RecvTimeoutError::Timeout) => break,
-                        Err(RecvTimeoutError::Disconnected) => {
+                    match rx.try_recv() {
+                        Ok(chunk) => push_chunk(&mut buf, chunk, max_bytes),
+                        Err(TryRecvError::Empty) => break,
+                        Err(TryRecvError::Disconnected) => {
                             on_batch(buf);
                             return;
                         }
                     }
                 }
-            };
-            buf.reserve(max_bytes.saturating_sub(buf.len()));
-            buf.extend_from_slice(&chunk);
+                last_flush = Some(Instant::now());
+                on_batch(buf);
+            }
+            Some(deadline) => {
+                loop {
+                    if buf.len() >= max_bytes {
+                        break;
+                    }
+                    match rx.try_recv() {
+                        Ok(chunk) => push_chunk(&mut buf, chunk, max_bytes),
+                        Err(TryRecvError::Disconnected) => {
+                            on_batch(buf);
+                            return;
+                        }
+                        Err(TryRecvError::Empty) => {
+                            let remaining = deadline.saturating_duration_since(Instant::now());
+                            if remaining.is_zero() {
+                                break;
+                            }
+                            match rx.recv_timeout(remaining) {
+                                Ok(chunk) => push_chunk(&mut buf, chunk, max_bytes),
+                                Err(RecvTimeoutError::Timeout) => break,
+                                Err(RecvTimeoutError::Disconnected) => {
+                                    on_batch(buf);
+                                    return;
+                                }
+                            }
+                        }
+                    }
+                }
+                last_flush = Some(Instant::now());
+                on_batch(buf);
+            }
         }
-        on_batch(buf);
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::thread;
     use std::time::Duration;
 
     fn collect(rx: mpsc::Receiver<Vec<u8>>, window: Duration, max_bytes: usize) -> Vec<Vec<u8>> {
@@ -246,40 +261,8 @@ mod tests {
             .collect::<Vec<_>>();
         assert_eq!(batches, vec![first, vec![5; PTY_READ_BUF]]);
     }
-
-    #[test]
-    fn time_window_flushes_an_isolated_chunk_without_waiting_for_more() {
-        let (tx, rx) = mpsc::sync_channel(8);
-        let (flushed_tx, flushed_rx) = mpsc::channel();
-        let handle = thread::spawn(move || {
-            drain_batched_with(rx, Duration::from_millis(20), 4096, |batch| {
-                let _ = flushed_tx.send(batch);
-            })
-        });
-
-        tx.send(b"a".to_vec()).unwrap();
-        // Wait for the batcher to flush "a" on its own, and only then send
-        // "b". The test used to sleep 80 ms and assume the batcher thread had
-        // run and expired its 20 ms window by then; a starved thread read "a"
-        // late, found "b" already queued inside the window, and coalesced
-        // them. This is a handshake, so scheduling delay cannot change the
-        // outcome. If the batcher waited for more data instead of flushing on
-        // the window, "a" would never arrive and this times out (the 5 s is a
-        // hang detector, not a performance bound).
-        let first = flushed_rx
-            .recv_timeout(Duration::from_secs(5))
-            .expect("an isolated chunk must flush on the time window without more input");
-        assert_eq!(first, b"a".to_vec());
-
-        tx.send(b"b".to_vec()).unwrap();
-        drop(tx);
-        handle.join().expect("batcher thread");
-
-        let rest: Vec<Vec<u8>> = flushed_rx.try_iter().collect();
-        assert_eq!(
-            rest,
-            vec![b"b".to_vec()],
-            "isolated chunks separated by more than the window must not coalesce"
-        );
-    }
 }
+
+#[cfg(test)]
+#[path = "batch_tests.rs"]
+mod batch_output_tests;
