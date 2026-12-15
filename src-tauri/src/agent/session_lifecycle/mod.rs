@@ -930,6 +930,36 @@ pub fn on_pty_eof_suspended(
     Ok(())
 }
 
+pub fn on_killed(
+    sink: &dyn SessionLifecycleSink,
+    node_id: i64,
+    person_submits_prompts: bool,
+) -> Result<(), String> {
+    if !person_submits_prompts {
+        return on_idle(sink, node_id);
+    }
+    let mut payload = LifecycleChangedPayload::new(
+        node_id,
+        LifecycleKind::ProcessIdle,
+        SessionStatus::Suspended,
+        &HookSignalDetail::default(),
+        "no live agent process; a person resumes it",
+    );
+    if sink.commit_lifecycle(&mut payload, &[])? {
+        sink.emit_lifecycle_changed(payload);
+    }
+    Ok(())
+}
+
+pub(crate) fn node_person_submits_prompts(node_id: i64) -> bool {
+    db::get_agent_node_by_id(node_id).ok().is_some_and(|node| {
+        crate::agent::provider::resolve_node_provider(&node)
+            .adapter()
+            .descriptor()
+            .person_submits_prompts
+    })
+}
+
 #[cfg(test)]
 #[path = "person_exit_tests.rs"]
 mod person_exit_tests;

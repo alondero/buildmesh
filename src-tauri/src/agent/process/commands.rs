@@ -517,8 +517,12 @@ pub(crate) fn kill_agent_blocking(session_id: i64) -> Result<(), String> {
     // Routes through SessionLifecycle (issue #132). `DbOnlySink` because
     // the blocking core has no `AppHandle` — kill is silent on the
     // attention channel anyway (no `attention-cleared` emit here).
-    session_lifecycle::on_idle(&session_lifecycle::DbOnlySink, session_id)
-        .map_err(|e| e.to_string())?;
+    session_lifecycle::on_killed(
+        &session_lifecycle::DbOnlySink,
+        session_id,
+        session_lifecycle::node_person_submits_prompts(session_id),
+    )
+    .map_err(|e| e.to_string())?;
     Ok(())
 }
 
@@ -526,3 +530,7 @@ pub(crate) fn kill_agent_blocking(session_id: i64) -> Result<(), String> {
 pub async fn is_agent_running(session_id: i64) -> bool {
     PROCESS_REGISTRY.is_alive(&session_id)
 }
+
+#[cfg(test)]
+#[path = "commands_kill_tests.rs"]
+mod kill_tests;

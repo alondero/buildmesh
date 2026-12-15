@@ -19,3 +19,14 @@ fn a_clean_exit_of_a_person_driven_harness_suspends_the_node() {
         Some("chat-1")
     );
 }
+
+#[test]
+fn a_kill_suspends_a_person_driven_harness_and_idles_the_rest() {
+    let sink = RecordingSink::new();
+    on_killed(&sink, 7, true).unwrap();
+    assert_eq!(*sink.writes(), vec![(7, SessionStatus::Suspended)]);
+
+    let sink = RecordingSink::new();
+    on_killed(&sink, 7, false).unwrap();
+    assert_eq!(*sink.writes(), vec![(7, SessionStatus::Idle)]);
+}

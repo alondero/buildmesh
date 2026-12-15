@@ -58,8 +58,8 @@ person is using:
    and the MCP `spawn_node` tool, which agents call, refuse a
    `person_submits_prompts` harness with HTTP 403 `person_starts_session`.
    Buildmesh does not resume Freebuff by itself when it restarts
-   (`auto_resume_on_startup` is false), and when the person exits Freebuff the
-   node is marked suspended rather than idle, because an idle node is started
+   (`auto_resume_on_startup` is false), and when the person exits Freebuff or
+   Buildmesh stops its process the node is marked suspended rather than idle, because an idle node is started
    again automatically by its terminal. Either way the node waits for the
    person to resume it. The phone's create route and the desktop launch menus are
    used by a person and still start Freebuff.
