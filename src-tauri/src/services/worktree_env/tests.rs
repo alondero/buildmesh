@@ -495,3 +495,18 @@ fn a_root_node_receives_no_setup_and_no_variables() {
     assert!(variables.is_empty());
     assert!(variables_for_node(&node).is_empty());
 }
+
+#[test]
+fn buildmesh_owned_variables_replace_values_inherited_from_an_outer_node() {
+    let mut cmd = portable_pty::CommandBuilder::new("agent");
+    cmd.env(PORT_VARIABLE, "21120");
+    cmd.env(SLOT_VARIABLE, "7");
+    let resolved = node_variables(&environment(Vec::new()), slot(1));
+    apply_to_command(&mut cmd, crate::models::EnvType::Windows, &resolved);
+    assert_eq!(
+        cmd.get_env(PORT_VARIABLE).unwrap().to_string_lossy(),
+        slot(1).first_port().to_string(),
+        "an agent must get its own port block, not the one of the node that started Buildmesh"
+    );
+    assert_eq!(cmd.get_env(SLOT_VARIABLE).unwrap().to_string_lossy(), "1");
+}

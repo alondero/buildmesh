@@ -200,7 +200,7 @@ pub fn apply_to_command(
 ) {
     let mut added: Vec<&str> = Vec::new();
     for variable in variables {
-        if cmd.get_env(&variable.name).is_some() {
+        if !variable.built_in && cmd.get_env(&variable.name).is_some() {
             continue;
         }
         cmd.env(&variable.name, &variable.value);
