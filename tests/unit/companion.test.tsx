@@ -54,14 +54,25 @@ describe('Companion Omnibar', () => {
     expect(screen.queryByText(/Ask Companion/)).toBeNull();
   });
 
-  it('closing and reopening preserves the running task', () => {
+  it('closing keeps the task running and reopening shows the command search', () => {
     useCompanionStore.setState({ task: task(), visible: true });
     render(<CommandOmnibar />);
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(useCompanionStore.getState().task?.status).toBe('running');
     act(() => useUIStore.getState().openOmnibar('files'));
-    expect(screen.getByText('Read fleet')).toBeTruthy();
+    expect(screen.getByRole('combobox')).toBeTruthy();
+    expect(screen.queryByTestId('companion-mode')).toBeNull();
+  });
+
+  it('reopening after a finished task shows the command search, not the old answer', () => {
+    useCompanionStore.setState({ task: task({ status: 'completed', response: 'All nodes healthy.' }), visible: true });
+    render(<CommandOmnibar />);
+    expect(screen.getByText('All nodes healthy.')).toBeTruthy();
+    act(() => useUIStore.getState().closeOmnibar());
+    act(() => useUIStore.getState().openOmnibar('commands'));
+    expect(screen.getByRole('combobox')).toBeTruthy();
+    expect(screen.queryByText('All nodes healthy.')).toBeNull();
   });
 
   it('focuses confirmation and rejects on Escape without dismissing', async () => {

@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { CompanionPill } from '../../src/components/TitleBar/CompanionPill';
-import { initializeCompanion, reportCompanionError, useCompanionStore } from '../../src/stores/companionStore';
+import { initializeCompanion, reportCompanionError, summarizeCompanionResponse, useCompanionStore } from '../../src/stores/companionStore';
 import { useToastStore } from '../../src/stores/toastStore';
+import { useUIStore } from '../../src/stores/uiStore';
 import type { CompanionTask } from '../../src/types/generated/CompanionTask';
 
 const events = vi.hoisted(() => new Map<string, (event: { payload: CompanionTask }) => void>());
@@ -62,6 +63,46 @@ describe('Companion title-bar pill', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cancel Companion task' }));
     await act(async () => {});
     expect(api.cancelCompanionTask).toHaveBeenCalledWith('one');
+  });
+
+  it('reopens live progress in the Omnibar from the pill', () => {
+    useCompanionStore.setState({ task: task() });
+    render(<CompanionPill />);
+    fireEvent.click(screen.getByText(/Companion · 1 steps/));
+    expect(useCompanionStore.getState().visible).toBe(true);
+    expect(useUIStore.getState().omnibarOpen).toBe(true);
+    act(() => useUIStore.getState().closeOmnibar());
+    expect(useCompanionStore.getState().visible).toBe(false);
+  });
+
+  it('toasts a summary of the answer when a task completes', async () => {
+    await initializeCompanion();
+    useCompanionStore.setState({ task: task() });
+    act(() => events.get('companion://completed')!({
+      payload: task({
+        status: 'completed', revision: 2,
+        response: '## Fleet\n\n**Two** nodes need you: [alpha](buildmesh://node/4) and `beta`.\n\n| Node | State |\n|---|---|\n| alpha | waiting |',
+      }),
+    }));
+    const message = 'Fleet Two nodes need you: alpha and beta. Node State alpha waiting';
+    expect(useToastStore.getState().toasts).toMatchObject([{ provider: 'Companion', message, severity: 'info' }]);
+    expect(useToastStore.getState().notifications).toMatchObject([{ provider: 'Companion', message, read: false }]);
+  });
+
+  it('keeps identifiers and inline dashes while dropping list markers', () => {
+    expect(summarizeCompanionResponse('- `fix_login_flow` - waiting on _review_\n1. __node_42__ done\n> quoted'))
+      .toBe('fix_login_flow - waiting on review node_42 done quoted');
+  });
+
+  it('shortens a long answer in the toast', async () => {
+    await initializeCompanion();
+    useCompanionStore.setState({ task: task() });
+    act(() => events.get('companion://completed')!({
+      payload: task({ status: 'completed', revision: 2, response: 'word '.repeat(200) }),
+    }));
+    const message = useToastStore.getState().toasts[0].message;
+    expect(message.length).toBeLessThanOrEqual(280);
+    expect(message.endsWith('…')).toBe(true);
   });
 
   it.each(['confirming', 'cancelling'])('still shows the pill while %s', status => {

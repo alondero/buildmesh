@@ -62,6 +62,36 @@ export const useCompanionStore = create<CompanionStore>((set, get) => ({
   },
 }));
 
+useUIStore.subscribe((state, previous) => {
+  if (previous.omnibarOpen && !state.omnibarOpen && useCompanionStore.getState().visible) {
+    useCompanionStore.setState({ visible: false });
+  }
+});
+
+const TOAST_SUMMARY_LIMIT = 280;
+
+export function summarizeCompanionResponse(markdown: string): string {
+  const text = markdown
+    .replace(/```[\s\S]*?```/g, ' ')
+    .split('\n')
+    .filter(line => !/^\s*\|?\s*:?-{3,}/.test(line))
+    .map(line => line.replace(/^\s*(?:#{1,6}|>|[-*+]|\d+\.)\s+/, ''))
+    .join(' ')
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/[*`~]+/g, '')
+    .replace(/(^|[^\w])_{1,2}(?=\w)|(?<=\w)_{1,2}(?=[^\w]|$)/g, '$1')
+    .replace(/\|/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return text.length <= TOAST_SUMMARY_LIMIT ? text : `${text.slice(0, TOAST_SUMMARY_LIMIT - 1).trimEnd()}…`;
+}
+
+function outcomeMessage(task: CompanionTask): string {
+  if (task.error) return task.error;
+  const summary = task.response ? summarizeCompanionResponse(task.response) : '';
+  return summary || `Companion task ${task.status}`;
+}
+
 export function reportCompanionError(error: unknown): void {
   const message = formatError(error);
   useCompanionStore.setState({ error: message });
@@ -79,7 +109,7 @@ export function initializeCompanion(): Promise<void> {
           const previous = useCompanionStore.getState().task;
           const accepted = useCompanionStore.getState().adopt(payload);
           if (accepted && (event === 'companion://completed' || event === 'companion://error') && previous?.status !== payload.status) {
-            addToast('Companion', payload.error ?? `Companion task ${payload.status}`, payload.error ? 'error' : 'info');
+            addToast('Companion', outcomeMessage(payload), payload.error ? 'error' : 'info');
           }
         }));
       }
