@@ -59,8 +59,10 @@
 //! respects the project's hard rule against subprocess work while holding a
 //! DB connection or writer mutex.
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
+
+use sha2::{Digest, Sha256};
 
 use crate::env;
 use crate::services::transcript_reader::adapter::{LocateCtx, TranscriptAdapter};
@@ -188,6 +190,22 @@ fn extract_muse_tool_calls(value: Option<&serde_json::Value>) -> Vec<ToolCall> {
         .collect()
 }
 
+fn paired_prompt_seen(
+    active_prompts: &mut HashMap<String, String>,
+    run_id: Option<&str>,
+    prompt: &str,
+) -> bool {
+    let Some(run_id) = run_id else {
+        return false;
+    };
+    let fingerprint = hex::encode(Sha256::digest(prompt.as_bytes()));
+    if active_prompts.get(run_id) == Some(&fingerprint) {
+        return true;
+    }
+    active_prompts.insert(run_id.to_string(), fingerprint);
+    false
+}
+
 /// Parse Muse session.jsonl lines into logical turns, honouring the same
 /// [`Parsed`] contract as every other harness parser: rolling `keep`-
 /// bounded turn window, whole-stream `last_assistant_message` tracking,
@@ -218,6 +236,7 @@ pub(crate) fn parse_muse_turns_with_text_limit(
     // assistant turn" — either we just emitted a user turn, or we never
     // saw an assistant line yet.
     let mut open_message_id: Option<String> = None;
+    let mut active_prompts: HashMap<String, String> = HashMap::new();
     for line in lines {
         if line.trim().is_empty() {
             continue;
@@ -239,6 +258,10 @@ pub(crate) fn parse_muse_turns_with_text_limit(
             saw_malformed = true;
             continue;
         };
+        let run_id = value
+            .pointer("/payload/run_id")
+            .and_then(|id| id.as_str())
+            .or_else(|| event.get("run_id").and_then(|id| id.as_str()));
         match kind {
             // --- User turns --------------------------------------------------
             "user_prompt_display" => {
@@ -247,6 +270,9 @@ pub(crate) fn parse_muse_turns_with_text_limit(
                     continue;
                 };
                 if prompt.trim().is_empty() {
+                    continue;
+                }
+                if paired_prompt_seen(&mut active_prompts, run_id, prompt) {
                     continue;
                 }
                 // A user turn closes any open assistant coalescing window.
@@ -273,6 +299,9 @@ pub(crate) fn parse_muse_turns_with_text_limit(
                     continue;
                 };
                 if prompt.trim().is_empty() {
+                    continue;
+                }
+                if paired_prompt_seen(&mut active_prompts, run_id, prompt) {
                     continue;
                 }
                 open_message_id = None;
@@ -329,6 +358,11 @@ pub(crate) fn parse_muse_turns_with_text_limit(
                 // issue can add a follow-up that surfaces a decoded
                 // preview, with a dedicated redaction audit). Mirrors the
                 // AGY "graceful failure on unknown event types" rule.
+            }
+            "terminal" => {
+                if let Some(run_id) = run_id {
+                    active_prompts.remove(run_id);
+                }
             }
             "output" | "tool_result_batch_committed" => {
                 // Tool execution output / tool result batches are not
@@ -928,3 +962,7 @@ mod file_contract_tests {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "muse_prompt_tests.rs"]
+mod prompt_tests;

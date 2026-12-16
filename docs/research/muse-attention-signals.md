@@ -273,6 +273,12 @@ Recording counts from the same exhaustive scan: `run/started` **788**, `run/term
 **78** each; `run/user_prompt_display` **59**. `user_input_prompt_requested` and
 `user_input_prompt_settled` appear **2** times each, paired one-to-one.
 
+The `run/...` classification is structural: these records use `payload.kind == "run"` and carry
+the run's `payload.run_id`, matching the examples above. A prompt-bearing `started` and a
+`user_prompt_display` for the same submission can therefore be paired by `(run_id, prompt)`;
+prompt text alone is not a safe deduplication key because the user can deliberately submit the
+same text again in a later run.
+
 On approvals, this corpus is neutral rather than corrective: the enumeration found **no
 approval-shaped record type at all** — not `approval/requested`, not a `permission.requested`
 equivalent — even though 22 of the top-level logs here ran in `security_mode == "normal"`. So
