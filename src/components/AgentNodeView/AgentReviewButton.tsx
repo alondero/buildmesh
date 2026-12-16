@@ -24,7 +24,7 @@ const reviewFieldClass = 'mt-1 block min-h-8 rounded-md border border-border-def
 
 /** `label` is visible text beside the icon; the accessible name stays fixed. */
 export function AgentReviewButton({ node, providerList, label }: { node: AgentNode; providerList: SpawnOption[]; label?: string }) {
-  const [open, setOpen] = useState(false);
+  const [openMode, setOpenMode] = useState<'form' | 'unavailable' | null>(null);
   const [rounds, setRounds] = useState(3);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -33,9 +33,12 @@ export function AgentReviewButton({ node, providerList, label }: { node: AgentNo
   const [reviewerProvider, setReviewerProvider] = useState('');
   const [reviewerLoginId, setReviewerLoginId] = useState<string | undefined>();
   const titleId = useId();
+  const reasonId = useId();
   const workflowRef = useRef<HTMLSelectElement>(null);
+  const changesRef = useRef<HTMLButtonElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
-  const close = () => { if (!busy) setOpen(false); };
+  const open = openMode !== null;
+  const close = () => { if (!busy) setOpenMode(null); };
   const selectedLogin = useHarnessLogins(Boolean(reviewerLoginId)).find(login => login.id === reviewerLoginId);
   // The very Spawn Menu every other surface renders (ADR-0016): harness parents
   // with their saved Launch Configurations in the disclosure. Terminal is not an
@@ -78,11 +81,14 @@ export function AgentReviewButton({ node, providerList, label }: { node: AgentNo
   const circuitBlocked = blocksReviewCircuit(node.provider);
   const eligible = !circuitBlocked && (statusEligible || processAlive);
   const blockedReason = circuitBlocked
-    ? "This harness cannot run a review circuit: Buildmesh cannot tell when it finishes a turn, so the review would wait forever for a verdict."
+    ? 'This harness cannot report turn completion, so Buildmesh cannot run an automatic review here.'
     : null;
+  const unavailable = !activeOwnership && !eligible;
+  const unavailableReason = blockedReason ?? 'Resume this agent before starting a review.';
+  const canInspectChanges = node.status !== 'archived';
 
   useEffect(() => {
-    if (!open) return;
+    if (openMode !== 'form') return;
     let cancelled = false;
     listCircuits(node.mesh_id).then(rows => {
       if (cancelled) return;
@@ -95,7 +101,7 @@ export function AgentReviewButton({ node, providerList, label }: { node: AgentNo
       }));
     }).catch(reason => { if (!cancelled) setError(String(reason)); });
     return () => { cancelled = true; };
-  }, [open, node.mesh_id]);
+  }, [openMode, node.mesh_id]);
 
   function showRun() {
     enterMesh(node.mesh_id, { nodeId: node.id, probeTab: 'circuits' });
@@ -126,7 +132,7 @@ export function AgentReviewButton({ node, providerList, label }: { node: AgentNo
         circuitId === null ? reviewerProvider || null : null,
         circuitId === null ? reviewerLoginId : undefined,
       );
-      setOpen(false);
+      setOpenMode(null);
       showRun();
     } catch (reason) {
       setError(String(reason));
@@ -141,7 +147,7 @@ export function AgentReviewButton({ node, providerList, label }: { node: AgentNo
     setError(null);
     try {
       await cancelCircuitRun(activeOwnership.run_id);
-      setOpen(false);
+      setOpenMode(null);
     } catch (reason) {
       setError(String(reason));
     } finally {
@@ -155,31 +161,47 @@ export function AgentReviewButton({ node, providerList, label }: { node: AgentNo
         3.94:1 on the audited Mesh and 3.45:1 at worst. The icon inherits the
         same colour, so the control still reads as the violet agent action. */}
     <button type="button"
-      aria-label="Start review or circuit"
-      title={!activeOwnership && !eligible ? blockedReason ?? 'Resume this agent before starting a review.' : 'Start review or circuit'}
-      disabled={!activeOwnership && !eligible}
-      onClick={() => { setReviewerProvider(''); setReviewerLoginId(undefined); setOpen(true); }}
-      className={`inline-flex h-6 min-w-6 items-center justify-center gap-1 rounded-md text-accent-violet-strong hover:bg-accent-violet/15 disabled:opacity-40 ${label ? 'px-1.5 text-label font-medium' : 'p-1'}`}
+      aria-label={unavailable ? 'Review unavailable — explain why' : 'Start review or circuit'}
+      title={unavailable ? unavailableReason : 'Start review or circuit'}
+      aria-disabled={unavailable || undefined}
+      aria-describedby={unavailable ? reasonId : undefined}
+      onClick={() => {
+        if (unavailable) {
+          setOpenMode('unavailable');
+          return;
+        }
+        setReviewerProvider('');
+        setReviewerLoginId(undefined);
+        setOpenMode('form');
+      }}
+      className={`inline-flex h-6 min-w-6 items-center justify-center gap-1 rounded-md text-accent-violet-strong hover:bg-accent-violet/15 aria-disabled:opacity-40 ${label ? 'px-1.5 text-label font-medium' : 'p-1'}`}
     ><CircuitsIcon className="h-3 w-3 shrink-0" strokeWidth={2} />{label}</button>
+    {unavailable && openMode === null && <span id={reasonId} className="sr-only">{unavailableReason}</span>}
     {open && (
-      <Modal onClose={close} defaultFocusRef={workflowRef} labelledBy={titleId} maxWidth="max-w-2xl"
+      <Modal onClose={close} defaultFocusRef={openMode === 'unavailable' ? changesRef : workflowRef} labelledBy={titleId}
+        describedBy={openMode === 'unavailable' ? reasonId : undefined} maxWidth="max-w-2xl"
         className="flex max-h-[calc(100dvh-32px)] flex-col">
         <header className="flex shrink-0 items-start justify-between gap-3 border-b border-border-subtle px-4 py-3">
           <div className="min-w-0">
-            <h2 id={titleId} className="text-lg font-semibold">Start review or circuit</h2>
+            <h2 id={titleId} className="text-lg font-semibold">{openMode === 'unavailable' ? 'Review unavailable' : 'Start review or circuit'}</h2>
             <p className="line-clamp-2 text-meta text-text-secondary wrap-anywhere" title={node.name}>{node.name}</p>
           </div>
           <ModalCloseButton onClose={close} />
         </header>
         <div className="min-h-0 space-y-4 overflow-y-auto overscroll-contain px-4 py-3">
-          {activeOwnership ? <>
+          {openMode === 'unavailable' ? <>
+            <p id={reasonId} className="text-label text-text-secondary">{unavailableReason}</p>
+            {canInspectChanges && <p className="text-meta text-text-secondary">
+              Open Agent Changes to inspect the work yourself. No review circuit will start.
+            </p>}
+          </> : activeOwnership ? <>
             <p className="text-label text-text-secondary">
               This agent is already controlled by Circuit #{activeOwnership.run_id} ({activeOwnership.state}).
             </p>
             <div className="flex flex-wrap gap-2">
               <button type="button" className="min-h-8 rounded-md border border-border-strong px-3 py-1.5 text-meta text-accent-violet-strong hover:bg-bg-card-hover"
                 onClick={() => {
-                  setOpen(false);
+                  setOpenMode(null);
                   revealRun(node.mesh_id, activeOwnership.run_id);
                 }}>
                 View circuit run #{activeOwnership.run_id}
@@ -235,17 +257,28 @@ export function AgentReviewButton({ node, providerList, label }: { node: AgentNo
           </>}
         </div>
         <footer className="shrink-0 space-y-2 border-t border-border-subtle px-4 py-3">
-          {error && <p role="alert" tabIndex={0} className="max-h-[25dvh] overflow-y-auto text-meta text-status-error wrap-anywhere">{error}</p>}
-          <div className="flex flex-wrap justify-end gap-2">
-            <button type="button" disabled={busy} onClick={close}
-              className="min-h-8 rounded-md border border-border-strong px-3 py-1.5 text-label text-text-secondary hover:bg-bg-card-hover hover:text-text-primary disabled:opacity-40">Cancel</button>
-            {!activeOwnership && (
-              <button type="button" disabled={busy || !Number.isInteger(rounds) || rounds < 1 || rounds > 10}
-                onClick={() => void start()}
-                className="min-h-8 rounded-md border border-accent-violet/30 bg-accent-violet/20 px-3 py-1.5 text-label font-medium text-accent-violet-strong hover:bg-accent-violet/25 disabled:opacity-40"
-              >{busy ? 'Starting…' : circuitId === null ? 'Start review' : 'Start Circuit'}</button>
-            )}
-          </div>
+          {openMode === 'unavailable' ? (
+            <div className="flex flex-wrap justify-end gap-2">
+              <button type="button" onClick={close}
+                className="min-h-8 rounded-md border border-border-strong px-3 py-1.5 text-label text-text-secondary hover:bg-bg-card-hover hover:text-text-primary">Close</button>
+              {canInspectChanges && <button type="button" ref={changesRef}
+                onClick={() => { if (enterMesh(node.mesh_id, { nodeId: node.id, probeTab: 'review' })) setOpenMode(null); }}
+                className="min-h-8 rounded-md border border-accent-violet/30 bg-accent-violet/20 px-3 py-1.5 text-label font-medium text-accent-violet-strong hover:bg-accent-violet/25"
+              >Open Agent Changes</button>}
+            </div>
+          ) : <>
+            {error && <p role="alert" tabIndex={0} className="max-h-[25dvh] overflow-y-auto text-meta text-status-error wrap-anywhere">{error}</p>}
+            <div className="flex flex-wrap justify-end gap-2">
+              <button type="button" disabled={busy} onClick={close}
+                className="min-h-8 rounded-md border border-border-strong px-3 py-1.5 text-label text-text-secondary hover:bg-bg-card-hover hover:text-text-primary disabled:opacity-40">Cancel</button>
+              {!activeOwnership && (
+                <button type="button" disabled={busy || !Number.isInteger(rounds) || rounds < 1 || rounds > 10}
+                  onClick={() => void start()}
+                  className="min-h-8 rounded-md border border-accent-violet/30 bg-accent-violet/20 px-3 py-1.5 text-label font-medium text-accent-violet-strong hover:bg-accent-violet/25 disabled:opacity-40"
+                >{busy ? 'Starting…' : circuitId === null ? 'Start review' : 'Start Circuit'}</button>
+              )}
+            </div>
+          </>}
         </footer>
       </Modal>
     )}
