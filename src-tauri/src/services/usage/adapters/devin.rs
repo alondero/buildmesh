@@ -290,11 +290,16 @@ fn quota_window(
     remaining: &str,
     reset: &str,
 ) -> Option<UsageWindow> {
-    let remaining = number(scopes, remaining)?;
+    let resets_at = number(scopes, reset).and_then(unix_to_rfc3339);
+    let remaining = match lookup(scopes, remaining) {
+        Some(_) => number(scopes, remaining)?,
+        None if resets_at.is_some() => 0.0,
+        None => return None,
+    };
     Some(UsageWindow {
         label: label.into(),
         used_percent: Some((100.0 - remaining).clamp(0.0, 100.0)),
-        resets_at: number(scopes, reset).and_then(unix_to_rfc3339),
+        resets_at,
     })
 }
 

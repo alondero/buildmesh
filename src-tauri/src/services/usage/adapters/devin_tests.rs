@@ -71,6 +71,66 @@ fn quota_mode_reports_daily_and_weekly_used_percent_with_resets() {
 }
 
 #[test]
+fn an_omitted_zero_weekly_remaining_quota_with_a_reset_is_a_full_window() {
+    let body = serde_json::json!({
+        "userStatus": {"planStatus": {
+            "dailyQuotaRemainingPercent": 47,
+            "dailyQuotaResetAtUnix": "1797408000",
+            "weeklyQuotaResetAtUnix": "1797753600"
+        }}
+    })
+    .to_string();
+    let (windows, ..) = reading(outcome_from_body(&body));
+    assert_eq!(windows.len(), 2);
+    assert_eq!(windows[0].label, "Daily");
+    close(windows[0].used_percent.unwrap(), 53.0);
+    assert_eq!(windows[1].label, "Weekly");
+    close(windows[1].used_percent.unwrap(), 100.0);
+    assert_eq!(
+        windows[1].resets_at.as_deref(),
+        Some("2026-12-20T08:00:00+00:00")
+    );
+}
+
+#[test]
+fn an_omitted_zero_daily_remaining_quota_with_a_reset_is_a_full_window() {
+    let body = serde_json::json!({
+        "userStatus": {"planStatus": {
+            "weeklyQuotaRemainingPercent": 80,
+            "dailyQuotaResetAtUnix": "1797408000",
+            "weeklyQuotaResetAtUnix": "1797753600"
+        }}
+    })
+    .to_string();
+    let (windows, ..) = reading(outcome_from_body(&body));
+    assert_eq!(windows.len(), 2);
+    assert_eq!(windows[0].label, "Daily");
+    close(windows[0].used_percent.unwrap(), 100.0);
+    assert_eq!(
+        windows[0].resets_at.as_deref(),
+        Some("2026-12-16T08:00:00+00:00")
+    );
+    assert_eq!(windows[1].label, "Weekly");
+    close(windows[1].used_percent.unwrap(), 20.0);
+}
+
+#[test]
+fn a_malformed_remaining_quota_is_not_inferred_as_zero() {
+    let body = serde_json::json!({
+        "userStatus": {"planStatus": {
+            "dailyQuotaRemainingPercent": "not-a-number",
+            "dailyQuotaResetAtUnix": "1797408000",
+            "weeklyQuotaRemainingPercent": 80,
+            "weeklyQuotaResetAtUnix": "1797753600"
+        }}
+    })
+    .to_string();
+    let (windows, ..) = reading(outcome_from_body(&body));
+    assert_eq!(windows.len(), 1);
+    assert_eq!(windows[0].label, "Weekly");
+}
+
+#[test]
 fn snake_case_fields_and_clamping_are_accepted() {
     let body = serde_json::json!({
         "user_status": {"plan_status": {
