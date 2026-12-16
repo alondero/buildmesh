@@ -376,12 +376,16 @@ export class TerminalRegistry {
     if (inst.useNativeClipboardPaste) {
       // Grok reads the Windows clipboard atomically. ConPTY text input loses
       // paste boundaries in its Win32 reader and can fragment multiline text.
+      this.writer.recordInput(nodeId);
       await api.writeToAgent(nodeId, '\x16');
       return;
     }
     // pbpaste bypasses WKWebView's clipboard-permission popup on macOS.
     const text = await api.readClipboard().catch(() => navigator.clipboard.readText());
-    if (text) inst.term.paste(text);
+    if (text) {
+      this.writer.recordInput(nodeId);
+      inst.term.paste(text);
+    }
   }
 
   detach(nodeId: number): void {
@@ -686,6 +690,7 @@ export class TerminalRegistry {
       if (aborted()) return null;
 
       term.onData((data) => {
+        this.writer.recordInput(nodeId);
         api.writeToAgent(nodeId, data).catch(console.error);
       });
 
@@ -695,6 +700,7 @@ export class TerminalRegistry {
         const win32Input = encodeWin32InputModeKey(ev, instance.win32InputMode.enabled);
         if (win32Input !== null) {
           ev.preventDefault();
+          this.writer.recordInput(nodeId);
           api.writeToAgent(nodeId, win32Input).catch(console.error);
           return false;
         }

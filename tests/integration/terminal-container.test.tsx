@@ -194,12 +194,6 @@ describe('Event Listener Integration', () => {
     // Flush the requestAnimationFrame that scheduleFlush uses
     vi.runAllTimers();
 
-    // Small single payloads take the interactive fast path, which is
-    // deliberately unbudgeted: a keystroke echo must neither be deferred by a
-    // parse backlog nor consume a slot of `MAX_INFLIGHT_WRITES`, so the
-    // registry forwards no completion callback here. Assert the payload rather
-    // than the argument count; the budgeted bulk path and its callback are
-    // pinned in `terminal-writer-budgets.test.ts`.
     expect(writeSpy.mock.calls[0][0]).toBe('Hello\n');
   });
 

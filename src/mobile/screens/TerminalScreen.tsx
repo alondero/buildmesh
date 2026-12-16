@@ -147,6 +147,7 @@ export default function TerminalScreen({
   function sendToPty(data: string): boolean {
     const ws = wsRef.current;
     if (ws && ws.readyState === WebSocket.OPEN) {
+      mobileTerminalWriter.recordInput(node.id);
       ws.send(data);
       return true;
     }
@@ -272,8 +273,8 @@ export default function TerminalScreen({
     }
 
     term.onData((data) => {
-      const ws = wsRef.current;
-      if (ws && ws.readyState === WebSocket.OPEN) ws.send(data);
+      mobileTerminalWriter.recordInput(node.id);
+      sendToPty(data);
     });
 
     term.onResize(({ cols, rows }) => {

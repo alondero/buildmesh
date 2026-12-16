@@ -128,11 +128,6 @@ describe('BuildRunTerminal RAF batching (issue #303)', () => {
     // compiler line. Each event arrives synchronously through the mock
     // emitter, so without batching this would be 100 writes and 0 RAFs;
     // with batching it must be 0 writes and exactly 1 RAF.
-    //
-    // Each line is sized to exceed the 16-byte interactive fast path
-    // (issue #1122) so the writer takes the rAF path on the first
-    // chunk. The fast path would flush each chunk directly, defeating
-    // the batching this regression test pins.
     const line = '   Compiling my-crate-name v0.1.0\n';
     for (let i = 0; i < 100; i++) {
       await emit('build-run-output-7', line);
@@ -169,9 +164,6 @@ describe('BuildRunTerminal RAF batching (issue #303)', () => {
     term.write.mockClear();
     rafQueue.length = 0;
 
-    // Interleaved string and base64-byte events in one frame. The first
-    // string is sized to exceed the 16-byte interactive fast path so the
-    // writer takes the rAF path and the rest accumulate in the same flush.
     // ▀ U+2580 = 0xE2 0x96 0x80 arrives split across two byte events to
     // pin the streaming decode across the string/bytes boundary.
     const b64 = (bytes: number[]) =>

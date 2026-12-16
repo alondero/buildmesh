@@ -98,11 +98,8 @@ describe('TerminalWriter', () => {
     });
 
     it('fast path leaves the rAF queue empty for small bursts', () => {
-      // Mirror of the above: the fast path (issue #1122) handles small
-      // single-byte chunks by writing directly, so the rAF queue stays
-      // empty even across multiple sync appends. Without this, the
-      // batching path would still schedule one frame per chunk.
       writer.register(1, vi.fn());
+      writer.recordInput(1);
       writer.append(1, 'a');
       writer.append(1, 'b');
       writer.append(1, 'c');
@@ -299,9 +296,8 @@ describe('TerminalWriter', () => {
     });
 
     it('returns 0 for fast-path-sized chunks (immediate flush)', () => {
-      // Fast path: chunks ≤ INTERACTIVE_FAST_PATH_BYTES flush
-      // synchronously, so pendingBytes is 0 right after append.
       writer.register(1, vi.fn());
+      writer.recordInput(1);
       writer.append(1, 'abc');
       writer.append(1, 'de');
       expect(writer.pendingBytes(1)).toBe(0);
@@ -309,25 +305,10 @@ describe('TerminalWriter', () => {
   });
 
   describe('interactive fast path (issue #1122)', () => {
-    // The writer's full code path stacks a `requestAnimationFrame` on top of
-    // xterm's own internal render-rAF, adding one frame of latency per
-    // keystroke echo. Interactive single-byte writes (the dominant cost in
-    // the progressive-latency bug) bypass rAF and go straight to xterm so
-    // the visible state lands on xterm's next frame, not our next frame +
-    // xterm's next frame. Burst output (> INTERACTIVE_FAST_PATH_BYTES bytes)
-    // still falls back to rAF batching so a verbose log dump stays at one
-    // xterm write per frame.
-    //
-    // Complete UTF-8 byte sequences and JavaScript strings are safe for the
-    // fast path. An incomplete byte sequence still falls back to rAF batching.
-    // A multi-byte UTF-8 codepoint can arrive split across two PTY chunks —
-    // writing the partial sequence directly would corrupt the character.
-    // Keystroke echoes are virtually always ASCII, so the guard doesn't
-    // regress the interactive latency win in practice.
-
     it('writes a single ASCII character directly without scheduling rAF', () => {
       const writeFn = vi.fn();
       writer.register(1, writeFn);
+      writer.recordInput(1);
       writer.append(1, 'a');
       expect(writeFn).toHaveBeenCalledWith('a');
       expect(scheduledCallbacks).toHaveLength(0);
@@ -337,7 +318,7 @@ describe('TerminalWriter', () => {
     it('writes a short ASCII string directly without scheduling rAF', () => {
       const writeFn = vi.fn();
       writer.register(1, writeFn);
-      // Exactly 4 bytes — at the fast-path boundary.
+      writer.recordInput(1);
       writer.append(1, 'abcd');
       expect(writeFn).toHaveBeenCalledWith('abcd');
       expect(scheduledCallbacks).toHaveLength(0);
@@ -351,35 +332,25 @@ describe('TerminalWriter', () => {
       // for the partial sequence and xterm would corrupt the character.
       const writeFn = vi.fn();
       writer.register(1, writeFn);
+      writer.recordInput(1);
       writer.append(1, new Uint8Array([0xe2, 0x96]));
       expect(writeFn).not.toHaveBeenCalled();
       expect(scheduledCallbacks).toHaveLength(1);
     });
 
     it('falls back to rAF for a small non-ASCII byte chunk (incomplete UTF-8 sequence)', () => {
-      // Widened the fast path to handle complete UTF-8 sequences AND
-      // any JS string (which is atomic from xterm's perspective). A
-      // JS string `'a£'` is NOT incomplete — `isFastPathSafe` for
-      // strings returns true unconditionally. The byte-chunk case is
-      // where the partial-codepoint guard still matters: a `Uint8Array`
-      // whose tail is mid-sequence must defer to rAF so the next
-      // chunk can be merged.
       const writeFn = vi.fn();
       writer.register(1, writeFn);
-      // 2 bytes of a 3-byte UTF-8 sequence (start of ▀ U+2580).
+      writer.recordInput(1);
       writer.append(1, new Uint8Array([0xe2, 0x96]));
       expect(writeFn).not.toHaveBeenCalled();
       expect(scheduledCallbacks).toHaveLength(1);
     });
 
     it('writes a complete UTF-8 sequence byte chunk directly (issue #1122 widening)', () => {
-      // Widened from the strict-ASCII-only fast path: a complete
-      // multi-byte UTF-8 sequence within the byte limit takes the
-      // fast path because the chunk has no partial codepoint at the
-      // boundary. ▀ U+2580 = 0xE2 0x96 0x80 — a 3-byte sequence that
-      // arrives whole.
       const writeFn = vi.fn();
       writer.register(1, writeFn);
+      writer.recordInput(1);
       writer.append(1, new Uint8Array([0xe2, 0x96, 0x80]));
       expect(writeFn).toHaveBeenCalledTimes(1);
       expect(writeFn.mock.calls[0][0]).toBeInstanceOf(Uint8Array);
@@ -387,17 +358,9 @@ describe('TerminalWriter', () => {
     });
 
     it('writes a multi-codepoint UTF-8 JS string directly (atom-safe strings)', () => {
-      // JS strings are atomic from xterm's perspective (the renderer
-      // handles surrogate pairs internally), so any string is safe —
-      // including non-ASCII. The 16-byte fast-path cap is checked
-      // against `byteLength` (the heuristic `data.length` matches
-      // the byte count for JS strings only when all chars are ASCII,
-      // so the cap is conservative for non-ASCII strings). This test
-      // verifies a 4-char non-ASCII string takes the fast path
-      // (4-char JS string is well within the 16-byte cap once
-      // counted via the actual byte length).
       const writeFn = vi.fn();
       writer.register(1, writeFn);
+      writer.recordInput(1);
       writer.append(1, 'a£€');
       expect(writeFn).toHaveBeenCalledTimes(1);
       expect(writeFn).toHaveBeenCalledWith('a£€');
@@ -410,26 +373,26 @@ describe('TerminalWriter', () => {
       // complete it. Defer to rAF so chunks can be merged.
       const writeFn = vi.fn();
       writer.register(1, writeFn);
+      writer.recordInput(1);
       writer.append(1, new Uint8Array([0xe2, 0x96]));
       expect(writeFn).not.toHaveBeenCalled();
       expect(scheduledCallbacks).toHaveLength(1);
     });
 
-    it('writes a 16-byte ASCII chunk directly (upper bound of fast path)', () => {
-      // At the boundary: 16 bytes is exactly the cap. ASCII is safe
-      // (no codepoint spans more than one byte), so the fast path
-      // applies.
+    it('writes a payload at the fast-path byte cap directly after recent input', () => {
       const writeFn = vi.fn();
       writer.register(1, writeFn);
+      writer.recordInput(1);
       const payload = 'x'.repeat(INTERACTIVE_FAST_PATH_BYTES);
       writer.append(1, payload);
       expect(writeFn).toHaveBeenCalledWith(payload);
       expect(scheduledCallbacks).toHaveLength(0);
     });
 
-    it('falls back to rAF for a 17-byte ASCII chunk (just over the cap)', () => {
+    it('falls back to rAF for a payload just over the fast-path cap after recent input', () => {
       const writeFn = vi.fn();
       writer.register(1, writeFn);
+      writer.recordInput(1);
       const payload = 'y'.repeat(INTERACTIVE_FAST_PATH_BYTES + 1);
       writer.append(1, payload);
       expect(writeFn).not.toHaveBeenCalled();
@@ -505,6 +468,7 @@ describe('TerminalWriter', () => {
     it('writes a 1-byte ASCII byte echo directly without scheduling rAF (issue #1749)', () => {
       const writeFn = vi.fn();
       writer.register(1, writeFn);
+      writer.recordInput(1);
       writer.append(1, new Uint8Array([0x61]));
       expect(writeFn).toHaveBeenCalledTimes(1);
       expect(writeFn.mock.calls[0][0]).toBeInstanceOf(Uint8Array);
@@ -515,11 +479,6 @@ describe('TerminalWriter', () => {
     it('still coalesces over-sized bursts into one rAF-driven write', () => {
       const writeFn = vi.fn();
       writer.register(1, writeFn);
-      // 100 lines of agent output — each one is sized to exceed the
-      // 16-byte interactive fast path so the writer takes the rAF
-      // path on the first chunk. The fast path would flush each
-      // chunk directly (the bug we're guarding against), defeating
-      // the batching that this regression test pins.
       const line = 'build line: ' + 'x'.repeat(INTERACTIVE_FAST_PATH_BYTES) + '\n';
       for (let i = 0; i < 100; i++) {
         writer.append(1, line);
