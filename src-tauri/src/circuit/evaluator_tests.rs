@@ -16,10 +16,12 @@ pub(crate) fn cleaned_output_since(node_id: i64, cursor: u64) -> String {
         .unwrap()
         .get(&node_id)
         .map(|state| {
-            let retained_from = state.output_bytes.saturating_sub(state.tail.len() as u64);
-            let mut offset = cursor
-                .saturating_sub(retained_from)
-                .min(state.tail.len() as u64) as usize;
+            let logical_start = logical_tail_start(state.output_bytes, &state.tail);
+            let physical_start = state.output_bytes.saturating_sub(state.tail.len() as u64);
+            let retained_from = physical_start.saturating_add(logical_start as u64);
+            let available = state.tail.len().saturating_sub(logical_start) as u64;
+            let mut offset =
+                logical_start + cursor.saturating_sub(retained_from).min(available) as usize;
             while !state.tail.is_char_boundary(offset) {
                 offset += 1;
             }
@@ -476,7 +478,7 @@ fn circuit_new_turn_without_output_does_not_reuse_previous_report() {
 }
 
 #[test]
-fn tail_is_capped_at_max_chars() {
+fn tail_hysteresis_bounds_physical_growth() {
     let id = crate::db::test_support::unique_synthetic_node_id();
     register(id);
     let chunk = "x".repeat(10_000);
@@ -484,8 +486,23 @@ fn tail_is_capped_at_max_chars() {
     on_output(id, &chunk);
     on_output(id, &chunk);
     let nodes = NODES.lock().unwrap();
+    assert_eq!(nodes.get(&id).unwrap().tail.len(), 30_000);
+    drop(nodes);
+    on_output(id, &chunk);
+    let nodes = NODES.lock().unwrap();
     assert!(nodes.get(&id).unwrap().tail.len() <= MAX_TAIL_CHARS);
     drop(nodes);
+    unregister(id);
+}
+
+#[test]
+fn hysteresis_does_not_expose_pre_cap_bytes_to_the_classifier() {
+    let id = crate::db::test_support::unique_synthetic_node_id();
+    register(id);
+    on_output(id, "old-marker");
+    on_output(id, &"\x1b[31m".repeat(2_000));
+    on_output(id, &"\x1b[32m".repeat(2_000));
+    assert!(!cleaned_tail(id).contains("old-marker"));
     unregister(id);
 }
 
@@ -574,6 +591,18 @@ fn circuit_registration_buffers_output_and_unregister_drops_it() {
     unregister(id);
     assert!(!is_circuit_piloted(id));
     assert_eq!(cleaned_tail(id), "");
+}
+
+#[test]
+fn output_wake_rearm_while_already_armed_does_not_notify_again() {
+    let id = -910_2907;
+    let at = Instant::now() + OUTPUT_WAKE_FLOOR;
+    disarm_output_wake(id);
+    assert!(arm_output_wake(id, at));
+    assert!(!arm_output_wake(id, at + Duration::from_millis(1)));
+    disarm_output_wake(id);
+    assert!(arm_output_wake(id, at + Duration::from_millis(2)));
+    disarm_output_wake(id);
 }
 
 // ── output wake floor (issue #2764) ─────────────────────────────────────

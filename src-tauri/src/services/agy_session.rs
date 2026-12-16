@@ -851,6 +851,7 @@ pub fn start_capture_poller(node_id: i64, spawn_directory: String, env_type: Env
             // window between finding a conversation and claiming the row.
             let captured = crate::blocking::run_blocking("agy_capture", move || {
                 if crate::db::cli_session_id_present(node_id).map_err(|error| error.to_string())? {
+                    crate::agent::process::PROCESS_REGISTRY.mark_cli_session_id_known(node_id);
                     return Ok(CaptureAttempt::AlreadyStored);
                 }
                 let Some(id) =
@@ -858,11 +859,15 @@ pub fn start_capture_poller(node_id: i64, spawn_directory: String, env_type: Env
                 else {
                     return Ok(CaptureAttempt::NotFound);
                 };
-                match crate::db::set_cli_session_id_if_missing(node_id, &id) {
+                let attempt = match crate::db::set_cli_session_id_if_missing(node_id, &id) {
                     Ok(true) => Ok(CaptureAttempt::Stored(id)),
                     Ok(false) => Ok(CaptureAttempt::AlreadyStored),
                     Err(error) => Err(error.to_string()),
+                };
+                if matches!(attempt, Ok(CaptureAttempt::Stored(_))) {
+                    crate::agent::process::PROCESS_REGISTRY.mark_cli_session_id_known(node_id);
                 }
+                attempt
             })
             .await;
             let capture = match captured {

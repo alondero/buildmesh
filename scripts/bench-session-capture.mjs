@@ -12,7 +12,11 @@ if (args.length !== 0 && (args.length !== 2 || args[0] !== '--baseline')) {
 }
 const project = path.join(root, '.tmp', 'bench-session-capture');
 fs.mkdirSync(path.join(project, 'src'), { recursive: true });
-const modules = [['session_capture', 'src-tauri/src/session_capture.rs'], ['batch', 'src-tauri/src/pty/batch.rs']];
+const modules = [
+  ['session_capture', 'src-tauri/src/session_capture.rs'],
+  ['batch', 'src-tauri/src/pty/batch.rs'],
+  ['observation', 'src-tauri/src/agent/prompt_delivery/observation.rs'],
+];
 const declarations = modules.map(([name, relative]) => {
   let source = path.join(root, relative);
   if (args[1]) {
@@ -24,7 +28,7 @@ const declarations = modules.map(([name, relative]) => {
   }
   // Forward slashes also work on Windows and avoid Rust string escapes.
   return `#[allow(dead_code)]\n#[path = ${JSON.stringify(source.replaceAll('\\', '/'))}]\nmod ${name};\n`;
-}).join('');
+}).join('') + `mod session_naming {\n  pub(crate) static ANSI_ESCAPE: once_cell::sync::Lazy<regex::Regex> = once_cell::sync::Lazy::new(|| regex::Regex::new("\\\\x1b\\\\[[0-9;]*m").unwrap());\n}\n`;
 fs.writeFileSync(path.join(project, 'Cargo.toml'), `[package]
 name = "bench-session-capture"
 version = "0.0.0"

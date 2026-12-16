@@ -561,17 +561,13 @@ const RETIRED_NODE_MEMORY: usize = 4096;
 
 struct NodeChannel {
     sender: broadcast::Sender<Bytes>,
-    history: VecDeque<u8>,
+    history: Mutex<VecDeque<u8>>,
 }
 
-static KNOWN_NODES: OnceLock<Arc<RwLock<HashMap<i64, NodeChannel>>>> = OnceLock::new();
+static KNOWN_NODES: OnceLock<Arc<RwLock<HashMap<i64, Arc<NodeChannel>>>>> = OnceLock::new();
 
 /// Ids whose channel has been retired by permanent node deletion.
 ///
-/// `ids` answers membership in O(1) and `order` supplies FIFO eviction, so the
-/// lookup stays cheap even though it runs while the caller holds the
-/// `KNOWN_NODES` write lock — the same lock every live PTY write needs. A linear
-/// scan here would stall output for every node for the duration of a connect.
 struct RetiredFence {
     ids: HashSet<i64>,
     order: VecDeque<i64>,
@@ -597,7 +593,7 @@ impl RetiredFence {
 
 static RETIRED_NODES: OnceLock<Mutex<RetiredFence>> = OnceLock::new();
 
-fn get_known_nodes() -> &'static Arc<RwLock<HashMap<i64, NodeChannel>>> {
+fn get_known_nodes() -> &'static Arc<RwLock<HashMap<i64, Arc<NodeChannel>>>> {
     KNOWN_NODES.get_or_init(|| Arc::new(RwLock::new(HashMap::new())))
 }
 
@@ -626,12 +622,12 @@ fn is_retired(node_id: i64) -> bool {
     get_retired_nodes().lock().contains(node_id)
 }
 
-fn new_node_channel() -> NodeChannel {
+fn new_node_channel() -> Arc<NodeChannel> {
     let (sender, _) = broadcast::channel(PTY_FANOUT_SLOTS);
-    NodeChannel {
+    Arc::new(NodeChannel {
         sender,
-        history: VecDeque::new(),
-    }
+        history: Mutex::new(VecDeque::new()),
+    })
 }
 
 pub fn ensure_pty_channel(node_id: i64) {
@@ -668,12 +664,11 @@ pub fn subscribe_pty(node_id: i64) -> broadcast::Receiver<Bytes> {
 }
 
 pub fn get_pty_history(node_id: i64) -> Vec<u8> {
-    let nodes = get_known_nodes();
-    let locked = nodes.read();
-    locked
-        .get(&node_id)
+    let channel = get_known_nodes().read().get(&node_id).cloned();
+    channel
         .map(|ch| {
-            let (a, b) = ch.history.as_slices();
+            let history = ch.history.lock();
+            let (a, b) = history.as_slices();
             let mut v = Vec::with_capacity(a.len() + b.len());
             v.extend_from_slice(a);
             v.extend_from_slice(b);
@@ -688,17 +683,17 @@ pub fn get_pty_history(node_id: i64) -> Vec<u8> {
 /// An oversized write is trimmed *before* it is copied in: extending first and
 /// draining after spiked the buffer to the size of the whole write, so a single
 /// multi-megabyte batch briefly held twice the cap (issue #2019).
-fn record_history(channel: &mut NodeChannel, data: &[u8]) {
+fn record_history(history: &mut VecDeque<u8>, data: &[u8]) {
     if data.len() >= HISTORY_BUFFER_CAP {
         let tail = &data[data.len() - HISTORY_BUFFER_CAP..];
-        channel.history.clear();
-        channel.history.extend(tail.iter().copied());
+        history.clear();
+        history.extend(tail.iter().copied());
         return;
     }
-    channel.history.extend(data.iter().copied());
-    let excess = channel.history.len().saturating_sub(HISTORY_BUFFER_CAP);
+    history.extend(data.iter().copied());
+    let excess = history.len().saturating_sub(HISTORY_BUFFER_CAP);
     if excess > 0 {
-        channel.history.drain(..excess);
+        history.drain(..excess);
     }
 }
 
@@ -716,20 +711,12 @@ fn send_pty_output_with_copier(node_id: i64, data: &[u8], copy_chunk: impl FnMut
     if data.is_empty() {
         return;
     }
-    // One write-lock acquisition for the whole batch: history order and fanout
-    // order agree, and the send happens after the lock is dropped.
     let sender = {
-        let mut locked = get_known_nodes().write();
-        match locked.get_mut(&node_id) {
-            Some(channel) => {
-                record_history(channel, data);
-                (channel.sender.receiver_count() > 0).then(|| channel.sender.clone())
-            }
-            // Never create here. Output for an unknown node is dropped, and a
-            // retired node stays retired — the entry retirement reclaimed must
-            // not reappear because a producer's last write raced the delete.
-            None => None,
-        }
+        let channel = get_known_nodes().read().get(&node_id).cloned();
+        channel.and_then(|channel| {
+            record_history(&mut channel.history.lock(), data);
+            (channel.sender.receiver_count() > 0).then(|| channel.sender.clone())
+        })
     };
     if let Some(sender) = sender {
         for chunk in fanout_chunks(data, copy_chunk) {
@@ -750,13 +737,12 @@ pub fn send_pty_output(node_id: i64, data: impl AsRef<[u8]>) {
 /// [`retire_pty_channel`] instead — clearing the map on process exit would
 /// throw away the retained terminal context that is intentional (issue #2019).
 pub fn clear_scrollback(node_id: i64) {
-    let nodes = get_known_nodes();
-    let mut locked = nodes.write();
-    if let Some(channel) = locked.get_mut(&node_id) {
+    let channel = get_known_nodes().read().get(&node_id).cloned();
+    if let Some(channel) = channel {
         // A fresh deque, not `clear()`: the cap-sized ring buffer is released
         // with the bytes it held rather than kept as a dormant allocation for
         // a process that has already gone.
-        channel.history = VecDeque::new();
+        *channel.history.lock() = VecDeque::new();
     }
 }
 
@@ -781,24 +767,6 @@ pub fn retire_pty_channel(node_id: i64) {
     if retired.is_some() {
         tracing::debug!(node_id, "retired PTY broadcast channel for deleted node");
     }
-}
-
-/// Live state of `node_id`'s channel: retained history length and the capacity
-/// of the ring that buffer owns. `None` when the node has no entry at all.
-///
-/// Test seam for the reclamation assertions in the #2019 tests — it reads the
-/// real map and the real history buffer, so a test cannot pass against
-/// structures the production path stopped using. The fanout's slot count is
-/// not reported because `broadcast::Sender` exposes no capacity accessor; the
-/// budget tests compare measured retention against [`PTY_FANOUT_SLOTS`]
-/// instead, which still fails if the ring is ever built with another count.
-#[cfg(test)]
-fn pty_channel_state(node_id: i64) -> Option<(usize, usize)> {
-    let nodes = get_known_nodes();
-    let locked = nodes.read();
-    locked
-        .get(&node_id)
-        .map(|channel| (channel.history.len(), channel.history.capacity()))
 }
 
 #[cfg(test)]

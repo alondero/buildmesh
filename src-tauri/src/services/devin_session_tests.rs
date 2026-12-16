@@ -276,6 +276,10 @@ fn capture_attempt_stores_the_scanned_id_when_nothing_is_stored_yet() {
     let _db = crate::db::test_support::isolated();
     let root = tempfile::tempdir().unwrap();
     let node_id = isolated_devin_node(root.path());
+    crate::agent::process::testing::insert_standin(
+        &crate::agent::process::PROCESS_REGISTRY,
+        node_id,
+    );
     let db_path = root.path().join("sessions.db");
     {
         let conn = Connection::open(&db_path).unwrap();
@@ -319,4 +323,10 @@ fn capture_attempt_stores_the_scanned_id_when_nothing_is_stored_yet() {
             .as_deref(),
         Some("phantom-jellyfish")
     );
+    assert!(crate::agent::process::PROCESS_REGISTRY
+        .get(&node_id)
+        .unwrap()
+        .cli_session_id_known
+        .load(std::sync::atomic::Ordering::SeqCst));
+    crate::agent::process::PROCESS_REGISTRY.kill_session(node_id);
 }

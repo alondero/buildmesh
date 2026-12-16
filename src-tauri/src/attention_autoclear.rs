@@ -37,6 +37,7 @@
 
 use once_cell::sync::Lazy;
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 use std::time::Instant;
 
@@ -63,11 +64,20 @@ struct Armed {
 }
 
 static ARMED: Lazy<Mutex<HashMap<i64, Armed>>> = Lazy::new(|| Mutex::new(HashMap::new()));
+static ARMED_COUNT: AtomicUsize = AtomicUsize::new(0);
+
+fn insert_armed(node_id: i64, state: Armed) {
+    let mut armed = ARMED.lock().unwrap();
+    if !armed.contains_key(&node_id) {
+        ARMED_COUNT.fetch_add(1, Ordering::SeqCst);
+    }
+    armed.insert(node_id, state);
+}
 
 /// Arm auto-clear for a node that was just marked `awaiting_input`.
 pub fn on_marked(node_id: i64) {
     let now = Instant::now();
-    ARMED.lock().unwrap().insert(
+    insert_armed(
         node_id,
         Armed {
             marked_at: now,
@@ -100,13 +110,18 @@ pub fn on_signal_marked(
 /// Disarm: the user typed into the node (or another path cleared attention
 /// itself) — the stale-mark hypothesis no longer holds.
 pub fn disarm(node_id: i64) {
-    ARMED.lock().unwrap().remove(&node_id);
+    if ARMED.lock().unwrap().remove(&node_id).is_some() {
+        ARMED_COUNT.fetch_sub(1, Ordering::SeqCst);
+    }
 }
 
 /// PTY reader hook — called for every output chunk. Returns fast for unarmed
 /// nodes (one map lookup). When the post-grace burst threshold is crossed the
 /// node is disarmed and its attention cleared.
 pub fn on_output(node_id: i64, byte_len: usize) {
+    if ARMED_COUNT.load(Ordering::SeqCst) == 0 {
+        return;
+    }
     if take_crossed(node_id, byte_len, Instant::now()) {
         clear_now(node_id);
     }
@@ -116,6 +131,9 @@ pub fn on_output(node_id: i64, byte_len: usize) {
 /// it): accumulate the chunk and report whether the burst threshold was
 /// crossed — in which case the node is disarmed here, exactly once.
 fn take_crossed(node_id: i64, byte_len: usize, now: Instant) -> bool {
+    if ARMED_COUNT.load(Ordering::SeqCst) == 0 {
+        return false;
+    }
     let mut armed = ARMED.lock().unwrap();
     let Some(state) = armed.get_mut(&node_id) else {
         return false;
@@ -134,6 +152,7 @@ fn take_crossed(node_id: i64, byte_len: usize, now: Instant) -> bool {
         return false;
     }
     armed.remove(&node_id);
+    ARMED_COUNT.fetch_sub(1, Ordering::SeqCst);
     true
 }
 

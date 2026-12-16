@@ -37,6 +37,14 @@ fn synthetic_node_id() -> i64 {
     crate::db::test_support::unique_synthetic_node_id()
 }
 
+fn pty_channel_state(node_id: i64) -> Option<(usize, usize)> {
+    let locked = get_known_nodes().read();
+    locked.get(&node_id).map(|channel| {
+        let history = channel.history.lock();
+        (history.len(), history.capacity())
+    })
+}
+
 fn counting_copy<'a>(
     copy_calls: &'a mut usize,
     copied_bytes: &'a mut usize,

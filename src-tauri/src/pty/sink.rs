@@ -183,8 +183,9 @@ impl OutputSink {
                 SinkState::Pending(buf) => {
                     self.continuity.append(&data);
                     buf.extend(data);
-                    while buf.len() > PENDING_CAP {
-                        buf.pop_front();
+                    let excess = buf.len().saturating_sub(PENDING_CAP);
+                    if excess > 0 {
+                        buf.drain(..excess);
                     }
                     return;
                 }

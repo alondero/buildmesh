@@ -63,6 +63,12 @@ impl AgentProcessRegistry {
         self.inner.get(session_id)
     }
 
+    pub(crate) fn mark_cli_session_id_known(&self, session_id: i64) {
+        if let Some(agent) = self.get(&session_id) {
+            agent.cli_session_id_known.store(true, Ordering::SeqCst);
+        }
+    }
+
     pub fn write_bytes(&self, session_id: i64, data: &[u8]) -> Result<InputOutcome, String> {
         self.write_input_with_framing(session_id, data, InputFraming::ByteStream)
     }

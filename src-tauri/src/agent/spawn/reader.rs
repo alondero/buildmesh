@@ -16,6 +16,18 @@ use std::sync::atomic::Ordering;
 /// direction.
 pub const EARLY_EXIT_WINDOW: std::time::Duration = std::time::Duration::from_secs(3);
 
+pub(super) const MESH_ACTIVITY_NOTE_INTERVAL: std::time::Duration =
+    std::time::Duration::from_millis(250);
+
+pub(super) fn mesh_activity_note_due(
+    last: Option<std::time::Instant>,
+    now: std::time::Instant,
+) -> bool {
+    last.map_or(true, |at| {
+        now.saturating_duration_since(at) >= MESH_ACTIVITY_NOTE_INTERVAL
+    })
+}
+
 /// What the PTY reader thread's epilogue should do to the node's status
 /// after the read loop ends. Extracted as a pure decision so the
 /// deliberate-kill / early-exit / plain-terminal matrix is unit-testable
@@ -398,10 +410,15 @@ pub(super) fn start_reader(
         spawn_start,
         mesh_id,
     } = session;
-    let delivery_output = crate::agent::process::PROCESS_REGISTRY
+    let process = crate::agent::process::PROCESS_REGISTRY
         .get(&session_id)
-        .filter(|process| process.generation == generation)
+        .filter(|process| process.generation == generation);
+    let delivery_output = process
+        .as_ref()
         .map(|process| std::sync::Arc::clone(&process.delivery_output));
+    let cli_session_id_known = process
+        .as_ref()
+        .map(|process| std::sync::Arc::clone(&process.cli_session_id_known));
     let app_clone = app;
     let reader_alive_clone = reader_alive;
     // Issue #1221: stateful wrapper that stitches PTY chunks so the
@@ -416,7 +433,9 @@ pub(super) fn start_reader(
     // already knows no capture is needed (e.g. providers like Anthropic
     // that we pre-assigned a UUID to).
     let mut chunk_capture = crate::session_capture::ChunkCapture::default();
-    if !needs_session_capture {
+    if !needs_session_capture
+        || (db::is_initialized() && db::cli_session_id_present(session_id).unwrap_or(false))
+    {
         // Force the latch on so post-init feeds skip the regex.
         chunk_capture.mark_captured();
     }
@@ -452,6 +471,7 @@ pub(super) fn start_reader(
             },
             |batch_tx| {
                 let mut first_chunk = true;
+                let mut last_mesh_activity_note = None;
                 pump_pty_output(reader, |data| {
                     if first_chunk {
                         first_chunk = false;
@@ -469,8 +489,19 @@ pub(super) fn start_reader(
                     // context at thread start — the closure outlives the agent's
                     // registry entry, so reading it from `PROCESS_REGISTRY` inside
                     // the closure would race with `kill_session`'s `remove`.
-                    crate::services::pool_worker::note_activity_for_mesh(mesh_id);
+                    let output_at = std::time::Instant::now();
+                    if mesh_activity_note_due(last_mesh_activity_note, output_at) {
+                        crate::services::pool_worker::note_activity_for_mesh(mesh_id);
+                        last_mesh_activity_note = Some(output_at);
+                    }
 
+                    if !chunk_capture.is_captured()
+                        && cli_session_id_known
+                            .as_ref()
+                            .is_some_and(|known| known.load(Ordering::Relaxed))
+                    {
+                        chunk_capture.mark_captured();
+                    }
                     let (text, uuid) = chunk_capture.feed(data);
                     // Autopilot state evaluator tail (issue #483) — one in-memory
                     // set lookup for non-piloted nodes.

@@ -134,6 +134,7 @@ pub struct AgentProcess {
     /// consumer, so the inner Arc would be one needless heap alloc per
     /// session.
     pub first_user_input_logged: AtomicBool,
+    pub(crate) cli_session_id_known: Arc<AtomicBool>,
     /// Per-incarnation token assigned at `insert`. Natural-exit reaping
     /// and `kill_session` compare-and-remove against this so an old
     /// reader's EOF cannot delete a replacement process (issue #1531).
@@ -201,6 +202,7 @@ impl AgentProcess {
             reader_handle: Mutex::new(reader_handle),
             spawn_start,
             first_user_input_logged: AtomicBool::new(false),
+            cli_session_id_known: Arc::new(AtomicBool::new(false)),
             generation: 0,
             delivery_output: Arc::new(Default::default()),
         }

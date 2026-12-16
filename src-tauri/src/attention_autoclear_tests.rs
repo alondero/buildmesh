@@ -45,7 +45,7 @@ fn disarm_stops_accumulation() {
 fn armed_node_clears_after_grace_and_burst() {
     let node = unique_synthetic_node_id();
     let now = Instant::now();
-    ARMED.lock().unwrap().insert(
+    insert_armed(
         node,
         Armed {
             marked_at: now - Duration::from_millis((GRACE_MS + 1000) as u64),

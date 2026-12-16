@@ -32,6 +32,18 @@ impl Output {
             quiet: self.last_output.map(|at| now.saturating_duration_since(at)),
         }
     }
+
+    fn logical_tail_window(&self) -> (usize, u64) {
+        let physical_start = self.bytes.saturating_sub(self.tail.len() as u64);
+        let logical_start_byte = self.bytes.saturating_sub(TAIL_BYTES as u64);
+        let mut start = logical_start_byte
+            .saturating_sub(physical_start)
+            .min(self.tail.len() as u64) as usize;
+        while !self.tail.is_char_boundary(start) {
+            start += 1;
+        }
+        (start, physical_start.saturating_add(start as u64))
+    }
 }
 
 impl OutputObservation {
@@ -44,7 +56,7 @@ impl OutputObservation {
         output.bytes = output.bytes.saturating_add(text.len() as u64);
         output.last_output = Some(now);
         output.tail.push_str(text);
-        if output.tail.len() > TAIL_BYTES {
+        if output.tail.len() > TAIL_BYTES * 2 {
             let mut start = output.tail.len() - TAIL_BYTES;
             while !output.tail.is_char_boundary(start) {
                 start += 1;
@@ -55,10 +67,9 @@ impl OutputObservation {
 
     pub(super) fn raw_snapshot(&self, since: u64) -> String {
         let output = self.0.lock().unwrap();
-        let retained_start = output.bytes.saturating_sub(output.tail.len() as u64);
-        let mut start = since
-            .saturating_sub(retained_start)
-            .min(output.tail.len() as u64) as usize;
+        let (tail_start, retained_start) = output.logical_tail_window();
+        let available = output.tail.len().saturating_sub(tail_start) as u64;
+        let mut start = tail_start + since.saturating_sub(retained_start).min(available) as usize;
         while !output.tail.is_char_boundary(start) {
             start += 1;
         }
@@ -72,10 +83,9 @@ impl OutputObservation {
 
     pub(super) fn snapshot(&self, since: u64, now: Instant) -> Snapshot {
         let output = self.0.lock().unwrap();
-        let retained_start = output.bytes.saturating_sub(output.tail.len() as u64);
-        let mut start = since
-            .saturating_sub(retained_start)
-            .min(output.tail.len() as u64) as usize;
+        let (tail_start, retained_start) = output.logical_tail_window();
+        let available = output.tail.len().saturating_sub(tail_start) as u64;
+        let mut start = tail_start + since.saturating_sub(retained_start).min(available) as usize;
         while !output.tail.is_char_boundary(start) {
             start += 1;
         }

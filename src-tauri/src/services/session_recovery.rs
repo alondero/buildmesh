@@ -67,6 +67,7 @@ pub(crate) fn recover_live_node(node_id: i64) -> Result<Option<String>, String> 
         return Ok(None);
     };
     if crate::db::recover_live_cli_session_id(&node, &id, generation).map_err(|e| e.to_string())? {
+        crate::agent::process::PROCESS_REGISTRY.mark_cli_session_id_known(node_id);
         tracing::info!("session recovery: captured delayed identity for node {node_id}");
         Ok(Some(id))
     } else {

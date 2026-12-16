@@ -1327,6 +1327,23 @@ fn output_observation_retains_a_bounded_utf8_tail_and_fresh_cursor() {
 }
 
 #[test]
+fn output_observation_hysteresis_keeps_logical_tail_bounded() {
+    let output = OutputObservation::default();
+    let now = Instant::now();
+    output.record(&"a".repeat(15_000), now);
+    output.record(&"b".repeat(10_000), now);
+    assert_eq!(
+        output.snapshot(0, now).text,
+        format!("{}{}", "a".repeat(6_000), "b".repeat(10_000))
+    );
+    output.record(&"c".repeat(8_000), now);
+    assert_eq!(
+        output.snapshot(0, now).text,
+        format!("{}{}", "b".repeat(8_000), "c".repeat(8_000))
+    );
+}
+
+#[test]
 fn cancellation_during_prefill_readiness_and_submission_prevents_later_enter() {
     let prompt = PreparedPrompt::for_adapter(1, &CODEX, "Please review this complete task");
     for (cancel_at, expected_writes) in [(500, 0), (2_500, 1)] {

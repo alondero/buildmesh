@@ -304,11 +304,15 @@ pub async fn handle_post(req: &ParsedRequest) -> Response {
                     crate::db::set_cli_session_id_if_missing(session_id, &cli_session_id)
                 };
                 match captured {
-                    Ok(true) => tracing::info!(
-                        "attention webhook captured session ID {} for node {}",
-                        cli_session_id,
-                        session_id
-                    ),
+                    Ok(true) => {
+                        crate::agent::process::PROCESS_REGISTRY
+                            .mark_cli_session_id_known(session_id);
+                        tracing::info!(
+                            "attention webhook captured session ID {} for node {}",
+                            cli_session_id,
+                            session_id
+                        );
+                    }
                     Ok(false) => {}
                     Err(error) => tracing::warn!(
                         "attention webhook could not persist session ID for node {}: {}",

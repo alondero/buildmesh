@@ -129,16 +129,22 @@ wire needs costs the gate nothing, and no custom burst-boundary handling is need
 ## PTY output streaming (issue #1385 / #1393)
 
 The backend avoids eager payload allocations in the PTY hot path. After session
-capture is complete or preassigned, `ChunkCapture::feed` borrows valid UTF-8 from
-the current read buffer; malformed bytes retain the per-chunk lossy decoding
-behavior. Text released from the capture carry-over remains owned. The evaluator
-consumes the text synchronously before the next read. The batcher keeps an
-isolated chunk's original allocation and reserves the bulk budget when a second
-chunk arrives. Both the size threshold and flush window still govern dispatch.
-Run `node scripts/bench-session-capture.mjs` to measure decoder allocations and
-batch capacity against the production modules, or pass `--baseline <commit>` for
-a comparison. The standalone harness uses Cargo's cached dependencies offline.
-Allocated bytes measure cumulative allocator traffic, not retained memory or app RSS.
+capture is complete, preassigned, or known through a hook or rollout poller,
+`ChunkCapture::feed` borrows valid UTF-8 from the current read buffer; malformed
+bytes retain the per-chunk lossy decoding behavior. Text released from the
+capture carry-over remains owned. Prompt-delivery and Circuit observation tails
+physically retain up to twice their logical cap before trimming back to the cap;
+snapshots and classifier reads still expose only the logical tail. Mesh activity
+is noted at most once per 250 ms per reader, and mobile WebSocket history is
+locked per node rather than under the shared map write lock. The evaluator consumes the
+text synchronously before the next read. The batcher keeps an isolated chunk's
+original allocation and reserves the bulk budget when a second chunk arrives.
+Both the size threshold and flush window still govern dispatch. Run
+`node scripts/bench-session-capture.mjs` to measure decoder allocations,
+observation/reader-core time, and batch capacity against the production modules,
+or pass `--baseline <commit>` for a comparison. The standalone harness uses
+Cargo's cached dependencies offline. Allocated bytes measure cumulative allocator
+traffic, not retained memory or app RSS.
 
 Windows builds ship a pinned Microsoft ConPTY DLL and its matching native console
 hosts. `build.rs` runs `scripts/prepare-conpty.mjs` to verify the NuGet package

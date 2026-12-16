@@ -64,8 +64,65 @@ fn main() {
     );
     measure("assigned/echo", b"\x1b[32mhello\r\n", false);
     measure("assigned/split-utf8", &[0xe2, 0x96], false);
+    measure_observation();
+    measure_reader_core("unlatched", false);
+    measure_reader_core("latched", true);
     measure_batch("isolated-echo", &[b"x".as_slice()]);
     measure_batch("bulk-four-fills", &[vec![b'x'; 8192].as_slice(); 4]);
+}
+
+fn measure_observation() {
+    let observation = observation::OutputObservation::default();
+    let chunk = vec![b'x'; 8192];
+    let text = std::str::from_utf8(&chunk).unwrap();
+    for _ in 0..1000 {
+        observation.on_output(black_box(text));
+    }
+    const CHUNKS: u64 = 12_800;
+    let mut samples = Vec::new();
+    let mut allocations = 0;
+    let mut bytes = 0;
+    for _ in 0..5 {
+        ALLOCATIONS.store(0, Ordering::Relaxed);
+        ALLOCATED_BYTES.store(0, Ordering::Relaxed);
+        let start = Instant::now();
+        for _ in 0..CHUNKS {
+            observation.on_output(black_box(text));
+        }
+        samples.push(start.elapsed().as_secs_f64() * 1000.0);
+        allocations += ALLOCATIONS.load(Ordering::Relaxed);
+        bytes += ALLOCATED_BYTES.load(Ordering::Relaxed);
+    }
+    samples.sort_by(f64::total_cmp);
+    let median = samples[samples.len() / 2];
+    println!("observation/100MiB: chunks={CHUNKS} median_ms={median:.3} allocations={allocations} allocated_bytes={bytes}");
+}
+
+fn measure_reader_core(name: &str, latch_capture: bool) {
+    let mut capture = session_capture::ChunkCapture::default();
+    if latch_capture {
+        capture.mark_captured();
+    }
+    let observation = observation::OutputObservation::default();
+    let chunk = vec![b'x'; 8192];
+    for _ in 0..1000 {
+        let (text, _) = capture.feed(black_box(&chunk));
+        observation.on_output(black_box(&text));
+    }
+    const CHUNKS: u64 = 12_800;
+    let mut samples = Vec::new();
+    for _ in 0..3 {
+        let start = Instant::now();
+        for _ in 0..CHUNKS {
+            let (text, uuid) = capture.feed(black_box(&chunk));
+            observation.on_output(black_box(&text));
+            black_box(uuid);
+        }
+        samples.push(start.elapsed().as_secs_f64() * 1000.0);
+    }
+    samples.sort_by(f64::total_cmp);
+    let median = samples[samples.len() / 2];
+    println!("reader-core/100MiB/{name}: chunks={CHUNKS} median_ms={median:.3}");
 }
 
 fn measure_batch(name: &str, chunks: &[&[u8]]) {

@@ -359,13 +359,17 @@ pub fn start_capture_poller(node_id: i64, spawn_directory: String, env_type: Env
             // window between finding a rollout and claiming the row.
             let captured = crate::blocking::run_blocking("codex_capture", move || {
                 if crate::db::cli_session_id_present(node_id).map_err(|error| error.to_string())? {
+                    crate::agent::process::PROCESS_REGISTRY.mark_cli_session_id_known(node_id);
                     return Ok(CaptureAttempt::AlreadyStored);
                 }
                 let Some(id) = find_fresh_id_in_dirs(&dirs, &directory, not_before) else {
                     return Ok(CaptureAttempt::NotFound);
                 };
                 match crate::db::recover_live_cli_session_id(&expected_node, &id, generation) {
-                    Ok(true) => Ok(CaptureAttempt::Stored(id)),
+                    Ok(true) => {
+                        crate::agent::process::PROCESS_REGISTRY.mark_cli_session_id_known(node_id);
+                        Ok(CaptureAttempt::Stored(id))
+                    }
                     Ok(false) => Ok(CaptureAttempt::AlreadyStored),
                     Err(error) => Err(error.to_string()),
                 }

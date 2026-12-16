@@ -23,6 +23,20 @@ fn pump_inside_with_batcher_exits_cleanly_on_reader_eof() {
     assert_eq!(&*got.lock().unwrap(), b"hello from pty\n");
 }
 
+#[test]
+fn mesh_activity_note_is_throttled_per_reader() {
+    let t0 = std::time::Instant::now();
+    assert!(mesh_activity_note_due(None, t0));
+    assert!(!mesh_activity_note_due(
+        Some(t0),
+        t0 + MESH_ACTIVITY_NOTE_INTERVAL - std::time::Duration::from_millis(1)
+    ));
+    assert!(mesh_activity_note_due(
+        Some(t0),
+        t0 + MESH_ACTIVITY_NOTE_INTERVAL
+    ));
+}
+
 // Reader-epilogue decision matrix (false "failed to start" fix).
 //
 // The reader thread's post-exit status write used to apply the 3s

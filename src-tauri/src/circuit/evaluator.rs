@@ -81,6 +81,18 @@ struct CircuitProbeState {
 static NODES: Lazy<Mutex<HashMap<i64, NodeEvaluatorState>>> =
     Lazy::new(|| Mutex::new(HashMap::new()));
 
+fn logical_tail_start(output_bytes: u64, tail: &str) -> usize {
+    let physical_start = output_bytes.saturating_sub(tail.len() as u64);
+    let logical_start_byte = output_bytes.saturating_sub(MAX_TAIL_CHARS as u64);
+    let mut start = logical_start_byte
+        .saturating_sub(physical_start)
+        .min(tail.len() as u64) as usize;
+    while !tail.is_char_boundary(start) {
+        start += 1;
+    }
+    start
+}
+
 /// Start buffering PTY output for a node. Idempotent.
 #[cfg(test)]
 pub(crate) fn register(node_id: i64) {
@@ -241,7 +253,7 @@ fn on_output_at(node_id: i64, data: &str, now: Instant) {
         state.last_output = Some(now);
         let tail = &mut state.tail;
         tail.push_str(data);
-        if tail.len() > MAX_TAIL_CHARS {
+        if tail.len() > MAX_TAIL_CHARS * 2 {
             let mut drain_to = tail.len() - MAX_TAIL_CHARS;
             while !tail.is_char_boundary(drain_to) {
                 drain_to += 1;
@@ -388,10 +400,16 @@ fn lock_output_wake_hub() -> std::sync::MutexGuard<'static, OutputWakeHub> {
     }
 }
 
-fn arm_output_wake(node_id: i64, at: Instant) {
+fn arm_output_wake(node_id: i64, at: Instant) -> bool {
     let (_, cvar) = &*OUTPUT_WAKE_HUB;
-    lock_output_wake_hub().deadlines.insert(node_id, at);
-    cvar.notify_one();
+    let newly_armed = lock_output_wake_hub()
+        .deadlines
+        .insert(node_id, at)
+        .is_none();
+    if newly_armed {
+        cvar.notify_one();
+    }
+    newly_armed
 }
 
 fn disarm_output_wake(node_id: i64) {
@@ -473,7 +491,10 @@ pub fn cleaned_tail(node_id: i64) -> String {
         .lock()
         .unwrap()
         .get(&node_id)
-        .map(|state| state.tail.clone())
+        .map(|state| {
+            let start = logical_tail_start(state.output_bytes, &state.tail);
+            state.tail[start..].to_string()
+        })
         .unwrap_or_default();
     let cleaned = crate::session_naming::ANSI_ESCAPE
         .replace_all(&raw, "")
@@ -496,7 +517,13 @@ pub fn cleaned_turn_tail(node_id: i64) -> String {
         .lock()
         .unwrap()
         .get(&node_id)
-        .map(|state| (state.tail.clone(), state.turn_start.unwrap_or(0)))
+        .map(|state| {
+            let logical_start = logical_tail_start(state.output_bytes, &state.tail);
+            (
+                state.tail.clone(),
+                state.turn_start.unwrap_or(0).max(logical_start),
+            )
+        })
         .unwrap_or_default();
     let mut slice_start = start_offset.min(raw.len());
     while !raw.is_char_boundary(slice_start) {

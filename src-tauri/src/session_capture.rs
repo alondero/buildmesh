@@ -134,6 +134,10 @@ impl ChunkCapture {
         self.captured = true;
     }
 
+    pub fn is_captured(&self) -> bool {
+        self.captured
+    }
+
     /// Feed a PTY chunk. Returns:
     ///
     /// - The decoded text downstream consumers (session_naming,
