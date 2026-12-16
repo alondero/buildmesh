@@ -241,12 +241,15 @@ function mockBackend(
           ? Promise.reject(new Error('mock: update_worktree_base_ref failed'))
           : Promise.resolve();
       case 'check_gh_auth':
+        return Promise.resolve(true);
       case 'get_default_branch':
+        return Promise.resolve('main');
       case 'get_git_status':
+        return Promise.resolve({ files: [], total: 0, summary: { total: 0, added: 0, modified: 0, deleted: 0 } });
       case 'list_directory':
-        return Promise.resolve({});
+        return Promise.resolve([]);
       default:
-        return Promise.resolve({ cmd, args });
+        return Promise.reject(new Error(`unexpected command ${cmd}`));
     }
   });
 }
@@ -602,20 +605,19 @@ describe('RepositoryTab (issue #1460)', () => {
     //      itself succeeded — only a refresh error occurred).
     const user = userEvent.setup();
     mockBackend();
-
+    const fallback = vi.mocked(invoke).getMockImplementation();
     let pruneInfoCount = 0;
-    vi.mocked(invoke).mockImplementation((cmd: string, _args?: unknown) => {
+    vi.mocked(invoke).mockImplementation((cmd: string, args?: unknown) => {
       if (cmd === 'prune_remote_tracking') {
         return Promise.resolve('');
       }
       if (cmd === 'get_git_prune_info') {
         pruneInfoCount += 1;
-        // First call (mount) succeeds, subsequent calls (refresh) reject.
         return pruneInfoCount === 1
           ? Promise.resolve(PRUNE_INFO)
           : Promise.reject(new Error('db: connection refused'));
       }
-      return Promise.resolve('');
+      return fallback!(cmd, args);
     });
 
     openProbeDestination('worktrees');
@@ -623,18 +625,10 @@ describe('RepositoryTab (issue #1460)', () => {
     const prune = await screen.findByRole('button', { name: /^Prune$/ });
     await user.click(prune);
 
-    // The refresh was attempted and rejected.
-    await waitFor(() => {
-      expect(pruneInfoCount).toBeGreaterThanOrEqual(2);
-    });
-
-    // Critical assertion: NO "Prune failed:" text rendered. The prune
-    // itself succeeded, so its error channel stays empty. The refresh
-    // failure surfaces on the shared `error` channel (via `load()`'s
-    // own `.catch`), which is the *non-prefixed* path.
-    await waitFor(() => {
-      expect(screen.queryByText(/^Prune failed:/)).toBeNull();
-    });
+    await waitFor(() => expect(pruneInfoCount).toBeGreaterThanOrEqual(2));
+    const error = await screen.findByTestId('repository-read-error');
+    expect(error.textContent).toContain('db: connection refused');
+    expect(screen.queryByText(/^Prune failed:/)).toBeNull();
   });
 
   it('clicking Restore on a drifted root triggers restore_mesh_to_base', async () => {

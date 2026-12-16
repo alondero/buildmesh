@@ -189,12 +189,10 @@ describe('useAriaMenu — WAI-ARIA keyboard contract', () => {
   });
 
   it('closeOnTab: false opts out of the Tab-close behaviour', () => {
-    // No public option to pass this through Harness yet — pin the
-    // behaviour with a focused Harness that exercises it directly.
+    const onClose = vi.fn();
     function WithOptOut() {
       const rootRef = useRef<HTMLDivElement>(null);
       const [activeIndex, setActiveIndex] = useState(0);
-      const onClose = vi.fn();
       useAriaMenu({
         rootRef,
         itemCount: 1,
@@ -211,10 +209,8 @@ describe('useAriaMenu — WAI-ARIA keyboard contract', () => {
     }
     render(<WithOptOut />);
     fireEvent.keyDown(document.activeElement!, { key: 'Tab' });
-    // onClose was the local vi.fn() in WithOptOut — capture via ref.
-    // Since it's not exposed, just confirm the listener didn't crash and
-    // the menu is still present.
-    expect(screen.queryByRole('menu')).toBeTruthy();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole('menu')).toBeTruthy();
   });
 
   it('enabled: false skips auto-focus AND skips listener attachment', () => {

@@ -156,26 +156,21 @@ describe("WS ticket 429 back-off (issue #552)", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it("terminalWsUrl goes through the backoff helper", async () => {
-    // The URL builders must use the backoff helper so a 429 from a brief
-    // reconnect storm never surfaces to the screen — the AC's user-visible
-    // promise is "doesn't loop", not "fails fast on 429".
+  it("terminalWsUrl retries a 429 through the backoff helper and returns the ticket URL", async () => {
     fetchMock.mockResolvedValueOnce(rateLimited("1"));
     fetchMock.mockResolvedValueOnce(okTicket("terminal-ticket"));
-    const sleepFn = vi.fn().mockResolvedValue(undefined);
-
-    // Stub the URL builder's view of the host so the assertion is stable
-    // regardless of `window.location` (jsdom returns `http://localhost/`).
-    const url = await mintWsTicketWithBackoff(
-      { surface: "terminal", node_id: 7 },
-      { sleep: sleepFn },
-    ).then((ticket) => {
-      const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
-      const host = window.location.host;
-      return `${proto}//${host}/ws/terminal/7?ticket=${encodeURIComponent(ticket)}`;
-    });
-    expect(url).toContain("/ws/terminal/7?ticket=terminal-ticket");
-    expect(sleepFn).toHaveBeenCalledTimes(1);
+    vi.useFakeTimers();
+    try {
+      const urlPromise = terminalWsUrl(7);
+      await vi.advanceTimersByTimeAsync(999);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(1);
+      const url = await urlPromise;
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(url).toContain("/ws/terminal/7?ticket=terminal-ticket");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("plain mintWsTicket surfaces 429 immediately (no helper)", async () => {
@@ -191,26 +186,20 @@ describe("WS ticket 429 back-off (issue #552)", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it("eventsWsUrl propagates the bounded wait", async () => {
+  it("eventsWsUrl waits the bounded Retry-After before retrying", async () => {
     fetchMock.mockResolvedValueOnce(rateLimited("2"));
     fetchMock.mockResolvedValueOnce(okTicket("events-ticket"));
-    const sleepFn = vi.fn().mockResolvedValue(undefined);
-
-    // Round-trip eventsWsUrl to verify the builder stayed on the backoff
-    // path (the URL contains the ticket, so the mint succeeded).
-    const url = await eventsWsUrl();
-    expect(url).toContain("/ws/events?ticket=events-ticket");
-    // eventsWsUrl uses the default `sleep` helper, so we can't observe
-    // its call count directly — but we CAN observe that the fetch
-    // happened twice (one 429, one 200) AND the resulting URL carries
-    // the ticket from the second call. That collectively pins the
-    // backoff path.
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    // eventsWsUrl doesn't accept options; the sleep bound is implicit.
-    // We at least verify the value the SECOND attempt's response carried
-    // back: that ticket = "events-ticket" must have come through, which
-    // means the first 429 was consumed by the helper rather than
-    // surface-thrown.
-    void sleepFn; // silence unused-let when not asserted
+    vi.useFakeTimers();
+    try {
+      const urlPromise = eventsWsUrl();
+      await vi.advanceTimersByTimeAsync(1999);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(1);
+      const url = await urlPromise;
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(url).toContain("/ws/events?ticket=events-ticket");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

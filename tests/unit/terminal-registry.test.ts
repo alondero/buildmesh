@@ -469,12 +469,6 @@ describe('TerminalRegistry', () => {
       expect(inst!.term.open).toHaveBeenCalledWith(container);
     });
 
-    it('returns null if creation fails', async () => {
-      const container = document.createElement('div');
-      const inst = await registry.attach(999, container);
-      expect(inst).not.toBeNull();
-    });
-
     it('detach clears attachedContainer', async () => {
       const container = document.createElement('div');
       const inst = await registry.attach(1, container);

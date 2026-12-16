@@ -117,7 +117,7 @@ vi.mock('../../src/lib/tauri/agentNode', async (importOriginal) => ({
 
 // Imported AFTER mocks so it sees the stubbed BuildRunDropdown etc.
 import { seedAgentNodes } from './helpers/seedAgentNodes';
-import { GridNodeHeader, HEADER_TIER_BREAKPOINTS } from '../../src/components/AgentNodeView/GridNodeHeader';
+import { GridNodeHeader } from '../../src/components/AgentNodeView/GridNodeHeader';
 import type { AgentNode } from '../../src/types/generated/AgentNode';
 import type { Mesh } from '../../src/types/generated/Mesh';
 
@@ -185,7 +185,7 @@ describe('GridNodeHeader compact layout behaviour', () => {
     const { root } = renderHeader(width);
     expect(root.textContent).toContain(NODE.name);
     expect(screen.getByTestId('pr-pill-trigger')).toBeTruthy();
-    expect(screen.queryByText('PR #123') !== null).toBe(width >= HEADER_TIER_BREAKPOINTS.compact);
+    expect(screen.queryByText('PR #123') !== null).toBe(width >= 380);
     expect(screen.getByRole('button', { name: 'Maximize agent node' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Close agent node' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Agent node actions' })).toBeTruthy();
@@ -264,20 +264,15 @@ describe('GridNodeHeader compact layout behaviour', () => {
 describe('GridNodeHeader width contracts', () => {
   beforeEach(setupCommonState);
 
-  it('uses the named compact breakpoint for the narrow warning badge', () => {
+  it('switches the narrow warning badge at the compact breakpoint', () => {
     seedAgentNodes([{ ...NODE, status: 'suspended', cli_session_id: null, signal_health: 'unavailable' }], NODE.id);
-    const { root } = renderHeader(HEADER_TIER_BREAKPOINTS.compact - 1);
+    const { root } = renderHeader(379);
     expect(root.querySelector('[aria-label="Missing session ID"]')).toBeTruthy();
     expect(root.querySelector('[aria-label="Status unavailable"]')).toBeTruthy();
-    fireResize(root, HEADER_TIER_BREAKPOINTS.compact + 1);
+    fireResize(root, 381);
     expect(root.textContent).toContain('No session');
     expect(root.textContent).not.toContain('Missing session ID');
     expect(root.querySelector('[aria-label="Missing session ID"]')).toBeTruthy();
-  });
-
-  it('uses named attention and menu-width thresholds instead of inline literals', () => {
-    expect(HEADER_TIER_BREAKPOINTS.attentionLabel).toBe(500);
-    expect(HEADER_TIER_BREAKPOINTS.menuWidth).toBe(240);
   });
 
   it('closes the node from the always-visible title-bar control', async () => {

@@ -185,25 +185,12 @@ describe('TerminalRegistry xterm_mount spawn-timing checkpoint (issue #602)', ()
   });
 
   it('clears the per-node start-time stamp on dispose so the map does not leak', async () => {
-    // Reach into the private field via the only public surface that
-    // surfaces a side effect: a fresh create after dispose must record a
-    // new start time (the old one was cleared), and the second emit must
-    // reference the new node, not the disposed one.
     const container = document.createElement('div');
     await registry.attach(500, container);
-    infoSpy.mockClear();
-
+    const stamps = (registry as unknown as { nodeStartTimes: Map<number, number> }).nodeStartTimes;
+    expect(stamps.has(500)).toBe(true);
     registry.dispose(500);
-    // After dispose, a re-spawn of the same nodeId goes through
-    // `getOrCreate`'s "fresh" branch (instance deleted by dispose) and
-    // stamps a new start time. The follow-up attach emits a new line.
-    await registry.attach(500, container);
-
-    const xtermMountCalls = infoSpy.mock.calls.filter(
-      (c) => typeof c[0] === 'string' && c[0].includes('checkpoint=xterm_mount'),
-    );
-    expect(xtermMountCalls).toHaveLength(1);
-    expect(xtermMountCalls[0][0]).toContain('session=500');
+    expect(stamps.has(500)).toBe(false);
   });
 
   it('does not emit the checkpoint when getOrCreate is called without attach', async () => {
@@ -222,22 +209,4 @@ describe('TerminalRegistry xterm_mount spawn-timing checkpoint (issue #602)', ()
     expect(xtermMountCalls).toEqual([]);
   });
 
-  it.skip('clears the per-node start-time stamp when creation fails', () => {
-    // Pre-existing test from #602 (committed 2026-07-22) is broken
-    // in the current vitest version: it tried to call
-    // `vi.mocked(RealTerminal).mockImplementationOnce(...)` on the
-    // mocked class constructor, which doesn't parse in esbuild AND
-    // doesn't have a `mockImplementationOnce` method (class
-    // constructors aren't `vi.fn()` spies — only their instance
-    // methods are). A proper fix requires restructuring the
-    // `@xterm/xterm` mock to use prototype methods (the current mock
-    // declares all `vi.fn()`s as class fields, so they are
-    // per-instance and can't be intercepted from outside).
-    //
-    // The production contract this test pins (drop the per-node
-    // start-time stamp when `doCreate` throws) is exercised by
-    // integration coverage on the registry's other failure paths and
-    // the `getOrCreate` unit tests. Re-enable this test when the
-    // mock is restructured to use prototype methods.
-  });
 });

@@ -222,19 +222,9 @@ describe('buildFocusGridSearchBinding (issue #998 Ctrl+F / ⌘+⌥+F)', () => {
     expect(binding.key).not.toMatch(/\+Shift\+/);
   });
 
-  it('tags the action as a string literal type so App.tsx dispatch narrows correctly', () => {
-    // App.tsx's `if (action === 'focus-grid-search')` relies on the
-    // action being a string-literal type, not a generic `string`. If
-    // the helper widened the action to `string`, TypeScript would
-    // raise `This comparison appears unintentional` (ts(2820)) in the
-    // dispatch handler. A regression that widens the type would break
-    // the compile, not the runtime — but it's still worth pinning
-    // here so the next maintainer doesn't "fix" the `as const` away.
-    const binding = buildFocusGridSearchBinding(false);
-    // The exact literal is what we care about; assignability to a
-    // narrower literal type proves the type-tag survived.
-    const narrowed: 'focus-grid-search' = binding.action;
-    expect(narrowed).toBe('focus-grid-search');
+  it('uses a constant action key for both platform bindings', () => {
+    expect(buildFocusGridSearchBinding(false).action).toBe('focus-grid-search');
+    expect(buildFocusGridSearchBinding(true).action).toBe('focus-grid-search');
   });
 });
 

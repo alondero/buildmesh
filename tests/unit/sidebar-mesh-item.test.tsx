@@ -26,7 +26,6 @@ import { useMeshStore } from '../../src/stores/meshStore';
 import { useUIStore } from '../../src/stores/uiStore';
 import type { SpawnOption } from '../../src/lib/groups';
 import type { NodeActivityCluster } from '../../src/lib/nodeActivities';
-import { PROBE_TAB_DEFINITIONS, PROBE_TAB_ORDER } from '../../src/lib/probeContext';
 import type { AgentNode } from '../../src/types/generated/AgentNode';
 import type { Mesh } from '../../src/types/generated/Mesh';
 
@@ -1475,13 +1474,22 @@ describe('MeshItem', () => {
       openContextMenu();
       await userEvent.click(screen.getByRole('menuitem', { name: 'Tools' }));
       const menu = screen.getByRole('menu', { name: 'Tools' });
-      const tabs = PROBE_TAB_ORDER.filter(tab => PROBE_TAB_DEFINITIONS[tab].lens === 'mesh' || tab === 'sessions');
-      expect(within(menu).getAllByRole('menuitem')).toHaveLength(tabs.length);
-      for (const tab of tabs) {
-        const { label, icon: Icon } = PROBE_TAB_DEFINITIONS[tab];
-        const item = within(menu).getByRole('menuitem', { name: label });
-        const { container } = render(<Icon className={item.querySelector('svg')?.getAttribute('class') ?? ''} />);
-        expect(item.querySelector('svg')).toEqual(container.firstElementChild);
+      const expectedLabels = [
+        'Project Files',
+        'Project Settings',
+        'Repository',
+        'GitHub Issues',
+        'GitHub Pull Requests',
+        'Circuits',
+        'Prompts',
+        'Agent History',
+        'Notes',
+        'Token Use',
+      ];
+      const items = within(menu).getAllByRole('menuitem');
+      expect(items.map(item => item.textContent)).toEqual(expectedLabels);
+      for (const item of items) {
+        expect(item.querySelector('svg')).not.toBeNull();
       }
     });
 

@@ -334,7 +334,12 @@ describe('Diff view toggle (issue #1374)', () => {
     await screen.findByTestId('diff-quick-actions');
     fireEvent.click(screen.getByRole('button', { name: 'Copy Diff' }));
     await waitFor(() => {
-      expect(navigator.clipboard.writeText).toHaveBeenCalled();
+      expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
+        'diff --git a/src/app.ts b/src/app.ts\n'
+        + '@@ -1,1 +1,1 @@\n'
+        + '-old\n'
+        + '+new',
+      );
     });
   });
 

@@ -98,16 +98,16 @@ describe('WorktreeCloseDialog (#643)', () => {
     expect(useWorktreeClosePromptStore.getState().pending).toBeNull();
   });
 
-  it('does not steal Escape while no prompt is pending', () => {
-    // With the useEffect gated on `pending`, no listener is installed when
-    // the prompt is null — so an Escape press in the app-wide keydown
-    // stream must not mutate the store.
+  it('does not install a keydown listener while no prompt is pending', () => {
+    const addSpy = vi.spyOn(document, 'addEventListener');
     expect(useWorktreeClosePromptStore.getState().pending).toBeNull();
-
-    render(<WorktreeCloseDialog />);
-    fireEvent.keyDown(document, { key: 'Escape' });
-
-    expect(useWorktreeClosePromptStore.getState().pending).toBeNull();
+    try {
+      render(<WorktreeCloseDialog />);
+      const keydownRegistrations = addSpy.mock.calls.filter(([type]) => type === 'keydown');
+      expect(keydownRegistrations).toHaveLength(0);
+    } finally {
+      addSpy.mockRestore();
+    }
   });
 
   it('still resolves via the Cancel button (regression guard)', async () => {

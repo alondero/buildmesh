@@ -292,8 +292,8 @@ describe('BuildRunTerminalRegistry — persistence across remount (issue: build-
   });
 
   it('closes a PTY when explicit dispose races the build_run resolution', async () => {
-    let resolveBuildRun!: () => void;
-    const buildRunPending = new Promise<void>((resolve) => { resolveBuildRun = resolve; });
+    let resolveBuildRun!: (generation: number) => void;
+    const buildRunPending = new Promise<number>((resolve) => { resolveBuildRun = resolve; });
     vi.mocked(invoke).mockImplementation((command: string) =>
       command === 'build_run' ? buildRunPending : Promise.resolve({}),
     );
@@ -309,7 +309,7 @@ describe('BuildRunTerminalRegistry — persistence across remount (issue: build-
     buildRunTerminalManager.dispose(81, 'terminal', true);
     expect(vi.mocked(invoke).mock.calls.some(([command]) => command === 'close_build_run')).toBe(false);
 
-    resolveBuildRun();
+    resolveBuildRun(81);
     expect(await attachPromise).toBeNull();
     expect(vi.mocked(invoke).mock.calls).toEqual(expect.arrayContaining([
       ['close_build_run', { nodeId: 81 }],
@@ -318,10 +318,10 @@ describe('BuildRunTerminalRegistry — persistence across remount (issue: build-
   });
 
   it('queues a late close from a cancelled spawn before a reopened session can spawn', async () => {
-    let resolveOldBuildRun!: () => void;
+    let resolveOldBuildRun!: (generation: number) => void;
     let resolveClose!: () => void;
     let buildRunCount = 0;
-    const oldBuildRun = new Promise<void>(resolve => { resolveOldBuildRun = resolve; });
+    const oldBuildRun = new Promise<number>(resolve => { resolveOldBuildRun = resolve; });
     const closePending = new Promise<void>(resolve => { resolveClose = resolve; });
     vi.mocked(invoke).mockImplementation((command: string) => {
       if (command === 'build_run' && buildRunCount++ === 0) return oldBuildRun;
@@ -339,7 +339,7 @@ describe('BuildRunTerminalRegistry — persistence across remount (issue: build-
     // late spawn's close to settle.
     void buildRunTerminalManager.dispose(85, 'build', true);
     const replacement = buildRunTerminalManager.attach(85, 'terminal', true, container);
-    resolveOldBuildRun();
+    resolveOldBuildRun(85);
     await new Promise<void>(resolve => setTimeout(resolve, 0));
     expect(vi.mocked(invoke).mock.calls.filter(([command]) => command === 'build_run')).toHaveLength(1);
 
@@ -357,6 +357,7 @@ describe('BuildRunTerminalRegistry — persistence across remount (issue: build-
     vi.mocked(invoke).mockImplementation((command: string) => {
       if (command === 'close_build_run') return closePending;
       if (command === 'unsubscribe_build_run_output') return unsubscribePending;
+      if (command === 'build_run') return Promise.resolve(83);
       return Promise.resolve({});
     });
 
@@ -735,40 +736,53 @@ describe('BuildRunTerminal component — survival of the user-reported bug', () 
     }
   });
 
-  it('G: build-run-exited-{sessionId} sentinel marks ptyAlive=false and writes banner if attached', async () => {
-    // After the singleton fix, a shell that exits naturally while the user
-    // is on another mesh would leave a zombie PTY in Rust. The frontend
-    // listener for `build-run-exited-{sessionId}` must flip ptyAlive=false
-    // (so subsequent writeToBuildRun calls cleanly hit the "not running"
-    // path) and, if the xterm is currently attached, surface a visible
-    // "[process exited]" banner so the user understands the dead state.
-    //
-    // The Rust payload now carries `generation` (round-5 review finding
-    // #3) so the listener can verify the exit event is for the current
-    // incarnation, not a previous one's late EOF. The first attach
-    // assigns generation 1 to the session (BuildRunTerminalRegistry
-    // bumps the per-sessionGeneration map on each doCreate).
+  it('G: matches build-run-exited against the Rust generation returned by build_run', async () => {
+    vi.mocked(invoke).mockImplementation((command: string) =>
+      command === 'build_run' ? Promise.resolve(37) : Promise.resolve({}),
+    );
     const container = document.createElement('div');
     await buildRunTerminalManager.attach(60, 'terminal', true, container);
     const term = terminalInstances[0];
     term.write.mockClear();
 
     await emit('build-run-exited-60', { generation: 1 });
+    expect(term.write).not.toHaveBeenCalledWith(expect.stringContaining('[process exited]'));
 
-    // ptyAlive should now be false. Assert indirectly: a writeToBuildRun
-    // call after the sentinel should NOT be a successful IPC round-trip
-    // — the registry's `ptyAlive` flag drives a `catch` swallow on
-    // "Build run not running" (which our mock resolves with {}), so the
-    // observable behavior is that subsequent write attempts still call
-    // invoke (we don't gate them on ptyAlive at the JS level — Rust does
-    // the gating via "not running" errors). The visible assertion is the
-    // banner: if attached, the xterm received "\r\n[process exited]\r\n".
+    await emit('build-run-exited-60', { generation: 37 });
     await new Promise<void>((r) => requestAnimationFrame(() => r()));
     const written = term.write.mock.calls.map((c) => c[0]).join('');
     expect(written).toContain('[process exited]');
+    expect(buildRunTerminalManager.getInstance(60, 'terminal', true)?.ptyAlive).toBe(false);
+  });
+
+  it('handles an exit event that arrives before build_run returns its generation', async () => {
+    let resolveBuildRun!: (generation: number) => void;
+    const buildRunPending = new Promise<number>(resolve => { resolveBuildRun = resolve; });
+    vi.mocked(invoke).mockImplementation((command: string) =>
+      command === 'build_run' ? buildRunPending : Promise.resolve({}),
+    );
+    const container = document.createElement('div');
+    const attachPromise = buildRunTerminalManager.attach(86, 'terminal', true, container);
+    await new Promise<void>(resolve => setTimeout(resolve, 0));
+    const term = terminalInstances[0];
+
+    await emit('build-run-exited-86', { generation: 61 });
+    resolveBuildRun(61);
+    const inst = await attachPromise;
+    expect(inst?.ptyAlive).toBe(false);
+    expect(term.write.mock.calls.map(call => call[0]).join('')).toContain('[process exited]');
   });
 
   it('ignores a delayed exit from a disposed PTY after reopening the same session', async () => {
+    let buildRunCalls = 0;
+    let nextGeneration = 11;
+    vi.mocked(invoke).mockImplementation((command: string) => {
+      if (command === 'build_run') {
+        buildRunCalls += 1;
+        return Promise.resolve(nextGeneration++);
+      }
+      return Promise.resolve({});
+    });
     const delayedExitHandlers: Array<(event: { payload: unknown }) => void> = [];
     const defaultListen = vi.mocked(listen).getMockImplementation();
     vi.mocked(listen).mockImplementation((eventName: string, handler: (event: { payload: unknown }) => void) => {
@@ -785,18 +799,20 @@ describe('BuildRunTerminal component — survival of the user-reported bug', () 
       await buildRunTerminalManager.dispose(84, 'terminal', true);
 
       const replacement = await buildRunTerminalManager.attach(84, 'terminal', true, container);
+      expect(buildRunCalls).toBe(2);
       expect(replacement!.generation).toBeGreaterThan(firstGeneration);
       expect(delayedExitHandlers).toHaveLength(2);
       replacement!.term.write.mockClear();
 
-      // The old PTY's event must be rejected by both the tombstoned
-      // generation and the current-instance identity check. The replacement
-      // remains alive and does not show a false process-exited banner.
-      delayedExitHandlers[0]({ payload: {} });
+      delayedExitHandlers[0]({ payload: { generation: 11 } });
       expect(replacement!.ptyAlive).toBe(true);
       expect(replacement!.term.write).not.toHaveBeenCalledWith(
         expect.stringContaining('[process exited]'),
       );
+
+      delayedExitHandlers[1]({ payload: { generation: 12 } });
+      expect(replacement!.ptyAlive).toBe(false);
+      expect(replacement!.term.write).toHaveBeenCalledWith('\r\n[process exited]\r\n');
     } finally {
       if (defaultListen) vi.mocked(listen).mockImplementation(defaultListen);
     }

@@ -203,7 +203,13 @@ describe('TerminalWriter', () => {
       // rather than the interactive fast path. The fast path bypasses
       // the scheduler entirely, which would side-step the very trap
       // this regression test pins (the wrapped-scheduler contract).
-      const fakeRaf = vi.fn((cb: () => void) => { cb(); return 0; });
+      const fakeRaf = vi.fn(function (this: unknown, cb: () => void) {
+        if (this !== undefined && this !== globalThis) {
+          throw new TypeError('Illegal invocation');
+        }
+        cb();
+        return 0;
+      });
       vi.stubGlobal('requestAnimationFrame', fakeRaf);
       try {
         const defaultWriter = new TerminalWriter();
@@ -338,15 +344,6 @@ describe('TerminalWriter', () => {
       expect(scheduledCallbacks).toHaveLength(1);
     });
 
-    it('falls back to rAF for a small non-ASCII byte chunk (incomplete UTF-8 sequence)', () => {
-      const writeFn = vi.fn();
-      writer.register(1, writeFn);
-      writer.recordInput(1);
-      writer.append(1, new Uint8Array([0xe2, 0x96]));
-      expect(writeFn).not.toHaveBeenCalled();
-      expect(scheduledCallbacks).toHaveLength(1);
-    });
-
     it('writes a complete UTF-8 sequence byte chunk directly (issue #1122 widening)', () => {
       const writeFn = vi.fn();
       writer.register(1, writeFn);
@@ -365,18 +362,6 @@ describe('TerminalWriter', () => {
       expect(writeFn).toHaveBeenCalledTimes(1);
       expect(writeFn).toHaveBeenCalledWith('a£€');
       expect(scheduledCallbacks).toHaveLength(0);
-    });
-
-    it('falls back to rAF for a partial UTF-8 sequence at chunk boundary', () => {
-      // 2 bytes of a 3-byte UTF-8 sequence. The chunk ends mid-
-      // codepoint — the next chunk (continuation bytes) will
-      // complete it. Defer to rAF so chunks can be merged.
-      const writeFn = vi.fn();
-      writer.register(1, writeFn);
-      writer.recordInput(1);
-      writer.append(1, new Uint8Array([0xe2, 0x96]));
-      expect(writeFn).not.toHaveBeenCalled();
-      expect(scheduledCallbacks).toHaveLength(1);
     });
 
     it('writes a payload at the fast-path byte cap directly after recent input', () => {

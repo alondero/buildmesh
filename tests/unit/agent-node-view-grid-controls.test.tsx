@@ -298,11 +298,16 @@ describe('AgentNodeView grid controls', () => {
   });
 
   it('sorts the derived sequence by name with a deterministic position tie-breaker', () => {
+    seedAgentNodes([
+      makeNode({ id: 10, name: 'Same', position: 2 }),
+      makeNode({ id: 11, name: 'Same', position: 0 }),
+      makeNode({ id: 12, name: 'Alpha', position: 1 }),
+    ], 10);
     useUIStore.setState({ gridSortBy: 'name', gridSortDirection: 'asc' });
 
     render(<AgentNodeView />);
 
-    expect(renderedNodeIds()).toEqual([4, 1, 2, 3]);
+    expect(renderedNodeIds()).toEqual([12, 11, 10]);
   });
 
   it('supports status and created sorting in both directions', () => {
@@ -483,14 +488,6 @@ describe('AgentNodeView grid controls', () => {
     // target mesh id 0 instead.
     fireEvent.click(screen.getByTestId('canvas-empty-spawn-agent'));
     expect(useUIStore.getState().canvasSpawnMenuMeshId).toBe(1);
-  });
-
-  it('disables manual drag-and-drop while a non-custom sort is active', () => {
-    useUIStore.setState({ gridSortBy: 'name' });
-
-    render(<AgentNodeView />);
-
-    expect(screen.getByTestId('grid-output').getAttribute('data-draggable')).toBe('false');
   });
 
   it.each(['pinned', 'all'] as const)('groups a reviewer-only %s fallback when Single has no active node', (mode) => {

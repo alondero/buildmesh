@@ -51,6 +51,7 @@ function fixtureCaps(overrides: Partial<HarnessCapabilities> & Pick<HarnessCapab
     requires_attention_hook: false,
     attention_capability: { kind: 'none' },
     supports_passive_turn_watcher: false,
+    supports_native_turn_pull: false,
     supports_result_file_handoff: false,
     produces_readable_transcript: false,
     supports_model_override: false, supports_model_effort_discovery: false,
@@ -185,14 +186,16 @@ describe('review-circuit eligibility across the shipped catalog', () => {
   it('admits the harnesses with no lifecycle only through their result file', () => {
     const fileOnly = HARNESS_IDS.filter(id => {
       const caps = HARNESS_CAPABILITIES[id];
-      return !caps.requires_attention_hook && !caps.supports_passive_turn_watcher && !caps.is_plain_terminal;
+      return !caps.requires_attention_hook
+        && !caps.supports_passive_turn_watcher
+        && !caps.supports_native_turn_pull
+        && !caps.is_plain_terminal;
     });
     expect(fileOnly).toEqual(['dsh', 'freebuff']);
     expect(HARNESS_CAPABILITIES.dsh.supports_result_file_handoff).toBe(true);
     expect(HARNESS_CAPABILITIES.freebuff.supports_result_file_handoff).toBe(false);
-    for (const id of fileOnly) {
-      expect(blocksReviewCircuit(id), id).toBe(!HARNESS_CAPABILITIES[id].supports_result_file_handoff);
-    }
+    expect(blocksReviewCircuit('dsh')).toBe(false);
+    expect(blocksReviewCircuit('freebuff')).toBe(true);
   });
 
   it('excludes only the plain shell and Freebuff', () => {
@@ -217,6 +220,7 @@ describe('the narrow eligibility artifact agrees with the full catalogue', () =>
       expect(flags.is_plain_terminal, id).toBe(caps.is_plain_terminal);
       expect(flags.requires_attention_hook, id).toBe(caps.requires_attention_hook);
       expect(flags.supports_passive_turn_watcher, id).toBe(caps.supports_passive_turn_watcher);
+      expect(flags.supports_native_turn_pull, id).toBe(caps.supports_native_turn_pull);
       expect(flags.supports_result_file_handoff, id).toBe(caps.supports_result_file_handoff);
     }
   });

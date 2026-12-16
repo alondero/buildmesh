@@ -139,7 +139,7 @@ export const submitTerminalSnapshot = (requestId: string, data: string) =>
 // `subscribeBuildRunOutput`. The `build-run-output-<nodeId>` event is the
 // test-injection fallback.
 export const buildRun = (nodeId: number, mode: 'build' | 'run' | 'terminal') =>
-  _invoke('build_run', { nodeId, mode });
+  _invoke<number>('build_run', { nodeId, mode });
 
 export const closeBuildRun = (nodeId: number) =>
   _invoke('close_build_run', { nodeId });

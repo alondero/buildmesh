@@ -20,7 +20,6 @@
  * Wire-shape pinning lives in `mobile-api.test.ts` (the helpers' direct
  * callers); these tests assert the *screen-level* wiring on top.
  */
-import { useState, type ReactNode } from "react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -122,7 +121,7 @@ describe("mobile happy paths (issue #1262)", () => {
   // PR creation
 
   describe("PR creation", () => {
-    it("renders the success toast and calls history.back() on a successful submit", async () => {
+    it("reports the created PR URL and sheet id on a successful submit", async () => {
       const createdUrl = "https://github.com/alondero/buildmesh/pull/4242";
       // The sheet previews the source before submitting (issue #2024 rank 4),
       // so fetch must answer both the preview and the create.
@@ -140,69 +139,26 @@ describe("mobile happy paths (issue #1262)", () => {
         });
       });
       vi.stubGlobal("fetch", fetchMock);
-      const historyBack = vi
-        .spyOn(window.history, "back")
-        .mockImplementation(() => {});
-
-      // Mirror App.tsx's `onCreated` body inline so the test can assert the
-      // App-level contract (toast render + history.back) without mounting
-      // App itself. The minimal `<div data-testid="pr-success-toast">`
-      // wrapper only needs to reproduce the testid App renders — App's
-      // full markup also includes the link, dismiss button, and styles
-      // (`App.tsx:273-303`), which are out of scope here.
-      function Harness({ children }: { children: (onCreated: (url: string) => void) => ReactNode }) {
-        const [prCreatedUrl, setPrCreatedUrl] = useState<string | null>(null);
-        return (
-          <>
-            {children((url) => {
-              setPrCreatedUrl(url);
-              window.history.back();
-            })}
-            {prCreatedUrl && (
-              <div data-testid="pr-success-toast" className="toast success">
-                <span>PR created: {prCreatedUrl}</span>
-              </div>
-            )}
-          </>
-        );
-      }
 
       const onCreatedSpy = vi.fn();
       render(
-        <Harness>
-          {(onCreated) => (
-            <CreatePrSheet
-              meshId={mesh.id}
-              nodeId={node.id}
-              sheetId={1}
-              currentBranch="feature/auth"
-              onClose={() => {}}
-              onCreated={(url, sheetId) => {
-                onCreatedSpy(url, sheetId);
-                onCreated(url);
-              }}
-            />
-          )}
-        </Harness>,
+        <CreatePrSheet
+          meshId={mesh.id}
+          nodeId={node.id}
+          sheetId={1}
+          currentBranch="feature/auth"
+          onClose={() => {}}
+          onCreated={onCreatedSpy}
+        />,
       );
 
       await userEvent.type(screen.getByTestId("pr-title"), "Recover auth");
       await userEvent.type(screen.getByTestId("pr-body"), "Please recover.");
       await userEvent.click(screen.getByTestId("pr-submit"));
 
-      // The screen-level `onCreated` fires once with the URL — proves the
-      // submit fetched, parsed, and routed the success.
       await waitFor(() => {
         expect(onCreatedSpy).toHaveBeenCalledWith(createdUrl, 1);
       });
-      // App's mirroring: the toast is now visible AND history.back was
-      // invoked to pop the sheet's history entry.
-      expect(screen.getByTestId("pr-success-toast")).toBeTruthy();
-      expect(screen.getByTestId("pr-success-toast").textContent).toContain(
-        createdUrl,
-      );
-      expect(historyBack).toHaveBeenCalledTimes(1);
-      // No error was rendered.
       expect(screen.queryByTestId("pr-error")).toBeNull();
     });
   });

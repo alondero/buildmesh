@@ -103,7 +103,9 @@ describe('alignHunkRows (issue #1374)', () => {
       ]),
     );
     expect(rows).toHaveLength(3);
-    expect(rows[0]).toEqual({ old: null, new: rows[0].new, oldHtml: undefined, newHtml: undefined });
+    expect(rows[0].old).toBeNull();
+    expect(rows[0].oldHtml).toBeUndefined();
+    expect(rows[0].newHtml).toBeUndefined();
     expect(rows[0].new?.content).toBe('a1');
     expect(rows[1].new?.content).toBe('a2');
     expect(rows[2].old?.content).toBe('r1');

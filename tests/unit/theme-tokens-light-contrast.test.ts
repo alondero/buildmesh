@@ -116,23 +116,17 @@ describe('light theme text-token contrast (#734)', () => {
     // must read on the new light surface. #5b6471 vs #fafafa lands at
     // ~4.7:1, just clearing AA. A future brighten of muted to ~#6b7481
     // would fail this gate.
-    const ratio = contrastRatio(EXPECTED_LIGHT_TEXT_MUTED, LIGHT_BG_BASE);
+    const ratio = contrastRatio(readLightToken('text-muted'), readLightToken('bg-base'));
     expect(ratio).toBeGreaterThanOrEqual(AA_BODY_THRESHOLD);
   });
 
   it('--color-text-muted clears WCAG AA (4.5:1) on bg-surface', () => {
-    // bg-surface = #ffffff (the panel background). The contrast here
-    // is the tightest of the three (pure white has the highest
-    // luminance) — pinning the contract here catches a future
-    // darken of text-muted that "still works on bg-base".
-    const ratio = contrastRatio(EXPECTED_LIGHT_TEXT_MUTED, LIGHT_BG_SURFACE);
+    const ratio = contrastRatio(readLightToken('text-muted'), readLightToken('bg-surface'));
     expect(ratio).toBeGreaterThanOrEqual(AA_BODY_THRESHOLD);
   });
 
   it('--color-text-muted clears WCAG AA (4.5:1) on bg-card', () => {
-    // bg-card = #f5f5f7 is the probe-tab / mesh-panel surface. Just
-    // clearing AA is fine; the margin is tighter than bg-base.
-    const ratio = contrastRatio(EXPECTED_LIGHT_TEXT_MUTED, LIGHT_BG_CARD);
+    const ratio = contrastRatio(readLightToken('text-muted'), readLightToken('bg-card'));
     expect(ratio).toBeGreaterThanOrEqual(AA_BODY_THRESHOLD);
   });
 

@@ -122,7 +122,8 @@ describe('useMeshRecovery (issue #283)', () => {
     mockInvoke.mockImplementationOnce(() =>
       new Promise<void>((r) => { resolveRestore = () => r(); }).then(() => ({ restored: true, message: 'ok' })),
     );
-    const { result } = renderHook(() => useMeshRecovery(7, vi.fn()));
+    const onMutate = vi.fn();
+    const { result } = renderHook(() => useMeshRecovery(7, onMutate));
 
     let pending!: Promise<void>;
     act(() => {
@@ -130,8 +131,15 @@ describe('useMeshRecovery (issue #283)', () => {
     });
     await waitFor(() => expect(result.current.inFlight).toBe(true));
 
+    await act(async () => {
+      await result.current.free(HOLDER);
+    });
+    expect(mockInvoke).toHaveBeenCalledTimes(1);
+    expect(result.current.inFlight).toBe(true);
+
     resolveRestore();
     await act(async () => { await pending; });
     expect(result.current.inFlight).toBe(false);
+    expect(onMutate).toHaveBeenCalledTimes(1);
   });
 });

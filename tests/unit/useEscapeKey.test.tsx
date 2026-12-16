@@ -79,11 +79,8 @@ describe('useEscapeKey — basic contract', () => {
   });
 
   it('does NOT preventDefault when no handler is on the stack', () => {
-    // No harness — empty stack.
-    fireEvent.keyDown(document, { key: 'Escape' });
-    // Nothing to assert directly; absence of crash + the previous test
-    // confirming preventDefault only fires when the handler runs is the
-    // contract.
+    const defaultNotPrevented = fireEvent.keyDown(document, { key: 'Escape' });
+    expect(defaultNotPrevented).toBe(true);
   });
 
   it('skips IME-composition Escape (isComposing: true)', () => {

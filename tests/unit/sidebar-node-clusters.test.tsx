@@ -22,7 +22,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { DndContext } from '@dnd-kit/core';
 import { SortableContext } from '@dnd-kit/sortable';
 import { MeshItem } from '../../src/components/Sidebar/MeshItem';
-import { activityMemberIds, clusterActivityNodes } from '../../src/lib/nodeActivities';
+import { clusterActivityNodes } from '../../src/lib/nodeActivities';
 import { useNodeActivityStore } from '../../src/stores/nodeActivityStore';
 import { useAgentNodeStore } from '../../src/stores/agentNodeStore';
 import type { CircuitAgentOwnership } from '../../src/types/generated/CircuitAgentOwnership';
@@ -155,22 +155,12 @@ describe('sidebar node-activity clusters', () => {
     expect(clusters[0].handGrouped).toBe(true);
   });
 
-  it('agrees with the grid card membership for the same nodes', () => {
-    // The core contract: the sidebar's clusters and the grid's cards are two
-    // views of one resolution. If this drifts, the sidebar would show a pairing
-    // the grid does not have.
+  it('merges ownership and manual grouping into one deterministic cluster', () => {
     const nodes = [makeNode(1), makeNode(2), makeNode(3)];
     const ownerships = { 1: ownership(1, null), 2: ownership(2, 1) };
-    const manualGroups = [[3, 1]] as number[][];
-
-    const sidebar = clusterActivityNodes(nodes, ownerships, manualGroups)
-      .map(c => c.members.map(m => m.id).sort((x, y) => x - y))
-      .sort((x, y) => x[0] - y[0]);
-    // `activityMemberIds` is what `AgentNodeView` feeds to `NodeCard`.
-    const grid = Object.values(activityMemberIds(nodes, ownerships, manualGroups))
-      .map(ids => [...ids].sort((x, y) => x - y))
-      .sort((x, y) => x[0] - y[0]);
-    expect(sidebar).toEqual(grid);
+    const clusters = clusterActivityNodes(nodes, ownerships, [[3, 1]]);
+    expect(clusters.map(c => c.members.map(m => m.id).sort((x, y) => x - y)))
+      .toEqual([[1, 2, 3]]);
   });
 
   it('anchors a cluster at the representative position, not a hidden member', () => {

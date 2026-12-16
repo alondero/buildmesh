@@ -375,9 +375,12 @@ describe('ProbeToolRail (ADR-0032)', () => {
     // tiles, and the Agent Changes tile carries the focus exception the
     // headings dropped.
     expect(screen.getByTestId('probe-tool-menu').textContent).toBe(
-      TOOL_DISCOVERY_GROUPS.map(
-        (group) => group.title + group.tiles.map((t) => t.title).join(''),
-      ).join(''),
+      'CodeProject FilesAgent Changes'
+      + 'ProjectProject SettingsRepository'
+      + 'GitHubGitHub IssuesGitHub Pull Requests'
+      + 'AutomateCircuitsPrompts'
+      + 'RememberAgent HistoryNotes'
+      + 'App-wideUsageNotificationsMachine LoadToken Use',
     );
     // PR #2686 — rows are a single line; the description is contextual help
     // (hover tooltip plus accessible description), not permanent copy.

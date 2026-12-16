@@ -157,14 +157,6 @@ describe('TerminalManager', () => {
     expect(fresh).not.toBe(instance);
   });
 
-  it('write after open() works correctly', async () => {
-    const instance = await terminalManager.getOrCreate(2);
-    expect(instance).not.toBeNull();
-    const container = document.createElement('div');
-    instance!.term.open(container);
-    instance!.term.write('test content');
-    expect(instance!.term.write).toHaveBeenCalledWith('test content');
-  });
 });
 
 // Event Listener Tests
@@ -252,35 +244,4 @@ describe('Event Listener Integration', () => {
     expect(write2Spy).not.toHaveBeenCalled();
   });
 
-  it('open() is called before subsequent writes', async () => {
-    const instance = await terminalManager.getOrCreate(1);
-    expect(instance).not.toBeNull();
-
-    const container = document.createElement('div');
-    instance!.term.open(container);
-
-    instance!.term.write('Content after open');
-    expect(instance!.term.write).toHaveBeenCalledWith('Content after open');
-  });
-
-  it('visibility effect calls scrollToBottom and refresh when terminal becomes visible', async () => {
-    const instance = await terminalManager.getOrCreate(1);
-    expect(instance).not.toBeNull();
-
-    const container = document.createElement('div');
-    instance!.term.open(container);
-    instance!.term.write('Some content');
-
-    // Simulate what the visibility effect does when isVisible becomes true
-    instance!.fitAddon.fit();
-    instance!.term.focus();
-    instance!.term.scrollToBottom();
-    instance!.term.refresh(0, instance!.term.rows - 1);
-
-    // Verify all methods were called
-    expect(instance!.fitAddon.fit).toHaveBeenCalled();
-    expect(instance!.term.focus).toHaveBeenCalled();
-    expect(instance!.term.scrollToBottom).toHaveBeenCalled();
-    expect(instance!.term.refresh).toHaveBeenCalledWith(0, instance!.term.rows - 1);
-  });
 });

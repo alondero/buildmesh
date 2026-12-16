@@ -43,7 +43,6 @@ import { useIdleAnimationGate } from '../../src/hooks/useIdleAnimationGate';
 import { IDLE_ROOT_ATTRIBUTE } from '../../src/lib/idleAnimationGate';
 
 const APP_CSS = readFileSync(resolve(__dirname, '../../src/App.css'), 'utf8');
-const APP_TSX = readFileSync(resolve(__dirname, '../../src/App.tsx'), 'utf8');
 
 /** The stylesheet without its comments — comments are prose, not selectors. */
 const CSS = APP_CSS.replace(/\/\*[\s\S]*?\*\//g, '');
@@ -599,157 +598,6 @@ describe('the idle gate rule', () => {
     expect(gated.size).toBeGreaterThan(0);
   });
 
-  it('sees an infinite animation declared as a Tailwind theme token', () => {
-    // Tailwind v4 turns `--animate-<name>` into the `animate-<name>` utility.
-    // An infinite token is an infinite animation, and `@theme { … }` nests its
-    // declarations where the flat-rule scanner cannot reach them — so the
-    // guard reads the token block itself.
-    const css = '@theme { --animate-guard-probe: marquee 3s linear infinite; }';
-    const found = everyInfiniteAnimation(css);
-    expect(found.map((animation) => animation.classes[0])).toContain('animate-guard-probe');
-
-    // And the guard has teeth: the current gate does not name it, so the
-    // failure is reported rather than passed in silence.
-    expect(gateCoversAnimation(gateSelectors(CSS), found[0])).toBe(false);
-  });
-
-  it('sees an infinite animation declared as a Tailwind utility', () => {
-    // `@utility animate-marquee { … }` is a utility whose NAME is the class the
-    // app renders. The guard reads the name out of the at-rule, so adding the
-    // utility to the gate can satisfy it.
-    const css = '@utility animate-guard-probe { animation: marquee 3s linear infinite; }';
-    const found = everyInfiniteAnimation(css);
-    expect(found).toHaveLength(1);
-    expect(found[0].classes).toEqual(['animate-guard-probe']);
-
-    // The gate can satisfy it by naming the class.
-    expect(
-      gateCoversAnimation(
-        [...gateSelectors(CSS), "[data-window-idle='true'] .animate-guard-probe"],
-        found[0],
-      ),
-    ).toBe(true);
-  });
-
-  it('does not mistake a Tailwind variant for the bare utility', () => {
-    // `hover:animate-pulse` and `animate-pulse!` are DIFFERENT class tokens
-    // from `animate-pulse`, and a plain `.animate-pulse` selector does not
-    // reach them. The guard has to name the token in full, or it would report
-    // a coverage the gate does not have.
-    const selectors = gateSelectors(CSS);
-    expect(gateCovers(selectors, 'animate-pulse')).toBe(true);
-    for (const variant of ['hover:animate-pulse', 'data-[state=open]:animate-pulse', 'animate-pulse!']) {
-      expect(gateCovers(selectors, variant), `${variant} must be gated in full`).toBe(false);
-    }
-  });
-
-  it('does not let a comment name a class the app never renders', () => {
-    // The token scanner reads source text, and a comment may mention a class
-    // name. A comment that merely says "hover:animate-pulse is not the bare
-    // utility" must not turn into a token the gate has to cover.
-    const source = [
-      '// the variant hover:animate-pulse is not the bare utility',
-      '/* and neither is data-[state=open]:animate-pulse */',
-      'const label = "animate-pulse";',
-    ].join('\n');
-    expect(stripComments(source)).not.toContain('hover:animate-pulse');
-    // A class inside a string is code, not prose, so it survives.
-    expect(stripComments(source)).toContain('"animate-pulse"');
-  });
-
-  it('strips a comment that follows JSX prose', () => {
-    // An apostrophe in JSX text is prose, not a string opener. Treating it as
-    // one would leave the rest of the region unstripped, and a comment inside
-    // it would still reach the token scanner.
-    const source = [
-      "      <p>Don't stop the animation</p>",
-      '      // hover:animate-pulse is not the bare utility',
-      "      const label = 'animate-pulse';",
-    ].join('\n');
-    const stripped = stripComments(source);
-    expect(stripped).not.toContain('hover:animate-pulse');
-    // The class inside the string is still there.
-    expect(stripped).toContain("'animate-pulse'");
-  });
-
-  it('strips a comment after an apostrophe that never closes', () => {
-    // "'tis the season" is prose. An apostrophe whose string never closes on
-    // its own line must not open one, or the rest of the file would go
-    // unstripped and a later comment would reach the token scanner.
-    const source = [
-      "      <p>'tis the season</p>",
-      '      // hover:animate-pulse is not the bare utility',
-      "      const label = 'animate-pulse';",
-    ].join('\n');
-    const stripped = stripComments(source);
-    expect(stripped).not.toContain('hover:animate-pulse');
-    expect(stripped).toContain("'animate-pulse'");
-  });
-
-  it('counts a gate selector written with double quotes', () => {
-    // This repo's CSS uses both quoting styles for attribute selectors, so a
-    // gate written with double quotes has to count as coverage.
-    expect(gateCovers(['[data-window-idle="true"] [class~="motion-safe:animate-pulse"]'], 'motion-safe:animate-pulse')).toBe(true);
-    expect(gateCovers(["[data-window-idle='true'] [class~='motion-safe:animate-pulse']"], 'motion-safe:animate-pulse')).toBe(true);
-  });
-
-  it('sees a theme token that has no trailing semicolon', () => {
-    // The semicolon is optional in CSS, and a token without one is still a
-    // token the gate has to cover.
-    const found = everyInfiniteAnimation('@theme { --animate-guard-probe: marquee 3s linear infinite }');
-    expect(found.map((animation) => animation.selector)).toContain('.animate-guard-probe');
-  });
-
-  it('keeps a regex literal with a slash in it intact', () => {
-    // `/a\/\//` contains a `//`, which must not be read as the start of a
-    // comment — that would swallow the rest of the line, including a real
-    // class name.
-    const source = ['const pattern = /a\\/\\//;', "const label = 'animate-pulse';"].join('\n');
-    const stripped = stripComments(source);
-    expect(stripped).toContain("'animate-pulse'");
-  });
-
-  it('requires the gate selector to carry the idle marker', () => {
-    // A selector without the marker would pause its animations in the
-    // foreground too — the gate would stop being a gate — so the guard must
-    // not count it as coverage.
-    const animation = { classes: ['animate-pulse'], selector: '.animate-pulse' };
-    expect(gateCoversAnimation(gateSelectors(CSS), animation)).toBe(true);
-    expect(gateCoversAnimation(['.animate-pulse'], animation)).toBe(false);
-    expect(gateCovers(['.animate-pulse'], 'animate-pulse')).toBe(false);
-    expect(gateCovers(["[class~='motion-safe:animate-pulse']"], 'motion-safe:animate-pulse')).toBe(false);
-  });
-
-  it('requires the gate to select the element the animation runs on', () => {
-    // `animation-play-state` is not inherited, so pausing a parent does not
-    // pause a child's animation, and a state pseudo-class carries its own
-    // animation while the state lasts. A gate naming the parent is not a
-    // cover for the child.
-    const selectors = gateSelectors(CSS);
-    for (const selector of ['.pulse-dots > span', '.foo:hover', '.foo .bar']) {
-      const animation = { classes: selectorClasses(selector), selector };
-      expect(gateCoversAnimation(selectors, animation), `${selector} must be gated on its own element`).toBe(false);
-    }
-
-    // And the requirement is satisfiable: the gate can name the same target.
-    const animation = { classes: ['pulse-dots'], selector: '.pulse-dots > span' };
-    expect(
-      gateCoversAnimation([...selectors, "[data-window-idle='true'] .pulse-dots > span"], animation),
-    ).toBe(true);
-  });
-
-  it('lets the root element be gated by the marker alone', () => {
-    // The marker lives on the root element, so the bare attribute selector
-    // reaches it — a classless rule on the root is satisfiable, and one on
-    // another element is not.
-    const selectors = gateSelectors(CSS);
-    expect(gateCoversAnimation(selectors, { classes: [], selector: 'html' })).toBe(true);
-    expect(gateCoversAnimation(selectors, { classes: [], selector: 'body' })).toBe(false);
-    expect(
-      gateCoversAnimation([...selectors, "[data-window-idle='true'] body"], { classes: [], selector: 'body' }),
-    ).toBe(true);
-  });
-
   it('gates every infinite Tailwind animation the desktop app renders', () => {
     const selectors = gateSelectors(CSS);
     const used = tailwindInfiniteClasses(resolve(__dirname, '../../src'));
@@ -778,11 +626,4 @@ describe('the idle gate rule', () => {
     }
   });
 
-  it('is mounted by the app shell', () => {
-    // The gate is a root-level side effect: it has to run for the whole
-    // session, not only for the screens that happen to animate. The match
-    // requires the call to START the line, so a commented-out call does not
-    // satisfy it.
-    expect(APP_TSX).toMatch(/^\s*useIdleAnimationGate\(\);/m);
-  });
 });

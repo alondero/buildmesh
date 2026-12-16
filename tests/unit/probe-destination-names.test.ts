@@ -16,25 +16,40 @@
  * file destination's row follows its header the same way.
  */
 import { describe, expect, it } from 'vitest';
-import { PROBE_TAB_DEFINITIONS, PROBE_TAB_ORDER } from '../../src/lib/probeContext';
+import { PROBE_TAB_DEFINITIONS, PROBE_TAB_ORDER, type ProbeTab } from '../../src/lib/probeContext';
 import { PROBE_DESTINATION_COMMANDS, indexMeshProbeCommands } from '../../src/lib/omnibar/indexers';
 import { TOOL_DISCOVERY_TILES } from '../../src/components/CommandOmnibar/toolDiscovery';
 
-describe('one name per destination', () => {
-  it.each(PROBE_TAB_ORDER)('the %s palette row is "Open " + the inspector header', (tab) => {
-    const header = PROBE_TAB_DEFINITIONS[tab].label;
-    expect(PROBE_DESTINATION_COMMANDS[`probe-${tab}`].label).toBe(`Open ${header}`);
-  });
+const EXPECTED_LABELS: Record<ProbeTab, string> = {
+  files: 'Project Files',
+  review: 'Agent Changes',
+  usage: 'Usage',
+  machine: 'Machine Load',
+  tokens: 'Token Use',
+  notifications: 'Notifications',
+  worktrees: 'Repository',
+  properties: 'Project Settings',
+  circuits: 'Circuits',
+  prompts: 'Prompts',
+  issues: 'GitHub Issues',
+  pulls: 'GitHub Pull Requests',
+  sessions: 'Agent History',
+  scratchpad: 'Notes',
+};
 
-  it.each(PROBE_TAB_ORDER)('the %s discovery tile title is the inspector header', (tab) => {
-    const header = PROBE_TAB_DEFINITIONS[tab].label;
-    expect(TOOL_DISCOVERY_TILES.find(tile => tile.tab === tab)?.title).toBe(header);
+describe('one name per destination', () => {
+  it('keeps the header, palette row and discovery tile names in explicit agreement', () => {
+    expect(PROBE_TAB_ORDER).toEqual(Object.keys(EXPECTED_LABELS));
+    for (const [tab, label] of Object.entries(EXPECTED_LABELS) as Array<[ProbeTab, string]>) {
+      expect(PROBE_TAB_DEFINITIONS[tab].label, tab).toBe(label);
+      expect(PROBE_DESTINATION_COMMANDS[`probe-${tab}`].label, tab).toBe(`Open ${label}`);
+      expect(TOOL_DISCOVERY_TILES.find(tile => tile.tab === tab)?.title, tab).toBe(label);
+    }
   });
 
   it('derives the row label instead of storing a second one', () => {
-    const forbidden: Record<string, unknown> = { ...PROBE_TAB_DEFINITIONS.files.command };
-    expect(forbidden.label).toBeUndefined();
-    expect(PROBE_DESTINATION_COMMANDS['probe-files'].label).toBe(`Open ${PROBE_TAB_DEFINITIONS.files.label}`);
+    expect(PROBE_TAB_DEFINITIONS.files.command).not.toHaveProperty('label');
+    expect(PROBE_DESTINATION_COMMANDS['probe-files'].label).toBe('Open Project Files');
     expect(PROBE_TAB_DEFINITIONS.pulls.label).toBe('GitHub Pull Requests');
     expect(PROBE_DESTINATION_COMMANDS['probe-pulls'].label).toBe('Open GitHub Pull Requests');
   });

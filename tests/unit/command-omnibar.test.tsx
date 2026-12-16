@@ -1111,15 +1111,21 @@ describe('CommandOmnibar — tool discovery start screen (Option A)', () => {
     // ADR-0031 scope-note refinement (2026-09-22): a group renders exactly its
     // heading then its tiles — re-adding any annotation (scope note, aside)
     // makes this fail instead of only being noticed by eye.
-    for (const group of TOOL_DISCOVERY_GROUPS) {
-      const container = screen.getByTestId(`command-omnibar-tool-group-${group.id}`);
+    const expected = [
+      ['code', 'Code', 'CodeProject FilesAgent Changes'],
+      ['project', 'Project', 'ProjectProject SettingsRepository'],
+      ['github', 'GitHub', 'GitHubGitHub IssuesGitHub Pull Requests'],
+      ['automate', 'Automate', 'AutomateCircuitsPrompts'],
+      ['remember', 'Remember', 'RememberAgent HistoryNotes'],
+      ['app', 'App-wide', 'App-wideUsageNotificationsMachine LoadToken Use'],
+    ] as const;
+    for (const [id, title, text] of expected) {
+      const container = screen.getByTestId(`command-omnibar-tool-group-${id}`);
       const heading = container.querySelector(
-        `#command-omnibar-tool-group-heading-${group.id}`,
+        `#command-omnibar-tool-group-heading-${id}`,
       );
-      expect(heading?.textContent).toBe(group.title);
-      expect(container.textContent).toBe(
-        group.title + group.tiles.map((t) => t.title).join(''),
-      );
+      expect(heading?.textContent).toBe(title);
+      expect(container.textContent).toBe(text);
     }
   });
 

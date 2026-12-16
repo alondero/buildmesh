@@ -248,7 +248,9 @@ vi.mock('@tauri-apps/api/core', async () => {
         ? { disposition: 'accepted', activity: { user_input: true, submitted: false } }
         : cmd === 'get_github_url_for_mesh'
           ? null
-          : {},
+          : cmd === 'build_run'
+            ? 42
+            : {},
     ),
     Channel: MockChannel,
   };

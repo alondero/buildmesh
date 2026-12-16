@@ -691,12 +691,19 @@ describe('useResizable — splitter shape (issue #726)', () => {
 
     // Pass the override explicitly — the JSX onMouseDown isn't actually
     // dispatched in this test; we're driving handleMouseDown directly.
-    act(() => captured.current!.handleMouseDown(fakeMouseEvent(0), [...BASELINE]));
+    act(() => captured.current!.handleMouseDown(fakeMouseEvent(0), BASELINE));
     act(() => fireEvent.mouseMove(document, fakeDomMouseEvent(20)));
     act(() => fireEvent.mouseUp(document));
 
     // The drag mutated baseline: 10→30. End-of-drag state: left=30, right=90.
     expect(valuePerDrag.current.at(-1)).toEqual([30, 90]);
+    expect(BASELINE).toEqual([10, 90]);
+
+    act(() => captured.current!.handleMouseDown(fakeMouseEvent(0), BASELINE));
+    act(() => fireEvent.mouseMove(document, fakeDomMouseEvent(40)));
+    act(() => fireEvent.mouseUp(document));
+    expect(valuePerDrag.current.at(-1)).toEqual([50, 90]);
+    expect(BASELINE).toEqual([10, 90]);
     // The shallow-clone snapshot lost the mutation cleanly — the next
     // drag (if any) would START from the immutable override `[10, 90]`,
     // not from the mutated `[30, 90]`. (Pinned by the REGRESSION test

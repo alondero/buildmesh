@@ -549,7 +549,7 @@ pub enum BuildRunMode {
 }
 
 #[tauri::command]
-pub async fn build_run(node_id: i64, mode: BuildRunMode, app: AppHandle) -> Result<(), String> {
+pub async fn build_run(node_id: i64, mode: BuildRunMode, app: AppHandle) -> Result<u64, String> {
     // Offload: the body opens the repo with git2 (worktree-registration
     // check — a stat-heavy walk on large repos / WSL UNC paths) and then
     // opens a ConPTY + spawns a shell. Both are blocking calls that must
@@ -559,7 +559,7 @@ pub async fn build_run(node_id: i64, mode: BuildRunMode, app: AppHandle) -> Resu
 
 /// Sync core for [`build_run`] — see the `*_blocking` + `run_blocking`
 /// convention in `commands/mod.rs`.
-fn build_run_blocking(node_id: i64, mode: BuildRunMode, app: AppHandle) -> Result<(), String> {
+fn build_run_blocking(node_id: i64, mode: BuildRunMode, app: AppHandle) -> Result<u64, String> {
     // 1. Get agent node (node.path == mesh.path for all nodes)
     let node = db::get_agent_node_by_id(node_id)
         .map_err(|e| format!("failed to get agent node {}: {}", node_id, e))?;
@@ -720,7 +720,7 @@ fn build_run_blocking(node_id: i64, mode: BuildRunMode, app: AppHandle) -> Resul
     };
     set_reader_handle(&arc, reader_handle);
 
-    Ok(())
+    Ok(generation)
 }
 
 /// Reader thread body, factored out of `build_run_blocking` so it has

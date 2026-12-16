@@ -2,9 +2,9 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import {
   PROBE_TAB_DEFINITIONS,
-  useProbeContext,
   type ProbeTab,
-} from '../../src/hooks/useProbeContext';
+} from '../../src/lib/probeContext';
+import { useProbeContext } from '../../src/hooks/useProbeContext';
 import { useMeshStore } from '../../src/stores/meshStore';
 import { useAgentNodeStore } from '../../src/stores/agentNodeStore';
 import { useUIStore } from '../../src/stores/uiStore';

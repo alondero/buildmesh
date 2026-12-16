@@ -344,19 +344,32 @@ describe('ProbePanel', () => {
     expect(invoke).not.toHaveBeenCalledWith('diff_node_against_base', { nodeId: NODE.id });
   });
 
-  it('renders the Mesh Properties form (issue #375) when the âš™ï¸ tab is open', () => {
-    // Sanity check on the wiring: the properties tab now hosts the new
-    // `<ProjectSettingsTab>` (config form), not the legacy placeholder
-    // "coming soon" message. A specific input label is enough to prove
-    // the form mounted.
+  it('renders the Mesh Properties form when the properties tab is open', async () => {
+    vi.mocked(invoke).mockImplementation((cmd: string) => {
+      if (cmd === 'get_mesh_properties') {
+        return Promise.resolve({
+          name: 'demo', build_command: null, run_command: null, model: null, effort: null,
+          base_ref: 'origin/main', use_worktree: true, worktree_mode: 'branched', default_provider: null,
+          sandbox: false, pre_spawn_pool_size: 0, root_build_command: null, root_run_command: null,
+          circuit_run_capacity: 2, worktree_directory: null, custom_commands: [],
+        });
+      }
+      if (cmd === 'detect_mesh_project') return Promise.resolve({ preset_id: null, label: null, node_scripts: null });
+      if (cmd === 'get_worktree_directory_config') return Promise.resolve({ mesh_directory: null, app_directory: null, effective_directory: '/repo/.worktrees', source: 'default' });
+      if (cmd === 'get_app_preferences') return Promise.resolve({ worktree_directory: null });
+      if (cmd === 'get_mesh_scratchpad') return Promise.resolve('');
+      if (cmd === 'check_gh_auth') return Promise.resolve(false);
+      if (cmd === 'get_default_branch') return Promise.resolve('main');
+      if (cmd === 'list_providers') return Promise.resolve([]);
+      if (cmd === 'list_directory') return Promise.resolve(TREE);
+      if (cmd === 'get_git_status') return Promise.resolve(changedFileList(FILES));
+      if (cmd === 'node_changed_files') return Promise.resolve(changedFileList(FILES));
+      return Promise.resolve({});
+    });
     useUIStore.setState({ probeOpen: true, probeTab: 'properties' });
     render(<ProbePanel />);
-
-    // `getByLabelText` would race the form's load effect; `findBy*`
-    // awaits the first render after the `get_mesh_properties` mock
-    // resolves, matching the new tab's mount semantics.
-    expect(screen.queryByText('Loading…')).toBeTruthy();
-    expect(screen.queryByText('This tab\'s content is coming soon.')).toBeNull();
+    expect(await screen.findByLabelText('Name')).toBeTruthy();
+    expect(screen.queryByText("This tab's content is coming soon.")).toBeNull();
   });
 
   it('renders the Git Issues tab body (issue #378) when the ðŸ™ tab is open', async () => {
@@ -372,7 +385,8 @@ describe('ProbePanel', () => {
     useUIStore.setState({ probeOpen: true, probeTab: 'issues' });
     render(<ProbePanel />);
 
-    expect(await screen.findByText('Loading issues...')).toBeTruthy();
+    expect(screen.getByText('Loading issues...')).toBeTruthy();
+    expect(await screen.findByText('No open issues')).toBeTruthy();
     expect(screen.queryByText('This tab\'s content is coming soon.')).toBeNull();
   });
 

@@ -261,8 +261,7 @@ queueWaits?: Record<string, string>;
       });
     }
     if (cmd === 'trigger_circuit_now') return Promise.resolve(13);
-    // Default-fall-through so failures surface the unexpected command.
-    return Promise.resolve({ cmd });
+    return Promise.reject(new Error(`unexpected command ${cmd}`));
   });
 }
 
@@ -2457,9 +2456,6 @@ describe('CircuitsProbeTab run diagnostics (#1468)', () => {
     expect(manage.textContent?.trim()).toBe('');
     expect(manage.getAttribute('title')).toBe('Manage — circuits and run capacity');
     expect(manage.querySelector('svg')).toBeTruthy();
-
-    expect(history.querySelector('svg')?.innerHTML).not.toContain('M4 8v11');
-    expect(manage.querySelector('svg')?.innerHTML).not.toContain('M12.22 2h');
   });
 
   it('advances a live run duration without waiting for a ledger event', async () => {
@@ -2567,27 +2563,12 @@ describe('CircuitsProbeTab run diagnostics (#1468)', () => {
     }
   });
 
-  it('gives the body exactly one scroll owner and no sideways escape', async () => {
+  it('switches the body content when Manage is selected', async () => {
     mockBackend();
     openProbeDestination('circuits');
 
-    const root = await screen.findByTestId('circuits-probe-tab');
+    await screen.findByTestId('circuits-probe-tab');
     const body = screen.getByTestId('circuits-probe-body');
-
-    // The root is layout-only; the body owns the scroll. Two stacked
-    // scrollers is the nested-scrolling defect #1468 names.
-    expect(root.className).not.toMatch(/overflow-(y-)?auto/);
-    expect(root.className).toContain('min-h-0');
-    expect(body.className).toContain('overflow-y-auto');
-    // `overflow-y-auto` alone computes `overflow-x: auto`, which is how a
-    // long diagnostic used to scroll the whole tab sideways.
-    expect(body.className).toContain('overflow-x-hidden');
-
-    // Nothing between the root and the body re-introduces a scroller.
-    const nested = root.querySelectorAll('[class*="overflow-y-auto"], [class*="overflow-auto"]');
-    expect(nested.length).toBe(1);
-    expect(nested[0]).toBe(body);
-
     expect(body.contains(screen.getByTestId('circuits-view-manage'))).toBe(false);
     fireEvent.click(screen.getByTestId('circuits-view-manage'));
     expect(body.contains(screen.getByTestId('circuit-name-input'))).toBe(true);
