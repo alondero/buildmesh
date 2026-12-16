@@ -420,10 +420,11 @@ The shared constructors settle several rules that are easy to get wrong:
   `stateDescription` on the focusable terminal surface while live and on the visible
   status text while connecting or disconnected, rather than on the text-less
   container; `TerminalRenderingTest` waits on the same semantic contract. The status
-  and renderer-ready state are keyed by node, so switching nodes cannot inherit the
-  previous node's Connected state. If the renderer never reports ready, the pane offers
-  **Reconnect** after eight seconds; that action reloads the renderer before any socket
-  has started. The status text is the socket's own, so an
+  and renderer-ready state are keyed by node; the same test's
+  `switchingNodesDropsThePreviousConnectionStatus` covers that boundary. If the
+  renderer still has not reported ready after eight seconds, the pane offers
+  **Reconnect**; that action reloads the renderer before any socket has started. The
+  status text is the socket's own, so an
   automatic retry reads "Reconnecting…" rather than starting over at "Connecting…", and a
   failure stays latched: **Reconnect** remains offered through the attempts that follow it
   instead of disappearing as soon as one is made. The latch decides the button, not the
