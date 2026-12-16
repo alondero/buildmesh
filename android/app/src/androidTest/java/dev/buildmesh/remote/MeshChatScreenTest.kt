@@ -2,6 +2,8 @@ package dev.buildmesh.remote
 
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -9,6 +11,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.serialization.json.JsonNull
@@ -225,6 +228,24 @@ class MeshChatScreenTest {
         compose.onNodeWithText("Cancel task").performClick()
         compose.waitUntil(5000) { backend.cancelled.isNotEmpty() }
         assertEquals(listOf(task.text("id")), backend.cancelled)
+    }
+
+    @Test fun aCompanionTaskForAnotherMeshBlocksCompanionSends() {
+        val task = buildJsonObject {
+            MobileWireFixtures.obj("companion_task").forEach { (key, value) -> put(key, value) }
+            put("mesh_id", 99L)
+        }
+        val backend = FakeBackend().apply { this.task = task }
+        show(backend, MemoryStore(), listOf(node(17, "Created agent")))
+        loaded(backend)
+        compose.waitUntil(5000) { compose.onAllNodesWithText("✦ Catch me up").fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithText("Cancel task").assertDoesNotExist()
+        type("How is the mesh doing?")
+        compose.onNodeWithText("Companion is busy with another request.").assertIsDisplayed()
+        compose.onNodeWithText("Send").assertIsNotEnabled()
+        compose.onNodeWithText("Send").performTouchInput { click() }
+        compose.waitForIdle()
+        assertEquals(0, backend.sent.size)
     }
 
     @Test fun aStaleCompanionUpdateDoesNotBringBackAnOlderTask() {

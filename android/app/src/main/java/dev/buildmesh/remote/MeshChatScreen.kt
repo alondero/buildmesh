@@ -223,7 +223,7 @@ fun MeshChatScreen(
     val resolved = resolveMessageTargets(draft, mentionTargets, fallbackTarget)
     val needsCompanion = resolved.recipients.any { it.kind == "assistant" }
     val ownTask = task?.takeIf { it.number("mesh_id") == meshId }
-    val companionBusy = companionRunning(ownTask)
+    val companionBusy = companionRunning(task)
     val canSend = resolved.body.isNotEmpty() && !sending && (!needsCompanion || !companionBusy)
     val visible = viewMessages(view, messages, members, openedAt)
     val rows = roomRows(visible, members, if (view == ChatView.Attention) null else unreadSince, openedAt, now)
@@ -411,7 +411,7 @@ fun MeshChatScreen(
                 )
             }
         }
-        if (ownTask != null && companionBusy) {
+        if (ownTask != null && companionRunning(ownTask)) {
             CompanionStrip(
                 step = lastStep(ownTask),
                 confirmable = ownTask.text("confirmation").isNotEmpty(),
@@ -450,8 +450,8 @@ fun MeshChatScreen(
             activity = activity,
             openPrs = openPrs,
             view = view,
-            companionBusy = companionBusy,
-            companionLine = if (companionBusy) lastStep(ownTask) else "Ask how the mesh is getting on",
+            companionBusy = companionRunning(ownTask),
+            companionLine = if (companionRunning(ownTask)) lastStep(ownTask) else "Ask how the mesh is getting on",
             now = now,
             onSelect = { view = it; rosterOpen = false },
             openNode = { rosterOpen = false; openNode(it) },

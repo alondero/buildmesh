@@ -783,8 +783,10 @@ node scripts/check-android-live.mjs --device YOUR_ADB_SERIAL --origin https://YO
 The optional `--bridge` and `--http` origins default to the dev profile's
 loopback ports 2991 and 2992; they must be loopback HTTP origins. `--origin`
 must be the desktop HTTPS address reachable directly from the phone. This test
-does not use an HTTP fallback or TLS relay. Avoid concurrent device pairing
-while it runs, so the new QA device can be identified unambiguously.
+does not use an HTTP fallback or TLS relay. `--agent-provider` names the harness
+for the room fixture's Agent Node and defaults to `claude`. Avoid concurrent
+device pairing while it runs, so the new QA device can be identified
+unambiguously.
 
 The runner switches LAN exposure on through the bridge when the profile has it
 off, refuses to continue unless the desktop is serving `--origin` on a TLS LAN
@@ -795,15 +797,28 @@ creates a disposable Git repository and mesh, and supplies a single-use
 invitation through stdin to private app storage. It refuses to overwrite an
 existing live QA installation. The headless `LiveDesktopTest` requires that
 fixture and fails when it is missing; it is excluded from the default debug
-instrumentation source set. No unlocked screen is required for this test.
+instrumentation source set. The chat step needs a visible activity, so the
+runner wakes the screen, keeps it on for the run and restores the previous
+setting during cleanup. The live variant's own manifest
+(`android/app/src/live/AndroidManifest.xml`) adds `showWhenLocked` and
+`turnScreenOn` to the instrumentation activity, so the chat step also runs on a
+phone whose secure lock screen is still up; the shipped variants do not carry
+that manifest. The room steps need an Agent Node because the desktop
+refuses room delivery to a terminal node, so the fixture starts one with
+`--agent-provider` next to the terminal node the socket and Git steps use.
+The desktop's own post is retried while the desktop answers with a per-recipient
+`RoomSendFailure` — a refused delivery records nothing in the room — and a run
+whose send is never accepted fails with the desktop's reason rather than the
+phone's timeout; a failure with no desktop reason reports whether the room
+holds the message, which separates a refused delivery from a missed event.
 
 The live test verifies fingerprint-based pairing, encrypted session restore,
 20 batches of three concurrent HTTPS reads, native task creation, ViewModel
 pause/resume, production terminal WebSocket input/output/resize/reconnect,
 real Git status/diff, the shared mesh room (the phone's own send reaches the
-node and the room, and a message the desktop posts through the bridge appears in
-the phone's open chat without a poll), and revocation clearing the phone's
-credential. It checks
+Agent Node and the room, and a message the desktop posts through the bridge
+appears in the phone's open chat without a poll), and revocation clearing the
+phone's credential. It checks
 command output in the desktop PTY; visible terminal rendering is covered by the
 separate default device suite. The runner revokes its controller and any
 confirmed QA device, stops its fixture nodes, deletes its own mesh and uninstalls

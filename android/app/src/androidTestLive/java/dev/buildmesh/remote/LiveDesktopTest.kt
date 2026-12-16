@@ -60,9 +60,13 @@ class LiveDesktopTest {
             BuildmeshApi(saved.origin, saved.root, saved.cookie).let { restored ->
                 try { restored.restore() } finally { restored.close() }
             }
-            val created = api.post("/api/nodes/create", buildJsonObject {
+            val created = when (val outcome = readCreateNodeOutcome(api.post("/api/nodes/create", buildJsonObject {
                 put("mesh_id", meshId); put("provider", "terminal"); put("rows", 24); put("cols", 80)
-            }).obj()
+            }).obj())) {
+                is CreateNodeOutcome.Active -> outcome.node
+                is CreateNodeOutcome.StartPending -> outcome.node
+                is CreateNodeOutcome.StartFailed -> outcome.node
+            }
             assertTrue(created.number("id") > 0)
             assertEquals(meshId, created.number("mesh_id"))
             assertEquals("terminal", created.text("provider"))
@@ -106,12 +110,14 @@ class LiveDesktopTest {
             val phoneMarker = "${marker}_PHONE"
             val desktopMarker = fixture.text("desktopMarker")
             check(desktopMarker.matches(Regex("[A-Z0-9_]+")))
+            val agentNodeId = fixture.number("agentNodeId")
+            check(agentNodeId != nodeId)
             val beforeSend = api.roomMessages(meshId)
-            val outcome = api.sendRoomMessage(meshId, "Phone says $phoneMarker", listOf(RoomRecipient("node", nodeId)))
+            val outcome = api.sendRoomMessage(meshId, "Phone says $phoneMarker", listOf(RoomRecipient("node", agentNodeId)))
             assertTrue("The phone's own send must reach the node: ${outcome.failures}", outcome.failures.isEmpty())
             val afterSend = api.roomMessages(meshId)
-            assertEquals(beforeSend.size + 1, afterSend.size)
-            assertTrue(afterSend.any { it.kind == "user" && it.text.contains(phoneMarker) && it.recipientNodeId == nodeId })
+            assertEquals(beforeSend.count { it.kind == "user" } + 1, afterSend.count { it.kind == "user" })
+            assertTrue(afterSend.any { it.kind == "user" && it.text.contains(phoneMarker) && it.recipientNodeId == agentNodeId })
 
             AppEventFeed.bind(app)
             val chatNodes = api.get("/api/nodes").objects().filter { it.number("mesh_id") == meshId }
@@ -128,7 +134,7 @@ class LiveDesktopTest {
             assertTrue(compose.onAllNodesWithText(desktopMarker, substring = true).fetchSemanticsNodes().isEmpty())
             InstrumentationRegistry.getInstrumentation().sendStatus(2, Bundle().apply { putString("buildmeshChatReady", "1") })
             compose.waitUntil(90000) { compose.onAllNodesWithText(desktopMarker, substring = true).fetchSemanticsNodes().isNotEmpty() }
-            assertTrue(api.roomMessages(meshId).any { it.kind == "user" && it.text.contains(desktopMarker) && it.recipientNodeId == nodeId })
+            assertTrue(api.roomMessages(meshId).any { it.kind == "user" && it.text.contains(desktopMarker) && it.recipientNodeId == agentNodeId })
 
             api.post("/admin/devices/$deviceId/revoke", buildJsonObject {})
             withTimeout(15000) { model.state.first { !it.paired && it.error.contains("no longer authorized") } }

@@ -10,16 +10,19 @@ import { bridgeHeaders } from './test-bridge-auth.mjs';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const appId = 'dev.buildmesh.remote.live';
 const ownerUser = '0';
-const usage = 'node scripts/check-android-live.mjs --device SERIAL --origin https://LAN-IP:2992 [--bridge http://127.0.0.1:2991] [--http http://127.0.0.1:2992]';
+const usage = 'node scripts/check-android-live.mjs --device SERIAL --origin https://LAN-IP:2992 [--bridge http://127.0.0.1:2991] [--http http://127.0.0.1:2992] [--agent-provider claude]';
+const desktopPostAttempts = 5;
+const desktopPostRetryMs = 2000;
 
 export function liveOptions(args) {
-  const values = { bridge: 'http://127.0.0.1:2991', http: 'http://127.0.0.1:2992' };
+  const values = { bridge: 'http://127.0.0.1:2991', http: 'http://127.0.0.1:2992', 'agent-provider': 'claude' };
   for (let i = 0; i < args.length; i += 2) {
     const key = args[i].slice(2);
-    if (!args[i].startsWith('--') || !['device', 'origin', 'bridge', 'http'].includes(key) || !args[i + 1] || args[i + 1].startsWith('--')) throw new Error(usage);
+    if (!args[i].startsWith('--') || !['device', 'origin', 'bridge', 'http', 'agent-provider'].includes(key) || !args[i + 1] || args[i + 1].startsWith('--')) throw new Error(usage);
     values[key] = args[i + 1];
   }
   if (!values.device || !/^[\w.:-]+$/.test(values.device) || !values.origin) throw new Error(usage);
+  if (!/^[\w.:-]+$/.test(values['agent-provider']) || values['agent-provider'] === 'terminal') throw new Error(usage);
   for (const key of ['origin', 'bridge', 'http']) {
     const url = new URL(values[key]);
     if (url.username || url.password || url.search || url.hash || url.pathname !== '/') throw new Error(`${key} must be an origin without credentials, query or fragment`);
@@ -36,6 +39,12 @@ export function liveOptions(args) {
 export function liveResult(output) {
   const deviceId = Number(output.match(/INSTRUMENTATION_STATUS: buildmeshDeviceId=(\d+)/)?.[1]);
   return { deviceId: Number.isSafeInteger(deviceId) && deviceId > 0 ? deviceId : null, passed: /\bOK \(1 test\)/.test(output) && !/FAILURES!!!|INSTRUMENTATION_FAILED/.test(output) };
+}
+
+export function roomSendRefusal(outcome) {
+  const failures = Array.isArray(outcome?.failures) ? outcome.failures : [];
+  if (!failures.length) return null;
+  return failures.map(failure => `${failure?.target ?? 'recipient'}: ${failure?.message ?? 'the desktop refused the message'}`).join('; ');
 }
 
 function forceStopDevice(device) {
@@ -96,6 +105,8 @@ async function main() {
   let installed = false;
   let setupComplete = false;
   let lanEnabledByRun = false;
+  let screenKeptOn = false;
+  let stayOnBefore = null;
   let failure;
   const admin = async (route, method = 'GET') => {
     const response = await fetch(`${options.http}${route}`, { method, headers: { Cookie: cookie }, signal: AbortSignal.timeout(15000) });
@@ -135,6 +146,16 @@ async function main() {
     await invoke('update_mesh_use_worktree', { mesh_id: mesh.id, use_worktree: false });
     const node = await invoke('create_agent_node', { meshId: mesh.id, name: 'android-live-terminal', path: repo, provider: 'terminal', useWorktree: false });
     await invoke('spawn_agent', { nodeId: node.id, rows: 24, cols: 120 });
+    const agent = await invoke('create_agent_node', { meshId: mesh.id, name: 'android-live-agent', path: repo, provider: options['agent-provider'], useWorktree: false });
+    await invoke('spawn_agent', { nodeId: agent.id, rows: 24, cols: 120 });
+    const liveStatuses = ['ready', 'running', 'idle', 'awaiting_input'];
+    const readyBy = Date.now() + 90000;
+    for (;;) {
+      const current = await invoke('get_agent_node', { nodeId: agent.id });
+      if (liveStatuses.includes(current.status)) break;
+      if (Date.now() >= readyBy) throw new Error(`The room fixture agent node is ${current.status}; pass --agent-provider with a harness this desktop can start`);
+      await new Promise(resolve => setTimeout(resolve, 1000));
+    }
     const controllerTicket = await invoke('create_pairing_ticket');
     const pair = await fetch(`${options.http}/api/pair`, { method: 'POST', headers: { Authorization: `Bearer ${controllerTicket.ticket}`, 'User-Agent': controllerLabel }, signal: AbortSignal.timeout(15000) });
     if (pair.status !== 204 || !pair.headers.get('set-cookie')) throw new Error('Live fixture controller pairing failed');
@@ -149,26 +170,45 @@ async function main() {
     if (!fingerprint) throw new Error('Desktop root CA fingerprint is unavailable');
     const { ticket } = await invoke('create_pairing_ticket');
     const desktopMarker = `BUILDMESH_DESKTOP_${Date.now()}`;
-    const fixture = { meshId: mesh.id, nodeId: node.id, beforeDeviceIds: devices.map(device => device.id), marker: `BUILDMESH_LIVE_${Date.now()}`, desktopMarker, invitation: `${options.origin}/#pair=${ticket}&ca=${encodeURIComponent(fingerprint)}` };
+    const fixture = { meshId: mesh.id, nodeId: node.id, agentNodeId: agent.id, beforeDeviceIds: devices.map(device => device.id), marker: `BUILDMESH_LIVE_${Date.now()}`, desktopMarker, invitation: `${options.origin}/#pair=${ticket}&ca=${encodeURIComponent(fingerprint)}` };
     adb('install', '--user', ownerUser, path.join(root, 'android/app/build/outputs/apk/live/app-live.apk'));
     installed = true;
     adb('install', '--user', ownerUser, path.join(root, 'android/app/build/outputs/apk/androidTest/live/app-live-androidTest.apk'));
-    adb('shell', 'run-as', '--user', ownerUser, appId, 'mkdir', '-p', 'files');
+    adb('shell', 'run-as', appId, '--user', ownerUser, 'mkdir', '-p', 'files');
     // Credentials travel through stdin into private app storage, never argv or a host file.
-    execFileSync('adb', ['-s', options.device, 'shell', '-T', `run-as --user ${ownerUser} ${appId} sh -c 'cat > files/live-desktop.json'`], { input: JSON.stringify(fixture), timeout: 15000, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+    execFileSync('adb', ['-s', options.device, 'shell', '-T', `run-as ${appId} --user ${ownerUser} sh -c 'cat > files/live-desktop.json'`], { input: JSON.stringify(fixture), timeout: 15000, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
     setupComplete = true;
+    stayOnBefore = adb('shell', 'settings', 'get', 'system', 'stay_on_while_plugged_in').trim();
+    adb('shell', 'svc', 'power', 'stayon', 'true');
+    screenKeptOn = true;
+    adb('shell', 'input', 'keyevent', '224');
+    adb('shell', 'wm', 'dismiss-keyguard');
+    if (!adb('shell', 'dumpsys', 'power').includes('mWakefulness=Awake')) throw new Error('The device screen did not wake for the chat step; wake the phone and keep it awake');
     let desktopPostError = null;
+    const postDesktopMarker = async () => {
+      let refusal = null;
+      for (let attempt = 1; attempt <= desktopPostAttempts; attempt += 1) {
+        refusal = roomSendRefusal(await invoke('mesh_room_send', { meshId: mesh.id, text: desktopMarker, recipients: [{ kind: 'node', nodeId: agent.id }] }));
+        if (!refusal || attempt === desktopPostAttempts) break;
+        await new Promise(resolve => setTimeout(resolve, desktopPostRetryMs));
+      }
+      return refusal;
+    };
+    const roomHoldsDesktopMarker = async () => JSON.stringify(await admin(`/api/meshes/${mesh.id}/room`)).includes(desktopMarker);
     const run = await runInstrumentation(options, log, async () => {
       try {
-        await invoke('mesh_room_send', { meshId: mesh.id, text: desktopMarker, recipients: [{ kind: 'node', nodeId: node.id }] });
+        desktopPostError = await postDesktopMarker();
       } catch (error) {
-        desktopPostError = error;
+        desktopPostError = error.message;
       }
     });
     const code = run.code;
     const result = liveResult(run.output);
     nativeId = result.deviceId;
-    if (code !== 0 || !result.passed || !nativeId) throw new Error(`Live Android acceptance failed${desktopPostError ? ` (desktop send: ${desktopPostError.message})` : ''}; see ${log}`);
+    if (code !== 0 || !result.passed || !nativeId) {
+      const stored = desktopPostError ? false : await roomHoldsDesktopMarker().catch(() => false);
+      throw new Error(`Live Android acceptance failed${desktopPostError ? ` (desktop send: ${desktopPostError})` : stored ? ' (the room holds the desktop message, but the phone never displayed it)' : ''}; see ${log}`);
+    }
     process.stdout.write(`Direct HTTPS Android acceptance: 1 passed; ${log}\n`);
   } catch (error) {
     failure = error;
@@ -192,6 +232,10 @@ async function main() {
       await invoke('delete_mesh', { meshId: mesh.id });
     });
     if (controllerId) await cleanup(() => admin(`/admin/devices/${controllerId}/revoke`, 'POST'));
+    if (screenKeptOn) await cleanup(() => {
+      if (stayOnBefore === 'null') adb('shell', 'settings', 'delete', 'system', 'stay_on_while_plugged_in');
+      else adb('shell', 'settings', 'put', 'system', 'stay_on_while_plugged_in', stayOnBefore);
+    });
     if (installed) {
       await cleanup(() => { adb('uninstall', '--user', ownerUser, `${appId}.test`); });
       await cleanup(() => { adb('uninstall', '--user', ownerUser, appId); });
