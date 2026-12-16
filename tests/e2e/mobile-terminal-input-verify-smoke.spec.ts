@@ -33,6 +33,19 @@ test('typing reaches the agent one key at a time', async ({ page }) => {
   await expect.poll(() => page.evaluate(() => window.inputFrames())).toEqual(['/', 's', '\r']);
 });
 
+test('IME composition streams replacement differences', async ({ page }) => {
+  await page.getByTestId('terminal-type').click();
+  await expect(page.getByTestId('terminal-key-input')).toBeFocused();
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Input.imeSetComposition', { text: '/', selectionStart: 1, selectionEnd: 1 });
+  await cdp.send('Input.imeSetComposition', { text: '/s', selectionStart: 2, selectionEnd: 2 });
+  await cdp.send('Input.imeSetComposition', { text: '/sk', selectionStart: 3, selectionEnd: 3 });
+  await cdp.send('Input.imeSetComposition', { text: '/ship', selectionStart: 5, selectionEnd: 5 });
+  await cdp.send('Input.insertText', { text: '/ship' });
+  await expect.poll(() => page.evaluate(() => window.inputFrames())).toEqual(['/', 's', 'k', '\x7fhip']);
+  await expect(page.getByTestId('terminal-key-input')).toHaveValue('');
+});
+
 test('quick arrow keys follow the terminal cursor-key mode', async ({ page }) => {
   await page.evaluate(() => window.fixtureOutput('\x1b[?1hcursor-mode-ready'));
   await expect(page.locator('.xterm-rows')).toContainText('cursor-mode-ready');
