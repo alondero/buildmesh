@@ -547,7 +547,7 @@ Select-String -Path "$env:LOCALAPPDATA\com.alond.buildmesh\logs\renderer-diagnos
 One line per sample, `key=value` fields, a stable `RENDER_DIAG` prefix.
 
 ```
-RENDER_DIAG age_ms=10000 time_origin=1699999990000 vis=visible focus=1 idle=0 dom=1234 anim=running:12/paused:3/finished:0/idle:0/pending:0 anim_age_ms=0 heap_mb=45 term=3 webgl=1 ev_kb=n:2/p50:10/p90:30/max:30/proc_p50:2/proc_p90:5/proc_max:5/pres_p50:5/pres_p90:8/pres_max:8 ev_ptr=n:1/p50:5/p90:5/max:5/proc_p50:3/proc_p90:3/proc_max:3/pres_p50:8/pres_p90:8/pres_max:8 lf=n:1/total_ms:210/max_ms:210 act=view_switch:1/terminal_attach:2/terminal_detach:0/webgl_eviction:0/node_status:0/dialog:0/toast:0/focus_change:0 ipc=circuit-run-updated:3,agent-lifecycle:2,git-changed:1,node-created:1 cost_ms=0.12 lf_src=http://localhost:1420/src/busy.ts lf_invoker=BUTTON#onClick
+RENDER_DIAG age_ms=10000 time_origin=1699999990000 vis=visible focus=1 idle=0 dom=1234 anim=running:12/paused:3/finished:0/idle:0/pending:0 anim_age_ms=0 heap_mb=45 term=3 webgl=1 ev_kb=n:2/p50:10/p90:30/max:30/proc_p50:2/proc_p90:5/proc_max:5/pres_p50:5/pres_p90:8/pres_max:8 ev_ptr=n:1/p50:5/p90:5/max:5/proc_p50:3/proc_p90:3/proc_max:3/pres_p50:8/pres_p90:8/pres_max:8 echo=n:1/p50:40/p90:40/max:40 echo_harness=devin lf=n:1/total_ms:210/max_ms:210 act=view_switch:1/terminal_attach:2/terminal_detach:0/webgl_eviction:0/node_status:0/dialog:0/toast:0/focus_change:0 ipc=circuit-run-updated:3,agent-lifecycle:2,git-changed:1,node-created:1 cost_ms=0.12 lf_src=http://localhost:1420/src/busy.ts lf_invoker=BUTTON#onClick
 ```
 
 Numeric blocks use `label:value` pairs separated by `/`, the same convention
@@ -572,6 +572,8 @@ from the field separator.
 | `webgl` | Live WebGL renderers. |
 | `ev_kb` | Keyboard interaction latency: count, input-delay p50/p90/max, processing-time p50/p90/max, presentation-delay p50/p90/max. |
 | `ev_ptr` | The same, for pointer interactions. |
+| `echo` | Terminal keystroke-to-first-output latency: count, p50/p90/max. |
+| `echo_harness` | Harness/profile id of the terminal node with the most printable keys in the window. |
 | `lf` | Long frames: count, total duration, longest single frame. |
 | `lf_src`, `lf_invoker` | The script that occupied the longest frame, and what called it. |
 | `act` | Activity counters since the previous line. |
@@ -583,6 +585,14 @@ same event: `processingStart - startTime` (how long the event waited before
 the app touched it), `processingEnd - processingStart` (how long the handler
 ran), and `startTime + duration - processingEnd` (how long before the frame
 reached the screen).
+
+Terminal echo latency is deliberately separate from Event Timing. A
+printable one-character write starts the clock for its node; the first PTY
+output message for that node completes it, and output more than one second
+later is ignored. The field carries no key contents or node ids — only
+latency statistics and the busiest node's harness/profile id. Unrelated
+agent output can therefore look like an echo, but the figure is the low-cost
+signal that answers whether typing is being echoed promptly.
 
 Input delay and processing time are exact. **Presentation delay is
 approximate**: Chromium rounds an Event Timing entry's `duration` to the
@@ -625,6 +635,7 @@ The counters it reads are owned by the module that knows the fact:
 | Dialogs opened | `src/components/shared/Modal.tsx` | the mount effect — mounting *is* the open |
 | Toasts opened | `src/stores/toastStore.ts` | `addToast`, for a toast that is shown rather than only recorded |
 | IPC events received | `src/lib/tauri/eventListen.ts` | the one `listen` wrapper, counting each delivered event |
+| Terminal echo keys/output | `src/lib/diagnostics/terminalEchoLatency.ts`, fed by `src/components/Terminal/TerminalRegistry.ts` | printable one-character terminal writes and the first output message for the node |
 | Window focus changes | `src/lib/diagnostics/rendererHealth.ts` | the OS focus subscription, counting transitions only |
 
 Two rules the counters follow:

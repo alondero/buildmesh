@@ -20,7 +20,9 @@ import { registerAttachedTerminalCounter } from '../../lib/diagnostics/rendererH
 import type { AgentNode } from '../../types/generated/AgentNode';
 
 export { type TerminalInstance } from './TerminalRegistry';
-export const terminalManager = new TerminalRegistry();
+export const terminalManager = new TerminalRegistry({
+  resolveHarness: nodeId => useAgentNodeStore.getState().nodesById[nodeId]?.provider ?? null,
+});
 
 // Issue #2833 — the renderer health line reports the number of attached
 // xterm terminals as a page-size gauge. The registry owns the fact; the

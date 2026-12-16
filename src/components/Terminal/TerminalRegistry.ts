@@ -32,6 +32,11 @@ import { TerminalResizeScheduler } from './TerminalResizeScheduler';
 import { hasDisplayNoneAncestor } from './terminalVisibility';
 import { measureGlyphs } from './charSizeService';
 import { createWin32InputModeTracker, encodeWin32InputModeKey, type Win32InputModeTracker } from '../../lib/win32InputMode';
+import {
+  isPrintableTerminalKeyData,
+  recordTerminalEchoKey,
+  recordTerminalEchoOutput,
+} from '../../lib/diagnostics/terminalEchoLatency';
 
 export interface TerminalInstance {
   term: Terminal;
@@ -158,6 +163,10 @@ function resizePty(nodeId: number, inst: TerminalInstance, rows: number, cols: n
   });
 }
 
+export interface TerminalRegistryOptions {
+  resolveHarness?: (nodeId: number) => string | null | undefined;
+}
+
 export class TerminalRegistry {
   private instances = new Map<number, TerminalInstance>();
   private pending = new Map<number, PendingCreation>();
@@ -183,8 +192,10 @@ export class TerminalRegistry {
   // teardown releases its handle instead of parking it in `unlistenFns`
   // for the rest of the process (issue #2016).
   private destroyed = false;
+  private readonly resolveHarness: (nodeId: number) => string | null | undefined;
 
-  constructor() {
+  constructor(options: TerminalRegistryOptions = {}) {
+    this.resolveHarness = options.resolveHarness ?? (() => null);
     // Post-spawn PTY-size reconcile (issue #332). The backend emits
     // `agent-spawned` after an async-spawn path (auto-resume on startup,
     // fresh auto-spawn, handover, etc.) finishes registering the agent
@@ -656,6 +667,7 @@ export class TerminalRegistry {
         if (event.payload.session_id === nodeId) {
           const data = terminalDataFromPayload(event.payload);
           if (data !== null) {
+            recordTerminalEchoOutput(nodeId);
             this.writer.append(nodeId, data);
           }
         }
@@ -669,6 +681,7 @@ export class TerminalRegistry {
       // buffered on the backend OutputSink, not this JSON event.
       // `TerminalWriter` still rAF-batches the display write.
       const outputSubscribe = api.subscribeAgentOutput(nodeId, (bytes) => {
+        recordTerminalEchoOutput(nodeId);
         this.writer.append(nodeId, bytes);
       });
       instance.outputSubscribe = outputSubscribe;
@@ -690,6 +703,9 @@ export class TerminalRegistry {
       if (aborted()) return null;
 
       term.onData((data) => {
+        if (isPrintableTerminalKeyData(data)) {
+          recordTerminalEchoKey(nodeId, this.resolveHarness(nodeId));
+        }
         this.writer.recordInput(nodeId);
         api.writeToAgent(nodeId, data).catch(console.error);
       });

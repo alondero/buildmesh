@@ -11,7 +11,7 @@
  * contract a handed-back log is read against, so a change to a field name or
  * an order has to be a deliberate edit here rather than a silent drift.
  */
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
   IPC_TOP_N,
   RENDER_HEALTH_PREFIX,
@@ -33,6 +33,11 @@ import {
   recordIpcEvent,
   resetIpcEventCounts,
 } from '../../src/lib/tauri/eventListen';
+import {
+  recordTerminalEchoKey,
+  recordTerminalEchoOutput,
+  resetTerminalEchoLatencyForTests,
+} from '../../src/lib/diagnostics/terminalEchoLatency';
 
 // ---- The mocked PerformanceObserver --------------------------------------
 
@@ -179,12 +184,31 @@ describe('renderer health sampler (issue #2833)', () => {
       + 'anim=running:12/paused:3/finished:0/idle:0/pending:0 anim_age_ms=0 heap_mb=45 term=3 webgl=1 '
       + 'ev_kb=n:2/p50:10/p90:30/max:30/proc_p50:2/proc_p90:5/proc_max:5/pres_p50:5/pres_p90:8/pres_max:8 '
       + 'ev_ptr=n:1/p50:5/p90:5/max:5/proc_p50:3/proc_p90:3/proc_max:3/pres_p50:8/pres_p90:8/pres_max:8 '
+      + 'echo=n:0/p50:0/p90:0/max:0 echo_harness=none '
       + 'lf=n:1/total_ms:210/max_ms:210 '
       + 'act=view_switch:1/terminal_attach:2/terminal_detach:0/webgl_eviction:0/node_status:0/'
       + 'dialog:0/toast:0/focus_change:0 '
       + 'ipc=circuit-run-updated:3,agent-lifecycle:2,git-changed:1,node-created:1 '
       + 'cost_ms=0 lf_src=http://localhost:1420/src/busy.ts lf_invoker=BUTTON#onClick',
     );
+  });
+
+  it('includes terminal echo latency and the busiest harness on the line', () => {
+    vi.useFakeTimers();
+    try {
+      resetTerminalEchoLatencyForTests();
+      recordTerminalEchoKey(7, 'devin');
+      vi.advanceTimersByTime(40);
+      recordTerminalEchoOutput(7);
+
+      const line = makeSampler().sampler.sample();
+
+      expect(line).toContain('echo=n:1/p50:40/p90:40/max:40');
+      expect(line).toContain('echo_harness=devin');
+    } finally {
+      resetTerminalEchoLatencyForTests();
+      vi.useRealTimers();
+    }
   });
 
   it('passes completed interaction windows to the recovery observer before resetting them', () => {
@@ -341,6 +365,7 @@ describe('renderer health line format', () => {
       gauges: { ...FIXED_GAUGE, jsHeapBytes: null },
       keyboard: emptyStats(),
       pointer: emptyStats(),
+      echo: { count: 0, p50: 0, p90: 0, max: 0, harness: 'none' },
       longFrames: { count: 0, totalMs: 0, maxMs: 0, topSource: null, topInvoker: null },
       activity: {},
       ipc: [],

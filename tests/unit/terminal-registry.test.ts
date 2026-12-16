@@ -4,6 +4,10 @@ import { openUrl } from '@tauri-apps/plugin-opener';
 import { TerminalRegistry } from '../../src/components/Terminal/TerminalRegistry';
 import { terminalWebglPool } from '../../src/components/Terminal/WebglRendererPool';
 import { PTY_BACKGROUND_ACK_MS } from '../../src/lib/tauri/ptyOutput';
+import {
+  readAndResetTerminalEchoLatency,
+  resetTerminalEchoLatencyForTests,
+} from '../../src/lib/diagnostics/terminalEchoLatency';
 
 const terminalTestState = vi.hoisted(() => ({
   latestTerminalOptions: undefined as {
@@ -221,6 +225,7 @@ describe('TerminalRegistry', () => {
     globalThis.ResizeObserver = MockResizeObserver as unknown as typeof ResizeObserver;
     terminalTestState.latestTerminalOptions = undefined;
     resizeObservers.length = 0;
+    resetTerminalEchoLatencyForTests();
     registry = new TerminalRegistry();
   });
 
@@ -268,6 +273,43 @@ describe('TerminalRegistry', () => {
         expect(inst.term.paste).toHaveBeenCalledExactlyOnceWith('first\nsecond');
       } finally {
         vi.unstubAllGlobals();
+      }
+    });
+
+    it('records first-output latency for a printable keystroke', async () => {
+      vi.useFakeTimers();
+      const echoRegistry = new TerminalRegistry({ resolveHarness: () => 'devin' });
+      try {
+        const inst = (await echoRegistry.getOrCreate(1))!;
+        const onData = (inst.term as unknown as {
+          onData: ReturnType<typeof vi.fn>;
+        }).onData.mock.calls[0][0] as (data: string) => void;
+        const subscribeCall = vi.mocked(invoke).mock.calls.find(
+          ([command]) => command === 'subscribe_agent_output',
+        );
+        const { onChunk } = subscribeCall![1] as {
+          onChunk: { onmessage: (message: unknown) => void };
+        };
+
+        onData('a');
+        vi.advanceTimersByTime(40);
+        onChunk.onmessage(new Uint8Array([97]));
+
+        expect(readAndResetTerminalEchoLatency()).toEqual({
+          count: 1,
+          p50: 40,
+          p90: 40,
+          max: 40,
+          harness: 'devin',
+        });
+
+        onData('\x1b[A');
+        vi.advanceTimersByTime(20);
+        onChunk.onmessage(new Uint8Array([98]));
+        expect(readAndResetTerminalEchoLatency().count).toBe(0);
+      } finally {
+        echoRegistry.destroy();
+        vi.useRealTimers();
       }
     });
 

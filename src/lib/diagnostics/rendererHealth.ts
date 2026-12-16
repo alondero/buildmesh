@@ -58,6 +58,11 @@
 import { logFrontend } from '../frontendLog';
 import { IDLE_ROOT_ATTRIBUTE } from '../idleAnimationGate';
 import { readAndResetIpcEventCounts } from '../tauri/eventListen';
+import {
+  formatTerminalEchoLatencyStats,
+  readAndResetTerminalEchoLatency,
+  type TerminalEchoLatencyStats,
+} from './terminalEchoLatency';
 import { isTauriRuntime } from '../tauri/webview';
 import { watchWindowFocus } from '../windowFocus';
 import {
@@ -217,6 +222,7 @@ export interface RendererHealthSample {
   keyboard: InteractionStats;
   /** Pointer interaction latency over the window. */
   pointer: InteractionStats;
+  echo: TerminalEchoLatencyStats;
   /** Long frames over the window. */
   longFrames: LongFrameStats;
   /** Activity counters over the window. */
@@ -312,6 +318,8 @@ export function formatRendererHealthLine(sample: RendererHealthSample): string {
     `webgl=${gauges.liveWebglRenderers}`,
     `ev_kb=${formatInteractionStats(sample.keyboard)}`,
     `ev_ptr=${formatInteractionStats(sample.pointer)}`,
+    `echo=${formatTerminalEchoLatencyStats(sample.echo)}`,
+    `echo_harness=${sanitizeFieldValue(sample.echo.harness, 64)}`,
     `lf=n:${sample.longFrames.count}/total_ms:${round(sample.longFrames.totalMs)}/max_ms:${round(sample.longFrames.maxMs)}`,
     `act=${activity}`,
     `ipc=${ipc}`,
@@ -461,6 +469,7 @@ export interface RendererHealthSamplerOptions {
   readActivity?: () => Record<string, number>;
   /** Read and clear the IPC event counts. */
   readIpcEvents?: () => Array<{ name: string; count: number }>;
+  readEchoStats?: () => TerminalEchoLatencyStats;
   /** Write the line. */
   emit?: (line: string) => void;
   onInteractionStats?: (keyboard: InteractionStats, pointer: InteractionStats) => void;
@@ -579,6 +588,7 @@ export class RendererHealthSampler {
       animationCensusIntervalMs: options.animationCensusIntervalMs ?? DEFAULT_ANIMATION_CENSUS_INTERVAL_MS,
       readActivity: options.readActivity ?? (() => readAndResetRendererActivity()),
       readIpcEvents: options.readIpcEvents ?? (() => readAndResetIpcEventCounts()),
+      readEchoStats: options.readEchoStats ?? (() => readAndResetTerminalEchoLatency()),
       emit: options.emit ?? (line => logFrontend('info', line)),
       onInteractionStats: options.onInteractionStats,
       subscribeFocus: options.subscribeFocus,
@@ -690,6 +700,7 @@ export class RendererHealthSampler {
     };
     const activity = this.options.readActivity();
     const ipc = this.options.readIpcEvents().slice(0, IPC_TOP_N);
+    const echo = this.options.readEchoStats();
     this.options.onInteractionStats?.(keyboard, pointer);
 
     const rawLine = formatRendererHealthLine({
@@ -697,6 +708,7 @@ export class RendererHealthSampler {
       gauges,
       keyboard,
       pointer,
+      echo,
       longFrames,
       activity,
       ipc,
