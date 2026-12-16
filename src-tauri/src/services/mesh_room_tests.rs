@@ -81,7 +81,7 @@ fn a_send_needs_text_and_a_recipient() {
         node_id: Some(7),
     };
     assert!(matches!(
-        validate_send("   ", &[node.clone()]),
+        validate_send("   ", std::slice::from_ref(&node)),
         Err(RoomError::Invalid(_))
     ));
     assert!(matches!(

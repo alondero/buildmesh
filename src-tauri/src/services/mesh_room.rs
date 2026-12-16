@@ -271,7 +271,9 @@ async fn start_companion(
 }
 
 fn record_companion_task_blocking(app: &AppHandle, task: &CompanionTask) -> Result<(), String> {
-    emit(EventMsg::CompanionTaskUpdated { task: task.clone() });
+    emit(EventMsg::CompanionTaskUpdated {
+        task: Box::new(task.clone()),
+    });
     let Some(mesh_id) = task.mesh_id else {
         return Ok(());
     };

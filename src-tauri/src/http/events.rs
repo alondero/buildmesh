@@ -63,7 +63,7 @@ pub enum EventMsg {
     },
     #[serde(rename = "companion-task-updated")]
     CompanionTaskUpdated {
-        task: crate::companion::CompanionTask,
+        task: Box<crate::companion::CompanionTask>,
     },
 }
 

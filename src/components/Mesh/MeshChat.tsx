@@ -109,10 +109,13 @@ function Conversation({ mesh }: { mesh: Mesh }) {
     return () => clearInterval(timer);
   }, []);
   useEffect(() => {
-    if (atBottom.current && !isDocumentHidden()) markRoomRead(mesh.id);
+    if (atBottom.current && !isDocumentHidden() && room.messages.length > 0) markRoomRead(mesh.id);
   }, [room.messages, mesh.id]);
   useEffect(() => {
-    const read = () => { if (atBottom.current && !isDocumentHidden()) markRoomRead(mesh.id); };
+    const read = () => {
+      const messages = useMeshRooms.getState().rooms[mesh.id]?.messages ?? [];
+      if (atBottom.current && !isDocumentHidden() && messages.length > 0) markRoomRead(mesh.id);
+    };
     const stop = onDocumentVisible(read);
     return () => {
       stop();

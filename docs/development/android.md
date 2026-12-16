@@ -567,11 +567,13 @@ look. A status outside those rules keeps the default orbit.
 The conversation is the desktop's own room: one server-owned room per Mesh in
 SQLite, read by `GET /api/meshes/{id}/room` and written by
 `POST /api/meshes/{id}/room/messages`. The renderer reaches the same service
-through `commands::mesh_room`, so neither client keeps a room of its own and a
-message one of them sends is in the other's conversation. A phone never stores
-a message locally and never invents an id; the room keeps the newest 300
-messages per Mesh and a message posted again under the same id replaces the
-one it supersedes.
+through `commands::mesh_room`, so both clients read and write one room and a
+message either of them sends is in the other's conversation. The phone holds
+the loaded room in memory and keeps its draft and read marker in preferences,
+and message ids come from the desktop's service; the room keeps the newest 300
+messages per Mesh (`the_room_keeps_its_newest_messages`) and a message posted
+again under the same id replaces the one it supersedes
+(`a_replacement_supersedes_the_stored_message`).
 
 - **Delivery.** A send answers 200 with `RoomSendOutcome`. A recipient the
   desktop could not deliver to is a `RoomSendFailure` inside that body rather
@@ -590,8 +592,9 @@ one it supersedes.
   web URL or `null`, so `#123` becomes a link only for a GitHub origin.
 - **Read state is per device.** The phone keeps one read marker per mesh in its
   own preferences (`ChatDraftStore`, implemented by `BuildmeshViewModel` and
-  scoped to the paired desktop) and the desktop keeps its own, so neither
-  device's marker moves the other's unread divider.
+  scoped to the paired desktop) and the desktop keeps its own in `localStorage`
+  (`markRoomRead`), so one device's marker does not move the other's unread
+  divider.
 - **The rules are ported, not re-derived.** `MeshRoom.kt` is a plain-Kotlin
   port of the desktop's pure chat rules: event inference, unread counting, view
   filtering and counts, the row model with its folding and dividers, the roster
