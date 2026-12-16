@@ -564,7 +564,9 @@ struct NodeChannel {
     history: Mutex<VecDeque<u8>>,
 }
 
-static KNOWN_NODES: OnceLock<Arc<RwLock<HashMap<i64, Arc<NodeChannel>>>>> = OnceLock::new();
+type KnownNodeMap = RwLock<HashMap<i64, Arc<NodeChannel>>>;
+
+static KNOWN_NODES: OnceLock<Arc<KnownNodeMap>> = OnceLock::new();
 
 /// Ids whose channel has been retired by permanent node deletion.
 ///
@@ -593,7 +595,7 @@ impl RetiredFence {
 
 static RETIRED_NODES: OnceLock<Mutex<RetiredFence>> = OnceLock::new();
 
-fn get_known_nodes() -> &'static Arc<RwLock<HashMap<i64, Arc<NodeChannel>>>> {
+fn get_known_nodes() -> &'static Arc<KnownNodeMap> {
     KNOWN_NODES.get_or_init(|| Arc::new(RwLock::new(HashMap::new())))
 }
 

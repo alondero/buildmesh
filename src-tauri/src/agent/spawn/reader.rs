@@ -23,9 +23,7 @@ pub(super) fn mesh_activity_note_due(
     last: Option<std::time::Instant>,
     now: std::time::Instant,
 ) -> bool {
-    last.map_or(true, |at| {
-        now.saturating_duration_since(at) >= MESH_ACTIVITY_NOTE_INTERVAL
-    })
+    last.is_none_or(|at| now.saturating_duration_since(at) >= MESH_ACTIVITY_NOTE_INTERVAL)
 }
 
 /// What the PTY reader thread's epilogue should do to the node's status
