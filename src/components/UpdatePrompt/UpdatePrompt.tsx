@@ -49,7 +49,7 @@ function formatBytes(n: number): string {
 }
 
 export function UpdatePrompt() {
-  const { state, install, retry, restart, cancelInstall, dismiss } = useUpdateCheck();
+  const { state, install, retry, restart, hideInstallProgress, installProgressHidden, dismiss } = useUpdateCheck();
 
   // Settings > About owns the manual surface; this prompt only appears
   // for the launch-time nag and the install lifecycle.
@@ -65,8 +65,11 @@ export function UpdatePrompt() {
   if (state.kind === 'available') {
     return <AvailablePrompt summary={state.summary} onInstall={install} onDismiss={dismiss} />;
   }
+  if (installProgressHidden) {
+    return null;
+  }
   if (state.kind === 'downloading' || state.kind === 'installing') {
-    return <ProgressPrompt phase={state} onCancel={cancelInstall} />;
+    return <ProgressPrompt phase={state} onHide={hideInstallProgress} />;
   }
   if (state.kind === 'ready_to_restart') {
     return <ReadyPrompt summary={state.summary} onRestart={restart} onDismiss={dismiss} />;
@@ -128,33 +131,20 @@ function AvailablePrompt({
 
 function ProgressPrompt({
   phase,
-  onCancel,
+  onHide,
 }: {
   phase: Extract<UpdatePhase, { kind: 'downloading' | 'installing' }>;
-  onCancel: () => void;
+  onHide: () => void;
 }) {
   const isDownloading = phase.kind === 'downloading';
   const title = isDownloading ? `Downloading v${phase.summary.version}…` : `Installing v${phase.summary.version}…`;
   const visual = isDownloading ? describeProgress(phase) : null;
-  // Finding 5 (issue #1654 review): the previous version trapped the
-  // user — Escape routed to `noop`, the panel had no focusable
-  // elements, and a stalled download left force-quit as the only exit.
-  // The fix has two halves:
-  //   - During `downloading`: surface a real Cancel button. The Tauri
-  //     plugin has no documented cancel seam, so we bump the store's
-  //     seq guard and transition to `failed { failedAt: 'download' }`
-  //     — the in-flight download's progress callbacks bail on the
-  //     guard, and the staged `Update` handle is preserved for retry.
-  //   - During `installing`: install is non-cancellable (the plugin
-  //     has already begun the swap). The Cancel button is disabled
-  //     and labelled to explain why.
-  // Either way, the button itself is the focusable surface Tab needs.
   return (
     <Modal
-      onClose={isDownloading ? onCancel : () => {}}
+      onClose={onHide}
       labelledBy="update-prompt-title"
       maxWidth="max-w-sm"
-      closeOnBackdrop={isDownloading}
+      closeOnBackdrop
     >
       <h2 id="update-prompt-title" className="text-meta font-semibold text-text-primary mb-2">
         Update in progress
@@ -183,19 +173,16 @@ function ProgressPrompt({
       <div className="flex justify-end gap-2">
         <button
           type="button"
-          onClick={onCancel}
-          disabled={!isDownloading}
-          className="px-3 py-1.5 text-micro text-text-secondary border border-border-subtle rounded-md hover:text-text-primary transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-          data-testid="update-prompt-cancel"
+          onClick={onHide}
+          className="px-3 py-1.5 text-micro text-text-secondary border border-border-subtle rounded-md hover:text-text-primary transition-colors"
+          data-testid="update-prompt-hide"
         >
-          {isDownloading ? 'Cancel download' : 'Installing (cannot cancel)'}
+          Hide
         </button>
       </div>
-      {/* Round-2 minor 6 — restored the pre-review footer note. The
-          disabled "Installing (cannot cancel)" label only half-covers
-          the reassurance; the explicit "keep this window open" line
-          is what a user skimming the modal looks for. */}
-      <p className="mt-3 text-micro text-text-muted">Keep this window open until the update finishes.</p>
+      <p className="mt-3 text-micro text-text-muted">
+        Hide keeps the {isDownloading ? 'download' : 'installation'} running; you’ll be prompted when a restart is ready.
+      </p>
     </Modal>
   );
 }

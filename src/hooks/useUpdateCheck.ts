@@ -6,6 +6,11 @@ export type { UpdatePhase } from '../stores/updaterStore';
 export function useUpdateCheck(): UpdateCheckApi {
   const state = useUpdaterStore((s) => s.phase);
   const enabled = useUpdaterStore((s) => s.enabled);
+  const installProgressHidden = useUpdaterStore(
+    (s) =>
+      (s.phase.kind === 'downloading' || s.phase.kind === 'installing') &&
+      s.hiddenInstallSeq === s.seq,
+  );
 
   useEffect(() => {
     void useUpdaterStore.getState().startEnabledCheck();
@@ -17,11 +22,12 @@ export function useUpdateCheck(): UpdateCheckApi {
   return {
     state,
     enabled,
+    installProgressHidden,
     check: api.check,
     install: api.install,
     retry: api.retry,
     restart: api.restart,
-    cancelInstall: api.cancelInstall,
+    hideInstallProgress: api.hideInstallProgress,
     dismiss: api.dismiss,
   };
 }

@@ -190,10 +190,7 @@ describe('UpdatePrompt (issue #1526 + #1654 review)', () => {
     await waitFor(() => expect(relaunchMock).toHaveBeenCalledTimes(1));
   });
 
-  // Finding 5 — the ProgressPrompt has a real Cancel button during
-  // download. The button is the focusable surface Tab needs (the
-  // pre-review panel had zero focusables — a keyboard trap).
-  it('ProgressPrompt exposes a Cancel download button', async () => {
+  it('ProgressPrompt hides without cancelling the download', async () => {
     let resolveDownload!: () => void;
     downloadUpdateMock.mockImplementation(
       async (
@@ -212,20 +209,40 @@ describe('UpdatePrompt (issue #1526 + #1654 review)', () => {
     render(<UpdatePrompt />);
     const install = await screen.findByTestId('update-prompt-install');
     act(() => fireEvent.click(install));
-    const cancel = await screen.findByTestId('update-prompt-cancel');
-    expect(cancel.textContent).toBe('Cancel download');
-    // Clicking Cancel transitions to `failed { failedAt: 'download' }`.
+    const hide = await screen.findByTestId('update-prompt-hide');
+    expect(hide.textContent).toBe('Hide');
+    expect(screen.queryByText(/cancel/i)).toBeNull();
+    expect(screen.getByText(/Hide keeps the download running/i)).toBeTruthy();
     await act(async () => {
-      fireEvent.click(cancel);
+      fireEvent.click(hide);
     });
-    const retry = await screen.findByTestId('update-prompt-retry');
-    expect(retry).toBeTruthy();
-    // Heading still says "Update failed" but the body distinguishes
-    // download vs install (finding 3).
-    expect(screen.getByText(/Downloading the update failed/i)).toBeTruthy();
-    // Drain the in-flight download so React commits settle.
+    expect(screen.queryByTestId('update-prompt-hide')).toBeNull();
+    expect(screen.queryByTestId('update-prompt-status')).toBeNull();
     resolveDownload();
-    await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+    expect(await screen.findByTestId('update-prompt-restart')).toBeTruthy();
+  });
+
+  it('ProgressPrompt offers Hide rather than cancellation while installing', async () => {
+    let resolveInstall!: () => void;
+    downloadUpdateMock.mockResolvedValue(undefined);
+    installUpdateMock.mockImplementation(
+      () => new Promise<void>((r) => { resolveInstall = r; }),
+    );
+    runUpdateCheckMock.mockResolvedValue({
+      phase: 'available',
+      update: fakeUpdate(),
+      summary: { version: '0.2.0', notes: '', message: 'Buildmesh 0.2.0 is available.' },
+    });
+    render(<UpdatePrompt />);
+    const install = await screen.findByTestId('update-prompt-install');
+    act(() => fireEvent.click(install));
+    expect(await screen.findByText('Installing v0.2.0…')).toBeTruthy();
+    const hide = await screen.findByTestId('update-prompt-hide');
+    expect(hide.textContent).toBe('Hide');
+    expect(screen.queryByText(/cancel/i)).toBeNull();
+    expect(screen.getByText(/Hide keeps the installation running/i)).toBeTruthy();
+    resolveInstall();
+    expect(await screen.findByTestId('update-prompt-restart')).toBeTruthy();
   });
 
   it('shows the failed prompt with sanitized error + Retry', async () => {

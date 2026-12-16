@@ -26,11 +26,12 @@ export type UpdatePhase =
 export interface UpdateCheckApi {
   state: UpdatePhase;
   enabled: boolean | null;
+  installProgressHidden: boolean;
   check: () => Promise<void>;
   install: () => Promise<void>;
   retry: () => Promise<void>;
   restart: () => Promise<void>;
-  cancelInstall: () => void;
+  hideInstallProgress: () => void;
   dismiss: () => void;
 }
 
@@ -62,6 +63,7 @@ interface UpdaterState {
   phase: UpdatePhase;
   enabled: boolean | null;
   seq: number;
+  hiddenInstallSeq: number | null;
   quietCheckStarted: boolean;
   enabledCheckStarted: boolean;
   startEnabledCheck: () => Promise<void>;
@@ -72,7 +74,7 @@ interface UpdaterState {
   install: () => Promise<void>;
   retry: () => Promise<void>;
   restart: () => Promise<void>;
-  cancelInstall: () => void;
+  hideInstallProgress: () => void;
   dismiss: () => void;
 }
 
@@ -83,7 +85,7 @@ function checkAllowedFrom(kind: UpdatePhase['kind']): boolean {
 export const useUpdaterStore = create<UpdaterState>((set, get) => {
   const runDownloadAndInstall = async (update: Update, summary: UpdateSummary) => {
     const startSeq = get().seq + 1;
-    set({ seq: startSeq, phase: { kind: 'downloading', update, summary, progress: { downloaded: 0, total: null } } });
+    set({ seq: startSeq, hiddenInstallSeq: null, phase: { kind: 'downloading', update, summary, progress: { downloaded: 0, total: null } } });
     try {
       await downloadUpdate(update, (progress) => {
         if (get().seq !== startSeq) return;
@@ -106,6 +108,7 @@ export const useUpdaterStore = create<UpdaterState>((set, get) => {
     phase: { kind: 'idle' },
     enabled: null,
     seq: 0,
+    hiddenInstallSeq: null,
     quietCheckStarted: false,
     enabledCheckStarted: false,
 
@@ -173,17 +176,15 @@ export const useUpdaterStore = create<UpdaterState>((set, get) => {
       }
     },
 
-    cancelInstall: () => {
+    hideInstallProgress: () => {
       const current = get().phase;
-      if (current.kind !== 'downloading') return;
-      const { update, summary } = current;
-      const next = get().seq + 1;
-      set({ seq: next, phase: { kind: 'failed', failedAt: 'download', update, summary, error: 'Cancelled' } });
+      if (current.kind !== 'downloading' && current.kind !== 'installing') return;
+      set({ hiddenInstallSeq: get().seq });
     },
 
     dismiss: () => {
       const startSeq = get().seq + 1;
-      set({ seq: startSeq, phase: { kind: 'idle' } });
+      set({ seq: startSeq, hiddenInstallSeq: null, phase: { kind: 'idle' } });
     },
   };
 });
@@ -193,6 +194,7 @@ export function resetUpdaterStateForTests(): void {
     phase: { kind: 'idle' },
     enabled: null,
     seq: 0,
+    hiddenInstallSeq: null,
     quietCheckStarted: false,
     enabledCheckStarted: false,
   });

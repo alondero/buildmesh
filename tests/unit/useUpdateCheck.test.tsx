@@ -279,15 +279,37 @@ describe('useUpdateCheck / useUpdaterStore (issue #1526 + #1654 review)', () => 
     expect(result.current.state.kind).toBe('idle');
   });
 
-  // Finding 5 — the ProgressPrompt escape hatch. Bumping the seq guard
-  // makes in-flight progress callbacks bail; the store transitions to
-  // `failed { failedAt: 'download' }`.
-  it('cancelInstall transitions to `failed` with failedAt=download', async () => {
-    // Defer the download resolution so cancel lands while it's still
-    // in flight. We also assert the seq guard makes subsequent
-    // progress callbacks inert.
+  it('hideInstallProgress also hides the non-cancellable installing phase', async () => {
+    let resolveInstall!: () => void;
+    downloadUpdateMock.mockResolvedValue(undefined);
+    installUpdateMock.mockImplementation(
+      () => new Promise<void>((r) => { resolveInstall = r; }),
+    );
+    runUpdateCheckMock.mockResolvedValue({
+      phase: 'available',
+      update: fakeUpdate(),
+      summary: { version: '0.3.0', notes: '', message: 'Buildmesh 0.3.0 is available.' },
+    });
+    const { result } = renderHook(() => useUpdateCheck());
+    await waitFor(() => expect(result.current.state.kind).toBe('available'));
+    let installPromise: Promise<void> = Promise.resolve();
+    act(() => {
+      installPromise = result.current.install();
+    });
+    await waitFor(() => expect(result.current.state.kind).toBe('installing'));
+    act(() => result.current.hideInstallProgress());
+    expect(result.current.installProgressHidden).toBe(true);
+    expect(result.current.state.kind).toBe('installing');
+    resolveInstall();
+    await act(async () => {
+      await installPromise;
+    });
+    expect(result.current.state.kind).toBe('ready_to_restart');
+    expect(result.current.installProgressHidden).toBe(false);
+  });
+
+  it('hideInstallProgress hides the prompt without cancelling the download', async () => {
     let resolveDownload!: () => void;
-    const progressCalls: number[] = [];
     downloadUpdateMock.mockImplementation(
       async (
         _u: Update,
@@ -305,30 +327,24 @@ describe('useUpdateCheck / useUpdaterStore (issue #1526 + #1654 review)', () => 
     });
     const { result } = renderHook(() => useUpdateCheck());
     await waitFor(() => expect(result.current.state.kind).toBe('available'));
-    // Kick off install but don't await yet — we want to land in
-    // `downloading` first.
     let installPromise: Promise<void> = Promise.resolve();
     act(() => {
       installPromise = result.current.install();
     });
     await waitFor(() => expect(result.current.state.kind).toBe('downloading'));
-    act(() => result.current.cancelInstall());
-    expect(result.current.state.kind).toBe('failed');
-    if (result.current.state.kind === 'failed') {
-      expect(result.current.state.failedAt).toBe('download');
-    }
-    // Let the download resolve; its terminal callback should bail on
-    // the seq guard and not overwrite our `failed` phase.
+    const seqBeforeHide = useUpdaterStore.getState().seq;
+    expect(result.current.installProgressHidden).toBe(false);
+    act(() => result.current.hideInstallProgress());
+    expect(result.current.installProgressHidden).toBe(true);
+    expect(result.current.state.kind).toBe('downloading');
+    expect(useUpdaterStore.getState().seq).toBe(seqBeforeHide);
     resolveDownload();
     await act(async () => {
       await installPromise;
     });
-    if (result.current.state.kind !== 'failed') throw new Error('expected failed after late download resolve');
-    expect(result.current.state.failedAt).toBe('download');
-    // Sanity: install was NOT called (the cancelled download never
-    // reached install time).
-    expect(installUpdateMock).not.toHaveBeenCalled();
-    progressCalls.length = 0; // unused; placeholder so test reads cleanly
+    expect(installUpdateMock).toHaveBeenCalledTimes(1);
+    expect(result.current.state.kind).toBe('ready_to_restart');
+    expect(result.current.installProgressHidden).toBe(false);
   });
 
   // Finding 4 — restart delegates to `useExitPromptStore.requestExit`.
