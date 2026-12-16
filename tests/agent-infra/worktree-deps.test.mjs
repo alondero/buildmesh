@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { linkWorktreeDependencies, mainCheckout, unlinkWorktreeDependencies } from '../../scripts/worktree-deps.mjs';
+import { cargoSeedHint, linkWorktreeDependencies, mainCheckout, seedCargoTarget, unlinkWorktreeDependencies } from '../../scripts/worktree-deps.mjs';
 
 const harness = fileURLToPath(new URL('../../scripts/harness.mjs', import.meta.url));
 const PACKAGE = '{"type":"module","dependencies":{"example":"1"}}';
@@ -183,6 +183,100 @@ test('a populated worktree Cargo target is never replaced by a link', t => {
   f.put(join(f.worktree, 'src-tauri/target/own.bin'), 'mine');
   assert.throws(() => linkWorktreeDependencies(f.worktree, { cargoTarget: true }), /src-tauri[\\/]target/);
   assert.equal(readFileSync(join(f.worktree, 'src-tauri/target/own.bin'), 'utf8'), 'mine');
+});
+
+function compiledTarget(f, put) {
+  const debug = join(f.main, 'src-tauri/target/debug');
+  const old = new Date('2024-05-06T07:08:09Z');
+  const files = {
+    '.fingerprint/serde-0123456789abcdef/lib-serde.json': 'serde fingerprint',
+    '.fingerprint/buildmesh-aaaaaaaaaaaaaaaa/lib-buildmesh_lib.json': 'local fingerprint',
+    '.fingerprint/buildmesh-bbbbbbbbbbbbbbbb/test-integration-test-pty_spawn.json': 'local test fingerprint',
+    '.fingerprint/buildmesh_macros-cccccccccccccccc/lib-buildmesh_macros.json': 'local macro fingerprint',
+    '.fingerprint/buildmesh-sys-dddddddddddddddd/lib-buildmesh_sys.json': 'a registry crate that only shares the prefix',
+    'build/ring-0123456789abcdef/out/libring.a': 'native archive',
+    'build/buildmesh-eeeeeeeeeeeeeeee/output': 'local build script output',
+    'deps/libserde-0123456789abcdef.rlib': 'serde rlib',
+    'deps/libserde-0123456789abcdef.rmeta': 'serde rmeta',
+    'deps/libbuildmesh_lib-aaaaaaaaaaaaaaaa.rlib': 'local rlib',
+    'deps/buildmesh_lib-aaaaaaaaaaaaaaaa.d': 'local dep-info',
+    'deps/buildmesh-ffffffffffffffff': 'local binary',
+    'deps/libbuildmesh_macros-cccccccccccccccc.so': 'local proc-macro',
+    'incremental/buildmesh_lib-1/state.bin': 'path-bound incremental state',
+  };
+  for (const [file, data] of Object.entries(files)) {
+    put(join(debug, file), data);
+    utimesSync(join(debug, file), old, old);
+  }
+  put(join(f.main, 'src-tauri/target/conpty/1.2.3/package.zip'), 'pinned archive');
+  put(join(f.worktree, 'src-tauri/Cargo.toml'), '[package]\nname = "buildmesh"\n\n[dependencies]\nbuildmesh_macros = { path = "proc-macros" }\nserde = "1"\n');
+  return { debug, old };
+}
+
+test('link-deps --cargo-deps gives the worktree its own target seeded with the compiled dependencies', t => {
+  const f = fixture(t);
+  const { old } = compiledTarget(f, f.put);
+  assert.match(cargoSeedHint(f.worktree), /link-deps --cargo-deps/);
+  assert.equal(cargoSeedHint(f.main), null, 'the main checkout has nothing to copy from');
+
+  const summary = linkWorktreeDependencies(f.worktree, { cargoDeps: true });
+  assert.equal(summary.seed.seeded, true);
+  const target = join(f.worktree, 'src-tauri/target');
+  assert.equal(lstatSync(target).isSymbolicLink(), false, 'the target is this worktree\'s own directory');
+  const seeded = file => join(target, 'debug', file);
+  for (const file of ['.fingerprint/serde-0123456789abcdef/lib-serde.json', 'build/ring-0123456789abcdef/out/libring.a', 'deps/libserde-0123456789abcdef.rlib', 'deps/libserde-0123456789abcdef.rmeta', '.fingerprint/buildmesh-sys-dddddddddddddddd/lib-buildmesh_sys.json']) {
+    assert.equal(existsSync(seeded(file)), true, file);
+    assert.equal(statSync(seeded(file)).mtimeMs, old.getTime(), `${file} keeps its modification time`);
+  }
+  for (const file of ['.fingerprint/buildmesh-aaaaaaaaaaaaaaaa', '.fingerprint/buildmesh-bbbbbbbbbbbbbbbb', '.fingerprint/buildmesh_macros-cccccccccccccccc', 'build/buildmesh-eeeeeeeeeeeeeeee', 'deps/libbuildmesh_lib-aaaaaaaaaaaaaaaa.rlib', 'deps/buildmesh_lib-aaaaaaaaaaaaaaaa.d', 'deps/buildmesh-ffffffffffffffff', 'deps/libbuildmesh_macros-cccccccccccccccc.so', 'incremental']) {
+    assert.equal(existsSync(seeded(file)), false, file);
+  }
+  assert.equal(readFileSync(join(target, 'conpty/1.2.3/package.zip'), 'utf8'), 'pinned archive');
+  assert.equal(cargoSeedHint(f.worktree), null);
+
+  writeFileSync(seeded('deps/libserde-0123456789abcdef.rlib'), 'rebuilt here');
+  assert.equal(readFileSync(join(f.main, 'src-tauri/target/debug/deps/libserde-0123456789abcdef.rlib'), 'utf8'), 'serde rlib');
+
+  assert.equal(linkWorktreeDependencies(f.worktree, { cargoDeps: true }).seed.seeded, false);
+  assert.equal(readFileSync(seeded('deps/libserde-0123456789abcdef.rlib'), 'utf8'), 'rebuilt here');
+  unlinkWorktreeDependencies(f.worktree);
+  assert.equal(existsSync(seeded('deps/libserde-0123456789abcdef.rlib')), true);
+});
+
+test('link-deps --cargo-deps refuses what it cannot seed safely and leaves nothing behind', t => {
+  const f = fixture(t);
+  f.put(join(f.worktree, 'src-tauri/Cargo.toml'), '[package]\nname = "buildmesh"\n');
+  assert.throws(() => seedCargoTarget(f.main, f.worktree), /no compiled dependencies/);
+  assert.equal(cargoSeedHint(f.worktree), null);
+  compiledTarget(f, f.put);
+
+  assert.throws(() => seedCargoTarget(f.main, f.worktree, { now: () => new Date('2024-01-01T00:00:00Z').getTime() }), /changed while it was being copied/);
+  assert.equal(existsSync(join(f.worktree, 'src-tauri/target')), false, 'a refused copy is removed');
+
+  linkWorktreeDependencies(f.worktree, { cargoTarget: true });
+  assert.throws(() => seedCargoTarget(f.main, f.worktree), /link to a shared target/);
+  assert.equal(readFileSync(join(f.main, 'src-tauri/target/debug/artifact.bin'), 'utf8'), 'compiled');
+  unlinkWorktreeDependencies(f.worktree);
+
+  f.put(join(f.worktree, 'src-tauri/target/notes.txt'), 'something else');
+  assert.throws(() => seedCargoTarget(f.main, f.worktree), /already exists with content/);
+  assert.equal(readFileSync(join(f.worktree, 'src-tauri/target/notes.txt'), 'utf8'), 'something else');
+});
+
+test('link-deps --cargo-deps starts a killed copy again and links nothing when it cannot seed', t => {
+  const f = fixture(t);
+  f.put(join(f.worktree, 'src-tauri/Cargo.toml'), '[package]\nname = "buildmesh"\n');
+  assert.throws(() => linkWorktreeDependencies(f.worktree, { cargoDeps: true }), /no compiled dependencies/);
+  assert.equal(existsSync(join(f.worktree, 'node_modules')), false, 'the refusal comes before any link');
+
+  compiledTarget(f, f.put);
+  f.put(join(f.worktree, 'src-tauri/target/.buildmesh-seeding'), '');
+  f.put(join(f.worktree, 'src-tauri/target/debug/deps/libtruncated-0123456789abcdef.rlib'), 'half');
+  const result = seedCargoTarget(f.main, f.worktree);
+  assert.equal(result.seeded, true);
+  assert.equal(existsSync(join(f.worktree, 'src-tauri/target/debug/deps/libtruncated-0123456789abcdef.rlib')), false);
+  assert.equal(existsSync(join(f.worktree, 'src-tauri/target/.buildmesh-seeding')), false);
+  assert.equal(seedCargoTarget(f.main, f.worktree).seeded, false);
 });
 
 test('a tampered marker cannot make unlink-deps remove links outside node_modules', t => {

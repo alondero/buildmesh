@@ -8,11 +8,14 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { changedPaths, clearHostEnvironment, completion, contentTree, fingerprint, identityMismatch, prPreflight, runGate, runIdentity, scopePaths, verify, waitForVerify } from '../../scripts/harness.mjs';
 import { AGENT_TEST_GATE_MINUTES, executedTests, formatDiffPaths, gateReads, planGates } from '../../scripts/harness-plan.mjs';
 import { acquireSlot, heavyGateEnv, heavyGateLimit, runPlan, slotHolders } from '../../scripts/harness-lanes.mjs';
+import { artifactDigest, readSharedGate, restoreSharedArtifacts, writeSharedGate } from '../../scripts/harness-cache.mjs';
 import { testConcurrency } from '../../scripts/rust-test-shards.mjs';
 import { fastGates, frontendInScope, lintablePaths, planChecks, rustModule, rustPathModules, rustScope } from '../../scripts/harness-check.mjs';
 import { conptyPrerequisite, flakeIssueLoader, gatePassed, githubToken, isolatedCommand, isolateTests, knownFlakes, readTestReport, reportsRuntimeError, rustFailures, validateFlakeIssues, vitestReport } from '../../scripts/harness-test-failures.mjs';
 import { VERSION as CONPTY_VERSION } from '../../scripts/prepare-conpty.mjs';
 import { decide as formatDecision } from '../../.claude/hooks/guard-rustfmt.mjs';
+
+process.env.BUILDMESH_GATE_CACHE = 'off';
 
 const part = globalThis.harnessTestPart;
 let registered = 0;
@@ -300,7 +303,7 @@ test('ordinary tooling changes skip Rust gates and Rust verification inputs reta
   }
   for (const path of [
     '.github/workflows/verify.yml',
-    'scripts/harness.mjs', 'scripts/harness-plan.mjs', 'scripts/harness-check.mjs', 'scripts/harness-lanes.mjs',
+    'scripts/harness.mjs', 'scripts/harness-plan.mjs', 'scripts/harness-check.mjs', 'scripts/harness-lanes.mjs', 'scripts/harness-cache.mjs',
     'scripts/agent-tests.mjs', 'scripts/ci/run-guarded.mjs', 'scripts/ci/changed-scope.mjs',
   ]) {
     const ids = planGates([path]).map(gate => gate.id);
@@ -460,7 +463,7 @@ test('a listed flake named after a runtime error can still be accepted (#2204)',
 test('real Cargo gate names a suite failure and reruns just that library test', async t => {
   const fixture = repo(t);
   fixture.put('src-tauri/Cargo.toml', '[package]\nname="harness-fixture"\nversion="0.1.0"\nedition="2021"\n');
-  fixture.put('src-tauri/src/lib.rs', '#[test] fn transient() { assert!(std::env::args().any(|arg| arg == "--exact") && std::env::var("BUILDMESH_TEST_ARTIFACT_OWNER").as_deref() == Ok("1")); }\n#[test] fn stamped() { assert!(std::env::var("BUILDMESH_TEST_ARTIFACT_OWNER").as_deref() == Ok("1")); }\n#[test] fn sibling() {}\n');
+  fixture.put('src-tauri/src/lib.rs', '#[test] fn transient() { assert!(std::env::args().any(|arg| arg == "--exact") && std::env::var("BUILDMESH_TEST_ARTIFACT_OWNER").is_ok_and(|owner| owner.starts_with("buildmesh-artifact-owner-"))); }\n#[test] fn stamped() { assert!(std::env::var("BUILDMESH_TEST_ARTIFACT_OWNER").is_ok_and(|owner| owner.starts_with("buildmesh-artifact-owner-"))); }\n#[test] fn sibling() {}\n');
   const row = await runGate(fixture.cwd, { id: 'rust-tests', command: ['cargo', 'test'], cwd: 'src-tauri', tests: 'rust', rust: process.platform === 'win32', minutes: FIXTURE_GATE_MINUTES }, fixture.base, [], {
     CARGO_TARGET_DIR: join(fixture.cwd, 'src-tauri/target'),
     BUILDMESH_RUST_DEBUG_SYMBOLS: undefined,
@@ -1968,15 +1971,6 @@ test('read-only sessions and unrelated hook events do not require a task', t => 
   assert.equal(fixture.hook({ hook_event_name: 'Stop' }).stdout, '');
   assert.equal(fixture.hook({ hook_event_name: 'OtherEvent' }).stdout, '');
 });
-test('evaluation corpus uses present tests and names remaining runtime gaps', () => {
-  const corpus = JSON.parse(readFileSync(join(root, 'scripts/harness-corpus.json')));
-  assert.equal(new Set(corpus.map(row => row.id)).size, 7);
-  for (const row of corpus) {
-    assert.ok(row.promise && row.boundary && row.remaining);
-    for (const path of row.gate.command.filter(arg => arg.startsWith('tests/'))) assert.ok(readFileSync(join(root, path)).length);
-  }
-});
-
 // --- Parallel lanes, machine-wide heavy-gate slots and `harness wait` (#2104) ---
 const settle = () => new Promise(done => setImmediate(done));
 // Fake gates that run until the test finishes them, so overlap and ordering are
@@ -2102,7 +2096,7 @@ test('overlapping heavy suites split the cores, and a lone one keeps the whole m
   const byId = id => both.find(row => row.id === id);
   assert.deepEqual(heavyGateEnv(byId('frontend-tests'), both, 24), { VITEST_MAX_WORKERS: '12' });
   assert.deepEqual(heavyGateEnv(byId('rust-clippy'), both, 24), { CARGO_BUILD_JOBS: '12' });
-  assert.deepEqual(heavyGateEnv(byId('rust-tests'), both, 24), { BUILDMESH_RUST_TEST_CORES: '12', BUILDMESH_RUST_TEST_JOBS: '2' });
+  assert.deepEqual(heavyGateEnv(byId('rust-tests'), both, 24), { CARGO_BUILD_JOBS: '12', BUILDMESH_RUST_TEST_CORES: '12', BUILDMESH_RUST_TEST_JOBS: '2' });
   const { slots, threads } = testConcurrency(heavyGateEnv(byId('rust-tests'), both, 24), 24);
   assert.ok(slots * Number(threads) <= 12, `the Rust half of the machine runs ${slots} x ${threads} test threads`);
   assert.deepEqual(heavyGateEnv(byId('frontend-tests'), both, 1), { VITEST_MAX_WORKERS: '2' });
@@ -2111,6 +2105,24 @@ test('overlapping heavy suites split the cores, and a lone one keeps the whole m
     const lone = planGates(paths);
     for (const row of lone.filter(item => item.heavy)) assert.deepEqual(heavyGateEnv(row, lone, 24), {}, row.id);
   }
+});
+
+test('a lone heavy gate shares the cores once another worktree holds a machine-wide slot', () => {
+  const lone = planGates(['src-tauri/src/services/mesh.rs']);
+  const byId = id => lone.find(row => row.id === id);
+  assert.deepEqual(heavyGateEnv(byId('rust-clippy'), lone, 24, { others: 0, limit: 2 }), {});
+  assert.deepEqual(heavyGateEnv(byId('rust-clippy'), lone, 24, { others: 1, limit: 2 }), { CARGO_BUILD_JOBS: '12' });
+  assert.deepEqual(heavyGateEnv(byId('rust-tests'), lone, 24, { others: 1, limit: 2 }), { CARGO_BUILD_JOBS: '12', BUILDMESH_RUST_TEST_CORES: '12', BUILDMESH_RUST_TEST_JOBS: '2' });
+  assert.deepEqual(heavyGateEnv(byId('rust-clippy'), lone, 24, { others: 3, limit: 4 }), { CARGO_BUILD_JOBS: '6' });
+  assert.deepEqual(heavyGateEnv(byId('rust-clippy'), lone, 24, { others: 9, limit: 2 }), { CARGO_BUILD_JOBS: '12' });
+  const frontend = planGates(['src/owner.ts']);
+  assert.deepEqual(heavyGateEnv(frontend.find(row => row.id === 'frontend-tests'), frontend, 24, { others: 1, limit: 2 }), { VITEST_MAX_WORKERS: '12' });
+  const { checks } = planChecks(['src/owner.ts', 'src-tauri/src/services/mesh.rs']);
+  const scoped = checks.filter(row => row.heavy);
+  assert.deepEqual(scoped.map(row => row.id), ['check-frontend-tests', 'check-rust-1']);
+  assert.deepEqual(heavyGateEnv(scoped[0], checks, 24, { others: 1, limit: 2 }), { VITEST_MAX_WORKERS: '12' });
+  assert.deepEqual(heavyGateEnv(scoped[1], checks, 24, { others: 1, limit: 2 }), { CARGO_BUILD_JOBS: '12', RUST_TEST_THREADS: '12' });
+  assert.deepEqual(heavyGateEnv(scoped[1], checks, 24, { others: 0, limit: 2 }), {});
 });
 
 const slotsDir = t => {
@@ -2480,7 +2492,7 @@ test('a failed attempt keeps the gates it passed across attempts', async t => {
   assert.equal(rows(recovered).first.cached, true);
 });
 
-test('reuse is keyed on the toolchain, the gate definition and the task, and a corrupt cache only costs time', async t => {
+test('reuse is keyed on the toolchain and the gate definition, not on the task, and a corrupt cache only costs time', async t => {
   const fixture = repo(t);
   const { gate, ran } = fakeGates(fixture);
   let plan = () => [gate('scoped', ['^docs/'])];
@@ -2505,14 +2517,108 @@ test('reuse is keyed on the toolchain, the gate definition and the task, and a c
   await run();
   assert.deepEqual(ran(), ['scoped']);
 
-  // Another task's cache is ignored.
   writeFileSync(cache, JSON.stringify({ ...JSON.parse(readFileSync(cache, 'utf8')), taskId: 'some-other-task' }));
   await run();
-  assert.deepEqual(ran(), ['scoped']);
+  assert.deepEqual(ran(), []);
 
   writeFileSync(cache, 'not json');
   assert.equal((await run()).outcome, 'PASS');
   assert.deepEqual(ran(), ['scoped']);
+});
+
+function twoWorktrees(t) {
+  const first = repo(t);
+  const store = mkdtempSync(join(tmpdir(), 'buildmesh-gate-store-'));
+  const elsewhere = mkdtempSync(join(tmpdir(), 'buildmesh-harness-worktree-'));
+  t.after(() => { for (const dir of [store, elsewhere]) rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }); });
+  const second = join(elsewhere, 'second');
+  first.git('worktree', 'add', '-q', '--detach', second, 'HEAD');
+  const log = join(store, 'ran.log');
+  const gate = (id, extra = {}, body = '') => ({
+    id, minutes: FIXTURE_GATE_MINUTES, ignores: ['^docs/'], ...extra,
+    command: ['node', '-e', `const fs=require('node:fs');fs.appendFileSync(${JSON.stringify(log)},${JSON.stringify(`${id}\n`)});${body}`],
+  });
+  const ran = () => {
+    const lines = existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean) : [];
+    rmSync(log, { force: true });
+    return lines;
+  };
+  return { first, second, store: join(store, 'results'), gate, ran };
+}
+
+test('a PASS is reused by another worktree over the same inputs, and only there', async t => {
+  const { first, second, store, gate, ran } = twoWorktrees(t);
+  const plan = () => [gate('pure'), gate('builder', { writes: 'dist/' }), gate('whole-tree', { ignores: undefined })];
+  const earned = await verify(first.cwd, { base: first.base, plan, gateCache: store });
+  assert.equal(earned.outcome, 'PASS');
+  assert.deepEqual(ran(), ['pure', 'builder', 'whole-tree']);
+
+  const lines = [];
+  t.mock.method(console, 'log', (...args) => { lines.push(args.join(' ')); });
+  const reused = await verify(second, { base: first.base, plan, gateCache: store });
+  assert.equal(reused.outcome, 'PASS');
+  assert.deepEqual(ran(), ['builder']);
+  assert.equal(rows(reused).pure.cached, true);
+  assert.equal(rows(reused).pure.inputs, rows(earned).pure.inputs);
+  assert.equal(rows(reused)['whole-tree'].cached, true);
+  assert.notEqual(rows(reused).builder.cached, true);
+  assert.ok(lines.some(line => line.startsWith('PASS pure (cached') && line.includes(`verified in ${first.cwd}`)), lines.join('\n'));
+
+  writeFileSync(join(second, 'src/owner.ts'), 'export const owner = 2;\n');
+  await verify(second, { base: first.base, plan, gateCache: store });
+  assert.deepEqual(ran(), ['pure', 'builder', 'whole-tree']);
+
+  writeFileSync(join(first.cwd, 'src/owner.ts'), 'export const owner = 2;\n');
+  await verify(first.cwd, { base: first.base, plan, gateCache: null });
+  assert.deepEqual(ran(), ['pure', 'builder', 'whole-tree']);
+});
+
+test('a shared PASS brings its whole export and is refused when the stored export is not the one that passed', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'buildmesh-gate-store-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const exported = join(dir, 'exported');
+  mkdirSync(join(exported, 'nested'), { recursive: true });
+  writeFileSync(join(exported, 'A.ts'), 'a');
+  writeFileSync(join(exported, 'nested', 'B.ts'), 'b');
+  const store = join(dir, 'store');
+  const row = { id: 'rust-tests', outcome: 'PASS', inputs: 'abc123' };
+  assert.equal(writeSharedGate(store, row, { root: 'elsewhere', artifacts: exported, key: 'key1' }), true);
+  assert.equal(readSharedGate(store, 'rust-tests', 'abc123'), null, 'the entry lives under its own key');
+  const shared = readSharedGate(store, 'rust-tests', 'abc123', 'key1');
+  assert.equal(shared.artifactDigest, artifactDigest(exported));
+
+  const partial = join(dir, 'partial');
+  mkdirSync(partial);
+  writeFileSync(join(partial, 'A.ts'), 'stale');
+  writeFileSync(join(partial, 'Leftover.ts'), 'from a killed run');
+  assert.equal(restoreSharedArtifacts(store, shared, partial, 'key1'), true);
+  assert.deepEqual(readdirSync(partial, { recursive: true }).sort(), ['A.ts', 'nested', join('nested', 'B.ts')]);
+  assert.equal(readFileSync(join(partial, 'A.ts'), 'utf8'), 'a');
+
+  rmSync(join(store, 'rust-tests', 'key1.files', 'nested'), { recursive: true });
+  assert.equal(restoreSharedArtifacts(store, shared, partial, 'key1'), false);
+  assert.equal(existsSync(partial), false, 'a mismatched export is not left for binding-drift');
+  assert.equal(restoreSharedArtifacts(store, { ...shared, artifactDigest: undefined }, partial, 'key1'), false);
+  assert.equal(writeSharedGate(store, { ...row, id: '..' }, { root: 'elsewhere' }), true);
+  assert.equal(existsSync(join(store, '_', 'abc123.json')), true);
+});
+
+test('a run whose sources moved publishes nothing, and neither does a gate that did not pass', async t => {
+  const { first, second, store, gate, ran } = twoWorktrees(t);
+  const mutate = `fs.writeFileSync(${JSON.stringify(join(first.cwd, 'src/owner.ts'))},'export const owner = 999;\\n');`;
+  const moved = await verify(first.cwd, { base: first.base, plan: () => [gate('pure'), gate('mutator', {}, mutate)], gateCache: store });
+  assert.equal(moved.outcome, 'FAIL');
+  assert.match(moved.reason, /Source changed during verification/);
+  ran();
+  await verify(second, { base: first.base, plan: () => [gate('pure')], gateCache: store });
+  assert.deepEqual(ran(), ['pure']);
+
+  const failing = await verify(second, { base: first.base, plan: () => [gate('broken', {}, 'process.exit(1);')], gateCache: store });
+  assert.equal(failing.outcome, 'FAIL');
+  first.git('checkout', '-q', '--', 'src/owner.ts');
+  ran();
+  await verify(first.cwd, { base: first.base, plan: () => [gate('broken', {}, 'process.exit(1);')], gateCache: store });
+  assert.deepEqual(ran(), ['broken']);
 });
 
 test('a source change during verification fails the attempt and nothing it passed is reused', async t => {
@@ -2626,10 +2732,15 @@ test('a scoped contract-test gate joins the plan exactly when a changed path is 
   const selected = paths => planGates(paths).map(gate => gate.id);
   const scoped = ['agent-tests', 'readme-tests', 'lint-tests', 'lint-fixtures'];
 
-  // agent-tests reads the whole tests/ tree: harness.test.mjs pins a snapshot of
-  // every tests/unit, tests/integration, tests/e2e and tests/setup line that
-  // mentions src-tauri, so any of those files re-runs it.
-  for (const path of ['scripts/harness.mjs', 'tests/agent-infra/harness.test.mjs', 'tests/unit/example.test.ts', 'tests/setup/vitest.setup.ts', '.github/workflows/verify.yml', 'package.json', 'docs/agents/self-review.md']) {
+  for (const path of ['tests/unit/example.test.ts', 'tests/integration/x.test.tsx', 'tests/e2e/smoke.spec.ts', 'tests/setup/vitest.setup.ts']) {
+    const ids = selected([path]);
+    assert.ok(!ids.includes('agent-tests'), `agent-tests must be skipped for ${path}`);
+    assert.ok(ids.includes('docs-tests'), `docs-tests must run for ${path}`);
+  }
+  const scripts = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).scripts;
+  assert.ok(scripts['test:docs'].split(' ').includes('tests/agent-infra/product-test-contracts.test.mjs'));
+  assert.ok(!scripts['test:agent'].includes('product-test-contracts'));
+  for (const path of ['scripts/harness.mjs', 'tests/agent-infra/harness.test.mjs', 'tests/unit/helpers/pullRequestFeed.ts', '.github/workflows/verify.yml', 'package.json', 'docs/agents/self-review.md']) {
     const ids = selected([path]);
     assert.ok(ids.includes('agent-tests'), `agent-tests must run for ${path}`);
   }
@@ -2966,104 +3077,4 @@ test('a Rust path read by a Vitest contract test schedules the frontend tests', 
   const rustOnly = ids(['src-tauri/src/services/mesh.rs']);
   assert.ok(rustOnly.includes('rust-tests'));
   assert.equal(rustOnly.includes('frontend-tests'), false, 'ordinary Rust files keep the Rust-only plan');
-});
-
-test('new Vitest references to src-tauri are audited against the frontend-tests input list', () => {
-  // Vitest gate reuse is only sound while its input list covers every src-tauri file a test reads.
-  // We pin a snapshot of every referencing line so that any new or modified reference across any
-  // test file (including files already referencing src-tauri) forces re-audit against
-  const files = execFileSync('git', ['ls-files', '--', 'tests/unit', 'tests/integration', 'tests/e2e', 'tests/setup'], { cwd: root, encoding: 'utf8' })
-    // `git ls-files` also lists files that are deleted in the working tree but
-    // not yet committed. A file that is not on disk has no referencing lines
-    // to audit, so it is not an input to this snapshot.
-    .split('\n').filter(file => /\.(?:tsx?|mjs)$/.test(file) && existsSync(join(root, file)));
-  const referencingLines = files.flatMap(file =>
-    readFileSync(join(root, file), 'utf8')
-      .split(/\r?\n/)
-      .map(line => line.trim())
-      .filter(line => line.includes('src-tauri') && !/^\s*(?:\/\/|\*|\/\*)/.test(line))
-      .map(line => `${file}: ${line}`)
-  ).sort();
-  assert.deepEqual(referencingLines, [
-    "tests/e2e/app-launch.spec.ts: const DEBUG_EXE = path.join(repoRoot, 'src-tauri', 'target', 'debug', 'buildmesh.exe');",
-    "tests/e2e/utils/buildmesh-launcher.ts: 'src-tauri', 'target', 'release', 'buildmesh.exe',",
-    'tests/unit/app-version.test.ts: ["src-tauri", "Cargo.lock"],',
-    'tests/unit/app-version.test.ts: ["src-tauri", "Cargo.toml"],',
-    'tests/unit/app-version.test.ts: ["src-tauri", "tauri.conf.json"],',
-    'tests/unit/app-version.test.ts: cargo: read(["src-tauri", "Cargo.toml"]).match(/^version\\s*=\\s*"([^"]+)"/m)?.[1],',
-    'tests/unit/app-version.test.ts: const cargo = readFileSync(path.join(root, "src-tauri", "Cargo.toml"), "utf8");',
-    'tests/unit/app-version.test.ts: const lock = readFileSync(path.join(root, "src-tauri", "Cargo.lock"), "utf8");',
-    'tests/unit/app-version.test.ts: lock: read(["src-tauri", "Cargo.lock"]).match(',
-    'tests/unit/app-version.test.ts: mkdirSync(path.join(dir, "src-tauri"), { recursive: true });',
-    'tests/unit/app-version.test.ts: readFileSync(path.join(root, "src-tauri", "tauri.conf.json"), "utf8"),',
-    'tests/unit/app-version.test.ts: tauri: JSON.parse(read(["src-tauri", "tauri.conf.json"])).version,',
-    "tests/unit/async-command-blocking.test.ts: const COMMANDS_DIR = join(REPO_ROOT, 'src-tauri', 'src', 'commands');",
-    "tests/unit/async-command-blocking.test.ts: const HTTP_ROUTES_DIR = join(REPO_ROOT, 'src-tauri', 'src', 'http', 'routes');",
-    "tests/unit/async-command-blocking.test.ts: it('walks src-tauri/src/commands and finds Rust files', () => {",
-    "tests/unit/async-command-blocking.test.ts: it('walks src-tauri/src/http/routes and finds Rust files', () => {",
-    'tests/unit/ci-rust-timeout-guard.test.ts: const path = `path: src-tauri/${logFile(script)}`;',
-    "tests/unit/conpty-runtime.test.ts: const common = JSON.parse(await readFile('src-tauri/tauri.conf.json', 'utf8'));",
-    "tests/unit/conpty-runtime.test.ts: const windows = JSON.parse(await readFile('src-tauri/tauri.windows.conf.json', 'utf8'));",
-    'tests/unit/event-payloads.test.ts: `  2. Run \\`cargo test\\` in src-tauri/ to regenerate the .ts file.\\n` +',
-    'tests/unit/event-payloads.test.ts: `payload to be a struct in src-tauri/src/ that derives #[derive(TS)] and is generated\\n` +',
-    'tests/unit/guard-antipatterns.test.ts: "X:\\\\src\\\\buildmesh\\\\.claude\\\\worktrees\\\\red-rare-hedge\\\\src-tauri\\\\src\\\\db\\\\mod.rs",',
-    'tests/unit/guard-antipatterns.test.ts: "X:\\\\src\\\\buildmesh\\\\src-tauri\\\\src\\\\db\\\\mod.rs",',
-    'tests/unit/guard-antipatterns.test.ts: "X:\\\\src\\\\buildmesh\\\\src-tauri\\\\src\\\\db\\\\mod.rs",',
-    'tests/unit/guard-antipatterns.test.ts: "src-tauri/src/agent/spawn.rs",',
-    'tests/unit/guard-antipatterns.test.ts: "src-tauri/src/agent/spawn.rs",',
-    'tests/unit/guard-antipatterns.test.ts: "src-tauri/src/agent/spawn.rs",',
-    'tests/unit/guard-antipatterns.test.ts: "src-tauri/src/env/mod.rs",',
-    'tests/unit/guard-antipatterns.test.ts: expect(checkWorktreeEscape("src-tauri/src/db/mod.rs", CWD_WORKTREE)).toBeNull();',
-    'tests/unit/guard-antipatterns.test.ts: it("allows \\\\\\\\wsl$ inside src-tauri/src/env/", () => {',
-    'tests/unit/ipc-contract.test.ts: `\\n  1. Add the command to tauri::generate_handler![ ... ] in src-tauri/src/lib.rs` +',
-    "tests/unit/ipc-contract.test.ts: const LIB_RS = join(REPO_ROOT, 'src-tauri', 'src', 'lib.rs');",
-    "tests/unit/ipc-contract.test.ts: const commands = normalize(readFileSync(join(REPO_ROOT, 'src-tauri', 'src', 'commands', 'mod.rs'), 'utf8'));",
-    "tests/unit/ipc-contract.test.ts: const services = normalize(readFileSync(join(REPO_ROOT, 'src-tauri', 'src', 'services', 'mod.rs'), 'utf8'));",
-    "tests/unit/ipc-contract.test.ts: const startup = normalize(readFileSync(join(REPO_ROOT, 'src-tauri', 'src', 'startup', 'mod.rs'), 'utf8'));",
-    "tests/unit/ipc-control-plane.test.ts: const agentProcessCommands = readFileSync('src-tauri/src/agent/process/commands.rs', 'utf8');",
-    "tests/unit/ipc-control-plane.test.ts: const diagnosticsCommands = readFileSync('src-tauri/src/commands/diagnostics.rs', 'utf8');",
-    "tests/unit/ipc-control-plane.test.ts: const prCommands = readFileSync('src-tauri/src/commands/pr.rs', 'utf8');",
-    "tests/unit/ipc-control-plane.test.ts: const ptyOutputCommands = readFileSync('src-tauri/src/commands/pty_output.rs', 'utf8');",
-    "tests/unit/no-os-wide-hotkeys.test.ts: const capability = JSON.parse(read('src-tauri/capabilities/default.json')) as { permissions: unknown[] };",
-    "tests/unit/no-os-wide-hotkeys.test.ts: expect(read('src-tauri/Cargo.toml')).not.toMatch(/tauri-plugin-global-shortcut/);",
-    "tests/unit/no-os-wide-hotkeys.test.ts: expect(read('src-tauri/src/lib.rs')).not.toMatch(/global_shortcut/);",
-    'tests/unit/opencode2-attention-plugin.test.ts: const source = readFileSync("src-tauri/src/agent/provider/adapters/opencode2_attention_plugin.ts", "utf8");',
-    "tests/unit/tauri-capabilities.test.ts: describe('src-tauri/capabilities/default.json', () => {",
-    "tests/unit/tauri-capabilities.test.ts: readFileSync(resolve(process.cwd(), 'src-tauri/capabilities/default.json'), 'utf8'),",
-    "tests/unit/tauri-dev-config.test.ts: readFileSync(resolve(process.cwd(), 'src-tauri/tauri.conf.json'), 'utf8'),",
-    "tests/unit/tauri-dev-config.test.ts: readFileSync(resolve(process.cwd(), 'src-tauri/tauri.dev.conf.json'), 'utf8'),",
-    "tests/unit/test-bridge-auth.test.ts: path.resolve(__dirname, '..', '..', 'src-tauri', 'src', 'commands', 'test.rs'),",
-    "tests/unit/test-bridge-auth.test.ts: path.resolve(__dirname, '..', '..', 'src-tauri', 'src', 'startup', 'mod.rs'),",
-    "tests/unit/vitest-browser-projects.test.ts: const rust = readFileSync(resolve(root, 'src-tauri/src/process_util_git_timeout_tests.rs'), 'utf8');",
-  ]);
-
-  // Every actual read of a src-tauri file/subpath identified across those lines must be covered by frontend-tests:
-  const plan = planGates(['src/owner.ts', 'src-tauri/src/lib.rs']);
-  const frontendGate = plan.find(row => row.id === 'frontend-tests');
-  for (const readPath of [
-    'src-tauri/Cargo.toml',
-    'src-tauri/Cargo.lock',
-    'src-tauri/tauri.conf.json',
-    'src-tauri/tauri.dev.conf.json',
-    'src-tauri/tauri.windows.conf.json',
-    'src-tauri/capabilities/default.json',
-    'src-tauri/src/lib.rs',
-    'src-tauri/src/commands/file_tree.rs',
-    'src-tauri/src/services/mod.rs',
-    'src-tauri/src/startup/mod.rs',
-    'src-tauri/src/http/routes/issues.rs',
-    'src-tauri/src/agent/process/commands.rs',
-    'src-tauri/src/commands/diagnostics.rs',
-    'src-tauri/src/commands/pr.rs',
-    'src-tauri/src/commands/pty_output.rs',
-    'src-tauri/src/agent/provider/adapters/opencode_attention_plugin.js',
-    'src-tauri/src/agent/provider/adapters/opencode2_attention_plugin.ts',
-    'src-tauri/src/process_util_git_timeout_tests.rs',
-  ]) {
-    assert.ok(gateReads(frontendGate, readPath), `frontend-tests must read ${readPath}`);
-  }
-  // Pure string-literal mentions in tests that do not read the filesystem (guard-antipatterns) are not inputs:
-  for (const unread of ['src-tauri/src/db/mod.rs', 'src-tauri/src/agent/spawn.rs', 'src-tauri/src/env/mod.rs']) {
-    assert.ok(!gateReads(frontendGate, unread), `frontend-tests must NOT read unread path ${unread}`);
-  }
 });

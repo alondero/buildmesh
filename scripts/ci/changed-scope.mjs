@@ -54,6 +54,7 @@ const RUST_TOOLING_FILES = new Set([
   'scripts/vitest-rust-inputs.mjs',
   'scripts/harness-check.mjs', // Selects the fast Rust module tests.
   'scripts/harness-lanes.mjs', // Schedules gates and propagates their outcomes.
+  'scripts/harness-cache.mjs',
   'scripts/harness-state.mjs', // Reads Git scope and persists verification state.
   'scripts/agent-tests.mjs', // Runs contract tests that exercise the Rust runners.
   'scripts/ci/changed-scope.mjs', // Selects CI's Rust graph.

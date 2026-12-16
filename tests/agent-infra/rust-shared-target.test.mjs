@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -31,7 +31,10 @@ test('test artifact compilation opts into worktree ownership without taxing rele
   const build = readFileSync(fileURLToPath(new URL('../../src-tauri/build.rs', import.meta.url)), 'utf8');
   const runner = readFileSync(fileURLToPath(new URL('../../scripts/rust-test-shards.mjs', import.meta.url)), 'utf8');
   assert.match(build, /BUILDMESH_TEST_ARTIFACT_OWNER/);
-  assert.match(runner, /compileEnv\.BUILDMESH_TEST_ARTIFACT_OWNER\s*=\s*'1'/);
+  assert.match(runner, /compileEnv\.BUILDMESH_TEST_ARTIFACT_OWNER\s*=\s*owner;/);
+  assert.match(build, /BUILDMESH_TEST_ARTIFACT_OWNER"\)\s*\.is_ok_and\(\|value\| !value\.is_empty\(\)\)/);
+  const macros = readFileSync(fileURLToPath(new URL('../../src-tauri/proc-macros/src/lib.rs', import.meta.url)), 'utf8');
+  assert.match(macros, /option_env!\("BUILDMESH_TEST_ARTIFACT_OWNER"\)/, 'the path dependency must be rebuilt on a worktree switch too');
 });
 
 test('a Buildmesh library binary without this worktree stamp is refused', () => {
@@ -62,6 +65,28 @@ test('a shared Cargo target cannot export another crate shape', { timeout: 180_0
 
   assert.equal(exportedShape(alpha.lib, alphaDir, join(root, 'alpha-out')), 'alpha-field\n');
   assert.equal(exportedShape(beta.lib, betaDir, join(root, 'beta-out')), 'beta-field\n');
+  assert.equal(alpha.attempts, 1);
+  assert.equal(beta.attempts, 1, 'a worktree switch must not need the clean-and-rebuild fallback');
+  const back = await compileOwnedTestBinaries(alphaDir, { targetDir: shared });
+  assert.equal(back.attempts, 1);
+  assert.equal(exportedShape(back.lib, alphaDir, join(root, 'alpha-again')), 'alpha-field\n');
+});
+
+test('a shared Cargo target rebuilds a path dependency for the worktree that compiles', { timeout: 180_000 }, async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'buildmesh-shared-target-dep-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const shared = join(root, 'target');
+  const alphaDir = join(root, 'alpha');
+  const betaDir = join(root, 'beta');
+  writeCrate(alphaDir, 'unused', 'alpha-helper');
+  writeCrate(betaDir, 'unused', 'beta-helper');
+  const old = new Date('2020-01-01T00:00:00Z');
+  for (const file of ['Cargo.toml', 'build.rs', 'src/lib.rs', 'helper/Cargo.toml', 'helper/src/lib.rs']) utimesSync(join(betaDir, file), old, old);
+
+  const alpha = await compileOwnedTestBinaries(alphaDir, { targetDir: shared });
+  const beta = await compileOwnedTestBinaries(betaDir, { targetDir: shared });
+  assert.equal(exportedShape(alpha.lib, alphaDir, join(root, 'alpha-out')), 'alpha-helper\n');
+  assert.equal(exportedShape(beta.lib, betaDir, join(root, 'beta-out')), 'beta-helper\n');
 });
 
 test('release builds share unchanged artifacts across worktrees when test stamping is not requested', { timeout: 120_000 }, (t) => {
@@ -90,11 +115,11 @@ test('the doctest job reuses the library the compile step built instead of rebui
   writeCrate(crate, 'doc-field');
   const env = { ...process.env, CARGO_TARGET_DIR: targetDir, CARGO_TERM_COLOR: 'never' };
   const compiled = await compileOwnedTestBinaries(crate, { targetDir, env });
-  const job = docTestJob(compiled.lib, [], env);
+  const job = docTestJob(compiled.lib, [], env, compiled.token);
   const doc = await run(job.label, job.command, job.args, { env: job.env, cwd: crate });
   assert.equal(doc.code, 0, doc.output);
   assert.doesNotMatch(doc.output, /Compiling buildmesh/, doc.output);
-  const again = await run('compile', 'cargo', ['test', '--locked', '--no-run'], { env: { ...env, BUILDMESH_TEST_ARTIFACT_OWNER: '1' }, cwd: crate });
+  const again = await run('compile', 'cargo', ['test', '--locked', '--no-run'], { env: { ...env, BUILDMESH_TEST_ARTIFACT_OWNER: compiled.token }, cwd: crate });
   assert.doesNotMatch(again.output, /Compiling buildmesh/, again.output);
 });
 
@@ -118,10 +143,15 @@ function cargoReleaseBuild(cwd, targetDir) {
   return spawnSync('cargo', ['build', '--release', '--locked'], { cwd, env, encoding: 'utf8', timeout: 60_000 });
 }
 
-function writeCrate(dir, shape) {
+function writeCrate(dir, shape, helper = null) {
   mkdirSync(join(dir, 'src'), { recursive: true });
-  writeFileSync(join(dir, 'Cargo.toml'), '[package]\nname = "buildmesh"\nversion = "0.1.0"\nedition = "2021"\n');
-  writeFileSync(join(dir, 'Cargo.lock'), 'version = 4\n\n[[package]]\nname = "buildmesh"\nversion = "0.1.0"\n');
+  writeFileSync(join(dir, 'Cargo.toml'), `[package]\nname = "buildmesh"\nversion = "0.1.0"\nedition = "2021"\n${helper ? '\n[dependencies]\nhelper = { path = "helper" }\n' : ''}`);
+  writeFileSync(join(dir, 'Cargo.lock'), `version = 4\n\n[[package]]\nname = "buildmesh"\nversion = "0.1.0"\n${helper ? 'dependencies = [\n "helper",\n]\n\n[[package]]\nname = "helper"\nversion = "0.1.0"\n' : ''}`);
+  if (helper) {
+    mkdirSync(join(dir, 'helper/src'), { recursive: true });
+    writeFileSync(join(dir, 'helper/Cargo.toml'), '[package]\nname = "helper"\nversion = "0.1.0"\nedition = "2021"\n');
+    writeFileSync(join(dir, 'helper/src/lib.rs'), `const _ARTIFACT_OWNER: Option<&str> = option_env!("BUILDMESH_TEST_ARTIFACT_OWNER");\npub fn shape() -> &'static str { "${helper}" }\n`);
+  }
   // Same contract as src-tauri/build.rs: forward the runner's stamp into the
   // test binary. Cargo's shared fingerprint otherwise treats this package as
   // fresh and hands back the other crate's executable.
@@ -129,7 +159,7 @@ function writeCrate(dir, shape) {
   // refuses the binary when these drift.
   writeFileSync(join(dir, 'build.rs'), `fn main() {
     println!("cargo:rerun-if-env-changed=BUILDMESH_TEST_ARTIFACT_OWNER");
-    let owner = if std::env::var("BUILDMESH_TEST_ARTIFACT_OWNER").as_deref() == Ok("1") {
+    let owner = if std::env::var("BUILDMESH_TEST_ARTIFACT_OWNER").is_ok_and(|value| !value.is_empty()) {
         println!("cargo:rerun-if-env-changed=CARGO_MANIFEST_DIR");
         let manifest = std::env::var("CARGO_MANIFEST_DIR").unwrap_or_default();
         let mut hash: u64 = 0xcbf29ce484222325;
@@ -156,7 +186,7 @@ fn export_shape() {
     std::hint::black_box(artifact_owner());
     let dir = std::env::var("EXPORT_DIR").unwrap();
     std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(std::path::Path::new(&dir).join("Shape.txt"), "${shape}\\n").unwrap();
+    std::fs::write(std::path::Path::new(&dir).join("Shape.txt"), format!("{}\\n", ${helper ? 'helper::shape()' : `"${shape}"`})).unwrap();
 }
 `);
 }

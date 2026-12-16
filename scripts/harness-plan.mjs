@@ -48,6 +48,8 @@ const RUST_IGNORES = [DOCS, '^android/', '^tests/'];
 // then a change to either skips the suite that would have caught it, and the
 // gate reports PASS having never run (review of PR #2232).
 const AGENT_TEST_IGNORES = [
+  '^tests/(?:integration|e2e|setup)/',
+  '^tests/unit/(?!helpers/pullRequestFeed\\.ts$)',
   '^docs/(?!agents/self-review\\.md$)',
   '^src/',
   '^android/',
@@ -64,6 +66,8 @@ const RUST_PATH_IGNORES = ['^(?!src-tauri/src/.*\\.rs$|scripts/(?:harness(?:-che
 const WIRE_FIXTURE_IGNORES = ['^(?!tsconfig(?:\\.wire-fixtures)?\\.json$|package(?:-lock)?\\.json$|src/types/generated/|tests/unit/helpers/pullRequestFeed\\.ts$)'];
 const wireFixtureIgnore = new RegExp(WIRE_FIXTURE_IGNORES[0]);
 export const wireFixtureInput = path => !wireFixtureIgnore.test(path);
+
+export const ESLINT_CACHE_ARGS = ['--cache', '--cache-location', '.harness/eslint-cache/', '--cache-strategy', 'content'];
 
 // Whether `path` is an input of `gate`. Paths use forward slashes.
 export function gateReads(gate, path) {
@@ -141,7 +145,7 @@ export function planGates(paths, { full = false } = {}) {
   scoped('lint-fixtures', 'lint:fixtures', { ignores: LINT_FIXTURE_IGNORES, lane: 'checks' });
   scoped('docs-tests', 'test:docs', { tests: 'node', lane: 'checks' });
   // ESLint already ignores docs/** and src-tauri/**; the Rust sources are not linted.
-  npm('lint', 'lint', { ignores: [DOCS, '^src-tauri/'], lane: 'checks' });
+  gates.push({ id: 'lint', command: ['npm', 'run', 'lint', '--', ...ESLINT_CACHE_ARGS], minutes: 5, ignores: [DOCS, '^src-tauri/'], lane: 'checks' });
   if (paths.some(path => path.startsWith('android/') || /^scripts\/check-android(?:-live)?\.mjs$/.test(path) || path === '.github/workflows/android.yml')) {
     node('android', ['scripts/check-android.mjs'], { minutes: 25, tests: 'android', lane: 'checks' });
   }
@@ -153,13 +157,13 @@ export function planGates(paths, { full = false } = {}) {
   // than living in a list of gate ids here, so a new build gate is visibly
   // undeclared instead of quietly defaulting to the test environment.
   if (frontend) {
-    npm('frontend-build', 'build', { minutes: 10, ignores: FRONTEND_BUILD_IGNORES, lane: 'frontend', nodeEnv: 'production' });
+    npm('frontend-build', 'build', { minutes: 10, ignores: FRONTEND_BUILD_IGNORES, lane: 'frontend', nodeEnv: 'production', writes: 'dist/' });
     npm('bundle', 'check:bundle', { ignores: FRONTEND_BUILD_IGNORES, lane: 'frontend' });
     npm('bundle-composition', 'check:bundle-composition', { ignores: FRONTEND_BUILD_IGNORES, lane: 'frontend' });
     npm('frontend-tests', 'test', { tests: 'vitest', minutes: 10, ignores: FRONTEND_TEST_IGNORES, lane: 'frontend', heavy: true });
     node('browser-smoke', ['node_modules/@playwright/test/cli.js', 'test', '--project=verify-smoke', '--reporter=line'], { tests: 'playwright', browser: true, ignores: FRONTEND_BUILD_IGNORES, lane: 'frontend' });
   } else if (rust) {
-    npm('mobile-build', 'build:mobile', { minutes: 10, ignores: FRONTEND_BUILD_IGNORES, lane: 'rust', nodeEnv: 'production' });
+    npm('mobile-build', 'build:mobile', { minutes: 10, ignores: FRONTEND_BUILD_IGNORES, lane: 'rust', nodeEnv: 'production', writes: 'dist/mobile/' });
   }
   if (rust) {
     // `vite build` empties dist/ (including dist/mobile/), which the Rust crate
@@ -200,7 +204,7 @@ export function formatDiffPaths(output) {
 }
 
 export function isHarnessPath(path) {
-  return /^(?:scripts\/harness(?:-plan|-lanes|-check|-vitest-isolate)?\.mjs|scripts\/agent-tests\.mjs|scripts\/self-review\.mjs|scripts\/known-flakes\.json|scripts\/harness-corpus\.json|scripts\/ci\/run-guarded\.mjs|tests\/agent-infra\/|\.claude\/|\.agents\/|\.github\/PULL_REQUEST_TEMPLATE\.md$)/.test(path);
+  return /^(?:scripts\/harness(?:-plan|-lanes|-check|-cache|-vitest-isolate)?\.mjs|scripts\/agent-tests\.mjs|scripts\/self-review\.mjs|scripts\/known-flakes\.json|scripts\/harness-corpus\.json|scripts\/ci\/run-guarded\.mjs|tests\/agent-infra\/|\.claude\/|\.agents\/|\.github\/PULL_REQUEST_TEMPLATE\.md$)/.test(path);
 }
 
 export function executedTests(kind, output) {

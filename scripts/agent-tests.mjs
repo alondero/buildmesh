@@ -71,7 +71,7 @@ async function main() {
     // Everything below inherits the slot, so a nested run - the harness's own
     // agent-tests gate, or a fixture that verifies a plan - never waits for a
     // slot this tree already holds.
-    const child = spawn(process.execPath, suiteCommand(files), { stdio: 'inherit', env: { ...process.env, BUILDMESH_AGENT_TEST_SLOT: 'held' } });
+    const child = spawn(process.execPath, suiteCommand(files), { stdio: 'inherit', env: { ...process.env, BUILDMESH_AGENT_TEST_SLOT: 'held', BUILDMESH_GATE_CACHE: 'off' } });
     const code = await new Promise(done => child.on('exit', (code, signal) => done(signal ? 1 : code)));
     process.exitCode = code ?? 1;
   } finally {

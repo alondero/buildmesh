@@ -183,7 +183,8 @@ checkout's installed packages instead:
 
 ```powershell
 npm run harness -- link-deps                  # packages from the main checkout
-npm run harness -- link-deps --cargo-target   # also share src-tauri/target (below)
+npm run harness -- link-deps --cargo-deps     # also seed a private src-tauri/target (below)
+npm run harness -- link-deps --cargo-target   # or share one src-tauri/target (below)
 npm run harness -- link-deps --from <path>    # another checkout instead of the main one
 npm run harness -- unlink-deps                # remove the links link-deps made
 ```
@@ -215,17 +216,60 @@ its test and build gates. Build `dist/mobile/` with `npm run build:mobile` befor
 Cargo tests, and rebuild it after mobile source changes.
 
 On Windows, run Rust checks through `scripts/rust-test-shards.mjs` or
-`scripts\check.ps1`. A junction from `src-tauri/target` to the main checkout's
-absolute Cargo target (`link-deps --cargo-target`) reuses dependencies and
-satisfies the git gates (ADR 0044).
-Cargo can otherwise report a different worktree's same-name test binary as
-fresh; the runner opts test compilation into the worktree stamp, checks it,
-rebuilds this repository's packages when needed, and copies binaries out before
-running them. The doctest job runs with the same stamp variable, because
-`build.rs` reruns when it changes: without it every run rebuilt the crate for
-the doctests and then again for the next compile. Ordinary release builds do not carry the stamp, so their unchanged
-package artifacts remain reusable across worktrees. A task-local `CARGO_TARGET_DIR`
-avoids that package rebuild when worktrees verify concurrently.
+`scripts\check.ps1`. A new worktree has three ways to get a Cargo target, and
+the choice decides most of what a Rust gate costs. Measured on a 4-core Linux
+host (test profile, then Clippy):
+
+| Target | First build in the worktree | Later builds |
+|---|---|---|
+| Empty private target | 233 s + 135 s: every dependency compiles twice before a line of this repository does | incremental (about 35 s per gate after a one-function edit) |
+| Seeded private target (`link-deps --cargo-deps`) | 4 s copy, then 121 s + 92 s for this repository's two packages | incremental, and other worktrees compile at the same time |
+| Shared target (`link-deps --cargo-target`) | 120 s + 89 s | the same 120 s + 89 s again after every other worktree's build |
+
+- **`link-deps --cargo-deps` is the setup for agents that work at the same
+  time.** It copies the main checkout's compiled registry dependencies
+  (`debug/deps`, `debug/build`, `debug/.fingerprint`, with modification times
+  kept and copy-on-write where the filesystem supports it) into a private
+  `src-tauri/target`, leaving out the fingerprints and libraries of this
+  repository's own packages. Cargo accepts
+  the copied dependencies as fresh, so only `buildmesh` and `buildmesh_macros`
+  compile, and they keep their own incremental cache from then on. It copies
+  nothing into a target that already has `debug/deps`, and it discards the copy
+  when the source target changed while it was being read. A copy in progress
+  is marked by `.buildmesh-seeding` in the target, so a copy that was killed
+  is removed and started again by the next run instead of being trusted. The cost is disk:
+  about 2 GB per worktree after the copy, more as it builds. `verify` and
+  `check` print this command when a worktree with Rust work has no target and
+  the main checkout has one.
+- **`link-deps --cargo-target` shares one directory** through a junction to
+  the main checkout's absolute target (ADR 0044). It costs no disk, but rustc's
+  incremental cache is bound to the absolute source path, so each switch
+  between worktrees recompiles the crate in full, and Cargo's lock makes the
+  worktrees wait on each other. Use it for worktrees that take turns.
+
+Every Cargo invocation the harness starts — Clippy, the scoped module tests,
+the shard runner and its doctest job — carries the worktree's own token in
+`BUILDMESH_TEST_ARTIFACT_OWNER` (`artifactOwnerToken` in
+`scripts/rust-local-rustflags.mjs`). Two properties follow from that one value:
+
+- **A shared target rebuilds for the worktree that compiles.** Cargo
+  fingerprints a path package by modification time and leaves its directory
+  out, so another worktree's build can look fresh (issue #2339). `build.rs`
+  declares the variable as a rerun trigger and the proc-macro crate reads it
+  with `option_env!`, so Cargo sees a different value and rebuilds both
+  packages. The runner still checks the stamp in the copied library binary
+  and, when it is missing, deletes the local packages and compiles again; that
+  fallback used to be the path for every switch.
+- **The gates of one run do not invalidate each other.** `build.rs` embeds its
+  own run time, so every rerun recompiles the crate. When only the test gates
+  set the variable, Clippy and the tests alternated between two values and
+  paid 30 s and 38 s of rebuild for unchanged sources. With one value a Cargo
+  invocation over unchanged sources is a no-op (0.5 s).
+
+Ordinary release builds do not carry the token, so their unchanged package
+artifacts remain reusable across worktrees. A plain `cargo` command typed in a
+shell does not carry it either; it works, and the next harness run pays one
+rebuild of the crate.
 
 ## Isolated review checks
 
@@ -327,7 +371,8 @@ table-driven in `scripts/harness-check.mjs` and tested per category.
 It is deliberately weaker than `verify`, which stays the completion gate:
 
 - It writes no receipt, takes no `.harness/lock`, and cannot finish a task, so it
-  can run beside a verify.
+  can run beside a verify. Its Vitest and Cargo runs do queue for the
+  machine-wide heavy-gate slots and print `QUEUED <gate>: ...` while they wait.
 - A check that executes zero tests is not behavioural evidence. Report the
   executed count; `npm run verify` supplies the required coverage.
 - A change with no module filter — the crate root, a manifest, the build script,
@@ -457,9 +502,16 @@ from starting and remains `TIMEOUT` in the receipt.
 When both lanes hold a heavy gate, each of `frontend-tests`, `rust-clippy` and
 `rust-tests` is limited to half the cores (`VITEST_MAX_WORKERS`,
 `CARGO_BUILD_JOBS`, and `BUILDMESH_RUST_TEST_CORES` with two concurrent Rust
-test processes). Left at one worker per core each, the suites oversubscribe
-the machine and tests with real-time bounds (process spawns, pipe drains) fail
-on load instead of on a defect. A lone heavy gate keeps the whole machine.
+test processes; the shard runner's compile takes `CARGO_BUILD_JOBS` too). Left
+at one worker per core each, the suites oversubscribe the machine and tests
+with real-time bounds (process spawns, pipe drains) fail on load instead of on
+a defect. The same share applies when the overlap is with another worktree: a
+gate that finds another live holder of a machine-wide slot when it takes its
+own gets the cores divided by the number of holders, capped at the slot limit.
+The count is taken once, when the gate starts: a gate that started alone keeps
+its full share if a second run arrives later. Two Rust-only verifies in two worktrees each have
+a "lone" heavy lane, and each used to compile and test on every core. A lone
+heavy gate on an otherwise idle machine keeps the whole machine.
 `rust-clippy` is heavy for the same reason: unmarked, `cargo clippy
 --all-targets` compiled using the host's full core count beside the frontend
 lane's `frontend-tests` gate, a contention first flagged in the #2558 review and
@@ -478,7 +530,10 @@ load failures at the default. `BUILDMESH_RUST_TEST_THREADS` or
 Gates from several worktrees compete for the same CPU, so the heavy gates,
 `rust-clippy`, `rust-tests` and `frontend-tests`, take a machine-wide slot
 first: at most 2 run at once across all worktrees (set
-`BUILDMESH_HEAVY_GATE_LIMIT` to change it). A
+`BUILDMESH_HEAVY_GATE_LIMIT` to change it). The scoped check's Vitest and
+Cargo runs take the same slots: every agent iterates with
+`npm run harness -- check`, and unslotted, five agents meant five suites at
+one worker per core each. A
 gate that has to wait prints `QUEUED <gate>: ...` naming the holders, repeats
 the notice every minute, and records `queuedMs` in its receipt row; its own
 `durationMs` and deadline start only once it holds a slot. Slots are files under
@@ -617,7 +672,13 @@ change. Each declares the paths it provably does not read, so `agent-tests`,
 `readme-tests`, `lint-tests` and `lint-fixtures` join the plan only when a changed
 path is one they read, and a Rust- or frontend-only edit skips all four (issue
 #2221). `docs-tests` reads all of `docs/**` plus every `src-tauri/src/**/*.rs`, so
-it stays unconditional. A gate with no declared inputs reads the whole tree and is
+it stays unconditional. It also runs
+`tests/agent-infra/product-test-contracts.test.mjs`, the two infrastructure
+tests that read `tests/unit`, `tests/integration`, `tests/e2e` and
+`tests/setup`. They are kept out of `test:agent` so that `agent-tests` does not
+read those folders: nearly every product change edits a test there, and each
+one used to schedule the whole infrastructure suite to re-check two snapshots.
+A new infrastructure test that reads a product test goes in that file. A gate with no declared inputs reads the whole tree and is
 never skipped; `--full` and an empty diff run the whole plan.
 `tests/agent-infra/harness.test.mjs` pins each mapping, so a gate that starts
 reading a path it does not declare fails the suite instead of silently reusing a
@@ -755,6 +816,17 @@ and the waits for it timed out; the fixtures now clamp those merges to
 just after the start of the current day (the digest counts a message
 only strictly after its since bound).
 
+The `browser-smoke` gate serves the app from a dev server of its own. Every
+checkout's Vite server binds port 1420 and the Playwright configuration
+attaches to whatever answers there, which suits one developer with
+`npm run dev` already running. With several worktrees it meant the second
+run's specs loaded the first run's sources, and lost their server when the
+first run ended; a developer's own dev server on the main checkout was tested
+in place of the worktree under verification. The gate now picks a free port,
+passes it as `BUILDMESH_E2E_PORT`, and the configuration starts
+`scripts/vite-warm-dev.mjs` on exactly that port with reuse disabled. A direct
+`npm run test:e2e` without the variable keeps the shared-port behaviour.
+
 Vite's ordinary optimizer cache lives in this worktree's `.tmp/vite`, outside
 the potentially shared `node_modules`. Each `ui-shot --serve` child instead gets
 a private directory under `.tmp/ui-shot-vite`, passed through
@@ -840,7 +912,11 @@ now fails after the startup budget instead of being treated as absent and spawne
 over.
 
 There is no established frontend formatter, so this harness uses ESLint and
-Git whitespace checks rather than imposing a new formatting policy. Clippy
+Git whitespace checks rather than imposing a new formatting policy. The
+harness's ESLint runs (the `lint` gate and the changed-file lint of `check`
+and the edit hook) keep a content-keyed cache in `.harness/eslint-cache/`, so
+a file whose bytes and lint configuration are unchanged is not parsed again;
+`npm run lint` typed in a shell and CI run without it. Clippy
 runs strict over all targets — `cargo clippy --locked --all-targets --
 -D warnings` — because the crate is warning-free (#1491); any diagnostic,
 in any file, fails the gate by exit code. The same invocation runs in CI's
@@ -862,6 +938,11 @@ at the recorded base before attributing it to baseline debt.
 
 Checks run under deadlines using the existing process-tree guard. Output goes
 to `.harness/logs/`; agents receive gate names, results, counts and log paths.
+`verify`, `check`, `evaluate` and the PostToolUse fast checks lower their own
+scheduling priority (below normal on Windows, nice 10 elsewhere) and every gate
+process inherits it, so the gates still use every idle core but an editor, a
+terminal or the app itself is scheduled first.
+`BUILDMESH_HARNESS_PRIORITY=normal` keeps the default priority.
 Child environments use `NODE_ENV=production` for frontend/mobile build gates
 and `NODE_ENV=test` for test gates, clear `BUILDMESH_PREFILL` and `FORCE_COLOR`,
 and use `NO_COLOR`. The outer npm/Node process may still warn if
@@ -905,9 +986,56 @@ lockfiles, HEAD, index content, tool versions and the run environment, which the
 receipt records alongside the tree it hashed. Staged paths must match the
 working content being tested. Source changes during verification invalidate
 the result. Passing gates are reused across runs until the inputs they read change,
-keyed on each gate's input set, environment identity, and task ID. Gates with no
+keyed on each gate's definition, input set and environment identity; see
+[Gate result reuse](#gate-result-reuse). Gates with no
 explicit ignores read the whole tree. Completion continues to require that every planned
 gate has a PASS record in the receipt for the current tree.
+
+### Gate result reuse
+
+A PASS is a statement about the files a gate read, so it is keyed on them and
+on nothing else that identifies who earned it. Two stores hold it:
+
+- `.harness/gate-cache.json` in the worktree, written as each gate passes, so
+  a failed or interrupted attempt keeps the gates it passed. It is not tied to
+  the task: a second task, a standalone `--base` run and a task's own verify
+  share it. It used to be discarded whenever the task id differed, so a
+  reviewer's `verify --base` in the implementer's worktree ran every gate
+  again and replaced the cache the implementer's next run would have used.
+- A machine-wide store under the same state directory as the gate slots
+  (`%LOCALAPPDATA%\buildmesh\gate-results`; `$XDG_STATE_HOME` or
+  `~/.local/state` off Windows; `BUILDMESH_GATE_CACHE_DIR` overrides and
+  `BUILDMESH_GATE_CACHE=off` disables it). Any worktree on the machine reads
+  it, so a reviewer's checkout of the same commit, or a second worktree whose
+  change does not touch a gate's inputs, reuses the PASS and prints
+  `PASS <gate> (cached, inputs <hash>, verified in <worktree>)`.
+
+The machine-wide store is written once per run, after the final check that
+the sources did not change during verification, and only for gates that ran
+and passed in that run. Entries are pruned two weeks after they were written. Three kinds
+of gate do not use it:
+
+- A gate that leaves output in the tree for later gates declares `writes`
+  (`frontend-build`, `mobile-build`). It is reused only from the worktree's
+  own cache, whose one row per gate is the last PASS there: a PASS from
+  another checkout built nothing on this disk.
+- `rust-tests` is reused only together with its binding export. The export is
+  stored beside the entry with a digest of its files. A reuse from the
+  machine-wide store replaces `.harness/bindings/` with that copy and checks
+  the digest, so `binding-drift` compares the files the passing run exported
+  and a partial export left by a killed run is not paired with the PASS.
+- The Rust gates add the probed Cargo version to their machine-wide key, and
+  skip the store when the probe fails: a PASS earned before a toolchain update
+  is not offered to a run after it.
+- `known-flakes` and FLAKY rows are never stored, as before.
+
+The key covers the base commit, the Node and tool versions, the run
+environment (including `CARGO_TARGET_DIR`) and the content of every file the
+gate reads. It does not cover `node_modules` beyond those tool versions or the
+state of the Cargo target, which is the same limit the per-worktree cache has
+always had: install from the lockfile the tree names. The agent-infrastructure
+suite runs with the machine-wide store disabled, so its fixtures neither read
+nor publish real results.
 
 ### Named test failures and isolation
 

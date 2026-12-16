@@ -13,7 +13,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { maskLiterals } from './check-rust-test-layout.mjs';
-import { wireFixtureInput } from './harness-plan.mjs';
+import { ESLINT_CACHE_ARGS, wireFixtureInput } from './harness-plan.mjs';
 import { categorisePath } from './ci/changed-scope.mjs';
 
 const RUST_SRC = 'src-tauri/src/';
@@ -34,7 +34,7 @@ export function lintablePaths(paths, exists = () => true) {
 export function fastGates(paths, { exists = () => true } = {}) {
   const gates = [{ id: 'fast-agent-rules', command: ['node', 'scripts/check-agent-diff.mjs', '--base', '$BASE'], minutes: 1 }];
   const lintable = lintablePaths(paths, exists);
-  if (lintable.length) gates.push({ id: 'fast-lint', command: ['node', 'node_modules/eslint/bin/eslint.js', '--max-warnings', '0', ...lintable], minutes: 2 });
+  if (lintable.length) gates.push({ id: 'fast-lint', command: ['node', 'node_modules/eslint/bin/eslint.js', '--max-warnings', '0', ...ESLINT_CACHE_ARGS, ...lintable], minutes: 2 });
   if (paths.some(path => /^src\/.+\.tsx?$/.test(path))) gates.push({ id: 'fast-types', command: ['bun', 'check', '--no-pretty'], minutes: 1 });
   return gates;
 }
@@ -307,17 +307,17 @@ export function planChecks(paths, { exists = () => true, pathModules } = {}) {
   const checks = fastGates(paths, { exists });
   if (paths.some(wireFixtureInput)) checks.push({ id: 'check-wire-fixtures', command: ['npm', 'run', 'check:wire-fixtures'], minutes: 2 });
   if (frontendInScope(paths)) {
-    checks.push({ id: 'check-frontend-tests', command: ['node', 'node_modules/vitest/vitest.mjs', 'run', '--changed', '$BASE', '--passWithNoTests'], tests: 'vitest', minutes: 10, emptyOk: true });
+    checks.push({ id: 'check-frontend-tests', command: ['node', 'node_modules/vitest/vitest.mjs', 'run', '--changed', '$BASE', '--passWithNoTests'], tests: 'vitest', minutes: 10, emptyOk: true, heavy: true });
   }
   if (paths.some(path => path.startsWith(RUST_SRC) && path.endsWith('.rs'))) {
     checks.push({ id: 'check-rust-paths', command: ['node', 'scripts/harness.mjs', 'gate', 'rust-paths'], minutes: 2 });
   }
   const rust = rustScope(paths, { exists, pathModules });
   if (rust.whole) {
-    checks.push({ id: 'check-rust-tests', command: ['cargo', 'test', '--lib'], cwd: 'src-tauri', rust: true, tests: 'rust', minutes: 30 });
+    checks.push({ id: 'check-rust-tests', command: ['cargo', 'test', '--lib'], cwd: 'src-tauri', rust: true, tests: 'rust', minutes: 30, heavy: true });
   } else {
     rust.modules.forEach((module, index) => {
-      checks.push({ id: `check-rust-${index + 1}`, command: ['cargo', 'test', '--lib', `${module}::`], cwd: 'src-tauri', rust: true, tests: 'rust', minutes: 30, module });
+      checks.push({ id: `check-rust-${index + 1}`, command: ['cargo', 'test', '--lib', `${module}::`], cwd: 'src-tauri', rust: true, tests: 'rust', minutes: 30, module, heavy: true });
     });
   }
   return { checks, rust };
