@@ -453,8 +453,7 @@ export function GeneralPane() {
           and there's no signal that the data hasn't arrived yet — looks
           identical to a frozen crash. `role="status"` (polite) so screen
           readers announce the transition without interrupting. */}
-      {(resources.preferences.status === 'loading' ||
-        resources.providers.status === 'loading') && (
+      {resources.preferences.status === 'loading' && (
         <p
           className="text-base text-text-muted"
           data-testid="resource-load-general-loading"

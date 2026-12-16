@@ -777,68 +777,84 @@ pub fn current_statuses(env_type: EnvType) -> Vec<PairingVerification> {
     // with the Codex probe cost. Only the runtime identity and CLI version
     // travel in the fields — never credentials, keys, or endpoint URLs.
     let derivation_started = std::time::Instant::now();
-    let prefs = preferences::load().unwrap_or_default();
-    let accounts = preferences::provider_accounts();
+    let snapshot = preferences::snapshot_or_default();
+    let accounts = snapshot.accounts;
+    let needs_codex = snapshot.prefs.as_ref().is_some_and(|prefs| {
+        prefs
+            .provider_pairings
+            .iter()
+            .any(|pairing| pairing.surface == preferences::ApiSurface::OpenAI)
+    });
     let probe_started = std::time::Instant::now();
-    let install = codex::discover_supported_install(env_type);
+    let install = needs_codex.then(|| codex::cached_codex_install(env_type));
     let probe_duration_ms = probe_started.elapsed().as_millis();
-    let statuses: Vec<PairingVerification> = prefs
-        .provider_pairings
-        .iter()
-        .filter_map(|pairing| {
-            let account = accounts
+    let statuses: Vec<PairingVerification> = snapshot
+        .prefs
+        .as_ref()
+        .map(|prefs| {
+            prefs
+                .provider_pairings
                 .iter()
-                .find(|account| account.id == pairing.provider_id)?;
-            let descriptor = preferences::endpoint_model_descriptor(pairing);
-            let decision = preferences::pairing_compatibility(pairing);
-            let base = || PairingVerification {
-                harness_id: pairing.harness_id.clone(),
-                provider_id: pairing.provider_id.clone(),
-                pairing_signature: String::new(),
-                endpoint: descriptor.endpoint.clone(),
-                model_id: descriptor.model_id.clone(),
-                auth_mode: crate::agent::provider::compatibility::ProviderAuthMode::BearerEnv,
-                runtime: codex::runtime_identity(env_type).into(),
-                executable: String::new(),
-                codex_version: String::new(),
-                capability_result: decision.clone(),
-                status: PairingVerificationStatus::Pending,
-                verified_at: None,
-                reason: Some("verification has not completed".into()),
-            };
-            if !decision.compatible {
-                let mut record = base();
-                record.status = incompatible_status(pairing);
-                record.reason = decision.reason;
-                return Some(record);
-            }
-            if pairing.surface == preferences::ApiSurface::Anthropic {
-                let mut record = base();
-                record.status = PairingVerificationStatus::Verified;
-                record.reason = None;
-                return Some(record);
-            }
-            match &install {
-                Ok(install) => matching_verification_in(
-                    &prefs.pairing_verifications,
-                    pairing,
-                    account,
-                    install,
-                )
-                .or_else(|| Some(base())),
-                Err(reason) => {
-                    let mut record = base();
-                    record.status = PairingVerificationStatus::Failed;
-                    record.reason = Some(reason.clone());
-                    Some(record)
-                }
-            }
+                .filter_map(|pairing| {
+                    let account = accounts
+                        .iter()
+                        .find(|account| account.id == pairing.provider_id)?;
+                    let descriptor = preferences::endpoint_model_descriptor(pairing);
+                    let decision = preferences::pairing_compatibility(pairing);
+                    let base = || PairingVerification {
+                        harness_id: pairing.harness_id.clone(),
+                        provider_id: pairing.provider_id.clone(),
+                        pairing_signature: String::new(),
+                        endpoint: descriptor.endpoint.clone(),
+                        model_id: descriptor.model_id.clone(),
+                        auth_mode:
+                            crate::agent::provider::compatibility::ProviderAuthMode::BearerEnv,
+                        runtime: codex::runtime_identity(env_type).into(),
+                        executable: String::new(),
+                        codex_version: String::new(),
+                        capability_result: decision.clone(),
+                        status: PairingVerificationStatus::Pending,
+                        verified_at: None,
+                        reason: Some("verification has not completed".into()),
+                    };
+                    if !decision.compatible {
+                        let mut record = base();
+                        record.status = incompatible_status(pairing);
+                        record.reason = decision.reason;
+                        return Some(record);
+                    }
+                    if pairing.surface == preferences::ApiSurface::Anthropic {
+                        let mut record = base();
+                        record.status = PairingVerificationStatus::Verified;
+                        record.reason = None;
+                        return Some(record);
+                    }
+                    match install.as_ref() {
+                        Some(Ok(install)) => matching_verification_in(
+                            &prefs.pairing_verifications,
+                            pairing,
+                            account,
+                            install,
+                        )
+                        .or_else(|| Some(base())),
+                        Some(Err(reason)) if reason == codex::CODEX_INSTALL_PENDING => Some(base()),
+                        Some(Err(reason)) => {
+                            let mut record = base();
+                            record.status = PairingVerificationStatus::Failed;
+                            record.reason = Some(reason.clone());
+                            Some(record)
+                        }
+                        None => Some(base()),
+                    }
+                })
+                .collect()
         })
-        .collect();
+        .unwrap_or_default();
     tracing::info!(
         runtime = codex::runtime_identity(env_type),
         codex_version = install
             .as_ref()
+            .and_then(|result| result.as_ref().ok())
             .map(|install| install.version.as_str())
             .unwrap_or("none"),
         probe_duration_ms,

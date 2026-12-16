@@ -177,6 +177,19 @@ fn compatible_providers_by_harness_covers_every_renderable_harness() {
     });
 }
 
+#[test]
+fn compatible_providers_by_harness_reads_preferences_once() {
+    with_store(|store| {
+        let before = crate::preferences::load_count();
+        let _ = crate::preferences::compatible_providers_by_harness_from(store);
+        assert_eq!(
+            crate::preferences::load_count() - before,
+            1,
+            "the attach-picker map must come from one consistent preferences snapshot"
+        );
+    });
+}
+
 /// Issue #1935 review — a corrupt or empty `spawn_option_id` must not add an
 /// empty key. `""` is not a harness, and an empty list under it would be
 /// indistinguishable from a real "no compatible provider here" answer.

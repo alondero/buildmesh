@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import * as api from '../../lib/tauri';
+import { subscribeProviderListChanges } from '../../lib/streams/providerListStream';
 import { useSettingsResources, type ResourceKey, type ResourceState } from './useSettingsResources';
 import { getHostPairingVerifications } from './settingsUtils';
 import type { ProviderAccount, ProviderInfo } from '../../lib/tauri';
@@ -224,6 +225,15 @@ export function SettingsDataProvider({
     loadDevices,
     loadNetwork,
   ]);
+
+  useEffect(
+    () =>
+      subscribeProviderListChanges(() => {
+        void loadProviders();
+        void loadPairings();
+      }),
+    [loadProviders, loadPairings],
+  );
 
   const prefsLoaded =
     resources.preferences.status === 'loaded' && !preferencesCorruption;

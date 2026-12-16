@@ -1265,10 +1265,11 @@ are views over the preferences value that read returned, so each one is stored
 once: the snapshot and the preferences behind it read the same storage.
 
 `agent::provider_menu::available_providers_with_preferences` takes that snapshot
-and a detection snapshot as arguments and reads no preferences itself (it still
-probes the Codex CLI and the WSL environment — the two probes this refactor did
-not touch). The rows it produces are a pure function of those two arguments, so
-a **torn derivation is out of reach**: the read happens in
+and a detection snapshot as arguments and reads no preferences itself. Codex
+install metadata comes from the non-blocking observation cache described below,
+refreshed on a background thread when stale. The rows it produces are a pure
+function of those arguments, so a **torn derivation is out of reach**: the read
+happens in
 `preferences::resolver::snapshot::load_snapshot` and nowhere else, and a write
 landing mid-derivation does not reach a derivation that already holds its
 snapshot. The snapshot loader is also the one place that decides what a failed
@@ -1327,3 +1328,24 @@ wall-clock and Codex-probe attribution fields it always has, for reading next to
 slow save-refresh, without ranking a per-poll line above the attention and
 lifecycle lines it used to bury. Its test drives the derivation directly, because
 the memo turns a second `available_providers()` call in one key into a hit.
+
+### Settings reads use the Codex observation cache
+
+The Spawn Menu derivation and the Settings pairing-status read use
+`codex::cached_codex_install` (`agent::provider::adapters::codex::install_cache`)
+rather than the blocking launch/verification cache. That observation cache serves
+the last result immediately — a stale success or a negative probe — and refreshes
+it on a single background thread when absent or stale. A cold first read returns
+a pending error and spawns the probe; negative observations use a longer retry
+window than the 45s success TTL so a missing WSL Codex install is not re-probed
+on each Settings open or mobile poll. Completion clears the derived
+menu memo (and the derivation refuses to publish a memo whose observation
+generation moved while composing), then emits `provider-list-changed` through
+the Tauri setup notifier so the open Settings context and spawn surfaces
+recompute without waiting for a reopen.
+
+`get_pairing_verifications` is async and runs on the blocking pool, so its
+preferences read and status projection stay off the synchronous IPC path.
+`compatible_providers_by_harness_from`, `effective_provider_pairings`,
+`get_launch_targets` and `list_routing_options` each derive from one
+`PreferencesSnapshot` read instead of re-reading the store per collection.

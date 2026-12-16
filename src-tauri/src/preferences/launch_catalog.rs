@@ -56,8 +56,9 @@ pub struct LaunchTarget {
 
 #[tauri::command]
 pub fn get_launch_targets() -> Result<Vec<LaunchTarget>, String> {
-    let prefs = super::load()?;
-    Ok(targets_for(&prefs, super::harness_profiles()))
+    let snapshot = super::load_snapshot()?;
+    let prefs = snapshot.prefs.unwrap_or_default();
+    Ok(targets_for(&prefs, snapshot.harness_profiles))
 }
 
 fn catalog_login_for(
