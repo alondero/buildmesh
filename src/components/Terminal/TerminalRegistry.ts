@@ -798,6 +798,7 @@ export class TerminalRegistry {
     for (const nodeId of [...this.instances.keys()]) {
       this.dispose(nodeId); // allow-dispose — destroy() only runs at app-exit / test teardown
     }
+    this.writer.destroy();
     this.fontSizeManager.destroy();
     this.themeManager.destroy();
     for (const unlisten of this.unlistenFns) {

@@ -1,3 +1,5 @@
+import { IDLE_ROOT_ATTRIBUTE } from '../../lib/idleAnimationGate';
+
 export type TerminalWriteData = string | Uint8Array;
 
 /**
@@ -62,6 +64,11 @@ export const MAX_FLUSH_BYTES = 128 * 1024;
 
 export const INTERACTIVE_FAST_PATH_BYTES = 2 * 1024;
 export const INTERACTIVE_INPUT_WINDOW_MS = 250;
+
+function rootWindowIdle(): boolean {
+  return typeof document !== 'undefined'
+    && document.documentElement?.getAttribute(IDLE_ROOT_ATTRIBUTE) === 'true';
+}
 
 /**
  * Empty-string marker written over an evicted slot. Eviction advances a head
@@ -344,6 +351,7 @@ export class TerminalWriter {
   private scheduler: SchedulerFn;
   private hiddenScheduler: HiddenSchedulerFn;
   private now: () => number;
+  private idleObserver: MutationObserver | null = null;
 
   constructor(
     scheduler: SchedulerFn = (cb) => requestAnimationFrame(cb),
@@ -355,6 +363,28 @@ export class TerminalWriter {
     this.scheduler = scheduler;
     this.hiddenScheduler = hiddenScheduler;
     this.now = now;
+    if (typeof MutationObserver !== 'undefined' && typeof document !== 'undefined' && document.documentElement) {
+      this.idleObserver = new MutationObserver(() => {
+        if (rootWindowIdle()) return;
+        for (const [nodeId, entry] of this.entries) {
+          if (entry.attached && entry.chunks.length > entry.head) {
+            this.scheduleFlush(nodeId, entry);
+          }
+        }
+      });
+      this.idleObserver.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: [IDLE_ROOT_ATTRIBUTE],
+      });
+    }
+  }
+
+  destroy(): void {
+    this.idleObserver?.disconnect();
+    this.idleObserver = null;
+    for (const entry of this.entries.values()) releaseAll(entry);
+    this.entries.clear();
+    this.writeFns.clear();
   }
 
   register(nodeId: number, writeFn: WriteFn, options: TerminalWriterOptions = {}): void {
@@ -432,7 +462,7 @@ export class TerminalWriter {
   }
 
   private scheduleFlush(nodeId: number, entry: BufferEntry): void {
-    if (entry.attached) {
+    if (entry.attached && !rootWindowIdle()) {
       if (entry.frameRequested) return;
       entry.frameRequested = true;
       this.scheduler(() => this.flushFrame(nodeId, entry, 'visible'));

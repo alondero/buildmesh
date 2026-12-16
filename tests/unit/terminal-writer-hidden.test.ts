@@ -1,23 +1,31 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { IDLE_ROOT_ATTRIBUTE } from '../../src/lib/idleAnimationGate';
 import {
   TerminalWriter,
+  HIDDEN_FLUSH_INTERVAL_MS,
   MAX_FLUSH_BYTES,
   MAX_INFLIGHT_WRITES,
   type TerminalWriteData,
 } from '../../src/components/Terminal/TerminalWriter';
 
-describe('TerminalWriter attachment-aware output policy (issue #2967)', () => {
+describe('TerminalWriter output cadence policy', () => {
   let writer: TerminalWriter;
   let visibleCallbacks: (() => void)[];
   let hiddenCallbacks: (() => void)[];
 
   beforeEach(() => {
+    document.documentElement.removeAttribute(IDLE_ROOT_ATTRIBUTE);
     visibleCallbacks = [];
     hiddenCallbacks = [];
     writer = new TerminalWriter(
       (cb) => visibleCallbacks.push(cb),
       (cb) => hiddenCallbacks.push(cb),
     );
+  });
+
+  afterEach(() => {
+    writer.destroy();
+    document.documentElement.removeAttribute(IDLE_ROOT_ATTRIBUTE);
   });
 
   function flushVisible() {
@@ -149,5 +157,72 @@ describe('TerminalWriter attachment-aware output policy (issue #2967)', () => {
     expect(writer.queuedChunks(1)).toBe(0);
     expect(sink.calls.every(call => payloadText(call).length <= MAX_FLUSH_BYTES)).toBe(true);
     expect(sink.calls.map(payloadText).join('')).toBe(expected);
+  });
+
+  it('caps an attached terminal to one coalesced flush per idle interval without rAF', () => {
+    document.documentElement.setAttribute(IDLE_ROOT_ATTRIBUTE, 'true');
+    const write = vi.fn();
+    writer.register(1, write);
+    const firstBatch = Array.from({ length: 5 }, (_, i) => `\x1b[Hframe-0-${i}`);
+    const expectedWrites = Math.ceil(1000 / HIDDEN_FLUSH_INTERVAL_MS);
+
+    firstBatch.forEach(frame => writer.append(1, frame));
+    expect(visibleCallbacks).toHaveLength(0);
+    expect(hiddenCallbacks).toHaveLength(1);
+    runHiddenHeartbeat();
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(write.mock.calls[0][0]).toBe(firstBatch.join(''));
+
+    for (let batch = 1; batch < expectedWrites; batch++) {
+      for (let frame = 0; frame < 5; frame++) {
+        writer.append(1, `\x1b[Hframe-${batch}-${frame}`);
+      }
+      runHiddenHeartbeat();
+    }
+
+    expect(write).toHaveBeenCalledTimes(expectedWrites);
+    expect(write.mock.calls.length).toBeLessThanOrEqual(expectedWrites);
+    expect(visibleCallbacks).toHaveLength(0);
+  });
+
+  it('restores rAF scheduling and flushes the backlog when the idle attribute is removed', async () => {
+    document.documentElement.setAttribute(IDLE_ROOT_ATTRIBUTE, 'true');
+    const write = vi.fn();
+    writer.register(1, write);
+    writer.append(1, 'one');
+    writer.append(1, 'two');
+    expect(visibleCallbacks).toHaveLength(0);
+    expect(hiddenCallbacks).toHaveLength(1);
+
+    document.documentElement.removeAttribute(IDLE_ROOT_ATTRIBUTE);
+
+    await vi.waitFor(() => expect(visibleCallbacks).toHaveLength(1));
+    expect(write).not.toHaveBeenCalled();
+    flushVisible();
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(write.mock.calls[0][0]).toBe('onetwo');
+
+    writer.append(1, 'three');
+    expect(visibleCallbacks).toHaveLength(1);
+    flushVisible();
+    expect(write).toHaveBeenCalledTimes(2);
+    expect(write.mock.calls[1][0]).toBe('three');
+
+    runHiddenHeartbeat();
+    expect(write).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the interactive fast path immediate while the window is idle', () => {
+    document.documentElement.setAttribute(IDLE_ROOT_ATTRIBUTE, 'true');
+    const write = vi.fn();
+    writer.register(1, write);
+    writer.recordInput(1);
+
+    writer.append(1, 'x');
+
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(write.mock.calls[0][0]).toBe('x');
+    expect(visibleCallbacks).toHaveLength(0);
+    expect(hiddenCallbacks).toHaveLength(0);
   });
 });

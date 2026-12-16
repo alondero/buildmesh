@@ -422,6 +422,7 @@ export class BuildRunTerminalRegistry {
     if (inst.outputUnlisten) inst.outputUnlisten();
     if (inst.exitUnlisten) inst.exitUnlisten();
     inst.writer.unregister(inst.sessionId);
+    inst.writer.destroy();
     // Issue #734: symmetric with doCreate's register — same composite key,
     // so a future flip doesn't push a stale palette into a dead xterm.
     this.themeManager.unregister(key);
