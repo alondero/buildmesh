@@ -8,7 +8,7 @@
  * xterm, and the rest stay in a queue bounded by bytes and chunk count.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, waitFor } from "@testing-library/react";
+import { fireEvent, render, waitFor } from "@testing-library/react";
 import { act } from "react";
 import TerminalScreen, { mobileTerminalWriter } from "../../src/mobile/screens/TerminalScreen";
 import type { AgentNode } from "../../src/mobile/api";
@@ -248,6 +248,8 @@ describe("TerminalScreen xterm write backlog (issue #2765)", () => {
   it("still writes the text snapshot, a binary frame, and a blob frame", async () => {
     await mount();
     const term = terminalInstances[0];
+    const onData = (term as unknown as { onData: ReturnType<typeof vi.fn> }).onData.mock.calls[0][0];
+    onData("k");
 
     act(() => {
       sockets[0].onmessage?.({ data: "ok" });
@@ -257,7 +259,7 @@ describe("TerminalScreen xterm write backlog (issue #2765)", () => {
     expect(term.write.mock.calls[0][0]).toBe("ok");
     expect(term.write.mock.calls[0][1]).toBeUndefined();
 
-    const snapshot = "snapshot of the terminal\r\n";
+    const snapshot = "snapshot of the terminal\r\n".repeat(100);
     act(() => {
       sockets[0].onmessage?.({ data: snapshot });
     });
@@ -287,6 +289,35 @@ describe("TerminalScreen xterm write backlog (issue #2765)", () => {
       });
       expect(match).toBe(true);
     });
+  });
+
+  it("writes a 52-byte echo directly after composer input", async () => {
+    const { getByTestId } = await mount();
+    const term = terminalInstances[0];
+    sockets[0].readyState = FakeWebSocket.OPEN;
+    fireEvent.change(getByTestId("terminal-input"), { target: { value: "hello" } });
+    fireEvent.click(getByTestId("terminal-send"));
+    const echo = "x".repeat(52);
+    act(() => {
+      sockets[0].onmessage?.({ data: echo });
+    });
+    expect(term.write).toHaveBeenCalledTimes(1);
+    expect(term.write.mock.calls[0][0]).toBe(echo);
+    expect(term.write.mock.calls[0][1]).toBeUndefined();
+  });
+
+  it("writes a 52-byte echo directly after quick-key input", async () => {
+    const { getByTestId } = await mount();
+    const term = terminalInstances[0];
+    sockets[0].readyState = FakeWebSocket.OPEN;
+    fireEvent.click(getByTestId("qk-y"));
+    const echo = "x".repeat(52);
+    act(() => {
+      sockets[0].onmessage?.({ data: echo });
+    });
+    expect(term.write).toHaveBeenCalledTimes(1);
+    expect(term.write.mock.calls[0][0]).toBe(echo);
+    expect(term.write.mock.calls[0][1]).toBeUndefined();
   });
 
   it("releases the scroll listener and the writer on unmount, and still disposes the per-mount terminal", async () => {

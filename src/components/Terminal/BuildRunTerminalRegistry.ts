@@ -576,6 +576,7 @@ export class BuildRunTerminalRegistry {
       // pattern in TerminalRegistry.ts for the agent terminal.
       if (mode === 'terminal') {
         term.onData((data) => {
+          writer.recordInput(sessionId);
           api.writeToBuildRun(sessionId, data).catch((err) => {
             // The PTY may have exited (e.g. user typed `exit`) — swallow
             // the "not running" error since it's expected. Without the

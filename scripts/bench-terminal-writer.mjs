@@ -190,8 +190,6 @@ function report(rows, columns) {
 
 console.log(`node ${process.version}${global.gc ? ' (--expose-gc)' : ' (no gc flag)'}\n`);
 
-// Chunks must exceed INTERACTIVE_FAST_PATH_BYTES (16) or they take the
-// interactive fast path and never enter the queue at all.
 console.log('Scenario 1 — sustained small chunks at the byte cap, rAF paused');
 report(
   [

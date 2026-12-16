@@ -60,24 +60,8 @@ export const MAX_INFLIGHT_WRITES = 4;
 
 export const MAX_FLUSH_BYTES = 128 * 1024;
 
-/**
- * Maximum payload size that takes the interactive fast path (issue #1122).
- * A single-byte keystroke echo lands here: the writer ships it straight to
- * xterm without queuing a `requestAnimationFrame`. Going through rAF would
- * stack on top of xterm's own internal render-rAF, adding one full frame
- * of latency per keystroke that becomes visible as "typing feels sluggish"
- * after a long session. 16 bytes covers one ASCII keystroke echo, a small
- * ANSI cursor response (`\x1b[1A` = 4 bytes, `\x1b[K` = 3 bytes), and a
- * single multi-byte UTF-8 box-drawing sequence (the agent's `pump_pty_output`
- * push boundary is the `read()` slice, ~bytes not codepoints, so a single
- * ▀ U+2580 echo arrives as 3 bytes).
- *
- * Past this size we fall back to rAF batching so a verbose build log dump
- * or a flood of agent output coalesces into one xterm write per frame,
- * avoiding the 100-writes-per-frame storm that the importer of this file
- * originally solved (issue #303).
- */
-export const INTERACTIVE_FAST_PATH_BYTES = 16;
+export const INTERACTIVE_FAST_PATH_BYTES = 2 * 1024;
+export const INTERACTIVE_INPUT_WINDOW_MS = 250;
 
 /**
  * Empty-string marker written over an evicted slot. Eviction advances a head
@@ -100,6 +84,7 @@ interface BufferEntry {
   frameRequested: boolean;
   hiddenFlushScheduled: boolean;
   attached: boolean;
+  lastInputAt: number | null;
   /** Payloads handed to xterm that have not reported parse completion. */
   inFlight: number;
   /** True when the registered sink reports parse completion via `done`. */
@@ -358,15 +343,18 @@ export class TerminalWriter {
   private writeFns = new Map<number, WriteFn>();
   private scheduler: SchedulerFn;
   private hiddenScheduler: HiddenSchedulerFn;
+  private now: () => number;
 
   constructor(
     scheduler: SchedulerFn = (cb) => requestAnimationFrame(cb),
     hiddenScheduler: HiddenSchedulerFn = (cb) => {
       setTimeout(cb, HIDDEN_FLUSH_INTERVAL_MS);
     },
+    now: () => number = () => performance.now(),
   ) {
     this.scheduler = scheduler;
     this.hiddenScheduler = hiddenScheduler;
+    this.now = now;
   }
 
   register(nodeId: number, writeFn: WriteFn, options: TerminalWriterOptions = {}): void {
@@ -377,10 +365,17 @@ export class TerminalWriter {
       frameRequested: false,
       hiddenFlushScheduled: false,
       attached: true,
+      lastInputAt: null,
       inFlight: 0,
       completionAware: options.completionAware === true,
     });
     this.writeFns.set(nodeId, writeFn);
+  }
+
+  recordInput(nodeId: number): void {
+    const entry = this.entries.get(nodeId);
+    if (!entry) return;
+    entry.lastInputAt = this.now();
   }
 
   setAttached(nodeId: number, attached: boolean): void {
@@ -421,34 +416,13 @@ export class TerminalWriter {
       entry.pendingBytes -= byteLength(dropped);
     }
     compactEntry(entry);
-    // Fast path: a single small interactive echo (issue #1122) goes
-    // straight to xterm. Without this, the chain is
-    //   `agent-output` event → TerminalWriter rAF → term.write →
-    //   xterm's own internal render-rAF → visible
-    // and the user's keystroke waits two frames before drawing. The
-    // direct write still goes through xterm's render rAF (we can't
-    // avoid that), but we skip our rAF — the visible state lands on
-    // xterm's next frame, which is the same frame the user would have
-    // gotten if the writer didn't exist at all.
-    //
-    // UTF-8 boundary check (see `isFastPathSafe`) covers both ASCII
-    // keystroke echoes AND small UTF-8 sequences (a single-character
-    // ▀ U+2580 echo is 3 bytes — well within the 4-byte fast path).
-    // A partial UTF-8 sequence at the chunk boundary is rare (the
-    // PTY reader's `read()` typically returns a complete codepoint)
-    // but we defer to rAF so the chunks can be merged in
-    // `coalesceChunks` if the next chunk completes the sequence.
-    //
-    // The fast path deliberately ignores the parser budget in both
-    // directions: it must not be deferred while xterm is saturated, and a
-    // keystroke echo must not consume a slot of a budget that exists to bound
-    // bulk backlog. At most INTERACTIVE_FAST_PATH_BYTES per echo, it cannot
-    // itself become a backlog.
     if (
       entry.attached &&
       entry.pendingBytes <= INTERACTIVE_FAST_PATH_BYTES &&
       count === 1 &&
       !entry.frameRequested &&
+      entry.lastInputAt !== null &&
+      this.now() - entry.lastInputAt <= INTERACTIVE_INPUT_WINDOW_MS &&
       isFastPathSafe(data)
     ) {
       flushEntry(entry, this.writeFns.get(nodeId), { budget: false });

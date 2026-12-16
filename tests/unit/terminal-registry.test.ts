@@ -271,6 +271,26 @@ describe('TerminalRegistry', () => {
       }
     });
 
+    it('writes a 52-byte echo directly after terminal input', async () => {
+      const inst = (await registry.getOrCreate(1))!;
+      const writeSpy = vi.mocked(inst.term.write);
+      writeSpy.mockClear();
+      const onData = (inst.term as unknown as {
+        onData: ReturnType<typeof vi.fn>;
+      }).onData.mock.calls[0][0] as (data: string) => void;
+      const subscribeCall = vi.mocked(invoke).mock.calls.find(
+        ([command]) => command === 'subscribe_agent_output',
+      );
+      const { onChunk } = subscribeCall![1] as {
+        onChunk: { onmessage: (message: unknown) => void };
+      };
+      onData('a');
+      const echo = new Uint8Array(52).fill(65);
+      onChunk.onmessage(echo);
+      expect(writeSpy).toHaveBeenCalledTimes(1);
+      expect(writeSpy.mock.calls[0][0]).toBe(echo);
+    });
+
     it.each([false, true])('sends one native Grok paste command (shift=%s)', async (shiftKey) => {
       const inst = (await registry.getOrCreate(1))!;
       inst.useNativeClipboardPaste = true;

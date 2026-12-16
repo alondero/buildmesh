@@ -388,6 +388,10 @@ describe('TerminalRegistry creation/teardown races (issue #2016)', () => {
       oldGate.resolve();
       await waitFor(() => ipcFor('unsubscribe_agent_output').length === 1, 'old cleanup');
       expect(ipcFor('unsubscribe_agent_output')[0].args).toEqual({ sessionId: 1, channelId: oldChannel.id });
+      const onData = (replacement!.term as unknown as {
+        onData: ReturnType<typeof vi.fn>;
+      }).onData.mock.calls[0][0] as (data: string) => void;
+      onData('x');
       currentChannel.onmessage(new Uint8Array([0x78]));
       expect(replacement!.term.write).toHaveBeenCalledWith(new Uint8Array([0x78]), undefined);
     });

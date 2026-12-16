@@ -42,7 +42,7 @@ describe('TerminalWriter budgets (issue #2018)', () => {
 
   /** A chunk guaranteed to take the rAF path rather than the fast path. */
   function rafChunk(marker = 'x'): string {
-    return `${marker}${'y'.repeat(INTERACTIVE_FAST_PATH_BYTES)}`;
+    return `${marker}${'y'.repeat(16)}`;
   }
 
   /** A sink honouring xterm's `write(data, callback)` completion contract. */
@@ -283,6 +283,7 @@ describe('TerminalWriter budgets (issue #2018)', () => {
 
       // A keystroke echo must land even though the parser is saturated.
       const callsBefore = sink.calls.length;
+      writer.recordInput(1);
       writer.append(1, 'a');
       expect(sink.calls).toHaveLength(callsBefore + 1);
       expect(sink.calls[sink.calls.length - 1]).toBe('a');
