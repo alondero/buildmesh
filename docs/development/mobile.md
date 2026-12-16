@@ -668,11 +668,11 @@ would otherwise have no way back to the running output.
 The browser terminal does not use xterm as its input owner. Its xterm is created
 with `disableStdin` and the screen does not forward `term.onData`, so parser
 replies stay inside the renderer: replaying historical `ESC[c` or `ESC[6n`
-bytes cannot make the phone answer the query a second time. A visually hidden
+bytes are not written back as a phone answer. A visually hidden
 textarea owns keyboard input instead. The **Type** quick key and a short tap on
-the terminal focus it; the tap focus is deferred past xterm's compatibility
-mouse handlers, which otherwise move focus back to xterm's own read-only
-textarea.
+the terminal focus it inside the touch gesture. xterm's own read-only textarea
+is marked `inputmode="none"`, and any focus it receives through compatibility
+mouse handlers is redirected back to the input owner.
 
 `src/mobile/terminalInput.ts` owns the byte encoding. Special keys follow
 xterm's current application-cursor mode and modifier encoding, while text uses
@@ -680,12 +680,12 @@ xterm's current application-cursor mode and modifier encoding, while text uses
 IMEs can produce the text. Composition is streamed as a difference from the
 held-back text, with deletion counted in Unicode code points. That keeps slash
 menus, `@` completion and Tab completion live in the agent's own input instead
-of batching a whole line in Buildmesh first. Every accepted input write also
-records terminal-writer input activity, so a small echo still takes the
-interactive output fast path.
+of batching a whole line in Buildmesh first. Accepted input writes also record
+terminal-writer input activity, so a small echo still takes the interactive
+output fast path.
 
-Long or dictated text belongs in the **Compose** sheet rather than the old
-always-visible line composer. Insert writes the text as one paste, using
+Long or dictated text belongs in the **Compose** sheet rather than the former
+footer line composer. Insert writes the text as one paste, using
 bracketed-paste markers when the terminal has enabled that mode; Send inserts
 the same paste and then sends Enter after the same one-second gap the native
 client uses. Regression coverage lives in

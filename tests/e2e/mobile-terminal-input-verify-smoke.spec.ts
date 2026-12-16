@@ -9,8 +9,10 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('replayed terminal queries produce no input frame from the phone', async ({ page }) => {
-  await page.evaluate(() => window.fixtureOutput('\x1b[c\x1b[6n'));
-  await expect.poll(() => page.evaluate(() => window.inputFrames())).toEqual([]);
+  await page.evaluate(() => window.fixtureOutput('\x1b[c\x1b[6nquery-ready'));
+  await expect(page.locator('.xterm-rows')).toContainText('query-ready');
+  await page.waitForTimeout(100);
+  expect(await page.evaluate(() => window.inputFrames())).toEqual([]);
 });
 
 test('typing reaches the agent one key at a time', async ({ page }) => {
@@ -22,6 +24,7 @@ test('typing reaches the agent one key at a time', async ({ page }) => {
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await expect(page.getByTestId('terminal-key-input')).toBeFocused();
+  await expect(page.locator('.xterm-helper-textarea')).toHaveAttribute('inputmode', 'none');
 
   await page.keyboard.type('/s');
   await expect.poll(() => page.evaluate(() => window.inputFrames())).toEqual(['/', 's']);
@@ -30,8 +33,16 @@ test('typing reaches the agent one key at a time', async ({ page }) => {
   await expect.poll(() => page.evaluate(() => window.inputFrames())).toEqual(['/', 's', '\r']);
 });
 
+test('quick arrow keys follow the terminal cursor-key mode', async ({ page }) => {
+  await page.evaluate(() => window.fixtureOutput('\x1b[?1hcursor-mode-ready'));
+  await expect(page.locator('.xterm-rows')).toContainText('cursor-mode-ready');
+  await page.getByTestId('qk-up').click();
+  await expect.poll(() => page.evaluate(() => window.inputFrames())).toEqual(['\x1bOA']);
+});
+
 test('compose sheet inserts bracketed paste when the terminal mode is active', async ({ page }) => {
-  await page.evaluate(() => window.fixtureOutput('\x1b[?2004h'));
+  await page.evaluate(() => window.fixtureOutput('\x1b[?2004hpaste-mode-ready'));
+  await expect(page.locator('.xterm-rows')).toContainText('paste-mode-ready');
   await page.getByTestId('terminal-compose').click();
   await page.getByTestId('terminal-compose-text').fill('line one\nline two');
   await page.getByTestId('terminal-compose-insert').click();

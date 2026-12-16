@@ -685,7 +685,7 @@ button {
   animation-delay: 0.3s;
 }
 
-/* --- Terminal footer (quick keys + composer) ------------------------------ */
+/* --- Terminal footer (quick keys) ----------------------------------------- */
 
 .term-footer {
   flex-shrink: 0;

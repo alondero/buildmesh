@@ -346,10 +346,17 @@ export default function TerminalScreen({
     let detachLinks: (() => void) | undefined;
     let detachScroll: (() => void) | null = null;
     let detachTapFocus: (() => void) | null = null;
+    let detachTerminalFocusRedirect: (() => void) | null = null;
     let resizeObserver: ResizeObserver | null = null;
 
     if (termHostRef.current) {
       term.open(termHostRef.current);
+      term.textarea?.setAttribute("inputmode", "none");
+      const redirectTerminalFocus = () => {
+        if (document.activeElement === term.textarea) focusKeyInput();
+      };
+      term.textarea?.addEventListener("focus", redirectTerminalFocus);
+      detachTerminalFocusRedirect = () => term.textarea?.removeEventListener("focus", redirectTerminalFocus);
       fit.fit();
       detachTouchPan = attachTouchPan(termHostRef.current, term);
       detachLinks = attachMobileTerminalLinks(term, uri => window.open(uri, "_blank", "noopener,noreferrer"));
@@ -369,7 +376,7 @@ export default function TerminalScreen({
         const touch = event.changedTouches[0];
         if (!start || !touch || event.defaultPrevented || event.timeStamp - start.time > 500) return;
         if (Math.hypot(touch.clientX - start.x, touch.clientY - start.y) > 8) return;
-        window.setTimeout(() => focusKeyInput(), 0);
+        focusKeyInput();
       };
       termHostRef.current.addEventListener("touchstart", tapStart, { passive: true });
       termHostRef.current.addEventListener("touchmove", tapMove, { passive: true });
@@ -447,6 +454,7 @@ export default function TerminalScreen({
       detachTouchPan?.();
       detachLinks?.();
       detachTapFocus?.();
+      detachTerminalFocusRedirect?.();
       detachScroll?.();
       if (reconnectTimerRef.current) {
         clearTimeout(reconnectTimerRef.current);
@@ -845,7 +853,7 @@ export default function TerminalScreen({
               data-testid={`qk-${k.id}`}
               aria-label={k.id}
               // preventDefault keeps focus (and the soft keyboard) where it
-              // is — tapping a key must not blur the composer or terminal.
+              // is — tapping a key must not blur the key input or terminal.
               onPointerDown={(e) => e.preventDefault()}
               onClick={() => sendAgentInput(quickSequence(k))}
             >
