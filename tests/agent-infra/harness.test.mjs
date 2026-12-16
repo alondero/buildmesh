@@ -5,10 +5,10 @@ import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { join, posix } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { changedPaths, clearHostEnvironment, completion, contentTree, fingerprint, identityMismatch, prPreflight, runGate, runIdentity, scopePaths, verify, waitForVerify } from '../../scripts/harness.mjs';
+import { changedPaths, clearHostEnvironment, completion, contentTree, fingerprint, identityMismatch, prPreflight, runGate, runIdentity, scopePaths, sharedKeyFor, verify, waitForVerify } from '../../scripts/harness.mjs';
 import { AGENT_TEST_GATE_MINUTES, executedTests, formatDiffPaths, gateReads, planGates } from '../../scripts/harness-plan.mjs';
 import { acquireSlot, heavyGateEnv, heavyGateLimit, runPlan, slotHolders } from '../../scripts/harness-lanes.mjs';
-import { artifactDigest, readSharedGate, restoreSharedArtifacts, writeSharedGate } from '../../scripts/harness-cache.mjs';
+import { artifactDigest, pruneSharedGates, readSharedGate, restoreSharedArtifacts, writeSharedGate } from '../../scripts/harness-cache.mjs';
 import { testConcurrency } from '../../scripts/rust-test-shards.mjs';
 import { fastGates, frontendInScope, lintablePaths, planChecks, rustModule, rustPathModules, rustScope } from '../../scripts/harness-check.mjs';
 import { conptyPrerequisite, flakeIssueLoader, gatePassed, githubToken, isolatedCommand, isolateTests, knownFlakes, readTestReport, reportsRuntimeError, rustFailures, validateFlakeIssues, vitestReport } from '../../scripts/harness-test-failures.mjs';
@@ -2599,6 +2599,15 @@ test('a shared PASS brings its whole export and is refused when the stored expor
   assert.equal(restoreSharedArtifacts(store, shared, partial, 'key1'), false);
   assert.equal(existsSync(partial), false, 'a mismatched export is not left for binding-drift');
   assert.equal(restoreSharedArtifacts(store, { ...shared, artifactDigest: undefined }, partial, 'key1'), false);
+  assert.equal(sharedKeyFor({ id: 'lint' }, 'abc123', () => { throw new Error('not probed'); }), 'abc123');
+  assert.equal(sharedKeyFor({ id: 'rust-clippy', rust: true }, 'abc123', () => 'undetermined'), null);
+  assert.equal(sharedKeyFor({ id: 'rust-tests', tests: 'rust' }, 'abc123', () => ''), null);
+  assert.notEqual(sharedKeyFor({ id: 'rust-clippy', rust: true }, 'abc123', () => 'cargo 1.90.0'), sharedKeyFor({ id: 'rust-clippy', rust: true }, 'abc123', () => 'cargo 1.91.0'));
+  const staged = join(store, 'rust-tests', 'key1.files.tmp-0a1b2c3d-0000-4000-8000-000000000000');
+  mkdirSync(staged);
+  pruneSharedGates(store, Date.now() + 2 * 60 * 60 * 1000);
+  assert.equal(existsSync(staged), false);
+  assert.equal(readSharedGate(store, 'rust-tests', 'abc123', 'key1')?.id, 'rust-tests');
   assert.equal(writeSharedGate(store, { ...row, id: '..' }, { root: 'elsewhere' }), true);
   assert.equal(existsSync(join(store, '_', 'abc123.json')), true);
 });

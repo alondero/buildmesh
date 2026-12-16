@@ -6,6 +6,7 @@ import { saveJson } from './harness-state.mjs';
 import { stateBase } from './harness-lanes.mjs';
 
 const MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000;
+const STALE_STAGING_MS = 60 * 60 * 1000;
 
 export function gateCacheDirectory(env = process.env) {
   if (['0', 'off', 'false'].includes(String(env.BUILDMESH_GATE_CACHE ?? '').toLowerCase())) return null;
@@ -86,8 +87,12 @@ export function pruneSharedGates(dir, now = Date.now()) {
     let names;
     try { names = readdirSync(folder); } catch { continue; }
     for (const name of names) {
-      if (!name.endsWith('.json')) continue;
       const path = join(folder, name);
+      if (/\.files\.tmp-[0-9a-f-]+$/.test(name)) {
+        try { if (now - statSync(path).mtimeMs >= STALE_STAGING_MS) rmSync(path, { recursive: true, force: true }); } catch {}
+        continue;
+      }
+      if (!name.endsWith('.json')) continue;
       try {
         if (now - statSync(path).mtimeMs < MAX_AGE_MS) continue;
         rmSync(path, { force: true });

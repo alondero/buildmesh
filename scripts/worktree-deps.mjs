@@ -178,7 +178,9 @@ export function seedCargoTarget(source, root, { now = Date.now } = {}) {
 export function cargoSeedHint(root) {
   try {
     root = resolve(root);
-    if (process.env.CARGO_TARGET_DIR || lstatOrNull(join(root, 'src-tauri', 'target'))) return null;
+    if (process.env.CARGO_TARGET_DIR) return null;
+    if (existsSync(join(root, 'src-tauri', 'target', SEEDING))) return 'This worktree\'s Cargo target holds an unfinished copy of compiled dependencies. Run npm run harness -- link-deps --cargo-deps to replace it before the Rust gates build into it.';
+    if (lstatOrNull(join(root, 'src-tauri', 'target'))) return null;
     const source = mainCheckout(root);
     if (realPath(source) === realPath(root) || !existsSync(join(source, 'src-tauri', 'target', 'debug', 'deps'))) return null;
     return `This worktree has no Cargo target, so the Rust gates will compile every dependency. Run npm run harness -- link-deps --cargo-deps to start from the ones ${source} already built.`;

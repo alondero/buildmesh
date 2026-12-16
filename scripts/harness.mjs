@@ -480,6 +480,13 @@ async function browserGateEnv() {
   return port ? { BUILDMESH_E2E_PORT: String(port) } : {};
 }
 
+export function sharedKeyFor(gate, inputs, toolchain) {
+  if (!gate.rust && gate.tests !== 'rust') return inputs;
+  const version = toolchain();
+  if (!version || version === UNDETERMINED_TOOLCHAIN) return null;
+  return createHash('sha256').update(inputs).update('\0').update(version).digest('hex');
+}
+
 export function lowerPriority(env = process.env) {
   if (['normal', '0', 'off', 'false'].includes(String(env.BUILDMESH_HARNESS_PRIORITY ?? '').toLowerCase())) return false;
   try { setPriority(0, osConstants.priority.PRIORITY_BELOW_NORMAL); return true; } catch { return false; }
@@ -630,12 +637,7 @@ export async function verify(root, { base: requestedBase, full = false, repair =
   const cache = { gates: { ...reusable } };
   const earned = [];
   let toolchain;
-  const sharedGateKey = (gate, inputs) => {
-    if (!gateCache) return null;
-    if (!gate.rust && gate.tests !== 'rust') return inputs;
-    toolchain ??= probeToolchain() ?? '';
-    return toolchain ? createHash('sha256').update(inputs).update('\0').update(toolchain).digest('hex') : null;
-  };
+  const sharedGateKey = (gate, inputs) => gateCache ? sharedKeyFor(gate, inputs, () => toolchain ??= probeToolchain()) : null;
   if (task) {
     setPhase(task, 'verify');
     task.verificationAttempts += 1;

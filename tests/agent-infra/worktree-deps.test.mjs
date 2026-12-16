@@ -272,6 +272,7 @@ test('link-deps --cargo-deps starts a killed copy again and links nothing when i
   compiledTarget(f, f.put);
   f.put(join(f.worktree, 'src-tauri/target/.buildmesh-seeding'), '');
   f.put(join(f.worktree, 'src-tauri/target/debug/deps/libtruncated-0123456789abcdef.rlib'), 'half');
+  assert.match(cargoSeedHint(f.worktree), /unfinished copy/);
   const result = seedCargoTarget(f.main, f.worktree);
   assert.equal(result.seeded, true);
   assert.equal(existsSync(join(f.worktree, 'src-tauri/target/debug/deps/libtruncated-0123456789abcdef.rlib')), false);
