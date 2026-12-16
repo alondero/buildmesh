@@ -257,6 +257,31 @@ of the session-only working set. Agent History reads all database nodes,
 including archived rows; reopen restores Suspended without spawning and adopts
 the returned row into the live store. See [ADR 0039](../adr/0039-desktop-audit-navigation-and-readiness.md).
 
+### Browser navigation matrix
+
+`tests/e2e/navigation-matrix-verify-smoke.spec.ts` is the top-level mock-IPC
+matrix for desktop navigation (issue #1540). It reads `PROBE_TAB_ORDER` and
+`SETTINGS_TABS` at runtime, so registering a Probe destination or Settings pane
+adds it to the matrix instead of leaving a parallel hard-coded list to drift.
+The matrix opens each destination through real browser interactions, waits for
+settled rendering, and fails on page errors, error-boundary fallback text,
+React key/hook warnings, unexpected console errors, or visible mock-fixture
+failure text. Settings panes, Probe destinations, mesh creation, the canvas
+spawn menu, Circuits, Remote Access, the empty-mesh path and the corrupted
+preferences recovery state are the covered surfaces.
+
+The shared mock responses live in `scripts/ui-mock/default-fixtures.ts` and use
+generated wire types with `satisfies`; a missing required field fails the
+frontend typecheck before the browser run. Surface-specific overrides in the
+spec use the same generated types. Empty destinations are valid outcomes, so
+the matrix asserts that the destination rendered DOM rather than requiring
+text; Notes is the canonical example because its empty textarea is the correct
+state. Run it directly with:
+
+```sh
+npx playwright test tests/e2e/navigation-matrix-verify-smoke.spec.ts --project=verify-smoke
+```
+
 Mutually exclusive choice inside a destination — view navigation or data
 filtering — renders through the Probe Choice Strip
 (`src/components/Probe/ProbeChoiceStrip.tsx`, [ADR 0064](../adr/0064-probe-choice-strip-two-form-grammar.md)):
