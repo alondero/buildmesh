@@ -91,6 +91,10 @@ expands the row again.
   `activeDiffFile`; the overlay closes through `closeDiff` or when the lens
   diverges (`diffLensDiverged`). `openDiff` also opens the Probe, because the
   overlay and the file list are used together.
+- **Diff row content owns horizontal containment.** Unified and split line
+  content uses `flex-1 min-w-0 overflow-x-auto`, so a long unbroken line
+  scrolls inside its row rather than widening the centre overlay at the 900px
+  minimum window width.
 - **The Probe working set is never empty.** It starts with the initial tab,
   and every `toggleProbe` open records a visit, so the tool rail renders and
   the body's `aria-labelledby` always resolves ([ADR 0032](../adr/0032-probe-working-set-tabs.md)).

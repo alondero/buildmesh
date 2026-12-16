@@ -50,6 +50,7 @@ const meshChatWidthSteps = resolve(repoRoot, 'tests', 'integration', 'ui-shot-me
 const meshChatLandingSteps = resolve(repoRoot, 'tests', 'integration', 'ui-shot-mesh-chat-landing.steps.mjs');
 const semanticTurnBannerSteps = resolve(repoRoot, 'tests', 'integration', 'ui-shot-semantic-turn-banner.steps.mjs');
 const semanticTurnBannerFixtures = resolve(repoRoot, 'tests', 'integration', 'ui-shot-semantic-turn-banner.fixtures.mjs');
+const diffOverflowSteps = resolve(repoRoot, 'tests', 'integration', 'ui-shot-diff-overflow.steps.mjs');
 
 async function freePort() {
   const server = createTcpServer();
@@ -182,6 +183,29 @@ describe('ui-shot mock mode', () => {
 
       expect(result.code, result.stderr).toBe(0);
       expect(result.stdout).toContain('PASS: persisted active grid filters are identifiable and removable without the popover at 900px');
+      expect((await stat(output)).size).toBeGreaterThan(0);
+    } finally {
+      await rm(folder, { recursive: true, force: true });
+    }
+  }, TEST_DEADLINE_MS);
+
+  it('keeps long unified and split diff lines inside the 900px overlay with row-level horizontal scrolling', async () => {
+    const folder = await mkdtemp(join(tmpdir(), 'buildmesh-ui-shot-diff-overflow-'));
+    try {
+      const port = await freePort();
+      const output = join(folder, 'diff-overflow.png');
+      const result = await runUiShot([
+        '--out', output,
+        '--mock',
+        '--serve',
+        '--mock-url', `http://127.0.0.1:${port}`,
+        '--viewport', '900x700',
+        '--steps', diffOverflowSteps,
+        '--selector', '[role="dialog"]',
+      ]);
+
+      expect(result.code, result.stderr).toBe(0);
+      expect(result.stdout).toContain('PASS: long unified and split diff lines stay inside the 900px dialog and scroll horizontally at the row boundary');
       expect((await stat(output)).size).toBeGreaterThan(0);
     } finally {
       await rm(folder, { recursive: true, force: true });

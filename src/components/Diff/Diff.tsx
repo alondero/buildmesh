@@ -221,11 +221,11 @@ export function DiffLineRow({ line, html }: { line: DiffLine; html?: string }) {
         // Highlighted HTML is generated server-side by syntect (trusted, not
         // user-controlled markup), one span run per line.
         <span
-          className="whitespace-pre flex-1"
+          className="whitespace-pre flex-1 min-w-0 overflow-x-auto"
           dangerouslySetInnerHTML={{ __html: html }}
         />
       ) : (
-        <span className="whitespace-pre flex-1">{line.content}</span>
+        <span className="whitespace-pre flex-1 min-w-0 overflow-x-auto">{line.content}</span>
       )}
     </div>
   );
@@ -291,7 +291,7 @@ function SplitCell({
           dangerouslySetInnerHTML={{ __html: html }}
         />
       ) : (
-        <span className="whitespace-pre flex-1 min-w-0">{line?.content ?? ''}</span>
+        <span className="whitespace-pre flex-1 min-w-0 overflow-x-auto">{line?.content ?? ''}</span>
       )}
     </div>
   );
