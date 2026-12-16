@@ -47,7 +47,12 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
-private const val TERMINAL_OPEN_TIMEOUT_MS = 8_000L
+internal const val TERMINAL_OPEN_TIMEOUT_MS = 8_000L
+
+internal suspend fun awaitTerminalOpeningStall(ready: () -> Boolean, status: () -> String): Boolean {
+    delay(TERMINAL_OPEN_TIMEOUT_MS)
+    return !ready() && status().isEmpty()
+}
 
 /**
  * One node's terminal.
@@ -200,10 +205,7 @@ fun TerminalPane(api: BuildmeshApi, nodeId: Long, vm: BuildmeshViewModel) {
     val openingAttempt = remember(nodeId) { mutableIntStateOf(0) }
     LaunchedEffect(nodeId, ready, openingAttempt.intValue) {
         openingTimedOut = false
-        if (!ready) {
-            delay(TERMINAL_OPEN_TIMEOUT_MS)
-            if (status.isEmpty()) openingTimedOut = true
-        }
+        if (!ready && awaitTerminalOpeningStall({ ready }, { status })) openingTimedOut = true
     }
 
     Column(Modifier.fillMaxSize().imePadding()) {
