@@ -263,6 +263,14 @@ describe('useUIStore', () => {
         expect(useUIStore.getState().gridSortDirection).toBe('desc');
       });
 
+      it('persists and restores the last-active sort field', async () => {
+        useUIStore.getState().setGridSortBy('last-active');
+        expect(stored().sortBy).toBe('last-active');
+        vi.resetModules();
+        const fresh = await import('../../src/stores/uiStore');
+        expect(fresh.useUIStore.getState().gridSortBy).toBe('last-active');
+      });
+
       it('leaves the other controls untouched when one changes', () => {
         useUIStore.getState().setGridSearchQuery('auth');
         useUIStore.getState().setGridStatusFilter('running');

@@ -17,6 +17,7 @@ const AGENT_NODE_RECONCILE_SCHEMA: Record<ReconciledKey, true> = {
   is_pinned: true,
   position: true,
   created_at: true,
+  status_changed_at: true,
   source_issue: true,
   source_pr: true,
   head_repo_owner: true,

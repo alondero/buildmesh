@@ -1,6 +1,7 @@
 import type { GridControls } from '../../stores/uiStore';
 import type { DerivedScope } from '../../lib/viewModes';
 import { groupActivityNodes, indexAgentNodes, type NodeOwnerships, type NodeGroups } from '../../lib/nodeActivities';
+import { parseSqliteTimestamp } from '../../lib/time';
 import type { AgentNode } from '../../types/generated/AgentNode';
 
 type GridControlValues = Pick<
@@ -14,6 +15,12 @@ function compareText(left: string, right: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
+function compareTimestamp(left: string, right: string): number {
+  const a = parseSqliteTimestamp(left)?.getTime();
+  const b = parseSqliteTimestamp(right)?.getTime();
+  return a === undefined || b === undefined ? compareText(left, right) : a - b;
+}
+
 function compareBySort(a: AgentNode, b: AgentNode, sortBy: GridControls['gridSortBy']): number {
   switch (sortBy) {
     case 'name':
@@ -22,6 +29,8 @@ function compareBySort(a: AgentNode, b: AgentNode, sortBy: GridControls['gridSor
       return compareText(a.status, b.status);
     case 'created':
       return compareText(a.created_at, b.created_at);
+    case 'last-active':
+      return compareTimestamp(a.status_changed_at ?? a.created_at, b.status_changed_at ?? b.created_at);
     case 'custom':
       return 0;
   }

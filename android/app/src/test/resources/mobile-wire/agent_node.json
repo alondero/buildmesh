@@ -18,6 +18,7 @@
   "source_pr": null,
   "source_pr_pinned_sha": null,
   "status": "idle",
+  "status_changed_at": null,
   "use_worktree": false,
   "worktree_name": null,
   "worktree_path": null

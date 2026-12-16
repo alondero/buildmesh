@@ -220,6 +220,34 @@ describe('AgentNodeView grid controls', () => {
     expect(renderedNodeIds()).toEqual([2, 3, 4, 1]);
   });
 
+  it('sorts by last active with creation as the missing-timestamp fallback', () => {
+    const timed = [
+      makeNode({ id: 1, name: 'Alpha Runner', position: 0, created_at: '2026-01-01T00:00:00Z', status_changed_at: '2026-01-02T00:00:00Z' }),
+      makeNode({ id: 2, name: 'Beta Builder', position: 1, created_at: '2026-01-03T00:00:00Z' }),
+      makeNode({ id: 3, name: 'Gamma Guard', position: 2, created_at: '2026-01-02T00:00:00Z', status_changed_at: '2026-01-04T00:00:00Z' }),
+      makeNode({ id: 4, name: 'Alpha Analyst', position: 3, created_at: '2026-01-02T00:00:00Z', status_changed_at: '2026-01-01T00:00:00Z' }),
+    ];
+    seedAgentNodes(timed, timed[0].id);
+    useUIStore.setState({ gridSortBy: 'last-active', gridSortDirection: 'desc' });
+
+    render(<AgentNodeView />);
+
+    expect(renderedNodeIds()).toEqual([3, 2, 1, 4]);
+  });
+
+  it('orders last-active timestamps chronologically when fractional precision varies', () => {
+    const timed = [
+      makeNode({ id: 1, name: 'Exact Second', position: 0, created_at: '2026-01-01T00:00:00Z', status_changed_at: '2026-01-02T00:00:00Z' }),
+      makeNode({ id: 2, name: 'Fractional Second', position: 1, created_at: '2026-01-01T00:00:00Z', status_changed_at: '2026-01-02T00:00:00.500Z' }),
+    ];
+    seedAgentNodes(timed, timed[0].id);
+    useUIStore.setState({ gridSortBy: 'last-active', gridSortDirection: 'desc' });
+
+    render(<AgentNodeView />);
+
+    expect(renderedNodeIds()).toEqual([2, 1]);
+  });
+
   it('sorts the Pinned view while a stale search query is active (#1609)', () => {
     useAgentNodeStore.setState({
       nodesById: Object.fromEntries(

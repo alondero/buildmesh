@@ -444,6 +444,9 @@ pub struct AgentNode {
     #[ts(as = "i32")]
     pub position: i64, // grid order within the mesh (drag-to-reorder); lower = earlier
     pub created_at: DateTime<Utc>,
+    #[serde(default)]
+    #[ts(optional = nullable)]
+    pub status_changed_at: Option<DateTime<Utc>>,
     /// Exact resolved Worktree Node directory for this node (issue #1519).
     /// `Some(raw_path)` for Worktree Nodes created after the configurable
     /// directory landed — the effective `<worktree_dir>/<trimmed_name>`
@@ -461,36 +464,12 @@ pub struct AgentNode {
     pub project_scope: Option<String>,
 }
 
-/// One row of Agent History: the node plus the two timestamps the history
-/// surface needs and `AgentNode` does not carry.
-///
-/// `AgentNode` is the live-grid projection, so it deliberately omits
-/// `status_changed_at` and `session_started_at` — the coordinator read path
-/// returns them as a tuple alongside the node for the same reason. A history
-/// list is the one place a user asks "when did this finish?", and without
-/// these two columns the answer is not on the wire at all: the card could only
-/// show `created_at` (when the worktree appeared) or the lifecycle snapshot
-/// (which is dropped whenever the row has moved on).
-///
-/// Modelled as a flatten wrapper rather than new `AgentNode` fields so the
-/// ~160 existing `AgentNode { .. }` construction sites stay untouched; the
-/// wire shape is the flat merge, matching the `IssueNodeDraft` precedent.
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "AgentHistoryEntry.ts")]
 pub struct AgentHistoryEntry {
     #[serde(flatten)]
     #[ts(flatten)]
     pub node: AgentNode,
-    /// When the node last changed status, normalized to UTC.
-    ///
-    /// The column holds two text shapes: RFC 3339 (status writes since
-    /// migration v14) and SQLite's zone-less `datetime('now')` text (the v14
-    /// backfill). The read boundary parses both, so the wire is always RFC 3339
-    /// with an explicit offset and a browser never reads it as local time. For
-    /// an archived node this is when it was archived, which is the closest
-    /// thing to "when it finished" the schema records. `None` for a row that
-    /// predates the column and was never backfilled.
-    pub status_changed_at: Option<DateTime<Utc>>,
     /// Epoch milliseconds when the agent process last started, or `None` for a
     /// node that never ran. Lets the history card show a session's real span
     /// instead of guessing from `created_at`.

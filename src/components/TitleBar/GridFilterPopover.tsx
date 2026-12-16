@@ -89,7 +89,7 @@ export function GridFilterPopover() {
           <div className="grid grid-cols-2 gap-2">
             <label className="text-text-secondary">Sort
               <select aria-label="Sort nodes" value={sort} className={fieldClass} onChange={e => actions.setGridSortBy(e.target.value as GridSortBy)}>
-                <option value="custom">Manual order</option><option value="name">Name</option><option value="status">Status</option><option value="created">Created</option>
+                <option value="custom">Manual order</option><option value="name">Name</option><option value="status">Status</option><option value="created">Created</option><option value="last-active">Last active</option>
               </select>
             </label>
             <label className="text-text-secondary">Direction

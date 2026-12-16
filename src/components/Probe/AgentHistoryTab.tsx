@@ -36,7 +36,7 @@ function absoluteTimestamp(at: Date | null): string | undefined {
  * value is `null` rather than `Invalid Date`, which keeps it out of the
  * ordering's top slot.
  */
-function parseHistoryTimestamp(value: string | null): Date | null {
+function parseHistoryTimestamp(value: string | null | undefined): Date | null {
   return value ? parseSqliteTimestamp(value) : null;
 }
 
@@ -166,14 +166,12 @@ export function AgentHistoryTab() {
     if (!focusAgentNode(id)) setError('This agent is no longer in the workspace. Refresh history before opening it.');
   }
   const nodes = useMemo(() => {
-    // Live nodes are merged over the history rows so a running session shows
-    // its current status. A live node carries no `status_changed_at` on the
-    // wire, so the history row's timing is kept when one exists — otherwise a
-    // live node would lose the very timestamps this tab exists to show.
     const merged = new Map<number, AgentHistoryEntry>(history.map(e => [e.id, e]));
     for (const node of live) {
       const existing = merged.get(node.id);
-      merged.set(node.id, existing ? { ...existing, ...node } : { ...node, status_changed_at: null, session_started_at: null });
+      merged.set(node.id, existing
+        ? { ...existing, ...node, status_changed_at: existing.status_changed_at }
+        : { ...node, session_started_at: null });
     }
     const query = search.trim().toLowerCase();
     // Issue #2801 — ordering reads the loaded history row's durable

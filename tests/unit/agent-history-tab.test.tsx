@@ -58,12 +58,6 @@ function node(id: number, name: string, extra: Partial<AgentNode> = {}): AgentNo
   } as AgentNode;
 }
 
-/**
- * A history row: the node plus the two timestamps `list_agent_history` now
- * carries. The wire shape is flat (ts-rs `flatten`), so this is just an
- * `AgentNode` with two extra nullable fields. Defaults are null so a fixture
- * that does not care about timing keeps rendering the `Created …` clause.
- */
 function entry(
   id: number,
   name: string,
@@ -332,7 +326,7 @@ describe('AgentHistoryTab (#2461)', () => {
       let rows = [old, inactive];
       vi.mocked(invoke).mockImplementation((cmd: string) => cmd === 'list_agent_history'
         ? Promise.resolve(rows) : Promise.resolve([]));
-      const liveRow = (status: AgentNode['status']) => node(2, 'one-off-agent', { status, created_at: inactive.created_at });
+      const liveRow = (status: AgentNode['status']) => node(2, 'one-off-agent', { status, created_at: inactive.created_at, status_changed_at: '2026-11-17T09:00:00Z' });
       seedAgentNodes([liveRow('running')]);
       render(<AgentHistoryTab />);
       await screen.findByText('long-lived-agent');

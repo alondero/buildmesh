@@ -386,7 +386,7 @@ describe('attachAgentNodeListeners', () => {
     // One batched patch per event (issue #1364 review) — never two
     // back-to-back patchAgentNode calls.
     expect(surface.__calls).toEqual([
-      { method: 'patchAgentNode', args: [42, { status: 'ready', signal_health: 'ok', lifecycle: expect.objectContaining({ status: 'ready' }) }] },
+      { method: 'patchAgentNode', args: [42, { status: 'ready', signal_health: 'ok', lifecycle: expect.objectContaining({ status: 'ready' }), status_changed_at: '2026-08-31T00:00:00+00:00' }] },
       { method: 'setSemanticTurn', args: [42, null] },
     ]);
   });
@@ -418,7 +418,7 @@ describe('attachAgentNodeListeners', () => {
     capturedHandler!({ payload });
 
     expect(surface.__calls).toEqual([
-      { method: 'patchAgentNode', args: [4884, { status: 'running', lifecycle: payload }] },
+      { method: 'patchAgentNode', args: [4884, { status: 'running', lifecycle: payload, status_changed_at: payload.timestamp }] },
     ]);
   });
 
@@ -449,7 +449,7 @@ describe('attachAgentNodeListeners', () => {
     });
 
     expect(surface.__calls).toEqual([
-      { method: 'patchAgentNode', args: [42, { status: 'running', signal_health: 'ok', lifecycle: expect.objectContaining({ status: 'running' }) }] },
+      { method: 'patchAgentNode', args: [42, { status: 'running', signal_health: 'ok', lifecycle: expect.objectContaining({ status: 'running' }), status_changed_at: '2026-09-12T00:00:00+00:00' }] },
       { method: 'setSemanticTurn', args: [42, null] },
     ]);
   });
@@ -490,7 +490,7 @@ describe('attachAgentNodeListeners', () => {
     const calls = surface.__calls;
     expect(calls[0]).toEqual({
       method: 'patchAgentNode',
-      args: [42, { status: 'awaiting_input', signal_health: 'ok', lifecycle: expect.objectContaining({ status: 'awaiting_input' }) }],
+      args: [42, { status: 'awaiting_input', signal_health: 'ok', lifecycle: expect.objectContaining({ status: 'awaiting_input' }), status_changed_at: '2026-08-31T00:00:00+00:00' }],
     });
     // The semantic turn flows to the banner; it is NOT cleared.
     expect(calls[1]).toEqual({

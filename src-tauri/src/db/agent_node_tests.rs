@@ -102,7 +102,7 @@ mod tests {
 
         let history = crate::db::list_agent_history_inner(&conn).unwrap();
         assert_eq!(
-            history[0].status_changed_at.map(|at| at.to_rfc3339()),
+            history[0].node.status_changed_at.map(|at| at.to_rfc3339()),
             Some("2026-10-25T01:09:28.890242700+00:00".to_string())
         );
         assert_eq!(history[0].session_started_at, Some(1792884381722));
@@ -129,7 +129,7 @@ mod tests {
         let entry = crate::db::get_agent_history_entry_inner(&conn, 7).unwrap();
         assert_eq!(entry.node.id, 7);
         assert_eq!(
-            entry.status_changed_at.map(|at| at.to_rfc3339()),
+            entry.node.status_changed_at.map(|at| at.to_rfc3339()),
             Some("2026-10-25T14:00:00+00:00".to_string())
         );
         assert_eq!(entry.session_started_at, Some(1792884381722));
@@ -160,7 +160,7 @@ mod tests {
         .unwrap();
 
         let history = crate::db::list_agent_history_inner(&conn).unwrap();
-        let changed = history[0].status_changed_at.unwrap();
+        let changed = history[0].node.status_changed_at.unwrap();
         assert_eq!(changed.to_rfc3339(), "2026-10-25T14:00:00+00:00");
         let wire = serde_json::to_value(&history[0]).unwrap();
         assert_eq!(wire["status_changed_at"], "2026-10-25T14:00:00Z");

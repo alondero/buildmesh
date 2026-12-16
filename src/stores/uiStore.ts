@@ -39,7 +39,7 @@ function persistViewMode(mode: ViewMode): void {
   }
 }
 
-export type GridSortBy = 'custom' | 'name' | 'status' | 'created';
+export type GridSortBy = 'custom' | 'name' | 'status' | 'created' | 'last-active';
 
 export type GridSortDirection = 'asc' | 'desc';
 
@@ -61,7 +61,7 @@ const DEFAULT_GRID_CONTROLS: GridControls = {
   gridSortDirection: 'asc',
 };
 
-const GRID_SORT_BY: readonly GridSortBy[] = ['custom', 'name', 'status', 'created'];
+const GRID_SORT_BY: readonly GridSortBy[] = ['custom', 'name', 'status', 'created', 'last-active'];
 const GRID_SORT_DIRECTIONS: readonly GridSortDirection[] = ['asc', 'desc'];
 
 const STATUS_VOCABULARY: Record<SessionStatus, unknown> = STATUS_CONFIG;

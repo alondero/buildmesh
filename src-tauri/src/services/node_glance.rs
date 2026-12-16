@@ -64,7 +64,7 @@ pub fn compose(
         node_id: entry.node.id,
         status: entry.node.status,
         observed_at_ms,
-        status_since_ms: entry.status_changed_at.map(|at| at.timestamp_millis()),
+        status_since_ms: entry.node.status_changed_at.map(|at| at.timestamp_millis()),
         session_started_at_ms: entry.session_started_at,
         created_at_ms: entry.node.created_at.timestamp_millis(),
         transcript,

@@ -10,9 +10,9 @@ fn entry(provider: Provider) -> AgentHistoryEntry {
             provider: provider.to_string(),
             status: SessionStatus::Running,
             created_at: chrono::Utc.timestamp_millis_opt(1_000).unwrap(),
+            status_changed_at: Some(chrono::Utc.timestamp_millis_opt(5_000).unwrap()),
             ..Default::default()
         },
-        status_changed_at: Some(chrono::Utc.timestamp_millis_opt(5_000).unwrap()),
         session_started_at: Some(4_000),
     }
 }

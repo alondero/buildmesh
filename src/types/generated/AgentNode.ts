@@ -116,7 +116,7 @@ signal_health: SignalHealth | null,
  * Latest normalized observation, valid only for the current status revision.
  * Survives client reconnects; absent after an unobserved process transition.
  */
-lifecycle?: LifecycleChangedPayload, position: number, created_at: string, 
+lifecycle?: LifecycleChangedPayload, position: number, created_at: string, status_changed_at?: string | null, 
 /**
  * Exact resolved Worktree Node directory for this node (issue #1519).
  * `Some(raw_path)` for Worktree Nodes created after the configurable

@@ -160,10 +160,10 @@ export function getStatusConfig(status: string | undefined | null) {
  */
 export function lifecycleNodePatch(
   payload: LifecycleChangedPayload,
-): Partial<Pick<AgentNode, 'status' | 'lifecycle' | 'signal_health' | 'cli_session_id'>> {
+): Partial<Pick<AgentNode, 'status' | 'lifecycle' | 'signal_health' | 'cli_session_id' | 'status_changed_at'>> {
   const identity = payload.cleared_session_id ? { cli_session_id: null } : {};
   if (payload.kind === 'process_running') {
-    return { ...identity, status: payload.status, lifecycle: payload };
+    return { ...identity, status: payload.status, lifecycle: payload, status_changed_at: payload.timestamp };
   }
   if (payload.kind === 'signal_unavailable') {
     return { ...identity, signal_health: payload.signal_health };
@@ -172,6 +172,7 @@ export function lifecycleNodePatch(
     ...identity,
     status: payload.status,
     lifecycle: payload,
+    status_changed_at: payload.timestamp,
     ...(payload.signal_health ? { signal_health: payload.signal_health } : {}),
   };
 }

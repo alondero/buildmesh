@@ -111,6 +111,7 @@ fn agent_node_default_matches_fallback_semantics() {
     assert_eq!(n.head_repo_clone_url, None);
     assert_eq!(n.source_pr_pinned_sha, None);
     assert_eq!(n.position, 0);
+    assert_eq!(n.status_changed_at, None);
     // DateTime<Utc>::default() == UNIX epoch — not "now", but a
     // well-defined placeholder that won't accidentally match a real row.
     assert_eq!(

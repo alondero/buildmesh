@@ -723,6 +723,9 @@ fn map_agent_node_row(row: &rusqlite::Row) -> rusqlite::Result<AgentNode> {
         // to `Utc::now()`, which made every Agent History card read "just now"
         // regardless of its real age. `parse_db_timestamp` accepts both forms.
         created_at: parse_db_timestamp(&row.get::<_, String>(10)?),
+        status_changed_at: row
+            .get::<_, Option<String>>(23)?
+            .map(|raw| parse_db_timestamp(&raw)),
     })
 }
 
@@ -1747,13 +1750,6 @@ pub fn list_agent_history() -> SqlResult<Vec<crate::models::AgentHistoryEntry>> 
 pub(crate) fn list_agent_history_inner(
     conn: &Connection,
 ) -> SqlResult<Vec<crate::models::AgentHistoryEntry>> {
-    // `status_changed_at` is already part of `AGENT_NODE_COLUMNS`, so only
-    // `session_started_at` is appended. Both are read by column name so a
-    // schema addition cannot shift them. Both are nullable: a pre-v14 row has
-    // no `status_changed_at`, and a node that never ran has no
-    // `session_started_at`. Reading them as `Option` keeps one NULL row from
-    // erroring the whole list. `status_changed_at` is normalized through
-    // `parse_db_timestamp`, the same as `created_at`.
     let mut stmt = conn.prepare(&format!(
         "SELECT {}, session_started_at FROM agent_nodes ORDER BY created_at DESC, id DESC",
         AGENT_NODE_COLUMNS
@@ -1761,9 +1757,6 @@ pub(crate) fn list_agent_history_inner(
     let rows = stmt.query_map([], |row| {
         let node = map_agent_node_row(row)?;
         Ok(crate::models::AgentHistoryEntry {
-            status_changed_at: row
-                .get::<_, Option<String>>("status_changed_at")?
-                .map(|raw| parse_db_timestamp(&raw)),
             session_started_at: row.get::<_, Option<i64>>("session_started_at")?,
             node,
         })
@@ -1791,9 +1784,6 @@ pub(crate) fn get_agent_history_entry_inner(
     stmt.query_row(params![id], |row| {
         let node = map_agent_node_row(row)?;
         Ok(crate::models::AgentHistoryEntry {
-            status_changed_at: row
-                .get::<_, Option<String>>("status_changed_at")?
-                .map(|raw| parse_db_timestamp(&raw)),
             session_started_at: row.get::<_, Option<i64>>("session_started_at")?,
             node,
         })

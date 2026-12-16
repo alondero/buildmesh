@@ -89,7 +89,7 @@ describe('lifecycleNodePatch', () => {
     const patch = lifecycleNodePatch(promotion);
     const shown = getNodeStatusConfig({ ...stuck, ...patch });
     expect(shown.label).toBe('Running');
-    expect(patch).toEqual({ status: 'running', lifecycle: promotion });
+    expect(patch).toEqual({ status: 'running', lifecycle: promotion, status_changed_at: promotion.timestamp });
     expect(patch).not.toHaveProperty('signal_health');
     expect(getNodeStatusConfig({ ...stuck, ...patch }).title).toContain('Live status is not confirmed yet');
     expect(getNodeStatusConfig({ ...stuck, ...patch }).title).toContain('Last observed');
@@ -110,6 +110,7 @@ describe('lifecycleNodePatch', () => {
     const patch = lifecycleNodePatch(cleared);
     expect(patch.cli_session_id).toBeNull();
     expect(patch.status).toBe('idle');
+    expect(patch.status_changed_at).toBe(cleared.timestamp);
   });
 
   it('leaves the identity untouched when no identity was cleared', () => {

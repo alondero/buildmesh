@@ -33,6 +33,7 @@ const SORT_LABELS: Record<GridSortBy, string> = {
   name: 'Name',
   status: 'Status',
   created: 'Created',
+  'last-active': 'Last active',
 };
 
 type ChipKind = 'search' | 'provider' | 'status' | 'sort';

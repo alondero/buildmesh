@@ -74,6 +74,7 @@ fn empty_node(root: &Path, worktree_name: Option<&str>) -> AgentNode {
         signal_health: None,
         position: 0,
         created_at: chrono::Utc::now(),
+        status_changed_at: None,
         worktree_path: None,
         project_scope: None,
     }
