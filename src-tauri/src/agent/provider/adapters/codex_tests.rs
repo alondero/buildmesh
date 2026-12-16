@@ -229,6 +229,165 @@ fn separate_runtime_probes_can_run_at_the_same_time() {
     );
 }
 
+fn wait_for_observation(cache: &CodexObservationCache, env_type: EnvType) {
+    let deadline = Instant::now() + Duration::from_secs(2);
+    loop {
+        let ready = cache
+            .slots
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .get(runtime_identity(env_type))
+            .and_then(|slot| slot.observation.as_ref())
+            .is_some();
+        if ready {
+            return;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "cache observation did not complete before deadline"
+        );
+        std::thread::yield_now();
+    }
+}
+
+#[test]
+fn observation_cache_returns_immediately_while_probe_runs_in_background() {
+    use std::sync::mpsc;
+    use std::sync::Arc;
+
+    let cache = Arc::new(CodexObservationCache::default());
+    let (started_tx, started_rx) = mpsc::channel();
+    let (release_tx, release_rx) = mpsc::channel();
+    let first = cache.lookup(EnvType::Windows, move || {
+        started_tx.send(()).unwrap();
+        release_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+        Ok(test_install("0.144.0"))
+    });
+    assert!(
+        first.is_err() && first.unwrap_err().contains("still in progress"),
+        "an unobserved runtime must answer without waiting for the probe"
+    );
+    started_rx
+        .recv_timeout(Duration::from_secs(2))
+        .expect("background probe must start");
+    assert!(
+        !cache.is_fresh_at(EnvType::Windows, Instant::now()),
+        "a pending first probe is not a cached observation"
+    );
+    release_tx.send(()).unwrap();
+    wait_for_observation(&cache, EnvType::Windows);
+
+    let cached = cache
+        .lookup(EnvType::Windows, || panic!("fresh observation must not re-probe"))
+        .unwrap();
+    assert_eq!(cached.version, "0.144.0");
+}
+
+#[test]
+fn observation_cache_serves_stale_value_and_refreshes_once_in_background() {
+    use std::sync::mpsc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
+
+    let cache = Arc::new(CodexObservationCache::default());
+    let calls = Arc::new(AtomicUsize::new(0));
+    let first_calls = Arc::clone(&calls);
+    let first = cache.lookup(EnvType::Wsl, move || {
+        first_calls.fetch_add(1, Ordering::SeqCst);
+        Ok(test_install("0.144.0"))
+    });
+    assert!(first.is_err());
+    wait_for_observation(&cache, EnvType::Wsl);
+    let resolved_at = cache
+        .slots
+        .lock()
+        .unwrap()
+        .get(runtime_identity(EnvType::Wsl))
+        .and_then(|slot| slot.observation.as_ref())
+        .map(|observation| observation.resolved_at)
+        .unwrap();
+
+    let (started_tx, started_rx) = mpsc::channel();
+    let (release_tx, release_rx) = mpsc::channel();
+    let refresh_calls = Arc::clone(&calls);
+    let stale = cache.lookup_at(
+        EnvType::Wsl,
+        resolved_at + CODEX_INSTALL_CACHE_TTL + Duration::from_millis(1),
+        move || {
+            refresh_calls.fetch_add(1, Ordering::SeqCst);
+            started_tx.send(()).unwrap();
+            release_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+            Ok(test_install("0.145.0"))
+        },
+    );
+    assert_eq!(
+        stale.unwrap().version,
+        "0.144.0",
+        "a stale observation is served immediately while the refresh runs"
+    );
+    started_rx
+        .recv_timeout(Duration::from_secs(2))
+        .expect("stale observation must trigger the background refresh");
+    let joined = cache
+        .lookup_at(
+            EnvType::Wsl,
+            resolved_at + CODEX_INSTALL_CACHE_TTL + Duration::from_millis(2),
+            || panic!("a refresh already in flight must be reused"),
+        )
+        .unwrap();
+    assert_eq!(joined.version, "0.144.0");
+    assert_eq!(calls.load(Ordering::SeqCst), 2);
+
+    release_tx.send(()).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(2);
+    loop {
+        let version = cache
+            .slots
+            .lock()
+            .unwrap()
+            .get(runtime_identity(EnvType::Wsl))
+            .and_then(|slot| slot.observation.as_ref())
+            .and_then(|observation| observation.result.as_ref().ok())
+            .map(|install| install.version.clone());
+        if version.as_deref() == Some("0.145.0") {
+            break;
+        }
+        assert!(Instant::now() < deadline, "background refresh did not publish");
+        std::thread::yield_now();
+    }
+    let refreshed = cache
+        .lookup(EnvType::Wsl, || panic!("newly refreshed observation must be reused"))
+        .unwrap();
+    assert_eq!(refreshed.version, "0.145.0");
+}
+
+#[test]
+fn observation_cache_remembers_a_failed_probe_for_the_retry_window() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
+
+    let cache = Arc::new(CodexObservationCache::default());
+    let calls = Arc::new(AtomicUsize::new(0));
+    let first_calls = Arc::clone(&calls);
+    let first = cache.lookup(EnvType::Wsl, move || {
+        first_calls.fetch_add(1, Ordering::SeqCst);
+        Err("Codex is unavailable".into())
+    });
+    assert!(first.is_err());
+    wait_for_observation(&cache, EnvType::Wsl);
+    let failed = cache
+        .lookup(EnvType::Wsl, || {
+            panic!("a negative observation inside its retry window must not re-probe")
+        })
+        .unwrap_err();
+    assert_eq!(failed, "Codex is unavailable");
+    assert_eq!(
+        calls.load(Ordering::SeqCst),
+        1,
+        "a negative observation serves its failure until the retry window expires"
+    );
+}
+
 #[test]
 fn fresh_install_resolution_replaces_the_cached_version() {
     use std::sync::atomic::{AtomicUsize, Ordering};

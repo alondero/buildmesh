@@ -468,14 +468,26 @@ fn derived_menu(
     derived_menu_at(key, move || derive(snapshot, &detection))
 }
 
+pub(crate) fn invalidate_derived_menu_cache() {
+    with_derived_menu(|cache| cache.slots.clear());
+}
+
 /// [`derived_menu`] with the cache key supplied, so a unit test can pin a
 /// source, a revision and an epoch.
 fn derived_menu_at(key: MenuKey, derive: impl FnOnce() -> Vec<ProviderInfo>) -> Vec<ProviderInfo> {
+    let observation_generation =
+        crate::agent::provider::adapters::codex::codex_observation_generation();
     if let Some(menu) = with_derived_menu(|cache| cache.get(key.clone(), Instant::now())) {
         return menu.as_ref().clone();
     }
     let menu = Arc::new(derive());
-    with_derived_menu(|cache| cache.put(key, Instant::now(), Arc::clone(&menu)));
+    with_derived_menu(|cache| {
+        if crate::agent::provider::adapters::codex::codex_observation_generation()
+            == observation_generation
+        {
+            cache.put(key, Instant::now(), Arc::clone(&menu));
+        }
+    });
     menu.as_ref().clone()
 }
 
@@ -684,23 +696,24 @@ fn available_providers_with_preferences(
     // a cold cache and "no probe ran" when `needs_codex` is false (the probe
     // duration is 0 then, so the line still reads unambiguously).
     let native_codex_cached = needs_codex
-        && crate::agent::provider::adapters::codex::codex_install_cached(
+        && crate::agent::provider::adapters::codex::codex_install_observation_cached(
             crate::models::EnvType::Windows,
         );
     let foreign_codex_cached = needs_codex
-        && crate::agent::provider::adapters::codex::codex_install_cached(foreign_runtime);
+        && crate::agent::provider::adapters::codex::codex_install_observation_cached(
+            foreign_runtime,
+        );
     let probe_started = Instant::now();
     let (native_codex, wsl_codex) = if needs_codex {
         discover_codex_runtimes_concurrently(
             || {
-                crate::agent::provider::adapters::codex::discover_supported_install(
+                crate::agent::provider::adapters::codex::cached_codex_install(
                     crate::models::EnvType::Windows,
                 )
                 .ok()
             },
             || {
-                crate::agent::provider::adapters::codex::discover_supported_install(foreign_runtime)
-                    .ok()
+                crate::agent::provider::adapters::codex::cached_codex_install(foreign_runtime).ok()
             },
         )
     } else {
@@ -739,7 +752,7 @@ fn available_providers_with_preferences(
         .collect();
     let profiles = crate::agent::detection::installed_profiles(harness_profiles, detection);
     let distro = if cfg!(windows) {
-        crate::env::get_default_wsl_distro()
+        crate::env::cached_default_wsl_distro()
     } else {
         None
     };
@@ -1039,7 +1052,10 @@ fn routing_options(
 #[command]
 pub async fn list_routing_options() -> Result<Vec<ProviderInfo>, String> {
     crate::commands::run_blocking("list_routing_options", || {
-        let mut prefs = crate::preferences::load()?;
+        let snapshot = crate::preferences::load_snapshot()?;
+        let mut prefs = snapshot
+            .prefs
+            .ok_or_else(|| "preferences snapshot missing".to_string())?;
         crate::preferences::launch_configurations::reconcile(&mut prefs);
         let distro = if cfg!(windows) {
             crate::env::cached_default_wsl_distro()
@@ -1048,10 +1064,8 @@ pub async fn list_routing_options() -> Result<Vec<ProviderInfo>, String> {
         };
         Ok(routing_options(
             &prefs,
-            crate::agent::detection::currently_installed_profiles(
-                crate::preferences::harness_profiles(),
-            ),
-            crate::preferences::provider_accounts(),
+            crate::agent::detection::currently_installed_profiles(snapshot.harness_profiles),
+            snapshot.accounts,
             Platform::current(),
             distro.as_deref(),
         ))

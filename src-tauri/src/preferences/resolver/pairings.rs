@@ -269,7 +269,8 @@ pub(crate) fn effective_pairings(
 /// The full effective pairing set (stored only, ADR-0025) read from disk —
 /// the harness-config page's "what's attached to each harness" source.
 pub fn effective_provider_pairings() -> Vec<ProviderPairing> {
-    effective_pairings(&provider_accounts(), &provider_pairings())
+    let snapshot = super::snapshot::snapshot_or_default();
+    effective_pairings(&snapshot.accounts, snapshot.pairings())
 }
 
 /// The **Model Providers** that can be attached to `harness_id` — those whose
@@ -365,19 +366,13 @@ pub fn compatible_providers_by_harness() -> BTreeMap<String, Vec<ProviderAccount
 pub fn compatible_providers_by_harness_from(
     store: &super::super::store::PreferencesStore,
 ) -> BTreeMap<String, Vec<ProviderAccount>> {
-    let prefs = match store.load() {
-        Ok(prefs) => prefs,
-        Err(e) => {
-            tracing::warn!(
-                "preferences::compatible_providers_by_harness load failed, using harness profiles only: {}",
-                e
-            );
-            AppPreferences::default()
-        }
-    };
-    let mut harness_ids: Vec<String> = super::harness::harness_profiles_from(store)
-        .into_iter()
-        .map(|p| p.id)
+    let snapshot = super::snapshot::snapshot_or_default_from(store);
+    let empty_prefs = AppPreferences::default();
+    let prefs = snapshot.prefs.as_ref().unwrap_or(&empty_prefs);
+    let mut harness_ids: Vec<String> = snapshot
+        .harness_profiles
+        .iter()
+        .map(|profile| profile.id.clone())
         .collect();
     // Empty is not a harness: a corrupt `spawn_option_id` would otherwise add a
     // `""` key whose empty list is indistinguishable from a real answer.
@@ -397,15 +392,13 @@ pub fn compatible_providers_by_harness_from(
             &mut harness_ids,
         );
     }
-    // One preferences read for the whole map: accounts and stored pairings are
-    // read once here and borrowed per harness, rather than re-loaded and
-    // re-cloned inside the loop (issue #1935 review).
-    let accounts = provider_accounts_from(store);
+    let accounts = &snapshot.accounts;
     let stored = &prefs.provider_pairings;
     harness_ids
         .into_iter()
         .map(|harness_id| {
-            let compatible = compatible_providers_for_harness_with(&harness_id, &accounts, stored);
+            let compatible =
+                compatible_providers_for_harness_with(&harness_id, accounts, stored);
             (harness_id, compatible)
         })
         .collect()

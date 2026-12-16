@@ -151,10 +151,7 @@ export function HarnessesPane({
   const [launchListEpoch, setLaunchListEpoch] = useState(0);
   const bumpLaunchListEpoch = useCallback(() => setLaunchListEpoch((v) => v + 1), []);
   useProviderListInvalidation(bumpLaunchListEpoch);
-  const launchRefreshToken = useMemo(
-    () => ({ providers, launchListEpoch }),
-    [providers, launchListEpoch],
-  );
+  const launchRefreshToken = launchListEpoch;
 
   // Re-read verifications when the backend says a pairing verification
   // changed (a verify call, or an external attach). Best-effort: a failure
