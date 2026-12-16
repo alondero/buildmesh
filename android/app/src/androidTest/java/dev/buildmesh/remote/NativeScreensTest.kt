@@ -23,6 +23,7 @@ class NativeScreensTest {
         compose.onNodeWithText("Claude subscription").assertIsDisplayed()
         compose.onNodeWithText("Weekly").assertIsDisplayed()
         compose.onNodeWithText("0.0%").assertIsDisplayed()
+        compose.onNode(hasText("Weekly") and hasText("0.0%")).assertIsDisplayed()
         compose.onNode(hasText("Balance remaining") and hasText("0.00 USD")).assertIsDisplayed()
         compose.onNode(hasText("Spent this month") and hasText("12.00 USD")).assertIsDisplayed()
         compose.onNodeWithText("Unlimited").assertIsDisplayed()
