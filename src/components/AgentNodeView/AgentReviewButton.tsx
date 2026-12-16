@@ -263,7 +263,7 @@ export function AgentReviewButton({ node, providerList, label }: { node: AgentNo
                 className="min-h-8 rounded-md border border-border-strong px-3 py-1.5 text-label text-text-secondary hover:bg-bg-card-hover hover:text-text-primary">Close</button>
               {canInspectChanges && <button type="button" ref={changesRef}
                 onClick={() => { if (enterMesh(node.mesh_id, { nodeId: node.id, probeTab: 'review' })) setOpenMode(null); }}
-                className="min-h-8 rounded-md border border-accent-violet/30 bg-accent-violet/20 px-3 py-1.5 text-label font-medium text-accent-violet-strong hover:bg-accent-violet/25"
+                className="min-h-8 rounded-md border border-border-strong px-3 py-1.5 text-label text-accent-violet-strong hover:bg-bg-card-hover"
               >Open Agent Changes</button>}
             </div>
           ) : <>
