@@ -40,6 +40,7 @@ pub fn harness_profiles() -> Vec<HarnessProfile> {
 ///
 /// The caller owns the store, so the list comes from *that* store's read
 /// rather than from the ambient one.
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn harness_profiles_from(store: &super::super::store::PreferencesStore) -> Vec<HarnessProfile> {
     super::snapshot::snapshot_or_default_from(store).harness_profiles
 }
