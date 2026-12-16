@@ -417,8 +417,13 @@ The shared constructors settle several rules that are easy to get wrong:
   take. **Latest** keeps its place whenever the viewport is panned back into the
   scrollback, connected or not: that control is how a phone returns to the live tail, and
   it is the one thing this row exists for. The pane publishes its connection state as
-  `stateDescription` instead, which is what `TerminalRenderingTest` waits on, so
-  assistive tech still hears the state. The status text is the socket's own, so an
+  `stateDescription` on the focusable terminal surface while live and on the visible
+  status text while connecting or disconnected, rather than on the text-less
+  container; `TerminalRenderingTest` waits on the same semantic contract. The status
+  and renderer-ready state are keyed by node, so switching nodes cannot inherit the
+  previous node's Connected state. If the renderer never reports ready, the pane offers
+  **Reconnect** after eight seconds; that action reloads the renderer before any socket
+  has started. The status text is the socket's own, so an
   automatic retry reads "Reconnecting…" rather than starting over at "Connecting…", and a
   failure stays latched: **Reconnect** remains offered through the attempts that follow it
   instead of disappearing as soon as one is made. The latch decides the button, not the
@@ -434,10 +439,10 @@ The shared constructors settle several rules that are easy to get wrong:
   `realTerminalRendersSnapshotAndBinaryOutputWithUsableGeometryAndInput` is the test that
   failed when the row was removed instead of reserved.
 
-A meter card answers its label in a value column: `UsageRow` and `UsageValue` put the
-reading right-aligned in tabular figures, so a scan down the card lines up, and an
-"Unlimited" plan states its own label rather than floating a bare word in the meter's
-place.
+A meter card answers its label in one merged row with a value column: `UsageRow` and
+`UsageValue` put amount and percent readings right-aligned in tabular figures, so a
+scan down the card lines up, and an "Unlimited" plan states its own label rather than
+floating a bare word in the meter's place.
 
 The disabled-fill and picker rules apply to the native client; the browser keeps its own
 `.btn-primary` and `.btn-ghost` from the same recipe.

@@ -14,9 +14,11 @@ import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebView
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.core.view.ViewCompat
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.serialization.json.Json
@@ -126,6 +128,38 @@ class TerminalRenderingTest {
         }
     }
 
+    @Test fun switchingNodesDropsThePreviousConnectionStatus() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        SessionStore(app).clear()
+        MockWebServer().use { server ->
+            server.start(java.net.InetAddress.getByName("127.0.0.1"), 0)
+            server.enqueue(MockResponse().setBody("{\"ticket\":\"node-switch\"}"))
+            server.enqueue(MockResponse().withWebSocketUpgrade(object : WebSocketListener() {}))
+            val api = BuildmeshApi(server.url("/").toString())
+            val vm = BuildmeshViewModel(app)
+            val nodeId = mutableStateOf(7L)
+            try {
+                compose.setContent { BuildmeshTheme { TerminalPane(api, nodeId.value, vm) } }
+                compose.waitUntil(10000) {
+                    compose.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Connected"))
+                        .fetchSemanticsNodes().isNotEmpty()
+                }
+
+                compose.runOnIdle { nodeId.value = 8L }
+                compose.waitForIdle()
+
+                assertTrue(
+                    "The next node must not inherit the previous node's Connected state",
+                    compose.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Connected"))
+                        .fetchSemanticsNodes().isEmpty(),
+                )
+            } finally {
+                compose.runOnUiThread { vm.forget() }
+                api.close()
+            }
+        }
+    }
+
     @Test fun realTerminalRendersSnapshotAndBinaryOutputWithUsableGeometryAndInput() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         SessionStore(app).clear()
@@ -194,6 +228,7 @@ class TerminalRenderingTest {
                 // each edit the keyboard makes reaches the agent as it is made.
                 val surface = view.parent as TerminalSurface
                 compose.runOnUiThread {
+                    assertEquals("Connected", ViewCompat.getStateDescription(surface)?.toString())
                     val now = SystemClock.uptimeMillis()
                     listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP).forEachIndexed { offset, action ->
                         val event = MotionEvent.obtain(now, now + offset * 50, action, view.width / 2f, view.height / 2f, 0)

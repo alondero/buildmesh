@@ -113,10 +113,7 @@ private fun UsageRow(label: String, value: String) {
 @Composable
 private fun UsagePercent(label: String, value: Double?) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(label, modifier = Modifier.weight(1f))
-            UsageValue(value?.let { String.format(Locale.getDefault(), "%.1f%%", it) } ?: "Unavailable")
-        }
+        UsageRow(label, value?.let { String.format(Locale.getDefault(), "%.1f%%", it) } ?: "Unavailable")
         if (value != null) LinearProgressIndicator(progress = { (value / 100).toFloat().coerceIn(0f, 1f) },
             modifier = Modifier.fillMaxWidth(), color = when { value > 80 -> MeshColors.red; value > 60 -> MeshColors.amber; else -> MeshColors.accent })
     }

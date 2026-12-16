@@ -26,6 +26,10 @@ class NativeScreensTest {
         compose.onNode(hasText("Spent this month") and hasText("12.00 USD")).assertIsDisplayed()
         compose.onNodeWithText("Unlimited").assertIsDisplayed()
         compose.onNodeWithText("Last known value", substring = true).assertIsDisplayed()
+        fun leftOf(text: String) = compose.onNodeWithText(text, useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot.left
+        assertTrue(leftOf("Weekly") < leftOf("0.0%"))
+        assertTrue(leftOf("Balance remaining") < leftOf("0.00 USD"))
     }
 
     @Test fun pairingUsesNativeInputsAndDeliversTheWholeInvitation() {
