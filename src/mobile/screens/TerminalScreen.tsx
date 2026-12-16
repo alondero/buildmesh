@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type TouchEvent } from "react";
+import { useEffect, useRef, useState, type ClipboardEvent, type CompositionEvent, type FormEvent, type KeyboardEvent, type TouchEvent } from "react";
 import { Terminal as XTerm } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
@@ -6,10 +6,11 @@ import { AgentNode, isAuthError, isRateLimited, terminalWsUrl } from "../api";
 import { attachTouchPan } from "../../components/Terminal/attachTouchPan";
 import { attachMobileTerminalLinks } from "../../components/Terminal/attachMobileTerminalLinks";
 import { QUICK_KEYS } from "./quickKeys";
-import { AppBar } from "../ui";
+import { AppBar, Sheet } from "../ui";
 import { loadUnicode11Widths } from "../../components/Terminal/loadUnicode11Widths";
 import { DARK_TERMINAL_THEME } from "../../components/Terminal/terminalConfig";
 import { TerminalWriter } from "../../components/Terminal/TerminalWriter";
+import { COMPOSE_SUBMIT_GAP_MS, composePaste, ImeTextStream, readTerminalModes, terminalKeyBytes } from "../terminalInput";
 
 /**
  * Bounds unparsed PTY output handed to this screen's xterm. `term.write`
@@ -57,6 +58,9 @@ export default function TerminalScreen({
   const closedByUserRef = useRef(false);
   const authFailedRef = useRef(false);
   const connectInFlightRef = useRef(false);
+  const keyInputRef = useRef<HTMLTextAreaElement>(null);
+  const imeStreamRef = useRef(new ImeTextStream());
+  const composingRef = useRef(false);
 
   const [reconnectIn, setReconnectIn] = useState<number | null>(null);
   // Issue #552: a 429 from the mint (server rate-cap; see api.ts) is shown
@@ -68,7 +72,8 @@ export default function TerminalScreen({
   const [copyMode, setCopyMode] = useState(false);
   const [bufferText, setBufferText] = useState("");
   const [copied, setCopied] = useState(false);
-  const [draft, setDraft] = useState("");
+  const [composeOpen, setComposeOpen] = useState(false);
+  const [composeDraft, setComposeDraft] = useState("");
 
   // Touch anchor + wrapper element for the app bar swipe-down dismiss
   // (issue #1377, post-review). The wrapper element receives a CSS custom
@@ -147,26 +152,119 @@ export default function TerminalScreen({
   function sendToPty(data: string): boolean {
     const ws = wsRef.current;
     if (ws && ws.readyState === WebSocket.OPEN) {
-      mobileTerminalWriter.recordInput(node.id);
       ws.send(data);
+      mobileTerminalWriter.recordInput(node.id);
       return true;
     }
     return false;
   }
 
-  // The composer sends a whole line at once — far friendlier than typing
-  // into xterm's hidden textarea, which fights mobile IMEs (autocorrect,
-  // swipe input, composition events). An empty submit sends a bare Enter,
-  // handy for confirming agent prompts.
-  function sendDraft() {
-    if (!draft) {
-      sendToPty("\r");
+  function sendAgentInput(data: string): boolean {
+    if (!data || !sendToPty(data)) return false;
+    termRef.current?.scrollToBottom();
+    return true;
+  }
+
+  function inputModes() {
+    return readTerminalModes(termRef.current);
+  }
+
+  function focusKeyInput() {
+    keyInputRef.current?.focus({ preventScroll: true });
+  }
+
+  function onKeyInputKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
+    const sequence = terminalKeyBytes(e.key, {
+      shift: e.shiftKey,
+      ctrl: e.ctrlKey,
+      alt: e.altKey,
+      modes: inputModes(),
+    });
+    if (!sequence) return;
+    if (e.key.length === 1 && !e.ctrlKey && !e.altKey) return;
+    e.preventDefault();
+    sendAgentInput(sequence);
+  }
+
+  function onKeyInputBeforeInput(e: FormEvent<HTMLTextAreaElement>) {
+    const input = e.nativeEvent as InputEvent;
+    const inputType = input.inputType ?? "";
+    if (input.isComposing || inputType === "insertCompositionText") return;
+    if (inputType === "insertText" || inputType === "insertReplacementText") {
+      e.preventDefault();
+      if (input.data) sendAgentInput(imeStreamRef.current.commit(input.data));
       return;
     }
-    if (sendToPty(draft) && sendToPty("\r")) {
-      setDraft("");
-      termRef.current?.scrollToBottom();
+    if (inputType === "insertLineBreak" || inputType === "insertParagraph") {
+      e.preventDefault();
+      sendAgentInput("\r");
+      return;
     }
+    if (inputType === "insertFromPaste" || inputType === "insertFromDrop") {
+      e.preventDefault();
+      const text = input.dataTransfer?.getData("text") ?? input.data ?? "";
+      if (text) sendAgentInput(composePaste(text, inputModes()));
+      return;
+    }
+    if (inputType.startsWith("delete")) {
+      e.preventDefault();
+      if (inputType.includes("Forward")) sendAgentInput("\x1b[3~");
+      else sendAgentInput(imeStreamRef.current.deleteBefore(1));
+    }
+  }
+
+  function onKeyInput(e: FormEvent<HTMLTextAreaElement>) {
+    const input = e.nativeEvent as InputEvent;
+    const inputType = input.inputType ?? "";
+    const element = e.currentTarget;
+    if (composingRef.current || input.isComposing || inputType === "insertCompositionText") {
+      composingRef.current = true;
+      sendAgentInput(imeStreamRef.current.setComposing(element.value));
+      return;
+    }
+    if (inputType.startsWith("delete")) {
+      sendAgentInput(inputType.includes("Forward") ? "\x1b[3~" : imeStreamRef.current.deleteBefore(1));
+      element.value = "";
+      return;
+    }
+    if (!element.value) return;
+    sendAgentInput(imeStreamRef.current.commit(element.value));
+    element.value = "";
+  }
+
+  function onCompositionStart() {
+    composingRef.current = true;
+    imeStreamRef.current.finishComposing();
+  }
+
+  function onCompositionEnd(e: CompositionEvent<HTMLTextAreaElement>) {
+    sendAgentInput(imeStreamRef.current.commit(e.data || e.currentTarget.value));
+    composingRef.current = false;
+    e.currentTarget.value = "";
+  }
+
+  function onPasteKeyInput(e: ClipboardEvent<HTMLTextAreaElement>) {
+    e.preventDefault();
+    const text = e.clipboardData.getData("text");
+    if (text) sendAgentInput(composePaste(text, inputModes()));
+  }
+
+  function quickSequence(key: (typeof QUICK_KEYS)[number]): string {
+    const named = { up: "ArrowUp", down: "ArrowDown", left: "ArrowLeft", right: "ArrowRight" }[key.id];
+    if (!named) return key.seq;
+    return terminalKeyBytes(named, { modes: inputModes() }) ?? key.seq;
+  }
+
+  function insertCompose(submit: boolean) {
+    const text = composeDraft;
+    if (!text) {
+      if (submit && sendAgentInput("\r")) setComposeOpen(false);
+      return;
+    }
+    if (!sendAgentInput(composePaste(text, inputModes()))) return;
+    setComposeDraft("");
+    setComposeOpen(false);
+    if (submit) window.setTimeout(() => sendAgentInput("\r"), COMPOSE_SUBMIT_GAP_MS);
   }
 
   function enterCopyMode() {
@@ -229,6 +327,7 @@ export default function TerminalScreen({
       // lives in code rather than in styles.css).
       theme: DARK_TERMINAL_THEME,
       scrollback: 1000,
+      disableStdin: true,
       // Required so Unicode11Addon can override the glyph-width tables below.
       allowProposedApi: true,
     });
@@ -246,6 +345,7 @@ export default function TerminalScreen({
     let detachTouchPan: (() => void) | undefined;
     let detachLinks: (() => void) | undefined;
     let detachScroll: (() => void) | null = null;
+    let detachTapFocus: (() => void) | null = null;
     let resizeObserver: ResizeObserver | null = null;
 
     if (termHostRef.current) {
@@ -253,6 +353,34 @@ export default function TerminalScreen({
       fit.fit();
       detachTouchPan = attachTouchPan(termHostRef.current, term);
       detachLinks = attachMobileTerminalLinks(term, uri => window.open(uri, "_blank", "noopener,noreferrer"));
+
+      let terminalTap: { x: number; y: number; time: number } | null = null;
+      const tapStart = (event: globalThis.TouchEvent) => {
+        const touch = event.touches[0];
+        terminalTap = event.touches.length === 1 && touch ? { x: touch.clientX, y: touch.clientY, time: event.timeStamp } : null;
+      };
+      const tapMove = (event: globalThis.TouchEvent) => {
+        const touch = event.touches[0];
+        if (!terminalTap || !touch || Math.hypot(touch.clientX - terminalTap.x, touch.clientY - terminalTap.y) > 8) terminalTap = null;
+      };
+      const tapEnd = (event: globalThis.TouchEvent) => {
+        const start = terminalTap;
+        terminalTap = null;
+        const touch = event.changedTouches[0];
+        if (!start || !touch || event.defaultPrevented || event.timeStamp - start.time > 500) return;
+        if (Math.hypot(touch.clientX - start.x, touch.clientY - start.y) > 8) return;
+        window.setTimeout(() => focusKeyInput(), 0);
+      };
+      termHostRef.current.addEventListener("touchstart", tapStart, { passive: true });
+      termHostRef.current.addEventListener("touchmove", tapMove, { passive: true });
+      termHostRef.current.addEventListener("touchend", tapEnd, { passive: true });
+      termHostRef.current.addEventListener("touchcancel", tapMove, { passive: true });
+      detachTapFocus = () => {
+        termHostRef.current?.removeEventListener("touchstart", tapStart);
+        termHostRef.current?.removeEventListener("touchmove", tapMove);
+        termHostRef.current?.removeEventListener("touchend", tapEnd);
+        termHostRef.current?.removeEventListener("touchcancel", tapMove);
+      };
 
       // Drive the "jump to latest" pill off xterm's public scroll event and
       // buffer coordinates. In v6 the DOM `.xterm-viewport` is not the real
@@ -271,11 +399,6 @@ export default function TerminalScreen({
       updateAtBottom();
       detachScroll = () => scrollDisposable.dispose(); // allow-dispose — event-listener disposable, not the terminal
     }
-
-    term.onData((data) => {
-      mobileTerminalWriter.recordInput(node.id);
-      sendToPty(data);
-    });
 
     term.onResize(({ cols, rows }) => {
       const ws = wsRef.current;
@@ -323,6 +446,7 @@ export default function TerminalScreen({
       resizeObserver?.disconnect();
       detachTouchPan?.();
       detachLinks?.();
+      detachTapFocus?.();
       detachScroll?.();
       if (reconnectTimerRef.current) {
         clearTimeout(reconnectTimerRef.current);
@@ -647,6 +771,24 @@ export default function TerminalScreen({
           ref={termHostRef}
           style={{ flex: 1, padding: 8, overflow: "hidden", minHeight: 0 }}
         />
+        <textarea
+          ref={keyInputRef}
+          data-testid="terminal-key-input"
+          className="terminal-key-input"
+          aria-label="Type into the agent"
+          autoCapitalize="off"
+          autoCorrect="off"
+          autoComplete="off"
+          spellCheck={false}
+          tabIndex={-1}
+          rows={1}
+          onKeyDown={onKeyInputKeyDown}
+          onBeforeInput={onKeyInputBeforeInput}
+          onInput={onKeyInput}
+          onCompositionStart={onCompositionStart}
+          onCompositionEnd={onCompositionEnd}
+          onPaste={onPasteKeyInput}
+        />
         {!atBottom && !copyMode && (
           <button
             onClick={() => termRef.current?.scrollToBottom()}
@@ -678,6 +820,24 @@ export default function TerminalScreen({
 
       <div className="term-footer">
         <div className="qk-row" data-testid="quick-keys">
+          <button
+            className="qk-btn"
+            data-testid="terminal-type"
+            aria-label="Type into the agent"
+            onPointerDown={(e) => e.preventDefault()}
+            onClick={focusKeyInput}
+          >
+            Type
+          </button>
+          <button
+            className="qk-btn"
+            data-testid="terminal-compose"
+            aria-label="Compose text"
+            onPointerDown={(e) => e.preventDefault()}
+            onClick={() => setComposeOpen(true)}
+          >
+            Compose
+          </button>
           {QUICK_KEYS.map((k) => (
             <button
               key={k.id}
@@ -687,40 +847,45 @@ export default function TerminalScreen({
               // preventDefault keeps focus (and the soft keyboard) where it
               // is — tapping a key must not blur the composer or terminal.
               onPointerDown={(e) => e.preventDefault()}
-              onClick={() => sendToPty(k.seq)}
+              onClick={() => sendAgentInput(quickSequence(k))}
             >
               {k.label}
             </button>
           ))}
         </div>
-        <form
-          className="input-row"
-          onSubmit={(e) => {
-            e.preventDefault();
-            sendDraft();
-          }}
-        >
-          <input
-            className="field"
-            style={{ flex: 1, background: "var(--bg)" }}
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            placeholder="Message the agent…"
-            enterKeyHint="send"
-            autoCapitalize="sentences"
-            data-testid="terminal-input"
-          />
-          <button
-            type="submit"
-            className="btn-primary"
-            style={{ padding: "11px 16px", fontSize: 13 }}
-            data-testid="terminal-send"
-            aria-label="Send"
-          >
-            Send
-          </button>
-        </form>
       </div>
+
+      {composeOpen && (
+        <Sheet label="Compose text" testId="terminal-compose-sheet" onClose={() => setComposeOpen(false)}>
+          <textarea
+            className="field compose-textarea"
+            data-testid="terminal-compose-text"
+            value={composeDraft}
+            onChange={(e) => setComposeDraft(e.target.value)}
+            placeholder="Write or dictate text for the agent…"
+            autoCapitalize="sentences"
+            rows={5}
+          />
+          <div className="input-row">
+            <button
+              type="button"
+              className="chip-btn"
+              data-testid="terminal-compose-insert"
+              onClick={() => insertCompose(false)}
+            >
+              Insert
+            </button>
+            <button
+              type="button"
+              className="btn-primary"
+              data-testid="terminal-compose-send"
+              onClick={() => insertCompose(true)}
+            >
+              Send
+            </button>
+          </div>
+        </Sheet>
+      )}
 
       {copyMode && (
         <div

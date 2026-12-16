@@ -663,6 +663,37 @@ also tracks whether the viewport still sits on the live tail and offers
 **Jump to latest output** when it does not, because a panned-back terminal
 would otherwise have no way back to the running output.
 
+## The phone types into the agent, not into a separate line box
+
+The browser terminal does not use xterm as its input owner. Its xterm is created
+with `disableStdin` and the screen does not forward `term.onData`, so parser
+replies stay inside the renderer: replaying historical `ESC[c` or `ESC[6n`
+bytes cannot make the phone answer the query a second time. A visually hidden
+textarea owns keyboard input instead. The **Type** quick key and a short tap on
+the terminal focus it; the tap focus is deferred past xterm's compatibility
+mouse handlers, which otherwise move focus back to xterm's own read-only
+textarea.
+
+`src/mobile/terminalInput.ts` owns the byte encoding. Special keys follow
+xterm's current application-cursor mode and modifier encoding, while text uses
+`beforeinput`/`input` rather than key names so soft keyboards, autocorrect and
+IMEs can produce the text. Composition is streamed as a difference from the
+held-back text, with deletion counted in Unicode code points. That keeps slash
+menus, `@` completion and Tab completion live in the agent's own input instead
+of batching a whole line in Buildmesh first. Every accepted input write also
+records terminal-writer input activity, so a small echo still takes the
+interactive output fast path.
+
+Long or dictated text belongs in the **Compose** sheet rather than the old
+always-visible line composer. Insert writes the text as one paste, using
+bracketed-paste markers when the terminal has enabled that mode; Send inserts
+the same paste and then sends Enter after the same one-second gap the native
+client uses. Regression coverage lives in
+`tests/unit/mobile-terminal-input.test.ts`,
+`tests/unit/mobile-terminal-input-screen.test.tsx`, and the real-browser
+`tests/e2e/mobile-terminal-input-verify-smoke.spec.ts`, which also asserts that
+replayed device-attribute and cursor-position queries produce no input frame.
+
 ## The phone's terminal bounds unparsed output
 
 xterm parses `write` asynchronously and does not cap the payloads waiting on

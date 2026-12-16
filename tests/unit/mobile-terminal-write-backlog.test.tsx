@@ -248,8 +248,8 @@ describe("TerminalScreen xterm write backlog (issue #2765)", () => {
   it("still writes the text snapshot, a binary frame, and a blob frame", async () => {
     await mount();
     const term = terminalInstances[0];
-    const onData = (term as unknown as { onData: ReturnType<typeof vi.fn> }).onData.mock.calls[0][0];
-    onData("k");
+    sockets[0].readyState = FakeWebSocket.OPEN;
+    fireEvent.input(document.querySelector('[data-testid="terminal-key-input"]')!, { target: { value: "k" } });
 
     act(() => {
       sockets[0].onmessage?.({ data: "ok" });
@@ -291,12 +291,11 @@ describe("TerminalScreen xterm write backlog (issue #2765)", () => {
     });
   });
 
-  it("writes a 52-byte echo directly after composer input", async () => {
+  it("writes a 52-byte echo directly after key input", async () => {
     const { getByTestId } = await mount();
     const term = terminalInstances[0];
     sockets[0].readyState = FakeWebSocket.OPEN;
-    fireEvent.change(getByTestId("terminal-input"), { target: { value: "hello" } });
-    fireEvent.click(getByTestId("terminal-send"));
+    fireEvent.input(getByTestId("terminal-key-input"), { target: { value: "h" } });
     const echo = "x".repeat(52);
     act(() => {
       sockets[0].onmessage?.({ data: echo });

@@ -743,6 +743,26 @@ button {
   margin: 0;
 }
 
+.terminal-key-input {
+  position: fixed;
+  left: 0;
+  bottom: 0;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  border: 0;
+  padding: 0;
+  resize: none;
+  pointer-events: none;
+}
+
+.compose-textarea {
+  width: 100%;
+  min-height: 132px;
+  resize: vertical;
+  background: var(--bg);
+}
+
 /* --- xterm -------------------------------------------------------------- */
 
 /* xterm fills its container; padding handled by the screen */

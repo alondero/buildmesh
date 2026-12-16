@@ -58,6 +58,21 @@ intent. The terminal WebView continues to block navigation. Regression coverage
 lives in `tests/e2e/mobile-terminal-links.spec.ts` and the Android
 `TerminalRenderingTest` instrumentation test.
 
+## Mobile terminal input is separated from xterm output
+
+The browser mobile terminal treats xterm as display-only: `disableStdin` is set
+and no `term.onData` output is forwarded to the PTY. This is both an input-owner
+boundary and a query-replay guard. xterm's parser answers device-attribute and
+status queries through the same `onData` path as keystrokes, so forwarding it
+would let replayed terminal output masquerade as fresh phone input. The hidden
+textarea in `src/mobile/screens/TerminalScreen.tsx` is the input owner instead;
+`src/mobile/terminalInput.ts` translates keys, IME differences and compose
+paste. Accepted input records `TerminalWriter` activity after the websocket
+write, preserving the interactive echo fast path without treating failed sends
+as input. The native Android client uses the same separation in its WebView
+bundle; keep the two implementations aligned when changing key encoding,
+composition or paste behavior.
+
 ## Command Code keyboard (Ink 7)
 Command Code's Ink TUI can swallow keys when xterm.js leaves an unmatched bracketed-paste wrapper, or when the CLI's kitty-keyboard probe races ConPTY. Agent terminals for the `commandcode` harness set xterm.js `ignoreBracketedPasteMode`; other harnesses keep bracketed paste so a multi-line paste stays one prompt. Spawn sets `TERM_PROGRAM=vscode` so Command Code skips the probe. Every agent PTY is a real terminal: `wrap()` drops inherited `NO_COLOR` / `TERM=dumb` / `FORCE_COLOR=0` and sets `TERM=xterm-256color`, `COLORTERM=truecolor`, and `FORCE_COLOR=3` (and puts those keys on `WSLENV`).
 
