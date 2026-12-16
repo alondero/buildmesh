@@ -852,8 +852,6 @@ export default function TerminalScreen({
               className="qk-btn"
               data-testid={`qk-${k.id}`}
               aria-label={k.id}
-              // preventDefault keeps focus (and the soft keyboard) where it
-              // is — tapping a key must not blur the key input or terminal.
               onPointerDown={(e) => e.preventDefault()}
               onClick={() => sendAgentInput(quickSequence(k))}
             >
