@@ -542,6 +542,42 @@ function classify(gate, code, output) {
     : { outcome: 'FAIL', count: 0, reason: 'No passing tests were executed (or the reporter format is unrecognised).' };
   return { outcome: 'PASS', count };
 }
+function gitOptional(root, args, timeout = 5000) {
+  const result = spawnSync('git', args, { cwd: root, encoding: 'utf8', timeout, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+  return result.status === 0 ? result.stdout.trim() : null;
+}
+
+export function remoteDivergence(root) {
+  const branch = gitOptional(root, ['branch', '--show-current']);
+  const checkedAt = new Date().toISOString();
+  if (!branch) return { status: 'detached', branch: null, remote: null, remoteBranch: null, ahead: null, behind: null, remoteSha: null, checkedAt };
+  const upstream = gitOptional(root, ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{upstream}']);
+  let remote = null;
+  let remoteBranch = null;
+  if (upstream) {
+    const configuredRemote = gitOptional(root, ['config', '--get', `branch.${branch}.remote`]);
+    const configuredMerge = gitOptional(root, ['config', '--get', `branch.${branch}.merge`]);
+    const separator = upstream.indexOf('/');
+    remote = configuredRemote || (separator > 0 ? upstream.slice(0, separator) : null);
+    remoteBranch = configuredMerge?.startsWith('refs/heads/')
+      ? configuredMerge.slice('refs/heads/'.length)
+      : separator > 0 ? upstream.slice(separator + 1) : null;
+  } else {
+    const remotes = gitOptional(root, ['remote'])?.split('\n').filter(Boolean) ?? [];
+    remote = remotes.includes('origin') ? 'origin' : remotes.length === 1 ? remotes[0] : null;
+    remoteBranch = branch;
+  }
+  if (!remote || !remoteBranch) return { status: 'no-upstream', branch, remote: null, remoteBranch: null, ahead: null, behind: null, remoteSha: null, checkedAt };
+  const fetched = spawnSync('git', ['fetch', '--quiet', remote, remoteBranch], { cwd: root, encoding: 'utf8', timeout: 10000, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+  if (fetched.status !== 0) return { status: 'unavailable', branch, remote, remoteBranch, ahead: null, behind: null, remoteSha: null, error: fetched.error?.code === 'ETIMEDOUT' ? 'fetch timed out' : 'fetch failed', checkedAt };
+  const remoteSha = gitOptional(root, ['rev-parse', 'FETCH_HEAD']);
+  const counts = gitOptional(root, ['rev-list', '--left-right', '--count', 'HEAD...FETCH_HEAD']);
+  const [ahead, behind] = counts?.split(/\s+/).map(Number) ?? [];
+  if (!Number.isFinite(ahead) || !Number.isFinite(behind)) return { status: 'unavailable', branch, remote, remoteBranch, ahead: null, behind: null, remoteSha, error: 'divergence count failed', checkedAt };
+  const status = ahead && behind ? 'diverged' : ahead ? 'ahead' : behind ? 'behind' : 'in-sync';
+  return { status, branch, remote, remoteBranch, ahead, behind, remoteSha, checkedAt };
+}
+
 // `plan` lets tests substitute fake gates for the real npm/cargo plan; a substituted plan also skips
 // the self-review prompts unless `selfReview` asks for them (true, or a function standing in for them).
 export async function verify(root, { base: requestedBase, full = false, repair = false, plan = planGates, selfReview = plan === planGates } = {}) {
@@ -575,7 +611,7 @@ export async function verify(root, { base: requestedBase, full = false, repair =
   // `contentTree` names the code it certified. An approval is bound to the
   // second one, because a reviewer and the implementer do not share a
   // machine.
-  const receipt = { taskId: task?.id ?? null, root, base, head: git(root, 'rev-parse', 'HEAD').trim(), tree, contentTree: contentTree(root), full, paths, gatePlan: gates, gates: [], outcome: 'BLOCKED', startedAt: new Date().toISOString(), runIdentity: runIdentity(root, base) };
+  const receipt = { taskId: task?.id ?? null, root, base, head: git(root, 'rev-parse', 'HEAD').trim(), tree, contentTree: contentTree(root), full, paths, gatePlan: gates, gates: [], outcome: 'BLOCKED', startedAt: new Date().toISOString(), runIdentity: runIdentity(root, base), remoteDivergence: remoteDivergence(root) };
   if (repair) receipt.repair = repairContext;
   // Advisory only, and printed first: a repair is cheapest before the slow gates have run against it.
   let selfReviewFlags = 0;
@@ -774,6 +810,7 @@ export function prPreflight(root, selector, ciRun, { exec = execFileSync } = {})
     head: pr.head.sha,
     targetBase: { ref: pr.base.ref, sha: pr.base.sha },
     mergeability: pr.mergeable === true ? 'mergeable' : pr.mergeable === false ? 'conflicting' : 'unknown',
+    remoteDivergence: remoteDivergence(root),
     problems: [],
   };
   if (pr.mergeable === false) result.problems.push('Resolve the confirmed merge conflicts.');
@@ -781,7 +818,7 @@ export function prPreflight(root, selector, ciRun, { exec = execFileSync } = {})
   if (task) {
     const receipt = readJson(statePath(root, 'receipt.json'));
     const validation = validateReceipt(root, task, receipt);
-    result.localVerification = { head: receipt?.head ?? null, base: receipt?.base ?? null, ...validation };
+    result.localVerification = { head: receipt?.head ?? null, base: receipt?.base ?? null, ...validation, ...(receipt?.remoteDivergence ? { remoteDivergence: receipt.remoteDivergence } : {}) };
     if (validation.outcome !== 'PASS') result.problems.push(validation.reason);
     if (receipt?.head && receipt.head !== result.head) result.problems.push('The local receipt covers a different PR head.');
     if (git(root, 'status', '--porcelain', '--untracked-files=normal').trim()) result.problems.push('Verify the committed PR head from a clean checkout.');

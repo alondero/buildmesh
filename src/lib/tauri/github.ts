@@ -163,17 +163,27 @@ export const createPrNode = (
   // parameter for why sharing one is destructive. Omit for the probe's `+`.
   reviewer?: boolean,
   loginId?: string,
-) =>
-  _invoke<IssueNodeDraft>('create_pr_node', {
-    meshId,
-    prNumber,
-    prTitle,
-    headRef,
-    headSha,
-    provider,
-    headRepoOwner,
-    headRepoCloneUrl,
-    configurationId,
-    reviewer,
-    ...(loginId ? { loginId } : {}),
+) => {
+  const invoke = (confirmSharedBranch?: boolean) =>
+    _invoke<IssueNodeDraft>('create_pr_node', {
+      meshId,
+      prNumber,
+      prTitle,
+      headRef,
+      headSha,
+      provider,
+      headRepoOwner,
+      headRepoCloneUrl,
+      configurationId,
+      reviewer,
+      ...(loginId ? { loginId } : {}),
+      ...(confirmSharedBranch ? { confirmSharedBranch } : {}),
+    });
+  return invoke().catch((error) => {
+    const message = error instanceof Error ? error.message : String(error);
+    if (!message.startsWith('shared-active-branch:')) throw error;
+    const warning = `Branch ${headRef} already has an active agent node. Attach another agent anyway?\n\n${message}`;
+    if (!window.confirm(warning)) throw error;
+    return invoke(true);
   });
+};

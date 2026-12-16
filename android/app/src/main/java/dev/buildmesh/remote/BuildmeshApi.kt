@@ -334,10 +334,11 @@ fun issueSpawnBody(issue: JsonObject, option: JsonObject?): JsonObject = buildJs
 
 // The head fields the desktop PR probe hands `create_pr_node`; the backend
 // renders the review prompt.
-fun pullSpawnBody(pr: PhonePullRequest, option: JsonObject?): JsonObject = buildJsonObject {
+fun pullSpawnBody(pr: PhonePullRequest, option: JsonObject?, confirmSharedBranch: Boolean = false): JsonObject = buildJsonObject {
     put("title", pr.title); put("head_ref", pr.head); put("head_sha", pr.headSha)
     put("head_repo_owner", pr.headOwner); put("head_repo_clone_url", pr.headRepo)
     putLaunch(option)
+    if (confirmSharedBranch) put("confirm_shared_branch", true)
 }
 
 data class PrSource(val head: String, val base: String)

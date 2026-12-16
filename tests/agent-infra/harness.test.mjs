@@ -2904,6 +2904,45 @@ test('wire-fixtures gate type-checks the shared feed builder and rejects an omit
   assert.ok(!planGates(['docs/page.md']).some(row => row.id === 'wire-fixtures'));
 });
 
+test('verify records ahead and behind divergence against the fetched remote branch', async t => {
+  const fixture = repo(t);
+  const branch = 'feature/review-loop';
+  fixture.git('checkout', '-qb', branch);
+  const remote = mkdtempSync(join(tmpdir(), 'buildmesh-harness-remote-'));
+  t.after(() => rmSync(remote, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
+  execFileSync('git', ['init', '-q', '--bare', remote]);
+  fixture.git('remote', 'add', 'origin', remote);
+  fixture.git('push', '-q', 'origin', branch);
+
+  const copy = mkdtempSync(join(tmpdir(), 'buildmesh-harness-copy-'));
+  t.after(() => rmSync(copy, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
+  execFileSync('git', ['clone', '-q', '--branch', branch, remote, copy]);
+  const copyGit = (...args) => execFileSync('git', args, { cwd: copy, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  copyGit('config', 'user.name', 'Harness remote');
+  copyGit('config', 'user.email', 'remote@example.invalid');
+  writeFileSync(join(copy, 'src/remote.ts'), 'export const remote = 1;\n');
+  copyGit('add', '.');
+  copyGit('-c', 'commit.gpgsign=false', 'commit', '-qm', 'remote movement');
+  writeFileSync(join(copy, 'src/remote-second.ts'), 'export const remoteSecond = 2;\n');
+  copyGit('add', '.');
+  copyGit('-c', 'commit.gpgsign=false', 'commit', '-qm', 'more remote movement');
+  copyGit('push', '-q', 'origin', branch);
+  const remoteSha = copyGit('rev-parse', 'HEAD').trim();
+
+  fixture.put('src/local.ts', 'export const local = 1;\n');
+  const localSha = fixture.commit();
+  const receipt = await verify(fixture.cwd, { base: fixture.base, plan: () => [], selfReview: false });
+  assert.equal(receipt.head, localSha);
+  assert.equal(receipt.outcome, 'PASS');
+  assert.equal(receipt.remoteDivergence?.status, 'diverged');
+  assert.equal(receipt.remoteDivergence?.branch, branch);
+  assert.equal(receipt.remoteDivergence?.remote, 'origin');
+  assert.equal(receipt.remoteDivergence?.remoteBranch, branch);
+  assert.equal(receipt.remoteDivergence?.ahead, 1);
+  assert.equal(receipt.remoteDivergence?.behind, 2);
+  assert.equal(receipt.remoteDivergence?.remoteSha, remoteSha);
+});
+
 test('PR preflight uses exact CI head evidence and distinguishes conflicts from computing', t => {
   const fixture = repo(t);
   const head = fixture.base;
@@ -2922,6 +2961,7 @@ test('PR preflight uses exact CI head evidence and distinguishes conflicts from 
   assert.equal(ready.mergeability, 'unknown');
   assert.deepEqual(ready.targetBase, pr.base);
   assert.equal(ready.ciVerification.head, ready.head);
+  assert.equal(ready.remoteDivergence.status, 'no-upstream');
 
   const task = fixture.start();
   passingReceipt(fixture, task);

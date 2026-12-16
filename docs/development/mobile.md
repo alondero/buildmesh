@@ -563,8 +563,13 @@ exists. The body is `{title, provider?, configuration_id?}`. Omitting both launc
 fields means the mesh default, and unknown fields, such as the retired issue
 `body`, are rejected with 400. `POST /api/meshes/{id}/pulls/{n}/spawn` is the PR
 probe's `create_pr_node`, taking `{title, head_ref, head_sha?, head_repo_owner?,
-head_repo_clone_url?, provider?, configuration_id?}`. Both routes build the
+head_repo_clone_url?, provider?, configuration_id?, confirm_shared_branch?}`. Both routes build the
 prompt on the desktop from the user's template, so the phone never sends one.
+When the PR head branch already has a non-archived PR-attached node in the same
+repository, an unconfirmed spawn answers 409 with the stable
+`shared-active-branch:` prefix. The web and Android clients show a separate
+branch-sharing confirmation and retry once with `confirm_shared_branch: true`;
+declining leaves no node behind.
 
 On the web client, the launch is the desktop's **split button** (issue #2385),
 the same shape the Android client and the desktop sidebar use (see

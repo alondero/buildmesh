@@ -597,6 +597,17 @@ that finds the toolchain too slow to answer lets the gate run and lets the
 gate's own deadline measure it, rather than reporting a toolchain that is
 installed as missing.
 
+Every verification receipt also carries advisory `remoteDivergence` for the
+checked-out branch. The harness fetches the configured upstream — or, when no
+upstream is configured, the same-named branch on `origin` or the sole remote —
+with a ten-second bound and records `status` (`in-sync`, `ahead`, `behind`, `diverged`,
+`no-upstream`, `unavailable`, or `detached`), the remote and branch names, the
+remote SHA, and the ahead/behind counts from `HEAD...FETCH_HEAD`. It is evidence
+about publication risk, not a gate: offline hosts, missing remotes and detached
+heads are reported in place and never fail verification. `pr-preflight` refreshes
+the comparison for the publish decision and copies the receipt's observation
+beside the local verification verdict.
+
 Committed, staged, unstaged, deleted and untracked paths determine scope.
 Unknown paths select both product layers; generated wire types always select
 both. Executable hooks and harness tests still run infrastructure gates.

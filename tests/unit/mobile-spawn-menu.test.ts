@@ -114,6 +114,7 @@ describe("the phone's Spawn Menu (issue #2385)", () => {
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
 
@@ -207,6 +208,44 @@ describe("the phone's Spawn Menu (issue #2385)", () => {
         provider: "claude",
         configuration_id: "launch/saved-review",
       });
+    });
+
+    it("retries with explicit confirmation when the branch already has an active node", async () => {
+      fetchMock
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ error: "shared-active-branch: branch feat/deadline already has an active agent node" }), {
+            status: 409,
+            headers: { "Content-Type": "application/json" },
+          }),
+        )
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify(node), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          }),
+        );
+      const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(true);
+
+      await expect(spawnFromPull(1, pull)).resolves.toEqual(node);
+
+      expect(confirmSpy).toHaveBeenCalledOnce();
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      const retry = JSON.parse(fetchMock.mock.calls[1][1].body as string) as Record<string, unknown>;
+      expect(retry.confirm_shared_branch).toBe(true);
+    });
+
+    it("does not retry the pull spawn when shared-branch confirmation is declined", async () => {
+      fetchMock.mockResolvedValueOnce(
+        new Response(JSON.stringify({ error: "shared-active-branch: branch feat/deadline already has an active agent node" }), {
+          status: 409,
+          headers: { "Content-Type": "application/json" },
+        }),
+      );
+      vi.spyOn(window, "confirm").mockReturnValue(false);
+
+      await expect(spawnFromPull(1, pull)).rejects.toThrow("shared-active-branch");
+
+      expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 
     it("omits the head repository for a same-repository pull request", async () => {

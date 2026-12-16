@@ -277,6 +277,7 @@ fn pull_spawn_forwards_the_phone_body_and_answers_the_created_node() {
                     provider: Some("claude".into()),
                     configuration_id: Some("launch/saved".into()),
                     login_id: Some("default".into()),
+                    confirm_shared_branch: None,
                 }
             );
             Ok(serde_json::json!({"id": 17, "mesh_id": 3, "status": "pending"}))
@@ -286,6 +287,40 @@ fn pull_spawn_forwards_the_phone_body_and_answers_the_created_node() {
     assert_eq!(
         serde_json::from_slice::<serde_json::Value>(response.body()).unwrap(),
         serde_json::json!({"id": 17, "mesh_id": 3, "status": "pending"})
+    );
+}
+
+#[test]
+fn pull_spawn_accepts_and_forwards_shared_branch_confirmation() {
+    let response = block_on(spawn_with(
+        &pull_spawn_request(
+            3,
+            42,
+            r#"{"title":"t","head_ref":"feat/x","confirm_shared_branch":true}"#,
+        ),
+        |_, _, request| async move {
+            assert_eq!(request.confirm_shared_branch, Some(true));
+            Ok(serde_json::json!({"id": 1}))
+        },
+    ));
+    assert_eq!(response.status, "200 OK");
+}
+
+#[test]
+fn pull_spawn_shared_branch_conflict_is_a_409() {
+    let response = block_on(spawn_with(
+        &pull_spawn_request(3, 42, r#"{"title":"t","head_ref":"feat/x"}"#),
+        |_, _, _| async {
+            Err::<serde_json::Value, _>(
+                "shared-active-branch: branch `feat/x` already has active agent node `pr42`"
+                    .to_string(),
+            )
+        },
+    ));
+    assert_eq!(response.status, "409 Conflict");
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(response.body()).unwrap()["error"],
+        "shared-active-branch: branch `feat/x` already has active agent node `pr42`"
     );
 }
 
