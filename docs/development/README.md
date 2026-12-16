@@ -100,6 +100,35 @@ without pretending that a code linter can judge prose quality. CI passes
 `--base <commit>` to the same script to require documentation or a reasoned
 `docs: none — <reason>` exemption for behavior-sensitive diffs.
 
+### Named browser scenarios
+
+Recurring browser-only assertions are registered in
+`scripts/ui-shot-scenarios.mjs` so a reviewer does not assemble a throwaway
+Playwright harness. List them with:
+
+```sh
+node scripts/ui-shot.mjs --list-scenarios
+```
+
+Run one by name; the scenario supplies its mock-IPC mode, dev server, steps and
+default screenshot path:
+
+```sh
+node scripts/ui-shot.mjs --scenario idle-animation
+```
+
+The command exits nonzero when the assertion fails and writes the screenshot
+under `.tmp/ui-shot-scenarios/`. Available scenarios:
+
+| Scenario | Browser behaviour |
+|---|---|
+| `idle-animation` | Decorative animations pause while the window is unfocused and resume when focus returns (issue #2599) |
+
+When a review needs a browser behaviour that is not listed, say which scenario
+is missing and add it to the registry rather than leaving the assertion in a
+temporary directory. Agent-infrastructure tests execute every registered
+scenario through this named-command path.
+
 ### Windows check script
 
 `scripts\check.ps1` is the Windows green-bar wrapper. Its targets are `unit`,
