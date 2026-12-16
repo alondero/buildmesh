@@ -15,6 +15,13 @@ import java.util.Base64
 import dev.buildmesh.remote.wire.NodeCircuitRun
 import dev.buildmesh.remote.wire.CircuitAgentOwnership
 
+interface ChatDraftStore {
+    fun chatDraft(meshId: Long): String
+    fun saveChatDraft(meshId: Long, text: String)
+    fun chatReadAt(meshId: Long): Long
+    fun saveChatReadAt(meshId: Long, at: Long)
+}
+
 private data class DashboardSnapshot(val meshes: List<JsonObject>, val nodes: List<JsonObject>, val providers: List<JsonObject>, val runs: List<NodeCircuitRun>?, val ownerships: List<CircuitAgentOwnership>?)
 
 data class RemoteState(
@@ -52,9 +59,10 @@ data class RemoteState(
     val resourceRevision: Int = 0,
 )
 
-class BuildmeshViewModel(application: Application) : AndroidViewModel(application) {
+class BuildmeshViewModel(application: Application) : AndroidViewModel(application), ChatDraftStore {
     private val store = SessionStore(application)
     private val draftPrefs = application.getSharedPreferences("drafts", 0)
+    private val chatPrefs = application.getSharedPreferences("chat", 0)
     private val mutableState = MutableStateFlow(RemoteState())
     val state = mutableState.asStateFlow()
     var api: BuildmeshApi? = null
@@ -284,6 +292,11 @@ class BuildmeshViewModel(application: Application) : AndroidViewModel(applicatio
     fun saveDraft(key: String, value: String) { draftPrefs.edit { putString(scopedDraftKey(key), value) } }
 
     private fun scopedDraftKey(key: String) = "${state.value.draftNamespace}:$key"
+
+    override fun chatDraft(meshId: Long) = draft("room:$meshId")
+    override fun saveChatDraft(meshId: Long, text: String) { saveDraft("room:$meshId", text) }
+    override fun chatReadAt(meshId: Long) = chatPrefs.getLong(scopedDraftKey("room-read:$meshId"), 0L)
+    override fun saveChatReadAt(meshId: Long, at: Long) { chatPrefs.edit { putLong(scopedDraftKey("room-read:$meshId"), at) } }
 
     fun forget() {
         generation++

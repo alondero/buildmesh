@@ -208,7 +208,7 @@ uses the dark theme regardless of the phone's system appearance.
 its edge-to-edge setup; the resource theme supplies the initial window background.
 
 Compose owns the mesh list and mesh pages, mesh selection, node details and replies,
-task capture, issue spawning, archive import/resume, changed files, selectable
+the Mesh Chat conversation and composer, task capture, issue spawning, archive import/resume, changed files, selectable
 diffs, mesh-branch PR creation and settings. Settings also
 owns the background notifications switch, which is off until the user turns it
 on; the watch it starts is described under
@@ -242,7 +242,7 @@ window, where it shows on all three destinations
 selected mesh.
 
 Back climbs one step: an agent, a resource list (Issues, Pull requests,
-Archive) or the mesh page returns to the mesh; Capture returns to where it was
+Archive), Chat or the mesh page returns to the mesh; Capture returns to where it was
 opened; Meshes' root, Usage and Settings return to Meshes, and the system Back
 from Meshes leaves the app. Usage and Settings show no Back arrow in the app
 bar, as destinations reached from the bar. Opening an agent also selects its
@@ -251,6 +251,12 @@ was reached: a notification, the waiting deck, an issue or pull request, or a
 new task. Reselecting Meshes from a mesh page returns to the list. Rotating or
 unfolding into a wide window turns the mesh page into the list-and-agents
 layout, and the reverse leaves the list showing with the mesh still selected.
+
+A mesh page offers **Chat** beside Pull requests, Issues and Archive. Chat is
+a full step (`screen == "chat"`): its app bar carries the mesh's name, Back
+returns to the mesh page, and it belongs to the Meshes destination. An agent's
+name in the conversation opens that node, and a file path opens that node's
+changed files, because the phone has no editor.
 
 Tapping a mesh name selects its ID and opens that mesh's agents.
 The mesh list shows meshes only: it does not list agents, and a mesh page does
@@ -556,6 +562,45 @@ One caller is exempt: `workCircuitOrbit` names statuses directly because it
 says which orbit a node gets, not what the statuses are called or how they
 look. A status outside those rules keeps the default orbit.
 
+## Mesh Chat on the phone
+
+The conversation is the desktop's own room: one server-owned room per Mesh in
+SQLite, read by `GET /api/meshes/{id}/room` and written by
+`POST /api/meshes/{id}/room/messages`. The renderer reaches the same service
+through `commands::mesh_room`, so neither client keeps a room of its own and a
+message one of them sends is in the other's conversation. A phone never stores
+a message locally and never invents an id; the room keeps the newest 300
+messages per Mesh and a message posted again under the same id replaces the
+one it supersedes.
+
+- **Delivery.** A send answers 200 with `RoomSendOutcome`. A recipient the
+  desktop could not deliver to is a `RoomSendFailure` inside that body rather
+  than an HTTP error, so a partial fan-out keeps what was delivered. `nodeId`
+  on a failure lets the phone put the same `@` tag back into its draft even
+  when the node was renamed since.
+- **Live updates.** A room change is broadcast as `mesh-room-updated` with the
+  mesh id and a foregrounded phone re-reads the room; the renderer receives the
+  message itself on `mesh-room-message`. Companion's task is broadcast as
+  `companion-task-updated` carrying the whole snapshot, so the panel patches
+  without a second read.
+- **Companion parity.** `GET /api/companion` reads the active task, and
+  `POST /api/companion/{id}/cancel` and `POST /api/companion/{id}/respond` call
+  the same commands the desktop does (204, or 409 with the desktop's reason).
+- **Issue links.** `GET /api/meshes/{id}/github-url` answers the repository's
+  web URL or `null`, so `#123` becomes a link only for a GitHub origin.
+- **Read state is per device.** The phone keeps one read marker per mesh in its
+  own preferences (`ChatDraftStore`, implemented by `BuildmeshViewModel` and
+  scoped to the paired desktop) and the desktop keeps its own, so neither
+  device's marker moves the other's unread divider.
+- **The rules are ported, not re-derived.** `MeshRoom.kt` is a plain-Kotlin
+  port of the desktop's pure chat rules: event inference, unread counting, view
+  filtering and counts, the row model with its folding and dividers, the roster
+  order and line, the recap and its ranges, mention trigger, filter, insert and
+  resolve, file-path and issue-reference detection, and the block and inline
+  text parser. `MeshChatScreen.kt` renders those rows and `MeshChatText.kt`
+  maps the parsed text to Compose. The port is what keeps the two clients from
+  drifting, and its JVM suites mirror the desktop's own cases.
+
 ## Background agent notices
 
 An agent can stop and wait: it asks a question, or it asks for permission to
@@ -643,6 +688,10 @@ The terminal's quick-key row has its own suite: the approval keys are not
 duplicated there, Shift then Left and Shift then Tab send the harness chords,
 Ctrl then J sends a newline, a modifier applies once, and the approval
 sequences the band sends are the desktop's `y\r` / `n\r`.
+The Mesh Chat rules have their own JVM suites (`MeshRoomTest`, `MeshRoomRowsTest`,
+`MeshRoomDigestTest`, `MeshRoomMentionsTest`, `MeshRoomTextTest`) that read the
+room, send-outcome, Companion and GitHub-URL fixtures, and the chat screen has
+an instrumentation suite that drives a fake backend.
 
 ```powershell
 android\gradlew.bat -p android connectedDebugAndroidTest
@@ -688,8 +737,9 @@ canonical mobile-route fixtures close that hole (issue #2318).
 
 - **Source of truth:** `src-tauri/src/http/mobile_wire.rs` builds one canonical
   sample of each mobile-route body the phone reads and sends — the feeds, the
-  Spawn Menu, the node and outcome bodies, the lookups and the launch
-  requests — **from the Rust wire type the route actually sends**, and writes
+  Spawn Menu, the node and outcome bodies, the lookups, the launch requests,
+  the room messages, the room send request and outcome, the Companion task and
+  respond request, and the mesh GitHub URL — **from the Rust wire type the route actually sends**, and writes
   it as `android/app/src/test/resources/mobile-wire/<name>.json`. The merge
   route's single-`url` request and its response, and the import-and-resume 207
   body, stay outside the set: they are one-field bodies the phone does not
@@ -719,8 +769,9 @@ With the fixture in place, renaming a field in a Rust mobile-route response
 makes the Rust gate fail and then makes the Android test fail against the
 client that has not caught up, with no hand-edited Android fixture anywhere.
 
-For actual desktop acceptance, start the dev profile with Remote Access enabled,
-connect an Android device through adb, and run from the repository root:
+For actual desktop acceptance, start the dev profile with the test bridge
+(`scripts\run-dev.ps1 -TestBridge -Detach`), connect an Android device through
+adb, and run from the repository root:
 
 ```powershell
 node scripts/check-android-live.mjs --device YOUR_ADB_SERIAL --origin https://YOUR_LAN_IP:2992
@@ -732,6 +783,10 @@ must be the desktop HTTPS address reachable directly from the phone. This test
 does not use an HTTP fallback or TLS relay. Avoid concurrent device pairing
 while it runs, so the new QA device can be identified unambiguously.
 
+The runner switches LAN exposure on through the bridge when the profile has it
+off, refuses to continue unless the desktop is serving `--origin` on a TLS LAN
+listener, and restores the previous setting during cleanup.
+
 The runner builds an isolated `live` variant (`dev.buildmesh.remote.live`),
 creates a disposable Git repository and mesh, and supplies a single-use
 invitation through stdin to private app storage. It refuses to overwrite an
@@ -742,7 +797,10 @@ instrumentation source set. No unlocked screen is required for this test.
 The live test verifies fingerprint-based pairing, encrypted session restore,
 20 batches of three concurrent HTTPS reads, native task creation, ViewModel
 pause/resume, production terminal WebSocket input/output/resize/reconnect,
-real Git status/diff, and revocation clearing the phone's credential. It checks
+real Git status/diff, the shared mesh room (the phone's own send reaches the
+node and the room, and a message the desktop posts through the bridge appears in
+the phone's open chat without a poll), and revocation clearing the phone's
+credential. It checks
 command output in the desktop PTY; visible terminal rendering is covered by the
 separate default device suite. The runner revokes its controller and any
 confirmed QA device, stops its fixture nodes, deletes its own mesh and uninstalls

@@ -74,6 +74,10 @@ index:idx_coordinator_drive_prompts_created_at
 CREATE INDEX idx_coordinator_drive_prompts_created_at
             ON coordinator_drive_prompts(created_at)
 
+index:idx_mesh_room_messages_mesh_at
+CREATE INDEX idx_mesh_room_messages_mesh_at
+        ON mesh_room_messages(mesh_id, at, id)
+
 index:idx_warm_worktrees_mesh_status_created
 CREATE INDEX idx_warm_worktrees_mesh_status_created
             ON warm_worktrees(mesh_id, status, created_at)
@@ -357,6 +361,28 @@ CREATE TABLE legacy_autopilot_retirements (
             retired_at TEXT NOT NULL DEFAULT (datetime('now')),
             stopped_at TEXT
         )
+
+table:mesh_room_messages
+CREATE TABLE mesh_room_messages (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        mesh_id INTEGER NOT NULL,
+        message_id TEXT NOT NULL,
+        author TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        text TEXT NOT NULL,
+        at INTEGER NOT NULL,
+        node_id INTEGER,
+        recipient TEXT,
+        recipient_node_id INTEGER,
+        receipt TEXT,
+        event TEXT,
+        status TEXT,
+        choices TEXT,
+        request_key TEXT,
+        pr TEXT,
+        circuit TEXT,
+        UNIQUE (mesh_id, message_id)
+    )
 
 table:meshes
 CREATE TABLE meshes (

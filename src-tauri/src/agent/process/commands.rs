@@ -418,6 +418,26 @@ pub(super) fn deliver_prepared_handover(
     }
 }
 
+pub(crate) fn handover_to_node_blocking(
+    app: &AppHandle,
+    target_node_id: i64,
+    text: String,
+    mesh_id: Option<i64>,
+) -> Result<Option<String>, String> {
+    let app_data_dir = crate::preferences::app_data_dir();
+    let prepared =
+        prepare_existing_node_handover(target_node_id, &text, mesh_id, app_data_dir.as_deref())?;
+    deliver_prepared_handover(prepared, |prompt| {
+        use crate::agent::prompt_delivery::PreparedPrompt;
+        let node = db::get_agent_node_by_id(target_node_id).map_err(|error| error.to_string())?;
+        let provider = crate::agent::provider::resolve_node_provider(&node);
+        let prepared = PreparedPrompt::for_adapter(target_node_id, provider.adapter(), prompt);
+        deliver_handover_prompt(&PROCESS_REGISTRY, provider.adapter(), &prepared, || {
+            crate::commands::attention::mark_attention(target_node_id, app);
+        })
+    })
+}
+
 /// Hand the text selected in one node's terminal over to another **running**
 /// node: stage it in the target's PTY input box and submit it. The
 /// existing-node sibling of `commands::agent::spawn_handover_agent`, and the
@@ -432,24 +452,8 @@ pub async fn handover_to_agent(
     text: String,
     mesh_id: Option<i64>,
 ) -> Result<Option<String>, String> {
-    let app_data_dir = crate::preferences::app_data_dir();
     crate::commands::run_blocking("handover_to_agent", move || {
-        let prepared = prepare_existing_node_handover(
-            target_node_id,
-            &text,
-            mesh_id,
-            app_data_dir.as_deref(),
-        )?;
-        deliver_prepared_handover(prepared, |prompt| {
-            use crate::agent::prompt_delivery::PreparedPrompt;
-            let node =
-                db::get_agent_node_by_id(target_node_id).map_err(|error| error.to_string())?;
-            let provider = crate::agent::provider::resolve_node_provider(&node);
-            let prepared = PreparedPrompt::for_adapter(target_node_id, provider.adapter(), prompt);
-            deliver_handover_prompt(&PROCESS_REGISTRY, provider.adapter(), &prepared, || {
-                crate::commands::attention::mark_attention(target_node_id, &app);
-            })
-        })
+        handover_to_node_blocking(&app, target_node_id, text, mesh_id)
     })
     .await
 }

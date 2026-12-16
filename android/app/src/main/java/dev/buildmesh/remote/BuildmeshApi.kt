@@ -53,13 +53,22 @@ class ApiException(val status: Int, message: String) : IOException(message) {
     val credentialRefused get() = sessionRejected || status == 403
 }
 
+interface ChatBackend {
+    suspend fun roomMessages(meshId: Long): List<RoomMessage>
+    suspend fun sendRoomMessage(meshId: Long, text: String, recipients: List<RoomRecipient>): RoomSendOutcome
+    suspend fun companionTask(): JsonObject?
+    suspend fun cancelCompanion(id: String)
+    suspend fun respondCompanion(id: String, revision: Long, approved: Boolean)
+    suspend fun meshGitHubUrl(meshId: Long): String?
+}
+
 class BuildmeshApi(
     origin: String,
     private val root: ByteArray? = null,
     initialCookie: String = "",
     private val persist: (DeviceSession) -> Unit = {},
     client: OkHttpClient? = null,
-) {
+) : ChatBackend {
     val origin = origin.trimEnd('/')
     private val base = this.origin.toHttpUrl()
     @Volatile private var credential = initialCookie
@@ -185,6 +194,21 @@ class BuildmeshApi(
         val body = inputBody(sequence)
         post("/api/nodes/$id/input", body)
     }
+
+    override suspend fun roomMessages(meshId: Long): List<RoomMessage> = readRoomMessages(get("/api/meshes/$meshId/room"))
+
+    override suspend fun sendRoomMessage(meshId: Long, text: String, recipients: List<RoomRecipient>): RoomSendOutcome =
+        readRoomSendOutcome(post("/api/meshes/$meshId/room/messages", roomSendBody(text, recipients)))
+
+    override suspend fun companionTask(): JsonObject? = get("/api/companion") as? JsonObject
+
+    override suspend fun cancelCompanion(id: String) { post("/api/companion/$id/cancel", JsonObject(emptyMap())) }
+
+    override suspend fun respondCompanion(id: String, revision: Long, approved: Boolean) {
+        post("/api/companion/$id/respond", companionRespondBody(revision, approved))
+    }
+
+    override suspend fun meshGitHubUrl(meshId: Long): String? = readMeshGitHubUrl(get("/api/meshes/$meshId/github-url"))
 
     fun close() {
         http.dispatcher.cancelAll()

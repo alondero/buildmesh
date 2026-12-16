@@ -272,6 +272,9 @@ pub fn run() {
             commands::companion::companion_cancel_task,
             commands::companion::companion_respond_confirmation,
             commands::companion::companion_save_settings,
+            commands::mesh_room::mesh_room_list,
+            commands::mesh_room::mesh_room_post,
+            commands::mesh_room::mesh_room_send,
             // Agent Node (issue #490: renamed from `*_session` to `*_agent_node`).
             commands::agent_node::create_agent_node,
             commands::agent_node::list_agent_nodes,

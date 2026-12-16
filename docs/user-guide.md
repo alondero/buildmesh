@@ -408,9 +408,21 @@ latest message in a visible window; leaving while scrolled up keeps the
 count. **Recap** in the header opens
 the same summary for the last hour, today or the last 24 hours.
 
-The desktop keeps the latest 300 messages per Mesh on this device. Node names
+The conversation is stored by the desktop app rather than by one window: it
+keeps the latest 300 messages per Mesh, and a message sent from the Android
+app appears here while one sent here appears there. Node names
 in messages stay current: renaming a node updates its earlier messages, and
 once a node is archived or deleted its messages stay but show the name muted.
+Read state is per device: the **New** line and the unread count follow the
+device you are reading on.
+
+The Android app shows the same conversation. Open a Mesh, choose **Chat**, and
+the header counts, the Activity / Needs you / Pull requests tabs, the Team
+list, the message, pull request, question and status rows, and the recap are
+the ones you see here. The message box works the same way: `@` opens the
+mention menu, the footer shows who will receive the message, and Companion's
+steps, confirmation and cancellation are answered from the phone. A file path
+opens that node's changed files, since the phone has no editor.
 
 Messages go to Companion by default. Ask it how the Mesh is getting on, to
 investigate a report, direct an existing node, or spawn a Worktree Node for a

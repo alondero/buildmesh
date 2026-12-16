@@ -78,6 +78,10 @@ sealed interface FeedEvent {
     /** The desktop cleared a node's person-needed state. */
     data class Cleared(val nodeId: Long) : FeedEvent
 
+    data class RoomUpdated(val meshId: Long) : FeedEvent
+
+    data class CompanionUpdated(val task: JsonObject?) : FeedEvent
+
     /** Any other feed frame. */
     data class Other(val type: String) : FeedEvent
 }
@@ -99,6 +103,8 @@ fun parseFeedEvent(text: String): FeedEvent {
             message = frame.text("message"),
         )
         "attention-cleared" -> FeedEvent.Cleared(frame.number("session_id"))
+        "mesh-room-updated" -> FeedEvent.RoomUpdated(frame.number("mesh_id"))
+        "companion-task-updated" -> FeedEvent.CompanionUpdated(frame.objectAt("task"))
         else -> FeedEvent.Other(frame.text("type"))
     }
 }

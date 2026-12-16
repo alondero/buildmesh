@@ -1,0 +1,252 @@
+use rusqlite::{params, Connection, OptionalExtension};
+use std::error::Error;
+
+use crate::models::{RoomEvent, RoomMessage, RoomMessageKind};
+
+use super::{read_conn, write_conn, SqlResult};
+
+#[cfg(test)]
+#[path = "mesh_room_tests.rs"]
+mod tests;
+
+pub const ROOM_RETENTION: usize = 300;
+
+pub const ROOM_MESSAGE_ID_MAX_BYTES: usize = 200;
+
+pub const ROOM_TEXT_MAX_BYTES: usize = 64 * 1024;
+
+pub(crate) const MESH_ROOM_DDL: &str = "
+    CREATE TABLE IF NOT EXISTS mesh_room_messages (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        mesh_id INTEGER NOT NULL,
+        message_id TEXT NOT NULL,
+        author TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        text TEXT NOT NULL,
+        at INTEGER NOT NULL,
+        node_id INTEGER,
+        recipient TEXT,
+        recipient_node_id INTEGER,
+        receipt TEXT,
+        event TEXT,
+        status TEXT,
+        choices TEXT,
+        request_key TEXT,
+        pr TEXT,
+        circuit TEXT,
+        UNIQUE (mesh_id, message_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_mesh_room_messages_mesh_at
+        ON mesh_room_messages(mesh_id, at, id);
+";
+
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct RoomAppendOutcome {
+    pub changed: bool,
+    pub dropped: Vec<String>,
+}
+
+pub fn append_room_message(
+    mesh_id: i64,
+    message: &RoomMessage,
+    replace: bool,
+    drop_ids: &[String],
+) -> SqlResult<RoomAppendOutcome> {
+    let db = write_conn();
+    append_room_message_inner(&db, mesh_id, message, replace, drop_ids)
+}
+
+pub(crate) fn append_room_message_inner(
+    conn: &Connection,
+    mesh_id: i64,
+    message: &RoomMessage,
+    replace: bool,
+    drop_ids: &[String],
+) -> SqlResult<RoomAppendOutcome> {
+    let tx = conn.unchecked_transaction()?;
+    let known = !replace
+        && tx
+            .query_row(
+                "SELECT 1 FROM mesh_room_messages WHERE mesh_id = ?1 AND message_id = ?2",
+                params![mesh_id, message.id],
+                |_| Ok(()),
+            )
+            .optional()?
+            .is_some();
+
+    let mut dropped = Vec::new();
+    for id in drop_ids {
+        let removed = tx.execute(
+            "DELETE FROM mesh_room_messages WHERE mesh_id = ?1 AND message_id = ?2",
+            params![mesh_id, id],
+        )?;
+        if removed > 0 {
+            dropped.push(id.clone());
+        }
+    }
+
+    if known {
+        tx.commit()?;
+        return Ok(RoomAppendOutcome {
+            changed: !dropped.is_empty(),
+            dropped,
+        });
+    }
+
+    tx.execute(
+        "DELETE FROM mesh_room_messages WHERE mesh_id = ?1 AND message_id = ?2",
+        params![mesh_id, message.id],
+    )?;
+    tx.execute(
+        "INSERT INTO mesh_room_messages (
+            mesh_id, message_id, author, kind, text, at, node_id, recipient,
+            recipient_node_id, receipt, event, status, choices, request_key, pr, circuit
+        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
+        params![
+            mesh_id,
+            message.id,
+            message.author,
+            message.kind.as_str(),
+            message.text,
+            message.at,
+            message.node_id,
+            message.recipient,
+            message.recipient_node_id,
+            message.receipt,
+            message.event.map(RoomEvent::as_str),
+            message.status,
+            to_json(&message.choices)?,
+            message.request_key,
+            to_json(&message.pr)?,
+            to_json(&message.circuit)?,
+        ],
+    )?;
+    tx.execute(
+        "DELETE FROM mesh_room_messages
+         WHERE mesh_id = ?1
+           AND id NOT IN (
+               SELECT id FROM mesh_room_messages
+               WHERE mesh_id = ?1
+               ORDER BY at DESC, id DESC
+               LIMIT ?2
+           )",
+        params![mesh_id, ROOM_RETENTION as i64],
+    )?;
+    tx.commit()?;
+    Ok(RoomAppendOutcome {
+        changed: true,
+        dropped,
+    })
+}
+
+pub fn list_room_messages(mesh_id: i64) -> SqlResult<Vec<RoomMessage>> {
+    let conn = read_conn()?;
+    list_room_messages_inner(&conn, mesh_id)
+}
+
+pub(crate) fn list_room_messages_inner(
+    conn: &Connection,
+    mesh_id: i64,
+) -> SqlResult<Vec<RoomMessage>> {
+    let mut stmt = conn.prepare(
+        "SELECT message_id, author, kind, text, at, node_id, recipient, recipient_node_id,
+                receipt, event, status, choices, request_key, pr, circuit
+         FROM mesh_room_messages
+         WHERE mesh_id = ?1
+         ORDER BY at ASC, id ASC",
+    )?;
+    let rows = stmt.query_map(params![mesh_id], row_message)?;
+    rows.collect()
+}
+
+pub fn room_message(mesh_id: i64, message_id: &str) -> SqlResult<Option<RoomMessage>> {
+    let conn = read_conn()?;
+    room_message_inner(&conn, mesh_id, message_id)
+}
+
+pub(crate) fn room_message_inner(
+    conn: &Connection,
+    mesh_id: i64,
+    message_id: &str,
+) -> SqlResult<Option<RoomMessage>> {
+    conn.query_row(
+        "SELECT message_id, author, kind, text, at, node_id, recipient, recipient_node_id,
+                receipt, event, status, choices, request_key, pr, circuit
+         FROM mesh_room_messages
+         WHERE mesh_id = ?1 AND message_id = ?2",
+        params![mesh_id, message_id],
+        row_message,
+    )
+    .optional()
+}
+
+pub(crate) fn delete_room_messages_for_mesh_inner(
+    conn: &Connection,
+    mesh_id: i64,
+) -> SqlResult<usize> {
+    conn.execute(
+        "DELETE FROM mesh_room_messages WHERE mesh_id = ?1",
+        params![mesh_id],
+    )
+}
+
+fn row_message(row: &rusqlite::Row<'_>) -> rusqlite::Result<RoomMessage> {
+    let kind: String = row.get(2)?;
+    let event: Option<String> = row.get(9)?;
+    let choices: Option<String> = row.get(11)?;
+    let pr: Option<String> = row.get(13)?;
+    let circuit: Option<String> = row.get(14)?;
+    Ok(RoomMessage {
+        id: row.get(0)?,
+        author: row.get(1)?,
+        kind: parse_enum(2, &kind, RoomMessageKind::parse)?,
+        text: row.get(3)?,
+        at: row.get(4)?,
+        node_id: row.get(5)?,
+        recipient: row.get(6)?,
+        recipient_node_id: row.get(7)?,
+        receipt: row.get(8)?,
+        event: event
+            .as_deref()
+            .map(|value| parse_enum(9, value, RoomEvent::parse))
+            .transpose()?,
+        status: row.get(10)?,
+        choices: from_json(11, choices)?,
+        request_key: row.get(12)?,
+        pr: from_json(13, pr)?,
+        circuit: from_json(14, circuit)?,
+    })
+}
+
+fn to_json<T: serde::Serialize>(value: &Option<T>) -> rusqlite::Result<Option<String>> {
+    value
+        .as_ref()
+        .map(serde_json::to_string)
+        .transpose()
+        .map_err(|error| rusqlite::Error::ToSqlConversionFailure(Box::new(error)))
+}
+
+fn from_json<T: serde::de::DeserializeOwned>(
+    index: usize,
+    value: Option<String>,
+) -> rusqlite::Result<Option<T>> {
+    value
+        .map(|text| serde_json::from_str(&text))
+        .transpose()
+        .map_err(|error| conversion_error(index, error))
+}
+
+fn parse_enum<T>(
+    index: usize,
+    value: &str,
+    parse: impl FnOnce(&str) -> Option<T>,
+) -> rusqlite::Result<T> {
+    parse(value).ok_or_else(|| conversion_error(index, format!("unknown room value '{value}'")))
+}
+
+fn conversion_error(
+    index: usize,
+    cause: impl Into<Box<dyn Error + Send + Sync>>,
+) -> rusqlite::Error {
+    rusqlite::Error::FromSqlConversionFailure(index, rusqlite::types::Type::Text, cause.into())
+}

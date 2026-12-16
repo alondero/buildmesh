@@ -9,6 +9,7 @@ import { bridgeHeaders } from './test-bridge-auth.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const appId = 'dev.buildmesh.remote.live';
+const ownerUser = '0';
 const usage = 'node scripts/check-android-live.mjs --device SERIAL --origin https://LAN-IP:2992 [--bridge http://127.0.0.1:2991] [--http http://127.0.0.1:2992]';
 
 export function liveOptions(args) {
@@ -37,6 +38,40 @@ export function liveResult(output) {
   return { deviceId: Number.isSafeInteger(deviceId) && deviceId > 0 ? deviceId : null, passed: /\bOK \(1 test\)/.test(output) && !/FAILURES!!!|INSTRUMENTATION_FAILED/.test(output) };
 }
 
+function forceStopDevice(device) {
+  for (const id of [appId, `${appId}.test`]) {
+    try {
+      execFileSync('adb', ['-s', device, 'shell', 'am', 'force-stop', '--user', ownerUser, id], { cwd: root, timeout: 30000, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+    } catch {
+      continue;
+    }
+  }
+}
+
+async function runInstrumentation(options, log, onChatReady) {
+  let output = '';
+  let ready = false;
+  const collect = (chunk) => {
+    output += chunk.toString();
+    if (!ready && /INSTRUMENTATION_STATUS: buildmeshChatReady=1/.test(output)) {
+      ready = true;
+      Promise.resolve(onChatReady()).catch(() => {});
+    }
+  };
+  const code = await runGuarded({
+    minutes: 4,
+    killGraceSeconds: 10,
+    label: 'Live Android instrumentation',
+    command: ['adb', '-s', options.device, 'shell', 'am', 'instrument', '--user', ownerUser, '-w', '-r', '-e', 'class', 'dev.buildmesh.remote.LiveDesktopTest', `${appId}.test/androidx.test.runner.AndroidJUnitRunner`],
+    cwd: root,
+    env: process.env,
+    log,
+    output: collect,
+  });
+  if (code !== 0) forceStopDevice(options.device);
+  return { code, output, ready };
+}
+
 async function main() {
   const options = liveOptions(process.argv.slice(2));
   const identity = randomUUID();
@@ -60,6 +95,7 @@ async function main() {
   let mesh;
   let installed = false;
   let setupComplete = false;
+  let lanEnabledByRun = false;
   let failure;
   const admin = async (route, method = 'GET') => {
     const response = await fetch(`${options.http}${route}`, { method, headers: { Cookie: cookie }, signal: AbortSignal.timeout(15000) });
@@ -70,8 +106,17 @@ async function main() {
   const cleanup = async (action) => { try { await action(); } catch (error) { cleanupErrors.push(error.message); } };
   try {
     if (adb('get-state').trim() !== 'device') throw new Error('The selected Android device is unavailable');
+    const exposureBefore = await invoke('get_network_status');
+    if (!exposureBefore.lan_exposure_enabled) {
+      await invoke('set_lan_exposure_enabled', { enabled: true });
+      lanEnabledByRun = true;
+    }
+    const exposure = await invoke('get_network_status');
+    const target = new URL(options.origin);
+    const served = exposure.exposed_interfaces.some(bind => bind.tls && bind.address === `${target.hostname}:${target.port}`);
+    if (!exposure.tls_active || !served) throw new Error(`The desktop is not serving ${options.origin} on the LAN (${exposure.exposed_interfaces.map(bind => bind.address).join(', ') || 'no exposed interface'})`);
     // Refuse to overwrite another live QA installation or its private session.
-    const packages = adb('shell', 'pm', 'list', 'packages', appId).trim().split(/\r?\n/);
+    const packages = adb('shell', 'pm', 'list', 'packages', '--user', ownerUser, appId).trim().split(/\r?\n/);
     for (const id of [appId, `${appId}.test`]) {
       if (packages.includes(`package:${id}`)) throw new Error(`Remove the previous ${id} QA installation before starting another run`);
     }
@@ -103,22 +148,32 @@ async function main() {
     const { root_fingerprint_sha256: fingerprint } = await certificate.json();
     if (!fingerprint) throw new Error('Desktop root CA fingerprint is unavailable');
     const { ticket } = await invoke('create_pairing_ticket');
-    const fixture = { meshId: mesh.id, nodeId: node.id, beforeDeviceIds: devices.map(device => device.id), marker: `BUILDMESH_LIVE_${Date.now()}`, invitation: `${options.origin}/#pair=${ticket}&ca=${encodeURIComponent(fingerprint)}` };
-    adb('install', path.join(root, 'android/app/build/outputs/apk/live/app-live.apk'));
+    const desktopMarker = `BUILDMESH_DESKTOP_${Date.now()}`;
+    const fixture = { meshId: mesh.id, nodeId: node.id, beforeDeviceIds: devices.map(device => device.id), marker: `BUILDMESH_LIVE_${Date.now()}`, desktopMarker, invitation: `${options.origin}/#pair=${ticket}&ca=${encodeURIComponent(fingerprint)}` };
+    adb('install', '--user', ownerUser, path.join(root, 'android/app/build/outputs/apk/live/app-live.apk'));
     installed = true;
-    adb('install', path.join(root, 'android/app/build/outputs/apk/androidTest/live/app-live-androidTest.apk'));
-    adb('shell', 'run-as', appId, 'mkdir', '-p', 'files');
+    adb('install', '--user', ownerUser, path.join(root, 'android/app/build/outputs/apk/androidTest/live/app-live-androidTest.apk'));
+    adb('shell', 'run-as', '--user', ownerUser, appId, 'mkdir', '-p', 'files');
     // Credentials travel through stdin into private app storage, never argv or a host file.
-    execFileSync('adb', ['-s', options.device, 'shell', '-T', `run-as ${appId} sh -c 'cat > files/live-desktop.json'`], { input: JSON.stringify(fixture), timeout: 15000, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+    execFileSync('adb', ['-s', options.device, 'shell', '-T', `run-as --user ${ownerUser} ${appId} sh -c 'cat > files/live-desktop.json'`], { input: JSON.stringify(fixture), timeout: 15000, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
     setupComplete = true;
-    const code = await runGuarded({ minutes: 3, killGraceSeconds: 5, label: 'Live Android acceptance', command: ['adb', '-s', options.device, 'shell', 'am', 'instrument', '-w', '-r', '-e', 'class', 'dev.buildmesh.remote.LiveDesktopTest', `${appId}.test/androidx.test.runner.AndroidJUnitRunner`], cwd: root, env: process.env, log });
-    const result = liveResult(readFileSync(log, 'utf8'));
+    let desktopPostError = null;
+    const run = await runInstrumentation(options, log, async () => {
+      try {
+        await invoke('mesh_room_send', { meshId: mesh.id, text: desktopMarker, recipients: [{ kind: 'node', nodeId: node.id }] });
+      } catch (error) {
+        desktopPostError = error;
+      }
+    });
+    const code = run.code;
+    const result = liveResult(run.output);
     nativeId = result.deviceId;
-    if (code !== 0 || !result.passed || !nativeId) throw new Error(`Live Android acceptance failed; see ${log}`);
+    if (code !== 0 || !result.passed || !nativeId) throw new Error(`Live Android acceptance failed${desktopPostError ? ` (desktop send: ${desktopPostError.message})` : ''}; see ${log}`);
     process.stdout.write(`Direct HTTPS Android acceptance: 1 passed; ${log}\n`);
   } catch (error) {
     failure = error;
   } finally {
+    if (lanEnabledByRun) await cleanup(() => invoke('set_lan_exposure_enabled', { enabled: false }));
     if (cookie && !controllerId) await cleanup(async () => {
       const controllers = (await admin('/admin/devices')).filter(device => device.label === controllerLabel);
       if (controllers.length !== 1) throw new Error('Unable to confirm the unfinished QA controller for revocation');
@@ -138,8 +193,8 @@ async function main() {
     });
     if (controllerId) await cleanup(() => admin(`/admin/devices/${controllerId}/revoke`, 'POST'));
     if (installed) {
-      await cleanup(() => { adb('uninstall', `${appId}.test`); });
-      await cleanup(() => { adb('uninstall', appId); });
+      await cleanup(() => { adb('uninstall', '--user', ownerUser, `${appId}.test`); });
+      await cleanup(() => { adb('uninstall', '--user', ownerUser, appId); });
     }
   }
   if (cleanupErrors.length) throw new Error(`${failure ? `${failure.message}; ` : ''}Live QA cleanup requires attention: ${cleanupErrors.join('; ')}`);

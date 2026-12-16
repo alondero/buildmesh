@@ -96,13 +96,63 @@ function scenario() {
     run(2001, 'completed', 30 * minute), run(2002, 'completed', 70 * minute), run(2003, 'failed', 95 * minute),
     run(2004, 'completed', 2.2 * hour), run(2005, 'running', 5 * minute),
   ] }] : []);
-  mock.on('handover_to_agent', args => { window.__handovers.push(args); return null; });
-  mock.on('companion_execute_prompt', ({ prompt, meshId }) => {
-    window.__companionPrompts.push(prompt);
-    return { id: `task-${window.__companionPrompts.length}`, revision: 1, generation: 1, mesh_id: meshId, prompt, status: 'completed', steps: [],
-      confirmation: null, navigation: null, error: null,
-      response: 'Two nodes need you:\n\n1. [diff-panel-refactor](buildmesh://node/2) is asking where hunk splitting should live\n2. [flaky-pty-test](buildmesh://node/6) failed again; I recommend filing an issue rather than retrying' };
-  });
+  const rooms = new Map();
+  const listRoom = meshId => [...(rooms.get(meshId) ?? [])].sort((a, b) => a.at - b.at);
+  const emitRoom = (meshId, message, dropped) => mock.emit('mesh-room-message', { meshId, message, dropped });
+  const postRoom = (meshId, message, replace, dropIds) => {
+    const messages = rooms.get(meshId) ?? [];
+    const known = !replace && messages.some(m => m.id === message.id);
+    const dropped = [];
+    for (const id of dropIds ?? []) {
+      const index = messages.findIndex(m => m.id === id);
+      if (index === -1) continue;
+      messages.splice(index, 1);
+      dropped.push(id);
+    }
+    if (known) {
+      const changed = dropped.length > 0;
+      rooms.set(meshId, messages);
+      if (changed) emitRoom(meshId, message, dropped);
+      return { changed, dropped };
+    }
+    const existing = messages.findIndex(m => m.id === message.id);
+    if (existing !== -1) messages.splice(existing, 1);
+    messages.push(message);
+    if (messages.length > 300) {
+      messages.sort((a, b) => b.at - a.at);
+      messages.length = 300;
+    }
+    rooms.set(meshId, messages);
+    emitRoom(meshId, message, dropped);
+    return { changed: true, dropped };
+  };
+  let userSeq = 0;
+  let taskSeq = 0;
+  const sendRoom = ({ meshId, text, recipients }) => {
+    const body = String(text ?? '').trim();
+    const failures = [];
+    let companionTask;
+    for (const recipient of recipients ?? []) {
+      if (recipient.kind === 'assistant') {
+        window.__companionPrompts.push(body);
+        const task = { id: `task-${++taskSeq}`, revision: 1, generation: 1, mesh_id: meshId, prompt: body, status: 'completed', steps: [],
+          confirmation: null, navigation: null, error: null,
+          response: 'Two nodes need you:\n\n1. [diff-panel-refactor](buildmesh://node/2) is asking where hunk splitting should live\n2. [flaky-pty-test](buildmesh://node/6) failed again; I recommend filing an issue rather than retrying' };
+        companionTask = task;
+        postRoom(meshId, { id: `prompt/${task.id}`, at: Date.now(), author: 'You', kind: 'user', text: body, recipient: 'Companion' }, false, []);
+        postRoom(meshId, { id: `companion/${task.id}/1`, at: Date.now(), author: 'Companion', kind: 'assistant', text: task.response }, false, []);
+        continue;
+      }
+      const node = nodes.find(n => n.id === recipient.nodeId && n.mesh_id === meshId);
+      if (!node) { failures.push({ target: `Node ${recipient.nodeId}`, nodeId: recipient.nodeId, message: 'The selected node is no longer in this mesh.' }); continue; }
+      window.__handovers.push({ targetNodeId: node.id, text: body, meshId });
+      postRoom(meshId, { id: `user-${Date.now()}-${++userSeq}`, at: Date.now(), author: 'You', kind: 'user', text: body, recipient: node.name, recipientNodeId: node.id }, false, []);
+    }
+    return companionTask ? { failures, companionTask } : { failures };
+  };
+  mock.on('mesh_room_list', ({ meshId }) => listRoom(meshId));
+  mock.on('mesh_room_post', ({ meshId, message, replace, dropIds }) => postRoom(meshId, message, replace, dropIds));
+  mock.on('mesh_room_send', sendRoom);
 }
 
 export default async function ({ page }) {

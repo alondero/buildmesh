@@ -10,7 +10,7 @@ use crate::diagnostics::ipc::IpcEmitter;
 use serde::{Deserialize, Serialize};
 use std::net::SocketAddr;
 use subtle::ConstantTimeEq;
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
 use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt, BufStream};
 use tokio::net::{TcpListener, TcpStream};
 
@@ -364,6 +364,12 @@ fn dispatch_invoke(body: &str, app: Option<&AppHandle>) -> String {
             Ok(app) => handle_spawn_handover_agent(&rpc_req.args, app),
             Err(error) => JsonRpcResponse::error(&error),
         },
+        "mesh_room_send" => match owned_app(app) {
+            Ok(app) => handle_mesh_room_send(&rpc_req.args, app),
+            Err(error) => JsonRpcResponse::error(&error),
+        },
+        "get_network_status" => handle_get_network_status(),
+        "set_lan_exposure_enabled" => handle_set_lan_exposure_enabled(&rpc_req.args),
         _ => JsonRpcResponse::error(&format!("Unknown command: {}", rpc_req.cmd)),
     }
 }
@@ -981,6 +987,51 @@ fn handle_get_root_token() -> String {
     match crate::db::get_or_create_root_token() {
         Ok(token) => JsonRpcResponse::success(&serde_json::json!({ "token": token })),
         Err(e) => JsonRpcResponse::error(&e.to_string()),
+    }
+}
+
+fn handle_mesh_room_send(args: &serde_json::Value, app: AppHandle) -> String {
+    let mesh_id = args.get("meshId").and_then(|value| value.as_i64());
+    let text = args.get("text").and_then(|value| value.as_str());
+    let recipients = args
+        .get("recipients")
+        .map(|value| serde_json::from_value::<Vec<crate::models::RoomRecipient>>(value.clone()));
+    let (Some(mesh_id), Some(text), Some(Ok(recipients))) = (mesh_id, text, recipients) else {
+        return JsonRpcResponse::error("mesh_room_send needs meshId, text and recipients");
+    };
+    let companion = app
+        .state::<crate::companion::CompanionState>()
+        .inner()
+        .clone();
+    let result = tauri::async_runtime::block_on(crate::services::mesh_room::send(
+        &app,
+        &companion,
+        mesh_id,
+        text.to_string(),
+        recipients,
+    ));
+    match result {
+        Ok(outcome) => JsonRpcResponse::success(&outcome),
+        Err(error) => JsonRpcResponse::error(&error.to_string()),
+    }
+}
+
+fn handle_get_network_status() -> String {
+    match tauri::async_runtime::block_on(crate::commands::network::get_network_status()) {
+        Ok(status) => JsonRpcResponse::success(&status),
+        Err(error) => JsonRpcResponse::error(&error),
+    }
+}
+
+fn handle_set_lan_exposure_enabled(args: &serde_json::Value) -> String {
+    let Some(enabled) = args.get("enabled").and_then(|value| value.as_bool()) else {
+        return JsonRpcResponse::error("set_lan_exposure_enabled needs enabled");
+    };
+    match tauri::async_runtime::block_on(crate::commands::network::set_lan_exposure_enabled(
+        enabled,
+    )) {
+        Ok(()) => JsonRpcResponse::success(&serde_json::json!({ "enabled": enabled })),
+        Err(error) => JsonRpcResponse::error(&error),
     }
 }
 

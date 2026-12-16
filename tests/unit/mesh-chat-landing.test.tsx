@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { MeshChat } from '../../src/components/Mesh/MeshChat';
 import { reportRepositoryActivity } from '../../src/components/Mesh/chat/useRoomActivity';
@@ -14,14 +14,38 @@ import { useAgentNodeStore } from '../../src/stores/agentNodeStore';
 import { useUIStore } from '../../src/stores/uiStore';
 import { seedAgentNodes } from './helpers/seedAgentNodes';
 import { makeAgentNode } from './helpers/makeAgentNode';
+import { createFakeRoomBackend, type FakeRoomBackend } from './helpers/fakeRoomBackend';
 import type { Mesh } from '../../src/types/generated/Mesh';
 import type { AgentNode } from '../../src/types/generated/AgentNode';
 import type { CompanionTask } from '../../src/types/generated/CompanionTask';
+import type { RoomRecipient } from '../../src/types/generated/RoomRecipient';
 
-const handoverToAgent = vi.hoisted(() => vi.fn(async () => null as string | null));
-vi.mock('../../src/lib/tauri/agent', async importOriginal => ({
-  ...(await importOriginal<typeof import('../../src/lib/tauri/agent')>()),
-  handoverToAgent,
+const room = vi.hoisted(() => {
+  const state = {
+    backend: null as FakeRoomBackend | null,
+    listRoomMessages: vi.fn(),
+    postRoomMessage: vi.fn(),
+    sendRoomMessage: vi.fn(),
+    listen: vi.fn(),
+  };
+  state.listRoomMessages.mockImplementation((meshId: number) =>
+    state.backend ? state.backend.listRoomMessages(meshId) : Promise.resolve([]));
+  state.postRoomMessage.mockImplementation((meshId: number, message: RoomMessage, replace: boolean, dropIds: string[]) =>
+    state.backend ? state.backend.postRoomMessage(meshId, message, replace, dropIds) : Promise.resolve({ changed: false, dropped: [] }));
+  state.sendRoomMessage.mockImplementation((meshId: number, text: string, recipients: RoomRecipient[]) =>
+    state.backend ? state.backend.sendRoomMessage(meshId, text, recipients) : Promise.reject(new Error('Room backend not ready')));
+  state.listen.mockImplementation((event: string, handler: (event: { payload: unknown }) => void) =>
+    state.backend ? state.backend.listen(event, handler) : Promise.resolve(() => {}));
+  return state;
+});
+vi.mock('../../src/lib/tauri/meshRoom', () => ({
+  listRoomMessages: room.listRoomMessages,
+  postRoomMessage: room.postRoomMessage,
+  sendRoomMessage: room.sendRoomMessage,
+}));
+vi.mock('../../src/lib/tauri/eventListen', async importOriginal => ({
+  ...(await importOriginal<typeof import('../../src/lib/tauri/eventListen')>()),
+  listen: room.listen,
 }));
 vi.mock('../../src/lib/tauri/agentNode', async importOriginal => ({
   ...(await importOriginal<typeof import('../../src/lib/tauri/agentNode')>()),
@@ -37,10 +61,9 @@ vi.mock('../../src/lib/tauri/circuit', async importOriginal => ({
   ...(await importOriginal<typeof import('../../src/lib/tauri/circuit')>()),
   listCircuitsWithRuns,
 }));
-const executeCompanionPrompt = vi.hoisted(() => vi.fn());
 vi.mock('../../src/lib/tauri/companion', () => ({
   getCompanionTask: vi.fn(async () => null),
-  executeCompanionPrompt,
+  executeCompanionPrompt: vi.fn(),
   cancelCompanionTask: vi.fn(async () => {}),
   respondCompanionConfirmation: vi.fn(async () => {}),
 }));
@@ -51,6 +74,19 @@ vi.mock('../../src/lib/tauri/files', async importOriginal => ({
 }));
 const openUrl = vi.hoisted(() => vi.fn(async () => undefined));
 vi.mock('@tauri-apps/plugin-opener', () => ({ openUrl }));
+
+const { sendRoomMessage } = room;
+let backend: FakeRoomBackend;
+let stopWatching: (() => void) | undefined;
+
+function watch() {
+  stopWatching = watchMeshRooms();
+}
+
+afterEach(() => {
+  stopWatching?.();
+  stopWatching = undefined;
+});
 
 const HOUR = 60 * 60_000;
 const REPO = 'https://github.com/alondero/buildmesh';
@@ -86,20 +122,21 @@ const roomMessages = () => useMeshRooms.getState().rooms[1]?.messages ?? [];
 beforeEach(() => {
   localStorage.clear();
   resetPathInvalidatedCacheForTests();
+  backend = createFakeRoomBackend();
+  room.backend = backend;
+  room.listRoomMessages.mockClear();
+  room.postRoomMessage.mockClear();
+  room.sendRoomMessage.mockClear();
+  room.listen.mockClear();
   github.getOpenPrForNode.mockReset().mockResolvedValue({ pr: null, remote_state: 'github' });
   github.getRepoPulls.mockReset().mockResolvedValue({ items: [], completeness: { complete: true, reason: null }, next_cursor: null });
   github.getGitHubUrlForMesh.mockReset().mockResolvedValue(REPO);
   listCircuitsWithRuns.mockReset().mockResolvedValue([]);
-  handoverToAgent.mockReset().mockResolvedValue(null);
   openInEditor.mockReset().mockResolvedValue(undefined);
   openUrl.mockReset().mockResolvedValue(undefined);
-  executeCompanionPrompt.mockReset().mockImplementation(async (prompt: string, meshId?: number): Promise<CompanionTask> => ({
-    id: 'task-1', generation: 1, revision: 1, prompt, status: 'completed', steps: [], confirmation: null,
-    response: 'All six nodes are on track.', error: null, navigation: null, mesh_id: meshId,
-  }));
   useMeshStore.setState({ meshes: [mesh], meshesById: new Map([[1, mesh]]), selectedMeshId: 1 });
   useCompanionStore.setState({ task: null, visible: false, starting: false, error: null });
-  useMeshRooms.setState({ rooms: {}, nodeNames: {}, readAt: {}, openPrs: {} });
+  useMeshRooms.setState({ rooms: {}, readAt: {}, openPrs: {} });
   updateComposer(1, { draft: '', sending: false, error: '' });
   useUIStore.setState({ viewMode: 'chat', lastNonSingleMode: 'mesh' });
   seedAgentNodes(nodes());
@@ -107,13 +144,13 @@ beforeEach(() => {
 });
 
 describe('room events', () => {
-  it('attributes a merged pull request to the node that opened it, at the time it merged', () => {
-    reportPullRequest(nodes()[0], { number: 42, title: 'Fix the parser', url: `${REPO}/pull/42`, draft: false,
+  it('attributes a merged pull request to the node that opened it, at the time it merged', async () => {
+    await reportPullRequest(nodes()[0], { number: 42, title: 'Fix the parser', url: `${REPO}/pull/42`, draft: false,
       head_ref: 'fix', head_sha: '', head_repo_owner: '', head_repo_clone_url: '' });
     expect(useMeshRooms.getState().openPrs[2]?.number).toBe(42);
 
-    reportClosedPullRequest(1, { number: 42, title: 'Fix the parser', url: `${REPO}/pull/42`, author: 'alondero', mergedAt: '2026-12-14T09:30:00Z' });
-    reportClosedPullRequest(1, { number: 42, title: 'Fix the parser', url: `${REPO}/pull/42`, author: 'alondero', mergedAt: '2026-12-14T09:30:00Z' });
+    await reportClosedPullRequest(1, { number: 42, title: 'Fix the parser', url: `${REPO}/pull/42`, author: 'alondero', mergedAt: '2026-12-14T09:30:00Z' });
+    await reportClosedPullRequest(1, { number: 42, title: 'Fix the parser', url: `${REPO}/pull/42`, author: 'alondero', mergedAt: '2026-12-14T09:30:00Z' });
 
     const merged = roomMessages().filter(m => m.id === 'pr-merged/42');
     expect(merged).toHaveLength(1);
@@ -122,54 +159,54 @@ describe('room events', () => {
     expect(useMeshRooms.getState().openPrs[2]).toBeNull();
     expect(roomMessages().some(m => m.id === 'pr/2/42')).toBe(false);
 
-    reportPullRequest(nodes()[0], { number: 42, title: 'Fix the parser', url: `${REPO}/pull/42`, draft: false,
+    await reportPullRequest(nodes()[0], { number: 42, title: 'Fix the parser', url: `${REPO}/pull/42`, draft: false,
       head_ref: 'fix', head_sha: '', head_repo_owner: '', head_repo_clone_url: '' });
     expect(roomMessages().some(m => m.id === 'pr/2/42')).toBe(false);
   });
 
-  it('upgrades a pull request line saved by an earlier version and credits its node with the merge', () => {
-    postMessage(1, { id: 'pr/2/50', at: 1000, author: 'fix-terminal-blank', nodeId: 2, kind: 'node', text: 'Pull request #50 is open: Old line' });
-    reportPullRequest(nodes()[0], { number: 50, title: 'Old line', url: `${REPO}/pull/50`, draft: true,
+  it('upgrades a pull request line saved by an earlier version and credits its node with the merge', async () => {
+    await postMessage(1, { id: 'pr/2/50', at: 1000, author: 'fix-terminal-blank', nodeId: 2, kind: 'node', text: 'Pull request #50 is open: Old line' });
+    await reportPullRequest(nodes()[0], { number: 50, title: 'Old line', url: `${REPO}/pull/50`, draft: true,
       head_ref: 'fix', head_sha: '', head_repo_owner: '', head_repo_clone_url: '' });
     expect(roomMessages().find(m => m.id === 'pr/2/50')).toMatchObject({ at: 1000, pr: { number: 50, state: 'open', draft: true } });
 
-    reportPullRequest(nodes()[0], { number: 50, title: 'Old line', url: `${REPO}/pull/50`, draft: false,
+    await reportPullRequest(nodes()[0], { number: 50, title: 'Old line', url: `${REPO}/pull/50`, draft: false,
       head_ref: 'fix', head_sha: '', head_repo_owner: '', head_repo_clone_url: '' });
     expect(roomMessages().filter(m => m.id === 'pr/2/50')).toMatchObject([{ at: 1000, pr: { draft: false } }]);
 
-    postMessage(1, { id: 'pr/3/51', at: 1000, author: 'diff-panel-refactor', nodeId: 3, kind: 'node', text: 'Pull request #51 is open: Never upgraded' });
-    reportClosedPullRequest(1, { number: 51, title: 'Never upgraded', url: `${REPO}/pull/51`, author: 'alondero', mergedAt: '2026-12-14T09:30:00Z' });
+    await postMessage(1, { id: 'pr/3/51', at: 1000, author: 'diff-panel-refactor', nodeId: 3, kind: 'node', text: 'Pull request #51 is open: Never upgraded' });
+    await reportClosedPullRequest(1, { number: 51, title: 'Never upgraded', url: `${REPO}/pull/51`, author: 'alondero', mergedAt: '2026-12-14T09:30:00Z' });
     expect(roomMessages().find(m => m.id === 'pr-merged/51')).toMatchObject({ nodeId: 3, kind: 'node' });
 
-    postMessage(1, { id: 'pr/2/51', at: 1000, author: 'fix-terminal-blank', nodeId: 2, kind: 'node', text: 'Pull request #51 is open: Same branch' });
-    reportClosedPullRequest(1, { number: 51, title: 'Never upgraded', url: `${REPO}/pull/51`, author: 'alondero', mergedAt: '2026-12-14T09:30:00Z' });
+    await postMessage(1, { id: 'pr/2/51', at: 1000, author: 'fix-terminal-blank', nodeId: 2, kind: 'node', text: 'Pull request #51 is open: Same branch' });
+    await reportClosedPullRequest(1, { number: 51, title: 'Never upgraded', url: `${REPO}/pull/51`, author: 'alondero', mergedAt: '2026-12-14T09:30:00Z' });
     expect(roomMessages().map(m => m.id).filter(id => id.endsWith('/51'))).toEqual(['pr-merged/51']);
   });
 
-  it('reports a merge nobody in the mesh opened under its GitHub author', () => {
-    reportClosedPullRequest(1, { number: 7, title: 'Dependabot bump', url: `${REPO}/pull/7`, author: 'dependabot', mergedAt: '2026-12-14T09:30:00Z' });
+  it('reports a merge nobody in the mesh opened under its GitHub author', async () => {
+    await reportClosedPullRequest(1, { number: 7, title: 'Dependabot bump', url: `${REPO}/pull/7`, author: 'dependabot', mergedAt: '2026-12-14T09:30:00Z' });
     expect(roomMessages().find(m => m.id === 'pr-merged/7')).toMatchObject({ author: 'dependabot', kind: 'system', nodeId: undefined });
   });
 
-  it('reports a pull request closed without merging only when one of the mesh\'s nodes raised it', () => {
-    reportClosedPullRequest(1, { number: 8, title: 'Someone else', url: `${REPO}/pull/8`, author: 'stranger', mergedAt: null });
+  it('reports a pull request closed without merging only when one of the mesh\'s nodes raised it', async () => {
+    await reportClosedPullRequest(1, { number: 8, title: 'Someone else', url: `${REPO}/pull/8`, author: 'stranger', mergedAt: null });
     expect(roomMessages()).toHaveLength(0);
 
-    reportPullRequest(nodes()[1], { number: 9, title: 'Abandoned', url: `${REPO}/pull/9`, draft: false,
+    await reportPullRequest(nodes()[1], { number: 9, title: 'Abandoned', url: `${REPO}/pull/9`, draft: false,
       head_ref: 'x', head_sha: '', head_repo_owner: '', head_repo_clone_url: '' });
-    reportClosedPullRequest(1, { number: 9, title: 'Abandoned', url: `${REPO}/pull/9`, author: 'alondero', mergedAt: null }, 5000);
+    await reportClosedPullRequest(1, { number: 9, title: 'Abandoned', url: `${REPO}/pull/9`, author: 'alondero', mergedAt: null }, 5000);
     expect(roomMessages().find(m => m.id === 'pr-closed/9')).toMatchObject({ nodeId: 3, at: 5000, pr: { state: 'closed' } });
   });
 
-  it('records a question with the answers and the identity of the request', () => {
-    const unwatch = watchMeshRooms();
-    try {
-      act(() => seedAgentNodes(nodes({ 3: { status: 'awaiting_input', lifecycle: question(3, '2026-12-14T10:00:00Z') } })));
+  it('records a question with the answers and the identity of the request', async () => {
+    watch();
+    act(() => seedAgentNodes(nodes({ 3: { status: 'awaiting_input', lifecycle: question(3, '2026-12-14T10:00:00Z') } })));
+    await waitFor(() => {
       const asked = roomMessages().find(m => m.nodeId === 3 && m.event === 'question');
       expect(asked).toMatchObject({ status: 'awaiting_input', choices: ['Existing parser', 'New parser'],
         requestKey: 'question_requested@2026-12-14T10:00:00Z', text: 'Which parser should I use?\n- Existing parser\n- New parser' });
-      expect(roomMessages().find(m => m.nodeId === 2)).toMatchObject({ event: 'status', status: 'running' });
-    } finally { unwatch(); }
+    });
+    await waitFor(() => expect(roomMessages().find(m => m.nodeId === 2)).toMatchObject({ event: 'status', status: 'running' }));
   });
 
   it('counts unread news, not status lines or the user\'s own messages, and nothing before the first visit', () => {
@@ -209,7 +246,7 @@ describe('repository activity', () => {
     await reportRepositoryActivity(1, () => true, now);
 
     expect(github.getRepoPulls).toHaveBeenCalledWith(1, 'closed');
-    expect(roomMessages().map(m => m.id).sort()).toEqual(['circuit/1/completed', 'circuit/2/failed', 'pr-merged/10']);
+    await waitFor(() => expect(roomMessages().map(m => m.id).sort()).toEqual(['circuit/1/completed', 'circuit/2/failed', 'pr-merged/10']));
     expect(roomMessages().find(m => m.id === 'circuit/1/completed')?.at).toBe(Date.parse('2026-12-14T10:00:00Z'));
   });
 
@@ -217,7 +254,7 @@ describe('repository activity', () => {
     github.getRepoPulls.mockRejectedValue(new Error('origin is not a GitHub repository'));
     listCircuitsWithRuns.mockResolvedValue([{ circuit: { name: 'Issue loop' }, runs: [{ run: { id: 5, state: 'completed', updated_at: '2026-12-14T11:00:00Z' }, steps: [] }] }]);
     await reportRepositoryActivity(1, () => true, now);
-    expect(roomMessages().map(m => m.id)).toEqual(['circuit/5/completed']);
+    await waitFor(() => expect(roomMessages().map(m => m.id)).toEqual(['circuit/5/completed']));
   });
 
   it('drops a result that arrives after the conversation closed', async () => {
@@ -240,7 +277,9 @@ describe('team roster', () => {
     github.getOpenPrForNode.mockImplementation(async (nodeId: number) => ({ remote_state: 'github',
       pr: nodeId === 2 ? { number: 42, title: 'Fix the parser', url: `${REPO}/pull/42`, draft: false, head_ref: '', head_sha: '', head_repo_owner: '', head_repo_clone_url: '' } : null }));
     render(<MeshChat />);
-    act(() => postMessage(1, { id: 'transcript/2/a', at: Date.now(), author: 'fix-terminal-blank', nodeId: 2, kind: 'node', event: 'transcript', text: '## Done\nRepainted the terminal.' }));
+    await act(async () => {
+      await postMessage(1, { id: 'transcript/2/a', at: Date.now(), author: 'fix-terminal-blank', nodeId: 2, kind: 'node', event: 'transcript', text: '## Done\nRepainted the terminal.' });
+    });
     const team = screen.getByRole('complementary', { name: 'Mesh team' });
     const row = within(team).getByTestId('chat-roster-node-2');
     expect(within(row).getByText('Done')).toBeTruthy();
@@ -249,10 +288,11 @@ describe('team roster', () => {
   });
 
   it('narrows the conversation to a member and sends untagged messages to them', async () => {
+    watch();
     render(<MeshChat />);
-    act(() => {
-      postMessage(1, { id: 'a', at: Date.now() - 2000, author: 'fix-terminal-blank', nodeId: 2, kind: 'node', text: 'From the terminal fix' });
-      postMessage(1, { id: 'b', at: Date.now() - 1000, author: 'diff-panel-refactor', nodeId: 3, kind: 'node', text: 'From the diff panel' });
+    await act(async () => {
+      await postMessage(1, { id: 'a', at: Date.now() - 2000, author: 'fix-terminal-blank', nodeId: 2, kind: 'node', text: 'From the terminal fix' });
+      await postMessage(1, { id: 'b', at: Date.now() - 1000, author: 'diff-panel-refactor', nodeId: 3, kind: 'node', text: 'From the diff panel' });
     });
     fireEvent.click(screen.getByRole('button', { name: 'Conversation with fix-terminal-blank' }));
 
@@ -262,8 +302,8 @@ describe('team roster', () => {
 
     fireEvent.change(inputBox(), { target: { value: 'Ship it.' } });
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
-    await waitFor(() => expect(handoverToAgent).toHaveBeenCalledWith(2, 'Ship it.', 1));
-    expect(executeCompanionPrompt).not.toHaveBeenCalled();
+    await waitFor(() => expect(sendRoomMessage).toHaveBeenCalledTimes(1));
+    expect(sendRoomMessage).toHaveBeenCalledWith(1, 'Ship it.', [{ kind: 'node', nodeId: 2 }]);
     expect(await within(log()).findByText('Ship it.')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Close conversation with fix-terminal-blank' }));
@@ -275,8 +315,8 @@ describe('team roster', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Conversation with fix-terminal-blank' }));
     fireEvent.change(inputBox(), { target: { value: '@diff-panel-refactor rebase please' } });
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
-    await waitFor(() => expect(handoverToAgent).toHaveBeenCalledWith(3, 'rebase please', 1));
-    expect(handoverToAgent).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(sendRoomMessage).toHaveBeenCalledTimes(1));
+    expect(sendRoomMessage).toHaveBeenCalledWith(1, 'rebase please', [{ kind: 'node', nodeId: 3 }]);
   });
 
   it('returns to all activity when the open member is archived', () => {
@@ -294,47 +334,42 @@ describe('questions', () => {
   }
 
   it('drafts a listed choice as a reply to the asking node instead of sending it', async () => {
-    const unwatch = watchMeshRooms();
-    try {
-      render(<MeshChat />);
-      askQuestion();
-      const card = within(log()).getByTestId('chat-question-3');
-      expect(within(card).getByText('needs an answer')).toBeTruthy();
-      fireEvent.click(within(card).getByRole('button', { name: 'New parser' }));
-      const box = inputBox() as HTMLTextAreaElement;
-      expect(box.value).toMatch(/^@\S+ New parser$/);
-      expect(handoverToAgent).not.toHaveBeenCalled();
-      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
-      await waitFor(() => expect(handoverToAgent).toHaveBeenCalledWith(3, 'New parser', 1));
-      expect(handoverToAgent).toHaveBeenCalledTimes(1);
-      expect(executeCompanionPrompt).not.toHaveBeenCalled();
-    } finally { unwatch(); }
+    watch();
+    render(<MeshChat />);
+    askQuestion();
+    const card = await within(log()).findByTestId('chat-question-3');
+    expect(within(card).getByText('needs an answer')).toBeTruthy();
+    fireEvent.click(within(card).getByRole('button', { name: 'New parser' }));
+    const box = inputBox() as HTMLTextAreaElement;
+    expect(box.value).toMatch(/^@\S+ New parser$/);
+    expect(sendRoomMessage).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(sendRoomMessage).toHaveBeenCalledTimes(1));
+    expect(sendRoomMessage).toHaveBeenCalledWith(1, 'New parser', [{ kind: 'node', nodeId: 3 }]);
   });
 
-  it('offers no answer buttons once the node has moved on', () => {
-    const unwatch = watchMeshRooms();
-    try {
-      render(<MeshChat />);
-      askQuestion();
-      act(() => seedAgentNodes(nodes({ 3: { status: 'running' } })));
-      const card = within(log()).getByTestId('chat-question-3');
-      expect(within(card).queryByRole('button', { name: 'New parser' })).toBeNull();
-      expect(within(card).getByText('New parser')).toBeTruthy();
-      expect(within(card).queryByRole('button', { name: 'Open terminal' })).toBeNull();
-    } finally { unwatch(); }
+  it('offers no answer buttons once the node has moved on', async () => {
+    watch();
+    render(<MeshChat />);
+    askQuestion();
+    await within(log()).findByTestId('chat-question-3');
+    act(() => seedAgentNodes(nodes({ 3: { status: 'running' } })));
+    const card = within(log()).getByTestId('chat-question-3');
+    expect(within(card).queryByRole('button', { name: 'New parser' })).toBeNull();
+    expect(within(card).getByText('New parser')).toBeTruthy();
+    expect(within(card).queryByRole('button', { name: 'Open terminal' })).toBeNull();
   });
 
-  it('keeps answer buttons off an earlier question when the node asks again', () => {
-    const unwatch = watchMeshRooms();
-    try {
-      render(<MeshChat />);
-      askQuestion('2026-12-14T10:00:00Z');
-      act(() => seedAgentNodes(nodes({ 3: { status: 'awaiting_input', lifecycle: question(3, '2026-12-14T10:05:00Z', ['Yes', 'No']) } })));
-      const cards = within(log()).getAllByTestId('chat-question-3');
-      expect(cards).toHaveLength(2);
-      expect(within(cards[0]).queryByRole('button', { name: 'New parser' })).toBeNull();
-      expect(within(cards[1]).getByRole('button', { name: 'Yes' })).toBeTruthy();
-    } finally { unwatch(); }
+  it('keeps answer buttons off an earlier question when the node asks again', async () => {
+    watch();
+    render(<MeshChat />);
+    askQuestion('2026-12-14T10:00:00Z');
+    await within(log()).findByTestId('chat-question-3');
+    act(() => seedAgentNodes(nodes({ 3: { status: 'awaiting_input', lifecycle: question(3, '2026-12-14T10:05:00Z', ['Yes', 'No']) } })));
+    await waitFor(() => expect(within(log()).getAllByTestId('chat-question-3')).toHaveLength(2));
+    const cards = within(log()).getAllByTestId('chat-question-3');
+    expect(within(cards[0]).queryByRole('button', { name: 'New parser' })).toBeNull();
+    expect(within(cards[1]).getByRole('button', { name: 'Yes' })).toBeTruthy();
   });
 
   it('does not offer answers for a permission prompt', () => {
@@ -348,9 +383,11 @@ describe('questions', () => {
     expect(within(card).queryByRole('group')).toBeNull();
   });
 
-  it('lists every node waiting now in Needs you, and only those', () => {
+  it('lists every node waiting now in Needs you, and only those', async () => {
     render(<MeshChat />);
-    act(() => postMessage(1, { id: 'a', at: Date.now(), author: 'fix-terminal-blank', nodeId: 2, kind: 'node', text: 'Unrelated update' }));
+    await act(async () => {
+      await postMessage(1, { id: 'a', at: Date.now(), author: 'fix-terminal-blank', nodeId: 2, kind: 'node', text: 'Unrelated update' });
+    });
     expect(screen.queryByRole('button', { name: /needs you/ })).toBeNull();
     askQuestion();
 
@@ -367,7 +404,7 @@ describe('catching up', () => {
   const merged = (number: number, at: number): RoomMessage => ({ id: `pr-merged/${number}`, at, author: 'fix-terminal-blank', nodeId: 2, kind: 'node',
     event: 'pr', pr: { number, url: `${REPO}/pull/${number}`, title: `Merged work ${number}`, state: 'merged' }, text: `merged ${number}` });
 
-  it('opens on what merged while the user was away, with links, and marks the first new message', () => {
+  it('opens on what merged while the user was away, with links, and marks the first new message', async () => {
     const noon = new Date();
     noon.setHours(12, 0, 0, 0);
     vi.useFakeTimers({ toFake: ['Date'] });
@@ -375,11 +412,11 @@ describe('catching up', () => {
     try {
     const now = Date.now();
     markRoomRead(1, now - 3 * HOUR);
-    postMessage(1, { id: 'old', at: now - 4 * HOUR, author: 'fix-terminal-blank', nodeId: 2, kind: 'node', text: 'Before you left' });
-    postMessage(1, merged(40, now - 5 * HOUR));
+    await postMessage(1, { id: 'old', at: now - 4 * HOUR, author: 'fix-terminal-blank', nodeId: 2, kind: 'node', text: 'Before you left' });
+    await postMessage(1, merged(40, now - 5 * HOUR));
     const startOfToday = new Date(now).setHours(0, 0, 0, 0);
-    postMessage(1, merged(41, Math.max(startOfToday + 1, now - 2 * HOUR)));
-    postMessage(1, merged(42, Math.max(startOfToday + 1, now - 1 * HOUR)));
+    await postMessage(1, merged(41, Math.max(startOfToday + 1, now - 2 * HOUR)));
+    await postMessage(1, merged(42, Math.max(startOfToday + 1, now - 1 * HOUR)));
 
     render(<MeshChat />);
 
@@ -400,24 +437,24 @@ describe('catching up', () => {
     }
   });
 
-  it('stays out of the way after a short absence or when nothing happened', () => {
+  it('stays out of the way after a short absence or when nothing happened', async () => {
     const now = Date.now();
     markRoomRead(1, now - 3 * HOUR);
-    postMessage(1, { id: 'status/2/x/running', at: now - 1 * HOUR, author: 'fix-terminal-blank', nodeId: 2, kind: 'node', event: 'status', status: 'running', text: 'Running' });
+    await postMessage(1, { id: 'status/2/x/running', at: now - 1 * HOUR, author: 'fix-terminal-blank', nodeId: 2, kind: 'node', event: 'status', status: 'running', text: 'Running' });
     const first = render(<MeshChat />);
     expect(screen.queryByTestId('mesh-chat-digest')).toBeNull();
     first.unmount();
 
     useMeshRooms.setState({ readAt: { 1: Date.now() - 60_000 } });
-    postMessage(1, merged(50, Date.now() - 30_000));
+    await postMessage(1, merged(50, Date.now() - 30_000));
     render(<MeshChat />);
     expect(screen.queryByTestId('mesh-chat-digest')).toBeNull();
   });
 
-  it('recaps a chosen range on demand and closes again', () => {
+  it('recaps a chosen range on demand and closes again', async () => {
     const now = Date.now();
-    postMessage(1, merged(60, now - 30 * 60_000));
-    postMessage(1, merged(61, now - 30 * HOUR));
+    await postMessage(1, merged(60, now - 30 * 60_000));
+    await postMessage(1, merged(61, now - 30 * HOUR));
     render(<MeshChat />);
     expect(screen.queryByTestId('mesh-chat-digest')).toBeNull();
 
@@ -432,22 +469,24 @@ describe('catching up', () => {
     expect(screen.queryByTestId('mesh-chat-digest')).toBeNull();
   });
 
-  it('marks the conversation read while it is open, so the sidebar badge clears', () => {
+  it('marks the conversation read while it is open, so the sidebar badge clears', async () => {
     markRoomRead(1, 1000);
     render(<MeshChat />);
-    act(() => postMessage(1, { id: 'n', at: Date.now(), author: 'fix-terminal-blank', nodeId: 2, kind: 'node', text: 'Fresh' }));
+    await act(async () => {
+      await postMessage(1, { id: 'n', at: Date.now(), author: 'fix-terminal-blank', nodeId: 2, kind: 'node', text: 'Fresh' });
+    });
     expect(unreadCount(roomMessages(), useMeshRooms.getState().readAt[1])).toBe(0);
   });
 
-  it('counts unread messages saved before a restart without opening the chat', () => {
+  it('counts unread messages saved before a restart without opening the chat', async () => {
     markRoomRead(1, 1000);
-    postMessage(1, { id: 'saved', at: 2000, author: 'fix-terminal-blank', nodeId: 2, kind: 'node', text: 'While you were out' });
+    await postMessage(1, { id: 'saved', at: 2000, author: 'fix-terminal-blank', nodeId: 2, kind: 'node', text: 'While you were out' });
     useMeshRooms.setState({ rooms: {} });
     const { result } = renderHook(() => useUnreadCount(1));
-    expect(result.current).toBe(1);
+    await waitFor(() => expect(result.current).toBe(1));
   });
 
-  it('leaves a room unread when the user leaves while scrolled up', () => {
+  it('leaves a room unread when the user leaves while scrolled up', async () => {
     markRoomRead(1, 1000);
     const view = render(<MeshChat />);
     const scroller = log();
@@ -456,17 +495,21 @@ describe('catching up', () => {
       scrollTop: { configurable: true, writable: true, value: 0 },
     });
     fireEvent.scroll(scroller);
-    act(() => postMessage(1, { id: 'below', at: Date.now(), author: 'fix-terminal-blank', nodeId: 2, kind: 'node', text: 'Below the fold' }));
+    await act(async () => {
+      await postMessage(1, { id: 'below', at: Date.now(), author: 'fix-terminal-blank', nodeId: 2, kind: 'node', text: 'Below the fold' });
+    });
     view.unmount();
     expect(unreadCount(roomMessages(), useMeshRooms.getState().readAt[1])).toBe(1);
   });
 
-  it('marks the room read when a hidden window comes back to a conversation at the bottom', () => {
+  it('marks the room read when a hidden window comes back to a conversation at the bottom', async () => {
     markRoomRead(1, 1000);
     render(<MeshChat />);
     const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
     try {
-      act(() => postMessage(1, { id: 'hidden', at: Date.now(), author: 'fix-terminal-blank', nodeId: 2, kind: 'node', text: 'Arrived unseen' }));
+      await act(async () => {
+        await postMessage(1, { id: 'hidden', at: Date.now(), author: 'fix-terminal-blank', nodeId: 2, kind: 'node', text: 'Arrived unseen' });
+      });
       expect(unreadCount(roomMessages(), useMeshRooms.getState().readAt[1])).toBe(1);
       visibility.mockReturnValue('visible');
       act(() => { document.dispatchEvent(new Event('visibilitychange')); });
@@ -474,10 +517,10 @@ describe('catching up', () => {
     } finally { visibility.mockRestore(); }
   });
 
-  it('puts the New divider above the first message when everything in the room is unread', () => {
+  it('puts the New divider above the first message when everything in the room is unread', async () => {
     markRoomRead(1, 1000);
-    postMessage(1, { id: 'first', at: 2000, author: 'fix-terminal-blank', nodeId: 2, kind: 'node', text: 'First ever' });
-    postMessage(1, { id: 'second', at: 3000, author: 'diff-panel-refactor', nodeId: 3, kind: 'node', text: 'Second' });
+    await postMessage(1, { id: 'first', at: 2000, author: 'fix-terminal-blank', nodeId: 2, kind: 'node', text: 'First ever' });
+    await postMessage(1, { id: 'second', at: 3000, author: 'diff-panel-refactor', nodeId: 3, kind: 'node', text: 'Second' });
     render(<MeshChat />);
     const divider = within(log()).getByText('New');
     expect(divider.compareDocumentPosition(within(log()).getByText('First ever')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -486,7 +529,9 @@ describe('catching up', () => {
 
   it('shows a file path from a node that is gone as plain text', async () => {
     render(<MeshChat />);
-    act(() => postMessage(1, { id: 'gone', at: Date.now(), author: 'retired-node', nodeId: 99, kind: 'node', text: 'See `src/gone.ts` and [notes](docs/notes.md).' }));
+    await act(async () => {
+      await postMessage(1, { id: 'gone', at: Date.now(), author: 'retired-node', nodeId: 99, kind: 'node', text: 'See `src/gone.ts` and [notes](docs/notes.md).' });
+    });
     await within(log()).findByText('src/gone.ts');
     expect(within(log()).queryByRole('button', { name: 'src/gone.ts' })).toBeNull();
     expect(within(log()).queryByRole('button', { name: 'notes' })).toBeNull();
@@ -496,8 +541,10 @@ describe('catching up', () => {
 describe('conversation rendering', () => {
   it('opens links in the browser, files in the editor and issue numbers on GitHub', async () => {
     render(<MeshChat />);
-    act(() => postMessage(1, { id: 'rich', at: Date.now(), author: 'fix-terminal-blank', nodeId: 2, kind: 'node', event: 'transcript',
-      text: 'Fixed in `src/components/Terminal/TerminalManager.ts:88`, see #3141 and [the docs](https://example.com/docs). Ran `npm run verify`.\n\n![proof](https://example.com/proof.png)' }));
+    await act(async () => {
+      await postMessage(1, { id: 'rich', at: Date.now(), author: 'fix-terminal-blank', nodeId: 2, kind: 'node', event: 'transcript',
+        text: 'Fixed in `src/components/Terminal/TerminalManager.ts:88`, see #3141 and [the docs](https://example.com/docs). Ran `npm run verify`.\n\n![proof](https://example.com/proof.png)' });
+    });
 
     const file = await within(log()).findByRole('button', { name: 'src/components/Terminal/TerminalManager.ts:88' });
     fireEvent.click(file);
@@ -514,18 +561,20 @@ describe('conversation rendering', () => {
 
   it('does not load an image from anywhere but the web', async () => {
     render(<MeshChat />);
-    act(() => postMessage(1, { id: 'img', at: Date.now(), author: 'fix-terminal-blank', nodeId: 2, kind: 'node', text: 'Shot: ![local](file:///etc/passwd)' }));
+    await act(async () => {
+      await postMessage(1, { id: 'img', at: Date.now(), author: 'fix-terminal-blank', nodeId: 2, kind: 'node', text: 'Shot: ![local](file:///etc/passwd)' });
+    });
     await within(log()).findByText(/\[local\]/);
     expect(within(log()).queryByRole('img')).toBeNull();
   });
 
-  it('groups a run of messages from one author under a single header', () => {
+  it('groups a run of messages from one author under a single header', async () => {
     render(<MeshChat />);
     const at = Date.now();
-    act(() => {
-      postMessage(1, { id: 'g1', at: at - 3000, author: 'fix-terminal-blank', nodeId: 2, kind: 'node', text: 'First thought' });
-      postMessage(1, { id: 'g2', at: at - 2000, author: 'fix-terminal-blank', nodeId: 2, kind: 'node', text: 'Second thought' });
-      postMessage(1, { id: 'g3', at: at - 1000, author: 'diff-panel-refactor', nodeId: 3, kind: 'node', text: 'Other voice' });
+    await act(async () => {
+      await postMessage(1, { id: 'g1', at: at - 3000, author: 'fix-terminal-blank', nodeId: 2, kind: 'node', text: 'First thought' });
+      await postMessage(1, { id: 'g2', at: at - 2000, author: 'fix-terminal-blank', nodeId: 2, kind: 'node', text: 'Second thought' });
+      await postMessage(1, { id: 'g3', at: at - 1000, author: 'diff-panel-refactor', nodeId: 3, kind: 'node', text: 'Other voice' });
     });
     const second = within(log()).getByText('Second thought').closest('article') as HTMLElement;
     expect(within(second).queryByRole('button', { name: 'fix-terminal-blank', exact: true })).toBeNull();
@@ -533,12 +582,12 @@ describe('conversation rendering', () => {
     expect(within(other).getByRole('button', { name: 'diff-panel-refactor', exact: true })).toBeTruthy();
   });
 
-  it('folds a run of status lines and opens it on request', () => {
+  it('folds a run of status lines and opens it on request', async () => {
     render(<MeshChat />);
     const at = Date.now();
-    act(() => {
+    await act(async () => {
       for (let i = 0; i < 5; i += 1) {
-        postMessage(1, { id: `status/2/t${i}/${i % 2 ? 'idle' : 'running'}`, at: at - 10_000 + i, author: 'fix-terminal-blank', nodeId: 2,
+        await postMessage(1, { id: `status/2/t${i}/${i % 2 ? 'idle' : 'running'}`, at: at - 10_000 + i, author: 'fix-terminal-blank', nodeId: 2,
           kind: 'node', event: 'status', status: i % 2 ? 'idle' : 'running', text: i % 2 ? 'Idle' : 'Running' });
       }
     });
@@ -551,16 +600,14 @@ describe('conversation rendering', () => {
 
 describe('Companion quick asks', () => {
   it('sends the question as written to Companion and shows its answer', async () => {
-    const unwatch = watchMeshRooms();
-    try {
-      render(<MeshChat />);
-      fireEvent.click(within(screen.getByRole('group', { name: 'Ask Companion' })).getByRole('button', { name: 'Who needs me?' }));
-      await waitFor(() => expect(executeCompanionPrompt).toHaveBeenCalledTimes(1));
-      expect(executeCompanionPrompt.mock.calls[0][0]).toBe('Which nodes are waiting on me, and what is each one asking?');
-      expect(executeCompanionPrompt.mock.calls[0][1]).toBe(1);
-      expect(handoverToAgent).not.toHaveBeenCalled();
-      expect(await within(log()).findByText('All six nodes are on track.')).toBeTruthy();
-    } finally { unwatch(); }
+    watch();
+    backend.setCompanion({ response: 'All six nodes are on track.' });
+    render(<MeshChat />);
+    await waitFor(() => expect(useMeshRooms.getState().rooms[1]).toBeDefined());
+    fireEvent.click(within(screen.getByRole('group', { name: 'Ask Companion' })).getByRole('button', { name: 'Who needs me?' }));
+    await waitFor(() => expect(sendRoomMessage).toHaveBeenCalledTimes(1));
+    expect(sendRoomMessage).toHaveBeenCalledWith(1, 'Which nodes are waiting on me, and what is each one asking?', [{ kind: 'assistant' }]);
+    expect(await within(log()).findByText('All six nodes are on track.')).toBeTruthy();
   });
 
   it('leaves a draft alone and steps aside while the user is typing or in a member conversation', () => {

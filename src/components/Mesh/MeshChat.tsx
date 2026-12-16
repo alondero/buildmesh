@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { handoverToAgent } from '../../lib/tauri/agent';
 import { getGitHubUrlForMesh } from '../../lib/tauri/github';
 import { formatError } from '../../lib/errorUtils';
+import { sendRoomMessage } from '../../lib/tauri/meshRoom';
 import { getNodeStatusConfig, nodeInputRequest } from '../../lib/status';
 import { getMeshColor } from '../../lib/meshColors';
 import { buildDigest, startOfDay } from '../../lib/meshChatDigest';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
-import { useAllAgentNodes, useAgentNodeStore } from '../../stores/agentNodeStore';
+import { useAllAgentNodes } from '../../stores/agentNodeStore';
 import { useMeshStore } from '../../stores/meshStore';
-import { companionRunning, useCompanionStore } from '../../stores/companionStore';
+import { companionRunning, initializeCompanion, useCompanionStore } from '../../stores/companionStore';
 import {
-  loadRoom, markRoomRead, messageEvent, postMessage, readComposer, updateComposer, useComposer, useMeshRooms, useRoom,
+  loadRoom, markRoomRead, messageEvent, readComposer, updateComposer, useComposer, useMeshRooms, useRoom,
   type RoomMessage,
 } from '../../stores/meshRoomStore';
 import { isDocumentHidden, onDocumentVisible } from '../../lib/documentVisibility';
@@ -20,6 +20,7 @@ import {
   resolveMessageTargets, type MentionTarget,
 } from './meshChatMentions';
 import type { Mesh } from '../../types/generated/Mesh';
+import type { RoomRecipient } from '../../types/generated/RoomRecipient';
 import { ChatDigest, type DigestRange } from './chat/ChatDigest';
 import { ChatFeed, type ChatFeedContext } from './chat/ChatFeed';
 import { ChatRoster, type ChatView } from './chat/ChatRoster';
@@ -35,6 +36,10 @@ const QUICK_ASKS = [
   { label: 'Status of every node', prompt: 'Give me a one-line status for every node in this mesh, flagging anything stuck or failing.' },
 ];
 
+function recipientOf(target: MentionTarget): RoomRecipient {
+  return target.kind === 'assistant' ? { kind: 'assistant' } : { kind: 'node', nodeId: target.nodeId };
+}
+
 function viewMatches(view: ChatView, message: RoomMessage): boolean {
   switch (view.kind) {
     case 'all': return true;
@@ -49,17 +54,16 @@ function Conversation({ mesh }: { mesh: Mesh }) {
   const nodes = useAllAgentNodes();
   const members = useMemo(() => nodes.filter(n => n.mesh_id === mesh.id && n.status !== 'archived'), [mesh.id, nodes]);
   const nodeById = useMemo(() => new Map(nodes.map(n => [n.id, n])), [nodes]);
-  const nodeNames = useMeshRooms(s => s.nodeNames);
   const openPrs = useMeshRooms(s => s.openPrs);
   const displayAuthor = useCallback((m: RoomMessage): string => {
     if (m.nodeId === undefined) return m.author;
-    return nodeById.get(m.nodeId)?.name ?? nodeNames[m.nodeId] ?? m.author;
-  }, [nodeById, nodeNames]);
+    return nodeById.get(m.nodeId)?.name ?? m.author;
+  }, [nodeById]);
   const displayRecipient = useCallback((m: RoomMessage): string | undefined => {
     if (m.recipient === undefined) return undefined;
     if (m.recipientNodeId === undefined) return m.recipient;
-    return nodeById.get(m.recipientNodeId)?.name ?? nodeNames[m.recipientNodeId] ?? m.recipient;
-  }, [nodeById, nodeNames]);
+    return nodeById.get(m.recipientNodeId)?.name ?? m.recipient;
+  }, [nodeById]);
   const mentionTargets = useMemo(() => buildMentionTargets(members), [members]);
   const room = useRoom(mesh.id);
   const task = useCompanionStore(s => s.task);
@@ -234,15 +238,6 @@ function Conversation({ mesh }: { mesh: Mesh }) {
     input.current?.setSelectionRange(next.length, next.length);
   }
 
-  async function deliverToNode(nodeId: number, name: string, body: string, sentAt: number) {
-    if (useAgentNodeStore.getState().nodesById[nodeId]?.mesh_id !== mesh.id) {
-      throw new Error('The selected node is no longer in this mesh.');
-    }
-    const receipt = await handoverToAgent(nodeId, body, mesh.id);
-    postMessage(mesh.id, { id: crypto.randomUUID(), at: sentAt, author: 'You', kind: 'user',
-      recipient: name, recipientNodeId: nodeId, receipt: receipt ?? undefined, text: body });
-  }
-
   async function send(quickAsk?: string) {
     const submitted = quickAsk !== undefined
       ? resolveMessageTargets(quickAsk, [], COMPANION_MENTION_TARGET)
@@ -250,33 +245,28 @@ function Conversation({ mesh }: { mesh: Mesh }) {
     const submittedNeedsCompanion = submitted.recipients.some(r => r.kind === 'assistant');
     if (!submitted.body || sending || (submittedNeedsCompanion && busy)) return;
     const body = submitted.body;
-    const sentAt = Date.now();
     update({ sending: true, error: '' });
     atBottom.current = true;
-    const failed: { target: MentionTarget; message: string }[] = [];
     try {
-      for (const target of submitted.recipients) {
-        try {
-          if (target.kind === 'assistant') {
-            const messages = useMeshRooms.getState().rooms[mesh.id]?.messages ?? room.messages;
-            const context = messages.slice(-12).map(m => ({ author: displayAuthor(m), to: displayRecipient(m), text: m.text.length > 400 ? `${m.text.slice(0, 280)} … ${m.text.slice(-100)}` : m.text }));
-            const ok = await useCompanionStore.getState().execute(body, mesh.id, JSON.stringify(context));
-            if (!ok) throw new Error(useCompanionStore.getState().error || 'Companion is working on another request.');
-          } else {
-            await deliverToNode(target.nodeId, target.name, body, sentAt);
-          }
-        } catch (cause) {
-          failed.push({ target, message: formatError(cause) });
-        }
+      const outcome = await sendRoomMessage(mesh.id, body, submitted.recipients.map(recipientOf));
+      if (outcome.companionTask) {
+        await initializeCompanion();
+        useCompanionStore.getState().adopt(outcome.companionTask);
       }
+      const failed = outcome.failures.map(failure => ({
+        name: submitted.recipients.find(r => r.kind === 'node' && r.nodeId === failure.nodeId)?.name ?? failure.target,
+        message: failure.message,
+      }));
       if (failed.length === 0) {
         if (quickAsk === undefined) replaceDraft('');
       } else if (failed.length === submitted.recipients.length || quickAsk !== undefined) {
-        update({ error: failed.length === 1 ? failed[0].message : failed.map(f => `${f.target.name}: ${f.message}`).join('; ') });
+        update({ error: failed.length === 1 ? failed[0].message : failed.map(f => `${f.name}: ${f.message}`).join('; ') });
       } else {
-        replaceDraft(`${failed.map(f => `@${f.target.name}`).join(' ')} ${body}`);
-        update({ error: failed.map(f => `${f.target.name}: ${f.message}`).join('; ') });
+        replaceDraft(`${failed.map(f => `@${f.name}`).join(' ')} ${body}`);
+        update({ error: failed.map(f => `${f.name}: ${f.message}`).join('; ') });
       }
+    } catch (cause) {
+      update({ error: formatError(cause) });
     } finally { update({ sending: false }); }
   }
 

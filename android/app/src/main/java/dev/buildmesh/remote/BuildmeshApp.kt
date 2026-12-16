@@ -50,7 +50,7 @@ private enum class Destination(val label: String, val icon: ImageVector, val scr
 // "mesh" is the second step of Meshes on a phone: one mesh's agents, pushed
 // over the mesh list. A wide window has no such screen; it shows both at once.
 private fun destinationOf(screen: String) = when (screen) {
-    "home", "mesh" -> Destination.Meshes
+    "home", "mesh", "chat" -> Destination.Meshes
     "usage" -> Destination.Usage
     "connection" -> Destination.Settings
     else -> null
@@ -124,7 +124,7 @@ private fun BuildmeshShell(vm: BuildmeshViewModel, invitation: String, requested
         screen = when (screen) {
             "terminal", "changes", "pr" -> "node"
             "diff" -> "changes"
-            "node", "issues", "pulls", "archive" -> meshScreen()
+            "node", "issues", "pulls", "archive", "chat" -> meshScreen()
             // The mesh page is re-derived, because the window may have changed
             // width while Capture was open; any other origin is a destination.
             "capture" -> if (captureOrigin == "mesh") meshScreen() else captureOrigin
@@ -154,6 +154,7 @@ private fun BuildmeshShell(vm: BuildmeshViewModel, invitation: String, requested
                     val title = when (screen) {
                         "mesh" -> selectedMesh?.text("name") ?: "Mesh"
                         "node", "terminal", "changes", "diff", "pr" -> selected?.text("name") ?: "Agent Node"
+                        "chat" -> selectedMesh?.text("name") ?: "Chat"
                         "issues" -> "Issues"; "pulls" -> "Pull requests"; "archive" -> "Archive"; "capture" -> "New task"
                         "connection" -> "Settings"; "usage" -> "Usage"; else -> "Buildmesh"
                     }
@@ -256,6 +257,10 @@ private fun BuildmeshShell(vm: BuildmeshViewModel, invitation: String, requested
                         "capture" -> TaskScreen(state, vm, meshId, { meshId = it }, launch, { launch = it }, { id -> openNode(id) })
                         "issues", "archive" -> vm.api?.let { ResourceScreen(it, meshId, screen, state, vm, { id -> openNode(id) }) }
                         "pulls" -> vm.api?.let { PullRequestsScreen(it, meshId, vm, { id -> openNode(id) }) }
+                        "chat" -> vm.api?.let { api ->
+                            MeshChatScreen(api, meshId, state.nodes.filter { node -> node.number("mesh_id") == meshId }, vm,
+                                { id -> openNode(id) }, { id -> openNode(id, "changes") })
+                        }
                         "usage" -> vm.api?.let { UsageScreen(it, vm) }
                         "pr" -> if (selected != null) vm.api?.let { CreatePrScreen(it, selected.number("mesh_id"), nodeId, vm) }
                             else EmptyMessage("This node is no longer available.")
@@ -449,6 +454,7 @@ private fun MeshWork(
             }
             item {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = { openMesh(meshId, "chat") }) { Text("Chat") }
                     TextButton(onClick = { openMesh(meshId, "pulls") }) { Text("Pull requests") }
                     TextButton(onClick = { openMesh(meshId, "issues") }) { Text("Issues") }
                     TextButton(onClick = { openMesh(meshId, "archive") }) { Text("Archive") }

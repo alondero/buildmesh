@@ -456,6 +456,7 @@ pub(crate) fn delete_mesh_inner(db: &Connection, id: i64) -> SqlResult<Vec<i64>>
     // libsqlite link (issue #609). Same pattern as
     // `delete_autopilot_run` above.
     crate::db::warm_pool::delete_warm_worktrees_for_mesh_inner(db, id)?;
+    crate::db::mesh_room::delete_room_messages_for_mesh_inner(db, id)?;
     db.execute("DELETE FROM meshes WHERE id = ?1", params![id])?;
     Ok(deleted_nodes)
 }

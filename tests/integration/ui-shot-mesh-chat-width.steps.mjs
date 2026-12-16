@@ -2,6 +2,38 @@ import assert from 'node:assert/strict';
 
 export default async function ({ page }) {
   await page.setViewportSize({ width: 1440, height: 900 });
+  await page.addInitScript(() => {
+    const mock = window.__BUILDMESH_MOCK__;
+    if (!mock) return;
+    const rooms = new Map();
+    const emitRoom = (meshId, message, dropped) => mock.emit('mesh-room-message', { meshId, message, dropped });
+    const postRoom = (meshId, message, replace, dropIds) => {
+      const messages = rooms.get(meshId) ?? [];
+      const known = !replace && messages.some(m => m.id === message.id);
+      const dropped = [];
+      for (const id of dropIds ?? []) {
+        const index = messages.findIndex(m => m.id === id);
+        if (index === -1) continue;
+        messages.splice(index, 1);
+        dropped.push(id);
+      }
+      if (known) {
+        rooms.set(meshId, messages);
+        if (dropped.length > 0) emitRoom(meshId, message, dropped);
+        return { changed: dropped.length > 0, dropped };
+      }
+      const existing = messages.findIndex(m => m.id === message.id);
+      if (existing !== -1) messages.splice(existing, 1);
+      messages.push(message);
+      rooms.set(meshId, messages);
+      emitRoom(meshId, message, dropped);
+      return { changed: true, dropped };
+    };
+    mock.on('mesh_room_list', ({ meshId }) => [...(rooms.get(meshId) ?? [])].sort((a, b) => a.at - b.at));
+    mock.on('mesh_room_post', ({ meshId, message, replace, dropIds }) => postRoom(meshId, message, replace, dropIds));
+    mock.on('mesh_room_send', () => ({ failures: [] }));
+  });
+  await page.reload({ waitUntil: 'domcontentloaded' });
   await page.getByRole('button', { name: 'Open mesh chat for buildmesh', exact: true }).click();
   const transcript = page.getByRole('log', { name: 'buildmesh messages' });
   await transcript.waitFor();
