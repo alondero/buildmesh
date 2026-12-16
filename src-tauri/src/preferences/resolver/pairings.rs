@@ -397,8 +397,7 @@ pub fn compatible_providers_by_harness_from(
     harness_ids
         .into_iter()
         .map(|harness_id| {
-            let compatible =
-                compatible_providers_for_harness_with(&harness_id, accounts, stored);
+            let compatible = compatible_providers_for_harness_with(&harness_id, accounts, stored);
             (harness_id, compatible)
         })
         .collect()

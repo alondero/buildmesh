@@ -807,7 +807,8 @@ pub fn current_statuses(env_type: EnvType) -> Vec<PairingVerification> {
                         pairing_signature: String::new(),
                         endpoint: descriptor.endpoint.clone(),
                         model_id: descriptor.model_id.clone(),
-                        auth_mode: crate::agent::provider::compatibility::ProviderAuthMode::BearerEnv,
+                        auth_mode:
+                            crate::agent::provider::compatibility::ProviderAuthMode::BearerEnv,
                         runtime: codex::runtime_identity(env_type).into(),
                         executable: String::new(),
                         codex_version: String::new(),

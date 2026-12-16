@@ -316,7 +316,9 @@ static CODEX_OBSERVATION_CACHE: Lazy<Arc<CodexObservationCache>> =
     Lazy::new(|| Arc::new(CodexObservationCache::default()));
 
 pub fn cached_codex_install(env_type: EnvType) -> Result<CodexInstall, String> {
-    CODEX_OBSERVATION_CACHE.lookup(env_type, move || discover_supported_install_uncached(env_type))
+    CODEX_OBSERVATION_CACHE.lookup(env_type, move || {
+        discover_supported_install_uncached(env_type)
+    })
 }
 
 pub fn codex_install_observation_cached(env_type: EnvType) -> bool {

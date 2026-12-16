@@ -712,9 +712,7 @@ fn available_providers_with_preferences(
                 )
                 .ok()
             },
-            || {
-                crate::agent::provider::adapters::codex::cached_codex_install(foreign_runtime).ok()
-            },
+            || crate::agent::provider::adapters::codex::cached_codex_install(foreign_runtime).ok(),
         )
     } else {
         (None, None)

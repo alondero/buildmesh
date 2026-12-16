@@ -278,15 +278,17 @@ fn observation_cache_returns_immediately_while_probe_runs_in_background() {
     wait_for_observation(&cache, EnvType::Windows);
 
     let cached = cache
-        .lookup(EnvType::Windows, || panic!("fresh observation must not re-probe"))
+        .lookup(EnvType::Windows, || {
+            panic!("fresh observation must not re-probe")
+        })
         .unwrap();
     assert_eq!(cached.version, "0.144.0");
 }
 
 #[test]
 fn observation_cache_serves_stale_value_and_refreshes_once_in_background() {
-    use std::sync::mpsc;
     use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::mpsc;
     use std::sync::Arc;
 
     let cache = Arc::new(CodexObservationCache::default());
@@ -352,11 +354,16 @@ fn observation_cache_serves_stale_value_and_refreshes_once_in_background() {
         if version.as_deref() == Some("0.145.0") {
             break;
         }
-        assert!(Instant::now() < deadline, "background refresh did not publish");
+        assert!(
+            Instant::now() < deadline,
+            "background refresh did not publish"
+        );
         std::thread::yield_now();
     }
     let refreshed = cache
-        .lookup(EnvType::Wsl, || panic!("newly refreshed observation must be reused"))
+        .lookup(EnvType::Wsl, || {
+            panic!("newly refreshed observation must be reused")
+        })
         .unwrap();
     assert_eq!(refreshed.version, "0.145.0");
 }
