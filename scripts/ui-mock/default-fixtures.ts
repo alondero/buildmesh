@@ -31,6 +31,21 @@ import type { MachineLoad } from '../../src/types/generated/MachineLoad';
 import type { LoadStat } from '../../src/types/generated/LoadStat';
 import type { LoadUsage } from '../../src/types/generated/LoadUsage';
 import type { MeshTokenUseReport, NodeTokenUse, NodeTokenUseReport } from '../../src/types/generated/ObservedTokenUse';
+import type { MeshHealth } from '../../src/types/generated/MeshHealth';
+import type { MeshGitStateBatch } from '../../src/types/generated/MeshGitStateBatch';
+import type { FileNode } from '../../src/types/generated/FileNode';
+import type { AgentHistoryEntry } from '../../src/types/generated/AgentHistoryEntry';
+import type { GitHubIssueFeed } from '../../src/types/generated/GitHubIssueFeed';
+import type { GitHubPullRequestFeed } from '../../src/types/generated/GitHubPullRequestFeed';
+import type { GitRepoPruneInfo } from '../../src/types/generated/GitRepoPruneInfo';
+import type { ProviderMeters } from '../../src/types/generated/ProviderMeters';
+import type { AutopilotCircuit } from '../../src/types/generated/AutopilotCircuit';
+import type { CircuitRunDetail } from '../../src/types/generated/CircuitRunDetail';
+import type { StateRecoveryInfo } from '../../src/types/generated/StateRecoveryInfo';
+import type { StateSnapshot } from '../../src/types/generated/StateSnapshot';
+import type { StateIntegrityReport } from '../../src/types/generated/StateIntegrityReport';
+import type { PendingWorktreeRemoval } from '../../src/types/generated/PendingWorktreeRemoval';
+import type { MeshRow } from '../../src/types/generated/MeshRow';
 
 /** Fresh wire responses for each browser, checked by the root tsc gate. */
 export function buildDefaultFixtures() {
@@ -139,6 +154,14 @@ export function buildDefaultFixtures() {
     },
   ] satisfies CircuitQueueEntry[];
 
+  const meshHealth = {
+    base_ref: 'origin/main', local_base_branch: 'main', current_branch: 'main', current_short_sha: '1234567',
+    is_detached: false, is_dirty: false, unpushed_ahead: 0, has_upstream: true,
+    is_drifted: false, base_branch_holder: null, pool_fill_failure: null,
+  } satisfies MeshHealth;
+
+  const branchStatus = { name: 'main', ahead: 0, behind: 0, short_sha: '1234567' } satisfies GitBranchStatus;
+
   const providers = [{
     id: 'anthropic', label: 'Claude', color: '#d97757', icon: 'C',
     resumable: true, harness_id: 'anthropic', provider_id: null,
@@ -195,10 +218,63 @@ export function buildDefaultFixtures() {
     list_circuit_queue: circuitQueue,
     count_circuit_run_attention: 1,
     list_circuit_probe: { circuits: circuitsWithRuns, queue: circuitQueue, queue_waits: {} } satisfies CircuitProbeSnapshot,
+    list_circuits: circuitsWithRuns.map(row => row.circuit) satisfies AutopilotCircuit[],
+    get_circuit: circuitsWithRuns[0].circuit satisfies AutopilotCircuit,
+    list_circuit_runs: circuitsWithRuns[0].runs satisfies CircuitRunDetail[],
+    list_agent_history: [] satisfies AgentHistoryEntry[],
+    list_directory: {
+      name: 'buildmesh', path: '/home/user/buildmesh', is_dir: true,
+      children: [
+        { name: 'src', path: '/home/user/buildmesh/src', is_dir: true, children: [] },
+        { name: 'package.json', path: '/home/user/buildmesh/package.json', is_dir: false, children: [] },
+      ],
+    } satisfies FileNode,
+    get_repo_issues: {
+      items: [],
+      completeness: { returned: 0, pages_fetched: 1, complete: true, incomplete_reason: null, reported_total: 0 },
+    } satisfies GitHubIssueFeed,
+    get_repo_labels: [] as string[],
+    get_repo_pulls: {
+      items: [],
+      completeness: { returned: 0, pages_fetched: 1, complete: true, incomplete_reason: null, reported_total: 0 },
+      next_cursor: null,
+    } satisfies GitHubPullRequestFeed,
+    get_git_prune_info: [] satisfies GitRepoPruneInfo[],
+    get_provider_meters: [] satisfies ProviderMeters[],
+    get_mesh_health: meshHealth,
+    get_mesh_properties: {
+      name: meshes[0].name,
+      build_command: meshes[0].build_command,
+      run_command: meshes[0].run_command,
+      model: meshes[0].model,
+      effort: meshes[0].effort,
+      base_ref: meshes[0].base_ref,
+      use_worktree: meshes[0].use_worktree,
+      worktree_mode: meshes[0].worktree_mode,
+      default_provider: meshes[0].default_provider,
+      sandbox: meshes[0].sandbox,
+      pre_spawn_pool_size: meshes[0].pre_spawn_pool_size,
+      root_build_command: meshes[0].root_build_command,
+      root_run_command: meshes[0].root_run_command,
+      circuit_run_capacity: meshes[0].circuit_run_capacity,
+      worktree_directory: meshes[0].worktree_directory,
+      custom_commands: meshes[0].custom_commands,
+    } satisfies MeshRow,
+    get_mesh_git_state_batch: {
+      branch_statuses: [
+        { path: '/home/user/buildmesh', status: branchStatus, error: null },
+        { path: '/home/user/playground', status: branchStatus, error: null },
+      ],
+      mesh_healths: [
+        { mesh_id: 1, health: meshHealth, error: null },
+        { mesh_id: 2, health: meshHealth, error: null },
+      ],
+    } satisfies MeshGitStateBatch,
     get_github_url_for_mesh: null as string | null,
     get_git_branch_status: null as GitBranchStatus | null,
     get_git_summary: { total: 0, added: 0, modified: 0, deleted: 0 } satisfies GitSummary,
     get_app_identifier: 'com.alond.buildmesh.dev',
+    'plugin:app|version': '1.7.0',
     log_frontend: null,
     subscribe_agent_output: null,
     resize_agent: null,
@@ -242,6 +318,36 @@ export function buildDefaultFixtures() {
       access_token_expires_at_ms: null, session_expired: false,
     } satisfies OpenCodeConsoleStatus,
     get_network_status: { lan_exposure_enabled: false, port: 1992, tls_active: false, exposed_interfaces: [] } satisfies NetworkStatus,
+    create_pairing_ticket: 'pairing-ticket-fixture',
+    get_local_ip: '192.168.1.20',
+    get_cert_chain_status: null,
+    get_root_cert_mobileconfig: 'Zml4dHVyZSBtb2JpbGVjb25maWc=',
+    get_state_recovery_info: {
+      app_data_dir: '/home/user/.buildmesh',
+      snapshot_dir: '/home/user/.buildmesh/snapshots',
+      schema_version: 46,
+      snapshot_count: 1,
+      retention: 3,
+      pending_restore: false,
+      notice: null,
+    } satisfies StateRecoveryInfo,
+    list_state_snapshots: [
+      {
+        path: '/home/user/.buildmesh/snapshots/20260717T000000Z-manual.bmsnap',
+        file_name: '20260717T000000Z-manual.bmsnap',
+        kind: 'manual',
+        created_at: '2026-07-17T00:00:00Z',
+        schema_version: 46,
+        size_bytes: 2048,
+        redacted: false,
+      },
+    ] satisfies StateSnapshot[],
+    check_state_integrity: {
+      ok: true,
+      scope: 'quick',
+      checked_at: '2026-07-17T00:00:00Z',
+      message: 'The database passed a quick check.',
+    } satisfies StateIntegrityReport,
     auto_resume_agent_nodes: [] as number[],
     is_agent_running: false,
     is_attention_pending: false,
@@ -250,6 +356,7 @@ export function buildDefaultFixtures() {
     } satisfies ChangedFileList,
     get_open_pr_for_node: { pr: null, remote_state: 'unknown' } satisfies OpenPrLookup,
     get_mesh_pool_count: 0,
+    list_pending_worktree_removals: [] satisfies PendingWorktreeRemoval[],
   };
 }
 

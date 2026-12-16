@@ -388,7 +388,7 @@ function MacosTrafficLight({ kind, onClick, ariaLabel, inactive }: {
     <button
       type="button"
       onClick={onClick}
-      aria-label={`${ariaLabel} window`}
+      aria-label={ariaLabel}
       data-testid={`macos-traffic-${kind}`}
       className={`${fill} ${light.pressed} flex h-[12px] w-[12px] items-center justify-center rounded-full focus:outline-none focus-visible:ring-1 focus-visible:ring-white/40`}
     >
@@ -449,6 +449,7 @@ export function TitleBar() {
   // restore and manual edge-drags alike; re-querying isMaximized on each
   // keeps us honest regardless of which gesture changed it.
   useEffect(() => {
+    if (isMac) return;
     let cancelled = false;
     const sync = () => {
       appWindow.isMaximized().then(max => {
@@ -467,7 +468,11 @@ export function TitleBar() {
   // maximize/restore fires a resize, so the glyph re-syncs from the real
   // window state. No optimistic flip here: a rejected IPC would desync it.
   const handleToggleMaximize = () => {
-    appWindow.toggleMaximize();
+    if (isMac) {
+      void appWindow.isFullscreen().then((fullscreen) => appWindow.setFullscreen(!fullscreen));
+      return;
+    }
+    void appWindow.toggleMaximize();
   };
 
   // Windows only: hands the maximise button's measured box to the native child
@@ -502,12 +507,12 @@ export function TitleBar() {
               className="group flex items-center gap-2 pr-3"
               data-testid="macos-traffic-lights"
             >
-              <MacosTrafficLight kind="close" onClick={() => appWindow.close()} ariaLabel="Close" inactive={!windowFocused} />
-              <MacosTrafficLight kind="minimize" onClick={() => appWindow.minimize()} ariaLabel="Minimize" inactive={!windowFocused} />
+              <MacosTrafficLight kind="close" onClick={() => appWindow.close()} ariaLabel="Close window" inactive={!windowFocused} />
+              <MacosTrafficLight kind="minimize" onClick={() => appWindow.minimize()} ariaLabel="Minimize window" inactive={!windowFocused} />
               <MacosTrafficLight
                 kind="maximize"
                 onClick={handleToggleMaximize}
-                ariaLabel={isMaximized ? 'Restore' : 'Maximize'}
+                ariaLabel="Toggle fullscreen"
                 inactive={!windowFocused}
               />
             </div>

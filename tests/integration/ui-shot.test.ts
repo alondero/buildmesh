@@ -34,6 +34,7 @@ import {
   killDiagnostic,
   readRecordedPhases,
 } from '../../scripts/phase-watchdog.mjs';
+import { UI_SHOT_SCENARIOS } from '../../scripts/ui-shot-scenarios.mjs';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const uiShot = resolve(repoRoot, 'scripts', 'ui-shot.mjs');
@@ -45,7 +46,6 @@ const nodeHeaderFixtures = resolve(repoRoot, 'tests', 'integration', 'ui-shot-no
 const hangingSteps = resolve(repoRoot, 'tests', 'integration', 'ui-shot-hanging.steps.mjs');
 const hangingImportSteps = resolve(repoRoot, 'tests', 'integration', 'ui-shot-hanging-import.steps.mjs');
 const recordingSteps = resolve(repoRoot, 'tests', 'integration', 'ui-shot-recording.steps.mjs');
-const idleAnimationSteps = resolve(repoRoot, 'tests', 'integration', 'ui-shot-idle-animation.steps.mjs');
 const meshChatWidthSteps = resolve(repoRoot, 'tests', 'integration', 'ui-shot-mesh-chat-width.steps.mjs');
 const meshChatLandingSteps = resolve(repoRoot, 'tests', 'integration', 'ui-shot-mesh-chat-landing.steps.mjs');
 const semanticTurnBannerSteps = resolve(repoRoot, 'tests', 'integration', 'ui-shot-semantic-turn-banner.steps.mjs');
@@ -360,27 +360,50 @@ describe('ui-shot mock mode', () => {
     }
   }, TEST_DEADLINE_MS);
 
-  it('pauses the infinite animations while the window is unfocused', async () => {
-    // Issue #2599 — the gate is only worth anything if the CSS actually
-    // reaches the animated elements. Tailwind's `animate-pulse` / `animate-spin`
-    // utilities sit in the `utilities` cascade layer, and jsdom never applies
-    // Tailwind, so this has to be observed in a real browser.
-    const folder = await mkdtemp(join(tmpdir(), 'buildmesh-ui-shot-idle-'));
-    try {
-      const port = await freePort();
-      const result = await runUiShot([
-        '--out', join(folder, 'idle.png'),
-        '--mock',
-        '--serve',
-        '--mock-url', `http://127.0.0.1:${port}`,
-        '--steps', idleAnimationSteps,
-      ]);
+  it('lists named scenarios with one-command invocations', async () => {
+    const result = await runUiShot(['--list-scenarios']);
 
-      expect(result.code, result.stderr).toBe(0);
-    } finally {
-      await rm(folder, { recursive: true, force: true });
+    expect(result.code, result.stderr).toBe(0);
+    for (const [name, scenario] of Object.entries(UI_SHOT_SCENARIOS)) {
+      expect(result.stdout).toContain(name);
+      expect(result.stdout).toContain(scenario.summary);
+      expect(result.stdout).toContain(`node scripts/ui-shot.mjs --scenario ${name}`);
     }
-  }, TEST_DEADLINE_MS);
+  });
+
+  it('rejects an unknown named scenario before launching a browser', async () => {
+    const result = await runUiShot(['--scenario', 'missing-scenario']);
+
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain("Unknown ui-shot scenario 'missing-scenario'");
+    expect(result.stderr).toContain('idle-animation');
+  });
+
+  for (const [scenarioName, scenario] of Object.entries(UI_SHOT_SCENARIOS)) {
+    it(`runs registered browser scenario ${scenarioName}`, async () => {
+      // Issue #2599 — the gate is only worth anything if the CSS actually
+      // reaches the animated elements. Tailwind's `animate-pulse` / `animate-spin`
+      // utilities sit in the `utilities` cascade layer, and jsdom never applies
+      // Tailwind, so this has to be observed in a real browser.
+      const folder = await mkdtemp(join(tmpdir(), `buildmesh-ui-shot-${scenarioName}-`));
+      try {
+        const port = await freePort();
+        const output = join(folder, `${scenarioName}.png`);
+        const result = await runUiShot([
+          '--out', output,
+          '--scenario', scenarioName,
+          '--mock-url', `http://127.0.0.1:${port}`,
+        ]);
+
+        expect(result.code, result.stderr).toBe(0);
+        expect(scenario.passOutput).toBeTruthy();
+        expect(result.stdout).toContain(scenario.passOutput);
+        expect((await stat(output)).size).toBeGreaterThan(0);
+      } finally {
+        await rm(folder, { recursive: true, force: true });
+      }
+    }, TEST_DEADLINE_MS);
+  }
 
   it('keeps the node title and trailing close visible in a 240px pane', async () => {
     // This run also carries the phase-recording assertion: it is the one test

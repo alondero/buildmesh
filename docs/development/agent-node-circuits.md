@@ -334,12 +334,16 @@ ends it after 15 minutes with "agent produced no session identity or report
 within 15 minutes — inspect the agent terminal" instead of holding the run for
 the full active-wait budget, as in the [Muse Index review](../archive/2026-09/circuit-run-183-muse-index.md).
 
-The title-bar control is stricter than the backend on one axis: it disables
-itself when the *source* harness cannot yield a turn (a plain Terminal, or a
-harness with no attention hook, no passive turn watcher and no result-file
-handoff), because `await_source` and `verdict` would otherwise park forever
-waiting for a status the harness never reports. The reviewer must likewise be an
-eligible harness. A harness whose only signal is its
+The title-bar control is stricter than the backend on one axis: when the
+*source* harness cannot yield a turn (a plain Terminal, or a harness with no
+attention hook, no passive turn watcher and no result-file handoff), the control
+stays focusable but is marked unavailable, because `await_source` and `verdict`
+would otherwise park forever waiting for a status the harness never reports.
+Activating it opens the reason instead of starting a run; when the node can still
+be inspected, the dialog offers **Open Agent Changes** as the manual next step.
+The same unavailable affordance carries the backend's resume-required explanation
+when no live source process exists. The reviewer must likewise be an eligible
+harness. A harness whose only signal is its
 [result file](circuit-session-observation.md#result-file-turn-completion)
 (DeepSeek Harness) is eligible on both sides: every prompt the
 review sends it owes a result file. Its current turn at `await_source` was not

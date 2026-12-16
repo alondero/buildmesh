@@ -750,26 +750,26 @@ describe('CircuitsProbeTab', () => {
     });
   });
 
-  it('creates a GitHub-labelled circuit with its trigger label (issue #1208)', async () => {
+  it('walking-skeleton creation leaves trigger authoring to the canvas inspector (#1219)', async () => {
     mockBackend();
     const user = userEvent.setup();
     openProbeDestination('circuits');
 
     await user.click(await screen.findByTestId('circuits-view-manage'));
-    await user.type(await screen.findByTestId('circuit-name-input'), 'issue-runner');
-    await user.selectOptions(screen.getByTestId('circuit-trigger-select'), 'github_issue_label');
-    // The create button stays disabled until the label is filled in.
-    expect(
-      (screen.getByTestId('circuit-create-button') as HTMLButtonElement).disabled
-    ).toBe(true);
-    await user.type(screen.getByTestId('circuit-trigger-label-input'), 'buildmesh:run');
+    await screen.findByTestId('circuit-name-input');
+    expect(screen.queryByTestId('circuit-trigger-select')).toBeNull();
+    expect(screen.queryByTestId('circuit-trigger-label-input')).toBeNull();
+    expect(screen.queryByTestId('circuit-interval-input')).toBeNull();
+
+    await user.type(screen.getByTestId('circuit-name-input'), 'issue-runner');
     await user.click(screen.getByTestId('circuit-create-button'));
 
     await waitFor(() => {
       expect(invoke).toHaveBeenCalledWith('create_circuit', expect.objectContaining({
         name: 'issue-runner',
-        triggerKind: 'github_issue_label',
-        triggerLabel: 'buildmesh:run',
+        triggerKind: 'manual',
+        triggerLabel: null,
+        intervalSeconds: null,
       }));
     });
   });
@@ -785,10 +785,8 @@ describe('CircuitsProbeTab', () => {
       screen.getByTestId('circuit-blueprint-select'),
       'issue_driven_autopilot_review'
     );
-    expect((screen.getByTestId('circuit-trigger-select') as HTMLSelectElement).value).toBe(
-      'github_issue_label'
-    );
-    expect((screen.getByTestId('circuit-trigger-select') as HTMLSelectElement).disabled).toBe(true);
+    expect(screen.queryByTestId('circuit-trigger-select')).toBeNull();
+    expect(screen.getByTestId('circuit-trigger-label-input')).toBeTruthy();
     await user.type(screen.getByTestId('circuit-trigger-label-input'), 'buildmesh:run');
     await user.click(screen.getByTestId('circuit-create-button'));
 

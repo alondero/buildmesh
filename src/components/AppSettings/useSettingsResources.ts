@@ -234,6 +234,7 @@ export function useSettingsResources(
 
   const loadPreferences = useCallback(
     async () => {
+      const healthRequest = api.getPreferencesHealth().catch(() => null);
       const result = await withResourceLoad('preferences', () => readPreferences(), (prefs) => {
         callbacksRef.current.onPreferencesLoaded?.(prefs);
       });
@@ -251,7 +252,7 @@ export function useSettingsResources(
       // failed probe must not turn a perfectly readable preferences file
       // into a failed resource. The backend refuses every write to a corrupt
       // file, so a missed probe costs a disabled control, never a lost file.
-      const health = await api.getPreferencesHealth().catch(() => null);
+      const health = await healthRequest;
       setPreferencesCorruption(health?.corruption ?? null);
       return result;
     },
@@ -280,24 +281,22 @@ export function useSettingsResources(
           // Issue #1534 (review round 4) — accounts is the primary
           // read; catalog is auxiliary. Catalog failures must not
           // hide real accounts.
-          const accountList = await api.getProviderAccounts();
-          let catalog: api.ProviderAccount[] = [];
-          try {
-            catalog = await api.getKeyedFirstClassCatalog();
-          } catch {
+          const accountsRequest = api.getProviderAccounts();
+          const catalogRequest = api.getKeyedFirstClassCatalog().catch(() => {
             // Non-fatal: account cards still render correctly
             // without the catalog. Log so a backend issue is
             // debuggable.
             console.warn(
               '[AppSettings] Failed to load keyed-first-class catalog; add-picker will be empty.',
             );
-          }
+            return [] as api.ProviderAccount[];
+          });
           // Issue #2154 — which keys the credential store refused, so the
           // affected card can say its key is in `preferences.json`. Fails
           // soft with `null`, never `[]`: an unanswered probe is "unknown",
           // and defaulting it to "no keys on disk" would assert the one
           // thing this notice exists to stop the app from assuming.
-          const keysInPreferences = await api
+          const keysRequest = api
             .getProviderAccountsWithPreferencesKeys()
             .then((ids) => (Array.isArray(ids) ? ids : null))
             .catch((cause: unknown) => {
@@ -307,7 +306,12 @@ export function useSettingsResources(
               );
               return null;
             });
-          return { accountList, catalog, keysInPreferences };
+          const [accountList, catalog, keysInPreferences] = await Promise.all([
+            accountsRequest,
+            catalogRequest,
+            keysRequest,
+          ]);
+          return { accountList, catalog: Array.isArray(catalog) ? catalog : [], keysInPreferences };
         },
         (data) => {
           callbacksRef.current.onAccountsLoaded?.(data);

@@ -1,8 +1,10 @@
 //! Single-flight Codex install cache, freshness, and runtime identity.
 
 use super::*;
+use std::sync::atomic::{AtomicU64, Ordering};
 // Bound stale executable/version metadata after an out-of-process CLI update.
 pub(super) const CODEX_INSTALL_CACHE_TTL: Duration = Duration::from_secs(45);
+const CODEX_INSTALL_FAILURE_TTL: Duration = Duration::from_secs(5 * 60);
 
 pub(super) struct CachedCodexInstall {
     pub(super) resolved_at: Instant,
@@ -170,6 +172,172 @@ pub(super) fn resolve_codex_install_cell(
 /// share one in-flight probe, while this map mutex never spans process work.
 pub(super) static CODEX_INSTALL_CACHE: Lazy<CodexInstallCache> =
     Lazy::new(CodexInstallCache::default);
+
+#[derive(Clone, Debug)]
+pub(super) struct CodexInstallObservation {
+    pub(super) result: Result<CodexInstall, String>,
+    pub(super) resolved_at: Instant,
+}
+
+#[derive(Default)]
+pub(super) struct CodexObservationSlot {
+    pub(super) observation: Option<CodexInstallObservation>,
+    pub(super) refreshing: bool,
+}
+
+#[derive(Default)]
+pub(super) struct CodexObservationCache {
+    pub(super) slots: Mutex<HashMap<&'static str, CodexObservationSlot>>,
+    generation: AtomicU64,
+}
+
+fn is_observation_fresh(observation: &CodexInstallObservation, now: Instant) -> bool {
+    let ttl = if observation.result.is_ok() {
+        CODEX_INSTALL_CACHE_TTL
+    } else {
+        CODEX_INSTALL_FAILURE_TTL
+    };
+    now.saturating_duration_since(observation.resolved_at) < ttl
+}
+
+impl CodexObservationCache {
+    pub(super) fn lookup(
+        self: &Arc<Self>,
+        env_type: EnvType,
+        probe: impl FnOnce() -> Result<CodexInstall, String> + Send + 'static,
+    ) -> Result<CodexInstall, String> {
+        self.lookup_at(env_type, Instant::now(), probe)
+    }
+
+    pub(super) fn lookup_at(
+        self: &Arc<Self>,
+        env_type: EnvType,
+        now: Instant,
+        probe: impl FnOnce() -> Result<CodexInstall, String> + Send + 'static,
+    ) -> Result<CodexInstall, String> {
+        let runtime = runtime_identity(env_type);
+        let (result, spawn) = {
+            let mut slots = self.slots.lock().unwrap_or_else(|p| p.into_inner());
+            let slot = slots.entry(runtime).or_default();
+            let stale = slot
+                .observation
+                .as_ref()
+                .is_none_or(|observation| !is_observation_fresh(observation, now));
+            let cached = slot
+                .observation
+                .as_ref()
+                .map(|observation| observation.result.clone());
+            let spawn = stale && !slot.refreshing;
+            if spawn {
+                slot.refreshing = true;
+            }
+            (cached, spawn)
+        };
+
+        if spawn {
+            let cache = Arc::clone(self);
+            let spawned = std::thread::Builder::new()
+                .name(format!("buildmesh-codex-observe-{runtime}"))
+                .spawn(move || {
+                    let result = probe();
+                    cache.finish(env_type, result);
+                });
+            if let Err(error) = spawned {
+                let mut slots = self.slots.lock().unwrap_or_else(|p| p.into_inner());
+                if let Some(slot) = slots.get_mut(runtime) {
+                    slot.refreshing = false;
+                }
+                tracing::warn!(
+                    %error,
+                    runtime,
+                    "failed to spawn Codex install observation refresh; serving the last observation"
+                );
+                return result
+                    .unwrap_or_else(|| Err("Codex install discovery could not start".into()));
+            }
+        }
+
+        result.unwrap_or_else(|| Err(CODEX_INSTALL_PENDING.into()))
+    }
+
+    fn finish(&self, env_type: EnvType, result: Result<CodexInstall, String>) {
+        let runtime = runtime_identity(env_type);
+        let changed = {
+            let mut slots = self.slots.lock().unwrap_or_else(|p| p.into_inner());
+            let slot = slots.entry(runtime).or_default();
+            let changed = slot
+                .observation
+                .as_ref()
+                .is_none_or(|observation| observation.result != result);
+            slot.refreshing = false;
+            slot.observation = Some(CodexInstallObservation {
+                result,
+                resolved_at: Instant::now(),
+            });
+            changed
+        };
+        if changed {
+            self.generation.fetch_add(1, Ordering::SeqCst);
+            crate::agent::provider_menu::invalidate_derived_menu_cache();
+            notify_install_observation_changed(env_type);
+        }
+    }
+
+    pub(super) fn is_fresh_at(&self, env_type: EnvType, now: Instant) -> bool {
+        let slots = self.slots.lock().unwrap_or_else(|p| p.into_inner());
+        slots
+            .get(runtime_identity(env_type))
+            .and_then(|slot| slot.observation.as_ref())
+            .is_some_and(|observation| is_observation_fresh(observation, now))
+    }
+
+    pub(super) fn generation(&self) -> u64 {
+        self.generation.load(Ordering::SeqCst)
+    }
+}
+
+type InstallObservationNotifier = Box<dyn Fn(EnvType) + Send + Sync>;
+
+pub(crate) const CODEX_INSTALL_PENDING: &str = "Codex install discovery is still in progress";
+
+static INSTALL_OBSERVATION_NOTIFIER: OnceLock<InstallObservationNotifier> = OnceLock::new();
+
+pub fn set_install_observation_notifier(notifier: impl Fn(EnvType) + Send + Sync + 'static) {
+    let _ = INSTALL_OBSERVATION_NOTIFIER.set(Box::new(notifier));
+}
+
+fn notify_install_observation_changed(env_type: EnvType) {
+    if let Some(notify) = INSTALL_OBSERVATION_NOTIFIER.get() {
+        notify(env_type);
+    }
+}
+
+static CODEX_OBSERVATION_CACHE: Lazy<Arc<CodexObservationCache>> =
+    Lazy::new(|| Arc::new(CodexObservationCache::default()));
+
+pub fn cached_codex_install(env_type: EnvType) -> Result<CodexInstall, String> {
+    CODEX_OBSERVATION_CACHE.lookup(env_type, move || {
+        discover_supported_install_uncached(env_type)
+    })
+}
+
+pub fn codex_install_observation_cached(env_type: EnvType) -> bool {
+    CODEX_OBSERVATION_CACHE.is_fresh_at(env_type, Instant::now())
+}
+
+pub(crate) fn codex_observation_generation() -> u64 {
+    CODEX_OBSERVATION_CACHE.generation()
+}
+
+pub fn prewarm_codex_install_observations() {
+    let foreign = if crate::env::is_wsl_host() {
+        EnvType::WindowsInterop
+    } else {
+        EnvType::Wsl
+    };
+    let _ = cached_codex_install(EnvType::Windows);
+    let _ = cached_codex_install(foreign);
+}
 
 pub fn runtime_identity(env_type: EnvType) -> &'static str {
     match env_type {

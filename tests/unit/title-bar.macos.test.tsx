@@ -1,31 +1,3 @@
-/**
- * TitleBar on macOS — pins the macOS-only branch of the bespoke window
- * chrome. The default `tests/unit/title-bar.test.tsx` covers the
- * Windows/Linux branch (where the right-side square controls stay and
- * the macOS traffic lights are absent); this file forces `isMac = true`
- * via a `vi.mock` factory hoisted over the platform module, then asserts
- * the platform-conditional rendering the knowledge primer calls out as
- * "macOS conventions": the three traffic lights sit on the LEFT in
- * close/minimize/maximize order, the right-side square controls are
- * suppressed (the lights replace them), the wordmark stays right after
- * the lights so it remains the visible "this is the app" affordance,
- * and the drag-region placement stays clean (lights are NOT drag regions,
- * wordmark + bar + spacer still are). The same single-writer isMaximized
- * invariant applies — the maximize traffic light's aria-label still
- * tracks the resize-derived state.
- *
- * A final block pins the lights' emulated `NSWindow` states (ADR-0036): the
- * native 12px geometry, the cluster-wide glyph reveal, the darker pressed
- * fill, and the flat grey an unfocused window takes (restored under the
- * pointer while hovered).
- *
- * The `vi.mock` on `lib/platform` is hoisted by Vitest, so the
- * `TitleBar.tsx` import of `isMac` resolves to the factory's `true`
- * before the component module is ever evaluated — a plain
- * `navigator.platform` patch wouldn't work because `isMac` is captured
- * at module-load time. The setup file's beforeEach note (issue #354
- * follow-up) is the same trap that this file deliberately avoids.
- */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 
@@ -37,8 +9,10 @@ vi.mock('../../src/lib/platform', () => ({
 const windowApi = vi.hoisted(() => ({
   minimize: vi.fn(),
   toggleMaximize: vi.fn(),
+  setFullscreen: vi.fn(),
   close: vi.fn(),
   isMaximized: vi.fn().mockResolvedValue(false),
+  isFullscreen: vi.fn().mockResolvedValue(false),
   onResized: vi.fn<(cb: () => void) => Promise<() => void>>(),
   // Focus tracking (ADR-0035) — the macOS branch deliberately does not dim the
   // traffic lights, but the hook still runs, so the mock has to provide it.
@@ -101,6 +75,7 @@ beforeEach(() => {
   resizeHandler = null;
   focusHandler = null;
   windowApi.isMaximized.mockResolvedValue(false);
+  windowApi.isFullscreen.mockResolvedValue(false);
   windowApi.isFocused.mockResolvedValue(true);
   windowApi.onResized.mockImplementation((cb: () => void) => {
     resizeHandler = cb;
@@ -133,11 +108,6 @@ describe('TitleBar on macOS', () => {
       // a Tailwind class. The old `w-11` sentinel stopped matching the
       // moment the controls moved to 46px backplates, which silently made
       // this assertion pass on a render that still had them (ADR-0035).
-      // The traffic lights themselves are valid `button`s with the same
-      // `Minimize window` / `Maximize window` / `Close window` accessible
-      // names (Apple uses these for VoiceOver too), so the right test for
-      // the suppression is "no marked caption controls", not "no minimize
-      // button at all".
       expect(container.querySelectorAll('[data-window-control]').length).toBe(0);
       // The rest of the chrome is still present.
       expect(screen.getByRole('img', { name: 'Buildmesh' })).toBeTruthy();
@@ -206,34 +176,33 @@ describe('TitleBar on macOS', () => {
   });
 
   describe('window controls', () => {
-    it('wires the three macOS traffic lights to close / minimize / toggleMaximize', async () => {
+    it('wires close and minimize directly, and the green light to fullscreen rather than maximize', async () => {
       await renderTitleBar();
       fireEvent.click(screen.getByTestId('macos-traffic-close'));
       expect(windowApi.close).toHaveBeenCalledTimes(1);
       fireEvent.click(screen.getByTestId('macos-traffic-minimize'));
       expect(windowApi.minimize).toHaveBeenCalledTimes(1);
+
       fireEvent.click(screen.getByTestId('macos-traffic-maximize'));
-      expect(windowApi.toggleMaximize).toHaveBeenCalledTimes(1);
+      await act(async () => {});
+      expect(windowApi.isFullscreen).toHaveBeenCalledTimes(1);
+      expect(windowApi.setFullscreen).toHaveBeenCalledWith(true);
+      expect(windowApi.toggleMaximize).not.toHaveBeenCalled();
     });
 
-    it('swaps the maximize traffic light to Restore only when isMaximized re-syncs (single-writer)', async () => {
+    it('exits fullscreen when the window is already fullscreen', async () => {
+      windowApi.isFullscreen.mockResolvedValue(true);
       await renderTitleBar();
-      // Initial sync resolved false → Maximize.
-      const maximize = screen.getByTestId('macos-traffic-maximize');
-      expect(maximize.getAttribute('aria-label')).toBe('Maximize window');
-      // Clicking toggles the window but must NOT flip the aria-label
-      // itself — the onResized listener owns isMaximized.
-      fireEvent.click(maximize);
-      expect(windowApi.toggleMaximize).toHaveBeenCalledTimes(1);
-      expect(maximize.getAttribute('aria-label')).toBe('Maximize window');
-      // The resize arrives; the re-query reports maximized → Restore.
-      windowApi.isMaximized.mockResolvedValue(true);
-      await act(async () => { resizeHandler!(); });
-      expect(screen.getByTestId('macos-traffic-maximize').getAttribute('aria-label')).toBe('Restore window');
-      // And back again on restore.
-      windowApi.isMaximized.mockResolvedValue(false);
-      await act(async () => { resizeHandler!(); });
-      expect(screen.getByTestId('macos-traffic-maximize').getAttribute('aria-label')).toBe('Maximize window');
+
+      fireEvent.click(screen.getByTestId('macos-traffic-maximize'));
+      await act(async () => {});
+      expect(windowApi.setFullscreen).toHaveBeenCalledWith(false);
+      expect(windowApi.toggleMaximize).not.toHaveBeenCalled();
+    });
+
+    it('names the green light as a fullscreen toggle instead of maximize or restore', async () => {
+      await renderTitleBar();
+      expect(screen.getByTestId('macos-traffic-maximize').getAttribute('aria-label')).toBe('Toggle fullscreen');
     });
   });
 

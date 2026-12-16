@@ -875,6 +875,13 @@ fn run_profile_startup(
     // list, which requires `APP_DATA_DIR` to be set. See
     // `db::migrate_agent_node_provider_id_custom_accounts` (issue #575).
     preferences::init(app_dir.clone());
+    agent::provider::adapters::codex::set_install_observation_notifier({
+        let app_handle = app.handle().clone();
+        move |_| {
+            use crate::diagnostics::ipc::IpcEmitter;
+            let _ = app_handle.emit_ipc("provider-list-changed", ());
+        }
+    });
     // The composition root owns the handle from here on. The store is the
     // one place a profile's state lives — its cached value, its revision and
     // its locks — and the free functions elsewhere are its façade (issue
@@ -901,6 +908,12 @@ fn run_profile_startup(
             None
         }
     };
+    let needs_codex_at_startup = startup_snapshot.as_ref().is_some_and(|snapshot| {
+        snapshot
+            .pairings()
+            .iter()
+            .any(|pairing| pairing.surface == preferences::ApiSurface::OpenAI)
+    });
     for pairing in startup_snapshot
         .as_ref()
         .map(|snapshot| snapshot.pairings())
@@ -913,6 +926,9 @@ fn run_profile_startup(
             pairing.harness_id.clone(),
             pairing.provider_id.clone(),
         );
+    }
+    if needs_codex_at_startup {
+        agent::provider::adapters::codex::prewarm_codex_install_observations();
     }
 
     // v19 Spawn Option composite-id migration, custom-account block

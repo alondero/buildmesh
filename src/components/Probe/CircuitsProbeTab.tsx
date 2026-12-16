@@ -147,14 +147,9 @@ interface CircuitCreateFormProps {
   handleCreate: () => void;
   blueprint: CircuitBlueprintKind;
   setBlueprint: (value: CircuitBlueprintKind) => void;
-  effectiveTriggerKind: CircuitTriggerKind;
-  setTriggerKind: (value: CircuitTriggerKind) => void;
   isReviewBlueprint: boolean;
-  needsLabel: boolean;
   triggerLabel: string;
   setTriggerLabel: (value: string) => void;
-  intervalSeconds: number;
-  setIntervalSeconds: (value: number) => void;
 }
 
 function CircuitCreateForm({
@@ -164,14 +159,9 @@ function CircuitCreateForm({
   handleCreate,
   blueprint,
   setBlueprint,
-  effectiveTriggerKind,
-  setTriggerKind,
   isReviewBlueprint,
-  needsLabel,
   triggerLabel,
   setTriggerLabel,
-  intervalSeconds,
-  setIntervalSeconds,
 }: CircuitCreateFormProps) {
   return (
     // No heading of its own: the Manage disclosure summary labels this form,
@@ -190,7 +180,7 @@ function CircuitCreateForm({
         <button
           type="button"
           onClick={handleCreate}
-          disabled={busy || newName.trim() === '' || (needsLabel && triggerLabel.trim() === '')}
+          disabled={busy || newName.trim() === '' || (isReviewBlueprint && triggerLabel.trim() === '')}
           data-testid="circuit-create-button"
           className="px-2 py-1 rounded-md bg-accent-cyan/15 text-accent-cyan hover:bg-accent-cyan/25 disabled:opacity-40 shrink-0"
         >
@@ -200,11 +190,7 @@ function CircuitCreateForm({
       <div className="flex flex-col items-stretch gap-2 min-w-0 [&_select]:w-full [&_select]:min-w-0">
         <select
           value={blueprint}
-          onChange={(e) => {
-            const next = e.target.value as CircuitBlueprintKind;
-            setBlueprint(next);
-            if (next === 'issue_driven_autopilot_review') setTriggerKind('github_issue_label');
-          }}
+          onChange={(e) => setBlueprint(e.target.value as CircuitBlueprintKind)}
           aria-label="Circuit blueprint"
           data-testid="circuit-blueprint-select"
           className="px-1.5 py-0.5 bg-bg-surface border border-border-subtle rounded-md text-micro text-text-primary focus:outline-none"
@@ -212,25 +198,7 @@ function CircuitCreateForm({
           <option value="walking_skeleton">Walking skeleton</option>
           <option value="issue_driven_autopilot_review">Issue-driven Autopilot + PR review</option>
         </select>
-        <select
-          value={effectiveTriggerKind}
-          onChange={(e) => setTriggerKind(e.target.value as CircuitTriggerKind)}
-          aria-label="Circuit trigger"
-          data-testid="circuit-trigger-select"
-          disabled={isReviewBlueprint}
-          className="px-1.5 py-0.5 bg-bg-surface border border-border-subtle rounded-md text-micro text-text-primary focus:outline-none"
-        >
-          <option value="manual">Manual</option>
-          <option value="interval">Interval</option>
-          <option value="github_issue_label">Issue label</option>
-          <option value="github_pr_label">PR label</option>
-        </select>
         {isReviewBlueprint && (
-          <span className="text-micro text-text-muted" title="This blueprint is triggered by labelled GitHub issues.">
-            GitHub issue trigger
-          </span>
-        )}
-        {needsLabel && (
           <input
             value={triggerLabel}
             onChange={(e) => setTriggerLabel(e.target.value)}
@@ -239,21 +207,6 @@ function CircuitCreateForm({
             data-testid="circuit-trigger-label-input"
             className="flex-1 min-w-0 px-2 py-0.5 bg-bg-surface border border-border-subtle rounded-md text-micro text-text-primary focus:outline-none"
           />
-        )}
-        {effectiveTriggerKind === 'interval' && (
-          <label className="flex items-center gap-1 text-micro text-text-muted shrink-0">
-            every
-            <input
-              type="number"
-              min={60}
-              value={intervalSeconds}
-              onChange={(e) => setIntervalSeconds(Number(e.target.value) || 300)}
-              aria-label="Interval seconds"
-              data-testid="circuit-interval-input"
-              className="w-16 px-1.5 py-0.5 bg-bg-surface border border-border-subtle rounded-md text-micro text-text-primary focus:outline-none"
-            />
-            s
-          </label>
         )}
       </div>
     </div>
@@ -679,18 +632,10 @@ export function CircuitsProbeTab() {
   // showing nothing, because a stalled run would look fresh. The clock
   // therefore still ticks on its own, but scoped to the label span so
   // the tab itself never re-renders on the 1s cadence.
-  // New-Circuit row: name + trigger shape, then straight into the editor.
   const [newName, setNewName] = useState('');
   const [blueprint, setBlueprint] = useState<CircuitBlueprintKind>('walking_skeleton');
-  const [triggerKind, setTriggerKind] = useState<CircuitTriggerKind>('manual');
   const [triggerLabel, setTriggerLabel] = useState('');
-  const [intervalSeconds, setIntervalSeconds] = useState(300);
   const isReviewBlueprint = blueprint === 'issue_driven_autopilot_review';
-  const effectiveTriggerKind: CircuitTriggerKind = isReviewBlueprint
-    ? 'github_issue_label'
-    : triggerKind;
-  const needsLabel =
-    effectiveTriggerKind === 'github_issue_label' || effectiveTriggerKind === 'github_pr_label';
 
   useEffect(() => {
     mountedRef.current = true;
@@ -800,14 +745,15 @@ export function CircuitsProbeTab() {
     runAction(async () => {
       const name = newName.trim();
       if (name === '') return;
+      const triggerKind: CircuitTriggerKind = isReviewBlueprint ? 'github_issue_label' : 'manual';
       const circuit = await createCircuit(
         activeMeshId!,
         name,
         '',
         '', // the prompt is authored in the canvas editor's inspector now
-        effectiveTriggerKind,
-        effectiveTriggerKind === 'manual' ? undefined : triggerLabel.trim(),
-        effectiveTriggerKind === 'interval' ? intervalSeconds : undefined,
+        triggerKind,
+        isReviewBlueprint ? triggerLabel.trim() || undefined : undefined,
+        undefined,
         blueprint
       );
       setNewName('');
@@ -1081,14 +1027,9 @@ export function CircuitsProbeTab() {
         handleCreate={handleCreate}
         blueprint={blueprint}
         setBlueprint={setBlueprint}
-        effectiveTriggerKind={effectiveTriggerKind}
-        setTriggerKind={setTriggerKind}
         isReviewBlueprint={isReviewBlueprint}
-        needsLabel={needsLabel}
         triggerLabel={triggerLabel}
         setTriggerLabel={setTriggerLabel}
-        intervalSeconds={intervalSeconds}
-        setIntervalSeconds={setIntervalSeconds}
       />
           </details>
         </section>}

@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.net.toUri
+import androidx.core.view.ViewCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -45,6 +46,13 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+
+internal const val TERMINAL_OPEN_TIMEOUT_MS = 8_000L
+
+internal suspend fun awaitTerminalOpeningStall(ready: () -> Boolean, status: () -> String): Boolean {
+    delay(TERMINAL_OPEN_TIMEOUT_MS)
+    return !ready() && status().isEmpty()
+}
 
 /**
  * One node's terminal.
@@ -66,7 +74,7 @@ fun TerminalPane(api: BuildmeshApi, nodeId: Long, vm: BuildmeshViewModel) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope { Dispatchers.Main.immediate }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    var status by remember { mutableStateOf("") }
+    var status by remember(nodeId) { mutableStateOf("") }
     // The Compose sheet's draft survives closing the sheet and recreation, so
     // dismissing it by accident never loses a long prompt.
     var draft by rememberSaveable(nodeId) { mutableStateOf("") }
@@ -76,7 +84,7 @@ fun TerminalPane(api: BuildmeshApi, nodeId: Long, vm: BuildmeshViewModel) {
     var modes by remember(nodeId) { mutableStateOf(TerminalInputModes()) }
     var cols by remember { mutableIntStateOf(80) }
     var rows by remember { mutableIntStateOf(24) }
-    var ready by remember { mutableStateOf(false) }
+    var ready by remember(nodeId) { mutableStateOf(false) }
     var viewport by remember { mutableStateOf(IntSize.Zero) }
     // False once the user has panned the xterm scrollback away from the live
     // tail. xterm's own scroller only answers the mouse wheel, so the phone
@@ -180,7 +188,10 @@ fun TerminalPane(api: BuildmeshApi, nodeId: Long, vm: BuildmeshViewModel) {
             view.destroy()
         }
     }
-    LaunchedEffect(status, cols, rows) { if (status == "Connected") resize() }
+    LaunchedEffect(surface, status, cols, rows) {
+        ViewCompat.setStateDescription(surface, status)
+        if (status == "Connected") resize()
+    }
     LaunchedEffect(ready, viewport) {
         if (ready && viewport.width > 0 && viewport.height > 0) view.evaluateJavascript("window.buildmeshLayout()", null)
     }
@@ -190,7 +201,14 @@ fun TerminalPane(api: BuildmeshApi, nodeId: Long, vm: BuildmeshViewModel) {
     LaunchedEffect(status) {
         if (connected) failed = false else if (status.startsWith("Disconnected")) failed = true
     }
-    Column(Modifier.fillMaxSize().imePadding().semantics { stateDescription = status }) {
+    var openingTimedOut by remember(nodeId) { mutableStateOf(false) }
+    val openingAttempt = remember(nodeId) { mutableIntStateOf(0) }
+    LaunchedEffect(nodeId, ready, openingAttempt.intValue) {
+        openingTimedOut = false
+        if (!ready && awaitTerminalOpeningStall({ ready }, { status })) openingTimedOut = true
+    }
+
+    Column(Modifier.fillMaxSize().imePadding()) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 12.dp),
             horizontalArrangement = if (connected) Arrangement.End else Arrangement.SpaceBetween,
@@ -198,7 +216,8 @@ fun TerminalPane(api: BuildmeshApi, nodeId: Long, vm: BuildmeshViewModel) {
             if (!connected && status.isNotEmpty()) {
                 val faulted = status.startsWith("Disconnected") || status == "Reconnecting…"
                 Text(status, style = MaterialTheme.typography.labelMedium,
-                    color = if (faulted) MeshColors.amber else MeshColors.secondary)
+                    color = if (faulted) MeshColors.amber else MeshColors.secondary,
+                    modifier = Modifier.semantics { stateDescription = status })
             }
             Row {
                 // Appears only while the user is reading back through the
@@ -210,19 +229,32 @@ fun TerminalPane(api: BuildmeshApi, nodeId: Long, vm: BuildmeshViewModel) {
                 if (!liveTail) {
                     TextButton(onClick = { view.evaluateJavascript("window.buildmeshScrollToBottom()", null) }) { Text("Latest") }
                 }
-                if (failed) {
-                    TextButton(onClick = { socket.stop(); socket.start() }) { Text("Reconnect") }
+                if (failed || openingTimedOut) {
+                    TextButton(onClick = {
+                        if (openingTimedOut) {
+                            openingTimedOut = false
+                            openingAttempt.intValue++
+                            socket.stop()
+                            view.reload()
+                        } else {
+                            socket.stop()
+                            socket.start()
+                        }
+                    }) { Text("Reconnect") }
                 }
             }
         }
         SemanticTurnBand(request, reply)
         if (connected) {
-            AndroidView(factory = { surface }, modifier = Modifier.fillMaxWidth().weight(1f).onSizeChanged { viewport = it })
+            AndroidView(factory = { surface }, modifier = Modifier.fillMaxWidth().weight(1f)
+                .semantics { stateDescription = status }
+                .onSizeChanged { viewport = it })
         } else {
             Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                 Text(
                     when {
                         status.startsWith("Disconnected") -> "The terminal is not connected. Reconnect to try again."
+                        openingTimedOut -> "The terminal did not open. Reconnect to try again."
                         failed -> "Reconnecting to the terminal…"
                         else -> "Opening the terminal…"
                     },

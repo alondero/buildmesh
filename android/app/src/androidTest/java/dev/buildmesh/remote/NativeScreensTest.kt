@@ -8,6 +8,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import kotlin.math.abs
 import kotlinx.serialization.json.Json
 import org.junit.Assert.*
 import org.junit.Rule
@@ -22,10 +23,16 @@ class NativeScreensTest {
         compose.onNodeWithText("Claude subscription").assertIsDisplayed()
         compose.onNodeWithText("Weekly").assertIsDisplayed()
         compose.onNodeWithText("0.0%").assertIsDisplayed()
+        compose.onNode(hasText("Weekly") and hasText("0.0%")).assertIsDisplayed()
         compose.onNode(hasText("Balance remaining") and hasText("0.00 USD")).assertIsDisplayed()
         compose.onNode(hasText("Spent this month") and hasText("12.00 USD")).assertIsDisplayed()
         compose.onNodeWithText("Unlimited").assertIsDisplayed()
         compose.onNodeWithText("Last known value", substring = true).assertIsDisplayed()
+        fun boundsOf(text: String) = compose.onNodeWithText(text, useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        assertTrue(boundsOf("Weekly").left < boundsOf("0.0%").left)
+        assertTrue(boundsOf("Balance remaining").left < boundsOf("0.00 USD").left)
+        assertTrue(abs(boundsOf("0.0%").right - boundsOf("0.00 USD").right) <= 1f)
     }
 
     @Test fun pairingUsesNativeInputsAndDeliversTheWholeInvitation() {

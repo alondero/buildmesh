@@ -110,11 +110,32 @@ describe('agent workflow title-bar control', () => {
 
   // A plain shell can never reach a yielded status, so `await_source` and
   // `verdict` would park forever. The button must not mint that run.
-  it('disables the control and explains why when the node harness cannot yield a turn', () => {
+  it('keeps the ineligible-harness control focusable and explains why without hover', async () => {
     renderButton({ ...node, provider: 'terminal' });
-    const button = screen.getByRole('button', { name: 'Start review or circuit' }) as HTMLButtonElement;
-    expect(button.disabled).toBe(true);
-    expect(button.title).toContain('cannot run a review circuit');
+    const button = screen.getByRole('button', { name: 'Review unavailable — explain why' }) as HTMLButtonElement;
+    expect(button.disabled).toBe(false);
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    expect(button.title).toContain('cannot report turn completion');
+    const description = document.getElementById(button.getAttribute('aria-describedby') ?? '');
+    expect(description?.textContent).toContain('cannot report turn completion');
+
+    button.focus();
+    expect(document.activeElement).toBe(button);
+    await userEvent.keyboard('{Enter}');
+
+    const dialog = await screen.findByRole('dialog', { name: 'Review unavailable' });
+    expect(dialog.textContent).toContain('This harness cannot report turn completion');
+    expect(dialog.textContent).toContain('No review circuit will start');
+    expect(trigger).not.toHaveBeenCalled();
+    const openChanges = within(dialog).getByRole('button', { name: 'Open Agent Changes' });
+    await waitFor(() => expect(document.activeElement).toBe(openChanges));
+    fireEvent.click(openChanges);
+
+    expect(useUIStore.getState().probeTab).toBe('review');
+    expect(useMeshStore.getState().selectedMeshId).toBe(7);
+    expect(useAgentNodeStore.getState().activeNodeId).toBe(42);
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Review unavailable' })).toBeNull());
+    expect(trigger).not.toHaveBeenCalled();
   });
 
   it('still enables an attention-capable harness', () => {
@@ -154,11 +175,11 @@ describe('agent workflow title-bar control', () => {
     expect((screen.getByRole('button', { name: 'Start review or circuit' }) as HTMLButtonElement).disabled).toBe(false);
   });
 
-  it('disables the control for a Freebuff node', () => {
+  it('marks the control unavailable for a Freebuff node', () => {
     renderButton({ ...node, provider: 'freebuff' });
-    const button = screen.getByRole('button', { name: 'Start review or circuit' }) as HTMLButtonElement;
-    expect(button.disabled).toBe(true);
-    expect(button.title).toContain('cannot run a review circuit');
+    const button = screen.getByRole('button', { name: 'Review unavailable — explain why' }) as HTMLButtonElement;
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    expect(button.title).toContain('cannot report turn completion');
   });
 
   it('offers a result-file harness as a reviewer in the shared menu and refuses Freebuff', () => {
@@ -352,12 +373,31 @@ describe('agent workflow title-bar control', () => {
       42: { node_id: 42, run_id: 91, circuit_id: 3, circuit_name: 'Review', state },
     } });
     renderButton({ ...node, status: 'error' });
-    expect((screen.getByRole('button', { name: 'Start review or circuit' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Review unavailable — explain why' }) as HTMLButtonElement).getAttribute('aria-disabled')).toBe('true');
   });
 
-  it.each(['suspended', 'archived', 'error'])('disables starting for %s agents', status => {
+  it.each(['suspended', 'archived', 'error'])('marks starting unavailable for %s agents with the resume reason', status => {
     renderButton({ ...node, status: status as AgentNode['status'] });
-    expect((screen.getByRole('button', { name: 'Start review or circuit' }) as HTMLButtonElement).disabled).toBe(true);
+    const button = screen.getByRole('button', { name: 'Review unavailable — explain why' }) as HTMLButtonElement;
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    expect(button.title).toBe('Resume this agent before starting a review.');
+  });
+
+  it('explains a resume-required state and still offers Agent Changes', () => {
+    renderButton({ ...node, status: 'suspended' });
+    fireEvent.click(screen.getByRole('button', { name: 'Review unavailable — explain why' }));
+    const dialog = screen.getByRole('dialog', { name: 'Review unavailable' });
+    expect(dialog.textContent).toContain('Resume this agent before starting a review.');
+    expect(within(dialog).getByRole('button', { name: 'Open Agent Changes' })).toBeTruthy();
+    expect(trigger).not.toHaveBeenCalled();
+  });
+
+  it('does not offer Agent Changes for an archived node that navigation cannot focus', () => {
+    renderButton({ ...node, status: 'archived' });
+    fireEvent.click(screen.getByRole('button', { name: 'Review unavailable — explain why' }));
+    const dialog = screen.getByRole('dialog', { name: 'Review unavailable' });
+    expect(dialog.textContent).toContain('Resume this agent before starting a review.');
+    expect(within(dialog).queryByRole('button', { name: 'Open Agent Changes' })).toBeNull();
   });
 
   // Liveness-based eligibility: the backend's `trigger_circuit_from_node`
@@ -370,15 +410,15 @@ describe('agent workflow title-bar control', () => {
     renderButton({ ...node, status: status as AgentNode['status'] });
     // The hook polls the backend; wait for the resolution to land.
     await waitFor(() => {
-      expect((screen.getByRole('button', { name: 'Start review or circuit' }) as HTMLButtonElement).disabled).toBe(false);
+      expect((screen.getByRole('button', { name: 'Start review or circuit' }) as HTMLButtonElement).getAttribute('aria-disabled')).toBeNull();
     });
   });
 
-  it.each(['pending', 'spawning'])('keeps a %s node disabled while its process is not yet alive', status => {
+  it.each(['pending', 'spawning'])('keeps a %s node unavailable while its process is not yet alive', status => {
     isRunning.mockResolvedValue(false);
     renderButton({ ...node, status: status as AgentNode['status'] });
     // Default mock returns false synchronously, so the initial state shows disabled.
-    expect((screen.getByRole('button', { name: 'Start review or circuit' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Review unavailable — explain why' }) as HTMLButtonElement).getAttribute('aria-disabled')).toBe('true');
   });
 
   it('does not poll liveness once the node reaches a terminal status', async () => {

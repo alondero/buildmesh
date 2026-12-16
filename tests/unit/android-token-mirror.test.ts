@@ -304,6 +304,17 @@ describe('the Android colour mirror (#2612)', () => {
     expect(Number(kotlin![1])).toBeCloseTo(Number(rest![4]), 5);
   });
 
+  it('the filled controls paint the resting fill rather than the hover accent', () => {
+    const mobile = read('src/mobile/styles.css');
+    for (const rule of ['.btn-primary', '.spawn-split-main', '.mobile-nav-plus']) {
+      expect(mobileRuleColour(mobile, rule, 'background'), `${rule} must use the resting fill`).toBe('var(--accent-rest)');
+    }
+    expect(read('src/mobile/screens/TerminalScreen.tsx')).toContain('background: "var(--accent-rest)"');
+    const factory = theme.indexOf('fun buildmeshButtonColors()');
+    expect(factory, 'Theme.kt must own the shared filled-button colors').toBeGreaterThanOrEqual(0);
+    expect(theme.slice(factory, theme.indexOf('\n\n', factory))).toContain('containerColor = MeshColors.accentRest');
+  });
+
   it('the needs-attention ring mirrors the mobile stylesheet --attention-ring', () => {
     const mobile = read('src/mobile/styles.css');
     const expected = cssColour(mobileToken(mobile, 'attention-ring'));

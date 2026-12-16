@@ -853,8 +853,10 @@ specificity and import order; custom properties don't.
   renderers, and the phone's own rendering sit outside every jsdom test. A
   passing suite means "no covered composition regressed", not "every screen is
   AA". A surface the suites do not cover needs a rendered or native check
-  before a claim about it can be made; browser-scenario tooling is tracked by
-  #2622 and top-level mock coverage by #1540. Rendered evidence is gathered
+  before a claim about it can be made; named browser scenarios live in
+  `scripts/ui-shot-scenarios.mjs`, and the top-level mock navigation matrix
+  lives in `tests/e2e/navigation-matrix-verify-smoke.spec.ts`. Rendered
+  evidence is gathered
   with the UI verification skill (`.claude/skills/verify-ui/SKILL.md`) and
   recorded in the change's evidence, never inferred from a green suite.
 - `scripts/check-agent-diff.mjs` flags new bare radius classes in components;

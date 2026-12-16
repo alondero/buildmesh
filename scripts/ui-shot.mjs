@@ -74,6 +74,7 @@ import { runSteps } from './ui-shot-steps.mjs';
 import { withDeadline } from './ui-shot-deadline.mjs';
 import { closeBrowser } from './ui-shot-close.mjs';
 import { collectPageErrors } from './ui-shot-errors.mjs';
+import { UI_SHOT_SCENARIOS, uiShotScenario, uiShotScenarioNames } from './ui-shot-scenarios.mjs';
 import { PHASE_FILE_ENV, createPhaseRecorder } from './phase-watchdog.mjs';
 import {
   BROWSER_LAUNCH_TIMEOUT_MS,
@@ -138,16 +139,30 @@ function flag(name) {
   return process.argv.includes(`--${name}`);
 }
 
-const out = arg('out');
+if (flag('list-scenarios')) {
+  for (const [name, scenario] of Object.entries(UI_SHOT_SCENARIOS)) {
+    console.log(`${name}\n  ${scenario.summary}\n  node scripts/ui-shot.mjs --scenario ${name}`);
+  }
+  process.exit(0);
+}
+
+const scenarioName = arg('scenario');
+const scenario = scenarioName ? uiShotScenario(scenarioName) : undefined;
+if (scenarioName && !scenario) {
+  console.error(`Unknown ui-shot scenario '${scenarioName}'. Available scenarios: ${uiShotScenarioNames().join(', ')}`);
+  process.exit(1);
+}
+
+const out = arg('out', scenario?.output);
 const cdpPort = Number(arg('cdp', '9223'));
-const url = arg('url');
-const mock = flag('mock');
+const url = arg('url', scenario?.url);
+const mock = flag('mock') || Boolean(scenario?.mock);
 const mockUrl = arg('mock-url', 'http://localhost:1420');
-const fixturesFile = arg('fixtures');
-const serve = flag('serve');
-const viewport = arg('viewport', mock ? '1440x900' : '390x844');
-const stepsFile = arg('steps');
-const selector = arg('selector');
+const fixturesFile = arg('fixtures', scenario?.fixtures);
+const serve = flag('serve') || Boolean(scenario?.serve);
+const viewport = arg('viewport', scenario?.viewport ?? (mock ? '1440x900' : '390x844'));
+const stepsFile = arg('steps', scenario?.steps);
+const selector = arg('selector', scenario?.selector);
 const invokePort = arg('invoke-port');
 
 if (!out) {

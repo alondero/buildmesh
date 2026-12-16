@@ -50,8 +50,12 @@ export default async function ({ page }) {
     await page.getByTestId(`circuits-view-${view}`).click();
     if (view === 'manage') {
       await page.getByText('Create a circuit', { exact: true }).first().click();
+      await expect(page.getByTestId('circuit-trigger-select')).toHaveCount(0);
+      await expect(page.getByTestId('circuit-trigger-label-input')).toHaveCount(0);
+      await expect(page.getByTestId('circuit-interval-input')).toHaveCount(0);
       await page.getByTestId('circuit-blueprint-select').selectOption('issue_driven_autopilot_review');
       await expect(page.getByTestId('circuit-trigger-label-input')).toBeVisible();
+      await expect(page.getByTestId('circuit-trigger-select')).toHaveCount(0);
     }
     const clipped = await page.getByTestId('circuits-probe-tab').evaluate((root) => {
       const bounds = root.getBoundingClientRect();

@@ -52,10 +52,18 @@ test('Mesh Chat fills the canvas and keeps messages with the selected mesh acros
   await sidebarMesh(2).click();
   await expect(viewSelector).toHaveAttribute('aria-label', 'Mesh Chat · playground');
   await expect(page.getByRole('log').getByText('scratch', { exact: true }).first()).toBeVisible();
-  await page.evaluate(() => window.__BUILDMESH_MOCK__.emit('agent-lifecycle', {
-    session_id: 2, status: 'awaiting_input', kind: 'question_requested', timestamp: new Date().toISOString(),
+  const timestamp = new Date().toISOString();
+  const lifecycle = {
+    session_id: 2, status: 'awaiting_input', kind: 'question_requested', timestamp,
     message: 'Which parser should I use?', request: { choices: ['Existing parser', 'New parser'] },
-  }));
+  };
+  const nodesWithQuestion = roomFixtures.list_agent_nodes.map((node: Record<string, unknown> & { id: number }) => (
+    node.id === 2 ? { ...node, status: 'awaiting_input', lifecycle, status_changed_at: timestamp } : node
+  ));
+  await page.evaluate(({ nodes, lifecycle: event }) => {
+    window.__BUILDMESH_MOCK__.on('list_agent_nodes', nodes);
+    window.__BUILDMESH_MOCK__.emit('agent-lifecycle', event);
+  }, { nodes: nodesWithQuestion, lifecycle });
   await expect(page.getByRole('log')).not.toContainText('Which parser');
   await sidebarMesh(1).click();
   const question = log.getByRole('article').filter({ hasText: 'Which parser should I use?' });

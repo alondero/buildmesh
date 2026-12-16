@@ -521,13 +521,16 @@ pub fn get_provider_pairings() -> Result<Vec<ProviderPairing>, String> {
 }
 
 #[command]
-pub fn get_pairing_verifications(
+pub async fn get_pairing_verifications(
     env_type: Option<crate::models::EnvType>,
 ) -> Result<Vec<PairingVerification>, String> {
     let env_type = env_type.unwrap_or(crate::models::EnvType::Windows);
-    Ok(crate::services::provider_verification::current_statuses(
-        env_type,
-    ))
+    crate::commands::run_blocking("get_pairing_verifications", move || {
+        Ok(crate::services::provider_verification::current_statuses(
+            env_type,
+        ))
+    })
+    .await
 }
 
 #[command]
