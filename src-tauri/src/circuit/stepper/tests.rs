@@ -325,6 +325,508 @@ fn operator_review_measures_report_heavy_fanout() {
     }
 }
 
+#[derive(Debug, Clone, Copy)]
+enum ReviewMatrixShape {
+    Single,
+    SingleMissingFeedbackRoute,
+    AnyJoin,
+    FailFastSibling,
+    RetryExhaustionJoin,
+    RetryExhaustionBypass,
+}
+
+#[derive(Debug, Clone, Copy)]
+enum ReviewMatrixFeedbackState {
+    Absent,
+    RunningUnbuilt,
+    RunningPromptIntent,
+    Completed,
+    PriorRoundRunning,
+}
+
+#[derive(Debug, Clone, Copy)]
+enum ReviewMatrixNodeState {
+    Unrun,
+    Running,
+    Completed,
+}
+
+struct ReviewMatrixRow {
+    name: String,
+    shape: ReviewMatrixShape,
+    feedback: ReviewMatrixFeedbackState,
+    node_state: ReviewMatrixNodeState,
+    outcome: StepOutcome,
+    accept: bool,
+}
+
+fn review_matrix_edge(from: &str, to: &str, outcome: Option<StepOutcome>) -> CircuitEdge {
+    CircuitEdge {
+        from: from.into(),
+        to: to.into(),
+        condition: outcome
+            .map(EdgeCondition::OnOutcome)
+            .unwrap_or(EdgeCondition::Always),
+    }
+}
+
+fn review_matrix_node(id: &str, kind: CircuitNodeKind) -> CircuitNode {
+    CircuitNode {
+        id: id.into(),
+        kind,
+    }
+}
+
+fn review_matrix_terminal_step(node_id: &str, outcome: StepOutcome) -> StepView {
+    let mut step = StepView::new(node_id, StepStatus::Completed);
+    step.outcome = Some(outcome);
+    step
+}
+
+fn review_matrix_run(
+    shape: ReviewMatrixShape,
+    feedback_state: ReviewMatrixFeedbackState,
+    node_state: ReviewMatrixNodeState,
+) -> RunView {
+    let mut nodes = vec![
+        review_matrix_node("reviewer", spawn_kind("review")),
+        review_matrix_node(
+            "verdict",
+            CircuitNodeKind::ReviewVerdict {
+                target_node_id: Some("reviewer".into()),
+            },
+        ),
+        review_matrix_node(
+            "feedback",
+            CircuitNodeKind::InjectPty {
+                prompt: "Fix the findings".into(),
+                target_node_id: Some("$source".into()),
+            },
+        ),
+        review_matrix_node(
+            "close_approved",
+            CircuitNodeKind::CloseAgentNode {
+                target_node_id: Some("reviewer".into()),
+            },
+        ),
+    ];
+    let mut edges = vec![
+        review_matrix_edge("reviewer", "verdict", None),
+        review_matrix_edge("verdict", "close_approved", Some(StepOutcome::Completed)),
+    ];
+    match shape {
+        ReviewMatrixShape::Single => {
+            edges.push(review_matrix_edge(
+                "verdict",
+                "feedback",
+                Some(StepOutcome::Working),
+            ));
+        }
+        ReviewMatrixShape::SingleMissingFeedbackRoute => {}
+        ReviewMatrixShape::AnyJoin => {
+            nodes.extend([
+                review_matrix_node(
+                    "branch_a",
+                    CircuitNodeKind::Notify {
+                        message: "a".into(),
+                    },
+                ),
+                review_matrix_node(
+                    "branch_b",
+                    CircuitNodeKind::Notify {
+                        message: "b".into(),
+                    },
+                ),
+                review_matrix_node("join", CircuitNodeKind::AnyCompleted),
+            ]);
+            edges.extend([
+                review_matrix_edge("verdict", "branch_a", Some(StepOutcome::Working)),
+                review_matrix_edge("verdict", "branch_b", Some(StepOutcome::Working)),
+                review_matrix_edge("branch_a", "join", None),
+                review_matrix_edge("branch_b", "join", None),
+                review_matrix_edge("join", "feedback", None),
+            ]);
+        }
+        ReviewMatrixShape::FailFastSibling => {
+            nodes.push(review_matrix_node(
+                "sibling",
+                CircuitNodeKind::GithubAction {
+                    action: GithubActionKind::AddLabel,
+                    open_pr_policy: None,
+                    label: Some("reviewed".into()),
+                    comment: None,
+                },
+            ));
+            edges.extend([
+                review_matrix_edge("verdict", "feedback", Some(StepOutcome::Working)),
+                review_matrix_edge("verdict", "sibling", Some(StepOutcome::Working)),
+            ]);
+        }
+        ReviewMatrixShape::RetryExhaustionJoin | ReviewMatrixShape::RetryExhaustionBypass => {
+            nodes.extend([
+                review_matrix_node(
+                    "work",
+                    CircuitNodeKind::Notify {
+                        message: "work".into(),
+                    },
+                ),
+                review_matrix_node("retry", CircuitNodeKind::RetryLimit { max_retries: 1 }),
+                review_matrix_node(
+                    "re_review",
+                    CircuitNodeKind::InjectPty {
+                        prompt: "review again".into(),
+                        target_node_id: Some("reviewer".into()),
+                    },
+                ),
+                review_matrix_node(
+                    "exhausted",
+                    CircuitNodeKind::Notify {
+                        message: "exhausted".into(),
+                    },
+                ),
+                review_matrix_node("join", CircuitNodeKind::AnyCompleted),
+            ]);
+            edges.extend([
+                review_matrix_edge("verdict", "work", Some(StepOutcome::Working)),
+                review_matrix_edge("work", "retry", Some(StepOutcome::Completed)),
+                review_matrix_edge("retry", "re_review", Some(StepOutcome::Completed)),
+                review_matrix_edge("retry", "join", Some(StepOutcome::Completed)),
+                review_matrix_edge("retry", "exhausted", Some(StepOutcome::Failed)),
+                review_matrix_edge("re_review", "verdict", None),
+                review_matrix_edge("join", "feedback", None),
+            ]);
+            if matches!(shape, ReviewMatrixShape::RetryExhaustionJoin) {
+                edges.push(review_matrix_edge("exhausted", "join", None));
+            }
+        }
+    }
+
+    let mut context = CircuitContext::new();
+    context.set("source.agent_id", "42");
+    let mut reviewer = review_matrix_terminal_step("reviewer", StepOutcome::Completed);
+    reviewer.agent_node_id = Some(10);
+    let mut verdict = StepView::new("verdict", StepStatus::Unverified);
+    verdict.agent_node_id = Some(10);
+    let mut steps = vec![reviewer, verdict];
+
+    match feedback_state {
+        ReviewMatrixFeedbackState::Absent => {}
+        ReviewMatrixFeedbackState::RunningUnbuilt => {
+            steps.push(StepView::new("feedback", StepStatus::Running));
+        }
+        ReviewMatrixFeedbackState::RunningPromptIntent => {
+            steps.push(StepView::new("feedback", StepStatus::Running));
+            context.set("node.feedback.prompt_delivery.1", "intent");
+        }
+        ReviewMatrixFeedbackState::Completed => {
+            steps.push(review_matrix_terminal_step(
+                "feedback",
+                StepOutcome::Completed,
+            ));
+        }
+        ReviewMatrixFeedbackState::PriorRoundRunning => {
+            steps.push(StepView::new("feedback", StepStatus::Running));
+            steps[1].attempt = 2;
+        }
+    }
+
+    let pending_node = match shape {
+        ReviewMatrixShape::AnyJoin => Some("branch_b"),
+        ReviewMatrixShape::FailFastSibling => Some("sibling"),
+        _ => None,
+    };
+    if let Some(node_id) = pending_node {
+        match node_state {
+            ReviewMatrixNodeState::Unrun => {}
+            ReviewMatrixNodeState::Running => {
+                steps.push(StepView::new(node_id, StepStatus::Running))
+            }
+            ReviewMatrixNodeState::Completed => {
+                steps.push(review_matrix_terminal_step(node_id, StepOutcome::Completed));
+            }
+        }
+    }
+
+    RunView {
+        run_id: 77,
+        graph: CircuitGraph {
+            version: 1,
+            blueprint: None,
+            nodes,
+            edges,
+        },
+        state: RunState::Running,
+        context,
+        steps,
+    }
+}
+
+fn review_matrix_prepare_operator_note(run: &mut RunView, verdict: &str) {
+    let attempt = run.step(verdict).unwrap().attempt.to_string();
+    run.context
+        .set(&format!("node.{verdict}.review_verdict_source"), "operator");
+    run.context
+        .set(&format!("node.{verdict}.review_verdict_attempt"), attempt);
+    run.context.set(
+        &format!("node.{verdict}.review_verdict"),
+        "changes_requested",
+    );
+    run.context.set(
+        &format!("node.{verdict}.operator_review_note"),
+        "Fix the unchecked null before merging.",
+    );
+}
+
+fn review_matrix_complete_running_intermediate(run: &mut RunView, node_id: &str) {
+    if run
+        .step(node_id)
+        .is_some_and(|step| step.status == StepStatus::Running)
+    {
+        complete_with_outcome(
+            run,
+            &mut Transition::default(),
+            node_id,
+            StepOutcome::Completed,
+        );
+        advance(run, &tick(8));
+    }
+}
+
+fn review_matrix_assert_feedback_prompt(run: &mut RunView, verdict: &str, feedback: &str) {
+    review_matrix_prepare_operator_note(run, verdict);
+    complete_with_outcome(
+        run,
+        &mut Transition::default(),
+        verdict,
+        StepOutcome::Working,
+    );
+    advance(run, &tick(8));
+    for node_id in ["branch_b", "work"] {
+        review_matrix_complete_running_intermediate(run, node_id);
+    }
+    assert_eq!(
+        run.step(feedback).map(|step| step.status),
+        Some(StepStatus::Running),
+        "accepted Working decision must schedule {feedback}: {:?}",
+        run.steps
+    );
+    let ready = advance(
+        run,
+        &CircuitEvent::AgentReady {
+            node_id: feedback.into(),
+        },
+    );
+    assert!(
+        ready.effects.iter().any(|effect| matches!(
+            effect,
+            Effect::InjectPty { node_id, prompt, .. }
+                if node_id == feedback && prompt.contains("Human review findings (operator):\nFix the unchecked null before merging.")
+        )),
+        "accepted Working decision must reach the {feedback} prompt: {:?}",
+        ready.effects
+    );
+}
+
+fn review_matrix_assert_refusal_reason(result: Result<(), &'static str>, name: &str) {
+    let reason = result.unwrap_err();
+    assert!(
+        reason.contains("refresh") || reason.contains("Simplify"),
+        "{name} must report an operator-facing refusal reason, got {reason:?}"
+    );
+}
+
+fn local_review_operator_decision_run() -> RunView {
+    let graph = CircuitGraph::agent_review(None, None, 3);
+    graph.validate().unwrap();
+    let mut context = CircuitContext::new();
+    context.set("source.agent_id", "42");
+    let mut run = RunView {
+        run_id: 1,
+        graph,
+        state: RunState::Pending,
+        context,
+        steps: vec![],
+    };
+    advance(&mut run, &CircuitEvent::Triggered);
+    advance(&mut run, &tick(1));
+    advance_with_report_evidence(
+        &mut run,
+        &classified("await_source", Some(Classification::Completed)),
+    );
+    advance(&mut run, &tick(1));
+    advance(
+        &mut run,
+        &CircuitEvent::AgentReady {
+            node_id: "publish".into(),
+        },
+    );
+    acknowledge_prompt(&mut run, "publish");
+    advance(&mut run, &tick(1));
+    advance_with_report_evidence(
+        &mut run,
+        &classified("await_publish", Some(Classification::Completed)),
+    );
+    advance(&mut run, &tick(1));
+    run.attach_agent_node("reviewer", 100);
+    advance_with_completion_evidence(&mut run, &agent_finished(100, true));
+    advance(&mut run, &tick(1));
+    advance_with_report_evidence(
+        &mut run,
+        &classified_with_output(
+            "verdict",
+            Some(Classification::Blocked),
+            Some("Review needs human attention."),
+        ),
+    );
+    assert_eq!(status_of(&run, "verdict"), StepStatus::Unverified);
+    run
+}
+
+fn issue_review_operator_decision_run() -> RunView {
+    let mut run = issue_review_run();
+    issue_review_to_first_verdict(&mut run, 701);
+    advance_with_report_evidence(
+        &mut run,
+        &classified_with_output(
+            "review_classifier",
+            Some(Classification::Blocked),
+            Some("Review needs human attention."),
+        ),
+    );
+    assert_eq!(status_of(&run, "review_classifier"), StepStatus::Unverified);
+    run
+}
+
+#[test]
+fn operator_review_route_by_state_matrix() {
+    fn expected(
+        shape: ReviewMatrixShape,
+        feedback: ReviewMatrixFeedbackState,
+        node_state: ReviewMatrixNodeState,
+        outcome: StepOutcome,
+    ) -> bool {
+        if outcome == StepOutcome::Completed {
+            return true;
+        }
+        if matches!(
+            feedback,
+            ReviewMatrixFeedbackState::RunningPromptIntent
+                | ReviewMatrixFeedbackState::Completed
+                | ReviewMatrixFeedbackState::PriorRoundRunning
+        ) {
+            return false;
+        }
+        if matches!(feedback, ReviewMatrixFeedbackState::RunningUnbuilt)
+            && matches!(shape, ReviewMatrixShape::RetryExhaustionBypass)
+        {
+            return true;
+        }
+        match shape {
+            ReviewMatrixShape::Single | ReviewMatrixShape::AnyJoin => true,
+            ReviewMatrixShape::SingleMissingFeedbackRoute
+            | ReviewMatrixShape::RetryExhaustionBypass => false,
+            ReviewMatrixShape::FailFastSibling => {
+                matches!(node_state, ReviewMatrixNodeState::Completed)
+            }
+            ReviewMatrixShape::RetryExhaustionJoin => true,
+        }
+    }
+
+    let feedback_states = [
+        ReviewMatrixFeedbackState::Absent,
+        ReviewMatrixFeedbackState::RunningUnbuilt,
+        ReviewMatrixFeedbackState::RunningPromptIntent,
+        ReviewMatrixFeedbackState::Completed,
+        ReviewMatrixFeedbackState::PriorRoundRunning,
+    ];
+    let outcomes = [StepOutcome::Working, StepOutcome::Completed];
+    let node_states = [
+        ReviewMatrixNodeState::Unrun,
+        ReviewMatrixNodeState::Running,
+        ReviewMatrixNodeState::Completed,
+    ];
+    let mut rows = Vec::new();
+    for shape in [
+        ReviewMatrixShape::Single,
+        ReviewMatrixShape::SingleMissingFeedbackRoute,
+        ReviewMatrixShape::RetryExhaustionJoin,
+        ReviewMatrixShape::RetryExhaustionBypass,
+    ] {
+        for feedback in feedback_states {
+            for outcome in outcomes {
+                rows.push(ReviewMatrixRow {
+                    name: format!("{shape:?}/{feedback:?}/{outcome:?}"),
+                    shape,
+                    feedback,
+                    node_state: ReviewMatrixNodeState::Unrun,
+                    outcome,
+                    accept: expected(shape, feedback, ReviewMatrixNodeState::Unrun, outcome),
+                });
+            }
+        }
+    }
+    for shape in [
+        ReviewMatrixShape::AnyJoin,
+        ReviewMatrixShape::FailFastSibling,
+    ] {
+        for node_state in node_states {
+            for feedback in feedback_states {
+                for outcome in outcomes {
+                    rows.push(ReviewMatrixRow {
+                        name: format!("{shape:?}/{node_state:?}/{feedback:?}/{outcome:?}"),
+                        shape,
+                        feedback,
+                        node_state,
+                        outcome,
+                        accept: expected(shape, feedback, node_state, outcome),
+                    });
+                }
+            }
+        }
+    }
+    let rows = rows;
+
+    for row in rows {
+        let mut run = review_matrix_run(row.shape, row.feedback, row.node_state);
+        let result = run.check_review_decision("verdict", row.outcome);
+        assert_eq!(result.is_ok(), row.accept, "{}: {:?}", row.name, result);
+        if row.accept {
+            if row.outcome == StepOutcome::Working {
+                review_matrix_assert_feedback_prompt(&mut run, "verdict", "feedback");
+            }
+        } else {
+            review_matrix_assert_refusal_reason(result, &row.name);
+        }
+    }
+
+    for (name, mut run, verdict, feedback) in [
+        (
+            "stock local review graph",
+            local_review_operator_decision_run(),
+            "verdict",
+            "feedback",
+        ),
+        (
+            "stock issue review graph",
+            issue_review_operator_decision_run(),
+            "review_classifier",
+            "follow_feedback",
+        ),
+    ] {
+        assert!(
+            run.check_review_decision(verdict, StepOutcome::Completed)
+                .is_ok(),
+            "{name} must accept an approval decision"
+        );
+        assert!(
+            run.check_review_decision(verdict, StepOutcome::Working)
+                .is_ok(),
+            "{name} must accept a request-changes decision"
+        );
+        review_matrix_assert_feedback_prompt(&mut run, verdict, feedback);
+    }
+}
+
 #[test]
 fn manual_trigger_starts_run_and_completes_trigger_roots() {
     let mut run = linear_run();
