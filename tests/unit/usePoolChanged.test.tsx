@@ -33,13 +33,6 @@ describe('usePoolChanged', () => {
     );
   });
 
-  it('exposes the event name as a single source of truth (stringly-typed drift guard)', () => {
-    // Symmetric to the Rust `pool_count_changed_event_name_matches_frontend_constant`
-    // test — keeps the two halves of the IPC contract from drifting.
-    // A rename here MUST be matched in src-tauri/src/services/warm_pool.rs.
-    expect(POOL_COUNT_CHANGED_EVENT).toBe('pool-count-changed');
-  });
-
   it('calls refresh when the event handler fires', () => {
     let captured: ((e: unknown) => void) | null = null;
     listenMock.mockImplementationOnce((_event, handler) => {

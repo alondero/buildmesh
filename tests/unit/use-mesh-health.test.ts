@@ -247,7 +247,7 @@ describe('useMeshHealth — dual-key shape integration', () => {
     // not subscribe. The cache for meshId=7 is still populated, so
     // a focused read returns the cached value.
     rerender({ id: 7, p: null });
-    await new Promise((r) => setTimeout(r, 0));
+    await waitFor(() => expect(result.current.health).toEqual(HEALTH_A));
 
     // A GIT_CHANGED for the mesh path must NOT trigger a refetch
     // (the path subscription is disabled).
@@ -256,6 +256,7 @@ describe('useMeshHealth — dual-key shape integration', () => {
     });
     await new Promise((r) => setTimeout(r, 0));
     expect(callsTo('get_mesh_git_state_batch')).toBe(1);
+    expect(result.current.health).toEqual(HEALTH_A);
   });
 
 

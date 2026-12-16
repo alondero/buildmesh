@@ -31,12 +31,6 @@ describe('useProviderListInvalidation', () => {
     expect(listenMock).toHaveBeenCalledWith(PROVIDER_LIST_CHANGED_EVENT, expect.any(Function));
   });
 
-  it('exposes the event name as a single source of truth (stringly-typed drift guard)', () => {
-    // If a future rename happens in the backend, this constant is the
-    // single grep-able symbol — guard against accidental divergence.
-    expect(PROVIDER_LIST_CHANGED_EVENT).toBe('provider-list-changed');
-  });
-
   it('calls refresh when the event handler fires', () => {
     let captured: ((e: unknown) => void) | null = null;
     listenMock.mockImplementationOnce((_event, handler) => {

@@ -165,12 +165,15 @@ describe('useMeshStore', () => {
   describe('deleteMesh', () => {
 
     it('calls delete_mesh and refetches', async () => {
+      seedMeshes([DELETED_MESH]);
       mockInvoke
         .mockResolvedValueOnce(undefined) // delete_mesh
         .mockResolvedValueOnce([]);       // list_meshes (refetch)
 
       await expect(useMeshStore.getState().deleteMesh(5)).resolves.toBeUndefined();
       expect(mockInvoke).toHaveBeenCalledWith('delete_mesh', { meshId: 5 });
+      expect(mockInvoke).toHaveBeenCalledWith('list_meshes');
+      expect(useMeshStore.getState().meshes).toEqual([]);
     });
 
     it('sets error and rethrows if deletion fails', async () => {
@@ -328,7 +331,7 @@ describe('useMeshStore', () => {
   });
 
   describe('updateMeshLayout', () => {
-    it('updates layout optimistically in meshes and meshesById', async () => {
+    it('updates layout in meshes and meshesById after the backend accepts the change', async () => {
       const meshes = [
         { id: 1, name: 'a', path: '/a', layout: 'grid' as const, position: 0, created_at: '' },
       ];
@@ -338,12 +341,12 @@ describe('useMeshStore', () => {
       });
       mockInvoke.mockResolvedValueOnce(undefined);
 
-      await useMeshStore.getState().updateMeshLayout(1, 'grid');
+      await useMeshStore.getState().updateMeshLayout(1, 'single');
 
       const state = useMeshStore.getState();
-      expect(state.meshes[0].layout).toBe('grid');
-      expect(state.meshesById.get(1)?.layout).toBe('grid');
-      expect(mockInvoke).toHaveBeenCalledWith('update_mesh_layout', { meshId: 1, layout: 'grid' });
+      expect(state.meshes[0].layout).toBe('single');
+      expect(state.meshesById.get(1)?.layout).toBe('single');
+      expect(mockInvoke).toHaveBeenCalledWith('update_mesh_layout', { meshId: 1, layout: 'single' });
     });
 
     it('ignores update for unknown mesh id', async () => {

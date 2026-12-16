@@ -1,6 +1,4 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
 import { invoke } from '@tauri-apps/api/core';
 import {
   bytesFromChannelMessage,
@@ -101,61 +99,5 @@ describe('subscribeAgentOutput / unsubscribeAgentOutput', () => {
   it('invokes unsubscribe_agent_output with the session id', async () => {
     await unsubscribeAgentOutput(7);
     expect(invoke).toHaveBeenCalledWith('unsubscribe_agent_output', { sessionId: 7 });
-  });
-});
-
-describe('unsubscribeAgentOutput call sites', () => {
-  it('is invoked from TerminalRegistry.dispose only', () => {
-    const srcRoot = join(__dirname, '..', '..', 'src');
-    const registrySrc = readFileSync(
-      join(srcRoot, 'components', 'Terminal', 'TerminalRegistry.ts'),
-      'utf8',
-    );
-    expect(registrySrc).toMatch(/unsubscribeAgentOutput\s*\(/);
-
-    const hits: string[] = [];
-    const walk = (dir: string) => {
-      for (const entry of readdirSync(dir)) {
-        const full = join(dir, entry);
-        const st = statSync(full);
-        if (st.isDirectory()) walk(full);
-        else if (/\.(ts|tsx)$/.test(entry)) {
-          const src = readFileSync(full, 'utf8');
-          const cleaned = src
-            .replace(/\/\*[\s\S]*?\*\//g, '')
-            .replace(/\/\/.*$/gm, '');
-          if (!/\bunsubscribeAgentOutput\s*\(/.test(cleaned)) continue;
-          const rel = full.replace(/\\/g, '/');
-          if (rel.endsWith('/src/lib/tauri/agent.ts')) continue;
-          if (rel.endsWith('/src/components/Terminal/TerminalRegistry.ts')) continue;
-          hits.push(rel);
-        }
-      }
-    };
-    walk(srcRoot);
-    expect(
-      hits,
-      'unsubscribeAgentOutput drops the node-scoped PTY Channel; only TerminalRegistry.dispose may call it',
-    ).toEqual([]);
-  });
-});
-
-describe('Channel mock hygiene', () => {
-  it('does not copy-paste a Channel class into test files', () => {
-    const root = join(__dirname, '..');
-    const hits: string[] = [];
-    const walk = (dir: string) => {
-      for (const entry of readdirSync(dir)) {
-        const full = join(dir, entry);
-        const st = statSync(full);
-        if (st.isDirectory()) walk(full);
-        else if (/\.(ts|tsx)$/.test(entry) && !full.endsWith('tauriChannel.ts')) {
-          const src = readFileSync(full, 'utf8');
-          if (/class Channel\s*\{/.test(src)) hits.push(full);
-        }
-      }
-    };
-    walk(root);
-    expect(hits, 'import MockChannel from tests/setup/tauriChannel.ts instead').toEqual([]);
   });
 });

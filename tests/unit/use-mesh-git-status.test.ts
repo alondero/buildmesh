@@ -36,14 +36,12 @@ const DEFAULT_SNAPSHOT = {
 const EMPTY_WINDOW = {
   files: [],
   total: 0,
-  truncated: false,
   summary: { total: 0, added: 0, modified: 0, deleted: 0 },
 };
 
 const STATUS_WINDOW = {
   files: [{ path: 'a.ts', status: 'modified', additions: 1, deletions: 0 }],
   total: 5,
-  truncated: true,
   summary: { total: 5, added: 0, modified: 5, deleted: 0 },
 };
 
@@ -82,6 +80,23 @@ describe('useMeshGitStatus', () => {
     expect(result.current?.truncated).toBe(true);
     // Issue #348: the static trio is one IPC, not three.
     expect(callsTo('get_mesh_git_static')).toBe(1);
+  });
+
+  it('derives truncated only when the returned file list is shorter than the total', async () => {
+    mockInvoke.mockImplementation((cmd: string) => {
+      if (cmd === 'get_mesh_git_static') return Promise.resolve(DEFAULT_SNAPSHOT);
+      if (cmd === 'get_git_status') {
+        return Promise.resolve({
+          files: [{ path: 'a.ts', status: 'modified', additions: 1, deletions: 0 }],
+          total: 1,
+          summary: { total: 1, added: 0, modified: 1, deleted: 0 },
+        });
+      }
+      return Promise.resolve(undefined);
+    });
+    const { result } = renderHook(() => useMeshGitStatus(MESH_PATH));
+    await waitFor(() => expect(result.current?.files).toHaveLength(1));
+    expect(result.current?.truncated).toBe(false);
   });
 
   it('refetches only the file list on GIT_CHANGED — not the static snapshot', async () => {

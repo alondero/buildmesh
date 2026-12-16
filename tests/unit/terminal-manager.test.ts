@@ -226,22 +226,17 @@ describe('TerminalManager', () => {
     });
 
     it('can dispose individual sessions without affecting others', async () => {
-      await terminalManager.getOrCreate(1);
+      const inst1 = await terminalManager.getOrCreate(1);
       await terminalManager.getOrCreate(2);
-      await terminalManager.getOrCreate(3);
+      const inst3 = await terminalManager.getOrCreate(3);
 
       terminalManager.dispose(2);
 
-      // After disposing session 2, we can still get sessions 1 and 3 via getOrCreate
-      // (they return existing instances)
+      expect(terminalManager.getInstance(2)).toBeUndefined();
       const inst1Again = await terminalManager.getOrCreate(1);
       const inst3Again = await terminalManager.getOrCreate(3);
-      expect(inst1Again).not.toBeNull();
-      expect(inst3Again).not.toBeNull();
-
-      // Session 2 was disposed, so getOrCreate returns null
-      // (the instance was fully removed, not just marked as disposed)
-      // This is expected behavior - calling dispose removes the instance
+      expect(inst1Again).toBe(inst1);
+      expect(inst3Again).toBe(inst3);
     });
   });
 });

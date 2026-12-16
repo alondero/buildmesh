@@ -5,13 +5,20 @@ import { invoke } from '@tauri-apps/api/core';
 import { ProjectSettingsWorktreeEnvironmentSection } from '../../src/components/Probe/ProjectSettingsWorktreeEnvironmentSection';
 import type { WorktreeEnvironment } from '../../src/types/generated/WorktreeEnvironment';
 import type { WorktreeEnvironmentSuggestion } from '../../src/types/generated/WorktreeEnvironmentSuggestion';
+import type { ResolvedWorktreeVariable } from '../../src/types/generated/ResolvedWorktreeVariable';
 
 const mockInvoke = vi.mocked(invoke);
+
+const BUILT_INS: ResolvedWorktreeVariable[] = [
+  { name: 'BUILDMESH_WORKTREE_SLOT', value: '1', built_in: true },
+  { name: 'BUILDMESH_WORKTREE_PORT', value: '21000', built_in: true },
+];
 
 interface Backend {
   stored: WorktreeEnvironment;
   suggestion: WorktreeEnvironmentSuggestion;
   saves: WorktreeEnvironment[];
+  preview: (environment: WorktreeEnvironment) => ResolvedWorktreeVariable[];
 }
 
 function installBackend(overrides: Partial<Backend> = {}): Backend {
@@ -19,6 +26,10 @@ function installBackend(overrides: Partial<Backend> = {}): Backend {
     stored: { setup_command: null, variables: [] },
     suggestion: { environment: { setup_command: null, variables: [] }, findings: [], agent_prompt: null },
     saves: [],
+    preview: (environment) => [
+      ...BUILT_INS,
+      ...environment.variables.map((row) => ({ name: row.name, value: row.value, built_in: false })),
+    ],
     ...overrides,
   };
   mockInvoke.mockImplementation(async (command: string, args?: unknown) => {
@@ -30,20 +41,8 @@ function installBackend(overrides: Partial<Backend> = {}): Backend {
         backend.saves.push(payload.environment!);
         backend.stored = payload.environment!;
         return backend.stored;
-      case 'preview_worktree_variables': {
-        const variables = payload.environment!.variables;
-        const invalid = variables.find((row) => !/^[A-Za-z_][A-Za-z0-9_]*$/.test(row.name));
-        if (invalid) throw `"${invalid.name}" is not a variable name`;
-        return [
-          { name: 'BUILDMESH_WORKTREE_SLOT', value: '1', built_in: true },
-          { name: 'BUILDMESH_WORKTREE_PORT', value: '21000', built_in: true },
-          ...variables.map((row) => ({
-            name: row.name,
-            value: row.value.replace('{port}', '21000').replace('{slot}', '1'),
-            built_in: false,
-          })),
-        ];
-      }
+      case 'preview_worktree_variables':
+        return backend.preview(payload.environment!);
       case 'detect_mesh_worktree_environment':
         return backend.suggestion;
       default:
@@ -61,6 +60,7 @@ describe('worktree environment settings', () => {
   it('loads the stored settings and previews what a node receives', async () => {
     installBackend({
       stored: { setup_command: 'npm ci', variables: [{ name: 'PORT', value: '{port}' }] },
+      preview: () => [...BUILT_INS, { name: 'PORT', value: '21000', built_in: false }],
     });
 
     render(<ProjectSettingsWorktreeEnvironmentSection meshId={7} />);
@@ -85,7 +85,10 @@ describe('worktree environment settings', () => {
   });
 
   it('adds a variable and saves it with the other settings', async () => {
-    const backend = installBackend({ stored: { setup_command: 'npm ci', variables: [] } });
+    const backend = installBackend({
+      stored: { setup_command: 'npm ci', variables: [] },
+      preview: () => [...BUILT_INS, { name: 'API_PORT', value: '21000', built_in: false }],
+    });
     const user = userEvent.setup();
     render(<ProjectSettingsWorktreeEnvironmentSection meshId={7} />);
     await screen.findByDisplayValue('npm ci');
@@ -103,8 +106,15 @@ describe('worktree environment settings', () => {
     });
   });
 
-  it('shows why a variable is invalid and holds the save until it is fixed', async () => {
-    const backend = installBackend();
+  it('shows a preview rejection and holds the save until the draft changes', async () => {
+    const backend = installBackend({
+      preview: (environment) => {
+        if (environment.variables.length > 0) {
+          throw new Error('"1BAD" is not a variable name');
+        }
+        return BUILT_INS;
+      },
+    });
     const user = userEvent.setup();
     render(<ProjectSettingsWorktreeEnvironmentSection meshId={7} />);
     await screen.findByLabelText(/Setup command/);

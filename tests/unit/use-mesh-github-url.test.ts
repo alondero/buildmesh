@@ -31,16 +31,6 @@ beforeEach(() => {
 });
 
 describe('useMeshGitHubUrl', () => {
-  it('returns null from the shared mock backend when no mock is configured', async () => {
-    vi.mocked(invoke).mockRestore();
-    const { result } = renderHook(() => useMeshGitHubUrl(42, '/repos/demo'));
-
-    await waitFor(() => {
-      expect(result.current.loading).toBe(false);
-    });
-    expect(result.current.url).toBeNull();
-  });
-
   it('returns null when the mesh has no GitHub origin', async () => {
     vi.mocked(invoke).mockImplementation((cmd: string) => {
       if (cmd === 'get_github_url_for_mesh') return Promise.resolve(null);

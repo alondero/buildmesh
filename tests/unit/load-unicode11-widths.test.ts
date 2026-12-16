@@ -100,7 +100,16 @@ describe('loadUnicode11Widths', () => {
     const { term, providers } = makeMockTerm();
     loadUnicode11Widths(term as unknown as Parameters<typeof loadUnicode11Widths>[0]);
     const wrapped = providers['11'].wcwidth;
-    for (const cp of EXTRA_WIDE_EMOJI_LOOKUP) {
+    const expected = [
+      0x23ED, 0x23EE, 0x23EF, 0x23F1, 0x23F2, 0x23F8, 0x23F9, 0x23FA,
+      0x25B6, 0x25C0, 0x25FB, 0x25FC,
+      0x26A0, 0x26C8, 0x26FB, 0x26FC,
+      0x2708, 0x2709, 0x270C, 0x270F, 0x2712, 0x2714, 0x2716, 0x271D,
+      0x2721, 0x2733, 0x2734, 0x2744, 0x2747, 0x2763, 0x2764,
+      0x27A1, 0x2934, 0x2935, 0x2B05, 0x2B06, 0x2B07,
+    ];
+    expect([...EXTRA_WIDE_EMOJI_LOOKUP]).toEqual(expected);
+    for (const cp of expected) {
       expect(wrapped(cp)).toBe(2);
     }
   });

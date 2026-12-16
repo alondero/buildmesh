@@ -206,8 +206,8 @@ describe('comet frame rate', () => {
   it('uses the shared-clock duration and delay', () => {
     vi.spyOn(performance, 'now').mockReturnValue(5000);
     const style = cometStyle();
-    expect(style.animationDuration).toBe(`${COMET_PERIOD_MS}ms`);
-    expect(style.animationDelay).toBe(`${sharedClockDelayMs(5000)}ms`);
+    expect(style.animationDuration).toBe('3200ms');
+    expect(style.animationDelay).toBe('-1800ms');
   });
 
   it('leaves the timing function to the component, not a competing stylesheet rule', () => {

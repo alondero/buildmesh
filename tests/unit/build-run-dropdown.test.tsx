@@ -342,15 +342,19 @@ describe('BuildRunDropdown', () => {
     });
 
     it('does not attach a mousedown listener while the menu is closed', () => {
-      // Outside mousedown before the menu ever opened must be a no-op
-      // (the hook only attaches while `open !== null`).
+      const addSpy = vi.spyOn(document, 'addEventListener');
       const onBuildRun = vi.fn();
-      render(
-        <div>
-          <button data-testid="outside">outside</button>
-          <BuildRunDropdown node={NODE} onBuildRun={onBuildRun} />
-        </div>,
-      );
+      try {
+        render(
+          <div>
+            <button data-testid="outside">outside</button>
+            <BuildRunDropdown node={NODE} onBuildRun={onBuildRun} />
+          </div>,
+        );
+        expect(addSpy.mock.calls.filter(([type]) => type === 'mousedown')).toHaveLength(0);
+      } finally {
+        addSpy.mockRestore();
+      }
       // Menu is closed → listener is detached → outside click is a no-op.
       fireEvent.mouseDown(screen.getByTestId('outside'));
       expect(screen.queryByRole('menu')).toBeNull();

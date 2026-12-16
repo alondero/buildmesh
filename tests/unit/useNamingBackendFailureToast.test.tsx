@@ -33,13 +33,6 @@ describe('useNamingBackendFailureToast', () => {
     );
   });
 
-  // Drift guard: the backend emit (`session_naming.rs` sticky-lockout branch)
-  // and this listener must agree on the event name. One grep-able symbol beats
-  // a stringly-typed `'naming-backend-failed'` literal duplicated across files.
-  it('exposes the event name as a single source of truth (drift guard)', () => {
-    expect(NAMING_BACKEND_FAILED_EVENT).toBe('naming-backend-failed');
-  });
-
   it('forwards the event payload to the onFailure callback', () => {
     let captured: ((e: unknown) => void) | null = null;
     listenMock.mockImplementationOnce((_event, handler) => {

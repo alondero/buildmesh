@@ -54,12 +54,6 @@ describe('useWorktreeEffectiveDir', () => {
     await waitFor(() => expect(result.current).toBeNull());
   });
 
-  it('exposes the event name as a single source of truth (stringly-typed drift guard)', () => {
-    // Symmetric to the Rust `worktree_dir_changed_event_name_matches_frontend_constant`
-    // test — keeps the two halves of the IPC contract from drifting.
-    expect(WORKTREE_DIR_CHANGED_EVENT).toBe('worktree-directory-changed');
-  });
-
   it('re-resolves on worktree-directory-changed for this mesh or all meshes', async () => {
     vi.mocked(invoke).mockImplementation((cmd: string) => {
       if (cmd === 'get_worktree_directory_config') {

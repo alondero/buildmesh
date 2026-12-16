@@ -193,11 +193,16 @@ describe('loadWebglRenderer (issue #1122 fallback ladder)', () => {
     expect(firstCb).toBeDefined();
     firstCb();
     expect(firstDispose).toHaveBeenCalledTimes(1);
-    // A second load constructs a fresh addon — the old dispose
-    // must NOT fire again.
     loadWebglRenderer(term);
     await flushAttach();
+    expect(term.loadAddon).toHaveBeenCalledTimes(2);
     expect(firstDispose).toHaveBeenCalledTimes(1);
     expect(secondDispose).not.toHaveBeenCalled();
+    const secondCallArg = (term.loadAddon as ReturnType<typeof vi.fn>).mock.calls[1]?.[0];
+    const secondCb = secondCallArg.onContextLoss.mock.calls[0]?.[0];
+    expect(secondCb).toBeDefined();
+    secondCb();
+    expect(secondDispose).toHaveBeenCalledTimes(1);
+    expect(firstDispose).toHaveBeenCalledTimes(1);
   });
 });

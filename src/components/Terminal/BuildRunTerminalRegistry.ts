@@ -82,6 +82,8 @@ export interface BuildRunInstance {
    *  session state at attach time. The exit listener
    *  no-ops if the generation has been superseded by a subsequent spawn. */
   generation: number;
+  backendGeneration: number | null;
+  pendingExitGeneration: number | null;
   /** Per-instance output writer. Same shape as TerminalRegistry's per-instance
    *  writer — we own one per build-run instance because the shared registry
    *  writer is keyed by nodeId and the namespaces collide. */
@@ -292,7 +294,11 @@ export class BuildRunTerminalRegistry {
       // flight: `close_build_run` is keyed only by session id and could close
       // the replacement process or miss the late-created original.
       try {
-        await api.buildRun(inst.sessionId, inst.mode);
+        const backendGeneration = await api.buildRun(inst.sessionId, inst.mode);
+        if (typeof backendGeneration !== 'number' || !Number.isFinite(backendGeneration)) {
+          throw new Error(`build_run returned an invalid generation: ${String(backendGeneration)}`);
+        }
+        inst.backendGeneration = backendGeneration;
         if (inst.disposed || this.instances.get(key) !== inst) {
           // The session queue owns the subsequent teardown. Mark the PTY
           // alive here so the queued disposer closes the process after this
@@ -303,6 +309,11 @@ export class BuildRunTerminalRegistry {
         } else {
           inst.ptyAlive = true;
           inst.lifecycle = 'ready';
+          const pendingExit = inst.pendingExitGeneration;
+          inst.pendingExitGeneration = null;
+          if (pendingExit !== null && pendingExit === backendGeneration) {
+            this.markInstanceExited(inst);
+          }
         }
       } catch (err) {
         if (!inst.disposed && this.instances.get(key) === inst) {
@@ -390,6 +401,14 @@ export class BuildRunTerminalRegistry {
       }
     }
     return Promise.resolve();
+  }
+
+  private markInstanceExited(inst: BuildRunInstance): void {
+    if (inst.disposed) return;
+    inst.ptyAlive = false;
+    if (inst.attachedContainer) {
+      inst.term.write('\r\n[process exited]\r\n');
+    }
   }
 
   private awaitSessionQueue(sessionId: number): Promise<void> {
@@ -552,6 +571,8 @@ export class BuildRunTerminalRegistry {
         outputSubscribe: null,
         exitUnlisten: null,
         generation,
+        backendGeneration: null,
+        pendingExitGeneration: null,
         writer,
         opened: false,
         attachedContainer: null,
@@ -629,14 +650,15 @@ export class BuildRunTerminalRegistry {
         // instance — it can't tell whether the exit event is from
         // its own incarnation or a previous one's late EOF that
         // crossed paths with a replacement.
-        if (event.payload.generation !== generation) return;
+        if (inst.backendGeneration === null) {
+          inst.pendingExitGeneration = event.payload.generation;
+          return;
+        }
+        if (event.payload.generation !== inst.backendGeneration) return;
         // Secondary sanity checks (defense in depth):
         if (this.instances.get(instanceKey(sessionId, mode, useWorktree)) !== inst) return;
         if ((this.sessions.get(sessionId)?.generation ?? -1) !== generation) return;
-        inst.ptyAlive = false;
-        if (inst.attachedContainer) {
-          inst.term.write('\r\n[process exited]\r\n');
-        }
+        this.markInstanceExited(inst);
       });
       inst.exitUnlisten = exitUnlisten;
 

@@ -235,11 +235,28 @@ describe("mobile api wire shape (issue #1262)", () => {
   });
 
   describe("newOperationKey", () => {
-    it("mints a distinct key per submission and reuses crypto.randomUUID when present", () => {
-      const first = newOperationKey();
-      const second = newOperationKey();
-      expect(first).not.toBe("");
-      expect(first).not.toBe(second);
+    it("reuses crypto.randomUUID when present", () => {
+      const randomUUID = vi.fn(() => "uuid-from-crypto");
+      vi.stubGlobal("crypto", { randomUUID });
+      try {
+        expect(newOperationKey()).toBe("uuid-from-crypto");
+        expect(randomUUID).toHaveBeenCalledTimes(1);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
+    it("mints distinct fallback keys when crypto.randomUUID is unavailable", () => {
+      vi.stubGlobal("crypto", {});
+      try {
+        const first = newOperationKey();
+        const second = newOperationKey();
+        expect(first).toMatch(/^op-/);
+        expect(second).toMatch(/^op-/);
+        expect(first).not.toBe(second);
+      } finally {
+        vi.unstubAllGlobals();
+      }
     });
   });
 

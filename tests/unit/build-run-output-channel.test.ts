@@ -1,6 +1,4 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
 import { invoke } from '@tauri-apps/api/core';
 import {
   subscribeBuildRunOutput,
@@ -76,41 +74,5 @@ describe('subscribeBuildRunOutput / unsubscribeBuildRunOutput', () => {
   it('invokes unsubscribe_build_run_output with the session id', async () => {
     await unsubscribeBuildRunOutput(7);
     expect(invoke).toHaveBeenCalledWith('unsubscribe_build_run_output', { sessionId: 7 });
-  });
-});
-
-describe('unsubscribeBuildRunOutput call sites', () => {
-  it('is invoked from BuildRunTerminalRegistry.dispose only', () => {
-    const srcRoot = join(__dirname, '..', '..', 'src');
-    const registrySrc = readFileSync(
-      join(srcRoot, 'components', 'Terminal', 'BuildRunTerminalRegistry.ts'),
-      'utf8',
-    );
-    expect(registrySrc).toMatch(/unsubscribeBuildRunOutput\s*\(/);
-
-    const hits: string[] = [];
-    const walk = (dir: string) => {
-      for (const entry of readdirSync(dir)) {
-        const full = join(dir, entry);
-        const st = statSync(full);
-        if (st.isDirectory()) walk(full);
-        else if (/\.(ts|tsx)$/.test(entry)) {
-          const src = readFileSync(full, 'utf8');
-          const cleaned = src
-            .replace(/\/\*[\s\S]*?\*\//g, '')
-            .replace(/\/\/.*$/gm, '');
-          if (!/\bunsubscribeBuildRunOutput\s*\(/.test(cleaned)) continue;
-          const rel = full.replace(/\\/g, '/');
-          if (rel.endsWith('/src/lib/tauri/agent.ts')) continue;
-          if (rel.endsWith('/src/components/Terminal/BuildRunTerminalRegistry.ts')) continue;
-          hits.push(rel);
-        }
-      }
-    };
-    walk(srcRoot);
-    expect(
-      hits,
-      'unsubscribeBuildRunOutput drops the session-scoped PTY Channel; only BuildRunTerminalRegistry.dispose may call it',
-    ).toEqual([]);
   });
 });

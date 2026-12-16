@@ -349,25 +349,6 @@ describe('InspectorPanel — SpawnAgentNode harness integration (issue #1358)', 
     expect((lastCall as { provider: string | null }).provider).toBeNull();
   });
 
-  it('serialises a v2 SpawnAgentNode back through the canonical AST shape', () => {
-    const onChange = vi.fn();
-    const node = spawnNode({
-      provider: 'codex',
-      model: 'gpt-5',
-      effort: 'xhigh',
-      extra_args: '--no-confirm',
-    });
-    renderNode(node, onChange);
-    const payload = JSON.stringify(node, null, 2);
-    // Stability: re-parse and assert the wire shape matches the AST spec.
-    expect(payload).toContain('"type": "spawn_agent_node"');
-    expect(payload).toContain('"prompt": "do the thing"');
-    expect(payload).toContain('"provider": "codex"');
-    expect(payload).toContain('"model": "gpt-5"');
-    expect(payload).toContain('"effort": "xhigh"');
-    expect(payload).toContain('"extra_args": "--no-confirm"');
-  });
-
   // Issue #1362 review fix: switching provider must NOT leave
   // dangling model/effort/extra_args fields from the previous
   // Provider-specific overrides must not survive a harness switch

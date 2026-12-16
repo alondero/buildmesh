@@ -642,16 +642,7 @@ describe('AppSettingsModal — resource-load failure isolation (#1534)', () => {
     expect(screen.getByTestId('harness-config-list')).toBeTruthy();
   });
 
-  it('retrying pairings while providers is empty marks pairings failed (no fabricated clean state)', async () => {
-    // Round-2 review — the previous `retryResource('pairings')`
-    // called `loadPairings(providersRef.current)` which was `[]`
-    // when providers had failed. `loadPairings([])` then queried
-    // zero harnesses, "succeeded" with empty arrays, and the
-    // error banner disappeared — lying to the user.
-    //
-    // Now `loadPairings([])` short-circuits to a `failed` state
-    // with an explicit message. The user must retry providers
-    // before pairings can load.
+  it('leaves pairings idle with no fabricated empty state when providers fail', async () => {
     vi.mocked(invoke).mockImplementation((cmd: string) => {
       switch (cmd) {
         case 'get_app_preferences':
@@ -696,11 +687,7 @@ describe('AppSettingsModal — resource-load failure isolation (#1534)', () => {
     expect(providerBanners.length).toBeGreaterThanOrEqual(1);
     expect(providerBanners[0].textContent).toContain('providers offline');
 
-    // Pairings must NOT be in the `loaded` state — without providers,
-    // pairings has no harnesses to query, and the previous code
-    // would have "succeeded" with zero harnesses + zero compatible
-    // providers, lying to the user. Now it stays at `idle` and we
-    // see no "No compatible providers" copy.
+    expect(screen.queryByTestId('resource-load-pairings')).toBeNull();
     expect(screen.queryByText(/no compatible providers/i)).toBeNull();
   });
 
