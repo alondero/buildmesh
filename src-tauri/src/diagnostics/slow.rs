@@ -8,6 +8,7 @@ const COOLDOWN: Duration = Duration::from_secs(60);
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum Operation {
     DbPoolLease,
+    FileWatchSetup,
     GitSubprocess,
     PtyWriteQueue,
 }
@@ -16,6 +17,7 @@ impl Operation {
     fn threshold(self) -> Duration {
         Duration::from_millis(match self {
             Self::DbPoolLease => 100,
+            Self::FileWatchSetup => 1_000,
             Self::GitSubprocess => 2_000,
             Self::PtyWriteQueue => 500,
         })
@@ -24,6 +26,7 @@ impl Operation {
     fn name(self) -> &'static str {
         match self {
             Self::DbPoolLease => "db_pool_lease",
+            Self::FileWatchSetup => "file_watch_setup",
             Self::GitSubprocess => "git_subprocess",
             Self::PtyWriteQueue => "pty_write_queue",
         }

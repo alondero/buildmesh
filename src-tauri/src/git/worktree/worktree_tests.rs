@@ -1905,8 +1905,6 @@ fn removal_failure_names_the_operation_that_failed() {
 fn the_removal_rides_out_a_working_directory_that_is_still_pinned() {
     use std::process::Stdio;
 
-    /// The pinning process, contained so that a failed assertion does not
-    /// leave it — or the `ping` it spawns — holding the tree.
     struct Contained {
         child: std::process::Child,
         job: Option<crate::process_util::JobHandle>,
@@ -1930,20 +1928,83 @@ fn the_removal_rides_out_a_working_directory_that_is_still_pinned() {
     // it, so nothing about the tree's contents shows that it is there — only
     // the removal's own refusal does.
     let child = crate::process_util::command_no_window("cmd")
-        .args(["/d", "/q", "/c", "ping -n 3 127.0.0.1 > nul"])
+        .args(["/d", "/q", "/c", "echo ready& set /p release="])
         .current_dir(&wt)
         .stdin(Stdio::piped())
-        .stdout(Stdio::null())
+        .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
         .expect("spawn the process that pins the working directory");
     let job = crate::process_util::JobHandle::contain(child.id());
     let mut pinned = Contained { child, job };
+    let release = pinned
+        .child
+        .stdin
+        .take()
+        .expect("the pinning process waits for its release on stdin");
+    let mut ready = String::new();
+    std::io::BufRead::read_line(
+        &mut std::io::BufReader::new(
+            pinned
+                .child
+                .stdout
+                .take()
+                .expect("the pinning process reports that it is running"),
+        ),
+        &mut ready,
+    )
+    .expect("read the pinning process's ready line");
+    assert_eq!(
+        ready.trim(),
+        "ready",
+        "the pinning process must be running in the working directory"
+    );
+
+    #[derive(Clone)]
+    struct RemovalEvents(std::sync::mpsc::Sender<String>);
+
+    impl std::io::Write for RemovalEvents {
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            let _ = self.0.send(String::from_utf8_lossy(buf).into_owned());
+            Ok(buf.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for RemovalEvents {
+        type Writer = RemovalEvents;
+        fn make_writer(&'a self) -> Self::Writer {
+            self.clone()
+        }
+    }
+
+    let (events_tx, events) = std::sync::mpsc::channel();
+    let subscriber = tracing_subscriber::fmt()
+        .with_writer(RemovalEvents(events_tx))
+        .with_max_level(tracing::Level::DEBUG)
+        .with_ansi(false)
+        .finish();
+    let target = wt.to_string_lossy().into_owned();
+    let removal = std::thread::spawn(move || {
+        tracing::subscriber::with_default(subscriber, || remove_one_worktree(&target))
+    });
+
+    let refused = events
+        .iter()
+        .any(|event| event.contains("worktree rename refused; retrying"));
+    drop(release);
+    let _ = pinned.child.wait();
 
     // The removal must succeed: it retries through the close-node window
     // while the pinning process is on its way out.
-    remove_one_worktree(&wt.to_string_lossy())
-        .expect("the removal must ride out a pinned working directory");
+    let removed = removal.join().expect("the removal thread must not panic");
+    assert!(
+        refused,
+        "the pinned working directory must refuse the first rename"
+    );
+    removed.expect("the removal must ride out a pinned working directory");
     assert!(!wt.exists(), "the working directory must be gone");
 
     // The guard kills the pinning process and its tree when the test ends,

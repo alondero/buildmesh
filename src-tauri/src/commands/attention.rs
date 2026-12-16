@@ -10,22 +10,6 @@
 //! Status writes + Tauri events are delegated to `crate::agent::session_lifecycle`
 //! (issue #132) — this module is now a thin routing layer that builds an
 //! `AppSessionLifecycleSink` and adds the autoclear arm on top.
-//!
-//! ## Threading (issue #1389, review feedback)
-//!
-//! All commands are sync `#[command] fn`. In Tauri 2, sync commands run on
-//! Tauri's IPC thread pool, NOT on Tokio's async worker pool — so the SQLite
-//! write + Tauri emit inside [`mark_attention`] / [`clear_attention`] never
-//! park a Tokio worker. The first PR-#1429 draft converted these to `async
-//! fn` + `run_blocking`, adding a Tokio scheduler hop and a `spawn_blocking`
-//! hop to work that was already off the Tokio pool; the only justification
-//! was to expose the hidden DB write to the #1380 pattern guard. Review
-//! feedback correctly flagged this as degrading the architecture to appease
-//! a linter. The corrected shape keeps the commands sync and extends the
-//! guard (see `tests/unit/async-command-blocking.test.ts`) to flag direct
-//! `session_lifecycle::on_attention[_cleared]` calls in **both** sync and
-//! async `#[command]` bodies — the helpers in this module are the public
-//! surface; the sink writes are an internal detail.
 
 use crate::agent::session_lifecycle::AppSessionLifecycleSink;
 use crate::agent::session_lifecycle::SemanticTurnPayload;
@@ -114,11 +98,6 @@ pub fn clear_attention(node_id: i64, app: &AppHandle) {
 
 /// Register that a node is awaiting user input. Publishes a Node Turn so both
 /// attention-marking and session naming react.
-///
-/// Sync `#[command] fn` — runs on Tauri's IPC thread pool, NOT Tokio.
-/// `node_turn::publish` does a SQLite write plus the session-naming and
-/// autopilot-pipeline fan-outs — all blocking, but none of it parks a
-/// Tokio worker. See module docstring for the threading rationale.
 #[command]
 pub fn register_attention_node(app: AppHandle, node_id: i64) -> Result<(), String> {
     crate::node_turn::publish(node_id, &app);

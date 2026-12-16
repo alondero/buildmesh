@@ -2,48 +2,11 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-/**
- * Pattern guard for issue #1380: async Tauri commands must not call
- * blocking `db::*`, `std::fs::*`, or `preferences::load`/`save` on a
- * Tokio worker thread.
- *
- * A `#[command] pub async fn` (and `#[command(async)]` on a sync fn)
- * runs on Tauri's bounded tokio pool. SQLite, disk, and JSON
- * serialization park that worker for the duration and starve WebSocket
- * streaming / PTY output. The established offload is
- * `crate::commands::run_blocking` (or `spawn_blocking`).
- *
- * Per-line opt-out: `// allow-blocking-on-async: <reason>` on the
- * violation line, mirroring `// allow-webapi-on-this`.
- *
- * Issue #1389 extends the scope in two directions:
- *
- *   1. The session_lifecycle sink writes (`on_attention`,
- *      `on_attention_cleared`) are forbidden in **every** `#[command]`
- *      body, sync or async — they're an internal detail that callers
- *      must reach through the public `mark_attention` / `clear_attention`
- *      helpers. Sync `#[command] fn` already runs on Tauri's IPC thread
- *      pool (NOT Tokio), so it doesn't need `run_blocking` for offload
- *      purposes — but the helper indirection is still required for
- *      testability and so the guard stays in one place.
- *
- *   2. The same session_lifecycle sink-write tokens are forbidden inside
- *      `src-tauri/src/http/routes/` too — those handlers run on Tokio
- *      workers, so a direct sink call there would park the worker on
- *      `db::update_agent_node_status`. The previous guard didn't scan
- *      that directory at all, leaving the route changes for #1389
- *      without automated coverage (PR #1429 review feedback).
- */
-
 const REPO_ROOT = resolve(__dirname, '..', '..');
 const COMMANDS_DIR = join(REPO_ROOT, 'src-tauri', 'src', 'commands');
 const HTTP_ROUTES_DIR = join(REPO_ROOT, 'src-tauri', 'src', 'http', 'routes');
 const ESCAPE_HATCH = 'allow-blocking-on-async';
 
-/** Tokens that may ONLY appear inside `run_blocking`/`spawn_blocking` closures
- *  in **async** `#[command]` bodies. Sync `#[command] fn` is allowed to call
- *  these directly because Tauri 2 dispatches sync commands to its IPC thread
- *  pool, not Tokio — the offload isn't needed. */
 const FORBIDDEN_ASYNC = [
   { kind: 'db', re: /\b(?:crate::)?db::/g },
   { kind: 'std::fs', re: /\bstd::fs::/g },
@@ -104,6 +67,19 @@ const FORBIDDEN_ALL = [
     kind: 'session_lifecycle::on_attention_cleared',
     re: /\b(?:(?:crate::)?agent::)?session_lifecycle::on_attention_cleared\s*\(/g,
   },
+] as const;
+
+const FORBIDDEN_UI_THREAD = [
+  {
+    kind: 'notify watcher setup',
+    re: /\b(?:RecommendedWatcher|PollWatcher)::new\b|\.watch\s*\(/g,
+  },
+  {
+    kind: 'provider verification probe',
+    re: /\bprovider_verification::(?:current_statuses|verify_pairing_blocking)\s*\(/g,
+  },
+  { kind: 'process spawn', re: /\bCommand::new\s*\(|\bcommand_no_window\s*\(/g },
+  { kind: 'blocking network', re: /\breqwest::blocking::/g },
 ] as const;
 
 export interface BlockingViolation {
@@ -317,6 +293,7 @@ const FN_AFTER_ATTR =
 export function extractAsyncCommandBodies(
   source: string,
   requireAsync: boolean = true,
+  requireSync: boolean = false,
 ): AsyncCommand[] {
   const stripped = stripCommentsPreserveLines(source);
   const found: AsyncCommand[] = [];
@@ -329,6 +306,7 @@ export function extractAsyncCommandBodies(
     if (!fnMatch) continue;
     const isAsyncFn = Boolean(fnMatch[1]);
     if (requireAsync && !attrAsync && !isAsyncFn) continue;
+    if (requireSync && (attrAsync || isAsyncFn)) continue;
     const name = fnMatch[2];
     // PR #1388 review point 3 — when an async command is annotated
     // with `#[blocking_command]` (the proc-macro that wraps the body
@@ -378,12 +356,19 @@ export function findBlockingInAsyncCommands(
   return scanCommandsForTokens(filePath, source, originalLines, commands, FORBIDDEN_ASYNC);
 }
 
-/** Scan ALL `#[command]` bodies (sync or async) for the
- *  `session_lifecycle::on_attention[_cleared]` sink writes. The sink is an
- *  internal detail — the public surface is `mark_attention` /
- *  `clear_attention` in `commands::attention`. Sync commands on Tauri's IPC
- *  thread pool don't need `run_blocking` for offload, but the helper
- *  indirection is still mandatory so this single guard can pin the rule. */
+export function findUiThreadBlockingInSyncCommands(
+  filePath: string,
+  source: string,
+): BlockingViolation[] {
+  const originalLines = source.split('\n');
+  const commands = extractSyncCommandBodies(source);
+  return scanCommandsForTokens(filePath, source, originalLines, commands, FORBIDDEN_UI_THREAD);
+}
+
+export function extractSyncCommandBodies(source: string): AsyncCommand[] {
+  return extractAsyncCommandBodies(source, false, true);
+}
+
 export function findSinkWritesInAllCommands(
   filePath: string,
   source: string,
@@ -497,8 +482,68 @@ describe('async Tauri commands must offload blocking db/fs/prefs (#1380)', () =>
     ),
   ];
 
+  const uiThreadViolations = files.flatMap((file) =>
+    findUiThreadBlockingInSyncCommands(file, readFileSync(file, 'utf8')),
+  );
+
   it('walks src-tauri/src/commands and finds Rust files', () => {
     expect(files.length).toBeGreaterThan(10);
+  });
+
+  it('no plain sync #[command] fn sets up a watcher, spawns a process, probes a provider or blocks on the network', () => {
+    if (uiThreadViolations.length === 0) return;
+    const report = uiThreadViolations
+      .map((v) => `  ${v.command}  ${v.kind}  (${relPath(v.file)}:${v.line})`)
+      .join('\n');
+    throw new Error(
+      `Found ${uiThreadViolations.length} slow call(s) in a plain sync #[command] fn:\n` +
+        report +
+        `\n\nTauri 2 runs a plain sync #[command] fn inline in the WebView's IPC` +
+        `\nprotocol handler, on the hub's UI thread. While it runs the window` +
+        `\ncannot paint or take input, and every other IPC call (heartbeat, PTY` +
+        `\nacknowledgements, keystrokes) queues behind it.` +
+        `\n\nFix: make it an async fn and offload the body:` +
+        `\n  crate::commands::run_blocking("command_name", move || { ... }).await`,
+    );
+  });
+
+  it('flags notify watcher setup in a sync command body (positive)', () => {
+    const src = `
+#[command]
+pub fn watch_it(path: String) -> Result<(), String> {
+    let mut watcher = RecommendedWatcher::new(handler, config).map_err(|e| e.to_string())?;
+    watcher.watch(std::path::Path::new(&path), RecursiveMode::Recursive).map_err(|e| e.to_string())?;
+    Ok(())
+}
+`;
+    const kinds = findUiThreadBlockingInSyncCommands('fixture.rs', src).map((v) => v.kind);
+    expect(kinds).toEqual(['notify watcher setup', 'notify watcher setup']);
+  });
+
+  it('flags a provider verification probe in a sync command body (positive)', () => {
+    const src = `
+#[command]
+pub fn statuses(env_type: EnvType) -> Result<Vec<PairingVerification>, String> {
+    Ok(crate::services::provider_verification::current_statuses(env_type))
+}
+`;
+    const violations = findUiThreadBlockingInSyncCommands('fixture.rs', src);
+    expect(violations.map((v) => [v.command, v.kind])).toEqual([
+      ['statuses', 'provider verification probe'],
+    ]);
+  });
+
+  it('does not flag the same work offloaded from an async command (negative)', () => {
+    const src = `
+#[command]
+pub async fn statuses(env_type: EnvType) -> Result<Vec<PairingVerification>, String> {
+    crate::commands::run_blocking("statuses", move || {
+        Ok(crate::services::provider_verification::current_statuses(env_type))
+    })
+    .await
+}
+`;
+    expect(findUiThreadBlockingInSyncCommands('fixture.rs', src)).toEqual([]);
   });
 
   it('walks src-tauri/src/http/routes and finds Rust files', () => {
@@ -547,9 +592,7 @@ describe('async Tauri commands must offload blocking db/fs/prefs (#1380)', () =>
         `\nmust reach through the public helpers:` +
         `\n  crate::commands::attention::mark_attention(node_id, &app)` +
         `\n  crate::commands::attention::clear_attention(node_id, &app)` +
-        `\nSync commands don't need run_blocking for offload (Tauri 2 dispatches` +
-        `\nsync #[command] fn to its IPC thread pool, not Tokio), but the helper` +
-        `\nindirection is still mandatory so the guard stays in one place.`,
+        `\nThe helper indirection keeps this guard in one place.`,
     );
   });
 
@@ -949,9 +992,6 @@ pub async fn clear_attention_node(app: tauri::AppHandle, node_id: i64) -> Result
     expect(found[0].command).toBe('clear_attention_node');
   });
 
-  // Issue #1389 / PR #1429 review feedback: sync `#[command] fn` runs on
-  // Tauri's IPC thread pool, NOT Tokio, so it doesn't need run_blocking
-  // for offload purposes. But the helper indirection is still mandatory —
   // direct sink calls in a sync command body are a structural defect
   // because they bypass `mark_attention` / `clear_attention`.
   it('flags session_lifecycle::on_attention in a SYNC command body (issue #1389, PR #1429 feedback)', () => {

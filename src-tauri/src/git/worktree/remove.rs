@@ -406,6 +406,11 @@ fn remove_worktree_dir(path: &str, rename_attempts: u32) -> Result<(), WorktreeR
             Err(e) => {
                 last_err = e.to_string();
                 if attempt + 1 < rename_attempts {
+                    tracing::debug!(
+                        attempt = attempt + 1,
+                        error = %last_err,
+                        "worktree rename refused; retrying"
+                    );
                     std::thread::sleep(std::time::Duration::from_millis(
                         WORKTREE_REMOVE_BACKOFF_MS,
                     ));

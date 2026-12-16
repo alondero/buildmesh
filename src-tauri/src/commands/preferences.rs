@@ -534,18 +534,21 @@ pub async fn get_pairing_verifications(
 }
 
 #[command]
-pub fn verify_provider_pairing(
+pub async fn verify_provider_pairing(
     app: AppHandle,
     harness_id: String,
     provider_id: String,
     env_type: Option<crate::models::EnvType>,
 ) -> Result<PairingVerification, String> {
     let env_type = env_type.unwrap_or(crate::models::EnvType::Windows);
-    let record = crate::services::provider_verification::verify_pairing_blocking(
-        &harness_id,
-        &provider_id,
-        env_type,
-    )?;
+    let record = crate::commands::run_blocking("verify_provider_pairing", move || {
+        crate::services::provider_verification::verify_pairing_blocking(
+            &harness_id,
+            &provider_id,
+            env_type,
+        )
+    })
+    .await?;
     publish_verification_result(&app, &record);
     Ok(record)
 }
