@@ -54,6 +54,23 @@ class NativeScreensTest {
         compose.onNodeWithText("Resets:", substring = true).assertDoesNotExist()
     }
 
+    @Test fun usageResetChipKeepsTickingBeyondADay() {
+        val resetAt = Instant.now().plusSeconds(2 * 24 * 3600L + 5 * 3600L + 4L).toString()
+        val row = Json.parseToJsonElement("""
+            [{"name":"Claude","meter":{"provider":"anthropic","usageTracked":true,"usage":{
+              "provider":"anthropic","loggedIn":true,"windows":[
+                {"label":"5-hour","usedPercent":40.0,"resetsAt":"$resetAt"}
+              ],"balance":null,"meters":[],"detail":null,"error":null
+            }}}]
+        """.trimIndent()).objects().single()
+        compose.setContent { BuildmeshTheme { UsageCard(row) } }
+        compose.onNodeWithText("2d 5h").assertIsDisplayed()
+        compose.waitUntil(timeoutMillis = 10_000L) {
+            compose.onAllNodesWithText("2d 4h").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithContentDescription("resets in 2d 4h", substring = true).assertExists()
+    }
+
     @Test fun pairingUsesNativeInputsAndDeliversTheWholeInvitation() {
         var received = ""
         compose.setContent { BuildmeshTheme { PairScreen("", false) { url, _ -> received = url } } }

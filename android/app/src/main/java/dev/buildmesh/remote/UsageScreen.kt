@@ -107,11 +107,11 @@ fun UsageScreen(api: BuildmeshApi, vm: BuildmeshViewModel) {
 @Composable
 private fun UsageResetChip(resetsAt: String?, modifier: Modifier = Modifier) {
     if (resetsAt.isNullOrEmpty()) return
-    var now by remember(resetsAt) { mutableLongStateOf(System.currentTimeMillis()) }
-    val duration = formatUsageResetDuration(resetsAt, now) ?: return
-    val countdown = formatUsageResetCountdown(resetsAt, now) ?: return
     val resetMs = parseUsageInstantMs(resetsAt) ?: return
-    LaunchedEffect(resetsAt, duration) {
+    var now by remember(resetsAt) { mutableLongStateOf(System.currentTimeMillis()) }
+    val duration = formatUsageResetDurationMs(resetMs, now) ?: return
+    val countdown = "resets in $duration"
+    LaunchedEffect(resetsAt, now) {
         delay(((resetMs - now) % 60_000L) + 1L)
         now = System.currentTimeMillis()
     }

@@ -16,8 +16,10 @@ internal fun parseUsageInstantMs(value: String?): Long? {
     return runCatching { OffsetDateTime.parse(value).toInstant().toEpochMilli() }.getOrNull()
 }
 
-internal fun formatUsageResetDuration(resetsAt: String?, nowMs: Long): String? {
-    val resetMs = parseUsageInstantMs(resetsAt) ?: return null
+internal fun formatUsageResetDuration(resetsAt: String?, nowMs: Long): String? =
+    parseUsageInstantMs(resetsAt)?.let { formatUsageResetDurationMs(it, nowMs) }
+
+internal fun formatUsageResetDurationMs(resetMs: Long, nowMs: Long): String? {
     val seconds = Math.floorDiv(resetMs - nowMs, 1000L)
     if (seconds <= 0L) return null
     val minutes = seconds / 60

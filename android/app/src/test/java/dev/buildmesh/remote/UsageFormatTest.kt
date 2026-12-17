@@ -20,6 +20,10 @@ class UsageFormatTest {
         assertEquals("2d 5h", formatUsageResetDuration("2026-12-12T01:00:00Z", resetNow))
         assertEquals("<1m", formatUsageResetDuration("2026-12-09T20:00:30Z", resetNow))
         assertEquals("resets in 3h 12m", formatUsageResetCountdown("2026-12-09T23:12:30Z", resetNow))
+        val resetMs = Instant.parse("2026-12-12T01:00:00Z").toEpochMilli()
+        assertEquals("2d 5h", formatUsageResetDurationMs(resetMs, resetNow))
+        assertEquals("2d 4h", formatUsageResetDurationMs(resetMs, resetNow + 60 * 60_000L))
+        assertNull(formatUsageResetDurationMs(resetNow, resetNow))
     }
 
     @Test fun resetShowsNothingWhenMissingPastOrUnparsable() {
