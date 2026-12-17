@@ -392,7 +392,12 @@ An Enter write is not acceptance. `EnterAcknowledged` reports fresh PTY
 output, which can include a redraw when no authoritative receipt is armed;
 `AcceptanceObserved` requires the adapter's matching native session receipt.
 Antigravity startup-prefill receipts are positive evidence rather than negative
-authority because session identity capture is best effort. Neither result
+authority because session identity capture is best effort. Antigravity's launch
+prompt now auto-submits (`prefill_auto_submits`, see
+[providers](providers.md)), so `initial_prompt_delivery` selects `AutoSubmit`
+for its Circuit launches (pinned by
+`antigravity_initial_prompts_submit_on_launch_without_an_enter_watcher`);
+later-turn receipts still use its transcript. Neither result
 proves turn completion or approval.
 Circuit callers retain canonical payloads and submission digests and own
 checkpoint progression. Ordinary callers own attention feedback.

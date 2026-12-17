@@ -852,7 +852,9 @@ groups it as another tab on the node you clicked.
 With Claude Code, the review starts automatically when the agent opens; no
 extra Enter is needed. Claude Code also starts the first turn automatically
 for issue and Pull Requests probe launches, handovers to new nodes, and new
-nodes created with an initial prompt.
+nodes created with an initial prompt. Antigravity does the same: it runs its
+launch prompt as soon as it opens, so a Circuit's Antigravity reviewer is
+not left waiting for an Enter it does not need.
 
 This is a plain agent on the pull request, not the review loop: it reads the PR
 and writes its report in its own tab without sending findings back. Use the

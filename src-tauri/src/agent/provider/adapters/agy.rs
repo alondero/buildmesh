@@ -352,6 +352,7 @@ impl AgentProvider for AgyAdapter {
                 supports_model_override: true,
                 supports_extra_args: true,
                 supports_prefill: true,
+                prefill_auto_submits: true,
                 available_on: { &[Platform::Windows, Platform::Linux, Platform::Macos] },
                 effort_control: {
                     EffortControlKind::Closed {
@@ -731,6 +732,7 @@ mod tests {
         assert!(caps.supports_model_override);
         assert!(caps.supports_effort_override);
         assert!(caps.supports_prefill);
+        assert!(AGY.descriptor().prefill_auto_submits);
         assert!(caps.requires_attention_hook);
         // Issue #1283: AGY writes per-conversation JSONL, so the
         // transcript reader can hydrate the Node Digest / archive picker.

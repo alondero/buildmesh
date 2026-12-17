@@ -634,6 +634,19 @@ fn claude_initial_prompts_submit_on_launch_without_an_enter_watcher() {
 }
 
 #[test]
+fn antigravity_initial_prompts_submit_on_launch_without_an_enter_watcher() {
+    for prompt in [
+        "Read and follow the complete task brief in this file: C:/runs/reviewer.prompt.md",
+        "Review the diff\n+ added line",
+    ] {
+        assert_eq!(
+            initial_prompt_delivery("agy", prompt),
+            InitialPromptDelivery::AutoSubmit
+        );
+    }
+}
+
+#[test]
 fn initial_prompt_delivery_injects_codex_multiline_prompts_after_spawn() {
     assert_eq!(
         initial_prompt_delivery("codex", "Review the diff\n+ added line"),
