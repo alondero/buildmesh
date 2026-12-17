@@ -391,7 +391,6 @@ async fn a_read_token_cannot_drive_through_mcp() {
 }
 
 #[tokio::test]
-#[allow(clippy::await_holding_lock)]
 async fn drive_tools_reach_the_drive_cores() {
     let _serial = crate::db::test_support::shared_global_db();
     let tokens = enable_coordinator();
@@ -496,7 +495,6 @@ fn a_menu_row_becomes_the_launch_fields_the_phone_sends() {
 }
 
 #[tokio::test]
-#[allow(clippy::await_holding_lock)]
 async fn spawn_node_sends_a_default_menu_row_as_the_phone_does() {
     let _serial = crate::db::test_support::shared_global_db();
     let tokens = enable_coordinator();
@@ -557,7 +555,6 @@ async fn a_disabled_drive_switch_turns_the_drive_token_away() {
 }
 
 #[tokio::test]
-#[allow(clippy::await_holding_lock)]
 async fn an_agent_cannot_start_a_freebuff_session() {
     let _serial = crate::db::test_support::shared_global_db();
     let tokens = enable_coordinator();

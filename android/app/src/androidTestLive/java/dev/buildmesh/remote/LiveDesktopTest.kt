@@ -2,6 +2,9 @@ package dev.buildmesh.remote
 
 import android.app.Application
 import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.*
@@ -9,10 +12,13 @@ import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.*
 import java.io.ByteArrayOutputStream
 import org.junit.Assert.*
+import org.junit.Rule
 import org.junit.Test
 
 /** Explicit live variant: requires a private fixture and never silently skips a missing desktop. */
 class LiveDesktopTest {
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
     @Test fun directLanPairingRefreshTerminalRestoreAndRevocation() = runBlocking {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val fixtureFile = app.filesDir.resolve("live-desktop.json")
@@ -54,9 +60,13 @@ class LiveDesktopTest {
             BuildmeshApi(saved.origin, saved.root, saved.cookie).let { restored ->
                 try { restored.restore() } finally { restored.close() }
             }
-            val created = api.post("/api/nodes/create", buildJsonObject {
+            val created = when (val outcome = readCreateNodeOutcome(api.post("/api/nodes/create", buildJsonObject {
                 put("mesh_id", meshId); put("provider", "terminal"); put("rows", 24); put("cols", 80)
-            }).obj()
+            }).obj())) {
+                is CreateNodeOutcome.Active -> outcome.node
+                is CreateNodeOutcome.StartPending -> outcome.node
+                is CreateNodeOutcome.StartFailed -> outcome.node
+            }
             assertTrue(created.number("id") > 0)
             assertEquals(meshId, created.number("mesh_id"))
             assertEquals("terminal", created.text("provider"))
@@ -96,6 +106,35 @@ class LiveDesktopTest {
             val diff = api.get("/api/agents/$nodeId/diff?path=smoke.txt").obj()
             assertTrue(diff.arrayAt("files").flatMap { it.arrayAt("hunks") }.flatMap { it.arrayAt("lines") }
                 .any { it.text("line_type") == "add" && it.text("content").contains("Android direct LAN") })
+
+            val phoneMarker = "${marker}_PHONE"
+            val desktopMarker = fixture.text("desktopMarker")
+            check(desktopMarker.matches(Regex("[A-Z0-9_]+")))
+            val agentNodeId = fixture.number("agentNodeId")
+            check(agentNodeId != nodeId)
+            val beforeSend = api.roomMessages(meshId)
+            val outcome = api.sendRoomMessage(meshId, "Phone says $phoneMarker", listOf(RoomRecipient("node", agentNodeId)))
+            assertTrue("The phone's own send must reach the node: ${outcome.failures}", outcome.failures.isEmpty())
+            val afterSend = api.roomMessages(meshId)
+            assertEquals(beforeSend.count { it.kind == "user" } + 1, afterSend.count { it.kind == "user" })
+            assertTrue(afterSend.any { it.kind == "user" && it.text.contains(phoneMarker) && it.recipientNodeId == agentNodeId })
+
+            AppEventFeed.bind(app)
+            val chatNodes = api.get("/api/nodes").objects().filter { it.number("mesh_id") == meshId }
+            val chatStore = object : ChatDraftStore {
+                private var draft = ""
+                private var readAt = 0L
+                override fun chatDraft(meshId: Long) = draft
+                override fun saveChatDraft(meshId: Long, text: String) { draft = text }
+                override fun chatReadAt(meshId: Long) = readAt
+                override fun saveChatReadAt(meshId: Long, at: Long) { readAt = at }
+            }
+            compose.setContent { BuildmeshTheme { MeshChatScreen(api, meshId, chatNodes, chatStore, {}, {}) } }
+            compose.waitUntil(20000) { compose.onAllNodesWithText(phoneMarker, substring = true).fetchSemanticsNodes().isNotEmpty() }
+            assertTrue(compose.onAllNodesWithText(desktopMarker, substring = true).fetchSemanticsNodes().isEmpty())
+            InstrumentationRegistry.getInstrumentation().sendStatus(2, Bundle().apply { putString("buildmeshChatReady", "1") })
+            compose.waitUntil(90000) { compose.onAllNodesWithText(desktopMarker, substring = true).fetchSemanticsNodes().isNotEmpty() }
+            assertTrue(api.roomMessages(meshId).any { it.kind == "user" && it.text.contains(desktopMarker) && it.recipientNodeId == agentNodeId })
 
             api.post("/admin/devices/$deviceId/revoke", buildJsonObject {})
             withTimeout(15000) { model.state.first { !it.paired && it.error.contains("no longer authorized") } }

@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { buildInitScript, defaultFixtures } from '../../scripts/ui-mock/tauri-mock.mjs';
 
 const roomFixtures = {
@@ -10,33 +10,134 @@ const roomFixtures = {
   companion_get_active_task: null,
 };
 
-function recordingOverrides() {
-  return {
-    handover_to_agent: ({ targetNodeId, text, meshId }: { targetNodeId: number; text: string; meshId: number }) => {
-      (window as unknown as { __handovers: unknown[] }).__handovers ??= [];
-      (window as unknown as { __handovers: unknown[] }).__handovers.push({ targetNodeId, text, meshId });
-    },
-    companion_execute_prompt: ({ prompt, meshId, roomContext }: { prompt: string; meshId: number; roomContext: string }) => {
-      if (meshId !== 1 || !roomContext.includes('Use the existing parser.')) throw new Error('Wrong room context');
-      const questionText = 'Which parser should I use?\n- Existing parser\n- New parser';
-      if (!JSON.parse(roomContext).some((message: { text: string }) => message.text === questionText)) throw new Error('Missing formatted choices');
-      const count = ((window as unknown as { __companionCalls?: number }).__companionCalls ?? 0) + 1;
-      (window as unknown as { __companionCalls: number }).__companionCalls = count;
-      return { id: `room-task-${count}`, revision: 1, generation: 1, mesh_id: meshId, prompt, status: 'completed',
-        steps: [], confirmation: null, response: 'Parser work assigned.', navigation: null, error: null };
-    },
+interface RoomMockConfig {
+  delayMs?: number;
+  failNodeId?: number;
+  failTarget?: string;
+  failMessage?: string;
+}
+
+function roomMockScript() {
+  const mock = (window as unknown as {
+    __BUILDMESH_MOCK__: { on: (cmd: string, value: unknown) => void; emit: (event: string, payload: unknown) => void };
+  }).__BUILDMESH_MOCK__;
+  const KEY = 'buildmesh.e2e.room.v1';
+  type Msg = { id: string; at: number; author: string; kind: string; text: string; [key: string]: unknown };
+  type Rooms = Record<string, Msg[]>;
+  const load = (): Rooms => {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(KEY) ?? '{}');
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+    } catch {
+      return {};
+    }
   };
+  const save = (rooms: Rooms) => {
+    try { localStorage.setItem(KEY, JSON.stringify(rooms)); } catch { return; }
+  };
+  const list = (meshId: number): Msg[] =>
+    [...(load()[String(meshId)] ?? [])].sort((a, b) => a.at - b.at);
+  const emitRoom = (meshId: number, message: Msg, dropped: string[]) =>
+    mock.emit('mesh-room-message', { meshId, message, dropped });
+  const post = (meshId: number, message: Msg, replace: boolean, dropIds: string[]) => {
+    const rooms = load();
+    const messages = rooms[String(meshId)] ?? [];
+    const known = !replace && messages.some(m => m.id === message.id);
+    const dropped: string[] = [];
+    for (const id of dropIds ?? []) {
+      const index = messages.findIndex(m => m.id === id);
+      if (index === -1) continue;
+      messages.splice(index, 1);
+      dropped.push(id);
+    }
+    if (known) {
+      const changed = dropped.length > 0;
+      rooms[String(meshId)] = messages;
+      save(rooms);
+      if (changed) emitRoom(meshId, message, dropped);
+      return { changed, dropped };
+    }
+    const existing = messages.findIndex(m => m.id === message.id);
+    if (existing !== -1) messages.splice(existing, 1);
+    messages.push(message);
+    if (messages.length > 300) {
+      messages.sort((a, b) => b.at - a.at);
+      messages.length = 300;
+    }
+    rooms[String(meshId)] = messages;
+    save(rooms);
+    emitRoom(meshId, message, dropped);
+    return { changed: true, dropped };
+  };
+  const send = async (args: {
+    meshId: number;
+    text: string;
+    recipients: Array<{ kind: string; nodeId?: number }>;
+  }) => {
+    const config = (window as unknown as { __ROOM_TEST_CONFIG__?: RoomMockConfig }).__ROOM_TEST_CONFIG__ ?? {};
+    if (config.delayMs) await new Promise(resolve => setTimeout(resolve, config.delayMs));
+    const nodes = await (window as unknown as {
+      __TAURI_INTERNALS__: { invoke: (cmd: string, args?: unknown) => Promise<unknown> };
+    }).__TAURI_INTERNALS__.invoke('list_agent_nodes') as Array<{ id: number; name: string; mesh_id: number }>;
+    const body = String(args.text ?? '').trim();
+    const failures: Array<{ target: string; nodeId?: number; message: string }> = [];
+    let companionTask: Record<string, unknown> | undefined;
+    const win = window as unknown as { __handovers?: unknown[]; __companionCalls?: number };
+    const sentAt = Date.now();
+    for (const recipient of args.recipients ?? []) {
+      if (recipient.kind === 'assistant') {
+        const count = (win.__companionCalls ?? 0) + 1;
+        win.__companionCalls = count;
+        const task = { id: 'room-task-' + count, revision: 1, generation: 1, mesh_id: args.meshId, prompt: body,
+          status: 'completed', steps: [], confirmation: null, response: 'Parser work assigned.', navigation: null, error: null };
+        companionTask = task;
+        post(args.meshId, { id: 'prompt/' + task.id, at: Date.now(), author: 'You', kind: 'user', text: body, recipient: 'Companion' }, false, []);
+        post(args.meshId, { id: 'companion/' + task.id + '/1', at: Date.now(), author: 'Companion', kind: 'assistant', text: 'Parser work assigned.' }, false, []);
+        continue;
+      }
+      const nodeId = recipient.nodeId;
+      if (nodeId === undefined) continue;
+      if (config.failNodeId === nodeId) {
+        failures.push({ target: config.failTarget ?? ('Node ' + nodeId), nodeId, message: config.failMessage ?? 'Node disconnected' });
+        continue;
+      }
+      const node = nodes.find(n => n.id === nodeId && n.mesh_id === args.meshId);
+      if (!node) {
+        failures.push({ target: 'Node ' + nodeId, nodeId, message: 'The selected node is no longer in this mesh.' });
+        continue;
+      }
+      win.__handovers ??= [];
+      win.__handovers.push({ targetNodeId: nodeId, text: body, meshId: args.meshId });
+      post(args.meshId, {
+        id: 'user-' + Date.now() + '-' + Math.random().toString(36).slice(2),
+        at: sentAt, author: 'You', kind: 'user', text: body, recipient: node.name, recipientNodeId: nodeId,
+      }, false, []);
+    }
+    return companionTask ? { failures, companionTask } : { failures };
+  };
+  mock.on('mesh_room_list', ({ meshId }: { meshId: number }) => list(meshId));
+  mock.on('mesh_room_post', ({ meshId, message, replace, dropIds }: { meshId: number; message: Msg; replace: boolean; dropIds: string[] }) =>
+    post(meshId, message, replace, dropIds));
+  mock.on('mesh_room_send', send);
+}
+
+async function installRoomMock(page: Page, config?: RoomMockConfig) {
+  await page.addInitScript((value: RoomMockConfig) => {
+    (window as unknown as { __ROOM_TEST_CONFIG__?: RoomMockConfig }).__ROOM_TEST_CONFIG__ = value;
+  }, config ?? {});
+  await page.addInitScript(roomMockScript);
 }
 
 test('Mesh Chat fills the canvas and keeps messages with the selected mesh across reloads', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.addInitScript(buildInitScript(roomFixtures, recordingOverrides()));
+  await page.addInitScript(buildInitScript(roomFixtures));
+  await installRoomMock(page);
   await page.goto('/');
   const workspace = page.getByTestId('terminal-workspace');
   const grid = workspace.getByTestId('grid-scroll-viewport');
   const chat = workspace.getByRole('region', { name: 'Mesh Chat' });
   const viewSelector = page.getByTestId('view-selector');
-  const sidebarMesh = (id: number) => page.locator(`#mesh-item-name-${id}`);
+  const sidebarMesh = (id: number) => page.locator('#mesh-item-name-' + id);
   await expect(grid).toBeVisible();
   await viewSelector.click();
   await page.getByTestId('view-selector-mode-chat').click();
@@ -135,6 +236,7 @@ test('Mesh Chat fills the canvas and keeps messages with the selected mesh acros
 test('clicking a node name in Mesh Chat opens that node in Single view', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.addInitScript(buildInitScript(roomFixtures));
+  await installRoomMock(page);
   await page.goto('/');
   await page.getByRole('button', { name: 'Open mesh chat for buildmesh', exact: true }).click();
   const log = page.getByRole('log', { name: 'buildmesh messages' });
@@ -149,12 +251,8 @@ test('clicking a node name in Mesh Chat opens that node in Single view', async (
 });
 
 test('a delayed node rejection and a new transcript stay with their room', async ({ page }) => {
-  await page.addInitScript(buildInitScript(roomFixtures, {
-    handover_to_agent: async () => {
-      await new Promise(resolve => setTimeout(resolve, 500));
-      throw new Error('Node disconnected');
-    },
-  }));
+  await page.addInitScript(buildInitScript(roomFixtures));
+  await installRoomMock(page, { delayMs: 500, failNodeId: 2, failTarget: 'diff-panel-refactor', failMessage: 'Node disconnected' });
   await page.goto('/');
   const openChat = page.getByRole('button', { name: 'Open mesh chat for buildmesh', exact: true });
   await openChat.click();
@@ -181,6 +279,7 @@ test('a project file diff opens over Chat and returns to the same conversation',
     diff_file_against_head: { files: [] },
     list_directory: { name: 'buildmesh', path: '/repo/buildmesh', is_dir: true, children: [] },
   }));
+  await installRoomMock(page);
   await page.goto('/');
   await page.getByRole('button', { name: 'Open mesh chat for buildmesh', exact: true }).click();
   const workspace = page.getByTestId('terminal-workspace');

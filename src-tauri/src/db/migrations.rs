@@ -360,6 +360,7 @@ pub(crate) enum AlwaysStep {
     /// database does not re-parse every run's context on every start.
     EnsureCircuitRunArtifacts,
     EnsureAgentNodeUsage,
+    EnsureMeshRoom,
 }
 
 // `pub(crate)` so the migration tests reset the exact flag a migration reads: a
@@ -1279,6 +1280,7 @@ const ALWAYS_STEPS: &[AlwaysStep] = &[
     AlwaysStep::DropSupersededSingleColumnIndexes,
     AlwaysStep::EnsureCircuitRunArtifacts,
     AlwaysStep::EnsureAgentNodeUsage,
+    AlwaysStep::EnsureMeshRoom,
 ];
 
 // The runner: evolve_to.
@@ -2007,6 +2009,9 @@ fn run_always(conn: &Connection, step: AlwaysStep) -> SqlResult<()> {
         }
         AlwaysStep::EnsureAgentNodeUsage => {
             conn.execute_batch(AGENT_NODE_USAGE_DDL)?;
+        }
+        AlwaysStep::EnsureMeshRoom => {
+            conn.execute_batch(crate::db::mesh_room::MESH_ROOM_DDL)?;
         }
     }
     Ok(())

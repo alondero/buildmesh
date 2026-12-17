@@ -5,19 +5,49 @@ const CODE_EXTENSIONS = new Set([
   'lock', 'xml', 'svg', 'png', 'jpg', 'jpeg', 'gif', 'webp', 'log', 'env', 'ini', 'cfg', 'gradle', 'vue', 'svelte',
 ]);
 
+const IMAGE_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg']);
+
 const PATH_SHAPE = /^(?:~\/|\.{1,2}\/|\/|[A-Za-z]:[\\/])?[\w@.+-]+(?:[\\/][\w@.+[\]()-]+)*$/;
 const LINE_SUFFIX = /:(\d+)(?::\d+)?$/;
 
-export function filePathFromCode(code: string): string | null {
-  const text = code.trim();
-  if (!text || text.length > 260 || /\s/.test(text)) return null;
-  const path = text.replace(LINE_SUFFIX, '');
-  if (!PATH_SHAPE.test(path)) return null;
-  const name = path.split(/[\\/]/).pop() ?? '';
+export interface FileReference {
+  path: string;
+  line: number | null;
+}
+
+export function fileName(path: string): string {
+  return path.split(/[\\/]/).pop() ?? path;
+}
+
+function extensionOf(path: string): string {
+  const name = fileName(path);
   const dot = name.lastIndexOf('.');
-  const extension = dot > 0 ? name.slice(dot + 1).toLowerCase() : '';
-  if (!CODE_EXTENSIONS.has(extension)) return null;
-  return path;
+  return dot > 0 ? name.slice(dot + 1).toLowerCase() : '';
+}
+
+export function isImagePath(path: string): boolean {
+  return IMAGE_EXTENSIONS.has(extensionOf(path));
+}
+
+export function fileReference(text: string, options: { link?: boolean } = {}): FileReference | null {
+  let value = text;
+  if (options.link) {
+    try {
+      value = decodeURIComponent(text);
+    } catch {
+      return null;
+    }
+  }
+  value = value.trim();
+  if (!value || value.length > 260 || /\s/.test(value)) return null;
+  const suffix = LINE_SUFFIX.exec(value);
+  const path = suffix ? value.slice(0, suffix.index) : value;
+  if (!PATH_SHAPE.test(path) || !CODE_EXTENSIONS.has(extensionOf(path))) return null;
+  return { path, line: suffix ? Number(suffix[1]) : null };
+}
+
+export function filePathFromCode(code: string): string | null {
+  return fileReference(code)?.path ?? null;
 }
 
 export function isAbsolutePath(path: string): boolean {
@@ -40,13 +70,7 @@ export function resolveChatPath(path: string, basePath: string | undefined): str
 }
 
 export function filePathFromLink(href: string): string | null {
-  let decoded: string;
-  try {
-    decoded = decodeURIComponent(href);
-  } catch {
-    return null;
-  }
-  return filePathFromCode(decoded);
+  return fileReference(href, { link: true })?.path ?? null;
 }
 
 export function isWebUrl(href: string): boolean {

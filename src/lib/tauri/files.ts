@@ -1,5 +1,19 @@
 import { _invoke } from './_invoke';
 import type { FileNode } from '../../types/generated/FileNode';
+import type { ChatImage } from '../../types/generated/ChatImage';
+import type { ChatFilePreview } from '../../types/generated/ChatFilePreview';
+
+export type { ChatImage, ChatFilePreview };
+export type { ChatFileStatus } from '../../types/generated/ChatFileStatus';
+
+export const readChatImage = (meshId: number, nodeId: number | null, path: string) =>
+  _invoke<ChatImage>('read_chat_image', { meshId, nodeId, path });
+
+export const readChatFilePreview = (meshId: number, nodeId: number | null, path: string) =>
+  _invoke<ChatFilePreview>('read_chat_file_preview', { meshId, nodeId, path });
+
+export const openChatFileInEditor = (meshId: number, nodeId: number | null, path: string) =>
+  _invoke<void>('open_chat_file_in_editor', { meshId, nodeId, path });
 
 // File watcher
 export const watchAgentNode = (nodeId: number) =>

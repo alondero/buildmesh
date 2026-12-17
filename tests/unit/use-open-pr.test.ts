@@ -20,14 +20,9 @@ const lookup = (pr: unknown) => ({ pr, remote_state: 'github' });
 
 const GIT_PATH = 'X:\\repo\\.claude\\worktrees\\node';
 
-// The hook keeps a module-level cache and a once-only GIT_CHANGED listener.
-// Re-import a fresh module per test so cache state can't leak between tests
-// (the global setup clears the mock event listeners each test, which would
-// otherwise strand the already-installed listener).
 let useOpenPr: typeof UseOpenPr;
 
 beforeEach(async () => {
-  vi.resetModules();
   ({ useOpenPr } = await import('../../src/hooks/useOpenPr'));
   mockInvoke.mockReset();
 });

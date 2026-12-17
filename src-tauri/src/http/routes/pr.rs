@@ -123,6 +123,8 @@ pub(crate) struct PullSpawnRequest {
     pub(crate) configuration_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) login_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) confirm_shared_branch: Option<bool>,
 }
 
 /// `POST /api/meshes/{id}/pulls/{n}/spawn` — start an agent on the PR's head
@@ -151,6 +153,7 @@ pub async fn spawn(req: &ParsedRequest) -> Response {
                     head_repo_clone_url: body.head_repo_clone_url,
                     configuration_id: body.configuration_id,
                     login_id: body.login_id,
+                    confirm_shared_branch: body.confirm_shared_branch,
                     reviewer: None,
                 },
             )
@@ -182,6 +185,9 @@ where
             Ok(body) => Response::json("200 OK", body),
             Err(e) => Response::json_error("500 Internal Server Error", &e.to_string()),
         },
+        Err(e) if e.starts_with("shared-active-branch:") => {
+            Response::json_error("409 Conflict", &e)
+        }
         Err(e) => Response::json_error("500 Internal Server Error", &e),
     }
 }

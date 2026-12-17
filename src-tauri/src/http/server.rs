@@ -670,11 +670,6 @@ mod tests {
     }
 
     #[tokio::test]
-    // The guard must span the whole test: it is what keeps these tests from
-    // sharing the process-global database concurrently, and the handlers
-    // below await while it is held. Holding a lock across an await is the
-    // intent here, not an oversight.
-    #[allow(clippy::await_holding_lock)]
     async fn listener_shutdown_closes_root_and_device_websockets_but_not_other_listeners() {
         use crate::http::ws_ticket::{self, WsTarget};
         use futures_util::StreamExt;
@@ -789,11 +784,6 @@ mod tests {
     }
 
     #[tokio::test]
-    // The guard must span the whole test: it is what keeps these tests from
-    // sharing the process-global database concurrently, and the handlers
-    // below await while it is held. Holding a lock across an await is the
-    // intent here, not an oversight.
-    #[allow(clippy::await_holding_lock)]
     async fn revoked_device_cannot_open_an_already_minted_websocket_ticket() {
         let _serial = shared_db();
         let id = {

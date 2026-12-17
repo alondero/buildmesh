@@ -91,28 +91,19 @@ export function outstandingFindings(rounds) {
 // tree the reviewer saw and the tree now — not the difference between two
 // commits, which would report the whole change whenever the review landed on
 // an uncommitted tree.
-function repairScope(root, last, changedPaths, base) {
+function repairScope(root, last, changedPaths, base, scope) {
   if (!last) return [];
   const stored = last.contents ?? {};
-  const current = new Set(changedPaths && base ? changedPaths(root, base) : []);
+  const current = new Set(scope ?? (changedPaths && base ? changedPaths(root, base) : []));
   const paths = new Set([...Object.keys(stored), ...current]);
   return [...paths]
     .filter(path => (stored[path] ?? 'absent') !== contentHash(root, path))
     .sort();
 }
 
-// Everything a follow-up reviewer needs, in one read: what the last round
-// concluded, what is still outstanding, what changed since, and which command
-// to run. The scoped check is named here because the expensive default (the
-// full suite, run by hand) is what the gh2599 rounds actually did.
-export function reviewContext(root, { fingerprint, changedPaths, contentTree, runIdentity, identityMismatch } = {}) {
-  const task = taskAt(root);
-  // With no active task there is no ledger to show: a worktree's rounds
-  // belong to the task that recorded them.
-  const rounds = task ? readRounds(root, task.id) : [];
+function assembleReviewContext(root, { task, rounds, code, tree, identity, scope, changedPaths, identityMismatch }) {
   const last = rounds.at(-1) ?? null;
   const base = task?.base ?? null;
-  const code = contentTree ? contentTree(root) : null;
   return {
     taskId: task?.id ?? null,
     base,
@@ -132,18 +123,36 @@ export function reviewContext(root, { fingerprint, changedPaths, contentTree, ru
         }
       : null,
     outstanding: outstandingFindings(rounds),
-    repairScope: repairScope(root, last, changedPaths, base),
-    currentTree: task?.base && fingerprint ? fingerprint(root, task.base) : null,
+    repairScope: repairScope(root, last, changedPaths, base, scope),
+    currentTree: tree ?? null,
     // The code the last round read, and the code now. Equal means the
     // approval still covers the tree; different means the round reviewed
     // something else.
     currentContentTree: code,
-    environment: last && last.identity && identityMismatch && runIdentity ? identityMismatch(last.identity, runIdentity(root, task?.base)) : [],
+    environment: last && last.identity && identityMismatch && identity ? identityMismatch(last.identity, identity) : [],
     commands: {
       scopedCheck: base ? `npm run harness -- check --base ${base}` : 'npm run harness -- check --base <base>',
       verify: 'npm run verify',
     },
   };
+}
+
+// Everything a follow-up reviewer needs, in one read: what the last round
+// concluded, what is still outstanding, what changed since, and which command
+// to run. The scoped check is named here because the expensive default (the
+// full suite, run by hand) is what the gh2599 rounds actually did.
+export function reviewContext(root, { fingerprint, changedPaths, contentTree, runIdentity, identityMismatch } = {}) {
+  const task = taskAt(root);
+  // With no active task there is no ledger to show: a worktree's rounds
+  // belong to the task that recorded them.
+  const rounds = task ? readRounds(root, task.id) : [];
+  const last = rounds.at(-1) ?? null;
+  const base = task?.base ?? null;
+  const code = contentTree ? contentTree(root) : null;
+  const tree = base && fingerprint ? fingerprint(root, task.base) : null;
+  const identity = last && last.identity && identityMismatch && runIdentity ? runIdentity(root, task?.base) : null;
+  const scope = changedPaths && base ? changedPaths(root, base) : [];
+  return assembleReviewContext(root, { task, rounds, code, tree, identity, scope, changedPaths, identityMismatch });
 }
 
 function readFindings(root, options) {
@@ -211,9 +220,10 @@ export function recordReview(root, options, { fingerprint, changedPaths, content
   const identity = runIdentity ? runIdentity(root, task.base) : null;
   const head = git(root, 'rev-parse', 'HEAD').trim();
   const scope = changedPaths ? changedPaths(root, task.base) : [];
+  const rounds = readRounds(root, task.id);
   const round = {
     at: new Date().toISOString(),
-    round: readRounds(root, task.id).length + 1,
+    round: rounds.length + 1,
     taskId: task.id,
     reviewer,
     verdict,
@@ -242,5 +252,17 @@ export function recordReview(root, options, { fingerprint, changedPaths, content
   saveJson(statePath(root, 'active-task.json'), task);
   event(root, { type: 'review', taskId: task.id, round: round.round, reviewer, verdict, findings: findings.length, tree, head });
 
-  return { recorded: round, context: reviewContext(root, { fingerprint, changedPaths, contentTree, runIdentity, identityMismatch }) };
+  return {
+    recorded: round,
+    context: assembleReviewContext(root, {
+      task,
+      rounds: [...rounds, round],
+      code,
+      tree,
+      identity,
+      scope,
+      changedPaths,
+      identityMismatch,
+    }),
+  };
 }

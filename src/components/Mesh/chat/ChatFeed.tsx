@@ -77,7 +77,7 @@ function Body({ message, context }: { message: RoomMessage; context: ChatFeedCon
   const node = message.nodeId !== undefined ? context.nodeById.get(message.nodeId) : undefined;
   const basePath = node ? node.worktree_path ?? node.path : message.kind === 'node' ? undefined : context.meshPath;
   return <Suspense fallback={<div className="whitespace-pre-wrap break-words text-label text-text-primary">{message.text}</div>}>
-    <ChatMarkdown text={message.text} meshId={context.meshId} basePath={basePath} githubUrl={context.githubUrl} />
+    <ChatMarkdown text={message.text} meshId={context.meshId} nodeId={node ? node.id : null} basePath={basePath} githubUrl={context.githubUrl} />
   </Suspense>;
 }
 

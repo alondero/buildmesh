@@ -80,6 +80,12 @@ reports as historical artifacts rather than backfilling approvals for current
 code. The name and hash are attestations; the CLI does not authenticate who
 performed the inspection. Independent inspection remains a workflow requirement.
 
+A Buildmesh review Circuit asks its reviewer for this hash as a
+`Reviewed content tree: <hash>` line and passes it to the implementer with the
+merge hand-off. The implementer records the approval and runs `finish` before
+rebasing for the merge; see
+[Agent Node Circuits](../development/agent-node-circuits.md).
+
 The approval is bound to the **code** the reviewer read, not to the environment
 the reviewer ran in. The reviewer and the implementer are separate processes and
 are not required to share a target directory, so an approval recorded elsewhere
@@ -500,7 +506,7 @@ probes and time queued for a machine-wide slot. A timeout stops further gates
 from starting and remains `TIMEOUT` in the receipt.
 
 When both lanes hold a heavy gate, each of `frontend-tests`, `rust-clippy` and
-`rust-tests` is limited to half the cores (`VITEST_MAX_WORKERS`,
+`rust-tests` is limited to half the cores (`BUILDMESH_FRONTEND_TEST_WORKERS`,
 `CARGO_BUILD_JOBS`, and `BUILDMESH_RUST_TEST_CORES` with two concurrent Rust
 test processes; the shard runner's compile takes `CARGO_BUILD_JOBS` too). Left
 at one worker per core each, the suites oversubscribe the machine and tests
@@ -651,6 +657,17 @@ configurable through `BUILDMESH_TOOLCHAIN_PROBE_TIMEOUT_MS`, and a preflight
 that finds the toolchain too slow to answer lets the gate run and lets the
 gate's own deadline measure it, rather than reporting a toolchain that is
 installed as missing.
+
+Every verification receipt also carries advisory `remoteDivergence` for the
+checked-out branch. The harness fetches the configured upstream — or, when no
+upstream is configured, the same-named branch on `origin` or the sole remote —
+with a ten-second bound and records `status` (`in-sync`, `ahead`, `behind`, `diverged`,
+`no-upstream`, `unavailable`, or `detached`), the remote and branch names, the
+remote SHA, and the ahead/behind counts from `HEAD...FETCH_HEAD`. It is evidence
+about publication risk, not a gate: offline hosts, missing remotes and detached
+heads are reported in place and never fail verification. `pr-preflight` refreshes
+the comparison for the publish decision and copies the receipt's observation
+beside the local verification verdict.
 
 Committed, staged, unstaged, deleted and untracked paths determine scope.
 Unknown paths select both product layers; generated wire types always select

@@ -401,6 +401,7 @@ fn kimi_interactive_recipe_carries_short_m_model_arg() {
         extra_args: None,
         permission_mode: None,
         agent: None,
+        display_mode: None,
     };
     let input = HarnessLaunchInput {
         routing: None,

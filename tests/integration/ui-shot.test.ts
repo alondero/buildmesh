@@ -160,7 +160,7 @@ describe('ui-shot mock mode', () => {
         '--fixtures', resolve(repoRoot, 'tests/integration/ui-shot-node-groups.fixtures.mjs'),
         '--steps', resolve(repoRoot, 'tests/integration/ui-shot-node-groups.steps.mjs'),
       ]);
-      expect(result.code, result.stderr).toBe(0);
+      expect(result.code, `${result.stdout}\n${result.stderr}`).toBe(0);
     } finally {
       await rm(folder, { recursive: true, force: true });
     }

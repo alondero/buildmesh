@@ -2,22 +2,17 @@ use crate::companion::{CompanionSettingsUpdate, CompanionState, CompanionTask};
 use crate::diagnostics::ipc::IpcEmitter;
 use tauri::{AppHandle, State};
 
-#[tauri::command]
-pub async fn companion_execute_prompt(
-    app: AppHandle,
-    state: State<'_, CompanionState>,
+pub(crate) fn start_companion_task(
+    app: &AppHandle,
+    state: &CompanionState,
     prompt: String,
     mesh_id: Option<i64>,
     room_context: Option<String>,
 ) -> Result<CompanionTask, String> {
-    if room_context
-        .as_ref()
-        .is_some_and(|text| text.len() > 32_000)
-    {
-        return Err("Room context too long".into());
-    }
     let (snapshot, cancel) = state.start(prompt, mesh_id)?;
-    let owned = state.inner().clone();
+    crate::services::mesh_room::record_companion_task(app, &snapshot);
+    let app = app.clone();
+    let owned = state.clone();
     let task = snapshot.clone();
     tauri::async_runtime::spawn(async move {
         let result =
@@ -50,6 +45,23 @@ pub async fn companion_execute_prompt(
 }
 
 #[tauri::command]
+pub async fn companion_execute_prompt(
+    app: AppHandle,
+    state: State<'_, CompanionState>,
+    prompt: String,
+    mesh_id: Option<i64>,
+    room_context: Option<String>,
+) -> Result<CompanionTask, String> {
+    if room_context
+        .as_ref()
+        .is_some_and(|text| text.len() > 32_000)
+    {
+        return Err("Room context too long".into());
+    }
+    start_companion_task(&app, state.inner(), prompt, mesh_id, room_context)
+}
+
+#[tauri::command]
 pub fn companion_get_active_task(state: State<'_, CompanionState>) -> Option<CompanionTask> {
     state.snapshot()
 }
@@ -61,7 +73,8 @@ pub fn companion_cancel_task(
     task_id: String,
 ) -> Result<(), String> {
     let snapshot = state.cancel(&task_id)?;
-    let _ = app.emit_ipc("companion://step", snapshot);
+    let _ = app.emit_ipc("companion://step", snapshot.clone());
+    crate::services::mesh_room::record_companion_task(&app, &snapshot);
     Ok(())
 }
 

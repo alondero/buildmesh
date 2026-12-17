@@ -272,6 +272,9 @@ pub fn run() {
             commands::companion::companion_cancel_task,
             commands::companion::companion_respond_confirmation,
             commands::companion::companion_save_settings,
+            commands::mesh_room::mesh_room_list,
+            commands::mesh_room::mesh_room_post,
+            commands::mesh_room::mesh_room_send,
             // Agent Node (issue #490: renamed from `*_session` to `*_agent_node`).
             commands::agent_node::create_agent_node,
             commands::agent_node::list_agent_nodes,
@@ -392,6 +395,7 @@ pub fn run() {
             // Configurable Worktree Node directories (issue #1519): app-wide
             // default + effective-dir read for the Settings surfaces.
             commands::preferences::set_app_worktree_directory,
+            commands::preferences::set_app_external_editor,
             commands::preferences::get_worktree_directory_config,
             // Coordinator read API (ADR-0008)
             commands::coordinator::get_coordinator_status,
@@ -558,6 +562,9 @@ pub fn run() {
             commands::file_tree::open_in_file_manager,
             commands::file_tree::get_user_config_dir,
             commands::file_tree::to_host_path,
+            commands::chat_files::read_chat_image,
+            commands::chat_files::read_chat_file_preview,
+            commands::chat_files::open_chat_file_in_editor,
             // Git
             commands::git::get_git_status,
             commands::git::get_git_branch_status,

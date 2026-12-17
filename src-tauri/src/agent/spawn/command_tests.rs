@@ -851,6 +851,7 @@ fn capability_recipe_coherence() {
             extra_args: None,
             permission_mode: None,
             agent: Some("build".to_string()),
+            display_mode: None,
         };
         let prefill_text = "fix the auth bug in handler.rs";
         let input = make_input(
@@ -1123,6 +1124,7 @@ fn mcode_recipe_carries_model_arg_under_coherence_matrix() {
         extra_args: None,
         permission_mode: None,
         agent: None,
+        display_mode: None,
     };
     let input = make_input(
         Platform::Macos,
@@ -1156,12 +1158,56 @@ fn anthropic_caps() -> HarnessCapabilities {
 /// fire. The test fails compilation if any future refactor drops the
 /// `explicit_*` parameters from `cascade_inputs_for`.
 #[test]
+fn stored_inline_display_default_reaches_the_claude_launch() {
+    let adapter =
+        &crate::agent::provider::adapters::ANTHROPIC as &dyn crate::agent::provider::AgentProvider;
+    for (stored, expected) in [
+        (Some("inline"), r#"{"tui":"default"}"#),
+        (None, r#"{"tui":"fullscreen"}"#),
+    ] {
+        let app_default = HarnessConfigValue {
+            model: None,
+            effort: None,
+            permission_mode: None,
+            agent: None,
+            display_mode: stored.map(str::to_string),
+        };
+        let config = resolve_spawn_config(
+            crate::models::Provider::Anthropic,
+            None,
+            None,
+            None,
+            Some(&app_default),
+            None,
+        );
+        let prepared = adapter.prepare_launch(make_input(
+            Platform::Windows,
+            SessionIdModeRef::None,
+            &config,
+            None,
+        ));
+        let args = &prepared.recipe.base_args;
+        let at = args
+            .iter()
+            .position(|arg| arg == "--settings")
+            .unwrap_or_else(|| panic!("{stored:?}: no --settings in {args:?}"));
+        assert_eq!(args[at + 1], expected, "{stored:?}: {args:?}");
+        assert_eq!(
+            args.iter().filter(|arg| *arg == "--settings").count(),
+            1,
+            "{stored:?}: {args:?}"
+        );
+    }
+}
+
+#[test]
 fn cascade_inputs_for_populates_explicit_slot_for_both_fields() {
     let app_default = HarnessConfigValue {
         model: Some("opus-4-1".into()),
         effort: Some("high".into()),
         permission_mode: None,
         agent: None,
+        display_mode: None,
     };
     let inputs = cascade_inputs_for(
         Some("sonnet-4"),
@@ -1203,6 +1249,7 @@ fn cascade_inputs_for_collapses_whitespace_explicit_to_none() {
         effort: Some("high".into()),
         permission_mode: None,
         agent: None,
+        display_mode: None,
     };
     let inputs = cascade_inputs_for(
         Some("   "),
@@ -1249,6 +1296,7 @@ fn cascade_inputs_for_independent_fields() {
         effort: Some("high".into()),
         permission_mode: None,
         agent: None,
+        display_mode: None,
     };
 
     // Explicit model only — effort falls through to the app default.
@@ -1279,6 +1327,7 @@ fn cascade_inputs_for_layer1_wins_over_mesh_and_application_at_resolver() {
         effort: Some("high".into()),
         permission_mode: None,
         agent: None,
+        display_mode: None,
     };
     let inputs = cascade_inputs_for(
         Some("sonnet-4"),
@@ -1317,6 +1366,7 @@ fn cascade_inputs_for_empty_explicit_falls_through_at_resolver() {
         effort: Some("high".into()),
         permission_mode: None,
         agent: None,
+        display_mode: None,
     };
     let inputs = cascade_inputs_for(
         Some("   "),
@@ -1395,6 +1445,7 @@ fn spawn_request_explicit_wins_at_resolver() {
         effort: Some("medium".into()),
         permission_mode: None,
         agent: None,
+        display_mode: None,
     };
     let resolved = resolve_spawn_config(
         Provider::Anthropic,
@@ -1446,6 +1497,7 @@ fn spawn_request_whitespace_explicit_falls_through_at_resolver() {
         effort: Some("high".into()),
         permission_mode: None,
         agent: None,
+        display_mode: None,
     };
     let resolved = resolve_spawn_config(
         Provider::Anthropic,
@@ -1467,6 +1519,7 @@ fn encoded_agy_model_suppresses_the_independent_application_effort() {
         effort: Some("high".into()),
         permission_mode: None,
         agent: None,
+        display_mode: None,
     };
     let resolved = resolve_spawn_config(
         Provider::Agy,
@@ -1490,6 +1543,7 @@ fn unqualified_agy_model_still_uses_the_independent_application_effort() {
         effort: Some("high".into()),
         permission_mode: None,
         agent: None,
+        display_mode: None,
     };
     let resolved = resolve_spawn_config(
         Provider::Agy,

@@ -114,6 +114,33 @@ fn ps_single_quote(s: &str) -> String {
     crate::env::powershell_literal(s)
 }
 
+fn powershell_native_args(args: &[String]) -> Vec<String> {
+    args.iter()
+        .map(|arg| {
+            let mut escaped = String::with_capacity(arg.len());
+            let mut backslashes = 0;
+            for ch in arg.chars() {
+                match ch {
+                    '\\' => backslashes += 1,
+                    '"' => {
+                        escaped.extend(std::iter::repeat_n('\\', backslashes * 2 + 1));
+                        backslashes = 0;
+                    }
+                    _ => {
+                        escaped.extend(std::iter::repeat_n('\\', backslashes));
+                        backslashes = 0;
+                    }
+                }
+                if ch != '\\' {
+                    escaped.push(ch);
+                }
+            }
+            escaped.extend(std::iter::repeat_n('\\', backslashes));
+            escaped
+        })
+        .collect()
+}
+
 /// Build a PowerShell script that invokes `binary` with `args`, with every
 /// token wrapped in single quotes and dispatched via the call operator (`&`).
 /// This ensures arguments containing newlines or PowerShell-significant chars
@@ -745,7 +772,7 @@ pub(crate) fn background_command_for_runtime(
         return Ok(cmd);
     }
     if env_type == EnvType::WindowsInterop && !cfg!(windows) {
-        let native_args: Vec<_> = args.iter().map(|arg| arg.replace('"', "\\\"")).collect();
+        let native_args = powershell_native_args(&args);
         let script = format!(
             "{}; exit $LASTEXITCODE",
             format_powershell_command(&executable_override, &native_args)
@@ -799,6 +826,7 @@ pub fn wrap(
     // working-directory gate below.
     let mapped = maps_directory_with_pushd(env_type, windows_shell, executable, spawn_path);
     let mut cmd = if env_type == EnvType::WindowsInterop {
+        let native_args = powershell_native_args(&recipe.base_args);
         let cmd_args = if windows_shell == WindowsShell::Cmd {
             let mut args = vec![
                 "/d".into(),
@@ -808,7 +836,7 @@ pub fn wrap(
                 "&&".into(),
                 executable.into(),
             ];
-            args.extend(recipe.base_args.clone());
+            args.extend(native_args.iter().cloned());
             Some(args)
         } else {
             None
@@ -819,12 +847,12 @@ pub fn wrap(
             // `pushd` already established the directory. Re-issuing
             // `Set-Location` to the UNC form would hand the cmd.exe that runs
             // the shim the very directory cmd refuses.
-            format_powershell_command(executable, &recipe.base_args)
+            format_powershell_command(executable, &native_args)
         } else {
             format!(
                 "Set-Location -LiteralPath {}; {}",
                 ps_single_quote(spawn_path),
-                format_powershell_command(executable, &recipe.base_args)
+                format_powershell_command(executable, &native_args)
             )
         };
         let launch_script = format!("{script}; exit $LASTEXITCODE");
@@ -835,7 +863,7 @@ pub fn wrap(
             ensure_windows_command_line_fits(
                 WindowsShell::PowerShell,
                 executable,
-                &recipe.base_args,
+                &native_args,
                 (!mapped).then_some(launch_script.as_str()),
             )?;
         }

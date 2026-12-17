@@ -39,26 +39,6 @@ use std::path::{Path, PathBuf};
 
 // ── spawn-path subprocess budgets (issue #1229) ─────────────────────────
 
-/// A command that hangs for ~N seconds before exiting, built the same way
-/// `process_util`'s own timeout tests build one: `ping` on Windows (its
-/// `-n N` sends one echo per second), `sleep` elsewhere. `ping` is the
-/// Windows-safe choice because `timeout /T` exits immediately when stdin
-/// isn't a console.
-fn hang_cmd(secs: u64) -> std::process::Command {
-    #[cfg(target_os = "windows")]
-    {
-        let mut c = crate::process_util::command_no_window("ping");
-        c.args(["-n", &secs.to_string(), "127.0.0.1"]);
-        c
-    }
-    #[cfg(not(target_os = "windows"))]
-    {
-        let mut c = crate::process_util::command_no_window("sleep");
-        c.arg(secs.to_string());
-        c
-    }
-}
-
 /// The failure the issue is about, at the seam the spawn path now uses: a
 /// wedged git (a hung git-LFS smudge filter during `worktree add`, a
 /// contended `index.lock` during checkout/reset) must become a named
@@ -69,30 +49,39 @@ fn hang_cmd(secs: u64) -> std::process::Command {
 /// assertion that it names the command is half the point.
 #[test]
 fn run_bounded_git_surfaces_a_hung_command_as_a_named_err() {
-    // Four thresholds, per issue #2049's rule about waits on loaded
-    // machines: the child outlives the deadline, the deadline must fire,
-    // and the kill (100ms poll plus `taskkill /F /T` walking the tree)
-    // must clear well inside the child's own lifetime. Measured kill
-    // latency reached ~3.8s on a loaded 24-core host, so 8s is ~2x that
-    // while staying far below the 12s natural exit.
-    const CHILD_LIFETIME: Duration = Duration::from_secs(12);
-    const KILL_BOUND: Duration = Duration::from_secs(8);
+    let td = TestDir::new("bounded_git_hang");
+    let marker = td.path().join("child-finished");
+    #[cfg(target_os = "windows")]
+    let cmd = {
+        let mut c = crate::process_util::command_no_window("cmd");
+        c.args([
+            "/d",
+            "/q",
+            "/c",
+            &format!(
+                "ping -n 13 127.0.0.1 >nul & echo survived>\"{}\"",
+                marker.display()
+            ),
+        ]);
+        c
+    };
+    #[cfg(not(target_os = "windows"))]
+    let cmd = {
+        let mut c = crate::process_util::command_no_window("sh");
+        c.args(["-c", &format!("sleep 12; : > '{}'", marker.display())]);
+        c
+    };
 
-    let started = std::time::Instant::now();
-    let result = run_bounded_git(hang_cmd(13), "git worktree add", Duration::from_secs(1));
-    let elapsed = started.elapsed();
+    let result = run_bounded_git(cmd, "git worktree add", Duration::from_secs(1));
 
-    // Mechanism: only the deadline path produces this Err, and the child
-    // could not have exited naturally within the elapsed time.
     let msg = result.expect_err("a hung git must not report success");
     assert!(
         msg.contains("git worktree add") && msg.contains("timed out"),
         "the spawn toast must name the command that gave up, got: {msg}"
     );
     assert!(
-        elapsed < KILL_BOUND,
-        "the deadline must kill the child well before its {CHILD_LIFETIME:?} \
-             natural exit, took {elapsed:?}"
+        !marker.exists(),
+        "the deadline must kill the child before it exits naturally"
     );
 }
 
@@ -1905,8 +1894,6 @@ fn removal_failure_names_the_operation_that_failed() {
 fn the_removal_rides_out_a_working_directory_that_is_still_pinned() {
     use std::process::Stdio;
 
-    /// The pinning process, contained so that a failed assertion does not
-    /// leave it — or the `ping` it spawns — holding the tree.
     struct Contained {
         child: std::process::Child,
         job: Option<crate::process_util::JobHandle>,
@@ -1930,20 +1917,83 @@ fn the_removal_rides_out_a_working_directory_that_is_still_pinned() {
     // it, so nothing about the tree's contents shows that it is there — only
     // the removal's own refusal does.
     let child = crate::process_util::command_no_window("cmd")
-        .args(["/d", "/q", "/c", "ping -n 3 127.0.0.1 > nul"])
+        .args(["/d", "/q", "/c", "echo ready& set /p release="])
         .current_dir(&wt)
         .stdin(Stdio::piped())
-        .stdout(Stdio::null())
+        .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
         .expect("spawn the process that pins the working directory");
     let job = crate::process_util::JobHandle::contain(child.id());
     let mut pinned = Contained { child, job };
+    let release = pinned
+        .child
+        .stdin
+        .take()
+        .expect("the pinning process waits for its release on stdin");
+    let mut ready = String::new();
+    std::io::BufRead::read_line(
+        &mut std::io::BufReader::new(
+            pinned
+                .child
+                .stdout
+                .take()
+                .expect("the pinning process reports that it is running"),
+        ),
+        &mut ready,
+    )
+    .expect("read the pinning process's ready line");
+    assert_eq!(
+        ready.trim(),
+        "ready",
+        "the pinning process must be running in the working directory"
+    );
+
+    #[derive(Clone)]
+    struct RemovalEvents(std::sync::mpsc::Sender<String>);
+
+    impl std::io::Write for RemovalEvents {
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            let _ = self.0.send(String::from_utf8_lossy(buf).into_owned());
+            Ok(buf.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for RemovalEvents {
+        type Writer = RemovalEvents;
+        fn make_writer(&'a self) -> Self::Writer {
+            self.clone()
+        }
+    }
+
+    let (events_tx, events) = std::sync::mpsc::channel();
+    let subscriber = tracing_subscriber::fmt()
+        .with_writer(RemovalEvents(events_tx))
+        .with_max_level(tracing::Level::DEBUG)
+        .with_ansi(false)
+        .finish();
+    let target = wt.to_string_lossy().into_owned();
+    let removal = std::thread::spawn(move || {
+        tracing::subscriber::with_default(subscriber, || remove_one_worktree(&target))
+    });
+
+    let refused = events
+        .iter()
+        .any(|event| event.contains("worktree rename refused; retrying"));
+    drop(release);
+    let _ = pinned.child.wait();
 
     // The removal must succeed: it retries through the close-node window
     // while the pinning process is on its way out.
-    remove_one_worktree(&wt.to_string_lossy())
-        .expect("the removal must ride out a pinned working directory");
+    let removed = removal.join().expect("the removal thread must not panic");
+    assert!(
+        refused,
+        "the pinned working directory must refuse the first rename"
+    );
+    removed.expect("the removal must ride out a pinned working directory");
     assert!(!wt.exists(), "the working directory must be gone");
 
     // The guard kills the pinning process and its tree when the test ends,

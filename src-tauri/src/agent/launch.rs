@@ -275,6 +275,15 @@ pub(super) fn default_prepare<A: AgentProvider + ?Sized>(
         }
     }
 
+    if let Some(option) = crate::agent::capabilities::effective_display_mode(
+        &capabilities.display_modes,
+        input.config.display_mode.as_deref(),
+    ) {
+        recipe
+            .base_args
+            .extend(adapter.display_mode_args(&option.id));
+    }
+
     // The resolver already applied the capability mask; `Some` here means
     // the harness accepts this control AND the value is in its vocabulary
     // (issue #1149 acceptance criteria 6, 7, 9). The mask is the single

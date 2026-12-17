@@ -6,6 +6,7 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/api/ws-ticket', route => route.fulfill({ json: { ticket: 'fixture' } }));
   await page.goto('/tests/e2e/fixtures/mobile-terminal-input.html');
   await expect(page.locator('.xterm')).toBeVisible();
+  await page.waitForFunction(() => Boolean((window as unknown as { socket?: { onmessage?: unknown } }).socket?.onmessage));
 });
 
 test('replayed terminal queries produce no input frame from the phone', async ({ page }) => {

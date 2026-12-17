@@ -16,6 +16,11 @@ interface FeedListener {
     fun onUnauthorized() {}
 }
 
+interface FeedSource {
+    fun attach(listener: FeedListener)
+    fun detach(listener: FeedListener)
+}
+
 /**
  * A feed listener whose callbacks are handed to one owner scope.
  *
@@ -51,7 +56,7 @@ class ScopedFeedListener(
 class EventFeed(
     private val scope: CoroutineScope,
     private val session: suspend () -> DeviceSession?,
-) {
+) : FeedSource {
     private val listeners = CopyOnWriteArrayList<FeedListener>()
     private val lock = Any()
     @Volatile private var client: BuildmeshApi? = null
@@ -61,13 +66,13 @@ class EventFeed(
     private var generation = 0
 
     /** Start feeding this listener. */
-    fun attach(listener: FeedListener) {
+    override fun attach(listener: FeedListener) {
         if (!listeners.contains(listener)) listeners.add(listener)
         start()
     }
 
     /** Stop feeding this listener; the socket closes with the last one. */
-    fun detach(listener: FeedListener) {
+    override fun detach(listener: FeedListener) {
         listeners.remove(listener)
         if (listeners.isEmpty()) stop()
     }

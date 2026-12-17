@@ -261,6 +261,22 @@ pub fn set_app_pr_spawn_prompt(prompt: Option<String>) -> Result<(), String> {
     preferences::save(prefs)
 }
 
+pub(crate) fn set_app_external_editor_blocking(editor: Option<String>) -> Result<(), String> {
+    let mut prefs = preferences::load()?;
+    prefs.external_editor = editor
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty());
+    preferences::save(prefs)
+}
+
+#[command]
+pub async fn set_app_external_editor(editor: Option<String>) -> Result<(), String> {
+    crate::commands::run_blocking("set_app_external_editor", move || {
+        set_app_external_editor_blocking(editor)
+    })
+    .await
+}
+
 /// Set the Buildmesh-wide default Worktree Node directory (issue #1519).
 /// `None` (or blank, which collapses to `None`) clears the override and
 /// restores the `.worktrees` default under each Mesh root.
@@ -534,18 +550,21 @@ pub async fn get_pairing_verifications(
 }
 
 #[command]
-pub fn verify_provider_pairing(
+pub async fn verify_provider_pairing(
     app: AppHandle,
     harness_id: String,
     provider_id: String,
     env_type: Option<crate::models::EnvType>,
 ) -> Result<PairingVerification, String> {
     let env_type = env_type.unwrap_or(crate::models::EnvType::Windows);
-    let record = crate::services::provider_verification::verify_pairing_blocking(
-        &harness_id,
-        &provider_id,
-        env_type,
-    )?;
+    let record = crate::commands::run_blocking("verify_provider_pairing", move || {
+        crate::services::provider_verification::verify_pairing_blocking(
+            &harness_id,
+            &provider_id,
+            env_type,
+        )
+    })
+    .await?;
     publish_verification_result(&app, &record);
     Ok(record)
 }
@@ -1096,6 +1115,7 @@ fn read_mesh_legacy(mesh_id: i64) -> Result<Option<HarnessConfigValue>, String> 
         // only the application-layer slot) and no agent column.
         permission_mode: None,
         agent: None,
+        display_mode: None,
     };
     Ok(if legacy.model.is_some() || legacy.effort.is_some() {
         Some(legacy)

@@ -113,6 +113,7 @@ fn mcode_configuration_round_trips_and_resolves_model_before_defaults() {
             effort: None,
             permission_mode: None,
             agent: None,
+            display_mode: None,
         },
     );
     let plan = launch_configurations::resolve_for_edit(&prefs, "launch/mcode-review").unwrap();
@@ -252,6 +253,7 @@ fn proxy_defaults_do_not_inherit_native_harness_models() {
             effort: Some("high".into()),
             permission_mode: None,
             agent: None,
+            display_mode: None,
         },
     );
     prefs
@@ -368,6 +370,7 @@ fn explicit_overrides_win_and_terminal_masks_unsupported_fields() {
             effort: Some("low".into()),
             permission_mode: None,
             agent: None,
+            display_mode: None,
         },
     );
     let plan = resolve(&prefs, "claude", &Default::default()).unwrap();

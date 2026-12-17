@@ -120,6 +120,12 @@ describe('the Vitest project layout', () => {
     expect(effectiveTimeout(browser)).toBeGreaterThan(effectiveTimeout(parallel));
   });
 
+  it('keeps the browser project serial under the harness worker budget', () => {
+    const config = readFileSync(resolve(root, 'vitest.config.ts'), 'utf8');
+    expect(config).toContain('BUILDMESH_FRONTEND_TEST_WORKERS');
+    expect(config).not.toContain('process.env.VITEST_MAX_WORKERS');
+  });
+
   it('keeps each discovered process-owning test file out of the parallel project', () => {
     expect(processOwningFiles.length).toBeGreaterThan(0);
     for (const file of processOwningFiles) {

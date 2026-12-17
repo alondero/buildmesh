@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { MeshChat } from '../../src/components/Mesh/MeshChat';
 import { useMeshStore } from '../../src/stores/meshStore';
 import { useCompanionStore } from '../../src/stores/companionStore';
-import { useMeshRooms, postMessage, reportPullRequest, updateComposer, watchMeshRooms } from '../../src/stores/meshRoomStore';
+import { useMeshRooms, ensureRoom, postMessage, reportPullRequest, updateComposer, watchMeshRooms } from '../../src/stores/meshRoomStore';
 import { resetPathInvalidatedCacheForTests } from '../../src/lib/pathInvalidatedCache';
 import { lookupOpenPrForNode } from '../../src/hooks/useOpenPr';
 import type { OpenPr } from '../../src/lib/tauri/github';
@@ -11,15 +11,39 @@ import { useAgentNodeStore } from '../../src/stores/agentNodeStore';
 import { useUIStore } from '../../src/stores/uiStore';
 import { seedAgentNodes } from './helpers/seedAgentNodes';
 import { makeAgentNode } from './helpers/makeAgentNode';
+import { createFakeRoomBackend, type FakeRoomBackend } from './helpers/fakeRoomBackend';
 import type { Mesh } from '../../src/types/generated/Mesh';
 import type { CompanionTask } from '../../src/types/generated/CompanionTask';
+import type { RoomMessage } from '../../src/types/generated/RoomMessage';
+import type { RoomRecipient } from '../../src/types/generated/RoomRecipient';
 
-const handoverToAgent = vi.hoisted(() => vi.fn(async () => null as string | null));
-vi.mock('../../src/lib/tauri/agent', async importOriginal => ({
-  ...(await importOriginal<typeof import('../../src/lib/tauri/agent')>()),
-  handoverToAgent,
+const room = vi.hoisted(() => {
+  const state = {
+    backend: null as FakeRoomBackend | null,
+    listRoomMessages: vi.fn(),
+    postRoomMessage: vi.fn(),
+    sendRoomMessage: vi.fn(),
+    listen: vi.fn(),
+  };
+  state.listRoomMessages.mockImplementation((meshId: number) =>
+    state.backend ? state.backend.listRoomMessages(meshId) : Promise.resolve([]));
+  state.postRoomMessage.mockImplementation((meshId: number, message: RoomMessage, replace: boolean, dropIds: string[]) =>
+    state.backend ? state.backend.postRoomMessage(meshId, message, replace, dropIds) : Promise.resolve({ changed: false, dropped: [] }));
+  state.sendRoomMessage.mockImplementation((meshId: number, text: string, recipients: RoomRecipient[]) =>
+    state.backend ? state.backend.sendRoomMessage(meshId, text, recipients) : Promise.reject(new Error('Room backend not ready')));
+  state.listen.mockImplementation((event: string, handler: (event: { payload: unknown }) => void) =>
+    state.backend ? state.backend.listen(event, handler) : Promise.resolve(() => {}));
+  return state;
+});
+vi.mock('../../src/lib/tauri/meshRoom', () => ({
+  listRoomMessages: room.listRoomMessages,
+  postRoomMessage: room.postRoomMessage,
+  sendRoomMessage: room.sendRoomMessage,
 }));
-const executeCompanionPrompt = vi.hoisted(() => vi.fn());
+vi.mock('../../src/lib/tauri/eventListen', async importOriginal => ({
+  ...(await importOriginal<typeof import('../../src/lib/tauri/eventListen')>()),
+  listen: room.listen,
+}));
 vi.mock('../../src/lib/tauri/agentNode', async importOriginal => ({
   ...(await importOriginal<typeof import('../../src/lib/tauri/agentNode')>()),
   getNodeGlance: vi.fn(async () => ({ transcript: null, observed_at_ms: 0 })),
@@ -31,10 +55,13 @@ vi.mock('../../src/lib/tauri/github', async importOriginal => ({
 }));
 vi.mock('../../src/lib/tauri/companion', () => ({
   getCompanionTask: vi.fn(async () => null),
-  executeCompanionPrompt,
+  executeCompanionPrompt: vi.fn(),
   cancelCompanionTask: vi.fn(async () => {}),
   respondCompanionConfirmation: vi.fn(async () => {}),
 }));
+
+const { sendRoomMessage } = room;
+let backend: FakeRoomBackend;
 
 const mesh: Mesh = {
   id: 1, name: 'buildmesh', path: '/repo/buildmesh', layout: 'grid', position: 0, created_at: '2026-01-01',
@@ -66,13 +93,16 @@ function inputBox() {
 
 beforeEach(() => {
   localStorage.clear();
+  backend = createFakeRoomBackend();
+  room.backend = backend;
+  room.listRoomMessages.mockClear();
+  room.postRoomMessage.mockClear();
+  room.sendRoomMessage.mockClear();
+  room.listen.mockClear();
   getOpenPrForNode.mockReset().mockResolvedValue({ pr: null, remote_state: 'github' });
-  handoverToAgent.mockReset().mockResolvedValue(null);
-  executeCompanionPrompt.mockReset().mockImplementation(async (prompt: string, meshId?: number) =>
-    companionTask({ prompt, mesh_id: meshId ?? null }));
   useMeshStore.setState({ meshes: [mesh], meshesById: new Map([[1, mesh]]), selectedMeshId: 1 });
   useCompanionStore.setState({ task: null, visible: false, starting: false, error: null });
-  useMeshRooms.setState({ rooms: {}, nodeNames: {}, readAt: {}, openPrs: {} });
+  useMeshRooms.setState({ rooms: {}, readAt: {}, openPrs: {} });
   updateComposer(1, { draft: '', sending: false, error: '' });
   useUIStore.setState({ viewMode: 'chat', lastNonSingleMode: 'mesh' });
   seedNodes();
@@ -118,8 +148,7 @@ describe('MeshChat mention menu', () => {
     fireEvent.keyDown(input, { key: 'Enter' });
     await waitFor(() => expect((input as HTMLTextAreaElement).value).toBe('@fix-terminal-blank '));
     expect(screen.queryByTestId('mesh-chat-mention-menu')).toBeNull();
-    expect(handoverToAgent).not.toHaveBeenCalled();
-    expect(executeCompanionPrompt).not.toHaveBeenCalled();
+    expect(sendRoomMessage).not.toHaveBeenCalled();
   });
 
   it('selects with Tab and with mouse click', async () => {
@@ -171,9 +200,8 @@ describe('MeshChat send routing', () => {
     const input = inputBox();
     type(input, 'status update please');
     fireEvent.keyDown(input, { key: 'Enter' });
-    await waitFor(() => expect(executeCompanionPrompt).toHaveBeenCalled());
-    expect(executeCompanionPrompt.mock.calls[0][0]).toBe('status update please');
-    expect(handoverToAgent).not.toHaveBeenCalled();
+    await waitFor(() => expect(sendRoomMessage).toHaveBeenCalledTimes(1));
+    expect(sendRoomMessage).toHaveBeenCalledWith(1, 'status update please', [{ kind: 'assistant' }]);
   });
 
   it('sends @node to the node with a stripped body and skips Companion', async () => {
@@ -181,8 +209,8 @@ describe('MeshChat send routing', () => {
     const input = inputBox();
     type(input, '@fix-terminal-blank use the existing parser.');
     fireEvent.keyDown(input, { key: 'Enter' });
-    await waitFor(() => expect(handoverToAgent).toHaveBeenCalledWith(2, 'use the existing parser.', 1));
-    expect(executeCompanionPrompt).not.toHaveBeenCalled();
+    await waitFor(() => expect(sendRoomMessage).toHaveBeenCalledTimes(1));
+    expect(sendRoomMessage).toHaveBeenCalledWith(1, 'use the existing parser.', [{ kind: 'node', nodeId: 2 }]);
   });
 
   it('does not roll back typed control text when the mirrored store render lags behind typing', async () => {
@@ -192,8 +220,8 @@ describe('MeshChat send routing', () => {
     act(() => updateComposer(1, { draft: '@fix-terminal-blank se the existing parser.U' }));
     expect(input.value).toBe('@fix-terminal-blank Use the existing parser.');
     fireEvent.keyDown(input, { key: 'Enter' });
-    await waitFor(() => expect(handoverToAgent).toHaveBeenCalledWith(2, 'Use the existing parser.', 1));
-    expect(executeCompanionPrompt).not.toHaveBeenCalled();
+    await waitFor(() => expect(sendRoomMessage).toHaveBeenCalledTimes(1));
+    expect(sendRoomMessage).toHaveBeenCalledWith(1, 'Use the existing parser.', [{ kind: 'node', nodeId: 2 }]);
   });
 
   it('sends @Companion explicitly to Companion with a stripped body', async () => {
@@ -201,9 +229,8 @@ describe('MeshChat send routing', () => {
     const input = inputBox();
     type(input, '@Companion review the fleet');
     fireEvent.keyDown(input, { key: 'Enter' });
-    await waitFor(() => expect(executeCompanionPrompt).toHaveBeenCalled());
-    expect(executeCompanionPrompt.mock.calls[0][0]).toBe('review the fleet');
-    expect(handoverToAgent).not.toHaveBeenCalled();
+    await waitFor(() => expect(sendRoomMessage).toHaveBeenCalledTimes(1));
+    expect(sendRoomMessage).toHaveBeenCalledWith(1, 'review the fleet', [{ kind: 'assistant' }]);
   });
 
   it('fans out to both tagged nodes without calling Companion', async () => {
@@ -211,10 +238,8 @@ describe('MeshChat send routing', () => {
     const input = inputBox();
     type(input, '@fix-terminal-blank @diff-panel-refactor sync up');
     fireEvent.keyDown(input, { key: 'Enter' });
-    await waitFor(() => expect(handoverToAgent).toHaveBeenCalledTimes(2));
-    expect(handoverToAgent).toHaveBeenCalledWith(2, 'sync up', 1);
-    expect(handoverToAgent).toHaveBeenCalledWith(3, 'sync up', 1);
-    expect(executeCompanionPrompt).not.toHaveBeenCalled();
+    await waitFor(() => expect(sendRoomMessage).toHaveBeenCalledTimes(1));
+    expect(sendRoomMessage).toHaveBeenCalledWith(1, 'sync up', [{ kind: 'node', nodeId: 2 }, { kind: 'node', nodeId: 3 }]);
   });
 
   it('delivers to both when a node and Companion are tagged together', async () => {
@@ -222,8 +247,8 @@ describe('MeshChat send routing', () => {
     const input = inputBox();
     type(input, '@fix-terminal-blank @Companion review this');
     fireEvent.keyDown(input, { key: 'Enter' });
-    await waitFor(() => expect(executeCompanionPrompt).toHaveBeenCalled());
-    expect(handoverToAgent).toHaveBeenCalledWith(2, 'review this', 1);
+    await waitFor(() => expect(sendRoomMessage).toHaveBeenCalledTimes(1));
+    expect(sendRoomMessage).toHaveBeenCalledWith(1, 'review this', [{ kind: 'node', nodeId: 2 }, { kind: 'assistant' }]);
   });
 
   it('disables Send for a tag-only draft', () => {
@@ -234,10 +259,7 @@ describe('MeshChat send routing', () => {
   });
 
   it('preserves only the failed recipient on partial failure', async () => {
-    handoverToAgent.mockImplementation(async (nodeId: number) => {
-      if (nodeId === 3) throw new Error('Node disconnected');
-      return null;
-    });
+    backend.failNode(3, 'Node disconnected');
     render(<MeshChat />);
     const input = inputBox();
     type(input, '@fix-terminal-blank @diff-panel-refactor sync up');
@@ -247,19 +269,16 @@ describe('MeshChat send routing', () => {
   });
 
   it('applies a partial-failure draft written while the chat was closed', async () => {
-    let rejectDiff: (error: Error) => void = () => {};
-    handoverToAgent.mockImplementation((nodeId: number) => {
-      if (nodeId === 3) return new Promise<null>((_, reject) => { rejectDiff = reject; });
-      return Promise.resolve(null);
-    });
+    backend.failNode(3, 'Node disconnected');
+    const release = backend.holdNextSend();
     const first = render(<MeshChat />);
     type(inputBox(), '@fix-terminal-blank @diff-panel-refactor sync up');
     fireEvent.keyDown(inputBox(), { key: 'Enter' });
-    await waitFor(() => expect(handoverToAgent).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(sendRoomMessage).toHaveBeenCalledTimes(1));
     first.unmount();
     render(<MeshChat />);
     expect((inputBox() as HTMLTextAreaElement).value).toBe('@fix-terminal-blank @diff-panel-refactor sync up');
-    act(() => rejectDiff(new Error('Node disconnected')));
+    await act(async () => { release(); });
     await waitFor(() => expect((inputBox() as HTMLTextAreaElement).value).toBe('@diff-panel-refactor sync up'));
   });
 
@@ -273,12 +292,12 @@ describe('MeshChat send routing', () => {
     const send = screen.getByRole('button', { name: 'Send', exact: true }) as HTMLButtonElement;
     expect(send.disabled).toBe(false);
     fireEvent.keyDown(input, { key: 'Enter' });
-    await waitFor(() => expect(handoverToAgent).toHaveBeenCalledWith(2, 'go ahead', 1));
-    expect(executeCompanionPrompt).not.toHaveBeenCalled();
+    await waitFor(() => expect(sendRoomMessage).toHaveBeenCalledTimes(1));
+    expect(sendRoomMessage).toHaveBeenCalledWith(1, 'go ahead', [{ kind: 'node', nodeId: 2 }]);
   });
 
   it('keeps the draft when delivery fails', async () => {
-    handoverToAgent.mockRejectedValue(new Error('Node disconnected'));
+    backend.failNode(2, 'Node disconnected');
     render(<MeshChat />);
     const input = inputBox();
     type(input, '@fix-terminal-blank keep this draft');
@@ -289,12 +308,12 @@ describe('MeshChat send routing', () => {
 });
 
 describe('MeshChat node navigation', () => {
-  it('opens a node author in Single view and leaves non-node authors inert', () => {
+  it('opens a node author in Single view and leaves non-node authors inert', async () => {
     render(<MeshChat />);
-    act(() => {
-      postMessage(1, { id: 'node-message', at: 1, author: 'diff-panel-refactor', nodeId: 3, kind: 'node', text: 'Node update' });
-      postMessage(1, { id: 'user-message', at: 2, author: 'You', kind: 'user', text: 'User update' });
-      postMessage(1, { id: 'assistant-message', at: 3, author: 'Companion', kind: 'assistant', text: 'Companion update' });
+    await act(async () => {
+      await postMessage(1, { id: 'node-message', at: 1, author: 'diff-panel-refactor', nodeId: 3, kind: 'node', text: 'Node update' });
+      await postMessage(1, { id: 'user-message', at: 2, author: 'You', kind: 'user', text: 'User update' });
+      await postMessage(1, { id: 'assistant-message', at: 3, author: 'Companion', kind: 'assistant', text: 'Companion update' });
     });
 
     const nodeArticle = within(screen.getByRole('log')).getByText('Node update').closest('article') as HTMLElement;
@@ -312,10 +331,10 @@ describe('MeshChat node navigation', () => {
 });
 
 describe('MeshChat node identity', () => {
-  it('greys out the author of a message whose node is no longer active', () => {
+  it('greys out the author of a message whose node is no longer active', async () => {
     render(<MeshChat />);
-    act(() => {
-      postMessage(1, { id: 'gone-node', at: 1, author: 'diff-panel-refactor', nodeId: 3, kind: 'node', text: 'Node update' });
+    await act(async () => {
+      await postMessage(1, { id: 'gone-node', at: 1, author: 'diff-panel-refactor', nodeId: 3, kind: 'node', text: 'Node update' });
     });
     expect(screen.getByRole('button', { name: 'diff-panel-refactor', exact: true })).toBeTruthy();
 
@@ -331,10 +350,10 @@ describe('MeshChat node identity', () => {
     expect(author.className).toContain('text-text-muted');
   });
 
-  it('shows the current node name on earlier messages after a rename', () => {
+  it('shows the current node name on earlier messages after a rename', async () => {
     render(<MeshChat />);
-    act(() => {
-      postMessage(1, { id: 'renamed', at: 1, author: 'old-parser-name', nodeId: 3, kind: 'node', text: 'Node update' });
+    await act(async () => {
+      await postMessage(1, { id: 'renamed', at: 1, author: 'old-parser-name', nodeId: 3, kind: 'node', text: 'Node update' });
     });
     expect(screen.queryByText('old-parser-name', { exact: true })).toBeNull();
     expect(screen.getByRole('button', { name: 'diff-panel-refactor', exact: true })).toBeTruthy();
@@ -351,10 +370,10 @@ describe('MeshChat node identity', () => {
     expect(screen.getByRole('button', { name: 'new-parser-name', exact: true })).toBeTruthy();
   });
 
-  it('updates the recipient label on earlier messages after a rename', () => {
+  it('updates the recipient label on earlier messages after a rename', async () => {
     render(<MeshChat />);
-    act(() => {
-      postMessage(1, {
+    await act(async () => {
+      await postMessage(1, {
         id: 'to-old', at: 1, author: 'You', kind: 'user',
         recipient: 'old-parser-name', recipientNodeId: 3, text: 'please look',
       });
@@ -374,36 +393,31 @@ describe('MeshChat node identity', () => {
     expect(screen.getByText('to new-parser-name', { exact: true })).toBeTruthy();
   });
 
-  it('keeps the last known name on messages after a renamed node leaves the active set', () => {
-    const unwatch = watchMeshRooms();
-    try {
-      render(<MeshChat />);
-      act(() => {
-        postMessage(1, { id: 'renamed-then-gone', at: 1, author: 'first-name', nodeId: 3, kind: 'node', text: 'Node update' });
-      });
-      act(() => {
-        seedAgentNodes([
-          makeAgentNode({ id: 2, mesh_id: 1, position: 0, name: 'fix-terminal-blank', provider: 'claude' }),
-          makeAgentNode({ id: 3, mesh_id: 1, position: 1, name: 'second-name', provider: 'codex' }),
-          makeAgentNode({ id: 4, mesh_id: 1, position: 2, name: 'shell', provider: 'terminal' }),
-        ]);
-      });
-      const article = within(screen.getByRole('log')).getByText('Node update').closest('article') as HTMLElement;
-      expect(within(article).getByRole('button', { name: 'second-name', exact: true })).toBeTruthy();
+  it('falls back to the stored author once a renamed node leaves the active set', async () => {
+    render(<MeshChat />);
+    await act(async () => {
+      await postMessage(1, { id: 'renamed-then-gone', at: 1, author: 'first-name', nodeId: 3, kind: 'node', text: 'Node update' });
+    });
+    act(() => {
+      seedAgentNodes([
+        makeAgentNode({ id: 2, mesh_id: 1, position: 0, name: 'fix-terminal-blank', provider: 'claude' }),
+        makeAgentNode({ id: 3, mesh_id: 1, position: 1, name: 'second-name', provider: 'codex' }),
+        makeAgentNode({ id: 4, mesh_id: 1, position: 2, name: 'shell', provider: 'terminal' }),
+      ]);
+    });
+    const article = within(screen.getByRole('log')).getByText('Node update').closest('article') as HTMLElement;
+    expect(within(article).getByRole('button', { name: 'second-name', exact: true })).toBeTruthy();
 
-      act(() => {
-        seedAgentNodes([
-          makeAgentNode({ id: 2, mesh_id: 1, position: 0, name: 'fix-terminal-blank', provider: 'claude' }),
-          makeAgentNode({ id: 4, mesh_id: 1, position: 2, name: 'shell', provider: 'terminal' }),
-        ]);
-      });
+    act(() => {
+      seedAgentNodes([
+        makeAgentNode({ id: 2, mesh_id: 1, position: 0, name: 'fix-terminal-blank', provider: 'claude' }),
+        makeAgentNode({ id: 4, mesh_id: 1, position: 2, name: 'shell', provider: 'terminal' }),
+      ]);
+    });
 
-      expect(within(article).queryByRole('button', { name: 'second-name', exact: true })).toBeNull();
-      expect(within(article).getByText('second-name', { exact: true })).toBeTruthy();
-      expect(within(article).queryByText('first-name', { exact: true })).toBeNull();
-    } finally {
-      unwatch();
-    }
+    expect(within(article).queryByRole('button', { name: 'second-name', exact: true })).toBeNull();
+    expect(within(article).getByText('first-name', { exact: true })).toBeTruthy();
+    expect(within(article).queryByText('second-name', { exact: true })).toBeNull();
   });
 });
 
@@ -419,37 +433,39 @@ describe('MeshChat pull request reports', () => {
   });
 
   it('reports an open pull request as one chat line', async () => {
-    getOpenPrForNode.mockImplementation(async (nodeId: number) => nodeId === 2
-      ? { pr: pullRequest(), remote_state: 'github' }
-      : { pr: null, remote_state: 'github' });
+    getOpenPrForNode.mockImplementation(async (nodeId: number) => {
+      if (nodeId === 2) return { pr: pullRequest(), remote_state: 'github' };
+      return { pr: null, remote_state: 'github' };
+    });
     render(<MeshChat />);
     const card = await screen.findByTestId('chat-pr-open-42');
     expect(within(card).getByText('Open', { exact: true })).toBeTruthy();
     const link = within(card).getByRole('link', { name: /#42\s+Fix the parser/ });
     expect(link.getAttribute('href')).toBe('https://github.com/alondero/buildmesh/pull/42');
     expect(within(card).getByRole('button', { name: 'fix-terminal-blank', exact: true })).toBeTruthy();
-    expect(useMeshRooms.getState().rooms[1].messages.find(m => m.id === 'pr/2/42')?.text)
-      .toBe('Pull request #42 is open: Fix the parser — https://github.com/alondero/buildmesh/pull/42');
+    await waitFor(() => expect(useMeshRooms.getState().rooms[1]?.messages.find(m => m.id === 'pr/2/42')?.text)
+      .toBe('Pull request #42 is open: Fix the parser — https://github.com/alondero/buildmesh/pull/42'));
   });
 
-  it('does not repeat the line for the same pull request', () => {
+  it('does not repeat the line for the same pull request', async () => {
     const node = makeAgentNode({ id: 2, mesh_id: 1, position: 0, name: 'fix-terminal-blank', provider: 'claude' });
-    reportPullRequest(node, pullRequest());
-    reportPullRequest(node, pullRequest());
+    await reportPullRequest(node, pullRequest());
+    await reportPullRequest(node, pullRequest());
     expect(useMeshRooms.getState().rooms[1].messages.filter(m => m.id === 'pr/2/42')).toHaveLength(1);
   });
 
-  it('marks a draft pull request in the line', () => {
+  it('marks a draft pull request in the line', async () => {
     const node = makeAgentNode({ id: 2, mesh_id: 1, position: 0, name: 'fix-terminal-blank', provider: 'claude' });
-    reportPullRequest(node, pullRequest({ draft: true }));
+    await reportPullRequest(node, pullRequest({ draft: true }));
     expect(useMeshRooms.getState().rooms[1].messages.find(m => m.id === 'pr/2/42')?.text)
       .toBe('Pull request #42 is open (draft): Fix the parser — https://github.com/alondero/buildmesh/pull/42');
   });
 
   it('serves the shared cache to a remounted chat instead of refetching', async () => {
-    getOpenPrForNode.mockImplementation(async (nodeId: number) => nodeId === 2
-      ? { pr: pullRequest(), remote_state: 'github' }
-      : { pr: null, remote_state: 'github' });
+    getOpenPrForNode.mockImplementation(async (nodeId: number) => {
+      if (nodeId === 2) return { pr: pullRequest(), remote_state: 'github' };
+      return { pr: null, remote_state: 'github' };
+    });
     const first = render(<MeshChat />);
     await waitFor(() => expect(getOpenPrForNode).toHaveBeenCalledTimes(3));
     await waitFor(() => expect(
@@ -599,10 +615,12 @@ describe('MeshChat long messages', () => {
     const marker = 'Medium length report';
     mockContentHeight(marker, 420);
     render(<MeshChat />);
-    act(() => postMessage(1, {
-      id: 'tall-message', at: Date.now(), author: 'Companion', kind: 'assistant',
-      text: `${marker} that still wraps past the collapsed height in a narrow chat pane.`,
-    }));
+    await act(async () => {
+      await postMessage(1, {
+        id: 'tall-message', at: Date.now(), author: 'Companion', kind: 'assistant',
+        text: `${marker} that still wraps past the collapsed height in a narrow chat pane.`,
+      });
+    });
     const article = (await screen.findByText(new RegExp(marker))).closest('article') as HTMLElement;
     const show = await within(article).findByRole('button', { name: 'Show full message' });
     expect(show.getAttribute('aria-expanded')).toBe('false');
@@ -618,9 +636,11 @@ describe('MeshChat long messages', () => {
   it('does not add an expansion control to a short message', async () => {
     mockContentHeight('short marker', 0);
     render(<MeshChat />);
-    act(() => postMessage(1, {
-      id: 'short-message', at: Date.now(), author: 'Companion', kind: 'assistant', text: 'A short marker message.',
-    }));
+    await act(async () => {
+      await postMessage(1, {
+        id: 'short-message', at: Date.now(), author: 'Companion', kind: 'assistant', text: 'A short marker message.',
+      });
+    });
     const article = (await screen.findByText('A short marker message.')).closest('article') as HTMLElement;
     expect(within(article).queryByRole('button', { name: /Show full message|Show less/ })).toBeNull();
   });
@@ -629,24 +649,106 @@ describe('MeshChat long messages', () => {
 describe('MeshChat reply', () => {
   it('inserts the node tag and focuses the textarea', async () => {
     render(<MeshChat />);
-    act(() => postMessage(1, {
-      id: 'm1', at: Date.now(), author: 'diff-panel-refactor', nodeId: 3, kind: 'node', text: 'Parser question?',
-    }));
+    await act(async () => {
+      await postMessage(1, {
+        id: 'm1', at: Date.now(), author: 'diff-panel-refactor', nodeId: 3, kind: 'node', text: 'Parser question?',
+      });
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Reply to diff-panel-refactor' }));
     await waitFor(() => expect((inputBox() as HTMLTextAreaElement).value).toBe('@diff-panel-refactor '));
     await waitFor(() => expect(document.activeElement).toBe(inputBox()));
   });
 
-  it('places the reply caret in the click task so no later frame can reorder typed text', () => {
+  it('places the reply caret in the click task so no later frame can reorder typed text', async () => {
     render(<MeshChat />);
-    act(() => postMessage(1, {
-      id: 'm1', at: Date.now(), author: 'diff-panel-refactor', nodeId: 3, kind: 'node', text: 'Parser question?',
-    }));
+    await act(async () => {
+      await postMessage(1, {
+        id: 'm1', at: Date.now(), author: 'diff-panel-refactor', nodeId: 3, kind: 'node', text: 'Parser question?',
+      });
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Reply to diff-panel-refactor' }));
     const input = inputBox() as HTMLTextAreaElement;
     expect(input.value).toBe('@diff-panel-refactor ');
     expect(document.activeElement).toBe(input);
     expect(input.selectionStart).toBe('@diff-panel-refactor '.length);
     expect(input.selectionEnd).toBe('@diff-panel-refactor '.length);
+  });
+});
+
+describe('Mesh room store', () => {
+  const legacyKey = 'buildmesh.mesh-chat.v1.7';
+  const legacy = (id: string, at: number): RoomMessage => ({
+    id, author: 'fix-login', kind: 'node', text: `Report ${id}`, at,
+  });
+
+  it('keeps a refused legacy message and moves it in on a later attempt', async () => {
+    localStorage.setItem(legacyKey, JSON.stringify([legacy('old-1', 100), legacy('old-2', 200)]));
+    backend.refusePost('old-2');
+
+    const first = await ensureRoom(7);
+    expect(first?.map(m => m.id)).toEqual(['old-1']);
+    expect(useMeshRooms.getState().rooms[7].storageError).toContain('1 older message');
+    expect(localStorage.getItem(legacyKey)).not.toBeNull();
+
+    backend.clearPostRefusals();
+    const second = await ensureRoom(7);
+    expect(second?.map(m => m.id)).toEqual(['old-1', 'old-2']);
+    expect(useMeshRooms.getState().rooms[7].storageError).toBeUndefined();
+    expect(localStorage.getItem(legacyKey)).toBeNull();
+  });
+
+  it('keeps the loaded room when a seed retry cannot reach the desktop', async () => {
+    localStorage.setItem(legacyKey, JSON.stringify([legacy('old-1', 100), legacy('old-2', 200)]));
+    backend.refusePost('old-2');
+    const first = await ensureRoom(7);
+    expect(first?.map(m => m.id)).toEqual(['old-1']);
+
+    room.listRoomMessages.mockRejectedValueOnce(new Error('The desktop is offline'));
+    const second = await ensureRoom(7);
+
+    expect(second?.map(m => m.id)).toEqual(['old-1']);
+    expect(useMeshRooms.getState().rooms[7].storageError).toContain('offline');
+    expect(localStorage.getItem(legacyKey)).not.toBeNull();
+  });
+
+  it('moves legacy history into a room another producer already wrote to', async () => {
+    await backend.postRoomMessage(7, legacy('server-1', 50), false, []);
+    localStorage.setItem(legacyKey, JSON.stringify([legacy('old-1', 100), legacy('server-1', 50)]));
+
+    const messages = await ensureRoom(7);
+
+    expect(messages?.map(m => m.id)).toEqual(['server-1', 'old-1']);
+    expect(localStorage.getItem(legacyKey)).toBeNull();
+  });
+
+  it('clears the storage warning once a message reaches the room again', async () => {
+    await ensureRoom(7);
+    backend.refusePost('refused');
+
+    await postMessage(7, legacy('refused', 100));
+    expect(useMeshRooms.getState().rooms[7].storageError).toContain('refused');
+
+    await postMessage(7, legacy('stored', 200));
+    expect(useMeshRooms.getState().rooms[7].storageError).toBeUndefined();
+    expect(useMeshRooms.getState().rooms[7].messages.map(m => m.id)).toEqual(['stored']);
+  });
+
+  it('applies a room event that arrives while the first load is in flight', async () => {
+    await backend.postRoomMessage(7, legacy('stored', 100), false, []);
+    let release: () => void = () => {};
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    room.listRoomMessages.mockImplementationOnce(async (meshId: number) => {
+      await gate;
+      return backend.listRoomMessages(meshId);
+    });
+    const stop = watchMeshRooms();
+
+    const loading = ensureRoom(7);
+    backend.emit('mesh-room-message', { meshId: 7, message: legacy('late', 200), dropped: [] });
+    release();
+    const messages = await loading;
+    stop();
+
+    expect(messages?.map(m => m.id)).toEqual(['stored', 'late']);
   });
 });

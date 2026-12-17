@@ -212,6 +212,7 @@ fn mcode_interactive_recipe_carries_model_before_positional_prompt() {
         extra_args: None,
         permission_mode: None,
         agent: None,
+        display_mode: None,
     };
     for platform in [Platform::Windows, Platform::Macos, Platform::Linux] {
         let prepared = MCODE.prepare_launch(HarnessLaunchInput {
@@ -244,6 +245,7 @@ fn mcode_resume_recipe_carries_session_and_model_before_prompt() {
         extra_args: None,
         permission_mode: None,
         agent: None,
+        display_mode: None,
     };
     for platform in [Platform::Windows, Platform::Macos, Platform::Linux] {
         let prepared = MCODE.prepare_launch(HarnessLaunchInput {
@@ -280,6 +282,7 @@ fn mcode_recipe_without_model_preserves_native_default() {
         extra_args: None,
         permission_mode: None,
         agent: None,
+        display_mode: None,
     };
     for session in [
         SessionIdModeRef::None,

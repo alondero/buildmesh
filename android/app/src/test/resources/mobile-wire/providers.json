@@ -11,7 +11,9 @@
         "windows"
       ],
       "background_inference": null,
+      "default_display_mode": null,
       "default_permission_mode": null,
+      "display_modes": [],
       "effort_control": {
         "kind": "none"
       },
@@ -53,7 +55,9 @@
         "windows"
       ],
       "background_inference": null,
+      "default_display_mode": null,
       "default_permission_mode": null,
+      "display_modes": [],
       "effort_control": {
         "kind": "none"
       },
@@ -104,7 +108,9 @@
         "windows"
       ],
       "background_inference": null,
+      "default_display_mode": null,
       "default_permission_mode": null,
+      "display_modes": [],
       "effort_control": {
         "kind": "none"
       },
@@ -146,7 +152,9 @@
         "windows"
       ],
       "background_inference": null,
+      "default_display_mode": null,
       "default_permission_mode": null,
+      "display_modes": [],
       "effort_control": {
         "kind": "none"
       },

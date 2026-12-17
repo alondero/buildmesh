@@ -38,6 +38,8 @@ data class PhonePullRequest(val number: Long, val title: String, val url: String
 data class PhonePullFeed(val items: List<PhonePullRequest>, val complete: Boolean, val returned: Long,
     val total: Long?, val reason: String)
 
+private data class SharedBranchPullSpawn(val pr: PhonePullRequest, val option: JsonObject?, val message: String)
+
 fun pullFeed(response: JsonElement): PhonePullFeed {
     val obj = response.obj()
     val completeness = obj.objectAt("completeness") ?: unexpectedResponse("pull requests")
@@ -117,6 +119,7 @@ private fun OwnedPullRequestsPanel(api: BuildmeshApi, meshId: Long, vm: Buildmes
     var branch by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
     var confirming by remember { mutableStateOf<PhonePullRequest?>(null) }
+    var sharedBranchSpawn by remember { mutableStateOf<SharedBranchPullSpawn?>(null) }
     var merging by remember { mutableStateOf(false) }
     LaunchedEffect(api, refresh.reload, state.resourceRevision, lifecycle, merging) {
         if (merging) return@LaunchedEffect
@@ -143,9 +146,15 @@ private fun OwnedPullRequestsPanel(api: BuildmeshApi, meshId: Long, vm: Buildmes
     val defaultName = meshDefaultName(state.meshes.firstOrNull { it.number("id") == meshId }, state.providers)
     // The desktop PR probe's `+`: the agent starts on the PR head with the
     // review prompt the desktop renders from its template.
-    fun start(pr: PhonePullRequest, option: JsonObject?) = vm.action { client ->
-        val node = client.post("/api/meshes/$meshId/pulls/${pr.number}/spawn", pullSpawnBody(pr, option)).obj()
-        vm.acceptNode(node); openNode?.invoke(node.number("id"))
+    fun start(pr: PhonePullRequest, option: JsonObject?, confirmSharedBranch: Boolean = false) = vm.action { client ->
+        try {
+            val node = client.post("/api/meshes/$meshId/pulls/${pr.number}/spawn", pullSpawnBody(pr, option, confirmSharedBranch)).obj()
+            vm.acceptNode(node); openNode?.invoke(node.number("id"))
+        } catch (e: ApiException) {
+            if (!confirmSharedBranch && e.status == 409 && e.message.orEmpty().startsWith("shared-active-branch:")) {
+                sharedBranchSpawn = SharedBranchPullSpawn(pr, option, e.message.orEmpty())
+            } else throw e
+        }
     }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(if (nodeId == null) "Open pull requests" else "This node’s pull request", style = MaterialTheme.typography.titleMedium)
@@ -175,6 +184,14 @@ private fun OwnedPullRequestsPanel(api: BuildmeshApi, meshId: Long, vm: Buildmes
                 }
             }
         }
+    }
+    sharedBranchSpawn?.let { pending ->
+        AlertDialog(onDismissRequest = { if (!state.busy) sharedBranchSpawn = null }, title = { Text("Confirm shared branch") },
+            text = { Text("Branch ${pending.pr.head} already has an active agent node. Attach another agent anyway?\n\n${pending.message}") },
+            confirmButton = { TextButton(enabled = !state.busy && !merging, onClick = {
+                if (start(pending.pr, pending.option, confirmSharedBranch = true)) sharedBranchSpawn = null
+            }) { Text("Attach agent") } },
+            dismissButton = { TextButton(enabled = !state.busy, onClick = { sharedBranchSpawn = null }) { Text("Cancel") } })
     }
     confirming?.let { pr ->
         AlertDialog(onDismissRequest = { if (!merging) confirming = null }, title = { Text("Confirm squash merge") },

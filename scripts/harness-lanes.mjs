@@ -118,7 +118,7 @@ export function heavyGateEnv(gate, gates, cores, { others = 0, limit = DEFAULT_H
   const sharers = Math.max(lanes >= 2 ? 2 : 1, Math.min(limit, others + 1));
   if (sharers < 2) return {};
   const share = String(Math.max(2, Math.floor(cores / sharers)));
-  if (gate.tests === 'vitest') return { VITEST_MAX_WORKERS: share };
+  if (gate.tests === 'vitest') return { BUILDMESH_FRONTEND_TEST_WORKERS: share };
   if (gate.command?.[0] === 'cargo') return { CARGO_BUILD_JOBS: share, ...(gate.tests === 'rust' ? { RUST_TEST_THREADS: share } : {}) };
   if (gate.tests === 'rust') return { CARGO_BUILD_JOBS: share, BUILDMESH_RUST_TEST_CORES: share, BUILDMESH_RUST_TEST_JOBS: '2' };
   return {};

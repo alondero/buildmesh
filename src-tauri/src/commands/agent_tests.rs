@@ -177,6 +177,8 @@ mod tests {
         cmd.get_env(key).map(|v| v.to_string_lossy().into_owned())
     }
 
+    const TUI_FULLSCREEN: &str = r#"{"tui":"fullscreen"}"#;
+
     /// The Anthropic recipe binary and arg inside WSL.
     fn anthropic_recipe() -> (&'static str, &'static str) {
         ("claude", "--dangerously-skip-permissions")
@@ -250,6 +252,7 @@ mod tests {
                 },
                 permission_mode: crate::agent::capabilities::FieldInputs::default(),
                 agent: crate::agent::capabilities::FieldInputs::default(),
+                display_mode: Default::default(),
             },
             None,
         );
@@ -289,7 +292,16 @@ mod tests {
 
         assert_eq!(
             argv(&cmd),
-            expected_wsl(binary, &[flag, "--session-id", "uuid-assign"])
+            expected_wsl(
+                binary,
+                &[
+                    flag,
+                    "--session-id",
+                    "uuid-assign",
+                    "--settings",
+                    TUI_FULLSCREEN
+                ]
+            )
         );
     }
 
@@ -315,7 +327,16 @@ mod tests {
         );
         assert_eq!(
             argv(&sandboxed),
-            expected_wsl(binary, &[flag, "--session-id", "uuid-assign"]),
+            expected_wsl(
+                binary,
+                &[
+                    flag,
+                    "--session-id",
+                    "uuid-assign",
+                    "--settings",
+                    TUI_FULLSCREEN
+                ]
+            ),
             "sandbox=true must not alter the WSL-wrapped command"
         );
     }
@@ -340,7 +361,16 @@ mod tests {
         let args = argv(&cmd);
         assert_eq!(
             args,
-            expected_wsl(binary, &[flag, "--resume", "uuid-resume"])
+            expected_wsl(
+                binary,
+                &[
+                    flag,
+                    "--resume",
+                    "uuid-resume",
+                    "--settings",
+                    TUI_FULLSCREEN
+                ]
+            )
         );
         assert!(
             !args.iter().any(|a| a == "--session-id"),
@@ -385,7 +415,13 @@ mod tests {
             argv(&cmd),
             expected_wsl(
                 "claude",
-                &["--dangerously-skip-permissions", "--session-id", "mm-1"]
+                &[
+                    "--dangerously-skip-permissions",
+                    "--session-id",
+                    "mm-1",
+                    "--settings",
+                    TUI_FULLSCREEN
+                ]
             )
         );
         assert_eq!(
@@ -587,6 +623,7 @@ mod tests {
                         extra_args: None,
                         permission_mode: None,
                         agent: None,
+                        display_mode: None,
                     },
                     prefill: None,
                     sandbox: false,
@@ -798,6 +835,8 @@ mod tests {
                     "--dangerously-skip-permissions",
                     "--session-id",
                     "mm-2",
+                    "--settings",
+                    TUI_FULLSCREEN,
                     "--model",
                     "opus",
                     "--effort",
@@ -827,7 +866,13 @@ mod tests {
             argv(&cmd),
             expected_wsl(
                 "claude",
-                &["--dangerously-skip-permissions", "--", "hello world"]
+                &[
+                    "--dangerously-skip-permissions",
+                    "--settings",
+                    TUI_FULLSCREEN,
+                    "--",
+                    "hello world"
+                ]
             )
         );
     }
@@ -854,6 +899,8 @@ mod tests {
                 "claude",
                 &[
                     "--dangerously-skip-permissions",
+                    "--settings",
+                    TUI_FULLSCREEN,
                     "--",
                     "Title\n\nLine 1\nLine 2\nLine 3"
                 ]
@@ -893,6 +940,8 @@ mod tests {
                 "--dangerously-skip-permissions".to_string(),
                 "--session-id".to_string(),
                 "uuid-assign".to_string(),
+                "--settings".to_string(),
+                TUI_FULLSCREEN.to_string(),
             ],
             "Anthropic must spawn claude.exe directly"
         );
@@ -1107,7 +1156,13 @@ mod tests {
             argv(&cmd),
             expected_wsl(
                 "claude",
-                &["--dangerously-skip-permissions", "--", "hello world"]
+                &[
+                    "--dangerously-skip-permissions",
+                    "--settings",
+                    TUI_FULLSCREEN,
+                    "--",
+                    "hello world"
+                ]
             )
         );
         assert!(
@@ -1134,7 +1189,14 @@ mod tests {
 
         assert_eq!(
             argv(&cmd),
-            expected_wsl("claude", &["--dangerously-skip-permissions"])
+            expected_wsl(
+                "claude",
+                &[
+                    "--dangerously-skip-permissions",
+                    "--settings",
+                    TUI_FULLSCREEN
+                ]
+            )
         );
     }
 

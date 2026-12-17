@@ -75,7 +75,9 @@ export const HARNESS_CATALOG = {
         "result_output": "agy_json_lines",
         "supports_provider_routing": false
       },
+      "default_display_mode": null,
       "default_permission_mode": "unattended",
+      "display_modes": [],
       "effort_control": {
         "allowed": [
           "low",
@@ -142,7 +144,20 @@ export const HARNESS_CATALOG = {
         "result_output": "stdout",
         "supports_provider_routing": true
       },
+      "default_display_mode": "fullscreen",
       "default_permission_mode": "unattended",
+      "display_modes": [
+        {
+          "description": "Claude Code owns the screen and its own scrolling; redraws never repeat in the terminal's scrollback.",
+          "id": "fullscreen",
+          "label": "Fullscreen (tui: fullscreen)"
+        },
+        {
+          "description": "Claude Code draws into the terminal's scrollback; on Windows each full redraw leaves the earlier copy behind.",
+          "id": "inline",
+          "label": "Inline (tui: default)"
+        }
+      ],
       "effort_control": {
         "allowed": [
           "low",
@@ -198,7 +213,9 @@ export const HARNESS_CATALOG = {
         "macos"
       ],
       "background_inference": null,
+      "default_display_mode": null,
       "default_permission_mode": null,
+      "display_modes": [],
       "effort_control": {
         "allowed": [
           "none",
@@ -254,7 +271,9 @@ export const HARNESS_CATALOG = {
         "result_output": "last_message_file",
         "supports_provider_routing": false
       },
+      "default_display_mode": null,
       "default_permission_mode": "unattended",
+      "display_modes": [],
       "effort_control": {
         "allowed": [
           "none",
@@ -321,7 +340,9 @@ export const HARNESS_CATALOG = {
         "result_output": "result_json_lines",
         "supports_provider_routing": false
       },
+      "default_display_mode": null,
       "default_permission_mode": "unattended",
+      "display_modes": [],
       "effort_control": {
         "allowed": [
           "low",
@@ -376,7 +397,9 @@ export const HARNESS_CATALOG = {
         "macos"
       ],
       "background_inference": null,
+      "default_display_mode": null,
       "default_permission_mode": "unattended",
+      "display_modes": [],
       "effort_control": {
         "kind": "none"
       },
@@ -436,7 +459,9 @@ export const HARNESS_CATALOG = {
         "result_output": "stdout",
         "supports_provider_routing": false
       },
+      "default_display_mode": null,
       "default_permission_mode": "unattended",
+      "display_modes": [],
       "effort_control": {
         "kind": "none"
       },
@@ -479,7 +504,9 @@ export const HARNESS_CATALOG = {
         "macos"
       ],
       "background_inference": null,
+      "default_display_mode": null,
       "default_permission_mode": null,
+      "display_modes": [],
       "effort_control": {
         "kind": "none"
       },
@@ -511,7 +538,9 @@ export const HARNESS_CATALOG = {
         "macos"
       ],
       "background_inference": null,
+      "default_display_mode": null,
       "default_permission_mode": null,
+      "display_modes": [],
       "effort_control": {
         "kind": "none"
       },
@@ -560,7 +589,9 @@ export const HARNESS_CATALOG = {
         "result_output": "stdout",
         "supports_provider_routing": false
       },
+      "default_display_mode": null,
       "default_permission_mode": null,
+      "display_modes": [],
       "effort_control": {
         "allowed": [
           "none",
@@ -618,7 +649,9 @@ export const HARNESS_CATALOG = {
         "result_output": "assistant_json_lines",
         "supports_provider_routing": false
       },
+      "default_display_mode": null,
       "default_permission_mode": null,
+      "display_modes": [],
       "effort_control": {
         "kind": "none"
       },
@@ -663,7 +696,9 @@ export const HARNESS_CATALOG = {
         "result_output": "last_message_file",
         "supports_provider_routing": false
       },
+      "default_display_mode": null,
       "default_permission_mode": "unattended",
+      "display_modes": [],
       "effort_control": {
         "kind": "none"
       },
@@ -701,7 +736,9 @@ export const HARNESS_CATALOG = {
         "windows"
       ],
       "background_inference": null,
+      "default_display_mode": null,
       "default_permission_mode": "unattended",
+      "display_modes": [],
       "effort_control": {
         "allowed": [
           "none",
@@ -769,7 +806,9 @@ export const HARNESS_CATALOG = {
         "result_output": "open_code_json_lines",
         "supports_provider_routing": false
       },
+      "default_display_mode": null,
       "default_permission_mode": "unattended",
+      "display_modes": [],
       "effort_control": {
         "kind": "none"
       },
@@ -821,7 +860,9 @@ export const HARNESS_CATALOG = {
         "macos"
       ],
       "background_inference": null,
+      "default_display_mode": null,
       "default_permission_mode": "unattended",
+      "display_modes": [],
       "effort_control": {
         "allowed": [
           "off",
@@ -873,7 +914,9 @@ export const HARNESS_CATALOG = {
         "linux"
       ],
       "background_inference": null,
+      "default_display_mode": null,
       "default_permission_mode": null,
+      "display_modes": [],
       "effort_control": {
         "kind": "none"
       },

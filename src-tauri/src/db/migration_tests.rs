@@ -3180,3 +3180,49 @@ fn v55_adds_worktree_environment_columns_with_empty_settings() {
         crate::models::WorktreeEnvironment::default()
     );
 }
+
+#[test]
+fn a_database_without_the_mesh_room_gets_it_on_the_next_launch() {
+    let conn = rusqlite::Connection::open_in_memory().unwrap();
+    crate::db::init_schema(&conn).unwrap();
+    conn.execute_batch(
+        "INSERT INTO meshes (id, name, path) VALUES (9060, 'room', 'C:/room');
+         DROP TABLE mesh_room_messages;",
+    )
+    .expect("a database from before the room existed");
+
+    crate::db::init_schema(&conn).unwrap();
+
+    let present = |kind: &str, name: &str| -> bool {
+        conn.query_row(
+            "SELECT COUNT(*) > 0 FROM sqlite_master WHERE type = ?1 AND name = ?2",
+            [kind, name],
+            |row| row.get(0),
+        )
+        .unwrap()
+    };
+    assert!(present("table", "mesh_room_messages"));
+    assert!(present("index", "idx_mesh_room_messages_mesh_at"));
+    let mesh: String = conn
+        .query_row("SELECT name FROM meshes WHERE id = 9060", [], |row| {
+            row.get(0)
+        })
+        .expect("the mesh the room belongs to survives the upgrade");
+    assert_eq!(mesh, "room");
+
+    conn.execute(
+        "INSERT INTO mesh_room_messages (mesh_id, message_id, author, kind, text, at)
+         VALUES (9060, 'kept', 'fix-login', 'node', 'Still here', 1)",
+        [],
+    )
+    .unwrap();
+    crate::db::init_schema(&conn).unwrap();
+    let kept: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM mesh_room_messages WHERE message_id = 'kept'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(kept, 1, "a second initialisation changes nothing");
+}

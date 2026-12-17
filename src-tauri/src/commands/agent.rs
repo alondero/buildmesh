@@ -876,6 +876,8 @@ pub struct CreatePrNodeRequest {
     pub configuration_id: Option<String>,
     #[serde(default)]
     pub login_id: Option<String>,
+    #[serde(default)]
+    pub confirm_shared_branch: Option<bool>,
     /// `true` spawns a *reviewer sibling* for the PR (the PR pill's "Spawn
     /// reviewer agent" row). Same intent and head pinning as the implementation
     /// spawn, but named distinctly — see the naming block in the body, and
@@ -1036,6 +1038,23 @@ pub(crate) fn create_pr_reviewer_node_impl_from(
     )
 }
 
+fn active_shared_branch_owner(
+    mesh: &crate::models::Mesh,
+    branch: &str,
+) -> Result<Option<crate::models::AgentNode>, String> {
+    let nodes = db::list_agent_nodes().map_err(|e| e.to_string())?;
+    let scoped =
+        crate::git::project::repository_nodes(&mesh.path, nodes.clone()).unwrap_or_else(|_| {
+            nodes
+                .into_iter()
+                .filter(|node| node.mesh_id == mesh.id)
+                .collect()
+        });
+    Ok(scoped
+        .into_iter()
+        .find(|node| node.source_pr.is_some() && node.branch == branch))
+}
+
 pub(crate) fn create_pr_node_impl_configured(
     request: CreatePrNodeRequest,
 ) -> Result<(IssueNodeDraft, SpawnIntent), String> {
@@ -1076,6 +1095,7 @@ fn create_pr_node_impl_configured_with(
         head_repo_clone_url,
         configuration_id,
         login_id,
+        confirm_shared_branch,
         reviewer,
     } = request;
     let reviewer = reviewer.unwrap_or(false);
@@ -1092,6 +1112,14 @@ fn create_pr_node_impl_configured_with(
     let mesh = db::get_mesh_by_id(mesh_id).map_err(|e| e.to_string())?;
     let (owner, repo) = crate::services::github::repository::resolve_github_owner_repo(&mesh)
         .map_err(|e| format!("{} — cannot derive PR URL", e))?;
+    if confirm_shared_branch != Some(true) {
+        if let Some(active) = active_shared_branch_owner(&mesh, &head_ref)? {
+            return Err(format!(
+                "shared-active-branch: branch `{}` already has active agent node `{}`; confirm to attach another node to it",
+                head_ref, active.name
+            ));
+        }
+    }
 
     // Build the `SpawnIntent` ONCE here so the prefill the desktop draft
     // surfaces (and the `spawn_with_intent` background task forwards to the
@@ -1514,6 +1542,7 @@ mod tests {
             head_repo_clone_url: None,
             configuration_id: None,
             login_id: None,
+            confirm_shared_branch: None,
             reviewer: None,
         })
         .expect_err("head_ref=\"\" must be rejected (cannot check out branch \"\")");
@@ -1552,6 +1581,7 @@ mod tests {
             head_repo_clone_url: None,                  // clone_url MISSING — XOR violation
             configuration_id: None,
             login_id: None,
+            confirm_shared_branch: None,
             reviewer: None,
         })
         .expect_err("owner without clone_url must be rejected");
@@ -1584,6 +1614,7 @@ mod tests {
             head_repo_clone_url: None,
             configuration_id: None,
             login_id: None,
+            confirm_shared_branch: None,
             reviewer: None,
         })
         .expect_err("unknown mesh_id must be rejected");
@@ -1643,6 +1674,7 @@ mod tests {
                 head_repo_clone_url: None,
                 configuration_id: None,
                 login_id: None,
+                confirm_shared_branch: None,
                 reviewer: None,
             },
         )
@@ -1689,6 +1721,7 @@ mod tests {
                 head_repo_clone_url: None,
                 configuration_id: None,
                 login_id: None,
+                confirm_shared_branch: None,
                 reviewer: None,
             },
         )
@@ -1772,6 +1805,7 @@ mod tests {
                 head_repo_clone_url: None,
                 configuration_id: None,
                 login_id: None,
+                confirm_shared_branch: None,
                 reviewer: Some(true),
             },
         )
@@ -1800,6 +1834,28 @@ mod tests {
             "the name drives the worktree directory, so worktree_name must carry it"
         );
 
+        let unconfirmed = create_pr_reviewer_node_impl_from(
+            &store,
+            CreatePrNodeRequest {
+                mesh_id,
+                pr_number,
+                pr_title: pr_title.to_string(),
+                head_ref: "feat/90210-review".to_string(),
+                head_sha: "".to_string(),
+                provider: None,
+                head_repo_owner: None,
+                head_repo_clone_url: None,
+                configuration_id: None,
+                login_id: None,
+                confirm_shared_branch: None,
+                reviewer: Some(true),
+            },
+        );
+        assert!(
+            unconfirmed.is_err(),
+            "a repeat reviewer spawn on the active PR branch must require explicit confirmation"
+        );
+
         let (second, _intent) = create_pr_reviewer_node_impl_from(
             &store,
             CreatePrNodeRequest {
@@ -1813,10 +1869,11 @@ mod tests {
                 head_repo_clone_url: None,
                 configuration_id: None,
                 login_id: None,
+                confirm_shared_branch: Some(true),
                 reviewer: Some(true),
             },
         )
-        .expect("a repeat reviewer spawn must still succeed");
+        .expect("a confirmed repeat reviewer spawn must still succeed");
 
         assert_ne!(
             second.node.name, first.node.name,
@@ -1828,6 +1885,53 @@ mod tests {
             "the second reviewer must take the -2 suffix, got: {:?}",
             second.node.name
         );
+    }
+
+    #[test]
+    fn shared_branch_guard_scopes_to_the_same_repository_identity() {
+        let _db = ensure_pr_db();
+        let (_profile, store) = test_store();
+        let request = |mesh_id, pr_number, confirm_shared_branch| CreatePrNodeRequest {
+            mesh_id,
+            pr_number,
+            pr_title: format!("shared branch {pr_number}"),
+            head_ref: "feat/shared-head".to_string(),
+            head_sha: "".to_string(),
+            provider: None,
+            head_repo_owner: None,
+            head_repo_clone_url: None,
+            configuration_id: None,
+            login_id: None,
+            confirm_shared_branch,
+            reviewer: None,
+        };
+
+        let (tmp, first_mesh) = create_test_mesh(
+            "pr-shared-branch-first",
+            "https://github.com/alondero/buildmesh.git",
+        );
+        create_pr_node_impl_from(&store, request(first_mesh, 70, None))
+            .expect("the first PR node on the branch must not require confirmation");
+
+        let sibling_path = tmp.path().join("sibling");
+        std::fs::create_dir(&sibling_path).expect("sibling mesh directory");
+        let sibling_mesh = crate::db::create_mesh(
+            "pr-shared-branch-sibling",
+            sibling_path.to_str().expect("utf8 sibling path"),
+        )
+        .expect("create sibling mesh");
+        let blocked = create_pr_node_impl_from(&store, request(sibling_mesh.id, 71, None))
+            .expect_err("a second PR node in the same repository must require confirmation");
+        assert!(blocked.starts_with("shared-active-branch:"), "{blocked}");
+        create_pr_node_impl_from(&store, request(sibling_mesh.id, 72, Some(true)))
+            .expect("explicit confirmation must attach the second node");
+
+        let (_other_tmp, other_mesh) = create_test_mesh(
+            "pr-shared-branch-unrelated",
+            "https://github.com/alondero/buildmesh.git",
+        );
+        create_pr_node_impl_from(&store, request(other_mesh, 73, None))
+            .expect("an unrelated repository must not share the branch owner");
     }
 
     /// `resolve_default_provider` is layered: explicit (caller) → per-mesh
@@ -1857,6 +1961,7 @@ mod tests {
                 head_repo_clone_url: None,
                 configuration_id: None,
                 login_id: None,
+                confirm_shared_branch: None,
                 reviewer: None,
             },
         )
@@ -1896,6 +2001,7 @@ mod tests {
                 head_repo_clone_url: None,
                 configuration_id: None,
                 login_id: None,
+                confirm_shared_branch: None,
                 reviewer: None,
             },
         )
@@ -1939,6 +2045,7 @@ mod tests {
                 head_repo_clone_url: None,
                 configuration_id: None,
                 login_id: None,
+                confirm_shared_branch: None,
                 reviewer: None,
             },
         )
@@ -1965,6 +2072,7 @@ mod tests {
                 head_repo_clone_url: None,
                 configuration_id: None,
                 login_id: None,
+                confirm_shared_branch: None,
                 reviewer: None,
             },
         )

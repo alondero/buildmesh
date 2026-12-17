@@ -44,7 +44,7 @@ interface HarnessDefaultsSectionProps {
   disabled?: boolean;
 }
 
-const EMPTY_DEFAULT: HarnessConfigValue = { model: null, effort: null, permission_mode: null, agent: null };
+const EMPTY_DEFAULT: HarnessConfigValue = { model: null, effort: null, permission_mode: null, display_mode: null, agent: null };
 
 function effortAllowed(kind: EffortControlKind): string[] | null {
   switch (kind.kind) {
@@ -70,7 +70,8 @@ function hasConfigurableDefaults(provider: ProviderInfo): boolean {
     caps.supports_model_override ||
     caps.supports_agent ||
     effortAllowed(caps.effort_control) !== null ||
-    (caps.permission_modes ?? []).length > 0
+    (caps.permission_modes ?? []).length > 0 ||
+    (caps.display_modes ?? []).length > 0
   );
 }
 
@@ -151,7 +152,8 @@ export function HarnessDefaultsSection({
         (draft.model ?? null) !== (current.committed.model ?? null) ||
         (draft.effort ?? null) !== (current.committed.effort ?? null) ||
         (draft.agent ?? null) !== (current.committed.agent ?? null) ||
-        (draft.permission_mode ?? null) !== (current.committed.permission_mode ?? null);
+        (draft.permission_mode ?? null) !== (current.committed.permission_mode ?? null) ||
+        (draft.display_mode ?? null) !== (current.committed.display_mode ?? null);
       return { ...prev, [harnessId]: { ...current, draft, dirty: isDirty } };
     });
   }, []);
@@ -184,7 +186,7 @@ export function HarnessDefaultsSection({
       const current = drafts[harnessId];
       if (!current) return;
       const ok = await onReset(harnessId);
-      const cleared: HarnessConfigValue = { model: null, effort: null, permission_mode: null, agent: null };
+      const cleared: HarnessConfigValue = EMPTY_DEFAULT;
       if (ok) {
         setDrafts((prev) => ({
           ...prev,
@@ -261,9 +263,15 @@ function HarnessDefaultCard({
     draft.committed.model !== null ||
     draft.committed.effort !== null ||
     (draft.committed.agent ?? null) !== null ||
-    draft.committed.permission_mode !== null;
+    draft.committed.permission_mode !== null ||
+    (draft.committed.display_mode ?? null) !== null;
   const defaultMode = modes.find((m) => m.id === caps.default_permission_mode) ?? modes[0] ?? null;
   const selectedMode = modes.find((m) => m.id === (draft.draft.permission_mode ?? '')) ?? defaultMode;
+  const displayModes = caps.display_modes ?? [];
+  const defaultDisplay =
+    displayModes.find((m) => m.id === caps.default_display_mode) ?? displayModes[0] ?? null;
+  const selectedDisplay =
+    displayModes.find((m) => m.id === (draft.draft.display_mode ?? '')) ?? defaultDisplay;
 
   return (
     <div
@@ -382,6 +390,29 @@ function HarnessDefaultCard({
               {enforcedMode.label}
             </span>
           )}
+        </div>
+      )}
+
+      {displayModes.length > 1 && (
+        <div className="mt-2 pl-8">
+          <select
+            id={`harness-default-display-${provider.harness_id}`}
+            value={draft.draft.display_mode ?? ''}
+            onChange={(e) => onUpdate({ display_mode: e.target.value || null })}
+            onBlur={commitOnBlur(onCommit)}
+            disabled={disabled}
+            className="w-full bg-bg-input border border-border-default rounded-md px-3 py-1.5 text-base text-text-primary focus:outline-none focus:border-border-active disabled:opacity-50"
+            aria-label={`${provider.label} display mode`}
+            title={selectedDisplay?.description ?? ''}
+            data-testid={`harness-display-select-${provider.harness_id}`}
+          >
+            <option value="">— harness default ({defaultDisplay?.label ?? ''}) —</option>
+            {displayModes.map((m) => (
+              <option key={m.id} value={m.id} title={m.description}>
+                {m.label}
+              </option>
+            ))}
+          </select>
         </div>
       )}
     </div>

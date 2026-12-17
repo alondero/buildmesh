@@ -69,6 +69,7 @@ pub fn validate(mut value: SpawnConfiguration) -> Result<SpawnConfiguration, Str
             // only the per-harness Settings default).
             permission_mode: None,
             agent: value.agent.clone(),
+            display_mode: None,
         },
     )?;
     value.model = normalized.model;

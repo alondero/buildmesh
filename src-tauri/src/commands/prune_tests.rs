@@ -1280,10 +1280,16 @@ fn worktree_pinned_by_process_tree() -> PinnedWorktree {
     let lock_handle = fs::File::create(wt_dir.path().join("agent.lock")).expect("create lock file");
     let mut command = crate::process_util::command_no_window("cmd");
     command
-        .args(["/d", "/q", "/c", "set /p ready= & ping -t 127.0.0.1"])
+        .args([
+            "/d",
+            "/q",
+            "/c",
+            "set /p ready= & start /b ping -t 127.0.0.1 & echo ready 1>&2 & set /p hold=",
+        ])
         .current_dir(wt_dir.path())
         .stdin(std::process::Stdio::piped())
-        .stdout(std::process::Stdio::from(lock_handle));
+        .stdout(std::process::Stdio::from(lock_handle))
+        .stderr(std::process::Stdio::piped());
 
     let locker = command.spawn().expect("spawn pinning shell");
     drop(command); // Release the parent's copy of the configured stdout handle.
@@ -1299,21 +1305,31 @@ fn worktree_pinned_by_process_tree() -> PinnedWorktree {
         crate::process_util::JobHandle::contain(pinned.locker_pid())
             .expect("contain pinning fixture before starting its grandchild"),
     );
-    writeln!(pinned.locker.stdin.take().unwrap(), "ready").expect("release pinning shell");
-    // The shell's spawn is not the grandchild's readiness. Its first output
-    // proves ping inherited the pin before any test attempts to kill the tree.
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-    while fs::metadata(pinned.path().join("agent.lock"))
+    writeln!(pinned.locker.stdin.as_mut().unwrap(), "go").expect("release pinning shell");
+    pinned
+        .locker
+        .stdin
+        .as_mut()
         .unwrap()
-        .len()
-        == 0
-    {
-        assert!(
-            std::time::Instant::now() < deadline,
-            "pinning grandchild never became ready"
-        );
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
+        .flush()
+        .expect("flush pinning shell input");
+    let mut ready = String::new();
+    std::io::BufRead::read_line(
+        &mut std::io::BufReader::new(
+            pinned
+                .locker
+                .stderr
+                .take()
+                .expect("pinning shell reports readiness on stderr"),
+        ),
+        &mut ready,
+    )
+    .expect("read pinning shell readiness");
+    assert_eq!(
+        ready.trim(),
+        "ready",
+        "pinning shell must report its grandchild started"
+    );
     pinned
 }
 

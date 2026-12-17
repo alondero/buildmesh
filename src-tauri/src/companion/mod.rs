@@ -164,7 +164,8 @@ impl CompanionState {
             task.snapshot.revision += 1;
             task.snapshot.clone()
         };
-        let _ = app.emit_ipc(event, snapshot);
+        let _ = app.emit_ipc(event, snapshot.clone());
+        crate::services::mesh_room::record_companion_task(app, &snapshot);
     }
 
     pub fn cancel(&self, id: &str) -> Result<CompanionTask, String> {
@@ -222,7 +223,8 @@ impl CompanionState {
             task.snapshot.revision += 1;
             task.snapshot.clone()
         };
-        let _ = app.emit_ipc("companion://confirmation-needed", snapshot);
+        let _ = app.emit_ipc("companion://confirmation-needed", snapshot.clone());
+        crate::services::mesh_room::record_companion_task(app, &snapshot);
         let approved = receiver.await.unwrap_or(false);
         self.update(app, id, "companion://step", |t| {
             if t.status != "cancelling" {

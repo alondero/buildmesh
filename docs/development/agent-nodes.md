@@ -347,6 +347,8 @@ The `branch` field on `AgentNode` (see Rust doc comment at `src-tauri/src/models
 
 **Canonical reader:** `provision_workspace` in `src-tauri/src/agent/spawn/provision.rs` (called from `spawn_agent_inner`) derives the actual worktree `base_ref` from this field — see the `worktree_base_ref` block that keys off `node.source_pr.is_some()`. New code that needs the worktree's base ref should NOT reimplement the overload — call into that resolution or use the same `if source_pr.is_some()` pattern. The `commands::agent::create_pr_node` row-creation comment ("the *row* (`source_pr` is set, `branch` is the head ref) and in stage-2's `git fetch origin <head_ref>` worktree adoption") is the other half of the contract: the write side chooses the head ref precisely so the read side's `if source_pr.is_some()` switch lands on the right branch.
 
+A PR head ref is also the branch the new agent is expected to publish back to, so `create_pr_node` refuses to attach another node when a non-archived PR-attached node in the same repository identity already records that exact branch. Other spawn sources record the mesh base ref in the same column but do not publish to it, so they are not owners for this check. The refusal carries the stable `shared-active-branch:` prefix; the desktop wrapper and mobile clients turn it into an explicit confirmation, then retry with `confirmSharedBranch` / `confirm_shared_branch`. The HTTP route maps the unconfirmed refusal to 409. This is a confirmation gate rather than a hard prohibition because a deliberate review/implementation pair can be valid; archived nodes do not block, and repository identity follows the same sibling-mesh rule as worktree-name reservation, with a same-mesh fallback when identity cannot be resolved.
+
 ## Agent Process Architecture
 
 ### Automated prompt delivery (issue #2674)
@@ -390,7 +392,12 @@ An Enter write is not acceptance. `EnterAcknowledged` reports fresh PTY
 output, which can include a redraw when no authoritative receipt is armed;
 `AcceptanceObserved` requires the adapter's matching native session receipt.
 Antigravity startup-prefill receipts are positive evidence rather than negative
-authority because session identity capture is best effort. Neither result
+authority because session identity capture is best effort. Antigravity's launch
+prompt now auto-submits (`prefill_auto_submits`, see
+[providers](providers.md)), so `initial_prompt_delivery` selects `AutoSubmit`
+for its Circuit launches (pinned by
+`antigravity_initial_prompts_submit_on_launch_without_an_enter_watcher`);
+later-turn receipts still use its transcript. Neither result
 proves turn completion or approval.
 Circuit callers retain canonical payloads and submission digests and own
 checkpoint progression. Ordinary callers own attention feedback.

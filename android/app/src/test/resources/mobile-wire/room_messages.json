@@ -1,0 +1,43 @@
+[
+  {
+    "at": 1793793600000,
+    "author": "Created agent",
+    "choices": [
+      "Existing parser",
+      "New parser"
+    ],
+    "event": "question",
+    "id": "status/17/2026-11-01T09:00:00Z/awaiting_input",
+    "kind": "node",
+    "nodeId": 17,
+    "requestKey": "req-1",
+    "status": "awaiting_input",
+    "text": "Which parser?"
+  },
+  {
+    "at": 1793793660000,
+    "author": "You",
+    "id": "0a1b2c3d-4e5f-6071-8293-a4b5c6d7e8f9",
+    "kind": "user",
+    "receipt": "Staged; press Enter to submit",
+    "recipient": "Created agent",
+    "recipientNodeId": 17,
+    "text": "Use the existing parser."
+  },
+  {
+    "at": 1793793720000,
+    "author": "Created agent",
+    "event": "pr",
+    "id": "pr/17/42",
+    "kind": "node",
+    "nodeId": 17,
+    "pr": {
+      "draft": false,
+      "number": 42,
+      "state": "open",
+      "title": "Fix deadline",
+      "url": "https://github.com/octo/repo/pull/42"
+    },
+    "text": "Pull request #42 is open: Fix deadline — https://github.com/octo/repo/pull/42"
+  }
+]

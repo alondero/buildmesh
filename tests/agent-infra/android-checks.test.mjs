@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { executedAndroidTests } from '../../scripts/check-android.mjs';
-import { liveOptions, liveResult } from '../../scripts/check-android-live.mjs';
+import { liveOptions, liveResult, roomSendRefusal } from '../../scripts/check-android-live.mjs';
 import { executedTests, planGates } from '../../scripts/harness-plan.mjs';
 import { classifyPaths } from '../../scripts/ci/changed-scope.mjs';
 
@@ -17,8 +17,9 @@ test('native source and its runner select the Android gate without changing Rust
 });
 
 test('live acceptance rejects insecure and ambiguous fixture destinations', () => {
-  assert.deepEqual(liveOptions(['--device', 'phone-1', '--origin', 'https://192.168.1.10:2992']), { device: 'phone-1', origin: 'https://192.168.1.10:2992', bridge: 'http://127.0.0.1:2991', http: 'http://127.0.0.1:2992' });
-  for (const args of [[], ['--device', 'phone'], ['--device', 'phone', '--origin', 'http://192.168.1.10:2992'], ['--device', 'phone', '--origin', 'https://user:secret@localhost'], ['--device', 'phone', '--origin', 'https://localhost/#pair=secret'], ['--device', 'phone', '--origin', 'https://localhost', '--http', 'http://192.168.1.10:2992'], ['--device', 'phone;cmd', '--origin', 'https://localhost']]) {
+  assert.deepEqual(liveOptions(['--device', 'phone-1', '--origin', 'https://192.168.1.10:2992']), { device: 'phone-1', origin: 'https://192.168.1.10:2992', bridge: 'http://127.0.0.1:2991', http: 'http://127.0.0.1:2992', 'agent-provider': 'claude' });
+  assert.equal(liveOptions(['--device', 'phone-1', '--origin', 'https://192.168.1.10:2992', '--agent-provider', 'codex'])['agent-provider'], 'codex');
+  for (const args of [[], ['--device', 'phone'], ['--device', 'phone', '--origin', 'http://192.168.1.10:2992'], ['--device', 'phone', '--origin', 'https://user:secret@localhost'], ['--device', 'phone', '--origin', 'https://localhost/#pair=secret'], ['--device', 'phone', '--origin', 'https://localhost', '--http', 'http://192.168.1.10:2992'], ['--device', 'phone;cmd', '--origin', 'https://localhost'], ['--device', 'phone', '--origin', 'https://localhost', '--agent-provider', 'terminal'], ['--device', 'phone', '--origin', 'https://localhost', '--agent-provider', 'claude;cmd']]) {
     assert.throws(() => liveOptions(args));
   }
 });
@@ -28,6 +29,14 @@ test('live acceptance requires an executed test and reports only a confirmed cle
   assert.deepEqual(liveResult('BUILD SUCCESSFUL'), { deviceId: null, passed: false });
   assert.equal(liveResult('FAILURES!!!\nOK (1 test)').passed, false);
   assert.equal(liveResult('OK (0 tests)').passed, false);
+});
+
+test('live acceptance reads a refused room delivery instead of waiting out the phone', () => {
+  assert.equal(roomSendRefusal({ failures: [] }), null);
+  assert.equal(roomSendRefusal({}), null);
+  assert.equal(roomSendRefusal({ failures: [{ target: 'Node 7', nodeId: 7, message: 'Handover was not staged: The agent process exited before delivery finished' }] }), 'Node 7: Handover was not staged: The agent process exited before delivery finished');
+  assert.equal(roomSendRefusal({ failures: [{ target: 'Companion', message: 'busy' }, { target: 'Node 9', message: 'gone' }] }), 'Companion: busy; Node 9: gone');
+  assert.equal(roomSendRefusal({ failures: [{}] }), 'recipient: the desktop refused the message');
 });
 
 test('native gate needs executed, unskipped passing XML rather than compilation alone', () => {

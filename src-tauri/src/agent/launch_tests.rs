@@ -238,6 +238,10 @@ fn default_prepare_assign_mode_forwards_session_id() {
     let mut expected = vec!["--dangerously-skip-permissions".to_string()];
     expected.extend(base.base_args.clone());
     expected.extend(["--session-id".to_string(), "abc-uuid".to_string()]);
+    expected.extend([
+        "--settings".to_string(),
+        r#"{"tui":"fullscreen"}"#.to_string(),
+    ]);
     assert_eq!(prepared.recipe.base_args, expected);
 }
 
@@ -625,6 +629,19 @@ fn claude_initial_prompts_submit_on_launch_without_an_enter_watcher() {
         assert_eq!(
             initial_prompt_delivery(harness, "  \n\t"),
             InitialPromptDelivery::Fresh
+        );
+    }
+}
+
+#[test]
+fn antigravity_initial_prompts_submit_on_launch_without_an_enter_watcher() {
+    for prompt in [
+        "Read and follow the complete task brief in this file: C:/runs/reviewer.prompt.md",
+        "Review the diff\n+ added line",
+    ] {
+        assert_eq!(
+            initial_prompt_delivery("agy", prompt),
+            InitialPromptDelivery::AutoSubmit
         );
     }
 }

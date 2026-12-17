@@ -40,6 +40,7 @@ programs for you.
 - [Diagnose a slow hub](#diagnose-a-slow-hub)
 - [When Buildmesh cannot read your settings](#when-buildmesh-cannot-read-your-settings)
 - [Harness permission modes](#harness-permission-modes)
+- [Claude Code display mode](#claude-code-display-mode)
 - [Build and Run](#build-and-run)
 - [Remote access](#remote-access)
   - [Using Buildmesh on your phone](#using-buildmesh-on-your-phone)
@@ -112,7 +113,9 @@ override; deleting it discards those chats.
 Each meter shows how long until it resets in a clock chip beside its percentage,
 such as **3h 12m**; hover the chip for the local reset date and time. The
 countdown updates while the tab is open and disappears once the reset time
-passes, until the next refresh brings the new period.
+passes, until the next refresh brings the new period. Each bar also has a
+vertical tick marking how far through the period you are; it is hidden when
+the meter's period or reset time is unknown.
 
 OpenCode Go usage follows your OpenCode login automatically. Connect
 **OpenCode Console** and select the workspace with your Go subscription.
@@ -375,9 +378,10 @@ first. The list hides when the workspace is too narrow for it.
 The conversation shows what each node reports:
 
 - **Messages** render Markdown. Links open in your browser, images show
-  inline, a file path in backticks opens that file from the node's checkout,
-  and an issue or pull request number such as `#123` links to the repository.
-  Long messages collapse behind **Show full message**.
+  inline, a file path in backticks opens a preview of that file from the
+  node's checkout, and an issue or pull request number such as `#123` links
+  to the repository. Long messages collapse behind **Show full message**.
+  See [Images and files in chat](#images-and-files-in-chat).
 - **Pull requests** appear as a card when a node opens one; the card becomes
   a merged card when it merges, with a link to GitHub. Chat reads the repository's recently closed
   pull requests, so merges from the last three days appear even if Buildmesh
@@ -408,9 +412,21 @@ latest message in a visible window; leaving while scrolled up keeps the
 count. **Recap** in the header opens
 the same summary for the last hour, today or the last 24 hours.
 
-The desktop keeps the latest 300 messages per Mesh on this device. Node names
+The conversation is stored by the desktop app rather than by one window: it
+keeps the latest 300 messages per Mesh, and a message sent from the Android
+app appears here while one sent here appears there. Node names
 in messages stay current: renaming a node updates its earlier messages, and
 once a node is archived or deleted its messages stay but show the name muted.
+Read state is per device: the **New** line and the unread count follow the
+device you are reading on.
+
+The Android app shows the same conversation. Open a Mesh, choose **Chat**, and
+the header counts, the Activity / Needs you / Pull requests tabs, the Team
+list, the message, pull request, question and status rows, and the recap are
+the ones you see here. The message box works the same way: `@` opens the
+mention menu, the footer shows who will receive the message, and Companion's
+steps, confirmation and cancellation are answered from the phone. A file path
+opens that node's changed files, since the phone has no editor.
 
 Messages go to Companion by default. Ask it how the Mesh is getting on, to
 investigate a report, direct an existing node, or spawn a Worktree Node for a
@@ -432,6 +448,34 @@ under the message box shows who will receive the message. Mentions in
 the middle of a sentence stay part of the text; leading tags are stripped
 before delivery. Use **Reply** beside a node's report to insert its `@` tag
 automatically. Enter sends the message and Shift+Enter adds a line.
+
+### Images and files in chat
+
+A message that links to an image in its node's checkout, such as a Markdown
+link to `docs/pr-screenshots/x/after.png`, or names one in backticks, shows the
+image inline. Your messages and Companion's use the Mesh's own checkout. PNG,
+JPEG, GIF, WebP and SVG images up to 10 MB are shown; Buildmesh checks the
+file's content, not only its name. Files outside the checkout are never read:
+a path that leaves it through `..` or an absolute path elsewhere stays plain
+text, and a path that leaves it through a symbolic link shows a note instead.
+When an image has moved, is too large or is not an image, a short note
+replaces it.
+
+Select an image to see it full size. A web image offers **Open in browser**;
+an image from a checkout offers **Open in editor**.
+
+Select a file path to open a read-only preview inside Buildmesh. A path with a
+line number, such as `src/main.rs:120`, opens at that line and highlights it.
+Text files up to 1 MB can be previewed. **Open in editor** in the preview
+opens the file in the program set as **External editor** in
+**Settings → General → Behaviour** (for example `code`, or the full path to
+your editor). Buildmesh starts that program with the file as its only
+argument, without a shell, instead of asking the operating system to open the
+file. A script an agent mentions, such as `run.ps1` or `tool.py`, therefore
+goes to your editor rather than to the program its file type is associated
+with. Set an editor here, not a shell or interpreter. Until an External editor
+is set, the preview explains how to set one. Clear the field to stop chat from
+opening an editor.
 
 ## Coordinate agents with Companion
 
@@ -808,7 +852,9 @@ groups it as another tab on the node you clicked.
 With Claude Code, the review starts automatically when the agent opens; no
 extra Enter is needed. Claude Code also starts the first turn automatically
 for issue and Pull Requests probe launches, handovers to new nodes, and new
-nodes created with an initial prompt.
+nodes created with an initial prompt. Antigravity does the same: it runs its
+launch prompt as soon as it opens, so a Circuit's Antigravity reviewer is
+not left waiting for an Enter it does not need.
 
 This is a plain agent on the pull request, not the review loop: it reads the PR
 and writes its report in its own tab without sending findings back. Use the
@@ -1850,6 +1896,35 @@ Three things this is not:
 - **Not a Buildmesh allow-list.** Nothing you pick here grants the agent
   abilities its own CLI would refuse; it only selects which of the harness's
   own approval postures to launch with.
+
+## Claude Code display mode
+
+Buildmesh launches Claude Code in its **fullscreen** renderer by default
+(`--settings {"tui":"fullscreen"}`). Claude Code then owns the whole terminal
+screen and keeps its own transcript, so each line appears once. While it runs,
+scroll with the mouse wheel or Page Up / Page Down, and jump to the start or
+the latest message with Ctrl+Home / Ctrl+End. Claude Code also handles the
+mouse: dragging selects text inside Claude Code and copies it when you
+release. On Windows, hold Shift while dragging to use the terminal's own
+selection instead.
+
+The other choice is **Inline** (`--settings {"tui":"default"}`), Claude Code's
+renderer that draws into the terminal's scrollback. On Windows that renderer
+redraws by blanking only the visible rows, so long turns, resizes and
+compaction can leave earlier copies of the screen above it, and scrolling up
+shows the same text repeated.
+
+To choose, open **Settings → Launch Configurations → Agent Harness defaults**
+and, on the card labelled **Claude**, change the display-mode select (it reads
+*harness default (Fullscreen (tui: fullscreen))*) to **Inline (tui: default)**;
+the select saves when you leave it. The setting overrides the
+`tui` value in your own `~/.claude/settings.json` for nodes Buildmesh starts,
+and takes effect the next time a node launches or resumes, including nodes
+started from a saved Launch Configuration. **Reset** on the card returns to
+Fullscreen. `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1` or `CLAUDE_CODE_NO_FLICKER=0`
+in the environment Buildmesh starts Claude Code with still selects Claude
+Code's inline renderer, whatever this setting says. Only Claude Code has this setting; other harnesses keep their own
+renderers.
 
 ## Build and Run
 

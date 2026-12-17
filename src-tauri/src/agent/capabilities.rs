@@ -78,6 +78,17 @@ pub enum EffortControlKind {
 pub const PERMISSION_MODE_UNATTENDED: &str = "unattended";
 pub const PERMISSION_MODE_PROMPT: &str = "prompt";
 
+pub const DISPLAY_MODE_FULLSCREEN: &str = "fullscreen";
+pub const DISPLAY_MODE_INLINE: &str = "inline";
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "DisplayModeOption.ts")]
+pub struct DisplayModeOption {
+    pub id: String,
+    pub label: String,
+    pub description: String,
+}
+
 /// One launch permission mode a harness supports (issue #2151).
 ///
 /// Buildmesh passes the harness's own flag through — it is not a separate
@@ -236,6 +247,7 @@ pub struct HarnessDescriptor {
     pub is_plain_terminal: bool,
     pub effort_control: EffortControlKind,
     pub permission_modes: Vec<PermissionModeOption>,
+    pub display_modes: Vec<DisplayModeOption>,
     pub prefill_auto_submits: bool,
     pub person_submits_prompts: bool,
 }
@@ -256,6 +268,7 @@ impl Default for HarnessDescriptor {
             is_plain_terminal: false,
             effort_control: EffortControlKind::None,
             permission_modes: Vec::new(),
+            display_modes: Vec::new(),
             prefill_auto_submits: false,
             person_submits_prompts: false,
         }
@@ -274,6 +287,9 @@ impl HarnessDescriptor {
     }
     pub fn default_permission_mode(&self) -> Option<String> {
         self.permission_modes.first().map(|m| m.id.clone())
+    }
+    pub fn default_display_mode(&self) -> Option<String> {
+        self.display_modes.first().map(|m| m.id.clone())
     }
     pub fn supports_result_file_handoff(&self) -> bool {
         !self.is_plain_terminal && !self.person_submits_prompts
@@ -382,6 +398,8 @@ pub struct HarnessCapabilities {
     /// has no modes. `Some` preserves today's unattended launch for
     /// existing meshes until the person changes the setting.
     pub default_permission_mode: Option<String>,
+    pub display_modes: Vec<DisplayModeOption>,
+    pub default_display_mode: Option<String>,
     /// Host platforms where this harness runs (snake_case names — `"windows"`,
     /// `"macos"`, `"linux"`). Used by the Spawn Menu and by future
     /// application-default routing.
@@ -416,6 +434,7 @@ pub struct ResolvedAgentConfig {
     /// with the harness's unattended default (today's flags) — see
     /// `default_prepare`.
     pub permission_mode: Option<String>,
+    pub display_mode: Option<String>,
     /// Capability-masked agent / persona name (issue #1552 / #2716), or
     /// `None` if no layer supplied one or the harness doesn't accept an
     /// agent selector. Downstream callers forward it via
@@ -473,6 +492,7 @@ pub struct AgentConfigInputs<'a> {
     /// value (the per-harness Settings default, issue #2151) — there is no
     /// per-launch or per-mesh permission slot yet.
     pub permission_mode: FieldInputs<'a>,
+    pub display_mode: FieldInputs<'a>,
     /// Agent / persona cascade (issue #1552 / #2716). Same shape as
     /// `model`: explicit > mesh (future) > application > native. V1 has
     /// no mesh column yet, so the mesh slot stays `None` on the live spawn
@@ -505,12 +525,15 @@ pub fn resolve_agent_config(
     let extra_args = resolve_extra_args(capabilities, explicit_extra_args);
     let permission_mode =
         resolve_permission_mode(inputs.permission_mode, &capabilities.permission_modes);
+    let display_mode = resolve_field(inputs.display_mode)
+        .filter(|v| capabilities.display_modes.iter().any(|m| m.id == *v));
     let agent = resolve_field(inputs.agent).filter(|_| capabilities.supports_agent);
     ResolvedAgentConfig {
         model,
         effort,
         extra_args,
         permission_mode,
+        display_mode,
         agent,
     }
 }
@@ -613,6 +636,16 @@ pub(crate) fn effective_permission_mode(
     modes.iter().find(|m| m.id == id).cloned()
 }
 
+pub(crate) fn effective_display_mode<'m>(
+    modes: &'m [DisplayModeOption],
+    stored: Option<&str>,
+) -> Option<&'m DisplayModeOption> {
+    stored
+        .map(str::trim)
+        .and_then(|id| modes.iter().find(|m| m.id == id))
+        .or_else(|| modes.first())
+}
+
 /// Trim and drop empties. Pure helper so every layer flows through the same
 /// normalisation (issue #1148 acceptance criteria 32).
 fn normalize_non_empty(raw: &str) -> Option<String> {
@@ -631,6 +664,7 @@ fn normalize_non_empty(raw: &str) -> Option<String> {
 pub fn capabilities_for<A: AgentProvider + ?Sized>(adapter: &A) -> HarnessCapabilities {
     let descriptor = adapter.descriptor();
     let default_permission_mode = descriptor.default_permission_mode();
+    let default_display_mode = descriptor.default_display_mode();
     let requires_attention_hook = descriptor.requires_attention_hook();
     let supports_passive_turn_watcher = descriptor.supports_passive_turn_watcher();
     let supports_native_turn_pull = descriptor.circuit_observation.native_pull().is_some();
@@ -661,6 +695,8 @@ pub fn capabilities_for<A: AgentProvider + ?Sized>(adapter: &A) -> HarnessCapabi
         effort_control: descriptor.effort_control.clone(),
         permission_modes: descriptor.permission_modes.clone(),
         default_permission_mode,
+        display_modes: descriptor.display_modes.clone(),
+        default_display_mode,
         supports_effort_override: !matches!(descriptor.effort_control, EffortControlKind::None),
         available_on: descriptor
             .available_on
@@ -1466,6 +1502,7 @@ mod tests {
             },
             permission_mode: FieldInputs::default(),
             agent: FieldInputs::default(),
+            display_mode: Default::default(),
         };
         let resolved = resolve_agent_config(&anthropic_caps(), inputs, None);
         assert_eq!(resolved.model.as_deref(), Some("explicit-model"));
@@ -1490,6 +1527,7 @@ mod tests {
             },
             permission_mode: FieldInputs::default(),
             agent: FieldInputs::default(),
+            display_mode: Default::default(),
         };
         let resolved = resolve_agent_config(&anthropic_caps(), inputs, None);
         assert_eq!(resolved.model.as_deref(), Some("opus-4"));
@@ -1512,6 +1550,7 @@ mod tests {
             effort: FieldInputs::default(),
             permission_mode: FieldInputs::default(),
             agent: FieldInputs::default(),
+            display_mode: Default::default(),
         };
         let resolved = resolve_agent_config(&terminal_caps(), inputs, None);
         assert!(
@@ -1536,6 +1575,7 @@ mod tests {
                 },
                 permission_mode: FieldInputs::default(),
                 agent: FieldInputs::default(),
+                display_mode: Default::default(),
             };
             let resolved = resolve_agent_config(&caps, inputs.clone(), None);
             assert!(
@@ -1562,6 +1602,7 @@ mod tests {
             },
             permission_mode: FieldInputs::default(),
             agent: FieldInputs::default(),
+            display_mode: Default::default(),
         };
         let resolved = resolve_agent_config(&anthropic_caps(), inputs, None);
         assert!(
@@ -1592,6 +1633,7 @@ mod tests {
                     },
                     permission_mode: FieldInputs::default(),
                     agent: FieldInputs::default(),
+                    display_mode: Default::default(),
                 },
                 None,
             )
@@ -1625,6 +1667,7 @@ mod tests {
             },
             permission_mode: FieldInputs::default(),
             agent: FieldInputs::default(),
+            display_mode: Default::default(),
         };
         let codex = resolve_agent_config(&codex_caps(), inputs.clone(), None);
         assert_eq!(
@@ -1660,6 +1703,7 @@ mod tests {
             },
             permission_mode: FieldInputs::default(),
             agent: FieldInputs::default(),
+            display_mode: Default::default(),
         };
         let resolved = resolve_agent_config(&codex_caps(), inputs, None);
         assert_eq!(resolved.effort.as_deref(), Some("experimental"));
@@ -1684,6 +1728,7 @@ mod tests {
             },
             permission_mode: FieldInputs::default(),
             agent: FieldInputs::default(),
+            display_mode: Default::default(),
         };
         let resolved = resolve_agent_config(&anthropic_caps(), inputs, None);
         assert_eq!(resolved.model.as_deref(), Some("opus-4-1"));
@@ -1708,6 +1753,7 @@ mod tests {
             },
             permission_mode: FieldInputs::default(),
             agent: FieldInputs::default(),
+            display_mode: Default::default(),
         };
         let resolved = resolve_agent_config(&terminal_caps(), inputs, None);
         assert!(resolved.model.is_none());
@@ -1732,6 +1778,7 @@ mod tests {
             },
             permission_mode: FieldInputs::default(),
             agent: FieldInputs::default(),
+            display_mode: Default::default(),
         };
         let resolved = resolve_agent_config(&anthropic_caps(), inputs, None);
         assert_eq!(resolved.model, None);
@@ -1755,6 +1802,7 @@ mod tests {
             },
             permission_mode: FieldInputs::default(),
             agent: FieldInputs::default(),
+            display_mode: Default::default(),
         };
         let resolved = resolve_agent_config(&anthropic_caps(), inputs, None);
         assert_eq!(resolved.model.as_deref(), Some("opus"));
@@ -1782,6 +1830,7 @@ mod tests {
             },
             permission_mode: FieldInputs::default(),
             agent: FieldInputs::default(),
+            display_mode: Default::default(),
         };
         let resolved = resolve_agent_config(&terminal_caps(), inputs, None);
         assert_eq!(resolved.model, None);
@@ -1889,6 +1938,7 @@ mod tests {
             },
             permission_mode: FieldInputs::default(),
             agent: FieldInputs::default(),
+            display_mode: Default::default(),
         };
         let resolved = resolve_agent_config(&anthropic_caps(), inputs, None);
         assert_eq!(resolved.model.as_deref(), Some("opus-4-1"));
@@ -1917,6 +1967,7 @@ mod tests {
             },
             permission_mode: FieldInputs::default(),
             agent: FieldInputs::default(),
+            display_mode: Default::default(),
         };
         let resolved = resolve_agent_config(&kimi_caps(), inputs, None);
         assert_eq!(
@@ -1943,6 +1994,7 @@ mod tests {
             effort: FieldInputs::default(),
             permission_mode: FieldInputs::default(),
             agent: FieldInputs::default(),
+            display_mode: Default::default(),
         };
         let resolved = resolve_agent_config(&anthropic_caps(), inputs, None);
         assert!(
@@ -1971,6 +2023,7 @@ mod tests {
             },
             permission_mode: FieldInputs::default(),
             agent: FieldInputs::default(),
+            display_mode: Default::default(),
         };
         let resolved = resolve_agent_config(&anthropic_caps(), inputs, None);
         assert_eq!(resolved.model, None, "whitespace-only model collapses");
@@ -1995,6 +2048,7 @@ mod tests {
             effort: FieldInputs::default(),
             permission_mode: FieldInputs::default(),
             agent: FieldInputs::default(),
+            display_mode: Default::default(),
         };
         let resolved = resolve_agent_config(&anthropic_caps(), inputs, None);
         assert_eq!(resolved.model.as_deref(), Some("sonnet-4"));
@@ -2029,6 +2083,7 @@ mod tests {
             },
             permission_mode: FieldInputs::default(),
             agent: FieldInputs::default(),
+            display_mode: Default::default(),
         };
         let resolved = resolve_agent_config(&anthropic_caps(), inputs, None);
         assert_eq!(resolved.model.as_deref(), Some("opus-4-1"));
@@ -2060,6 +2115,7 @@ mod tests {
             },
             permission_mode: FieldInputs::default(),
             agent: FieldInputs::default(),
+            display_mode: Default::default(),
         };
         let resolved = resolve_agent_config(&anthropic_caps(), inputs, None);
         assert_eq!(resolved.model.as_deref(), Some("opus-4-1"));
@@ -2153,6 +2209,7 @@ mod tests {
                     application,
                 },
                 agent: FieldInputs::default(),
+                display_mode: Default::default(),
             }
         }
 
@@ -2184,5 +2241,57 @@ mod tests {
 
         let resolved = resolve_agent_config(&anthropic_caps(), inputs_with(None), None);
         assert_eq!(resolved.permission_mode, None);
+    }
+
+    #[test]
+    fn resolver_forwards_valid_display_mode_and_drops_the_rest() {
+        fn inputs_with(application: Option<&str>) -> AgentConfigInputs<'_> {
+            AgentConfigInputs {
+                display_mode: FieldInputs {
+                    explicit: None,
+                    mesh: None,
+                    application,
+                },
+                ..Default::default()
+            }
+        }
+
+        let resolved = resolve_agent_config(
+            &anthropic_caps(),
+            inputs_with(Some(DISPLAY_MODE_INLINE)),
+            None,
+        );
+        assert_eq!(resolved.display_mode.as_deref(), Some(DISPLAY_MODE_INLINE));
+
+        let resolved = resolve_agent_config(&anthropic_caps(), inputs_with(Some("tiny")), None);
+        assert_eq!(resolved.display_mode, None);
+
+        let resolved =
+            resolve_agent_config(&codex_caps(), inputs_with(Some(DISPLAY_MODE_INLINE)), None);
+        assert_eq!(
+            resolved.display_mode, None,
+            "a harness with no display modes must drop every value"
+        );
+    }
+
+    #[test]
+    fn only_claude_code_exposes_display_modes() {
+        let anthropic = anthropic_caps();
+        assert_eq!(
+            anthropic
+                .display_modes
+                .iter()
+                .map(|m| m.id.as_str())
+                .collect::<Vec<_>>(),
+            [DISPLAY_MODE_FULLSCREEN, DISPLAY_MODE_INLINE]
+        );
+        assert_eq!(
+            anthropic.default_display_mode.as_deref(),
+            Some(DISPLAY_MODE_FULLSCREEN)
+        );
+        for caps in [codex_caps(), terminal_caps(), muse_caps(), grok_caps()] {
+            assert!(caps.display_modes.is_empty(), "{}", caps.harness_id);
+            assert_eq!(caps.default_display_mode, None, "{}", caps.harness_id);
+        }
     }
 }

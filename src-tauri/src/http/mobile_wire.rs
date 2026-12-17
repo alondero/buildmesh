@@ -129,6 +129,8 @@ fn harness_capabilities(
         permission_modes: Vec::new(),
         default_permission_mode: None,
         available_on: vec!["windows".to_string()],
+        display_modes: Vec::new(),
+        default_display_mode: None,
     }
 }
 
@@ -458,6 +460,87 @@ fn node_glances() -> [crate::services::node_glance::NodeGlance; 2] {
     [running, unsupported]
 }
 
+fn room_messages() -> Vec<crate::models::RoomMessage> {
+    use crate::models::{
+        RoomEvent, RoomMessage, RoomMessageKind, RoomPullRequest, RoomPullRequestState,
+    };
+    let base = RoomMessage {
+        id: String::new(),
+        author: "Created agent".to_string(),
+        kind: RoomMessageKind::Node,
+        text: String::new(),
+        at: 0,
+        node_id: Some(17),
+        recipient: None,
+        recipient_node_id: None,
+        receipt: None,
+        event: None,
+        status: None,
+        choices: None,
+        request_key: None,
+        pr: None,
+        circuit: None,
+    };
+    vec![
+        RoomMessage {
+            id: "status/17/2026-11-01T09:00:00Z/awaiting_input".to_string(),
+            text: "Which parser?".to_string(),
+            at: 1_793_793_600_000,
+            event: Some(RoomEvent::Question),
+            status: Some("awaiting_input".to_string()),
+            choices: Some(vec![
+                "Existing parser".to_string(),
+                "New parser".to_string(),
+            ]),
+            request_key: Some("req-1".to_string()),
+            ..base.clone()
+        },
+        RoomMessage {
+            id: "0a1b2c3d-4e5f-6071-8293-a4b5c6d7e8f9".to_string(),
+            author: "You".to_string(),
+            kind: RoomMessageKind::User,
+            text: "Use the existing parser.".to_string(),
+            at: 1_793_793_660_000,
+            node_id: None,
+            recipient: Some("Created agent".to_string()),
+            recipient_node_id: Some(17),
+            receipt: Some("Staged; press Enter to submit".to_string()),
+            ..base.clone()
+        },
+        RoomMessage {
+            id: "pr/17/42".to_string(),
+            text: "Pull request #42 is open: Fix deadline — https://github.com/octo/repo/pull/42"
+                .to_string(),
+            at: 1_793_793_720_000,
+            event: Some(RoomEvent::Pr),
+            pr: Some(RoomPullRequest {
+                number: 42,
+                url: "https://github.com/octo/repo/pull/42".to_string(),
+                title: "Fix deadline".to_string(),
+                state: RoomPullRequestState::Open,
+                draft: Some(false),
+            }),
+            ..base
+        },
+    ]
+}
+
+fn companion_task() -> crate::companion::CompanionTask {
+    crate::companion::CompanionTask {
+        id: "0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0".to_string(),
+        revision: 2,
+        generation: 1,
+        prompt: "Catch me up".to_string(),
+        mesh_id: Some(3),
+        status: "confirming".to_string(),
+        steps: vec!["Reading the room".to_string()],
+        confirmation: Some("Close node Created agent?".to_string()),
+        response: None,
+        error: None,
+        navigation: None,
+    }
+}
+
 fn fixtures() -> Vec<Fixture> {
     vec![
         // ----- responses -------------------------------------------------
@@ -566,6 +649,25 @@ fn fixtures() -> Vec<Fixture> {
                 node: agent_node(),
                 operation_key: Some("op-1".to_string()),
                 start_error: "claude CLI not found".to_string(),
+            },
+        ),
+        fixture("room_messages", &room_messages()),
+        fixture(
+            "room_send_outcome",
+            &crate::models::RoomSendOutcome {
+                failures: vec![crate::models::RoomSendFailure {
+                    target: "Created agent".to_string(),
+                    node_id: Some(17),
+                    message: "Choose an Agent Node to receive the message.".to_string(),
+                }],
+                companion_task: Some(companion_task()),
+            },
+        ),
+        fixture("companion_task", &companion_task()),
+        fixture(
+            "mesh_github_url",
+            &crate::http::routes::git::MeshGitHubUrl {
+                url: Some("https://github.com/alondero/buildmesh".to_string()),
             },
         ),
         fixture("archived_agent_nodes", &archived_agent_nodes()),
@@ -681,6 +783,7 @@ fn fixtures() -> Vec<Fixture> {
                 provider: Some("claude".to_string()),
                 configuration_id: Some("launch/405f11ec".to_string()),
                 login_id: None,
+                confirm_shared_branch: None,
             },
             &[],
         ),
@@ -695,6 +798,7 @@ fn fixtures() -> Vec<Fixture> {
                 provider: None,
                 configuration_id: None,
                 login_id: None,
+                confirm_shared_branch: None,
             },
             &[],
         ),
@@ -711,6 +815,26 @@ fn fixtures() -> Vec<Fixture> {
                 provider: Some("claude:minimax".to_string()),
                 configuration_id: None,
                 login_id: None,
+                confirm_shared_branch: None,
+            },
+            &[],
+        ),
+        request_fixture(
+            "room_send_request",
+            &crate::http::routes::room::RoomSendRequest {
+                text: "Use the existing parser.".to_string(),
+                recipients: vec![crate::models::RoomRecipient {
+                    kind: crate::models::RoomRecipientKind::Node,
+                    node_id: Some(17),
+                }],
+            },
+            &[],
+        ),
+        request_fixture(
+            "companion_respond_request",
+            &crate::http::routes::companion::CompanionRespondRequest {
+                revision: 2,
+                approved: true,
             },
             &[],
         ),

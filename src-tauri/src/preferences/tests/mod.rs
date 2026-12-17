@@ -24,6 +24,7 @@ use std::path::{Path, PathBuf};
 mod compatibility_tests;
 mod confirm_quit_tests;
 mod default_provider_tests;
+mod external_editor_tests;
 mod migrations_tests;
 mod pairing_compat_tests;
 mod recovery_tests;

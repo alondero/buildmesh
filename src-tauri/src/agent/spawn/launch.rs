@@ -373,6 +373,7 @@ fn frozen_application_default(
             model: None,
             effort: None,
             permission_mode: default.permission_mode.clone(),
+            display_mode: default.display_mode.clone(),
             // A frozen plan carries its own agent (issue #2716); the live
             // app default must not override the saved value on resume.
             agent: None,
@@ -397,11 +398,24 @@ mod tests {
             effort: Some("high".into()),
             permission_mode: Some("prompt".into()),
             agent: None,
+            display_mode: None,
         };
         let carved = frozen_application_default(Some(&live), true).expect("kept");
         assert_eq!(carved.model, None);
         assert_eq!(carved.effort, None);
         assert_eq!(carved.permission_mode.as_deref(), Some("prompt"));
+    }
+
+    #[test]
+    fn frozen_node_keeps_live_display_default() {
+        let live = crate::preferences::HarnessConfigValue {
+            model: Some("opus-4".into()),
+            display_mode: Some("inline".into()),
+            ..Default::default()
+        };
+        let carved = frozen_application_default(Some(&live), true).expect("kept");
+        assert_eq!(carved.model, None);
+        assert_eq!(carved.display_mode.as_deref(), Some("inline"));
     }
 
     #[test]
@@ -411,6 +425,7 @@ mod tests {
             effort: Some("high".into()),
             permission_mode: Some("prompt".into()),
             agent: None,
+            display_mode: None,
         };
         let passed = frozen_application_default(Some(&live), false).expect("kept");
         assert_eq!(passed.model.as_deref(), Some("opus-4"));
@@ -443,6 +458,7 @@ mod tests {
                 effort: Some("high".into()),
                 permission_mode: None,
                 agent: None,
+                display_mode: None,
             },
         );
         let app_default =
@@ -472,6 +488,7 @@ mod tests {
                 effort: Some("high".into()),
                 permission_mode: None,
                 agent: None,
+                display_mode: None,
             },
         );
         let app_default =

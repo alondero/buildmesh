@@ -659,23 +659,32 @@ export async function spawnFromPull(
   pull: GitHubPullRequest,
   launch?: LaunchChoice | null,
 ): Promise<AgentNode> {
-  const resp = await apiFetch(`/api/meshes/${meshId}/pulls/${pull.number}/spawn`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      title: pull.title,
-      head_ref: pull.head_ref,
-      ...(pull.head_sha ? { head_sha: pull.head_sha } : {}),
-      ...(pull.head_repo_owner
-        ? { head_repo_owner: pull.head_repo_owner }
-        : {}),
-      ...(pull.head_repo_clone_url
-        ? { head_repo_clone_url: pull.head_repo_clone_url }
-        : {}),
-      ...launchFields(launch),
-    }),
-  });
-  return resp.json();
+  const post = (confirmSharedBranch = false) =>
+    apiFetch(`/api/meshes/${meshId}/pulls/${pull.number}/spawn`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        title: pull.title,
+        head_ref: pull.head_ref,
+        ...(pull.head_sha ? { head_sha: pull.head_sha } : {}),
+        ...(pull.head_repo_owner
+          ? { head_repo_owner: pull.head_repo_owner }
+          : {}),
+        ...(pull.head_repo_clone_url
+          ? { head_repo_clone_url: pull.head_repo_clone_url }
+          : {}),
+        ...launchFields(launch),
+        ...(confirmSharedBranch ? { confirm_shared_branch: true } : {}),
+      }),
+    }).then((resp) => resp.json() as Promise<AgentNode>);
+  try {
+    return await post();
+  } catch (error) {
+    if (!(error instanceof ApiError) || error.status !== 409 || !error.message.startsWith("shared-active-branch:")) throw error;
+    const warning = `Branch ${pull.head_ref} already has an active agent node. Attach another agent anyway?\n\n${error.message}`;
+    if (!window.confirm(warning)) throw error;
+    return post(true);
+  }
 }
 
 // Generated from the Rust `WsTicket` / `WsTarget` structs — the body of, and the

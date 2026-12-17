@@ -465,7 +465,26 @@ if ($Detach) {
 }
 
 # 7. Verify via log
-Start-Sleep -Seconds 3
+$ReadinessClock = [System.Diagnostics.Stopwatch]::StartNew()
+while ($ReadinessClock.Elapsed.TotalSeconds -lt $ReadinessTimeoutSeconds) {
+    $CurrentLog = Read-LogFile $LogPath
+    if ($BeforeLog.Readable -and $CurrentLog.Readable) {
+        $SkipLines = $BeforeLog.Lines.Count
+        if ($CurrentLog.Lines.Count -lt $SkipLines -or
+            ($SkipLines -gt 0 -and $CurrentLog.Lines.Count -gt 0 -and
+             $CurrentLog.Lines[0] -cne $BeforeLog.Lines[0])) { $SkipLines = 0 }
+        $started = $CurrentLog.Lines | Select-Object -Skip $SkipLines | Where-Object { $_ -match 'started|ready' }
+        if ($started) { break }
+    }
+    $panicked = $false
+    foreach ($p in @(@{Path=$PanicLogPath; Before=$BeforePanic},
+                     @{Path=$PanicEarlyLogPath; Before=$BeforePanicEarly})) {
+        $growth = Compare-LogGrowth -Path $p.Path -Before $p.Before
+        if ($growth.Checked -and $growth.Grew) { $panicked = $true }
+    }
+    if ($panicked -or $proc.HasExited) { break }
+    Start-Sleep -Milliseconds 100
+}
 
 # Panic-fast-fail (issue #158): a panic-only crash writes to panic.log /
 # panic_early.log but never reaches "started|ready" in buildmesh.log, so

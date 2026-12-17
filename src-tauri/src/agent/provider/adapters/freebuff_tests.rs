@@ -63,6 +63,7 @@ fn no_config() -> ResolvedAgentConfig {
         extra_args: None,
         permission_mode: None,
         agent: None,
+        display_mode: None,
     }
 }
 

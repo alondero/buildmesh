@@ -1,0 +1,24 @@
+{
+  "companionTask": {
+    "confirmation": "Close node Created agent?",
+    "error": null,
+    "generation": 1,
+    "id": "0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0",
+    "mesh_id": 3,
+    "navigation": null,
+    "prompt": "Catch me up",
+    "response": null,
+    "revision": 2,
+    "status": "confirming",
+    "steps": [
+      "Reading the room"
+    ]
+  },
+  "failures": [
+    {
+      "message": "Choose an Agent Node to receive the message.",
+      "nodeId": 17,
+      "target": "Created agent"
+    }
+  ]
+}

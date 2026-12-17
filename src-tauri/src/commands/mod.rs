@@ -28,6 +28,7 @@ pub mod ai_context_gitignore;
 pub mod app;
 pub mod attention;
 pub mod build_run;
+pub mod chat_files;
 pub mod circuit;
 pub mod clipboard;
 pub mod companion;
@@ -47,6 +48,7 @@ pub mod harness_logins;
 pub mod machine_load;
 pub mod mesh;
 pub mod mesh_properties;
+pub mod mesh_room;
 #[cfg(test)]
 pub mod mesh_tests;
 pub mod muse;

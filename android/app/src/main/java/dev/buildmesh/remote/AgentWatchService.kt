@@ -105,6 +105,8 @@ class AgentWatchService : Service() {
                 clear(event.nodeId)
             }
             is FeedEvent.Cleared -> clear(event.nodeId)
+            is FeedEvent.RoomUpdated -> Unit
+            is FeedEvent.CompanionUpdated -> Unit
             is FeedEvent.Other -> Unit
         }
     }

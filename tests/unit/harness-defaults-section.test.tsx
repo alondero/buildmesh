@@ -41,6 +41,7 @@ function capsFixture(harness_id: string, opts: {
   // Issue #2151: permission modes in the harness's own words. Omitted
   // (or empty) means the harness has no permission flag.
   permissionModes?: Array<{ id: string; label: string; description: string }>;
+  displayModes?: Array<{ id: string; label: string; description: string }>;
 }): Pick<ProviderInfo, 'capabilities'>['capabilities'] {
   const effort_control =
     opts.effortKind === 'none'
@@ -49,6 +50,7 @@ function capsFixture(harness_id: string, opts: {
         ? ({ kind: 'closed' as const, allowed: opts.effortAllowed ?? [] })
         : ({ kind: 'inline_config' as const, key: opts.effortKey ?? 'model_reasoning_effort', allowed: opts.effortAllowed ?? [] });
   const permission_modes = opts.permissionModes ?? [];
+  const display_modes = opts.displayModes ?? [];
   return {
     harness_id,
     supports_resume: false,
@@ -63,6 +65,8 @@ function capsFixture(harness_id: string, opts: {
     effort_control,
     permission_modes,
     default_permission_mode: permission_modes[0]?.id ?? null,
+    display_modes,
+    default_display_mode: display_modes[0]?.id ?? null,
     available_on: ['windows'],
   } as Pick<ProviderInfo, 'capabilities'>['capabilities'];
 }
@@ -91,10 +95,20 @@ const CLAUDE_MODES = [
   { id: 'unattended', label: '--dangerously-skip-permissions', description: 'Prompts off.' },
   { id: 'prompt', label: 'Prompts on (no flag)', description: 'Claude Code asks.' },
 ];
+const CLAUDE_DISPLAY_MODES = [
+  { id: 'fullscreen', label: 'Fullscreen (tui: fullscreen)', description: 'Claude Code owns the screen.' },
+  { id: 'inline', label: 'Inline (tui: default)', description: 'Claude Code draws into scrollback.' },
+];
 const CLAUDE_ROW = providerFixture(
   'claude',
   'claude',
-  capsFixture('claude', { supports_model: true, effortKind: 'closed', effortAllowed: ['low', 'medium', 'high', 'xhigh', 'max'], permissionModes: CLAUDE_MODES }),
+  capsFixture('claude', {
+    supports_model: true,
+    effortKind: 'closed',
+    effortAllowed: ['low', 'medium', 'high', 'xhigh', 'max'],
+    permissionModes: CLAUDE_MODES,
+    displayModes: CLAUDE_DISPLAY_MODES,
+  }),
 );
 const CODEX_ROW = providerFixture(
   'codex',
@@ -144,7 +158,7 @@ const TERMINAL_ROW = providerFixture(
 );
 
 function mockBackend(opts: {
-  defaults?: Record<string, { model: string | null; effort: string | null; permission_mode?: string | null }>;
+  defaults?: Record<string, { model: string | null; effort: string | null; permission_mode?: string | null; display_mode?: string | null }>;
   providers?: ProviderInfo[];
   failOnSave?: boolean;
   /** Delay each `get_app_preferences` reply by this many milliseconds. */
@@ -328,7 +342,7 @@ describe('Settings — Agent Harness defaults', () => {
     const last = calls['set_harness_default']!.at(-1);
     expect(last).toEqual({
       profileId: 'claude',
-      value: { model: 'opus-4-1', effort: null, permission_mode: null, agent: null },
+      value: { model: 'opus-4-1', effort: null, permission_mode: null, display_mode: null, agent: null },
     });
   });
 
@@ -456,10 +470,54 @@ describe('Settings — Agent Harness defaults', () => {
     const last = calls['set_harness_default']!.at(-1);
     expect(last).toEqual({
       profileId: 'claude',
-      value: { model: null, effort: null, permission_mode: 'prompt', agent: null },
+      value: { model: null, effort: null, permission_mode: 'prompt', display_mode: null, agent: null },
     });
     // After commit the select keeps showing the stored choice.
     await waitFor(() => expect(select.value).toBe('prompt'));
+  });
+
+  it('display mode select defaults to the harness default and commits on blur', async () => {
+    const calls = mockBackend({ providers: [CLAUDE_ROW, CODEX_ROW] });
+    const user = userEvent.setup();
+    render(<AppSettingsModal initialTab="harnesses" onClose={() => {}} />);
+
+    const select = await screen.findByTestId<HTMLSelectElement>('harness-display-select-claude');
+    expect(Array.from(select.querySelectorAll('option')).map((o) => o.value))
+      .toEqual(['', 'fullscreen', 'inline']);
+    expect(select.value).toBe('');
+    expect(select.querySelector('option[value=""]')?.textContent)
+      .toBe('— harness default (Fullscreen (tui: fullscreen)) —');
+    await screen.findByTestId('harness-default-codex');
+    expect(screen.queryByTestId('harness-display-select-codex')).toBeNull();
+
+    await user.click(select);
+    await user.selectOptions(select, 'inline');
+    await user.tab();
+
+    await waitFor(() => expect(calls['set_harness_default']).toBeTruthy());
+    expect(calls['set_harness_default']!.at(-1)).toEqual({
+      profileId: 'claude',
+      value: { model: null, effort: null, permission_mode: null, display_mode: 'inline', agent: null },
+    });
+    await waitFor(() => expect(select.value).toBe('inline'));
+  });
+
+  it('hydrated display default preselects inline and reset returns to the harness default', async () => {
+    const calls = mockBackend({
+      defaults: { claude: { model: null, effort: null, permission_mode: null, display_mode: 'inline' } },
+      providers: [CLAUDE_ROW],
+    });
+    const user = userEvent.setup();
+    render(<AppSettingsModal initialTab="harnesses" onClose={() => {}} />);
+
+    const select = await screen.findByTestId<HTMLSelectElement>('harness-display-select-claude');
+    await waitFor(() => expect(select.value).toBe('inline'));
+    expect(screen.getByTestId('harness-default-claude').getAttribute('data-has-stored-default')).toBe('true');
+
+    await user.click(screen.getByTestId('harness-default-reset-claude'));
+    await waitFor(() => expect(calls['clear_harness_default']).toBeTruthy());
+    await waitFor(() => expect(select.value).toBe(''));
+    expect(screen.getByTestId('harness-default-claude').getAttribute('data-has-stored-default')).toBe('false');
   });
 
   it('hydrated permission default preselects the stored mode as custom', async () => {
@@ -496,7 +554,7 @@ describe('Settings — Agent Harness defaults', () => {
     await waitFor(() => expect(calls['set_harness_default']).toBeTruthy());
     expect(calls['set_harness_default']!.at(-1)).toEqual({
       profileId: 'opencode2',
-      value: { model: null, effort: null, permission_mode: null, agent: 'build' },
+      value: { model: null, effort: null, permission_mode: null, display_mode: null, agent: 'build' },
     });
   });
 

@@ -114,6 +114,9 @@ export const setAppDiagCdpPort = (port: number | null) =>
 export const setAppWorktreeDirectory = (directory: string | null) =>
   _invoke('set_app_worktree_directory', { directory });
 
+export const setAppExternalEditor = (editor: string | null) =>
+  _invoke<void>('set_app_external_editor', { editor });
+
 /** Built-in probe-spawn prompt templates (placeholders unrendered),
  *  shown in Settings as the defaults. Generated from
  *  commands::preferences::ProbeSpawnPromptDefaults.*/

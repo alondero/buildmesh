@@ -7,7 +7,7 @@ import { isDocumentHidden, onNextDocumentVisible } from '../../../lib/documentVi
 import { isTerminalRunState, ledgerTimestampMs } from '../../Circuits/circuitGraphModel';
 import { useAgentNodeStore } from '../../../stores/agentNodeStore';
 import {
-  noteOpenPr, postMessage, reportCircuitRun, reportClosedPullRequest, reportPullRequest, useMeshRooms,
+  inRoom, noteOpenPr, reportCircuitRun, reportClosedPullRequest, reportPullRequest,
 } from '../../../stores/meshRoomStore';
 import type { AgentNode } from '../../../types/generated/AgentNode';
 
@@ -22,7 +22,7 @@ export async function reportRepositoryActivity(meshId: number, isCurrent: () => 
     for (const pr of feed.items) {
       const mergedAt = pr.merged_at ? Date.parse(pr.merged_at) : Number.NaN;
       if (pr.merged_at && !(mergedAt >= horizon)) continue;
-      reportClosedPullRequest(meshId, { number: pr.number, url: pr.url, title: pr.title, author: pr.author, mergedAt: pr.merged_at ?? null }, now);
+      void reportClosedPullRequest(meshId, { number: pr.number, url: pr.url, title: pr.title, author: pr.author, mergedAt: pr.merged_at ?? null }, now);
     }
   }).catch(() => undefined);
   const circuits = listCircuitsWithRuns(meshId, 20).then(rows => {
@@ -32,7 +32,7 @@ export async function reportRepositoryActivity(meshId: number, isCurrent: () => 
         if (!isTerminalRunState(run.state)) continue;
         const at = ledgerTimestampMs(run.updated_at);
         if (!(at >= horizon)) continue;
-        reportCircuitRun(meshId, { runId: run.id, name: circuit.name, state: run.state }, at);
+        void reportCircuitRun(meshId, { runId: run.id, name: circuit.name, state: run.state }, at);
       }
     }
   }).catch(() => undefined);
@@ -50,27 +50,26 @@ export function useRoomActivity(meshId: number) {
       try {
         const glance = await getNodeGlance(node.id);
         const transcript = glance.transcript;
-        if (!active || !transcript?.message_after_prompt || !transcript.last_message) return;
+        const lastMessage = transcript?.last_message;
+        if (!active || !transcript?.message_after_prompt || !lastMessage) return;
         const current = useAgentNodeStore.getState().nodesById[node.id];
         if (!current || current.mesh_id !== meshId || current.status === 'archived') return;
-        if (lastSeen.get(node.id) === transcript.last_message) return;
-        const messages = useMeshRooms.getState().rooms[meshId]?.messages ?? [];
-        let latestText: string | undefined;
-        for (let i = messages.length - 1; i >= 0; i -= 1) {
-          const message = messages[i];
-          if (message.nodeId === node.id && message.id.startsWith('transcript/')) {
-            latestText = message.text;
-            break;
-          }
-        }
-        if (latestText === transcript.last_message) {
-          lastSeen.set(node.id, transcript.last_message);
-          return;
-        }
+        if (lastSeen.get(node.id) === lastMessage) return;
         const at = transcript.updated_at_ms ?? glance.observed_at_ms;
-        lastSeen.set(node.id, transcript.last_message);
-        postMessage(meshId, { id: `transcript/${node.id}/${at}`, at: glance.observed_at_ms, author: node.name,
-          nodeId: node.id, kind: 'node', event: 'transcript', text: transcript.last_message });
+        await inRoom(meshId, (room, post) => {
+          let latestText: string | undefined;
+          for (let i = room.length - 1; i >= 0; i -= 1) {
+            const message = room[i];
+            if (message.nodeId === node.id && message.id.startsWith('transcript/')) {
+              latestText = message.text;
+              break;
+            }
+          }
+          if (latestText === lastMessage) return;
+          return post({ id: `transcript/${node.id}/${at}`, at: glance.observed_at_ms, author: node.name,
+            nodeId: node.id, kind: 'node', event: 'transcript', text: lastMessage });
+        });
+        lastSeen.set(node.id, lastMessage);
       } catch { return; }
     }
     async function reportOpenPr(node: AgentNode) {

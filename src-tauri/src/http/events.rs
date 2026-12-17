@@ -56,6 +56,15 @@ pub enum EventMsg {
     /// and the wire shape is unchanged.
     #[serde(rename = "agent-lifecycle")]
     LifecycleChanged(Box<crate::agent::session_lifecycle::LifecycleChangedPayload>),
+    #[serde(rename = "mesh-room-updated")]
+    MeshRoomUpdated {
+        #[ts(as = "i32")]
+        mesh_id: i64,
+    },
+    #[serde(rename = "companion-task-updated")]
+    CompanionTaskUpdated {
+        task: Box<crate::companion::CompanionTask>,
+    },
 }
 
 static EVENTS_CHANNEL: OnceLock<broadcast::Sender<EventMsg>> = OnceLock::new();

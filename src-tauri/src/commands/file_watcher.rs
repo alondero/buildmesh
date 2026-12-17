@@ -7,19 +7,73 @@ use crate::services::fs_watch::change_watcher_config;
 use notify::{Event, RecommendedWatcher, RecursiveMode, Watcher};
 use std::collections::HashMap;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender};
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use tauri::command;
 
-static WATCHERS: once_cell::sync::Lazy<Arc<Mutex<HashMap<i64, RecommendedWatcher>>>> =
-    once_cell::sync::Lazy::new(|| Arc::new(Mutex::new(HashMap::new())));
+static WATCHERS: once_cell::sync::Lazy<WatchRegistry<RecommendedWatcher>> =
+    once_cell::sync::Lazy::new(WatchRegistry::new);
 
-/// Number of agent nodes currently being watched — the per-node recursive
-/// watcher gauge read by the diagnostics sampler. Reads the live map length so
-/// it can't drift from a separate counter; a poisoned lock reads as 0 rather
-/// than panicking the sampler.
+struct WatchRegistry<W> {
+    state: Mutex<WatchRegistryState<W>>,
+}
+
+struct WatchRegistryState<W> {
+    next_ticket: u64,
+    wanted: HashMap<i64, u64>,
+    active: HashMap<i64, W>,
+}
+
+impl<W> WatchRegistry<W> {
+    fn new() -> Self {
+        Self {
+            state: Mutex::new(WatchRegistryState {
+                next_ticket: 0,
+                wanted: HashMap::new(),
+                active: HashMap::new(),
+            }),
+        }
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, WatchRegistryState<W>> {
+        self.state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn begin(&self, node_id: i64) -> u64 {
+        let mut state = self.lock();
+        state.next_ticket += 1;
+        let ticket = state.next_ticket;
+        state.wanted.insert(node_id, ticket);
+        ticket
+    }
+
+    fn is_current(&self, node_id: i64, ticket: u64) -> bool {
+        self.lock().wanted.get(&node_id) == Some(&ticket)
+    }
+
+    fn install(&self, node_id: i64, ticket: u64, watcher: W) -> Result<Option<W>, W> {
+        let mut state = self.lock();
+        if state.wanted.get(&node_id) != Some(&ticket) {
+            return Err(watcher);
+        }
+        Ok(state.active.insert(node_id, watcher))
+    }
+
+    fn remove(&self, node_id: i64) -> Option<W> {
+        let mut state = self.lock();
+        state.wanted.remove(&node_id);
+        state.active.remove(&node_id)
+    }
+
+    fn len(&self) -> usize {
+        self.lock().active.len()
+    }
+}
+
 pub fn active_watcher_count() -> usize {
-    WATCHERS.lock().map(|m| m.len()).unwrap_or(0)
+    WATCHERS.len()
 }
 
 /// Minimum spacing between `git-changed` emits while filesystem events keep
@@ -93,6 +147,31 @@ pub(crate) fn run_coalescer(rx: Receiver<()>, quiet_gap: Duration, mut emit: imp
 /// Start watching an agent node's worktree for file changes
 #[command]
 pub fn watch_agent_node(node_id: i64, app_handle: tauri::AppHandle) -> Result<(), String> {
+    let ticket = WATCHERS.begin(node_id);
+    tauri::async_runtime::spawn(async move {
+        let started = crate::commands::run_blocking("watch_agent_node", move || {
+            let setup = std::time::Instant::now();
+            let result = start_watching(node_id, ticket, app_handle);
+            crate::diagnostics::slow::warn_at(
+                crate::diagnostics::slow::Operation::FileWatchSetup,
+                std::panic::Location::caller(),
+                setup.elapsed(),
+                format_args!("node_id={node_id}"),
+            );
+            result
+        })
+        .await;
+        if let Err(error) = started {
+            tracing::warn!(node_id, %error, "file watcher setup failed");
+        }
+    });
+    Ok(())
+}
+
+fn start_watching(node_id: i64, ticket: u64, app_handle: tauri::AppHandle) -> Result<(), String> {
+    if !WATCHERS.is_current(node_id, ticket) {
+        return Ok(());
+    }
     let node = db::get_agent_node_by_id(node_id).map_err(|e| e.to_string())?;
     // The directory actually watched: the canonical Node Working Directory
     // (host form), which gates on `use_worktree` and trims the name. Using the
@@ -150,10 +229,16 @@ pub fn watch_agent_node(node_id: i64, app_handle: tauri::AppHandle) -> Result<()
     .map_err(|e| e.to_string())?;
 
     let path = std::path::Path::new(&watch_path);
-    if path.exists() {
+    let watching = path.exists();
+    if watching {
         watcher
             .watch(path, RecursiveMode::Recursive)
             .map_err(|e| e.to_string())?;
+    }
+    if WATCHERS.install(node_id, ticket, watcher).is_err() {
+        return Ok(());
+    }
+    if watching {
         // Emit an immediate GIT_CHANGED so any pre-existing uncommitted changes
         // are reflected without waiting for the next file write.
         crate::diagnostics::record_git_changed_emit();
@@ -166,17 +251,13 @@ pub fn watch_agent_node(node_id: i64, app_handle: tauri::AppHandle) -> Result<()
         );
     }
 
-    let mut watchers = WATCHERS.lock().unwrap();
-    watchers.insert(node_id, watcher);
-
     Ok(())
 }
 
 /// Stop watching an agent node
 #[command]
 pub fn unwatch_agent_node(node_id: i64) -> Result<(), String> {
-    let mut watchers = WATCHERS.lock().unwrap();
-    watchers.remove(&node_id);
+    WATCHERS.remove(node_id);
     Ok(())
 }
 
@@ -391,3 +472,7 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "file_watcher_registry_tests.rs"]
+mod registry_tests;

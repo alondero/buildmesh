@@ -401,7 +401,22 @@ if "$DETACH"; then
 fi
 
 # 6. Verify via log
-sleep 3
+DEADLINE=$((SECONDS + READINESS_TIMEOUT_SECONDS))
+while [ "$SECONDS" -lt "$DEADLINE" ]; do
+  if [ -f "$LOG_PATH" ]; then
+    SKIP_LINES=$BEFORE_LINES
+    if [ "$(wc -l < "$LOG_PATH")" -lt "$SKIP_LINES" ] || [ "$(head -n 1 "$LOG_PATH")" != "$BEFORE_FIRST_LINE" ]; then SKIP_LINES=0; fi
+    if tail -n +$((SKIP_LINES + 1)) "$LOG_PATH" | grep -qi 'started\|ready'; then break; fi
+  fi
+  panicked=0
+  for entry in "panic.log:$BEFORE_PANIC_LINES" "panic_early.log:$BEFORE_PANIC_EARLY_LINES"; do
+    path="$LOG_DIR/${entry%%:*}"
+    before_count="${entry##*:}"
+    if [ -f "$path" ] && [ "$(wc -l < "$path")" -gt "$before_count" ]; then panicked=1; break; fi
+  done
+  if [ "$panicked" = 1 ] || ! pid_alive "$PID"; then break; fi
+  sleep 0.1
+done
 
 # Panic-fast-fail (issue #158): a panic-only crash writes to panic.log /
 # panic_early.log but never reaches "started|ready" in buildmesh.log, so

@@ -1,6 +1,7 @@
 use super::*;
 use crate::agent::capabilities::{
-    ResolvedAgentConfig, PERMISSION_MODE_PROMPT, PERMISSION_MODE_UNATTENDED,
+    ResolvedAgentConfig, DISPLAY_MODE_FULLSCREEN, DISPLAY_MODE_INLINE, PERMISSION_MODE_PROMPT,
+    PERMISSION_MODE_UNATTENDED,
 };
 use crate::agent::launch::{HarnessLaunchInput, SessionIdModeRef};
 use crate::models::EnvType;
@@ -12,6 +13,7 @@ fn prompted_launch_keeps_settings_before_the_positional_prompt() {
         effort: Some("high".into()),
         extra_args: Some("--verbose".into()),
         permission_mode: Some(PERMISSION_MODE_PROMPT.into()),
+        display_mode: None,
         agent: None,
     };
     for platform in [Platform::Windows, Platform::Macos, Platform::Linux] {
@@ -39,6 +41,7 @@ fn prompted_launch_keeps_settings_before_the_positional_prompt() {
                 SessionIdModeRef::Resume { id, .. } => expected.extend(["--resume", id]),
                 SessionIdModeRef::None => {}
             }
+            expected.extend(["--settings", r#"{"tui":"fullscreen"}"#]);
             expected.extend(["--model", "sonnet", "--effort", "high", "--verbose"]);
             expected.extend([
                 "--",
@@ -77,6 +80,7 @@ fn permission_mode_changes_argv_of_next_spawn() {
             effort: None,
             extra_args: None,
             permission_mode: mode.map(str::to_string),
+            display_mode: None,
             agent: None,
         };
         let input = HarnessLaunchInput {
@@ -120,5 +124,57 @@ fn permission_mode_changes_argv_of_next_spawn() {
     assert_eq!(
         ANTHROPIC.descriptor().default_permission_mode().as_deref(),
         Some(PERMISSION_MODE_UNATTENDED)
+    );
+}
+
+fn prepared_argv_for_display(mode: Option<&str>) -> Vec<String> {
+    let config = ResolvedAgentConfig {
+        display_mode: mode.map(str::to_string),
+        ..Default::default()
+    };
+    ANTHROPIC
+        .prepare_launch(HarnessLaunchInput {
+            routing: None,
+            node_id: None,
+            platform: Platform::Windows,
+            runtime: EnvType::Windows,
+            session: SessionIdModeRef::None,
+            config: &config,
+            prefill: None,
+            sandbox: false,
+        })
+        .recipe
+        .base_args
+}
+
+fn tui_setting(argv: &[String]) -> Option<&str> {
+    let at = argv.iter().position(|a| a == "--settings")?;
+    argv.get(at + 1).map(String::as_str)
+}
+
+#[test]
+fn display_mode_selects_claude_code_renderer() {
+    assert_eq!(
+        tui_setting(&prepared_argv_for_display(None)),
+        Some(r#"{"tui":"fullscreen"}"#),
+        "a launch with no stored display mode must use the fullscreen renderer"
+    );
+    assert_eq!(
+        tui_setting(&prepared_argv_for_display(Some(DISPLAY_MODE_FULLSCREEN))),
+        Some(r#"{"tui":"fullscreen"}"#)
+    );
+    assert_eq!(
+        tui_setting(&prepared_argv_for_display(Some(DISPLAY_MODE_INLINE))),
+        Some(r#"{"tui":"default"}"#),
+        "the inline display mode must select Claude Code's default renderer"
+    );
+    let modes = &ANTHROPIC.descriptor().display_modes;
+    assert_eq!(
+        modes.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(),
+        [DISPLAY_MODE_FULLSCREEN, DISPLAY_MODE_INLINE]
+    );
+    assert_eq!(
+        ANTHROPIC.descriptor().default_display_mode().as_deref(),
+        Some(DISPLAY_MODE_FULLSCREEN)
     );
 }

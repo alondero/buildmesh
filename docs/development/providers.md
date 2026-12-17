@@ -730,6 +730,16 @@ handovers to new nodes, and prompted creates, including saved provider routes.
 The option terminator keeps a selection starting with `-` out of CLI option
 parsing. Launches without an initial prompt still open an idle composer.
 
+Antigravity's `--prompt-interactive` also runs its prompt as the first turn
+(verified live against agy 1.5.32: the prompt was answered with no Enter
+sent). Before agy declared it, Circuits treated that turn as a staged draft:
+the Prefilled readiness gate waited for the echoed prompt plus quiet output,
+which arrives only when the turn ends, then sent up to three Enters to an
+empty composer. With no acknowledgement the step parked Unverified and the
+node was marked awaiting input while the agent was working or waiting on
+background work (node 8488, run 1389); a turn longer than the 300-second
+readiness budget failed as "startup did not become ready" instead.
+
 The adapter's `prefill_auto_submits` declares this submission behavior to
 `initial_prompt_delivery`. Circuit launches use `AutoSubmit` to carry the
 prompt in `SpawnIntent::Loop` without scheduling the staged-prefill Enter

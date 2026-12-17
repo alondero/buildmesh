@@ -31,6 +31,12 @@ pub struct GitBranchResponse {
     pub branch: String,
 }
 
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, ts_rs::TS)]
+#[ts(export, export_to = "MeshGitHubUrl.ts")]
+pub struct MeshGitHubUrl {
+    pub url: Option<String>,
+}
+
 /// Whether the GitHub CLI is authenticated on the desktop.
 ///
 /// A typed body rather than an anonymous JSON literal, so the canonical
@@ -150,6 +156,27 @@ pub async fn diff(req: &ParsedRequest) -> Response {
     }
 }
 
+pub async fn github_url(req: &ParsedRequest) -> Response {
+    let mesh_id = req.id0();
+    let resolved = crate::blocking::run_blocking_typed("http_mesh_github_url", move || {
+        match ReadOutcome::<crate::models::Mesh>::absent_or_unavailable(db::get_mesh_by_id(mesh_id))
+        {
+            ReadOutcome::Present(mesh) => Ok(
+                crate::services::github::repository::github_url_for_mesh(&mesh),
+            ),
+            other => Err(other
+                .failure()
+                .expect("a non-Present outcome has a failure")),
+        }
+    })
+    .await;
+    match resolved {
+        Ok(Ok(url)) => serialized_or_500("200 OK", &MeshGitHubUrl { url }),
+        Ok(Err(e)) => Response::json_error("500 Internal Server Error", &e),
+        Err(failure) => read_response(&failure, "Mesh not found"),
+    }
+}
+
 /// `GET /api/gh/auth` — whether `gh auth status` is happy on this host.
 /// Used to gate the mobile "Create PR" button.
 pub async fn gh_auth(_req: &ParsedRequest) -> Response {
@@ -159,3 +186,7 @@ pub async fn gh_auth(_req: &ParsedRequest) -> Response {
     let body = serde_json::to_string(&GitHubAuthStatus { ok }).unwrap_or_else(|_| "{}".to_string());
     Response::json("200 OK", body)
 }
+
+#[cfg(test)]
+#[path = "git_tests.rs"]
+mod tests;

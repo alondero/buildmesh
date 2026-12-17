@@ -135,6 +135,8 @@ class WireContractTest {
             MobileWireFixtures.obj("pull_spawn_request_mesh_default"),
             pullSpawnBody(pr, null),
         )
+        assertFalse(pullSpawnBody(pr, null).containsKey("confirm_shared_branch"))
+        assertEquals(JsonPrimitive(true), pullSpawnBody(pr, null, confirmSharedBranch = true)["confirm_shared_branch"])
     }
 
     // A mesh's own default names its row; otherwise the app-wide default the

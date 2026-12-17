@@ -33,11 +33,6 @@ async fn send_with_body(path: &str, headers: &str, body: &[u8]) -> Response {
 }
 
 #[tokio::test]
-// The guard must span the whole test: it is what keeps these tests from
-// sharing the process-global database concurrently, and the handlers
-// below await while it is held. Holding a lock across an await is the
-// intent here, not an oversight.
-#[allow(clippy::await_holding_lock)]
 async fn pairing_refresh_and_revocation_cross_the_real_router() {
     let _serial = shared_db();
     let root = {
@@ -133,11 +128,6 @@ async fn pairing_refresh_and_revocation_cross_the_real_router() {
 }
 
 #[tokio::test]
-// The guard must span the whole test: it is what keeps these tests from
-// sharing the process-global database concurrently, and the handlers
-// below await while it is held. Holding a lock across an await is the
-// intent here, not an oversight.
-#[allow(clippy::await_holding_lock)]
 async fn an_expired_device_session_can_no_longer_refresh() {
     // Issue #589: the expiry sweep deletes a device session that has not
     // authenticated for the idle window, and the swept token stops
@@ -182,11 +172,6 @@ async fn an_expired_device_session_can_no_longer_refresh() {
 }
 
 #[tokio::test]
-// The guard must span the whole test: it is what keeps these tests from
-// sharing the process-global database concurrently, and the handlers
-// below await while it is held. Holding a lock across an await is the
-// intent here, not an oversight.
-#[allow(clippy::await_holding_lock)]
 async fn a_minted_ticket_is_bound_to_the_device_that_presented_the_credential() {
     // Issue #589: the mint resolves the role and the device id in ONE
     // credential walk, so the ticket it binds is the device the request
@@ -237,11 +222,6 @@ async fn a_minted_ticket_is_bound_to_the_device_that_presented_the_credential() 
 }
 
 #[tokio::test]
-// The guard must span the whole test: it is what keeps these tests from
-// sharing the process-global database concurrently, and the handlers
-// below await while it is held. Holding a lock across an await is the
-// intent here, not an oversight.
-#[allow(clippy::await_holding_lock)]
 async fn cross_origin_pairing_is_rejected_before_consuming_the_invitation() {
     let _serial = shared_db();
     let ticket = crate::http::pairing::mint();

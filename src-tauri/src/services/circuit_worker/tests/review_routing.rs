@@ -712,3 +712,37 @@ fn review_handoff_repeats_feedback_until_explicit_approval_for_new_and_saved_pre
         }
     }
 }
+
+#[test]
+fn reviewer_prompts_ask_for_the_harness_content_tree_after_the_required_first_line() {
+    for graph in [
+        CircuitGraph::agent_review(None, None, 3),
+        CircuitGraph::issue_driven_autopilot_review("ready-for-agent"),
+    ] {
+        let mut view = RunView {
+            run_id: 1,
+            state: RunState::Running,
+            graph,
+            context: CircuitContext::new(),
+            steps: vec![],
+        };
+        view.context.set("source.review_preset", "1");
+        view.context
+            .set("pr.url", "https://github.com/example/buildmesh/pull/1");
+        for role in ["reviewer", "re_review"] {
+            let prompt = report_contract::prompt(&view, role, "Review the change");
+            assert!(
+                prompt.contains("npm run harness -- review --show"),
+                "{role}: {prompt}"
+            );
+            assert!(
+                prompt.contains("Reviewed content tree: <currentContentTree>"),
+                "{role}: {prompt}"
+            );
+            assert!(
+                prompt.contains("after any line your report must begin with"),
+                "{role}: {prompt}"
+            );
+        }
+    }
+}

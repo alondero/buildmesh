@@ -1,13 +1,10 @@
-import { memo, useMemo, useState, type ReactNode } from 'react';
+import { Children, isValidElement, memo, useMemo, type ReactNode } from 'react';
 import ReactMarkdown, { defaultUrlTransform, type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { openUrl } from '@tauri-apps/plugin-opener';
 import { BUILDMESH_LINK, followBuildmeshLink } from '../../CommandOmnibar/CompanionResponse';
 import { SafeLink } from '../../shared/SafeLink';
-import { openInEditor } from '../../../lib/tauri/files';
-import { formatError } from '../../../lib/errorUtils';
-import { addToast } from '../../../stores/toastStore';
-import { filePathFromCode, filePathFromLink, findIssueReferences, isWebUrl, resolveChatPath } from './chatText';
+import { fileName, fileReference, findIssueReferences, isImagePath, isWebUrl, resolveChatPath, type FileReference } from './chatText';
+import { FileButton, LocalImage, WebImage, type ChatFileSource } from './ChatMedia';
 
 interface MarkdownNode {
   type: string;
@@ -42,69 +39,73 @@ function remarkIssueReferences(githubUrl: string) {
   return () => (tree: MarkdownNode) => { visit(tree); };
 }
 
-function openFile(path: string, basePath: string | undefined) {
-  const resolved = resolveChatPath(path, basePath);
-  if (!resolved) {
-    addToast('Mesh Chat', `${path} is outside this node's checkout, so it is not opened from chat.`, 'info');
-    return;
-  }
-  openInEditor(resolved).catch(error => addToast('Mesh Chat', formatError(error), 'error'));
+function textOf(children: ReactNode): string {
+  return Children.toArray(children).map(child => {
+    if (typeof child === 'string' || typeof child === 'number') return String(child);
+    if (isValidElement<{ children?: ReactNode }>(child)) return textOf(child.props.children);
+    return '';
+  }).join('');
 }
 
-function FileButton({ path, basePath, children }: { path: string; basePath?: string; children: ReactNode }) {
-  return <button type="button" title={`Open ${path}`} onClick={() => openFile(path, basePath)}
-    className="min-h-6 rounded-sm bg-bg-card px-1 font-mono text-meta text-text-primary underline decoration-border-strong underline-offset-2 hover:bg-bg-card-hover hover:decoration-text-secondary">
-    {children}
-  </button>;
-}
-
-function ChatImage({ src, alt }: { src?: string; alt?: string }) {
-  const [failed, setFailed] = useState(false);
-  if (!src || !/^https?:/i.test(src)) return <span className="text-text-muted">[{alt || 'image'}]</span>;
-  if (failed) return <SafeLink url={src} external className="text-text-primary underline decoration-border-strong underline-offset-2">{alt || src}</SafeLink>;
-  return <button type="button" title="Open image in browser" aria-label={alt ? `Open image: ${alt}` : 'Open image'}
-    onClick={() => { openUrl(src).catch(console.error); }}
-    className="my-1 block min-h-8 min-w-[64px] max-w-full overflow-hidden rounded-md border border-border-default bg-bg-card text-meta text-text-secondary hover:border-border-strong">
-    <img src={src} alt={alt ?? ''} loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)}
-      className="block max-h-[320px] max-w-full object-contain" />
-  </button>;
+function confined(reference: FileReference | null, basePath: string | undefined): FileReference | null {
+  return reference && resolveChatPath(reference.path, basePath) ? reference : null;
 }
 
 export interface ChatMarkdownProps {
   text: string;
   meshId: number;
+  nodeId?: number | null;
   basePath?: string;
   githubUrl?: string | null;
 }
 
-function ChatMarkdown({ text, meshId, basePath, githubUrl }: ChatMarkdownProps) {
+function ChatMarkdown({ text, meshId, nodeId = null, basePath, githubUrl }: ChatMarkdownProps) {
   const plugins = useMemo(() => githubUrl ? [remarkGfm, remarkIssueReferences(githubUrl)] : [remarkGfm], [githubUrl]);
-  const components = useMemo<Components>(() => ({
-    a: ({ href, children }) => {
-      if (!href) return <span>{children}</span>;
-      if (BUILDMESH_LINK.test(href)) {
-        return <button type="button" className="min-h-6 text-accent-violet-strong underline underline-offset-2"
-          onClick={() => { followBuildmeshLink(href, meshId); }}>{children}</button>;
-      }
-      if (isWebUrl(href)) {
-        return <SafeLink url={href} title={href} className="text-text-primary underline decoration-border-strong underline-offset-2 hover:decoration-text-secondary">{children}</SafeLink>;
-      }
-      if (href.startsWith('#')) return <span>{children}</span>;
-      const path = filePathFromLink(href);
-      return path && basePath ? <FileButton path={path} basePath={basePath}>{children}</FileButton> : <span>{children}</span>;
-    },
-    img: ({ src, alt }) => <ChatImage src={typeof src === 'string' ? src : undefined} alt={alt} />,
-    code: ({ className, children }) => {
-      const value = String(children ?? '');
-      const block = /language-/.test(className ?? '') || value.includes('\n');
-      if (block) return <code className={className}>{children}</code>;
-      const path = filePathFromCode(value);
-      if (path && basePath) return <FileButton path={path} basePath={basePath}>{children}</FileButton>;
-      return <code className="rounded-sm bg-bg-card px-1 font-mono text-meta text-text-primary">{children}</code>;
-    },
-    pre: ({ children }) => <pre className="my-1 max-h-[320px] overflow-auto rounded-md border border-border-subtle bg-bg-input p-2 font-mono text-meta text-text-primary">{children}</pre>,
-    table: ({ children }) => <div className="my-1 max-w-full overflow-x-auto"><table>{children}</table></div>,
-  }), [meshId, basePath]);
+  const components = useMemo<Components>(() => {
+    const source: ChatFileSource = { meshId, nodeId };
+    return {
+      a: ({ href, children }) => {
+        if (!href) return <span>{children}</span>;
+        if (BUILDMESH_LINK.test(href)) {
+          return <button type="button" className="min-h-6 text-accent-violet-strong underline underline-offset-2"
+            onClick={() => { followBuildmeshLink(href, meshId); }}>{children}</button>;
+        }
+        if (isWebUrl(href)) {
+          return <SafeLink url={href} title={href} className="text-text-primary underline decoration-border-strong underline-offset-2 hover:decoration-text-secondary">{children}</SafeLink>;
+        }
+        if (href.startsWith('#')) return <span>{children}</span>;
+        const reference = confined(fileReference(href, { link: true }), basePath);
+        if (!reference) return <span>{children}</span>;
+        if (isImagePath(reference.path)) return <LocalImage source={source} path={reference.path} alt={textOf(children) || undefined} label={children} />;
+        return <FileButton source={source} path={reference.path} line={reference.line}>{children}</FileButton>;
+      },
+      img: ({ src, alt }) => {
+        const url = typeof src === 'string' ? src : '';
+        if (/^https?:/i.test(url)) return <WebImage src={url} alt={alt} />;
+        const reference = url ? confined(fileReference(url, { link: true }), basePath) : null;
+        if (reference && isImagePath(reference.path)) return <LocalImage source={source} path={reference.path} alt={alt || undefined} />;
+        return <span className="text-text-muted">[{alt || 'image'}]</span>;
+      },
+      code: ({ className, children }) => {
+        const value = String(children ?? '');
+        const block = /language-/.test(className ?? '') || value.includes('\n');
+        if (block) return <code className={className}>{children}</code>;
+        const reference = basePath ? fileReference(value) : null;
+        const plain = <code title={reference ? `${reference.path} is outside this checkout` : undefined}
+          className="rounded-sm bg-bg-card px-1 font-mono text-meta text-text-primary">{children}</code>;
+        if (reference && confined(reference, basePath)) {
+          if (isImagePath(reference.path)) {
+            return <LocalImage source={source} path={reference.path} alt={fileName(reference.path)}
+              label={<code className="rounded-sm bg-bg-card px-1 font-mono text-meta text-text-primary">{children}</code>} />;
+          }
+          return <FileButton source={source} path={reference.path} line={reference.line}>{children}</FileButton>;
+        }
+        return plain;
+      },
+      pre: ({ children }) => <pre className="my-1 max-h-[320px] overflow-auto rounded-md border border-border-subtle bg-bg-input p-2 font-mono text-meta text-text-primary">{children}</pre>,
+      table: ({ children }) => <div className="my-1 max-w-full overflow-x-auto"><table>{children}</table></div>,
+    };
+  }, [meshId, nodeId, basePath]);
   return <div className="chat-markdown min-w-0 break-words">
     <ReactMarkdown remarkPlugins={plugins} urlTransform={url => BUILDMESH_LINK.test(url) ? url : defaultUrlTransform(url)}
       components={components}>{text}</ReactMarkdown>

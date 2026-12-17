@@ -94,3 +94,5 @@ Use the next numeric filename and include:
 - [0073: Worktree Environment — a port block, variables and a setup command per Worktree Node](0073-worktree-environment.md)
 
 - [0074: Freebuff runs only as its own official client, with a person typing every prompt](0074-freebuff-runs-only-as-its-own-official-client.md)
+
+- [0075: Mesh Chat reads files only inside the authoring checkout and opens them only in the External editor](0075-chat-files-stay-inside-the-authoring-checkout.md)

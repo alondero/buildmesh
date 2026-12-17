@@ -19,6 +19,18 @@ retry from the page. A last-known provider reading retains its own timestamp,
 independent of the time the phone requested it. Older desktops need updating
 to supply this route.
 
+Both phone clients render the meters like the desktop Usage tab. Each meter's
+reset is a clock chip beside its percentage in the right-hand value cluster,
+showing the bare countdown (`3h 12m`, `<1m`) with the full countdown and local
+reset time in its accessible name; it ticks each minute and disappears once the
+reset passes or is unparsable, and an amount meter without a percentage places
+the chip on its own row. Each bar carries the vertical period pace tick
+("Period N% elapsed"), hidden when the label's period or reset is unknown.
+Amounts format 3-letter currencies as a prefix, a wallet hides a zero remaining
+row, a balance with zero remaining and no monthly spend adds no rows, and
+last-known readings use relative age. `UsageFormat.kt` mirrors the desktop
+`src/lib/time.ts` and `src/lib/usagePace.ts` helpers for the Android client.
+
 ## Node Glance on the phone
 
 Both phone clients open a node with a **Right now** summary of what the agent
@@ -563,8 +575,13 @@ exists. The body is `{title, provider?, configuration_id?}`. Omitting both launc
 fields means the mesh default, and unknown fields, such as the retired issue
 `body`, are rejected with 400. `POST /api/meshes/{id}/pulls/{n}/spawn` is the PR
 probe's `create_pr_node`, taking `{title, head_ref, head_sha?, head_repo_owner?,
-head_repo_clone_url?, provider?, configuration_id?}`. Both routes build the
+head_repo_clone_url?, provider?, configuration_id?, confirm_shared_branch?}`. Both routes build the
 prompt on the desktop from the user's template, so the phone never sends one.
+When the PR head branch already has a non-archived PR-attached node in the same
+repository, an unconfirmed spawn answers 409 with the stable
+`shared-active-branch:` prefix. The web and Android clients show a separate
+branch-sharing confirmation and retry once with `confirm_shared_branch: true`;
+declining leaves no node behind.
 
 On the web client, the launch is the desktop's **split button** (issue #2385),
 the same shape the Android client and the desktop sidebar use (see
@@ -797,6 +814,11 @@ instrumentation dispatcher read those fixtures instead of inline strings.
   travels as `configuration_id` beside its Spawn Option, a proxied option has
   no configuration of its own, and the mesh default sends neither — three
   different bodies on the same route, each with its own fixture.
+- **The Mesh Chat bodies are in the set.** `room_messages`,
+  `room_send_request`, `room_send_outcome`, `companion_task`,
+  `companion_respond_request` and `mesh_github_url` are derived from the Rust
+  types the room, Companion and GitHub-URL routes send, and the Android client's
+  tests read them.
 - **Scenario data stays a scenario.** The canonical fixture is one sample; a
   test that needs a truncated feed or a mergeable pull request overlays its own
   values on the fixture's envelope, so the key set still comes from the Rust

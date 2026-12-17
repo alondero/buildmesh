@@ -34,6 +34,13 @@ React surfaces read that answer through `useScope` (`src/hooks/useScope.ts`). Th
   per device, and never moves backwards. It advances only while the
   conversation is at the bottom of a visible window, and the sidebar badge
   loads a Mesh's saved room itself, so it does not depend on chat being opened.
+  Local images and file previews in messages come from
+  `commands/chat_files.rs`: `read_chat_image`, `read_chat_file_preview` and
+  `open_chat_file_in_editor` take the Mesh, the authoring node (or none for
+  user and Companion messages) and the path, resolve the checkout from the
+  database, and confine the path to it after resolving `..` and links. Images
+  reach the renderer as `blob:` URLs; files open only through the External
+  editor preference. See [ADR 0075](../adr/0075-chat-files-stay-inside-the-authoring-checkout.md).
 - **all** — Every loaded node, across every mesh. All Nodes carries a one-way invariant: `viewMode === 'all'` requires `selectedMeshId === null`. `setViewMode` enforces this transition directly so callers remain side-effect-free.
 Search and the provider/status filters narrow the chosen Mesh, Pinned, or All Nodes scope. The title bar keeps that scope visible and offers search and reset. Grid sorting offers manual order, name, status, creation time, and last active. Last active orders by `status_changed_at` — the node's latest status transition — and uses `created_at` for rows that predate the column; ties keep manual position order. Single preserves the grid scope and filters it was entered from. Ctrl/Cmd+F returns from Single to that grid and focuses search; Ctrl/Cmd+Alt+G cycles Mesh, Pinned, and All Nodes.
 

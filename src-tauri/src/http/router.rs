@@ -265,6 +265,11 @@ enum Handler {
     LaunchConfigurationDelete,
     LaunchConfigurationReorder,
     ApiMeshes,
+    MeshRoomList,
+    MeshRoomSend,
+    MeshGitHubUrl,
+    CompanionActive,
+    CompanionAction,
 }
 
 struct Route {
@@ -556,6 +561,50 @@ const ROUTES: &[Route] = &[
         scope: RouteScope::Admin,
         body: BodyPolicy::Cap(1024),
         handler: Handler::NodeStartReview,
+    },
+    Route {
+        method: "GET",
+        m: RouteMatch::OneId {
+            prefix: "/api/meshes/",
+            suffix: "/room",
+        },
+        scope: RouteScope::Admin,
+        body: BodyPolicy::None,
+        handler: Handler::MeshRoomList,
+    },
+    Route {
+        method: "POST",
+        m: RouteMatch::OneId {
+            prefix: "/api/meshes/",
+            suffix: "/room/messages",
+        },
+        scope: RouteScope::Admin,
+        body: BodyPolicy::Cap(128 * 1024),
+        handler: Handler::MeshRoomSend,
+    },
+    Route {
+        method: "GET",
+        m: RouteMatch::OneId {
+            prefix: "/api/meshes/",
+            suffix: "/github-url",
+        },
+        scope: RouteScope::Admin,
+        body: BodyPolicy::None,
+        handler: Handler::MeshGitHubUrl,
+    },
+    Route {
+        method: "GET",
+        m: RouteMatch::Exact("/api/companion"),
+        scope: RouteScope::Admin,
+        body: BodyPolicy::None,
+        handler: Handler::CompanionActive,
+    },
+    Route {
+        method: "POST",
+        m: RouteMatch::Prefix("/api/companion/"),
+        scope: RouteScope::Admin,
+        body: BodyPolicy::Cap(4 * 1024),
+        handler: Handler::CompanionAction,
     },
     Route {
         method: "GET",
@@ -1012,6 +1061,11 @@ async fn run_handler(
             Http(routes::launch_configurations::reorder(req).await)
         }
         Handler::ApiMeshes => Http(routes::meshes::list(req).await),
+        Handler::MeshRoomList => Http(routes::room::list(req).await),
+        Handler::MeshRoomSend => Http(routes::room::send(req).await),
+        Handler::MeshGitHubUrl => Http(routes::git::github_url(req).await),
+        Handler::CompanionActive => Http(routes::companion::active(req).await),
+        Handler::CompanionAction => Http(routes::companion::action(req).await),
     }
 }
 

@@ -128,6 +128,11 @@ GET /api/meshes/{id}/issue-labels -> Admin
 POST /api/meshes/{mesh_id}/issues/{issue_number}/label -> Admin
 GET /api/nodes/{id}/reviews -> Admin
 POST /api/nodes/{id}/reviews -> Admin
+GET /api/meshes/{id}/room -> Admin
+POST /api/meshes/{id}/room/messages -> Admin
+GET /api/meshes/{id}/github-url -> Admin
+GET /api/companion -> Admin
+POST /api/companion/* -> Admin
 GET /api/circuit-agent-ownerships -> Admin
 GET /api/circuit-runs -> Admin
 POST /api/circuit-runs/{id}/approve -> Admin
