@@ -19,6 +19,18 @@ retry from the page. A last-known provider reading retains its own timestamp,
 independent of the time the phone requested it. Older desktops need updating
 to supply this route.
 
+Both phone clients render the meters like the desktop Usage tab. Each meter's
+reset is a clock chip beside its percentage in the right-hand value cluster,
+showing the bare countdown (`3h 12m`, `<1m`) with the full countdown and local
+reset time in its accessible name; it ticks each minute and disappears once the
+reset passes or is unparsable, and an amount meter without a percentage places
+the chip on its own row. Each bar carries the vertical period pace tick
+("Period N% elapsed"), hidden when the label's period or reset is unknown.
+Amounts format 3-letter currencies as a prefix, a wallet hides a zero remaining
+row, a balance with zero remaining and no monthly spend adds no rows, and
+last-known readings use relative age. `UsageFormat.kt` mirrors the desktop
+`src/lib/time.ts` and `src/lib/usagePace.ts` helpers for the Android client.
+
 ## Node Glance on the phone
 
 Both phone clients open a node with a **Right now** summary of what the agent

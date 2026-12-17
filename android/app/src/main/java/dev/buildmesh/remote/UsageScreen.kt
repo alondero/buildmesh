@@ -1,15 +1,27 @@
 package dev.buildmesh.remote
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -21,9 +33,10 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.roundToInt
 
 private fun JsonObject.decimal(key: String) = (this[key] as? JsonPrimitive)?.doubleOrNull
-private fun amount(value: Double, unit: String) = String.format(Locale.getDefault(), "%.2f %s", value, unit)
+private fun JsonObject.optionalText(key: String) = text(key).ifEmpty { null }
 private fun usageTime(value: String): String = runCatching {
     DateTimeFormatter.ofLocalizedDateTime(java.time.format.FormatStyle.SHORT)
         .withLocale(Locale.getDefault()).withZone(ZoneId.systemDefault()).format(Instant.parse(value))
@@ -92,41 +105,131 @@ fun UsageScreen(api: BuildmeshApi, vm: BuildmeshViewModel) {
 }
 
 @Composable
-private fun RowScope.UsageValue(text: String, color: Color = MeshColors.text) {
-    Text(text, style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
-        color = color, textAlign = TextAlign.End, modifier = Modifier.weight(1f, fill = false))
+private fun UsageResetChip(resetsAt: String?, modifier: Modifier = Modifier) {
+    if (resetsAt.isNullOrEmpty()) return
+    var now by remember(resetsAt) { mutableLongStateOf(System.currentTimeMillis()) }
+    val duration = formatUsageResetDuration(resetsAt, now) ?: return
+    val countdown = formatUsageResetCountdown(resetsAt, now) ?: return
+    val resetMs = parseUsageInstantMs(resetsAt) ?: return
+    LaunchedEffect(resetsAt, duration) {
+        delay(((resetMs - now) % 60_000L) + 1L)
+        now = System.currentTimeMillis()
+    }
+    val absolute = usageTime(resetsAt)
+    Row(
+        modifier = modifier
+            .testTag("usage-reset")
+            .heightIn(min = 18.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .border(1.dp, MeshColors.borderSubtle, RoundedCornerShape(6.dp))
+            .background(MeshColors.card)
+            .padding(horizontal = 4.dp)
+            .semantics(mergeDescendants = true) { contentDescription = "$countdown, at $absolute" },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        Icon(
+            Icons.Default.Schedule,
+            contentDescription = null,
+            tint = MeshColors.muted,
+            modifier = Modifier.size(10.dp),
+        )
+        Text(
+            duration,
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Normal, fontFeatureSettings = "tnum"),
+            color = MeshColors.muted,
+            maxLines = 1,
+        )
+    }
 }
 
 @Composable
-private fun UsageRow(label: String, value: String) {
+private fun UsageValue(text: String, color: Color = MeshColors.text) {
+    Text(text, style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+        color = color, textAlign = TextAlign.End, maxLines = 1)
+}
+
+@Composable
+private fun UsageRow(label: String, value: String, resetsAt: String? = null, color: Color = MeshColors.text) {
     Row(
         Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
         horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.Top,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, color = MeshColors.secondary, modifier = Modifier.weight(1f))
+        Text(
+            label,
+            color = MeshColors.secondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
         Spacer(Modifier.width(12.dp))
-        UsageValue(value)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            UsageResetChip(resetsAt)
+            UsageValue(value, color)
+        }
     }
 }
 
 @Composable
-private fun UsagePercent(label: String, value: Double?) {
+private fun UsageTrack(percent: Double, color: Color, pace: Double?, showProgress: Boolean) {
+    val progress = (percent / 100.0).toFloat().coerceIn(0f, 1f)
+    BoxWithConstraints(Modifier.fillMaxWidth().height(12.dp), contentAlignment = Alignment.CenterStart) {
+        val track = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)).background(MeshColors.cardHover)
+        Box(
+            if (showProgress) track.semantics { progressBarRangeInfo = ProgressBarRangeInfo(progress, 0f..1f) }
+            else track,
+        ) {
+            Box(Modifier.fillMaxHeight().fillMaxWidth(progress).background(color))
+        }
+        if (pace != null) {
+            val fraction = (pace / 100.0).toFloat().coerceIn(0f, 1f)
+            val label = "Period ${pace.roundToInt()}% elapsed"
+            Box(
+                Modifier
+                    .offset(x = (maxWidth - 2.dp) * fraction)
+                    .width(2.dp)
+                    .height(12.dp)
+                    .testTag("usage-pace-tick")
+                    .clip(RoundedCornerShape(50))
+                    .background(MeshColors.text.copy(alpha = 0.8f))
+                    .semantics { contentDescription = label },
+            )
+        }
+    }
+}
+
+@Composable
+private fun UsagePercent(
+    label: String,
+    value: Double?,
+    resetsAt: String?,
+    pace: Double?,
+    colorize: Boolean = false,
+) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        UsageRow(label, value?.let { String.format(Locale.getDefault(), "%.1f%%", it) } ?: "Unavailable")
-        if (value != null) LinearProgressIndicator(progress = { (value / 100).toFloat().coerceIn(0f, 1f) },
-            modifier = Modifier.fillMaxWidth(), color = when { value > 80 -> MeshColors.red; value > 60 -> MeshColors.amber; else -> MeshColors.accent })
+        UsageRow(
+            label,
+            value?.let { String.format(Locale.US, "%.1f%%", it) } ?: "Unavailable",
+            resetsAt = resetsAt,
+        )
+        val color = if (colorize && value != null) {
+            when {
+                value > 80 -> MeshColors.red
+                value > 60 -> MeshColors.amber
+                else -> MeshColors.accent
+            }
+        } else MeshColors.accent
+        UsageTrack(value ?: 0.0, color, pace, showProgress = value != null)
     }
-}
-
-@Composable
-private fun UsageReset(at: String) {
-    if (at.isNotEmpty()) Text("Resets: ${usageTime(at)}", style = MaterialTheme.typography.bodySmall, color = MeshColors.secondary)
 }
 
 @Composable
 private fun UsageAmountRow(label: String, value: Double?, unit: String) {
-    if (value != null) UsageRow(label, amount(value, unit))
+    if (value != null) UsageRow(label, formatUsageAmount(value, unit))
 }
 
 @Composable
@@ -137,45 +240,82 @@ fun UsageCard(row: JsonObject) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(row.text("name"), style = MaterialTheme.typography.titleMedium)
             when {
-                !meter.flag("usageTracked") -> Text("Usage not tracked")
+                !meter.flag("usageTracked") -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Usage not tracked")
+                    Text("Buildmesh has no usage integration for ${row.text("name")}.",
+                        style = MaterialTheme.typography.bodySmall, color = MeshColors.secondary)
+                }
                 usage == null -> Text("Unable to load usage data")
                 usage.text("error").isNotEmpty() -> Text(usage.text("error"), color = MeshColors.red)
                 !usage.flag("loggedIn") -> Text("Sign in or update credentials on the desktop.")
                 else -> {
+                    val nowMs = System.currentTimeMillis()
                     val windows = usage.arrayAt("windows")
                     windows.forEach { window ->
-                        UsagePercent(window.text("label"), window.decimal("usedPercent"))
-                        UsageReset(window.text("resetsAt"))
+                        val label = window.text("label")
+                        val resetsAt = window.optionalText("resetsAt")
+                        UsagePercent(
+                            label,
+                            window.decimal("usedPercent"),
+                            resetsAt,
+                            getUsageWindowPacePercent(label, resetsAt, nowMs),
+                            colorize = true,
+                        )
                     }
-                    usage.objectAt("balance")?.let { balance ->
-                        UsageAmountRow("Balance remaining", balance.decimal("remaining"), balance.text("currency"))
-                        UsageAmountRow("Spent this month", balance.decimal("monthlySpend"), balance.text("currency"))
+                    val balance = usage.objectAt("balance")
+                    val balanceRemaining = balance?.decimal("remaining")
+                    val balanceSpend = balance?.decimal("monthlySpend")
+                    val balanceVisible = balance != null && (
+                        (balanceRemaining != null && balanceRemaining != 0.0) || balanceSpend != null
+                    )
+                    if (balanceVisible) {
+                        val currency = balance?.text("currency").orEmpty()
+                        if (balanceRemaining != null && balanceRemaining != 0.0) {
+                            UsageAmountRow("Balance remaining", balanceRemaining, currency)
+                        }
+                        if (balanceSpend != null) UsageAmountRow("Spent this month", balanceSpend, currency)
                     }
                     val explicit = usage.arrayAt("meters")
                     explicit.forEach { item ->
                         when (item.text("state")) {
                             "metered", "no_individual_limit" -> item.objectAt("amount")?.let { a ->
                                 val unit = a.text("unit")
+                                val uncapped = item.text("state") == "no_individual_limit"
                                 UsageAmountRow("Amount used", a.decimal("used"), unit)
-                                if (item.text("state") == "no_individual_limit") Text("No individual limit") else {
+                                if (uncapped) Text("No individual limit") else {
                                     UsageAmountRow("Limit", a.decimal("limit"), unit)
                                     UsageAmountRow("Remaining", a.decimal("remaining"), unit)
                                 }
-                                a.decimal("usedPercent")?.let { UsagePercent("Usage", it) }
-                                UsageReset(a.text("resetsAt"))
+                                val usedPercent = a.decimal("usedPercent")
+                                val resetsAt = a.optionalText("resetsAt")
+                                if (usedPercent != null) {
+                                    UsagePercent(
+                                        "Usage",
+                                        usedPercent,
+                                        resetsAt,
+                                        getUsageAmountPacePercent(resetsAt, nowMs),
+                                    )
+                                } else {
+                                    UsageResetChip(resetsAt, Modifier.padding(top = 4.dp))
+                                }
                             }
                             "unlimited" -> UsageRow("Limit", "Unlimited")
                             "managed_externally" -> Text("Managed by ${item.text("platform")}")
                             else -> Text("Unavailable")
                         }
                     }
-                    if (windows.isEmpty() && explicit.isEmpty() && usage.objectAt("balance") == null) Text("Unavailable")
+                    if (windows.isEmpty() && explicit.isEmpty() && !balanceVisible) Text("Unavailable")
                     if (usage.text("detail").isNotEmpty()) Text(usage.text("detail"),
                         style = MaterialTheme.typography.bodySmall, color = MeshColors.secondary)
                 }
             }
-            meter.decimal("cachedAt")?.let { Text("Last known value · ${usageTime(Instant.ofEpochSecond(it.toLong()).toString())}",
-                style = MaterialTheme.typography.bodySmall, color = MeshColors.secondary) }
+            meter.decimal("cachedAt")?.let { cachedAt ->
+                Text(
+                    "Last known value · ${formatUsageRelativeAge((cachedAt * 1000).toLong(), System.currentTimeMillis())}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MeshColors.secondary,
+                )
+            }
         }
     }
 }

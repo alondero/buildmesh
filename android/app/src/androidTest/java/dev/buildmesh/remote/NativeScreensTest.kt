@@ -10,6 +10,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import kotlin.math.abs
 import kotlinx.serialization.json.Json
+import java.time.Instant
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -24,15 +25,33 @@ class NativeScreensTest {
         compose.onNodeWithText("Weekly").assertIsDisplayed()
         compose.onNodeWithText("0.0%").assertIsDisplayed()
         compose.onNode(hasText("Weekly") and hasText("0.0%")).assertIsDisplayed()
-        compose.onNode(hasText("Balance remaining") and hasText("0.00 USD")).assertIsDisplayed()
-        compose.onNode(hasText("Spent this month") and hasText("12.00 USD")).assertIsDisplayed()
+        compose.onNodeWithText("Balance remaining").assertDoesNotExist()
+        compose.onNode(hasText("Spent this month") and hasText("USD 12.00")).assertIsDisplayed()
+        compose.onNodeWithText("0.00 USD").assertDoesNotExist()
         compose.onNodeWithText("Unlimited").assertIsDisplayed()
         compose.onNodeWithText("Last known value", substring = true).assertIsDisplayed()
         fun boundsOf(text: String) = compose.onNodeWithText(text, useUnmergedTree = true)
             .fetchSemanticsNode().boundsInRoot
         assertTrue(boundsOf("Weekly").left < boundsOf("0.0%").left)
-        assertTrue(boundsOf("Balance remaining").left < boundsOf("0.00 USD").left)
-        assertTrue(abs(boundsOf("0.0%").right - boundsOf("0.00 USD").right) <= 1f)
+        assertTrue(boundsOf("Spent this month").left < boundsOf("USD 12.00").left)
+        assertTrue(abs(boundsOf("0.0%").right - boundsOf("USD 12.00").right) <= 1f)
+    }
+
+    @Test fun usageCardDrawsTheDesktopResetChipAndPaceTick() {
+        val resetAt = Instant.now().plusSeconds(2 * 3600L + 30 * 60L + 30L).toString()
+        val row = Json.parseToJsonElement("""
+            [{"name":"Claude","meter":{"provider":"anthropic","usageTracked":true,"usage":{
+              "provider":"anthropic","loggedIn":true,"windows":[
+                {"label":"5-hour","usedPercent":40.0,"resetsAt":"$resetAt"}
+              ],"balance":null,"meters":[],"detail":null,"error":null
+            }}}]
+        """.trimIndent()).objects().single()
+        compose.setContent { BuildmeshTheme { UsageCard(row) } }
+        compose.onNodeWithText("2h 30m").assertIsDisplayed()
+        compose.onNodeWithTag("usage-reset", useUnmergedTree = true).assertExists()
+        compose.onNodeWithContentDescription("resets in 2h 30m", substring = true).assertExists()
+        compose.onNodeWithContentDescription("Period 50% elapsed").assertExists()
+        compose.onNodeWithText("Resets:", substring = true).assertDoesNotExist()
     }
 
     @Test fun pairingUsesNativeInputsAndDeliversTheWholeInvitation() {

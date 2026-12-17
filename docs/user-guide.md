@@ -112,7 +112,9 @@ override; deleting it discards those chats.
 Each meter shows how long until it resets in a clock chip beside its percentage,
 such as **3h 12m**; hover the chip for the local reset date and time. The
 countdown updates while the tab is open and disappears once the reset time
-passes, until the next refresh brings the new period.
+passes, until the next refresh brings the new period. Each bar also has a
+vertical tick marking how far through the period you are; it is hidden when
+the meter's period or reset time is unknown.
 
 OpenCode Go usage follows your OpenCode login automatically. Connect
 **OpenCode Console** and select the workspace with your Go subscription.
