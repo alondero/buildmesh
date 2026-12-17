@@ -6,16 +6,18 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { runGuarded } from './ci/run-guarded.mjs';
-import { availableParallelism } from 'node:os';
+import { availableParallelism, constants as osConstants, setPriority } from 'node:os';
+import { createServer } from 'node:net';
 import { executedTests, formatDiffPaths, gateReads, planGates } from './harness-plan.mjs';
 import { acquireSlot, agentTestLimit, agentTestSlotDirectory, heavyGateEnv, heavyGateLimit, runPlan } from './harness-lanes.mjs';
+import { gateCacheDirectory, pruneSharedGates, readSharedGate, restoreSharedArtifacts, writeSharedGate } from './harness-cache.mjs';
 import { selfReviewReport } from './self-review.mjs';
 import { conptyPrerequisite, failureLines, gatePassed, isolatedCommand, isolateTests, knownFlakes, readTestReport, validateFlakeIssues } from './harness-test-failures.mjs';
 import { fastGates, planChecks, rustPathModules } from './harness-check.mjs';
 import { recordReview, reviewContext, validateReview, REVIEW_USAGE } from './harness-review.mjs';
 import { event, git, readJson, saveJson, statePath, taskAt } from './harness-state.mjs';
-import { runWorktreeDeps, WORKTREE_DEPS_USAGE } from './worktree-deps.mjs';
-import { localRustFlags } from './rust-local-rustflags.mjs';
+import { cargoSeedHint, runWorktreeDeps, WORKTREE_DEPS_USAGE } from './worktree-deps.mjs';
+import { artifactOwnerToken, localRustFlags } from './rust-local-rustflags.mjs';
 
 const USAGE = 'harness start --spec <json> | update --spec <json> | status | metrics | ' + REVIEW_USAGE + ' | pr-preflight <PR number or URL> [--ci-run <id>] | check [--base <commit>] | verify [--base <commit>] [--full] [--repair] | wait [--max-seconds <n>] | finish | evaluate [--case <id>] | checkpoint | record-rollback --ref <commit> | ' + WORKTREE_DEPS_USAGE;
 const EXIT = { PASS: 0, FAIL: 1, FLAKY: 1, BLOCKED: 2, TIMEOUT: 124 };
@@ -147,11 +149,22 @@ function diskToolIdentity(root) {
     const path = join(root, 'node_modules', name, 'package.json');
     versions[name] = existsSync(path) ? readJson(path).version : null;
   }
-  try {
-    const require = createRequire(join(root, 'package.json'));
-    versions.chromiumAvailable = existsSync(require('@playwright/test').chromium.executablePath());
-  } catch { versions.chromiumAvailable = false; }
+  try { versions.chromiumAvailable = existsSync(chromiumExecutable(root, versions['@playwright/test'])); }
+  catch { versions.chromiumAvailable = false; }
   return versions;
+}
+
+function chromiumExecutable(root, version) {
+  const key = `${version}\0${process.env.PLAYWRIGHT_BROWSERS_PATH ?? ''}`;
+  const remembered = statePath(root, 'chromium-path.json');
+  try {
+    const stored = readJson(remembered);
+    if (stored?.key === key && typeof stored.path === 'string') return stored.path;
+  } catch {}
+  const require = createRequire(join(root, 'package.json'));
+  const path = require('@playwright/test').chromium.executablePath();
+  try { if (existsSync(statePath(root, ''))) saveJson(remembered, { key, path }); } catch {}
+  return path;
 }
 
 // The toolchain one run read.
@@ -357,6 +370,7 @@ function bindingExport(root, gates, snapshot, identity, tree) {
     env: { BUILDMESH_BINDINGS_EXPORT_DIR: dir },
     rustEnv: { TS_RS_EXPORT_DIR: dir },
     exported: () => filesUnder(dir).length > 0,
+    dir,
     reset: () => {
       rmSync(parent, { recursive: true, force: true });
       mkdirSync(dir, { recursive: true });
@@ -535,6 +549,35 @@ export function clearHostEnvironment(env = process.env) {
   return env;
 }
 
+function rustEnv(root, gate, env) {
+  return {
+    ...(gate.rust ? localRustFlags(env) : {}),
+    ...(gate.rust || gate.tests === 'rust' ? { BUILDMESH_TEST_ARTIFACT_OWNER: artifactOwnerToken(join(root, 'src-tauri')) } : {}),
+  };
+}
+
+async function browserGateEnv() {
+  if (process.env.BUILDMESH_E2E_PORT) return {};
+  const port = await new Promise((done, fail) => {
+    const probe = createServer();
+    probe.once('error', fail);
+    probe.listen(0, '127.0.0.1', () => { const { port: free } = probe.address(); probe.close(() => done(free)); });
+  }).catch(() => null);
+  return port ? { BUILDMESH_E2E_PORT: String(port) } : {};
+}
+
+export function sharedKeyFor(gate, inputs, toolchain) {
+  if (!gate.rust && gate.tests !== 'rust') return inputs;
+  const version = toolchain();
+  if (!version || version === UNDETERMINED_TOOLCHAIN) return null;
+  return createHash('sha256').update(inputs).update('\0').update(version).digest('hex');
+}
+
+export function lowerPriority(env = process.env) {
+  if (['normal', '0', 'off', 'false'].includes(String(env.BUILDMESH_HARNESS_PRIORITY ?? '').toLowerCase())) return false;
+  try { setPriority(0, osConstants.priority.PRIORITY_BELOW_NORMAL); return true; } catch { return false; }
+}
+
 export async function runGate(root, gate, base, paths = [], extraEnv = {}, { deferIsolation = false, isolationBudget = {} } = {}) {
   mkdirSync(statePath(root, 'logs'), { recursive: true });
   const log = statePath(root, `logs/${Date.now()}-${gate.id}.log`);
@@ -552,12 +595,11 @@ export async function runGate(root, gate, base, paths = [], extraEnv = {}, { def
     // test environment that React's `act` and the render suites require.
     const nodeEnv = gate.nodeEnv ?? 'test';
     const effectiveEnv = { ...process.env, ...extraEnv };
-    const env = { ...process.env, NODE_ENV: nodeEnv, NO_COLOR: '1', ...extraEnv, ...(gate.rust ? localRustFlags(effectiveEnv) : {}) };
+    const env = { ...process.env, NODE_ENV: nodeEnv, NO_COLOR: '1', ...extraEnv, ...rustEnv(root, gate, effectiveEnv), ...(gate.browser ? await browserGateEnv() : {}) };
     delete env.FORCE_COLOR;
     delete env.BUILDMESH_PREFILL;
     delete env.NODE_TEST_CONTEXT;
     if (gate.tests === 'rust') env.BUILDMESH_TEST_REPORT = reportPath;
-    if (gate.tests === 'rust') env.BUILDMESH_TEST_ARTIFACT_OWNER = '1';
     const commandStarted = Date.now();
     const code = await runGuarded({ minutes: gate.minutes, killGraceSeconds: 2, log, label: gate.id, command, cwd: gate.cwd ? join(root, gate.cwd) : root, env, output: () => {} });
     result = { ...classify(gate, code, readFileSync(log, 'utf8')), exitCode: code };
@@ -584,7 +626,7 @@ async function diagnoseGate(root, gate, row, base, extraEnv = {}, isolationBudge
     const reportPath = `${log}.json`;
     const command = commandFor(root, { command: isolatedCommand(test, gate.tests, reportPath) }, base);
     const effectiveEnv = { ...process.env, ...extraEnv, RUST_TEST_THREADS: '1', VITEST_MAX_WORKERS: '1' };
-    const env = { ...process.env, NODE_ENV: 'test', NO_COLOR: '1', ...extraEnv, RUST_TEST_THREADS: '1', VITEST_MAX_WORKERS: '1', ...(gate.tests === 'rust' ? { BUILDMESH_TEST_ARTIFACT_OWNER: '1' } : {}), ...(gate.rust ? localRustFlags(effectiveEnv) : {}) };
+    const env = { ...process.env, NODE_ENV: 'test', NO_COLOR: '1', ...extraEnv, RUST_TEST_THREADS: '1', VITEST_MAX_WORKERS: '1', ...rustEnv(root, gate, effectiveEnv) };
     for (const key of ['FORCE_COLOR', 'BUILDMESH_PREFILL', 'NODE_TEST_CONTEXT', 'BUILDMESH_TEST_REPORT']) delete env[key];
     const began = Date.now();
     const exitCode = await runGuarded({ minutes: Math.min(gate.minutes, 5, remainingMs / 60000), killGraceSeconds: 2, log, label: `${gate.id}: ${test.id}`, command, cwd: gate.tests === 'rust' ? join(root, 'src-tauri') : root, env, output: () => {} });
@@ -666,7 +708,7 @@ export function remoteDivergence(root) {
 
 // `plan` lets tests substitute fake gates for the real npm/cargo plan; a substituted plan also skips
 // the self-review prompts unless `selfReview` asks for them (true, or a function standing in for them).
-export async function verify(root, { base: requestedBase, full = false, repair = false, plan = planGates, selfReview = plan === planGates } = {}) {
+export async function verify(root, { base: requestedBase, full = false, repair = false, plan = planGates, selfReview = plan === planGates, gateCache = plan === planGates ? gateCacheDirectory() : null } = {}) {
   const task = taskAt(root);
   if (!task && !requestedBase) throw new Error('BLOCKED: start a task or provide --base <commit>; HEAD alone can miss committed work.');
   const base = resolveBase(root, requestedBase ?? task.base);
@@ -684,6 +726,7 @@ export async function verify(root, { base: requestedBase, full = false, repair =
   // recomputes from the same spelling (issue #2350).
   const paths = changedPaths(root, base);
   const gates = plan(scopePaths(root, base, paths), { full });
+  if (plan === planGates && gates.some(gate => gate.rust)) { const hint = cargoSeedHint(root); if (hint) console.log(hint); }
   // The gate cache is keyed on the stable identity: a probe that missed its
   // deadline must not invalidate a PASS that still applies (issue #2581).
   const identity = stableIdentity(root, base);
@@ -710,14 +753,14 @@ export async function verify(root, { base: requestedBase, full = false, repair =
       receipt.selfReviewFlags = report.flagged;
     } catch (error) { console.log(`Self-review prompts unavailable: ${error.message.split('\n')[0]}`); }
   }
-  // Passed gates survive across attempts of one task, so a failure part-way
-  // through the plan does not forget the gates it never reached. A cache that
-  // is missing, corrupt or another task's only costs time, never correctness.
   const cachePath = statePath(root, 'gate-cache.json');
   let stored = null;
   try { stored = readJson(cachePath); } catch { stored = null; }
-  const reusable = stored?.taskId === receipt.taskId && stored.gates && typeof stored.gates === 'object' ? stored.gates : {};
-  const cache = { taskId: receipt.taskId, gates: { ...reusable } };
+  const reusable = stored?.gates && typeof stored.gates === 'object' && !Array.isArray(stored.gates) ? stored.gates : {};
+  const cache = { gates: { ...reusable } };
+  const earned = [];
+  let toolchain;
+  const sharedGateKey = (gate, inputs) => gateCache ? sharedKeyFor(gate, inputs, () => toolchain ??= probeToolchain()) : null;
   if (task) {
     setPhase(task, 'verify');
     task.verificationAttempts += 1;
@@ -731,14 +774,22 @@ export async function verify(root, { base: requestedBase, full = false, repair =
   let exportReused = false;
   const execute = async (gate, isStopped) => {
     const inputs = gateInputs(gate, snapshot, identity, tree);
-    const cached = cache.gates[gate.id];
-    const exportKept = gate !== bindings?.gate || bindings.exported();
     const exportCompared = gate.id !== 'binding-drift' || !bindings || exportReused;
-    if (gate.id !== 'known-flakes' && cached?.outcome === 'PASS' && cached.inputs === inputs && exportKept && exportCompared) {
-      if (gate === bindings?.gate) exportReused = true;
-      const log = cached.log && existsSync(cached.log) ? cached.log : null;
-      console.log(`PASS ${gate.id} (cached, inputs ${inputs.slice(0, 12)})`);
-      return { ...cached, cached: true, log };
+    if (gate.id !== 'known-flakes' && exportCompared) {
+      const local = cache.gates[gate.id];
+      let cached = local?.outcome === 'PASS' && local.inputs === inputs ? local : null;
+      const sharedKey = sharedGateKey(gate, inputs);
+      const shared = !cached && !gate.writes && sharedKey ? readSharedGate(gateCache, gate.id, inputs, sharedKey) : null;
+      cached ??= shared;
+      const exportKept = gate !== bindings?.gate || (shared ? restoreSharedArtifacts(gateCache, shared, bindings.dir, sharedKey) : bindings.exported());
+      if (cached && exportKept) {
+        if (gate === bindings?.gate) exportReused = true;
+        const log = cached.log && existsSync(cached.log) ? cached.log : null;
+        const origin = shared && shared.sharedFrom && shared.sharedFrom !== root ? `, verified in ${shared.sharedFrom}` : '';
+        console.log(`PASS ${gate.id} (cached, inputs ${inputs.slice(0, 12)}${origin})`);
+        if (shared) { cache.gates[gate.id] = { ...shared, log }; saveJson(cachePath, cache); }
+        return { ...cached, cached: true, log };
+      }
     }
     let slot = null;
     let slotEnv = {};
@@ -758,7 +809,7 @@ export async function verify(root, { base: requestedBase, full = false, repair =
       if (slot && isStopped?.()) return null;
       if (gate === bindings?.gate) bindings.reset();
       const exportEnv = gate === bindings?.gate ? bindings.rustEnv : gate.id === 'binding-drift' ? bindingEnv : { BUILDMESH_BINDINGS_EXPORT_DIR: '' };
-      const row = { ...await runGate(root, gate, base, paths, { ...heavyGateEnv(gate, gates, availableParallelism()), ...slotEnv, ...exportEnv }, { deferIsolation: true }), inputs };
+      const row = { ...await runGate(root, gate, base, paths, { ...heavyGateEnv(gate, gates, availableParallelism(), { others: slot?.others ?? 0, limit: heavyGateLimit() }), ...slotEnv, ...exportEnv }, { deferIsolation: true }), inputs };
       if (slot?.queuedMs) row.queuedMs = slot.queuedMs;
       event(root, { type: 'gate', taskId: receipt.taskId, attempt: task?.verificationAttempts ?? null, ...row });
       return row;
@@ -780,6 +831,7 @@ export async function verify(root, { base: requestedBase, full = false, repair =
         if (row.outcome === 'PASS') {
           cache.gates[row.id] = row;
           saveJson(cachePath, cache);
+          earned.push(row);
         }
         reportRow(row);
       },
@@ -804,7 +856,16 @@ export async function verify(root, { base: requestedBase, full = false, repair =
     receipt.reason = 'Source changed during verification, including possible generated binding drift. Inspect the diff and rerun.';
     // A gate may have run against the changed source while its key was taken
     // before the change, so nothing this attempt passed may be reused.
-    saveJson(cachePath, { taskId: receipt.taskId, gates: reusable });
+    saveJson(cachePath, { gates: reusable });
+  } else if (gateCache) {
+    for (const row of earned) {
+      const gate = gates.find(item => item.id === row.id);
+      const key = gate && !gate.writes && gate.id !== 'known-flakes' ? sharedGateKey(gate, row.inputs) : null;
+      if (!key) continue;
+      if (gate === bindings?.gate && !bindings.exported()) continue;
+      writeSharedGate(gateCache, row, { root, key, artifacts: gate === bindings?.gate ? bindings.dir : null });
+    }
+    pruneSharedGates(gateCache);
   }
   saveJson(statePath(root, 'receipt.json'), receipt);
   event(root, { type: 'verification', taskId: receipt.taskId, outcome: receipt.outcome, durationMs: receipt.durationMs, attempt: task?.verificationAttempts ?? null, ...(receipt.repair ? { repair: receipt.repair } : {}) });
@@ -1058,6 +1119,7 @@ async function hook(root, payload) {
   } else if (payload.hook_event_name === 'PostToolUse' && taskAt(root)?.phase !== 'complete' && taskAt(root)) {
     let release;
     try { release = lock(root, 'fast-lock'); } catch { return; }
+    lowerPriority();
     try {
       const task = taskAt(root);
       const tree = fingerprint(root, task.base);
@@ -1112,9 +1174,14 @@ async function check(root, requestedBase) {
   console.log(`Scoped check against ${base.slice(0, 12)}: ${paths.length} changed path(s), ${checks.length} check(s).`);
   if (rust.unscoped.length) console.log(`No module filter covers ${rust.unscoped.join(', ')}; running the whole lib suite.`);
   if (rust.modules.length) console.log(`Rust modules: ${rust.modules.join(', ')}`);
+  if (checks.some(gate => gate.rust)) { const hint = cargoSeedHint(root); if (hint) console.log(hint); }
   const rows = [];
   for (const gate of checks) {
-    const row = await runGate(root, gate, base, paths);
+    const slot = gate.heavy ? await acquireSlot({ gate: gate.id, root, onQueued: holders => console.log(`QUEUED ${gate.id}: waiting for a heavy-gate slot (limit ${heavyGateLimit()}; held by ${holders.map(held => `${held.gate} in ${held.root}`).join(', ') || 'a process that just exited'})`) }) : null;
+    let row;
+    try { row = await runGate(root, gate, base, paths, heavyGateEnv(gate, checks, availableParallelism(), { others: slot?.others ?? 0, limit: heavyGateLimit() })); }
+    finally { slot?.release(); }
+    if (slot?.queuedMs) row.queuedMs = slot.queuedMs;
     rows.push({ ...row, module: gate.module });
     console.log(`${row.outcome} ${row.id}${row.module ? ` [${row.module}]` : ''}${row.count != null ? ` (${row.count} tests)` : ''}${row.reason ? `: ${row.reason}` : ''}${row.outcome !== 'PASS' && row.log ? `\n  ${row.log}` : ''}`);
     // Name the failing tests, as verify's reportRow does; a bare log path sends
@@ -1220,6 +1287,7 @@ async function main() {
     // The scoped check is advisory, so it deliberately runs without the task
     // lock and writes no receipt: a developer can invoke it while a verify of
     // the same worktree holds `.harness/lock`.
+    if (['check', 'verify', 'evaluate'].includes(options.action)) lowerPriority();
     if (options.action === 'check') {
       // Expanding scope is `verify --full`; silently ignoring the flag here would
       // report a narrow run as if it were the whole plan.

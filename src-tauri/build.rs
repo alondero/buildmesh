@@ -57,7 +57,9 @@ fn main() {
     // hashes it with the same FNV-1a.
     println!("cargo:rerun-if-env-changed=BUILDMESH_TEST_ARTIFACT_OWNER");
     let manifest_dir = std::env::var("CARGO_MANIFEST_DIR").unwrap_or_default();
-    let artifact_owner = if std::env::var("BUILDMESH_TEST_ARTIFACT_OWNER").as_deref() == Ok("1") {
+    let stamped =
+        std::env::var("BUILDMESH_TEST_ARTIFACT_OWNER").is_ok_and(|value| !value.is_empty());
+    let artifact_owner = if stamped {
         println!("cargo:rerun-if-env-changed=CARGO_MANIFEST_DIR");
         artifact_owner_stamp(&manifest_dir)
     } else {

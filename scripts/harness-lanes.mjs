@@ -102,8 +102,7 @@ export function agentTestLimit(env = process.env) {
   return Number.isInteger(value) && value > 0 ? value : DEFAULT_AGENT_TEST_LIMIT;
 }
 
-// The state directory both slot budgets live in.
-function stateBase(env) {
+export function stateBase(env = process.env) {
   return process.platform === 'win32' ? env.LOCALAPPDATA : (env.XDG_STATE_HOME ?? (homedir() ? join(homedir(), '.local', 'state') : null));
 }
 
@@ -113,12 +112,15 @@ function stateBase(env) {
 // drains) miss them and verify fails on load rather than on a defect. When the
 // plan overlaps heavy gates from different lanes, each gets half the cores.
 // Computed at run time so the persisted plan stays machine-independent.
-export function heavyGateEnv(gate, gates, cores) {
-  if (!gate.heavy || new Set(gates.filter(item => item.heavy).map(item => item.lane)).size < 2) return {};
-  const share = Math.max(2, Math.floor(cores / 2));
-  if (gate.id === 'rust-clippy') return { CARGO_BUILD_JOBS: String(share) };
-  if (gate.tests === 'vitest') return { BUILDMESH_FRONTEND_TEST_WORKERS: String(share) };
-  if (gate.tests === 'rust') return { BUILDMESH_RUST_TEST_CORES: String(share), BUILDMESH_RUST_TEST_JOBS: '2' };
+export function heavyGateEnv(gate, gates, cores, { others = 0, limit = DEFAULT_HEAVY_GATE_LIMIT } = {}) {
+  if (!gate.heavy) return {};
+  const lanes = new Set(gates.filter(item => item.heavy).map(item => item.lane)).size;
+  const sharers = Math.max(lanes >= 2 ? 2 : 1, Math.min(limit, others + 1));
+  if (sharers < 2) return {};
+  const share = String(Math.max(2, Math.floor(cores / sharers)));
+  if (gate.tests === 'vitest') return { BUILDMESH_FRONTEND_TEST_WORKERS: share };
+  if (gate.command?.[0] === 'cargo') return { CARGO_BUILD_JOBS: share, ...(gate.tests === 'rust' ? { RUST_TEST_THREADS: share } : {}) };
+  if (gate.tests === 'rust') return { CARGO_BUILD_JOBS: share, BUILDMESH_RUST_TEST_CORES: share, BUILDMESH_RUST_TEST_JOBS: '2' };
   return {};
 }
 
@@ -226,7 +228,8 @@ export async function acquireSlot({ dir = slotDirectory(), limit = heavyGateLimi
           process.removeListener('exit', release);
         };
         process.on('exit', release);
-        return { release, queuedMs: queuedAt === null ? 0 : Date.now() - queuedAt };
+        const others = slotHolders(dir, limit).filter(held => held.token !== token).length;
+        return { release, queuedMs: queuedAt === null ? 0 : Date.now() - queuedAt, others };
       }
     }
     const now = Date.now();

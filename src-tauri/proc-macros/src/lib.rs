@@ -109,3 +109,5 @@ pub fn blocking_command(_attr: TokenStream, item: TokenStream) -> TokenStream {
 
     expanded.into()
 }
+
+const _ARTIFACT_OWNER: Option<&str> = option_env!("BUILDMESH_TEST_ARTIFACT_OWNER");

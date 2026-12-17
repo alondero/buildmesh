@@ -4,9 +4,13 @@ import { baseConfig } from './playwright.config.base';
 
 const browserSmokeWorkers = Math.min(6, Math.max(1, Math.floor(availableParallelism() / 2)));
 
+const ownPort = Number(process.env.BUILDMESH_E2E_PORT) || null;
+const devUrl = ownPort ? `http://localhost:${ownPort}` : baseConfig.use.baseURL;
+
 export default defineConfig({
   ...baseConfig,
   globalSetup: './tests/e2e/global-setup.ts',
+  use: { ...baseConfig.use, baseURL: devUrl },
   // Issue #1261 — auto-start Vite so `npm run test:e2e` works without
   // a manually running dev server. `reuseExistingServer: true` means
   // a user with `npm run dev` (or `npm run tauri dev`) already up
@@ -25,8 +29,8 @@ export default defineConfig({
   // with `ERR_CONNECTION_REFUSED`. Issue #1257 caught and fixed it.
   webServer: {
     command: 'node scripts/vite-warm-dev.mjs',
-    url: 'http://localhost:1420',
-    reuseExistingServer: true,
+    url: devUrl,
+    reuseExistingServer: !ownPort,
     timeout: 60000,
     stdout: 'pipe',
     stderr: 'pipe',

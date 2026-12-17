@@ -49,28 +49,15 @@ import { pathToFileURL } from 'node:url';
 import { drainBounded } from './ci/run-guarded.mjs';
 import { exactTestBatches, listedUnitTests, partitionUnitTests, readShards, repoRoot } from './ci/rust-shards.mjs';
 import { rustFailures } from './harness-test-failures.mjs';
-import { localRustFlags } from './rust-local-rustflags.mjs';
+import { artifactOwnerToken, localRustFlags } from './rust-local-rustflags.mjs';
 
-// FNV-1a 64-bit of the manifest directory. src-tauri/build.rs hashes
-// CARGO_MANIFEST_DIR with the same function and bakes it into the library
-// test binary. A random stamp would rebuild the package on every run; a
-// shared target would otherwise treat another worktree's package as fresh.
+export { artifactOwnerToken };
+
 export function testConcurrency(env, cores) {
   const budget = Number(env.BUILDMESH_RUST_TEST_CORES) || cores;
   const slots = Number(env.BUILDMESH_RUST_TEST_JOBS) || Math.max(2, Math.min(4, Math.floor(budget / 4)));
   const threads = env.BUILDMESH_RUST_TEST_THREADS || env.RUST_TEST_THREADS || String(Math.max(1, Math.floor(budget / slots)));
   return { slots, threads };
-}
-
-export function artifactOwnerToken(manifestDir) {
-  const bytes = Buffer.from(path.resolve(manifestDir));
-  let hash = 0xcbf29ce484222325n;
-  const mask = 0xffffffffffffffffn;
-  for (const byte of bytes) {
-    hash ^= BigInt(byte);
-    hash = (hash * 0x100000001b3n) & mask;
-  }
-  return `buildmesh-artifact-owner-${hash.toString(16).padStart(16, '0')}`;
 }
 
 // The first `name` in the file can belong to a workspace or a dependency.
@@ -262,16 +249,11 @@ export function run(label, command, args, { stream = false, env = cargoEnv, cwd 
   });
 }
 
-// Compiles the crate's test binaries and returns private copies. The Buildmesh
-// package's library binary is checked for `token` after the copy. Cargo can
-// report another worktree's executable as fresh; that copy is refused, the
-// local packages are removed from the target directory, and the compile is
-// tried again. Registry dependency artifacts are left in place.
 export async function compileOwnedTestBinaries(crateDir, { targetDir, env = process.env, token, snapshotDir, stream = false, attempts = 3 } = {}) {
   const manifestDir = path.resolve(crateDir);
   const owner = token ?? artifactOwnerToken(manifestDir);
   const compileEnv = { ...env, CARGO_TERM_COLOR: 'never' };
-  compileEnv.BUILDMESH_TEST_ARTIFACT_OWNER = '1';
+  compileEnv.BUILDMESH_TEST_ARTIFACT_OWNER = owner;
   if (targetDir) compileEnv.CARGO_TARGET_DIR = targetDir;
   delete compileEnv.BUILDMESH_PREFILL;
   const ownedDir = snapshotDir ?? path.join(manifestDir, '.owned-test-binaries');
@@ -295,7 +277,7 @@ export async function compileOwnedTestBinaries(crateDir, { targetDir, env = proc
       const executables = snapshotExecutables(compiled, ownedDir);
       const lib = libraryTestExecutable(executables);
       if (requireStamp) assertOwnedLibraryBinary(lib.executable, owner);
-      return { token: owner, lib: lib.executable, executables, profileDir: path.dirname(path.dirname(cargoLib.executable)) };
+      return { token: owner, lib: lib.executable, executables, profileDir: path.dirname(path.dirname(cargoLib.executable)), attempts: attempt };
     } catch (error) {
       lastError = error;
       const foreign = String(error.message).includes('artifact stamp');
@@ -309,8 +291,8 @@ export async function compileOwnedTestBinaries(crateDir, { targetDir, env = proc
   throw lastError;
 }
 
-export function docTestJob(name, threadArgs, env) {
-  return { label: 'doc', command: 'cargo', args: ['test', '--locked', '--doc', ...(threadArgs.length ? ['--', ...threadArgs] : [])], env: { ...env, BUILDMESH_TEST_ARTIFACT_OWNER: '1' }, target: { kind: 'doc', name } };
+export function docTestJob(name, threadArgs, env, owner = env.BUILDMESH_TEST_ARTIFACT_OWNER ?? '1') {
+  return { label: 'doc', command: 'cargo', args: ['test', '--locked', '--doc', ...(threadArgs.length ? ['--', ...threadArgs] : [])], env: { ...env, BUILDMESH_TEST_ARTIFACT_OWNER: owner }, target: { kind: 'doc', name } };
 }
 
 async function main() {
@@ -361,7 +343,7 @@ const jobs = [
   ...executables
     .filter((target) => target !== lib)
     .map((target) => ({ label: `${target.kinds.join('+')}:${target.name}`, command: target.executable, args: threadArgs, env: testEnv, target: { kind: target.kinds.includes('test') ? 'test' : target.kinds[0], name: target.name } })),
-  docTestJob(lib.name, threadArgs, cargoEnv),
+  docTestJob(lib.name, threadArgs, cargoEnv, compiled.token),
 ];
 
 const queue = [...jobs].sort((a, b) => Number(b.label === 'doc') - Number(a.label === 'doc'));

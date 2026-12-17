@@ -35,7 +35,8 @@ async function waitForDependencyOptimization(environment) {
   }
 }
 
-const vite = await createServer({ root, clearScreen: false, plugins: [holdUntilWarm] });
+const port = Number(process.env.BUILDMESH_E2E_PORT) || null;
+const vite = await createServer({ root, clearScreen: false, plugins: [holdUntilWarm], ...(port ? { server: { port, strictPort: true } } : {}) });
 
 await vite.listen();
 await vite.environments.client.warmupRequest('/src/main.tsx');
