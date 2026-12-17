@@ -36,10 +36,12 @@ function parseDesktopTarget(raw: string): string | null {
 }
 
 export default function SettingsScreen({
+  onBack,
   onDisconnected,
   onAuthFailed,
   navigateToDesktop = (url: string) => window.location.assign(url),
 }: {
+  onBack: () => void;
   onDisconnected: (notice: string) => void;
   onAuthFailed: () => void;
   navigateToDesktop?: (url: string) => void;
@@ -69,7 +71,7 @@ export default function SettingsScreen({
     }
     setNotificationPreference(false);
     if (result === "unsupported") {
-      setNotificationError("This browser does not support notifications. Type your prompts or use the desktop app.");
+      setNotificationError("This browser does not support notifications.");
     } else if (result === "denied") {
       setNotificationError("Notifications are blocked for this site. Allow them in your browser's site settings to turn them on.");
     } else {
@@ -114,7 +116,7 @@ export default function SettingsScreen({
 
   return (
     <div className="screen" data-testid="settings-screen">
-      <AppBar title="Settings" />
+      <AppBar title="Settings" onBack={onBack} />
       <main className="mobile-page list-scroll settings-page">
         <section className="settings-section" aria-labelledby="settings-desktop-heading">
           <h2 id="settings-desktop-heading">Paired desktop</h2>

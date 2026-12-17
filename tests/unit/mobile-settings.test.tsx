@@ -35,7 +35,7 @@ describe('browser Settings surface', () => {
   });
 
   it('shows the paired desktop and changes display preferences entirely on the phone', () => {
-    render(<SettingsScreen onDisconnected={vi.fn()} onAuthFailed={vi.fn()} />);
+    render(<SettingsScreen onBack={vi.fn()} onDisconnected={vi.fn()} onAuthFailed={vi.fn()} />);
     expect(screen.getByTestId('settings-desktop-origin').textContent).toBe(window.location.origin);
     fireEvent.change(screen.getByLabelText('Theme'), { target: { value: 'light' } });
     expect(document.documentElement.getAttribute('data-theme')).toBe('light');
@@ -55,7 +55,7 @@ describe('browser Settings surface', () => {
     const fetchMock = vi.fn().mockResolvedValue(response(null, 204));
     vi.stubGlobal('fetch', fetchMock);
     const onDisconnected = vi.fn();
-    render(<SettingsScreen onDisconnected={onDisconnected} onAuthFailed={vi.fn()} />);
+    render(<SettingsScreen onBack={vi.fn()} onDisconnected={onDisconnected} onAuthFailed={vi.fn()} />);
     fireEvent.click(screen.getByTestId('settings-revoke'));
     expect(screen.getByRole('alertdialog')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Revoke this device' }));
@@ -67,7 +67,7 @@ describe('browser Settings surface', () => {
     const fetchMock = vi.fn().mockResolvedValue(response(null, 204));
     vi.stubGlobal('fetch', fetchMock);
     const onDisconnected = vi.fn();
-    render(<SettingsScreen onDisconnected={onDisconnected} onAuthFailed={vi.fn()} />);
+    render(<SettingsScreen onBack={vi.fn()} onDisconnected={onDisconnected} onAuthFailed={vi.fn()} />);
     fireEvent.click(screen.getByTestId('settings-forget'));
     fireEvent.click(screen.getByRole('button', { name: 'Forget this desktop' }));
     await waitFor(() => expect(onDisconnected).toHaveBeenCalledWith(expect.stringMatching(/forgot/i)));
@@ -78,7 +78,7 @@ describe('browser Settings surface', () => {
   it('surfaces a failed revoke and keeps the user on Settings', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({ error: 'Desktop refused' }, 500)));
     const onDisconnected = vi.fn();
-    render(<SettingsScreen onDisconnected={onDisconnected} onAuthFailed={vi.fn()} />);
+    render(<SettingsScreen onBack={vi.fn()} onDisconnected={onDisconnected} onAuthFailed={vi.fn()} />);
     fireEvent.click(screen.getByTestId('settings-revoke'));
     fireEvent.click(screen.getByRole('button', { name: 'Revoke this device' }));
     expect(await screen.findByText('Desktop refused')).toBeTruthy();
@@ -91,6 +91,7 @@ describe('browser Settings surface', () => {
     const navigate = vi.fn();
     render(
       <SettingsScreen
+        onBack={vi.fn()}
         onDisconnected={vi.fn()}
         onAuthFailed={vi.fn()}
         navigateToDesktop={navigate}
@@ -108,6 +109,7 @@ describe('browser Settings surface', () => {
     const navigate = vi.fn();
     render(
       <SettingsScreen
+        onBack={vi.fn()}
         onDisconnected={vi.fn()}
         onAuthFailed={vi.fn()}
         navigateToDesktop={navigate}
@@ -119,13 +121,19 @@ describe('browser Settings surface', () => {
     expect(screen.getByRole('alert').textContent).toMatch(/desktop address/i);
   });
 
+  it('returns to the node list through the app bar back button', () => {
+    const onBack = vi.fn();
+    render(<SettingsScreen onBack={onBack} onDisconnected={vi.fn()} onAuthFailed={vi.fn()} />);
+    fireEvent.click(screen.getByLabelText('Back'));
+    expect(onBack).toHaveBeenCalledTimes(1);
+  });
   it('requests notification permission and stores the browser preference', async () => {
     FakeNotification.permission = 'default';
     FakeNotification.requestPermission = vi.fn(async () => {
       FakeNotification.permission = 'granted';
       return 'granted';
     });
-    render(<SettingsScreen onDisconnected={vi.fn()} onAuthFailed={vi.fn()} />);
+    render(<SettingsScreen onBack={vi.fn()} onDisconnected={vi.fn()} onAuthFailed={vi.fn()} />);
     const toggle = screen.getByLabelText('Agent needs you');
     await act(async () => {
       fireEvent.click(toggle);
@@ -137,7 +145,7 @@ describe('browser Settings surface', () => {
 
   it('keeps notifications off and explains when permission is denied', async () => {
     FakeNotification.permission = 'denied';
-    render(<SettingsScreen onDisconnected={vi.fn()} onAuthFailed={vi.fn()} />);
+    render(<SettingsScreen onBack={vi.fn()} onDisconnected={vi.fn()} onAuthFailed={vi.fn()} />);
     const toggle = screen.getByLabelText('Agent needs you');
     expect(toggle).toHaveProperty('disabled', true);
     expect(screen.getByText(/blocked for this site/i)).toBeTruthy();

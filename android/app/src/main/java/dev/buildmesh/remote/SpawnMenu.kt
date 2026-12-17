@@ -123,7 +123,7 @@ fun LaunchPicker(label: String, options: List<JsonObject>, value: String, onSele
     var open by remember { mutableStateOf(false) }
     val selection = options.firstOrNull { it.text("id") == value }
     val selectedLabel = if (value.isEmpty()) defaultLabel else selection?.text("label") ?: "Previous choice unavailable"
-    OutlinedButton(colors = buildmeshSelectorColors(), border = buildmeshSelectorBorder,
+    OutlinedButton(colors = buildmeshSelectorColors(), border = buildmeshSelectorBorder(),
         enabled = enabled, onClick = { open = true },
         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
             .semantics { contentDescription = "$label: $selectedLabel" }) {

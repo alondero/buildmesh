@@ -11,6 +11,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.json.JsonObject
 
 data class JumpEntry(
@@ -98,6 +101,41 @@ fun searchJumpEntries(entries: List<JumpEntry>, query: String, limit: Int = 40):
     }.take(limit).toList()
 }
 
+private data class MeshJumpFetch(
+    val id: Long,
+    val issues: List<JsonObject>?,
+    val pulls: List<PhonePullRequest>?,
+    val failures: List<String>,
+    val rejected: ApiException?,
+)
+
+private suspend fun fetchMeshJump(api: BuildmeshApi, mesh: JsonObject): MeshJumpFetch {
+    val id = mesh.number("id")
+    val name = mesh.text("name")
+    val failures = mutableListOf<String>()
+    var issues: List<JsonObject>? = null
+    var pulls: List<PhonePullRequest>? = null
+    var rejected: ApiException? = null
+    try {
+        issues = issueItems(api.get("/api/meshes/$id/issues")).map { it.obj() }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        if (e is ApiException && e.sessionRejected) rejected = e
+        else failures += "Could not load issues for $name: ${friendlyError(e)}"
+    }
+    if (rejected == null) {
+        try {
+            pulls = pullFeed(api.get("/api/meshes/$id/pulls?state=open")).items
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (e is ApiException && e.sessionRejected) rejected = e
+            else failures += "Could not load pull requests for $name: ${friendlyError(e)}"
+        }
+    }
+    return MeshJumpFetch(id, issues, pulls, failures, rejected)
+}
 @Composable
 fun JumpScreen(
     api: BuildmeshApi,
@@ -123,31 +161,18 @@ fun JumpScreen(
         val pulls = mutableMapOf<Long, List<PhonePullRequest>>()
         val failures = mutableListOf<String>()
         try {
-            state.meshes.forEach { mesh ->
-                val id = mesh.number("id")
-                val name = mesh.text("name")
-                try {
-                    issues[id] = issueItems(api.get("/api/meshes/$id/issues")).map { it.obj() }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    if (e is ApiException && e.sessionRejected) {
-                        vm.report(e)
-                        return@LaunchedEffect
-                    }
-                    failures += "Could not load issues for $name: ${friendlyError(e)}"
-                }
-                try {
-                    pulls[id] = pullFeed(api.get("/api/meshes/$id/pulls?state=open")).items
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    if (e is ApiException && e.sessionRejected) {
-                        vm.report(e)
-                        return@LaunchedEffect
-                    }
-                    failures += "Could not load pull requests for $name: ${friendlyError(e)}"
-                }
+            val fetched = coroutineScope {
+                state.meshes.map { mesh -> async { fetchMeshJump(api, mesh) } }.awaitAll()
+            }
+            val rejected = fetched.firstNotNullOfOrNull { it.rejected }
+            if (rejected != null) {
+                vm.report(rejected)
+                return@LaunchedEffect
+            }
+            fetched.forEach { result ->
+                result.issues?.let { issues[result.id] = it }
+                result.pulls?.let { pulls[result.id] = it }
+                failures += result.failures
             }
             entries = buildJumpEntries(state.meshes, state.nodes, issues, pulls)
             partialErrors = failures

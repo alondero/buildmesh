@@ -474,6 +474,7 @@ export default function App() {
       </Suspense>}
       {screen.kind === "settings" && <Suspense fallback={<ScreenLoading />}>
         <SettingsScreen
+          onBack={goBack}
           onDisconnected={disconnectWithNotice}
           onAuthFailed={handleAuthFailedForActiveScreen}
         />

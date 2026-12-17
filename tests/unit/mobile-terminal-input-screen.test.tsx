@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { fireEvent, render, waitFor } from "@testing-library/react";
 import { act } from "react";
 import TerminalScreen from "../../src/mobile/screens/TerminalScreen";
+import { setDisplayPreferences } from "../../src/mobile/displayPreferences";
 import type { AgentNode } from "../../src/mobile/api";
 
 let sockets: FakeWebSocket[] = [];
@@ -106,5 +107,19 @@ describe("mobile terminal key input", () => {
     expect(sockets[0].sent).toContain("line one\rline two");
     expect(document.querySelector('[data-testid="terminal-compose-text"]')).toBeNull();
     utils.unmount();
+  });
+
+  it("keeps terminal copy-mode output at the fixed terminal font size", async () => {
+    setDisplayPreferences({ theme: "system", textScalePercent: 150, reducedMotion: false });
+    try {
+      const utils = await mountAndConnect();
+      fireEvent.click(document.querySelector('[data-testid="terminal-copy"]')!);
+      const pre = document.querySelector<HTMLPreElement>('[data-testid="copy-buffer"]');
+      expect(pre).toBeTruthy();
+      expect(pre!.style.fontSize).toBe("13px");
+      utils.unmount();
+    } finally {
+      setDisplayPreferences({ theme: "system", textScalePercent: 100, reducedMotion: false });
+    }
   });
 });

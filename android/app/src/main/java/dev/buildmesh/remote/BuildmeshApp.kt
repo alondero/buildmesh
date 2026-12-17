@@ -531,7 +531,7 @@ private fun MeshActivitySummary(nodes: List<JsonObject>) {
 fun <T> Selector(label: String, choices: List<Pair<T, String>>, value: T, onChange: (T) -> Unit, enabled: Boolean = true) {
     var expanded by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxWidth()) {
-        OutlinedButton(colors = buildmeshSelectorColors(), border = buildmeshSelectorBorder, shape = MaterialTheme.shapes.small, enabled = enabled, onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
+        OutlinedButton(colors = buildmeshSelectorColors(), border = buildmeshSelectorBorder(), shape = MaterialTheme.shapes.small, enabled = enabled, onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
             Text("$label: ${choices.firstOrNull { it.first == value }?.second ?: "Choose"}", modifier = Modifier.weight(1f))
             Icon(Icons.Default.ExpandMore, null)
         }

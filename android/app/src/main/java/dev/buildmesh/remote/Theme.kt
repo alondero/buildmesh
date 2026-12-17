@@ -231,7 +231,8 @@ fun buildmeshSelectorColors() = ButtonDefaults.outlinedButtonColors(
     disabledContentColor = MeshColors.muted,
 )
 
-val buildmeshSelectorBorder = BorderStroke(1.dp, MeshColors.borderDefault)
+@Composable
+fun buildmeshSelectorBorder() = BorderStroke(1.dp, MeshColors.borderDefault)
 
 private fun colourScheme(palette: MeshPalette, light: Boolean): ColorScheme {
     val base = if (light) lightColorScheme() else darkColorScheme()

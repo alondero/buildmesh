@@ -944,7 +944,7 @@ export default function TerminalScreen({
               overflowWrap: "anywhere",
               fontFamily:
                 '"JetBrains Mono", "Fira Code", "Cascadia Code", "Consolas", monospace',
-              fontSize: textSize(13),
+              fontSize: 13,
               lineHeight: 1.4,
               color: "var(--text)",
               background: "var(--bg)",
