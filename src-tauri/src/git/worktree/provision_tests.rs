@@ -721,8 +721,10 @@ fn provision_for_spawn_elapsed_ms_is_present_for_each_worktree_branch() {
         host_c.to_string_lossy().to_string(),
         None,
     );
-    let ProvisionOutcome::Created { elapsed_ms: _, .. } =
-        provision_for_spawn(ctx_c, &ProvisionHooks::default(), &NullSink).unwrap()
+    let ProvisionOutcome::Created {
+        elapsed_ms: _elapsed_ms,
+        ..
+    } = provision_for_spawn(ctx_c, &ProvisionHooks::default(), &NullSink).unwrap()
     else {
         panic!("Created branch expected");
     };
@@ -738,8 +740,10 @@ fn provision_for_spawn_elapsed_ms_is_present_for_each_worktree_branch() {
         host_a.to_string_lossy().to_string(),
         Some(warm_a),
     );
-    let ProvisionOutcome::Adopted { elapsed_ms: _, .. } =
-        provision_for_spawn(ctx_a, &ProvisionHooks::default(), &NullSink).unwrap()
+    let ProvisionOutcome::Adopted {
+        elapsed_ms: _elapsed_ms,
+        ..
+    } = provision_for_spawn(ctx_a, &ProvisionHooks::default(), &NullSink).unwrap()
     else {
         panic!("Adopted branch expected");
     };
@@ -753,8 +757,10 @@ fn provision_for_spawn_elapsed_ms_is_present_for_each_worktree_branch() {
         pool_upgraded.to_string_lossy().to_string(),
         Some(warm_u),
     );
-    let ProvisionOutcome::Upgraded { elapsed_ms: _, .. } =
-        provision_for_spawn(ctx_u, &ProvisionHooks::default(), &NullSink).unwrap()
+    let ProvisionOutcome::Upgraded {
+        elapsed_ms: _elapsed_ms,
+        ..
+    } = provision_for_spawn(ctx_u, &ProvisionHooks::default(), &NullSink).unwrap()
     else {
         panic!("Upgraded branch expected");
     };
