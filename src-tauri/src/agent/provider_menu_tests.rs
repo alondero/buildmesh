@@ -211,6 +211,7 @@ fn stamp_effective_permission_uses_row_capabilities_and_prefs_snapshot() {
             effort: None,
             permission_mode: Some(PERMISSION_MODE_PROMPT.to_string()),
             agent: None,
+            display_mode: None,
         },
     );
 
@@ -519,6 +520,8 @@ fn caps_all_false(id: &str) -> crate::agent::capabilities::HarnessCapabilities {
         permission_modes: Vec::new(),
         default_permission_mode: None,
         available_on: Vec::new(),
+        display_modes: Vec::new(),
+        default_display_mode: None,
     }
 }
 

@@ -956,6 +956,11 @@ pub trait AgentProvider: Send + Sync {
         Vec::new()
     }
 
+    fn display_mode_args(&self, mode_id: &str) -> Vec<String> {
+        let _ = mode_id;
+        Vec::new()
+    }
+
     /// Authoritative capability facts. Derived wire flags are computed by
     /// `capabilities_for`; consumers cannot override them independently.
     fn descriptor(&self) -> &'static crate::agent::capabilities::HarnessDescriptor;

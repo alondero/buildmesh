@@ -33,6 +33,7 @@ pub fn normalize_harness_default(raw: HarnessConfigValue) -> HarnessConfigValue 
         model: trim_to_none(raw.model.as_deref()),
         effort: trim_to_none(raw.effort.as_deref()),
         permission_mode: trim_to_none(raw.permission_mode.as_deref()),
+        display_mode: trim_to_none(raw.display_mode.as_deref()),
         agent: trim_to_none(raw.agent.as_deref()),
     }
 }
@@ -106,6 +107,15 @@ pub fn validate_harness_default(
                 .collect();
             return Err(format!(
                 "permission mode '{mode}' is not allowed for harness '{profile_id}' \
+                 (allowed: {allowed:?})"
+            ));
+        }
+    }
+    if let Some(mode) = normalized.display_mode.as_deref() {
+        if !caps.display_modes.iter().any(|m| m.id == mode) {
+            let allowed: Vec<&str> = caps.display_modes.iter().map(|m| m.id.as_str()).collect();
+            return Err(format!(
+                "display mode '{mode}' is not allowed for harness '{profile_id}' \
                  (allowed: {allowed:?})"
             ));
         }
@@ -184,6 +194,7 @@ pub fn harness_default_for(
         model: None,
         effort: None,
         permission_mode: stored.permission_mode.clone(),
+        display_mode: stored.display_mode.clone(),
         // Agent is a harness-side persona, not an endpoint fact — like
         // permission_mode it keeps cascading to a proxied spawn.
         agent: stored.agent.clone(),

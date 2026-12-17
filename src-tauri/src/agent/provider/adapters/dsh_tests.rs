@@ -46,6 +46,7 @@ fn prepare_with_extra_args(extra_args: &str) -> crate::agent::launch::PreparedHa
         extra_args: Some(extra_args.to_string()),
         permission_mode: None,
         agent: None,
+        display_mode: None,
     };
     DSH.prepare_launch(HarnessLaunchInput {
         routing: None,
@@ -120,6 +121,7 @@ fn default_prepare_emits_no_session_id_or_model() {
             extra_args: None,
             permission_mode: None,
             agent: None,
+            display_mode: None,
         },
         prefill: None,
         sandbox: false,

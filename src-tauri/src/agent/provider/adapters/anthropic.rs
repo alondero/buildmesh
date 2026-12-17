@@ -1,6 +1,7 @@
 use super::hook_contract;
 use crate::agent::capabilities::{
-    EffortControlKind, PermissionModeOption, CLAUDE_EFFORT_ALLOWED, PERMISSION_MODE_UNATTENDED,
+    DisplayModeOption, EffortControlKind, PermissionModeOption, CLAUDE_EFFORT_ALLOWED,
+    DISPLAY_MODE_FULLSCREEN, DISPLAY_MODE_INLINE, PERMISSION_MODE_UNATTENDED,
 };
 use crate::agent::model_catalog::{
     HarnessCatalogEffort, HarnessCatalogModel, ModelCatalogProbe, ModelEffortStorage,
@@ -36,7 +37,8 @@ impl AgentProvider for AnthropicAdapter {
 
     fn descriptor(&self) -> &'static crate::agent::capabilities::HarnessDescriptor {
         static DESCRIPTOR: std::sync::LazyLock<crate::agent::capabilities::HarnessDescriptor> =
-            std::sync::LazyLock::new(|| crate::agent::capabilities::HarnessDescriptor {
+            std::sync::LazyLock::new(|| {
+                crate::agent::capabilities::HarnessDescriptor {
                 supports_resume: true,
                 auto_resume_on_startup: true,
                 attention_capability: {
@@ -105,8 +107,21 @@ impl AgentProvider for AnthropicAdapter {
             ),
         ]
                 },
+                display_modes: vec![
+                    DisplayModeOption {
+                        id: DISPLAY_MODE_FULLSCREEN.into(),
+                        label: "Fullscreen (tui: fullscreen)".into(),
+                        description: "Claude Code owns the screen and its own scrolling; redraws never repeat in the terminal's scrollback.".into(),
+                    },
+                    DisplayModeOption {
+                        id: DISPLAY_MODE_INLINE.into(),
+                        label: "Inline (tui: default)".into(),
+                        description: "Claude Code draws into the terminal's scrollback; on Windows each full redraw leaves the earlier copy behind.".into(),
+                    },
+                ],
                 prefill_auto_submits: true,
                 ..Default::default()
+            }
             });
         &DESCRIPTOR
     }
@@ -272,6 +287,15 @@ impl AgentProvider for AnthropicAdapter {
         } else {
             Vec::new()
         }
+    }
+
+    fn display_mode_args(&self, mode_id: &str) -> Vec<String> {
+        let tui = match mode_id {
+            DISPLAY_MODE_FULLSCREEN => "fullscreen",
+            DISPLAY_MODE_INLINE => "default",
+            _ => return Vec::new(),
+        };
+        vec!["--settings".into(), format!(r#"{{"tui":"{tui}"}}"#)]
     }
 }
 

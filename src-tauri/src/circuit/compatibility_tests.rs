@@ -363,6 +363,8 @@ fn evaluate_opencode_without_attention_hook_emits_reason() {
         available_on: vec!["windows".into()],
         permission_modes: Vec::new(),
         default_permission_mode: None,
+        display_modes: Vec::new(),
+        default_display_mode: None,
     };
     let result = evaluate(CircuitCompatibilityInput {
         resolved_spawn_option: "opencode2",
@@ -640,6 +642,8 @@ fn evaluate_allows_missing_prefill_when_attention_is_available() {
         available_on: vec!["windows".into()],
         permission_modes: Vec::new(),
         default_permission_mode: None,
+        display_modes: Vec::new(),
+        default_display_mode: None,
     };
     let result = evaluate(CircuitCompatibilityInput {
         resolved_spawn_option: "futuristic",
@@ -793,6 +797,8 @@ fn evaluate_combines_harness_and_mesh_reasons() {
         available_on: vec!["windows".into()],
         permission_modes: Vec::new(),
         default_permission_mode: None,
+        display_modes: Vec::new(),
+        default_display_mode: None,
     };
     let result = evaluate(CircuitCompatibilityInput {
         resolved_spawn_option: "futuristic-no-hook",

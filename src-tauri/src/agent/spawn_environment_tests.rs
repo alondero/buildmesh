@@ -1099,6 +1099,93 @@ fn interop_drive_letter_spawn_runs_in_the_node_directory() {
     run_and_expect_probe(&command, &directory.path().join("probe.txt"));
 }
 
+#[test]
+fn powershell_native_args_double_backslashes_before_a_quote() {
+    let args = vec![
+        r#"{"tui":"fullscreen"}"#.to_string(),
+        r#"C:\dir\"x"#.to_string(),
+        r#"a\\"b"#.to_string(),
+        r#"C:\dir\file"#.to_string(),
+    ];
+    assert_eq!(
+        super::powershell_native_args(&args),
+        vec![
+            r#"{\"tui\":\"fullscreen\"}"#.to_string(),
+            r#"C:\dir\\\"x"#.to_string(),
+            r#"a\\\\\"b"#.to_string(),
+            r#"C:\dir\file"#.to_string(),
+        ]
+    );
+}
+
+#[test]
+fn interop_script_escapes_double_quotes_for_windows_powershell() {
+    for windows_shell in [WindowsShell::PowerShell, WindowsShell::Cmd] {
+        let recipe = SpawnRecipe {
+            binary: "claude",
+            base_args: vec!["--settings".into(), r#"{"tui":"fullscreen"}"#.into()],
+            trailing_args: vec![],
+            windows_shell,
+        };
+        let command = super::wrap(
+            recipe,
+            EnvType::WindowsInterop,
+            None,
+            Some("claude.exe"),
+            "C:\\work\\repo",
+            8126,
+            false,
+        )
+        .unwrap();
+        let script = encoded_script(&command);
+        assert!(
+            script.contains(r#"'{\"tui\":\"fullscreen\"}'"#),
+            "{windows_shell:?}: {script}"
+        );
+    }
+}
+
+#[test]
+#[cfg(windows)]
+fn interop_spawn_delivers_double_quotes_to_the_agent() {
+    let directory = tempfile::tempdir().unwrap();
+    let script = directory.path().join("probe.ps1");
+    std::fs::write(
+        &script,
+        "Set-Content -LiteralPath (Join-Path $PSScriptRoot 'probe.txt') -Value $args[0] -NoNewline\r\n",
+    )
+    .unwrap();
+    let settings = r#"{"tui":"fullscreen"}"#;
+    let recipe = SpawnRecipe {
+        binary: "powershell.exe",
+        base_args: vec![
+            "-NoProfile".into(),
+            "-ExecutionPolicy".into(),
+            "Bypass".into(),
+            "-File".into(),
+            script.to_str().unwrap().into(),
+            settings.into(),
+        ],
+        trailing_args: vec![],
+        windows_shell: WindowsShell::PowerShell,
+    };
+    let command = super::wrap(
+        recipe,
+        EnvType::WindowsInterop,
+        None,
+        Some("powershell.exe"),
+        directory.path().to_str().unwrap(),
+        8126,
+        false,
+    )
+    .unwrap();
+    let pair = crate::agent::spawn::open_pty_pair(24, 80).unwrap();
+    let mut child = crate::agent::spawn::spawn_child(&pair, command).unwrap();
+    assert!(child.wait().unwrap().success());
+    let received = std::fs::read_to_string(directory.path().join("probe.txt")).unwrap();
+    assert_eq!(received, settings);
+}
+
 /// Spawn `command` through the production PTY path and assert it wrote the
 /// probe where it was supposed to be, then remove the batch file the child
 /// could not remove for itself.

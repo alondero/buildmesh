@@ -14,6 +14,7 @@ fn config(
         extra_args: None,
         permission_mode: permission_mode.map(str::to_string),
         agent: None,
+        display_mode: None,
     }
 }
 

@@ -238,6 +238,10 @@ fn default_prepare_assign_mode_forwards_session_id() {
     let mut expected = vec!["--dangerously-skip-permissions".to_string()];
     expected.extend(base.base_args.clone());
     expected.extend(["--session-id".to_string(), "abc-uuid".to_string()]);
+    expected.extend([
+        "--settings".to_string(),
+        r#"{"tui":"fullscreen"}"#.to_string(),
+    ]);
     assert_eq!(prepared.recipe.base_args, expected);
 }
 

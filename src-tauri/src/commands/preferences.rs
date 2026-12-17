@@ -1099,6 +1099,7 @@ fn read_mesh_legacy(mesh_id: i64) -> Result<Option<HarnessConfigValue>, String> 
         // only the application-layer slot) and no agent column.
         permission_mode: None,
         agent: None,
+        display_mode: None,
     };
     Ok(if legacy.model.is_some() || legacy.effort.is_some() {
         Some(legacy)

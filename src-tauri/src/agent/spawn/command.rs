@@ -204,6 +204,11 @@ pub(crate) fn cascade_inputs_for<'a>(
             mesh: None,
             application: app_default.and_then(|v| v.permission_mode.as_deref()),
         },
+        display_mode: crate::agent::capabilities::FieldInputs {
+            explicit: None,
+            mesh: None,
+            application: app_default.and_then(|v| v.display_mode.as_deref()),
+        },
         agent: crate::agent::capabilities::FieldInputs {
             explicit: explicit_agent.and_then(non_empty_trim),
             mesh: None,

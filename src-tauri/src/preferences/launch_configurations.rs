@@ -351,6 +351,7 @@ fn resolve_plan(
                 mesh: None,
                 application: None,
             },
+            display_mode: FieldInputs::default(),
             agent: FieldInputs {
                 explicit: agent.as_deref(),
                 mesh: None,

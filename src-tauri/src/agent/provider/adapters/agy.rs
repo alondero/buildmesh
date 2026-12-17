@@ -763,6 +763,7 @@ mod tests {
             extra_args: None,
             permission_mode: None,
             agent: None,
+            display_mode: None,
         };
         let input = HarnessLaunchInput {
             routing: None,
@@ -786,6 +787,7 @@ mod tests {
             extra_args: None,
             permission_mode: None,
             agent: None,
+            display_mode: None,
         };
         let input = HarnessLaunchInput {
             routing: None,

@@ -178,6 +178,11 @@ export function buildDefaultFixtures() {
       supports_extra_args: true, supports_prefill: true, accepts_initial_prompt: true, is_plain_terminal: false,
       effort_control: { kind: 'closed', allowed: ['low', 'medium', 'high'] },
       permission_modes: [], default_permission_mode: null,
+      display_modes: [
+        { id: 'fullscreen', label: 'Fullscreen (tui: fullscreen)', description: 'Claude Code owns the screen and its own scrolling.' },
+        { id: 'inline', label: 'Inline (tui: default)', description: 'Claude Code draws into the terminal scrollback.' },
+      ],
+      default_display_mode: 'fullscreen',
       available_on: ['windows', 'macos', 'linux'],
     },
   }] satisfies ProviderInfo[];

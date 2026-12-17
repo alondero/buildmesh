@@ -2279,6 +2279,7 @@ fn permission_mode_changes_argv_of_next_spawn() {
             extra_args: None,
             permission_mode: mode.map(str::to_string),
             agent: None,
+            display_mode: None,
         };
         let input = HarnessLaunchInput {
             routing: None,
@@ -2378,6 +2379,7 @@ fn prepare_launch_removes_inherited_credential_overrides() {
         extra_args: None,
         permission_mode: None,
         agent: None,
+        display_mode: None,
     };
     let prepared = CODEX.prepare_launch(HarnessLaunchInput {
         routing: None,

@@ -129,6 +129,8 @@ fn harness_capabilities(
         permission_modes: Vec::new(),
         default_permission_mode: None,
         available_on: vec!["windows".to_string()],
+        display_modes: Vec::new(),
+        default_display_mode: None,
     }
 }
 

@@ -40,6 +40,7 @@ programs for you.
 - [Diagnose a slow hub](#diagnose-a-slow-hub)
 - [When Buildmesh cannot read your settings](#when-buildmesh-cannot-read-your-settings)
 - [Harness permission modes](#harness-permission-modes)
+- [Claude Code display mode](#claude-code-display-mode)
 - [Build and Run](#build-and-run)
 - [Remote access](#remote-access)
   - [Using Buildmesh on your phone](#using-buildmesh-on-your-phone)
@@ -1864,6 +1865,35 @@ Three things this is not:
 - **Not a Buildmesh allow-list.** Nothing you pick here grants the agent
   abilities its own CLI would refuse; it only selects which of the harness's
   own approval postures to launch with.
+
+## Claude Code display mode
+
+Buildmesh launches Claude Code in its **fullscreen** renderer by default
+(`--settings {"tui":"fullscreen"}`). Claude Code then owns the whole terminal
+screen and keeps its own transcript, so each line appears once. While it runs,
+scroll with the mouse wheel or Page Up / Page Down, and jump to the start or
+the latest message with Ctrl+Home / Ctrl+End. Claude Code also handles the
+mouse: dragging selects text inside Claude Code and copies it when you
+release. On Windows, hold Shift while dragging to use the terminal's own
+selection instead.
+
+The other choice is **Inline** (`--settings {"tui":"default"}`), Claude Code's
+renderer that draws into the terminal's scrollback. On Windows that renderer
+redraws by blanking only the visible rows, so long turns, resizes and
+compaction can leave earlier copies of the screen above it, and scrolling up
+shows the same text repeated.
+
+To choose, open **Settings → Launch Configurations → Agent Harness defaults**
+and, on the card labelled **Claude**, change the display-mode select (it reads
+*harness default (Fullscreen (tui: fullscreen))*) to **Inline (tui: default)**;
+the select saves when you leave it. The setting overrides the
+`tui` value in your own `~/.claude/settings.json` for nodes Buildmesh starts,
+and takes effect the next time a node launches or resumes, including nodes
+started from a saved Launch Configuration. **Reset** on the card returns to
+Fullscreen. `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1` or `CLAUDE_CODE_NO_FLICKER=0`
+in the environment Buildmesh starts Claude Code with still selects Claude
+Code's inline renderer, whatever this setting says. Only Claude Code has this setting; other harnesses keep their own
+renderers.
 
 ## Build and Run
 

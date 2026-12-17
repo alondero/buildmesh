@@ -251,6 +251,7 @@ fn normalize_harness_default_trims_blanks_and_whitespace() {
         effort: Some("  high  ".to_string()),
         permission_mode: None,
         agent: None,
+        display_mode: None,
     };
     let norm = normalize_harness_default(raw);
     assert_eq!(norm.model, None);
@@ -267,6 +268,7 @@ fn harness_default_for_reads_legacy_opencode_key() {
             effort: None,
             permission_mode: None,
             agent: None,
+            display_mode: None,
         },
     );
     for harness in ["opencode", "opencode2"] {
@@ -285,6 +287,7 @@ fn harness_default_for_reads_back_stored_value() {
             effort: None,
             permission_mode: None,
             agent: None,
+            display_mode: None,
         },
     );
     let read = harness_default_for(&prefs, &SpawnOptionId::from("claude")).unwrap();
@@ -304,6 +307,7 @@ fn harness_default_for_proxy_drops_native_model_and_effort() {
             effort: Some("high".to_string()),
             permission_mode: None,
             agent: None,
+            display_mode: None,
         },
     );
     let read = harness_default_for(&prefs, &SpawnOptionId::from("codex:minimax"));
@@ -326,6 +330,7 @@ fn harness_default_for_proxy_keeps_permission_mode() {
             effort: None,
             permission_mode: Some("prompt".to_string()),
             agent: None,
+            display_mode: None,
         },
     );
     let read = harness_default_for(&prefs, &SpawnOptionId::from("claude:minimax")).unwrap();
@@ -363,6 +368,7 @@ fn upsert_harness_default_persists_then_round_trips() {
                 effort: None,
                 permission_mode: None,
                 agent: None,
+                display_mode: None,
             },
         )
         .unwrap();
@@ -388,6 +394,7 @@ fn upsert_harness_default_removes_entry_when_all_fields_blank() {
             effort: None,
             permission_mode: None,
             agent: None,
+            display_mode: None,
         },
     );
     upsert_harness_default(
@@ -398,6 +405,7 @@ fn upsert_harness_default_removes_entry_when_all_fields_blank() {
             effort: None,
             permission_mode: None,
             agent: None,
+            display_mode: None,
         },
     )
     .unwrap();
@@ -415,6 +423,7 @@ fn upsert_harness_default_rejects_unknown_harness_id() {
             effort: None,
             permission_mode: None,
             agent: None,
+            display_mode: None,
         },
     )
     .unwrap_err();
@@ -432,6 +441,7 @@ fn upsert_harness_default_rejects_effort_on_harness_without_effort_control() {
             effort: Some("high".to_string()),
             permission_mode: None,
             agent: None,
+            display_mode: None,
         },
     )
     .unwrap_err();
@@ -452,6 +462,7 @@ fn upsert_harness_default_validates_permission_mode() {
             effort: None,
             permission_mode: Some("prompt".to_string()),
             agent: None,
+            display_mode: None,
         },
     )
     .expect("prompt is a Claude Code mode");
@@ -471,6 +482,7 @@ fn upsert_harness_default_validates_permission_mode() {
             effort: None,
             permission_mode: Some("turbo".to_string()),
             agent: None,
+            display_mode: None,
         },
     )
     .unwrap_err();
@@ -484,6 +496,7 @@ fn upsert_harness_default_validates_permission_mode() {
             effort: None,
             permission_mode: Some("prompt".to_string()),
             agent: None,
+            display_mode: None,
         },
     )
     .unwrap_err();
@@ -506,6 +519,7 @@ fn upsert_harness_default_validates_agent() {
             effort: None,
             permission_mode: None,
             agent: Some("build".to_string()),
+            display_mode: None,
         },
     )
     .unwrap_or_else(|e| panic!("{harness} must accept an agent: {e}"));
@@ -526,6 +540,7 @@ fn upsert_harness_default_validates_agent() {
             effort: None,
             permission_mode: None,
             agent: Some("   ".to_string()),
+            display_mode: None,
         },
     )
     .unwrap();
@@ -540,6 +555,7 @@ fn upsert_harness_default_validates_agent() {
                 effort: None,
                 permission_mode: None,
                 agent: Some("build".to_string()),
+                display_mode: None,
             },
         )
         .unwrap_err();
@@ -557,6 +573,7 @@ fn upsert_harness_default_validates_agent() {
             effort: None,
             permission_mode: None,
             agent: Some("has space".to_string()),
+            display_mode: None,
         },
     )
     .unwrap_err();
@@ -571,6 +588,7 @@ fn upsert_harness_default_validates_agent() {
             effort: None,
             permission_mode: None,
             agent: Some("build".to_string()),
+            display_mode: None,
         },
     );
     let read = harness_default_for(&prefs, &SpawnOptionId::from("opencode:minimax")).unwrap();
@@ -588,6 +606,7 @@ fn upsert_harness_default_accepts_model_only_on_non_effort_harness() {
             effort: None,
             permission_mode: None,
             agent: None,
+            display_mode: None,
         },
     )
     .unwrap();
@@ -604,6 +623,7 @@ fn upsert_harness_default_rejects_effort_outside_vocabulary() {
             effort: Some("extreme".to_string()),
             permission_mode: None,
             agent: None,
+            display_mode: None,
         },
     )
     .unwrap_err();
@@ -621,6 +641,7 @@ fn upsert_harness_default_accepts_codex_xhigh() {
             effort: Some("xhigh".to_string()),
             permission_mode: None,
             agent: None,
+            display_mode: None,
         },
     )
     .unwrap();
@@ -637,6 +658,7 @@ fn upsert_harness_default_accepts_a_codex_model_defined_effort() {
             effort: Some("experimental".to_string()),
             permission_mode: None,
             agent: None,
+            display_mode: None,
         },
     )
     .unwrap();
@@ -653,6 +675,7 @@ fn upsert_harness_default_accepts_canonical_lowercase_via_capitalisation() {
             effort: Some("medium".to_string()),
             permission_mode: None,
             agent: None,
+            display_mode: None,
         },
     )
     .unwrap();
@@ -669,6 +692,7 @@ fn failed_upsert_harness_default_leaves_cache_unchanged() {
                 effort: None,
                 permission_mode: None,
                 agent: None,
+                display_mode: None,
             },
         );
         let err = upsert_harness_default(
@@ -679,6 +703,7 @@ fn failed_upsert_harness_default_leaves_cache_unchanged() {
                 effort: None,
                 permission_mode: None,
                 agent: None,
+                display_mode: None,
             },
         )
         .unwrap_err();
@@ -715,9 +740,60 @@ fn validate_harness_default_returns_normalized_value() {
             effort: Some(" high ".to_string()),
             permission_mode: None,
             agent: None,
+            display_mode: None,
         },
     )
     .unwrap();
     assert_eq!(normalized.model.as_deref(), Some("opus-4-1"));
     assert_eq!(normalized.effort.as_deref(), Some("high"));
+}
+
+#[test]
+fn upsert_harness_default_validates_display_mode() {
+    let mut prefs = AppPreferences::default();
+    upsert_harness_default(
+        &mut prefs,
+        "claude",
+        HarnessConfigValue {
+            display_mode: Some(" inline ".to_string()),
+            ..Default::default()
+        },
+    )
+    .expect("inline is a Claude Code display mode");
+    assert_eq!(
+        prefs
+            .harness_defaults
+            .get("claude")
+            .and_then(|v| v.display_mode.clone()),
+        Some("inline".to_string())
+    );
+
+    for (harness, mode) in [("claude", "tiny"), ("codex", "inline")] {
+        let err = upsert_harness_default(
+            &mut prefs,
+            harness,
+            HarnessConfigValue {
+                display_mode: Some(mode.to_string()),
+                ..Default::default()
+            },
+        )
+        .unwrap_err();
+        assert!(err.contains("display mode"), "{harness}: {err}");
+    }
+}
+
+#[test]
+fn harness_default_for_proxy_keeps_display_mode() {
+    let mut prefs = AppPreferences::default();
+    prefs.harness_defaults.insert(
+        "claude".to_string(),
+        HarnessConfigValue {
+            model: Some("opus-4-1".to_string()),
+            display_mode: Some("inline".to_string()),
+            ..Default::default()
+        },
+    );
+    let read = harness_default_for(&prefs, &SpawnOptionId::from("claude:minimax")).unwrap();
+    assert_eq!(read.model, None);
+    assert_eq!(read.display_mode.as_deref(), Some("inline"));
 }

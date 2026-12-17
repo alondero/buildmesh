@@ -40,6 +40,7 @@ fn mcode_configuration_rejects_shell_characters_and_accepts_variants() {
         effort: None,
         permission_mode: None,
         agent: None,
+        display_mode: None,
     };
     super::super::upsert_harness_default(&mut prefs, "mcode", valid).unwrap();
     let saved = prefs.clone();
@@ -48,6 +49,7 @@ fn mcode_configuration_rejects_shell_characters_and_accepts_variants() {
         effort: None,
         permission_mode: None,
         agent: None,
+        display_mode: None,
     };
     assert!(
         super::super::upsert_harness_default(&mut prefs, "mcode", invalid)

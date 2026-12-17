@@ -791,6 +791,7 @@ mod tests {
             extra_args: None,
             permission_mode: None,
             agent: None,
+            display_mode: None,
         };
         let input = HarnessLaunchInput {
             routing: None,
@@ -837,6 +838,7 @@ mod tests {
             extra_args: None,
             permission_mode: None,
             agent: None,
+            display_mode: None,
         };
         let input = HarnessLaunchInput {
             routing: None,
@@ -951,6 +953,7 @@ mod tests {
             extra_args: None,
             permission_mode: None,
             agent: None,
+            display_mode: None,
         };
         let input = HarnessLaunchInput {
             routing: None,
@@ -1029,6 +1032,7 @@ mod tests {
             },
             permission_mode: FieldInputs::default(),
             agent: FieldInputs::default(),
+            display_mode: Default::default(),
         };
         let resolved = resolve_agent_config(&caps, inputs, None);
         assert_eq!(resolved.effort.as_deref(), Some("xhigh"));
@@ -1063,6 +1067,7 @@ mod tests {
             },
             permission_mode: FieldInputs::default(),
             agent: FieldInputs::default(),
+            display_mode: Default::default(),
         };
         let resolved = resolve_agent_config(&caps, inputs, None);
         assert!(

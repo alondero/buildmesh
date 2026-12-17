@@ -140,6 +140,7 @@ fn circuit_review_spawn_uses_frozen_plan_before_graph_parent_and_defaults() {
             effort: Some("low".into()),
             permission_mode: None,
             agent: None,
+            display_mode: None,
         },
     );
     let plan =
