@@ -6939,6 +6939,10 @@ fn deliver_approved_merge(run: &mut RunView) -> Transition {
 }
 
 fn approved_issue_merge() -> RunView {
+    approved_issue_merge_reporting("Reviewed abc123. Approved, no remaining findings.")
+}
+
+fn approved_issue_merge_reporting(report: &str) -> RunView {
     let mut run = issue_review_run();
     issue_review_to_first_verdict(&mut run, 701);
     advance_with_report_evidence(
@@ -6946,10 +6950,75 @@ fn approved_issue_merge() -> RunView {
         &classified_with_output(
             "review_classifier",
             Some(Classification::Completed),
-            Some("Reviewed abc123. Approved, no remaining findings."),
+            Some(report),
         ),
     );
     run
+}
+
+const REVIEWED_TREE: &str = "cc8afc0f2185fa087a3278cf800c3eee7eda53288ee0f22b256a5d46b1db0619";
+const OTHER_TREE: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+#[test]
+fn merge_handoff_asks_to_finish_the_harness_task_with_the_approving_reports_tree_first() {
+    for report in [
+        format!(
+            "Captured `{OTHER_TREE}` first.\n- **Reviewed content tree:** `{OTHER_TREE}`\n\
+             - **Reviewed content tree:** `{REVIEWED_TREE}`\nApproved."
+        ),
+        format!("**Reviewed content tree**: `sha256:{REVIEWED_TREE}`\nApproved."),
+        format!("Reviewed Content Tree: {REVIEWED_TREE}\nApproved."),
+    ] {
+        let mut run = approved_issue_merge_reporting(&report);
+        run.context.set(
+            "node.reviewer.output",
+            format!("Reviewed content tree: {OTHER_TREE}"),
+        );
+        let delivery = deliver_approved_merge(&mut run);
+        let prompt = merge_prompt_from(&delivery);
+        let record = prompt
+            .find(&format!("--reviewed-tree {REVIEWED_TREE}`"))
+            .unwrap_or_else(|| panic!("{prompt}"));
+        let merge = prompt.find("Squash and merge it now").unwrap();
+        assert!(record < merge, "{prompt}");
+        assert!(prompt.contains("npm run harness -- finish"), "{prompt}");
+        assert!(
+            !prompt.contains(&format!("--reviewed-tree {OTHER_TREE}")),
+            "{prompt}"
+        );
+    }
+
+    let mut unhashed = approved_issue_merge();
+    let prompt = merge_prompt_from(&deliver_approved_merge(&mut unhashed)).to_owned();
+    assert!(
+        prompt.contains("carries no reviewed content tree"),
+        "{prompt}"
+    );
+    assert!(!prompt.contains("--reviewed-tree"), "{prompt}");
+}
+
+#[test]
+fn merge_handoff_takes_no_reviewed_tree_from_a_human_approval() {
+    let mut run =
+        approved_issue_merge_reporting(&format!("Reviewed content tree: {REVIEWED_TREE}"));
+    run.context
+        .set("node.review_classifier.review_verdict_source", "operator");
+    run.context.set(
+        "node.review_classifier.operator_review_note",
+        format!("I approve over the agent. Reviewed content tree: {REVIEWED_TREE}"),
+    );
+    run.context.set(
+        "node.reviewer.output",
+        format!("Changes requested.\nReviewed content tree: {REVIEWED_TREE}"),
+    );
+    let delivery = deliver_approved_merge(&mut run);
+    let prompt = merge_prompt_from(&delivery);
+    assert!(prompt.contains("Approval source: human reviewer (operator)"));
+    assert!(
+        prompt.contains("carries no reviewed content tree"),
+        "{prompt}"
+    );
+    assert!(!prompt.contains("--reviewed-tree"), "{prompt}");
 }
 
 #[test]

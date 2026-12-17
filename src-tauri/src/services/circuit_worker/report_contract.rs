@@ -47,6 +47,7 @@ impl ResultContract {
 }
 
 const REVIEWED_COMMIT: &str = "Reviewed commit: ";
+const HARNESS_REVIEWED_TREE: &str = "If this repository provides the Buildmesh development harness (`npm run harness`), run `npm run harness -- review --show` in the checkout you review before inspecting the change, and include its `currentContentTree` value in your final report as `Reviewed content tree: <currentContentTree>`, after any line your report must begin with (such as `Reviewed commit:`) and before the result line. If the code changes during your review, inspect the new change and capture the hash again.";
 const PR_METADATA_CHECK: &str = "Before publishing or handing the PR back for review, compare its title and description with the full change against its target base and the verification you actually ran. Check the proposed text before opening a new PR. For an existing PR, read the current title and body and update any stale text, preserving applicable issue links. Verify the published title and description on GitHub before reporting READY. If this repository provides the Buildmesh development harness, run `npm run harness -- pr-preflight <PR URL>` from the implementation checkout and add `--ci-run <id>` if citing a GitHub Actions run. Resolve any reported problems before handoff.";
 
 fn is_review(view: &RunView, node_id: &str) -> bool {
@@ -126,6 +127,8 @@ pub(super) fn prompt(view: &RunView, node_id: &str, prompt: &str) -> String {
                  For a completed review, begin your final report and PR verdict with `{REVIEWED_COMMIT}<full SHA>`."
             ));
         }
+        dispatched.push_str("\n\n");
+        dispatched.push_str(HARNESS_REVIEWED_TREE);
         let local_review =
             RunLineage::decode(|key| view.context.get(key)).uses_borrowed_review_turns();
         if issue_review || local_review {

@@ -471,6 +471,17 @@ still apply. This is report-based handoff, not verified lifecycle completion.
 Dispatch appends the contract to saved/custom prompts without changing their
 review scope. Existing historical reports are not rewritten or auto-approved.
 
+Reviewer dispatches, first round and re-review, also ask, when the repository
+provides the [development harness](../agents/development-harness.md#start-and-resume),
+for the `currentContentTree` from `npm run harness -- review --show`, captured
+before inspection and reported as `Reviewed content tree: <hash>` after any
+required first line such as `Reviewed commit:`. When an agent reviewer
+approved, the merge hand-off (`resolve_review_prompt` in the stepper) takes the
+last such hash from that approving report and, ahead of the merge steps, asks
+the implementer to record the approval and finish its harness task, because a
+rebase changes the reviewed code. A human approval, or an approving report
+without a hash, asks the implementer to leave the task open instead.
+
 The implementation lives in `circuit/node_review.rs`, the pure
 stepper, and the existing Circuit worker. The built-in review graph is a
 per-Mesh preset row (`is_preset = 1`) reused by every invocation and excluded

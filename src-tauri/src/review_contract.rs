@@ -15,6 +15,44 @@ pub(crate) const REVIEW_FEEDBACK_POLICY: &str = "Reviewer report:\n{{node.review
 /// and the eventual merge both act on a published branch.
 pub(crate) const PUBLISH_FOR_REVIEW: &str = "Before an independent review starts, publish your work for review: commit all of your changes with a clear conventional commit message, push the branch (`git push -u origin HEAD`), and open a pull request for it if this branch does not already have one (`gh pr create --fill`). Do not merge the pull request. Report the pull request URL.";
 
+const REVIEWED_CONTENT_TREE: &str = "reviewed content tree";
+const HARNESS_OPEN_TASK: &str = "Before the merge steps below: if this repository provides the Buildmesh development harness and `npm run harness -- status` shows an unfinished task";
+
+fn reported_content_tree(report: &str) -> Option<String> {
+    report.lines().rev().find_map(|line| {
+        let plain: String = line
+            .chars()
+            .filter(|c| !matches!(c, '*' | '_' | '`'))
+            .collect();
+        let start =
+            plain.to_ascii_lowercase().find(REVIEWED_CONTENT_TREE)? + REVIEWED_CONTENT_TREE.len();
+        plain[start..]
+            .split(|c: char| !c.is_ascii_hexdigit())
+            .find(|token| {
+                token.len() == 64
+                    && token
+                        .bytes()
+                        .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+            })
+            .map(str::to_owned)
+    })
+}
+
+pub(crate) fn harness_finish_before_merge(independent_approval: Option<&str>) -> String {
+    match independent_approval.and_then(reported_content_tree) {
+        Some(tree) => format!(
+            "{HARNESS_OPEN_TASK}, finish that task before you rebase, because rebasing changes the code the reviewer approved: \
+             record the approval with `npm run harness -- review --verdict APPROVE --reviewer <reviewer> --summary <the reviewer's conclusion> --reviewed-tree {tree}`, \
+             the content tree the reviewer reported, then run `npm run harness -- finish`. \
+             If either command refuses, report its message and continue with the merge."
+        ),
+        None => format!(
+            "{HARNESS_OPEN_TASK}, leave that task open: this approval carries no reviewed content tree from an independent reviewer's report, so the harness cannot record it. \
+             Record an approval only with a hash an independent reviewer reported. Continue with the merge and report that the task needs an independent review that supplies one."
+        ),
+    }
+}
+
 /// Later rounds reuse the reviewer that produced the earlier findings, so it
 /// is reminded of the policy rather than given a fresh scope.
 pub(crate) const RE_REVIEW_DELIVERY: &str = "The author has addressed your previous review and updated the work. Review it again with the same scope and delivery instructions as your previous review: re-check every earlier finding against the current code and inspect the new changes. This is review round {{retry.attempt}} of {{retry.max_retries}}.";

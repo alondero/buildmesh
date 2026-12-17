@@ -80,6 +80,12 @@ reports as historical artifacts rather than backfilling approvals for current
 code. The name and hash are attestations; the CLI does not authenticate who
 performed the inspection. Independent inspection remains a workflow requirement.
 
+A Buildmesh review Circuit asks its reviewer for this hash as a
+`Reviewed content tree: <hash>` line and passes it to the implementer with the
+merge hand-off. The implementer records the approval and runs `finish` before
+rebasing for the merge; see
+[Agent Node Circuits](../development/agent-node-circuits.md).
+
 The approval is bound to the **code** the reviewer read, not to the environment
 the reviewer ran in. The reviewer and the implementer are separate processes and
 are not required to share a target directory, so an approval recorded elsewhere
