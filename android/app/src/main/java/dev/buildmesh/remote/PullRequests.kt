@@ -90,11 +90,11 @@ suspend fun BuildmeshApi.squashNodePull(meshId: Long, pr: PhonePullRequest) {
  * fold, so the screen never needs a scroll to recover.
  */
 @Composable
-fun PullRequestsScreen(api: BuildmeshApi, meshId: Long, vm: BuildmeshViewModel, openNode: (Long) -> Unit) {
+fun PullRequestsScreen(api: BuildmeshApi, meshId: Long, vm: BuildmeshViewModel, openNode: (Long) -> Unit, focusNumber: Long? = null) {
     val refresh = remember { ListingRefresh() }
     PullToRefreshList(refresh, Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-            PullRequestsPanel(api, meshId, vm, openNode = openNode, refresh = refresh)
+            PullRequestsPanel(api, meshId, vm, openNode = openNode, refresh = refresh, focusNumber = focusNumber)
         }
     }
 }
@@ -106,13 +106,13 @@ fun PullRequestsScreen(api: BuildmeshApi, meshId: Long, vm: BuildmeshViewModel, 
 // its pull gesture can move it; a panel embedded in the node detail keeps
 // its own and is refreshed by the app-bar action.
 @Composable
-fun PullRequestsPanel(api: BuildmeshApi, meshId: Long, vm: BuildmeshViewModel, nodeId: Long? = null, openNode: ((Long) -> Unit)? = null, refresh: ListingRefresh? = null) {
+fun PullRequestsPanel(api: BuildmeshApi, meshId: Long, vm: BuildmeshViewModel, nodeId: Long? = null, openNode: ((Long) -> Unit)? = null, refresh: ListingRefresh? = null, focusNumber: Long? = null) {
     val own = remember(refresh) { refresh ?: ListingRefresh() }
-    key(api, meshId, nodeId) { OwnedPullRequestsPanel(api, meshId, vm, nodeId, own, openNode) }
+    key(api, meshId, nodeId, focusNumber) { OwnedPullRequestsPanel(api, meshId, vm, nodeId, own, openNode, focusNumber) }
 }
 
 @Composable
-private fun OwnedPullRequestsPanel(api: BuildmeshApi, meshId: Long, vm: BuildmeshViewModel, nodeId: Long?, refresh: ListingRefresh, openNode: ((Long) -> Unit)?) {
+private fun OwnedPullRequestsPanel(api: BuildmeshApi, meshId: Long, vm: BuildmeshViewModel, nodeId: Long?, refresh: ListingRefresh, openNode: ((Long) -> Unit)?, focusNumber: Long?) {
     val state by vm.state.collectAsState()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var feed by remember { mutableStateOf<PhonePullFeed?>(null) }
@@ -141,7 +141,8 @@ private fun OwnedPullRequestsPanel(api: BuildmeshApi, meshId: Long, vm: Buildmes
             }
         }
     }
-    val prs = feed?.let { if (nodeId == null) it.items else nodePulls(it, branch) }.orEmpty()
+    val allPrs = feed?.let { if (nodeId == null) it.items else nodePulls(it, branch) }.orEmpty()
+    val prs = if (nodeId == null && focusNumber != null) allPrs.filter { it.number == focusNumber } else allPrs
     val options = launchOptions(state.providers, needsPrompt = true, includeUnavailable = true)
     val defaultName = meshDefaultName(state.meshes.firstOrNull { it.number("id") == meshId }, state.providers)
     // The desktop PR probe's `+`: the agent starts on the PR head with the
@@ -165,10 +166,12 @@ private fun OwnedPullRequestsPanel(api: BuildmeshApi, meshId: Long, vm: Buildmes
             TextButton(enabled = !merging, onClick = { refresh.request() }) { Text("Retry") }
         }
         if (feed == null && error.isEmpty()) Text("Loading pull requests…")
+        if (nodeId == null && focusNumber != null) Text("Showing PR #$focusNumber")
         feed?.let { current ->
             if (!current.complete) Text("Showing first ${current.returned}${current.total?.let { " of $it" }.orEmpty()} pull requests. Results are incomplete (${current.reason})." +
                 if (nodeId != null) " This node’s PR may be missing from this list." else "", color = MeshColors.amber)
-            if (prs.isEmpty()) Text(if (nodeId == null) "No open pull requests in the returned results." else if (branch.isEmpty()) "The node has no current branch." else "No open pull request found for $branch in the returned results.")
+            if (allPrs.isEmpty()) Text(if (nodeId == null) "No open pull requests in the returned results." else if (branch.isEmpty()) "The node has no current branch." else "No open pull request found for $branch in the returned results.")
+            else if (prs.isEmpty() && focusNumber != null) Text("PR #$focusNumber is not in the open results.")
         }
         prs.forEach { pr ->
             Card(colors = CardDefaults.cardColors(containerColor = MeshColors.card)) {

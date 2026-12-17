@@ -69,6 +69,40 @@ pub async fn login(req: &ParsedRequest) -> Response {
     }
 }
 
+pub async fn forget(req: &ParsedRequest) -> Response {
+    Response::empty("204 No Content")
+        .with_header("Cache-Control", "no-store")
+        .with_header(
+            "Set-Cookie",
+            request::clear_session_cookie_value(req.secure),
+        )
+}
+
+pub async fn revoke(req: &ParsedRequest, resolved: Option<auth::ResolvedAuth>) -> Response {
+    let Some(device_id) = resolved.and_then(|auth| auth.device_id) else {
+        return Response::json_error(
+            "403 Forbidden",
+            "The desktop root token is not a paired device session",
+        );
+    };
+    match crate::commands::run_blocking("http_revoke_current_device", move || {
+        crate::db::revoke_device_session(device_id).map_err(|e| e.to_string())
+    })
+    .await
+    {
+        Ok(_) => {
+            crate::http::revocation::revoke(device_id);
+            Response::empty("204 No Content")
+                .with_header("Cache-Control", "no-store")
+                .with_header(
+                    "Set-Cookie",
+                    request::clear_session_cookie_value(req.secure),
+                )
+        }
+        Err(error) => Response::json_error("500 Internal Server Error", &error),
+    }
+}
+
 /// `POST /api/ws-ticket` — mint a single-use WebSocket handshake ticket.
 /// Rate-limit runs BEFORE auth so a stolen-token flooder cannot distinguish
 /// 429 from 401 by reading the body (issue #552).

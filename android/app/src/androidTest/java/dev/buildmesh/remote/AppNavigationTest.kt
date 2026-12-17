@@ -133,6 +133,9 @@ class AppNavigationTest {
             val bar = hasAnyAncestor(hasTestTag("bottom-navigation"))
             compose.onNode(hasText("Settings") and bar).performClick()
             compose.onNodeWithText("Paired desktop").assertIsDisplayed()
+            compose.onNodeWithText("Appearance").assertExists()
+            compose.onNodeWithText("Text size").assertExists()
+            compose.onNodeWithText("Reduce motion").assertExists()
             compose.onNode(hasText("Settings") and bar).assertIsSelected()
             // A destination reached from the bar has no Back arrow in the app bar.
             compose.onNodeWithContentDescription("Back").assertDoesNotExist()
@@ -213,6 +216,15 @@ class AppNavigationTest {
             Espresso.pressBack()
             compose.onNode(hasText("Usage") and rail).assertIsSelected()
             compose.onNodeWithText("Paired desktop").assertDoesNotExist()
+        }
+    }
+
+    @Test fun searchOpensJumpAndBackReturnsToThePreviousScreen() {
+        withApp {
+            compose.onNodeWithContentDescription("Jump to mesh, issue, pull request or agent").performClick()
+            compose.onNodeWithText("Jump to").assertIsDisplayed()
+            compose.onNodeWithContentDescription("Back").performClick()
+            compose.onNodeWithTag("bottom-navigation").assertIsDisplayed()
         }
     }
 }

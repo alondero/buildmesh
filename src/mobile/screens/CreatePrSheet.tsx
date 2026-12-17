@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { createPr, isAuthError, prSource } from "../api";
 import { Sheet } from "../ui";
 import type { PrSource } from "../../types/generated/PrSource";
+import { textSize } from "../textSize";
 
 type Props = {
   meshId: number;
@@ -127,7 +128,7 @@ export default function CreatePrSheet({
     >
       <h3
         style={{
-          fontSize: 15,
+          fontSize: textSize(15),
           fontWeight: 600,
           color: "var(--text)",
           margin: 0,
@@ -138,7 +139,7 @@ export default function CreatePrSheet({
       </h3>
       {sourceError && (
         <div
-          style={{ color: "var(--red)", fontSize: 12, marginBottom: 8 }}
+          style={{ color: "var(--red)", fontSize: textSize(12), marginBottom: 8 }}
           data-testid="pr-source-error"
         >
           {sourceError}
@@ -146,7 +147,7 @@ export default function CreatePrSheet({
       )}
       <p
         style={{
-          fontSize: 12,
+          fontSize: textSize(12),
           color: "var(--text-dim)",
           margin: 0,
           marginBottom: 12,
@@ -208,7 +209,7 @@ export default function CreatePrSheet({
       />
       {error && (
         <div
-          style={{ color: "var(--red)", fontSize: 12, marginBottom: 8 }}
+          style={{ color: "var(--red)", fontSize: textSize(12), marginBottom: 8 }}
           data-testid="pr-error"
         >
           {error}

@@ -18,12 +18,14 @@ import { SpawnMenuSheet } from "../components/SpawnMenuSheet";
 import { useSpawnMenu } from "../useSpawnMenu";
 import { meshDefaultLabel, meshDefaultProvider, type LaunchChoice } from "../spawnMenu";
 import { OpenExternalIcon } from "../../components/shared/OpenExternalIcon";
+import { textSize } from "../textSize";
 
 type Props = {
   mesh: Mesh;
   /// Identifies this visit to the screen. Minted per visit by the App, so a
   /// return to the same Mesh's Issues screen is a new visit (issue #2327).
   visitId: number;
+  initialFilter?: string;
   onBack: () => void;
   /// Reports the created node together with the visit that started the launch,
   /// so the App can decide whether this completion still owns navigation.
@@ -37,6 +39,7 @@ const BODY_PREVIEW_LIMIT = 600;
 export default function IssuesScreen({
   mesh,
   visitId,
+  initialFilter = "",
   onBack,
   onSpawned,
   onAuthFailed,
@@ -46,7 +49,7 @@ export default function IssuesScreen({
   const issues = feed?.items ?? null;
   const [error, setError] = useState<string | null>(null);
   const [busyIssue, setBusyIssue] = useState<number | null>(null);
-  const [filter, setFilter] = useState("");
+  const [filter, setFilter] = useState(initialFilter);
   // Spawning creates a worktree and starts a real agent — first tap expands
   // the issue (body preview, GitHub link), the explicit button commits.
   const [selectedIssue, setSelectedIssue] = useState<number | null>(null);
@@ -77,7 +80,7 @@ export default function IssuesScreen({
     setSelectedIssue(null);
     setMenuIssue(null);
     setBusyIssue(null);
-    setFilter("");
+    setFilter(initialFilter);
     // `pending` guards one launch per visit, so a visit that has moved on has
     // to release it: `spawn` early-returns while it is set, and `dismissMenu`
     // and the Back gate both refuse while it is set too, so leaving it behind
@@ -99,7 +102,7 @@ export default function IssuesScreen({
     // `visitId` is a dep for the same reason `mesh.id` is: a new visit is a new
     // screen load, and the read effect's cleanup is what aborts the previous
     // visit's in-flight launch (issue #2327).
-  }, [mesh.id, visitId, onAuthFailed]);
+  }, [mesh.id, visitId, initialFilter, onAuthFailed]);
 
   // `launch` is the Spawn Menu row the user picked. No row means the mesh
   // default: the request then names neither `provider` nor
@@ -160,7 +163,7 @@ export default function IssuesScreen({
       <div style={{ flex: 1, overflowY: "auto", padding: 12 }}>
         {feed && <FeedCompletenessNote completeness={feed.completeness} label="issues" />}
         {error && !menuIssue && (
-          <div style={{ color: "var(--red)", padding: 12, fontSize: 13 }}>
+          <div style={{ color: "var(--red)", padding: 12, fontSize: textSize(13) }}>
             {error}
           </div>
         )}
@@ -220,12 +223,12 @@ export default function IssuesScreen({
                   marginBottom: 4,
                 }}
               >
-                <span style={{ color: "var(--text-dim)", fontSize: 12, flexShrink: 0 }}>
+                <span style={{ color: "var(--text-dim)", fontSize: textSize(12), flexShrink: 0 }}>
                   #{issue.number}
                 </span>
                 <span
                   style={{
-                    fontSize: 13,
+                    fontSize: textSize(13),
                     color: "var(--text)",
                     fontWeight: 500,
                     overflow: "hidden",
@@ -238,8 +241,8 @@ export default function IssuesScreen({
                   {issue.title}
                 </span>
               </div>
-              {issue.author && <div style={{ fontSize: 12, color: "var(--text-dim)" }}>@{issue.author}</div>}
-              {issue.blocked_by.some(number => openNumbers.has(number)) && <div style={{ fontSize: 12, color: "var(--red)", overflowWrap: "anywhere" }}>Blocked by {issue.blocked_by.filter(number => openNumbers.has(number)).map(number => `#${number}`).join(", ")}</div>}
+              {issue.author && <div style={{ fontSize: textSize(12), color: "var(--text-dim)" }}>@{issue.author}</div>}
+              {issue.blocked_by.some(number => openNumbers.has(number)) && <div style={{ fontSize: textSize(12), color: "var(--red)", overflowWrap: "anywhere" }}>Blocked by {issue.blocked_by.filter(number => openNumbers.has(number)).map(number => `#${number}`).join(", ")}</div>}
               <IssueTags key={`${mesh.id}-${issue.number}`} meshId={mesh.id} issue={issue} onAuthFailed={onAuthFailed} onError={message => { if (!owner?.aborted) setError(message); }} onChange={(label, present) => {
                 if (owner?.aborted) return;
                 setFeed(current => current && ({ ...current, items: current.items.map(row => row.number !== issue.number ? row : { ...row, labels: [...row.labels.filter(value => value.toLowerCase() !== label.toLowerCase()), ...(present ? [label] : [])] }) }));
@@ -251,7 +254,7 @@ export default function IssuesScreen({
                       data-testid={`issue-body-${issue.number}`}
                       style={{
                         marginTop: 10,
-                        fontSize: 12,
+                        fontSize: textSize(12),
                         lineHeight: 1.5,
                         color: "var(--text-dim)",
                         whiteSpace: "pre-wrap",
@@ -313,7 +316,7 @@ export default function IssuesScreen({
                     ) : (
                       <span
                         data-testid={`issue-view-${issue.number}`}
-                        style={{ color: "var(--text-dim)", fontSize: 13, lineHeight: 1.2 }}
+                        style={{ color: "var(--text-dim)", fontSize: textSize(13), lineHeight: 1.2 }}
                       >
                         View
                       </span>

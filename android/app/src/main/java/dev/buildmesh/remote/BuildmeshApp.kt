@@ -34,6 +34,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import kotlinx.serialization.json.*
+import kotlin.math.roundToInt
 
 /**
  * The app's top-level destinations: peers a person moves between at will, so
@@ -76,6 +77,9 @@ private fun BuildmeshShell(vm: BuildmeshViewModel, invitation: String, requested
     var launch by rememberSaveable { mutableStateOf("") }
     var file by rememberSaveable { mutableStateOf("") }
     var pendingNodeId by rememberSaveable { mutableLongStateOf(0L) }
+    var jumpOrigin by rememberSaveable { mutableStateOf("home") }
+    var focusIssue by rememberSaveable { mutableLongStateOf(0L) }
+    var focusPull by rememberSaveable { mutableLongStateOf(0L) }
     // Where Capture was opened from, so Back returns there.
     var captureOrigin by rememberSaveable { mutableStateOf("home") }
     // The screen that shows the selected mesh's agents: its own page on a phone,
@@ -124,6 +128,7 @@ private fun BuildmeshShell(vm: BuildmeshViewModel, invitation: String, requested
         screen = when (screen) {
             "terminal", "changes", "pr" -> "node"
             "diff" -> "changes"
+            "jump" -> jumpOrigin
             "node", "issues", "pulls", "archive", "chat" -> meshScreen()
             // The mesh page is re-derived, because the window may have changed
             // width while Capture was open; any other origin is a destination.
@@ -156,7 +161,7 @@ private fun BuildmeshShell(vm: BuildmeshViewModel, invitation: String, requested
                         "node", "terminal", "changes", "diff", "pr" -> selected?.text("name") ?: "Agent Node"
                         "chat" -> selectedMesh?.text("name") ?: "Chat"
                         "issues" -> "Issues"; "pulls" -> "Pull requests"; "archive" -> "Archive"; "capture" -> "New task"
-                        "connection" -> "Settings"; "usage" -> "Usage"; else -> "Buildmesh"
+                        "connection" -> "Settings"; "usage" -> "Usage"; "jump" -> "Jump"; else -> "Buildmesh"
                     }
                     Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
@@ -169,9 +174,10 @@ private fun BuildmeshShell(vm: BuildmeshViewModel, invitation: String, requested
                     // Back is the system gesture, which returns to Meshes.
                     if (screen !in setOf("home", "usage", "connection")) IconButton(onClick = ::back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
                 }, actions = {
-                    // The shared recovery affordance every screen offers: it
-                    // re-reads the screen's own route and keeps the thin
-                    // progress bar, so a pull never needs a second control.
+                    if (screen != "jump") IconButton(onClick = {
+                        jumpOrigin = screen
+                        screen = "jump"
+                    }) { Icon(Icons.Default.Search, "Jump to mesh, issue, pull request or agent") }
                     IconButton(onClick = vm::retry) { Icon(Icons.Default.Refresh, "Refresh") }
                 })
         },
@@ -195,7 +201,7 @@ private fun BuildmeshShell(vm: BuildmeshViewModel, invitation: String, requested
             if (showNavigation && !wide && destination == Destination.Meshes) ExtendedFloatingActionButton(
                 onClick = startTask,
                 modifier = Modifier.semantics { contentDescription = "New task" },
-                containerColor = MeshColors.accentRest, contentColor = MeshColors.background,
+                containerColor = MeshColors.accentRest, contentColor = MeshColors.onAccent,
                 icon = { Icon(Icons.Default.Add, null) }, text = { Text("New task") },
             )
         }, snackbarHost = { SnackbarHost(snackbar) },
@@ -204,7 +210,7 @@ private fun BuildmeshShell(vm: BuildmeshViewModel, invitation: String, requested
             if (showNavigation && wide) NavigationRail(Modifier.testTag("navigation-rail"), containerColor = MeshColors.surface,
                 windowInsets = WindowInsets(0),
                 header = {
-                    FloatingActionButton(onClick = startTask, containerColor = MeshColors.accentRest, contentColor = MeshColors.background) {
+                    FloatingActionButton(onClick = startTask, containerColor = MeshColors.accentRest, contentColor = MeshColors.onAccent) {
                         Icon(Icons.Default.Add, "New task")
                     }
                 }) {
@@ -237,6 +243,8 @@ private fun BuildmeshShell(vm: BuildmeshViewModel, invitation: String, requested
                             Dashboard(state, if (screen == "mesh") HomePane.Work else HomePane.Meshes, meshId, { meshId = it }, { openNode(it) },
                                 { id, target ->
                                     meshId = id
+                                    focusIssue = 0
+                                    focusPull = 0
                                     screen = if (target == "work") meshScreen() else target
                                 }, { id, option -> openCapture(id, option) },
                                 closeNode = vm::closeNode,
@@ -255,8 +263,8 @@ private fun BuildmeshShell(vm: BuildmeshViewModel, invitation: String, requested
                         "changes" -> vm.api?.let { ChangesScreen(it, nodeId, vm, { file = it; screen = "diff" }) }
                         "diff" -> vm.api?.let { DiffScreen(it, nodeId, file, vm) }
                         "capture" -> TaskScreen(state, vm, meshId, { meshId = it }, launch, { launch = it }, { id -> openNode(id) })
-                        "issues", "archive" -> vm.api?.let { ResourceScreen(it, meshId, screen, state, vm, { id -> openNode(id) }) }
-                        "pulls" -> vm.api?.let { PullRequestsScreen(it, meshId, vm, { id -> openNode(id) }) }
+                        "issues", "archive" -> vm.api?.let { ResourceScreen(it, meshId, screen, state, vm, { id -> openNode(id) }, if (screen == "issues") focusIssue else 0L) }
+                        "pulls" -> vm.api?.let { PullRequestsScreen(it, meshId, vm, { id -> openNode(id) }, focusPull.takeIf { n -> n > 0L }) }
                         "chat" -> vm.api?.let { api ->
                             MeshChatScreen(api, meshId, state.nodes.filter { node -> node.number("mesh_id") == meshId }, vm,
                                 { id -> openNode(id) }, { id -> openNode(id, "changes") })
@@ -267,6 +275,32 @@ private fun BuildmeshShell(vm: BuildmeshViewModel, invitation: String, requested
                         "connection" -> ConnectionScreen(state.origin, vm, {
                             meshId = 0; nodeId = 0; screen = "home"
                         })
+                        "jump" -> vm.api?.let { api ->
+                            JumpScreen(
+                                api,
+                                state,
+                                vm,
+                                openNode = { id -> openNode(id) },
+                                openMesh = { id ->
+                                    meshId = id
+                                    focusIssue = 0
+                                    focusPull = 0
+                                    screen = meshScreen()
+                                },
+                                openIssue = { id, number ->
+                                    meshId = id
+                                    focusIssue = number
+                                    focusPull = 0
+                                    screen = "issues"
+                                },
+                                openPull = { id, number ->
+                                    meshId = id
+                                    focusIssue = 0
+                                    focusPull = number
+                                    screen = "pulls"
+                                },
+                            )
+                        }
                     }
                 }
             }
@@ -542,12 +576,51 @@ fun ConnectionScreen(origin: String, vm: BuildmeshViewModel, onForgot: () -> Uni
         watching = true
         refused = false
     }
-    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    val display = LocalDisplaySettings.current
+    val updateDisplay = LocalDisplaySettingsController.current
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text("Paired desktop", style = MaterialTheme.typography.titleLarge)
         Text(origin, color = MeshColors.secondary)
         Text("Your device session is encrypted on this phone. To revoke access, remove this device in the desktop's Authorized Devices settings.")
         Button(colors = buildmeshButtonColors(), shape = MaterialTheme.shapes.small, onClick = vm::refresh) { Text("Retry connection") }
         OutlinedButton(colors = buildmeshSecondaryButtonColors(), shape = MaterialTheme.shapes.small, onClick = { confirm = true }) { Text("Forget this desktop") }
+        HorizontalDivider()
+        Text("Appearance", style = MaterialTheme.typography.titleLarge)
+        Selector(
+            "Theme",
+            listOf(
+                ThemeChoice.System to "System",
+                ThemeChoice.Light to "Light",
+                ThemeChoice.Dark to "Dark",
+            ),
+            display.theme,
+            { updateDisplay(display.copy(theme = it)) },
+        )
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Text size", modifier = Modifier.weight(1f))
+            Text("${display.textScalePercent}%")
+        }
+        Slider(
+            value = display.textScalePercent.toFloat(),
+            onValueChange = {
+                val snapped = ((it / TEXT_SCALE_STEP).roundToInt() * TEXT_SCALE_STEP).coerceIn(TEXT_SCALE_MIN, TEXT_SCALE_MAX)
+                if (snapped != display.textScalePercent) updateDisplay(display.copy(textScalePercent = snapped))
+            },
+            valueRange = TEXT_SCALE_MIN.toFloat()..TEXT_SCALE_MAX.toFloat(),
+            steps = 4,
+            modifier = Modifier.fillMaxWidth().testTag("settings-text-size").semantics { contentDescription = "Text size" },
+        )
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Reduce motion")
+                Text("Stops pulses, sheet entrances and other interface animations.", style = MaterialTheme.typography.bodySmall, color = MeshColors.secondary)
+            }
+            Switch(
+                checked = display.reducedMotion,
+                onCheckedChange = { updateDisplay(display.copy(reducedMotion = it)) },
+                modifier = Modifier.semantics { contentDescription = "Reduce motion" },
+            )
+        }
         HorizontalDivider()
         Text("Background notifications", style = MaterialTheme.typography.titleMedium)
         Text(

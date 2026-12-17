@@ -270,6 +270,9 @@ enum Handler {
     MeshGitHubUrl,
     CompanionActive,
     CompanionAction,
+    Prompts,
+    SessionRevoke,
+    SessionForget,
 }
 
 struct Route {
@@ -878,6 +881,27 @@ const ROUTES: &[Route] = &[
     },
     Route {
         method: "GET",
+        m: RouteMatch::Exact("/api/prompts"),
+        scope: RouteScope::Admin,
+        body: BodyPolicy::None,
+        handler: Handler::Prompts,
+    },
+    Route {
+        method: "POST",
+        m: RouteMatch::Exact("/api/session/revoke"),
+        scope: RouteScope::Admin,
+        body: BodyPolicy::None,
+        handler: Handler::SessionRevoke,
+    },
+    Route {
+        method: "POST",
+        m: RouteMatch::Exact("/api/session/forget"),
+        scope: RouteScope::Public,
+        body: BodyPolicy::None,
+        handler: Handler::SessionForget,
+    },
+    Route {
+        method: "GET",
         m: RouteMatch::Prefix("/api/"),
         scope: RouteScope::Admin,
         body: BodyPolicy::None,
@@ -970,26 +994,28 @@ pub(crate) async fn dispatch_matched(
         }
     }
 
-    let mut role = None;
+    let mut resolved: Option<auth::ResolvedAuth> = None;
     if let Some(required) = matched.scope.required() {
-        let outcome = auth::authorize(&req.headers, required, Some(req.peer.ip()));
-        if let Some(denied) = auth::deny_response(outcome) {
-            return DispatchResult::Http(denied);
-        }
-        if let auth::AuthOutcome::Ok(resolved) = outcome {
-            role = Some(resolved);
+        match auth::authorize_resolved(&req.headers, required, Some(req.peer.ip())) {
+            Ok(auth) => resolved = Some(auth),
+            Err(denied) => {
+                if let Some(response) = auth::deny_response(denied) {
+                    return DispatchResult::Http(response);
+                }
+            }
         }
     }
 
-    run_handler(matched.handler, &req, role).await
+    run_handler(matched.handler, &req, resolved).await
 }
 
 async fn run_handler(
     handler: Handler,
     req: &ParsedRequest,
-    role: Option<auth::Role>,
+    resolved: Option<auth::ResolvedAuth>,
 ) -> DispatchResult {
     use DispatchResult::Http;
+    let role = resolved.and_then(|resolved| resolved.role);
     match handler {
         Handler::AdminDevices => Http(routes::admin::list(req).await),
         Handler::AdminRevoke => Http(routes::admin::revoke(req).await),
@@ -1066,6 +1092,9 @@ async fn run_handler(
         Handler::MeshGitHubUrl => Http(routes::git::github_url(req).await),
         Handler::CompanionActive => Http(routes::companion::active(req).await),
         Handler::CompanionAction => Http(routes::companion::action(req).await),
+        Handler::Prompts => Http(routes::prompts::list(req).await),
+        Handler::SessionRevoke => Http(routes::session::revoke(req, resolved).await),
+        Handler::SessionForget => Http(routes::session::forget(req).await),
     }
 }
 

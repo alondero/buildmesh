@@ -94,6 +94,8 @@ fun TerminalPane(api: BuildmeshApi, nodeId: Long, vm: BuildmeshViewModel) {
     // a stale tail position would show the control on a fresh terminal.
     var liveTail by remember(nodeId) { mutableStateOf(true) }
     val view = remember(nodeId) { WebView(context) }
+    val lightTheme = LocalLightTheme.current
+    val currentLightTheme = rememberUpdatedState(lightTheme)
     // Bumped when a modifier is armed or consumed, including by a key the
     // keyboard commits, so the row redraws the chord it will send next.
     val modifierGeneration = remember(nodeId) { mutableIntStateOf(0) }
@@ -102,7 +104,7 @@ fun TerminalPane(api: BuildmeshApi, nodeId: Long, vm: BuildmeshViewModel) {
         RemoteSocket(api, scope, "terminal", nodeId,
             onStatus = { status = it },
             onOpen = {
-                view.evaluateJavascript("window.buildmeshLayout(); window.buildmeshReset()", null)
+                view.evaluateJavascript("window.buildmeshTheme(${currentLightTheme.value}); window.buildmeshLayout(); window.buildmeshReset()", null)
             },
             onData = { bytes ->
                 view.evaluateJavascript("window.buildmeshOutput('${Base64.getEncoder().encodeToString(bytes)}')", null)
@@ -194,6 +196,9 @@ fun TerminalPane(api: BuildmeshApi, nodeId: Long, vm: BuildmeshViewModel) {
     }
     LaunchedEffect(ready, viewport) {
         if (ready && viewport.width > 0 && viewport.height > 0) view.evaluateJavascript("window.buildmeshLayout()", null)
+    }
+    LaunchedEffect(ready, lightTheme) {
+        if (ready) view.evaluateJavascript("window.buildmeshTheme($lightTheme)", null)
     }
 
     val connected = status == "Connected"

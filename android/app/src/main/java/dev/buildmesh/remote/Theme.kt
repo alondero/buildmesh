@@ -1,78 +1,162 @@
 package dev.buildmesh.remote
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
 
-// Mirrors the dark tokens in src/App.css and DESIGN.md.
+interface MeshPalette {
+    val background: Color
+    val surface: Color
+    val overlay: Color
+    val card: Color
+    val cardHover: Color
+    val input: Color
+    val selection: Color
+    val borderStrong: Color
+    val borderDefault: Color
+    val borderSubtle: Color
+    val text: Color
+    val secondary: Color
+    val muted: Color
+    val accent: Color
+    val accentRest: Color
+    val onAccent: Color
+    val violet: Color
+    val violetStrong: Color
+    val violetStrongDim: Color
+    val green: Color
+    val amber: Color
+    val red: Color
+    val attentionRing: Color
+    val approveBorder: Color
+    val rejectBorder: Color
+}
+
+object DarkMeshColors : MeshPalette {
+    override val background = Color(0xff0a0a0e)
+    override val surface = Color(0xff131318)
+    override val overlay = Color(0xff1c1c24)
+    override val card = Color(0xff1a1a21)
+    override val cardHover = Color(0xff21212a)
+    override val input = Color(0xff0e0e13)
+    override val selection = Color(0xff1a2a3a)
+    override val borderStrong = Color.White.copy(alpha = 0.14f)
+    override val borderDefault = Color.White.copy(alpha = 0.07f)
+    override val borderSubtle = Color.White.copy(alpha = 0.05f)
+    override val text = Color(0xffe2e8f0)
+    override val secondary = Color(0xff94a3b8)
+    override val muted = Color(0xff8690a0)
+    override val accent = Color(0xff00d4ff)
+    override val accentRest = accent.copy(alpha = 0.80f)
+    override val onAccent = Color(0xff0a0a0e)
+    override val violet = Color(0xff8b5cf6)
+    override val violetStrong = Color(0xffc4b5fd)
+    override val violetStrongDim = violetStrong.copy(alpha = 0.15f)
+    override val green = Color(0xff22c55e)
+    override val amber = Color(0xfff59e0b)
+    override val red = Color(0xffef4444)
+    override val attentionRing = amber.copy(alpha = 0.40f)
+    override val approveBorder = green.copy(alpha = 0.50f)
+    override val rejectBorder = red.copy(alpha = 0.50f)
+}
+
+object LightMeshColors : MeshPalette {
+    override val background = Color(0xfffafafa)
+    override val surface = Color(0xffffffff)
+    override val overlay = Color(0xffffffff)
+    override val card = Color(0xfff5f5f7)
+    override val cardHover = Color(0xffebebed)
+    override val input = Color(0xffffffff)
+    override val selection = Color(0xffcce8ff)
+    override val borderStrong = Color.Black.copy(alpha = 0.37f)
+    override val borderDefault = Color.Black.copy(alpha = 0.17f)
+    override val borderSubtle = Color.Black.copy(alpha = 0.08f)
+    override val text = Color(0xff0f172a)
+    override val secondary = Color(0xff475569)
+    override val muted = Color(0xff5b6471)
+    override val accent = Color(0xff0891b2)
+    override val accentRest = accent.copy(alpha = 0.80f)
+    override val onAccent = Color(0xff0a0a0e)
+    override val violet = Color(0xff7c3aed)
+    override val violetStrong = Color(0xff5b21b6)
+    override val violetStrongDim = violetStrong.copy(alpha = 0.15f)
+    override val green = Color(0xff16a34a)
+    override val amber = Color(0xffd97706)
+    override val red = Color(0xffdc2626)
+    override val attentionRing = amber.copy(alpha = 0.40f)
+    override val approveBorder = green.copy(alpha = 0.50f)
+    override val rejectBorder = red.copy(alpha = 0.50f)
+}
+
+private var activePalette: MeshPalette by mutableStateOf(DarkMeshColors)
+
 object MeshColors {
-    val background = Color(0xff0a0a0e)
-    val surface = Color(0xff131318)
-    val overlay = Color(0xff1c1c24)
-    val card = Color(0xff1a1a21)
-    val cardHover = Color(0xff21212a)
-    val input = Color(0xff0e0e13)
-    val selection = Color(0xff1a2a3a)
-    val borderStrong = Color.White.copy(alpha = 0.14f)
-    val borderDefault = Color.White.copy(alpha = 0.07f)
-    val borderSubtle = Color.White.copy(alpha = 0.05f)
-    val text = Color(0xffe2e8f0)
-    val secondary = Color(0xff94a3b8)
-    val muted = Color(0xff8690a0)
-    val accent = Color(0xff00d4ff)
+    val background: Color get() = activePalette.background
+    val surface: Color get() = activePalette.surface
+    val overlay: Color get() = activePalette.overlay
+    val card: Color get() = activePalette.card
+    val cardHover: Color get() = activePalette.cardHover
+    val input: Color get() = activePalette.input
+    val selection: Color get() = activePalette.selection
+    val borderStrong: Color get() = activePalette.borderStrong
+    val borderDefault: Color get() = activePalette.borderDefault
+    val borderSubtle: Color get() = activePalette.borderSubtle
+    val text: Color get() = activePalette.text
+    val secondary: Color get() = activePalette.secondary
+    val muted: Color get() = activePalette.muted
+    val accent: Color get() = activePalette.accent
+    val accentRest: Color get() = activePalette.accentRest
+    val onAccent: Color get() = activePalette.onAccent
+    val violet: Color get() = activePalette.violet
+    val violetStrong: Color get() = activePalette.violetStrong
+    val violetStrongDim: Color get() = activePalette.violetStrongDim
+    val green: Color get() = activePalette.green
+    val amber: Color get() = activePalette.amber
+    val red: Color get() = activePalette.red
+    val attentionRing: Color get() = activePalette.attentionRing
+    val approveBorder: Color get() = activePalette.approveBorder
+    val rejectBorder: Color get() = activePalette.rejectBorder
 
-    val accentRest = accent.copy(alpha = 0.80f)
-    val violet = Color(0xff8b5cf6)
-    val violetStrong = Color(0xffc4b5fd)
-    val violetStrongDim = violetStrong.copy(alpha = 0.15f)
-    val green = Color(0xff22c55e)
-    val amber = Color(0xfff59e0b)
-    val red = Color(0xffef4444)
+    fun apply(palette: MeshPalette) {
+        activePalette = palette
+    }
 
-    // Status alphas the phone surfaces need, mirrored from the values already
-    // in `DESIGN.md`'s mobile token table rather than invented here: the
-    // needs-attention ring is `--attention-ring`, and the deck chips' borders
-    // are the `--green`/`--red` 50% borders the desktop semantic-turn banner
-    // draws on `Approve (Y)` / `Deny (N)`.
-    val attentionRing = amber.copy(alpha = 0.40f)
-    val approveBorder = green.copy(alpha = 0.50f)
-    val rejectBorder = red.copy(alpha = 0.50f)
-
-    /**
-     * The colour for [status].
-     *
-     * The vocabulary itself is generated from `STATUS_CONFIG` (see
-     * `MeshStatusTable`), so a status this build does not know resolves to the
-     * `Unknown` marker — a red cross — instead of the muted grey a hand-written
-     * `else ->` branch used to answer.
-     */
     fun status(status: String) = Color(MeshStatusTable.resolve(status).hex)
 }
 
-/**
- * The Android client's copy of DESIGN.md's mobile type scale.
- *
- * The mobile scale is the touch adaptation of the desktop steps: 13px body,
- * 15px card titles, 16px on text fields, 11–12px metadata, and a 10px floor
- * for micro-labels. `tests/unit/android-token-mirror.test.ts` recomputes
- * these numbers from DESIGN.md, so a retune there fails here rather than
- * drifting silently.
- */
 object MeshTypeScale {
     val body = 13
     val cardTitle = 15
@@ -92,11 +176,6 @@ val Geist = FontFamily(
 private fun textStyle(size: Int, lineHeight: Int, weight: FontWeight = FontWeight.Normal) =
     TextStyle(fontFamily = Geist, fontWeight = weight, fontSize = size.sp, lineHeight = lineHeight.sp)
 
-// The Material roles below are the phone's reading of DESIGN.md's mobile
-// scale: the scaled roles point at `MeshTypeScale`, and the display/headline
-// roles are page chrome above that scale. `bodyLarge` is Material's default
-// text-field text, so it takes the text-field step; `titleLarge` takes the
-// same step because 16px is the largest size the mobile scale allows.
 private val BuildmeshTypography = Typography(
     displayLarge = textStyle(40, 48, FontWeight.SemiBold),
     displayMedium = textStyle(32, 40, FontWeight.SemiBold),
@@ -125,7 +204,7 @@ fun buildmeshTextFieldColors() = OutlinedTextFieldDefaults.colors(
 @Composable
 fun buildmeshButtonColors() = ButtonDefaults.buttonColors(
     containerColor = MeshColors.accentRest,
-    contentColor = MeshColors.background,
+    contentColor = MeshColors.onAccent,
     disabledContainerColor = MeshColors.cardHover,
     disabledContentColor = MeshColors.muted,
 )
@@ -154,35 +233,92 @@ fun buildmeshSelectorColors() = ButtonDefaults.outlinedButtonColors(
 
 val buildmeshSelectorBorder = BorderStroke(1.dp, MeshColors.borderDefault)
 
+private fun colourScheme(palette: MeshPalette, light: Boolean): ColorScheme {
+    val base = if (light) lightColorScheme() else darkColorScheme()
+    return base.copy(
+        primary = palette.accent, onPrimary = palette.onAccent,
+        primaryContainer = palette.selection, onPrimaryContainer = palette.accent,
+        inversePrimary = palette.onAccent,
+        secondary = palette.accent, onSecondary = palette.onAccent,
+        secondaryContainer = palette.selection, onSecondaryContainer = palette.accent,
+        tertiary = palette.violet, onTertiary = palette.text,
+        tertiaryContainer = palette.card, onTertiaryContainer = palette.text,
+        background = palette.background,
+        surface = palette.surface, surfaceVariant = palette.card,
+        onBackground = palette.text, onSurface = palette.text,
+        onSurfaceVariant = palette.secondary,
+        surfaceTint = Color.Transparent,
+        inverseSurface = palette.text, inverseOnSurface = palette.background,
+        surfaceDim = palette.background, surfaceBright = palette.cardHover,
+        surfaceContainerLowest = palette.background, surfaceContainerLow = palette.surface,
+        surfaceContainer = palette.surface, surfaceContainerHigh = palette.overlay,
+        surfaceContainerHighest = palette.card,
+        outline = palette.borderStrong, outlineVariant = palette.borderSubtle,
+        error = palette.red, onError = palette.background,
+        errorContainer = palette.red.copy(alpha = 0.10f), onErrorContainer = palette.red,
+        scrim = Color.Black,
+    )
+}
+
+private fun findActivity(context: Context?): Activity? {
+    var current = context
+    while (current is ContextWrapper) {
+        if (current is Activity) return current
+        current = current.baseContext
+    }
+    return current as? Activity
+}
+
 @Composable
 fun BuildmeshTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = darkColorScheme(
-        primary = MeshColors.accent, onPrimary = MeshColors.background,
-        primaryContainer = MeshColors.selection, onPrimaryContainer = MeshColors.accent,
-        inversePrimary = MeshColors.background,
-        secondary = MeshColors.accent, onSecondary = MeshColors.background,
-        secondaryContainer = MeshColors.selection, onSecondaryContainer = MeshColors.accent,
-        tertiary = MeshColors.violet, onTertiary = MeshColors.text,
-        tertiaryContainer = MeshColors.card, onTertiaryContainer = MeshColors.text,
-        background = MeshColors.background,
-        surface = MeshColors.surface, surfaceVariant = MeshColors.card,
-        onBackground = MeshColors.text, onSurface = MeshColors.text,
-        onSurfaceVariant = MeshColors.secondary,
-        surfaceTint = Color.Transparent,
-        inverseSurface = MeshColors.text, inverseOnSurface = MeshColors.background,
-        surfaceDim = MeshColors.background, surfaceBright = MeshColors.cardHover,
-        surfaceContainerLowest = MeshColors.background, surfaceContainerLow = MeshColors.surface,
-        surfaceContainer = MeshColors.surface, surfaceContainerHigh = MeshColors.overlay,
-        surfaceContainerHighest = MeshColors.card,
-        outline = MeshColors.borderStrong, outlineVariant = MeshColors.borderSubtle,
-        error = MeshColors.red, onError = MeshColors.background,
-        errorContainer = MeshColors.red.copy(alpha = 0.10f), onErrorContainer = MeshColors.red,
-        scrim = Color.Black,
-    ), typography = BuildmeshTypography, shapes = Shapes(
-        extraSmall = RoundedCornerShape(10.dp),
-        small = RoundedCornerShape(8.dp),
-        medium = RoundedCornerShape(10.dp),
-        large = RoundedCornerShape(12.dp),
-        extraLarge = RoundedCornerShape(12.dp),
-    ), content = content)
+    val context = LocalContext.current
+    val store = remember(context) { DisplayPreferencesStore(context) }
+    var settings by remember { mutableStateOf(store.read()) }
+    val systemDark = isSystemInDarkTheme()
+    val light = isLightTheme(settings.theme, systemDark)
+    val palette: MeshPalette = if (light) LightMeshColors else DarkMeshColors
+    val scheme = colourScheme(palette, light)
+    val currentDensity = LocalDensity.current
+    val scaledDensity = Density(
+        density = currentDensity.density,
+        fontScale = currentDensity.fontScale * (settings.textScalePercent / 100f),
+    )
+    val update: (DisplaySettings) -> Unit = remember(store) {
+        { next ->
+            val normalised = next.copy(textScalePercent = normaliseTextScale(next.textScalePercent))
+            store.write(normalised)
+            settings = normalised
+        }
+    }
+    val view = LocalView.current
+    SideEffect {
+        MeshColors.apply(palette)
+        findActivity(view.context)?.let { activity ->
+            activity.window.decorView.setBackgroundColor(palette.background.toArgb())
+            WindowCompat.getInsetsController(activity.window, view).apply {
+                isAppearanceLightStatusBars = light
+                isAppearanceLightNavigationBars = light
+            }
+        }
+    }
+    CompositionLocalProvider(
+        LocalDensity provides scaledDensity,
+        LocalDisplaySettings provides settings,
+        LocalDisplaySettingsController provides update,
+        LocalReducedMotion provides settings.reducedMotion,
+        LocalLightTheme provides light,
+    ) {
+        MaterialTheme(
+            colorScheme = scheme,
+            typography = BuildmeshTypography,
+            shapes = Shapes(
+                extraSmall = RoundedCornerShape(10.dp),
+                small = RoundedCornerShape(8.dp),
+                medium = RoundedCornerShape(10.dp),
+                large = RoundedCornerShape(12.dp),
+                extraLarge = RoundedCornerShape(12.dp),
+            ),
+            content = content,
+        )
+    }
 }

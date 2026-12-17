@@ -240,6 +240,20 @@ pub fn authorize(headers: &str, required: RequiredScope, peer_ip: Option<IpAddr>
     }
 }
 
+pub fn authorize_resolved(
+    headers: &str,
+    required: RequiredScope,
+    peer_ip: Option<IpAddr>,
+) -> Result<ResolvedAuth, AuthOutcome> {
+    match resolve_auth(headers, peer_ip) {
+        Ok(resolved) => match outcome(resolved.role, required) {
+            AuthOutcome::Ok(_) => Ok(resolved),
+            denied => Err(denied),
+        },
+        Err(()) => Err(AuthOutcome::Unavailable),
+    }
+}
+
 /// The status the dispatcher must return for a role that was already resolved
 /// once — `None` when the request may proceed.
 ///

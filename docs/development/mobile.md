@@ -818,7 +818,8 @@ instrumentation dispatcher read those fixtures instead of inline strings.
   `room_send_request`, `room_send_outcome`, `companion_task`,
   `companion_respond_request` and `mesh_github_url` are derived from the Rust
   types the room, Companion and GitHub-URL routes send, and the Android client's
-  tests read them.
+  tests read them. `saved_prompts` is derived from `SavedPrompt` for the
+  desktop prompt library both phone clients list.
 - **Scenario data stays a scenario.** The canonical fixture is one sample; a
   test that needs a truncated feed or a mergeable pull request overlays its own
   values on the fixture's envelope, so the key set still comes from the Rust
@@ -830,3 +831,73 @@ no hand-edited Android fixture anywhere. See
 [Android development](android.md#mobile-route-fixtures) for the Android-side
 wiring.
 
+## Phone settings and self-service revocation
+
+The browser client has a **Settings** destination alongside Agents, Capture and
+Usage. It names the paired desktop origin and offers:
+
+- **Revoke this device** — confirms, then calls `POST /api/session/revoke`. The
+  Admin route resolves the calling device from the same credential walk and
+  deletes that device row, kicks its live WebSockets and clears `bm_session`
+  with `Max-Age=0`. The root token is not a device session, so that route
+  answers it `403`.
+- **Forget this desktop** — confirms, then calls `POST /api/session/forget`.
+  The route clears the browser's `bm_session` cookie with `Max-Age=0` without
+  deleting the device row; the desktop's Authorized Devices panel still owns
+  server-side revocation for forgotten browsers.
+- **Switch desktop** — accepts another desktop's address or invitation URL and
+  navigates to it. It does not clear this origin's site data, so this desktop's
+  pairing and preferences remain when the user returns.
+- **Agent needs you** — an optional browser notification toggle stored in
+  `localStorage` under `buildmesh.mobile.notifications`. Turning it on asks for
+  the Notification API permission; a denied or unsupported permission keeps it
+  off and explains the recovery. While it is on, the app watches `/ws/events`
+  and posts one tagged notification per node when an `agent-lifecycle` event
+  reaches `awaiting_input`, fetching the node's name for the title. The page
+  must be open for browser notifications to arrive; the preference is off by
+  default.
+
+## Mobile display preferences
+
+Both phone clients expose the same display controls in Settings and restore
+them on launch:
+
+| Preference | Values | Browser | Android |
+|---|---|---|---|
+| Appearance | System (default), Light, Dark | `buildmesh.mobile.display`, `data-theme` on `<html>` with a live `prefers-color-scheme` listener | `display_preferences` SharedPreferences, `BuildmeshTheme` via `isSystemInDarkTheme()` |
+| Text size | 100%–150% in 10% steps | `--mobile-text-scale` on `<html>`; stylesheet and inline `textSize()` sizes multiply by it | `fontScale` multiplied through `LocalDensity`, leaving `dp` geometry fixed |
+| Reduce motion | Off by default | `data-reduced-motion="true"` plus the system `prefers-reduced-motion: reduce` query | `LocalReducedMotion` stops the glyph motion and sets the theme's motion behavior |
+
+The browser's `:root[data-theme="light"]` block mirrors the desktop light tokens
+in `DESIGN.md`, the terminal follows the active appearance through the same
+light and dark palettes, and the Android `LightMeshColors` palette mirrors the
+same values. `MeshColors` in `Theme.kt` delegates to the active palette so
+Material surfaces, cards, text and status colours switch together. The values are pinned
+by `tests/unit/mobile-display-preferences.test.ts` and
+`tests/unit/android-token-mirror.test.ts`, and documented in
+[DESIGN.md](../../DESIGN.md#typography).
+
+## Phone capture parity and Jump
+
+- **Dictation on the browser** — the browser Capture composer has a Dictate
+  control backed by `SpeechRecognition`/`webkitSpeechRecognition`. Final
+  transcripts append to the editable draft with a single separator, preserving
+  existing line breaks. Permission, no-speech, missing-microphone and network
+  failures leave the draft intact and show how to recover; a browser without
+  speech recognition explains that typing or the keyboard microphone still
+  works. `src/mobile/dictation.ts` owns the transcript and error mapping.
+- **Saved prompts on both clients** — `GET /api/prompts` (Admin) returns the
+  desktop's `SavedPrompt[]`. The browser Capture screen lists these and the
+  built-in prompts from `src/lib/promptLibrary.ts`; picking one replaces the
+  prompt text and starts an agent from it. Android's Capture screen opens the
+  same desktop list from `PromptPicker.kt` and saves the selected text into the
+  phone draft. An older desktop that answers `{"error":"not found"}` reports
+  that saved prompts need an updated desktop while keeping built-ins usable in
+  the browser.
+- **Jump/search** — the node list app bar's search action opens a Jump screen
+  (also reachable on Android from the app bar's search action). It loads meshes,
+  nodes, each mesh's open issues and open pull requests through the existing
+  routes, then searches titles, numbers, branches, labels and mesh names. A
+  result opens the mesh filter, issues screen filtered to that issue, pull
+  request focused on that number, or the agent node. Per-mesh GitHub read
+  failures are reported beside the results without hiding the readable meshes.

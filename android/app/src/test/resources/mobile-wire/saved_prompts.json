@@ -1,0 +1,12 @@
+[
+  {
+    "body": "Review the current changes and report issues.",
+    "id": "prompt-review",
+    "name": "Review changes"
+  },
+  {
+    "body": "Add focused regression tests for the current change.",
+    "id": "prompt-tests",
+    "name": "Add tests"
+  }
+]

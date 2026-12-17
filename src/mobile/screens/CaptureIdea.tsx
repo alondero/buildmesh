@@ -7,7 +7,14 @@ import {
   isAuthError,
   newOperationKey,
 } from "../api";
-
+import { PromptPickerSheet } from "../components/PromptPickerSheet";
+import { MicIcon, StopIcon } from "../icons";
+import {
+  appendDictation,
+  dictationErrorMessage,
+  startDictation,
+  type DictationSession,
+} from "../dictation";
 import { launchChoices, launchFields, launchGroups } from "../spawnMenu";
 
 const DRAFT_KEY = "buildmesh_mobile_idea";
@@ -124,12 +131,48 @@ export default function CaptureIdea({
    */
   const [committed, setCommitted] = useState<AgentNode | null>(null);
   const [stored, setStored] = useState(true);
+  const [showPrompts, setShowPrompts] = useState(false);
+  const [listening, setListening] = useState(false);
+  const [dictationError, setDictationError] = useState<string | null>(null);
+  const dictationRef = useRef<DictationSession | null>(null);
   const active = useRef(true);
   const submitting = useRef(false);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+
+  function toggleDictation() {
+    if (listening) {
+      dictationRef.current?.stop();
+      return;
+    }
+    setDictationError(null);
+    const session = startDictation({
+      onResult: (transcript) => {
+        if (!active.current) return;
+        setText((current) => appendDictation(current, transcript));
+      },
+      onError: (code) => {
+        if (!active.current) return;
+        setDictationError(dictationErrorMessage(code));
+      },
+      onEnd: () => {
+        if (!active.current) return;
+        dictationRef.current = null;
+        setListening(false);
+      },
+    });
+    if (!session) {
+      if (active.current) setDictationError(dictationErrorMessage('unsupported'));
+      return;
+    }
+    dictationRef.current = session;
+    setListening(true);
+  }
   useEffect(() => {
     active.current = true;
     return () => {
       active.current = false;
+      dictationRef.current?.abort();
+      dictationRef.current = null;
     };
   }, []);
   // The mesh card's split button opens Capture with the mesh and the launch
@@ -266,7 +309,17 @@ export default function CaptureIdea({
   }
   return (
     <div className="mobile-page capture-page">
-      <h1>New idea</h1>
+      <div className="capture-heading">
+        <h1>New idea</h1>
+        <button
+          type="button"
+          className="chip-btn"
+          disabled={busy}
+          onClick={() => setShowPrompts(true)}
+        >
+          Saved prompts
+        </button>
+      </div>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -274,15 +327,35 @@ export default function CaptureIdea({
         }}
         className="capture-form"
       >
-        <label htmlFor="idea-text">Your idea</label>
+        <div className="capture-label-row">
+          <label htmlFor="idea-text">Your idea</label>
+          <button
+            type="button"
+            className="chip-btn"
+            aria-label={listening ? "Stop dictating" : "Dictate prompt"}
+            aria-pressed={listening}
+            data-testid="dictate-prompt"
+            disabled={busy}
+            onClick={toggleDictation}
+          >
+            {listening ? <StopIcon size={18} /> : <MicIcon size={18} />}
+            {listening ? "Stop" : "Dictate"}
+          </button>
+        </div>
         <textarea
           id="idea-text"
+          ref={textareaRef}
           className="field idea-text"
           placeholder="What needs fixing, changing, or exploring?"
           value={text}
           disabled={busy}
           onChange={(e) => setText(e.target.value)}
         />
+        {dictationError && (
+          <p role="alert" className="inline-error" data-testid="dictation-error">
+            {dictationError}
+          </p>
+        )}
         <p className="field-hint" role="status">
           {stored
             ? text
@@ -376,6 +449,18 @@ export default function CaptureIdea({
           prompt.
         </p>
       </form>
+      {showPrompts && (
+        <PromptPickerSheet
+          onClose={() => setShowPrompts(false)}
+          onAuthFailed={onAuthFailed}
+          onPick={(prompt) => {
+            setText(prompt.body);
+            setDictationError(null);
+            setShowPrompts(false);
+            textareaRef.current?.focus();
+          }}
+        />
+      )}
     </div>
   );
 }

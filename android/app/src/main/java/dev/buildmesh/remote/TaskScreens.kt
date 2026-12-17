@@ -106,6 +106,7 @@ fun TaskScreen(state: RemoteState, vm: BuildmeshViewModel, selectedMesh: Long, s
     // desktop rejects a key reused with different content as a conflict.
     var operationKey by rememberSaveable(state.draftNamespace) { mutableStateOf("") }
     var operationFor by rememberSaveable(state.draftNamespace) { mutableStateOf("") }
+    var showPrompts by rememberSaveable { mutableStateOf(false) }
     val submission = "$selectedMesh|$launch|$prompt"
     LaunchedEffect(submission) {
         if (operationFor != submission) {
@@ -152,6 +153,26 @@ fun TaskScreen(state: RemoteState, vm: BuildmeshViewModel, selectedMesh: Long, s
             },
         )
         speechError?.let { Text(it, color = MeshColors.amber) }
+        vm.api?.let { api ->
+            OutlinedButton(
+                colors = buildmeshSecondaryButtonColors(),
+                shape = MaterialTheme.shapes.small,
+                enabled = !state.busy && speechNamespace == null,
+                onClick = { showPrompts = true },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Saved prompts") }
+            if (showPrompts) {
+                SavedPromptsDialog(
+                    api,
+                    onPick = { body ->
+                        prompt = body
+                        vm.saveDraft("capture", body)
+                        showPrompts = false
+                    },
+                    onClose = { showPrompts = false },
+                )
+            }
+        }
         LaunchPicker("Launch configuration", options, launch, selectLaunch, enabled = !state.busy,
             defaultLabel = defaultName?.let { "Mesh default ($it)" } ?: "Mesh default")
         val unavailable = if (launch.isNotEmpty() && chosen == null) "Previous launch unavailable. Choose another launch or Mesh default." else chosen?.text("unavailable_reason").orEmpty()

@@ -21,13 +21,18 @@ type EventsConnection =
  * a rejected session ends the connection, and disposal retires every callback.
  * The screen's list poll remains the fallback while events are unavailable.
  */
-export function useWsEvents(onEvent: (msg: EventMsg) => void, onAuthError: () => void): void {
+export function useWsEvents(
+  onEvent: (msg: EventMsg) => void,
+  onAuthError: () => void,
+  enabled = true,
+): void {
   const onEventRef = useRef(onEvent);
   onEventRef.current = onEvent;
   const onAuthErrorRef = useRef(onAuthError);
   onAuthErrorRef.current = onAuthError;
 
   useAsyncEffect((signal) => {
+    if (!enabled) return undefined;
     let connection: EventsConnection = { kind: 'idle' };
     let attempt = 0;
 
@@ -167,5 +172,5 @@ export function useWsEvents(onEvent: (msg: EventMsg) => void, onAuthError: () =>
       }
       if (previous.kind === 'socket') closeSocket(previous.socket);
     };
-  }, []);
+  }, [enabled]);
 }

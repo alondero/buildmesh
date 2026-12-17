@@ -2010,7 +2010,19 @@ to speak your task. Android's speech input dialog adds the transcript to your
 saved draft. You can edit it before choosing **Start agent**, and cancel speech
 input to keep the draft as it was. Availability and offline support depend on
 your phone's speech provider, which may use an online service. If speech input
-is unavailable, type your task or use your keyboard's microphone.
+is unavailable, type your task or use your keyboard's microphone. Both phone
+clients also offer **Saved prompts** to fill the prompt from the desktop's
+saved prompts, and the browser's **Dictate** control uses the browser's speech
+recognition when available. A **Jump** search on both clients finds meshes,
+issues, pull requests and agents.
+
+**Settings** on either phone client sets **Appearance** (System, Light or
+Dark), **Text size** (100%–150% in 10% steps) and **Reduce motion**, and keeps
+those display preferences on the device across restarts. The browser Settings
+screen also shows the paired desktop, lets the browser revoke itself or forget
+the desktop, switch to another desktop address without clearing this site's
+data, and choose whether an open browser page shows a notification when an
+agent needs you.
 
 Android provides native meshes and agents, agent replies, task capture, issues,
 archive resume, changes and diffs. Pull an Android list down to refresh it:

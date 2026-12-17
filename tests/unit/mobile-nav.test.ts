@@ -67,8 +67,10 @@ describe("parentOf", () => {
     });
   });
 
-  it("usage returns to mobile home", () => {
+  it("settings and jump return to mobile home", () => {
     expect(parentOf({ kind: "usage" })).toEqual({ kind: "list" });
+    expect(parentOf({ kind: "settings" })).toEqual({ kind: "list" });
+    expect(parentOf({ kind: "jump" })).toEqual({ kind: "list" });
   });
 
   it("list and connect are roots (back leaves the app)", () => {

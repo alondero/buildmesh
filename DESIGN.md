@@ -10,7 +10,8 @@ The **source of truth lives in code**, not in this file:
 
 - Desktop tokens: the `@theme` block in `src/App.css` (dark), re-pointed by
   the `[data-theme="light"]` override in the same file.
-- Mobile tokens: the `:root` block in `src/mobile/styles.css`.
+- Mobile tokens: the `:root` block in `src/mobile/styles.css` (dark), re-pointed
+  by `:root[data-theme="light"]` in the same file (light).
 - Native Android: `Theme.kt` mirrors the desktop dark palette across Material
   colour roles, with bundled Geist and generated Relay vectors. Its three status
   alphas — `attentionRing`, `approveBorder`, `rejectBorder` — mirror the mobile
@@ -434,6 +435,24 @@ therefore wants a window of at least 1800 logical px, which a maximised
 16px on text fields (prevents iOS focus auto-zoom), 11–12px metadata, 10px
 floor for micro-labels.
 
+**Mobile display preferences.** Both phone clients expose the same presentation
+controls in Settings, stored per phone/browser and restored on launch:
+
+- **Appearance:** System (default; follows the phone's light or dark
+  appearance), Light or Dark. The mobile web client re-points its `:root` tokens
+  under `:root[data-theme="light"]` with the desktop light palette values, and
+  the Android `LightMeshColors` palette mirrors the same tokens.
+- **Text size:** 100% (default) to 150%, in 10% steps. It scales interface text
+  only through `--mobile-text-scale` on the web root and the Compose
+  `fontScale`; spacing, hit targets and terminal output keep their sizes.
+- **Reduce motion:** off by default. Turning it on sets
+  `data-reduced-motion="true"` on the web root and `LocalReducedMotion` in
+  Compose, stopping pulses and entrance animations; the web stylesheet also
+  honours the system `prefers-reduced-motion: reduce` query.
+
+These values are pinned by `tests/unit/mobile-display-preferences.test.ts` and
+`tests/unit/android-token-mirror.test.ts`.
+
 The native Android client mirrors this scale in `MeshTypeScale`
 (`Theme.kt`); `tests/unit/android-token-mirror.test.ts` recomputes those
 numbers from this paragraph, so a retune here fails the phone's mirror until
@@ -765,8 +784,10 @@ mobile).
 
 xterm.js takes literal values from `terminalConfig.ts`, which mirrors the
 tokens: dark `#0a0a0e` / `#e2e8f0` / cyan cursor; light `#fafafa` /
-`#0f172a` / cyan-600 cursor. The mobile terminal imports the same
-`DARK_TERMINAL_THEME` object rather than keeping its own copy.
+`#0f172a` / cyan-600 cursor. The mobile browser terminal uses the same
+`terminalThemeFor()` palettes, and the Android terminal bundle mirrors the same
+dark and light values through its `buildmeshTheme` bridge rather than keeping
+its own copy.
 Font: JetBrains Mono at 500 weight; desktop size is user-adjustable 8–18px
 (default 10), mobile fixed 13px.
 

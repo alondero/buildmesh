@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { login, restoreSession, clearStoredToken } from "../api";
+import { textSize } from "../textSize";
 
 type Props = {
   onConnected: () => void;
@@ -107,19 +108,19 @@ export default function Connect({ onConnected, notice }: Props) {
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          fontSize: 26,
+          fontSize: textSize(26),
           marginBottom: 4,
         }}
       >
         ⬡
       </div>
-      <h1 style={{ fontSize: 22, fontWeight: 600, color: "var(--text)", margin: 0 }}>
+      <h1 style={{ fontSize: textSize(22), fontWeight: 600, color: "var(--text)", margin: 0 }}>
         Buildmesh Remote
       </h1>
       <p
         style={{
           color: "var(--text-dim)",
-          fontSize: 13,
+          fontSize: textSize(13),
           textAlign: "center",
           maxWidth: 320,
           margin: 0,
@@ -135,7 +136,7 @@ export default function Connect({ onConnected, notice }: Props) {
           data-testid="connect-notice"
           style={{
             color: "var(--amber)",
-            fontSize: 12,
+            fontSize: textSize(12),
             textAlign: "center",
             maxWidth: 320,
             margin: 0,
@@ -175,7 +176,7 @@ export default function Connect({ onConnected, notice }: Props) {
         {error && (
           <span
             data-testid="connect-error"
-            style={{ color: "var(--red)", fontSize: 12 }}
+            style={{ color: "var(--red)", fontSize: textSize(12) }}
           >
             {error}
           </span>

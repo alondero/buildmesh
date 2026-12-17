@@ -12,6 +12,7 @@ import { useAsyncEffect } from "../../hooks/useAsyncEffect";
 import type { LaunchVisit } from "../launchVisit";
 import { archiveHarnessLabel } from "../../lib/archiveProvenance";
 import { formatRelativeAge } from "../../lib/time";
+import { textSize } from "../textSize";
 
 type Props = {
   mesh: Mesh;
@@ -129,7 +130,7 @@ export default function ArchivedNodesScreen({
       </div>
       <div style={{ flex: 1, overflowY: "auto", padding: 12 }}>
         {error && (
-          <div style={{ color: "var(--red)", padding: 12, fontSize: 13 }}>
+          <div style={{ color: "var(--red)", padding: 12, fontSize: textSize(13) }}>
             {error}
           </div>
         )}
@@ -183,7 +184,7 @@ export default function ArchivedNodesScreen({
             >
               <div
                 style={{
-                  fontSize: 13,
+                  fontSize: textSize(13),
                   color: "var(--text)",
                   fontWeight: 500,
                   marginBottom: 4,
@@ -199,7 +200,7 @@ export default function ArchivedNodesScreen({
                 style={{
                   display: "flex",
                   gap: 10,
-                  fontSize: 11,
+                  fontSize: textSize(11),
                   color: "var(--text-faint)",
                   flexWrap: "wrap",
                 }}
@@ -243,7 +244,7 @@ export default function ArchivedNodesScreen({
                   ) : (
                     <div
                       data-testid={`node-unresumable-${s.session_id}`}
-                      style={{ fontSize: 12, color: "var(--text-faint)" }}
+                      style={{ fontSize: textSize(12), color: "var(--text-faint)" }}
                     >
                       {/* Issue #2332 — an entry with a transcript but no known
                           harness cannot be resumed either. One missing fact

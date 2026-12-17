@@ -38,6 +38,9 @@ import type { CheckpointRequest } from '../types/generated/CheckpointRequest';
 import type { NodeCircuitRun } from '../types/generated/NodeCircuitRun';
 import type { NodeReviewOption } from '../types/generated/NodeReviewOption';
 import type { StartNodeReviewRequest } from '../types/generated/StartNodeReviewRequest';
+import type { SavedPrompt } from '../types/generated/SavedPrompt';
+export type { SavedPrompt };
+
 import type { RecoveryRequest } from '../types/generated/RecoveryRequest';
 export type { NodeCircuitRun };
 
@@ -257,6 +260,23 @@ export async function listMeshes(signal?: AbortSignal): Promise<Mesh[]> {
 
 export async function listProviders(signal?: AbortSignal): Promise<Provider[]> {
   return (await apiFetch("/api/providers", { signal })).json();
+}
+
+export async function listSavedPrompts(signal?: AbortSignal): Promise<SavedPrompt[]> {
+  const body: unknown = await (await apiFetch("/api/prompts", { signal })).json();
+  if (Array.isArray(body)) return body as SavedPrompt[];
+  if (typeof body === "object" && body !== null && (body as { error?: unknown }).error === "not found") {
+    throw new Error("Saved prompts require an updated desktop app.");
+  }
+  throw new Error("The desktop sent an unexpected prompts response. Update Buildmesh and refresh.");
+}
+
+export async function revokeThisDevice(): Promise<void> {
+  await apiFetch("/api/session/revoke", { method: "POST" });
+}
+
+export async function forgetDesktop(): Promise<void> {
+  await apiFetch("/api/session/forget", { method: "POST" });
 }
 
 export async function getUsage(refresh = false, signal?: AbortSignal): Promise<import('../types/generated/MobileProviderUsage').MobileProviderUsage[]> {
@@ -598,8 +618,8 @@ export async function importAndResume(
   return resp.json();
 }
 
-export async function listIssues(meshId: number): Promise<import('../types/generated/GitHubIssueFeed').GitHubIssueFeed> {
-  return (await apiFetch(`/api/meshes/${meshId}/issues`)).json();
+export async function listIssues(meshId: number, signal?: AbortSignal): Promise<import('../types/generated/GitHubIssueFeed').GitHubIssueFeed> {
+  return (await apiFetch(`/api/meshes/${meshId}/issues`, { signal })).json();
 }
 
 export async function issueLabelCatalog(meshId: number): Promise<import('../types/generated/IssueLabelCatalog').IssueLabelCatalog> {

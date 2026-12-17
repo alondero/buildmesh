@@ -257,3 +257,124 @@ async fn cross_origin_pairing_is_rejected_before_consuming_the_invitation() {
     };
     crate::db::revoke_device_session(id).unwrap();
 }
+
+#[tokio::test]
+async fn forget_clears_the_browser_cookie_without_revoking_the_device() {
+    let _serial = shared_db();
+    let invitation = crate::http::pairing::mint();
+    let paired = send("/api/pair", &format!("Authorization: Bearer {invitation}")).await;
+    assert_eq!(paired.status_code(), 204);
+    let wire = String::from_utf8(paired.encode()).unwrap();
+    let token = wire
+        .split("bm_session=")
+        .nth(1)
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_string();
+    let forgotten = send(
+        "/api/session/forget",
+        &format!("Cookie: bm_session={token}"),
+    )
+    .await;
+    assert_eq!(forgotten.status_code(), 204);
+    let response = String::from_utf8(forgotten.encode()).unwrap();
+    assert!(
+        response.contains("Set-Cookie: bm_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0")
+    );
+    assert_eq!(
+        send("/api/session", &format!("Authorization: Bearer {token}"))
+            .await
+            .status_code(),
+        204
+    );
+    let id = {
+        let conn = crate::db::read_conn().unwrap();
+        crate::db::validate_device_token_inner(&conn, &token)
+            .unwrap()
+            .unwrap()
+    };
+    crate::db::revoke_device_session(id).unwrap();
+}
+
+#[tokio::test]
+async fn revoke_ends_only_the_calling_device_and_clears_its_cookie() {
+    let _serial = shared_db();
+    let first_invitation = crate::http::pairing::mint();
+    let first_response = send(
+        "/api/pair",
+        &format!("Authorization: Bearer {first_invitation}"),
+    )
+    .await;
+    assert_eq!(first_response.status_code(), 204);
+    let first = String::from_utf8(first_response.encode())
+        .unwrap()
+        .split("bm_session=")
+        .nth(1)
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_string();
+    let second_invitation = crate::http::pairing::mint();
+    let second_response = send(
+        "/api/pair",
+        &format!("Authorization: Bearer {second_invitation}"),
+    )
+    .await;
+    assert_eq!(second_response.status_code(), 204);
+    let second = String::from_utf8(second_response.encode())
+        .unwrap()
+        .split("bm_session=")
+        .nth(1)
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_string();
+    let revoked = send(
+        "/api/session/revoke",
+        &format!("Cookie: bm_session={first}"),
+    )
+    .await;
+    assert_eq!(revoked.status_code(), 204);
+    let response = String::from_utf8(revoked.encode()).unwrap();
+    assert!(
+        response.contains("Set-Cookie: bm_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0")
+    );
+    assert_eq!(
+        send("/api/session", &format!("Authorization: Bearer {first}"))
+            .await
+            .status_code(),
+        401
+    );
+    assert_eq!(
+        send("/api/session", &format!("Authorization: Bearer {second}"))
+            .await
+            .status_code(),
+        204
+    );
+    let second_id = {
+        let conn = crate::db::read_conn().unwrap();
+        crate::db::validate_device_token_inner(&conn, &second)
+            .unwrap()
+            .unwrap()
+    };
+    crate::db::revoke_device_session(second_id).unwrap();
+}
+
+#[tokio::test]
+async fn the_root_token_cannot_use_the_device_revoke_route() {
+    let _serial = shared_db();
+    let root = {
+        let conn = crate::db::write_conn();
+        crate::db::get_or_create_root_token_inner(&conn).unwrap()
+    };
+    let response = send(
+        "/api/session/revoke",
+        &format!("Authorization: Bearer {root}"),
+    )
+    .await;
+    assert_eq!(response.status_code(), 403);
+}

@@ -15,6 +15,7 @@ pub mod meshes;
 pub mod mobileconfig;
 pub mod nodes;
 pub mod pr;
+pub mod prompts;
 pub mod providers;
 pub mod room;
 pub mod session;

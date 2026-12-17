@@ -54,9 +54,9 @@ internal fun LoadNotice(load: RemoteLoad<*>, retry: () -> Unit) {
 }
 
 @Composable
-fun ResourceScreen(api: BuildmeshApi, meshId: Long, screen: String, state: RemoteState, vm: BuildmeshViewModel, openNode: (Long) -> Unit) {
+fun ResourceScreen(api: BuildmeshApi, meshId: Long, screen: String, state: RemoteState, vm: BuildmeshViewModel, openNode: (Long) -> Unit, initialIssue: Long = 0L) {
     if (screen == "issues") {
-        IssuesResourceScreen(api, meshId, state, vm, openNode)
+        IssuesResourceScreen(api, meshId, state, vm, openNode, initialIssue)
         return
     }
     ArchiveResourceScreen(api, meshId, state, vm, openNode)

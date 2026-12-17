@@ -1,6 +1,7 @@
 
 import { CloseIcon } from '../../icons';
 import type { AgentNode } from '../../api';
+import { textSize } from "../../textSize";
 
 export function NodeListNotices({ staleNotice, setStaleNotice, error, setError, committed, setCommitted, onOpenNode }: {
   staleNotice: boolean; setStaleNotice: (value: boolean) => void; error: string | null; setError: (value: string | null) => void;
@@ -20,7 +21,7 @@ export function NodeListNotices({ staleNotice, setStaleNotice, error, setError, 
               border: "none",
               color: "var(--text-faint)",
               cursor: "pointer",
-              fontSize: 18,
+              fontSize: textSize(18),
               lineHeight: 1,
               padding: 0,
             }}
@@ -50,7 +51,7 @@ export function NodeListNotices({ staleNotice, setStaleNotice, error, setError, 
               background: "transparent",
               border: "none",
               color: "inherit",
-              fontSize: 18,
+              fontSize: textSize(18),
               cursor: "pointer",
               padding: "0 4px",
             }}

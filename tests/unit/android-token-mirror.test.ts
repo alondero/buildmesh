@@ -111,9 +111,9 @@ function cssColour(value: string): Rgba {
 }
 
 /** The colour a `MeshColors` entry paints, resolving an alpha copy of another entry. */
-function meshColour(source: string, name: string): Rgba {
-  const block = kotlinBlock(source, 'object MeshColors {');
-  const literal = new RegExp(`^\\s*val ${name} = Color\\(0x([0-9a-f]{8})\\)$`, 'im').exec(block);
+function meshColour(source: string, palette: string, name: string): Rgba {
+  const block = kotlinBlock(source, `object ${palette} : MeshPalette {`);
+  const literal = new RegExp(`^\\s*(?:override\\s+)?val ${name} = Color\\(0x([0-9a-f]{8})\\)$`, 'im').exec(block);
   if (literal) {
     const argb = literal[1];
     return {
@@ -123,14 +123,17 @@ function meshColour(source: string, name: string): Rgba {
       a: parseInt(argb.slice(0, 2), 16) / 255,
     };
   }
-  const white = new RegExp(`^\\s*val ${name} = Color\\.White\\.copy\\(alpha = ([\\d.]+)f?\\)$`, 'im').exec(block);
-  if (white) return { r: 255, g: 255, b: 255, a: Number(white[1]) };
-  const derived = new RegExp(`^\\s*val ${name} = (\\w+)\\.copy\\(alpha = ([\\d.]+)f?\\)$`, 'im').exec(block);
+  const white = new RegExp(`^\\s*(?:override\\s+)?val ${name} = Color\\.(White|Black)\\.copy\\(alpha = ([\\d.]+)f?\\)$`, 'im').exec(block);
+  if (white) {
+    const channel = white[1] === 'White' ? 255 : 0;
+    return { r: channel, g: channel, b: channel, a: Number(white[2]) };
+  }
+  const derived = new RegExp(`^\\s*(?:override\\s+)?val ${name} = (\\w+)\\.copy\\(alpha = ([\\d.]+)f?\\)$`, 'im').exec(block);
   if (derived) {
-    const base = meshColour(source, derived[1]);
+    const base = meshColour(source, palette, derived[1]);
     return { ...base, a: Number(derived[2]) };
   }
-  throw new Error(`MeshColors has no readable entry named ${name}`);
+  throw new Error(`${palette} has no readable entry named ${name}`);
 }
 
 /** Two colours are the same when their channels match to the third decimal. */
@@ -156,10 +159,49 @@ function appCssToken(source: string, name: string): string {
   return match[1].trim();
 }
 
+function appCssLightBlock(source: string): string {
+  const start = source.indexOf('[data-theme="light"]');
+  if (start < 0) throw new Error('src/App.css has no light theme block');
+  const open = source.indexOf('{', start);
+  let depth = 0;
+  for (let index = open; index < source.length; index += 1) {
+    if (source[index] === '{') depth += 1;
+    else if (source[index] === '}' && --depth === 0) return source.slice(open + 1, index);
+  }
+  throw new Error('src/App.css light theme block is unbalanced');
+}
+
+function appCssLightToken(source: string, name: string): string {
+  const block = appCssLightBlock(source);
+  const match = new RegExp(`--color-${name}\\s*:\\s*([^;]+);`).exec(block);
+  if (!match) throw new Error(`Token --color-${name} is not declared in src/App.css light theme`);
+  return match[1].trim();
+}
+
 /** A `--<name>` custom property from the mobile stylesheet. */
 function mobileToken(source: string, name: string): string {
-  const match = new RegExp(`--${name}\\s*:\\s*([^;]+);`).exec(source);
+  const end = source.indexOf('\n}');
+  const root = source.slice(0, end);
+  const match = new RegExp(`--${name}\\s*:\\s*([^;]+);`).exec(root);
   if (!match) throw new Error(`Token --${name} is not declared in src/mobile/styles.css`);
+  return match[1].trim();
+}
+
+function mobileLightBlock(source: string): string {
+  const start = source.indexOf(':root[data-theme="light"]');
+  if (start < 0) throw new Error('src/mobile/styles.css has no light theme block');
+  const open = source.indexOf('{', start);
+  let depth = 0;
+  for (let index = open; index < source.length; index += 1) {
+    if (source[index] === '{') depth += 1;
+    else if (source[index] === '}' && --depth === 0) return source.slice(open + 1, index);
+  }
+  throw new Error('src/mobile/styles.css light theme block is unbalanced');
+}
+
+function mobileLightToken(source: string, name: string): string {
+  const match = new RegExp(`--${name}\\s*:\\s*([^;]+);`).exec(mobileLightBlock(source));
+  if (!match) throw new Error(`Light token --${name} is not declared in src/mobile/styles.css`);
   return match[1].trim();
 }
 
@@ -279,29 +321,48 @@ describe('the Android colour mirror (#2612)', () => {
   const theme = read(THEME_KT);
 
   it.each(Object.entries(MESH_COLOR_TOKENS))(
-    'MeshColors.%s mirrors the dark --color-%s token',
+    'DarkMeshColors.%s mirrors the dark --color-%s token',
     (name, token) => {
       const expected = cssColour(appCssToken(appCss, token));
-      const actual = meshColour(theme, name);
+      const actual = meshColour(theme, 'DarkMeshColors', name);
       expect(
         sameColour(actual, expected),
-        `MeshColors.${name} is ${describeColour(actual)} but --color-${token} is ${describeColour(expected)}`,
+        `DarkMeshColors.${name} is ${describeColour(actual)} but --color-${token} is ${describeColour(expected)}`,
       ).toBe(true);
     },
   );
 
-  it('the resting action fill is the accent at one alpha in both clients', () => {
+  it.each(Object.entries(MESH_COLOR_TOKENS))(
+    'LightMeshColors.%s mirrors the light --color-%s token',
+    (name, token) => {
+      const expected = cssColour(appCssLightToken(appCss, token));
+      const actual = meshColour(theme, 'LightMeshColors', name);
+      expect(
+        sameColour(actual, expected),
+        `LightMeshColors.${name} is ${describeColour(actual)} but --color-${token} is ${describeColour(expected)}`,
+      ).toBe(true);
+    },
+  );
+
+  it('the resting action fill is the accent at one alpha in both themes and clients', () => {
     const mobile = read('src/mobile/styles.css');
-    const rest = /--accent-rest:\s*rgba\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*([\d.]+)\s*\)/.exec(mobile);
-    expect(rest, 'src/mobile/styles.css must declare --accent-rest as rgba(r, g, b, a)').not.toBeNull();
-    const kotlin = /val accentRest = accent\.copy\(alpha = ([\d.]+)f\)/.exec(theme);
-    expect(kotlin, 'Theme.kt must derive MeshColors.accentRest from MeshColors.accent').not.toBeNull();
-    const hover = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(mobileToken(mobile, 'accent').trim());
-    expect(hover, 'src/mobile/styles.css must declare --accent as a 6-digit hex').not.toBeNull();
-    expect([Number(rest![1]), Number(rest![2]), Number(rest![3])]).toEqual([
-      parseInt(hover![1], 16), parseInt(hover![2], 16), parseInt(hover![3], 16),
-    ]);
-    expect(Number(kotlin![1])).toBeCloseTo(Number(rest![4]), 5);
+    for (const [palette, token] of [
+      ['DarkMeshColors', 'accent-rest'],
+      ['LightMeshColors', 'accent-rest'],
+    ] as const) {
+      const rest = new RegExp(`--accent-rest:\\s*rgba\\(\\s*(\\d+)\\s*,\\s*(\\d+)\\s*,\\s*(\\d+)\\s*,\\s*([\\d.]+)\\s*\\)`)
+      const value = palette === 'DarkMeshColors'
+        ? (rest.exec(mobile.slice(0, mobile.indexOf(':root[data-theme="light"]'))) ?? rest.exec(mobile))
+        : rest.exec(mobileLightBlock(mobile));
+      expect(value, `${palette} needs a mobile --accent-rest rgba value`).not.toBeNull();
+      const accent = meshColour(theme, palette, 'accent');
+      const fill = meshColour(theme, palette, 'accentRest');
+      expect(fill.r).toBe(accent.r);
+      expect(fill.g).toBe(accent.g);
+      expect(fill.b).toBe(accent.b);
+      expect(fill.a).toBeCloseTo(Number(value![4]), 5);
+      expect([Number(value![1]), Number(value![2]), Number(value![3])]).toEqual([accent.r, accent.g, accent.b]);
+    }
   });
 
   it('the filled controls paint the resting fill rather than the hover accent', () => {
@@ -313,39 +374,73 @@ describe('the Android colour mirror (#2612)', () => {
     const factory = theme.indexOf('fun buildmeshButtonColors()');
     expect(factory, 'Theme.kt must own the shared filled-button colors').toBeGreaterThanOrEqual(0);
     expect(theme.slice(factory, theme.indexOf('\n\n', factory))).toContain('containerColor = MeshColors.accentRest');
+    expect(theme.slice(factory, theme.indexOf('\n\n', factory))).toContain('contentColor = MeshColors.onAccent');
   });
 
-  it('the needs-attention ring mirrors the mobile stylesheet --attention-ring', () => {
+  it.each([
+    ['attentionRing', 'attention-ring', false],
+    ['attentionRing', 'attention-ring', true],
+  ])('MeshColors.%s mirrors the %s mobile token (light=%s)', (name, token, light) => {
     const mobile = read('src/mobile/styles.css');
-    const expected = cssColour(mobileToken(mobile, 'attention-ring'));
-    const actual = meshColour(theme, 'attentionRing');
+    const raw = light ? mobileLightToken(mobile, token) : mobileToken(mobile, token);
+    const expected = cssColour(raw);
+    const actual = meshColour(theme, light ? 'LightMeshColors' : 'DarkMeshColors', name);
     expect(
       sameColour(actual, expected),
-      `MeshColors.attentionRing is ${describeColour(actual)} but --attention-ring is ${describeColour(expected)}`,
-    ).toBe(true);
-  });
-
-  it('the strong violet wash mirrors the mobile stylesheet --violet-strong-dim', () => {
-    const mobile = read('src/mobile/styles.css');
-    const expected = cssColour(mobileToken(mobile, 'violet-strong-dim'));
-    const actual = meshColour(theme, 'violetStrongDim');
-    expect(
-      sameColour(actual, expected),
-      `MeshColors.violetStrongDim is ${describeColour(actual)} but --violet-strong-dim is ${describeColour(expected)}`,
+      `${light ? 'LightMeshColors' : 'DarkMeshColors'}.${name} is ${describeColour(actual)} but --${token} is ${describeColour(expected)}`,
     ).toBe(true);
   });
 
   it.each([
-    ['approveBorder', '.deck-chip.approve'],
-    ['rejectBorder', '.deck-chip.reject'],
-  ])('MeshColors.%s mirrors the %s border', (name, rule) => {
+    ['DarkMeshColors', false, 'violet-strong-dim', 'violetStrongDim'],
+    ['LightMeshColors', true, 'violet-strong-dim', 'violetStrongDim'],
+  ])('%s.%s mirrors the mobile stylesheet --%s', (palette, light, token, name) => {
     const mobile = read('src/mobile/styles.css');
-    const expected = cssColour(mobileRuleColour(mobile, rule, 'border-color'));
-    const actual = meshColour(theme, name);
+    const raw = light ? mobileLightToken(mobile, token) : mobileToken(mobile, token);
+    const expected = cssColour(raw);
+    const actual = meshColour(theme, palette, name);
     expect(
       sameColour(actual, expected),
-      `MeshColors.${name} is ${describeColour(actual)} but ${rule} draws ${describeColour(expected)}`,
+      `${palette}.${name} is ${describeColour(actual)} but --${token} is ${describeColour(expected)}`,
     ).toBe(true);
+  });
+
+  it.each([
+    ['DarkMeshColors', false, 'approveBorder', 'green-border'],
+    ['DarkMeshColors', false, 'rejectBorder', 'red-border-strong'],
+    ['LightMeshColors', true, 'approveBorder', 'green-border'],
+    ['LightMeshColors', true, 'rejectBorder', 'red-border-strong'],
+  ])('%s.%s mirrors the mobile stylesheet --%s', (palette, light, name, token) => {
+    const mobile = read('src/mobile/styles.css');
+    const raw = light ? mobileLightToken(mobile, token) : mobileToken(mobile, token);
+    const expected = cssColour(raw);
+    const actual = meshColour(theme, palette, name);
+    expect(
+      sameColour(actual, expected),
+      `${palette}.${name} is ${describeColour(actual)} but --${token} is ${describeColour(expected)}`,
+    ).toBe(true);
+  });
+
+  it('light mobile surfaces and text tokens mirror the light palette', () => {
+    const mobile = read('src/mobile/styles.css');
+    const mapping: [string, string][] = [
+      ['bg', 'bg-base'],
+      ['surface', 'bg-surface'],
+      ['surface-2', 'bg-card'],
+      ['surface-3', 'bg-card-hover'],
+      ['text', 'text-primary'],
+      ['text-dim', 'text-secondary'],
+      ['text-faint', 'text-muted'],
+      ['accent', 'accent-cyan'],
+    ];
+    for (const [mobileTokenName, appToken] of mapping) {
+      const actual = cssColour(mobileLightToken(mobile, mobileTokenName));
+      const expected = cssColour(appCssLightToken(appCss, appToken));
+      expect(
+        sameColour(actual, expected),
+        `mobile light --${mobileTokenName} is ${describeColour(actual)} but --color-${appToken} is ${describeColour(expected)}`,
+      ).toBe(true);
+    }
   });
 });
 

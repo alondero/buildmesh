@@ -3,6 +3,7 @@ import { AgentNode, DiffHunk, DiffResult, diffFile, isAuthError } from "../api";
 import { AppBar, CenterNote, PulseDots } from "../ui";
 import { useAsyncEffect } from "../../hooks/useAsyncEffect";
 import { formatDiffBytes } from "../../components/Diff/diffFormat";
+import { textSize } from "../textSize";
 
 type Props = {
   node: AgentNode;
@@ -51,7 +52,7 @@ export default function DiffScreen({
             style={{
               fontFamily:
                 '"JetBrains Mono", "Fira Code", "Cascadia Code", "Consolas", monospace',
-              fontSize: 13,
+              fontSize: textSize(13),
               fontWeight: 400,
             }}
           >
@@ -69,7 +70,7 @@ export default function DiffScreen({
         }}
       >
         {error && (
-          <div style={{ color: "var(--red)", padding: 16, fontSize: 13 }}>
+          <div style={{ color: "var(--red)", padding: 16, fontSize: textSize(13) }}>
             {error}{" "}
             <button
               type="button"
@@ -83,7 +84,7 @@ export default function DiffScreen({
                 background: "none",
                 border: "none",
                 padding: 0,
-                fontSize: 13,
+                fontSize: textSize(13),
                 textDecoration: "underline",
               }}
             >
@@ -117,7 +118,7 @@ function DiffBody({
   const file = diff.files[0];
   if (file?.large) {
     return (
-      <div style={{ padding: 16, fontSize: 13, color: "var(--text)" }}>
+      <div style={{ padding: 16, fontSize: textSize(13), color: "var(--text)" }}>
         <CenterNote testId="diff-large">{explainHunklessDiff(diff)}</CenterNote>
         <button
           type="button"
@@ -130,7 +131,7 @@ function DiffBody({
             border: "1px solid var(--border)",
             borderRadius: 8,
             padding: "6px 12px",
-            fontSize: 13,
+            fontSize: textSize(13),
           }}
         >
           Load full diff
@@ -149,7 +150,7 @@ function DiffBody({
       style={{
         margin: 0,
         fontFamily: '"JetBrains Mono", "Fira Code", "Cascadia Code", "Consolas", monospace',
-        fontSize: 12,
+        fontSize: textSize(12),
         lineHeight: 1.4,
         color: "var(--text)",
         whiteSpace: "pre",
@@ -212,7 +213,7 @@ function Hunk({ hunk }: { hunk: DiffHunk }) {
           color: "var(--accent)",
           background: "var(--accent-glow)",
           padding: "3px 8px",
-          fontSize: 11,
+          fontSize: textSize(11),
           borderRadius: 4,
           marginBottom: 2,
         }}

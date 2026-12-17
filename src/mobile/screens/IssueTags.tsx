@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { issueLabelCatalog, isAuthError, setIssueLabel, type GitHubIssue } from '../api';
 import { useAsyncEffect } from '../../hooks/useAsyncEffect';
 import type { IssueLabelCatalog } from '../../types/generated/IssueLabelCatalog';
+import { textSize } from "../textSize";
 
 export function IssueTags({ meshId, issue, onChange, onError, onAuthFailed }: {
   meshId: number;
@@ -55,7 +56,7 @@ export function IssueTags({ meshId, issue, onChange, onError, onAuthFailed }: {
     .sort((a, b) => Number(!!watched(b)) - Number(!!watched(a)) || a.localeCompare(b));
   return <div onClick={e => e.stopPropagation()} style={{ minWidth: 0 }}>
     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-      {issue.labels.map(label => <span key={label} style={{ fontSize: 11, color: watched(label) ? 'var(--accent)' : 'var(--text-dim)', background: 'var(--surface-2)', padding: '2px 6px', borderRadius: 4, overflowWrap: 'anywhere', maxWidth: '100%' }}>{label}</span>)}
+      {issue.labels.map(label => <span key={label} style={{ fontSize: textSize(11), color: watched(label) ? 'var(--accent)' : 'var(--text-dim)', background: 'var(--surface-2)', padding: '2px 6px', borderRadius: 4, overflowWrap: 'anywhere', maxWidth: '100%' }}>{label}</span>)}
       <button className="btn-ghost" aria-label={`Edit tags for issue #${issue.number}`} aria-expanded={open} disabled={busy} onClick={() => setOpen(value => !value)}>Edit tags</button>
     </div>
     {open && <div role="group" aria-label={`Tags for issue #${issue.number}`} style={{ marginTop: 8 }}>

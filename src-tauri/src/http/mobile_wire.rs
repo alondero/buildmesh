@@ -541,10 +541,26 @@ fn companion_task() -> crate::companion::CompanionTask {
     }
 }
 
+fn saved_prompts() -> Vec<crate::preferences::model::SavedPrompt> {
+    vec![
+        crate::preferences::model::SavedPrompt {
+            id: "prompt-review".to_string(),
+            name: "Review changes".to_string(),
+            body: "Review the current changes and report issues.".to_string(),
+        },
+        crate::preferences::model::SavedPrompt {
+            id: "prompt-tests".to_string(),
+            name: "Add tests".to_string(),
+            body: "Add focused regression tests for the current change.".to_string(),
+        },
+    ]
+}
+
 fn fixtures() -> Vec<Fixture> {
     vec![
         // ----- responses -------------------------------------------------
         fixture("meshes", &vec![mesh()]),
+        fixture("saved_prompts", &saved_prompts()),
         fixture("nodes", &vec![agent_node()]),
         fixture("providers", &provider_menu()),
         fixture(

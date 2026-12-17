@@ -16,7 +16,9 @@ import Connect from "./screens/Connect";
 import NodeList, { type HomeView } from "./screens/NodeList";
 import NodeOverview from "./screens/NodeOverview";
 import PullRequestsScreen from './screens/PullRequests';
+import { useBrowserAttentionNotifications } from "./useBrowserAttentionNotifications";
 import { ScreenLoading } from "./ui";
+import { textSize } from "./textSize";
 
 // Terminal pulls in xterm.js + FitAddon (~90 KB gzipped). Most mobile
 // sessions look at the node list and don't open a terminal; defer the
@@ -28,6 +30,8 @@ const CreatePrSheet = lazy(() => import("./screens/CreatePrSheet"));
 const ArchivedNodesScreen = lazy(() => import("./screens/ArchivedNodesScreen"));
 const IssuesScreen = lazy(() => import("./screens/IssuesScreen"));
 const UsageScreen = lazy(() => import("./screens/UsageScreen"));
+const SettingsScreen = lazy(() => import("./screens/SettingsScreen"));
+const JumpScreen = lazy(() => import("./screens/JumpScreen"));
 
 type WorkState = {
   visitId: number;
@@ -39,8 +43,10 @@ type WorkState = {
 
 export type Screen =
   | { kind: "connect" }
-  | { kind: "list" }
+  | { kind: "list"; meshId?: number }
   | { kind: "usage" }
+  | { kind: "settings" }
+  | { kind: "jump" }
   | ({ kind: "overview"; node: AgentNode } & WorkState)
   | ({ kind: "terminal"; node: AgentNode; fromOverview?: boolean } & WorkState)
   | ({
@@ -57,8 +63,8 @@ export type Screen =
       terminalFromOverview?: boolean;
     } & WorkState)
   | { kind: "sessions"; mesh: Mesh; visitId: number }
-  | { kind: "issues"; mesh: Mesh; visitId: number }
-  | { kind: "pulls"; mesh: Mesh };
+  | { kind: "issues"; mesh: Mesh; visitId: number; issueNumber?: number }
+  | { kind: "pulls"; mesh: Mesh; prNumber?: number };
 
 type WorkScreen = Extract<
   Screen,
@@ -121,6 +127,8 @@ export function parentOf(s: Screen): Screen {
         : { kind: "list" };
     case "sessions":
     case "usage":
+    case "settings":
+    case "jump":
     case "issues":
     case "pulls":
       return { kind: "list" };
@@ -314,17 +322,12 @@ export default function App() {
     };
   }, []);
 
-  const handleAuthFailed = useCallback(() => {
+  const disconnectWithNotice = useCallback((notice: string) => {
     if (authRecoveryRef.current) return;
     authRecoveryRef.current = true;
     recoveryVersionRef.current += 1;
     clearStoredToken();
-    setAuthNotice("Connection expired — scan the QR code again to reconnect.");
-    // If a PR sheet was open when auth expired, it had pushed its own history
-    // entry via openPrSheet — pop it so the user's next back press (or iOS
-    // swipe-back) lands on the screen below, not on the dead entry the sheet
-    // left behind (issue #1260). Mirror the success path in onCreated, which
-    // also calls window.history.back().
+    setAuthNotice(notice);
     const sheetWasOpen = prSheetRef.current !== null;
     prSheetRef.current = null;
     prSheetBusyRef.current = false;
@@ -336,6 +339,10 @@ export default function App() {
       window.history.back();
     }
   }, []);
+
+  const handleAuthFailed = useCallback(() => {
+    disconnectWithNotice("Connection expired — scan the QR code again to reconnect.");
+  }, [disconnectWithNotice]);
 
   const openPrSheet = useCallback((node: AgentNode, branch: string) => {
     if (authRecoveryRef.current) return;
@@ -371,6 +378,10 @@ export default function App() {
     setAuthNotice(null);
     setScreen({ kind: "list" });
   }, []);
+  useBrowserAttentionNotifications(
+    screen.kind !== "connect",
+    handleAuthFailedForActiveScreen,
+  );
   const updateWorkPrompt = useCallback(
     (prompt: string | undefined, nodeId: number, visitId: number) => {
       setScreen((current) =>
@@ -415,8 +426,12 @@ export default function App() {
         <NodeList
           key={listKey}
           view={homeView}
+          focusMeshId={screen.meshId}
+          onClearMeshFocus={() => setScreen({ kind: "list" })}
           onViewChange={setHomeView}
           onOpenUsage={() => navigate({ kind: "usage" })}
+          onOpenSettings={() => navigate({ kind: "settings" })}
+          onOpenJump={() => navigate({ kind: "jump" })}
           onOpenNode={(node, prompt) => {
             if (activeRecoveryVersion !== recoveryVersionRef.current) return;
             navigate({
@@ -430,13 +445,13 @@ export default function App() {
             if (activeRecoveryVersion !== recoveryVersionRef.current) return;
             navigate({ kind: "sessions", mesh, visitId: nextLaunchVisitId() });
           }}
-          onOpenIssues={(mesh) => {
+          onOpenIssues={(mesh, issueNumber?) => {
             if (activeRecoveryVersion !== recoveryVersionRef.current) return;
-            navigate({ kind: "issues", mesh, visitId: nextLaunchVisitId() });
+            navigate({ kind: "issues", mesh, visitId: nextLaunchVisitId(), issueNumber });
           }}
-          onOpenPulls={(mesh) => {
+          onOpenPulls={(mesh, prNumber?) => {
             if (activeRecoveryVersion !== recoveryVersionRef.current) return;
-            navigate({ kind: 'pulls', mesh });
+            navigate({ kind: 'pulls', mesh, prNumber });
           }}
           onOffline={() => {
             if (activeRecoveryVersion !== recoveryVersionRef.current) return;
@@ -456,6 +471,34 @@ export default function App() {
       )}
       {screen.kind === "usage" && <Suspense fallback={<ScreenLoading />}>
         <UsageScreen onBack={goBack} onAuthFailed={handleAuthFailedForActiveScreen} />
+      </Suspense>}
+      {screen.kind === "settings" && <Suspense fallback={<ScreenLoading />}>
+        <SettingsScreen
+          onDisconnected={disconnectWithNotice}
+          onAuthFailed={handleAuthFailedForActiveScreen}
+        />
+      </Suspense>}
+      {screen.kind === "jump" && <Suspense fallback={<ScreenLoading />}>
+        <JumpScreen
+          onBack={goBack}
+          onAuthFailed={handleAuthFailedForActiveScreen}
+          onOpenNode={(node) => navigate({
+            kind: "overview",
+            node,
+            visitId: nextWorkVisitId(),
+          })}
+          onOpenMesh={(mesh) => {
+            setHomeView("agents");
+            navigate({ kind: "list", meshId: mesh.id });
+          }}
+          onOpenIssue={(mesh, issueNumber) => navigate({
+            kind: "issues",
+            mesh,
+            visitId: nextLaunchVisitId(),
+            issueNumber,
+          })}
+          onOpenPull={(mesh, prNumber) => navigate({ kind: "pulls", mesh, prNumber })}
+        />
       </Suspense>}
       {screen.kind === "overview" && (
         <NodeOverview
@@ -576,6 +619,7 @@ export default function App() {
             backHandlerRef={issuesBackRef}
             mesh={screen.mesh}
             visitId={screen.visitId}
+            initialFilter={screen.issueNumber ? `#${screen.issueNumber}` : undefined}
             onBack={goBack}
             onSpawned={completeLaunch}
             onAuthFailed={handleAuthFailedForActiveScreen}
@@ -583,7 +627,7 @@ export default function App() {
         </Suspense>
       )}
       {screen.kind === 'pulls' && <Suspense fallback={<ScreenLoading />}>
-        <PullRequestsScreen mesh={screen.mesh} onBack={goBack} onAuthFailed={handleAuthFailedForActiveScreen} backHandlerRef={pullsBackRef} />
+        <PullRequestsScreen mesh={screen.mesh} focusNumber={screen.prNumber} onBack={goBack} onAuthFailed={handleAuthFailedForActiveScreen} backHandlerRef={pullsBackRef} />
       </Suspense>}
       {prSheet && (
         <Suspense fallback={null}>
@@ -634,7 +678,7 @@ export default function App() {
               background: "transparent",
               border: "none",
               color: "inherit",
-              fontSize: 18,
+              fontSize: textSize(18),
               cursor: "pointer",
               padding: "0 4px",
             }}
@@ -661,14 +705,14 @@ export default function App() {
             textAlign: "center",
           }}
         >
-          <div style={{ fontSize: 32 }}>📡</div>
-          <h2 style={{ fontSize: 18, margin: 0 }}>
+          <div style={{ fontSize: textSize(32) }}>📡</div>
+          <h2 style={{ fontSize: textSize(18), margin: 0 }}>
             Can't reach the desktop app
           </h2>
           <p
             style={{
               color: "var(--text-faint)",
-              fontSize: 13,
+              fontSize: textSize(13),
               maxWidth: 300,
               margin: 0,
               lineHeight: 1.5,

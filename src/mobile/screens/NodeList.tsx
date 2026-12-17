@@ -5,8 +5,9 @@ export { NodeRow } from '../components/nodeList/NodeRow';
 import { ProviderPicker } from '../components/nodeList/ProviderPicker';
 import { MeshActionsSheet } from '../components/nodeList/MeshActionsSheet';
 import { MeshNodeSection } from '../components/nodeList/MeshNodeSection';
+import { MeshFocusBanner } from '../components/nodeList/MeshFocusBanner';
 import { ProblemSection, SummaryStrip, type AgentFilter } from '../components/nodeList/OverviewSummary';
-import { AgentsIcon, PlusIcon, UsageIcon } from '../icons';
+import { AgentsIcon, PlusIcon, SearchIcon, SettingsIcon, UsageIcon } from '../icons';
 import { NodeListNotices } from '../components/nodeList/NodeListNotices';
 import { useNodeListSnapshot } from '../components/nodeList/useNodeListSnapshot';
 import type { SentAction, SentMarker } from '../components/nodeList/types';
@@ -26,17 +27,22 @@ import { usePullToRefresh } from "../usePullToRefresh";
 
 import CaptureIdea from "./CaptureIdea";
 import { isSignalHealthProblem, nodeInputRequest, signalCapabilitiesForNode } from "../../lib/status";
+import { textSize } from "../textSize";
 
 export type HomeView = "agents" | "capture";
 
 type Props = {
   onOpenNode: (node: AgentNode, prompt?: string) => void;
   view?: HomeView;
+  focusMeshId?: number;
+  onClearMeshFocus?: () => void;
   onViewChange?: (view: HomeView) => void;
   onOpenAgentNodes: (mesh: Mesh) => void;
-  onOpenIssues: (mesh: Mesh) => void;
-  onOpenPulls?: (mesh: Mesh) => void;
+  onOpenIssues: (mesh: Mesh, issueNumber?: number) => void;
+  onOpenPulls?: (mesh: Mesh, prNumber?: number) => void;
   onOpenUsage?: () => void;
+  onOpenSettings?: () => void;
+  onOpenJump?: () => void;
   onOffline: () => void;
   /**
    * A poll succeeded, so the desktop answered a request again.
@@ -60,11 +66,15 @@ type Props = {
 export default function NodeList({
   onOpenNode,
   view = "agents",
+  focusMeshId,
+  onClearMeshFocus,
   onViewChange,
   onOpenAgentNodes,
   onOpenIssues,
   onOpenPulls,
   onOpenUsage,
+  onOpenSettings,
+  onOpenJump,
   onOffline,
   onReachable = () => {},
   onAuthFailed,
@@ -256,23 +266,29 @@ export default function NodeList({
 
   // Archived nodes are history, not actionable work — hide them on mobile.
   const visibleNodes = (nodes ?? []).filter((n) => n.status !== "archived");
+  const scopedMeshes = focusMeshId !== undefined
+    ? (meshes ?? []).filter((mesh) => mesh.id === focusMeshId)
+    : (meshes ?? []);
+  const scopedNodes = focusMeshId !== undefined
+    ? visibleNodes.filter((node) => node.mesh_id === focusMeshId)
+    : visibleNodes;
 
-  const problemNodes = visibleNodes.filter(
+  const problemNodes = scopedNodes.filter(
     (n) =>
       n.status === "error" ||
       (n.status !== "awaiting_input" && isSignalHealthProblem(n.signal_health, signalCapabilitiesForNode(n, providers))),
   );
-  const runningCount = visibleNodes.filter(
+  const runningCount = scopedNodes.filter(
     (n) => n.status === "running",
   ).length;
   const circuitNeeds = (node: AgentNode) => {
     const run = circuitRuns.get(node.id);
     return run !== undefined && needsYou(run);
   };
-  const attentionCount = visibleNodes.filter((node) =>
+  const attentionCount = scopedNodes.filter((node) =>
     node.status === 'awaiting_input' || problemNodes.some((p) => p.id === node.id) || circuitNeeds(node),
   ).length;
-  const circuitAttentionNodes = visibleNodes.filter((node) => circuitNeeds(node) &&
+  const circuitAttentionNodes = scopedNodes.filter((node) => circuitNeeds(node) &&
     node.status !== 'awaiting_input' && !problemNodes.some((p) => p.id === node.id));
   const matches = (node: AgentNode) => {
     const mesh = meshes?.find((m) => m.id === node.mesh_id);
@@ -293,7 +309,7 @@ export default function NodeList({
 
   // Mobile-only QoL: pin awaiting-input nodes at the top so attention
   // is one tap away no matter how many meshes you have configured.
-  const attentionNodes = visibleNodes
+  const attentionNodes = scopedNodes
     .filter((n) => n.status === "awaiting_input")
     .sort((a, b) => a.id - b.id);
 
@@ -360,7 +376,7 @@ export default function NodeList({
   const inAttention = (node: AgentNode) =>
     node.status === "awaiting_input" || circuitNeeds(node) || problemNodes.some((p) => p.id === node.id);
   const nodesByMesh = new Map<number, AgentNode[]>();
-  for (const node of visibleNodes) {
+  for (const node of scopedNodes) {
     if (narrowed ? !matches(node) : inAttention(node)) continue;
     if (!nodesByMesh.has(node.mesh_id)) nodesByMesh.set(node.mesh_id, []);
     nodesByMesh.get(node.mesh_id)!.push(node);
@@ -380,9 +396,20 @@ export default function NodeList({
         subtitle={
           meshes === null
             ? undefined
-            : `${meshes.length} ${meshes.length === 1 ? "mesh" : "meshes"} · ${visibleNodes.length} ${visibleNodes.length === 1 ? "agent" : "agents"}`
+            : `${scopedMeshes.length} ${scopedMeshes.length === 1 ? "mesh" : "meshes"} · ${scopedNodes.length} ${scopedNodes.length === 1 ? "agent" : "agents"}`
         }
-      />
+      >
+        {onOpenJump && (
+          <button
+            className="icon-btn"
+            onClick={onOpenJump}
+            aria-label="Jump to a mesh, issue, pull request or agent"
+            data-testid="open-jump"
+          >
+            <SearchIcon />
+          </button>
+        )}
+      </AppBar>
 
       {activeView === "capture" ? (
         <div className="list-scroll">
@@ -410,7 +437,7 @@ export default function NodeList({
                 <PulseDots />
               ) : (
                 <span
-                  style={{ fontSize: 11, color: "var(--text-faint)" }}
+                  style={{ fontSize: textSize(11), color: "var(--text-faint)" }}
                   data-testid="pull-indicator-label"
                 >
                   {pullToRefresh.isPastThreshold
@@ -445,7 +472,8 @@ export default function NodeList({
               {...pullToRefresh.handlers}
             >
               <h1 className="visually-hidden">Agents</h1>
-              <SummaryStrip attentionCount={attentionCount} runningCount={runningCount} totalCount={visibleNodes.length} filter={filter} setFilter={setFilter} />
+              {focusMeshId !== undefined && <MeshFocusBanner name={scopedMeshes[0]?.name} onClear={onClearMeshFocus} />}
+              <SummaryStrip attentionCount={attentionCount} runningCount={runningCount} totalCount={scopedNodes.length} filter={filter} setFilter={setFilter} />
               <input
                 className="field agents-search"
                 type="search"
@@ -454,7 +482,7 @@ export default function NodeList({
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
               />
-              {narrowed && !visibleNodes.some(matches) && (
+              {narrowed && !scopedNodes.some(matches) && (
                 <CenterNote>
                   {filter === "attention" && !searching
                     ? "Nothing needs you right now."
@@ -477,7 +505,7 @@ export default function NodeList({
                   <AttentionDeck attentionNodes={attentionNodes} meshes={meshes} circuitRuns={circuitRuns} providers={providers} keyBusy={keyBusy} keySent={keySent} sendQuickAction={sendQuickAction} onOpenNode={onOpenNode} />
                 </>
               )}
-              {showMeshes && meshes.map((mesh) => {
+              {showMeshes && scopedMeshes.map((mesh) => {
                 const meshNodes = nodesByMesh.get(mesh.id) ?? [];
                 if (narrowed && !meshNodes.length) return null;
                 return (
@@ -500,6 +528,10 @@ export default function NodeList({
         <button disabled={captureBusy || !onOpenUsage} onClick={onOpenUsage}>
           <UsageIcon size={22} />
           Usage
+        </button>
+        <button disabled={captureBusy || !onOpenSettings} onClick={onOpenSettings}>
+          <SettingsIcon size={22} />
+          Settings
         </button>
       </nav>
       {spawnMenuMeshId !== null && (

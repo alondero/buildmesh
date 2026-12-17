@@ -7,6 +7,7 @@ import { ProviderIcon } from '../../../components/Providers/ProviderIcon';
 
 import { type NodeInputRequest } from '../../../lib/status';
 import type { SentAction } from './types';
+import { textSize } from "../../textSize";
 
 // Triage deck card (issue #1377, post-review rewrite; request semantics
 // #1966): one awaiting-input node with its context (mesh/repo, branch, request
@@ -116,7 +117,7 @@ export function AttentionCard({
             style={{
               flex: 1,
               minWidth: 0,
-              fontSize: 14,
+              fontSize: textSize(14),
               fontWeight: 500,
               color: "var(--text)",
               overflow: "hidden",

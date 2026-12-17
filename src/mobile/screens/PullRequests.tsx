@@ -32,11 +32,15 @@ export function NodePullRequest({ meshId, nodeId, onAuthFailed }: { meshId: numb
   return <PullRequestList key={`${meshId}:${nodeId}`} meshId={meshId} nodeId={nodeId} onAuthFailed={onAuthFailed} spawningPr={null} onSpawningPrChange={() => {}} />;
 }
 
-export default function PullRequestsScreen({ mesh, onBack, onAuthFailed, backHandlerRef }: { mesh: Mesh; onBack: () => void; onAuthFailed: () => void; backHandlerRef?: { current: (() => boolean) | null } }) {
+export default function PullRequestsScreen({ mesh, focusNumber, onBack, onAuthFailed, backHandlerRef }: { mesh: Mesh; focusNumber?: number; onBack: () => void; onAuthFailed: () => void; backHandlerRef?: { current: (() => boolean) | null } }) {
   // The Spawn Menu sheet belongs to the screen, not to the list, so the app
   // bar's back button and the App's back gesture can both dismiss it before
   // the screen pops (issue #2385).
   const [menuPr, setMenuPr] = useState<GitHubPullRequest | null>(null);
+  const [focus, setFocus] = useState(focusNumber);
+  useEffect(() => {
+    setFocus(focusNumber);
+  }, [focusNumber]);
   /**
    * The pull request whose launch is in flight. It lives on the screen
    * because the sheet's dismissal is the screen's decision: a launch in
@@ -57,15 +61,17 @@ export default function PullRequestsScreen({ mesh, onBack, onAuthFailed, backHan
   return <div className="screen">
     <AppBar title="Pull requests" subtitle={mesh.name} onBack={() => { if (!dismissMenu()) onBack(); }} />
     <main className="mobile-page list-scroll">
-      <PullRequestList key={mesh.id} meshId={mesh.id} mesh={mesh} onAuthFailed={onAuthFailed} menuPr={menuPr} onMenuPrChange={setMenuPr} spawningPr={spawningPr} onSpawningPrChange={setSpawningPr} />
+      <PullRequestList key={mesh.id} meshId={mesh.id} mesh={mesh} focusNumber={focus} onClearFocus={() => setFocus(undefined)} onAuthFailed={onAuthFailed} menuPr={menuPr} onMenuPrChange={setMenuPr} spawningPr={spawningPr} onSpawningPrChange={setSpawningPr} />
     </main>
   </div>;
 }
 
-function PullRequestList({ meshId, mesh, nodeId, onAuthFailed, menuPr, onMenuPrChange, spawningPr, onSpawningPrChange }: {
+function PullRequestList({ meshId, mesh, nodeId, focusNumber, onClearFocus, onAuthFailed, menuPr, onMenuPrChange, spawningPr, onSpawningPrChange }: {
   meshId: number;
   mesh?: Mesh;
   nodeId?: number;
+  focusNumber?: number;
+  onClearFocus?: () => void;
   onAuthFailed: () => void;
   /** The pull request whose Spawn Menu sheet is open (the mesh-level list only). */
   menuPr?: GitHubPullRequest | null;
@@ -196,8 +202,9 @@ function PullRequestList({ meshId, mesh, nodeId, onAuthFailed, menuPr, onMenuPrC
       spawning.current = false;
     }
   }
-  const prs = feed?.items.filter(pr => nodeId === undefined || (branch && pr.head_ref === branch &&
+  const allPrs = feed?.items.filter(pr => nodeId === undefined || (branch && pr.head_ref === branch &&
     pr.head_repo_clone_url === `${pr.url.split('/pull/')[0]}.git`)) ?? [];
+  const prs = focusNumber === undefined ? allPrs : allPrs.filter(pr => pr.number === focusNumber);
   // The main half of the split button starts the mesh's own default.
   const defaultLabel = meshDefaultLabel(mesh, providers);
   const defaultProvider = meshDefaultProvider(mesh, providers);
@@ -213,13 +220,19 @@ function PullRequestList({ meshId, mesh, nodeId, onAuthFailed, menuPr, onMenuPrC
         onClick={() => changeFilter(state)}
       >{state === 'open' ? 'Open' : 'Closed'}</button>)}
     </div>}
+    {focusNumber !== undefined && (
+      <p className="health-note">
+        Showing PR #{focusNumber}.{" "}
+        {onClearFocus && <button className="chip-btn" onClick={onClearFocus}>Show all pull requests</button>}
+      </p>
+    )}
     {error && <p role="alert" className="inline-error">{error}</p>}
     {spawnError && !menuPr && <p role="alert" className="inline-error">{spawnError}</p>}
     {spawnNotice && <p role="status">{spawnNotice}</p>}
     {notice && <p role="status">{notice}</p>}
     {!feed && !error && !notice && <p>Loading pull requests…</p>}
     {feed && !feed.completeness.complete && <p className="health-note">Showing first {feed.completeness.returned}{feed.completeness.reported_total !== null ? ` of ${feed.completeness.reported_total}` : ''} pull requests. Results are incomplete ({feed.completeness.incomplete_reason}). {nodeId !== undefined && 'This node’s PR may be missing from this list.'}</p>}
-    {feed && prs.length === 0 && <p>{nodeId === undefined ? `No ${stateFilter} pull requests in the returned results.` : !branch ? 'The node has no current branch.' : `No open pull request found for ${branch} in the returned results.`}</p>}
+    {feed && prs.length === 0 && <p>{nodeId === undefined ? (focusNumber !== undefined && allPrs.length > 0 ? `PR #${focusNumber} is not in the ${stateFilter} results.` : `No ${stateFilter} pull requests in the returned results.`) : !branch ? 'The node has no current branch.' : `No open pull request found for ${branch} in the returned results.`}</p>}
     {prs.map(pr => <article className="pull-request-card" key={pr.number}>
       <a href={pr.url} target="_blank" rel="noreferrer">PR #{pr.number}: {pr.title}</a>
       <p>{pr.head_ref} · {pr.state}{pr.state === 'open' ? ` · ${mergeLabel(pr)}` : ''}</p>

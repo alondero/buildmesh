@@ -190,28 +190,38 @@ recreation.
 
 ## Screens and ownership
 
-The native UI uses the Desktop dark palette from `src/App.css`, mapped across
-all Material colour roles in `Theme.kt`. Selected controls use cyan on the
-selection surface; panels, menus and navigation retain the neutral surface
-steps. Geist is bundled in the APK, including its SIL Open Font License, so
-typography and the wordmark work offline. Controls keep Android touch targets
-with 8dp corners, 10dp cards and fields, and 12dp dialogs.
+The native UI maps the Desktop dark palette from `src/App.css` across all
+Material colour roles in `Theme.kt`, and `LightMeshColors` mirrors the desktop
+light palette for the system-aware light appearance. `MeshColors` delegates to
+the active palette, so surfaces, text, borders and status colours switch
+together. Selected controls use cyan on the selection surface; panels, menus
+and navigation retain the neutral surface steps. Geist is bundled in the APK,
+including its SIL Open Font License, so typography and the wordmark work
+offline. Controls keep Android touch targets with 8dp corners, 10dp cards and
+fields, and 12dp dialogs.
 
 Pairing and the home app bar show the full Relay badge beside the lowercase,
 two-colour `buildmesh` wordmark. Detail screens retain their contextual titles.
 The adaptive launcher icon uses the compact Relay mark, with a transparent
 monochrome silhouette for Android's themed icons. The vector resources
 are generated from `docs/brand/` by `npm run brand:build -- --android-only`;
-edit the canonical SVGs rather than native copies. The native client currently
-uses the dark theme regardless of the phone's system appearance.
-`MainActivity` owns the transparent system bars and their dark appearance through
-its edge-to-edge setup; the resource theme supplies the initial window background.
+edit the canonical SVGs rather than native copies. `DisplayPreferences.kt`
+stores System/Light/Dark appearance, a 100%–150% text-size value in 10% steps
+and a reduce-motion switch in `display_preferences`; `BuildmeshTheme` applies
+them through `LocalDensity` (text-only scaling), `LightMeshColors` and
+`LocalReducedMotion`, and keeps the system bars in step. `MainActivity` owns
+the edge-to-edge setup; the resource theme supplies the initial window
+background.
 
 Compose owns the mesh list and mesh pages, mesh selection, node details and replies,
 the Mesh Chat conversation and composer, task capture, issue spawning, archive import/resume, changed files, selectable
 diffs, mesh-branch PR creation and settings. Settings also
-owns the background notifications switch, which is off until the user turns it
-on; the watch it starts is described under
+owns the appearance, text-size and reduce-motion controls, the background
+notifications switch and the browser-independent forget/retry actions. Task
+capture can search and pick the desktop's saved prompts from `GET /api/prompts`
+and retains its native dictation action; the app bar's Jump search reaches
+meshes, issues, pull requests and agents. The background notification watch is
+described under
 [Background agent notices](#background-agent-notices). Launch selections come
 from the backend menu, including saved configurations and capability filtering.
 
@@ -533,11 +543,12 @@ The native client mirrors three things from the desktop and the shared
 vocabulary. Each of those three mirrors is recomputed from its source rather
 than copied by hand:
 
-- **The Material colour roles** live in `MeshColors` (`Theme.kt`) and answer to
-  the dark tokens in `src/App.css`. Its three status alphas —
-  `attentionRing`, `approveBorder`, `rejectBorder` — answer to the mobile
-  stylesheet's `--attention-ring` and to the approve/deny borders the deck
-  chips draw.
+- **The Material colour roles** live in `DarkMeshColors` and
+  `LightMeshColors` (`Theme.kt`), with `MeshColors` delegating to the active
+  palette. Both palettes answer to the dark and light `--color-*` tokens in
+  `src/App.css`; the three status alphas — `attentionRing`, `approveBorder`,
+  `rejectBorder` — answer to the mobile stylesheet's `--attention-ring`,
+  `--green-border` and `--red-border-strong` tokens in both themes.
 - **The type scale** lives in `MeshTypeScale` (`Theme.kt`) and answers to the
   mobile scale in [DESIGN.md](../../DESIGN.md#typography): 13px body, 15px card
   titles, 16px on text fields, 11–12px metadata, and a 10px floor for
@@ -552,7 +563,9 @@ than copied by hand:
   rather than a muted dot with a generic label.
 
 **Gate:** `tests/unit/android-token-mirror.test.ts` recomputes all three
-against their sources and fails when they drift. The Android build checks the
+against their sources and fails when they drift, including the light palette
+against the desktop light tokens and the mobile light surfaces. The Android
+build checks the
 generated status table against its source too
 (`scripts/generate-android-status-table.mjs --check`), so a status added to
 `src/lib/status.ts` without `npm run android:status-table` fails the build
@@ -694,7 +707,12 @@ sequences the band sends are the desktop's `y\r` / `n\r`.
 The Mesh Chat rules have their own JVM suites (`MeshRoomTest`, `MeshRoomRowsTest`,
 `MeshRoomDigestTest`, `MeshRoomMentionsTest`, `MeshRoomTextTest`) that read the
 room, send-outcome, Companion and GitHub-URL fixtures, and the chat screen has
-an instrumentation suite that drives a fake backend.
+an instrumentation suite that drives a fake backend. `DisplayPreferencesTest`,
+`JumpSearchTest` and `PromptLibraryTest` cover the display range and system
+appearance rules, the Jump index across meshes/issues/PRs/agents, and the saved
+prompt route's wire fixture. `ThemeBrandingTest` writes and reloads the
+display preferences, then checks the light palette, scaled `LocalDensity` and
+`LocalReducedMotion` in composition.
 
 ```powershell
 android\gradlew.bat -p android connectedDebugAndroidTest

@@ -9,6 +9,7 @@ import { getUsageAmountPacePercent, getUsageWindowPacePercent } from '../../lib/
 import { formatRelativeAge, formatResetCountdown, formatResetDuration } from '../../lib/time';
 import { OpenExternalIcon } from '../../components/shared/OpenExternalIcon';
 import { ClockIcon } from '../../components/shared/ClockIcon';
+import { textSize } from "../textSize";
 
 function PaceTick({ percent }: { percent: number | null }) {
   if (percent == null) return null;
@@ -128,7 +129,7 @@ export function UsageCard({ row: { name, meter } }: { row: MobileProviderUsage }
   const balanceRenders = balance != null && (balance.remaining !== 0 || balance.monthlySpend != null);
   const hasMeters = (usage?.windows.length ?? 0) > 0 || balanceRenders || (usage?.meters.length ?? 0) > 0;
   return <section className="usage-card" aria-label={`${name} usage`}>
-    <div className="usage-value"><h2>{name}</h2>{meter.usagePage?.url ? <a href={meter.usagePage.url} target="_blank" rel="noreferrer" style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>Provider website<OpenExternalIcon /></a> : meter.usagePage ? <span style={{ color: "var(--text-dim)", fontSize: 13, lineHeight: 1.2 }}>Provider website</span> : null}</div>
+    <div className="usage-value"><h2>{name}</h2>{meter.usagePage?.url ? <a href={meter.usagePage.url} target="_blank" rel="noreferrer" style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>Provider website<OpenExternalIcon /></a> : meter.usagePage ? <span style={{ color: "var(--text-dim)", fontSize: textSize(13), lineHeight: 1.2 }}>Provider website</span> : null}</div>
     {!meter.usageTracked ? <>
       <p>Usage not tracked</p>
       <p className="usage-note">Buildmesh has no usage integration for {name}.</p>

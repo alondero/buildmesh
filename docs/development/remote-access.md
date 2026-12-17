@@ -30,6 +30,13 @@ invitation. Android Keystore protects the persisted session. Foreground refreshe
 coalesce with owner/revision fences, and forgetting cancels pending actions. See
 [native Android client](android.md) for build and boundary details.
 
+The browser's own Settings screen uses `POST /api/session/revoke` to delete the
+calling device row (and close its sockets) and `POST /api/session/forget` to
+clear only the `bm_session` cookie; `GET /api/prompts` exposes the saved prompt
+list to both phone clients. All three routes are covered by the admin auth
+boundary or a public cookie-clearing body, and the saved-prompt response has a
+committed mobile wire fixture.
+
 ## Mobile frontend composition
 
 `src/mobile/screens/NodeList.tsx` owns navigation, filtering, quick-create retry

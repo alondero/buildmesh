@@ -7,6 +7,7 @@ import { Sheet } from '../../ui';
 import { launchChoices, launchGroups } from '../../spawnMenu';
 import { hasLimitedLiveStatus } from '../../../lib/status';
 import { LaunchConfigurations } from '../../../components/Providers/LaunchConfigurations';
+import { textSize } from "../../textSize";
 
 export function ProviderPicker({
   providers,
@@ -27,7 +28,7 @@ export function ProviderPicker({
       <button type="button" className="btn-ghost" onClick={onCancel}>Cancel</button>
       <h3
         style={{
-          fontSize: 15,
+          fontSize: textSize(15),
           fontWeight: 600,
           color: "var(--text)",
           margin: 0,

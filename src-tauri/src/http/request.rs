@@ -172,6 +172,13 @@ pub fn session_cookie_value(token: &str, secure: bool) -> String {
     )
 }
 
+pub fn clear_session_cookie_value(secure: bool) -> String {
+    format!(
+        "bm_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0{}",
+        if secure { "; Secure" } else { "" }
+    )
+}
+
 /// Strip the optional `:port` (and IPv6 brackets) from a `Host` header value,
 /// returning the bare hostname/IP. `127.0.0.1:1992` -> `127.0.0.1`,
 /// `[::1]:1992` -> `::1`, `localhost` -> `localhost`.

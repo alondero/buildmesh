@@ -2,6 +2,7 @@
 import type { Mesh } from '../../api';
 
 import { Sheet } from '../../ui';
+import { textSize } from "../../textSize";
 
 export function MeshActionsSheet({
   mesh,
@@ -31,7 +32,7 @@ export function MeshActionsSheet({
     >
       <h3
         style={{
-          fontSize: 13,
+          fontSize: textSize(13),
           fontWeight: 600,
           color: "var(--text-dim)",
           textTransform: "uppercase",
@@ -78,10 +79,10 @@ function SheetButton({
       className="card"
       style={{ display: "block", background: "var(--surface-2)" }}
     >
-      <div style={{ fontSize: 14, fontWeight: 500, color: "var(--text)" }}>
+      <div style={{ fontSize: textSize(14), fontWeight: 500, color: "var(--text)" }}>
         {label}
       </div>
-      <div style={{ fontSize: 12, color: "var(--text-dim)", marginTop: 2 }}>
+      <div style={{ fontSize: textSize(12), color: "var(--text-dim)", marginTop: 2 }}>
         {hint}
       </div>
     </button>

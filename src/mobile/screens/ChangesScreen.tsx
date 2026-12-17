@@ -12,6 +12,7 @@ import {
 import { AppBar, CenterNote, PulseDots } from "../ui";
 import { fileDiffStatusMeta } from "../../lib/status";
 import { useAsyncEffect } from "../../hooks/useAsyncEffect";
+import { textSize } from "../textSize";
 
 type Props = {
   node: AgentNode;
@@ -106,7 +107,7 @@ export default function ChangesScreen({
           disabled={ghOk !== true || !branch}
           data-testid="open-create-pr"
           className="btn-primary"
-          style={{ padding: "9px 14px", fontSize: 13 }}
+          style={{ padding: "9px 14px", fontSize: textSize(13) }}
         >
           PR
         </button>
@@ -128,7 +129,7 @@ export default function ChangesScreen({
             data-testid="changes-error"
             style={{
               color: "var(--red)",
-              fontSize: 13,
+              fontSize: textSize(13),
               padding: 16,
               textAlign: "center",
             }}
@@ -151,7 +152,7 @@ export default function ChangesScreen({
             data-testid="changes-truncated"
             style={{
               color: "var(--amber)",
-              fontSize: 12,
+              fontSize: textSize(12),
               padding: "0 0 6px",
             }}
           >
@@ -174,7 +175,7 @@ export default function ChangesScreen({
                     style={{
                       fontFamily:
                         '"JetBrains Mono", "Fira Code", "Cascadia Code", "Consolas", monospace',
-                      fontSize: 13,
+                      fontSize: textSize(13),
                       color: "var(--text)",
                       overflow: "hidden",
                       textOverflow: "ellipsis",
@@ -214,7 +215,7 @@ function StatusBadge({ code }: { code: string }) {
         borderRadius: 4,
         background: meta.hexBg,
         color: meta.hex,
-        fontSize: 11,
+        fontSize: textSize(11),
         fontWeight: 700,
         flexShrink: 0,
       }}

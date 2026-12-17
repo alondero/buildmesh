@@ -1,7 +1,10 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
+import { applyDisplayPreferences } from "./displayPreferences";
 import { MobileErrorBoundary } from "./ErrorBoundary";
+
+applyDisplayPreferences();
 
 // ErrorBoundary is mandatory on mobile: without it an uncaught render-time
 // throw unmounts the entire root to a blank page, which paints as #0a0a0e

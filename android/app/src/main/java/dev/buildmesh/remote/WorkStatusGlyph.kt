@@ -25,6 +25,7 @@ private val StillGlyphMotion = WorkGlyphMotion(mutableFloatStateOf(1f), mutableF
 
 @Composable
 fun rememberWorkGlyphMotion(): WorkGlyphMotion {
+    if (LocalReducedMotion.current) return StillGlyphMotion
     val animation = rememberInfiniteTransition(label = "Work glyphs")
     val alpha = animation.animateFloat(1f, 0.4f, infiniteRepeatable(tween(800), RepeatMode.Reverse), label = "Status pulse")
     val angle = animation.animateFloat(0f, 360f, infiniteRepeatable(tween(3200, easing = LinearEasing)), label = "Circuit orbit")

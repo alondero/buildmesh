@@ -1,5 +1,6 @@
 import { KeyboardEvent, ReactNode, useEffect, useRef } from "react";
 import { BackIcon } from "./icons";
+import { textSize } from "./textSize";
 
 // Shared mobile chrome. Visual styling lives in styles.css so pressed
 // states (:active) work — inline styles can't express pseudo-classes.
@@ -168,12 +169,12 @@ export function CenterNote({
         color: "var(--text-dim)",
         padding: 24,
         textAlign: "center",
-        fontSize: 13,
+        fontSize: textSize(13),
         lineHeight: 1.6,
       }}
     >
       {title != null && (
-        <strong style={{ color: "var(--text)", fontSize: 15, fontWeight: 600 }}>
+        <strong style={{ color: "var(--text)", fontSize: textSize(15), fontWeight: 600 }}>
           {title}
         </strong>
       )}
@@ -200,7 +201,7 @@ export function ScreenLoading({
         justifyContent: "center",
         gap: 12,
         color: "var(--text-faint)",
-        fontSize: 13,
+        fontSize: textSize(13),
       }}
     >
       <PulseDots />

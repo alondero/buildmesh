@@ -12,6 +12,7 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasAnyAncestor
@@ -29,11 +30,18 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 
 class ThemeBrandingTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    @Before fun useDarkAppearance() {
+        DisplayPreferencesStore(ApplicationProvider.getApplicationContext()).write(
+            DisplaySettings(ThemeChoice.Dark, 100, false),
+        )
+    }
 
     private fun saveScreenshot(name: String) {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -111,6 +119,36 @@ class ThemeBrandingTest {
                 compose.runOnUiThread { vm.forget() }
                 store.clear()
             }
+        }
+    }
+
+    @Test fun displayPreferencesPersistAndApplyLightLargeTextAndReducedMotion() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val store = DisplayPreferencesStore(app)
+        store.write(DisplaySettings(ThemeChoice.Light, 130, true))
+        assertEquals(DisplaySettings(ThemeChoice.Light, 130, true), DisplayPreferencesStore(app).read())
+        var applied: DisplaySettings? = null
+        var reduced = false
+        var fontScale = 0f
+        try {
+            compose.setContent {
+                BuildmeshTheme {
+                    applied = LocalDisplaySettings.current
+                    reduced = LocalReducedMotion.current
+                    fontScale = LocalDensity.current.fontScale
+                    Text("Light settings")
+                }
+            }
+            compose.waitForIdle()
+            compose.onNodeWithText("Light settings").assertIsDisplayed()
+            compose.runOnIdle {
+                assertEquals(DisplaySettings(ThemeChoice.Light, 130, true), applied)
+                assertTrue(reduced)
+                assertTrue(fontScale > 1.2f)
+                assertEquals(LightMeshColors.background.toArgb(), MeshColors.background.toArgb())
+            }
+        } finally {
+            store.write(DisplaySettings(ThemeChoice.Dark, 100, false))
         }
     }
 }

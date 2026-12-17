@@ -11,8 +11,26 @@ import './terminal.css';
 
 const terminal = new Terminal({
   cursorBlink: true, fontSize: 13, scrollback: 10000, allowProposedApi: false, disableStdin: true,
-  theme: { background: '#0a0a0e', foreground: '#e2e8f0', cursor: '#00d4ff', selectionBackground: '#1a2a3a' },
+  theme: { background: '#0a0a0e', foreground: '#e2e8f0', cursor: '#00d4ff', selectionBackground: 'rgba(0, 212, 255, 0.15)' },
 });
+const LIGHT_TERMINAL_THEME = {
+  background: '#fafafa',
+  foreground: '#0f172a',
+  cursor: '#0891b2',
+  selectionBackground: 'rgba(8, 145, 178, 0.15)',
+};
+const DARK_TERMINAL_THEME = {
+  background: '#0a0a0e',
+  foreground: '#e2e8f0',
+  cursor: '#00d4ff',
+  selectionBackground: 'rgba(0, 212, 255, 0.15)',
+};
+window.buildmeshTheme = light => {
+  const theme = light ? LIGHT_TERMINAL_THEME : DARK_TERMINAL_THEME;
+  terminal.options.theme = theme;
+  document.documentElement.style.background = theme.background;
+  document.body.style.background = theme.background;
+};
 const fit = new FitAddon();
 terminal.loadAddon(fit);
 const host = document.getElementById('terminal');

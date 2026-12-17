@@ -1,11 +1,12 @@
 import type { NodeInputRequest } from '../../../lib/status';
+import { textSize } from "../../textSize";
 
 export function NodeRequestPreview({ nodeId, request }: { nodeId: number; request: NodeInputRequest }) {
   return (
         <div
           data-testid={`attn-prompt-${nodeId}`}
           style={{
-            fontSize: 12,
+            fontSize: textSize(12),
             color: "var(--amber)",
             marginTop: 8,
             textAlign: "left",

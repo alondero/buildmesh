@@ -59,11 +59,11 @@ fun issueCompletenessNote(feed: JsonObject): String? {
  * fold, so the screen never needs a scroll to recover.
  */
 @Composable
-fun IssuesResourceScreen(api: BuildmeshApi, meshId: Long, state: RemoteState, vm: BuildmeshViewModel, openNode: (Long) -> Unit) {
+fun IssuesResourceScreen(api: BuildmeshApi, meshId: Long, state: RemoteState, vm: BuildmeshViewModel, openNode: (Long) -> Unit, initialIssue: Long = 0L) {
     val refresh = remember { ListingRefresh() }
     val load by rememberRemote(api, "/api/meshes/$meshId/issues", vm, refresh.reload, onRead = { refresh.settle() }, decode = ::issueFeed)
     val issues = load.data?.arrayAt("items").orEmpty()
-    var filter by rememberSaveable(state.draftNamespace, meshId) { mutableStateOf("") }
+    var filter by rememberSaveable(state.draftNamespace, meshId, initialIssue) { mutableStateOf(if (initialIssue > 0) "#$initialIssue" else "") }
     var expanded by rememberSaveable(state.draftNamespace, meshId) { mutableStateOf<Long?>(null) }
     var editing by remember(state.draftNamespace, meshId) { mutableStateOf<JsonObject?>(null) }
     val options = launchOptions(state.providers, needsPrompt = true, includeUnavailable = true)

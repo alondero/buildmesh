@@ -166,6 +166,9 @@ GET /api/nodes -> Admin
 GET /api/usage -> Admin
 GET /api/providers -> Admin
 GET /api/meshes -> Admin
+GET /api/prompts -> Admin
+POST /api/session/revoke -> Admin
+POST /api/session/forget -> Public
 GET /api/* -> Admin
 * * -> Public";
     assert_eq!(actual, expected);

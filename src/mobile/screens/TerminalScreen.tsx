@@ -8,9 +8,11 @@ import { attachMobileTerminalLinks } from "../../components/Terminal/attachMobil
 import { QUICK_KEYS } from "./quickKeys";
 import { AppBar, Sheet } from "../ui";
 import { loadUnicode11Widths } from "../../components/Terminal/loadUnicode11Widths";
-import { DARK_TERMINAL_THEME } from "../../components/Terminal/terminalConfig";
+import { terminalThemeFor } from "../../components/Terminal/terminalConfig";
 import { TerminalWriter } from "../../components/Terminal/TerminalWriter";
+import { effectiveDisplayTheme, subscribeDisplayPreferences } from "../displayPreferences";
 import { COMPOSE_SUBMIT_GAP_MS, composePaste, ImeTextStream, readTerminalModes, terminalKeyBytes } from "../terminalInput";
+import { textSize } from "../textSize";
 
 /**
  * Bounds unparsed PTY output handed to this screen's xterm. `term.write`
@@ -325,7 +327,7 @@ export default function TerminalScreen({
       // The shared desktop dark palette — one terminal look across
       // platforms (xterm.js takes literals, not CSS vars, so the palette
       // lives in code rather than in styles.css).
-      theme: DARK_TERMINAL_THEME,
+      theme: terminalThemeFor(effectiveDisplayTheme()),
       scrollback: 1000,
       disableStdin: true,
       // Required so Unicode11Addon can override the glyph-width tables below.
@@ -407,6 +409,10 @@ export default function TerminalScreen({
       detachScroll = () => scrollDisposable.dispose(); // allow-dispose — event-listener disposable, not the terminal
     }
 
+    const detachTheme = subscribeDisplayPreferences(() => {
+      term.options.theme = terminalThemeFor(effectiveDisplayTheme());
+    });
+
     term.onResize(({ cols, rows }) => {
       const ws = wsRef.current;
       if (ws && ws.readyState === WebSocket.OPEN) {
@@ -456,6 +462,7 @@ export default function TerminalScreen({
       detachTapFocus?.();
       detachTerminalFocusRedirect?.();
       detachScroll?.();
+      detachTheme();
       if (reconnectTimerRef.current) {
         clearTimeout(reconnectTimerRef.current);
       }
@@ -811,7 +818,7 @@ export default function TerminalScreen({
               border: "none",
               borderRadius: 999,
               padding: "8px 14px",
-              fontSize: 13,
+              fontSize: textSize(13),
               fontWeight: 500,
               boxShadow: "0 4px 12px rgba(0,0,0,0.4)",
               cursor: "pointer",
@@ -906,7 +913,7 @@ export default function TerminalScreen({
           }}
         >
           <div className="appbar">
-            <span style={{ flex: 1, fontSize: 13, color: "var(--text-dim)" }}>
+            <span style={{ flex: 1, fontSize: textSize(13), color: "var(--text-dim)" }}>
               Long-press to select, or copy everything
             </span>
             <button
@@ -921,7 +928,7 @@ export default function TerminalScreen({
               onClick={() => setCopyMode(false)}
               data-testid="copy-done"
               className="btn-primary"
-              style={{ padding: "8px 14px", fontSize: 13 }}
+              style={{ padding: "8px 14px", fontSize: textSize(13) }}
             >
               Done
             </button>
@@ -937,7 +944,7 @@ export default function TerminalScreen({
               overflowWrap: "anywhere",
               fontFamily:
                 '"JetBrains Mono", "Fira Code", "Cascadia Code", "Consolas", monospace',
-              fontSize: 13,
+              fontSize: textSize(13),
               lineHeight: 1.4,
               color: "var(--text)",
               background: "var(--bg)",
