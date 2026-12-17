@@ -67,10 +67,16 @@ vi.mock('../../src/lib/tauri/companion', () => ({
   cancelCompanionTask: vi.fn(async () => {}),
   respondCompanionConfirmation: vi.fn(async () => {}),
 }));
-const openInEditor = vi.hoisted(() => vi.fn(async () => undefined));
+const files = vi.hoisted(() => ({
+  openInEditor: vi.fn(async () => undefined),
+  readChatImage: vi.fn(),
+  readChatFilePreview: vi.fn(),
+  openChatFileInEditor: vi.fn(async () => undefined),
+}));
+const { openInEditor } = files;
 vi.mock('../../src/lib/tauri/files', async importOriginal => ({
   ...(await importOriginal<typeof import('../../src/lib/tauri/files')>()),
-  openInEditor,
+  ...files,
 }));
 const openUrl = vi.hoisted(() => vi.fn(async () => undefined));
 vi.mock('@tauri-apps/plugin-opener', () => ({ openUrl }));
@@ -133,6 +139,11 @@ beforeEach(() => {
   github.getGitHubUrlForMesh.mockReset().mockResolvedValue(REPO);
   listCircuitsWithRuns.mockReset().mockResolvedValue([]);
   openInEditor.mockReset().mockResolvedValue(undefined);
+  files.readChatImage.mockReset().mockResolvedValue({ status: 'ok', mime: 'image/png', data: btoa('png-bytes'), size: 9 });
+  files.readChatFilePreview.mockReset().mockResolvedValue({ status: 'ok', content: 'line one\nline two\nline three\n', size: 29 });
+  files.openChatFileInEditor.mockReset().mockResolvedValue(undefined);
+  URL.createObjectURL = vi.fn(() => 'blob:buildmesh/image');
+  URL.revokeObjectURL = vi.fn();
   openUrl.mockReset().mockResolvedValue(undefined);
   useMeshStore.setState({ meshes: [mesh], meshesById: new Map([[1, mesh]]), selectedMeshId: 1 });
   useCompanionStore.setState({ task: null, visible: false, starting: false, error: null });
@@ -548,7 +559,10 @@ describe('conversation rendering', () => {
 
     const file = await within(log()).findByRole('button', { name: 'src/components/Terminal/TerminalManager.ts:88' });
     fireEvent.click(file);
-    expect(openInEditor).toHaveBeenCalledWith('/repo/buildmesh/.worktrees/fix/src/components/Terminal/TerminalManager.ts');
+    expect(await screen.findByRole('dialog', { name: 'src/components/Terminal/TerminalManager.ts' })).toBeTruthy();
+    expect(files.readChatFilePreview).toHaveBeenCalledWith(1, 2, 'src/components/Terminal/TerminalManager.ts');
+    expect(openInEditor).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
 
     expect((await within(log()).findByRole('link', { name: '#3141' })).getAttribute('href')).toBe(`${REPO}/issues/3141`);
     fireEvent.click(within(log()).getByRole('link', { name: 'the docs' }));
@@ -556,16 +570,146 @@ describe('conversation rendering', () => {
     expect(within(log()).queryByRole('button', { name: 'npm run verify' })).toBeNull();
 
     fireEvent.click(within(log()).getByRole('button', { name: 'Open image: proof' }));
+    const lightbox = await screen.findByRole('dialog', { name: 'proof' });
+    expect(within(lightbox).getByRole('img', { name: 'proof' }).getAttribute('src')).toBe('https://example.com/proof.png');
+    expect(openUrl).not.toHaveBeenCalledWith('https://example.com/proof.png');
+    fireEvent.click(within(lightbox).getByRole('button', { name: 'Open in browser' }));
     expect(openUrl).toHaveBeenCalledWith('https://example.com/proof.png');
   });
 
-  it('does not load an image from anywhere but the web', async () => {
+  it('does not load an image from a file URL', async () => {
     render(<MeshChat />);
     await act(async () => {
       await postMessage(1, { id: 'img', at: Date.now(), author: 'fix-terminal-blank', nodeId: 2, kind: 'node', text: 'Shot: ![local](file:///etc/passwd)' });
     });
     await within(log()).findByText(/\[local\]/);
     expect(within(log()).queryByRole('img')).toBeNull();
+    expect(files.readChatImage).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a Linux checkout', '/repo/buildmesh/.worktrees/fix'],
+    ['a macOS checkout', '/Users/dev/buildmesh/.worktrees/fix'],
+    ['a Windows checkout', 'C:\\src\\buildmesh\\.worktrees\\fix'],
+    ['a WSL checkout', '/home/dev/buildmesh/.worktrees/fix'],
+  ])('shows a linked screenshot from %s inline, served by the node\'s backend', async (_label, path) => {
+    seedAgentNodes(nodes({ 2: { path } }));
+    render(<MeshChat />);
+    await act(async () => {
+      await postMessage(1, { id: 'shot', at: Date.now(), author: 'fix-terminal-blank', nodeId: 2, kind: 'node',
+        text: 'Before and after: [after](docs/pr-screenshots/x/after.png) and `docs/pr-screenshots/x/before.png`' });
+    });
+    const after = await within(log()).findByRole('img', { name: 'after' });
+    expect(after.getAttribute('src')).toBe('blob:buildmesh/image');
+    expect(await within(log()).findByRole('img', { name: 'before.png' })).toBeTruthy();
+    expect(files.readChatImage).toHaveBeenCalledWith(1, 2, 'docs/pr-screenshots/x/after.png');
+    expect(files.readChatImage).toHaveBeenCalledWith(1, 2, 'docs/pr-screenshots/x/before.png');
+  });
+
+  it('serves an image from a user or Companion message out of the mesh checkout', async () => {
+    render(<MeshChat />);
+    await act(async () => {
+      await postMessage(1, { id: 'mine', at: Date.now(), author: 'You', kind: 'user', text: '![mock](docs/mock.png)' });
+    });
+    expect(await within(log()).findByRole('img', { name: 'mock' })).toBeTruthy();
+    expect(files.readChatImage).toHaveBeenCalledWith(1, null, 'docs/mock.png');
+  });
+
+  it('opens a local image full size and offers the editor, not the OS handler', async () => {
+    render(<MeshChat />);
+    await act(async () => {
+      await postMessage(1, { id: 'shot', at: Date.now(), author: 'fix-terminal-blank', nodeId: 2, kind: 'node', text: '![after](docs/after.png)' });
+    });
+    fireEvent.click(await within(log()).findByRole('button', { name: 'Open image: after' }));
+    const lightbox = await screen.findByRole('dialog', { name: 'after' });
+    expect(within(lightbox).getByRole('img', { name: 'after' }).getAttribute('src')).toBe('blob:buildmesh/image');
+    fireEvent.click(within(lightbox).getByRole('button', { name: 'Open in editor' }));
+    await waitFor(() => expect(files.openChatFileInEditor).toHaveBeenCalledWith(1, 2, 'docs/after.png'));
+    expect(openInEditor).not.toHaveBeenCalled();
+    expect(openUrl).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [{ status: 'missing', mime: null, data: null, size: null }, '(not in this checkout)', /after\.png is not in this checkout/],
+    [{ status: 'too_large', mime: null, data: null, size: 12_582_912 }, '(too large to show, 12.0 MB)', /after\.png is too large to show \(12\.0 MB\)/],
+    [{ status: 'unsupported', mime: null, data: null, size: 40 }, '(not an image)', /after\.png is not an image/],
+    [{ status: 'outside', mime: null, data: null, size: null }, '(outside this checkout)', /after\.png is outside this checkout/],
+  ])('keeps the path and adds a short note when the backend refuses an image (%o)', async (result, note, explanation) => {
+    files.readChatImage.mockResolvedValue(result);
+    render(<MeshChat />);
+    await act(async () => {
+      await postMessage(1, { id: 'shot', at: Date.now(), author: 'fix-terminal-blank', nodeId: 2, kind: 'node', text: 'The old shot `docs/after.png` was moved.' });
+    });
+    const shown = await within(log()).findByText(note);
+    const reference = shown.closest('[title]') as HTMLElement;
+    expect(reference.getAttribute('title')).toMatch(explanation);
+    expect(within(reference).getByText('docs/after.png')).toBeTruthy();
+    expect(within(log()).queryByRole('img')).toBeNull();
+    expect(URL.createObjectURL).not.toHaveBeenCalled();
+  });
+
+  it('names a refused linked image by its link text', async () => {
+    files.readChatImage.mockResolvedValue({ status: 'missing', mime: null, data: null, size: null });
+    render(<MeshChat />);
+    await act(async () => {
+      await postMessage(1, { id: 'shot', at: Date.now(), author: 'fix-terminal-blank', nodeId: 2, kind: 'node', text: 'See [the after shot](docs/after.png).' });
+    });
+    const shown = await within(log()).findByText('(not in this checkout)');
+    expect(within(shown.closest('[title]') as HTMLElement).getByText('the after shot')).toBeTruthy();
+  });
+
+  it('previews a file at the referenced line and opens it in the configured editor', async () => {
+    render(<MeshChat />);
+    await act(async () => {
+      await postMessage(1, { id: 'ref', at: Date.now(), author: 'fix-terminal-blank', nodeId: 2, kind: 'node', text: 'See `docs/guide.md:2`.' });
+    });
+    fireEvent.click(await within(log()).findByRole('button', { name: 'docs/guide.md:2' }));
+    const preview = await screen.findByRole('dialog', { name: 'docs/guide.md' });
+    const target = await within(preview).findByText('line two');
+    expect(target.closest('[data-line]')?.getAttribute('data-line')).toBe('2');
+    expect(target.closest('[aria-current="true"]')).toBeTruthy();
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+    fireEvent.click(within(preview).getByRole('button', { name: 'Open in editor' }));
+    await waitFor(() => expect(files.openChatFileInEditor).toHaveBeenCalledWith(1, 2, 'docs/guide.md'));
+    expect(openInEditor).not.toHaveBeenCalled();
+  });
+
+  it('shows why the editor did not open inside the preview', async () => {
+    files.openChatFileInEditor.mockRejectedValue('No External editor is set. Choose one in Settings → General.');
+    render(<MeshChat />);
+    await act(async () => {
+      await postMessage(1, { id: 'ref', at: Date.now(), author: 'fix-terminal-blank', nodeId: 2, kind: 'node', text: 'Run `scripts/run.ps1`.' });
+    });
+    fireEvent.click(await within(log()).findByRole('button', { name: 'scripts/run.ps1' }));
+    const preview = await screen.findByRole('dialog', { name: 'scripts/run.ps1' });
+    fireEvent.click(within(preview).getByRole('button', { name: 'Open in editor' }));
+    const alert = await within(preview).findByRole('alert');
+    expect(alert.textContent).toMatch(/No External editor is set/);
+    const close = within(preview).getByRole('button', { name: 'Close' });
+    expect(close.parentElement?.contains(alert)).toBe(false);
+    expect(openInEditor).not.toHaveBeenCalled();
+  });
+
+  it('tells the user inside the preview that a file has moved', async () => {
+    files.readChatFilePreview.mockResolvedValue({ status: 'missing', content: null, size: null });
+    render(<MeshChat />);
+    await act(async () => {
+      await postMessage(1, { id: 'ref', at: Date.now(), author: 'fix-terminal-blank', nodeId: 2, kind: 'node', text: 'See `docs/old.md`.' });
+    });
+    fireEvent.click(await within(log()).findByRole('button', { name: 'docs/old.md' }));
+    const preview = await screen.findByRole('dialog', { name: 'docs/old.md' });
+    expect(await within(preview).findByText(/docs\/old\.md is not in this checkout/)).toBeTruthy();
+  });
+
+  it('shows a path outside the checkout as plain text', async () => {
+    render(<MeshChat />);
+    await act(async () => {
+      await postMessage(1, { id: 'out', at: Date.now(), author: 'fix-terminal-blank', nodeId: 2, kind: 'node', text: 'See `/etc/hosts.txt` and ![x](../secret.png).' });
+    });
+    expect(await within(log()).findByText('/etc/hosts.txt')).toBeTruthy();
+    expect(within(log()).queryByRole('button', { name: '/etc/hosts.txt' })).toBeNull();
+    expect(files.readChatImage).not.toHaveBeenCalled();
+    expect(files.readChatFilePreview).not.toHaveBeenCalled();
   });
 
   it('groups a run of messages from one author under a single header', async () => {

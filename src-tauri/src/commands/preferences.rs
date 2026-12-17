@@ -261,6 +261,22 @@ pub fn set_app_pr_spawn_prompt(prompt: Option<String>) -> Result<(), String> {
     preferences::save(prefs)
 }
 
+pub(crate) fn set_app_external_editor_blocking(editor: Option<String>) -> Result<(), String> {
+    let mut prefs = preferences::load()?;
+    prefs.external_editor = editor
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty());
+    preferences::save(prefs)
+}
+
+#[command]
+pub async fn set_app_external_editor(editor: Option<String>) -> Result<(), String> {
+    crate::commands::run_blocking("set_app_external_editor", move || {
+        set_app_external_editor_blocking(editor)
+    })
+    .await
+}
+
 /// Set the Buildmesh-wide default Worktree Node directory (issue #1519).
 /// `None` (or blank, which collapses to `None`) clears the override and
 /// restores the `.worktrees` default under each Mesh root.

@@ -739,6 +739,11 @@ contract as the rest of the app rather than a chat product's palette:
   status glyph; four or more in a row fold into one.
 - **Links are underlined primary text**, not cyan, so a long agent report does
   not read as a wall of accent. In-app links from Companion stay violet.
+- **Images are bordered thumbnails** no taller than 320px and no wider than the
+  message, so the narrow chat width never scrolls sideways. The full-size view
+  and the read-only file preview open in the shared Modal; the preview marks
+  the referenced line with `bg-selection`. A file that is missing, too large or
+  not an image is a muted `text-meta` note in place of the thumbnail.
 - **Message text is a functional label** (`text-label`); names, times and
   activity lines are `text-meta` and `text-micro`. Styles for Markdown an
   agent wrote live in the `.chat-markdown` block in `src/App.css`.

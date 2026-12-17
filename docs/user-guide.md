@@ -378,9 +378,10 @@ first. The list hides when the workspace is too narrow for it.
 The conversation shows what each node reports:
 
 - **Messages** render Markdown. Links open in your browser, images show
-  inline, a file path in backticks opens that file from the node's checkout,
-  and an issue or pull request number such as `#123` links to the repository.
-  Long messages collapse behind **Show full message**.
+  inline, a file path in backticks opens a preview of that file from the
+  node's checkout, and an issue or pull request number such as `#123` links
+  to the repository. Long messages collapse behind **Show full message**.
+  See [Images and files in chat](#images-and-files-in-chat).
 - **Pull requests** appear as a card when a node opens one; the card becomes
   a merged card when it merges, with a link to GitHub. Chat reads the repository's recently closed
   pull requests, so merges from the last three days appear even if Buildmesh
@@ -447,6 +448,34 @@ under the message box shows who will receive the message. Mentions in
 the middle of a sentence stay part of the text; leading tags are stripped
 before delivery. Use **Reply** beside a node's report to insert its `@` tag
 automatically. Enter sends the message and Shift+Enter adds a line.
+
+### Images and files in chat
+
+A message that links to an image in its node's checkout, such as a Markdown
+link to `docs/pr-screenshots/x/after.png`, or names one in backticks, shows the
+image inline. Your messages and Companion's use the Mesh's own checkout. PNG,
+JPEG, GIF, WebP and SVG images up to 10 MB are shown; Buildmesh checks the
+file's content, not only its name. Files outside the checkout are never read:
+a path that leaves it through `..` or an absolute path elsewhere stays plain
+text, and a path that leaves it through a symbolic link shows a note instead.
+When an image has moved, is too large or is not an image, a short note
+replaces it.
+
+Select an image to see it full size. A web image offers **Open in browser**;
+an image from a checkout offers **Open in editor**.
+
+Select a file path to open a read-only preview inside Buildmesh. A path with a
+line number, such as `src/main.rs:120`, opens at that line and highlights it.
+Text files up to 1 MB can be previewed. **Open in editor** in the preview
+opens the file in the program set as **External editor** in
+**Settings → General → Behaviour** (for example `code`, or the full path to
+your editor). Buildmesh starts that program with the file as its only
+argument, without a shell, instead of asking the operating system to open the
+file. A script an agent mentions, such as `run.ps1` or `tool.py`, therefore
+goes to your editor rather than to the program its file type is associated
+with. Set an editor here, not a shell or interpreter. Until an External editor
+is set, the preview explains how to set one. Clear the field to stop chat from
+opening an editor.
 
 ## Coordinate agents with Companion
 

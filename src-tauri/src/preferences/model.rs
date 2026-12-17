@@ -534,6 +534,8 @@ pub struct AppPreferences {
     /// `None` via `#[serde(default)]`.
     #[serde(default)]
     pub diag_cdp_port: Option<u16>,
+    #[serde(default)]
+    pub external_editor: Option<String>,
     /// Custom template for the initial prompt handed to an agent spawned
     /// from the Probe's GitHub Issues tab (`create_issue_node`).
     /// `None` (the default) keeps the built-in wording (see

@@ -295,7 +295,7 @@ export function buildDefaultFixtures() {
       circuit_agent_pool_size: null, circuit_classifier_provider: null, subq_api_key: null,
       harness_defaults: {}, spawn_configurations: [], deleted_launch_configurations: [],
       detached_provider_routes: [], harness_logins: [], worktree_directory: null, confirm_before_quit: true,
-      diag_cdp_port: null,
+      diag_cdp_port: null, external_editor: null,
       issue_spawn_prompt: null, pr_spawn_prompt: null, saved_prompts: [],
     } satisfies AppPreferences,
     // The DevTools port this process opened (issue #2836). The mock opens no

@@ -28,6 +28,7 @@ pub mod ai_context_gitignore;
 pub mod app;
 pub mod attention;
 pub mod build_run;
+pub mod chat_files;
 pub mod circuit;
 pub mod clipboard;
 pub mod companion;

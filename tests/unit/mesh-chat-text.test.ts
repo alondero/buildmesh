@@ -1,5 +1,24 @@
 import { describe, expect, it } from 'vitest';
-import { filePathFromCode, filePathFromLink, findIssueReferences, isWebUrl, resolveChatPath } from '../../src/components/Mesh/chat/chatText';
+import { fileReference, filePathFromCode, filePathFromLink, findIssueReferences, isImagePath, isWebUrl, resolveChatPath } from '../../src/components/Mesh/chat/chatText';
+
+describe('fileReference', () => {
+  it('keeps the referenced line beside the path', () => {
+    expect(fileReference('crates/core/src/pty/mod.rs:120')).toEqual({ path: 'crates/core/src/pty/mod.rs', line: 120 });
+    expect(fileReference('./docs/guide.md:4:2')).toEqual({ path: './docs/guide.md', line: 4 });
+    expect(fileReference('docs/guide.md')).toEqual({ path: 'docs/guide.md', line: null });
+    expect(fileReference('docs/my%20guide.md', { link: true })).toBeNull();
+    expect(fileReference('docs/guide.md:12', { link: true })).toEqual({ path: 'docs/guide.md', line: 12 });
+    expect(fileReference('npm run verify')).toBeNull();
+  });
+
+  it('tells image files from other files by extension', () => {
+    expect(isImagePath('docs/pr-screenshots/x/after.png')).toBe(true);
+    expect(isImagePath('C:\\repo\\shot.JPEG')).toBe(true);
+    expect(isImagePath('diagram.svg')).toBe(true);
+    expect(isImagePath('docs/guide.md')).toBe(false);
+    expect(isImagePath('png')).toBe(false);
+  });
+});
 
 describe('filePathFromCode', () => {
   it('recognises paths with a directory and strips a line suffix', () => {

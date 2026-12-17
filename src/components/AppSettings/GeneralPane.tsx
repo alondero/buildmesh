@@ -42,6 +42,7 @@ import { SettingsRow, SettingsSection } from './SettingsRow';
 import { ResourceLoadStatus } from './ResourceLoadStatus';
 import { UpdateAboutSection } from './UpdateAboutSection';
 import { CompanionSettingsSection } from './CompanionSettingsSection';
+import { ExternalEditorRow } from './ExternalEditorRow';
 import { useSettingsData } from './SettingsDataContext';
 
 /**
@@ -574,6 +575,7 @@ export function GeneralPane() {
             className="accent-accent-cyan h-4 w-4 disabled:opacity-50"
           />
         </SettingsRow>
+        <ExternalEditorRow />
       </SettingsSection>
 
       <SettingsSection title="Agent runtime">

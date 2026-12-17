@@ -196,7 +196,7 @@ confirm_before_quit: boolean,
  * Additive on disk — older `preferences.json` files without it load as
  * `None` via `#[serde(default)]`.
  */
-diag_cdp_port: number | null, 
+diag_cdp_port: number | null, external_editor: string | null, 
 /**
  * Custom template for the initial prompt handed to an agent spawned
  * from the Probe's GitHub Issues tab (`create_issue_node`).
