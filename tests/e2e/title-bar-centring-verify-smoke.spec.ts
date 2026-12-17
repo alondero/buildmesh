@@ -179,12 +179,21 @@ for (const layout of chromeLayouts) {
         const compact = width < labelledWidth;
         const scopeLabel = width >= scopeWidth;
         await page.waitForFunction(
-          ({ compact: expectedCompact, scopeLabel: expectedScopeLabel }) => {
+          ({ compact: expectedCompact, scopeLabel: expectedScopeLabel, width: expectedWidth }) => {
             const compactActual = Boolean(document.querySelector('[data-testid="view-selector"]'));
             const scopeLabelActual = Boolean(document.querySelector('[data-testid="scope-label"]'));
-            return compactActual === expectedCompact && scopeLabelActual === expectedScopeLabel;
+            const header = document.querySelector('header');
+            if (!header) return false;
+            const rect = header.getBoundingClientRect();
+            const layoutSettled =
+              Math.abs(window.innerWidth - expectedWidth) <= 0.5 &&
+              Math.abs(rect.left) <= 0.5 &&
+              Math.abs(rect.width - expectedWidth) <= 0.5;
+            return layoutSettled
+              && compactActual === expectedCompact
+              && scopeLabelActual === expectedScopeLabel;
           },
-          { compact, scopeLabel },
+          { compact, scopeLabel, width },
         );
         await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(undefined)))));
 

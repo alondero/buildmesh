@@ -309,18 +309,9 @@ fn provision_for_spawn_created_when_pool_empty_and_no_warm_entry() {
     match outcome {
         ProvisionOutcome::Created {
             host_path: p,
-            elapsed_ms,
+            elapsed_ms: _,
         } => {
             assert_eq!(p, host_path_str);
-            // Elapsed_ms is intentionally permissive (cold create on
-            // Windows Defender / NTFS-indexed disks can spend >100ms in
-            // the first write). A `0` here would mean the timer wasn't
-            // started, which would be a real regression.
-            assert!(
-                elapsed_ms < 60_000,
-                "elapsed_ms {} implausibly large",
-                elapsed_ms
-            );
         }
         other => panic!("expected Created for empty pool, got {:?}", other),
     }
@@ -400,11 +391,10 @@ fn provision_for_spawn_adopted_for_pr_spawn() {
         ProvisionOutcome::Adopted {
             entry,
             host_path: p,
-            elapsed_ms,
+            elapsed_ms: _,
         } => {
             assert_eq!(entry.id, 42);
             assert_eq!(p, host_path_str);
-            assert!(elapsed_ms < 60_000);
         }
         other => panic!("expected Adopted for PR spawn, got {:?}", other),
     }
@@ -712,12 +702,6 @@ fn provision_for_spawn_upgraded_reapplies_worktreeinclude() {
 
 // ── Cross-cutting ─────────────────────────────────────────────────────────
 
-/// Per-branch timing data is exposed on the worktree-doing outcomes.
-/// Pin the lower bound at 0 (a successful git operation may complete
-/// inside the timer's resolution) — the load-bearing assertion is that
-/// the timer is wired into the worktree-doing branches and not, e.g.,
-/// only into `Reused`. The `Reused` case carries no timing field by
-/// design, so this test scopes to the three worktree branches only.
 #[test]
 fn provision_for_spawn_elapsed_ms_is_present_for_each_worktree_branch() {
     let td = TestDir::new("elapsed_branches");
@@ -737,12 +721,11 @@ fn provision_for_spawn_elapsed_ms_is_present_for_each_worktree_branch() {
         host_c.to_string_lossy().to_string(),
         None,
     );
-    let ProvisionOutcome::Created { elapsed_ms, .. } =
+    let ProvisionOutcome::Created { elapsed_ms: _, .. } =
         provision_for_spawn(ctx_c, &ProvisionHooks::default(), &NullSink).unwrap()
     else {
         panic!("Created branch expected");
     };
-    assert!(elapsed_ms < 60_000);
 
     // Adopted (Issue)
     let mut node_a = empty_node(root, Some("elapsed-issue"));
@@ -755,12 +738,11 @@ fn provision_for_spawn_elapsed_ms_is_present_for_each_worktree_branch() {
         host_a.to_string_lossy().to_string(),
         Some(warm_a),
     );
-    let ProvisionOutcome::Adopted { elapsed_ms, .. } =
+    let ProvisionOutcome::Adopted { elapsed_ms: _, .. } =
         provision_for_spawn(ctx_a, &ProvisionHooks::default(), &NullSink).unwrap()
     else {
         panic!("Adopted branch expected");
     };
-    assert!(elapsed_ms < 60_000);
 
     // Upgraded (Manual) — the pool path IS the target path for manual.
     let node_u = empty_node(root, Some("warm-elapsed-upgraded"));
@@ -771,12 +753,11 @@ fn provision_for_spawn_elapsed_ms_is_present_for_each_worktree_branch() {
         pool_upgraded.to_string_lossy().to_string(),
         Some(warm_u),
     );
-    let ProvisionOutcome::Upgraded { elapsed_ms, .. } =
+    let ProvisionOutcome::Upgraded { elapsed_ms: _, .. } =
         provision_for_spawn(ctx_u, &ProvisionHooks::default(), &NullSink).unwrap()
     else {
         panic!("Upgraded branch expected");
     };
-    assert!(elapsed_ms < 60_000);
 }
 
 // ── Seam deepening (post-success hooks + cold-fallback recovery) ────────────

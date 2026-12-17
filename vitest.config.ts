@@ -2,6 +2,7 @@ import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 
 const testFiles = ['tests/unit/**/*.test.ts', 'tests/unit/**/*.test.tsx', 'tests/integration/**/*.test.ts', 'tests/integration/**/*.test.tsx'];
+const frontendWorkers = Number(process.env.BUILDMESH_FRONTEND_TEST_WORKERS);
 const browserFiles = [
   'tests/integration/ui-shot.test.ts',
   'tests/integration/ui-shot-errors.test.ts',
@@ -14,7 +15,7 @@ export default defineConfig({
   test: {
     pool: 'vmThreads',
     vmMemoryLimit: '256MB',
-    maxWorkers: '50%',
+    maxWorkers: Number.isInteger(frontendWorkers) && frontendWorkers > 0 ? frontendWorkers : '50%',
     passWithNoTests: false,
     environment: 'jsdom',
     globals: true,
@@ -46,6 +47,7 @@ export default defineConfig({
     // budget where the work genuinely warrants it. 30s stays far below a real
     // hang, so this does not mask one (same reasoning as issue #2049).
     testTimeout: 30000,
+    hookTimeout: 30000,
     // Runtime errors invalidate the run even when assertions pass (#1452).
     dangerouslyIgnoreUnhandledErrors: false,
     coverage: {

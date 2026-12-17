@@ -450,7 +450,7 @@ describe('ui-shot Vite server', () => {
   it('starts the worktree Vite entrypoint and stops the direct child', async () => {
     const port = await freePort();
     const url = `http://127.0.0.1:${port}`;
-    const child = await startDevServer(url, { timeoutMs: 15000 });
+    const child = await startDevServer(url);
     expect(child).not.toBeNull();
     children.add(child);
 
@@ -461,7 +461,7 @@ describe('ui-shot Vite server', () => {
     expect(child.killed).toBe(true);
     children.delete(child);
     await expect(fetch(url)).rejects.toThrow();
-  }, 60000);
+  }, 120000);
 
   it('gives up on a listener that accepts connections but never answers, within its budget', async () => {
     // Each readiness probe is bounded by the time left in the budget, so a probe

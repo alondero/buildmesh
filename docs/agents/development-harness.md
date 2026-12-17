@@ -455,7 +455,7 @@ probes and time queued for a machine-wide slot. A timeout stops further gates
 from starting and remains `TIMEOUT` in the receipt.
 
 When both lanes hold a heavy gate, each of `frontend-tests`, `rust-clippy` and
-`rust-tests` is limited to half the cores (`VITEST_MAX_WORKERS`,
+`rust-tests` is limited to half the cores (`BUILDMESH_FRONTEND_TEST_WORKERS`,
 `CARGO_BUILD_JOBS`, and `BUILDMESH_RUST_TEST_CORES` with two concurrent Rust
 test processes). Left at one worker per core each, the suites oversubscribe
 the machine and tests with real-time bounds (process spawns, pipe drains) fail

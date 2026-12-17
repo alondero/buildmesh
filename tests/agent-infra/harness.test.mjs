@@ -1,7 +1,7 @@
 import { test as registerTest } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, posix } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -328,7 +328,7 @@ test('real Vitest gate records one exact isolated rerun and keeps unhandled erro
   symlinkSync(join(root, 'node_modules'), join(fixture.cwd, 'node_modules'), 'junction');
   fixture.put('scripts/harness-vitest-isolate.mjs', readFileSync(join(root, 'scripts/harness-vitest-isolate.mjs')));
   fixture.put('package.json', '{"type":"module"}');
-  fixture.put('vitest.config.mjs', 'export default { test: { include: ["tests/*.test.js"], environment: "node", passWithNoTests: false } };');
+  fixture.put('vitest.config.mjs', 'export default { cacheDir: ".harness/vite-cache", test: { include: ["tests/*.test.js"], environment: "node", passWithNoTests: false } };');
   fixture.put('tests/isolation.test.js', `import { test, expect } from 'vitest';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 test('one + (exact)', () => { mkdirSync('.harness', {recursive:true}); const seen=existsSync('.harness/seen'); writeFileSync('.harness/seen','yes'); expect(seen).toBe(true); });
@@ -351,7 +351,7 @@ test('one + (exact) sibling', () => { throw new Error('persistent sibling'); });
   assert.equal(collection.outcome, 'FAIL');
   assert.equal(collection.failures[0].id, 'tests/isolation.test.js');
   assert.equal(collection.failures[0].rerun, undefined);
-  fixture.put('vitest.config.mjs', 'export default { test: { include: ["tests/*.test.*"], environment: "node" } };');
+  fixture.put('vitest.config.mjs', 'export default { cacheDir: ".harness/vite-cache", test: { include: ["tests/*.test.*"], environment: "node" } };');
   fixture.put('tests/isolation.test.js', "import { test, expect } from 'vitest'; test.skipIf(process.env.VITEST_MAX_WORKERS === '1')('same name', () => { expect(false).toBe(true); });");
   // The sibling test has to be GREEN so the gate has one passing and one
   // failing test with the same name. Its assertion must not compare a value
@@ -370,7 +370,7 @@ test('real Vitest isolation reruns a nested test by its case title', async t => 
   symlinkSync(join(root, 'node_modules'), join(fixture.cwd, 'node_modules'), 'junction');
   fixture.put('scripts/harness-vitest-isolate.mjs', readFileSync(join(root, 'scripts/harness-vitest-isolate.mjs')));
   fixture.put('package.json', '{"type":"module"}');
-  fixture.put('vitest.config.mjs', 'export default { test: { include: ["tests/*.test.js"], environment: "node", passWithNoTests: false } };');
+  fixture.put('vitest.config.mjs', 'export default { cacheDir: ".harness/vite-cache", test: { include: ["tests/*.test.js"], environment: "node", passWithNoTests: false } };');
   fixture.put('tests/isolation.test.js', `import { describe, expect, test } from 'vitest';
 describe('nested suite', () => {
   test('passes only in isolation', () => { expect(process.env.VITEST_MAX_WORKERS).toBe('1'); });
@@ -397,7 +397,7 @@ test('a green Vitest gate is not failed by a passing test named after a runtime 
   symlinkSync(join(root, 'node_modules'), join(fixture.cwd, 'node_modules'), 'junction');
   fixture.put('scripts/harness-vitest-isolate.mjs', readFileSync(join(root, 'scripts/harness-vitest-isolate.mjs')));
   fixture.put('package.json', '{"type":"module"}');
-  fixture.put('vitest.config.mjs', 'export default { test: { include: ["tests/*.test.js"], environment: "node" } };');
+  fixture.put('vitest.config.mjs', 'export default { cacheDir: ".harness/vite-cache", test: { include: ["tests/*.test.js"], environment: "node" } };');
   fixture.put('tests/title.test.js', `import { test, expect } from 'vitest';
 test('does NOT leak an unhandled rejection on a failing blur save', () => {
   console.error('Project setting save failed: Error: mock: update_mesh_column rejected');
@@ -461,6 +461,7 @@ test('real Cargo gate names a suite failure and reruns just that library test', 
   const fixture = repo(t);
   fixture.put('src-tauri/Cargo.toml', '[package]\nname="harness-fixture"\nversion="0.1.0"\nedition="2021"\n');
   fixture.put('src-tauri/src/lib.rs', '#[test] fn transient() { assert!(std::env::args().any(|arg| arg == "--exact") && std::env::var("BUILDMESH_TEST_ARTIFACT_OWNER").as_deref() == Ok("1")); }\n#[test] fn stamped() { assert!(std::env::var("BUILDMESH_TEST_ARTIFACT_OWNER").as_deref() == Ok("1")); }\n#[test] fn sibling() {}\n');
+  fixture.put(`src-tauri/target/conpty/${CONPTY_VERSION}/package.zip`, 'fixture');
   const row = await runGate(fixture.cwd, { id: 'rust-tests', command: ['cargo', 'test'], cwd: 'src-tauri', tests: 'rust', rust: process.platform === 'win32', minutes: FIXTURE_GATE_MINUTES }, fixture.base, [], {
     CARGO_TARGET_DIR: join(fixture.cwd, 'src-tauri/target'),
     BUILDMESH_RUST_DEBUG_SYMBOLS: undefined,
@@ -486,7 +487,7 @@ test('duplicate Vitest names report ambiguity even when both isolated matches pa
   symlinkSync(join(root, 'node_modules'), join(fixture.cwd, 'node_modules'), 'junction');
   fixture.put('scripts/harness-vitest-isolate.mjs', readFileSync(join(root, 'scripts/harness-vitest-isolate.mjs')));
   fixture.put('package.json', '{"type":"module"}');
-  fixture.put('vitest.config.mjs', 'export default { test: { include: ["tests/*.test.js"], environment: "node" } };');
+  fixture.put('vitest.config.mjs', 'export default { cacheDir: ".harness/vite-cache", test: { include: ["tests/*.test.js"], environment: "node" } };');
   fixture.put('tests/duplicate.test.js', "import { test, expect } from 'vitest'; test('same', () => { expect(process.env.VITEST_MAX_WORKERS).toBe('1'); }); test('same', () => {});");
   const row = await runGate(fixture.cwd, { id: 'frontend-tests', command: ['node', 'node_modules/vitest/vitest.mjs', 'run'], tests: 'vitest', minutes: FIXTURE_GATE_MINUTES }, fixture.base);
   assert.equal(row.outcome, 'FAIL');
@@ -502,7 +503,7 @@ test('evaluation accepts a listed isolated pass and still rejects an unlisted fl
   symlinkSync(join(root, 'node_modules'), join(fixture.cwd, 'node_modules'), 'junction');
   fixture.put('scripts/harness-vitest-isolate.mjs', readFileSync(join(root, 'scripts/harness-vitest-isolate.mjs')));
   fixture.put('package.json', '{"type":"module"}');
-  fixture.put('vitest.config.mjs', 'export default { test: { include: ["tests/*.test.js"], environment: "node" } };');
+  fixture.put('vitest.config.mjs', 'export default { cacheDir: ".harness/vite-cache", test: { include: ["tests/*.test.js"], environment: "node" } };');
   fixture.put('tests/evaluate.test.js', "import { test, expect } from 'vitest'; test('alone', () => { expect(process.env.VITEST_MAX_WORKERS).toBe('1'); });");
   fixture.put('scripts/harness-corpus.json', JSON.stringify([{ id: 'listed', boundary: 'fixture Vitest', gate: { command: ['node', 'node_modules/vitest/vitest.mjs', 'run'], tests: 'vitest', minutes: FIXTURE_GATE_MINUTES } }]));
   fixture.put('scripts/known-flakes.json', '{"tests/evaluate.test.js > alone":1833}');
@@ -536,6 +537,7 @@ test('the Rust shard runner records targets and reruns library and integration f
   // This std-only crate does not load ConPTY; stage placeholder assets to
   // exercise the runner's prerequisite seam separately from Tauri packaging.
   for (const asset of ['conpty.dll', 'x64/OpenConsole.exe', 'arm64/OpenConsole.exe', 'x86/OpenConsole.exe']) fixture.put(`src-tauri/target/debug/deps/${asset}`, 'fixture');
+  fixture.put(`src-tauri/target/conpty/${CONPTY_VERSION}/package.zip`, 'fixture');
   const gate = { id: 'rust-tests', command: ['node', 'scripts/rust-test-shards.mjs'], tests: 'rust', minutes: FIXTURE_GATE_MINUTES };
   const extraEnv = { CARGO_TARGET_DIR: join(fixture.cwd, 'src-tauri/target') };
   const row = await runGate(fixture.cwd, gate, fixture.base, [], extraEnv);
@@ -585,7 +587,7 @@ test('verify drains both lanes before isolation and resumes only for listed flak
     symlinkSync(join(root, 'node_modules'), join(fixture.cwd, 'node_modules'), 'junction');
     fixture.put('scripts/harness-vitest-isolate.mjs', readFileSync(join(root, 'scripts/harness-vitest-isolate.mjs')));
     fixture.put('package.json', '{"type":"module"}');
-    fixture.put('vitest.config.mjs', 'export default { test: { include: ["tests/*.test.js"], environment: "node" } };');
+    fixture.put('vitest.config.mjs', 'export default { cacheDir: ".harness/vite-cache", test: { include: ["tests/*.test.js"], environment: "node" } };');
     fixture.put('tests/lane.test.js', `import { test, expect } from 'vitest';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 test('isolated', async () => {
@@ -608,7 +610,7 @@ test('isolated', async () => {
       receipt = await verify(fixture.cwd, { base: fixture.base, plan });
     } finally { console.log = originalLog; }
     assert.match(printed.join('\n'), /FAIL frontend-tests \(0 passed\)/);
-    assert.equal(receipt.outcome, listed ? 'PASS' : 'FLAKY');
+    assert.equal(receipt.outcome, listed ? 'PASS' : 'FLAKY', JSON.stringify(receipt));
     const row = receipt.gates.find(item => item.id === 'frontend-tests');
     assert.equal(row.outcome, 'FLAKY');
     assert.equal(row.failures[0].rerun.count, 1);
@@ -625,22 +627,19 @@ function repo(t) {
   t.after(() => rmSync(cwd, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   const git = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   git('init', '-q');
-  git('config', 'user.name', 'Harness test');
-  git('config', 'user.email', 'harness@example.invalid');
-  git('config', 'core.autocrlf', 'false');
-  git('config', 'core.hooksPath', join(cwd, 'absent-hooks'));
+  appendFileSync(join(cwd, '.git', 'config'), `\n[user]\n\tname = Harness test\n\temail = harness@example.invalid\n[core]\n\tautocrlf = false\n\thooksPath = ${JSON.stringify(join(cwd, 'absent-hooks'))}\n`);
   const put = (path, data) => { mkdirSync(join(cwd, path, '..'), { recursive: true }); writeFileSync(join(cwd, path), data); };
   const commit = () => { git('add', '.'); git('-c', 'commit.gpgsign=false', 'commit', '-qm', 'fixture'); return git('rev-parse', 'HEAD').trim(); };
   put('.gitignore', '.harness/\n.task.json\n');
   put('src/owner.ts', 'export const owner = 1;\n');
   const base = commit();
-  const run = (args, env) => spawnSync(process.execPath, [script, ...args], { cwd, encoding: 'utf8', timeout: CLI_TIMEOUT_MS, env: env ? { ...process.env, ...env } : process.env });
+  const run = (args, env) => spawnSync(process.execPath, [script, ...args], { cwd, encoding: 'utf8', timeout: CLI_TIMEOUT_MS, env: { BUILDMESH_TOOLCHAIN_PROBE_TIMEOUT_MS: '1000', ...process.env, ...env } });
   const cli = (...args) => run(args);
   // The hook is the same harness CLI, reading the same task state, so it gets
   // the same budget: fifteen seconds was a load detector, and a hook that was
   // killed on a busy machine left the test with an empty stdout to parse
   // (issue #2254).
-  const hook = (payload, env) => spawnSync(process.execPath, [script, 'hook'], { cwd, encoding: 'utf8', input: JSON.stringify(payload), timeout: CLI_TIMEOUT_MS, env: env ? { ...process.env, ...env } : process.env });
+  const hook = (payload, env) => spawnSync(process.execPath, [script, 'hook'], { cwd, encoding: 'utf8', input: JSON.stringify(payload), timeout: CLI_TIMEOUT_MS, env: { BUILDMESH_TOOLCHAIN_PROBE_TIMEOUT_MS: '1000', ...process.env, ...env } });
   const start = () => {
     put('.task.json', JSON.stringify({ goal: 'Preserve owner state', criteria: ['Switches preserve state'], plannedEdits: ['src/owner.ts'], base }));
     const result = cli('start', '--spec', '.task.json');
@@ -648,6 +647,32 @@ function repo(t) {
     return JSON.parse(result.stdout);
   };
   return { cwd, git, put, commit, base, run, cli, hook, start };
+}
+function watchProcess(proc) {
+  const output = { stdout: '', stderr: '' };
+  proc.stdout.on('data', chunk => { output.stdout += chunk; });
+  proc.stderr.on('data', chunk => { output.stderr += chunk; });
+  const closed = new Promise(resolvePromise => proc.on('close', resolvePromise));
+  const waitFor = pattern => new Promise((resolvePromise, rejectPromise) => {
+    let settled = false;
+    const cleanup = () => {
+      proc.stdout.off('data', onData);
+      proc.off('close', onClose);
+      proc.off('error', onError);
+      clearTimeout(timer);
+    };
+    const finish = () => { if (settled) return; settled = true; cleanup(); resolvePromise(); };
+    const fail = error => { if (settled) return; settled = true; cleanup(); rejectPromise(error); };
+    const onData = () => { if (pattern.test(output.stdout)) finish(); };
+    const onClose = code => fail(new Error(`process exited with ${code} before ${pattern}:\n${output.stdout}\n${output.stderr}`));
+    const onError = error => fail(error);
+    const timer = setTimeout(() => fail(new Error(`timed out waiting for ${pattern}:\n${output.stdout}\n${output.stderr}`)), CLI_TIMEOUT_MS);
+    proc.stdout.on('data', onData);
+    proc.once('close', onClose);
+    proc.once('error', onError);
+    if (pattern.test(output.stdout)) finish();
+  });
+  return { output, closed, waitFor };
 }
 // The harness CLI runs inside the fixture, so the fixture needs the modules the
 // CLI imports. Reading the imports keeps the fixture honest: a module the CLI
@@ -2100,12 +2125,12 @@ test('a gate whose dependency did not pass is not run', async () => {
 test('overlapping heavy suites split the cores, and a lone one keeps the whole machine', () => {
   const both = planGates(['unknown/input']);
   const byId = id => both.find(row => row.id === id);
-  assert.deepEqual(heavyGateEnv(byId('frontend-tests'), both, 24), { VITEST_MAX_WORKERS: '12' });
+  assert.deepEqual(heavyGateEnv(byId('frontend-tests'), both, 24), { BUILDMESH_FRONTEND_TEST_WORKERS: '12' });
   assert.deepEqual(heavyGateEnv(byId('rust-clippy'), both, 24), { CARGO_BUILD_JOBS: '12' });
   assert.deepEqual(heavyGateEnv(byId('rust-tests'), both, 24), { BUILDMESH_RUST_TEST_CORES: '12', BUILDMESH_RUST_TEST_JOBS: '2' });
   const { slots, threads } = testConcurrency(heavyGateEnv(byId('rust-tests'), both, 24), 24);
   assert.ok(slots * Number(threads) <= 12, `the Rust half of the machine runs ${slots} x ${threads} test threads`);
-  assert.deepEqual(heavyGateEnv(byId('frontend-tests'), both, 1), { VITEST_MAX_WORKERS: '2' });
+  assert.deepEqual(heavyGateEnv(byId('frontend-tests'), both, 1), { BUILDMESH_FRONTEND_TEST_WORKERS: '2' });
   assert.deepEqual(heavyGateEnv(byId('lint'), both, 24), {});
   for (const paths of [['src/owner.ts'], ['src-tauri/src/services/mesh.rs']]) {
     const lone = planGates(paths);
@@ -2301,18 +2326,16 @@ test('verify queues a heavy gate behind held machine-wide slots and runs it once
   // Another worktree's heavy gate (a live process: this one) holds the only slot.
   writeFileSync(join(slots, 'slot-0.json'), JSON.stringify({ pid: process.pid, token: 'other-worktree', gate: 'rust-tests', root: 'elsewhere' }));
   const proc = spawn(process.execPath, [script, 'verify', '--base', base], { cwd: fixture.cwd, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, npm_execpath: join(fixture.cwd, 'npm-cli.mjs'), BUILDMESH_GATE_SLOTS_DIR: slots, BUILDMESH_HEAVY_GATE_LIMIT: '1' } });
-  t.after(() => proc.kill());
-  let stdout = '';
-  proc.stdout.on('data', chunk => { stdout += chunk; });
-  const closed = new Promise(resolve => proc.on('close', resolve));
-  for (let i = 0; i < 600 && !/QUEUED frontend-tests/.test(stdout); i += 1) await new Promise(done => setTimeout(done, 100));
-  assert.match(stdout, /QUEUED frontend-tests: waiting for a heavy-gate slot \(limit 1; held by rust-tests in elsewhere\)/);
-  assert.doesNotMatch(stdout, /PASS frontend-tests/, 'the gate must not run while the slot is held');
+  const watched = watchProcess(proc);
+  t.after(async () => { if (proc.exitCode === null) proc.kill(); await watched.closed; });
+  await watched.waitFor(/QUEUED frontend-tests/);
+  assert.match(watched.output.stdout, /QUEUED frontend-tests: waiting for a heavy-gate slot \(limit 1; held by rust-tests in elsewhere\)/);
+  assert.doesNotMatch(watched.output.stdout, /PASS frontend-tests/, 'the gate must not run while the slot is held');
   unlinkSync(join(slots, 'slot-0.json'));
-  await closed;
+  await watched.closed;
   const receipt = JSON.parse(readFileSync(join(fixture.cwd, '.harness/receipt.json')));
   const rows = Object.fromEntries(receipt.gates.map(row => [row.id, row]));
-  assert.equal(rows['frontend-tests'].outcome, 'PASS', stdout);
+  assert.equal(rows['frontend-tests'].outcome, 'PASS', watched.output.stdout);
   assert.ok(rows['frontend-tests'].queuedMs > 0);
   assert.equal(rows['frontend-build'].outcome, 'PASS');
   // The receipt reads in plan order even though lanes finish in any order.
@@ -2351,18 +2374,16 @@ test('verify queues the infrastructure suite behind a held agent-test slot and r
   // must not inherit the flag that says the slot is already held.
   delete env.BUILDMESH_AGENT_TEST_SLOT;
   const proc = spawn(process.execPath, [script, 'verify', '--base', base], { cwd: fixture.cwd, stdio: ['ignore', 'pipe', 'pipe'], env });
-  t.after(() => proc.kill());
-  let stdout = '';
-  proc.stdout.on('data', chunk => { stdout += chunk; });
-  const closed = new Promise(resolve => proc.on('close', resolve));
-  for (let i = 0; i < 600 && !/QUEUED agent-tests/.test(stdout); i += 1) await new Promise(done => setTimeout(done, 100));
-  assert.match(stdout, /QUEUED agent-tests: waiting for an infrastructure-suite slot \(limit 1; held by agent-tests in elsewhere\)/);
-  assert.doesNotMatch(stdout, /PASS agent-tests/, 'the suite must not run while the slot is held');
+  const watched = watchProcess(proc);
+  t.after(async () => { if (proc.exitCode === null) proc.kill(); await watched.closed; });
+  await watched.waitFor(/QUEUED agent-tests/);
+  assert.match(watched.output.stdout, /QUEUED agent-tests: waiting for an infrastructure-suite slot \(limit 1; held by agent-tests in elsewhere\)/);
+  assert.doesNotMatch(watched.output.stdout, /PASS agent-tests/, 'the suite must not run while the slot is held');
   unlinkSync(join(slots, 'slot-0.json'));
-  await closed;
+  await watched.closed;
   const receipt = JSON.parse(readFileSync(join(fixture.cwd, '.harness/receipt.json')));
   const rows = Object.fromEntries(receipt.gates.map(row => [row.id, row]));
-  assert.equal(rows['agent-tests'].outcome, 'PASS', stdout);
+  assert.equal(rows['agent-tests'].outcome, 'PASS', watched.output.stdout);
   assert.ok(rows['agent-tests'].queuedMs > 0, 'the gate must record that it waited');
 });
 

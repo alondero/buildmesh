@@ -746,84 +746,9 @@ mod tests {
     //! child on deadline. These tests guard the bound itself: a hang
     //! becomes a deterministic `Err(_)` rather than a CI freeze.
     //!
-    //! **Cross-platform:** the tests use the OS-native "sleep then exit"
-    //! helper (`timeout` on Windows, `sleep` on Unix) so they don't depend
-    //! on POSIX-only tools. Each test runs the helper with a short timeout
-    //! and asserts the `Err` arrives within (timeout + slack) so a
-    //! regression that turns the bound into a no-op (e.g. someone
-    //! accidentally removes the `kill()` call) fails the test instead of
-    //! hanging the test runner.
 
     use super::*;
     use std::time::{Duration, Instant};
-
-    /// A command that hangs for ~N seconds before exiting.
-    ///
-    /// On Windows, `ping -n N 127.0.0.1` sends one echo per second
-    /// (so `-n 30` takes ~29 seconds; we never wait the full duration
-    /// because the test's timeout fires first). On Unix, `sleep N` is
-    /// the obvious choice.
-    ///
-    /// `timeout /T /NOBREAK` was tried first but it exits immediately
-    /// on Windows when stdin isn't redirected from a console — the
-    /// "Input redirection is not supported" error short-circuits
-    /// before the timer starts. `ping` has no such constraint.
-    fn hang_cmd(secs: u64) -> Command {
-        #[cfg(target_os = "windows")]
-        {
-            let mut c = command_no_window("ping");
-            // `-n N` issues N echo requests at 1-second intervals.
-            c.args(["-n", &secs.to_string(), "127.0.0.1"]);
-            c
-        }
-        #[cfg(not(target_os = "windows"))]
-        {
-            let mut c = command_no_window("sleep");
-            c.arg(secs.to_string());
-            c
-        }
-    }
-
-    #[test]
-    fn run_command_with_timeout_kills_long_running_child() {
-        // Killing a real child takes real time, so this test needs a clock
-        // — but only just enough of one. Four ordered thresholds separate
-        // the cases (issue #2049): the 1s deadline must fire, the kill
-        // itself measured up to 3.78s on a loaded 24-core host (the 100ms
-        // `try_wait` poll plus `taskkill /F /T` walking the tree), the
-        // bound below must clear that with margin, and the child's own
-        // lifetime must clear the bound, so "the deadline killed it" and
-        // "the child finished on its own" cannot be confused.
-        //
-        // `hang_cmd` is `ping`/`sleep`, which start in milliseconds — no
-        // shell start-up is being measured here.
-        const CHILD_LIFETIME: Duration = Duration::from_secs(12);
-        // ~2x the worst kill latency measured under load, well under the
-        // child's own exit: a "kill is a no-op" regression fails here after
-        // ~12s instead of hanging ~29s as before.
-        const KILL_BOUND: Duration = Duration::from_secs(8);
-
-        // Spawn a child that would happily run for ~12 seconds. The 1s
-        // timeout must fire and the helper must return Err. Without the
-        // bound, this test would hang the suite for ~12s.
-        let start = Instant::now();
-        let result = run_command_with_timeout(hang_cmd(13), "test hang", Duration::from_secs(1));
-        let elapsed = start.elapsed();
-
-        // Mechanism: only the deadline path produces this Err, and a child
-        // that could not have exited yet rules out a natural completion.
-        assert!(result.is_err(), "expected timeout Err, got {result:?}");
-        let msg = result.unwrap_err();
-        assert!(
-            msg.contains("timed out") && msg.contains("test hang"),
-            "error must identify the operation and the timeout, got: {msg}"
-        );
-        assert!(
-            elapsed < KILL_BOUND,
-            "expected the deadline to kill the child well before its {CHILD_LIFETIME:?} \
-             natural exit, took {elapsed:?}"
-        );
-    }
 
     #[test]
     fn run_command_with_timeout_returns_output_when_child_exits_early() {

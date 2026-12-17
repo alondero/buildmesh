@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { closeSync, copyFileSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { closeSync, copyFileSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
@@ -61,11 +61,13 @@ function setPhase(task, phase) {
   task.phaseStartedAt = new Date(now).toISOString();
 }
 export function changedPaths(root, base) {
+  const status = git(root, 'status', '--porcelain=v1', '-z', '--untracked-files=all', '--no-renames')
+    .split('\0')
+    .filter(Boolean)
+    .map(record => record.slice(3));
   return [...new Set([
     ...git(root, 'diff', '--no-renames', '--name-only', '-z', base, '--').split('\0'),
-    ...git(root, 'diff', '--cached', '--no-renames', '--name-only', '-z', base, '--').split('\0'),
-    ...git(root, 'diff', '--no-renames', '--name-only', '-z', '--').split('\0'),
-    ...git(root, 'ls-files', '--others', '--exclude-standard', '-z').split('\0'),
+    ...status,
   ].filter(Boolean))].sort();
 }
 export function scopePaths(root, base, paths) {
@@ -115,9 +117,15 @@ function toolchainProbeTimeoutMs() {
 
 // The toolchain the run read, or the absence of information when the probe
 // could not answer. A tool that is slow is not a tool that is missing.
+const toolchainProbes = new Map();
 function probeToolchain() {
-  const probe = spawnSync('cargo', ['--version'], { encoding: 'utf8', windowsHide: true, timeout: toolchainProbeTimeoutMs() });
-  return probe.status === 0 ? probe.stdout.trim() : UNDETERMINED_TOOLCHAIN;
+  const timeout = toolchainProbeTimeoutMs();
+  const key = `${timeout}\0${process.env.PATH ?? ''}`;
+  if (toolchainProbes.has(key)) return toolchainProbes.get(key);
+  const probe = spawnSync('cargo', ['--version'], { encoding: 'utf8', windowsHide: true, timeout });
+  const version = probe.status === 0 ? probe.stdout.trim() : UNDETERMINED_TOOLCHAIN;
+  toolchainProbes.set(key, version);
+  return version;
 }
 
 // Whether a tool is installed. A probe that timed out means the tool is slow,
@@ -200,15 +208,57 @@ function entryOf(root, path) {
   const data = !stat ? 'deleted' : stat.isSymbolicLink() ? `link:${readlinkSync(full)}` : stat.isFile() ? readFileSync(full) : 'directory';
   return { mode: stat?.mode ?? 0, data };
 }
-function treePaths(root) {
-  return [...new Set(git(root, 'ls-files', '--cached', '--others', '--exclude-standard', '-z').split('\0').filter(Boolean))].sort();
+function readWorkspace(root) {
+  const records = git(root, 'ls-files', '--stage', '--others', '--exclude-standard', '-z').split('\0').filter(Boolean);
+  const tracked = [];
+  const untracked = [];
+  for (const record of records) {
+    const tab = record.indexOf('\t');
+    if (tab !== -1 && /^\d+ [0-9a-f]+ [0-3]$/.test(record.slice(0, tab))) tracked.push(record);
+    else untracked.push(record);
+  }
+  const paths = [...new Set([...tracked.map(record => record.slice(record.indexOf('\t') + 1)), ...untracked])].sort();
+  return { tracked, paths };
+}
+function stageForPrefix(tracked, prefix) {
+  if (!prefix) return tracked.length ? `${tracked.join('\0')}\0` : '';
+  return tracked
+    .filter(record => record.slice(record.indexOf('\t') + 1).startsWith(prefix))
+    .map(record => `${record}\0`)
+    .join('');
+}
+function headCommitOutput(root) {
+  try {
+    const dotGit = join(root, '.git');
+    let gitDir = dotGit;
+    if (!statSync(dotGit).isDirectory()) gitDir = resolve(root, readFileSync(dotGit, 'utf8').trim().replace(/^gitdir:\s*/, ''));
+    const commonFile = join(gitDir, 'commondir');
+    const commonDir = existsSync(commonFile) ? resolve(gitDir, readFileSync(commonFile, 'utf8').trim()) : gitDir;
+    const head = readFileSync(join(gitDir, 'HEAD'), 'utf8').trim();
+    if (/^[0-9a-f]{40,64}$/i.test(head)) return `${head}\n`;
+    if (!head.startsWith('ref: ')) return git(root, 'rev-parse', 'HEAD');
+    const refName = head.slice(5).trim();
+    const loose = join(commonDir, refName);
+    if (existsSync(loose)) {
+      const sha = readFileSync(loose, 'utf8').trim();
+      if (/^[0-9a-f]{40,64}$/i.test(sha)) return `${sha}\n`;
+    }
+    const packedFile = join(commonDir, 'packed-refs');
+    if (existsSync(packedFile)) {
+      const packed = readFileSync(packedFile, 'utf8').split(/\r?\n/).find(line => line.endsWith(` ${refName}`));
+      const sha = packed?.split(' ')[0];
+      if (sha && /^[0-9a-f]{40,64}$/i.test(sha)) return `${sha}\n`;
+    }
+  } catch {}
+  return git(root, 'rev-parse', 'HEAD');
 }
 export function fingerprint(root, base, prefix = '') {
   const hash = createHash('sha256');
   hash.update(stableIdentity(root, base));
-  hash.update(git(root, 'rev-parse', 'HEAD'));
-  hash.update(git(root, 'ls-files', '--stage', '-z', '--', prefix || '.'));
-  for (const path of treePaths(root)) {
+  const workspace = readWorkspace(root);
+  hash.update(headCommitOutput(root));
+  hash.update(stageForPrefix(workspace.tracked, prefix));
+  for (const path of workspace.paths) {
     if (path.startsWith('.harness/') || !path.startsWith(prefix)) continue;
     const { mode, data } = entryOf(root, path);
     hash.update(`${path.length}:${path}\0${mode}\0${data.length}:`);
@@ -231,7 +281,7 @@ export function fingerprint(root, base, prefix = '') {
 // exists to remove.
 export function contentTree(root, prefix = '') {
   const hash = createHash('sha256');
-  for (const path of treePaths(root)) {
+  for (const path of readWorkspace(root).paths) {
     if (path.startsWith('.harness/') || !path.startsWith(prefix)) continue;
     const { mode, data } = entryOf(root, path);
     hash.update(`${path.length}:${path}\0${mode}\0${data.length}:`);
@@ -241,14 +291,40 @@ export function contentTree(root, prefix = '') {
 }
 // One content digest per working-tree file, read once so every gate's input hash
 // shares a single pass over the tree.
-function treeSnapshot(root) {
+function workingTreeState(root, identity, bindingsPrefix) {
+  const headOutput = headCommitOutput(root);
+  const workspace = readWorkspace(root);
+  const fingerprintHash = createHash('sha256');
+  fingerprintHash.update(identity);
+  fingerprintHash.update(headOutput);
+  fingerprintHash.update(stageForPrefix(workspace.tracked, ''));
+  const bindingsHash = createHash('sha256');
+  bindingsHash.update(identity);
+  bindingsHash.update(headOutput);
+  bindingsHash.update(stageForPrefix(workspace.tracked, bindingsPrefix));
+  const contentHash = createHash('sha256');
   const entries = [];
-  for (const path of treePaths(root)) {
+  for (const path of workspace.paths) {
     if (path.startsWith('.harness/')) continue;
     const { mode, data } = entryOf(root, path);
+    const header = `${path.length}:${path}\0${mode}\0${data.length}:`;
+    fingerprintHash.update(header);
+    fingerprintHash.update(data);
+    if (path.startsWith(bindingsPrefix)) {
+      bindingsHash.update(header);
+      bindingsHash.update(data);
+    }
+    contentHash.update(header);
+    contentHash.update(data);
     entries.push({ path, line: `${path.length}:${path}\0${mode}\0${createHash('sha256').update(data).digest('hex')}\n` });
   }
-  return entries;
+  return {
+    fingerprint: fingerprintHash.digest('hex'),
+    bindingsFingerprint: bindingsHash.digest('hex'),
+    contentTree: contentHash.digest('hex'),
+    head: headOutput.trim(),
+    snapshot: entries,
+  };
 }
 // Hash of everything a gate reads. A gate without declared `ignores` reads the
 // whole tree, so it keys on the whole-tree fingerprint exactly as before; a
@@ -308,6 +384,16 @@ function stringList(value, name) {
 }
 function resolveBase(root, ref) {
   return git(root, 'rev-parse', '--verify', '--end-of-options', `${ref}^{commit}`).trim();
+}
+function repositoryRoot(startDir) {
+  let dir = resolve(startDir);
+  for (;;) {
+    if (existsSync(join(dir, '.git'))) return dir;
+    const parent = dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  return resolve(git(startDir, 'rev-parse', '--show-toplevel').trim());
 }
 function start(root, spec) {
   const previous = taskAt(root);
@@ -596,22 +682,23 @@ export async function verify(root, { base: requestedBase, full = false, repair =
   // base string, so `c5f0dd42` and its full hash are two identities for one
   // commit: the ref is resolved once here, and the `binding-drift` gate
   // recomputes from the same spelling (issue #2350).
-  process.env.BUILDMESH_VERIFY_BASE = base;
-  process.env.BUILDMESH_BINDINGS_FINGERPRINT = fingerprint(root, base, 'src/types/generated/');
   const paths = changedPaths(root, base);
   const gates = plan(scopePaths(root, base, paths), { full });
-  const tree = fingerprint(root, base);
-  const snapshot = treeSnapshot(root);
   // The gate cache is keyed on the stable identity: a probe that missed its
   // deadline must not invalidate a PASS that still applies (issue #2581).
   const identity = stableIdentity(root, base);
+  const treeState = workingTreeState(root, identity, 'src/types/generated/');
+  const tree = treeState.fingerprint;
+  const snapshot = treeState.snapshot;
+  process.env.BUILDMESH_VERIFY_BASE = base;
+  process.env.BUILDMESH_BINDINGS_FINGERPRINT = treeState.bindingsFingerprint;
   const bindings = bindingExport(root, gates, snapshot, identity, tree);
   const bindingEnv = bindings?.env ?? { BUILDMESH_BINDINGS_EXPORT_DIR: '' };
   // The receipt carries both trees: `tree` names the run that certified it,
   // `contentTree` names the code it certified. An approval is bound to the
   // second one, because a reviewer and the implementer do not share a
   // machine.
-  const receipt = { taskId: task?.id ?? null, root, base, head: git(root, 'rev-parse', 'HEAD').trim(), tree, contentTree: contentTree(root), full, paths, gatePlan: gates, gates: [], outcome: 'BLOCKED', startedAt: new Date().toISOString(), runIdentity: runIdentity(root, base), remoteDivergence: remoteDivergence(root) };
+  const receipt = { taskId: task?.id ?? null, root, base, head: treeState.head, tree, contentTree: treeState.contentTree, full, paths, gatePlan: gates, gates: [], outcome: 'BLOCKED', startedAt: new Date().toISOString(), runIdentity: runIdentity(root, base), remoteDivergence: remoteDivergence(root) };
   if (repair) receipt.repair = repairContext;
   // Advisory only, and printed first: a repair is cheapest before the slow gates have run against it.
   let selfReviewFlags = 0;
@@ -923,16 +1010,18 @@ function status(root) {
   // fingerprint does not carry the probed toolchain version (issue #2581): a
   // receipt from another run reads as not current even when the tree did not
   // move.
-  const differs = receipt ? identityMismatch(receipt.runIdentity, runIdentity(root, receipt.base)) : [];
+  const receiptIdentity = receipt ? runIdentity(root, receipt.base) : null;
+  const differs = receipt ? identityMismatch(receipt.runIdentity, receiptIdentity) : [];
   const current = receipt ? receipt.tree === fingerprint(root, receipt.base) && differs.length === 0 : null;
   // The approval's binding, named. An approval recorded in another environment
   // still covers the code, so the difference is reported rather than hidden:
   // "the approval is missing" and "the approval was recorded elsewhere" are
   // different problems with different repairs.
+  const reviewIdentity = task?.reviewIdentity && task.base !== receipt?.base ? runIdentity(root, task.base) : receiptIdentity;
   const review = task?.review ? {
     verdict: task.review.verdict,
     coversReceipt: receipt ? reviewCovers(task, receipt) : null,
-    environment: task.reviewIdentity ? identityMismatch(task.reviewIdentity, runIdentity(root, task.base)) : [],
+    environment: task.reviewIdentity && reviewIdentity ? identityMismatch(task.reviewIdentity, reviewIdentity) : [],
   } : null;
   return { branch: git(root, 'branch', '--show-current').trim(), root, gitStatus: git(root, 'status', '--short').trim(), task, review, verification: receipt ? { outcome: receipt.outcome, current, differs, gates: receipt.gates.map(row => `${row.id}:${row.outcome}`) } : null };
 }
@@ -1083,7 +1172,7 @@ async function main() {
   let release;
   const env = { ...process.env };
   try {
-    const root = resolve(git(process.cwd(), 'rev-parse', '--show-toplevel').trim());
+    const root = repositoryRoot(process.cwd());
     process.chdir(root);
     const args = process.argv.slice(2);
     if (args[0] === 'hook') {

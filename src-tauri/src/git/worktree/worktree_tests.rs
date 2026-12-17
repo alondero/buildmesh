@@ -39,26 +39,6 @@ use std::path::{Path, PathBuf};
 
 // ── spawn-path subprocess budgets (issue #1229) ─────────────────────────
 
-/// A command that hangs for ~N seconds before exiting, built the same way
-/// `process_util`'s own timeout tests build one: `ping` on Windows (its
-/// `-n N` sends one echo per second), `sleep` elsewhere. `ping` is the
-/// Windows-safe choice because `timeout /T` exits immediately when stdin
-/// isn't a console.
-fn hang_cmd(secs: u64) -> std::process::Command {
-    #[cfg(target_os = "windows")]
-    {
-        let mut c = crate::process_util::command_no_window("ping");
-        c.args(["-n", &secs.to_string(), "127.0.0.1"]);
-        c
-    }
-    #[cfg(not(target_os = "windows"))]
-    {
-        let mut c = crate::process_util::command_no_window("sleep");
-        c.arg(secs.to_string());
-        c
-    }
-}
-
 /// The failure the issue is about, at the seam the spawn path now uses: a
 /// wedged git (a hung git-LFS smudge filter during `worktree add`, a
 /// contended `index.lock` during checkout/reset) must become a named
@@ -69,30 +49,39 @@ fn hang_cmd(secs: u64) -> std::process::Command {
 /// assertion that it names the command is half the point.
 #[test]
 fn run_bounded_git_surfaces_a_hung_command_as_a_named_err() {
-    // Four thresholds, per issue #2049's rule about waits on loaded
-    // machines: the child outlives the deadline, the deadline must fire,
-    // and the kill (100ms poll plus `taskkill /F /T` walking the tree)
-    // must clear well inside the child's own lifetime. Measured kill
-    // latency reached ~3.8s on a loaded 24-core host, so 8s is ~2x that
-    // while staying far below the 12s natural exit.
-    const CHILD_LIFETIME: Duration = Duration::from_secs(12);
-    const KILL_BOUND: Duration = Duration::from_secs(8);
+    let td = TestDir::new("bounded_git_hang");
+    let marker = td.path().join("child-finished");
+    #[cfg(target_os = "windows")]
+    let cmd = {
+        let mut c = crate::process_util::command_no_window("cmd");
+        c.args([
+            "/d",
+            "/q",
+            "/c",
+            &format!(
+                "ping -n 13 127.0.0.1 >nul & echo survived>\"{}\"",
+                marker.display()
+            ),
+        ]);
+        c
+    };
+    #[cfg(not(target_os = "windows"))]
+    let cmd = {
+        let mut c = crate::process_util::command_no_window("sh");
+        c.args(["-c", &format!("sleep 12; : > '{}'", marker.display())]);
+        c
+    };
 
-    let started = std::time::Instant::now();
-    let result = run_bounded_git(hang_cmd(13), "git worktree add", Duration::from_secs(1));
-    let elapsed = started.elapsed();
+    let result = run_bounded_git(cmd, "git worktree add", Duration::from_secs(1));
 
-    // Mechanism: only the deadline path produces this Err, and the child
-    // could not have exited naturally within the elapsed time.
     let msg = result.expect_err("a hung git must not report success");
     assert!(
         msg.contains("git worktree add") && msg.contains("timed out"),
         "the spawn toast must name the command that gave up, got: {msg}"
     );
     assert!(
-        elapsed < KILL_BOUND,
-        "the deadline must kill the child well before its {CHILD_LIFETIME:?} \
-             natural exit, took {elapsed:?}"
+        !marker.exists(),
+        "the deadline must kill the child before it exits naturally"
     );
 }
 

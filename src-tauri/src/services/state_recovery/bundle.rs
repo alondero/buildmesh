@@ -126,7 +126,13 @@ pub(crate) fn write_bundle(
     prologue: BundlePrologue,
     sections: &[(&str, Vec<u8>)],
 ) -> io::Result<BundleHeader> {
-    let mut payload = tempfile::NamedTempFile::new()?;
+    let parent = dest
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    std::fs::create_dir_all(parent)?;
+    protect_private_directory(parent)?;
+    let mut payload = tempfile::NamedTempFile::new_in(parent)?;
     let mut described = Vec::with_capacity(sections.len());
     let mut offset: u64 = 0;
     for (name, bytes) in sections {
@@ -159,10 +165,6 @@ pub(crate) fn write_bundle(
         ));
     }
 
-    if let Some(parent) = dest.parent() {
-        std::fs::create_dir_all(parent)?;
-        protect_private_directory(parent)?;
-    }
     // Same reason as a temp-file rename: a crash mid-write must not leave a
     // half container that `verify_bundle` would later have to reason about.
     // Write beside the destination so the rename stays on one volume.

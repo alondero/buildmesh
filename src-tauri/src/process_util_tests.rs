@@ -112,6 +112,47 @@ fn the_job_is_terminated_even_when_no_pid_is_known() {
 }
 
 #[test]
+fn run_command_with_timeout_kills_long_running_child() {
+    use std::time::Duration;
+
+    let dir = tempfile::tempdir().unwrap();
+    let marker = dir.path().join("child-finished");
+    #[cfg(target_os = "windows")]
+    let cmd = {
+        let mut c = command_no_window("cmd");
+        c.args([
+            "/d",
+            "/q",
+            "/c",
+            &format!(
+                "ping -n 13 127.0.0.1 >nul & echo survived>\"{}\"",
+                marker.display()
+            ),
+        ]);
+        c
+    };
+    #[cfg(not(target_os = "windows"))]
+    let cmd = {
+        let mut c = command_no_window("sh");
+        c.args(["-c", &format!("sleep 12; : > '{}'", marker.display())]);
+        c
+    };
+
+    let result = run_command_with_timeout(cmd, "test hang", Duration::from_secs(1));
+
+    assert!(result.is_err(), "expected timeout Err, got {result:?}");
+    let msg = result.unwrap_err();
+    assert!(
+        msg.contains("timed out") && msg.contains("test hang"),
+        "error must identify the operation and the timeout, got: {msg}"
+    );
+    assert!(
+        !marker.exists(),
+        "expected the deadline to kill the child before it exited naturally"
+    );
+}
+
+#[test]
 fn prefers_the_native_git_over_the_msys_shim() {
     let shim = std::path::PathBuf::from("/git/usr/bin/git");
     let native = std::path::PathBuf::from("/git/cmd/git.exe");
