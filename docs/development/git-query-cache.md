@@ -571,10 +571,12 @@ effective worktree directory. A worktree edit or base-ref move therefore
 invalidates the report like other Git reads, with a five-second bus window
 matching Mesh health. The report command itself has no backend cache: every
 call re-opens the node repositories outside DB locks and returns fresh
-changed-file windows, stale-base counts, and base-conflict results. Pairwise
-conflict prediction is deliberately not part of the report read; it is an
-explicit `get_mesh_overlap_pair_conflict` call so opening the Probe or drawing
-sidebar markers does not pay for merges on every refresh.
+changed-file windows, stale-base counts, and base-conflict results (including
+uncommitted and untracked worktree changes checked via a temporary snapshot
+tree). Pairwise conflict prediction is deliberately not part of the report
+read; it is an explicit `get_mesh_overlap_pair_conflict` call so opening the
+Probe or drawing sidebar markers does not pay for merges on every refresh.
+Sidebar report reads are enabled only for visible, expanded Meshes.
 
 ## Tests
 

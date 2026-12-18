@@ -224,7 +224,7 @@ function PairConflictSection({
   return (
     <ProbeSection
       title="Pair conflicts"
-      description="Run an in-memory merge of two overlapping agents' branches. Nothing is written to either worktree."
+      description="Run an in-memory merge of two overlapping agents' branches and uncommitted changes. Nothing is written to either worktree."
       testId="overlap-pairs-section"
     >
       {report.pairs.length === 0 ? (

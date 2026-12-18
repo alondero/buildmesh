@@ -250,6 +250,37 @@ describe('node overlap sidebar marker', () => {
     await waitFor(() => expect(screen.getByText('node-b')).toBeTruthy());
   });
 
+  it('does not fetch the overlap report for a collapsed mesh until it is expanded', async () => {
+    const nodeB = makeNode({ id: 2, name: 'node-b', status: 'idle' });
+    render(
+      <DndContext>
+        <SortableContext items={[MESH.id]}>
+          <MeshItem
+            mesh={MESH}
+            isSelected={false}
+            isDropdownOpen={false}
+            isSpawning={false}
+            providerList={PROVIDERS}
+            onSelectMesh={vi.fn()}
+            onNewNode={vi.fn()}
+            onSelectProvider={vi.fn()}
+            onOpenWorktreesProbe={vi.fn()}
+            nodeClusters={[loneCluster(nodeB)]}
+            onActivateNode={vi.fn()}
+            onDeleteNode={vi.fn()}
+            getDefaultProvider={vi.fn().mockResolvedValue('anthropic')}
+          />
+        </SortableContext>
+      </DndContext>,
+    );
+    await waitFor(() => expect(screen.queryByText('node-b')).toBeNull());
+    expect(vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === 'get_mesh_overlap_report')).toHaveLength(0);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show agents for demo' }));
+    expect(await screen.findByTestId('node-overlap-marker')).toBeTruthy();
+    expect(vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === 'get_mesh_overlap_report')).toHaveLength(1);
+  });
+
   it('returns no marker for a node with no overlap or stale base', () => {
     const report = reportFixture();
     expect(nodeOverlapMarker(report, 2)).toContain('Overlaps with node-a on 1 file');

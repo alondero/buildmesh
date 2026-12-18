@@ -83,6 +83,15 @@ fn conflict_paths(
     Ok(paths.into_iter().collect())
 }
 
+fn working_tree_tree_id(repo: &Repository) -> Result<Option<Oid>, git2::Error> {
+    if repo.workdir().is_none() {
+        return Ok(None);
+    }
+    let mut index = repo.index()?;
+    index.add_all(["*"].iter(), git2::IndexAddOption::DEFAULT, None)?;
+    index.write_tree_to(repo).map(Some)
+}
+
 fn node_base_relation(repo: &Repository, base_oid: Option<Oid>) -> (bool, u32, bool) {
     let Ok(head) = repo.head().and_then(|head| head.peel_to_commit()) else {
         return (false, 0, false);
@@ -99,6 +108,11 @@ fn node_base_relation(repo: &Repository, base_oid: Option<Oid>) -> (bool, u32, b
     let Ok(base_tree) = base_commit.tree() else {
         return (false, 0, false);
     };
+    let node_tree = working_tree_tree_id(repo)
+        .ok()
+        .flatten()
+        .and_then(|oid| repo.find_tree(oid).ok());
+    let node_tree = node_tree.as_ref().unwrap_or(&head_tree);
     let merge_base = repo.merge_base(head.id(), base_oid).ok();
     let (stale_base, base_commits_behind) = match merge_base {
         Some(merge_base) => {
@@ -116,7 +130,7 @@ fn node_base_relation(repo: &Repository, base_oid: Option<Oid>) -> (bool, u32, b
         .and_then(|oid| repo.find_commit(oid).ok())
         .and_then(|commit| commit.tree().ok())
         .map(|ancestor| {
-            conflict_paths(repo, &ancestor, &base_tree, &head_tree)
+            conflict_paths(repo, &ancestor, &base_tree, node_tree)
                 .map(|paths| !paths.is_empty())
                 .unwrap_or(false)
         })
@@ -270,8 +284,14 @@ pub fn pair_conflict(
         .map_err(GitQueryError::Read)?
         .tree()
         .map_err(GitQueryError::Read)?;
-    let tree_a = head_a.tree().map_err(GitQueryError::Read)?;
-    let tree_b = head_b.tree().map_err(GitQueryError::Read)?;
+    let tree_a_oid = working_tree_tree_id(&repo_a)
+        .map_err(GitQueryError::Read)?
+        .unwrap_or_else(|| head_a.tree_id());
+    let tree_b_oid = working_tree_tree_id(&repo_b)
+        .map_err(GitQueryError::Read)?
+        .unwrap_or_else(|| head_b.tree_id());
+    let tree_a = repo_a.find_tree(tree_a_oid).map_err(GitQueryError::Read)?;
+    let tree_b = repo_a.find_tree(tree_b_oid).map_err(GitQueryError::Read)?;
     let conflicting_paths =
         conflict_paths(&repo_a, &ancestor, &tree_a, &tree_b).map_err(GitQueryError::Read)?;
     Ok(OverlapPairConflict {

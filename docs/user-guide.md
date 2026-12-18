@@ -258,10 +258,11 @@ selected Mesh are likely to collide before you merge or rebase them.
   more than one active agent, with the agents that touched it.
 - **Agent status** says whether each agent's merge-base is behind the Mesh's
   current Base Ref (a stale base, with the number of commits behind), and
-  whether its branch would conflict with that Base Ref.
+  whether its branch and uncommitted changes would conflict with that Base Ref.
 - **Pair conflicts** offers **Check conflict** for each overlapping pair. It
-  runs an in-memory merge of the two branches and reports any conflicting
-  files without writing to either worktree.
+  runs an in-memory merge of the two branches and their uncommitted or
+  untracked changes, and reports any conflicting files without writing to
+  either worktree or index.
 - A small `!` marker appears on the sidebar row of an agent that overlaps
   another active agent, has a stale base, or conflicts with the Base Ref. Hover
   it for the reasons.

@@ -216,6 +216,114 @@ fn pair_conflict_reports_conflicting_paths_without_touching_either_worktree() {
 }
 
 #[test]
+fn pair_conflict_includes_uncommitted_and_untracked_worktree_changes() {
+    let td = TestDir::new("overlap_pair_uncommitted");
+    let root = td.path().join("repo");
+    let (repo, initial) = base_repo(&root, &[("shared.txt", "one\ntwo\nthree\nfour\nfive\n")]);
+    let node_a = add_worktree(&repo, &td, "node-a", initial);
+    let node_b = add_worktree(&repo, &td, "node-b", initial);
+    let node_c = add_worktree(&repo, &td, "node-c", initial);
+
+    fs::write(node_a.join("shared.txt"), "one\ntwo-a\nthree\nfour\nfive\n").unwrap();
+    fs::write(node_b.join("shared.txt"), "one\ntwo-b\nthree\nfour\nfive\n").unwrap();
+    fs::write(node_c.join("shared.txt"), "one\ntwo\nthree\nfour\nfive-c\n").unwrap();
+    fs::write(node_a.join("new.txt"), "from-a\n").unwrap();
+    fs::write(node_b.join("new.txt"), "from-b\n").unwrap();
+
+    let repo_a = Repository::open(&node_a).unwrap();
+    let repo_b = Repository::open(&node_b).unwrap();
+    let index_a_before = fs::read(repo_a.path().join("index")).unwrap();
+    let index_b_before = fs::read(repo_b.path().join("index")).unwrap();
+    let a_content_before = fs::read_to_string(node_a.join("shared.txt")).unwrap();
+    let b_content_before = fs::read_to_string(node_b.join("shared.txt")).unwrap();
+
+    let conflicting = pair_conflict(1, 2, &path_string(&node_a), &path_string(&node_b)).unwrap();
+    assert!(conflicting.conflicts);
+    assert!(conflicting
+        .conflicting_paths
+        .contains(&"shared.txt".to_string()));
+    assert!(conflicting
+        .conflicting_paths
+        .contains(&"new.txt".to_string()));
+
+    let clean = pair_conflict(1, 3, &path_string(&node_a), &path_string(&node_c)).unwrap();
+    assert!(!clean.conflicts);
+    assert!(clean.conflicting_paths.is_empty());
+
+    assert_eq!(
+        fs::read_to_string(node_a.join("shared.txt")).unwrap(),
+        a_content_before
+    );
+    assert_eq!(
+        fs::read_to_string(node_b.join("shared.txt")).unwrap(),
+        b_content_before
+    );
+    assert_eq!(
+        fs::read(repo_a.path().join("index")).unwrap(),
+        index_a_before
+    );
+    assert_eq!(
+        fs::read(repo_b.path().join("index")).unwrap(),
+        index_b_before
+    );
+    assert!(repo_is_dirty(&node_a));
+    assert!(repo_is_dirty(&node_b));
+    assert!(repo_is_dirty(&node_c));
+}
+
+#[test]
+fn report_marks_uncommitted_worktree_conflict_with_current_base_ref() {
+    let td = TestDir::new("overlap_uncommitted_base_conflict");
+    let root = td.path().join("repo");
+    let (repo, initial) = base_repo(&root, &[("shared.txt", "one\ntwo\nthree\nfour\nfive\n")]);
+    let node_a = add_worktree(&repo, &td, "node-a", initial);
+    let node_b = add_worktree(&repo, &td, "node-b", initial);
+    let base_advance = add_worktree(&repo, &td, "base-advance", initial);
+
+    let repo_base = Repository::open(&base_advance).unwrap();
+    let advanced = commit_file(
+        &repo_base,
+        &base_advance,
+        "shared.txt",
+        "upstream\ntwo\nthree\nfour\nfive\n",
+    );
+    repo.reference("refs/remotes/origin/main", advanced, true, "test")
+        .unwrap();
+
+    fs::write(
+        node_a.join("shared.txt"),
+        "node-a\ntwo\nthree\nfour\nfive\n",
+    )
+    .unwrap();
+    fs::write(node_b.join("shared.txt"), "one\ntwo\nthree\nfour\nnode-b\n").unwrap();
+
+    let report = compute_report(
+        11,
+        &path_string(&root),
+        "origin/main",
+        &[input(1, "node-a", &node_a), input(2, "node-b", &node_b)],
+    )
+    .unwrap();
+
+    let status_a = report.nodes.iter().find(|node| node.node_id == 1).unwrap();
+    let status_b = report.nodes.iter().find(|node| node.node_id == 2).unwrap();
+    assert!(status_a.stale_base);
+    assert_eq!(status_a.base_commits_behind, 1);
+    assert!(status_a.conflicts_with_base);
+    assert!(status_b.stale_base);
+    assert_eq!(status_b.base_commits_behind, 1);
+    assert!(!status_b.conflicts_with_base);
+    assert_eq!(
+        fs::read_to_string(node_a.join("shared.txt")).unwrap(),
+        "node-a\ntwo\nthree\nfour\nfive\n"
+    );
+    assert_eq!(
+        fs::read_to_string(node_b.join("shared.txt")).unwrap(),
+        "one\ntwo\nthree\nfour\nnode-b\n"
+    );
+}
+
+#[test]
 fn changed_paths_are_windowed_and_report_the_true_total() {
     let td = TestDir::new("overlap_path_window");
     let root = td.path().join("repo");

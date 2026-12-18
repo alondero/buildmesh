@@ -212,19 +212,6 @@ function MeshItemView({
     return out;
   }, [nodeClusters]);
 
-  const overlapMeshId = cardVisible && members.length > 0 ? mesh.id : null;
-  const overlapMeshPath = cardVisible && members.length > 0 ? mesh.path : null;
-  const { report: overlapReport } = useMeshOverlapReport(overlapMeshId, overlapMeshPath);
-  const overlapMarkers = useMemo(() => {
-    const markers = new Map<number, string>();
-    if (overlapReport === null) return markers;
-    for (const node of members) {
-      const marker = nodeOverlapMarker(overlapReport, node.id);
-      if (marker !== null) markers.set(node.id, marker);
-    }
-    return markers;
-  }, [members, overlapReport]);
-
   // Hot meshes (attention or error) start expanded; quiet ones start as one
   // line. Nodes often arrive after first mount (store hydration), so heat is
   // tracked continuously until the user touches the toggle — afterwards the
@@ -238,6 +225,19 @@ function MeshItemView({
     userToggled.current = true;
     setExpanded((v) => !v);
   }, []);
+
+  const overlapMeshId = cardVisible && expanded && members.length > 0 ? mesh.id : null;
+  const overlapMeshPath = cardVisible && expanded && members.length > 0 ? mesh.path : null;
+  const { report: overlapReport } = useMeshOverlapReport(overlapMeshId, overlapMeshPath);
+  const overlapMarkers = useMemo(() => {
+    const markers = new Map<number, string>();
+    if (overlapReport === null) return markers;
+    for (const node of members) {
+      const marker = nodeOverlapMarker(overlapReport, node.id);
+      if (marker !== null) markers.set(node.id, marker);
+    }
+    return markers;
+  }, [members, overlapReport]);
 
   // What the user currently has open, as this row sees it: the id of the
   // active agent when that agent lives in this mesh, else nothing. The row

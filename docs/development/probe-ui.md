@@ -955,11 +955,14 @@ and base-conflict checks are unavailable rather than showing them as clear.
 
 Pairwise conflict prediction is on demand: **Check conflict** calls
 `get_mesh_overlap_pair_conflict` for the overlapping pair and the backend runs
-an in-memory `git2` merge of the two branches, returning conflicting paths
-without writing either worktree or index. The report itself stays cheap for
-the sidebar: the same cached read powers the small `!` marker on Agent Node
-rows in `MeshItem`/`NodeItem`, whose title names the overlap, stale base, or
-base conflict. Report freshness follows the Git query cache through
+an in-memory `git2` merge of the two branches and their uncommitted or
+untracked changes, returning conflicting paths without writing either worktree
+or index. Both base-conflict and pair-conflict checks snapshot the working tree
+into a temporary tree in the object database so uncommitted edits are included.
+The report itself stays cheap for the sidebar: the same cached read powers the
+small `!` marker on Agent Node rows in `MeshItem`/`NodeItem`, whose title names
+the overlap, stale base, or base conflict; collapsed or offscreen Meshes do not
+fetch it. Report freshness follows the Git query cache through
 `useMeshOverlapReport` (dual-keyed by Mesh id and subscribed to both the Mesh
 path and effective worktree directory, with the same 5-second bus window as
 Mesh health).
