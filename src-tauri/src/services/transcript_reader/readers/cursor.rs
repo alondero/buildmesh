@@ -11,8 +11,12 @@ use std::path::{Path, PathBuf};
 
 use crate::env;
 use crate::services::transcript_reader::adapter::{LocateCtx, TranscriptAdapter};
-use crate::services::transcript_reader::readers::claude_code::parse_turns_with_text_limit;
+use crate::services::transcript_reader::readers::claude_code::{
+    parse_turns_with_text_limit, read_run_record_file,
+};
+use crate::services::transcript_reader::run_record::TranscriptRunRecord;
 use crate::services::transcript_reader::types::Parsed;
+use crate::services::transcript_reader::UnavailableReason;
 
 use super::claude_code::ClaudeCodeAdapter;
 
@@ -44,6 +48,14 @@ impl TranscriptAdapter for CursorAdapter {
         // Cursor's JSONL shape matches Claude Code's — delegate to the
         // Claude Code parser rather than duplicate `parse_turns`.
         parse_turns_with_text_limit(lines, keep, max_text)
+    }
+
+    fn run_record(
+        &self,
+        path: &Path,
+        _session_id: &str,
+    ) -> Result<TranscriptRunRecord, UnavailableReason> {
+        read_run_record_file(path)
     }
 
     fn line_has_assistant_text(&self, line: &str) -> bool {

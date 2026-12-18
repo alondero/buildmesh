@@ -36,6 +36,7 @@ import type { MeshHealth } from '../../src/types/generated/MeshHealth';
 import type { MeshGitStateBatch } from '../../src/types/generated/MeshGitStateBatch';
 import type { FileNode } from '../../src/types/generated/FileNode';
 import type { AgentHistoryEntry } from '../../src/types/generated/AgentHistoryEntry';
+import type { NodeRunRecord } from '../../src/types/generated/NodeRunRecord';
 import type { GitHubIssueFeed } from '../../src/types/generated/GitHubIssueFeed';
 import type { GitHubPullRequestFeed } from '../../src/types/generated/GitHubPullRequestFeed';
 import type { GitRepoPruneInfo } from '../../src/types/generated/GitRepoPruneInfo';
@@ -228,6 +229,29 @@ export function buildDefaultFixtures() {
     get_circuit: circuitsWithRuns[0].circuit satisfies AutopilotCircuit,
     list_circuit_runs: circuitsWithRuns[0].runs satisfies CircuitRunDetail[],
     list_agent_history: [] satisfies AgentHistoryEntry[],
+    get_node_run_record: {
+      node_id: 1,
+      status: 'running',
+      observed_at_ms: 1_796_921_137_000,
+      status_since_ms: 1_796_921_130_000,
+      session_started_at_ms: 1_796_921_110_000,
+      created_at_ms: 1_796_921_000_000,
+      change_set: { total: 3, added: 1, modified: 2, deleted: 0 },
+      commits: [{ short_sha: 'abc1234', summary: 'Preserve the redirect query string' }],
+      commits_truncated: false,
+      repository_error: null,
+      transcript: {
+        prompts: ['Inspect the circuit handoff', 'Open the pull request'],
+        commands: [
+          { command: 'npm test', kind: 'test', status: 'failed', exit_code: 1 },
+          { command: 'npm run build', kind: 'build', status: 'succeeded', exit_code: 0 },
+        ],
+        final_message: 'The handoff is ready and verified.',
+        truncated_prompts: false,
+        truncated_commands: false,
+      },
+      transcript_unavailable: null,
+    } satisfies NodeRunRecord,
     list_directory: {
       name: 'buildmesh', path: '/home/user/buildmesh', is_dir: true,
       children: [

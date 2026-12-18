@@ -1,6 +1,6 @@
-import { readProjectFiles, readAgentChanges } from './probePathReads';
+import { readProjectFiles, readAgentChanges, readAgentRunRecord } from './probePathReads';
 import { readGitPruneInfo } from './gitPruneInfo';
-import { FilesIcon, ReviewIcon, UsageIcon, MachineIcon, TokensIcon, BellIcon, WorktreesIcon, PropertiesIcon, CircuitsIcon, IssuesIcon, PullsIcon, ArchiveIcon, NotesIcon, PromptsIcon, type ProbeIcon } from '../components/Probe/probeIcons';
+import { FilesIcon, ReviewIcon, RunRecordIcon, UsageIcon, MachineIcon, TokensIcon, BellIcon, WorktreesIcon, PropertiesIcon, CircuitsIcon, IssuesIcon, PullsIcon, ArchiveIcon, NotesIcon, PromptsIcon, type ProbeIcon } from '../components/Probe/probeIcons';
 import type { ComponentType } from 'react';
 import { probeTabAdapter } from './probeTabAdapter';
 import type { ProbeLoader } from './probeResource';
@@ -96,6 +96,21 @@ export const PROBE_TAB_DEFINITIONS = {
     icon: ReviewIcon,
     ...probeTabAdapter(() => import('../components/Probe/AgentChangesTab').then(m => ({ Component: m.AgentChangesTab, load: readAgentChanges })), readAgentChanges),
     label: 'Agent Changes',
+    lens: 'agent',
+    followsSelection: true,
+    baseline: 'node-base',
+    stateful: false,
+  },
+  runRecord: {
+    discovery: { group: 'code', order: 2 },
+    command: {
+      subtitle: 'See what the focused agent did during its run',
+      keywords: ['run', 'record', 'prompts', 'commands', 'tests', 'commits', 'evidence'],
+    },
+    icon: RunRecordIcon,
+    ...probeTabAdapter(() => import('../components/Probe/AgentRunRecordTab').then(m => ({ Component: m.AgentRunRecordTab, load: readAgentRunRecord })), readAgentRunRecord),
+    label: 'Agent Run Record',
+    tooltip: 'Prompts, commands, changed files, commits and final message for the focused agent',
     lens: 'agent',
     followsSelection: true,
     baseline: 'node-base',

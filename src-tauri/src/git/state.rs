@@ -142,7 +142,20 @@ pub struct StatusSummary {
     pub deleted: usize,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BranchCommit {
+    pub short_sha: String,
+    pub summary: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct BranchCommitList {
+    pub commits: Vec<BranchCommit>,
+    pub truncated: bool,
+}
+
 pub const MAX_CHANGED_FILES: usize = 1_000;
+pub const MAX_RUN_COMMITS: usize = 100;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct StatusList {
@@ -282,6 +295,57 @@ pub fn changed_summary_at(
     let (diff, _) = diff::build_diff(&repo, &baseline, None, diff::RenameDetection::Collapse)?;
     let entries = status_stats::delta_entries(&diff);
     Ok(summarize_statuses(entries.iter().map(|entry| entry.status)))
+}
+
+pub fn commits_since_base_at(
+    host_path: &str,
+    base_ref: &str,
+) -> Result<BranchCommitList, GitQueryError> {
+    let repo = primitives::open_at(host_path).map_err(GitQueryError::Open)?;
+    let Some(head) = repo.head().ok().and_then(|head| head.peel_to_commit().ok()) else {
+        return Ok(BranchCommitList::default());
+    };
+    let Some(base) = repo
+        .revparse_single(base_ref)
+        .ok()
+        .and_then(|object| object.peel_to_commit().ok())
+    else {
+        return Ok(BranchCommitList::default());
+    };
+    let stop = repo.merge_base(head.id(), base.id()).unwrap_or(base.id());
+    let mut walk = repo.revwalk().map_err(GitQueryError::Read)?;
+    walk.push(head.id()).map_err(GitQueryError::Read)?;
+    walk.hide(stop).map_err(GitQueryError::Read)?;
+    let mut commits = Vec::new();
+    let mut truncated = false;
+    for oid in walk {
+        let oid = oid.map_err(GitQueryError::Read)?;
+        if commits.len() == MAX_RUN_COMMITS {
+            truncated = true;
+            break;
+        }
+        let commit = repo.find_commit(oid).map_err(GitQueryError::Read)?;
+        let summary = commit
+            .summary()
+            .ok()
+            .flatten()
+            .map(str::trim)
+            .filter(|summary| !summary.is_empty())
+            .map(str::to_string)
+            .or_else(|| {
+                commit
+                    .message()
+                    .ok()
+                    .and_then(|message| message.lines().next())
+                    .map(|line| line.trim().to_string())
+            })
+            .unwrap_or_default();
+        commits.push(BranchCommit {
+            short_sha: primitives::short_sha(&repo, oid),
+            summary,
+        });
+    }
+    Ok(BranchCommitList { commits, truncated })
 }
 
 /// How far the current branch is from its upstream.

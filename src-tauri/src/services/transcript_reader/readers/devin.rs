@@ -1,6 +1,10 @@
 use super::super::{
     adapter::{LocateCtx, TranscriptAdapter},
     glance::GLANCE_TURNS,
+    run_record::{
+        decoded_arguments, finish_builder, outcome_from_text, result_text, RunRecordBuilder,
+        TranscriptRunRecord,
+    },
     types::{
         cap_tool_calls, push_bounded, truncate, truncate_json_strings, Parsed, ToolCall, Turn,
         UnavailableReason, MAX_TOOL_STRING, MAX_TURN_TEXT,
@@ -48,6 +52,78 @@ impl TranscriptAdapter for DevinAdapter {
             Err(_) => return Err(UnavailableReason::Unreadable),
         };
         Ok(parse_messages(&rows, keep, MAX_TURN_TEXT))
+    }
+
+    fn run_record(
+        &self,
+        path: &Path,
+        session_id: &str,
+    ) -> Result<TranscriptRunRecord, UnavailableReason> {
+        let rows = match read_chain(
+            path,
+            session_id,
+            chain_depth(super::super::run_record::RUN_RECORD_TURNS),
+        ) {
+            Ok(ChainRows::MissingSession) => return Err(UnavailableReason::NoTranscript),
+            Ok(ChainRows::Rows(rows)) => rows,
+            Err(_) => return Err(UnavailableReason::Unreadable),
+        };
+        let mut builder = RunRecordBuilder::new();
+        let mut saw_malformed = false;
+        for raw in rows {
+            let Ok(message) = serde_json::from_str::<Value>(&raw) else {
+                saw_malformed = true;
+                continue;
+            };
+            let Some(role) = message.get("role").and_then(Value::as_str) else {
+                saw_malformed = true;
+                continue;
+            };
+            match role {
+                "system" => {}
+                "user" => {
+                    if !visible_user(&message) {
+                        continue;
+                    }
+                    if let Some(text) = message.get("content").and_then(Value::as_str) {
+                        builder.prompt(text);
+                    } else {
+                        saw_malformed = true;
+                    }
+                }
+                "assistant" => {
+                    let Some(content) = message.get("content").and_then(Value::as_str) else {
+                        saw_malformed = true;
+                        continue;
+                    };
+                    builder.assistant_text(content);
+                    if let Some(calls) = message.get("tool_calls").and_then(Value::as_array) {
+                        for call in calls {
+                            let id = call.get("id").and_then(Value::as_str);
+                            let Some(name) = call.get("name").and_then(Value::as_str) else {
+                                saw_malformed = true;
+                                continue;
+                            };
+                            let input = decoded_arguments(call.get("arguments"));
+                            builder.tool_call(id, name, &input);
+                        }
+                    }
+                }
+                "tool" => {
+                    let Some(call_id) = message.get("tool_call_id").and_then(Value::as_str) else {
+                        continue;
+                    };
+                    let text = result_text(message.get("content"));
+                    let is_error = message
+                        .get("is_error")
+                        .or_else(|| message.get("isError"))
+                        .and_then(Value::as_bool);
+                    builder.tool_result(call_id, outcome_from_text(&text, is_error));
+                }
+                _ => saw_malformed = true,
+            }
+        }
+        finish_builder(builder, saw_malformed)
     }
 
     fn last_assistant_message(

@@ -297,9 +297,9 @@ there.
 Select **Inspect** at the right of the title bar to open the inspector, and
 select it again to close it. Reopening returns to the tool you last had open.
 To choose a specific tool first, press `Ctrl + K` (or click the search field)
-and choose **Project Files**, **Agent Changes**, **Project Settings**,
-**Repository**, **GitHub Issues**, **GitHub Pull Requests**, **Circuits**,
-**Agent History**, **Notes**, **Machine Load**, or **Token Use**. Inside the open inspector,
+and choose **Project Files**, **Agent Changes**, **Agent Run Record**,
+**Project Settings**, **Repository**, **GitHub Issues**, **GitHub Pull Requests**,
+**Circuits**, **Agent History**, **Notes**, **Machine Load**, or **Token Use**. Inside the open inspector,
 the row of icons at the top switches between the tools you have opened — hover
 an icon for its name — and the grid button beside them lists every tool.
 The command palette's empty search shows compact rows with a name and
@@ -350,6 +350,16 @@ shows the working tree, while Agent Changes
 compares against HEAD or the selected repository's base merge point. Commands
 still open the exact requested view. The last Files subview is restored when
 you restart.
+
+**Agent Run Record** shows what the focused agent did during its run: the
+prompts it was given in order, the commands it ran (with test, build and lint
+commands called out and exit status where the harness transcript records one),
+the files it changed with a link to **Agent Changes**, the commits it made
+since its Base Ref, and its final message beside the last recorded test, build
+and lint results. It is read-only: it does not run verification or judge the
+work. If the harness has no readable transcript, it still shows the node's
+status, changed-file summary and commits, and says why the transcript layer is
+unavailable.
 
 **Agent History** finds lifecycle records across repositories, including
 archived nodes. Search by name, repository, branch or session, and filter by

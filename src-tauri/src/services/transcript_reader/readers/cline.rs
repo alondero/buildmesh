@@ -72,10 +72,14 @@
 //! is a non-goal here, not an oversight.
 
 use crate::services::transcript_reader::adapter::{LocateCtx, TranscriptAdapter};
+use crate::services::transcript_reader::run_record::{
+    finish_builder, outcome_from_result, result_text, RunRecordBuilder, TranscriptRunRecord,
+};
 use crate::services::transcript_reader::types::{
     cap_tool_calls, push_bounded, truncate, truncate_json_strings, Parsed, ToolCall, Turn,
     MAX_TOOL_STRING,
 };
+use crate::services::transcript_reader::UnavailableReason;
 use serde_json::Value;
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
@@ -129,6 +133,65 @@ impl TranscriptAdapter for ClineAdapter {
     ) -> Result<Parsed, super::super::UnavailableReason> {
         // This store is rewritten as one document, so byte windows cannot parse it.
         self.read_tail(path, session_id, 1)
+    }
+
+    fn run_record(
+        &self,
+        path: &Path,
+        _session_id: &str,
+    ) -> Result<TranscriptRunRecord, UnavailableReason> {
+        let file = std::fs::File::open(path).map_err(|_| UnavailableReason::Unreadable)?;
+        let document: Value = serde_json::from_reader(std::io::BufReader::new(file))
+            .map_err(|_| UnavailableReason::ShapeChanged)?;
+        if document.get("version").and_then(Value::as_i64) != Some(CLINE_MESSAGES_VERSION) {
+            return Err(UnavailableReason::ShapeChanged);
+        }
+        let messages = document
+            .get("messages")
+            .and_then(Value::as_array)
+            .ok_or(UnavailableReason::ShapeChanged)?;
+        let mut builder = RunRecordBuilder::new();
+        for message in messages {
+            if is_notice(message) {
+                continue;
+            }
+            let Some(role) = message.get("role").and_then(Value::as_str) else {
+                continue;
+            };
+            if role != "user" && role != "assistant" {
+                continue;
+            }
+            if let Some(Value::Array(blocks)) = message.get("content") {
+                for block in blocks {
+                    match block.get("type").and_then(Value::as_str) {
+                        Some("tool_use") => {
+                            let id = block.get("id").and_then(Value::as_str);
+                            let name = block.get("name").and_then(Value::as_str).unwrap_or("");
+                            let input = block.get("input").cloned().unwrap_or(Value::Null);
+                            builder.tool_call(id, name, &input);
+                        }
+                        Some("tool_result") => {
+                            if let Some(call_id) = block.get("tool_use_id").and_then(Value::as_str)
+                            {
+                                let text = result_text(block.get("content"));
+                                builder.tool_result(call_id, outcome_from_result(block, &text));
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            let text = message_text(message);
+            if role == "user" {
+                let input = unwrap_user_input(&text);
+                if !input.text.trim().is_empty() {
+                    builder.prompt(&input.text);
+                }
+            } else if !text.trim().is_empty() {
+                builder.assistant_text(&text);
+            }
+        }
+        finish_builder(builder, false)
     }
 
     fn naming_dialogue(

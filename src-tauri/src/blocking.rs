@@ -159,6 +159,7 @@ fn lane_for(label: &str) -> BlockingLane {
             | "get_github_url_for_mesh"
             | "get_mesh_git_state_batch"
             | "get_mesh_health"
+            | "get_node_run_record"
             | "get_open_pr_remote_state_for_node"
             | "git_sync"
             | "drain_pending_removals"

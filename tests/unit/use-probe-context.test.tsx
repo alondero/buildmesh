@@ -324,6 +324,7 @@ describe('useProbeContext (issue #1456)', () => {
       'properties',
       'pulls',
       'review',
+      'runRecord',
       'scratchpad',
       'sessions',
       'tokens',
@@ -344,6 +345,12 @@ describe('useProbeContext (issue #1456)', () => {
     expect(PROBE_TAB_DEFINITIONS.review).toMatchObject({
       lens: 'agent',
       baseline: 'node-base',
+    });
+    expect(PROBE_TAB_DEFINITIONS.runRecord).toMatchObject({
+      lens: 'agent',
+      baseline: 'node-base',
+      followsSelection: true,
+      stateful: false,
     });
     expect(PROBE_TAB_DEFINITIONS.properties).toMatchObject({
       lens: 'mesh',

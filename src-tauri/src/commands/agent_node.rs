@@ -278,6 +278,19 @@ pub async fn get_node_glance(
     .await
 }
 
+#[command]
+pub async fn get_node_run_record(
+    node_id: i64,
+) -> Result<crate::services::node_run_record::NodeRunRecord, String> {
+    crate::commands::run_blocking("get_node_run_record", move || {
+        crate::services::node_run_record::read_blocking(node_id).map_err(|error| match error {
+            crate::read_outcome::Unavailable::Absent => format!("Agent node {node_id} not found"),
+            other => other.to_string(),
+        })
+    })
+    .await
+}
+
 /// Get agent node by ID
 #[command]
 pub async fn get_agent_node(node_id: i64) -> Result<AgentNode, String> {

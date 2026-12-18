@@ -23,6 +23,7 @@ import { TOOL_DISCOVERY_TILES } from '../../src/components/CommandOmnibar/toolDi
 const EXPECTED_LABELS: Record<ProbeTab, string> = {
   files: 'Project Files',
   review: 'Agent Changes',
+  runRecord: 'Agent Run Record',
   usage: 'Usage',
   machine: 'Machine Load',
   tokens: 'Token Use',

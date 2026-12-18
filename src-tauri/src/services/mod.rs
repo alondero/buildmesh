@@ -42,6 +42,7 @@ pub mod mesh_setup;
 pub mod muse_sessions;
 pub mod muse_watcher;
 pub mod node_glance;
+pub mod node_run_record;
 pub mod node_usage;
 pub mod opencode_oauth;
 pub mod pool_worker;

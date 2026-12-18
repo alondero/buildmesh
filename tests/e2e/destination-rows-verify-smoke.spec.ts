@@ -15,7 +15,7 @@ const fixtures = {
 
 // Independent destination contract: navigation must not silently drop a tool.
 const destinations = [
-  ['files', 'Project Files'], ['review', 'Agent Changes'],
+  ['files', 'Project Files'], ['review', 'Agent Changes'], ['runRecord', 'Agent Run Record'],
   ['properties', 'Project Settings'], ['worktrees', 'Repository'],
   ['issues', 'GitHub Issues'], ['pulls', 'GitHub Pull Requests'],
   ['circuits', 'Circuits'], ['prompts', 'Prompts'], ['sessions', 'Agent History'],

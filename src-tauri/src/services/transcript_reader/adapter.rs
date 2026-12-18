@@ -87,6 +87,14 @@ pub(crate) trait TranscriptReader: Send + Sync {
         super::file::naming_dialogue(self, path)
     }
 
+    fn run_record(
+        &self,
+        path: &Path,
+        session_id: &str,
+    ) -> Result<super::run_record::TranscriptRunRecord, UnavailableReason> {
+        super::run_record::default_from_reader(self, path, session_id)
+    }
+
     /// Read a bounded digest window, retaining enough turns to identify availability.
     /// The dispatcher alone shapes the available/unavailable envelope.
     fn last_assistant_message(

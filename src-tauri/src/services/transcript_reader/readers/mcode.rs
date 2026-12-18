@@ -29,10 +29,15 @@ mod task_store;
 
 use crate::env;
 use crate::services::transcript_reader::adapter::{LocateCtx, TranscriptAdapter};
+use crate::services::transcript_reader::run_record::{
+    decoded_arguments, finish_builder, outcome_from_result, visit_lines, RunRecordBuilder,
+    ToolOutcome, TranscriptRunRecord,
+};
 use crate::services::transcript_reader::types::{
     cap_tool_calls, push_bounded, truncate, truncate_json_strings, Parsed, ToolCall, Turn,
     MAX_TOOL_STRING,
 };
+use crate::services::transcript_reader::UnavailableReason;
 
 /// A background task that finished without another assistant turn.
 ///
@@ -562,6 +567,92 @@ impl TranscriptAdapter for McodeAdapter {
         max_text: usize,
     ) -> Parsed {
         parse_mcode_turns_with_text_limit(lines, keep, max_text)
+    }
+
+    fn run_record(
+        &self,
+        path: &Path,
+        _session_id: &str,
+    ) -> Result<TranscriptRunRecord, UnavailableReason> {
+        let mut builder = RunRecordBuilder::new();
+        let mut saw_malformed = false;
+        visit_lines(path, |line| {
+            if line.trim().is_empty() {
+                return;
+            }
+            let Ok(record) = serde_json::from_str::<serde_json::Value>(line) else {
+                return;
+            };
+            let Some(message) = record_message(&record) else {
+                return;
+            };
+            match message_role(message) {
+                Some("user") => {
+                    if message
+                        .as_object()
+                        .is_none_or(|m| !m.contains_key("content"))
+                    {
+                        saw_malformed = true;
+                        return;
+                    }
+                    let raw = message_text(message);
+                    let text = user_text(&raw);
+                    if !text.trim().is_empty() {
+                        builder.prompt(text);
+                    }
+                }
+                Some("assistant") => {
+                    if message
+                        .as_object()
+                        .is_none_or(|m| !m.contains_key("content"))
+                    {
+                        saw_malformed = true;
+                        return;
+                    }
+                    let text = message_text(message);
+                    if !text.trim().is_empty() {
+                        builder.assistant_text(&text);
+                    }
+                    if let Some(serde_json::Value::Array(items)) =
+                        message.as_object().and_then(|m| m.get("content"))
+                    {
+                        for item in items {
+                            if item.get("type").and_then(|kind| kind.as_str()) != Some("toolCall") {
+                                continue;
+                            }
+                            let id = item.get("id").and_then(|value| value.as_str());
+                            let name = item
+                                .get("name")
+                                .and_then(|value| value.as_str())
+                                .unwrap_or("");
+                            let input = decoded_arguments(item.get("arguments"));
+                            builder.tool_call(id, name, &input);
+                        }
+                    }
+                }
+                Some("toolResult") => {
+                    let Some(call_id) = message.get("toolCallId").and_then(|value| value.as_str())
+                    else {
+                        return;
+                    };
+                    let text = message_text(message);
+                    let background = matches!(
+                        message
+                            .pointer("/details/status")
+                            .and_then(|value| value.as_str()),
+                        Some("started" | "auto_promoted" | "running")
+                    );
+                    let outcome = if background {
+                        ToolOutcome::default()
+                    } else {
+                        outcome_from_result(message, &text)
+                    };
+                    builder.tool_result(call_id, outcome);
+                }
+                _ => {}
+            }
+        })?;
+        finish_builder(builder, saw_malformed)
     }
 
     fn line_has_assistant_text(&self, line: &str) -> bool {

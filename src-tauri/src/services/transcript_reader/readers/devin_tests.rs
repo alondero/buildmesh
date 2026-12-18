@@ -378,6 +378,57 @@ fn glance_reads_the_main_chain_through_the_shared_seam() {
 }
 
 #[test]
+fn run_record_correlates_exec_commands_and_json_result_status() {
+    let (_dir, path, conn) = store();
+    session(&conn, "melodic-license", 3);
+    message(
+        &conn,
+        "melodic-license",
+        0,
+        None,
+        user("Run verify", "user", Some(true)),
+    );
+    message(
+        &conn,
+        "melodic-license",
+        1,
+        Some(0),
+        assistant("", vec![exec_call("npm run verify")]),
+    );
+    message(
+        &conn,
+        "melodic-license",
+        2,
+        Some(1),
+        json!({"role":"tool","tool_call_id":"call_exec","content":"{\"ok\":true,\"stdout\":\"pass\"}"}),
+    );
+    message(
+        &conn,
+        "melodic-license",
+        3,
+        Some(2),
+        assistant("Verification is green", vec![]),
+    );
+    let reader = dispatch("devin").expect("devin transcript reader is registered");
+    let record = reader.run_record(&path, "melodic-license").unwrap();
+    assert_eq!(record.prompts, vec!["Run verify"]);
+    assert_eq!(record.commands.len(), 1);
+    assert_eq!(record.commands[0].command, "npm run verify");
+    assert_eq!(
+        record.commands[0].kind,
+        crate::services::transcript_reader::run_record::RunCommandKind::Test
+    );
+    assert_eq!(
+        record.commands[0].status,
+        crate::services::transcript_reader::run_record::RunCommandStatus::Succeeded
+    );
+    assert_eq!(
+        record.final_message.as_deref(),
+        Some("Verification is green")
+    );
+}
+
+#[test]
 fn the_chain_query_uses_session_node_point_lookups() {
     let (_dir, _path, conn) = store();
     let mut stmt = conn

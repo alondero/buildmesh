@@ -220,8 +220,10 @@ immediately left of Zoom or the tool palette. Usage is
 Host-lens and must never display or infer a Mesh name. Machine Load is Host-lens
 but names Meshes, because it attributes machine CPU and memory to them; it
 polls only while open and visible (see [Machine Load](machine-load.md)). Project Files is
-Mesh-owned but may show a focused Agent Node's working tree; Agent Changes is
-Agent-lens and uses the node-base baseline. The `useProbeContext` hook is the
+Mesh-owned but may show a focused Agent Node's working tree; Agent Changes and
+Agent Run Record are Agent-lens and use the node-base baseline (Agent Run
+Record's transcript layer degrades like Node Digest; see
+[Agent Run Record](node-run-record.md)). The `useProbeContext` hook is the
 read seam for the shell and destination tabs: use its subject, resolved IDs,
 paths, and `hasRequiredContext` instead of reconstructing ownership from
 `selectedMeshId` or `activeNodeId`. The Probe header follows the two-row

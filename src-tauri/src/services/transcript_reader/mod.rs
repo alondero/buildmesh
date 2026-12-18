@@ -17,6 +17,7 @@ pub(crate) mod glance;
 pub(crate) mod interruption;
 mod native_completion;
 pub(crate) mod report_snapshot;
+pub mod run_record;
 #[cfg(test)]
 pub(crate) mod test_support;
 pub(crate) mod types;
@@ -27,6 +28,7 @@ pub use glance::TranscriptGlance;
 pub(crate) use native_completion::{
     read_native_turn_completion, NativeTurnCompletion, NativeTurnSnapshot,
 };
+pub use run_record::TranscriptRunRecord;
 pub(crate) use types::AssistantReport;
 pub use types::{TranscriptTail, Turn, UnavailableReason};
 // Named by the scrubbing suites, which build a synthetic tail to assert on
@@ -321,6 +323,15 @@ pub fn read_last_assistant_message_from_file(
     format: TranscriptFormat,
 ) -> TranscriptTail {
     result(reader(format).last_assistant_message(path, ""), true)
+}
+
+pub fn read_run_record(
+    format: TranscriptFormat,
+    session_id: Option<&str>,
+    node_path: &str,
+) -> Result<TranscriptRunRecord, UnavailableReason> {
+    let (path, session_id) = resolve(format, session_id, node_path)?;
+    reader(format).run_record(&path, session_id)
 }
 
 /// Read a node's [`TranscriptGlance`] through the reader that owns its

@@ -7,13 +7,15 @@
 
 use std::collections::HashMap;
 
-use super::{changed_file_list_at, changed_summary_at, summarize_statuses, Baseline};
+use super::{
+    changed_file_list_at, changed_summary_at, commits_since_base_at, summarize_statuses, Baseline,
+};
 
 fn status_at(path: &str) -> Result<super::StatusList, super::GitQueryError> {
     let repo = primitives::open_at(path).map_err(super::GitQueryError::Open)?;
     super::status_in(&repo)
 }
-use crate::env::test_helpers::{init_repo_with_commit, TestDir};
+use crate::env::test_helpers::{commit_file, init_repo_with_commit, TestDir};
 use crate::git::primitives;
 
 fn head_of(path: &str) -> (bool, Option<String>, String) {
@@ -395,6 +397,39 @@ fn the_status_list_is_bounded_by_the_ceiling() {
             .iter()
             .all(|file| (file.additions, file.deletions) == (2, 0)),
         "every row inside the window carries its exact line counts"
+    );
+}
+
+#[test]
+fn commits_since_base_lists_branch_commits_newest_first() {
+    let td = TestDir::new("state_commits_since_base");
+    let root = td.path();
+    let repo = init_repo_with_commit(root, &[("base.txt", "base\n")]);
+    let base = repo.head().unwrap().peel_to_commit().unwrap().id();
+    repo.reference("refs/remotes/origin/main", base, false, "test")
+        .unwrap();
+    let first = commit_file(&repo, root, "one.txt", "one\n");
+    let second = commit_file(&repo, root, "two.txt", "two\n");
+
+    let list = commits_since_base_at(root.to_str().unwrap(), "origin/main").unwrap();
+    assert!(!list.truncated);
+    assert_eq!(list.commits.len(), 2);
+    assert!(second.to_string().starts_with(&list.commits[0].short_sha));
+    assert!(first.to_string().starts_with(&list.commits[1].short_sha));
+    assert_eq!(list.commits[0].summary, "more");
+    assert!(
+        commits_since_base_at(root.to_str().unwrap(), "HEAD")
+            .unwrap()
+            .commits
+            .is_empty(),
+        "a base at HEAD has no branch commits"
+    );
+    assert!(
+        commits_since_base_at(root.to_str().unwrap(), "missing-ref")
+            .unwrap()
+            .commits
+            .is_empty(),
+        "an unresolvable base cannot attribute commits"
     );
 }
 

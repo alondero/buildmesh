@@ -2,6 +2,7 @@ import { _invoke } from './_invoke';
 import type { AgentNode } from '../../types/generated/AgentNode';
 import type { ArchivedAgentNode } from '../../types/generated/ArchivedAgentNode';
 import type { NodeGlance } from '../../types/generated/NodeGlance';
+import type { NodeRunRecord } from '../../types/generated/NodeRunRecord';
 import type { WorktreeCloseSafety } from '../worktreeClose';
 
 // Agent Node — renamed from `*Session` to `*AgentNode` in issue #490.
@@ -25,6 +26,9 @@ export const getAgentNode = (nodeId: number) =>
 /** What the node is doing, read on demand for the node being looked at. */
 export const getNodeGlance = (nodeId: number) =>
   _invoke<NodeGlance>('get_node_glance', { nodeId });
+
+export const getNodeRunRecord = (nodeId: number) =>
+  _invoke<NodeRunRecord>('get_node_run_record', { nodeId });
 
 export const getWorktreeCloseSafety = (nodeId: number) =>
   _invoke<WorktreeCloseSafety>('get_worktree_close_safety', { nodeId });

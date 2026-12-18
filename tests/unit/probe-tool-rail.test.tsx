@@ -359,7 +359,7 @@ describe('ProbeToolRail (ADR-0032)', () => {
     fireEvent.click(screen.getByTestId('probe-rail-all-tools'));
 
     expect(screen.getByTestId('probe-rail-all-tools').getAttribute('aria-expanded')).toBe('true');
-    expect(screen.getAllByRole('menuitemradio')).toHaveLength(14);
+    expect(screen.getAllByRole('menuitemradio')).toHaveLength(15);
     expect(screen.getByTestId('probe-tool-menu-files').getAttribute('aria-checked')).toBe('true');
     expect(screen.getByText('Code')).toBeTruthy();
     expect(screen.getByText('App-wide')).toBeTruthy();
@@ -375,7 +375,7 @@ describe('ProbeToolRail (ADR-0032)', () => {
     // tiles, and the Agent Changes tile carries the focus exception the
     // headings dropped.
     expect(screen.getByTestId('probe-tool-menu').textContent).toBe(
-      'CodeProject FilesAgent Changes'
+      'CodeProject FilesAgent ChangesAgent Run Record'
       + 'ProjectProject SettingsRepository'
       + 'GitHubGitHub IssuesGitHub Pull Requests'
       + 'AutomateCircuitsPrompts'
@@ -470,11 +470,11 @@ describe('ProbeToolRail (ADR-0032)', () => {
     expect(useUIStore.getState().probeTab).toBe('files');
 
     fireEvent.keyDown(menu, { key: 'ArrowDown' });
-    // Issue #1460 — the rail's row order follows the palette's group order
-    // (Code: files, review | Project: properties, worktrees), so one row down
-    // from `review` is the second Project tile, `worktrees`.
-    expect(screen.getByTestId('probe-tool-menu-worktrees').getAttribute('tabindex')).toBe('0');
+    expect(screen.getByTestId('probe-tool-menu-runRecord').getAttribute('tabindex')).toBe('0');
     expect(useUIStore.getState().probeTab).toBe('files');
+
+    fireEvent.keyDown(menu, { key: 'ArrowDown' });
+    expect(screen.getByTestId('probe-tool-menu-properties').getAttribute('tabindex')).toBe('0');
   });
 
   it('walks the narrow menu as a 1D list — ArrowDown reaches the adjacent tile, horizontal arrows are inert', () => {
@@ -492,8 +492,8 @@ describe('ProbeToolRail (ADR-0032)', () => {
     fireEvent.keyDown(menu, { key: 'ArrowDown' });
     expect(document.activeElement?.id).toBe('probe-rail-menu-review');
 
-    // Issue #1460 — the 1D order is the group order, so the next tile is
-    // `properties` (first Project tile), not `worktrees`.
+    fireEvent.keyDown(menu, { key: 'ArrowDown' });
+    expect(document.activeElement?.id).toBe('probe-rail-menu-runRecord');
     fireEvent.keyDown(menu, { key: 'ArrowDown' });
     expect(document.activeElement?.id).toBe('probe-rail-menu-properties');
 
@@ -505,6 +505,8 @@ describe('ProbeToolRail (ADR-0032)', () => {
     expect(useUIStore.getState().probeTab).toBe('files');
 
     // ArrowUp walks back and the column wraps at both ends.
+    fireEvent.keyDown(menu, { key: 'ArrowUp' });
+    expect(document.activeElement?.id).toBe('probe-rail-menu-runRecord');
     fireEvent.keyDown(menu, { key: 'ArrowUp' });
     expect(document.activeElement?.id).toBe('probe-rail-menu-review');
     fireEvent.keyDown(menu, { key: 'ArrowUp' });

@@ -10,9 +10,14 @@ use std::path::{Path, PathBuf};
 use crate::env;
 use crate::models::EnvType;
 use crate::services::transcript_reader::adapter::{LocateCtx, TranscriptAdapter};
+use crate::services::transcript_reader::readers::claude_code::consume_tool_results;
+use crate::services::transcript_reader::run_record::{
+    finish_builder, visit_lines, RunRecordBuilder, TranscriptRunRecord,
+};
 use crate::services::transcript_reader::types::{
     cap_tool_calls, merge_into_with_text_limit, push_bounded, truncate, Parsed, Turn,
 };
+use crate::services::transcript_reader::UnavailableReason;
 // Command Code's wire shape reuses Claude Code's content
 // primitives (same `tool_use` blocks, same `local-command-caveat`
 // synthetic wrappers). Reach the shared primitives from
@@ -43,6 +48,64 @@ impl TranscriptAdapter for CommandCodeAdapter {
         max_text: usize,
     ) -> Parsed {
         parse_commandcode_turns_with_text_limit(lines, keep, max_text)
+    }
+
+    fn run_record(
+        &self,
+        path: &Path,
+        _session_id: &str,
+    ) -> Result<TranscriptRunRecord, UnavailableReason> {
+        let mut builder = RunRecordBuilder::new();
+        let mut saw_malformed = false;
+        visit_lines(path, |line| {
+            if line.trim().is_empty() {
+                return;
+            }
+            let Ok(value) = serde_json::from_str::<serde_json::Value>(line) else {
+                return;
+            };
+            if value.get("type").and_then(|kind| kind.as_str()) != Some("message") {
+                return;
+            }
+            let Some(message) = value.get("message") else {
+                saw_malformed = true;
+                return;
+            };
+            let Some(role) = message.get("role").and_then(|role| role.as_str()) else {
+                saw_malformed = true;
+                return;
+            };
+            if role != "user" && role != "assistant" {
+                saw_malformed = true;
+                return;
+            }
+            let raw_content = message.get("content");
+            let text = concat_text_blocks(raw_content);
+            if role == "user" {
+                consume_tool_results(raw_content, &mut builder);
+                if !is_synthetic_message(&text) && !text.trim().is_empty() {
+                    builder.prompt(&text);
+                }
+                return;
+            }
+            if let Some(serde_json::Value::Array(blocks)) = raw_content {
+                for block in blocks {
+                    if block.get("type").and_then(|kind| kind.as_str()) == Some("tool_use") {
+                        let id = block.get("id").and_then(|v| v.as_str());
+                        let name = block.get("name").and_then(|v| v.as_str()).unwrap_or("");
+                        let input = block
+                            .get("input")
+                            .cloned()
+                            .unwrap_or(serde_json::Value::Null);
+                        builder.tool_call(id, name, &input);
+                    }
+                }
+            }
+            if !text.trim().is_empty() {
+                builder.assistant_text(&text);
+            }
+        })?;
+        finish_builder(builder, saw_malformed)
     }
 
     fn line_has_assistant_text(&self, line: &str) -> bool {

@@ -58,6 +58,7 @@ Supporting detail that is a current contract rather than architecture: the
 [circuits from Agent Nodes](development/agent-node-circuits.md),
 [node status observation](development/node-status-observation.md),
 [Node Glance](development/node-glance.md),
+[Agent Run Record](development/node-run-record.md),
 [coordinator read API](development/coordinator-read-api.md),
 [Android client](development/android.md), and the
 [Probe UI checklist](development/probe-ui-checklist.md).

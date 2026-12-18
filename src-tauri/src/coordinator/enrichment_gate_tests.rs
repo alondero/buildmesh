@@ -197,3 +197,35 @@ fn unwired_harness_dispatch_preserves_the_spine_and_flags_unavailable() {
         );
     }
 }
+
+#[test]
+fn scrub_run_record_masks_secrets_in_prompts_commands_and_final_message() {
+    use crate::services::transcript_reader::run_record::{
+        RunCommandKind, RunCommandStatus, RunRecordCommand,
+    };
+    use crate::services::transcript_reader::TranscriptRunRecord;
+    let record = TranscriptRunRecord {
+        prompts: vec!["use password=swordfish".to_string()],
+        commands: vec![RunRecordCommand {
+            command: "curl -H 'Authorization: Bearer abc123def456ghi789'".to_string(),
+            kind: RunCommandKind::Other,
+            status: RunCommandStatus::Unknown,
+            exit_code: None,
+        }],
+        final_message: Some(
+            "exported GITHUB_TOKEN=ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ012345".to_string(),
+        ),
+        truncated_prompts: false,
+        truncated_commands: false,
+    };
+    let scrubbed = scrub_run_record(record);
+    assert_eq!(scrubbed.prompts[0], "use password=[REDACTED]");
+    assert_eq!(
+        scrubbed.commands[0].command,
+        "curl -H 'Authorization: Bearer [REDACTED]'"
+    );
+    assert_eq!(
+        scrubbed.final_message.unwrap(),
+        "exported GITHUB_TOKEN=[REDACTED]"
+    );
+}

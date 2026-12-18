@@ -210,6 +210,38 @@ pub(crate) fn transcript_glance(
     .map(scrub_glance)
 }
 
+pub(crate) fn transcript_run_record(
+    node: &AgentNode,
+) -> Result<transcript_reader::TranscriptRunRecord, UnavailableReason> {
+    let adapter = crate::preferences::resolve_harness_provider(&node.provider).adapter();
+    if !adapter.descriptor().produces_readable_transcript {
+        return Err(UnavailableReason::Unsupported);
+    }
+    let format =
+        TranscriptFormat::for_harness(adapter.id()).ok_or(UnavailableReason::Unsupported)?;
+    transcript_reader::read_run_record(
+        format,
+        node.cli_session_id.as_deref(),
+        &transcript_dir(node),
+    )
+    .map(scrub_run_record)
+}
+
+fn scrub_run_record(
+    mut record: transcript_reader::TranscriptRunRecord,
+) -> transcript_reader::TranscriptRunRecord {
+    for prompt in &mut record.prompts {
+        *prompt = SecretScrubber::scrub(prompt);
+    }
+    for command in &mut record.commands {
+        command.command = SecretScrubber::scrub(&command.command);
+    }
+    if let Some(message) = record.final_message.as_mut() {
+        *message = SecretScrubber::scrub(message);
+    }
+    record
+}
+
 fn scrub_glance(
     mut glance: transcript_reader::TranscriptGlance,
 ) -> transcript_reader::TranscriptGlance {

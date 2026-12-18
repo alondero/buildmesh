@@ -23,10 +23,14 @@ use std::path::{Path, PathBuf};
 use crate::env;
 use crate::services::transcript_paths::{concat_text_blocks, encode_path, is_synthetic_message};
 use crate::services::transcript_reader::adapter::{LocateCtx, TranscriptAdapter};
+use crate::services::transcript_reader::run_record::{
+    finish_builder, outcome_from_result, visit_lines, RunRecordBuilder, TranscriptRunRecord,
+};
 use crate::services::transcript_reader::types::{
     cap_tool_calls, merge_into_with_text_limit, push_bounded, truncate, truncate_json_strings,
     Parsed, ToolCall, Turn, MAX_TOOL_STRING,
 };
+use crate::services::transcript_reader::UnavailableReason;
 
 /// Drop-in [`TranscriptAdapter`] for Claude Code (also the default for any
 /// unknown harness id).
@@ -71,6 +75,14 @@ impl TranscriptAdapter for ClaudeCodeAdapter {
         max_text: usize,
     ) -> Parsed {
         parse_turns_with_text_limit(lines, keep, max_text)
+    }
+
+    fn run_record(
+        &self,
+        path: &Path,
+        _session_id: &str,
+    ) -> Result<TranscriptRunRecord, UnavailableReason> {
+        read_run_record_file(path)
     }
 
     fn line_has_assistant_text(&self, line: &str) -> bool {
@@ -253,6 +265,90 @@ pub(crate) fn parse_turns_with_text_limit(
         turns: turns.into(),
         last_assistant_message,
         saw_malformed,
+    }
+}
+
+pub(crate) fn read_run_record_file(path: &Path) -> Result<TranscriptRunRecord, UnavailableReason> {
+    let mut builder = RunRecordBuilder::new();
+    let mut saw_malformed = false;
+    visit_lines(path, |line| {
+        consume_run_record_line(line, &mut builder, &mut saw_malformed);
+    })?;
+    finish_builder(builder, saw_malformed)
+}
+
+fn consume_run_record_line(line: &str, builder: &mut RunRecordBuilder, saw_malformed: &mut bool) {
+    if line.trim().is_empty() {
+        return;
+    }
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(line) else {
+        return;
+    };
+    let outer = value.get("type").and_then(|t| t.as_str());
+    if outer != Some("user") && outer != Some("assistant") {
+        return;
+    }
+    let Some(message) = value.get("message") else {
+        *saw_malformed = true;
+        return;
+    };
+    let Some(role) = message.get("role").and_then(|r| r.as_str()) else {
+        *saw_malformed = true;
+        return;
+    };
+    if role != "user" && role != "assistant" {
+        *saw_malformed = true;
+        return;
+    }
+    let raw_content = message.get("content");
+    let text = concat_text_blocks(raw_content);
+    if role == "user" {
+        consume_tool_results(raw_content, builder);
+        if !is_synthetic_message(&text) && !text.trim().is_empty() {
+            builder.prompt(&text);
+        }
+        return;
+    }
+    if let Some(serde_json::Value::Array(blocks)) = raw_content {
+        for block in blocks {
+            if block.get("type").and_then(|t| t.as_str()) == Some("tool_use") {
+                let id = block.get("id").and_then(|v| v.as_str());
+                let name = block.get("name").and_then(|v| v.as_str()).unwrap_or("");
+                let input = block
+                    .get("input")
+                    .cloned()
+                    .unwrap_or(serde_json::Value::Null);
+                builder.tool_call(id, name, &input);
+            }
+        }
+    }
+    if !text.trim().is_empty() {
+        builder.assistant_text(&text);
+    }
+}
+
+pub(crate) fn consume_tool_results(
+    content: Option<&serde_json::Value>,
+    builder: &mut RunRecordBuilder,
+) {
+    let Some(serde_json::Value::Array(blocks)) = content else {
+        return;
+    };
+    for block in blocks {
+        if block.get("type").and_then(|t| t.as_str()) != Some("tool_result") {
+            continue;
+        }
+        let Some(call_id) = block.get("tool_use_id").and_then(|v| v.as_str()) else {
+            continue;
+        };
+        let result_text = block
+            .get("content")
+            .map(|content| match content {
+                serde_json::Value::String(text) => text.clone(),
+                other => concat_text_blocks(Some(other)),
+            })
+            .unwrap_or_default();
+        builder.tool_result(call_id, outcome_from_result(block, &result_text));
     }
 }
 

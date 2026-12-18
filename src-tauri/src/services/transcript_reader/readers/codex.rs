@@ -19,10 +19,15 @@ use std::path::{Path, PathBuf};
 
 use crate::env;
 use crate::services::transcript_reader::adapter::{LocateCtx, TranscriptAdapter};
+use crate::services::transcript_reader::run_record::{
+    finish_builder, outcome_from_result, result_text, visit_lines, RunRecordBuilder,
+    TranscriptRunRecord,
+};
 use crate::services::transcript_reader::types::{
     cap_tool_calls, merge_into_with_text_limit, push_bounded, truncate, truncate_json_strings,
     Parsed, ToolCall, Turn, MAX_TOOL_STRING,
 };
+use crate::services::transcript_reader::UnavailableReason;
 
 /// Drop-in [`TranscriptAdapter`] for Codex.
 pub(crate) struct CodexAdapter;
@@ -114,6 +119,91 @@ impl TranscriptAdapter for CodexAdapter {
             }
         }
         completion
+    }
+
+    fn run_record(
+        &self,
+        path: &Path,
+        _session_id: &str,
+    ) -> Result<TranscriptRunRecord, UnavailableReason> {
+        let mut builder = RunRecordBuilder::new();
+        let mut saw_malformed = false;
+        visit_lines(path, |line| {
+            if line.trim().is_empty() {
+                return;
+            }
+            let Ok(value) = serde_json::from_str::<serde_json::Value>(line) else {
+                return;
+            };
+            let outer = value.get("type").and_then(|kind| kind.as_str());
+            if outer != Some("response_item") && outer != Some("event_msg") {
+                return;
+            }
+            let Some(payload) = value.get("payload") else {
+                saw_malformed = true;
+                return;
+            };
+            match payload.get("type").and_then(|kind| kind.as_str()) {
+                Some("message") => {
+                    let role = payload.get("role").and_then(|role| role.as_str());
+                    if matches!(role, Some("system" | "developer")) {
+                        return;
+                    }
+                    if role != Some("user") && role != Some("assistant") {
+                        saw_malformed = true;
+                        return;
+                    }
+                    let Some(content) = payload.get("content") else {
+                        saw_malformed = true;
+                        return;
+                    };
+                    let text = codex_concat_text(content);
+                    if role == Some("user") {
+                        if !is_codex_synthetic(&text) && !text.trim().is_empty() {
+                            builder.prompt(&text);
+                        }
+                    } else if !text.trim().is_empty() {
+                        builder.assistant_text(&text);
+                    }
+                }
+                Some("function_call") => {
+                    let name = payload.get("name").and_then(|n| n.as_str()).unwrap_or("");
+                    let input = codex_tool_input(payload.get("arguments"));
+                    let call_id = payload
+                        .get("call_id")
+                        .or_else(|| payload.get("callId"))
+                        .and_then(|id| id.as_str());
+                    builder.tool_call(call_id, name, &input);
+                }
+                Some("function_call_output") => {
+                    if let Some(call_id) = payload
+                        .get("call_id")
+                        .or_else(|| payload.get("callId"))
+                        .and_then(|id| id.as_str())
+                    {
+                        let text = result_text(payload.get("output"));
+                        builder.tool_result(call_id, outcome_from_result(payload, &text));
+                    }
+                }
+                Some("exec_command_end") => {
+                    if let Some(call_id) = payload
+                        .get("call_id")
+                        .or_else(|| payload.get("callId"))
+                        .or_else(|| payload.get("id"))
+                        .and_then(|id| id.as_str())
+                    {
+                        let text = payload
+                            .get("aggregated_output")
+                            .or_else(|| payload.get("output"))
+                            .map(|value| result_text(Some(value)))
+                            .unwrap_or_default();
+                        builder.tool_result(call_id, outcome_from_result(payload, &text));
+                    }
+                }
+                _ => {}
+            }
+        })?;
+        finish_builder(builder, saw_malformed)
     }
 
     fn line_has_assistant_text(&self, line: &str) -> bool {

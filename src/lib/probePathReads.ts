@@ -1,4 +1,5 @@
 import { getGitStatus, nodeChangedFiles } from './tauri/git';
+import { getNodeRunRecord } from './tauri/agentNode';
 import type { ProbeLoadContext } from './probeResource';
 
 // These reads are shared with path-invalidated clients. They must not import
@@ -9,4 +10,8 @@ export async function readProjectFiles({ activePath }: ProbeLoadContext) {
 
 export async function readAgentChanges({ nodeId }: ProbeLoadContext) {
   return nodeId == null ? null : nodeChangedFiles(nodeId);
+}
+
+export async function readAgentRunRecord({ nodeId }: ProbeLoadContext) {
+  return nodeId == null ? null : getNodeRunRecord(nodeId);
 }
