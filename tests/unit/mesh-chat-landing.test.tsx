@@ -5,7 +5,7 @@ import { sortRoster } from '../../src/components/Mesh/chat/ChatRoster';
 import { useMeshStore } from '../../src/stores/meshStore';
 import { useCompanionStore } from '../../src/stores/companionStore';
 import {
-  markRoomRead, openPullRequests, postMessage, unreadCount, updateComposer, useMeshRooms, useUnreadCount, watchMeshRooms,
+  loadRoom, markRoomRead, openPullRequests, postMessage, unreadCount, updateComposer, useMeshRooms, useUnreadCount, watchMeshRooms,
   type RoomMessage,
 } from '../../src/stores/meshRoomStore';
 import { resetPathInvalidatedCacheForTests } from '../../src/lib/pathInvalidatedCache';
@@ -13,7 +13,7 @@ import { useAgentNodeStore } from '../../src/stores/agentNodeStore';
 import { useUIStore } from '../../src/stores/uiStore';
 import { seedAgentNodes } from './helpers/seedAgentNodes';
 import { makeAgentNode } from './helpers/makeAgentNode';
-import { createFakeRoomBackend, type FakeRoomBackend } from './helpers/fakeRoomBackend';
+import { createFakeRoomBackend, ROOM_RETENTION, type FakeRoomBackend } from './helpers/fakeRoomBackend';
 import type { Mesh } from '../../src/types/generated/Mesh';
 import type { AgentNode } from '../../src/types/generated/AgentNode';
 import type { CompanionTask } from '../../src/types/generated/CompanionTask';
@@ -159,6 +159,24 @@ describe('room events', () => {
     await waitFor(() => expect(roomMessages().find(m => m.nodeId === 2)).toMatchObject({ event: 'status', status: 'running', text: 'Running' }));
     expect(roomMessages().some(m => m.nodeId === 3 && m.status === 'awaiting_input')).toBe(false);
     expect(room.postRoomMessage.mock.calls.some(([, message]) => (message as RoomMessage).status === 'awaiting_input')).toBe(false);
+  });
+
+  it('keeps the backend\'s 2,000 newest messages when a live message arrives', async () => {
+    const start = Date.now() + 60_000;
+    for (let index = 0; index < ROOM_RETENTION; index++) {
+      await backend.postRoomMessage(1, { id: `m${index}`, at: start + index, author: 'fix-terminal-blank', nodeId: 2, kind: 'node', text: `Update ${index}` }, false, []);
+    }
+    watch();
+    loadRoom(1);
+    await waitFor(() => expect(roomMessages()).toHaveLength(ROOM_RETENTION));
+
+    await act(async () => {
+      await backend.postRoomMessage(1, { id: 'live', at: start + ROOM_RETENTION, author: 'fix-terminal-blank', nodeId: 2, kind: 'node', text: 'Live update' }, false, []);
+    });
+
+    await waitFor(() => expect(roomMessages().at(-1)?.id).toBe('live'));
+    expect(roomMessages()).toHaveLength(ROOM_RETENTION);
+    expect(roomMessages()[0].id).toBe('m1');
   });
 
   it('finds each node\'s open pull request from the room\'s cards until it merges or closes', () => {

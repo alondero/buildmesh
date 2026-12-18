@@ -15,7 +15,7 @@ import type { RoomPullRequest } from '../types/generated/RoomPullRequest';
 
 export type { RoomCircuitRun, RoomEvent, RoomMessage, RoomPullRequest };
 
-const ROOM_RETENTION = 300;
+const ROOM_RETENTION = 2000;
 
 export function messageEvent(message: Pick<RoomMessage, 'id' | 'event'>): RoomEvent | undefined {
   if (message.event) return message.event;
