@@ -1151,6 +1151,7 @@ fn run_profile_startup(
     // the effect executor (spawn agent nodes, PTY injection,
     // node status, notifications).
     services::circuit_worker::start_circuit_worker(app.handle().clone());
+    services::mesh_room_activity::start(app.handle().clone());
 
     // Coordinator drive ledger GC (issue #750, item 3). One prune
     // pass every 30 minutes keeps the `coordinator_drive_prompts`

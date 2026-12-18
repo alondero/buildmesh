@@ -8,7 +8,6 @@ import { useAgentNodeStore } from './agentNodeStore';
 import { useMeshStore } from './meshStore';
 import type { AgentNode } from '../types/generated/AgentNode';
 import type { MeshRoomMessageEvent } from '../types/generated/MeshRoomMessageEvent';
-import type { OpenPr } from '../lib/tauri/github';
 import type { RoomCircuitRun } from '../types/generated/RoomCircuitRun';
 import type { RoomEvent } from '../types/generated/RoomEvent';
 import type { RoomMessage } from '../types/generated/RoomMessage';
@@ -16,7 +15,7 @@ import type { RoomPullRequest } from '../types/generated/RoomPullRequest';
 
 export type { RoomCircuitRun, RoomEvent, RoomMessage, RoomPullRequest };
 
-const ROOM_RETENTION = 300;
+const ROOM_RETENTION = 2000;
 
 export function messageEvent(message: Pick<RoomMessage, 'id' | 'event'>): RoomEvent | undefined {
   if (message.event) return message.event;
@@ -31,6 +30,7 @@ type Room = { messages: RoomMessage[]; storageError?: string };
 const emptyRoom: Room = { messages: [] };
 const storageKey = (meshId: number) => `buildmesh.mesh-chat.v1.${meshId}`;
 const readAtKey = 'buildmesh.mesh-chat.read.v1';
+const memberReadAtKey = 'buildmesh.mesh-chat.member-read.v1';
 
 function readNumberRecord(key: string): Record<number, number> {
   try {
@@ -40,6 +40,26 @@ function readNumberRecord(key: string): Record<number, number> {
     for (const [id, value] of Object.entries(parsed)) {
       const meshId = Number(id);
       if (Number.isInteger(meshId) && typeof value === 'number' && Number.isFinite(value)) record[meshId] = value;
+    }
+    return record;
+  } catch {
+    return {};
+  }
+}
+
+function readMemberReadAt(): Record<number, Record<string, number>> {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(memberReadAtKey) ?? '{}');
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const record: Record<number, Record<string, number>> = {};
+    for (const [id, value] of Object.entries(parsed)) {
+      const meshId = Number(id);
+      if (!Number.isInteger(meshId) || !value || typeof value !== 'object' || Array.isArray(value)) continue;
+      const members: Record<string, number> = {};
+      for (const [key, at] of Object.entries(value)) {
+        if (typeof at === 'number' && Number.isFinite(at)) members[key] = at;
+      }
+      record[meshId] = members;
     }
     return record;
   } catch {
@@ -58,11 +78,18 @@ function readLegacyRoom(meshId: number): RoomMessage[] {
   }
 }
 
+export const COMPANION_MEMBER_KEY = 'assistant';
+export const memberReadKey = (nodeId: number) => String(nodeId);
+
 export const useMeshRooms = create<{
   rooms: Record<number, Room>;
   readAt: Record<number, number>;
-  openPrs: Record<number, RoomPullRequest | null>;
-}>(() => ({ rooms: {}, readAt: readNumberRecord(readAtKey), openPrs: {} }));
+  memberReadAt: Record<number, Record<string, number>>;
+}>(() => ({
+  rooms: {},
+  readAt: readNumberRecord(readAtKey),
+  memberReadAt: readMemberReadAt(),
+}));
 
 export function markRoomRead(meshId: number, at: number = Date.now()): void {
   const current = useMeshRooms.getState().readAt[meshId];
@@ -74,6 +101,65 @@ export function markRoomRead(meshId: number, at: number = Date.now()): void {
   } catch {
     return;
   }
+}
+
+export function markMembersRead(meshId: number, keys: string[], at: number = Date.now()): void {
+  const state = useMeshRooms.getState();
+  const currentMesh = state.memberReadAt[meshId] ?? {};
+  let changed = false;
+  const nextMesh = { ...currentMesh };
+  for (const key of keys) {
+    const current = nextMesh[key];
+    if (current !== undefined && current >= at) continue;
+    nextMesh[key] = at;
+    changed = true;
+  }
+  if (!changed) return;
+  const memberReadAt = { ...state.memberReadAt, [meshId]: nextMesh };
+  useMeshRooms.setState({ memberReadAt });
+  try {
+    localStorage.setItem(memberReadAtKey, JSON.stringify(memberReadAt));
+  } catch {
+    return;
+  }
+}
+
+export function markMemberRead(meshId: number, key: string, at: number = Date.now()): void {
+  markMembersRead(meshId, [key], at);
+}
+
+export function seedMemberReads(meshId: number, keys: string[], at: number | undefined): void {
+  if (at === undefined) return;
+  const state = useMeshRooms.getState();
+  const currentMesh = state.memberReadAt[meshId] ?? {};
+  let changed = false;
+  const nextMesh = { ...currentMesh };
+  for (const key of keys) {
+    if (nextMesh[key] !== undefined) continue;
+    nextMesh[key] = at;
+    changed = true;
+  }
+  if (!changed) return;
+  const memberReadAt = { ...state.memberReadAt, [meshId]: nextMesh };
+  useMeshRooms.setState({ memberReadAt });
+  try {
+    localStorage.setItem(memberReadAtKey, JSON.stringify(memberReadAt));
+  } catch {
+    return;
+  }
+}
+
+export function memberUnreadCount(
+  messages: RoomMessage[],
+  readAt: number | undefined,
+  matches: (message: RoomMessage) => boolean,
+): number {
+  if (readAt === undefined) return 0;
+  let count = 0;
+  for (const message of messages) {
+    if (message.at > readAt && isNewsworthy(message) && matches(message)) count += 1;
+  }
+  return count;
 }
 
 export function isNewsworthy(message: RoomMessage): boolean {
@@ -241,94 +327,27 @@ export function postMessage(meshId: number, message: RoomMessage, options: PostO
   return inRoom(meshId, (_room, post) => post(message, options));
 }
 
-export function reportPullRequest(node: AgentNode, pr: OpenPr): Promise<void> {
-  const summary: RoomPullRequest = { number: pr.number, url: pr.url, title: pr.title, state: 'open', draft: pr.draft };
-  noteOpenPr(node.id, summary);
-  return inRoom(node.mesh_id, (room, post) => {
-    const id = `pr/${node.id}/${pr.number}`;
-    if (room.some(m => m.id === `pr-merged/${pr.number}` || m.id === `pr-closed/${pr.number}`)) return;
-    const existing = room.find(m => m.id === id);
-    if (existing?.pr && existing.pr.draft === pr.draft && existing.pr.title === pr.title) return;
-    return post({
-      id,
-      at: existing?.at ?? Date.now(),
-      author: node.name,
-      nodeId: node.id,
-      kind: 'node',
-      event: 'pr',
-      pr: summary,
-      text: `Pull request #${pr.number} is open${pr.draft ? ' (draft)' : ''}: ${pr.title} — ${pr.url}`,
-    }, { replace: true });
-  });
-}
-
-export function noteOpenPr(nodeId: number, pr: RoomPullRequest | null): void {
-  const current = useMeshRooms.getState().openPrs[nodeId];
-  if (current === pr || (current && pr && current.number === pr.number && current.draft === pr.draft && current.title === pr.title)) return;
-  if (current === null && pr === null) return;
-  useMeshRooms.setState(s => ({ openPrs: { ...s.openPrs, [nodeId]: pr } }));
-}
-
-export interface ClosedPullRequest {
-  number: number;
-  url: string;
-  title: string;
-  author: string;
-  mergedAt: string | null;
-}
-
-export function reportClosedPullRequest(meshId: number, pr: ClosedPullRequest, observedAt: number = Date.now()): Promise<void> {
-  const openCard = (id: string) => /^pr\/\d+\/\d+$/.test(id) && id.endsWith(`/${pr.number}`);
-  return inRoom(meshId, (room, post) => {
-    const opened = room.find(m => m.nodeId !== undefined && openCard(m.id));
-    const merged = pr.mergedAt !== null;
-    if (!merged && !opened) return;
-    const mergedAt = merged ? Date.parse(pr.mergedAt as string) : Number.NaN;
-    const state = merged ? 'merged' : 'closed';
-    if (opened?.nodeId !== undefined && useMeshRooms.getState().openPrs[opened.nodeId]?.number === pr.number) noteOpenPr(opened.nodeId, null);
-    return post({
-      id: `pr-${state}/${pr.number}`,
-      at: Number.isFinite(mergedAt) ? mergedAt : observedAt,
-      author: opened?.author ?? (pr.author || 'GitHub'),
-      nodeId: opened?.nodeId,
-      kind: opened ? 'node' : 'system',
-      event: 'pr',
-      pr: { number: pr.number, url: pr.url, title: pr.title, state },
-      text: `Pull request #${pr.number} ${merged ? 'merged' : 'closed without merging'}: ${pr.title} — ${pr.url}`,
-    }, { drop: openCard });
-  });
-}
-
-export function reportCircuitRun(meshId: number, run: RoomCircuitRun, at: number): Promise<void> {
-  const outcome = run.state === 'completed' ? 'completed' : run.state === 'failed' ? 'failed' : run.state;
-  return inRoom(meshId, (_room, post) => post({
-    id: `circuit/${run.runId}/${run.state}`,
-    at,
-    author: 'Circuits',
-    kind: 'system',
-    event: 'circuit',
-    circuit: run,
-    text: `Circuit run #${run.runId} ${outcome}: ${run.name}`,
-  }));
+export function openPullRequests(messages: RoomMessage[]): Record<number, RoomPullRequest> {
+  const open: Record<number, RoomPullRequest> = {};
+  for (const message of messages) {
+    if (!message.pr || message.nodeId === undefined || messageEvent(message) !== 'pr') continue;
+    if (message.pr.state === 'open') open[message.nodeId] = message.pr;
+    else if (open[message.nodeId]?.number === message.pr.number) delete open[message.nodeId];
+  }
+  return open;
 }
 
 function reportNode(node: AgentNode, previous?: AgentNode): Promise<void> {
-  const event = node.lifecycle?.status === node.status ? node.lifecycle : undefined;
-  const previousEvent = previous?.lifecycle;
-  if (previous?.status === node.status && (!event || previousEvent?.timestamp === event.timestamp)) return Promise.resolve();
+  if (node.lifecycle?.status === node.status || previous?.status === node.status) return Promise.resolve();
   return inRoom(node.mesh_id, (room, post) => {
-    const body = event?.semantic_turn?.description || event?.message || getNodeStatusConfig(node).label;
-    const choices = event?.request?.choices;
-    const text = choices?.length ? [body, ...choices.map(choice => `- ${choice}`)].join('\n') : body;
     const latest = [...room].reverse().find(m => m.nodeId === node.id && m.id.startsWith('status/'));
-    if (!event && latest?.id.endsWith(`/${node.status}`)) return;
-    const at = event ? Date.parse(event.timestamp) : Date.now();
+    if (latest?.id.endsWith(`/${node.status}`)) return;
     const request = nodeInputRequest(node);
     return post({
-      id: `status/${node.id}/${event?.timestamp ?? crypto.randomUUID()}/${node.status}`,
-      at: Number.isFinite(at) ? at : Date.now(), author: node.name, nodeId: node.id, kind: 'node', text,
+      id: `status/${node.id}/${crypto.randomUUID()}/${node.status}`,
+      at: Date.now(), author: node.name, nodeId: node.id, kind: 'node', text: getNodeStatusConfig(node).label,
       event: request ? 'question' : 'status', status: node.status,
-      ...(request ? { requestKey: request.key, ...(request.choices.length ? { choices: request.choices } : {}) } : {}),
+      ...(request ? { requestKey: request.key } : {}),
     });
   });
 }
@@ -363,6 +382,9 @@ export function watchMeshRooms() {
       const readAt = { ...useMeshRooms.getState().readAt };
       delete readAt[mesh.id];
       useMeshRooms.setState({ readAt });
+      const memberReadAt = { ...useMeshRooms.getState().memberReadAt };
+      delete memberReadAt[mesh.id];
+      useMeshRooms.setState({ memberReadAt });
       chains.delete(mesh.id);
       loads.delete(mesh.id);
       failedLoads.delete(mesh.id);
@@ -371,6 +393,7 @@ export function watchMeshRooms() {
       try {
         localStorage.removeItem(storageKey(mesh.id));
         localStorage.setItem(readAtKey, JSON.stringify(readAt));
+        localStorage.setItem(memberReadAtKey, JSON.stringify(memberReadAt));
       } catch { continue; }
     }
   });

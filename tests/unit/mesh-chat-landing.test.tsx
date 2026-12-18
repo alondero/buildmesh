@@ -1,12 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { MeshChat } from '../../src/components/Mesh/MeshChat';
-import { reportRepositoryActivity } from '../../src/components/Mesh/chat/useRoomActivity';
 import { sortRoster } from '../../src/components/Mesh/chat/ChatRoster';
 import { useMeshStore } from '../../src/stores/meshStore';
 import { useCompanionStore } from '../../src/stores/companionStore';
 import {
-  markRoomRead, postMessage, reportClosedPullRequest, reportPullRequest, unreadCount, updateComposer, useMeshRooms, useUnreadCount, watchMeshRooms,
+  loadRoom, markRoomRead, openPullRequests, postMessage, unreadCount, updateComposer, useMeshRooms, useUnreadCount, watchMeshRooms,
   type RoomMessage,
 } from '../../src/stores/meshRoomStore';
 import { resetPathInvalidatedCacheForTests } from '../../src/lib/pathInvalidatedCache';
@@ -14,7 +13,7 @@ import { useAgentNodeStore } from '../../src/stores/agentNodeStore';
 import { useUIStore } from '../../src/stores/uiStore';
 import { seedAgentNodes } from './helpers/seedAgentNodes';
 import { makeAgentNode } from './helpers/makeAgentNode';
-import { createFakeRoomBackend, type FakeRoomBackend } from './helpers/fakeRoomBackend';
+import { createFakeRoomBackend, ROOM_RETENTION, type FakeRoomBackend } from './helpers/fakeRoomBackend';
 import type { Mesh } from '../../src/types/generated/Mesh';
 import type { AgentNode } from '../../src/types/generated/AgentNode';
 import type { CompanionTask } from '../../src/types/generated/CompanionTask';
@@ -115,12 +114,6 @@ const nodes = (overrides: Partial<Record<number, Partial<AgentNode>>> = {}) => [
   makeAgentNode({ id: 4, mesh_id: 1, position: 2, name: 'shell', provider: 'terminal', status: 'idle', ...overrides[4] }),
 ];
 
-const closedPull = (number: number, mergedAt: string | null, author = 'alondero') => ({
-  number, title: `PR ${number}`, body: '', url: `${REPO}/pull/${number}`, state: 'closed', draft: false, head_ref: '', head_repo_owner: '',
-  head_repo_clone_url: '', head_sha: '', author, mergeable: null, mergeable_state: 'unknown', checks_state: null, review_decision: null,
-  ...(mergedAt ? { merged_at: mergedAt } : {}),
-});
-
 const log = () => screen.getByRole('log', { name: 'buildmesh messages' });
 const inputBox = () => screen.getByRole('textbox', { name: 'Message', exact: true }) as HTMLTextAreaElement;
 const roomMessages = () => useMeshRooms.getState().rooms[1]?.messages ?? [];
@@ -147,77 +140,88 @@ beforeEach(() => {
   openUrl.mockReset().mockResolvedValue(undefined);
   useMeshStore.setState({ meshes: [mesh], meshesById: new Map([[1, mesh]]), selectedMeshId: 1 });
   useCompanionStore.setState({ task: null, visible: false, starting: false, error: null });
-  useMeshRooms.setState({ rooms: {}, readAt: {}, openPrs: {} });
+  useMeshRooms.setState({ rooms: {}, readAt: {}, memberReadAt: {} });
   updateComposer(1, { draft: '', sending: false, error: '' });
   useUIStore.setState({ viewMode: 'chat', lastNonSingleMode: 'mesh' });
   seedAgentNodes(nodes());
   Element.prototype.scrollIntoView = vi.fn();
 });
 
+const openCard = (nodeId: number, number: number, at: number, draft = false): RoomMessage => ({
+  id: `pr/${nodeId}/${number}`, at, author: nodeId === 2 ? 'fix-terminal-blank' : 'diff-panel-refactor', nodeId, kind: 'node', event: 'pr',
+  pr: { number, url: `${REPO}/pull/${number}`, title: `PR ${number}`, state: 'open', draft }, text: `Pull request #${number} is open`,
+});
+
 describe('room events', () => {
-  it('attributes a merged pull request to the node that opened it, at the time it merged', async () => {
-    await reportPullRequest(nodes()[0], { number: 42, title: 'Fix the parser', url: `${REPO}/pull/42`, draft: false,
-      head_ref: 'fix', head_sha: '', head_repo_owner: '', head_repo_clone_url: '' });
-    expect(useMeshRooms.getState().openPrs[2]?.number).toBe(42);
-
-    await reportClosedPullRequest(1, { number: 42, title: 'Fix the parser', url: `${REPO}/pull/42`, author: 'alondero', mergedAt: '2026-12-14T09:30:00Z' });
-    await reportClosedPullRequest(1, { number: 42, title: 'Fix the parser', url: `${REPO}/pull/42`, author: 'alondero', mergedAt: '2026-12-14T09:30:00Z' });
-
-    const merged = roomMessages().filter(m => m.id === 'pr-merged/42');
-    expect(merged).toHaveLength(1);
-    expect(merged[0]).toMatchObject({ nodeId: 2, author: 'fix-terminal-blank', kind: 'node', at: Date.parse('2026-12-14T09:30:00Z'),
-      pr: { number: 42, state: 'merged' } });
-    expect(useMeshRooms.getState().openPrs[2]).toBeNull();
-    expect(roomMessages().some(m => m.id === 'pr/2/42')).toBe(false);
-
-    await reportPullRequest(nodes()[0], { number: 42, title: 'Fix the parser', url: `${REPO}/pull/42`, draft: false,
-      head_ref: 'fix', head_sha: '', head_repo_owner: '', head_repo_clone_url: '' });
-    expect(roomMessages().some(m => m.id === 'pr/2/42')).toBe(false);
-  });
-
-  it('upgrades a pull request line saved by an earlier version and credits its node with the merge', async () => {
-    await postMessage(1, { id: 'pr/2/50', at: 1000, author: 'fix-terminal-blank', nodeId: 2, kind: 'node', text: 'Pull request #50 is open: Old line' });
-    await reportPullRequest(nodes()[0], { number: 50, title: 'Old line', url: `${REPO}/pull/50`, draft: true,
-      head_ref: 'fix', head_sha: '', head_repo_owner: '', head_repo_clone_url: '' });
-    expect(roomMessages().find(m => m.id === 'pr/2/50')).toMatchObject({ at: 1000, pr: { number: 50, state: 'open', draft: true } });
-
-    await reportPullRequest(nodes()[0], { number: 50, title: 'Old line', url: `${REPO}/pull/50`, draft: false,
-      head_ref: 'fix', head_sha: '', head_repo_owner: '', head_repo_clone_url: '' });
-    expect(roomMessages().filter(m => m.id === 'pr/2/50')).toMatchObject([{ at: 1000, pr: { draft: false } }]);
-
-    await postMessage(1, { id: 'pr/3/51', at: 1000, author: 'diff-panel-refactor', nodeId: 3, kind: 'node', text: 'Pull request #51 is open: Never upgraded' });
-    await reportClosedPullRequest(1, { number: 51, title: 'Never upgraded', url: `${REPO}/pull/51`, author: 'alondero', mergedAt: '2026-12-14T09:30:00Z' });
-    expect(roomMessages().find(m => m.id === 'pr-merged/51')).toMatchObject({ nodeId: 3, kind: 'node' });
-
-    await postMessage(1, { id: 'pr/2/51', at: 1000, author: 'fix-terminal-blank', nodeId: 2, kind: 'node', text: 'Pull request #51 is open: Same branch' });
-    await reportClosedPullRequest(1, { number: 51, title: 'Never upgraded', url: `${REPO}/pull/51`, author: 'alondero', mergedAt: '2026-12-14T09:30:00Z' });
-    expect(roomMessages().map(m => m.id).filter(id => id.endsWith('/51'))).toEqual(['pr-merged/51']);
-  });
-
-  it('reports a merge nobody in the mesh opened under its GitHub author', async () => {
-    await reportClosedPullRequest(1, { number: 7, title: 'Dependabot bump', url: `${REPO}/pull/7`, author: 'dependabot', mergedAt: '2026-12-14T09:30:00Z' });
-    expect(roomMessages().find(m => m.id === 'pr-merged/7')).toMatchObject({ author: 'dependabot', kind: 'system', nodeId: undefined });
-  });
-
-  it('reports a pull request closed without merging only when one of the mesh\'s nodes raised it', async () => {
-    await reportClosedPullRequest(1, { number: 8, title: 'Someone else', url: `${REPO}/pull/8`, author: 'stranger', mergedAt: null });
-    expect(roomMessages()).toHaveLength(0);
-
-    await reportPullRequest(nodes()[1], { number: 9, title: 'Abandoned', url: `${REPO}/pull/9`, draft: false,
-      head_ref: 'x', head_sha: '', head_repo_owner: '', head_repo_clone_url: '' });
-    await reportClosedPullRequest(1, { number: 9, title: 'Abandoned', url: `${REPO}/pull/9`, author: 'alondero', mergedAt: null }, 5000);
-    expect(roomMessages().find(m => m.id === 'pr-closed/9')).toMatchObject({ nodeId: 3, at: 5000, pr: { state: 'closed' } });
-  });
-
-  it('records a question with the answers and the identity of the request', async () => {
+  it('leaves an observed status change to the desktop recorder and records one it has no observation for', async () => {
     watch();
     act(() => seedAgentNodes(nodes({ 3: { status: 'awaiting_input', lifecycle: question(3, '2026-12-14T10:00:00Z') } })));
-    await waitFor(() => {
-      const asked = roomMessages().find(m => m.nodeId === 3 && m.event === 'question');
-      expect(asked).toMatchObject({ status: 'awaiting_input', choices: ['Existing parser', 'New parser'],
-        requestKey: 'question_requested@2026-12-14T10:00:00Z', text: 'Which parser should I use?\n- Existing parser\n- New parser' });
+    await waitFor(() => expect(roomMessages().find(m => m.nodeId === 2)).toMatchObject({ event: 'status', status: 'running', text: 'Running' }));
+    expect(roomMessages().some(m => m.nodeId === 3 && m.status === 'awaiting_input')).toBe(false);
+    expect(room.postRoomMessage.mock.calls.some(([, message]) => (message as RoomMessage).status === 'awaiting_input')).toBe(false);
+  });
+
+  it('keeps the backend\'s 2,000 newest messages when a live message arrives', async () => {
+    const start = Date.now() + 60_000;
+    for (let index = 0; index < ROOM_RETENTION; index++) {
+      await backend.postRoomMessage(1, { id: `m${index}`, at: start + index, author: 'fix-terminal-blank', nodeId: 2, kind: 'node', text: `Update ${index}` }, false, []);
+    }
+    watch();
+    loadRoom(1);
+    await waitFor(() => expect(roomMessages()).toHaveLength(ROOM_RETENTION));
+
+    await act(async () => {
+      await backend.postRoomMessage(1, { id: 'live', at: start + ROOM_RETENTION, author: 'fix-terminal-blank', nodeId: 2, kind: 'node', text: 'Live update' }, false, []);
     });
-    await waitFor(() => expect(roomMessages().find(m => m.nodeId === 2)).toMatchObject({ event: 'status', status: 'running' }));
+
+    await waitFor(() => expect(roomMessages().at(-1)?.id).toBe('live'));
+    expect(roomMessages()).toHaveLength(ROOM_RETENTION);
+    expect(roomMessages()[0].id).toBe('m1');
+  });
+
+  it('finds each node\'s open pull request from the room\'s cards until it merges or closes', () => {
+    const merged: RoomMessage = { id: 'pr-merged/42', at: 30, author: 'fix-terminal-blank', nodeId: 2, kind: 'node', event: 'pr',
+      pr: { number: 42, url: `${REPO}/pull/42`, title: 'PR 42', state: 'merged' }, text: 'merged' };
+    const legacyLine: RoomMessage = { id: 'pr/3/50', at: 5, author: 'diff-panel-refactor', nodeId: 3, kind: 'node', text: 'Pull request #50 is open' };
+    expect(openPullRequests([openCard(2, 42, 10), openCard(3, 44, 20, true), legacyLine])).toEqual({
+      2: openCard(2, 42, 10).pr, 3: openCard(3, 44, 20, true).pr,
+    });
+    expect(openPullRequests([openCard(2, 42, 10), openCard(3, 44, 20), merged])).toEqual({ 3: openCard(3, 44, 20).pr });
+    expect(openPullRequests([openCard(2, 41, 10), merged])).toEqual({ 2: openCard(2, 41, 10).pr });
+  });
+
+  it('reads no transcripts, GitHub or Circuits from the window, so a hidden window polls nothing', async () => {
+    const { getNodeGlance } = await import('../../src/lib/tauri/agentNode');
+    vi.mocked(getNodeGlance).mockClear();
+    vi.useFakeTimers();
+    try {
+      render(<MeshChat />);
+      await act(async () => { await vi.advanceTimersByTimeAsync(10 * 60_000); });
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(getNodeGlance).not.toHaveBeenCalled();
+    expect(github.getOpenPrForNode).not.toHaveBeenCalled();
+    expect(github.getRepoPulls).not.toHaveBeenCalled();
+    expect(listCircuitsWithRuns).not.toHaveBeenCalled();
+  });
+
+  it('counts a node\'s finished turn in the sidebar while the chat is closed', async () => {
+    markRoomRead(1, 1000);
+    const { result } = renderHook(() => useUnreadCount(1));
+    watch();
+    await waitFor(() => expect(room.listRoomMessages).toHaveBeenCalledWith(1));
+    expect(result.current).toBe(0);
+    await act(async () => {
+      await backend.postRoomMessage(1, { id: 'transcript/2/5000', at: 5000, author: 'fix-terminal-blank', nodeId: 2, kind: 'node',
+        event: 'transcript', text: 'Repainted the terminal.' }, false, []);
+      await backend.postRoomMessage(1, openCard(3, 44, 6000), true, []);
+    });
+    await waitFor(() => expect(result.current).toBe(2));
+
+    render(<MeshChat />);
+    expect(within(log()).getByText('Repainted the terminal.')).toBeTruthy();
+    expect(within(log()).getByTestId('chat-pr-open-44')).toBeTruthy();
   });
 
   it('counts unread news, not status lines or the user\'s own messages, and nothing before the first visit', () => {
@@ -241,40 +245,6 @@ describe('room events', () => {
   });
 });
 
-describe('repository activity', () => {
-  const now = Date.parse('2026-12-14T12:00:00Z');
-
-  it('reports recent merges and finished Circuit Runs, and leaves old or running ones out', async () => {
-    github.getRepoPulls.mockResolvedValue({ items: [
-      closedPull(10, '2026-12-14T11:00:00Z'), closedPull(11, '2026-12-01T11:00:00Z'), closedPull(12, null),
-    ], completeness: { complete: true, reason: null }, next_cursor: null });
-    const run = (id: number, state: string, updated_at: string) => ({ run: { id, state, updated_at }, steps: [] });
-    listCircuitsWithRuns.mockResolvedValue([{ circuit: { name: 'Issue loop' }, runs: [
-      run(1, 'completed', '2026-12-14 10:00:00'), run(2, 'failed', '2026-12-14T09:00:00Z'), run(3, 'running', '2026-12-14T11:59:00Z'),
-      run(4, 'completed', '2026-11-01 10:00:00'),
-    ] }]);
-
-    await reportRepositoryActivity(1, () => true, now);
-
-    expect(github.getRepoPulls).toHaveBeenCalledWith(1, 'closed');
-    await waitFor(() => expect(roomMessages().map(m => m.id).sort()).toEqual(['circuit/1/completed', 'circuit/2/failed', 'pr-merged/10']));
-    expect(roomMessages().find(m => m.id === 'circuit/1/completed')?.at).toBe(Date.parse('2026-12-14T10:00:00Z'));
-  });
-
-  it('still reports Circuit Runs for a mesh with no GitHub remote', async () => {
-    github.getRepoPulls.mockRejectedValue(new Error('origin is not a GitHub repository'));
-    listCircuitsWithRuns.mockResolvedValue([{ circuit: { name: 'Issue loop' }, runs: [{ run: { id: 5, state: 'completed', updated_at: '2026-12-14T11:00:00Z' }, steps: [] }] }]);
-    await reportRepositoryActivity(1, () => true, now);
-    await waitFor(() => expect(roomMessages().map(m => m.id)).toEqual(['circuit/5/completed']));
-  });
-
-  it('drops a result that arrives after the conversation closed', async () => {
-    github.getRepoPulls.mockResolvedValue({ items: [closedPull(10, '2026-12-14T11:00:00Z')], completeness: { complete: true, reason: null }, next_cursor: null });
-    await reportRepositoryActivity(1, () => false, now);
-    expect(roomMessages()).toHaveLength(0);
-  });
-});
-
 describe('team roster', () => {
   it('puts the node waiting on the user first, then failures, then work in progress', () => {
     const order = sortRoster([
@@ -285,17 +255,93 @@ describe('team roster', () => {
   });
 
   it('shows each node with what it last said and its open pull request', async () => {
-    github.getOpenPrForNode.mockImplementation(async (nodeId: number) => ({ remote_state: 'github',
-      pr: nodeId === 2 ? { number: 42, title: 'Fix the parser', url: `${REPO}/pull/42`, draft: false, head_ref: '', head_sha: '', head_repo_owner: '', head_repo_clone_url: '' } : null }));
     render(<MeshChat />);
     await act(async () => {
       await postMessage(1, { id: 'transcript/2/a', at: Date.now(), author: 'fix-terminal-blank', nodeId: 2, kind: 'node', event: 'transcript', text: '## Done\nRepainted the terminal.' });
+      await postMessage(1, { ...openCard(2, 42, Date.now()), pr: { number: 42, title: 'Fix the parser', url: `${REPO}/pull/42`, state: 'open', draft: false } });
     });
     const team = screen.getByRole('complementary', { name: 'Mesh team' });
     const row = within(team).getByTestId('chat-roster-node-2');
     expect(within(row).getByText('Done')).toBeTruthy();
     expect((await within(row).findByRole('link', { name: /PR #42/ })).getAttribute('href')).toBe(`${REPO}/pull/42`);
-    expect(within(team).getByRole('button', { name: 'Conversation with shell' })).toBeTruthy();
+    expect(within(team).queryByRole('button', { name: 'Conversation with shell' })).toBeNull();
+    const shellRow = within(team).getByTestId('chat-roster-node-4');
+    expect(within(shellRow).getByText('Terminal')).toBeTruthy();
+    expect(within(shellRow).getByText(', cannot receive messages.')).toBeTruthy();
+    expect(within(shellRow).getByRole('button', { name: 'Open shell terminal' })).toBeTruthy();
+    expect(shellRow.querySelector('[title]')?.getAttribute('title')).toContain('Terminal nodes cannot receive messages.');
+  });
+
+  it('shows unread counts per member and clears each when that member conversation is read', async () => {
+    markRoomRead(1, 1000);
+    render(<MeshChat />);
+    const team = screen.getByRole('complementary', { name: 'Mesh team' });
+    const scroller = log();
+    Object.defineProperties(scroller, {
+      scrollHeight: { configurable: true, value: 2000 }, clientHeight: { configurable: true, value: 400 },
+      scrollTop: { configurable: true, writable: true, value: 0 },
+    });
+    fireEvent.scroll(scroller);
+    await act(async () => {
+      const at = Date.now();
+      await postMessage(1, { id: 'n2-new', at, author: 'fix-terminal-blank', nodeId: 2, kind: 'node', event: 'transcript', text: 'New from node 2' });
+      await postMessage(1, { id: 'n3-new', at: at + 1, author: 'diff-panel-refactor', nodeId: 3, kind: 'node', event: 'transcript', text: 'New from node 3' });
+      await postMessage(1, { id: 'companion-new', at: at + 2, author: 'Companion', kind: 'assistant', text: 'Companion update' });
+    });
+    expect(within(team).getByTestId('chat-roster-unread-2').textContent).toBe('1');
+    expect(within(team).getByTestId('chat-roster-unread-3').textContent).toBe('1');
+    expect(within(team).getByTestId('chat-roster-unread-companion').textContent).toBe('1');
+    expect(within(team).getByRole('button', { name: 'Conversation with fix-terminal-blank, 1 unread' })).toBeTruthy();
+
+    fireEvent.click(within(team).getByRole('button', { name: 'Conversation with fix-terminal-blank, 1 unread' }));
+    scroller.scrollTop = 1600;
+    fireEvent.scroll(scroller);
+    await waitFor(() => expect(within(team).queryByTestId('chat-roster-unread-2')).toBeNull());
+    expect(within(team).getByTestId('chat-roster-unread-3').textContent).toBe('1');
+    expect(within(team).getByTestId('chat-roster-unread-companion').textContent).toBe('1');
+
+    fireEvent.click(within(team).getByRole('button', { name: 'Conversation with diff-panel-refactor, 1 unread' }));
+    await waitFor(() => expect(within(team).queryByTestId('chat-roster-unread-3')).toBeNull());
+    expect(within(team).getByTestId('chat-roster-unread-companion').textContent).toBe('1');
+
+    fireEvent.click(within(team).getByRole('button', { name: 'Conversation with Companion, 1 unread' }));
+    await waitFor(() => expect(within(team).queryByTestId('chat-roster-unread-companion')).toBeNull());
+  });
+
+  it('opens the node conversation with the sent message and reply after sending from Needs you', async () => {
+    watch();
+    render(<MeshChat />);
+    fireEvent.click(screen.getByRole('tab', { name: /Needs you/ }));
+    expect(screen.getByRole('tab', { name: /Needs you/ }).getAttribute('aria-selected')).toBe('true');
+    fireEvent.change(inputBox(), { target: { value: '@diff-panel-refactor answer please' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(sendRoomMessage).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'diff-panel-refactor' }).getAttribute('aria-selected')).toBe('true'));
+    expect(within(log()).getByText('answer please')).toBeTruthy();
+    await act(async () => {
+      await postMessage(1, { id: 'node-reply', at: Date.now() + 1, author: 'diff-panel-refactor', nodeId: 3, kind: 'node', text: 'Reply in the node conversation' });
+    });
+    expect(within(log()).getByText('Reply in the node conversation')).toBeTruthy();
+  });
+
+  it('opens Companion with the sent message and reply after sending from Pull requests, and returns to Activity for a fan-out', async () => {
+    watch();
+    backend.setCompanion({ response: 'All six nodes are on track.' });
+    render(<MeshChat />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Pull requests' }));
+    fireEvent.change(inputBox(), { target: { value: 'How is the fleet?' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(sendRoomMessage).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'Companion' }).getAttribute('aria-selected')).toBe('true'));
+    expect(within(log()).getByText('How is the fleet?')).toBeTruthy();
+    expect(await within(log()).findByText('All six nodes are on track.')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('tab', { name: /Needs you/ }));
+    fireEvent.change(inputBox(), { target: { value: '@fix-terminal-blank @diff-panel-refactor sync up' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(sendRoomMessage).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'Activity' }).getAttribute('aria-selected')).toBe('true'));
+    expect(within(log()).getAllByText('sync up')).toHaveLength(2);
   });
 
   it('narrows the conversation to a member and sends untagged messages to them', async () => {
@@ -340,14 +386,20 @@ describe('team roster', () => {
 });
 
 describe('questions', () => {
-  function askQuestion(timestamp = '2026-12-14T10:00:00Z') {
-    act(() => seedAgentNodes(nodes({ 3: { status: 'awaiting_input', lifecycle: question(3, timestamp) } })));
+  async function askQuestion(timestamp = '2026-12-14T10:00:00Z', choices?: string[]) {
+    const asked = question(3, timestamp, choices)!;
+    act(() => seedAgentNodes(nodes({ 3: { status: 'awaiting_input', lifecycle: asked } })));
+    await act(async () => {
+      await postMessage(1, { id: `status/3/${timestamp}/awaiting_input`, at: Date.parse(timestamp), author: 'diff-panel-refactor', nodeId: 3,
+        kind: 'node', event: 'question', status: 'awaiting_input', requestKey: `question_requested@${timestamp}`, choices: asked.request!.choices,
+        text: [asked.message, ...asked.request!.choices.map(choice => `- ${choice}`)].join('\n') });
+    });
   }
 
   it('drafts a listed choice as a reply to the asking node instead of sending it', async () => {
     watch();
     render(<MeshChat />);
-    askQuestion();
+    await askQuestion();
     const card = await within(log()).findByTestId('chat-question-3');
     expect(within(card).getByText('needs an answer')).toBeTruthy();
     fireEvent.click(within(card).getByRole('button', { name: 'New parser' }));
@@ -359,10 +411,38 @@ describe('questions', () => {
     expect(sendRoomMessage).toHaveBeenCalledWith(1, 'New parser', [{ kind: 'node', nodeId: 3 }]);
   });
 
+  it('drafts an answer containing another node tag as literal text and addresses only the asking node', async () => {
+    watch();
+    render(<MeshChat />);
+    await askQuestion('2026-12-14T10:00:00Z', ['Use @fix-terminal-blank']);
+    const card = await within(log()).findByTestId('chat-question-3');
+    fireEvent.click(within(card).getByRole('button', { name: 'Use @fix-terminal-blank' }));
+    const box = inputBox() as HTMLTextAreaElement;
+    expect(box.value).toBe('@diff-panel-refactor Use \\@fix-terminal-blank');
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(sendRoomMessage).toHaveBeenCalledTimes(1));
+    expect(sendRoomMessage).toHaveBeenCalledWith(1, 'Use @fix-terminal-blank', [{ kind: 'node', nodeId: 3 }]);
+  });
+
+  it('visibly links a reply to the question it answers', async () => {
+    watch();
+    render(<MeshChat />);
+    await askQuestion();
+    const card = await within(log()).findByTestId('chat-question-3');
+    fireEvent.click(within(card).getByRole('button', { name: 'New parser' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(sendRoomMessage).toHaveBeenCalledTimes(1));
+    const quote = await within(log()).findByTestId('chat-reply-to-question');
+    expect(quote.textContent).toContain("In reply to diff-panel-refactor's question");
+    expect(quote.textContent).toContain('Which parser should I use?');
+    fireEvent.click(quote);
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+  });
+
   it('offers no answer buttons once the node has moved on', async () => {
     watch();
     render(<MeshChat />);
-    askQuestion();
+    await askQuestion();
     await within(log()).findByTestId('chat-question-3');
     act(() => seedAgentNodes(nodes({ 3: { status: 'running' } })));
     const card = within(log()).getByTestId('chat-question-3');
@@ -374,9 +454,9 @@ describe('questions', () => {
   it('keeps answer buttons off an earlier question when the node asks again', async () => {
     watch();
     render(<MeshChat />);
-    askQuestion('2026-12-14T10:00:00Z');
+    await askQuestion('2026-12-14T10:00:00Z');
     await within(log()).findByTestId('chat-question-3');
-    act(() => seedAgentNodes(nodes({ 3: { status: 'awaiting_input', lifecycle: question(3, '2026-12-14T10:05:00Z', ['Yes', 'No']) } })));
+    await askQuestion('2026-12-14T10:05:00Z', ['Yes', 'No']);
     await waitFor(() => expect(within(log()).getAllByTestId('chat-question-3')).toHaveLength(2));
     const cards = within(log()).getAllByTestId('chat-question-3');
     expect(within(cards[0]).queryByRole('button', { name: 'New parser' })).toBeNull();
@@ -400,7 +480,7 @@ describe('questions', () => {
       await postMessage(1, { id: 'a', at: Date.now(), author: 'fix-terminal-blank', nodeId: 2, kind: 'node', text: 'Unrelated update' });
     });
     expect(screen.queryByRole('button', { name: /needs you/ })).toBeNull();
-    askQuestion();
+    await askQuestion();
 
     fireEvent.click(within(screen.getByRole('list', { name: 'Mesh at a glance' })).getByRole('button', { name: /1\s*needs you/ }));
 

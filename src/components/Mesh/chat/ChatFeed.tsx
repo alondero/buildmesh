@@ -120,7 +120,39 @@ function ReplyButton({ message, context }: { message: RoomMessage; context: Chat
     className="min-h-6 rounded-md px-1.5 text-micro text-text-secondary hover:bg-bg-card-hover hover:text-text-primary">Reply</button>;
 }
 
-function MessageRow({ message, grouped, context }: { message: RoomMessage; grouped: boolean; context: ChatFeedContext }) {
+export const questionAnchorId = (messageId: string) => `chat-question-${messageId}`;
+
+export function questionReplyLinks(messages: RoomMessage[]): Map<string, RoomMessage> {
+  const pending = new Map<number, RoomMessage>();
+  const links = new Map<string, RoomMessage>();
+  for (const message of messages) {
+    if (message.kind === 'node' && messageEvent(message) === 'question' && message.nodeId !== undefined) {
+      pending.set(message.nodeId, message);
+      continue;
+    }
+    if (message.kind === 'user' && message.recipientNodeId !== undefined) {
+      const question = pending.get(message.recipientNodeId);
+      if (!question) continue;
+      links.set(message.id, question);
+      pending.delete(message.recipientNodeId);
+    }
+  }
+  return links;
+}
+
+function ReplyQuote({ question, context }: { question: RoomMessage; context: ChatFeedContext }) {
+  const summary = question.text.split('\n').find(line => line.trim())?.trim() ?? question.text;
+  return <button type="button" data-testid="chat-reply-to-question" title="Jump to the question"
+    onClick={() => { document.getElementById(questionAnchorId(question.id))?.scrollIntoView?.({ block: 'nearest' }); }}
+    className="mb-1 flex min-h-6 max-w-full flex-col items-start gap-0.5 rounded-md border-l-2 border-border-strong bg-bg-card px-2 py-1 text-left text-micro text-text-secondary hover:bg-bg-card-hover hover:text-text-primary focus-visible:outline focus-visible:outline-1 focus-visible:outline-accent-cyan">
+    <span className="font-medium text-text-primary">In reply to {context.authorName(question)}&apos;s question</span>
+    <span className="line-clamp-2 max-w-full break-words">{summary}</span>
+  </button>;
+}
+
+function MessageRow({ message, grouped, replyQuestion, context }: {
+  message: RoomMessage; grouped: boolean; replyQuestion?: RoomMessage; context: ChatFeedContext;
+}) {
   const recipient = context.recipientName(message);
   return <article className={`flex gap-3 ${grouped ? 'pt-0.5' : 'pt-2'}`}>
     {grouped ? <span aria-hidden className="w-8 shrink-0" /> : <Avatar message={message} context={context} />}
@@ -131,6 +163,7 @@ function MessageRow({ message, grouped, context }: { message: RoomMessage; group
         <Time at={message.at} />
         <ReplyButton message={message} context={context} />
       </div>}
+      {replyQuestion && <ReplyQuote question={replyQuestion} context={context} />}
       <Collapsible text={message.text}><Body message={message} context={context} /></Collapsible>
       {message.receipt && <p className="text-micro text-status-warning-strong">{message.receipt}</p>}
     </div>
@@ -183,7 +216,7 @@ function QuestionRow({ message, context }: { message: RoomMessage; context: Chat
   const offered = new Set(choices.map(choice => `- ${choice}`));
   const question = lines.filter(line => !offered.has(line)).join('\n');
   const label = !open ? 'asked' : request?.mode === 'permission' ? 'needs permission' : request?.mode === 'question' ? 'needs an answer' : 'needs you';
-  return <article data-testid={`chat-question-${message.nodeId}`} className="py-1">
+  return <article id={questionAnchorId(message.id)} data-testid={`chat-question-${message.nodeId}`} className="py-1 scroll-mt-2">
     <div className={`flex gap-3 rounded-md border px-3 py-2 ${open ? 'border-accent-amber/30 bg-accent-amber/10' : 'border-border-subtle'}`}>
       <Avatar message={message} context={context} />
       <div className="min-w-0 flex-1">
@@ -251,6 +284,7 @@ function ActivityFold({ rows, context }: { rows: Row[]; context: ChatFeedContext
 }
 
 export function ChatFeed({ messages, context, unreadSince, unreadUntil }: ChatFeedProps) {
+  const replyQuestions = questionReplyLinks(messages);
   let unreadShown = false;
   const rows: Row[] = messages.map((message, index) => {
     const previous = index > 0 ? messages[index - 1] : undefined;
@@ -283,7 +317,7 @@ export function ChatFeed({ messages, context, unreadSince, unreadUntil }: ChatFe
         : row.kind === 'question' ? <QuestionRow message={message} context={context} />
         : row.kind === 'action' && message.action ? <ChatActionCard message={message} action={message.action} decisions={context.decisions}
             nodeKnown={nodeId => { const node = context.nodeById.get(nodeId); return node !== undefined && node.status !== 'archived'; }} time={<Time at={message.at} />} />
-        : <MessageRow message={message} grouped={row.grouped} context={context} />}
+        : <MessageRow message={message} grouped={row.grouped} replyQuestion={replyQuestions.get(message.id)} context={context} />}
     </div>);
     if (fold) index = end;
   }

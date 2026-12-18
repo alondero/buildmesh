@@ -777,6 +777,28 @@ contract as the rest of the app rather than a chat product's palette:
 - **The Team list is a `@container` child**: it shows from a 56rem chat
   column and is otherwise hidden, so the conversation never drops below a
   readable measure.
+- **A send never disappears behind a filter.** Sending from **Needs you** or
+  **Pull requests** switches to the recipient's member view when there is one
+  recipient, or to **Activity** for a fan-out. A view that already shows the
+  sent message stays put. This rule is the same for every send, so the sent
+  message and its reply stay in front of the user.
+- **Drafted answers treat tags as literal text.** An answer choice containing
+  another node's `@name` is escaped in the draft and unescaped on delivery, so
+  only the node whose question card offered the choice is addressed. The
+  composer still shows the explicit `\@` escape while drafting.
+- **Unread belongs to a member.** Each Team row carries a neutral unread count
+  (never amber, which stays reserved for attention); counts clear when that
+  member's conversation is read, while the sidebar badge remains the Mesh-wide
+  count. Read markers are per device and persist with the room.
+- **Replies quote questions.** The reply to a question card carries a quiet
+  **In reply to** quote that names the asking node and jumps back to the
+  question card. This is lightweight quoting, not separate threads; quotes use
+  neutral borders and text so they never compete with an open question's amber.
+- **Terminal members are quiet.** A terminal row is muted, marked **Terminal**,
+  has no conversation/message button, and says in its tooltip and
+  screen-reader text that it cannot receive messages. Only its open-terminal
+  control stays interactive. All interactive controls in the roster and feed
+  keep the 24px minimum hit target.
 
 ### Banners and toasts
 

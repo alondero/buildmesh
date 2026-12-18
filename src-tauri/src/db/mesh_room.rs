@@ -9,7 +9,7 @@ use super::{read_conn, write_conn, SqlResult};
 #[path = "mesh_room_tests.rs"]
 mod tests;
 
-pub const ROOM_RETENTION: usize = 300;
+pub const ROOM_RETENTION: usize = 2000;
 
 pub const ROOM_MESSAGE_ID_MAX_BYTES: usize = 200;
 
@@ -180,6 +180,79 @@ pub(crate) fn room_message_inner(
         row_message,
     )
     .optional()
+}
+
+pub fn latest_room_message_with_prefix(
+    mesh_id: i64,
+    prefix: &str,
+) -> SqlResult<Option<RoomMessage>> {
+    let conn = read_conn()?;
+    conn.query_row(
+        "SELECT message_id, author, kind, text, at, node_id, recipient, recipient_node_id,
+                receipt, event, status, choices, request_key, pr, circuit, action
+         FROM mesh_room_messages
+         WHERE mesh_id = ?1 AND substr(message_id, 1, length(?2)) = ?2
+         ORDER BY at DESC, id DESC
+         LIMIT 1",
+        params![mesh_id, prefix],
+        row_message,
+    )
+    .optional()
+}
+
+pub fn meshes_with_open_pull_request_cards() -> SqlResult<Vec<i64>> {
+    let conn = read_conn()?;
+    let mut stmt = conn.prepare(
+        "SELECT DISTINCT mesh_id FROM mesh_room_messages WHERE substr(message_id, 1, 3) = 'pr/'",
+    )?;
+    let rows = stmt.query_map([], |row| row.get(0))?;
+    rows.collect()
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FinishedCircuitRun {
+    pub run_id: i64,
+    pub mesh_id: i64,
+    pub name: String,
+    pub state: String,
+    pub updated_at: String,
+}
+
+const FINISHED_CIRCUIT_RUNS: &str = "SELECT r.id, r.mesh_id, c.name, r.state, r.updated_at
+     FROM autopilot_circuit_runs r
+     JOIN autopilot_circuits c ON c.id = r.circuit_id
+     WHERE r.state IN ('completed', 'failed', 'cancelled')";
+
+fn row_finished_run(row: &rusqlite::Row<'_>) -> rusqlite::Result<FinishedCircuitRun> {
+    Ok(FinishedCircuitRun {
+        run_id: row.get(0)?,
+        mesh_id: row.get(1)?,
+        name: row.get(2)?,
+        state: row.get(3)?,
+        updated_at: row.get(4)?,
+    })
+}
+
+pub fn finished_circuit_run(run_id: i64) -> SqlResult<Option<FinishedCircuitRun>> {
+    let conn = read_conn()?;
+    conn.query_row(
+        &format!("{FINISHED_CIRCUIT_RUNS} AND r.id = ?1"),
+        params![run_id],
+        row_finished_run,
+    )
+    .optional()
+}
+
+pub fn recent_finished_circuit_runs(
+    mesh_id: i64,
+    limit: i64,
+) -> SqlResult<Vec<FinishedCircuitRun>> {
+    let conn = read_conn()?;
+    let mut stmt = conn.prepare(&format!(
+        "{FINISHED_CIRCUIT_RUNS} AND r.mesh_id = ?1 ORDER BY r.id DESC LIMIT ?2"
+    ))?;
+    let rows = stmt.query_map(params![mesh_id, limit], row_finished_run)?;
+    rows.collect()
 }
 
 pub(crate) fn delete_room_messages_for_mesh_inner(

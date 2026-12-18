@@ -26,10 +26,11 @@ function scenario() {
     { ...nodeDefaults, id: 3, mesh_id: 2, name: 'scratch', path: '/home/user/playground', status: 'idle', position: 0 },
   ];
   const repo = 'https://github.com/alondero/buildmesh';
-  const openPrs = {
-    1: { number: 3214, title: 'fix(terminal): repaint after a WebGL context loss', draft: false },
-    4: { number: 3217, title: 'test(probe): pin the 240px scroll surface', draft: true },
-  };
+  const openPrs = [
+    { nodeId: 1, author: 'fix-terminal-blank', number: 3214, title: 'fix(terminal): repaint after a WebGL context loss', draft: false, ago: 12 * minute },
+    { nodeId: 4, author: 'probe-scroll-audit', number: 3217, title: 'test(probe): pin the 240px scroll surface', draft: true, ago: 9 * minute },
+  ];
+  const openers = { 3213: { id: 5, name: 'release-notes-1.9' }, 3211: { id: 7, name: 'wsl-path-cleanup' } };
   const merged = [
     { number: 3213, title: 'docs(release): notes for 1.9.0', author: 'alondero', ago: 35 * minute, today: true },
     { number: 3211, title: 'fix(wsl): convert paths through to_host_path in the file tree', author: 'alondero', ago: 80 * minute, today: true },
@@ -38,23 +39,30 @@ function scenario() {
     { number: 3190, title: 'feat(circuits): queue reorder', author: 'alondero', ago: 30 * hour },
   ];
   const startOfToday = new Date(now).setHours(0, 0, 0, 0);
-  const pull = pr => ({
-    number: pr.number, title: pr.title, body: '', url: `${repo}/pull/${pr.number}`, state: 'closed', draft: false,
-    head_ref: `claude/pr-${pr.number}`, head_repo_owner: 'alondero', head_repo_clone_url: '', head_sha: '', author: pr.author,
-    mergeable: null, mergeable_state: 'unknown', checks_state: null, review_decision: null,
-    ...(pr.ago === undefined ? {} : { merged_at: iso(pr.today ? Math.max(startOfToday + 1, now - pr.ago) : now - pr.ago) }),
-  });
-  const run = (id, state, ago) => ({
-    run: { id, circuit_id: 101, mesh_id: 1, source_agent_node_id: null, attention_dismissed_at: null, trigger_identity: `issue:${id}`,
-      state, context_json: '{}', created_at: iso(now - ago - 10 * minute), updated_at: iso(now - ago) },
-    steps: [],
-  });
-  const circuit = { id: 101, mesh_id: 1, name: 'Issue to pull request', description: '', enabled: true, is_preset: false,
-    graph_json: '{"nodes":[],"edges":[]}', created_at: iso(now - 90 * 24 * hour), updated_at: iso(now - 90 * 24 * hour) };
+  const mergedCard = pr => {
+    const opener = openers[pr.number];
+    const url = `${repo}/pull/${pr.number}`;
+    return { id: `pr-merged/${pr.number}`, at: pr.today ? Math.max(startOfToday + 1, now - pr.ago) : now - pr.ago,
+      author: opener?.name ?? pr.author, ...(opener ? { nodeId: opener.id } : {}), kind: opener ? 'node' : 'system', event: 'pr',
+      pr: { number: pr.number, url, title: pr.title, state: 'merged' }, text: `Pull request #${pr.number} merged: ${pr.title} — ${url}` };
+  };
+  const openCard = pr => {
+    const url = `${repo}/pull/${pr.number}`;
+    return { id: `pr/${pr.nodeId}/${pr.number}`, at: now - pr.ago, author: pr.author, nodeId: pr.nodeId, kind: 'node', event: 'pr',
+      pr: { number: pr.number, url, title: pr.title, state: 'open', draft: pr.draft },
+      text: `Pull request #${pr.number} is open${pr.draft ? ' (draft)' : ''}: ${pr.title} — ${url}` };
+  };
+  const circuitCard = (id, state, ago) => ({ id: `circuit/${id}/${state}`, at: now - ago, author: 'Circuits', kind: 'system', event: 'circuit',
+    circuit: { runId: id, name: 'Issue to pull request', state }, text: `Circuit run #${id} ${state}: Issue to pull request` });
   const transcripts = {
     1: 'The blank terminal is a lost WebGL context, not a PTY problem. I now repaint on `webglcontextrestored` in `src/components/Terminal/TerminalManager.ts` and added a regression test.\n\n- Root cause: see #3141\n- Evidence: ![before and after](https://raw.githubusercontent.com/alondero/buildmesh/main/docs/assets/terminal-repaint.png)\n\nNext I am checking the same path on WSL.',
     4: 'Audited every Probe tab at 240px. Two tabs double-scroll: **Token Use** and **Machine Load**. Details in `docs/development/probe-ui-checklist.md`.',
   };
+  const transcriptCard = (nodeId, author) => ({ id: `transcript/${nodeId}/${now - 6 * minute}`, at: now - 6 * minute, author, nodeId, kind: 'node',
+    event: 'transcript', text: transcripts[nodeId] });
+  const questionCard = { id: `status/2/${question.timestamp}/awaiting_input`, at: now - 22 * minute, author: 'diff-panel-refactor', nodeId: 2,
+    kind: 'node', event: 'question', status: 'awaiting_input', requestKey: `question_requested@${question.timestamp}`, choices: question.request.choices,
+    text: [question.message, ...question.request.choices.map(choice => `- ${choice}`)].join('\n') };
   const history = [
     { id: 'status/1/seed-a/running', at: now - 5 * hour, author: 'fix-terminal-blank', nodeId: 1, kind: 'node', event: 'status', status: 'running', text: 'Running' },
     { id: 'seed-user-1', at: now - 4.6 * hour, author: 'You', kind: 'user', recipient: 'fix-terminal-blank', recipientNodeId: 1, text: 'Check whether the blank terminal is the WebGL context being dropped before you touch the PTY.' },
@@ -63,12 +71,14 @@ function scenario() {
     { id: 'prompt/seed-task', at: now - 4 * hour, author: 'You', kind: 'user', recipient: 'Companion', text: 'How are the six agents getting on?' },
     { id: 'companion/seed-task/1', at: now - 4 * hour + 20_000, author: 'Companion', kind: 'assistant',
       text: 'Four of six are making progress and nothing is waiting on you.\n\n- [fix-terminal-blank](buildmesh://node/1) has reproduced the bug\n- [release-notes-1.9](buildmesh://node/5) is drafting and expects a pull request within the hour\n- [flaky-pty-test](buildmesh://node/6) has failed twice on the same assertion; I would file an issue for it' },
-    { id: 'pr/5/3213', at: now - 3.4 * hour, author: 'release-notes-1.9', nodeId: 5, kind: 'node', event: 'pr',
-      pr: { number: 3213, url: `${repo}/pull/3213`, title: 'docs(release): notes for 1.9.0', state: 'open' }, text: 'Pull request #3213 is open: docs(release): notes for 1.9.0' },
-    { id: 'pr/7/3211', at: now - 3.3 * hour, author: 'wsl-path-cleanup', nodeId: 7, kind: 'node', event: 'pr',
-      pr: { number: 3211, url: `${repo}/pull/3211`, title: 'fix(wsl): convert paths through to_host_path in the file tree', state: 'open' }, text: 'Pull request #3211 is open' },
     { id: 'status/5/seed-c/completed', at: now - 50 * minute, author: 'release-notes-1.9', nodeId: 5, kind: 'node', event: 'status', status: 'completed', text: 'PR opened' },
     { id: 'status/6/seed-d/error', at: now - 40 * minute, author: 'flaky-pty-test', nodeId: 6, kind: 'node', event: 'status', status: 'error', text: 'Error' },
+    ...merged.map(mergedCard),
+    ...openPrs.map(openCard),
+    circuitCard(2001, 'completed', 30 * minute), circuitCard(2002, 'completed', 70 * minute), circuitCard(2003, 'failed', 95 * minute),
+    circuitCard(2004, 'completed', 2.2 * hour),
+    transcriptCard(1, 'fix-terminal-blank'), transcriptCard(4, 'probe-scroll-audit'),
+    questionCard,
   ];
   localStorage.setItem('buildmesh.mesh-chat.v1.1', JSON.stringify(history));
   localStorage.setItem('buildmesh.mesh-chat.read.v1', JSON.stringify({ 1: now - 3 * hour }));
@@ -79,23 +89,6 @@ function scenario() {
   mock.on('get_mesh_health', null);
   mock.on('companion_get_active_task', null);
   mock.on('get_github_url_for_mesh', ({ meshId }) => meshId === 1 ? repo : null);
-  mock.on('get_open_pr_for_node', ({ nodeId }) => ({
-    remote_state: 'github',
-    pr: openPrs[nodeId] ? { ...openPrs[nodeId], url: `${repo}/pull/${openPrs[nodeId].number}`, head_ref: `claude/node-${nodeId}`, head_sha: '', head_repo_owner: '', head_repo_clone_url: '' } : null,
-  }));
-  mock.on('get_node_glance', ({ nodeId }) => ({
-    node_id: nodeId, status: 'running', observed_at_ms: now - 6 * minute, status_since_ms: null, session_started_at_ms: null, created_at_ms: 0,
-    transcript_unavailable: null,
-    transcript: transcripts[nodeId] ? { last_prompt: 'go', last_message: transcripts[nodeId], message_after_prompt: true, activity: [], tool_calls_since_prompt: 3, updated_at_ms: now - 6 * minute } : null,
-  }));
-  mock.on('get_repo_pulls', ({ meshId, state }) => ({
-    items: meshId === 1 && state === 'closed' ? [...merged.map(pull), pull({ number: 3150, title: 'spike: abandoned approach', author: 'someone-else' })] : [],
-    completeness: { complete: true, reason: null }, next_cursor: null,
-  }));
-  mock.on('list_circuits_with_runs', ({ meshId }) => meshId === 1 ? [{ circuit, runs: [
-    run(2001, 'completed', 30 * minute), run(2002, 'completed', 70 * minute), run(2003, 'failed', 95 * minute),
-    run(2004, 'completed', 2.2 * hour), run(2005, 'running', 5 * minute),
-  ] }] : []);
   const rooms = new Map();
   const listRoom = meshId => [...(rooms.get(meshId) ?? [])].sort((a, b) => a.at - b.at);
   const emitRoom = (meshId, message, dropped) => mock.emit('mesh-room-message', { meshId, message, dropped });
@@ -118,9 +111,9 @@ function scenario() {
     const existing = messages.findIndex(m => m.id === message.id);
     if (existing !== -1) messages.splice(existing, 1);
     messages.push(message);
-    if (messages.length > 300) {
+    if (messages.length > 2000) {
       messages.sort((a, b) => b.at - a.at);
-      messages.length = 300;
+      messages.length = 2000;
     }
     rooms.set(meshId, messages);
     emitRoom(meshId, message, dropped);

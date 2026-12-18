@@ -29,8 +29,11 @@ React surfaces read that answer through `useScope` (`src/hooks/useScope.ts`). Th
   more typed entry: the backend records `action/<task>/<step>` with a
   `RoomAction` and replaces that same message as the action is proposed, run
   and settled, and `ChatActionCard` offers Confirm and Cancel only while the
-  live Companion task with that id is waiting. `useRoomActivity` feeds it
-  while the conversation is on screen; `buildDigest` in
+  live Companion task with that id is waiting. The backend recorder
+  (`services/mesh_room_activity.rs`) writes it whether or not the
+  conversation is on screen. The renderer reads no transcripts, GitHub or
+  Circuits for it (`tests/unit/mesh-chat-landing.test.tsx`) and only adds a
+  status line for a change no lifecycle event observed; `buildDigest` in
   `src/lib/meshChatDigest.ts` is the one definition of "what happened since",
   shared by the recap card and the header's merged-today count. Merges come
   from the closed pull request feed's `merged_at`, because that feed reports
