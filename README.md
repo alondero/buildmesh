@@ -8,18 +8,43 @@
 Run AI coding agents side by side in persistent terminals, with Git worktrees keeping their changes apart.
 If you use Claude Code / Antigravity / OpenCode from your shell and find yourself `tmux`-ing, copy-pasting between tabs, or losing context when a long-running agent restarts — Buildmesh is what that should look like.
 
+## Download
+
+Get the latest installer from the [GitHub Releases page](https://github.com/alondero/buildmesh/releases/latest), then choose the file for your computer:
+
+| Your computer | Recommended download | Also available |
+|---|---|---|
+| Windows 10/11 (x64) | [**Windows installer (EXE)**](https://github.com/alondero/buildmesh/releases/latest) — `Buildmesh_<version>_x64-setup.exe`. Recommended for most people: the smallest download and a per-user install. | [Windows MSI](https://github.com/alondero/buildmesh/releases/latest) — `Buildmesh_<version>_x64_en-US.msi`, for managed deployment or a per-machine install. |
+| Mac with Apple Silicon (M1 or newer) | [**Apple Silicon DMG**](https://github.com/alondero/buildmesh/releases/latest) — `Buildmesh_<version>_aarch64.dmg`. Early access; drag **Buildmesh** to Applications. | |
+| Mac with Intel | [**Intel DMG**](https://github.com/alondero/buildmesh/releases/latest) — `Buildmesh_<version>_x64.dmg`. Early access; drag **Buildmesh** to Applications. | |
+
+**Which Mac do I have?** Open the Apple menu → **About This Mac**. A **Chip** row naming Apple M1, M2, M3, or newer means Apple Silicon; a **Processor** row naming Intel means an Intel Mac.
+
+macOS builds are early access. The app is ad-hoc signed without an Apple Developer ID certificate or notarization, so Gatekeeper approval is expected on first launch — see [SmartScreen & Gatekeeper warnings](#smartscreen--gatekeeper-warnings). The in-app updater checks a minisign signature before installing an update; that protects update integrity, not Apple publisher identity. To check a download, get the matching `SHA256SUMS*` manifest from the same release and compare its digest with the matching row in the manifest; full steps and limitations are under [Install Buildmesh](#install-buildmesh).
+
+## First success path
+
+Already have an agent CLI installed and signed in? Reach your first reviewed change in five steps:
+
+1. **Install Buildmesh** from [Download](#download) above.
+2. **Open a repository.** Choose **New mesh**, then **Open folder** for a repository already on disk or **Clone from GitHub** to clone one. With isolated worktrees on, each Agent Node gets its own working copy and branch.
+3. **Select your agent.** Choose an installed, signed-in agent from the spawn menu and create an Agent Node with `Ctrl+T` (`Cmd+T` on macOS). Buildmesh detects CLIs installed on the host or in WSL; sign in inside the runtime you use. If you do not have an agent CLI yet, follow [Install and authenticate a harness](docs/user-guide.md#install-and-authenticate-a-harness) and the [first-run prerequisites](#first-run-prerequisites) first — the plain `Terminal` harness works without one.
+4. **Give it a real task.** Enter a focused task in the node's terminal and watch its status; an attention badge means the agent needs your input.
+5. **Inspect the changes.** Use the **File Tree** or **Changed Files** panel to review the diff, then commit or create a pull request once you are happy with the worktree.
+
+For the full walkthrough, including project settings and clone progress, see [Your first session](docs/user-guide.md#your-first-session). [Troubleshooting](docs/troubleshooting.md) covers common setup and runtime problems.
+
+## See it in action
+
 | Agent grid | Spawn menu | Changed files |
 |---|---|---|
 | [![Coding sessions side by side in the Buildmesh grid](docs/media/v1.4.0/grid.png)](docs/media/v1.4.0/grid.png) | [![Choose an installed agent CLI from the Buildmesh spawn menu](docs/media/v1.4.0/spawn-menu.png)](docs/media/v1.4.0/spawn-menu.png) | [![Inspect changed files and a Git diff in Buildmesh](docs/media/v1.4.0/changed-files.png)](docs/media/v1.4.0/changed-files.png) |
 
-Buildmesh is a Tauri desktop app for orchestrating multiple AI coding agents — **Claude Code, Codex, Antigravity, OpenCode 2, Cursor, Grok Code, Kimi Code, MiniMax Code, DeepSeek Harness, Command Code, Freebuff, Cline, Meta Muse, Perch, Devin**, and a plain **Terminal** harness — across multiple meshes at the same time. It runs each agent as a durable process in a persistent xterm.js terminal, isolates work via Git worktrees, and exposes a tiled grid view so you can orchestrate them all at once.
+From left to right: run agents side by side in isolated worktrees, start one from the installed and signed-in harness menu, then review its changed files and diff before integrating.
 
 ![30-second walkthrough of Buildmesh](docs/media/v1.4.0/buildmesh-demo.webp)
 
-[Watch the full-resolution video](docs/media/v1.4.0/buildmesh-demo.mp4) · [Start here / how to report](https://github.com/alondero/buildmesh/discussions/2251)
-
-[![Build](https://github.com/alondero/buildmesh/actions/workflows/build.yml/badge.svg)](https://github.com/alondero/buildmesh/actions/workflows/build.yml)
-[![Latest release](https://img.shields.io/github/v/release/alondero/buildmesh?display_name=tag)](https://github.com/alondero/buildmesh/releases/latest)
+[Watch the full-resolution video](docs/media/v1.4.0/buildmesh-demo.mp4) — open a repository, run an agent in its own worktree, and review its changes before you integrate them. Questions or feedback? [Start here / how to report](https://github.com/alondero/buildmesh/discussions/2251).
 
 ## Start here
 
@@ -28,22 +53,47 @@ Buildmesh is a Tauri desktop app for orchestrating multiple AI coding agents —
 - **Contributors:** read the [developer guide](docs/development/README.md) and [contribution contract](CONTRIBUTING.md).
 - **Maintainers:** use the [release guide](docs/development/releasing.md), [release notes](docs/releases/README.md), and [documentation standards](docs/documentation-standards.md).
 
-### Download
+## Features
 
-Grab the latest installer from the [GitHub Releases page](https://github.com/alondero/buildmesh/releases/latest). Each release publishes **two** Windows installers (pick whichever you prefer) and **two** macOS DMGs. macOS builds are early access; choose the artifact for your Mac's processor:
+Buildmesh is a Tauri desktop app for orchestrating multiple AI coding agents — **Claude Code, Codex, Antigravity, OpenCode 2, Cursor, Grok Code, Kimi Code, MiniMax Code, DeepSeek Harness, Command Code, Freebuff, Cline, Meta Muse, Perch, Devin**, and a plain **Terminal** harness — across multiple meshes at the same time. It runs each agent as a durable process in a persistent xterm.js terminal, isolates work via Git worktrees, and exposes a tiled grid view so you can orchestrate them all at once.
 
-| File | Platform | Format | Notes |
-|---|---|---|---|
-| `Buildmesh_<version>_x64-setup.exe` | Windows x64 | NSIS `.exe` | Smallest download; per-user install. |
-| `Buildmesh_<version>_x64_en-US.msi` | Windows x64 | Windows Installer `.msi` | MSI deployment; per-machine install. |
-| `Buildmesh_<version>_aarch64.dmg` | macOS Apple Silicon | `.dmg` | Early-access build for arm64 Macs; drag **Buildmesh** to Applications. |
-| `Buildmesh_<version>_x64.dmg` | macOS Intel | `.dmg` | Early-access build for Intel Macs; drag **Buildmesh** to Applications. |
+### Multi-agent orchestration
+- **Sixteen harnesses, one workflow**: Claude Code, Codex, Antigravity, OpenCode 2, Grok Code, Cursor, Kimi Code, MiniMax Code, DeepSeek Harness, Command Code, Freebuff, Cline, Meta Muse, Perch, Devin, and a plain `Terminal` harness — switch harnesses per Agent Node. Some harnesses pair with a *Model Provider* (Anthropic, MiniMax, Kimi) so each Agent Node can carry live quota / balance widgets; custom Claude-compatible endpoints attach as proxied providers.
+- **Multi-mesh workspaces**: open several meshes side by side. Each mesh is its own grid of agent terminals.
+- **Tiled grid view**: split each mesh into a 1–6 pane grid. Layouts are saved per mesh.
+- **Persistent terminals**: agents run as durable background processes and their PTY state survives mesh and pane switches. Quitting the app prompts you to confirm when there are non-resumable sessions; on relaunch anything still running is restored automatically and anything suspended shows up in the Resume menu. The plain `Terminal` harness and any harness that hasn't yet captured a session id are **non-resumable** — exiting loses their progress.
+- **Git worktree isolation**: every agent node gets its own worktree branch, so concurrent agents on the same repo never collide.
 
-The `.app.tar.gz` updater archives, rather than the DMGs, ship with `.sig` files used by the **in-app updater**. SHA-256 checksum manifests cover the downloadable DMGs and updater archives: `SHA256SUMS.txt` (Windows), `SHA256SUMS-macos-aarch64.txt`, and `SHA256SUMS-macos-x86_64.txt` (macOS).
+### Productivity
+- **Attention hook**: agents raise a notification when they need your input. Buildmesh listens for `idle_prompt` events on the Claude Code side and surfaces a "needs input" badge in the sidebar — no polling, no timers.
+- **Auto-named nodes**: nodes spawned from an issue, a pull request, or an Autopilot Circuit are named after it straight away (e.g. `gh123-fix-login`); other agent nodes with readable conversations are auto-named from their initial task (LLM-generated slug) so a 10-agent swarm stays readable.
+- **Session resume**: surviving processes and stored `cli_session_id`s mean a restart resumes where you left off. Crash recovery marks `Running` nodes as `Suspended` on startup.
+- **Build & run**: per-mesh build/run commands with auto-detection for Rust, Node, Tauri, JVM, Go, and Python projects.
+- **Terminal zoom slider**: a *Zoom* button in the title bar opens a text-size slider for every terminal pane (agent and build/run alike). It stays in step with the `Ctrl/Cmd +` / `Ctrl/Cmd -` / `Ctrl/Cmd 0` shortcuts and the `Ctrl`/`Cmd` + mouse-wheel gesture, and your chosen size is remembered across launches.
 
-## Install Buildmesh
+### Visibility & review
+- **Notifications**: the bell immediately left of Zoom opens a resizable side panel with worktree problems first and recent toast history below. Toasts stay reviewable after dismissal. Choose Resolve to inspect or retry a blocked worktree cleanup; failures no longer interrupt you with a modal. Mark all read and Clear read keep unresolved problems visible.
+- **File explorer with inline diff**: per-mesh and per-node file trees with line-addition/deletion counts and a side-by-side diff viewer.
+- **Changed Files panel**: aggregated view of modified files across the whole mesh.
+- **Mesh-level PR creation**: uncommitted-changes indicator + `gh pr create` from Mesh Properties.
+- **GitHub Issues integration**: triage, view, and spawn an agent on an issue without leaving the app.
+- **Accounts & Usage panel**: per-provider quota tracking for the providers that expose a usage endpoint.
+
+### Power features
+- **Remote access**: pair a phone over HTTPS with a single-use QR code or pairing code. The browser remembers its device session and reconnects automatically; revoke individual phones in Authorized Devices. Disabling LAN access closes active remote connections. WebSocket PTY relay streams terminals to your phone, with port fallback (1992→1993→1994).
+- **Native Android client**: manage agents, capture tasks, triage issues and their labels (including Autopilot tags), start agents from a mesh, an issue or a pull request with the same launch menu as the desktop, browse archives, pull lists down to refresh them, inspect diffs, create pull requests and use live terminals. Pair with the desktop QR; device credentials are encrypted on the phone. A signed `Buildmesh_<version>_android.apk` is published on each [release](https://github.com/alondero/buildmesh/releases) next to the Windows installers — download and sideload it, or [build one yourself](docs/development/android.md#build-and-install).
+- **AI context portability**: share `CLAUDE.md`, `.claude/skills`, and friends with Codex, OpenCode, and Antigravity via `AGENTS.md` + `.agents/skills` git symlinks — no per-provider duplication.
+- **Dev / Stable side-by-side profiles**: run an in-development build (`buildmesh-dev`) without interrupting the stable hub you orchestrate agents from.
+
+## Reference
+
+Reference details for installation, supported platforms, security limits, keyboard shortcuts, and the stack.
+
+### Install Buildmesh
 
 Buildmesh ships as a Windows installer or a macOS `.dmg` through GitHub Releases. The macOS download is free and does not require an Apple Developer membership. Each release publishes an updater feed, and the app's in-app updater checks a minisign signature before installing an update. That signature protects update integrity; it does not identify Buildmesh as an Apple-trusted publisher. macOS apps are signed ad hoc, without an Apple Developer ID certificate or notarization, so Gatekeeper approval is expected on first launch.
+
+The `.app.tar.gz` updater archives, rather than the DMGs, ship with `.sig` files used by the **in-app updater**. SHA-256 checksum manifests cover the downloadable DMGs and updater archives: `SHA256SUMS.txt` (Windows), `SHA256SUMS-macos-aarch64.txt`, and `SHA256SUMS-macos-x86_64.txt` (macOS).
 
 On macOS, open the downloaded DMG, drag **Buildmesh** to **Applications**, then eject the disk image. Launch Buildmesh from Finder or Dock. Follow [Apple's current steps for opening an app from an unidentified developer](https://support.apple.com/guide/mac-help/open-a-mac-app-from-an-unknown-developer-mh40616/mac) if Gatekeeper blocks it. Do not turn off Gatekeeper globally. The [Tauri ad-hoc signing guidance](https://v2.tauri.app/distribute/sign/macos/#ad-hoc-signing) explains what this signature does and does not establish.
 
@@ -53,9 +103,9 @@ To check the download, get the matching `SHA256SUMS-macos-aarch64.txt` or `SHA25
 
 | Platform | Status | How to get it |
 |---|---|---|
-| **Windows 10/11** (x64) | **Early access** — installer shipped on every tag. | Download from the Releases page above. |
+| **Windows 10/11** (x64) | **Early access** — installer shipped on every tag. | Download from the [latest release](https://github.com/alondero/buildmesh/releases/latest). |
 | **WSL2** (hybrid Windows/WSL mode) | **Early access** on Windows 10/11 hosts — Linux agents run inside WSL2, the Windows-side backend drives the UI. | Install Windows first, then enable WSL2 from Mesh settings. |
-| macOS (Apple Silicon + Intel) | **Early access** — native DMGs and updater metadata are published for both architectures. Downloaded-app installation, Gatekeeper/Finder launch, CLI workflows, session resume, and in-app updates still need native Mac runtime evidence; no minimum macOS version is claimed from compilation alone. | Download the `.dmg` matching your Mac from the Releases page above, install it in Applications, then use Apple's approval steps if Gatekeeper blocks first launch. |
+| macOS (Apple Silicon + Intel) | **Early access** — native DMGs and updater metadata are published for both architectures. Downloaded-app installation, Gatekeeper/Finder launch, CLI workflows, session resume, and in-app updates still need native Mac runtime evidence; no minimum macOS version is claimed from compilation alone. | Download the `.dmg` matching your Mac from the [latest release](https://github.com/alondero/buildmesh/releases/latest), install it in Applications, then use Apple's approval steps if Gatekeeper blocks first launch. |
 | Linux (Ubuntu) | **Preview** — no release artifacts yet; the bundle compiles in CI. | [Build from source](#build-from-source). |
 
 ### First-run prerequisites
@@ -127,37 +177,7 @@ To upgrade manually on Windows, install the new `.msi` or `-setup.exe` over the 
 - **Question / "how do I…"** — open a [GitHub Discussion](https://github.com/alondero/buildmesh/discussions) (or an issue with no template).
 - **Security vulnerability** — **do not** file a public issue; report privately through [GitHub Security Advisories](https://github.com/alondero/buildmesh/security/advisories/new). See [`SECURITY.md`](SECURITY.md) for the supported-versions policy and response timeline.
 
-## Features
-
-### Multi-agent orchestration
-- **Sixteen harnesses, one workflow**: Claude Code, Codex, Antigravity, OpenCode 2, Grok Code, Cursor, Kimi Code, MiniMax Code, DeepSeek Harness, Command Code, Freebuff, Cline, Meta Muse, Perch, Devin, and a plain `Terminal` harness — switch harnesses per Agent Node. Some harnesses pair with a *Model Provider* (Anthropic, MiniMax, Kimi) so each Agent Node can carry live quota / balance widgets; custom Claude-compatible endpoints attach as proxied providers.
-- **Multi-mesh workspaces**: open several meshes side by side. Each mesh is its own grid of agent terminals.
-- **Tiled grid view**: split each mesh into a 1–6 pane grid. Layouts are saved per mesh.
-- **Persistent terminals**: agents run as durable background processes and their PTY state survives mesh and pane switches. Quitting the app prompts you to confirm when there are non-resumable sessions; on relaunch anything still running is restored automatically and anything suspended shows up in the Resume menu. The plain `Terminal` harness and any harness that hasn't yet captured a session id are **non-resumable** — exiting loses their progress.
-- **Git worktree isolation**: every agent node gets its own worktree branch, so concurrent agents on the same repo never collide.
-
-### Productivity
-- **Attention hook**: agents raise a notification when they need your input. Buildmesh listens for `idle_prompt` events on the Claude Code side and surfaces a "needs input" badge in the sidebar — no polling, no timers.
-- **Auto-named nodes**: nodes spawned from an issue, a pull request, or an Autopilot Circuit are named after it straight away (e.g. `gh123-fix-login`); other agent nodes with readable conversations are auto-named from their initial task (LLM-generated slug) so a 10-agent swarm stays readable.
-- **Session resume**: surviving processes and stored `cli_session_id`s mean a restart resumes where you left off. Crash recovery marks `Running` nodes as `Suspended` on startup.
-- **Build & run**: per-mesh build/run commands with auto-detection for Rust, Node, Tauri, JVM, Go, and Python projects.
-- **Terminal zoom slider**: a *Zoom* button in the title bar opens a text-size slider for every terminal pane (agent and build/run alike). It stays in step with the `Ctrl/Cmd +` / `Ctrl/Cmd -` / `Ctrl/Cmd 0` shortcuts and the `Ctrl`/`Cmd` + mouse-wheel gesture, and your chosen size is remembered across launches.
-
-### Visibility & review
-- **Notifications**: the bell immediately left of Zoom opens a resizable side panel with worktree problems first and recent toast history below. Toasts stay reviewable after dismissal. Choose Resolve to inspect or retry a blocked worktree cleanup; failures no longer interrupt you with a modal. Mark all read and Clear read keep unresolved problems visible.
-- **File explorer with inline diff**: per-mesh and per-node file trees with line-addition/deletion counts and a side-by-side diff viewer.
-- **Changed Files panel**: aggregated view of modified files across the whole mesh.
-- **Mesh-level PR creation**: uncommitted-changes indicator + `gh pr create` from Mesh Properties.
-- **GitHub Issues integration**: triage, view, and spawn an agent on an issue without leaving the app.
-- **Accounts & Usage panel**: per-provider quota tracking for the providers that expose a usage endpoint.
-
-### Power features
-- **Remote access**: pair a phone over HTTPS with a single-use QR code or pairing code. The browser remembers its device session and reconnects automatically; revoke individual phones in Authorized Devices. Disabling LAN access closes active remote connections. WebSocket PTY relay streams terminals to your phone, with port fallback (1992→1993→1994).
-- **Native Android client**: manage agents, capture tasks, triage issues and their labels (including Autopilot tags), start agents from a mesh, an issue or a pull request with the same launch menu as the desktop, browse archives, pull lists down to refresh them, inspect diffs, create pull requests and use live terminals. Pair with the desktop QR; device credentials are encrypted on the phone. A signed `Buildmesh_<version>_android.apk` is published on each [release](https://github.com/alondero/buildmesh/releases) next to the Windows installers — download and sideload it, or [build one yourself](docs/development/android.md#build-and-install).
-- **AI context portability**: share `CLAUDE.md`, `.claude/skills`, and friends with Codex, OpenCode, and Antigravity via `AGENTS.md` + `.agents/skills` git symlinks — no per-provider duplication.
-- **Dev / Stable side-by-side profiles**: run an in-development build (`buildmesh-dev`) without interrupting the stable hub you orchestrate agents from.
-
-## Project folders and launch recovery
+### Project folders and launch recovery
 
 Meshes can select a repository subfolder. With worktrees enabled, Buildmesh
 checks out the containing repository and starts the agent in the matching
@@ -172,7 +192,7 @@ Start Fresh. Failed automatic launches stay in the error state; reopening
 the terminal does not retry them. Existing nodes retain their saved checkout
 location and starting directory on resume.
 
-## Agent sandboxing (security, experimental)
+### Agent sandboxing (security, experimental)
 
 > **Not a released feature.** Confinement is incomplete and platform-dependent,
 > so the sandbox is hidden behind a developer flag and ships disabled. Start
@@ -206,7 +226,7 @@ confinement** on Windows is still deferred — a same-user restricted token
 can't deny home reads while MSYS `bash` runs (both are secured by the same user
 SID), so the surviving path is a separate low-privilege user principal (or WSL).
 
-### Attention hooks
+#### Attention hooks
 
 Separately from the sandbox, spawning a node writes an attention hook into the
 harness's own configuration, and that hook POSTs lifecycle events to the local
@@ -214,7 +234,7 @@ app over loopback HTTP. The exact files, where they land, and what the request
 carries are listed in [Attention hooks Buildmesh installs on
 disk](docs/user-guide.md#attention-hooks-buildmesh-installs-on-disk).
 
-### What it is *not*
+#### What it is *not*
 
 - **Not a container or VM.** It's an OS access-control boundary on a single process tree, not virtualization or namespacing.
 - **Not network egress control.** A sandboxed agent still reaches the internet (it has to, for the model API) — the sandbox limits *filesystem and host* access, not where data can be sent.
@@ -235,7 +255,7 @@ today's unattended behavior until you change it. Full details, including the
 per-harness flag table, are in [Harness permission
 modes](docs/user-guide.md#harness-permission-modes).
 
-## Keyboard shortcuts
+### Keyboard shortcuts
 
 - `Ctrl + T` / `Cmd + T` — new agent node
 - `Ctrl + Alt + ←/→/↑/↓` / `Cmd + Option + ←/→/↑/↓` — traverse the on-screen node grid (wrap within row; Up/Down no-op when there's only one row; from a maximized solo view, the first press restores the grid). Uses two modifiers so the readline `backward-word` / `forward-word` gesture in any focused agent terminal (bash, zsh, fish, PSReadLine, REPLs) still works.
@@ -248,7 +268,7 @@ The `Ctrl` modifier shown above is `Cmd` on macOS — Tauri normalises
 `CommandOrControl+…` registrations and JSX labels use `isMac ? '⌘' : 'Ctrl'`,
 so every binding works the same way on Windows, Linux, and macOS.
 
-## Tech stack
+### Tech stack
 
 - **Frontend** — React 19, Zustand 5, xterm.js 6, Tailwind 4, TypeScript ~5.9, Vite 8
 - **Backend** — Tauri 2, Rust, `portable-pty`, `rusqlite` (SQLite), `git2`
@@ -258,7 +278,7 @@ so every binding works the same way on Windows, Linux, and macOS.
 
 ## Build from source
 
-This section is for contributors and for users on macOS/Linux (Linux is not published as a release yet, and macOS is — see [Supported platforms](#supported-platforms)).
+You do not need to build from source to install or use Buildmesh; use [Download](#download). This section is for contributors and for users on macOS/Linux (Linux is not published as a release yet, and macOS is — see [Supported platforms](#supported-platforms)).
 
 ### Prerequisites
 
@@ -420,6 +440,9 @@ buildmesh/
 - **[`docs/adr/`](docs/adr/)** — Architecture Decision Records.
 - **[`docs/specs/`](docs/specs/)** — feature specs and PRDs.
 - **[`CLAUDE.md`](CLAUDE.md)** — AI-agent rules (token-efficient; not a human onboarding doc).
+
+[![Build](https://github.com/alondero/buildmesh/actions/workflows/build.yml/badge.svg)](https://github.com/alondero/buildmesh/actions/workflows/build.yml)
+[![Latest release](https://img.shields.io/github/v/release/alondero/buildmesh?display_name=tag)](https://github.com/alondero/buildmesh/releases/latest)
 
 ## Contributing
 

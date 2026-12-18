@@ -65,6 +65,90 @@ function fixtureReadme({ labels, countWord, countNumeral, dropFeatureLabels = []
 
 const labelsFromHarnessLabel = Object.values(realHarnessLabelMap);
 
+function readmeHeadingAnchor(text) {
+  return text
+    .toLowerCase()
+    .trim()
+    .replace(/[`*_~]/g, '')
+    .replace(/\s*&\s*/g, '--')
+    .replace(/[^\p{L}\p{N}\s-]/gu, '')
+    .replace(/\s+/g, '-')
+    .replace(/-{3,}/g, '--');
+}
+
+function topLevelSection(markdown, title) {
+  const match = markdown.match(new RegExp(`^## ${title}\\s*$\\n([\\s\\S]*?)(?=^## |(?![\\s\\S]))`, 'm'));
+  return match ? match[1] : '';
+}
+
+test('REAL README puts recommended downloads and the first-success path before media and features', () => {
+  const downloadIndex = realReadme.search(/^## Download\s*$/m);
+  const firstSuccessIndex = realReadme.search(/^## First success path\s*$/m);
+  const mediaIndex = realReadme.indexOf('docs/media/v1.4.0/grid.png');
+  const featuresIndex = realReadme.search(/^## Features\s*$/m);
+
+  assert.ok(downloadIndex >= 0, 'README needs a top-level Download section');
+  assert.ok(firstSuccessIndex >= 0, 'README needs a top-level First success path section');
+  assert.ok(mediaIndex >= 0, 'README needs its media proof section');
+  assert.ok(featuresIndex >= 0, 'README needs its Features section');
+  assert.ok(downloadIndex < mediaIndex, 'Download must appear before the screenshot/demo media');
+  assert.ok(firstSuccessIndex < mediaIndex, 'First success path must appear before the screenshot/demo media');
+  assert.ok(downloadIndex < featuresIndex, 'Download must appear before the feature catalogue');
+  assert.ok(firstSuccessIndex < featuresIndex, 'First success path must appear before the feature catalogue');
+});
+
+test('REAL README download section recommends the right artifact per platform without stale version links', () => {
+  const download = topLevelSection(realReadme, 'Download');
+  assert.ok(download, 'README is missing the Download section');
+  assert.match(download, /releases\/latest/, 'Download must link to the latest release without a hardcoded version');
+  assert.match(download, /Buildmesh_<version>_x64-setup\.exe/);
+  assert.match(download, /recommended/i, 'Windows EXE should be presented as the recommended default');
+  assert.match(download, /x64_en-US\.msi[\s\S]*managed deployment|managed deployment[\s\S]*x64_en-US\.msi/i);
+  assert.match(download, /Apple Silicon/);
+  assert.match(download, /Intel/);
+  assert.match(download, /aarch64\.dmg/);
+  assert.match(download, /x64\.dmg/);
+  assert.match(download, /About This Mac/, 'macOS choices need concise architecture help');
+  assert.match(download, /early[- ]access/i, 'macOS early-access limitation must stay near the download choice');
+  assert.match(download, /ad[- ]hoc/i, 'macOS signing limitation must stay near the download choice');
+  assert.match(download, /Gatekeeper/, 'Gatekeeper approval must be visible near the macOS choice');
+  assert.doesNotMatch(realReadme, /github\.com\/alondero\/buildmesh\/releases\/(?:tag|download)\/v\d/);
+});
+
+test('REAL README first-success path routes existing-CLI and no-CLI visitors', () => {
+  const firstSuccess = topLevelSection(realReadme, 'First success path');
+  assert.ok(firstSuccess, 'README is missing the First success path section');
+  assert.match(firstSuccess, /docs\/user-guide\.md#your-first-session/);
+  assert.match(firstSuccess, /docs\/user-guide\.md#install-and-authenticate-a-harness/, 'visitors without a CLI need setup guidance');
+  assert.match(firstSuccess, /Open folder/);
+  assert.match(firstSuccess, /signed[- ]in/i);
+  assert.match(firstSuccess, /task/i);
+  assert.match(firstSuccess, /Changed Files|File Tree/);
+  assert.doesNotMatch(firstSuccess, /Build from source|npm run build/i);
+});
+
+test('REAL README preserves linked anchors and signing/updater evidence boundaries', () => {
+  const anchors = new Set(
+    [...realReadme.matchAll(/^#{1,6}\s+(.+?)\s*#*\s*$/gm)].map((match) => readmeHeadingAnchor(match[1])),
+  );
+  for (const anchor of [
+    'install-buildmesh',
+    'first-run-prerequisites',
+    'supported-platforms',
+    'smartscreen--gatekeeper-warnings',
+    'data-location-logs-backup-uninstall',
+    'agent-sandboxing-security-experimental',
+    'build-from-source',
+    'get-help',
+  ]) {
+    assert.ok(anchors.has(anchor), `README lost linked anchor #${anchor}`);
+  }
+  assert.match(realReadme, /ad hoc, without an Apple Developer ID certificate or notarization/);
+  assert.match(realReadme, /minisign signature before installing an update/);
+  assert.match(realReadme, /does not identify Buildmesh as an Apple-trusted publisher/);
+  assert.match(realReadme, /does not independently authenticate the source of the DMG/);
+});
+
 test('passes against the REAL README + REAL Provider.ts + REAL HARNESS_LABEL', () => {
   // This is the gate's production input: the actual README + actual
   // generated binding + actual canonical label table. If a contributor
