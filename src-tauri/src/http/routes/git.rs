@@ -80,14 +80,48 @@ pub async fn status(req: &ParsedRequest) -> Response {
         return response;
     }
     match crate::commands::diff::node_changed_files(agent_id).await {
-        Ok(list) => serialized_or_500("200 OK", &list.files)
-            .with_header("X-Buildmesh-Changed-Files-Total", list.total.to_string())
-            .with_header(
-                "X-Buildmesh-Changed-Files-Truncated",
-                (list.files.len() < list.total).to_string(),
-            ),
+        Ok(list) => status_response(list),
         Err(e) => Response::json_error("500 Internal Server Error", &e),
     }
+}
+
+fn status_response(list: crate::commands::git::ChangedFileList) -> Response {
+    let review = list.review.clone().unwrap_or_default();
+    serialized_or_500("200 OK", &list.files)
+        .with_header("X-Buildmesh-Changed-Files-Total", list.total.to_string())
+        .with_header(
+            "X-Buildmesh-Changed-Files-Truncated",
+            (list.files.len() < list.total).to_string(),
+        )
+        .with_header(
+            "X-Buildmesh-Review-Reading-Files",
+            review.reading_files.to_string(),
+        )
+        .with_header(
+            "X-Buildmesh-Review-Reading-Additions",
+            review.reading_additions.to_string(),
+        )
+        .with_header(
+            "X-Buildmesh-Review-Reading-Deletions",
+            review.reading_deletions.to_string(),
+        )
+        .with_header(
+            "X-Buildmesh-Review-Mechanical-Files",
+            review.mechanical_files.to_string(),
+        )
+        .with_header(
+            "X-Buildmesh-Review-Mechanical-Additions",
+            review.mechanical_additions.to_string(),
+        )
+        .with_header(
+            "X-Buildmesh-Review-Mechanical-Deletions",
+            review.mechanical_deletions.to_string(),
+        )
+        .with_header(
+            "X-Buildmesh-Review-Suggest-Split",
+            review.suggest_split.to_string(),
+        )
+        .with_header("X-Buildmesh-Review-Split-Prompt", review.split_prompt)
 }
 
 /// `GET /api/agents/{id}/git/summary` — `{total, added, modified, deleted}`

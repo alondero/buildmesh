@@ -3,7 +3,7 @@
  * diff vocabulary in src/lib/status.ts.
  */
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import ChangesScreen from "../../src/mobile/screens/ChangesScreen";
 import type { AgentNode, GitStatusEntry } from "../../src/mobile/api";
 
@@ -162,5 +162,113 @@ describe("mobile ChangesScreen status badges", () => {
 
     const notice = await screen.findByTestId("changes-truncated");
     expect(notice.textContent).toContain("Showing the first 2 of 5 changed files.");
+  });
+
+  it("orders groups by review weight, collapses mechanical groups, and sizes the review", async () => {
+    const headers: Record<string, string> = {
+      "X-Buildmesh-Changed-Files-Total": "4",
+      "X-Buildmesh-Review-Reading-Files": "2",
+      "X-Buildmesh-Review-Reading-Additions": "17",
+      "X-Buildmesh-Review-Reading-Deletions": "2",
+      "X-Buildmesh-Review-Mechanical-Files": "2",
+      "X-Buildmesh-Review-Mechanical-Additions": "490",
+      "X-Buildmesh-Review-Mechanical-Deletions": "20",
+      "X-Buildmesh-Review-Suggest-Split": "false",
+    };
+    const entries = [
+      { path: "package-lock.json", status: "modified", additions: 400, deletions: 20, review_group: "lockfile", review_reason: "dependency lockfile" },
+      { path: "src/app.test.ts", status: "added", additions: 10, deletions: 0, review_group: "tests", review_reason: "test file" },
+      { path: "src/generated/api.ts", status: "modified", additions: 90, deletions: 0, review_group: "generated", review_reason: "generated or build output" },
+      { path: "src/app.ts", status: "modified", additions: 7, deletions: 2, review_group: "source", review_reason: "hand-written source or configuration" },
+    ];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(async (url: string) => {
+        if (url.includes("/git/status")) {
+          return { ok: true, status: 200, headers: { get: (name: string) => headers[name] ?? null }, json: async () => entries };
+        }
+        if (url.includes("/git/summary")) return { ok: true, status: 200, json: async () => ({ added: 1, modified: 2, deleted: 0 }) };
+        if (url.includes("/git/branch")) return { ok: true, status: 200, json: async () => ({ branch: "feature-branch" }) };
+        if (url.includes("/api/gh/auth")) return { ok: true, status: 200, json: async () => ({ ok: true }) };
+        return { ok: true, status: 200, json: async () => ({}) };
+      }),
+    );
+
+    const { container } = render(
+      <ChangesScreen node={node} onBack={() => {}} onOpenDiff={() => {}} onOpenPr={() => {}} />,
+    );
+
+    expect(await screen.findByTestId("changes-file-src/app.ts")).toBeTruthy();
+    expect(screen.getByTestId("changes-file-src/app.test.ts")).toBeTruthy();
+    expect(screen.queryByTestId("changes-file-package-lock.json")).toBeNull();
+    expect(screen.queryByTestId("changes-file-src/generated/api.ts")).toBeNull();
+    const groups = Array.from(container.querySelectorAll('[data-testid^="changes-group-toggle-"]')).map(
+      (element) => element.getAttribute("data-testid"),
+    );
+    expect(groups).toEqual([
+      "changes-group-toggle-source",
+      "changes-group-toggle-tests",
+      "changes-group-toggle-generated",
+      "changes-group-toggle-lockfile",
+    ]);
+    expect(screen.getByTestId("changes-group-toggle-lockfile").textContent).toContain("dependency lockfile");
+    expect(screen.getByTestId("changes-review-reading").textContent).toContain("Needs reading: 2 files");
+    expect(screen.getByTestId("changes-review-reading").textContent).toContain("+17");
+    expect(screen.getByTestId("changes-review-mechanical").textContent).toContain("Mechanical: 2 files");
+    expect(screen.getByTestId("changes-review-mechanical").textContent).toContain("+490");
+
+    fireEvent.click(screen.getByTestId("changes-group-toggle-lockfile"));
+    expect(await screen.findByTestId("changes-file-package-lock.json")).toBeTruthy();
+  });
+
+  it("sends the split prompt to the agent from a large change set warning", async () => {
+    const calls: Array<{ url: string; init?: RequestInit }> = [];
+    const prompt = "This change set is large (20 files and 900 changed lines need reading). Please split it.";
+    const headers: Record<string, string> = {
+      "X-Buildmesh-Changed-Files-Total": "1",
+      "X-Buildmesh-Review-Reading-Files": "20",
+      "X-Buildmesh-Review-Reading-Additions": "500",
+      "X-Buildmesh-Review-Reading-Deletions": "400",
+      "X-Buildmesh-Review-Mechanical-Files": "0",
+      "X-Buildmesh-Review-Mechanical-Additions": "0",
+      "X-Buildmesh-Review-Mechanical-Deletions": "0",
+      "X-Buildmesh-Review-Suggest-Split": "true",
+      "X-Buildmesh-Review-Split-Prompt": prompt,
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(async (url: string, init?: RequestInit) => {
+        calls.push({ url, init });
+        if (url.includes("/git/status")) {
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: (name: string) => headers[name] ?? null },
+            json: async () => [
+              { path: "src/app.ts", status: "modified", additions: 500, deletions: 400, review_group: "source" },
+            ],
+          };
+        }
+        if (url.includes("/git/summary")) return { ok: true, status: 200, json: async () => ({ added: 0, modified: 1, deleted: 0 }) };
+        if (url.includes("/git/branch")) return { ok: true, status: 200, json: async () => ({ branch: "feature-branch" }) };
+        if (url.includes("/api/gh/auth")) return { ok: true, status: 200, json: async () => ({ ok: true }) };
+        if (url.includes("/api/nodes/42/input")) return { ok: true, status: 200, json: async () => ({ ok: true }) };
+        return { ok: true, status: 200, json: async () => ({}) };
+      }),
+    );
+
+    render(<ChangesScreen node={node} onBack={() => {}} onOpenDiff={() => {}} onOpenPr={() => {}} />);
+
+    expect(await screen.findByTestId("changes-split-warning")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("changes-ask-split"));
+    await waitFor(() => {
+      const inputCall = calls.find((call) => call.url.includes("/api/nodes/42/input"));
+      expect(inputCall).toBeTruthy();
+      expect(inputCall?.init?.method).toBe("POST");
+      expect(JSON.parse(String(inputCall?.init?.body))).toEqual({ seq: `${prompt}\r` });
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId("changes-ask-split").textContent).toBe("Asked agent to split");
+    });
   });
 });

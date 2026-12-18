@@ -1,4 +1,4 @@
-import { useState } from "react";
+﻿import { useEffect, useMemo, useState } from "react";
 import {
   AgentNode,
   GitStatusWindow,
@@ -8,9 +8,11 @@ import {
   gitStatus,
   gitSummary,
   isAuthError,
+  sendNodeKeys,
 } from "../api";
 import { AppBar, CenterNote, PulseDots } from "../ui";
 import { fileDiffStatusMeta } from "../../lib/status";
+import { groupChangedFiles, reviewForFiles, type ReviewGroup } from "../../lib/changeSetReview";
 import { useAsyncEffect } from "../../hooks/useAsyncEffect";
 import { textSize } from "../textSize";
 
@@ -34,10 +36,19 @@ export default function ChangesScreen({
   const [branch, setBranch] = useState<string | null>(null);
   const [ghOk, setGhOk] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [expandedGroups, setExpandedGroups] = useState<ReviewGroup[]>(["source", "tests"]);
+  const [splitState, setSplitState] = useState<"idle" | "sending" | "sent">("idle");
+  const [splitError, setSplitError] = useState<string | null>(null);
   // Bump to force the load effect to re-run. The previous run's signal
   // is aborted by useAsyncEffect's cleanup, so any in-flight Promise
   // drops its setState instead of clobbering the new run's result.
   const [reloadKey, setReloadKey] = useState(0);
+
+  useEffect(() => {
+    setExpandedGroups(["source", "tests"]);
+    setSplitState("idle");
+    setSplitError(null);
+  }, [node.id]);
 
   useAsyncEffect((signal) => {
     setError(null);
@@ -71,6 +82,40 @@ export default function ChangesScreen({
         setError((e as Error).message);
       });
   }, [node.id, onAuthFailed, reloadKey]);
+
+  const sections = useMemo(
+    () => (status ? groupChangedFiles(status.files) : []),
+    [status],
+  );
+  const review = useMemo(
+    () => (status ? reviewForFiles(status.files, status.review) : null),
+    [status],
+  );
+
+  const toggleGroup = (group: ReviewGroup) => {
+    setExpandedGroups((previous) =>
+      previous.includes(group)
+        ? previous.filter((entry) => entry !== group)
+        : [...previous, group],
+    );
+  };
+
+  const askAgentToSplit = async () => {
+    if (!review?.split_prompt || splitState !== "idle") return;
+    setSplitState("sending");
+    setSplitError(null);
+    try {
+      await sendNodeKeys(node.id, `${review.split_prompt}\r`);
+      setSplitState("sent");
+    } catch (e) {
+      setSplitState("idle");
+      if (isAuthError(e)) {
+        onAuthFailed?.();
+        return;
+      }
+      setSplitError((e as Error).message);
+    }
+  };
 
   return (
     <div data-testid="changes-screen" className="screen">
@@ -160,39 +205,182 @@ export default function ChangesScreen({
             files.
           </div>
         )}
+        {status && status.files.length > 0 && review && (
+          <div
+            data-testid="changes-review-summary"
+            className="card"
+            style={{
+              padding: "10px 12px",
+              marginBottom: 8,
+              display: "flex",
+              flexDirection: "column",
+              gap: 4,
+              fontSize: textSize(12),
+              color: "var(--text)",
+            }}
+          >
+            <div data-testid="changes-review-reading">
+              Needs reading: <strong>{review.reading_files}</strong>{" "}
+              {review.reading_files === 1 ? "file" : "files"}
+              {!status.truncated && review.reading_additions > 0 && (
+                <>
+                  {" "}
+                  <span style={{ color: "var(--green)" }}>+{review.reading_additions}</span>
+                </>
+              )}
+              {!status.truncated && review.reading_deletions > 0 && (
+                <>
+                  {" "}
+                  <span style={{ color: "var(--red)" }}>-{review.reading_deletions}</span>
+                </>
+              )}
+            </div>
+            <div data-testid="changes-review-mechanical">
+              Mechanical: <strong>{review.mechanical_files}</strong>{" "}
+              {review.mechanical_files === 1 ? "file" : "files"}
+              {!status.truncated && review.mechanical_additions > 0 && (
+                <>
+                  {" "}
+                  <span style={{ color: "var(--green)" }}>+{review.mechanical_additions}</span>
+                </>
+              )}
+              {!status.truncated && review.mechanical_deletions > 0 && (
+                <>
+                  {" "}
+                  <span style={{ color: "var(--red)" }}>-{review.mechanical_deletions}</span>
+                </>
+              )}
+            </div>
+          </div>
+        )}
+        {status && status.files.length > 0 && review?.suggest_split && (
+          <div
+            className="banner warn"
+            data-testid="changes-split-warning"
+            style={{
+              borderRadius: 8,
+              marginBottom: 8,
+              border: "1px solid var(--amber-border)",
+              padding: "10px 12px",
+              display: "flex",
+              flexDirection: "column",
+              gap: 8,
+              fontSize: textSize(12),
+              color: "var(--text)",
+            }}
+          >
+            <span>
+              Large change set — {review.reading_files}{" "}
+              {review.reading_files === 1 ? "file" : "files"} and{" "}
+              {review.reading_additions + review.reading_deletions}{" "}
+              {review.reading_additions + review.reading_deletions === 1 ? "line" : "lines"} need
+              reading. Ask the agent to split it?
+            </span>
+            <button
+              type="button"
+              data-testid="changes-ask-split"
+              disabled={splitState !== "idle"}
+              onClick={() => void askAgentToSplit()}
+              className="btn-primary"
+              style={{ padding: "9px 14px", fontSize: textSize(13), alignSelf: "flex-start" }}
+            >
+              {splitState === "sending"
+                ? "Asking…"
+                : splitState === "sent"
+                  ? "Asked agent to split"
+                  : "Ask agent to split"}
+            </button>
+            {splitError && (
+              <span
+                role="alert"
+                data-testid="changes-split-error"
+                style={{ color: "var(--red)", fontSize: textSize(12) }}
+              >
+                {splitError}
+              </span>
+            )}
+          </div>
+        )}
         {status && status.files.length > 0 && (
-          <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
-            {status.files.map((entry) => (
-              <li key={entry.path}>
-                <button
-                  onClick={() => onOpenDiff(entry.path)}
-                  data-testid={`changes-file-${entry.path}`}
-                  className="card"
-                  style={{ padding: "10px 12px", gap: 10 }}
-                >
-                  <StatusBadge code={entry.status} />
-                  <span
+          <div>
+            {sections.map((section) => {
+              const expanded = expandedGroups.includes(section.group);
+              const count = section.files.length;
+              return (
+                <section key={section.group} data-testid={`changes-group-${section.group}`}>
+                  <button
+                    type="button"
+                    data-testid={`changes-group-toggle-${section.group}`}
+                    aria-expanded={expanded}
+                    aria-label={`${expanded ? "Collapse" : "Expand"} ${section.label} (${count} ${count === 1 ? "file" : "files"}): ${section.reason}`}
+                    onClick={() => toggleGroup(section.group)}
+                    className="card"
                     style={{
-                      fontFamily:
-                        '"JetBrains Mono", "Fira Code", "Cascadia Code", "Consolas", monospace',
-                      fontSize: textSize(13),
+                      width: "100%",
+                      padding: "8px 12px",
+                      gap: 8,
+                      marginBottom: 4,
                       color: "var(--text)",
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                      whiteSpace: "nowrap",
-                      flex: 1,
-                      // Keep the filename readable when the path is long —
-                      // the tail (basename) is the part that matters.
-                      direction: "rtl",
-                      textAlign: "left",
+                      fontSize: textSize(12),
                     }}
                   >
-                    {entry.path}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
+                    <span aria-hidden="true" style={{ color: "var(--text-faint)" }}>
+                      {expanded ? "▾" : "▸"}
+                    </span>
+                    <span style={{ fontWeight: 600 }}>{section.label}</span>
+                    <span style={{ color: "var(--text-faint)", fontSize: textSize(11) }}>
+                      {count} {count === 1 ? "file" : "files"}
+                    </span>
+                    <span
+                      style={{
+                        color: "var(--text-faint)",
+                        fontSize: textSize(11),
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      {section.reason}
+                    </span>
+                  </button>
+                  {expanded && (
+                    <ul style={{ listStyle: "none", margin: 0, padding: 0, marginBottom: 8 }}>
+                      {section.files.map((entry) => (
+                        <li key={entry.path}>
+                          <button
+                            onClick={() => onOpenDiff(entry.path)}
+                            data-testid={`changes-file-${entry.path}`}
+                            className="card"
+                            style={{ padding: "10px 12px", gap: 10 }}
+                          >
+                            <StatusBadge code={entry.status} />
+                            <span
+                              style={{
+                                fontFamily:
+                                  '"JetBrains Mono", "Fira Code", "Cascadia Code", "Consolas", monospace',
+                                fontSize: textSize(13),
+                                color: "var(--text)",
+                                overflow: "hidden",
+                                textOverflow: "ellipsis",
+                                whiteSpace: "nowrap",
+                                flex: 1,
+                                // Keep the filename readable when the path is long —
+                                // the tail (basename) is the part that matters.
+                                direction: "rtl",
+                                textAlign: "left",
+                              }}
+                            >
+                              {entry.path}
+                            </span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
+              );
+            })}
+          </div>
         )}
       </div>
     </div>

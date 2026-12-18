@@ -223,7 +223,7 @@ pub fn node_file_change_set(
 /// uncommitted — as lightweight status entries.
 pub fn node_changed_files(node_id: i64) -> Result<ChangedFileList, DiffError> {
     let baseline = node_baseline(node_id)?;
-    crate::git::state::changed_file_list_at(
+    crate::git::state::review_changed_file_list_at(
         &baseline.repo_path,
         crate::git::state::Baseline::BaseRef(baseline.base_ref.clone()),
     )

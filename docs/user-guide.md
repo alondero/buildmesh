@@ -242,6 +242,13 @@ A long list of changed files loads a window of rows at a time. The line under
 the list says how many of the changed files are on screen, and scrolling or the
 arrow keys reach the rest.
 
+Agent Changes and the phone's Changes view order a Node Change Set by review
+weight: source first, then tests, then generated files, lockfiles and
+snapshots collapsed with the reason shown. The header separates files and
+lines needing reading from mechanical changes. When the reading load is large,
+the view offers **Ask agent to split** to send the agent a prompt to split the
+change set into smaller pieces.
+
 Closing an active node that runs in the repository root asks for confirmation.
 **Cancel** keeps the session and any scheduled prompt; **Close session** stops
 its process and removes the node while preserving repository files. Worktree

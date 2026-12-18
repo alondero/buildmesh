@@ -126,20 +126,31 @@ pub async fn node_changed_files(node_id: i64) -> Result<ChangedFileList, String>
 
 pub(crate) fn node_changed_files_blocking(node_id: i64) -> Result<ChangedFileList, String> {
     let list = crate::diff::node_changed_files(node_id).map_err(|error| error.to_string())?;
+    let review = crate::git::review::summarize_changed_files(
+        list.files
+            .iter()
+            .map(|file| (file.path.as_str(), file.additions, file.deletions)),
+    );
     Ok(ChangedFileList {
         files: list
             .files
             .into_iter()
-            .map(|file| GitStatus {
-                project_path: None,
-                path: file.path,
-                status: file.status,
-                additions: file.additions,
-                deletions: file.deletions,
+            .map(|file| {
+                let group = crate::git::review::classify_path(&file.path);
+                GitStatus {
+                    project_path: None,
+                    path: file.path,
+                    status: file.status,
+                    additions: file.additions,
+                    deletions: file.deletions,
+                    review_group: Some(group),
+                    review_reason: Some(group.reason().to_string()),
+                }
             })
             .collect(),
         total: list.total,
         summary: list.summary.into(),
+        review: Some(review),
     })
 }
 

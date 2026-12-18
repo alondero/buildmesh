@@ -15,6 +15,7 @@ import { useMeshStore } from '../../src/stores/meshStore';
 import { useAgentNodeStore } from '../../src/stores/agentNodeStore';
 import { useUIStore } from '../../src/stores/uiStore';
 import type { GitStatus } from '../../src/lib/tauri';
+import type { ChangeSetReview } from '../../src/types/generated/ChangeSetReview';
 import { resetPathInvalidatedCacheForTests } from '../../src/lib/pathInvalidatedCache';
 import { GIT_CHANGED } from '../../src/lib/events';
 import { seedAgentNodes } from './helpers/seedAgentNodes';
@@ -62,12 +63,16 @@ const ZERO_DELTA_FILE: GitStatus = {
 function mockBackend(
   changedFiles: GitStatus[] | Error | Promise<GitStatus[]> = FILES,
   total?: number,
+  review?: ChangeSetReview | null,
 ) {
   vi.mocked(invoke).mockImplementation((cmd: string) => {
     if (cmd === 'node_changed_files') {
       return changedFiles instanceof Error
         ? Promise.reject(changedFiles)
-        : Promise.resolve(changedFiles).then((files) => changedFileList(files, total));
+        : Promise.resolve(changedFiles).then((files) => changedFileList(files, total, review ?? null));
+    }
+    if (cmd === 'send_to_agent') {
+      return Promise.resolve({ disposition: 'accepted', activity: { user_input: true, submitted: true } });
     }
     return Promise.resolve({});
   });
@@ -274,5 +279,195 @@ describe('AgentChangesTab (#376)', () => {
     expect(screen.queryByText('src/file-19999.ts')).toBeNull();
     expect(screen.getByText('Showing 1000 of 20000 files changed')).toBeTruthy();
     expect(screen.queryByText('+1000')).toBeNull();
+  });
+
+  it('groups source before tests and keeps mechanical groups collapsed with their reasons', async () => {
+    const grouped: GitStatus[] = [
+      {
+        path: 'package-lock.json',
+        status: 'modified',
+        additions: 400,
+        deletions: 20,
+        review_group: 'lockfile',
+        review_reason: 'dependency lockfile',
+      },
+      {
+        path: 'src/app.test.ts',
+        status: 'added',
+        additions: 12,
+        deletions: 0,
+        review_group: 'tests',
+        review_reason: 'test file',
+      },
+      {
+        path: 'src/generated/api.ts',
+        status: 'modified',
+        additions: 80,
+        deletions: 0,
+        review_group: 'generated',
+        review_reason: 'generated or build output',
+      },
+      {
+        path: 'src/app.ts',
+        status: 'modified',
+        additions: 9,
+        deletions: 3,
+        review_group: 'source',
+        review_reason: 'hand-written source or configuration',
+      },
+      {
+        path: 'tools/__snapshots__/app.test.ts.snap',
+        status: 'added',
+        additions: 30,
+        deletions: 0,
+        review_group: 'snapshot',
+        review_reason: 'recorded test snapshot',
+      },
+    ];
+    mockBackend(grouped, grouped.length, {
+      reading_files: 2,
+      reading_additions: 21,
+      reading_deletions: 3,
+      mechanical_files: 3,
+      mechanical_additions: 510,
+      mechanical_deletions: 20,
+      suggest_split: false,
+      split_prompt: '',
+    });
+
+    const { container } = render(<AgentChangesTab />);
+
+    expect(await screen.findByText('src/app.ts')).toBeTruthy();
+    expect(screen.getByText('src/app.test.ts')).toBeTruthy();
+    const headers = Array.from(container.querySelectorAll('[data-testid^="review-group-"]')).map(
+      (element) => element.getAttribute('data-testid'),
+    );
+    expect(headers).toEqual([
+      'review-group-source',
+      'review-group-tests',
+      'review-group-generated',
+      'review-group-lockfile',
+      'review-group-snapshot',
+    ]);
+    expect(screen.getByTestId('review-group-generated').textContent).toContain('generated or build output');
+    expect(screen.getByTestId('review-group-lockfile').textContent).toContain('dependency lockfile');
+    expect(screen.getByTestId('review-group-snapshot').textContent).toContain('recorded test snapshot');
+    expect(screen.queryByText('src/generated/api.ts')).toBeNull();
+    expect(screen.queryByText('package-lock.json')).toBeNull();
+
+    fireEvent.click(screen.getByTestId('review-group-lockfile'));
+    expect(await screen.findByText('package-lock.json')).toBeTruthy();
+    expect(screen.getByTestId('review-group-lockfile').getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('sizes the review header as files and lines needing reading versus mechanical changes', async () => {
+    const mixed: GitStatus[] = [
+      { path: 'src/app.ts', status: 'modified', additions: 9, deletions: 3, review_group: 'source', review_reason: 'hand-written source or configuration' },
+      { path: 'src/app.test.ts', status: 'added', additions: 12, deletions: 0, review_group: 'tests', review_reason: 'test file' },
+      { path: 'package-lock.json', status: 'modified', additions: 400, deletions: 20, review_group: 'lockfile', review_reason: 'dependency lockfile' },
+    ];
+    mockBackend(mixed, 3, {
+      reading_files: 2,
+      reading_additions: 21,
+      reading_deletions: 3,
+      mechanical_files: 1,
+      mechanical_additions: 400,
+      mechanical_deletions: 20,
+      suggest_split: false,
+      split_prompt: '',
+    });
+
+    render(<AgentChangesTab />);
+
+    const reading = await screen.findByTestId('review-size-reading');
+    expect(reading.textContent).toContain('Needs reading: 2 files');
+    expect(reading.textContent).toContain('+21');
+    expect(reading.textContent).toContain('-3');
+    const mechanical = screen.getByTestId('review-size-mechanical');
+    expect(mechanical.textContent).toContain('Mechanical: 1 file');
+    expect(mechanical.textContent).toContain('+400');
+    expect(mechanical.textContent).toContain('-20');
+  });
+
+  it('offers a one-click split prompt for a large change set', async () => {
+    const large: GitStatus[] = [
+      { path: 'src/app.ts', status: 'modified', additions: 400, deletions: 450, review_group: 'source' },
+    ];
+    const prompt = 'This change set is large (1 files and 850 changed lines need reading). Please split it.';
+    mockBackend(large, 1, {
+      reading_files: 20,
+      reading_additions: 400,
+      reading_deletions: 450,
+      mechanical_files: 4,
+      mechanical_additions: 900,
+      mechanical_deletions: 0,
+      suggest_split: true,
+      split_prompt: prompt,
+    });
+
+    render(<AgentChangesTab />);
+
+    expect(await screen.findByTestId('review-split-warning')).toBeTruthy();
+    const button = screen.getByTestId('ask-agent-split');
+    fireEvent.click(button);
+
+    await waitFor(() => {
+      expect(invoke).toHaveBeenCalledWith('send_to_agent', { sessionId: NODE.id, input: prompt });
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId('ask-agent-split').textContent).toBe('Asked agent to split');
+    });
+  });
+
+  it('expands the collapsed mechanical group that holds the selected file', async () => {
+    const filesWithSelectedLock: GitStatus[] = [
+      { path: 'package-lock.json', status: 'modified', additions: 10, deletions: 2, review_group: 'lockfile' },
+      { path: 'src/app.ts', status: 'modified', additions: 3, deletions: 1, review_group: 'source' },
+    ];
+    mockBackend(filesWithSelectedLock);
+    useUIStore.setState({
+      probeOpen: true,
+      probeTab: 'review',
+      activeDiffFile: {
+        view: 'file',
+        filePath: 'package-lock.json',
+        rootPath: NODE.path,
+        nodeId: NODE.id,
+        meshId: MESH.id,
+        source: 'base',
+      },
+    });
+
+    render(<AgentChangesTab />);
+
+    expect(await screen.findByText('package-lock.json')).toBeTruthy();
+    expect(screen.getByTestId('review-group-lockfile').getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('hides partial line totals while the changed-file window is truncated', async () => {
+    const windowFiles: GitStatus[] = [
+      { path: 'src/app.ts', status: 'modified', additions: 40, deletions: 2, review_group: 'source' },
+      { path: 'package-lock.json', status: 'modified', additions: 300, deletions: 10, review_group: 'lockfile' },
+    ];
+    mockBackend(windowFiles, 5, {
+      reading_files: 1,
+      reading_additions: 40,
+      reading_deletions: 2,
+      mechanical_files: 1,
+      mechanical_additions: 300,
+      mechanical_deletions: 10,
+      suggest_split: false,
+      split_prompt: '',
+    });
+
+    render(<AgentChangesTab />);
+
+    expect(await screen.findByText('Showing 2 of 5 files changed')).toBeTruthy();
+    const reading = screen.getByTestId('review-size-reading');
+    expect(reading.textContent).toContain('Needs reading: 1 file');
+    expect(reading.textContent).not.toContain('+40');
+    const mechanical = screen.getByTestId('review-size-mechanical');
+    expect(mechanical.textContent).toContain('Mechanical: 1 file');
+    expect(mechanical.textContent).not.toContain('+300');
   });
 });

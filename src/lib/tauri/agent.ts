@@ -24,7 +24,7 @@ export const isAgentRunning = (sessionId: number) =>
   _invoke<boolean>('is_agent_running', { sessionId });
 
 export const sendToAgent = (sessionId: number, input: string) =>
-  _invoke('send_to_agent', { sessionId, input });
+  _invoke<InputOutcome>('send_to_agent', { sessionId, input });
 
 /** Raw write to the agent's PTY (no submit/newline handling — cf. `sendToAgent`).
  *

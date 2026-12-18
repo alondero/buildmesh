@@ -17,7 +17,7 @@ use crate::services::gh_auth_cache::GhAuthCache;
 use crate::db;
 use crate::env::to_host_path;
 use crate::git::{health, index, primitives, state, topology::TopologyCache};
-use crate::models::MeshHealth;
+use crate::models::{ChangeSetReview, MeshHealth, ReviewGroup};
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "GitSummary.ts")]
@@ -52,6 +52,12 @@ pub struct GitStatus {
     pub additions: usize,
     #[ts(as = "i32")]
     pub deletions: usize,
+    #[serde(default)]
+    #[ts(optional = nullable)]
+    pub review_group: Option<ReviewGroup>,
+    #[serde(default)]
+    #[ts(optional = nullable)]
+    pub review_reason: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -61,6 +67,9 @@ pub struct ChangedFileList {
     #[ts(as = "i32")]
     pub total: usize,
     pub summary: GitSummary,
+    #[serde(default)]
+    #[ts(optional = nullable)]
+    pub review: Option<ChangeSetReview>,
 }
 
 impl From<state::StatusSummary> for GitSummary {
@@ -198,12 +207,15 @@ pub(crate) fn get_git_status_blocking(path: String) -> Result<ChangedFileList, S
             status: entry.status,
             additions: entry.additions,
             deletions: entry.deletions,
+            review_group: None,
+            review_reason: None,
         })
         .collect();
     Ok(ChangedFileList {
         files,
         total: state.total,
         summary: state.summary.into(),
+        review: None,
     })
 }
 

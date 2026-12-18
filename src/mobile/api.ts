@@ -47,6 +47,8 @@ export type { SavedPrompt };
 import type { RecoveryRequest } from '../types/generated/RecoveryRequest';
 export type { NodeCircuitRun };
 
+import { parseReviewHeaders } from "../lib/changeSetReview";
+
 export function readStoredToken(): string | null {
   try {
     return localStorage.getItem(TOKEN_STORAGE_KEY);
@@ -388,6 +390,7 @@ export interface GitStatusWindow {
   files: GitStatusEntry[];
   total: number;
   truncated: boolean;
+  review: import("../types/generated/ChangeSetReview").ChangeSetReview | null;
 }
 
 export async function gitStatus(agentId: number): Promise<GitStatusWindow> {
@@ -395,7 +398,12 @@ export async function gitStatus(agentId: number): Promise<GitStatusWindow> {
   const files = (await response.json()) as GitStatusEntry[];
   const reported = Number(response.headers?.get("X-Buildmesh-Changed-Files-Total"));
   const total = Number.isFinite(reported) && reported > 0 ? reported : files.length;
-  return { files, total, truncated: files.length < total };
+  return {
+    files,
+    total,
+    truncated: files.length < total,
+    review: parseReviewHeaders((name) => response.headers?.get?.(name) ?? null),
+  };
 }
 
 export async function gitSummary(agentId: number): Promise<GitSummary> {

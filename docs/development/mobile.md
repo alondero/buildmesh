@@ -349,6 +349,21 @@ Auth recovery is otherwise unaffected and stays centralized: a genuine 401 from 
 visit on display still runs the clear-and-Connect policy, while a 401 belonging to a
 screen the user left is inert, exactly like its error text.
 
+## Mobile Changes review triage
+
+Both phone Changes views order and group the Node Change Set by review weight
+from the shared backend classification: source, tests, then collapsed
+generated, lockfile and snapshot groups with their reason shown. The summary
+card sizes files and lines needing reading against mechanical changes, and
+hides line totals while the changed-file window is truncated. A large reading
+review shows the split warning and a one-click **Ask agent to split** button
+that sends the prompt through `POST /api/nodes/{id}/input` (`sendKeys` on
+Android). The status route keeps its array body; the mobile web parses the
+`X-Buildmesh-Review-*` headers in `parseReviewHeaders`, and Android uses
+`BuildmeshApi.getWithHeaders` and `ChangeReview.kt`. Older desktops without
+the headers still render the ordered rows with a summary derived from the
+groups received.
+
 ## Mobile diff empty states
 
 The diff route diffs a file against the node's **merge base** with its mesh `base_ref`

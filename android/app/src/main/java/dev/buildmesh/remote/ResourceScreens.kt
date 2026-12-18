@@ -9,6 +9,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontFamily
@@ -19,6 +20,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.*
+import okhttp3.Headers
 import okhttp3.HttpUrl.Companion.toHttpUrl
 
 // `decode` runs inside the guard so a response shape this build does not
@@ -34,6 +36,25 @@ internal fun <T> rememberRemote(api: BuildmeshApi, path: String, vm: BuildmeshVi
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             value = RemoteLoad()
             try { value = RemoteLoad(loading = false, data = decode(api.get(path))) }
+            catch (e: CancellationException) { throw e }
+            catch (e: Exception) { value = RemoteLoad(loading = false, error = friendlyError(e)); vm.report(e) }
+            onRead?.invoke()
+            awaitCancellation()
+        }
+    }
+}
+
+@Composable
+internal fun <T> rememberRemoteWithHeaders(api: BuildmeshApi, path: String, vm: BuildmeshViewModel, reload: Int = 0, onRead: (() -> Unit)? = null, decode: (JsonElement, Headers) -> T): State<RemoteLoad<T>> {
+    val state by vm.state.collectAsState()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    return produceState(RemoteLoad(), api, path, reload, state.resourceRevision, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            value = RemoteLoad()
+            try {
+                val response = api.getWithHeaders(path)
+                value = RemoteLoad(loading = false, data = decode(response.body, response.headers))
+            }
             catch (e: CancellationException) { throw e }
             catch (e: Exception) { value = RemoteLoad(loading = false, error = friendlyError(e)); vm.report(e) }
             onRead?.invoke()
@@ -118,19 +139,125 @@ private fun ArchiveResourceScreen(api: BuildmeshApi, meshId: Long, state: Remote
 @Composable
 fun ChangesScreen(api: BuildmeshApi, id: Long, vm: BuildmeshViewModel, openFile: (String) -> Unit) {
     val refresh = remember { ListingRefresh() }
-    val changesLoad by rememberRemote(api, "/api/agents/$id/git/status", vm, refresh.reload, onRead = { refresh.settle() }) { it.objects() }
+    val changesLoad by rememberRemoteWithHeaders(
+        api,
+        "/api/agents/$id/git/status",
+        vm,
+        refresh.reload,
+        onRead = { refresh.settle() },
+        decode = ::parseChangesWindow,
+    )
     val branchLoad by rememberRemote(api, "/api/agents/$id/git/branch", vm, refresh.reload, onRead = { refresh.settle() }) { it.obj().text("branch") }
-    val changes = changesLoad.data
+    val state by vm.state.collectAsState()
+    val changeWindow = changesLoad.data
+    val changes = changeWindow?.files.orEmpty()
+    val review = changeWindow?.let { it.review ?: deriveReview(it.files) }
+    var expandedGroups by remember(id) { mutableStateOf(setOf("source", "tests")) }
+    var splitSent by remember(id) { mutableStateOf(false) }
     PullToRefreshList(refresh, Modifier.fillMaxSize(), reads = 2) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item { Text("Branch: ${branchLoad.data.orEmpty()}", color = MeshColors.secondary) }
             item { LoadNotice(changesLoad) { refresh.request() }; LoadNotice(branchLoad) { refresh.request() } }
-            if (changes != null && changes.isEmpty()) item { EmptyMessage("Working tree is clean.") }
-            items(changes.orEmpty()) { entry ->
-                Card(onClick = { openFile(entry.text("path")) }, colors = CardDefaults.cardColors(containerColor = MeshColors.card)) {
-                    Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                        Text(entry.text("path"), fontFamily = FontFamily.Monospace)
-                        Text("${entry.text("status")} · +${entry.number("additions")} −${entry.number("deletions")}", color = MeshColors.secondary)
+            if (changeWindow != null && changes.isEmpty()) item { EmptyMessage("Working tree is clean.") }
+            if (changeWindow != null && changeWindow.truncated) {
+                item {
+                    Text(
+                        "Showing the first ${changes.size} of ${changeWindow.total} changed files.",
+                        color = MeshColors.amber,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+            if (changeWindow != null && changes.isNotEmpty() && review != null) {
+                item {
+                    Card(colors = CardDefaults.cardColors(containerColor = MeshColors.card)) {
+                        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            val linesSuffix = if (changeWindow.truncated) "" else buildString {
+                                if (review.readingAdditions > 0) append("  +${review.readingAdditions}")
+                                if (review.readingDeletions > 0) append("  −${review.readingDeletions}")
+                            }
+                            Text(
+                                "Needs reading: ${review.readingFiles} ${if (review.readingFiles == 1) "file" else "files"}$linesSuffix",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MeshColors.text,
+                            )
+                            val mechanicalSuffix = if (changeWindow.truncated) "" else buildString {
+                                if (review.mechanicalAdditions > 0) append("  +${review.mechanicalAdditions}")
+                                if (review.mechanicalDeletions > 0) append("  −${review.mechanicalDeletions}")
+                            }
+                            Text(
+                                "Mechanical: ${review.mechanicalFiles} ${if (review.mechanicalFiles == 1) "file" else "files"}$mechanicalSuffix",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MeshColors.secondary,
+                            )
+                        }
+                    }
+                }
+            }
+            if (changeWindow != null && changes.isNotEmpty() && review?.suggestSplit == true) {
+                item {
+                    Card(colors = CardDefaults.cardColors(containerColor = MeshColors.amber.copy(alpha = 0.12f))) {
+                        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                "Large change set — ${review.readingFiles} ${if (review.readingFiles == 1) "file" else "files"} and ${review.readingLines} ${if (review.readingLines == 1) "line" else "lines"} need reading. Ask the agent to split it?",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MeshColors.text,
+                            )
+                            Button(
+                                colors = buildmeshButtonColors(),
+                                shape = MaterialTheme.shapes.small,
+                                enabled = !state.busy && !splitSent,
+                                onClick = {
+                                    vm.action { client ->
+                                        client.sendKeys(id, "${review.splitPrompt}\r")
+                                        splitSent = true
+                                        vm.notice("Asked agent to split")
+                                    }
+                                },
+                            ) { Text(if (splitSent) "Asked agent to split" else "Ask agent to split") }
+                        }
+                    }
+                }
+            }
+            if (changeWindow != null && changes.isNotEmpty()) {
+                val sections = groupReviewFiles(changes)
+                sections.forEach { section ->
+                    val expanded = section.group in expandedGroups
+                    val count = section.files.size
+                    item(key = "group-${section.group}") {
+                        Card(
+                            onClick = {
+                                expandedGroups = if (expanded) expandedGroups - section.group else expandedGroups + section.group
+                            },
+                            colors = CardDefaults.cardColors(containerColor = MeshColors.cardHover),
+                        ) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(if (expanded) "▾" else "▸", color = MeshColors.muted)
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        "${section.label} · $count ${if (count == 1) "file" else "files"}",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MeshColors.text,
+                                    )
+                                    Text(section.reason, style = MaterialTheme.typography.bodySmall, color = MeshColors.secondary)
+                                }
+                                Text(if (expanded) "Hide" else "Show", style = MaterialTheme.typography.labelLarge, color = MeshColors.accent)
+                            }
+                        }
+                    }
+                    if (expanded) {
+                        items(section.files, key = { it.path }) { entry ->
+                            Card(onClick = { openFile(entry.path) }, colors = CardDefaults.cardColors(containerColor = MeshColors.card)) {
+                                Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                                    Text(entry.path, fontFamily = FontFamily.Monospace)
+                                    Text("${entry.status} · +${entry.additions} −${entry.deletions}", color = MeshColors.secondary)
+                                }
+                            }
+                        }
                     }
                 }
             }

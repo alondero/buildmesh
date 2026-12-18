@@ -810,6 +810,36 @@ query without `mergeable`, `mergeStateStatus`, `reviewDecision` or
 `statusCheckRollup`: those rows are read-only in the panel, and those fields are the
 expensive part of each page.
 
+## Node Change Set review triage (issue #3082)
+
+The desktop Agent Changes tab and both phone Changes views order a Node Change
+Set by review weight. `git::review` owns the fixed, deterministic path rules —
+not per-Mesh configurable, no model call and no repository content read — and
+`diff::node_changed_files` uses the review-ordered window read before taking
+the 1,000-file bound. Source files come first, then tests, then the mechanical
+groups (generated files, lockfiles and snapshots). Each wire `GitStatus` row
+carries its `review_group` and `review_reason`, so no surface re-derives the
+classification. Per-file review progress and filtering remain separate
+surfaces; triage groups whatever files the list received.
+
+The review-size header reports files and lines that need reading (source and
+tests) versus mechanical changes. Line totals are hidden when the data window
+is truncated because they describe only the rows received; the "Showing N of M"
+window notice stays visible. `ChangeSetReview` also carries the split warning:
+20 reading files or 800 reading lines is large enough to suggest splitting,
+while a large mechanical change set never triggers it. When set, the surface
+shows a warning and one button that sends the prompt to the agent
+(`send_to_agent` on desktop, `POST /api/nodes/{id}/input` on the phone) once,
+reporting a refusal inline.
+
+Source and tests begin expanded; generated, lockfile and snapshot groups begin
+collapsed with their reason shown and can be expanded. Selecting a file inside
+a collapsed group expands it. The mobile status route keeps its array body and
+carries the review summary in `X-Buildmesh-Review-*` headers; the desktop
+payload carries the same `ChangeSetReview` object on `ChangedFileList.review`.
+Grouping sorting lives in `src/lib/changeSetReview.ts` (shared by desktop and
+mobile web), and `ChangeReview.kt` mirrors the parsing and grouping on Android.
+
 ## Changed-file lists are windowed (issue #2929)
 
 The three surfaces that list changed files — the Probe's Agent Changes tab,
@@ -819,10 +849,11 @@ changed ~20k files used to produce one DOM row per file, which took the
 renderer to ~58,900 nodes and frames over a second long (the incident behind
 #2917).
 
-`src/components/shared/ChangedFileList.tsx` owns the windowing, and the
-geometry lives in `src/lib/changedFileWindow.ts` so one rule decides how many
-rows a list may render. The list renders the rows its scroll viewport can show
-plus an overscan, and a spacer carries the list's full height, so the
+`src/components/shared/VirtualRowList.tsx` owns the windowing; `ChangedFileList`
+wraps it for the plain file surfaces and Agent Changes uses it for its grouped
+rows. The geometry lives in `src/lib/changedFileWindow.ts` so one rule decides
+how many rows a list may render. The list renders the rows its scroll viewport
+can show plus an overscan, and a spacer carries the list's full height, so the
 scrollbar spans the whole list (`tests/unit/changed-file-list.test.tsx` pins
 the spacer height against the row count).
 

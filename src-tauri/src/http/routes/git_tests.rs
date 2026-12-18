@@ -10,6 +10,83 @@ fn json(response: &Response) -> serde_json::Value {
     serde_json::from_slice(response.body()).unwrap()
 }
 
+#[test]
+fn status_response_keeps_the_array_body_and_sizes_the_review_in_headers() {
+    let list = crate::commands::git::ChangedFileList {
+        files: vec![crate::commands::git::GitStatus {
+            project_path: None,
+            path: "src/app.ts".to_string(),
+            status: "modified".to_string(),
+            additions: 7,
+            deletions: 2,
+            review_group: Some(crate::models::ReviewGroup::Source),
+            review_reason: Some("hand-written source or configuration".to_string()),
+        }],
+        total: 1,
+        summary: crate::commands::git::GitSummary {
+            total: 1,
+            added: 0,
+            modified: 1,
+            deleted: 0,
+        },
+        review: Some(crate::models::ChangeSetReview {
+            reading_files: 1,
+            reading_additions: 7,
+            reading_deletions: 2,
+            mechanical_files: 3,
+            mechanical_additions: 90,
+            mechanical_deletions: 1,
+            suggest_split: true,
+            split_prompt: "Please split this change set.".to_string(),
+        }),
+    };
+
+    let response = status_response(list);
+
+    assert_eq!(response.status_code(), 200);
+    assert!(json(&response).is_array());
+    assert_eq!(
+        response.header("X-Buildmesh-Changed-Files-Total"),
+        Some("1")
+    );
+    assert_eq!(
+        response.header("X-Buildmesh-Changed-Files-Truncated"),
+        Some("false")
+    );
+    assert_eq!(
+        response.header("X-Buildmesh-Review-Reading-Files"),
+        Some("1")
+    );
+    assert_eq!(
+        response.header("X-Buildmesh-Review-Reading-Additions"),
+        Some("7")
+    );
+    assert_eq!(
+        response.header("X-Buildmesh-Review-Reading-Deletions"),
+        Some("2")
+    );
+    assert_eq!(
+        response.header("X-Buildmesh-Review-Mechanical-Files"),
+        Some("3")
+    );
+    assert_eq!(
+        response.header("X-Buildmesh-Review-Mechanical-Additions"),
+        Some("90")
+    );
+    assert_eq!(
+        response.header("X-Buildmesh-Review-Mechanical-Deletions"),
+        Some("1")
+    );
+    assert_eq!(
+        response.header("X-Buildmesh-Review-Suggest-Split"),
+        Some("true")
+    );
+    assert_eq!(
+        response.header("X-Buildmesh-Review-Split-Prompt"),
+        Some("Please split this change set.")
+    );
+}
+
 #[tokio::test]
 async fn an_unknown_mesh_has_no_github_url_to_answer() {
     let _db = db::test_support::isolated();

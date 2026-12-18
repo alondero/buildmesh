@@ -30,6 +30,24 @@ class BuildmeshApiTest {
         }
     }
 
+    @Test fun getWithHeadersSurfacesTheReviewHeadersBesideTheStatusArray() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(
+                MockResponse()
+                    .setBody("[{\"path\":\"src/app.ts\",\"status\":\"modified\",\"additions\":2,\"deletions\":1}]")
+                    .addHeader("X-Buildmesh-Changed-Files-Total", "5")
+                    .addHeader("X-Buildmesh-Review-Reading-Files", "1"),
+            )
+            val api = BuildmeshApi(server.url("/").toString())
+            try {
+                val response = api.getWithHeaders("/api/agents/17/git/status")
+                assertEquals("src/app.ts", response.body.objects().single().text("path"))
+                assertEquals("5", response.headers["X-Buildmesh-Changed-Files-Total"])
+                assertEquals("1", response.headers["X-Buildmesh-Review-Reading-Files"])
+            } finally { api.close() }
+        }
+    }
+
     @Test fun pairingCookieSurvivesClientRecreationAndNeverAppearsInUrls() = runBlocking {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setResponseCode(204).addHeader("Set-Cookie", "bm_session=device-secret; Path=/; HttpOnly; Max-Age=34560000; SameSite=Strict"))

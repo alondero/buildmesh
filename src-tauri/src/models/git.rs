@@ -10,6 +10,75 @@ pub struct FileChange {
     pub kind: String, // "created" | "modified" | "deleted"
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, TS)]
+#[serde(rename_all = "lowercase")]
+#[ts(export, export_to = "ReviewGroup.ts")]
+pub enum ReviewGroup {
+    Source,
+    Tests,
+    Generated,
+    Lockfile,
+    Snapshot,
+}
+
+impl ReviewGroup {
+    pub fn rank(self) -> u8 {
+        match self {
+            ReviewGroup::Source => 0,
+            ReviewGroup::Tests => 1,
+            ReviewGroup::Generated => 2,
+            ReviewGroup::Lockfile => 3,
+            ReviewGroup::Snapshot => 4,
+        }
+    }
+
+    pub fn is_mechanical(self) -> bool {
+        matches!(
+            self,
+            ReviewGroup::Generated | ReviewGroup::Lockfile | ReviewGroup::Snapshot
+        )
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            ReviewGroup::Source => "Source",
+            ReviewGroup::Tests => "Tests",
+            ReviewGroup::Generated => "Generated",
+            ReviewGroup::Lockfile => "Lockfile",
+            ReviewGroup::Snapshot => "Snapshot",
+        }
+    }
+
+    pub fn reason(self) -> &'static str {
+        match self {
+            ReviewGroup::Source => "hand-written source or configuration",
+            ReviewGroup::Tests => "test file",
+            ReviewGroup::Generated => "generated or build output",
+            ReviewGroup::Lockfile => "dependency lockfile",
+            ReviewGroup::Snapshot => "recorded test snapshot",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "ChangeSetReview.ts")]
+pub struct ChangeSetReview {
+    #[ts(as = "i32")]
+    pub reading_files: usize,
+    #[ts(as = "i32")]
+    pub reading_additions: usize,
+    #[ts(as = "i32")]
+    pub reading_deletions: usize,
+    #[ts(as = "i32")]
+    pub mechanical_files: usize,
+    #[ts(as = "i32")]
+    pub mechanical_additions: usize,
+    #[ts(as = "i32")]
+    pub mechanical_deletions: usize,
+    pub suggest_split: bool,
+    pub split_prompt: String,
+}
+
 /// Diff result — a set of per-file diffs.
 ///
 /// Generated to src/types/generated/DiffResult.ts (issue #404). `usize`

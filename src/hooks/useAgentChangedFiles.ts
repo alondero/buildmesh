@@ -2,6 +2,7 @@ import { changedFilesRefetchInterval } from '../lib/changedFilesRefetch';
 import { PROBE_TAB_DEFINITIONS } from '../lib/probeContext';
 import { createDualKeyCache } from '../lib/pathInvalidatedCache';
 import { type ChangedFileList, type GitStatus } from '../lib/tauri';
+import type { ChangeSetReview } from '../types/generated/ChangeSetReview';
 import { usePathInvalidatedQuery } from './usePathInvalidatedQuery';
 
 const agentChangedFilesClient = createDualKeyCache<number, ChangedFileList>({
@@ -18,6 +19,7 @@ export function useAgentChangedFiles(
   files: GitStatus[];
   total: number;
   truncated: boolean;
+  review: ChangeSetReview | null;
   loading: boolean;
   error: Error | null;
   refresh: () => void;
@@ -33,6 +35,7 @@ export function useAgentChangedFiles(
     files,
     total,
     truncated: files.length < total,
+    review: data?.review ?? null,
     loading,
     error,
     refresh,

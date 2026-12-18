@@ -257,12 +257,21 @@ pub fn status_with_project_at(
     Ok((status, project))
 }
 
+#[allow(dead_code)]
 pub fn changed_file_list_at(
     host_path: &str,
     baseline: Baseline,
 ) -> Result<ChangedFileList, GitQueryError> {
     let repo = primitives::open_at(host_path).map_err(GitQueryError::Open)?;
-    changed_file_list_in(&repo, &baseline)
+    changed_file_list_in(&repo, &baseline, ChangedFileOrder::Path)
+}
+
+pub fn review_changed_file_list_at(
+    host_path: &str,
+    baseline: Baseline,
+) -> Result<ChangedFileList, GitQueryError> {
+    let repo = primitives::open_at(host_path).map_err(GitQueryError::Open)?;
+    changed_file_list_in(&repo, &baseline, ChangedFileOrder::ReviewWeight)
 }
 
 pub fn changed_summary_at(
@@ -504,17 +513,31 @@ fn status_in(repo: &Repository) -> Result<StatusList, GitQueryError> {
     })
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ChangedFileOrder {
+    #[allow(dead_code)]
+    Path,
+    ReviewWeight,
+}
+
 /// The files changed relative to a baseline, read from an open repository.
 fn changed_file_list_in(
     repo: &Repository,
     baseline: &Baseline,
+    order: ChangedFileOrder,
 ) -> Result<ChangedFileList, GitQueryError> {
     let (diff, _) = diff::build_diff(repo, baseline, None, diff::RenameDetection::Collapse)?;
     let entries = status_stats::delta_entries(&diff);
     let total = entries.len();
     let summary = summarize_statuses(entries.iter().map(|entry| entry.status));
     let mut ordered: Vec<&status_stats::DeltaEntry> = entries.iter().collect();
-    ordered.sort_by(|left, right| left.path.cmp(&right.path));
+    match order {
+        ChangedFileOrder::Path => ordered.sort_by(|left, right| left.path.cmp(&right.path)),
+        ChangedFileOrder::ReviewWeight => ordered.sort_by(|left, right| {
+            super::review::review_sort_key(&left.path)
+                .cmp(&super::review::review_sort_key(&right.path))
+        }),
+    }
     let window: Vec<&status_stats::DeltaEntry> =
         ordered.into_iter().take(MAX_CHANGED_FILES).collect();
     let paths: HashSet<String> = window.iter().map(|entry| entry.path.clone()).collect();

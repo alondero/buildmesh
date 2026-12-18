@@ -37,6 +37,8 @@ fun issueItems(response: JsonElement): List<JsonObject> = when (response) {
     else -> unexpectedResponse("issues")
 }
 
+class ApiResponse(val body: JsonElement, val headers: Headers)
+
 class ApiException(val status: Int, message: String) : IOException(message) {
     /**
      * The desktop no longer accepts this credential: `auth::authorize` answers
@@ -113,13 +115,16 @@ class BuildmeshApi(
     private fun request(path: String) = Request.Builder().url(base.resolve(path)!!)
         .header("User-Agent", "Buildmesh Android/1.0").header("Connection", "close")
 
-    suspend fun get(path: String): JsonElement = json(request(path).build())
+    suspend fun get(path: String): JsonElement = getWithHeaders(path).body
+    suspend fun getWithHeaders(path: String): ApiResponse = jsonResponse(request(path).build())
     suspend fun post(path: String, body: JsonObject): JsonElement = json(request(path).post(body.toString().toRequestBody("application/json".toMediaType())).build())
 
-    private suspend fun json(request: Request): JsonElement = withContext(Dispatchers.IO) { execute(request).use { response ->
+    private suspend fun json(request: Request): JsonElement = jsonResponse(request).body
+
+    private suspend fun jsonResponse(request: Request): ApiResponse = withContext(Dispatchers.IO) { execute(request).use { response ->
         ensureSuccess(response)
         val body = response.body?.string().orEmpty()
-        if (body.isBlank()) JsonNull else Json.parseToJsonElement(body)
+        ApiResponse(if (body.isBlank()) JsonNull else Json.parseToJsonElement(body), response.headers)
     } }
 
     private fun ensureSuccess(response: Response) {

@@ -415,11 +415,12 @@ of them** (`git::state::MAX_CHANGED_FILES`, 1,000). `git::status_stats::delta_en
 walks every delta of the diff and takes its path and status; the counting
 walk then touches only the deltas inside the window:
 
-- The rows are a **prefix of the full list, by path** for the change set
-  (`git::state::changed_file_list_in` sorts the deltas by path and takes the
-  first 1,000), and in the status walk's own order for the working-tree
-  status. A bounded list is a prefix of the full one rather than a
-  reordering of it.
+- The rows are a **prefix of the full list** for the change set
+  (`git::state::changed_file_list_in` sorts by `ChangedFileOrder` and takes
+  the first 1,000): Node Change Set reads use review-weight order so source
+  and tests precede generated files, lockfiles and snapshots, while the
+  working-tree status walk keeps its own order. A bounded list is a prefix of
+  the ordered full list rather than a reordering of the window.
 - The bound is on the **counting**, not on the enumeration. Both reads still
   walk every changed file — the status walk through libgit2's status, the
   change set through a diff built with `show_untracked_content`, which loads
@@ -457,21 +458,16 @@ Native and Kotlin clients parse `it.objects()` and read a numeric
 `X-Buildmesh-Changed-Files-Truncated` headers instead.
 
 The React Native client reads those headers. `gitStatus` in
-`src/mobile/api.ts` returns a window (`files`, `total`, `truncated`), and the
-mobile Changes screen renders "Showing the first N of M changed files."
-when the list is a window. Its aggregate `+/-−` in the subtitle comes from
-`/git/summary`, which is folded over every changed file, so that number
+`src/mobile/api.ts` returns a window (`files`, `total`, `truncated`, `review`),
+and the mobile Changes screen renders "Showing the first N of M changed
+files." when the list is a window. Its aggregate `+/-−` in the subtitle comes
+from `/git/summary`, which is folded over every changed file, so that number
 stays true of the whole changeset even when the list is a window.
 
-The Android client does not read them yet, and that gap is deliberate rather
-than silent. `BuildmeshApi.get` returns the response body only — the OkHttp
-headers never reach the screen — so the native Changes screen still lists
-the window as if it were the whole change set. The follow-up is one read:
-`BuildmeshApi` would surface the response headers, or the screen would read
-`/git/summary`'s `total`, and then render the same "Showing the first N of M
-changed files." line. The Android build needs an Android SDK, so that change
-could not be compiled or tested in the environment this bound was written
-in, and it is left for a change that can build it.
+The Android client reads them through `BuildmeshApi.getWithHeaders`, which
+surfaces the response headers beside the JSON body. Its Changes screen renders
+the same window notice and review-size summary; `rememberRemote` still calls
+`get` and drops headers on routes that do not read them.
 
 The surfaces say so when the list is a window. The Probe's Agent Changes
 list renders "Showing N of M files changed"; the FileTree's Changed Files
