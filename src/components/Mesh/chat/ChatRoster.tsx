@@ -35,7 +35,7 @@ export function rosterLine(node: AgentNode, latest: RoomMessage | undefined): st
 interface ChatRosterProps {
   members: AgentNode[];
   messages: RoomMessage[];
-  openPrs: Record<number, RoomPullRequest | null>;
+  openPrs: Record<number, RoomPullRequest>;
   view: ChatView;
   onSelect: (view: ChatView) => void;
   companionLine: string;

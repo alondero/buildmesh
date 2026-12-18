@@ -60,9 +60,9 @@ function roomMockScript() {
     const existing = messages.findIndex(m => m.id === message.id);
     if (existing !== -1) messages.splice(existing, 1);
     messages.push(message);
-    if (messages.length > 300) {
+    if (messages.length > 2000) {
       messages.sort((a, b) => b.at - a.at);
-      messages.length = 300;
+      messages.length = 2000;
     }
     rooms[String(meshId)] = messages;
     save(rooms);
@@ -128,6 +128,28 @@ async function installRoomMock(page: Page, config?: RoomMockConfig) {
   await page.addInitScript(roomMockScript);
 }
 
+async function raiseQuestion(page: Page) {
+  const timestamp = new Date().toISOString();
+  const lifecycle = {
+    session_id: 2, status: 'awaiting_input', kind: 'question_requested', timestamp,
+    message: 'Which parser should I use?', request: { choices: ['Existing parser', 'New parser'] },
+  };
+  const nodesWithQuestion = roomFixtures.list_agent_nodes.map((node: Record<string, unknown> & { id: number }) => (
+    node.id === 2 ? { ...node, status: 'awaiting_input', lifecycle, status_changed_at: timestamp } : node
+  ));
+  const recorded = {
+    id: `status/2/${timestamp}/awaiting_input`, at: Date.parse(timestamp), author: 'diff-panel-refactor', nodeId: 2, kind: 'node',
+    event: 'question', status: 'awaiting_input', requestKey: `question_requested@${timestamp}`, choices: lifecycle.request.choices,
+    text: [lifecycle.message, ...lifecycle.request.choices.map(choice => `- ${choice}`)].join('\n'),
+  };
+  await page.evaluate(async ({ nodes, lifecycle: event, message }) => {
+    window.__BUILDMESH_MOCK__.on('list_agent_nodes', nodes);
+    window.__BUILDMESH_MOCK__.emit('agent-lifecycle', event);
+    await (window as unknown as { __TAURI_INTERNALS__: { invoke: (cmd: string, args: unknown) => Promise<unknown> } })
+      .__TAURI_INTERNALS__.invoke('mesh_room_post', { meshId: 1, message, replace: false, dropIds: [] });
+  }, { nodes: nodesWithQuestion, lifecycle, message: recorded });
+}
+
 test('Mesh Chat fills the canvas and keeps messages with the selected mesh across reloads', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.addInitScript(buildInitScript(roomFixtures));
@@ -153,18 +175,7 @@ test('Mesh Chat fills the canvas and keeps messages with the selected mesh acros
   await sidebarMesh(2).click();
   await expect(viewSelector).toHaveAttribute('aria-label', 'Mesh Chat · playground');
   await expect(page.getByRole('log').getByText('scratch', { exact: true }).first()).toBeVisible();
-  const timestamp = new Date().toISOString();
-  const lifecycle = {
-    session_id: 2, status: 'awaiting_input', kind: 'question_requested', timestamp,
-    message: 'Which parser should I use?', request: { choices: ['Existing parser', 'New parser'] },
-  };
-  const nodesWithQuestion = roomFixtures.list_agent_nodes.map((node: Record<string, unknown> & { id: number }) => (
-    node.id === 2 ? { ...node, status: 'awaiting_input', lifecycle, status_changed_at: timestamp } : node
-  ));
-  await page.evaluate(({ nodes, lifecycle: event }) => {
-    window.__BUILDMESH_MOCK__.on('list_agent_nodes', nodes);
-    window.__BUILDMESH_MOCK__.emit('agent-lifecycle', event);
-  }, { nodes: nodesWithQuestion, lifecycle });
+  await raiseQuestion(page);
   await expect(page.getByRole('log')).not.toContainText('Which parser');
   await sidebarMesh(1).click();
   const question = log.getByRole('article').filter({ hasText: 'Which parser should I use?' });
@@ -242,18 +253,7 @@ test('sending from Needs you or Pull requests keeps the sent message and reply i
   const chat = page.getByTestId('terminal-workspace').getByRole('region', { name: 'Mesh Chat' });
   const log = page.getByRole('log', { name: 'buildmesh messages' });
   const input = page.getByRole('textbox', { name: 'Message', exact: true });
-  const timestamp = new Date().toISOString();
-  const lifecycle = {
-    session_id: 2, status: 'awaiting_input', kind: 'question_requested', timestamp,
-    message: 'Which parser should I use?', request: { choices: ['Existing parser', 'New parser'] },
-  };
-  const nodesWithQuestion = roomFixtures.list_agent_nodes.map((node: Record<string, unknown> & { id: number }) => (
-    node.id === 2 ? { ...node, status: 'awaiting_input', lifecycle, status_changed_at: timestamp } : node
-  ));
-  await page.evaluate(({ nodes, lifecycle: event }) => {
-    window.__BUILDMESH_MOCK__.on('list_agent_nodes', nodes);
-    window.__BUILDMESH_MOCK__.emit('agent-lifecycle', event);
-  }, { nodes: nodesWithQuestion, lifecycle });
+  await raiseQuestion(page);
   await expect(log.getByText('Which parser should I use?')).toBeVisible();
 
   await chat.getByRole('tab', { name: /Needs you/ }).click();
@@ -308,10 +308,14 @@ test('a delayed node rejection and a new transcript stay with their room', async
   await page.locator('#mesh-item-name-1').click();
   await expect(page.getByRole('alert').filter({ hasText: 'Node disconnected' })).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toHaveValue('@diff-panel-refactor Keep this draft');
-  await page.evaluate(() => window.__BUILDMESH_MOCK__.on('get_node_glance', {
-    observed_at_ms: Date.now(), transcript: { message_after_prompt: true, last_message: 'Parser patch is ready.' },
-  }));
-  await expect(page.getByRole('log')).toContainText('Parser patch is ready.', { timeout: 20000 });
+  await page.evaluate(async () => {
+    const at = Date.now();
+    await (window as unknown as { __TAURI_INTERNALS__: { invoke: (cmd: string, args: unknown) => Promise<unknown> } })
+      .__TAURI_INTERNALS__.invoke('mesh_room_post', { meshId: 1, replace: false, dropIds: [], message: {
+        id: `transcript/2/${at}`, at, author: 'diff-panel-refactor', nodeId: 2, kind: 'node', event: 'transcript', text: 'Parser patch is ready.',
+      } });
+  });
+  await expect(page.getByRole('log')).toContainText('Parser patch is ready.');
   await page.locator('#node-item-name-2').click();
   await expect(page.getByTestId('view-selector')).toHaveAttribute('aria-label', 'Mesh Grid · buildmesh');
   await expect(page.getByTestId('grid-scroll-viewport')).toBeVisible();

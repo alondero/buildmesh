@@ -25,8 +25,11 @@ React surfaces read that answer through `useScope` (`src/hooks/useScope.ts`). Th
   and a saved Chat view restores with its Mesh on relaunch. The room is a
   log of typed events in `meshRoomStore` (status, question, pull request,
   transcript, Circuit Run), each with a plain-text line so Companion's room
-  context and older saved history keep working. `useRoomActivity` feeds it
-  while the conversation is on screen; `buildDigest` in
+  context and older saved history keep working. The backend recorder
+  (`services/mesh_room_activity.rs`) writes it whether or not the
+  conversation is on screen. The renderer reads no transcripts, GitHub or
+  Circuits for it (`tests/unit/mesh-chat-landing.test.tsx`) and only adds a
+  status line for a change no lifecycle event observed; `buildDigest` in
   `src/lib/meshChatDigest.ts` is the one definition of "what happened since",
   shared by the recap card and the header's merged-today count. Merges come
   from the closed pull request feed's `merged_at`, because that feed reports

@@ -387,7 +387,9 @@ The conversation shows what each node reports:
   to the repository. Long messages collapse behind **Show full message**.
   See [Images and files in chat](#images-and-files-in-chat).
 - **Pull requests** appear as a card when a node opens one; the card becomes
-  a merged card when it merges, with a link to GitHub. Chat reads the repository's recently closed
+  a merged card when it merges, with a link to GitHub. Buildmesh checks a
+  Mesh's pull requests shortly after one of its nodes finishes a turn and
+  every ten minutes otherwise, and it reads the repository's recently closed
   pull requests, so merges from the last three days appear even if Buildmesh
   was closed when they happened.
 - **Questions** appear as amber cards. When the agent listed its answers,
@@ -412,6 +414,13 @@ conversation with that node; while it is open, a message without an `@` tag
 goes to that node. Choose **Companion** there to see only your conversation
 with Companion.
 
+The desktop app records each Mesh's conversation whether or not its chat is
+open: what a node said when it finished a turn, questions, pull requests and
+finished Circuit Runs. When Buildmesh starts, it catches up on the last three
+days from the nodes' transcripts, the repository and the Circuit history, so
+updates from before a restart are included. Work an agent did while
+Buildmesh was not running is included only when the agent left a transcript.
+
 When you come back after ten minutes or more, chat opens on a recap of what
 happened while you were away: pull requests merged and opened, questions
 asked, nodes that finished or failed, and Circuit Runs. A **New** line marks
@@ -423,7 +432,7 @@ count. **Recap** in the header opens
 the same summary for the last hour, today or the last 24 hours.
 
 The conversation is stored by the desktop app rather than by one window: it
-keeps the latest 300 messages per Mesh, and a message sent from the Android
+keeps the latest 2,000 messages per Mesh, and a message sent from the Android
 app appears here while one sent here appears there. Node names
 in messages stay current: renaming a node updates its earlier messages, and
 once a node is archived or deleted its messages stay but show the name muted.

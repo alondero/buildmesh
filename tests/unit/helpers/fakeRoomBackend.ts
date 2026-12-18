@@ -7,7 +7,7 @@ import type { RoomRecipient } from '../../../src/types/generated/RoomRecipient';
 import type { RoomSendFailure } from '../../../src/types/generated/RoomSendFailure';
 import type { RoomSendOutcome } from '../../../src/types/generated/RoomSendOutcome';
 
-export const ROOM_RETENTION = 300;
+export const ROOM_RETENTION = 2000;
 
 type Listener = (event: { payload: unknown }) => void;
 type CompanionOverrides = Partial<CompanionTask> | ((prompt: string, meshId: number) => Partial<CompanionTask>);

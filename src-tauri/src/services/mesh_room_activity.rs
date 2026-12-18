@@ -1,0 +1,796 @@
+use std::collections::{BTreeSet, HashMap};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::time::{Duration, Instant};
+
+use tauri::AppHandle;
+use tokio::sync::broadcast::{self, error::RecvError};
+
+use crate::agent::session_lifecycle::{LifecycleChangedPayload, LifecycleKind};
+use crate::db;
+use crate::db::FinishedCircuitRun;
+use crate::http::events::EventMsg;
+use crate::models::{
+    AgentNode, RoomCircuitRun, RoomEvent, RoomMessage, RoomMessageKind, RoomPullRequest,
+    RoomPullRequestState, SessionStatus,
+};
+use crate::services::github::wire::GitHubPullRequest;
+use crate::services::mesh_room::{self, RoomError};
+use crate::services::node_glance::{self, NodeGlance};
+
+#[cfg(test)]
+#[path = "mesh_room_activity_tests.rs"]
+mod tests;
+
+pub const ACTIVITY_BACKFILL_MS: i64 = 72 * 60 * 60 * 1000;
+
+pub(crate) const PULL_REQUEST_FEEDS: [&str; 2] = ["open", "closed"];
+
+const LOCAL_SWEEP_INTERVAL: Duration = Duration::from_secs(120);
+const GITHUB_CHECK_SPACING: Duration = Duration::from_secs(60);
+const GITHUB_SWEEP_INTERVAL: Duration = Duration::from_secs(600);
+const TRANSCRIPT_SETTLE_DELAY: Duration = Duration::from_secs(5);
+const CIRCUIT_RUN_SCAN_LIMIT: i64 = 100;
+
+pub(crate) trait RoomWriter {
+    fn post(
+        &self,
+        mesh_id: i64,
+        message: RoomMessage,
+        replace: bool,
+        drop_ids: Vec<String>,
+    ) -> Result<(), RoomError>;
+}
+
+impl RoomWriter for AppHandle {
+    fn post(
+        &self,
+        mesh_id: i64,
+        message: RoomMessage,
+        replace: bool,
+        drop_ids: Vec<String>,
+    ) -> Result<(), RoomError> {
+        mesh_room::record(self, mesh_id, message, replace, drop_ids).map(|_| ())
+    }
+}
+
+pub(crate) struct OpenPullRequest {
+    pub number: i64,
+    pub url: String,
+    pub title: String,
+    pub draft: bool,
+}
+
+pub(crate) struct ClosedPullRequest {
+    pub number: i64,
+    pub url: String,
+    pub title: String,
+    pub author: String,
+    pub merged_at: Option<String>,
+}
+
+pub(crate) struct NodeBranch {
+    pub node: AgentNode,
+    pub branch: String,
+    pub owner: Option<String>,
+}
+
+fn room_line(
+    id: String,
+    author: String,
+    kind: RoomMessageKind,
+    text: String,
+    at: i64,
+) -> RoomMessage {
+    RoomMessage {
+        id,
+        author,
+        kind,
+        text,
+        at,
+        node_id: None,
+        recipient: None,
+        recipient_node_id: None,
+        receipt: None,
+        event: None,
+        status: None,
+        choices: None,
+        request_key: None,
+        pr: None,
+        circuit: None,
+    }
+}
+
+pub(crate) fn ledger_timestamp_ms(value: &str) -> Option<i64> {
+    if let Ok(at) = chrono::DateTime::parse_from_rfc3339(value) {
+        return Some(at.timestamp_millis());
+    }
+    chrono::NaiveDateTime::parse_from_str(value, "%Y-%m-%d %H:%M:%S")
+        .ok()
+        .map(|at| at.and_utc().timestamp_millis())
+}
+
+pub(crate) fn ends_turn(kind: LifecycleKind) -> bool {
+    matches!(
+        kind,
+        LifecycleKind::TurnCompleted
+            | LifecycleKind::InputRequired
+            | LifecycleKind::PermissionRequested
+            | LifecycleKind::QuestionRequested
+            | LifecycleKind::BackgroundRunning
+            | LifecycleKind::SessionExited
+            | LifecycleKind::ProcessIdle
+            | LifecycleKind::Error
+    )
+}
+
+fn kind_name(kind: LifecycleKind) -> String {
+    serde_json::to_value(kind)
+        .ok()
+        .and_then(|value| value.as_str().map(str::to_string))
+        .unwrap_or_default()
+}
+
+fn status_label(event: &LifecycleChangedPayload) -> &'static str {
+    match event.kind {
+        LifecycleKind::BackgroundRunning => "Waiting for background work",
+        LifecycleKind::QuestionRequested => "Needs an answer",
+        LifecycleKind::PermissionRequested => "Needs permission",
+        _ => match event.status {
+            SessionStatus::Pending | SessionStatus::Spawning => "Starting…",
+            SessionStatus::Running => "Running",
+            SessionStatus::Idle => "Idle",
+            SessionStatus::AwaitingInput => "Needs attention",
+            SessionStatus::Error => "Error",
+            SessionStatus::Lost => "Lost",
+            SessionStatus::Suspended => "Suspended",
+            SessionStatus::Completed => "PR opened",
+            SessionStatus::Ready => "Ready",
+            SessionStatus::Archived => "Archived",
+        },
+    }
+}
+
+pub(crate) fn status_message(
+    node: &AgentNode,
+    event: &LifecycleChangedPayload,
+    now_ms: i64,
+) -> RoomMessage {
+    let status = event.status.to_db_str();
+    let body = event
+        .semantic_turn
+        .as_ref()
+        .map(|turn| turn.description.as_str())
+        .filter(|text| !text.is_empty())
+        .or_else(|| event.message.as_deref().filter(|text| !text.is_empty()))
+        .map(str::to_string)
+        .unwrap_or_else(|| status_label(event).to_string());
+    let choices = event
+        .request
+        .as_ref()
+        .map(|request| request.choices.clone())
+        .unwrap_or_default();
+    let text = std::iter::once(body)
+        .chain(choices.iter().map(|choice| format!("- {choice}")))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let question = event.status == SessionStatus::AwaitingInput;
+    let mut message = room_line(
+        format!("status/{}/{}/{status}", node.id, event.timestamp),
+        node.name.clone(),
+        RoomMessageKind::Node,
+        text,
+        ledger_timestamp_ms(&event.timestamp).unwrap_or(now_ms),
+    );
+    message.node_id = Some(node.id);
+    message.status = Some(status.to_string());
+    message.event = Some(if question {
+        RoomEvent::Question
+    } else {
+        RoomEvent::Status
+    });
+    if question {
+        message.request_key = Some(format!("{}@{}", kind_name(event.kind), event.timestamp));
+        if event.kind == LifecycleKind::QuestionRequested && !choices.is_empty() {
+            message.choices = Some(choices);
+        }
+    }
+    message
+}
+
+pub(crate) fn transcript_message(
+    node: &AgentNode,
+    glance: &NodeGlance,
+    latest_text: Option<&str>,
+    horizon_ms: Option<i64>,
+) -> Option<RoomMessage> {
+    if node.status == SessionStatus::Archived {
+        return None;
+    }
+    let transcript = glance.transcript.as_ref()?;
+    let said = transcript
+        .last_message
+        .as_deref()
+        .filter(|text| !text.is_empty())?;
+    if !transcript.message_after_prompt || latest_text == Some(said) {
+        return None;
+    }
+    let at = transcript.updated_at_ms.unwrap_or(glance.observed_at_ms);
+    if horizon_ms.is_some_and(|horizon| at < horizon) {
+        return None;
+    }
+    let mut message = room_line(
+        format!("transcript/{}/{at}", node.id),
+        node.name.clone(),
+        RoomMessageKind::Node,
+        said.to_string(),
+        at,
+    );
+    message.node_id = Some(node.id);
+    message.event = Some(RoomEvent::Transcript);
+    Some(message)
+}
+
+fn is_open_card(id: &str, number: i64) -> bool {
+    let Some((node, pr)) = id.strip_prefix("pr/").and_then(|rest| rest.split_once('/')) else {
+        return false;
+    };
+    !node.is_empty() && node.bytes().all(|byte| byte.is_ascii_digit()) && pr == number.to_string()
+}
+
+pub(crate) fn open_pull_request_message(
+    node: &AgentNode,
+    pr: &OpenPullRequest,
+    room: &[RoomMessage],
+    now_ms: i64,
+) -> Option<RoomMessage> {
+    let settled = [
+        format!("pr-merged/{}", pr.number),
+        format!("pr-closed/{}", pr.number),
+    ];
+    if room.iter().any(|message| settled.contains(&message.id)) {
+        return None;
+    }
+    let id = format!("pr/{}/{}", node.id, pr.number);
+    let existing = room.iter().find(|message| message.id == id);
+    if existing
+        .and_then(|message| message.pr.as_ref())
+        .is_some_and(|known| known.draft == Some(pr.draft) && known.title == pr.title)
+    {
+        return None;
+    }
+    let draft = if pr.draft { " (draft)" } else { "" };
+    let mut message = room_line(
+        id,
+        node.name.clone(),
+        RoomMessageKind::Node,
+        format!(
+            "Pull request #{} is open{draft}: {} — {}",
+            pr.number, pr.title, pr.url
+        ),
+        existing.map_or(now_ms, |message| message.at),
+    );
+    message.node_id = Some(node.id);
+    message.event = Some(RoomEvent::Pr);
+    message.pr = Some(RoomPullRequest {
+        number: pr.number,
+        url: pr.url.clone(),
+        title: pr.title.clone(),
+        state: RoomPullRequestState::Open,
+        draft: Some(pr.draft),
+    });
+    Some(message)
+}
+
+pub(crate) fn closed_pull_request_message(
+    pr: &ClosedPullRequest,
+    room: &[RoomMessage],
+    observed_at_ms: i64,
+) -> Option<(RoomMessage, Vec<String>)> {
+    let opened = room
+        .iter()
+        .find(|message| message.node_id.is_some() && is_open_card(&message.id, pr.number));
+    let merged = pr.merged_at.is_some();
+    if !merged && opened.is_none() {
+        return None;
+    }
+    let state = if merged {
+        RoomPullRequestState::Merged
+    } else {
+        RoomPullRequestState::Closed
+    };
+    let id = format!("pr-{}/{}", state.as_str(), pr.number);
+    let dropped: Vec<String> = room
+        .iter()
+        .filter(|message| is_open_card(&message.id, pr.number))
+        .map(|message| message.id.clone())
+        .collect();
+    if dropped.is_empty() && room.iter().any(|message| message.id == id) {
+        return None;
+    }
+    let author = opened.map_or_else(
+        || {
+            if pr.author.is_empty() {
+                "GitHub".to_string()
+            } else {
+                pr.author.clone()
+            }
+        },
+        |message| message.author.clone(),
+    );
+    let outcome = if merged {
+        "merged"
+    } else {
+        "closed without merging"
+    };
+    let mut message = room_line(
+        id,
+        author,
+        if opened.is_some() {
+            RoomMessageKind::Node
+        } else {
+            RoomMessageKind::System
+        },
+        format!(
+            "Pull request #{} {outcome}: {} — {}",
+            pr.number, pr.title, pr.url
+        ),
+        pr.merged_at
+            .as_deref()
+            .and_then(ledger_timestamp_ms)
+            .unwrap_or(observed_at_ms),
+    );
+    message.node_id = opened.and_then(|message| message.node_id);
+    message.event = Some(RoomEvent::Pr);
+    message.pr = Some(RoomPullRequest {
+        number: pr.number,
+        url: pr.url.clone(),
+        title: pr.title.clone(),
+        state,
+        draft: None,
+    });
+    Some((message, dropped))
+}
+
+pub(crate) fn node_pull_request<'a>(
+    branch: &str,
+    owner: Option<&str>,
+    open: &'a [GitHubPullRequest],
+) -> Option<&'a GitHubPullRequest> {
+    let owner = owner?;
+    if branch.is_empty() {
+        return None;
+    }
+    open.iter().find(|pr| {
+        pr.head_ref == branch
+            && (pr.head_repo_owner.is_empty() || pr.head_repo_owner.eq_ignore_ascii_case(owner))
+    })
+}
+
+pub(crate) fn circuit_message(run: &FinishedCircuitRun, at: i64) -> RoomMessage {
+    let mut message = room_line(
+        format!("circuit/{}/{}", run.run_id, run.state),
+        "Circuits".to_string(),
+        RoomMessageKind::System,
+        format!("Circuit run #{} {}: {}", run.run_id, run.state, run.name),
+        at,
+    );
+    message.event = Some(RoomEvent::Circuit);
+    message.circuit = Some(RoomCircuitRun {
+        run_id: run.run_id,
+        name: run.name.clone(),
+        state: run.state.clone(),
+    });
+    message
+}
+
+fn post_new(
+    writer: &dyn RoomWriter,
+    mesh_id: i64,
+    message: RoomMessage,
+) -> Result<bool, RoomError> {
+    if db::room_message(mesh_id, &message.id)
+        .map_err(mesh_room::db_error)?
+        .is_some()
+    {
+        return Ok(false);
+    }
+    writer.post(mesh_id, message, false, Vec::new())?;
+    Ok(true)
+}
+
+pub(crate) fn record_lifecycle(
+    writer: &dyn RoomWriter,
+    event: &LifecycleChangedPayload,
+    now_ms: i64,
+) -> Result<Option<i64>, RoomError> {
+    let node = match db::get_agent_node_by_id(event.session_id) {
+        Ok(node) => node,
+        Err(rusqlite::Error::QueryReturnedNoRows) => return Ok(None),
+        Err(error) => return Err(mesh_room::db_error(error)),
+    };
+    post_new(writer, node.mesh_id, status_message(&node, event, now_ms))?;
+    Ok(Some(node.mesh_id))
+}
+
+pub(crate) fn record_transcript(
+    writer: &dyn RoomWriter,
+    node: &AgentNode,
+    glance: &NodeGlance,
+    horizon_ms: Option<i64>,
+) -> Result<bool, RoomError> {
+    let latest =
+        db::latest_room_message_with_prefix(node.mesh_id, &format!("transcript/{}/", node.id))
+            .map_err(mesh_room::db_error)?;
+    match transcript_message(
+        node,
+        glance,
+        latest.as_ref().map(|message| message.text.as_str()),
+        horizon_ms,
+    ) {
+        Some(message) => post_new(writer, node.mesh_id, message),
+        None => Ok(false),
+    }
+}
+
+pub(crate) fn post_open_pull_request(
+    writer: &dyn RoomWriter,
+    node: &AgentNode,
+    pr: &OpenPullRequest,
+    room: &mut Vec<RoomMessage>,
+    now_ms: i64,
+) -> Result<bool, RoomError> {
+    let Some(message) = open_pull_request_message(node, pr, room, now_ms) else {
+        return Ok(false);
+    };
+    writer.post(node.mesh_id, message.clone(), true, Vec::new())?;
+    room.retain(|known| known.id != message.id);
+    room.push(message);
+    Ok(true)
+}
+
+pub(crate) fn post_closed_pull_request(
+    writer: &dyn RoomWriter,
+    mesh_id: i64,
+    pr: &ClosedPullRequest,
+    room: &mut Vec<RoomMessage>,
+    observed_at_ms: i64,
+) -> Result<bool, RoomError> {
+    let Some((message, dropped)) = closed_pull_request_message(pr, room, observed_at_ms) else {
+        return Ok(false);
+    };
+    writer.post(mesh_id, message.clone(), false, dropped.clone())?;
+    room.retain(|known| known.id != message.id && !dropped.contains(&known.id));
+    room.push(message);
+    Ok(true)
+}
+
+pub(crate) fn record_pull_requests(
+    writer: &dyn RoomWriter,
+    mesh_id: i64,
+    branches: &[NodeBranch],
+    open: &[GitHubPullRequest],
+    closed: &[GitHubPullRequest],
+    now_ms: i64,
+) -> Result<(), RoomError> {
+    let horizon = now_ms - ACTIVITY_BACKFILL_MS;
+    let mut room = db::list_room_messages(mesh_id).map_err(mesh_room::db_error)?;
+    for candidate in branches {
+        if candidate.node.mesh_id != mesh_id || candidate.node.status == SessionStatus::Archived {
+            continue;
+        }
+        let Some(pr) = node_pull_request(&candidate.branch, candidate.owner.as_deref(), open)
+        else {
+            continue;
+        };
+        let opened = OpenPullRequest {
+            number: pr.number,
+            url: pr.url.clone(),
+            title: pr.title.clone(),
+            draft: pr.draft,
+        };
+        post_open_pull_request(writer, &candidate.node, &opened, &mut room, now_ms)?;
+    }
+    for pr in closed {
+        if let Some(merged_at) = pr.merged_at.as_deref() {
+            if ledger_timestamp_ms(merged_at).is_none_or(|at| at < horizon) {
+                continue;
+            }
+        }
+        let summary = ClosedPullRequest {
+            number: pr.number,
+            url: pr.url.clone(),
+            title: pr.title.clone(),
+            author: pr.author.clone(),
+            merged_at: pr.merged_at.clone(),
+        };
+        post_closed_pull_request(writer, mesh_id, &summary, &mut room, now_ms)?;
+    }
+    Ok(())
+}
+
+fn record_finished_run(
+    writer: &dyn RoomWriter,
+    run: &FinishedCircuitRun,
+    horizon_ms: Option<i64>,
+) -> Result<bool, RoomError> {
+    let Some(at) = ledger_timestamp_ms(&run.updated_at) else {
+        return Ok(false);
+    };
+    if horizon_ms.is_some_and(|horizon| at < horizon) {
+        return Ok(false);
+    }
+    post_new(writer, run.mesh_id, circuit_message(run, at))
+}
+
+pub(crate) fn record_circuit_run(
+    writer: &dyn RoomWriter,
+    run_id: i64,
+    horizon_ms: Option<i64>,
+) -> Result<bool, RoomError> {
+    match db::finished_circuit_run(run_id).map_err(mesh_room::db_error)? {
+        Some(run) => record_finished_run(writer, &run, horizon_ms),
+        None => Ok(false),
+    }
+}
+
+pub(crate) fn record_mesh_circuit_runs(
+    writer: &dyn RoomWriter,
+    mesh_id: i64,
+    horizon_ms: i64,
+) -> Result<(), RoomError> {
+    for run in db::recent_finished_circuit_runs(mesh_id, CIRCUIT_RUN_SCAN_LIMIT)
+        .map_err(mesh_room::db_error)?
+    {
+        record_finished_run(writer, &run, Some(horizon_ms))?;
+    }
+    Ok(())
+}
+
+pub(crate) struct GithubSchedule {
+    spacing: Duration,
+    sweep: Duration,
+    last_sweep: Option<Instant>,
+    checked: HashMap<i64, Instant>,
+    wanted: BTreeSet<i64>,
+}
+
+impl GithubSchedule {
+    pub(crate) fn new(spacing: Duration, sweep: Duration) -> Self {
+        Self {
+            spacing,
+            sweep,
+            last_sweep: None,
+            checked: HashMap::new(),
+            wanted: BTreeSet::new(),
+        }
+    }
+
+    pub(crate) fn want(&mut self, mesh_id: i64) {
+        self.wanted.insert(mesh_id);
+    }
+
+    pub(crate) fn take_due(
+        &mut self,
+        now: Instant,
+        sweep_meshes: &dyn Fn() -> Vec<i64>,
+    ) -> Vec<i64> {
+        if self
+            .last_sweep
+            .is_none_or(|at| now.saturating_duration_since(at) >= self.sweep)
+        {
+            self.last_sweep = Some(now);
+            self.wanted.extend(sweep_meshes());
+        }
+        let due: Vec<i64> = self
+            .wanted
+            .iter()
+            .copied()
+            .filter(|mesh_id| {
+                self.checked
+                    .get(mesh_id)
+                    .is_none_or(|at| now.saturating_duration_since(*at) >= self.spacing)
+            })
+            .collect();
+        for mesh_id in &due {
+            self.wanted.remove(mesh_id);
+            self.checked.insert(*mesh_id, now);
+        }
+        due
+    }
+
+    pub(crate) fn next_wake(&self, now: Instant) -> Duration {
+        let sweep = self.last_sweep.map_or(Duration::ZERO, |at| {
+            (at + self.sweep).saturating_duration_since(now)
+        });
+        self.wanted
+            .iter()
+            .map(|mesh_id| {
+                self.checked.get(mesh_id).map_or(Duration::ZERO, |at| {
+                    (*at + self.spacing).saturating_duration_since(now)
+                })
+            })
+            .fold(sweep, Duration::min)
+    }
+}
+
+enum Work {
+    Lifecycle(Box<LifecycleChangedPayload>),
+    CircuitRun(i64),
+    Sweep,
+}
+
+fn now_ms() -> i64 {
+    chrono::Utc::now().timestamp_millis()
+}
+
+pub fn start(app: AppHandle) {
+    let (work, work_queue) = mpsc::channel::<Work>();
+    let (github, github_queue) = mpsc::channel::<i64>();
+    let events = crate::http::events::subscribe();
+    let local = app.clone();
+    if let Err(error) = std::thread::Builder::new()
+        .name("mesh-room-activity".to_string())
+        .spawn(move || run_local(&local, work_queue, github))
+    {
+        tracing::error!(%error, "Mesh Chat activity recorder could not start");
+        return;
+    }
+    if let Err(error) = std::thread::Builder::new()
+        .name("mesh-room-github".to_string())
+        .spawn(move || run_github(&app, github_queue))
+    {
+        tracing::error!(%error, "Mesh Chat pull request recorder could not start");
+    }
+    tauri::async_runtime::spawn(forward_events(events, work));
+}
+
+async fn forward_events(mut events: broadcast::Receiver<EventMsg>, work: Sender<Work>) {
+    loop {
+        let next = match events.recv().await {
+            Ok(EventMsg::LifecycleChanged(payload)) => Work::Lifecycle(payload),
+            Ok(EventMsg::CircuitRunUpdated {
+                run_id: Some(run_id),
+            }) => Work::CircuitRun(run_id),
+            Ok(_) => continue,
+            Err(RecvError::Lagged(_)) => Work::Sweep,
+            Err(RecvError::Closed) => break,
+        };
+        if work.send(next).is_err() {
+            break;
+        }
+    }
+}
+
+fn run_local(app: &AppHandle, queue: Receiver<Work>, github: Sender<i64>) {
+    let mut next_sweep = Instant::now();
+    let mut settling: Vec<(Instant, i64)> = Vec::new();
+    loop {
+        let now = Instant::now();
+        if now >= next_sweep {
+            sweep_local(app);
+            next_sweep = Instant::now() + LOCAL_SWEEP_INTERVAL;
+        }
+        let (ready, waiting): (Vec<_>, Vec<_>) =
+            settling.into_iter().partition(|(due, _)| *due <= now);
+        settling = waiting;
+        for (_, node_id) in ready {
+            read_transcript(app, node_id, None);
+        }
+        let wake = settling
+            .iter()
+            .map(|(due, _)| *due)
+            .fold(next_sweep, Instant::min);
+        match queue.recv_timeout(wake.saturating_duration_since(Instant::now())) {
+            Ok(Work::Lifecycle(event)) => match record_lifecycle(app, &event, now_ms()) {
+                Ok(Some(mesh_id)) if ends_turn(event.kind) => {
+                    read_transcript(app, event.session_id, None);
+                    settling.push((Instant::now() + TRANSCRIPT_SETTLE_DELAY, event.session_id));
+                    let _ = github.send(mesh_id);
+                }
+                Ok(_) => {}
+                Err(error) => {
+                    tracing::warn!(node_id = event.session_id, %error, "Mesh Chat could not record a status change")
+                }
+            },
+            Ok(Work::CircuitRun(run_id)) => {
+                if let Err(error) = record_circuit_run(app, run_id, None) {
+                    tracing::warn!(run_id, %error, "Mesh Chat could not record a Circuit Run");
+                }
+            }
+            Ok(Work::Sweep) => next_sweep = Instant::now(),
+            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => break,
+        }
+    }
+}
+
+fn read_transcript(writer: &dyn RoomWriter, node_id: i64, horizon_ms: Option<i64>) {
+    let Ok(node) = db::get_agent_node_by_id(node_id) else {
+        return;
+    };
+    let Ok(glance) = node_glance::read_blocking(node_id) else {
+        return;
+    };
+    if let Err(error) = record_transcript(writer, &node, &glance, horizon_ms) {
+        tracing::warn!(node_id, %error, "Mesh Chat could not record what a node said");
+    }
+}
+
+fn sweep_local(app: &AppHandle) {
+    let horizon = now_ms() - ACTIVITY_BACKFILL_MS;
+    match db::list_agent_nodes() {
+        Ok(nodes) => {
+            for node in &nodes {
+                if let Some(event) = node
+                    .lifecycle
+                    .as_ref()
+                    .filter(|event| event.status == node.status)
+                {
+                    if let Err(error) =
+                        post_new(app, node.mesh_id, status_message(node, event, now_ms()))
+                    {
+                        tracing::warn!(node_id = node.id, %error, "Mesh Chat could not record a status change");
+                    }
+                }
+                read_transcript(app, node.id, Some(horizon));
+            }
+        }
+        Err(error) => tracing::warn!(%error, "Mesh Chat could not list nodes to backfill"),
+    }
+    match db::list_meshes() {
+        Ok(meshes) => {
+            for mesh in meshes {
+                if let Err(error) = record_mesh_circuit_runs(app, mesh.id, horizon) {
+                    tracing::warn!(mesh_id = mesh.id, %error, "Mesh Chat could not record Circuit Runs");
+                }
+            }
+        }
+        Err(error) => tracing::warn!(%error, "Mesh Chat could not list meshes to backfill"),
+    }
+}
+
+fn github_sweep_meshes() -> Vec<i64> {
+    let mut meshes: BTreeSet<i64> = db::list_agent_nodes()
+        .map(|nodes| nodes.into_iter().map(|node| node.mesh_id).collect())
+        .unwrap_or_default();
+    meshes.extend(db::meshes_with_open_pull_request_cards().unwrap_or_default());
+    meshes.into_iter().collect()
+}
+
+fn run_github(app: &AppHandle, queue: Receiver<i64>) {
+    let mut schedule = GithubSchedule::new(GITHUB_CHECK_SPACING, GITHUB_SWEEP_INTERVAL);
+    loop {
+        for mesh_id in schedule.take_due(Instant::now(), &github_sweep_meshes) {
+            if let Err(error) = check_mesh_pull_requests(app, mesh_id) {
+                tracing::debug!(mesh_id, %error, "Mesh Chat skipped a pull request check");
+            }
+        }
+        match queue.recv_timeout(schedule.next_wake(Instant::now())) {
+            Ok(mesh_id) => schedule.want(mesh_id),
+            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => break,
+        }
+    }
+}
+
+fn check_mesh_pull_requests(writer: &dyn RoomWriter, mesh_id: i64) -> Result<(), String> {
+    use crate::services::github::{feeds, repository};
+    let [open, closed] = PULL_REQUEST_FEEDS.map(|state| {
+        feeds::get_repo_pulls_blocking(mesh_id, state.to_string(), None).map(|feed| feed.items)
+    });
+    let (open, closed) = (open?, closed?);
+    let branches: Vec<NodeBranch> = db::list_agent_nodes_by_mesh(mesh_id)
+        .map_err(|error| error.to_string())?
+        .into_iter()
+        .filter(|node| node.status != SessionStatus::Archived)
+        .filter_map(|node| {
+            let info = repository::repo_info(&crate::env::node_git_path(&node).host_path).ok()?;
+            Some(NodeBranch {
+                owner: info.owner_repo.map(|(owner, _)| owner),
+                branch: info.branch,
+                node,
+            })
+        })
+        .collect();
+    record_pull_requests(writer, mesh_id, &branches, &open, &closed, now_ms()).map_err(String::from)
+}

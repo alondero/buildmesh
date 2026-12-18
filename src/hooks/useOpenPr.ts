@@ -65,19 +65,6 @@ export function refreshOpenPrByPath(gitPath: string): void {
   prClient.notifyByPath(gitPath);
 }
 
-export async function lookupOpenPrForNode(nodeId: number): Promise<OpenPr | null> {
-  const cached = prClient.read(nodeId);
-  const fetchedAt = prClient.fetchedAt(nodeId);
-  if (cached !== undefined && fetchedAt !== undefined) {
-    const interval = isPermanentNegativeRemote(cached?.remote_state)
-      ? PERMANENT_NEGATIVE_REFETCH_INTERVAL_MS
-      : NORMAL_REFETCH_INTERVAL_MS;
-    if (Date.now() - fetchedAt < interval) return cached?.pr ?? null;
-  }
-  const lookup = await prClient.refresh(nodeId);
-  return lookup?.pr ?? null;
-}
-
 export function invalidateOpenPrForNode(nodeId: number, gitPath: string): void {
   prClient.invalidate(nodeId);
   prClient.notifyByPath(gitPath);

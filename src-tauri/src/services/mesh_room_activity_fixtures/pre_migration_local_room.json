@@ -1,0 +1,77 @@
+[
+  {
+    "id": "status/__FIX__/5f0c7a52-3c1e-4d36-9f0a-1b2c3d4e5f60/running",
+    "at": 1797238800000,
+    "author": "fix-terminal-blank",
+    "nodeId": "__FIX__",
+    "kind": "node",
+    "event": "status",
+    "status": "running",
+    "text": "Running"
+  },
+  {
+    "id": "circuit/__RUN__/completed",
+    "at": 1797239100000,
+    "author": "Circuits",
+    "kind": "system",
+    "event": "circuit",
+    "circuit": { "runId": "__RUN__", "name": "Issue loop", "state": "completed" },
+    "text": "Circuit run #__RUN__ completed: Issue loop"
+  },
+  {
+    "id": "pr-merged/42",
+    "at": 1797240600000,
+    "author": "fix-terminal-blank",
+    "nodeId": "__FIX__",
+    "kind": "node",
+    "event": "pr",
+    "pr": { "number": 42, "url": "https://github.com/alondero/buildmesh/pull/42", "title": "Fix the parser", "state": "merged" },
+    "text": "Pull request #42 merged: Fix the parser — https://github.com/alondero/buildmesh/pull/42"
+  },
+  {
+    "id": "pr/__REFACTOR__/44",
+    "at": 1797241500000,
+    "author": "diff-panel-refactor",
+    "nodeId": "__REFACTOR__",
+    "kind": "node",
+    "event": "pr",
+    "pr": { "number": 44, "url": "https://github.com/alondero/buildmesh/pull/44", "title": "Split the diff panel", "state": "open", "draft": false },
+    "text": "Pull request #44 is open: Split the diff panel — https://github.com/alondero/buildmesh/pull/44"
+  },
+  {
+    "id": "status/__REFACTOR__/2026-12-14T10:00:00Z/awaiting_input",
+    "at": 1797242400000,
+    "author": "diff-panel-refactor",
+    "nodeId": "__REFACTOR__",
+    "kind": "node",
+    "event": "question",
+    "status": "awaiting_input",
+    "requestKey": "question_requested@2026-12-14T10:00:00Z",
+    "choices": ["Existing parser", "New parser"],
+    "text": "Which parser should I use?\n- Existing parser\n- New parser"
+  },
+  {
+    "id": "transcript/__FIX__/1797242400000",
+    "at": 1797242401500,
+    "author": "fix-terminal-blank",
+    "nodeId": "__FIX__",
+    "kind": "node",
+    "event": "transcript",
+    "text": "Repainted the terminal."
+  },
+  {
+    "id": "0d7e2f9a-6b41-4c8e-8f3a-9a1b2c3d4e5f",
+    "at": 1797242700000,
+    "author": "You",
+    "kind": "user",
+    "recipient": "Companion",
+    "text": "Catch me up"
+  },
+  {
+    "id": "companion/task-1/3",
+    "at": 1797242705000,
+    "author": "Companion",
+    "kind": "assistant",
+    "text": "Two nodes are working; #42 merged."
+  }
+]

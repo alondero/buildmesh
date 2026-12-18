@@ -447,7 +447,7 @@ fn current_name(node_id: i64) -> Option<String> {
     db::get_agent_node_by_id(node_id).ok().map(|node| node.name)
 }
 
-fn db_error(error: rusqlite::Error) -> RoomError {
+pub(crate) fn db_error(error: rusqlite::Error) -> RoomError {
     if db::error::is_busy_error(&error) {
         RoomError::Unavailable(db::READER_POOL_BUSY_MESSAGE.to_string())
     } else {

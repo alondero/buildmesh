@@ -8,7 +8,6 @@ import { useAgentNodeStore } from './agentNodeStore';
 import { useMeshStore } from './meshStore';
 import type { AgentNode } from '../types/generated/AgentNode';
 import type { MeshRoomMessageEvent } from '../types/generated/MeshRoomMessageEvent';
-import type { OpenPr } from '../lib/tauri/github';
 import type { RoomCircuitRun } from '../types/generated/RoomCircuitRun';
 import type { RoomEvent } from '../types/generated/RoomEvent';
 import type { RoomMessage } from '../types/generated/RoomMessage';
@@ -86,12 +85,10 @@ export const useMeshRooms = create<{
   rooms: Record<number, Room>;
   readAt: Record<number, number>;
   memberReadAt: Record<number, Record<string, number>>;
-  openPrs: Record<number, RoomPullRequest | null>;
 }>(() => ({
   rooms: {},
   readAt: readNumberRecord(readAtKey),
   memberReadAt: readMemberReadAt(),
-  openPrs: {},
 }));
 
 export function markRoomRead(meshId: number, at: number = Date.now()): void {
@@ -330,94 +327,27 @@ export function postMessage(meshId: number, message: RoomMessage, options: PostO
   return inRoom(meshId, (_room, post) => post(message, options));
 }
 
-export function reportPullRequest(node: AgentNode, pr: OpenPr): Promise<void> {
-  const summary: RoomPullRequest = { number: pr.number, url: pr.url, title: pr.title, state: 'open', draft: pr.draft };
-  noteOpenPr(node.id, summary);
-  return inRoom(node.mesh_id, (room, post) => {
-    const id = `pr/${node.id}/${pr.number}`;
-    if (room.some(m => m.id === `pr-merged/${pr.number}` || m.id === `pr-closed/${pr.number}`)) return;
-    const existing = room.find(m => m.id === id);
-    if (existing?.pr && existing.pr.draft === pr.draft && existing.pr.title === pr.title) return;
-    return post({
-      id,
-      at: existing?.at ?? Date.now(),
-      author: node.name,
-      nodeId: node.id,
-      kind: 'node',
-      event: 'pr',
-      pr: summary,
-      text: `Pull request #${pr.number} is open${pr.draft ? ' (draft)' : ''}: ${pr.title} — ${pr.url}`,
-    }, { replace: true });
-  });
-}
-
-export function noteOpenPr(nodeId: number, pr: RoomPullRequest | null): void {
-  const current = useMeshRooms.getState().openPrs[nodeId];
-  if (current === pr || (current && pr && current.number === pr.number && current.draft === pr.draft && current.title === pr.title)) return;
-  if (current === null && pr === null) return;
-  useMeshRooms.setState(s => ({ openPrs: { ...s.openPrs, [nodeId]: pr } }));
-}
-
-export interface ClosedPullRequest {
-  number: number;
-  url: string;
-  title: string;
-  author: string;
-  mergedAt: string | null;
-}
-
-export function reportClosedPullRequest(meshId: number, pr: ClosedPullRequest, observedAt: number = Date.now()): Promise<void> {
-  const openCard = (id: string) => /^pr\/\d+\/\d+$/.test(id) && id.endsWith(`/${pr.number}`);
-  return inRoom(meshId, (room, post) => {
-    const opened = room.find(m => m.nodeId !== undefined && openCard(m.id));
-    const merged = pr.mergedAt !== null;
-    if (!merged && !opened) return;
-    const mergedAt = merged ? Date.parse(pr.mergedAt as string) : Number.NaN;
-    const state = merged ? 'merged' : 'closed';
-    if (opened?.nodeId !== undefined && useMeshRooms.getState().openPrs[opened.nodeId]?.number === pr.number) noteOpenPr(opened.nodeId, null);
-    return post({
-      id: `pr-${state}/${pr.number}`,
-      at: Number.isFinite(mergedAt) ? mergedAt : observedAt,
-      author: opened?.author ?? (pr.author || 'GitHub'),
-      nodeId: opened?.nodeId,
-      kind: opened ? 'node' : 'system',
-      event: 'pr',
-      pr: { number: pr.number, url: pr.url, title: pr.title, state },
-      text: `Pull request #${pr.number} ${merged ? 'merged' : 'closed without merging'}: ${pr.title} — ${pr.url}`,
-    }, { drop: openCard });
-  });
-}
-
-export function reportCircuitRun(meshId: number, run: RoomCircuitRun, at: number): Promise<void> {
-  const outcome = run.state === 'completed' ? 'completed' : run.state === 'failed' ? 'failed' : run.state;
-  return inRoom(meshId, (_room, post) => post({
-    id: `circuit/${run.runId}/${run.state}`,
-    at,
-    author: 'Circuits',
-    kind: 'system',
-    event: 'circuit',
-    circuit: run,
-    text: `Circuit run #${run.runId} ${outcome}: ${run.name}`,
-  }));
+export function openPullRequests(messages: RoomMessage[]): Record<number, RoomPullRequest> {
+  const open: Record<number, RoomPullRequest> = {};
+  for (const message of messages) {
+    if (!message.pr || message.nodeId === undefined || messageEvent(message) !== 'pr') continue;
+    if (message.pr.state === 'open') open[message.nodeId] = message.pr;
+    else if (open[message.nodeId]?.number === message.pr.number) delete open[message.nodeId];
+  }
+  return open;
 }
 
 function reportNode(node: AgentNode, previous?: AgentNode): Promise<void> {
-  const event = node.lifecycle?.status === node.status ? node.lifecycle : undefined;
-  const previousEvent = previous?.lifecycle;
-  if (previous?.status === node.status && (!event || previousEvent?.timestamp === event.timestamp)) return Promise.resolve();
+  if (node.lifecycle?.status === node.status || previous?.status === node.status) return Promise.resolve();
   return inRoom(node.mesh_id, (room, post) => {
-    const body = event?.semantic_turn?.description || event?.message || getNodeStatusConfig(node).label;
-    const choices = event?.request?.choices;
-    const text = choices?.length ? [body, ...choices.map(choice => `- ${choice}`)].join('\n') : body;
     const latest = [...room].reverse().find(m => m.nodeId === node.id && m.id.startsWith('status/'));
-    if (!event && latest?.id.endsWith(`/${node.status}`)) return;
-    const at = event ? Date.parse(event.timestamp) : Date.now();
+    if (latest?.id.endsWith(`/${node.status}`)) return;
     const request = nodeInputRequest(node);
     return post({
-      id: `status/${node.id}/${event?.timestamp ?? crypto.randomUUID()}/${node.status}`,
-      at: Number.isFinite(at) ? at : Date.now(), author: node.name, nodeId: node.id, kind: 'node', text,
+      id: `status/${node.id}/${crypto.randomUUID()}/${node.status}`,
+      at: Date.now(), author: node.name, nodeId: node.id, kind: 'node', text: getNodeStatusConfig(node).label,
       event: request ? 'question' : 'status', status: node.status,
-      ...(request ? { requestKey: request.key, ...(request.choices.length ? { choices: request.choices } : {}) } : {}),
+      ...(request ? { requestKey: request.key } : {}),
     });
   });
 }

@@ -10,7 +10,7 @@ import { useAllAgentNodes } from '../../stores/agentNodeStore';
 import { useMeshStore } from '../../stores/meshStore';
 import { companionRunning, initializeCompanion, useCompanionStore } from '../../stores/companionStore';
 import {
-  COMPANION_MEMBER_KEY, loadRoom, markMemberRead, markMembersRead, markRoomRead, memberReadKey, messageEvent,
+  COMPANION_MEMBER_KEY, loadRoom, markMemberRead, markMembersRead, markRoomRead, memberReadKey, messageEvent, openPullRequests,
   readComposer, seedMemberReads, updateComposer, useComposer, useMeshRooms, useRoom, type RoomMessage,
 } from '../../stores/meshRoomStore';
 import { isDocumentHidden, onDocumentVisible } from '../../lib/documentVisibility';
@@ -24,7 +24,6 @@ import type { RoomRecipient } from '../../types/generated/RoomRecipient';
 import { ChatDigest, type DigestRange } from './chat/ChatDigest';
 import { ChatFeed, type ChatFeedContext } from './chat/ChatFeed';
 import { ChatRoster, type ChatView } from './chat/ChatRoster';
-import { useRoomActivity } from './chat/useRoomActivity';
 
 const DIGEST_AWAY_MS = 10 * 60_000;
 const HOUR_MS = 60 * 60_000;
@@ -69,7 +68,6 @@ function Conversation({ mesh }: { mesh: Mesh }) {
   const nodes = useAllAgentNodes();
   const members = useMemo(() => nodes.filter(n => n.mesh_id === mesh.id && n.status !== 'archived'), [mesh.id, nodes]);
   const nodeById = useMemo(() => new Map(nodes.map(n => [n.id, n])), [nodes]);
-  const openPrs = useMeshRooms(s => s.openPrs);
   const displayAuthor = useCallback((m: RoomMessage): string => {
     if (m.nodeId === undefined) return m.author;
     return nodeById.get(m.nodeId)?.name ?? m.author;
@@ -81,11 +79,11 @@ function Conversation({ mesh }: { mesh: Mesh }) {
   }, [nodeById]);
   const mentionTargets = useMemo(() => buildMentionTargets(members), [members]);
   const room = useRoom(mesh.id);
+  const openPrs = useMemo(() => openPullRequests(room.messages), [room.messages]);
   const task = useCompanionStore(s => s.task);
   const taskError = useCompanionStore(s => s.error);
   const starting = useCompanionStore(s => s.starting);
   const ownTask = task?.mesh_id === mesh.id ? task : null;
-  useRoomActivity(mesh.id);
   const composer = useComposer(mesh.id);
   const { sending, error } = composer;
   const [draft, setDraftState] = useState(composer.draft);

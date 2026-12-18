@@ -603,10 +603,13 @@ SQLite, read by `GET /api/meshes/{id}/room` and written by
 through `commands::mesh_room`, so both clients read and write one room and a
 message either of them sends is in the other's conversation. The phone holds
 the loaded room in memory and keeps its draft and read marker in preferences,
-and message ids come from the desktop's service; the room keeps the newest 300
+and message ids come from the desktop's service; the room keeps the newest 2,000
 messages per Mesh (`the_room_keeps_its_newest_messages`) and a message posted
 again under the same id replaces the one it supersedes
-(`a_replacement_supersedes_the_stored_message`).
+(`a_replacement_supersedes_the_stored_message`). The desktop's backend
+recorder (`services/mesh_room_activity.rs`) writes node updates, questions,
+pull requests and Circuit Runs into the room whether or not a desktop window
+shows the chat, so the phone sees them without the desktop chat open.
 
 - **Delivery.** A send answers 200 with `RoomSendOutcome`. A recipient the
   desktop could not deliver to is a `RoomSendFailure` inside that body rather
