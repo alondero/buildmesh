@@ -12,6 +12,7 @@ import {
 } from "../api";
 import { AppBar, CenterNote, PulseDots } from "../ui";
 import { fileDiffStatusMeta } from "../../lib/status";
+import { nodeIdentity } from "../../lib/nodeIdentity";
 import { groupChangedFiles, reviewForFiles, type ReviewGroup } from "../../lib/changeSetReview";
 import { useAsyncEffect } from "../../hooks/useAsyncEffect";
 import { textSize } from "../textSize";
@@ -39,6 +40,7 @@ export default function ChangesScreen({
   const [expandedGroups, setExpandedGroups] = useState<ReviewGroup[]>(["source", "tests"]);
   const [splitState, setSplitState] = useState<"idle" | "sending" | "sent">("idle");
   const [splitError, setSplitError] = useState<string | null>(null);
+  const identity = nodeIdentity(node);
   // Bump to force the load effect to re-run. The previous run's signal
   // is aborted by useAsyncEffect's cleanup, so any in-flight Promise
   // drops its setState instead of clobbering the new run's result.
@@ -124,19 +126,19 @@ export default function ChangesScreen({
         backTestId="changes-back"
         title={node.name}
         subtitle={
-          branch !== null ? (
-            <>
-              {branch || "(detached HEAD)"}
-              {summary && (
-                <>
-                  {" · "}
-                  <span style={{ color: "var(--green)" }}>+{summary.added}</span>{" "}
-                  <span style={{ color: "var(--amber)" }}>~{summary.modified}</span>{" "}
-                  <span style={{ color: "var(--red)" }}>-{summary.deleted}</span>
-                </>
-              )}
-            </>
-          ) : undefined
+          <>
+            <span data-testid="changes-identity">
+              {identity.isWorktree ? `branch: ${identity.worktreeSlug}` : "Repository root"}
+            </span>
+            {summary && (
+              <>
+                {" · "}
+                <span style={{ color: "var(--green)" }}>+{summary.added}</span>{" "}
+                <span style={{ color: "var(--amber)" }}>~{summary.modified}</span>{" "}
+                <span style={{ color: "var(--red)" }}>-{summary.deleted}</span>
+              </>
+            )}
+          </>
         }
       >
         <button

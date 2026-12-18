@@ -272,7 +272,41 @@ describe("mobile ChangesScreen status badges", () => {
     });
   });
 
-  it("names the display title and immutable branch slug in the review header", async () => {
+  it("shows the immutable branch identity before /git/branch resolves", () => {
+    const renamed = {
+      ...node,
+      id: 43,
+      name: "lanky-knotty-bank",
+      path: "/repos/demo",
+      branch: "origin/main",
+      use_worktree: true,
+      worktree_name: "upgraded-nipping-buzzard",
+      worktree_path: "/repos/demo/.worktrees/upgraded-nipping-buzzard",
+    } as AgentNode;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation((url: string) => {
+        if (url.includes("/git/branch")) return new Promise(() => {});
+        if (url.includes("/git/status")) {
+          return Promise.resolve({ ok: true, status: 200, json: async () => [] });
+        }
+        if (url.includes("/git/summary")) {
+          return Promise.resolve({ ok: true, status: 200, json: async () => ({ added: 0, modified: 0, deleted: 0 }) });
+        }
+        if (url.includes("/api/gh/auth")) {
+          return Promise.resolve({ ok: true, status: 200, json: async () => ({ ok: true }) });
+        }
+        return Promise.resolve({ ok: true, status: 200, json: async () => ({}) });
+      }),
+    );
+
+    const view = render(<ChangesScreen node={renamed} onBack={() => {}} onOpenDiff={() => {}} onOpenPr={() => {}} />);
+
+    expect(document.querySelector(".appbar-sub")?.textContent).toBe("branch: upgraded-nipping-buzzard");
+    view.unmount();
+  });
+
+  it("names the display title and branch: <slug> alongside the loaded summary", async () => {
     const renamed = {
       ...node,
       id: 43,
@@ -300,6 +334,74 @@ describe("mobile ChangesScreen status badges", () => {
 
     expect(await screen.findByTestId("changes-file-src/app.ts")).toBeTruthy();
     expect(document.querySelector(".appbar-title")?.textContent).toBe("lanky-knotty-bank");
-    expect(document.querySelector(".appbar-sub")?.textContent).toContain("upgraded-nipping-buzzard");
+    const subtitle = document.querySelector(".appbar-sub")?.textContent ?? "";
+    expect(subtitle).toContain("branch: upgraded-nipping-buzzard");
+    expect(subtitle).toContain("+1");
+  });
+
+  it("keeps the derived branch identity when /git/branch fails instead of showing detached HEAD", async () => {
+    const renamed = {
+      ...node,
+      id: 45,
+      name: "lanky-knotty-bank",
+      path: "/repos/demo",
+      branch: "origin/main",
+      use_worktree: true,
+      worktree_name: "upgraded-nipping-buzzard",
+      worktree_path: "/repos/demo/.worktrees/upgraded-nipping-buzzard",
+    } as AgentNode;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(async (url: string) => {
+        if (url.includes("/git/branch")) throw new Error("branch lookup failed");
+        if (url.includes("/git/status")) {
+          return { ok: true, status: 200, json: async () => [{ path: "src/app.ts", status: "modified", additions: 1, deletions: 0 }] };
+        }
+        if (url.includes("/git/summary")) return { ok: true, status: 200, json: async () => ({ added: 1, modified: 0, deleted: 0 }) };
+        if (url.includes("/api/gh/auth")) return { ok: true, status: 200, json: async () => ({ ok: true }) };
+        return { ok: true, status: 200, json: async () => ({}) };
+      }),
+    );
+
+    render(<ChangesScreen node={renamed} onBack={() => {}} onOpenDiff={() => {}} onOpenPr={() => {}} />);
+
+    expect(await screen.findByTestId("changes-file-src/app.ts")).toBeTruthy();
+    const subtitle = document.querySelector(".appbar-sub")?.textContent ?? "";
+    expect(subtitle).toContain("branch: upgraded-nipping-buzzard");
+    expect(subtitle).not.toContain("(detached HEAD)");
+    expect(subtitle).toContain("+1");
+  });
+
+  it("labels a root-node review header Repository root instead of the checked-out branch", async () => {
+    const root = {
+      ...node,
+      id: 46,
+      name: "root-agent",
+      path: "/repos/demo",
+      branch: "origin/main",
+      use_worktree: false,
+      worktree_name: null,
+      worktree_path: null,
+    } as AgentNode;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(async (url: string) => {
+        if (url.includes("/git/status")) {
+          return { ok: true, status: 200, json: async () => [{ path: "src/app.ts", status: "modified", additions: 1, deletions: 0 }] };
+        }
+        if (url.includes("/git/summary")) return { ok: true, status: 200, json: async () => ({ added: 1, modified: 0, deleted: 0 }) };
+        if (url.includes("/git/branch")) return { ok: true, status: 200, json: async () => ({ branch: "feature-branch" }) };
+        if (url.includes("/api/gh/auth")) return { ok: true, status: 200, json: async () => ({ ok: true }) };
+        return { ok: true, status: 200, json: async () => ({}) };
+      }),
+    );
+
+    render(<ChangesScreen node={root} onBack={() => {}} onOpenDiff={() => {}} onOpenPr={() => {}} />);
+
+    expect(await screen.findByTestId("changes-file-src/app.ts")).toBeTruthy();
+    const subtitle = document.querySelector(".appbar-sub")?.textContent ?? "";
+    expect(subtitle).toContain("Repository root");
+    expect(subtitle).not.toContain("feature-branch");
+    expect(subtitle).toContain("+1");
   });
 });

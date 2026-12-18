@@ -68,10 +68,11 @@ export function createCloseSlice(set: SetAgentNodeState, get: GetAgentNodeState,
       removeWorktree = Boolean(safety.worktree_path);
 
       if (safety.worktree_path && hasWorktreeCloseRisk(safety)) {
-        if (!node) {
+        const liveNode = get().nodesById[id] ?? node;
+        if (!liveNode) {
           throw new Error(`Agent node ${id} is not loaded, cannot confirm worktree removal`);
         }
-        const action = await worktreeCloseActionResolver(node, safety);
+        const action = await worktreeCloseActionResolver(liveNode, safety);
         if (action === 'cancel') { clearClosing(); return; }
         removeWorktree = action === 'remove';
       } else if (!safety.worktree_path) {
