@@ -10,6 +10,9 @@ pub use cleanup::*;
 mod lifecycle;
 pub use lifecycle::*;
 
+mod controls;
+pub use controls::*;
+
 use crate::agent::provider::SpawnOptionId;
 use crate::db;
 

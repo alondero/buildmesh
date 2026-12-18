@@ -13,16 +13,6 @@ import { textSize } from "../../textSize";
 // #1966): one awaiting-input node with its context (mesh/repo, branch, request
 // text) and the reply controls its request actually supports.
 //
-// The controls are chosen from the normalized lifecycle kind, never from the
-// bare `awaiting_input` status (issue #1966). `y`/`n` are a guess about a
-// harness's own approval prompt, so they ship only against a
-// `permission_requested` observation. A question gets an explicit
-// open-to-answer action — the harness's question UI is where its answer is
-// actually accepted, and Buildmesh cannot tell a keystroke apart from an
-// accepted answer. Enumerated choices, when the harness supplied them, are
-// shown as the answer list, never as pre-filled chips that would have to
-// guess how the harness selects an option. An unobserved or unclassified
-// request gets the same open-to-answer action: less evidence, same treatment.
 //
 // State machine (review feedback): `sent` is the SPECIFIC action the user
 // took on THIS request — "approve" or "reject". When set, BOTH chips are
@@ -52,6 +42,7 @@ export function AttentionCard({
   onApprove,
   onReject,
   onOpen,
+  onChoose,
 }: {
   node: AgentNode;
   circuitRun?: NodeCircuitRun;
@@ -63,6 +54,7 @@ export function AttentionCard({
   onApprove: () => void;
   onReject: () => void;
   onOpen: () => void;
+  onChoose: (choice: string) => void;
 }) {
   // Same live-provider lookup contract as `NodeRow` (issue #328): the label
   // and chip colour come from the fetched `listProviders()` payload, with a
@@ -99,7 +91,7 @@ export function AttentionCard({
         type="button"
         className="deck-body"
         data-testid={`node-${node.id}`}
-        aria-label={`Open ${node.name} terminal to respond`}
+        aria-label={`Open ${node.name} to respond`}
         onClick={onOpen}
       >
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
@@ -137,15 +129,18 @@ export function AttentionCard({
         <NodeRequestPreview nodeId={node.id} request={request} />
       </button>
       {request.choices.length > 0 && (
-        // The answer list the harness offered, as text. Presentational on
-        // purpose: tapping a label cannot be verified to select the option
-        // in the harness's own prompt, so a chip here would promise a
-        // one-tap answer Buildmesh cannot deliver (issue #1966). It sits
-        // outside the card-body button because a button may only contain
-        // phrasing content, and this list is not a control.
         <ul data-testid={`attn-choices-${node.id}`} className="attn-choices">
           {request.choices.map((choice) => (
-            <li key={choice}>{choice}</li>
+            <li key={choice}>
+              <button
+                type="button"
+                className="attn-choice"
+                data-testid={`attn-choice-${node.id}`}
+                onClick={() => onChoose(choice)}
+              >
+                {choice}
+              </button>
+            </li>
           ))}
         </ul>
       )}
@@ -179,8 +174,8 @@ export function AttentionCard({
             onClick={onOpen}
           >
             {request.mode === "question"
-              ? "Answer in terminal"
-              : "Open terminal to respond"}
+              ? "Open to answer"
+              : "Open to respond"}
           </button>
         )}
       </div>

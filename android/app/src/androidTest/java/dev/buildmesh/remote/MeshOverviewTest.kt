@@ -321,23 +321,28 @@ class MeshOverviewTest {
         compose.onNodeWithText("Reject (N)").assertIsEnabled()
     }
 
-    // A question has no keystroke answer, so the deck offers the terminal instead
-    // of guessing how the harness selects one of its own options — and the chip
-    // really opens the terminal, not the node detail behind its label.
-    @Test fun aQuestionOffersTheTerminalRatherThanAKeystroke() {
+    @Test fun aQuestionOffersTappableAnswersThatPrefillRatherThanAKeystroke() {
         var opened = 0L
-        var terminal = 0L
+        var chosen: Pair<Long, String>? = null
+        var answered = 0
         compose.setContent { BuildmeshTheme {
             Surface(color = MeshColors.background) {
                 Dashboard(RemoteState(meshes = listOf(meshes[1]), nodes = listOf(waitingQuestion)), HomePane.Work, 2, {}, { opened = it }, { _, _ -> }, { _, _ -> },
-                    openTerminal = { terminal = it }) { _, _, _ -> true }
+                    onChoose = { id, choice -> chosen = id to choice }) { _, _, _ -> answered++; true }
             }
         } }
         compose.onNodeWithText("Deploy where?").assertIsDisplayed()
-        compose.onNodeWithText("• Staging").assertIsDisplayed()
+        compose.onNodeWithText("Staging").assertIsDisplayed()
+        compose.onNodeWithText("Production").assertIsDisplayed()
         compose.onNodeWithText("Allow (Y)").assertDoesNotExist()
-        compose.onNodeWithText("Answer in terminal").performClick()
-        compose.runOnIdle { assertEquals(13L, terminal); assertEquals(0L, opened) }
+        compose.onNodeWithText("Staging").performClick()
+        compose.runOnIdle {
+            assertEquals(13L to "Staging", chosen)
+            assertEquals(0L, opened)
+            assertEquals(0, answered)
+        }
+        compose.onNodeWithText("Open to answer").performClick()
+        compose.runOnIdle { assertEquals(13L, opened) }
     }
 
     // The deck is the only copy of a waiting agent. The rows under it do not

@@ -449,18 +449,17 @@ describe("NodeList", () => {
     expect(screen.queryByTestId("attn-approve-3")).toBeNull();
     expect(screen.queryByTestId("attn-reject-3")).toBeNull();
     const open = screen.getByTestId("attn-open-3");
-    expect(open.textContent).toContain("Answer in terminal");
+    expect(open.textContent).toContain("Open to answer");
     // No choice list without a request schema from the harness.
     expect(screen.queryByTestId("attn-choices-3")).toBeNull();
 
-    // The action opens the node so the user answers in the harness's own UI.
     fireEvent.click(open);
     expect(onOpenNode).toHaveBeenCalledTimes(1);
     expect(onOpenNode.mock.calls[0][1]).toContain("staging or production");
   });
 
-  it("lists the answers the harness supplied, without turning them into one-tap actions (issue #1966)", async () => {
-    mockApi([
+  it("tapping an enumerated answer prefills the composer without sending a keystroke (issue #3170)", async () => {
+    const fetch = mockApi([
       waitingNode(3, {
         kind: "question_requested",
         provider_event: "PreToolUse",
@@ -468,10 +467,11 @@ describe("NodeList", () => {
         request: { choices: ["Staging", "Production"] },
       }),
     ]);
+    const onOpenNode = vi.fn();
 
     render(
       <NodeList
-        onOpenNode={noop}
+        onOpenNode={onOpenNode}
         onOpenAgentNodes={noop}
         onOpenIssues={noop}
         onOffline={noop}
@@ -486,9 +486,13 @@ describe("NodeList", () => {
     const choices = screen.getByTestId("attn-choices-3");
     expect(choices.textContent).toContain("Staging");
     expect(choices.textContent).toContain("Production");
-    // Choices are the harness's own wording, presented as text: a button here
-    // would claim to select the option in the agent's prompt.
-    expect(choices.querySelectorAll("button")).toHaveLength(0);
+    expect(choices.querySelectorAll("button")).toHaveLength(2);
+    fireEvent.click(within(choices).getByText("Staging"));
+    expect(onOpenNode).toHaveBeenCalledTimes(1);
+    expect(onOpenNode.mock.calls[0][0].id).toBe(3);
+    expect(onOpenNode.mock.calls[0][1]).toContain("Where should this deploy?");
+    expect(onOpenNode.mock.calls[0][2]).toBe("Staging");
+    expect(fetch.mock.calls.some(([url]) => String(url).endsWith("/input"))).toBe(false);
     expect(screen.getByTestId("attn-open-3")).toBeTruthy();
   });
 
@@ -515,7 +519,7 @@ describe("NodeList", () => {
     expect(screen.queryByTestId("attn-approve-3")).toBeNull();
     expect(screen.queryByTestId("attn-reject-3")).toBeNull();
     expect(screen.getByTestId("attn-open-3").textContent).toContain(
-      "Open terminal to respond",
+      "Open to respond",
     );
   });
 

@@ -284,9 +284,11 @@ the observation, never from the bare status (issue #1966): a
 `permission_requested` request is answered with the desktop semantic-turn
 banner's own `Allow (Y)` / `Deny (N)` pair — `Approve (Y)` / `Deny (N)` when
 the turn is a `command_confirmation` — sending the same `y\r` / `n\r`
-keystrokes, while a question or an unclassified request opens the terminal
-instead. The answers a harness enumerated are shown as text, because a tap
-cannot be verified to select one in the agent's own prompt. Both controls
+keystrokes, while a question or an unclassified request offers the node's reply
+composer. Each enumerated answer is a tap that fills that composer on the node
+detail screen (the deck hands the choice into the node's draft) without sending
+a keystroke, and **Open to answer** / **Open to respond** opens the node detail
+screen, not the terminal. Both controls
 disable while a reply is in flight and retire only once the desktop accepted
 it; a send that fails signals the card, which clears the in-flight marker and
 hands the controls back instead of showing "Sending…" until the desktop
@@ -301,7 +303,18 @@ with the **Right now** [Node Glance](node-glance.md) card (`NodeGlance.kt`),
 read while the screen is resumed; for a node waiting on a person it follows the
 request and reply instead. Node details put
 the reply composer directly under the request it answers, above the
-terminal/changes/PR sections, which on a phone can be screens deep.
+terminal/changes/PR sections, which on a phone can be screens deep. Each
+enumerated answer is an outlined button that fills that composer and saves the
+draft without sending anything; Send reply remains the only keystroke delivery.
+An **Agent controls** section keeps the desktop's node actions visible:
+**Rename** with an inline name field, **Restart agent** for a failed node or
+**Resume agent** for a suspended one only where the provider row declares
+`supports_resume` (`NodeControls.kt`, failing closed), and **Close** with the
+same confirmation the swipe uses. The desktop's refusals — the shared rename
+validation, the unresumable-harness sentence and a failed spawn — are shown in
+its own words, and the confirmation dialog keeps its text while the close is
+sending. The row leaves Work only after the desktop acknowledges the close; a
+refusal keeps it. The swipe stays a shortcut to the same confirmation.
 
 Issues, Archive, Changes, Pull requests and Usage refresh by pulling down,
 the gesture an Android user reaches for, and the pull re-reads that screen's
@@ -333,6 +346,13 @@ failures appear in the app's error banner and can be retried.
 `POST /api/nodes/{id}/close` requires a paired admin session, stops the process
 through the shared lifecycle and deletes the node without worktree removal.
 Closing an already removed node succeeds, so retrying a lost reply is safe.
+`NativeActionsTest` covers tap-to-answer
+(`tappingAChoiceFillsTheComposerWithoutSendingAKeystroke`), visible close
+(`closeFromTheNodeScreenRequiresConfirmationAndSurfacesRefusal`), rename
+(`renameFromTheNodeScreenUsesTheDesktopWireAndSurfacesItsSentence`) and
+restart/resume gating
+(`restartAndResumeAppearOnlyWhereSupportedAndRefusalsShowTheDesktopSentence`);
+the JVM `NodeControlsTest` covers the capability gates.
 `GET /api/circuit-agent-ownerships` supplies the same ownership ledger as the
 desktop sidebar, using the generated `CircuitAgentOwnership` wire type. Older
 desktops without this route show standalone rows. A failed ownership refresh

@@ -18,8 +18,9 @@ const emptyPulls = pullRequestFeed();
 const mesh = { id: 1, name: "Buildmesh" } as Mesh;
 const provider = {
   id: "anthropic",
+  harness_id: "claude",
   label: "Claude Code",
-  capabilities: { supports_prefill: true, accepts_initial_prompt: true, requires_attention_hook: true, supports_passive_turn_watcher: false, is_plain_terminal: false },
+  capabilities: { supports_prefill: true, supports_resume: true, accepts_initial_prompt: true, requires_attention_hook: true, supports_passive_turn_watcher: false, is_plain_terminal: false },
 } as Provider;
 const node = {
   id: 7,
@@ -475,6 +476,277 @@ describe("mobile work details", () => {
       1,
     );
     expect(onReplySendingChange).toHaveBeenLastCalledWith(false, node.id, 1);
+  });
+
+  it("fills the reply composer from a tapped choice and sends only on Send (issue #3170)", async () => {
+    const waiting = {
+      ...node,
+      status: "awaiting_input",
+      lifecycle: {
+        session_id: 7,
+        status: "awaiting_input",
+        kind: "question_requested",
+        message: "Ship 1.9 now, or wait for the release candidate?",
+        request: { choices: ["Ship 1.9 now", "Wait for the RC", "Ask me later"] },
+        semantic_turn: null,
+        signal_health: "ok",
+        timestamp: "2026-09-29T12:00:00Z",
+      },
+    } as AgentNode;
+    const fetcher = vi.fn((url: string) =>
+      Promise.resolve(
+        response(
+          url === "/api/nodes"
+            ? [waiting]
+            : url === "/api/providers"
+              ? [provider]
+              : url.includes("/pulls")
+                ? emptyPulls
+                : { ok: true },
+        ),
+      ),
+    );
+    vi.stubGlobal("fetch", fetcher);
+    render(
+      <NodeOverview
+        node={waiting}
+        visitId={1}
+        onBack={vi.fn()}
+        onTerminal={vi.fn()}
+        onChanges={vi.fn()}
+        onAuthFailed={vi.fn()}
+      />,
+    );
+
+    for (const choice of ["Ship 1.9 now", "Wait for the RC", "Ask me later"]) {
+      expect(await screen.findByRole("button", { name: choice })).toBeTruthy();
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Wait for the RC" }));
+    const reply = screen.getByLabelText("Reply or give direction") as HTMLTextAreaElement;
+    expect(reply.value).toBe("Wait for the RC");
+    expect(fetcher.mock.calls.some(([url]) => String(url).endsWith("/input"))).toBe(false);
+
+    fireEvent.click(screen.getByText("Send reply"));
+    expect(await screen.findByText("Reply delivered to the terminal.")).toBeTruthy();
+    const input = fetcher.mock.calls.find(([url]) => String(url).endsWith("/input"));
+    expect(input?.[0]).toBe("/api/nodes/7/input");
+    expect(JSON.parse(String((input?.[1] as RequestInit).body))).toEqual({
+      seq: "Wait for the RC\r",
+    });
+  });
+
+  it("closes a node from the detail screen after the confirmation and shows the refusal sentence on failure (issue #3170)", async () => {
+    let closeResponse: Response = response(
+      { error: "Agent is still stopping. Retry when cleanup finishes." },
+      409,
+    );
+    const fetcher = vi.fn((url: string) => {
+      if (url === "/api/nodes/7/close") return Promise.resolve(closeResponse);
+      return Promise.resolve(
+        response(
+          url === "/api/nodes"
+            ? [node]
+            : url === "/api/providers"
+              ? [provider]
+              : url.includes("/pulls")
+                ? emptyPulls
+                : [],
+        ),
+      );
+    });
+    vi.stubGlobal("fetch", fetcher);
+    const onBack = vi.fn();
+    render(
+      <NodeOverview
+        node={node}
+        visitId={1}
+        onBack={onBack}
+        onTerminal={vi.fn()}
+        onChanges={vi.fn()}
+        onAuthFailed={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    const dialog = screen.getByRole("alertdialog");
+    expect(dialog.textContent).toContain("Close Fix search?");
+    expect(dialog.textContent).toContain(
+      "Stop this agent and remove it from Work? Its worktree and files will be kept.",
+    );
+    expect(fetcher.mock.calls.some(([url]) => String(url).endsWith("/close"))).toBe(false);
+
+    fireEvent.click(screen.getByRole("button", { name: "Close agent" }));
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Agent is still stopping. Retry when cleanup finishes.",
+    );
+    expect(onBack).not.toHaveBeenCalled();
+
+    closeResponse = new Response(null, { status: 204 });
+    fireEvent.click(screen.getByRole("button", { name: "Close agent" }));
+    await waitFor(() => expect(onBack).toHaveBeenCalledTimes(1));
+    const closeCall = fetcher.mock.calls.find(([url]) => String(url).endsWith("/close"));
+    expect(closeCall?.[0]).toBe("/api/nodes/7/close");
+    expect((closeCall?.[1] as RequestInit).method).toBe("POST");
+  });
+
+  it("renames a node from the detail screen and surfaces the desktop refusal sentence (issue #3170)", async () => {
+    let renameResponse: Response = response({ error: "name too long (max 80 chars)" }, 400);
+    const fetcher = vi.fn((url: string) => {
+      if (url === "/api/nodes/7/rename") return Promise.resolve(renameResponse);
+      return Promise.resolve(
+        response(
+          url === "/api/nodes"
+            ? [node]
+            : url === "/api/providers"
+              ? [provider]
+              : url.includes("/pulls")
+                ? emptyPulls
+                : [],
+        ),
+      );
+    });
+    vi.stubGlobal("fetch", fetcher);
+    render(
+      <NodeOverview
+        node={node}
+        visitId={1}
+        onBack={vi.fn()}
+        onTerminal={vi.fn()}
+        onChanges={vi.fn()}
+        onAuthFailed={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Rename" }));
+    const input = screen.getByLabelText("Agent name") as HTMLInputElement;
+    expect(input.value).toBe("Fix search");
+    fireEvent.change(input, { target: { value: "x".repeat(81) } });
+    fireEvent.click(screen.getByRole("button", { name: "Save name" }));
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "name too long (max 80 chars)",
+    );
+
+    renameResponse = response({ ...node, name: "Renamed agent" });
+    fireEvent.change(screen.getByLabelText("Agent name"), {
+      target: { value: "  Renamed agent  " },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save name" }));
+    expect(await screen.findByText("Agent renamed.")).toBeTruthy();
+    expect(document.querySelector(".appbar-title")?.textContent).toBe("Renamed agent");
+    const renameCall = fetcher.mock.calls.filter(([url]) => String(url).endsWith("/rename")).slice(-1)[0];
+    expect(JSON.parse(String((renameCall?.[1] as RequestInit).body))).toEqual({
+      name: "  Renamed agent  ",
+    });
+  });
+
+  it("offers restart and resume only where the harness supports resume and shows the backend sentence on refusal (issue #3170)", async () => {
+    const terminalProvider = {
+      ...provider,
+      id: "terminal",
+      harness_id: "terminal",
+      label: "Terminal",
+      capabilities: { ...provider.capabilities, supports_resume: false },
+    } as Provider;
+    const terminalErrorNode = { ...node, provider: "terminal", status: "error" } as AgentNode;
+    const terminalFetch = vi.fn((url: string) =>
+      Promise.resolve(
+        response(
+          url === "/api/nodes"
+            ? [terminalErrorNode]
+            : url === "/api/providers"
+              ? [terminalProvider]
+              : url.includes("/pulls")
+                ? emptyPulls
+                : [],
+        ),
+      ),
+    );
+    vi.stubGlobal("fetch", terminalFetch);
+    const first = render(
+      <NodeOverview
+        node={terminalErrorNode}
+        visitId={1}
+        onBack={vi.fn()}
+        onTerminal={vi.fn()}
+        onChanges={vi.fn()}
+        onAuthFailed={vi.fn()}
+      />,
+    );
+    await waitFor(() =>
+      expect(terminalFetch.mock.calls.some(([url]) => String(url) === "/api/providers")).toBe(true),
+    );
+    expect(screen.queryByRole("button", { name: "Restart agent" })).toBeNull();
+    first.unmount();
+
+    let restartResponse: Response = response(
+      {
+        error:
+          "Claude Code can't start: the `claude` command wasn't found. Install the CLI and make sure it's on your PATH, then start the node again.",
+      },
+      409,
+    );
+    const errorNode = { ...node, status: "error" } as AgentNode;
+    const fetcher = vi.fn((url: string) => {
+      if (url === "/api/nodes/7/restart") return Promise.resolve(restartResponse);
+      return Promise.resolve(
+        response(
+          url === "/api/nodes"
+            ? [errorNode]
+            : url === "/api/providers"
+              ? [provider]
+              : url.includes("/pulls")
+                ? emptyPulls
+                : [],
+        ),
+      );
+    });
+    vi.stubGlobal("fetch", fetcher);
+    const second = render(
+      <NodeOverview
+        node={errorNode}
+        visitId={1}
+        onBack={vi.fn()}
+        onTerminal={vi.fn()}
+        onChanges={vi.fn()}
+        onAuthFailed={vi.fn()}
+      />,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Restart agent" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Install the CLI");
+    restartResponse = response({ ...errorNode, status: "running" });
+    fireEvent.click(screen.getByRole("button", { name: "Restart agent" }));
+    expect(await screen.findByText("Restart requested.")).toBeTruthy();
+    expect(fetcher.mock.calls.filter(([url]) => String(url).endsWith("/restart"))).toHaveLength(2);
+    second.unmount();
+
+    const suspended = { ...node, status: "suspended", cli_session_id: "sess-1" } as AgentNode;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) =>
+        Promise.resolve(
+          response(
+            url === "/api/nodes"
+              ? [suspended]
+              : url === "/api/providers"
+                ? [provider]
+                : url.includes("/pulls")
+                  ? emptyPulls
+                  : [],
+          ),
+        ),
+      ),
+    );
+    render(
+      <NodeOverview
+        node={suspended}
+        visitId={1}
+        onBack={vi.fn()}
+        onTerminal={vi.fn()}
+        onChanges={vi.fn()}
+        onAuthFailed={vi.fn()}
+      />,
+    );
+    expect(await screen.findByRole("button", { name: "Resume agent" })).toBeTruthy();
   });
 });
 

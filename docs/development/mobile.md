@@ -383,6 +383,51 @@ route validates text size. Whether the harness can take an initial prompt is
 the rule in services::agent_node, shared with the desktop commands.
 Mobile never races terminal startup by injecting the idea as keystrokes.
 
+## Mobile node controls and tap-to-answer
+
+Both phone clients put the desktop's node actions on the agent detail screen
+(issue #3170), so stopping an agent has a visible control alongside the
+Android swipe:
+
+- **Rename** opens an inline name field; saving sends
+  `POST /api/nodes/{id}/rename` with the generated `RenameNodeRequest` body.
+  The backend validates through `services::agent_node::validate_rename_name`,
+  the desktop command's own helper, so an empty or over-long name answers
+  `400` with the desktop's sentence — `name cannot be empty` or `name too long
+  (max 80 chars)`, pinned by
+  `rename_validates_with_the_desktop_sentences_and_returns_the_updated_node` —
+  and a rename emits the same `node-renamed` event as the desktop.
+- **Restart agent** / **Resume agent** uses one route,
+  `POST /api/nodes/{id}/restart`, which behaves like the desktop's
+  `spawn_agent`: a node with a stored `cli_session_id` is resumed
+  (`SpawnIntent::Resume`), otherwise it is started fresh. The route resolves
+  the harness through `resolve_resumable_harness` and answers `409` with the
+  sentence `resolve_resumable_harness` returns when the harness is unknown or
+  lacks resume support (pinned by
+  `restart_refuses_non_resumable_harnesses_with_the_desktop_sentence`); a spawn
+  pipeline error is also `409` with its sentence. A started agent
+  answers `200` with the updated node; a skipped spawn answers `202` with the
+  node. Both clients show Restart only for a node in `error` whose provider
+  row declares `capabilities.supports_resume`, and Resume only for a
+  `suspended` node with a non-empty `cli_session_id` and the same capability.
+  The lookup (`providerForNode` in `src/mobile/nodeControls.ts` and
+  `NodeControls.kt`) fails closed until the provider list has the row, while
+  the backend remains the authority for any direct request.
+- **Close** is visible on the detail screen with the existing Work-list
+  confirmation copy ("Stop this agent and remove it from Work? Its worktree and
+  files will be kept."). The backend's refusal text is shown inline (web) or in
+  the confirmation dialog (Android) and the node stays put; the row leaves Work
+  only after `POST /api/nodes/{id}/close` acknowledges it. The swipe remains
+  an Android shortcut to the same confirmation.
+
+Each enumerated answer to a question is a tap that prefills the reply composer
+— on the node detail screen and on the mesh's attention deck (the deck hands
+the choice to the detail screen's draft). The tap sends no keystroke:
+`POST /api/nodes/{id}/input` is still posted only by Send. A non-permission
+attention card's chip therefore reads **Open to answer** / **Open to respond**
+and opens the node detail composer instead of the terminal. Permission
+Allow/Deny chips keep their own path and send the desktop's `y\r` / `n\r`.
+
 ## One control vocabulary per phone client
 
 Both phone clients follow one small set of rules, so the same shape means the same thing

@@ -32,7 +32,7 @@ import { textSize } from "../textSize";
 export type HomeView = "agents" | "capture";
 
 type Props = {
-  onOpenNode: (node: AgentNode, prompt?: string) => void;
+  onOpenNode: (node: AgentNode, prompt?: string, draft?: string) => void;
   view?: HomeView;
   focusMeshId?: number;
   onClearMeshFocus?: () => void;

@@ -28,6 +28,9 @@ export type NodeStatus = SessionStatus;
 import type { CreateNodeRequest } from '../types/generated/CreateNodeRequest';
 export type { CreateNodeRequest };
 
+import type { RenameNodeRequest } from '../types/generated/RenameNodeRequest';
+export type { RenameNodeRequest };
+
 // Issue #2331 — the create-and-start outcome is generated from the Rust enum
 // so the mobile client cannot drift from the server's `outcome` discriminant.
 import type { CreateNodeOutcome } from '../types/generated/CreateNodeOutcome';
@@ -928,6 +931,33 @@ export async function sendNodeKeys(nodeId: number, seq: string): Promise<void> {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ seq }),
   });
+}
+
+export async function closeNode(nodeId: number): Promise<void> {
+  await apiFetch(`/api/nodes/${nodeId}/close`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: "{}",
+  });
+}
+
+export async function renameNode(nodeId: number, name: string): Promise<AgentNode> {
+  const body: RenameNodeRequest = { name };
+  const response = await apiFetch(`/api/nodes/${nodeId}/rename`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  return (await response.json()) as AgentNode;
+}
+
+export async function restartNode(nodeId: number): Promise<AgentNode> {
+  const response = await apiFetch(`/api/nodes/${nodeId}/restart`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: "{}",
+  });
+  return (await response.json()) as AgentNode;
 }
 
 // The wire shape is generated from the Rust `http::events::EventMsg` enum

@@ -15,34 +15,13 @@ import kotlinx.serialization.json.JsonObject
 fun waitingForInput(nodes: List<JsonObject>): List<JsonObject> =
     nodes.filter { nodeInputRequest(it) != null }.sortedBy { it.number("id") }
 
-/**
- * The agents that are waiting on you, pinned above that mesh's other agents.
- *
- * The deck sits on the selected mesh's Work list: what the agent asked, which
- * mesh and branch it is, and the one action
- * the harness actually offers. The reply controls are chosen from the observed
- * request, never from the bare `awaiting_input` status (issue #1966) — an
- * approval the harness asked for gets the desktop semantic-turn banner's own
- * `Allow (Y)` / `Reject (N)` pair — `Approve (Y)` / `Deny (N)` for a
- * `command_confirmation` — sending the same `y\r` / `n\r` keystrokes, and
- * anything less verified gets an explicit way into the terminal instead of a
- * keystroke Buildmesh cannot be sure the harness accepts.
- *
- * Presentational: the screen owns the reply transport, so the deck is testable
- * without a ViewModel. `answer` reports whether the request reached the
- * transport and completes with `true` once the desktop accepted it, or `false`
- * when the send failed — so a card is retired only by a reply the desktop
- * took, and a failed reply hands the controls back instead of leaving them
- * disabled. The terminal's own band answers through the same
- * `rememberInputReply`, so the two surfaces cannot drift apart.
- */
 @Composable
 fun AttentionDeck(
     nodes: List<JsonObject>,
     meshes: List<JsonObject>,
     busy: Boolean,
     openNode: (Long) -> Unit,
-    openTerminal: (Long) -> Unit,
+    onChoose: (nodeId: Long, choice: String) -> Unit,
     answer: (nodeId: Long, sequence: String, onDone: (accepted: Boolean) -> Unit) -> Boolean,
 ) {
     val waiting = waitingForInput(nodes)
@@ -50,7 +29,7 @@ fun AttentionDeck(
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Waiting for input", style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.Medium, color = MeshColors.amber)
-        waiting.forEach { node -> AttentionCard(node, meshes, busy, openNode, openTerminal, answer) }
+        waiting.forEach { node -> AttentionCard(node, meshes, busy, openNode, onChoose, answer) }
     }
 }
 
@@ -60,7 +39,7 @@ private fun AttentionCard(
     meshes: List<JsonObject>,
     busy: Boolean,
     openNode: (Long) -> Unit,
-    openTerminal: (Long) -> Unit,
+    onChoose: (nodeId: Long, choice: String) -> Unit,
     answer: (nodeId: Long, sequence: String, onDone: (accepted: Boolean) -> Unit) -> Boolean,
 ) {
     val request = nodeInputRequest(node) ?: return
@@ -98,10 +77,15 @@ private fun AttentionCard(
                 style = MaterialTheme.typography.bodySmall, color = MeshColors.amber,
                 maxLines = 3, overflow = TextOverflow.Ellipsis,
             )
-            // The answers the harness enumerated, as text: a tap here cannot be
-            // verified to select the option in the agent's own prompt.
             request.choices.forEach { choice ->
-                Text("• $choice", style = MaterialTheme.typography.bodySmall, color = MeshColors.secondary)
+                OutlinedButton(
+                    onClick = { onChoose(id, choice) },
+                    shape = MaterialTheme.shapes.small,
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MeshColors.text),
+                    border = BorderStroke(1.dp, MeshColors.borderStrong),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
+                ) { Text(choice) }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (request.isPermission) {
@@ -125,10 +109,10 @@ private fun AttentionCard(
                     ) { reply.reply(DENY_SEQUENCE, "deny") }
                 } else {
                     ReplyChip(
-                        label = if (request.mode == "question") "Answer in terminal" else "Open terminal to respond",
+                        label = if (request.mode == "question") "Open to answer" else "Open to respond",
                         content = MeshColors.secondary, border = MeshColors.borderStrong,
                         enabled = true, modifier = Modifier.weight(1f),
-                    ) { openTerminal(id) }
+                    ) { openNode(id) }
                 }
             }
         }

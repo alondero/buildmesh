@@ -635,4 +635,156 @@ class NativeActionsTest {
             }
         }
     }
+
+    @Test fun tappingAChoiceFillsTheComposerWithoutSendingAKeystroke() {
+        val node = Json.parseToJsonElement("""{"id":9,"mesh_id":0,"name":"Waiting agent","branch":"task","provider":"terminal","status":"awaiting_input","lifecycle":{"kind":"question_requested","status":"awaiting_input","timestamp":"request-1","message":"Deploy where?","request":{"choices":["Ship 1.9 now","Wait for the RC","Ask me later"]}}}""").obj()
+        withDesktop({ request ->
+            assertEquals("/api/nodes/9/input", request.path)
+            assertEquals("POST", request.method)
+            MockResponse().setResponseCode(204)
+        }) { vm, requests ->
+            compose.setContent { BuildmeshTheme { NodeScreen(node, vm, {}, {}, {}) } }
+            compose.onNodeWithText("Ship 1.9 now").performScrollTo().assertExists()
+            compose.onNodeWithText("Wait for the RC").performScrollTo().performClick()
+            compose.runOnIdle { assertEquals("Wait for the RC", vm.draft("reply-9")) }
+            assertEquals("The tap alone must send nothing", 0, requests.size)
+            compose.onNodeWithText("Send reply").performScrollTo().performClick()
+            compose.waitUntil(10000) { vm.state.value.notice == "Reply delivered" && !vm.state.value.busy }
+            assertEquals(1, requests.size)
+            assertEquals(
+                JsonObject(MobileWireFixtures.obj("node_input_request") + ("seq" to JsonPrimitive("Wait for the RC\r"))),
+                Json.parseToJsonElement(requests.single().body.readUtf8()).jsonObject,
+            )
+        }
+    }
+
+    @Test fun closeFromTheNodeScreenRequiresConfirmationAndSurfacesRefusal() {
+        val node = JsonObject(MobileWireFixtures.obj("agent_node") + mapOf(
+            "id" to JsonPrimitive(9),
+            "mesh_id" to JsonPrimitive(0),
+            "provider" to JsonPrimitive("terminal"),
+            "status" to JsonPrimitive("idle"),
+        ))
+        var attempts = 0
+        withDesktop({ request ->
+            assertEquals("/api/nodes/9/close", request.path)
+            assertEquals("POST", request.method)
+            assertEquals("{}", request.body.readUtf8())
+            if (++attempts == 1) MockResponse().setResponseCode(409).setBody("""{"error":"Agent is still stopping. Retry when cleanup finishes."}""")
+            else MockResponse().setResponseCode(204)
+        }) { vm, requests ->
+            compose.runOnUiThread { vm.acceptNode(node) }
+            var closed = 0
+            compose.setContent { BuildmeshTheme { NodeScreen(node, vm, {}, {}, {}, onClosed = { closed++ }) } }
+            compose.onNodeWithText("Close").performScrollTo().performClick()
+            compose.onNodeWithText("Close Created agent?").assertExists()
+            compose.onNodeWithText("Stop this agent and remove it from Work? Its worktree and files will be kept.").assertExists()
+            assertEquals("Opening the confirmation must not close yet", 0, requests.size)
+            compose.onNodeWithText("Close agent").performClick()
+            compose.waitUntil(10000) { vm.state.value.error == "Agent is still stopping. Retry when cleanup finishes." && !vm.state.value.busy }
+            compose.onNodeWithText("Agent is still stopping. Retry when cleanup finishes.").assertExists()
+            assertEquals(0, closed)
+            assertTrue(vm.state.value.nodes.any { it.number("id") == 9L })
+            compose.onNodeWithText("Close agent").performClick()
+            compose.waitUntil(10000) { closed == 1 && !vm.state.value.busy }
+            assertTrue(vm.state.value.nodes.none { it.number("id") == 9L })
+            assertEquals("Agent closed. Worktree and files kept.", vm.state.value.notice)
+            assertEquals(2, requests.size)
+        }
+    }
+
+    @Test fun renameFromTheNodeScreenUsesTheDesktopWireAndSurfacesItsSentence() {
+        val node = JsonObject(MobileWireFixtures.obj("agent_node") + mapOf(
+            "id" to JsonPrimitive(9),
+            "mesh_id" to JsonPrimitive(0),
+            "provider" to JsonPrimitive("terminal"),
+            "status" to JsonPrimitive("idle"),
+        ))
+        val renamedNode = JsonObject(node + ("name" to JsonPrimitive("Renamed agent")))
+        var attempts = 0
+        withDesktop({ request ->
+            assertEquals("/api/nodes/9/rename", request.path)
+            assertEquals("POST", request.method)
+            if (++attempts == 1) MockResponse().setResponseCode(400).setBody("""{"error":"name too long (max 80 chars)"}""")
+            else MockResponse().setBody(renamedNode.toString())
+        }) { vm, requests ->
+            compose.runOnUiThread { vm.acceptNode(node) }
+            compose.setContent { BuildmeshTheme { NodeScreen(node, vm, {}, {}, {}) } }
+            compose.onNodeWithText("Rename").performScrollTo().performClick()
+            compose.onNodeWithText("Agent name").performTextReplacement("x".repeat(81))
+            compose.onNodeWithText("Save name").performClick()
+            compose.waitUntil(10000) { vm.state.value.error == "name too long (max 80 chars)" && !vm.state.value.busy }
+            compose.onNodeWithText("Save name").assertExists()
+            compose.onNodeWithText("Agent name").performTextReplacement("  Renamed agent  ")
+            compose.onNodeWithText("Save name").performClick()
+            compose.waitUntil(10000) { vm.state.value.notice == "Agent renamed." && !vm.state.value.busy }
+            compose.onNodeWithText("Save name").assertDoesNotExist()
+            compose.runOnIdle {
+                assertEquals("Renamed agent", vm.state.value.nodes.single { it.number("id") == 9L }.text("name"))
+            }
+            val bodies = requests.map { Json.parseToJsonElement(it.body.readUtf8()).jsonObject }
+            assertEquals(
+                listOf(renameNodeBody("x".repeat(81)), renameNodeBody("  Renamed agent  ")),
+                bodies,
+            )
+            assertEquals(MobileWireFixtures.obj("rename_node_request"), renameNodeBody("Renamed agent"))
+        }
+    }
+
+    @Test fun restartAndResumeAppearOnlyWhereSupportedAndRefusalsShowTheDesktopSentence() {
+        val claudeError = Json.parseToJsonElement("""{"id":9,"mesh_id":0,"name":"Failed agent","branch":"task","provider":"claude","status":"error"}""").obj()
+        val terminalError = Json.parseToJsonElement("""{"id":10,"mesh_id":0,"name":"Terminal agent","branch":"task","provider":"terminal","status":"error"}""").obj()
+        val suspended = Json.parseToJsonElement("""{"id":11,"mesh_id":0,"name":"Paused agent","branch":"task","provider":"claude","status":"suspended","cli_session_id":"session-11"}""").obj()
+        val running = JsonObject(claudeError + ("status" to JsonPrimitive("running")))
+        val resumed = JsonObject(suspended + ("status" to JsonPrimitive("running")))
+        var restarts = 0
+        withDesktop({ request ->
+            when (request.path) {
+                "/api/meshes" -> MockResponse().setBody(MobileWireFixtures.raw("meshes"))
+                "/api/nodes" -> MockResponse().setBody(JsonArray(listOf(claudeError, terminalError, suspended)).toString())
+                "/api/providers" -> MockResponse().setBody(MobileWireFixtures.raw("providers"))
+                "/api/nodes/9/restart" -> {
+                    assertEquals("POST", request.method)
+                    assertEquals("{}", request.body.readUtf8())
+                    if (++restarts == 1) MockResponse().setResponseCode(409).setBody("""{"error":"Claude Code can't start: the `claude` command wasn't found. Install the CLI and make sure it's on your PATH, then start the node again."}""")
+                    else MockResponse().setBody(running.toString())
+                }
+                "/api/nodes/11/restart" -> MockResponse().setBody(resumed.toString())
+                else -> if (request.path.orEmpty().endsWith("/glance")) MockResponse().setBody(MobileWireFixtures.raw("node_glance_unsupported"))
+                    else MockResponse().setResponseCode(404)
+            }
+        }) { vm, requests ->
+            compose.runOnUiThread { vm.resume() }
+            compose.waitUntil(10000) { vm.state.value.providers.isNotEmpty() && vm.state.value.loaded }
+            compose.runOnUiThread { vm.pause() }
+            val shown = mutableStateOf(claudeError)
+            compose.setContent { BuildmeshTheme {
+                val state by vm.state.collectAsState()
+                val node = state.nodes.firstOrNull { it.number("id") == shown.value.number("id") } ?: shown.value
+                NodeScreen(node, vm, {}, {}, {})
+            } }
+            compose.onNodeWithText("Restart agent").performScrollTo().assertExists()
+            compose.onNodeWithText("Restart agent").performClick()
+            compose.waitUntil(10000) { vm.state.value.error.startsWith("Claude Code can't start") && !vm.state.value.busy }
+            assertEquals(
+                "Claude Code can't start: the `claude` command wasn't found. Install the CLI and make sure it's on your PATH, then start the node again.",
+                vm.state.value.error,
+            )
+            compose.onNodeWithText("Restart agent").performClick()
+            compose.waitUntil(10000) { vm.state.value.notice == "Restart requested." && !vm.state.value.busy }
+            compose.onNodeWithText("Restart agent").assertDoesNotExist()
+
+            compose.runOnIdle { shown.value = terminalError }
+            compose.onNodeWithText("Restart agent").assertDoesNotExist()
+            compose.onNodeWithText("Agent controls").assertExists()
+
+            compose.runOnIdle { shown.value = suspended }
+            compose.onNodeWithText("Resume agent").performScrollTo().assertExists()
+            compose.onNodeWithText("Resume agent").performClick()
+            compose.waitUntil(10000) { vm.state.value.notice == "Resume requested." && !vm.state.value.busy }
+            compose.onNodeWithText("Resume agent").assertDoesNotExist()
+            val restarted = requests.filter { it.path == "/api/nodes/9/restart" || it.path == "/api/nodes/11/restart" }
+            assertEquals(listOf("/api/nodes/9/restart", "/api/nodes/9/restart", "/api/nodes/11/restart"), restarted.map { it.path })
+        }
+    }
 }

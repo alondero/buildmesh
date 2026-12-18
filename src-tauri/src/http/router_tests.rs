@@ -129,6 +129,8 @@ POST /mcp -> Mcp (coordinator token or Mesh Setup token)
 POST /api/nodes/create -> Admin
 POST /api/nodes/{id}/input -> Admin
 POST /api/nodes/{id}/close -> Admin
+POST /api/nodes/{id}/rename -> Admin
+POST /api/nodes/{id}/restart -> Admin
 GET /api/nodes/{id}/glance -> Admin
 POST /api/meshes/{id}/pr -> Admin
 GET /api/meshes/{id}/pr/source -> Admin

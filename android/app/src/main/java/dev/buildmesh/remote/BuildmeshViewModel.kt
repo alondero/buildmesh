@@ -224,12 +224,40 @@ class BuildmeshViewModel(application: Application) : AndroidViewModel(applicatio
         refresh()
     }
 
-    fun closeNode(nodeId: Long) {
+    fun closeNode(nodeId: Long, onClosed: () -> Unit = {}) {
         action { client ->
             client.post("/api/nodes/$nodeId/close", JsonObject(emptyMap()))
             refresher.invalidate()
             mutableState.update { it.copy(nodes = it.nodes.filterNot { node -> node.number("id") == nodeId },
                 notice = "Agent closed. Worktree and files kept.") }
+            onClosed()
+        }
+    }
+
+    fun renameNode(nodeId: Long, name: String, onRenamed: () -> Unit = {}) {
+        action { client ->
+            val renamed = client.renameNode(nodeId, name)
+            mutableState.update { current ->
+                current.copy(
+                    nodes = current.nodes.map { node -> if (node.number("id") == nodeId) renamed else node },
+                    notice = "Agent renamed.",
+                )
+            }
+            onRenamed()
+        }
+    }
+
+    fun restartNode(nodeId: Long) {
+        val resuming = state.value.nodes.firstOrNull { it.number("id") == nodeId }
+            ?.let { canResumeNode(it, state.value.providers) } == true
+        action { client ->
+            val restarted = client.restartNode(nodeId)
+            mutableState.update { current ->
+                current.copy(
+                    nodes = current.nodes.map { node -> if (node.number("id") == nodeId) restarted else node },
+                    notice = if (resuming) "Resume requested." else "Restart requested.",
+                )
+            }
         }
     }
 

@@ -887,6 +887,13 @@ fn fixtures() -> Vec<Fixture> {
             &[],
         ),
         request_fixture(
+            "rename_node_request",
+            &crate::http::routes::nodes::RenameNodeRequest {
+                name: "Renamed agent".to_string(),
+            },
+            &[],
+        ),
+        request_fixture(
             "issue_label_request",
             &crate::http::routes::issues::LabelRequest {
                 label: "bug".to_string(),

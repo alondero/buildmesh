@@ -38,9 +38,163 @@ pub async fn close(req: &ParsedRequest) -> Response {
     }
 }
 
+#[derive(serde::Deserialize, serde::Serialize, ts_rs::TS)]
+#[ts(export, export_to = "RenameNodeRequest.ts")]
+pub struct RenameNodeRequest {
+    pub name: String,
+}
+
+#[derive(Debug)]
+enum ControlError {
+    AgentNode(crate::services::agent_node::AgentNodeError),
+    Read(Unavailable),
+    Offload(String),
+}
+
+impl From<String> for ControlError {
+    fn from(message: String) -> Self {
+        Self::Offload(message)
+    }
+}
+
+impl ControlError {
+    fn response(&self) -> Response {
+        use crate::services::agent_node::AgentNodeError;
+        match self {
+            ControlError::Read(failure) => read_response(failure, "Node not found"),
+            ControlError::Offload(message) => {
+                Response::json_error("500 Internal Server Error", message)
+            }
+            ControlError::AgentNode(AgentNodeError::Status(message)) => {
+                Response::json_error("400 Bad Request", message)
+            }
+            ControlError::AgentNode(AgentNodeError::UnresumableHarness(message)) => {
+                Response::json_error("409 Conflict", message)
+            }
+            ControlError::AgentNode(AgentNodeError::Db(error)) => {
+                if matches!(error, rusqlite::Error::QueryReturnedNoRows) {
+                    Response::json_error("404 Not Found", "Node not found")
+                } else {
+                    crate::http::read_status::db_failure_response(error)
+                }
+            }
+            ControlError::AgentNode(other) => {
+                Response::json_error("500 Internal Server Error", &other.to_string())
+            }
+        }
+    }
+}
+
+pub async fn rename(req: &ParsedRequest) -> Response {
+    let node_id = req.id0();
+    if node_id <= 0 {
+        return Response::json_error("400 Bad Request", "Invalid node id");
+    }
+    let parsed: RenameNodeRequest = match serde_json::from_slice(&req.body) {
+        Ok(parsed) => parsed,
+        Err(error) => {
+            return Response::json_error("400 Bad Request", &format!("Invalid JSON: {error}"));
+        }
+    };
+    let result =
+        crate::commands::run_blocking_typed::<_, ControlError, _>("http_rename_node", move || {
+            crate::services::agent_node::rename_node(node_id, &parsed.name)
+                .map_err(ControlError::AgentNode)
+        })
+        .await;
+    let node = match result {
+        Ok(node) => node,
+        Err(error) => return error.response(),
+    };
+    if let Some(app) = state::app_handle() {
+        let _ = app.emit_ipc(
+            "node-renamed",
+            crate::session_naming::NodeRenamedPayload {
+                node_id: node.id,
+                name: node.name.clone(),
+            },
+        );
+    }
+    serialized_or_500("200 OK", &node)
+}
+
+fn node_harness_provider(node: &crate::models::AgentNode) -> &str {
+    node.launch_configuration
+        .as_ref()
+        .and_then(|configuration| configuration.resolved.as_ref())
+        .map(|resolved| resolved.harness.harness.as_str())
+        .filter(|harness| !harness.trim().is_empty())
+        .unwrap_or(node.provider.as_str())
+}
+
+pub async fn restart(req: &ParsedRequest) -> Response {
+    let node_id = req.id0();
+    if node_id <= 0 {
+        return Response::json_error("400 Bad Request", "Invalid node id");
+    }
+    let node = match crate::commands::run_blocking_typed::<_, ControlError, _>(
+        "http_restart_node_lookup",
+        move || {
+            let node = ReadOutcome::absent_or_unavailable(db::get_agent_node_by_id(node_id))
+                .into_result()
+                .map_err(ControlError::Read)?;
+            crate::services::agent_node::resolve_resumable_harness(node_harness_provider(&node))
+                .map_err(ControlError::AgentNode)?;
+            Ok(node)
+        },
+    )
+    .await
+    {
+        Ok(node) => node,
+        Err(error) => return error.response(),
+    };
+    let Some(app) = state::app_handle() else {
+        return Response::json_error("503 Service Unavailable", "App not ready");
+    };
+    let has_session = node
+        .cli_session_id
+        .as_deref()
+        .map(str::trim)
+        .is_some_and(|id| !id.is_empty());
+    let (intent, lease) = if has_session {
+        (
+            crate::agent::spawn::SpawnIntent::Resume {
+                cause: crate::agent::spawn::ResumeCause::Explicit,
+            },
+            true,
+        )
+    } else {
+        (crate::agent::spawn::SpawnIntent::Fresh, false)
+    };
+    let request = crate::agent::spawn::SpawnRequest::new(
+        node.id,
+        intent,
+        crate::agent::spawn::TerminalSize::default(),
+    );
+    let request = if lease {
+        request.with_lifecycle_lease()
+    } else {
+        request
+    };
+    match crate::agent::spawn::spawn_with_intent(app, request).await {
+        Ok(
+            crate::agent::spawn::SpawnOutcome::Started(node)
+            | crate::agent::spawn::SpawnOutcome::AlreadyActive(node),
+        ) => serialized_or_500("200 OK", &node),
+        Ok(crate::agent::spawn::SpawnOutcome::Skipped(node)) => {
+            serialized_or_500("202 Accepted", &node)
+        }
+        Err(error) => Response::json_error("409 Conflict", &error),
+    }
+}
+
 #[cfg(test)]
 #[path = "nodes_close_tests.rs"]
 mod close_tests;
+
+#[cfg(test)]
+#[path = "nodes_controls_tests.rs"]
+mod controls_tests;
 
 #[cfg(test)]
 #[path = "nodes_glance_tests.rs"]

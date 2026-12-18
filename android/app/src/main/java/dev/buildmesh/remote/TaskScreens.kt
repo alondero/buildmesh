@@ -6,6 +6,7 @@ import android.content.Intent
 import android.speech.RecognizerIntent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -20,15 +21,22 @@ import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.*
 
 @Composable
-fun NodeScreen(node: JsonObject, vm: BuildmeshViewModel, terminal: () -> Unit, changes: () -> Unit, createPr: () -> Unit, circuitTerminal: (Long) -> Unit = { terminal() }) {
+fun NodeScreen(node: JsonObject, vm: BuildmeshViewModel, terminal: () -> Unit, changes: () -> Unit, createPr: () -> Unit, circuitTerminal: (Long) -> Unit = { terminal() }, onClosed: () -> Unit = {}) {
     val state by vm.state.collectAsState()
     val id = node.number("id")
     var draft by rememberSaveable(state.draftNamespace, id) { mutableStateOf(vm.draft("reply-$id")) }
     val lifecycle = node.objectAt("lifecycle")?.takeIf { it.text("status") == node.text("status") }
     val requestId = lifecycle?.text("timestamp").orEmpty()
     var answeredRequest by rememberSaveable(state.draftNamespace, id) { mutableStateOf<String?>(null) }
-    val choices = (lifecycle?.objectAt("request")?.get("choices") as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.orEmpty()
+    val choices = nodeInputRequest(node)?.choices.orEmpty()
     val canReply = node.text("status") in setOf("idle", "ready", "awaiting_input") && !state.busy && (requestId.isEmpty() || answeredRequest != requestId)
+    var renaming by rememberSaveable(state.draftNamespace, id) { mutableStateOf(false) }
+    var renameValue by rememberSaveable(state.draftNamespace, id) { mutableStateOf(node.text("name")) }
+    var confirmingClose by rememberSaveable(state.draftNamespace, id) { mutableStateOf(false) }
+    var closeAttempted by rememberSaveable(state.draftNamespace, id) { mutableStateOf(false) }
+    val showRestart = canRestartNode(node, state.providers)
+    val showResume = canResumeNode(node, state.providers)
+    val closeError = if (closeAttempted) state.error else ""
     fun send(sequence: String) {
         vm.action { api ->
             api.sendKeys(id, sequence)
@@ -57,11 +65,68 @@ fun NodeScreen(node: JsonObject, vm: BuildmeshViewModel, terminal: () -> Unit, c
         // owns the top of the node card for exactly this case.
         if (canReply || draft.isNotEmpty()) {
             Text("Reply to agent", style = MaterialTheme.typography.titleMedium)
-            choices.forEach { choice -> Text("• $choice", color = MeshColors.secondary) }
+            if (choices.isNotEmpty()) {
+                Text("Suggested answers", style = MaterialTheme.typography.labelLarge, color = MeshColors.secondary)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    choices.forEach { choice ->
+                        OutlinedButton(
+                            colors = buildmeshSecondaryButtonColors(), shape = MaterialTheme.shapes.small,
+                            enabled = canReply,
+                            onClick = {
+                                draft = choice
+                                vm.saveDraft("reply-$id", choice)
+                            },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
+                        ) { Text(choice) }
+                    }
+                }
+                Text("Tap an answer to fill the reply box, then press Send.", style = MaterialTheme.typography.bodySmall, color = MeshColors.secondary)
+            }
             OutlinedTextField(colors = buildmeshTextFieldColors(), enabled = !state.busy, value = draft, onValueChange = { draft = it; vm.saveDraft("reply-$id", it) }, label = { Text("Your reply") }, modifier = Modifier.fillMaxWidth(), minLines = 3, maxLines = 8)
             val fits = runCatching { inputBody(draft.trim() + "\r") }.isSuccess
             if (!fits) Text("Reply is too long. Use the terminal for longer text.", color = MeshColors.amber)
             Button(colors = buildmeshButtonColors(), shape = MaterialTheme.shapes.small, enabled = canReply && fits && draft.isNotBlank(), onClick = { send(draft.trim() + "\r") }, modifier = Modifier.fillMaxWidth()) { Text("Send reply") }
+        }
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Agent controls", style = MaterialTheme.typography.titleMedium)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(colors = buildmeshSecondaryButtonColors(), shape = MaterialTheme.shapes.small,
+                    enabled = !state.busy && !renaming,
+                    onClick = {
+                        renameValue = node.text("name")
+                        vm.dismissError()
+                        renaming = true
+                    }) { Text("Rename") }
+                if (showRestart || showResume) {
+                    OutlinedButton(colors = buildmeshSecondaryButtonColors(), shape = MaterialTheme.shapes.small,
+                        enabled = !state.busy,
+                        onClick = { vm.restartNode(id) }) { Text(if (showResume) "Resume agent" else "Restart agent") }
+                }
+                OutlinedButton(
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+                    shape = MaterialTheme.shapes.small,
+                    enabled = !state.busy,
+                    onClick = {
+                        vm.dismissError()
+                        closeAttempted = false
+                        confirmingClose = true
+                    },
+                ) { Text("Close") }
+            }
+            if (renaming) {
+                OutlinedTextField(colors = buildmeshTextFieldColors(), enabled = !state.busy, singleLine = true,
+                    value = renameValue, onValueChange = { renameValue = it },
+                    label = { Text("Agent name") }, modifier = Modifier.fillMaxWidth())
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(colors = buildmeshButtonColors(), shape = MaterialTheme.shapes.small, enabled = !state.busy,
+                        onClick = { vm.renameNode(id, renameValue) { renaming = false } },
+                        modifier = Modifier.weight(1f)) { Text("Save name") }
+                    OutlinedButton(colors = buildmeshSecondaryButtonColors(), shape = MaterialTheme.shapes.small, enabled = !state.busy,
+                        onClick = { renaming = false; vm.dismissError() },
+                        modifier = Modifier.weight(1f)) { Text("Cancel") }
+                }
+            }
         }
         if (waiting) vm.api?.let { NodeGlancePanel(it, id) }
         Button(colors = buildmeshButtonColors(), shape = MaterialTheme.shapes.small, onClick = terminal, modifier = Modifier.fillMaxWidth()) { Text("Open terminal") }
@@ -70,6 +135,25 @@ fun NodeScreen(node: JsonObject, vm: BuildmeshViewModel, terminal: () -> Unit, c
         vm.api?.let { PullRequestsPanel(it, node.number("mesh_id"), vm, id) }
         state.circuitRuns.firstOrNull { it.node_id == id }?.let { CircuitRunPanel(it, vm, circuitTerminal) }
         if (node.text("provider") != "terminal") StartReviewButton(id, vm)
+    }
+    if (confirmingClose) {
+        AlertDialog(
+            onDismissRequest = { if (!state.busy) confirmingClose = false },
+            title = { Text("Close ${node.text("name")}?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Stop this agent and remove it from Work? Its worktree and files will be kept.")
+                    if (closeError.isNotEmpty()) Text(closeError, color = MaterialTheme.colorScheme.error)
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = !state.busy, onClick = {
+                    closeAttempted = true
+                    vm.closeNode(id) { confirmingClose = false; onClosed() }
+                }) { Text(if (state.busy && closeAttempted) "Closing…" else "Close agent", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(enabled = !state.busy, onClick = { confirmingClose = false }) { Text("Cancel") } },
+        )
     }
 }
 

@@ -195,6 +195,16 @@ class BuildmeshApi(
         post("/api/nodes/$id/input", body)
     }
 
+    suspend fun closeNode(id: Long) {
+        post("/api/nodes/$id/close", JsonObject(emptyMap()))
+    }
+
+    suspend fun renameNode(id: Long, name: String): JsonObject =
+        post("/api/nodes/$id/rename", renameNodeBody(name)).obj()
+
+    suspend fun restartNode(id: Long): JsonObject =
+        post("/api/nodes/$id/restart", JsonObject(emptyMap())).obj()
+
     override suspend fun roomMessages(meshId: Long): List<RoomMessage> = readRoomMessages(get("/api/meshes/$meshId/room"))
 
     override suspend fun sendRoomMessage(meshId: Long, text: String, recipients: List<RoomRecipient>): RoomSendOutcome =
@@ -216,6 +226,8 @@ class BuildmeshApi(
         http.dispatcher.executorService.execute { http.connectionPool.evictAll() }
     }
 }
+
+fun renameNodeBody(name: String): JsonObject = buildJsonObject { put("name", name) }
 
 fun inputBody(sequence: String): JsonObject {
     require(sequence.isNotEmpty()) { "Enter a reply first." }

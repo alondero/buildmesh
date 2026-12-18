@@ -224,4 +224,41 @@ class BuildmeshApiTest {
             } finally { api.close() }
         }
     }
+
+    @Test fun nodeControlsPostToTheDesktopRoutesAndSurfaceItsRefusalSentence() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setResponseCode(204))
+            server.enqueue(MockResponse().setBody("""{"id":7,"name":"Renamed agent"}"""))
+            server.enqueue(MockResponse().setBody("""{"id":7,"name":"Renamed agent","status":"running"}"""))
+            val api = BuildmeshApi(server.url("/").toString())
+            try {
+                api.closeNode(7)
+                val renamed = api.renameNode(7, "Renamed agent")
+                val restarted = api.restartNode(7)
+                assertEquals("Renamed agent", renamed.text("name"))
+                assertEquals("running", restarted.text("status"))
+                val close = server.takeRequest(5, TimeUnit.SECONDS)!!
+                val rename = server.takeRequest(5, TimeUnit.SECONDS)!!
+                val restart = server.takeRequest(5, TimeUnit.SECONDS)!!
+                assertEquals("/api/nodes/7/close", close.path)
+                assertEquals("POST", close.method)
+                assertEquals("{}", close.body.readUtf8())
+                assertEquals("/api/nodes/7/rename", rename.path)
+                assertEquals("POST", rename.method)
+                assertEquals(MobileWireFixtures.obj("rename_node_request"), Json.parseToJsonElement(rename.body.readUtf8()).jsonObject)
+                assertEquals("/api/nodes/7/restart", restart.path)
+                assertEquals("POST", restart.method)
+                assertEquals("{}", restart.body.readUtf8())
+
+                server.enqueue(MockResponse().setResponseCode(409).setBody("""{"error":"Terminal cannot resume an archived conversation."}"""))
+                try {
+                    api.restartNode(7)
+                    fail("Refused restart accepted")
+                } catch (e: ApiException) {
+                    assertEquals(409, e.status)
+                    assertEquals("Terminal cannot resume an archived conversation.", e.message)
+                }
+            } finally { api.close() }
+        }
+    }
 }

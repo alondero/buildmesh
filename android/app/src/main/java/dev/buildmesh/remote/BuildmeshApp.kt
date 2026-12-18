@@ -247,17 +247,20 @@ private fun BuildmeshShell(vm: BuildmeshViewModel, invitation: String, requested
                                     focusPull = 0
                                     screen = if (target == "work") meshScreen() else target
                                 }, { id, option -> openCapture(id, option) },
-                                closeNode = vm::closeNode,
-                                openTerminal = { id -> openNode(id, "terminal") },
+                                closeNode = { id -> vm.closeNode(id) },
                                 split = wide,
                                 // `onDone(true)` is the desktop accepting the keys;
                                 // `onDone(false)` is the send failing, which releases
                                 // the chip's in-flight marker.
                                 answer = { id, sequence, onDone ->
                                     vm.action(onFailed = { onDone(false) }) { api -> api.sendKeys(id, sequence); onDone(true) }
+                                },
+                                onChoose = { id, choice ->
+                                    vm.saveDraft("reply-$id", choice)
+                                    openNode(id)
                                 })
                         }
-                        "node" -> if (selected != null) NodeScreen(selected, vm, { screen = "terminal" }, { screen = "changes" }, { screen = "pr" }, { id -> nodeId = id; screen = "terminal" })
+                        "node" -> if (selected != null) NodeScreen(selected, vm, { screen = "terminal" }, { screen = "changes" }, { screen = "pr" }, { id -> nodeId = id; screen = "terminal" }, onClosed = { screen = meshScreen() })
                             else EmptyMessage("This node is no longer available.")
                         "terminal" -> vm.api?.let { TerminalPane(it, nodeId, vm) }
                         "changes" -> vm.api?.let { ChangesScreen(it, nodeId, vm, { file = it; screen = "diff" }) }
@@ -363,8 +366,8 @@ private val FabClearance = 88.dp
 fun Dashboard(state: RemoteState, pane: HomePane, meshId: Long, selectMesh: (Long) -> Unit, openNode: (Long) -> Unit, openMesh: (Long, String) -> Unit,
     openCapture: (Long, String) -> Unit,
     closeNode: ((Long) -> Unit)? = null,
-    openTerminal: (Long) -> Unit = {},
     split: Boolean = false,
+    onChoose: (nodeId: Long, choice: String) -> Unit = { _, _ -> },
     // `answer` returns false when the reply never reached the transport, and
     // completes with `true` only once the desktop accepted it — or `false`
     // when the send failed, so a tapped chip retires only on an acceptance
@@ -393,13 +396,13 @@ fun Dashboard(state: RemoteState, pane: HomePane, meshId: Long, selectMesh: (Lon
         Row(Modifier.fillMaxSize()) {
             MeshDirectory(meshes, nodesByMesh, state, meshId, selectMesh, openMesh, openCapture, Modifier.width(280.dp).fillMaxHeight())
             Box(Modifier.width(1.dp).fillMaxHeight().background(MeshColors.borderStrong))
-            MeshWork(state, meshId, openNode, openMesh, openTerminal, answer, closeNode, { closingId = it },
+            MeshWork(state, meshId, openNode, openMesh, answer, onChoose, closeNode, { closingId = it },
                 Modifier.weight(1f).fillMaxHeight(), showName = true)
         }
     } else if (pane == HomePane.Meshes) {
         MeshDirectory(meshes, nodesByMesh, state, meshId, selectMesh, openMesh, openCapture, Modifier.fillMaxSize())
     } else {
-        MeshWork(state, meshId, openNode, openMesh, openTerminal, answer, closeNode, { closingId = it }, Modifier.fillMaxSize(), showName = false)
+        MeshWork(state, meshId, openNode, openMesh, answer, onChoose, closeNode, { closingId = it }, Modifier.fillMaxSize(), showName = false)
     }
 }
 
@@ -454,8 +457,8 @@ private fun MeshWork(
     meshId: Long,
     openNode: (Long) -> Unit,
     openMesh: (Long, String) -> Unit,
-    openTerminal: (Long) -> Unit,
     answer: (nodeId: Long, sequence: String, onDone: (accepted: Boolean) -> Unit) -> Boolean,
+    onChoose: (nodeId: Long, choice: String) -> Unit,
     closeNode: ((Long) -> Unit)?,
     onRequestClose: (Long) -> Unit,
     modifier: Modifier = Modifier,
@@ -495,7 +498,7 @@ private fun MeshWork(
                 }
             }
             if (waitingIds.isNotEmpty()) item(key = "waiting-for-input") {
-                AttentionDeck(deckScope, state.meshes, state.busy, openNode, openTerminal, answer)
+                AttentionDeck(deckScope, state.meshes, state.busy, openNode, onChoose, answer)
             }
             items(activities, key = { "activity-${it.root.number("id")}" }) {
                 WorkActivityRows(it, state, glyphMotion, openNode, closeNode?.let { { id -> onRequestClose(id) } })

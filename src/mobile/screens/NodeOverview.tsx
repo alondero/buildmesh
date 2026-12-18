@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AgentNode, Provider, isAuthError, listNodes, listProviders, sendNodeKeys } from "../api";
-import { getNodeStatusConfig, hasLimitedLiveStatus, isSignalHealthProblem, lifecycleNodePatch, nodeInputContext, signalCapabilitiesForNode, signalHealthNote } from "../../lib/status";
+import { AgentNode, Provider, closeNode, isAuthError, listNodes, listProviders, renameNode, restartNode, sendNodeKeys } from "../api";
+import { getNodeStatusConfig, hasLimitedLiveStatus, isSignalHealthProblem, lifecycleNodePatch, nodeInputContext, nodeInputRequest, signalCapabilitiesForNode, signalHealthNote } from "../../lib/status";
+import { canRestartNode, canResumeNode } from "../nodeControls";
 import { StatusGlyph } from "../components/StatusGlyph";
 import { AppBar } from "../ui";
 import { useVisibilityPolling } from "../useVisibilityPolling";
@@ -68,6 +69,12 @@ export default function NodeOverview({
   const [error, setError] = useState("");
   const [missing, setMissing] = useState(false);
   const [context, setContext] = useState(prompt ?? nodeInputContext(initial));
+  const [controlBusy, setControlBusy] = useState(false);
+  const [controlError, setControlError] = useState("");
+  const [controlNotice, setControlNotice] = useState("");
+  const [renaming, setRenaming] = useState(false);
+  const [renameValue, setRenameValue] = useState(initial.name);
+  const [confirmingClose, setConfirmingClose] = useState(false);
   const updateDraft = (next: string) => {
     if (onDraftChange) onDraftChange(next, initial.id, visitId);
     else if (active.current) setLocalDraft(next);
@@ -151,6 +158,67 @@ export default function NodeOverview({
   const fits = new TextEncoder().encode(JSON.stringify({ seq })).length <= 1024;
   const canReply =
     !missing && (node.status === "idle" || node.status === "awaiting_input");
+  const request = nodeInputRequest(node);
+  const showRestart = canRestartNode(node, providers);
+  const showResume = canResumeNode(node, providers);
+  function startRename() {
+    setRenameValue(node.name);
+    setControlError("");
+    setControlNotice("");
+    setRenaming(true);
+  }
+  async function submitRename() {
+    if (controlBusy) return;
+    setControlBusy(true);
+    setControlError("");
+    setControlNotice("");
+    try {
+      const updated = await renameNode(node.id, renameValue);
+      if (!active.current) return;
+      setNode(updated);
+      setRenaming(false);
+      setControlNotice("Agent renamed.");
+    } catch (e) {
+      if (!active.current) return;
+      if (isAuthError(e)) onAuthFailed();
+      else setControlError((e as Error).message);
+    } finally {
+      if (active.current) setControlBusy(false);
+    }
+  }
+  async function restartOrResume() {
+    if (controlBusy) return;
+    setControlBusy(true);
+    setControlError("");
+    setControlNotice("");
+    try {
+      const updated = await restartNode(node.id);
+      if (!active.current) return;
+      setNode(updated);
+      setControlNotice(showResume ? "Resume requested." : "Restart requested.");
+    } catch (e) {
+      if (!active.current) return;
+      if (isAuthError(e)) onAuthFailed();
+      else setControlError((e as Error).message);
+    } finally {
+      if (active.current) setControlBusy(false);
+    }
+  }
+  async function confirmClose() {
+    if (controlBusy) return;
+    setControlBusy(true);
+    setControlError("");
+    setControlNotice("");
+    try {
+      await closeNode(node.id);
+      if (active.current) onBack();
+    } catch (e) {
+      if (!active.current) return;
+      setControlBusy(false);
+      if (isAuthError(e)) onAuthFailed();
+      else setControlError((e as Error).message);
+    }
+  }
   async function send() {
     if (!canReply || !draft.trim() || !fits || sending.current || busy) return;
     sending.current = true;
@@ -210,6 +278,32 @@ export default function NodeOverview({
               {context || nodeInputContext(node) ||
                 "No request text received yet. Open the terminal to inspect what the agent needs."}
             </p>
+            {request && request.choices.length > 0 && (
+              <div
+                className="request-choices"
+                role="group"
+                aria-label="Suggested answers"
+                data-testid="request-choices"
+              >
+                {request.choices.map((choice, index) => (
+                  <button
+                    key={choice}
+                    type="button"
+                    className="request-choice"
+                    data-testid={`request-choice-${index}`}
+                    disabled={!canReply || busy}
+                    onClick={() => updateDraft(choice)}
+                  >
+                    {choice}
+                  </button>
+                ))}
+              </div>
+            )}
+            {request && request.choices.length > 0 && (
+              <p className="field-hint">
+                Tap an answer to fill the reply box, then press Send.
+              </p>
+            )}
           </section>
         )}
         {!missing && <NodeGlancePanel nodeId={node.id} onAuthFailed={onAuthFailed} />}
@@ -229,6 +323,127 @@ export default function NodeOverview({
           <dt>Base reference</dt>
           <dd>{node.branch || "No reference reported"}</dd>
         </dl>
+        {!missing && (
+          <section className="node-controls" aria-label="Agent controls">
+            {controlError && (
+              <p role="alert" className="inline-error">
+                {controlError}
+              </p>
+            )}
+            {controlNotice && (
+              <p role="status" className="field-hint">
+                {controlNotice}
+              </p>
+            )}
+            <div className="node-control-row">
+              <button
+                type="button"
+                className="btn-ghost"
+                disabled={controlBusy || renaming}
+                onClick={startRename}
+              >
+                Rename
+              </button>
+              {(showRestart || showResume) && (
+                <button
+                  type="button"
+                  className="btn-ghost"
+                  disabled={controlBusy}
+                  onClick={() => void restartOrResume()}
+                >
+                  {showResume ? "Resume agent" : "Restart agent"}
+                </button>
+              )}
+              <button
+                type="button"
+                className="btn-danger"
+                disabled={controlBusy}
+                onClick={() => {
+                  setControlError("");
+                  setControlNotice("");
+                  setConfirmingClose(true);
+                }}
+              >
+                Close
+              </button>
+            </div>
+            {renaming && (
+              <form
+                className="rename-form"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void submitRename();
+                }}
+              >
+                <label htmlFor="agent-rename" className="visually-hidden">
+                  Agent name
+                </label>
+                <input
+                  id="agent-rename"
+                  className="field"
+                  type="text"
+                  value={renameValue}
+                  disabled={controlBusy}
+                  autoComplete="off"
+                  onChange={(e) => setRenameValue(e.target.value)}
+                />
+                <div className="node-control-row">
+                  <button type="submit" className="btn-primary" disabled={controlBusy}>
+                    {controlBusy ? "Saving…" : "Save name"}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-ghost"
+                    disabled={controlBusy}
+                    onClick={() => {
+                      setRenaming(false);
+                      setControlError("");
+                    }}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </form>
+            )}
+            {confirmingClose && (
+              <div
+                className="settings-confirm"
+                role="alertdialog"
+                aria-modal="true"
+                aria-labelledby="close-agent-title"
+                aria-describedby="close-agent-text"
+              >
+                <p id="close-agent-title">
+                  <strong>Close {node.name}?</strong>
+                </p>
+                <p id="close-agent-text">
+                  Stop this agent and remove it from Work? Its worktree and files will be kept.
+                </p>
+                <div className="node-control-row">
+                  <button
+                    type="button"
+                    className="btn-danger"
+                    disabled={controlBusy}
+                    onClick={() => void confirmClose()}
+                  >
+                    {controlBusy ? "Closing…" : "Close agent"}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-ghost"
+                    disabled={controlBusy}
+                    onClick={() => {
+                      setConfirmingClose(false);
+                      setControlError("");
+                    }}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            )}
+          </section>
+        )}
         <div className="action-grid">
           <button
             className="btn-primary"

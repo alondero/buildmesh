@@ -76,6 +76,10 @@ class WireContractTest {
         assertEquals("claude CLI not found", failed.startError)
     }
 
+    @Test fun aRenameSendsTheNameInTheDesktopWireShape() {
+        assertEquals(MobileWireFixtures.obj("rename_node_request"), renameNodeBody("Renamed agent"))
+    }
+
     // An unrecognised discriminant must fail loudly: silently treating it as
     // "nothing created" is what invites the duplicate retry.
     @Test(expected = IllegalStateException::class)

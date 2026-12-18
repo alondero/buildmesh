@@ -432,12 +432,13 @@ export default function App() {
           onOpenUsage={() => navigate({ kind: "usage" })}
           onOpenSettings={() => navigate({ kind: "settings" })}
           onOpenJump={() => navigate({ kind: "jump" })}
-          onOpenNode={(node, prompt) => {
+          onOpenNode={(node, prompt, draft) => {
             if (activeRecoveryVersion !== recoveryVersionRef.current) return;
             navigate({
               kind: "overview",
               node,
               prompt,
+              draft,
               visitId: nextWorkVisitId(),
             });
           }}

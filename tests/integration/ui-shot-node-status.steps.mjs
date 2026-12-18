@@ -83,16 +83,13 @@ export default async function ({ page, invoke }) {
 
     // Issue #1966 — reply controls follow the request, after a live event and
     // after this cold reload alike.
-    // A question: the harness's own answers as text, one explicit
-    // open-to-answer action, and no yes/no chips to send at a prompt
-    // Buildmesh never read.
     // Playwright's `getByTestId` matches the whole attribute, so every child
     // id carries its node id: `attn-approve-2` never matches `attn-approve`.
     // `tests/unit/mobile-node-list.test.tsx` cross-checks every selector below
     // against a rendered card, so this cannot drift back to a selector that
     // only ever times out or passes vacuously.
     const questionCard = mobile.getByTestId(`attn-card-${question.id}`);
-    await expect(questionCard.getByTestId(`attn-open-${question.id}`)).toContainText('Answer in terminal');
+    await expect(questionCard.getByTestId(`attn-open-${question.id}`)).toContainText('Open to answer');
     await expect(questionCard.getByTestId(`attn-choices-${question.id}`)).toContainText('Staging');
     await expect(questionCard.getByTestId(`attn-choices-${question.id}`)).toContainText('Production');
     await expect(questionCard.getByTestId(`attn-approve-${question.id}`)).toHaveCount(0);
@@ -105,10 +102,8 @@ export default async function ({ page, invoke }) {
     await expect(permissionCard.getByTestId(`attn-reject-${permission.id}`)).toContainText('Reject (N)');
     await expect(permissionCard.getByTestId(`attn-choices-${permission.id}`)).toHaveCount(0);
 
-    // An input request Buildmesh could not classify: open the terminal, and
-    // still no yes/no chips.
     const unknownCard = mobile.getByTestId(`attn-card-${unknown.id}`);
-    await expect(unknownCard.getByTestId(`attn-open-${unknown.id}`)).toContainText('Open terminal to respond');
+    await expect(unknownCard.getByTestId(`attn-open-${unknown.id}`)).toContainText('Open to respond');
     await expect(unknownCard.getByTestId(`attn-approve-${unknown.id}`)).toHaveCount(0);
     await expect(unknownCard.getByTestId(`attn-reject-${unknown.id}`)).toHaveCount(0);
 

@@ -6,7 +6,7 @@ import type { SentAction, SentMarker } from './types';
 
 export function AttentionDeck({ attentionNodes, meshes, circuitRuns, providers, keyBusy, keySent, sendQuickAction, onOpenNode }: {
   attentionNodes: AgentNode[]; meshes: Mesh[]; circuitRuns: Map<number, NodeCircuitRun>; providers: Provider[];
-  keyBusy: Map<number, SentAction>; keySent: Map<number, SentMarker>; sendQuickAction: (nodeId: number, requestKey: string, action: SentAction) => Promise<void>; onOpenNode: (node: AgentNode, prompt?: string) => void;
+  keyBusy: Map<number, SentAction>; keySent: Map<number, SentMarker>; sendQuickAction: (nodeId: number, requestKey: string, action: SentAction) => Promise<void>; onOpenNode: (node: AgentNode, prompt?: string, draft?: string) => void;
 }) {
   return <>
               {attentionNodes.length > 0 && (
@@ -57,6 +57,9 @@ export function AttentionDeck({ attentionNodes, meshes, circuitRuns, providers, 
                             void sendQuickAction(node.id, request.key, "reject")
                           }
                           onOpen={() => onOpenNode(node, request.message)}
+                          onChoose={(choice) =>
+                            onOpenNode(node, request.message, choice)
+                          }
                         />
                       );
                     })}

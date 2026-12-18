@@ -540,9 +540,6 @@ button {
   cursor: default;
 }
 
-/* The answer list a harness offered for a question (issue #1966). Plain
-   text, not buttons: a label is the harness's wording, and a tap target
-   here would claim to select the option in the agent's own prompt. */
 .attn-choices {
   list-style: none;
   margin: 6px 0 0;
@@ -552,6 +549,11 @@ button {
   gap: 4px;
 }
 .attn-choices li {
+  display: flex;
+  max-width: 100%;
+}
+.attn-choice {
+  font: inherit;
   font-size: calc(11px * var(--mobile-text-scale, 1));
   color: var(--text-dim);
   background: var(--surface-2);
@@ -560,6 +562,12 @@ button {
   padding: 2px 6px;
   max-width: 100%;
   overflow-wrap: anywhere;
+  text-align: left;
+  cursor: pointer;
+}
+.attn-choice:active {
+  background: var(--surface-3);
+  color: var(--text);
 }
 
 /* Vertical scroller for the node list. `overscroll-behavior: contain` keeps
@@ -1387,6 +1395,53 @@ button {
 .work-context dd {
   margin: 0;
   overflow-wrap: anywhere;
+}
+.request-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.request-choice {
+  min-height: 44px;
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  color: var(--text);
+  font-size: calc(13px * var(--mobile-text-scale, 1));
+  padding: 8px 12px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-align: left;
+  cursor: pointer;
+}
+.request-choice:active:not(:disabled) {
+  background: var(--surface-3);
+}
+.request-choice:disabled {
+  color: var(--text-faint);
+  border-color: var(--border);
+  cursor: default;
+}
+.node-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 16px;
+}
+.node-control-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.rename-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.node-controls .inline-error,
+.node-controls .field-hint {
+  margin: 0;
 }
 .action-grid {
   display: grid;

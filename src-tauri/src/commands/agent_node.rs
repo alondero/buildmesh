@@ -541,14 +541,7 @@ pub async fn get_worktree_close_safety(node_id: i64) -> Result<WorktreeCloseSafe
 /// form on success, or an error message on rejection. Pulled out of the
 /// `#[command]` body so it can be unit-tested without Tauri.
 pub fn validate_rename_name(name: &str) -> Result<String, String> {
-    let trimmed = name.trim();
-    if trimmed.is_empty() {
-        return Err("name cannot be empty".to_string());
-    }
-    if trimmed.chars().count() > 80 {
-        return Err("name too long (max 80 chars)".to_string());
-    }
-    Ok(trimmed.to_string())
+    services::agent_node::validate_rename_name(name)
 }
 
 /// Manually rename an agent node, overriding the auto-LLM renamer.
@@ -567,13 +560,11 @@ pub async fn rename_agent_node(
 ) -> Result<(), String> {
     let trimmed = validate_rename_name(&name)?;
 
-    // Drop any in-flight rename state FIRST so the LLM's eventual commit
-    // hits our race guard (which re-reads the node's name from the DB).
-    crate::session_naming::cleanup(node_id);
-
     let name_for_emit = trimmed.clone();
     crate::commands::run_blocking("rename_agent_node", move || {
-        db::update_agent_node_name(node_id, &trimmed).map_err(|e| e.to_string())
+        services::agent_node::rename_node(node_id, &trimmed)
+            .map(|_| ())
+            .map_err(|e| e.to_string())
     })
     .await?;
 
