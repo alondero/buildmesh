@@ -32,6 +32,7 @@ pub(crate) fn release(node_id: i64) {
 /// closes the interval in which callbacks could register state again.
 pub(crate) fn release_after_delete(node_id: i64, app_data_dir: Option<&std::path::Path>) {
     release(node_id);
+    crate::services::mesh_setup::grants::revoke(node_id);
     crate::http::ws::retire_pty_channel(node_id);
     crate::agent::handover::remove_node_files(node_id, app_data_dir);
 }

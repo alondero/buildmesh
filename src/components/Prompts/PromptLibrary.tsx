@@ -3,8 +3,9 @@ import type { SavedPrompt } from '../../types/generated/SavedPrompt';
 import type { Mesh } from '../../types/generated/Mesh';
 import type { AgentNode } from '../../types/generated/AgentNode';
 import type { SpawnOption } from '../../lib/groups';
-import { BUILT_IN_PROMPTS, searchPrompts } from '../../lib/promptLibrary';
+import { BUILT_IN_PROMPTS, MESH_SETUP_PROMPT_ID, searchPrompts } from '../../lib/promptLibrary';
 import { deleteSavedPrompt, listSavedPrompts, savePrompt } from '../../lib/tauri/preferences';
+import { armMeshSetupNode } from '../../lib/tauri/mesh';
 import { getDefaultProvider } from '../../lib/tauri/provider';
 import { useProbeResource, type ProbeLoader } from '../../lib/probeResource';
 import { focusNode } from '../../lib/navigation';
@@ -93,6 +94,7 @@ export function PromptLibrary({ mesh: contextMesh, providers }: { mesh: Mesh | n
         node = await useAgentNodeStore.getState().createAgentNode(request.mesh.id, request.mesh.name,
           request.mesh.path, 'main', providerId, request.mesh.use_worktree, request.configurationId, body, request.loginId);
       }
+      if (request.prompt.id === MESH_SETUP_PROMPT_ID) await armMeshSetupNode(node.id);
       await useAgentNodeStore.getState().spawnAgent(node.id, node.provider, { prefill: body });
       if (mounted.current) { setLaunch(null); setSuccess({ node, meshName: request.mesh.name }); }
     } catch (cause) {

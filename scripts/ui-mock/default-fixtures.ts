@@ -22,6 +22,7 @@ import type { HarnessLoginStatus } from '../../src/types/generated/HarnessLoginS
 import type { LaunchTarget } from '../../src/types/generated/LaunchTarget';
 import type { OpenCodeConsoleStatus } from '../../src/types/generated/OpenCodeConsoleStatus';
 import type { OpenPrLookup } from '../../src/types/generated/OpenPrLookup';
+import type { MeshSetupReview } from '../../src/types/generated/MeshSetupReview';
 import type { ChangedFileList } from '../../src/types/generated/ChangedFileList';
 import type { SavedPrompt } from '../../src/types/generated/SavedPrompt';
 import type { WorktreeEnvironment } from '../../src/types/generated/WorktreeEnvironment';
@@ -247,6 +248,7 @@ export function buildDefaultFixtures() {
     get_git_prune_info: [] satisfies GitRepoPruneInfo[],
     get_provider_meters: [] satisfies ProviderMeters[],
     get_mesh_health: meshHealth,
+    get_mesh_setup_review: null satisfies MeshSetupReview | null,
     get_mesh_properties: {
       name: meshes[0].name,
       build_command: meshes[0].build_command,

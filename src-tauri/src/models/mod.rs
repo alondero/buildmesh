@@ -9,6 +9,7 @@ mod git;
 mod machine_load;
 mod mesh;
 mod mesh_room;
+mod mesh_setup;
 mod node_usage;
 mod worktree_env;
 
@@ -18,6 +19,7 @@ pub use git::*;
 pub use machine_load::*;
 pub use mesh::*;
 pub use mesh_room::*;
+pub use mesh_setup::*;
 pub use node_usage::*;
 pub use worktree_env::*;
 

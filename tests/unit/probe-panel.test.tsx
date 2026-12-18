@@ -358,6 +358,7 @@ describe('ProbePanel', () => {
       if (cmd === 'get_worktree_directory_config') return Promise.resolve({ mesh_directory: null, app_directory: null, effective_directory: '/repo/.worktrees', source: 'default' });
       if (cmd === 'get_app_preferences') return Promise.resolve({ worktree_directory: null });
       if (cmd === 'get_mesh_scratchpad') return Promise.resolve('');
+      if (cmd === 'get_mesh_setup_review') return Promise.resolve(null);
       if (cmd === 'check_gh_auth') return Promise.resolve(false);
       if (cmd === 'get_default_branch') return Promise.resolve('main');
       if (cmd === 'list_providers') return Promise.resolve([]);

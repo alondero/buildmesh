@@ -1,6 +1,6 @@
 # 71. The Coordinator API is also an MCP endpoint on the embedded server
 
-Status: accepted (2026-12-10)
+Status: accepted (2026-12-10); amended by ADR-0076
 
 ## Context
 
@@ -54,7 +54,9 @@ optional.
   each mesh's `id` and `name`, not its path or settings.
 - **Nodes are not given the server.** Buildmesh does not add the MCP server or
   a token to the nodes it spawns. A node that can drive its siblings is a
-  separate trust decision.
+  separate trust decision. [ADR-0076](0076-mesh-setup-scoped-mcp-token.md)
+  makes one narrower exception: a Mesh Setup node holds a token that reaches
+  only its own Mesh's settings tools on this endpoint.
 
 ## Considered alternatives
 

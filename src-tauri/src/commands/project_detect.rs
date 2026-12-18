@@ -92,7 +92,7 @@ fn parse_node_scripts(package_json_path: &Path) -> NodeScripts {
     }
 }
 
-fn detect_in_dir(dir: &Path) -> DetectedProject {
+pub(crate) fn detect_in_dir(dir: &Path) -> DetectedProject {
     if !dir.is_dir() {
         return DetectedProject::empty();
     }

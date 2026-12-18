@@ -39,6 +39,7 @@ pub enum Role {
     CoordinatorRead,
     /// A coordinator drive-scoped token (implies read on the coordinator surface).
     CoordinatorWrite,
+    MeshSetup(crate::services::mesh_setup::grants::Grant),
 }
 
 /// The minimum capability a route demands.
@@ -50,6 +51,7 @@ pub enum RequiredScope {
     CoordinatorRead,
     /// Coordinator drive routes — only a drive token satisfies.
     CoordinatorWrite,
+    Mcp,
 }
 
 /// The result of an authorization check, carrying the HTTP status the dispatcher
@@ -112,6 +114,15 @@ pub fn resolve_auth(headers: &str, peer_ip: Option<IpAddr>) -> Result<ResolvedAu
         && request::bearer_token(headers).is_none()
     {
         return Ok(ResolvedAuth::default());
+    }
+    if let Some(grant) = request::bearer_token(headers)
+        .as_deref()
+        .and_then(crate::services::mesh_setup::grants::resolve)
+    {
+        return Ok(ResolvedAuth {
+            role: Some(Role::MeshSetup(grant)),
+            device_id: None,
+        });
     }
     let walk = {
         let conn = db::read_conn().map_err(|_| ())?;
@@ -224,6 +235,10 @@ fn satisfies(role: Role, required: RequiredScope) -> bool {
                 Role::CoordinatorRead | Role::CoordinatorWrite
             )
             | (RequiredScope::CoordinatorWrite, Role::CoordinatorWrite)
+            | (
+                RequiredScope::Mcp,
+                Role::CoordinatorRead | Role::CoordinatorWrite | Role::MeshSetup(_)
+            )
     )
 }
 

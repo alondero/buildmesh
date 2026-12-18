@@ -251,6 +251,7 @@ pub(super) async fn launch_process(
         resolved.env_type,
         &worktree_variables,
     );
+    crate::services::mesh_setup::grants::apply_to_command(&mut cmd, resolved.env_type, session_id);
     timer.checkpoint("after_command_build");
 
     // A resumed Command Code process can append its first turn immediately.

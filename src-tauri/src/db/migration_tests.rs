@@ -3182,6 +3182,41 @@ fn v55_adds_worktree_environment_columns_with_empty_settings() {
 }
 
 #[test]
+fn v56_adds_an_empty_setup_proposal_to_existing_meshes() {
+    let _db = crate::db::test_support::isolated();
+    let conn = crate::db::write_conn();
+    conn.execute_batch(
+        "INSERT INTO meshes (id, name, path, build_command) VALUES (9056, 'v56', 'C:/v56', 'make');
+         ALTER TABLE meshes DROP COLUMN setup_proposal;",
+    )
+    .expect("a v55 database with a configured mesh");
+
+    crate::db::migrations::evolve_to(crate::db::migrations::SCHEMA_VERSION, &conn)
+        .expect("the runner adds the column");
+    crate::db::migrations::evolve_to(crate::db::migrations::SCHEMA_VERSION, &conn)
+        .expect("the migration is idempotent");
+
+    let (proposal, build): (String, String) = conn
+        .query_row(
+            "SELECT setup_proposal, build_command FROM meshes WHERE id = 9056",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(proposal, "");
+    assert_eq!(build, "make", "existing settings survive");
+    drop(conn);
+    assert_eq!(crate::db::mesh_setup::setup_proposal(9056).unwrap(), None);
+    assert_eq!(
+        crate::db::get_mesh_by_id(9056)
+            .unwrap()
+            .build_command
+            .as_deref(),
+        Some("make")
+    );
+}
+
+#[test]
 fn a_database_without_the_mesh_room_gets_it_on_the_next_launch() {
     let conn = rusqlite::Connection::open_in_memory().unwrap();
     crate::db::init_schema(&conn).unwrap();

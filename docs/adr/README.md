@@ -96,3 +96,5 @@ Use the next numeric filename and include:
 - [0074: Freebuff runs only as its own official client, with a person typing every prompt](0074-freebuff-runs-only-as-its-own-official-client.md)
 
 - [0075: Mesh Chat reads files only inside the authoring checkout and opens them only in the External editor](0075-chat-files-stay-inside-the-authoring-checkout.md)
+
+- [0076: A Mesh Setup node gets a token for its own Mesh's settings, and only proposes them](0076-mesh-setup-scoped-mcp-token.md)

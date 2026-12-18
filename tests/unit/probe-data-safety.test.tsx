@@ -41,6 +41,7 @@ beforeEach(() => {
     if (cmd === 'get_mesh_health') return { is_drifted: false, is_dirty: false, unpushed_ahead: 0, base_branch_holder: null };
     if (cmd === 'list_providers') return [];
     if (cmd === 'get_mesh_pool_count') return 0;
+    if (cmd === 'get_mesh_setup_review') return null;
     return {};
   });
 });

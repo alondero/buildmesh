@@ -74,6 +74,7 @@ pub mod error;
 pub mod mesh;
 pub mod mesh_properties;
 pub mod mesh_room;
+pub mod mesh_setup;
 pub mod node_usage;
 pub mod semantic_turns;
 pub mod warm_pool;

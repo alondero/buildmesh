@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { PromptLibrary } from '../../src/components/Prompts/PromptLibrary';
-import { BUILT_IN_PROMPTS } from '../../src/lib/promptLibrary';
+import { BUILT_IN_PROMPTS, MESH_SETUP_PROMPT_ID } from '../../src/lib/promptLibrary';
+import { armMeshSetupNode } from '../../src/lib/tauri/mesh';
 import type { SavedPrompt } from '../../src/types/generated/SavedPrompt';
 import type { SpawnOption } from '../../src/lib/groups';
 import type { Mesh } from '../../src/types/generated/Mesh';
@@ -14,6 +15,7 @@ import { useUIStore } from '../../src/stores/uiStore';
 
 vi.mock('../../src/lib/tauri/preferences', () => ({ listSavedPrompts: vi.fn(), savePrompt: vi.fn(), deleteSavedPrompt: vi.fn() }));
 vi.mock('../../src/lib/tauri/provider', () => ({ getDefaultProvider: vi.fn() }));
+vi.mock('../../src/lib/tauri/mesh', async original => ({ ...await original<typeof import('../../src/lib/tauri/mesh')>(), armMeshSetupNode: vi.fn() }));
 vi.mock('../../src/components/Sidebar/SpawnButtonCluster', () => ({
   __resetDefaultChangedListeningForTests: () => undefined,
   SpawnButtonCluster: ({ onSpawnDefault, onSelectProvider, disabled, isSpawning, primaryAriaLabel, providers }: {
@@ -27,6 +29,7 @@ vi.mock('../../src/components/Sidebar/SpawnButtonCluster', () => ({
   </div>,
 }));
 
+const ORIENT = BUILT_IN_PROMPTS.find(prompt => prompt.id === 'builtin:orient')!;
 const SAVED: SavedPrompt = { id: 'saved-1', name: 'My project review', body: 'Check project workflows for regressions' };
 const MESH = { id: 7, name: 'Target Mesh', path: '/project', use_worktree: true, base_ref: 'origin/develop' } as Mesh;
 const OTHER = { ...MESH, id: 8, name: 'Other Mesh', path: '/other', base_ref: 'origin/main' };
@@ -60,6 +63,7 @@ beforeEach(() => {
     return NODE;
   });
   spawnAgent.mockResolvedValue(undefined);
+  vi.mocked(armMeshSetupNode).mockResolvedValue(undefined);
   useMeshStore.setState({ selectedMeshId: MESH.id, meshes: [MESH, OTHER], meshesById: new Map([[7, MESH], [8, OTHER]]) });
   useAgentNodeStore.setState({ createAgentNode: create, spawnAgent, activeNodeId: 99, nodesById: {
     99: { ...NODE, id: 99, path: '/another-agent-checkout', mesh_id: OTHER.id },
@@ -67,6 +71,31 @@ beforeEach(() => {
 });
 
 describe('Prompts Probe library', () => {
+  it('grants Mesh Setup access to the node before the setup prompt starts it', async () => {
+    const setupPrompt = BUILT_IN_PROMPTS.find(prompt => prompt.id === MESH_SETUP_PROMPT_ID)!;
+    const order: string[] = [];
+    vi.mocked(armMeshSetupNode).mockImplementation(async id => { order.push(`arm:${id}`); });
+    spawnAgent.mockImplementation(async id => { order.push(`spawn:${id}`); });
+    setup();
+    fireEvent.click(await screen.findByRole('button', { name: `Spawn ${setupPrompt.name}` }));
+    await waitFor(() => expect(spawnAgent).toHaveBeenCalledWith(42, 'codex', { prefill: setupPrompt.body }));
+    expect(order).toEqual(['arm:42', 'spawn:42']);
+  });
+
+  it('tells the setup agent how to reach Buildmesh without MCP support, including from WSL', () => {
+    const body = BUILT_IN_PROMPTS.find(prompt => prompt.id === MESH_SETUP_PROMPT_ID)!.body;
+    for (const needle of ['BUILDMESH_MCP_URL', 'BUILDMESH_SETUP_TOKEN', 'get_mesh_setup', 'propose_mesh_setup', 'curl.exe', 'Never print the token']) {
+      expect(body).toContain(needle);
+    }
+  });
+
+  it('starts an ordinary prompt without Mesh Setup access', async () => {
+    setup();
+    fireEvent.click(await screen.findByRole('button', { name: `Spawn ${SAVED.name}` }));
+    await waitFor(() => expect(spawnAgent).toHaveBeenCalledTimes(1));
+    expect(armMeshSetupNode).not.toHaveBeenCalled();
+  });
+
   it('defaults to the only Mesh with no active nodes or selection', async () => {
     useMeshStore.setState({ meshes: [MESH], meshesById: new Map([[MESH.id, MESH]]), selectedMeshId: null });
     useAgentNodeStore.setState({ nodesById: {}, activeNodeId: null });
@@ -206,7 +235,7 @@ describe('Prompts Probe library', () => {
     expect(screen.queryByRole('button', { name: SAVED.name })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Explore this project' }));
     const body = document.querySelector('[data-prompt-body-expanded]')!;
-    expect(body.textContent).toBe(BUILT_IN_PROMPTS[2].body);
+    expect(body.textContent).toBe(ORIENT.body);
     expect(body.getAttribute('role')).toBeNull();
     fireEvent.click(body);
     expect(document.querySelector('[data-prompt-body-expanded]')).toBe(body);
@@ -267,12 +296,12 @@ describe('Prompts Probe library', () => {
 
   it('duplicates a built-in and edits saved prompts using their stable id', async () => {
     setup();
-    await action('Duplicate', BUILT_IN_PROMPTS[2].name);
+    await action('Duplicate', ORIENT.name);
     expect((screen.getByLabelText('Title') as HTMLInputElement).value).toBe('Explore this project (copy)');
-    vi.mocked(preferences.savePrompt).mockResolvedValue({ ...BUILT_IN_PROMPTS[2], id: 'copy', name: 'Explore this project (copy)' });
+    vi.mocked(preferences.savePrompt).mockResolvedValue({ ...ORIENT, id: 'copy', name: 'Explore this project (copy)' });
     fireEvent.click(screen.getByRole('button', { name: 'Save prompt' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(preferences.savePrompt).toHaveBeenCalledWith(null, 'Explore this project (copy)', BUILT_IN_PROMPTS[2].body);
+    expect(preferences.savePrompt).toHaveBeenCalledWith(null, 'Explore this project (copy)', ORIENT.body);
     await action('Edit saved prompt');
     fireEvent.change(screen.getByLabelText('Prompt'), { target: { value: 'Updated library instructions' } });
     vi.mocked(preferences.savePrompt).mockResolvedValue({ ...SAVED, body: 'Updated library instructions' });

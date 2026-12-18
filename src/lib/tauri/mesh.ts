@@ -10,6 +10,8 @@ import type { WorktreeEnvironment } from '../../types/generated/WorktreeEnvironm
 import type { ResolvedWorktreeVariable } from '../../types/generated/ResolvedWorktreeVariable';
 import type { WorktreeEnvironmentSuggestion } from '../../types/generated/WorktreeEnvironmentSuggestion';
 import type { DetectedProject } from '../projectPresets';
+import type { MeshSetupReview } from '../../types/generated/MeshSetupReview';
+import type { MeshSetupApplyResult } from '../../types/generated/MeshSetupApplyResult';
 
 // Mesh — renamed from `*Project` to `*Mesh` in issue #490.
 export const addMesh = () =>
@@ -237,3 +239,15 @@ export const detectAiContext = (meshPath: string) =>
 
 export const createAiContextPortabilityPr = (meshId: number) =>
   _invoke<string>('create_ai_context_portability_pr', { meshId });
+
+export const armMeshSetupNode = (nodeId: number) =>
+  _invoke<void>('arm_mesh_setup_node', { nodeId });
+
+export const getMeshSetupReview = (meshId: number) =>
+  _invoke<MeshSetupReview | null>('get_mesh_setup_review', { meshId });
+
+export const applyMeshSetupProposal = (meshId: number, reviewedAt: string, settings: string[]) =>
+  _invoke<MeshSetupApplyResult>('apply_mesh_setup_proposal', { meshId, reviewedAt, settings });
+
+export const discardMeshSetupProposal = (meshId: number, reviewedAt: string, settings: string[] | null) =>
+  _invoke<MeshSetupReview | null>('discard_mesh_setup_proposal', { meshId, reviewedAt, settings });

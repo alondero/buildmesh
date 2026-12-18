@@ -21,7 +21,7 @@
  * `CanvasEmptyState` implementation.
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import {
   CanvasEmptyState,
   classifyCanvasEmpty,
@@ -339,6 +339,32 @@ describe('CanvasEmptyState (issue #1536)', () => {
     expect(screen.getByText('No agents in this mesh')).toBeTruthy();
     fireEvent.click(screen.getByTestId('canvas-empty-spawn-agent'));
     expect(cbs.onOpenSpawnMenu).toHaveBeenCalledWith(42);
+  });
+
+  it('an empty Mesh offers to set the Mesh up with an agent', async () => {
+    const cbs = { ...noopCallbacks, onSetUpMesh: vi.fn() };
+    const { unmount } = render(
+      <CanvasEmptyState
+        input={input({ meshCount: 2, viewMode: 'mesh', selectedMeshId: 42, agentNodes: nodesInMesh(7, 3) })}
+        callbacks={cbs}
+      />,
+    );
+    fireEvent.click(screen.getByTestId('canvas-empty-mesh-setup'));
+    await waitFor(() => expect(cbs.onSetUpMesh).toHaveBeenCalledTimes(1));
+    unmount();
+
+    render(<CanvasEmptyState input={input({ meshCount: 1 })} callbacks={cbs} />);
+    expect(screen.queryByTestId('canvas-empty-mesh-setup')).toBeNull();
+  });
+
+  it('an empty Mesh without a harness does not offer the setup agent', () => {
+    render(
+      <CanvasEmptyState
+        input={input({ meshCount: 2, viewMode: 'mesh', selectedMeshId: 7, harnessReady: false, agentNodes: nodesInMesh(9, 3) })}
+        callbacks={{ ...noopCallbacks, onSetUpMesh: vi.fn() }}
+      />,
+    );
+    expect(screen.queryByTestId('canvas-empty-mesh-setup')).toBeNull();
   });
 
   it('no-mesh-selected branch names the missing selection and offers the All Nodes way out (#2071)', () => {

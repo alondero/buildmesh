@@ -25,6 +25,9 @@ use crate::services::warm_pool;
 use std::path::PathBuf;
 use tauri::AppHandle;
 
+pub const POOL_SIZE_RANGE: std::ops::RangeInclusive<i32> = 0..=5;
+pub const CIRCUIT_RUN_CAPACITY_RANGE: std::ops::RangeInclusive<i32> = 1..=8;
+
 /// Tauri event emitted after any worktree-directory setting changes
 /// (issue #1519) — both [`update_mesh_worktree_directory`] (payload
 /// `Some(mesh_id)`) and the application-default command in
@@ -168,7 +171,23 @@ pub fn update_mesh_use_worktree(mesh_id: i64, use_worktree: bool) -> Result<(), 
 /// the catch-all is intentionally unvalidated.
 #[tauri::command]
 pub fn update_mesh_pool_size(app: AppHandle, mesh_id: i64, pool_size: i32) -> Result<(), String> {
-    if !(0..=5).contains(&pool_size) {
+    store_mesh_pool_size(mesh_id, pool_size)?;
+
+    // Drain-then-fill runs on a dedicated OS thread so the IPC handler
+    // returns immediately. Inner `drain_excess_warm_entries` /
+    // `prewarm_one` emit `pool-count-changed` for each state change
+    // they make, so the badge settles naturally as rows drop / fill —
+    // no explicit settle emit needed (would double-fire when drain
+    // already emitted).
+    std::thread::spawn(move || {
+        warm_pool::drain_and_fill_for_mesh(&app, mesh_id);
+    });
+
+    Ok(())
+}
+
+pub(crate) fn store_mesh_pool_size(mesh_id: i64, pool_size: i32) -> Result<(), String> {
+    if !POOL_SIZE_RANGE.contains(&pool_size) {
         return Err(format!(
             "invalid pool size {}: must be 0 (off) or 1..=5",
             pool_size
@@ -186,17 +205,6 @@ pub fn update_mesh_pool_size(app: AppHandle, mesh_id: i64, pool_size: i32) -> Re
             return Err(format!("mesh {} not found (no rows updated)", mesh_id));
         }
     }
-
-    // Drain-then-fill runs on a dedicated OS thread so the IPC handler
-    // returns immediately. Inner `drain_excess_warm_entries` /
-    // `prewarm_one` emit `pool-count-changed` for each state change
-    // they make, so the badge settles naturally as rows drop / fill —
-    // no explicit settle emit needed (would double-fire when drain
-    // already emitted).
-    std::thread::spawn(move || {
-        warm_pool::drain_and_fill_for_mesh(&app, mesh_id);
-    });
-
     Ok(())
 }
 
@@ -237,14 +245,7 @@ pub fn update_mesh_worktree_directory(
     mesh_id: i64,
     directory: Option<String>,
 ) -> Result<(), String> {
-    let mesh =
-        db::get_mesh_by_id(mesh_id).map_err(|e| format!("mesh {} not found: {}", mesh_id, e))?;
-    let cleaned = crate::env::validate_worktree_directory(&mesh.path, directory.as_deref())?;
-    let rows = db::set_mesh_worktree_directory(mesh_id, cleaned.as_deref())
-        .map_err(|e| format!("failed to update worktree_directory: {}", e))?;
-    if rows == 0 {
-        return Err(format!("mesh {} not found (no rows updated)", mesh_id));
-    }
+    store_mesh_worktree_directory(mesh_id, directory)?;
     // Notify first so listeners re-resolve against the committed row, then
     // enqueue the pool rebuild (which reads the same committed row).
     let _ = app.emit_ipc(WORKTREE_DIR_CHANGED_EVENT, Some(mesh_id));
@@ -253,6 +254,21 @@ pub fn update_mesh_worktree_directory(
     // NOT wrap it in their own `spawn`, which would defeat the
     // single-runner collapsing).
     crate::services::warm_pool::rebuild_pools_for_worktree_dir_change(&app, Some(mesh_id));
+    Ok(())
+}
+
+pub(crate) fn store_mesh_worktree_directory(
+    mesh_id: i64,
+    directory: Option<String>,
+) -> Result<(), String> {
+    let mesh =
+        db::get_mesh_by_id(mesh_id).map_err(|e| format!("mesh {} not found: {}", mesh_id, e))?;
+    let cleaned = crate::env::validate_worktree_directory(&mesh.path, directory.as_deref())?;
+    let rows = db::set_mesh_worktree_directory(mesh_id, cleaned.as_deref())
+        .map_err(|e| format!("failed to update worktree_directory: {}", e))?;
+    if rows == 0 {
+        return Err(format!("mesh {} not found (no rows updated)", mesh_id));
+    }
     Ok(())
 }
 
@@ -272,7 +288,7 @@ mod tests {
 /// Set the mesh's admitted Circuit Run limit (1..8), then wake pending admission.
 #[tauri::command]
 pub fn update_mesh_circuit_run_capacity(mesh_id: i64, capacity: i32) -> Result<(), String> {
-    if !(1..=8).contains(&capacity) {
+    if !CIRCUIT_RUN_CAPACITY_RANGE.contains(&capacity) {
         return Err(format!(
             "invalid circuit run capacity {}: must be 1..=8",
             capacity
@@ -293,17 +309,21 @@ pub fn update_worktree_base_ref(mesh_id: i64, base_ref: String) -> Result<(), St
         db::get_mesh_by_id(mesh_id).map_err(|e| format!("mesh {} not found: {}", mesh_id, e))?;
 
     // Map 'fresh' → origin/main and 'head' → HEAD
-    let resolved = match base_ref.as_str() {
-        "fresh" => "origin/main".to_string(),
-        "head" => "HEAD".to_string(),
-        other => other.to_string(),
-    };
+    let resolved = resolve_base_ref(&base_ref);
 
     // Write to both DB and settings.json
     db::mesh_properties::set_mesh_base_ref(mesh_id, &resolved)
         .map_err(|e| format!("failed to update base_ref in DB: {}", e))?;
 
     write_base_ref(&mesh.path, &resolved)
+}
+
+pub(crate) fn resolve_base_ref(base_ref: &str) -> String {
+    match base_ref {
+        "fresh" => "origin/main".to_string(),
+        "head" => "HEAD".to_string(),
+        other => other.to_string(),
+    }
 }
 
 #[tauri::command]

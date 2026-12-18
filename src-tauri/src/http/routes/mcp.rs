@@ -26,10 +26,47 @@ list_launch_configurations, then call spawn_node. Drive tools need a coordinator
 Mint a fresh operation_key or idempotency_key for each intended action and reuse it unchanged \
 when retrying the same action, so a retry never spawns or prompts twice.";
 
+const SETUP_SERVER_NAME: &str = "buildmesh-mesh-setup";
+
+const SETUP_INSTRUCTIONS: &str = "Buildmesh Mesh Setup for the one Mesh this token belongs to. \
+Call get_mesh_setup first: it returns each setting Buildmesh can configure, its current value, \
+what it does, and what Buildmesh detected in the repository. Inspect the repository yourself, then \
+call propose_mesh_setup with the settings that should change and a reason for each. Nothing \
+changes until the user applies the proposal in Project settings.";
+
+use crate::services::mesh_setup;
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Scope {
     Read,
     Drive,
+    Setup,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Access {
+    Coordinator { can_drive: bool },
+    Setup(mesh_setup::grants::Grant),
+}
+
+impl Access {
+    fn from_role(role: Option<Role>) -> Self {
+        match role {
+            Some(Role::MeshSetup(grant)) => Access::Setup(grant),
+            other => Access::Coordinator {
+                can_drive: other == Some(Role::CoordinatorWrite),
+            },
+        }
+    }
+
+    fn lists(self, scope: Scope) -> bool {
+        match self {
+            Access::Setup(_) => scope == Scope::Setup,
+            Access::Coordinator { can_drive } => {
+                scope == Scope::Read || (scope == Scope::Drive && can_drive)
+            }
+        }
+    }
 }
 
 struct Tool {
@@ -90,7 +127,48 @@ const TOOLS: &[Tool] = &[
         scope: Scope::Drive,
         schema: prompt_schema,
     },
+    Tool {
+        name: "get_mesh_setup",
+        title: "Read this Mesh's Buildmesh setup",
+        description: "The Mesh's configurable settings with their current values, meaning and accepted values, what Buildmesh detected in the repository (project type, setup command, worktree variables and fixed ports), and any proposal still waiting for the user.",
+        scope: Scope::Setup,
+        schema: no_arguments,
+    },
+    Tool {
+        name: "propose_mesh_setup",
+        title: "Propose Mesh settings",
+        description: "Save a proposal of setting changes for the user to review in Project settings. Every change is validated; if any is invalid nothing is saved and the error names each problem. Changes equal to the current value are dropped. A new proposal replaces the pending one. No setting changes until the user applies it.",
+        scope: Scope::Setup,
+        schema: propose_schema,
+    },
 ];
+
+fn propose_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "summary": {
+                "type": "string",
+                "description": "A short overview for the user: what you found and what the changes achieve."
+            },
+            "changes": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "setting": { "type": "string", "description": "A setting name from get_mesh_setup." },
+                        "value": { "description": "The new value, matching that setting's value_schema." },
+                        "reason": { "type": "string", "description": "Why, citing the files or commands you checked." }
+                    },
+                    "required": ["setting", "value", "reason"],
+                    "additionalProperties": false
+                }
+            }
+        },
+        "required": ["summary", "changes"],
+        "additionalProperties": false
+    })
+}
 
 fn no_arguments() -> Value {
     json!({ "type": "object", "properties": {}, "additionalProperties": false })
@@ -227,12 +305,12 @@ pub async fn handle(req: &ParsedRequest, role: Option<Role>) -> Response {
         );
     }
     let params = object.get("params").cloned().unwrap_or(Value::Null);
-    let can_drive = role == Some(Role::CoordinatorWrite);
+    let access = Access::from_role(role);
 
     match method {
-        "initialize" => rpc_result(id, initialize(&params)),
+        "initialize" => rpc_result(id, initialize(&params, access)),
         "ping" => rpc_result(id, json!({})),
-        "tools/list" => rpc_result(id, list_tools(can_drive)),
+        "tools/list" => rpc_result(id, list_tools(access)),
         "tools/call" => {
             let Some(name) = params.get("name").and_then(Value::as_str) else {
                 return rpc_error(id, INVALID_PARAMS, "tools/call needs a tool name");
@@ -247,35 +325,43 @@ pub async fn handle(req: &ParsedRequest, role: Option<Role>) -> Response {
                     return rpc_error(id, INVALID_PARAMS, "Tool arguments must be an object");
                 }
             };
-            rpc_result(id, call_tool(tool, &arguments, can_drive).await)
+            rpc_result(id, call_tool(tool, &arguments, access).await)
         }
         other => rpc_error(id, METHOD_NOT_FOUND, &format!("Method not found: {other}")),
     }
 }
 
-fn initialize(params: &Value) -> Value {
+fn initialize(params: &Value, access: Access) -> Value {
     let requested = params.get("protocolVersion").and_then(Value::as_str);
     let version = requested
         .filter(|version| SUPPORTED_PROTOCOL_VERSIONS.contains(version))
         .unwrap_or(SUPPORTED_PROTOCOL_VERSIONS[0]);
+    let (name, title, instructions) = match access {
+        Access::Setup(_) => (
+            SETUP_SERVER_NAME,
+            "Buildmesh Mesh Setup",
+            SETUP_INSTRUCTIONS,
+        ),
+        Access::Coordinator { .. } => (SERVER_NAME, "Buildmesh Coordinator", INSTRUCTIONS),
+    };
     json!({
         "protocolVersion": version,
         "capabilities": { "tools": { "listChanged": false } },
         "serverInfo": {
-            "name": SERVER_NAME,
-            "title": "Buildmesh Coordinator",
+            "name": name,
+            "title": title,
             "version": env!("CARGO_PKG_VERSION")
         },
-        "instructions": INSTRUCTIONS
+        "instructions": instructions
     })
 }
 
-fn list_tools(can_drive: bool) -> Value {
+fn list_tools(access: Access) -> Value {
     let tools: Vec<Value> = TOOLS
         .iter()
-        .filter(|tool| tool.scope == Scope::Read || can_drive)
+        .filter(|tool| access.lists(tool.scope))
         .map(|tool| {
-            let read_only = tool.scope == Scope::Read;
+            let read_only = tool.scope == Scope::Read || tool.name == "get_mesh_setup";
             json!({
                 "name": tool.name,
                 "title": tool.title,
@@ -293,12 +379,26 @@ fn list_tools(can_drive: bool) -> Value {
     json!({ "tools": tools })
 }
 
-async fn call_tool(tool: &Tool, arguments: &Map<String, Value>, can_drive: bool) -> Value {
-    if tool.scope == Scope::Drive && !can_drive {
+async fn call_tool(tool: &Tool, arguments: &Map<String, Value>, access: Access) -> Value {
+    if !access.lists(tool.scope) {
+        let reason = match (access, tool.scope) {
+            (Access::Setup(_), _) => {
+                "a Mesh Setup token can call only get_mesh_setup and propose_mesh_setup"
+            }
+            (Access::Coordinator { .. }, Scope::Setup) => {
+                "it is only available to the Mesh Setup node Buildmesh launched for that Mesh"
+            }
+            (Access::Coordinator { .. }, _) => {
+                "it needs a coordinator drive token, and this token has read scope only"
+            }
+        };
         return tool_error(&format!(
-            "forbidden: {} needs a coordinator drive token, and this token has read scope only",
+            "forbidden: {} is not available: {reason}",
             tool.name
         ));
+    }
+    if let Access::Setup(grant) = access {
+        return call_setup_tool(tool.name, arguments, grant).await;
     }
     let response = match tool.name {
         "list_nodes" => match coordinator::list_nodes_json().await {
@@ -356,6 +456,62 @@ async fn call_tool(tool: &Tool, arguments: &Map<String, Value>, can_drive: bool)
         other => return tool_error(&format!("Unknown tool: {other}")),
     };
     tool_result(&response)
+}
+
+async fn call_setup_tool(
+    name: &'static str,
+    arguments: &Map<String, Value>,
+    grant: mesh_setup::grants::Grant,
+) -> Value {
+    let arguments = arguments.clone();
+    let outcome = crate::commands::run_blocking("mcp_mesh_setup", move || {
+        if !mesh_setup::grant_is_live(grant) {
+            return Err(
+                "This Mesh Setup token has ended because its node was archived or removed"
+                    .to_string(),
+            );
+        }
+        match name {
+            "get_mesh_setup" => mesh_setup::snapshot(grant.mesh_id),
+            "propose_mesh_setup" => {
+                let outcome =
+                    mesh_setup::propose(grant.mesh_id, Some(grant.node_id), &arguments)?;
+                let saved: Vec<&str> = outcome
+                    .proposal
+                    .iter()
+                    .flat_map(|proposal| proposal.changes.iter().map(|c| c.setting.as_str()))
+                    .collect();
+                Ok(json!({
+                    "saved": saved,
+                    "unchanged": outcome.unchanged,
+                    "replaced_pending": outcome.replaced_pending,
+                    "next_step": if saved.is_empty() {
+                        "Nothing needed to change, so no proposal is pending. Tell the user the Mesh is already set up."
+                    } else {
+                        "Tell the user to review and apply the proposal in Project settings for this Mesh."
+                    },
+                }))
+            }
+            other => Err(format!("Unknown tool: {other}")),
+        }
+    })
+    .await;
+    match outcome {
+        Ok(value) => {
+            if name == "propose_mesh_setup" {
+                notify_proposal_changed(grant.mesh_id);
+            }
+            json!({ "content": [{ "type": "text", "text": value.to_string() }], "isError": false })
+        }
+        Err(message) => tool_error(&message),
+    }
+}
+
+fn notify_proposal_changed(mesh_id: i64) {
+    use crate::diagnostics::ipc::IpcEmitter;
+    if let Some(app) = crate::http::app_handle() {
+        let _ = app.emit_ipc(mesh_setup::PROPOSAL_CHANGED_EVENT, mesh_id);
+    }
 }
 
 fn integer_argument(arguments: &Map<String, Value>, name: &str) -> Result<i64, String> {

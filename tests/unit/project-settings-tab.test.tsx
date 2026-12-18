@@ -34,6 +34,13 @@ import { useAgentNodeStore } from '../../src/stores/agentNodeStore';
 import type { AgentNode } from '../../src/types/generated/AgentNode';
 import { POOL_COUNT_CHANGED_EVENT } from '../../src/hooks/usePoolChanged';
 import type { Mesh } from '../../src/types/generated/Mesh';
+import { applyMeshSetupProposal, getMeshSetupReview } from '../../src/lib/tauri/mesh';
+
+vi.mock('../../src/lib/tauri/mesh', async original => ({
+  ...await original<typeof import('../../src/lib/tauri/mesh')>(),
+  getMeshSetupReview: vi.fn().mockResolvedValue(null),
+  applyMeshSetupProposal: vi.fn(),
+}));
 
 const MESH: Mesh = {
   id: 42,
@@ -287,6 +294,33 @@ beforeAll(preloadProbeTabs, 60_000);
 function selectSettingsTab(label: string) {
   fireEvent.click(screen.getByRole('tab', { name: label }));
 }
+
+describe('ProjectSettingsTab — Mesh Setup proposal', () => {
+  it('keeps the apply result on screen while the applied settings reload', async () => {
+    const pending = {
+      mesh_id: MESH.id, summary: 'Vite app', proposed_at: '2026-12-17T00:00:00Z', node_id: null,
+      items: [
+        { setting: 'build_command', label: 'Build command', current: null, proposed: 'npm run build', reason: 'build script', unchanged: false, problem: null },
+        { setting: 'run_command', label: 'Run command', current: null, proposed: 'npm run dev', reason: 'dev script', unchanged: false, problem: null },
+      ],
+    };
+    vi.mocked(getMeshSetupReview).mockResolvedValueOnce(pending).mockResolvedValue({ ...pending, items: pending.items.slice(1) });
+    vi.mocked(applyMeshSetupProposal).mockResolvedValue({
+      applied: ['build_command'],
+      failed: [{ setting: 'run_command', error: 'the disk is full' }],
+      review: { ...pending, items: pending.items.slice(1) },
+    });
+    openProbeDestination('properties');
+    const section = await screen.findByTestId('project-settings-mesh-setup', {}, { timeout: 10_000 });
+    fireEvent.click(await within(section).findByRole('button', { name: 'Apply all' }));
+
+    await waitFor(() => expect(vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === 'get_mesh_properties').length).toBeGreaterThan(1));
+    await screen.findByLabelText('Name', {}, { timeout: 10_000 });
+    const after = screen.getByTestId('project-settings-mesh-setup');
+    expect(within(after).getByText('Applied 1 change.')).toBeTruthy();
+    expect(within(after).getByRole('alert').textContent).toBe('run_command: the disk is full');
+  });
+});
 
 describe('ProjectSettingsTab (issue #1460)', () => {
   it('renders the config form when the âš™ï¸ tab is open and a mesh is selected', async () => {

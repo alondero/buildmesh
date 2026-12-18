@@ -1314,7 +1314,7 @@ kind of change you are making:
 
 | Tab | Use it for |
 |---|---|
-| General | The project's display name and its directory on disk, plus the danger zone for deleting the project |
+| General | Agent setup (an agent proposes this project's settings), the project's display name and its directory on disk, plus the danger zone for deleting the project |
 | Agents | The default provider, whether agents run sandboxed, and AI context portability |
 | Commands | Build and Run commands, optional Root overrides, project presets, and custom mesh commands |
 | Worktrees | Whether new nodes get a worktree, the starting point and mode, the pre-spawn warm pool, the worktree directory, and the worktree environment (setup command and per-node variables) |
@@ -1348,6 +1348,47 @@ Typing saves after a short pause, and switching projects flushes pending
 typing to its original project. Saves for the same project run in order;
 returning to it waits for the latest save to finish. A save failure keeps the
 current text visible so you can retry editing before leaving the tool.
+
+### Let an agent set up a Mesh
+
+An agent can read the repository and propose the settings that suit it: Build
+and Run commands, custom commands, the worktree setup command and variables
+that keep parallel worktrees from sharing ports, the starting branch, the
+worktree directory, the pre-spawn pool size and the Circuit run capacity.
+Start it from any of these:
+
+- **Set up this Mesh with an agent** on the canvas of a Mesh that has no
+  agents yet, including a Mesh you have just added. It uses the Mesh's
+  default agent.
+- **Project Settings → General → Agent setup**. The arrow beside the button
+  offers the usual agent, Launch Configuration and login choices. Run it again
+  later to check a Mesh that is partly set up or whose project has changed.
+- The built-in **Set up this Mesh for Buildmesh** prompt in **Prompts**,
+  including **Customise for this launch**. A saved copy of the prompt starts
+  an ordinary agent without setup access.
+
+The agent never changes a setting itself. When it finishes, **Agent setup**
+lists each proposed change with the current value, the proposed value and the
+agent's reason. Clear the boxes for changes you do not want, then choose
+**Apply** to write the rest, or **Reject selected** or **Dismiss proposal** to
+discard them. A change that can no longer be applied, for example a worktree
+directory in another environment, says why and cannot be selected. A newer
+proposal from another setup run replaces the pending one. Apply and Dismiss act
+only on the proposal you are looking at: if a newer one arrived meanwhile,
+nothing changes and Agent setup shows the newer proposal instead.
+
+The agent may also suggest changes to the project itself, such as making a
+port that is written into a config file read an environment variable. It asks
+before editing project files, and its edits stay in its checkout for you to
+review.
+
+The setup agent's access ends when you delete or archive it, after 24 hours,
+or when Buildmesh restarts. It can read this Mesh's settings and propose
+changes; it cannot see other Meshes or agents. The access works with agents
+that do not use MCP servers, through plain HTTP requests, and does not need the
+Coordinator API to be turned on. An agent running in WSL sends those requests
+with Windows `curl.exe`, because Linux `curl` in WSL cannot reach Buildmesh on
+Windows under WSL's default networking.
 
 ## Reuse prompts when spawning agents
 

@@ -85,6 +85,7 @@ import { Field } from './Field';
 import { WorktreeStrategySection } from './WorktreeStrategySection';
 import { ProjectSettingsCommandsSection } from './ProjectSettingsCommandsSection';
 import { ProjectSettingsWorktreeEnvironmentSection } from './ProjectSettingsWorktreeEnvironmentSection';
+import { MeshSetupSection } from './MeshSetupSection';
 
 export async function loadProjectSettings({ meshId, meshPath, fallbackName }: ProbeLoadContext) {
   if (meshId !== null && meshPath) {
@@ -334,6 +335,7 @@ export function ProjectSettingsTab() {
         className="space-y-4"
         data-testid="project-settings-body"
       >
+        {view === 'general' && <MeshSetupSection mesh={mesh} providers={providers} />}
         {loadError !== null ? (
           <div>
             <ErrorState title="Couldn't load project settings" detail={loadError} />

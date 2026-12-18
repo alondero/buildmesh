@@ -1,5 +1,17 @@
 use super::*;
 
+fn snapshot_label(scope: RouteScope) -> &'static str {
+    match scope {
+        RouteScope::Public => "Public",
+        RouteScope::Admin => "Admin",
+        RouteScope::CoordinatorRead => "CoordinatorRead",
+        RouteScope::CoordinatorWrite => "CoordinatorWrite",
+        RouteScope::Mcp => "Mcp (coordinator token or Mesh Setup token)",
+        RouteScope::WsTicket => "WsTicket",
+        RouteScope::AdminCatchAll => "Admin (catch-all, 404 on authorized)",
+    }
+}
+
 fn status_of(result: DispatchResult) -> u16 {
     match result {
         DispatchResult::Http(r) => r.status_code(),
@@ -91,7 +103,7 @@ fn route_table_scope_snapshot() {
                 "{} {} -> {}",
                 r.method,
                 pattern_str(&r.m),
-                r.scope.snapshot_label()
+                snapshot_label(r.scope)
             )
         })
         .collect();
@@ -112,8 +124,8 @@ GET /nodes -> CoordinatorRead
 GET /nodes/{id}/log -> CoordinatorRead
 POST /nodes/{id}/prompt -> CoordinatorWrite
 GET /meshes -> CoordinatorRead
-POST /mcp -> CoordinatorRead
-* /mcp -> CoordinatorRead
+POST /mcp -> Mcp (coordinator token or Mesh Setup token)
+* /mcp -> Mcp (coordinator token or Mesh Setup token)
 POST /api/nodes/create -> Admin
 POST /api/nodes/{id}/input -> Admin
 POST /api/nodes/{id}/close -> Admin

@@ -580,3 +580,169 @@ async fn an_agent_cannot_start_a_freebuff_session() {
     assert!(String::from_utf8_lossy(response.body()).contains("Freebuff"));
     assert_eq!(count("agent_nodes"), nodes_before);
 }
+
+fn seed_setup_node(node_id: i64) -> (i64, String) {
+    let mesh = crate::db::create_mesh(
+        &format!("setup-{node_id}"),
+        &format!("C:/bm-mesh-setup-{node_id}"),
+    )
+    .unwrap();
+    crate::db::write_conn()
+        .execute(
+            "INSERT INTO agent_nodes (id, mesh_id, name, path, provider, use_worktree, status)
+             VALUES (?1, ?2, 'setup', ?3, 'anthropic', 0, 'idle')",
+            rusqlite::params![node_id, mesh.id, mesh.path],
+        )
+        .unwrap();
+    let token = mesh_setup::grants::arm(mesh_setup::grants::Grant {
+        mesh_id: mesh.id,
+        node_id,
+    });
+    (mesh.id, token)
+}
+
+#[tokio::test]
+async fn a_setup_token_reaches_only_the_mcp_endpoint_even_with_the_coordinator_off() {
+    let _db = crate::db::test_support::isolated();
+    let (_, token) = seed_setup_node(760_001);
+    let ping = json!({ "jsonrpc": "2.0", "id": 1, "method": "ping" });
+    let response = rpc(&token, ping).await;
+    assert_eq!(response.status, "200 OK");
+
+    assert_eq!(
+        send("GET", "/nodes", Some(&token), "", b"")
+            .await
+            .status_code(),
+        403
+    );
+    assert_eq!(
+        send("GET", "/meshes", Some(&token), "", b"")
+            .await
+            .status_code(),
+        403
+    );
+    assert_eq!(
+        send("POST", "/api/nodes/create", Some(&token), "", b"{}")
+            .await
+            .status_code(),
+        403
+    );
+    mesh_setup::grants::revoke(760_001);
+    let revoked = json!({ "jsonrpc": "2.0", "id": 1, "method": "ping" });
+    assert_eq!(rpc(&token, revoked).await.status_code(), 401);
+}
+
+#[tokio::test]
+async fn a_setup_token_lists_and_calls_only_the_setup_tools() {
+    let _db = crate::db::test_support::isolated();
+    let tokens = enable_coordinator();
+    let (mesh_id, token) = seed_setup_node(760_002);
+    let list = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" });
+    assert_eq!(
+        tool_names(&rpc(&token, list.clone()).await),
+        ["get_mesh_setup", "propose_mesh_setup"]
+    );
+    for coordinator in [&tokens.read, &tokens.drive] {
+        let names = tool_names(&rpc(coordinator, list.clone()).await);
+        assert!(
+            !names.iter().any(|name| name.contains("mesh_setup")),
+            "{names:?}"
+        );
+    }
+
+    let initialize = rpc(
+        &token,
+        json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {} }),
+    )
+    .await;
+    let info = json_body(&initialize)["result"].clone();
+    assert_eq!(info["serverInfo"]["name"], "buildmesh-mesh-setup");
+    assert!(info["instructions"]
+        .as_str()
+        .unwrap()
+        .contains("get_mesh_setup"));
+
+    let nodes = call(&token, "list_nodes", json!({})).await;
+    assert_eq!(nodes["isError"], true);
+    assert!(result_text(&nodes).contains("forbidden"));
+    let from_coordinator = call(&tokens.drive, "get_mesh_setup", json!({})).await;
+    assert_eq!(from_coordinator["isError"], true);
+    assert!(result_text(&from_coordinator).contains("Mesh Setup node"));
+
+    let setup = call(&token, "get_mesh_setup", json!({})).await;
+    assert_eq!(setup["isError"], false, "{}", result_text(&setup));
+    let setup = result_json(&setup);
+    assert_eq!(setup["mesh"]["id"], mesh_id);
+    let settings: Vec<&str> = setup["settings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|setting| setting["setting"].as_str().unwrap())
+        .collect();
+    assert!(settings.contains(&"build_command"));
+    assert!(settings.contains(&"worktree_environment"));
+    assert!(!settings.contains(&"sandbox"));
+    let build = setup["settings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|setting| setting["setting"] == "build_command")
+        .unwrap();
+    assert_eq!(build["current"], Value::Null);
+    assert!(!build["description"].as_str().unwrap().is_empty());
+    assert!(build["value_schema"].is_object());
+    assert!(setup["detected"]["unavailable"]
+        .as_str()
+        .unwrap()
+        .contains("cannot be read"));
+    assert_eq!(setup["pending_proposal"], Value::Null);
+}
+
+#[tokio::test]
+async fn propose_mesh_setup_saves_a_proposal_without_changing_a_setting() {
+    let _db = crate::db::test_support::isolated();
+    let (mesh_id, token) = seed_setup_node(760_003);
+    let invalid = call(
+        &token,
+        "propose_mesh_setup",
+        json!({ "summary": "x", "changes": [{ "setting": "pre_spawn_pool_size", "value": 40, "reason": "fast" }] }),
+    )
+    .await;
+    assert_eq!(invalid["isError"], true);
+    assert!(result_text(&invalid).contains("between 0 and 5"));
+    assert_eq!(mesh_setup::review(mesh_id).unwrap(), None);
+
+    let saved = call(
+        &token,
+        "propose_mesh_setup",
+        json!({
+            "summary": "Rust workspace",
+            "changes": [
+                { "setting": "build_command", "value": "cargo build", "reason": "Cargo.toml" },
+                { "setting": "use_worktree", "value": true, "reason": "already on" }
+            ]
+        }),
+    )
+    .await;
+    assert_eq!(saved["isError"], false, "{}", result_text(&saved));
+    let saved = result_json(&saved);
+    assert_eq!(saved["saved"], json!(["build_command"]));
+    assert_eq!(saved["unchanged"], json!(["use_worktree"]));
+    let review = mesh_setup::review(mesh_id).unwrap().expect("pending");
+    assert_eq!(review.node_id, Some(760_003));
+    assert_eq!(
+        crate::db::get_mesh_by_id(mesh_id).unwrap().build_command,
+        None
+    );
+}
+
+#[tokio::test]
+async fn a_setup_token_ends_when_its_node_is_archived() {
+    let _db = crate::db::test_support::isolated();
+    let (_, token) = seed_setup_node(760_004);
+    crate::db::update_agent_node_status(760_004, crate::models::SessionStatus::Archived).unwrap();
+    let result = call(&token, "get_mesh_setup", json!({})).await;
+    assert_eq!(result["isError"], true);
+    assert!(result_text(&result).contains("ended"));
+    mesh_setup::grants::revoke(760_004);
+}

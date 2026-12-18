@@ -44,6 +44,10 @@ import { useProviderList } from '../../hooks/useProviderList';
 import { hasSpawnableAgent } from '../../lib/groups';
 import { CanvasEmptyState } from './CanvasEmptyState';
 import type { AgentNode } from '../../types/generated/AgentNode';
+import { getDefaultProvider } from '../../lib/tauri/provider';
+import { formatError } from '../../lib/errorUtils';
+import { addToast } from '../../stores/toastStore';
+import { startMeshSetup } from '../Prompts/startMeshSetup';
 
 interface CanvasEmptyStateContainerProps {
   selectedMeshId: number | null;
@@ -129,8 +133,22 @@ export function CanvasEmptyStateContainer({
           // The store reports creation failures through App's error toast.
           .catch(() => {});
       },
+      onSetUpMesh: async () => {
+        const mesh = useMeshStore.getState().meshes.find(m => m.id === selectedMeshId);
+        if (!mesh) return;
+        try {
+          const providerId = await getDefaultProvider(mesh.id);
+          const option = providerList.find(item => item.id === providerId);
+          if (option && !(option.capabilities?.accepts_initial_prompt ?? option.harness_id !== 'terminal')) {
+            throw new Error('The default agent for this Mesh cannot take a prompt. Choose an agent under Project settings, Agent setup.');
+          }
+          await startMeshSetup(mesh, { providerId });
+        } catch (cause) {
+          addToast('Mesh setup', formatError(cause), 'error');
+        }
+      },
     }),
-    [openCreateMesh, openCanvasSpawnMenu, resetGridControls, openAppSettings, setViewMode, selectedMeshId],
+    [openCreateMesh, openCanvasSpawnMenu, resetGridControls, openAppSettings, setViewMode, selectedMeshId, providerList],
   );
 
   return <CanvasEmptyState input={input} callbacks={callbacks} />;

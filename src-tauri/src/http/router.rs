@@ -163,6 +163,7 @@ pub(crate) enum RouteScope {
     Admin,
     CoordinatorRead,
     CoordinatorWrite,
+    Mcp,
     /// Ticket consume happens in the handler; unauthenticated probe → 401.
     WsTicket,
     /// `/admin` catch-all: 401 / 403 / 404.
@@ -175,19 +176,8 @@ impl RouteScope {
             RouteScope::Admin => Some(RequiredScope::Admin),
             RouteScope::CoordinatorRead => Some(RequiredScope::CoordinatorRead),
             RouteScope::CoordinatorWrite => Some(RequiredScope::CoordinatorWrite),
+            RouteScope::Mcp => Some(RequiredScope::Mcp),
             RouteScope::Public | RouteScope::WsTicket | RouteScope::AdminCatchAll => None,
-        }
-    }
-
-    #[cfg(test)]
-    fn snapshot_label(self) -> &'static str {
-        match self {
-            RouteScope::Public => "Public",
-            RouteScope::Admin => "Admin",
-            RouteScope::CoordinatorRead => "CoordinatorRead",
-            RouteScope::CoordinatorWrite => "CoordinatorWrite",
-            RouteScope::WsTicket => "WsTicket",
-            RouteScope::AdminCatchAll => "Admin (catch-all, 404 on authorized)",
         }
     }
 }
@@ -410,14 +400,14 @@ const ROUTES: &[Route] = &[
     Route {
         method: "POST",
         m: RouteMatch::Exact("/mcp"),
-        scope: RouteScope::CoordinatorRead,
+        scope: RouteScope::Mcp,
         body: BodyPolicy::Cap(routes::mcp::MAX_BODY_BYTES),
         handler: Handler::Mcp,
     },
     Route {
         method: "*",
         m: RouteMatch::Exact("/mcp"),
-        scope: RouteScope::CoordinatorRead,
+        scope: RouteScope::Mcp,
         body: BodyPolicy::None,
         handler: Handler::McpMethodNotAllowed,
     },

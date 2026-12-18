@@ -49,6 +49,7 @@ pub mod machine_load;
 pub mod mesh;
 pub mod mesh_properties;
 pub mod mesh_room;
+pub mod mesh_setup;
 #[cfg(test)]
 pub mod mesh_tests;
 pub mod muse;

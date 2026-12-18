@@ -25,6 +25,7 @@ export interface CanvasEmptyStateCallbacks {
   onOpenSetup: () => void;
   onViewAll: () => void;
   onOpenTerminal?: () => void | Promise<void>;
+  onSetUpMesh?: () => void | Promise<void>;
 }
 
 /** Scope owns identity; these counts distinguish missing work from hidden work. */
@@ -113,7 +114,8 @@ export function CanvasEmptyState({ input, callbacks }: {
           {action.label}
         </button>
         {showReadiness && (
-          <EmptyStateActions repositoryReady={canStart} harnessReady={input.harnessReady} callbacks={callbacks} />
+          <EmptyStateActions repositoryReady={canStart} harnessReady={input.harnessReady} callbacks={callbacks}
+            offerMeshSetup={decision.branch === 'selected-empty' && input.harnessReady} />
         )}
       </div>
     </div>
