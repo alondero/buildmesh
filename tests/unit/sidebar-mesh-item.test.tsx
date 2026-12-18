@@ -1476,6 +1476,7 @@ describe('MeshItem', () => {
       const menu = screen.getByRole('menu', { name: 'Tools' });
       const expectedLabels = [
         'Project Files',
+        'Mesh Overlaps',
         'Project Settings',
         'Repository',
         'GitHub Issues',

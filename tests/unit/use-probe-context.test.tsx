@@ -320,6 +320,7 @@ describe('useProbeContext (issue #1456)', () => {
       'issues',
       'machine',
       'notifications',
+      'overlaps',
       'prompts',
       'properties',
       'pulls',

@@ -249,6 +249,28 @@ lines needing reading from mechanical changes. When the reading load is large,
 the view offers **Ask agent to split** to send the agent a prompt to split the
 change set into smaller pieces.
 
+### Check overlapping and stale work before landing
+
+Open **Mesh Overlaps** in the inspector to see where active agents in the
+selected Mesh are likely to collide before you merge or rebase them.
+
+- **Overlapping files** lists each file that appears in the Node Change Set of
+  more than one active agent, with the agents that touched it.
+- **Agent status** says whether each agent's merge-base is behind the Mesh's
+  current Base Ref (a stale base, with the number of commits behind), and
+  whether its branch would conflict with that Base Ref.
+- **Pair conflicts** offers **Check conflict** for each overlapping pair. It
+  runs an in-memory merge of the two branches and reports any conflicting
+  files without writing to either worktree.
+- A small `!` marker appears on the sidebar row of an agent that overlaps
+  another active agent, has a stale base, or conflicts with the Base Ref. Hover
+  it for the reasons.
+
+Each agent's changed-file list stops at the first 1,000 files in review order.
+When an agent has more, the view says so and notes that overlaps may be
+incomplete. If the Mesh's Base Ref cannot be resolved, stale-base and
+base-conflict checks are unavailable rather than reported as clear.
+
 Closing an active node that runs in the repository root asks for confirmation.
 **Cancel** keeps the session and any scheduled prompt; **Close session** stops
 its process and removes the node while preserving repository files. Worktree
@@ -298,8 +320,9 @@ Select **Inspect** at the right of the title bar to open the inspector, and
 select it again to close it. Reopening returns to the tool you last had open.
 To choose a specific tool first, press `Ctrl + K` (or click the search field)
 and choose **Project Files**, **Agent Changes**, **Agent Run Record**,
-**Project Settings**, **Repository**, **GitHub Issues**, **GitHub Pull Requests**,
-**Circuits**, **Agent History**, **Notes**, **Machine Load**, or **Token Use**. Inside the open inspector,
+**Mesh Overlaps**, **Project Settings**, **Repository**, **GitHub Issues**,
+**GitHub Pull Requests**, **Circuits**, **Agent History**, **Notes**,
+**Machine Load**, or **Token Use**. Inside the open inspector,
 the row of icons at the top switches between the tools you have opened — hover
 an icon for its name — and the grid button beside them lists every tool.
 The command palette's empty search shows compact rows with a name and

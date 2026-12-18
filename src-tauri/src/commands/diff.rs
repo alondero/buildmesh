@@ -12,7 +12,7 @@
 //! data back.
 
 use crate::commands::git::{ChangedFileList, GitStatus, GitSummary};
-use crate::models::{DiffCounts, DiffResult};
+use crate::models::{DiffCounts, DiffResult, MeshOverlapReport, OverlapPairConflict};
 use tauri::command;
 
 /// Diff two files on disk.
@@ -175,4 +175,24 @@ pub(crate) fn node_changed_summary_blocking(node_id: i64) -> Result<GitSummary, 
             deleted: summary.deleted,
         })
         .map_err(|error| error.to_string())
+}
+
+#[command]
+pub async fn get_mesh_overlap_report(mesh_id: i64) -> Result<MeshOverlapReport, String> {
+    crate::commands::run_blocking("get_mesh_overlap_report", move || {
+        crate::services::mesh_overlap::report_for_mesh(mesh_id)
+    })
+    .await
+}
+
+#[command]
+pub async fn get_mesh_overlap_pair_conflict(
+    mesh_id: i64,
+    node_a_id: i64,
+    node_b_id: i64,
+) -> Result<OverlapPairConflict, String> {
+    crate::commands::run_blocking("get_mesh_overlap_pair_conflict", move || {
+        crate::services::mesh_overlap::pair_conflict_for_mesh(mesh_id, node_a_id, node_b_id)
+    })
+    .await
 }

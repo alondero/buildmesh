@@ -24,6 +24,8 @@ import type { RestoreResult } from '../../types/generated/RestoreResult';
 import type { WorktreeInfo } from '../../types/generated/WorktreeInfo';
 import type { GitStatus } from '../../types/generated/GitStatus';
 import type { ChangedFileList } from '../../types/generated/ChangedFileList';
+import type { MeshOverlapReport } from '../../types/generated/MeshOverlapReport';
+import type { OverlapPairConflict } from '../../types/generated/OverlapPairConflict';
 
 export type DiffLineType = 'context' | 'add' | 'remove';
 
@@ -128,7 +130,16 @@ export type { DiffCounts };
 export const nodeChangedFiles = (nodeId: number) =>
   _invoke<ChangedFileList>('node_changed_files', { nodeId });
 
-export type { GitStatus, ChangedFileList };
+export type { GitStatus, ChangedFileList, MeshOverlapReport, OverlapPairConflict };
+
+export const getMeshOverlapReport = (meshId: number) =>
+  _invoke<MeshOverlapReport>('get_mesh_overlap_report', { meshId });
+
+export const getMeshOverlapPairConflict = (
+  meshId: number,
+  nodeAId: number,
+  nodeBId: number,
+) => _invoke<OverlapPairConflict>('get_mesh_overlap_pair_conflict', { meshId, nodeAId, nodeBId });
 
 export const getGitStatus = (path: string) =>
   _invoke<ChangedFileList>('get_git_status', { path });

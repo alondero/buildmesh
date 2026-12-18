@@ -16,6 +16,7 @@ pub mod fetch_freshness;
 pub mod fetch_gate;
 pub mod health;
 pub mod index;
+pub mod overlap;
 pub mod primitives;
 pub mod project;
 #[cfg(test)]

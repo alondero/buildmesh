@@ -1,4 +1,4 @@
-import { getGitStatus, nodeChangedFiles } from './tauri/git';
+import { getGitStatus, getMeshOverlapReport, nodeChangedFiles } from './tauri/git';
 import { getNodeRunRecord } from './tauri/agentNode';
 import type { ProbeLoadContext } from './probeResource';
 
@@ -14,4 +14,8 @@ export async function readAgentChanges({ nodeId }: ProbeLoadContext) {
 
 export async function readAgentRunRecord({ nodeId }: ProbeLoadContext) {
   return nodeId == null ? null : getNodeRunRecord(nodeId);
+}
+
+export async function readMeshOverlap({ meshId }: ProbeLoadContext) {
+  return meshId == null ? null : getMeshOverlapReport(meshId);
 }

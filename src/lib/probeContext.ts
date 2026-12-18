@@ -1,6 +1,6 @@
-import { readProjectFiles, readAgentChanges, readAgentRunRecord } from './probePathReads';
+import { readProjectFiles, readAgentChanges, readAgentRunRecord, readMeshOverlap } from './probePathReads';
 import { readGitPruneInfo } from './gitPruneInfo';
-import { FilesIcon, ReviewIcon, RunRecordIcon, UsageIcon, MachineIcon, TokensIcon, BellIcon, WorktreesIcon, PropertiesIcon, CircuitsIcon, IssuesIcon, PullsIcon, ArchiveIcon, NotesIcon, PromptsIcon, type ProbeIcon } from '../components/Probe/probeIcons';
+import { FilesIcon, ReviewIcon, RunRecordIcon, OverlapsIcon, UsageIcon, MachineIcon, TokensIcon, BellIcon, WorktreesIcon, PropertiesIcon, CircuitsIcon, IssuesIcon, PullsIcon, ArchiveIcon, NotesIcon, PromptsIcon, type ProbeIcon } from '../components/Probe/probeIcons';
 import type { ComponentType } from 'react';
 import { probeTabAdapter } from './probeTabAdapter';
 import type { ProbeLoader } from './probeResource';
@@ -115,6 +115,23 @@ export const PROBE_TAB_DEFINITIONS = {
     followsSelection: true,
     baseline: 'node-base',
     stateful: false,
+  },
+  overlaps: {
+    discovery: { group: 'code', order: 2 },
+    command: {
+      subtitle: 'Spot overlapping files and stale bases across agents before landing',
+      keywords: ['overlap', 'conflict', 'stale', 'merge', 'base ref', 'collision'],
+    },
+    icon: OverlapsIcon,
+    ...probeTabAdapter(() => import('../components/Probe/MeshOverlapsTab').then(m => ({ Component: m.MeshOverlapsTab, load: m.loadMeshOverlap })), readMeshOverlap),
+    label: 'Mesh Overlaps',
+    tooltip: 'Overlapping files, stale bases, and base conflicts across agents in this Mesh',
+    lens: 'mesh',
+    followsSelection: true,
+    baseline: 'mesh',
+    stateful: false,
+    mixedOwnership:
+      'Mesh-owned comparison of every active Agent Node in the Mesh; a focused node never changes the subject.',
   },
   usage: {
     discovery: { group: 'app', order: 0 },

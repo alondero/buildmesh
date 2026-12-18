@@ -35,6 +35,7 @@ pub mod mesh;
 /// The "this mesh's folder is gone" marker shared by the Git commands and
 /// the frontend (issue #2602).
 pub(crate) mod mesh_folder;
+pub mod mesh_overlap;
 pub mod mesh_room;
 pub mod mesh_room_activity;
 pub mod mesh_room_report;

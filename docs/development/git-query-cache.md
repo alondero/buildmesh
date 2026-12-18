@@ -562,6 +562,20 @@ binaries against the same fixtures with alternating pair order. The
 [Windows benchmark record](../archive/2026-10/git-status-benchmark.md)
 documents measured benefits and native-fallback costs.
 
+## Mesh overlap freshness
+
+The Mesh Overlaps destination and the sidebar overlap markers share one
+dual-keyed cache entry per Mesh (`useMeshOverlapReport` in
+`src/hooks/useMeshOverlapReport.ts`), subscribed to the Mesh path plus its
+effective worktree directory. A worktree edit or base-ref move therefore
+invalidates the report like other Git reads, with a five-second bus window
+matching Mesh health. The report command itself has no backend cache: every
+call re-opens the node repositories outside DB locks and returns fresh
+changed-file windows, stale-base counts, and base-conflict results. Pairwise
+conflict prediction is deliberately not part of the report read; it is an
+explicit `get_mesh_overlap_pair_conflict` call so opening the Probe or drawing
+sidebar markers does not pay for merges on every refresh.
+
 ## Tests
 
 `tests/unit/path-cache-retention.test.ts` covers the retention contract:

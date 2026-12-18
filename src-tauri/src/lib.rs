@@ -561,6 +561,8 @@ pub fn run() {
             commands::diff::diff_node_counts_against_base,
             commands::diff::node_changed_files,
             commands::diff::node_changed_summary,
+            commands::diff::get_mesh_overlap_report,
+            commands::diff::get_mesh_overlap_pair_conflict,
             // File tree
             commands::file_tree::list_directory,
             commands::file_tree::open_in_editor,

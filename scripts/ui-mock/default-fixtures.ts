@@ -48,6 +48,7 @@ import type { StateSnapshot } from '../../src/types/generated/StateSnapshot';
 import type { StateIntegrityReport } from '../../src/types/generated/StateIntegrityReport';
 import type { PendingWorktreeRemoval } from '../../src/types/generated/PendingWorktreeRemoval';
 import type { MeshRow } from '../../src/types/generated/MeshRow';
+import type { MeshOverlapReport } from '../../src/types/generated/MeshOverlapReport';
 
 /** Fresh wire responses for each browser, checked by the root tsc gate. */
 export function buildDefaultFixtures() {
@@ -270,6 +271,25 @@ export function buildDefaultFixtures() {
       next_cursor: null,
     } satisfies GitHubPullRequestFeed,
     get_git_prune_info: [] satisfies GitRepoPruneInfo[],
+    get_mesh_overlap_report: {
+      mesh_id: 1,
+      base_ref: 'origin/main',
+      base_ref_available: true,
+      nodes: agentNodes.map(node => ({
+        node_id: node.id,
+        node_name: node.name,
+        changed_files: 0,
+        listed_files: 0,
+        window_truncated: false,
+        overlaps: false,
+        stale_base: false,
+        base_commits_behind: 0,
+        conflicts_with_base: false,
+        error: null,
+      })),
+      files: [],
+      pairs: [],
+    } satisfies MeshOverlapReport,
     get_provider_meters: [] satisfies ProviderMeters[],
     get_mesh_health: meshHealth,
     get_mesh_setup_review: null satisfies MeshSetupReview | null,

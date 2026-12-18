@@ -359,7 +359,7 @@ describe('ProbeToolRail (ADR-0032)', () => {
     fireEvent.click(screen.getByTestId('probe-rail-all-tools'));
 
     expect(screen.getByTestId('probe-rail-all-tools').getAttribute('aria-expanded')).toBe('true');
-    expect(screen.getAllByRole('menuitemradio')).toHaveLength(15);
+    expect(screen.getAllByRole('menuitemradio')).toHaveLength(16);
     expect(screen.getByTestId('probe-tool-menu-files').getAttribute('aria-checked')).toBe('true');
     expect(screen.getByText('Code')).toBeTruthy();
     expect(screen.getByText('App-wide')).toBeTruthy();
@@ -375,7 +375,7 @@ describe('ProbeToolRail (ADR-0032)', () => {
     // tiles, and the Agent Changes tile carries the focus exception the
     // headings dropped.
     expect(screen.getByTestId('probe-tool-menu').textContent).toBe(
-      'CodeProject FilesAgent ChangesAgent Run Record'
+      'CodeProject FilesAgent ChangesAgent Run RecordMesh Overlaps'
       + 'ProjectProject SettingsRepository'
       + 'GitHubGitHub IssuesGitHub Pull Requests'
       + 'AutomateCircuitsPrompts'
@@ -470,11 +470,11 @@ describe('ProbeToolRail (ADR-0032)', () => {
     expect(useUIStore.getState().probeTab).toBe('files');
 
     fireEvent.keyDown(menu, { key: 'ArrowDown' });
-    expect(screen.getByTestId('probe-tool-menu-runRecord').getAttribute('tabindex')).toBe('0');
+    expect(screen.getByTestId('probe-tool-menu-overlaps').getAttribute('tabindex')).toBe('0');
     expect(useUIStore.getState().probeTab).toBe('files');
 
     fireEvent.keyDown(menu, { key: 'ArrowDown' });
-    expect(screen.getByTestId('probe-tool-menu-properties').getAttribute('tabindex')).toBe('0');
+    expect(screen.getByTestId('probe-tool-menu-worktrees').getAttribute('tabindex')).toBe('0');
   });
 
   it('walks the narrow menu as a 1D list — ArrowDown reaches the adjacent tile, horizontal arrows are inert', () => {
@@ -495,13 +495,13 @@ describe('ProbeToolRail (ADR-0032)', () => {
     fireEvent.keyDown(menu, { key: 'ArrowDown' });
     expect(document.activeElement?.id).toBe('probe-rail-menu-runRecord');
     fireEvent.keyDown(menu, { key: 'ArrowDown' });
-    expect(document.activeElement?.id).toBe('probe-rail-menu-properties');
+    expect(document.activeElement?.id).toBe('probe-rail-menu-overlaps');
 
     // No second column exists — horizontal arrows do not move focus.
     fireEvent.keyDown(menu, { key: 'ArrowRight' });
-    expect(document.activeElement?.id).toBe('probe-rail-menu-properties');
+    expect(document.activeElement?.id).toBe('probe-rail-menu-overlaps');
     fireEvent.keyDown(menu, { key: 'ArrowLeft' });
-    expect(document.activeElement?.id).toBe('probe-rail-menu-properties');
+    expect(document.activeElement?.id).toBe('probe-rail-menu-overlaps');
     expect(useUIStore.getState().probeTab).toBe('files');
 
     // ArrowUp walks back and the column wraps at both ends.

@@ -7,12 +7,15 @@ import { NodeItem } from './NodeItem';
 
 type MeshColor = ReturnType<typeof getMeshColor>;
 
+const EMPTY_OVERLAP_MARKERS: ReadonlyMap<number, string> = new Map();
+
 interface NodeClusterProps {
   cluster: NodeActivityCluster;
   meshColor: MeshColor;
   providerList: SpawnOption[];
   onSelectNode: (nodeId: number, meshId: number, focusTerminal?: boolean) => void;
   onDeleteNode: (e: React.MouseEvent, nodeId: number) => void;
+  overlapMarkers?: ReadonlyMap<number, string>;
 }
 
 /// Indent of the cluster's single continuous rail from the sidebar's left
@@ -33,10 +36,11 @@ const RAIL_INDENT = 'ml-2';
  *  all keep working per node, because a paired
  *  member remains an independent Agent Node with its own worktree and lifecycle
  *  (CONTEXT.md). */
-function NodeClusterView({ cluster, meshColor, providerList, onSelectNode, onDeleteNode }: NodeClusterProps) {
+function NodeClusterView({ cluster, meshColor, providerList, onSelectNode, onDeleteNode, overlapMarkers = EMPTY_OVERLAP_MARKERS }: NodeClusterProps) {
   const { root, members, paired, handGrouped } = cluster;
   if (!paired) {
     return <NodeItem node={root} meshColor={meshColor} providerList={providerList}
+      overlapMarker={overlapMarkers.get(root.id) ?? null}
       onSelectNode={onSelectNode} onDeleteNode={onDeleteNode} />;
   }
   const status = activityStatus(root, members, true);
@@ -75,11 +79,13 @@ function NodeClusterView({ cluster, meshColor, providerList, onSelectNode, onDel
                 : 'bg-accent-cyan/40'}`}
       />
       <NodeItem node={root} meshColor={meshColor} providerList={providerList}
+        overlapMarker={overlapMarkers.get(root.id) ?? null}
         onSelectNode={onSelectNode} onDeleteNode={onDeleteNode} />
       <ul className="list-none pl-0" aria-label="Paired agents">
         {rest.map(member => (
           <li key={member.id}>
             <NodeItem node={member} meshColor={meshColor} providerList={providerList}
+              overlapMarker={overlapMarkers.get(member.id) ?? null}
               onSelectNode={onSelectNode} onDeleteNode={onDeleteNode} />
           </li>
         ))}
@@ -107,4 +113,5 @@ export const NodeCluster = memo(NodeClusterView, (previous, next) =>
   && previous.meshColor === next.meshColor
   && previous.providerList === next.providerList
   && previous.onSelectNode === next.onSelectNode
-  && previous.onDeleteNode === next.onDeleteNode);
+  && previous.onDeleteNode === next.onDeleteNode
+  && previous.overlapMarkers === next.overlapMarkers);

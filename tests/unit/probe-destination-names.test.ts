@@ -24,6 +24,7 @@ const EXPECTED_LABELS: Record<ProbeTab, string> = {
   files: 'Project Files',
   review: 'Agent Changes',
   runRecord: 'Agent Run Record',
+  overlaps: 'Mesh Overlaps',
   usage: 'Usage',
   machine: 'Machine Load',
   tokens: 'Token Use',

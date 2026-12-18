@@ -36,7 +36,7 @@ describe('tool discovery grid traversal', () => {
   ];
 
   it('matches the rendered per-group two-column rows', () => {
-    expect(TOOL_DISCOVERY_ROW_LAYOUT).toEqual([2, 1, 2, 2, 2, 2, 2, 2]);
+    expect(TOOL_DISCOVERY_ROW_LAYOUT).toEqual([2, 2, 2, 2, 2, 2, 2, 2]);
   });
 
   it('groups the two project destinations together, not with code browsing', () => {
@@ -46,7 +46,7 @@ describe('tool discovery grid traversal', () => {
     const project = TOOL_DISCOVERY_GROUPS.find((g) => g.id === 'project');
     expect(project?.tiles.map((t) => t.tab)).toEqual(['properties', 'worktrees']);
     const code = TOOL_DISCOVERY_GROUPS.find((g) => g.id === 'code');
-    expect(code?.tiles.map((t) => t.tab)).toEqual(['files', 'review', 'runRecord']);
+    expect(code?.tiles.map((t) => t.tab)).toEqual(['files', 'review', 'runRecord', 'overlaps']);
   });
 
   it('labels the two destinations with their user-facing names', () => {

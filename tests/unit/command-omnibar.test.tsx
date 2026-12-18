@@ -1112,7 +1112,7 @@ describe('CommandOmnibar — tool discovery start screen (Option A)', () => {
     // heading then its tiles — re-adding any annotation (scope note, aside)
     // makes this fail instead of only being noticed by eye.
     const expected = [
-      ['code', 'Code', 'CodeProject FilesAgent ChangesAgent Run Record'],
+      ['code', 'Code', 'CodeProject FilesAgent ChangesAgent Run RecordMesh Overlaps'],
       ['project', 'Project', 'ProjectProject SettingsRepository'],
       ['github', 'GitHub', 'GitHubGitHub IssuesGitHub Pull Requests'],
       ['automate', 'Automate', 'AutomateCircuitsPrompts'],

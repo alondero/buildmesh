@@ -935,6 +935,35 @@ removed it reproduces the incident shape — hundreds of thousands of live CDP
 nodes in the open view, a renderer private-bytes peak approaching 1 GiB in
 the test browser, and a native-memory step after the tab closes.
 
+## Mesh Overlaps (issue #3078)
+
+`overlaps` is a Mesh-lens destination labelled **Mesh Overlaps** in the
+`code` discovery group. It compares every active (non-archived) Agent Node in
+the selected Mesh using the same Node Change Set baseline as Agent Changes:
+the merge-base of the node's `HEAD` with the Mesh's `base_ref`, plus
+uncommitted and untracked work. It lists files changed by more than one active
+node, reports each node's stale-base distance and whether its branch conflicts
+with the current Base Ref, and derives overlapping node pairs from those file
+groups.
+
+The report is bounded honestly. Each node's changed-file window uses review
+weight order and the existing 1,000-file ceiling; the report carries both the
+true changed-file total and the listed count, and the view surfaces a notice
+when any node's window is truncated instead of silently implying a complete
+overlap list. When `base_ref` cannot be resolved, the view reports that stale
+and base-conflict checks are unavailable rather than showing them as clear.
+
+Pairwise conflict prediction is on demand: **Check conflict** calls
+`get_mesh_overlap_pair_conflict` for the overlapping pair and the backend runs
+an in-memory `git2` merge of the two branches, returning conflicting paths
+without writing either worktree or index. The report itself stays cheap for
+the sidebar: the same cached read powers the small `!` marker on Agent Node
+rows in `MeshItem`/`NodeItem`, whose title names the overlap, stale base, or
+base conflict. Report freshness follows the Git query cache through
+`useMeshOverlapReport` (dual-keyed by Mesh id and subscribed to both the Mesh
+path and effective worktree directory, with the same 5-second bus window as
+Mesh health).
+
 ## Probe Panel shell (scroll ownership + narrow width)
 The panel and keyed destination wrapper are layout-only, with `min-h-0`,
 `min-w-0` and `overflow-hidden`. A destination owns one inner

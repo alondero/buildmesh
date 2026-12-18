@@ -61,6 +61,7 @@ interface NodeItemProps {
   // memo comparator below can cover every function prop by reference.
   onSelectNode: (nodeId: number, meshId: number, focusTerminal?: boolean) => void;
   onDeleteNode: (e: React.MouseEvent, nodeId: number) => void;
+  overlapMarker?: string | null;
 }
 
 /// Issue #1748 — every sidebar row re-rendered on every node update because
@@ -81,6 +82,7 @@ function areNodeItemPropsEqual(previous: NodeItemProps, next: NodeItemProps): bo
     && previous.providerList === next.providerList
     && previous.onSelectNode === next.onSelectNode
     && previous.onDeleteNode === next.onDeleteNode
+    && previous.overlapMarker === next.overlapMarker
   );
 }
 
@@ -90,7 +92,7 @@ export const NodeItem = memo(NodeItemView, areNodeItemPropsEqual);
 const GLANCE_OPEN_DELAY_MS = 500;
 const GLANCE_CLOSE_DELAY_MS = 150;
 
-function NodeItemView({ node, providerList, onSelectNode, onDeleteNode }: NodeItemProps) {
+function NodeItemView({ node, providerList, onSelectNode, onDeleteNode, overlapMarker }: NodeItemProps) {
   const identity = nodeIdentity(node);
   const showIdentity = identity.isWorktree && identity.displayDiffersFromSlug;
   const signalCapabilities = signalCapabilitiesForNode(node, providerList);
@@ -495,6 +497,17 @@ function NodeItemView({ node, providerList, onSelectNode, onDeleteNode }: NodeIt
           </span>
         )}
       </div>
+      {overlapMarker && (
+        <span
+          role="img"
+          aria-label={overlapMarker}
+          title={overlapMarker}
+          data-testid="node-overlap-marker"
+          className="shrink-0 rounded-full border border-status-warning/50 bg-status-warning/15 px-1 text-micro font-bold leading-[14px] text-status-warning"
+        >
+          !
+        </span>
+      )}
       {node.is_pinned && <PinnedNodeMarker onMeshTint />}
       {lostConversation && <MissingSessionIdBadge />}
       {showRestart && (

@@ -89,6 +89,15 @@ export function RunRecordIcon({ className }: IconProps) {
   );
 }
 
+export function OverlapsIcon({ className }: IconProps) {
+  return (
+    <Svg className={className}>
+      <circle cx="9" cy="12" r="6" />
+      <circle cx="15" cy="12" r="6" />
+    </Svg>
+  );
+}
+
 /** Lucide `gauge` — Usage meters. */
 export function UsageIcon({ className }: IconProps) {
   return (
