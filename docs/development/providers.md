@@ -680,6 +680,25 @@ needs no mapping — which also leaves a drive-letter directory, a `.exe`, and a
 bare stem on today's behaviour, and keeps any host PowerShell execution policy
 out of the picture entirely.
 
+The `Cmd` arm does not put its harness arguments on cmd.exe's outer process
+command line. `cmd_command_line` quotes the executable and each argument with
+doubled internal quotes (`""`) and doubled backslashes before quotes or the
+closing quote, puts that complete line — including the UNC `pushd` when needed —
+in `BUILDMESH_CMD_LINE`, and launches
+`cmd.exe /d /s /c %BUILDMESH_CMD_LINE%`. portable-pty's own serialisation uses
+backslash-escaped quotes, which cmd.exe does not treat as escapes: a quote ends
+cmd's quoted region and a following `<`, `>` or `&` becomes an operator (node
+8542's Mesh setup prompt failed at `<BUILDMESH_SETUP_TOKEN>` for that reason).
+cmd.exe expands the variable in one pass, so `%` in the prompt stays literal, and
+its quote state stays paired across the doubled quotes. A `.cmd` shim then
+forwards `%*` and the final CRT argv parser decodes the quotes and backslashes.
+The expanded line is budgeted against cmd's 8,191-character limit, and the
+variable is inherited by the agent. The regression
+`agent::spawn_environment::tests::cmd_shell_delivers_quoted_prompts_with_cmd_metacharacters_to_the_agent`
+runs a setup-style prompt with quotes, angle brackets, `%PATH%` and Unicode
+through both native and interop Cmd launches; `cmd_shell_quoting_doubles_quotes_and_preserves_backslashes`
+pins the escaping helper.
+
 Two mechanical traps in that mapping, both learned the hard way:
 
 - **The directory must never appear on a command line.** portable-pty quotes an
@@ -689,11 +708,11 @@ Two mechanical traps in that mapping, both learned the hard way:
   ampersand. Quoting inside the argument is not available either, because
   portable-pty escapes a `"` inside an argument, so a pre-quoted path arrives as
   `"\"<unc>\""` and `pushd` rejects the line with *The filename, directory name,
-  or volume label syntax is incorrect.* The mapping therefore runs from a
-  one-shot batch file with the directory quoted and percent signs doubled, so
-  the command line carries the batch file's own path. The `Cmd` arm still
-  passes its UNC path as a plain argument and keeps that exposure; see
-  [`needs_unc_pushd`] in the module for why it is out of scope for this change.
+  or volume label syntax is incorrect.* The PowerShell mapping therefore runs
+  from a one-shot batch file with the directory quoted and percent signs
+  doubled, so the command line carries the batch file's own path. The `Cmd` arm
+  keeps the directory out of portable-pty's argv by quoting it inside
+  `BUILDMESH_CMD_LINE`.
 
 On `WindowsInterop` both temporary files need a **Windows-visible** directory
 (`std::env::temp_dir()` on the Linux host is the guest's `/tmp`). The batch

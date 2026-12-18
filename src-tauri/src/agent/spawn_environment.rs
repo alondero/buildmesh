@@ -14,8 +14,6 @@
 //!   rejects a UNC current directory, and a batch file is the only place a
 //!   `&`-containing directory can be quoted so cmd parses it as one argument.
 //!   See [`needs_unc_pushd`] and [`mapped_launch_batch`].
-//! - Windows native + Cmd shell: `cmd.exe /c "<binary> <args>"`
-//!   (used by node-shim providers whose binary is a `.cmd` batch file)
 //! - Windows native + Direct: spawn the binary directly (rare; mainly for tests)
 //!
 //! "Sandbox requested" means the Mesh flag is on *and* the developer gate is
@@ -195,13 +193,6 @@ fn is_batch_shim(executable: &str) -> bool {
 /// asking whether a Windows path exists would query the wrong filesystem and
 /// silently decline — which is what an earlier revision of this fix did, and
 /// why it never fired on the route that needed it.
-///
-/// This covers the PowerShell arms only. The `Cmd` arms run their own `pushd`
-/// with the directory as a plain command-line argument and so keep the
-/// metacharacter exposure cmd brings with that — a pre-existing defect that
-/// reaches every npm-shimmed harness, not just Codex. It is recorded here
-/// rather than fixed here because that arm has its own live WSL test, and
-/// reshaping it belongs in a change that can exercise it end to end.
 fn needs_unc_pushd(executable: &str, spawn_path: &str) -> bool {
     is_unc_path(spawn_path) && is_batch_shim(executable)
 }
@@ -296,6 +287,66 @@ fn mapped_launch_directory(env_type: EnvType) -> Result<MappedLaunchTarget, Stri
 /// by default, but it is a policy setting rather than a guarantee.
 fn has_cmd_metacharacter(path: &str) -> bool {
     path.chars().any(|c| "&|<>()^\"%!".contains(c))
+}
+
+const CMD_LINE_ENV: &str = "BUILDMESH_CMD_LINE";
+
+fn cmd_quote_argument(argument: &str) -> String {
+    let mut quoted = String::with_capacity(argument.len() + 2);
+    quoted.push('"');
+    let chars: Vec<char> = argument.chars().collect();
+    let mut index = 0;
+    while index < chars.len() {
+        let mut backslashes = 0;
+        while index < chars.len() && chars[index] == '\\' {
+            backslashes += 1;
+            index += 1;
+        }
+        if index == chars.len() {
+            quoted.extend(std::iter::repeat_n('\\', backslashes * 2));
+            break;
+        }
+        if chars[index] == '"' {
+            quoted.extend(std::iter::repeat_n('\\', backslashes * 2));
+            quoted.push_str("\"\"");
+        } else {
+            quoted.extend(std::iter::repeat_n('\\', backslashes));
+            quoted.push(chars[index]);
+        }
+        index += 1;
+    }
+    quoted.push('"');
+    quoted
+}
+
+fn cmd_command_line(executable: &str, args: &[String], unc_spawn_path: Option<&str>) -> String {
+    let mut line = String::new();
+    if let Some(path) = unc_spawn_path {
+        line.push_str("pushd \"");
+        line.push_str(&path.replace('"', "\"\""));
+        line.push_str("\" && ");
+    }
+    line.push_str(&cmd_quote_argument(executable));
+    for argument in args {
+        line.push(' ');
+        line.push_str(&cmd_quote_argument(argument));
+    }
+    line
+}
+
+fn ensure_cmd_shell_line_fits(line: &str, executable: &str) -> Result<(), String> {
+    let prefix =
+        windows_command_line_chars("cmd.exe", &["/d".into(), "/s".into(), "/c".into()]) + 1;
+    let spent = prefix + line.encode_utf16().count();
+    if spent > CMD_EXE_COMMAND_LINE_CHARS {
+        return Err(command_line_error(
+            executable,
+            spent,
+            CMD_EXE_COMMAND_LINE_CHARS,
+            "the cmd.exe command line that runs it",
+        ));
+    }
+    Ok(())
 }
 
 /// Delete batch files abandoned by an earlier run, once per process.
@@ -704,18 +755,19 @@ pub(crate) fn background_command(
             &encode_for_powershell(&script),
         ]);
         cmd
+    } else if cfg!(windows) && recipe.windows_shell == WindowsShell::Cmd {
+        let line = cmd_command_line(&executable, &args, None);
+        ensure_cmd_shell_line_fits(&line, &executable)?;
+        let mut cmd = crate::process_util::command_no_window("cmd.exe");
+        let reference = format!("%{CMD_LINE_ENV}%");
+        cmd.args(["/d", "/s", "/c", &reference]);
+        cmd.env(CMD_LINE_ENV, line);
+        cmd
     } else {
-        let mut cmd = if cfg!(windows) && recipe.windows_shell == WindowsShell::Cmd {
-            ensure_windows_command_line_fits(WindowsShell::Cmd, &executable, &args, None)?;
-            let mut cmd = crate::process_util::command_no_window("cmd.exe");
-            cmd.args(["/d", "/c", &executable]);
-            cmd
-        } else {
-            if cfg!(windows) {
-                ensure_windows_command_line_fits(WindowsShell::Direct, &executable, &args, None)?;
-            }
-            crate::process_util::command_no_window(&executable)
-        };
+        if cfg!(windows) {
+            ensure_windows_command_line_fits(WindowsShell::Direct, &executable, &args, None)?;
+        }
+        let mut cmd = crate::process_util::command_no_window(&executable);
         cmd.args(args);
         cmd
     };
@@ -826,52 +878,46 @@ pub fn wrap(
     // working-directory gate below.
     let mapped = maps_directory_with_pushd(env_type, windows_shell, executable, spawn_path);
     let mut cmd = if env_type == EnvType::WindowsInterop {
-        let native_args = powershell_native_args(&recipe.base_args);
-        let cmd_args = if windows_shell == WindowsShell::Cmd {
-            let mut args = vec![
-                "/d".into(),
-                "/c".into(),
-                "pushd".into(),
-                spawn_path.into(),
-                "&&".into(),
-                executable.into(),
-            ];
-            args.extend(native_args.iter().cloned());
-            Some(args)
-        } else {
-            None
-        };
-        let script = if let Some(args) = &cmd_args {
-            format_powershell_command("cmd.exe", args)
-        } else if mapped {
-            // `pushd` already established the directory. Re-issuing
-            // `Set-Location` to the UNC form would hand the cmd.exe that runs
-            // the shim the very directory cmd refuses.
-            format_powershell_command(executable, &native_args)
-        } else {
-            format!(
-                "Set-Location -LiteralPath {}; {}",
-                ps_single_quote(spawn_path),
-                format_powershell_command(executable, &native_args)
-            )
-        };
-        let launch_script = format!("{script}; exit $LASTEXITCODE");
-        if let Some(args) = &cmd_args {
-            ensure_cmd_arguments_fit(args, executable)?;
+        if windows_shell == WindowsShell::Cmd {
+            let line = cmd_command_line(executable, &recipe.base_args, Some(spawn_path));
+            ensure_cmd_shell_line_fits(&line, executable)?;
+            let launch_script =
+                format!("& cmd.exe /d /s /c '%{CMD_LINE_ENV}%'; exit $LASTEXITCODE");
             ensure_powershell_command_line_fits(&launch_script)?;
+            let mut command = powershell_spawn(env_type, &launch_script, None)?;
+            command.env(CMD_LINE_ENV, line);
+            if let Ok(distro) = std::env::var("WSL_DISTRO_NAME") {
+                command.env("BUILDMESH_WSL_HOST", distro);
+            }
+            Ok(command)
         } else {
+            let native_args = powershell_native_args(&recipe.base_args);
+            let script = if mapped {
+                // `pushd` already established the directory. Re-issuing
+                // `Set-Location` to the UNC form would hand the cmd.exe that runs
+                // the shim the very directory cmd refuses.
+                format_powershell_command(executable, &native_args)
+            } else {
+                format!(
+                    "Set-Location -LiteralPath {}; {}",
+                    ps_single_quote(spawn_path),
+                    format_powershell_command(executable, &native_args)
+                )
+            };
+            let launch_script = format!("{script}; exit $LASTEXITCODE");
             ensure_windows_command_line_fits(
                 WindowsShell::PowerShell,
                 executable,
                 &native_args,
                 (!mapped).then_some(launch_script.as_str()),
             )?;
+            let mut command =
+                powershell_spawn(env_type, &launch_script, mapped.then_some(spawn_path))?;
+            if let Ok(distro) = std::env::var("WSL_DISTRO_NAME") {
+                command.env("BUILDMESH_WSL_HOST", distro);
+            }
+            Ok(command)
         }
-        let mut command = powershell_spawn(env_type, &launch_script, mapped.then_some(spawn_path))?;
-        if let Ok(distro) = std::env::var("WSL_DISTRO_NAME") {
-            command.env("BUILDMESH_WSL_HOST", distro);
-        }
-        Ok(command)
     } else if env_type == EnvType::Wsl && !cfg!(windows) {
         let mut c = CommandBuilder::new(executable);
         c.args(recipe.base_args);
@@ -975,27 +1021,19 @@ pub fn wrap(
             }
             WindowsShell::Cmd => {
                 tracing::info!(
-                    "spawn_environment: building Windows cmd.exe /c for {}",
+                    "spawn_environment: building Windows cmd.exe /d /s /c for {}",
                     executable
                 );
-                let mut command_args = if is_unc_path(spawn_path) {
-                    vec![
-                        "/d".into(),
-                        "/c".into(),
-                        "pushd".into(),
-                        spawn_path.into(),
-                        "&&".into(),
-                        executable.into(),
-                    ]
-                } else {
-                    vec!["/c".into(), executable.into()]
-                };
-                command_args.extend(recipe.base_args);
-                if cfg!(windows) {
-                    ensure_cmd_arguments_fit(&command_args, executable)?;
-                }
+                let line = cmd_command_line(
+                    executable,
+                    &recipe.base_args,
+                    is_unc_path(spawn_path).then_some(spawn_path),
+                );
+                ensure_cmd_shell_line_fits(&line, executable)?;
+                let reference = format!("%{CMD_LINE_ENV}%");
                 let mut c = CommandBuilder::new("cmd.exe");
-                c.args(command_args);
+                c.args(["/d", "/s", "/c", &reference]);
+                c.env(CMD_LINE_ENV, line);
                 c
             }
             WindowsShell::Direct => {

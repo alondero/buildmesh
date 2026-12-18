@@ -401,19 +401,16 @@ fn a_launch_over_the_cmd_exe_budget_is_refused_with_that_budget() {
 }
 
 #[test]
-fn windows_interop_cmd_launch_accounts_for_the_outer_powershell_script() {
+fn windows_interop_cmd_launch_keeps_the_long_line_out_of_the_powershell_script() {
     let recipe = SpawnRecipe {
         binary: "codex",
         base_args: vec!["--model".into(), "gpt-6-luna".into()],
         trailing_args: vec![],
         windows_shell: WindowsShell::Cmd,
     };
-    // Single quotes are valid Windows path characters. PowerShell doubles
-    // each one in the encoded script, making the outer process line cross
-    // 32,767 while the inner cmd.exe line remains below 8,191.
     let spawn_path = format!("C:\\{}", "'".repeat(7_000));
-    let error = super::wrap(
-        recipe,
+    let command = super::wrap(
+        recipe.clone(),
         EnvType::WindowsInterop,
         None,
         Some(r"C:\\Users\\alond\\AppData\\Roaming\\npm\\codex.CMD"),
@@ -421,8 +418,28 @@ fn windows_interop_cmd_launch_accounts_for_the_outer_powershell_script() {
         5351,
         false,
     )
-    .expect_err("the encoded Windows interop PowerShell script exceeds CreateProcess");
-    assert!(error.contains("32767"), "{error}");
+    .expect("the long path fits cmd's budget and stays out of the PowerShell script");
+    let script = encoded_script(&command);
+    assert!(script.len() < 200, "short PowerShell launcher: {script}");
+    let line = command
+        .get_env(super::CMD_LINE_ENV)
+        .expect("the cmd line environment variable")
+        .to_string_lossy()
+        .into_owned();
+    assert!(line.contains(&spawn_path), "{line}");
+
+    let too_long = format!("C:\\{}", "'".repeat(8_200));
+    let error = super::wrap(
+        recipe,
+        EnvType::WindowsInterop,
+        None,
+        Some(r"C:\\Users\\alond\\AppData\\Roaming\\npm\\codex.CMD"),
+        &too_long,
+        5351,
+        false,
+    )
+    .expect_err("a cmd line over 8,191 characters must be refused");
+    assert!(error.contains("8191"), "{error}");
 }
 
 #[cfg(windows)]
@@ -451,6 +468,74 @@ fn background_windows_launch_over_the_process_budget_is_refused() {
     let error = super::background_command(&recipe, None)
         .expect_err("background launches must use the same Windows process budget");
     assert!(error.contains("32767"), "{error}");
+}
+
+#[test]
+#[cfg(windows)]
+fn cmd_shell_delivers_quoted_prompts_with_cmd_metacharacters_to_the_agent() {
+    let prompt = "Set up this Mesh: header \"Authorization: Bearer <BUILDMESH_SETUP_TOKEN>\", \
+                  body {\"jsonrpc\":\"2.0\",\"params\":{\"name\":\"get_mesh_setup\"}} & %PATH% ! ^ café — done";
+    let expected = vec![
+        "--auto".to_string(),
+        "--standalone".to_string(),
+        "--session".to_string(),
+        "ses_d0c7568abe5946dbaa965dcaa16fbd36".to_string(),
+        "--prompt".to_string(),
+        prompt.to_string(),
+    ];
+    for (label, env_type) in [
+        ("native", EnvType::Windows),
+        ("interop", EnvType::WindowsInterop),
+    ] {
+        let directory = tempfile::tempdir().unwrap();
+        let capture = directory.path().join("capture.js");
+        std::fs::write(
+            &capture,
+            "const fs = require('fs'); fs.writeFileSync(process.env.BUILDMESH_TEST_ARGS_OUT, JSON.stringify(process.argv.slice(2)), 'utf8');\r\n",
+        )
+        .unwrap();
+        let shim = directory.path().join("probe.cmd");
+        std::fs::write(&shim, "@echo off\r\nnode \"%~dp0capture.js\" %*\r\n").unwrap();
+        let recipe = SpawnRecipe {
+            binary: "probe",
+            base_args: vec![
+                "--auto".into(),
+                "--standalone".into(),
+                "--session".into(),
+                "ses_d0c7568abe5946dbaa965dcaa16fbd36".into(),
+                "--prompt".into(),
+                prompt.into(),
+            ],
+            trailing_args: vec![],
+            windows_shell: WindowsShell::Cmd,
+        };
+        let mut command = super::wrap(
+            recipe,
+            env_type,
+            None,
+            Some(shim.to_str().unwrap()),
+            directory.path().to_str().unwrap(),
+            8542,
+            false,
+        )
+        .unwrap_or_else(|error| panic!("{label}: the cmd-shell launch should assemble: {error}"));
+        let output = directory.path().join("args.json");
+        command.env("BUILDMESH_TEST_ARGS_OUT", output.to_str().unwrap());
+        let pair = crate::agent::spawn::open_pty_pair(24, 80).unwrap();
+        let mut child = crate::agent::spawn::spawn_child(&pair, command).unwrap();
+        assert!(
+            child.wait().unwrap().success(),
+            "{label}: the .cmd shim did not run to completion"
+        );
+        let captured = std::fs::read_to_string(&output).unwrap_or_else(|error| {
+            panic!(
+                "{label}: reading captured argv {}: {error}",
+                output.display()
+            )
+        });
+        let got: Vec<String> = serde_json::from_str(&captured).unwrap();
+        assert_eq!(got, expected, "{label}");
+    }
 }
 
 #[cfg(windows)]
@@ -1120,29 +1205,108 @@ fn powershell_native_args_double_backslashes_before_a_quote() {
 
 #[test]
 fn interop_script_escapes_double_quotes_for_windows_powershell() {
-    for windows_shell in [WindowsShell::PowerShell, WindowsShell::Cmd] {
-        let recipe = SpawnRecipe {
-            binary: "claude",
-            base_args: vec!["--settings".into(), r#"{"tui":"fullscreen"}"#.into()],
-            trailing_args: vec![],
-            windows_shell,
-        };
-        let command = super::wrap(
-            recipe,
-            EnvType::WindowsInterop,
-            None,
-            Some("claude.exe"),
-            "C:\\work\\repo",
-            8126,
-            false,
-        )
-        .unwrap();
-        let script = encoded_script(&command);
-        assert!(
-            script.contains(r#"'{\"tui\":\"fullscreen\"}'"#),
-            "{windows_shell:?}: {script}"
-        );
-    }
+    let recipe = SpawnRecipe {
+        binary: "claude",
+        base_args: vec!["--settings".into(), r#"{"tui":"fullscreen"}"#.into()],
+        trailing_args: vec![],
+        windows_shell: WindowsShell::PowerShell,
+    };
+    let command = super::wrap(
+        recipe,
+        EnvType::WindowsInterop,
+        None,
+        Some("claude.exe"),
+        "C:\\work\\repo",
+        8126,
+        false,
+    )
+    .unwrap();
+    let script = encoded_script(&command);
+    assert!(script.contains(r#"'{\"tui\":\"fullscreen\"}'"#), "{script}");
+}
+
+#[test]
+fn interop_cmd_script_uses_the_escaped_environment_command_line() {
+    let recipe = SpawnRecipe {
+        binary: "claude",
+        base_args: vec!["--settings".into(), r#"{"tui":"fullscreen"}"#.into()],
+        trailing_args: vec![],
+        windows_shell: WindowsShell::Cmd,
+    };
+    let command = super::wrap(
+        recipe,
+        EnvType::WindowsInterop,
+        None,
+        Some("claude.exe"),
+        "C:\\work\\repo",
+        8126,
+        false,
+    )
+    .unwrap();
+    let script = encoded_script(&command);
+    assert!(
+        script.contains("& cmd.exe /d /s /c '%BUILDMESH_CMD_LINE%'; exit $LASTEXITCODE"),
+        "{script}"
+    );
+    assert!(
+        !script.contains("tui"),
+        "cmd arguments must not travel through PowerShell's quoting: {script}"
+    );
+    let line = command
+        .get_env(super::CMD_LINE_ENV)
+        .expect("the cmd line environment variable")
+        .to_string_lossy()
+        .into_owned();
+    assert!(
+        line.ends_with(r#" "--settings" "{""tui"":""fullscreen""}""#),
+        "{line}"
+    );
+}
+
+#[test]
+fn cmd_shell_quoting_doubles_quotes_and_preserves_backslashes() {
+    assert_eq!(super::cmd_quote_argument(""), r#""""#);
+    assert_eq!(
+        super::cmd_quote_argument(r#"a "b" <x> & %PATH% !"#),
+        r#""a ""b"" <x> & %PATH% !""#
+    );
+    assert_eq!(super::cmd_quote_argument(r#"ab\"cd"#), r#""ab\\""cd""#);
+    assert_eq!(super::cmd_quote_argument(r#"C:\dir\"#), r#""C:\dir\\""#);
+}
+
+#[test]
+fn cmd_shell_launch_carries_the_quoted_line_in_the_environment() {
+    let recipe = SpawnRecipe {
+        binary: "probe",
+        base_args: vec!["--prompt".into(), "say \"hi\" <x>".into()],
+        trailing_args: vec![],
+        windows_shell: WindowsShell::Cmd,
+    };
+    let command = super::wrap(
+        recipe,
+        EnvType::Windows,
+        None,
+        Some(r"C:\tools\probe.cmd"),
+        r"C:\work\repo",
+        8542,
+        false,
+    )
+    .unwrap();
+    let argv: Vec<String> = command
+        .get_argv()
+        .iter()
+        .map(|arg| arg.to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(
+        argv,
+        vec!["cmd.exe", "/d", "/s", "/c", "%BUILDMESH_CMD_LINE%"]
+    );
+    assert_eq!(
+        command
+            .get_env(super::CMD_LINE_ENV)
+            .expect("the cmd line environment variable"),
+        r#""C:\tools\probe.cmd" "--prompt" "say ""hi"" <x>""#
+    );
 }
 
 #[test]

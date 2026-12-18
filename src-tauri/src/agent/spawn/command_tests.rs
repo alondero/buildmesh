@@ -439,15 +439,12 @@ fn opencode2_commands_select_independent_node_config_files() {
             std::path::MAIN_SEPARATOR
         )));
         configs.push(selected);
-        let args: Vec<_> = command
-            .get_argv()
-            .iter()
-            .map(|a| a.to_string_lossy())
-            .collect();
-        assert!(args.iter().any(|a| a.contains("--standalone")));
-        assert!(!args
-            .iter()
-            .any(|a| a.as_ref() == "--model" || a.as_ref() == "--fork"));
+        let launch = rendered_spawn_command(&command);
+        assert!(launch.contains("--standalone"), "{launch}");
+        assert!(
+            !launch.contains("--model") && !launch.contains("--fork"),
+            "{launch}"
+        );
     }
     assert_ne!(configs[0], configs[1]);
 }
@@ -537,31 +534,22 @@ fn mcode_spawn_validates_final_model_for_fresh_and_resumed_sessions() {
                 resume_cause: crate::agent::spawn::ResumeCause::Explicit,
             })
             .unwrap();
-            let argv: Vec<_> = command
-                .get_argv()
-                .iter()
-                .map(|arg| arg.to_string_lossy())
-                .collect();
-            if runtime == EnvType::WindowsInterop {
-                let bytes = base64::engine::general_purpose::STANDARD
-                    .decode(argv.last().unwrap().as_bytes())
-                    .unwrap();
-                let utf16: Vec<_> = bytes
-                    .as_chunks::<2>()
-                    .0
+            if runtime == EnvType::Wsl {
+                let argv: Vec<_> = command
+                    .get_argv()
                     .iter()
-                    .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
+                    .map(|arg| arg.to_string_lossy())
                     .collect();
-                let script = String::from_utf16(&utf16).unwrap();
-                assert!(
-                    script.contains("'--model' 'custom_provider:local/MiniMax-M3#variant'"),
-                    "{script}"
-                );
-            } else {
                 assert!(
                     argv.windows(2)
                         .any(|pair| pair == ["--model", "custom_provider:local/MiniMax-M3#variant"]),
                     "{runtime:?}: {argv:?}"
+                );
+            } else {
+                let launch = rendered_spawn_command(&command);
+                assert!(
+                    launch.contains(r#""--model" "custom_provider:local/MiniMax-M3#variant""#),
+                    "{runtime:?}: {launch}"
                 );
             }
 
@@ -1618,7 +1606,7 @@ fn rendered_spawn_command(command: &portable_pty::CommandBuilder) -> String {
         .iter()
         .map(|a| a.to_string_lossy().into_owned())
         .collect();
-    if let Some(index) = args.iter().position(|a| a == "-EncodedCommand") {
+    let mut rendered = if let Some(index) = args.iter().position(|a| a == "-EncodedCommand") {
         let bytes = base64::engine::general_purpose::STANDARD
             .decode(&args[index + 1])
             .unwrap();
@@ -1631,5 +1619,10 @@ fn rendered_spawn_command(command: &portable_pty::CommandBuilder) -> String {
         String::from_utf16(&utf16).unwrap()
     } else {
         args.join(" ")
+    };
+    if let Some(line) = command.get_env("BUILDMESH_CMD_LINE") {
+        rendered.push(' ');
+        rendered.push_str(&line.to_string_lossy());
     }
+    rendered
 }

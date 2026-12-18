@@ -642,14 +642,6 @@ mod tests {
         }
     }
 
-    /// Issue #1773 review — when a profile carries a resolved absolute
-    /// path (off-`PATH` install of Cline, e.g. `CLINE_BIN_PATH` or the
-    /// `node_modules\@cline\cli-windows-{x64,arm64}\bin` walk), the spawn
-    /// path must thread it through `spawn_environment::wrap` as
-    /// `executable_override`. Otherwise `cmd.exe /c cline` fails with
-    /// `'cline' is not recognized`. On Windows the resolved path lands
-    /// at `argv[2]` (after `cmd.exe /c`); on Unix direct spawn it lands
-    /// at `argv[0]`.
     #[test]
     fn native_routing_threads_resolved_executable_into_spawn_argv() {
         let temp = tempfile::TempDir::new().unwrap();
@@ -673,14 +665,16 @@ mod tests {
         })
         .expect("command assembly");
         let args = argv(&cmd);
-        // Windows wraps the resolved path with `cmd.exe /c`; Unix spawns it
-        // directly as argv[0]. Both routes must replace the bare `cline` stem.
-        if cfg!(windows) {
+        if args.first().map(String::as_str) == Some("cmd.exe") {
+            assert_eq!(
+                &args[1..],
+                ["/d", "/s", "/c", "%BUILDMESH_CMD_LINE%"],
+                "{args:?}"
+            );
+            let line = env_of(&cmd, "BUILDMESH_CMD_LINE").expect("cmd line env");
             assert!(
-                args.windows(2)
-                    .any(|pair| { pair[0] == "/c" && pair[1] == fake_binary_str }),
-                "the resolved absolute path must follow `/c`; got {:?}",
-                args
+                line.contains(&format!("\"{fake_binary_str}\" \"-i\"")),
+                "the resolved executable and Cline's -i must survive in the cmd line; got {line:?}"
             );
         } else {
             assert_eq!(
@@ -689,20 +683,13 @@ mod tests {
                 "native Unix routing must spawn the resolved executable directly; got {:?}",
                 args
             );
+            assert!(
+                args.windows(2)
+                    .any(|pair| pair == [fake_binary_str.as_str(), "-i"]),
+                "Cline recipe base_args must survive the override; got {:?}",
+                args
+            );
         }
-        // And the Cline recipe's `-i` base arg must survive intact.
-        let after_binary = args
-            .iter()
-            .position(|a| a == &fake_binary_str)
-            .expect("resolved path position");
-        assert_eq!(
-            args.get(after_binary + 1).map(String::as_str),
-            Some("-i"),
-            "Cline recipe base_args must survive the override; got {:?}",
-            args
-        );
-        // And the bare `cline` stem (which `cmd.exe` could resolve only
-        // when it's on `PATH`) must NOT appear as a separate token.
         assert!(
             !args.contains(&"cline".to_string()),
             "the bare stem must not appear when an executable_override is set; got {:?}",
