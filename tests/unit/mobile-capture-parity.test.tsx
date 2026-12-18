@@ -195,4 +195,12 @@ describe('browser capture parity', () => {
     fireEvent.click(screen.getByText('Review project quality'));
     expect((screen.getByLabelText('Your idea') as HTMLTextAreaElement).value).toContain('review the code');
   });
+
+  it('does not offer the desktop Mesh setup prompt, which needs the desktop app to grant access', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => response([])));
+    render(<CaptureIdea meshes={[mesh]} providers={[provider]} onStarted={vi.fn()} onAuthFailed={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Saved prompts' }));
+    expect(await screen.findByText('Review project quality')).toBeTruthy();
+    expect(screen.queryByText('Set up this Mesh for Buildmesh')).toBeNull();
+  });
 });

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { isAuthError, listSavedPrompts, type SavedPrompt } from "../api";
-import { BUILT_IN_PROMPTS, searchPrompts } from "../../lib/promptLibrary";
+import { BUILT_IN_PROMPTS, MESH_SETUP_PROMPT_ID, searchPrompts } from "../../lib/promptLibrary";
 import { Sheet } from "../ui";
 
 export function PromptPickerSheet({
@@ -39,7 +39,10 @@ export function PromptPickerSheet({
     };
   }, [reload, onAuthFailed]);
 
-  const builtIns = useMemo(() => searchPrompts(BUILT_IN_PROMPTS, query), [query]);
+  const builtIns = useMemo(
+    () => searchPrompts(BUILT_IN_PROMPTS.filter((prompt) => prompt.id !== MESH_SETUP_PROMPT_ID), query),
+    [query],
+  );
   const savedMatches = useMemo(() => searchPrompts(saved ?? [], query), [saved, query]);
 
   return (

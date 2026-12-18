@@ -888,7 +888,9 @@ by `tests/unit/mobile-display-preferences.test.ts` and
   works. `src/mobile/dictation.ts` owns the transcript and error mapping.
 - **Saved prompts on both clients** — `GET /api/prompts` (Admin) returns the
   desktop's `SavedPrompt[]`. The browser Capture screen lists these and the
-  built-in prompts from `src/lib/promptLibrary.ts`; picking one replaces the
+  built-in prompts from `src/lib/promptLibrary.ts` except the Mesh setup
+  prompt (`MESH_SETUP_PROMPT_ID`), which only the desktop can start because it
+  grants the setup agent its access. Picking a listed prompt replaces the
   prompt text and starts an agent from it. Android's Capture screen opens the
   same desktop list from `PromptPicker.kt` and saves the selected text into the
   phone draft. An older desktop that answers `{"error":"not found"}` reports
