@@ -152,9 +152,10 @@ describe('loadWebglRenderer (issue #1122 fallback ladder)', () => {
 
   it('does not double-dispose when the context-loss callback fires twice', async () => {
     const dispose = vi.fn();
+    const onLost = vi.fn();
     mockFactory = () => ({ dispose, onContextLoss: vi.fn() });
     const { term, capturer } = makeAddonCapturingTerm();
-    loadWebglRenderer(term);
+    loadWebglRenderer(term, onLost);
     await flushAttach();
     const addon = capturer();
     const cb = addon.onContextLoss.mock.calls[0]?.[0];
@@ -162,10 +163,23 @@ describe('loadWebglRenderer (issue #1122 fallback ladder)', () => {
     // First loss — wipes the addon.
     cb();
     expect(dispose).toHaveBeenCalledTimes(1);
+    expect(onLost).toHaveBeenCalledTimes(1);
     // Second loss — the loader's internal `webgl = null` reset
     // must prevent a second dispose call from reaching the addon.
     cb();
     expect(dispose).toHaveBeenCalledTimes(1);
+    expect(onLost).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not report a context loss after the addon was explicitly released', async () => {
+    const onLost = vi.fn();
+    mockFactory = () => ({ dispose: vi.fn(), onContextLoss: vi.fn() });
+    const { term, capturer } = makeAddonCapturingTerm();
+    const detach = loadWebglRenderer(term, onLost);
+    await flushAttach();
+    detach();
+    capturer().onContextLoss.mock.calls[0]?.[0]();
+    expect(onLost).not.toHaveBeenCalled();
   });
 
   it('cleans up the addon reference on context loss so a subsequent reload is safe', async () => {

@@ -53,7 +53,7 @@ function getAddonModule(): Promise<typeof import('@xterm/addon-webgl')> {
   return addonModulePromise;
 }
 
-export function loadWebglRenderer(term: Terminal): () => void {
+export function loadWebglRenderer(term: Terminal, onLost?: () => void): () => void {
   let webgl: import('@xterm/addon-webgl').WebglAddon | null = null;
   // Set once the addon is gone (explicit dispose or context loss) so the
   // disposer never double-disposes.
@@ -97,6 +97,7 @@ export function loadWebglRenderer(term: Terminal): () => void {
       // renderer for the next frame; a transient context loss is usually
       // permanent (driver reset, RDP reconnect), so re-loading is wasteful.
       webgl.onContextLoss(() => {
+        if (released) return;
         try {
           webgl?.dispose(); // allow-dispose — WebGL addon only, not the Terminal itself
         } catch {
@@ -104,6 +105,7 @@ export function loadWebglRenderer(term: Terminal): () => void {
         }
         webgl = null;
         released = true;
+        onLost?.();
       });
       term.loadAddon(webgl);
     } catch (err) {

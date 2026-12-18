@@ -40,8 +40,9 @@ export class WebglRendererPool {
       this.release(evict);
     }
     this.touch(key);
-    const detachRenderer = loadWebglRenderer(term);
-    this.entries.set(key, { term, detachRenderer });
+    const entry: PoolEntry = { term, detachRenderer: () => {} };
+    entry.detachRenderer = loadWebglRenderer(term, () => this.dropLost(key, entry));
+    this.entries.set(key, entry);
   }
 
   deprioritize(key: string): void {
@@ -80,6 +81,12 @@ export class WebglRendererPool {
   private touch(key: string): void {
     this.lru = this.lru.filter((k) => k !== key);
     this.lru.push(key);
+  }
+
+  private dropLost(key: string, entry: PoolEntry): void {
+    if (this.entries.get(key) !== entry) return;
+    this.entries.delete(key);
+    this.lru = this.lru.filter((k) => k !== key);
   }
 }
 

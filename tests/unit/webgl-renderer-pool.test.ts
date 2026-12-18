@@ -152,7 +152,7 @@ describe('WebglRendererPool', () => {
     expect(pool.size()).toBe(0);
   });
 
-  it('context loss then eviction does not double-dispose', async () => {
+  it('context loss then another activation does not double-dispose', async () => {
     const pool = new WebglRendererPool(1);
     pool.activate('a', makeTerm());
     await flushAttach();
@@ -161,10 +161,58 @@ describe('WebglRendererPool', () => {
     // onContextLoss callback fires, disposing the addon internally.
     addon.onContextLoss.mock.calls[0]?.[0]();
     expect(addon.dispose).toHaveBeenCalledTimes(1);
-    // Eviction calls the disposer again — must not reach the addon twice.
     pool.activate('b', makeTerm());
     await flushAttach();
     expect(addon.dispose).toHaveBeenCalledTimes(1);
+    expect(pool.has('a')).toBe(false);
+    expect(pool.has('b')).toBe(true);
+  });
+
+  it('releases the pool slot when a live renderer loses its context', async () => {
+    const pool = new WebglRendererPool(1);
+    pool.activate('a', makeTerm());
+    await flushAttach();
+
+    addons[0]!.onContextLoss.mock.calls[0]?.[0]();
+    await flushAttach();
+
+    expect(pool.has('a')).toBe(false);
+    expect(pool.size()).toBe(0);
+  });
+
+  it('creates a fresh renderer when a lost key is activated again', async () => {
+    const pool = new WebglRendererPool(1);
+    const term = makeTerm();
+    pool.activate('a', term);
+    await flushAttach();
+    addons[0]!.onContextLoss.mock.calls[0]?.[0]();
+    await flushAttach();
+
+    pool.activate('a', term);
+    await flushAttach();
+
+    expect(pool.has('a')).toBe(true);
+    expect(pool.size()).toBe(1);
+    expect(addons).toHaveLength(2);
+    expect(term.loadAddon).toHaveBeenCalledTimes(2);
+  });
+
+  it('ignores a stale context-loss callback from a released renderer', async () => {
+    const pool = new WebglRendererPool(1);
+    pool.activate('a', makeTerm());
+    await flushAttach();
+    const oldAddon = addons[0]!;
+    pool.release('a');
+    pool.activate('a', makeTerm());
+    await flushAttach();
+    expect(pool.has('a')).toBe(true);
+
+    oldAddon.onContextLoss.mock.calls[0]?.[0]();
+    await flushAttach();
+
+    expect(pool.has('a')).toBe(true);
+    expect(pool.size()).toBe(1);
+    expect(addons[1]!.dispose).not.toHaveBeenCalled();
   });
 
   it('deprioritizes a hidden entry without disposing its renderer', async () => {
