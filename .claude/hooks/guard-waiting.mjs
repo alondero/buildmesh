@@ -47,9 +47,15 @@ function decide(command) {
       '`npm run harness -- wait` (optionally `--max-seconds 540`). For other background ' +
       'work, block on the task until it completes and read its output once; use the ' +
       'task tool\'s blocking completion/output option, shell `wait`, or PowerShell ' +
-      '`Wait-Process` / `Wait-Job`. A bounded delay without a process/status/output poll is allowed.',
+      '`Wait-Process` / `Wait-Job`. In Claude Code, run the same wait loop with ' +
+      '`run_in_background: true`, or as a Monitor, and the exit notifies you. ' +
+      'A bounded delay without a process/status/output poll is allowed.',
   };
 }
+
+const runsInBackground = input => input?.run_in_background === true;
+const isMonitorCall = input => input?.timeout_ms !== undefined;
+const notifiesOnExit = input => runsInBackground(input) || isMonitorCall(input);
 
 function main() {
   let payload;
@@ -60,7 +66,7 @@ function main() {
   }
   if (payload?.tool_name !== 'Bash' && payload?.tool_name !== 'PowerShell') return;
   const command = payload?.tool_input?.command;
-  if (typeof command !== 'string') return;
+  if (typeof command !== 'string' || notifiesOnExit(payload.tool_input)) return;
   const verdict = decide(command);
   if (verdict) process.stdout.write(JSON.stringify({ hookSpecificOutput: verdict }));
 }

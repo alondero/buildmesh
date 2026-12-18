@@ -74,6 +74,21 @@ for (const command of [
   });
 }
 
+test('allows waits that notify on exit, which spend no turns: background shell commands and Monitor', () => {
+  const loop = 'until grep -q "^exit=" .tmp/verify.log; do sleep 5; done; tail -3 .tmp/verify.log';
+  for (const tool of ['Bash', 'PowerShell']) {
+    assert.equal(runInput(JSON.stringify({ tool_name: tool, tool_input: { command: loop, run_in_background: true } })), '');
+  }
+  assert.equal(runInput(JSON.stringify({ tool_name: 'Monitor', tool_input: { command: loop, description: 'verify result', timeout_ms: 600000 } })), '');
+  assert.equal(runInput(JSON.stringify({ tool_name: 'Bash', tool_input: { command: loop, description: 'verify result', timeout_ms: 600000 } })), '');
+});
+
+test('the denial names the notifying alternatives', () => {
+  const reason = JSON.parse(runHook('sleep 240; tail -8 .tmp/check.log')).hookSpecificOutput.permissionDecisionReason;
+  assert.match(reason, /run_in_background/);
+  assert.match(reason, /Monitor/);
+});
+
 test('ignores other tools and malformed hook input', () => {
   assert.equal(runHook('sleep 30; ps -p 123', 'Read'), '');
   for (const input of ['', '{', 'null', '{}', '{"tool_name":"Bash","tool_input":{"command":42}}']) {

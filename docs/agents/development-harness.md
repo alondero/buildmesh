@@ -423,7 +423,9 @@ of `.harness` artifacts and `.log` / `.out` files. This includes a single
 sleep followed by a check, as well as loops. For other background work, block
 until the task completes and read its output once (the task tool's blocking
 completion option, shell `wait`, or PowerShell `Wait-Process` / `Wait-Job`).
-Bounded delays without these polls remain allowed. The guard is a heuristic:
+Bounded delays without these polls remain allowed. A loop run with
+`run_in_background: true`, or as a Monitor, is allowed too: Claude Code wakes
+the agent when it exits, so it spends no turns. The guard is a heuristic:
 quoted scripts and computed commands are outside its scope. The same blocking
 workflow applies to agents whose tool hooks do not run this guard.
 
@@ -1129,7 +1131,9 @@ asynchronous changed-file lint and source type checks plus the portable agent
 rules; unchanged fast evidence is reused. Existing edit/commit guards remain.
 PreToolUse protects direct edits of `.harness` state; use the CLI instead.
 Stop checks the current receipt and evidence rather than rerunning expensive
-suites at every turn. A task whose phase is already `complete` is not
+suites at every turn. While a live verify holds `.harness/lock`, Stop names
+that run and `harness wait` instead of the earlier receipt's verdict. A task
+whose phase is already `complete` is not
 re-checked, so a later run that invalidated its recorded evidence does not
 re-block finished work; start a new task for new work instead. A first
 nonpassing stop presents the diagnostic. A recursive BLOCKED/TIMEOUT stop

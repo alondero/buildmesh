@@ -1875,6 +1875,22 @@ test('a failed gate keeps blocking Stop, names the way out, and releases once up
   assert.equal(fixture.cli('update', '--spec', '.task.json').status, 0);
   assert.equal(JSON.parse(fixture.hook({ hook_event_name: 'Stop' }).stdout).decision, 'block');
 });
+test('Stop names the running verify instead of the previous receipt', t => {
+  const fixture = repo(t);
+  const task = fixture.start();
+  const gatePlan = taskPlan(fixture, task);
+  fixture.put('.harness/receipt.json', JSON.stringify({ root: fixture.cwd, taskId: task.id, base: task.base, tree: fingerprint(fixture.cwd, task.base), full: false, gatePlan, gates: [], outcome: 'FAIL', reason: 'Command failed. See the gate log; failure attribution is unverified.' }));
+  fixture.put('.harness/lock', JSON.stringify({ pid: process.pid, action: 'verify', startedAt: new Date().toISOString() }));
+  const stop = JSON.parse(fixture.hook({ hook_event_name: 'Stop' }).stdout);
+  assert.equal(stop.decision, 'block');
+  assert.match(stop.reason, new RegExp(`verify is still running \\(pid ${process.pid}\\)`));
+  assert.match(stop.reason, /npm run harness -- wait/);
+  assert.doesNotMatch(stop.reason, /Command failed/);
+  assert.equal(fixture.hook({ hook_event_name: 'Stop', stop_hook_active: true }).stdout, '');
+  const dead = spawnSync(process.execPath, ['-e', ''], { encoding: 'utf8' }).pid;
+  fixture.put('.harness/lock', JSON.stringify({ pid: dead, action: 'verify', startedAt: new Date().toISOString() }));
+  assert.match(JSON.parse(fixture.hook({ hook_event_name: 'Stop' }).stdout).reason, /Command failed/);
+});
 test('Stop does not re-block a task whose phase is already complete (#2407)', t => {
   // CARGO_TARGET_DIR is part of the run identity, so verifying under a different
   // target directory invalidates the recorded tree.

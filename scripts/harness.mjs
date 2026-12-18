@@ -1062,6 +1062,11 @@ export async function waitForVerify(root, { maxMs = 540000, graceMs = 2000, poll
   }
   return receiptSummary(root, seen);
 }
+function runningVerify(root) {
+  let held;
+  try { held = readJson(statePath(root, 'lock')); } catch { return null; }
+  return held?.action === 'verify' && typeof held.pid === 'number' && alive(held.pid) ? held : null;
+}
 function status(root) {
   const task = taskAt(root);
   const receipt = readJson(statePath(root, 'receipt.json'));
@@ -1148,7 +1153,10 @@ async function hook(root, payload) {
     // A complete task is finished, not pending, so the guard skips it exactly as
     // PostToolUse does (#2407): evidence a later run invalidated -- a different
     // CARGO_TARGET_DIR changes the run fingerprint -- must not re-block it.
-    const result = completion(root);
+    const running = runningVerify(root);
+    const result = running
+      ? { outcome: 'BLOCKED', reason: `A verify is still running (pid ${running.pid}); the receipt on disk is from an earlier run. Block on it with npm run harness -- wait --max-seconds 540, then act on that result.` }
+      : completion(root);
     if (result.outcome !== 'PASS') {
       const task = taskAt(root);
       // A recorded blocked handoff is released on the very first stop, so the

@@ -98,6 +98,8 @@ test('installed lock validation refuses missing required dependencies before cre
   f.put(join(f.main, 'package-lock.json'), lock);
   f.put(join(f.worktree, 'package-lock.json'), lock);
   assert.throws(() => linkWorktreeDependencies(f.worktree), /Installed dependency.*missing.*npm ci/s);
+  assert.throws(() => linkWorktreeDependencies(f.worktree), error =>
+    error.message.includes(`${f.main} is out of date with its own package-lock.json; run npm ci there`));
   assert.equal(existsSync(join(f.worktree, 'node_modules')), false);
 });
 

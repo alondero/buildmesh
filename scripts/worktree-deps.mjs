@@ -230,7 +230,7 @@ export function linkWorktreeDependencies(root, { from, cargoTarget = false, carg
   }
   if (!existsSync(join(source, 'node_modules'))) throw new Error(`${source} has no node_modules; run npm ci there first, or run npm ci in this worktree.`);
   assertDependencyInputsMatch(source, root, 'run npm ci in this worktree instead of linking.');
-  assertInstalledDependenciesMatch(source, 'run npm ci in this worktree instead of linking.');
+  assertInstalledDependenciesMatch(source, `${source} is out of date with its own package-lock.json; run npm ci there to refresh the install every worktree links from, or run npm ci in this worktree instead of linking.`);
 
   const modules = join(root, 'node_modules');
   const stat = lstatOrNull(modules);
