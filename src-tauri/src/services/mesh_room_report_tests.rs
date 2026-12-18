@@ -127,3 +127,17 @@ fn a_report_reads_the_mesh_room_it_was_asked_for() {
     assert_eq!(foreign["pull_requests"]["open_now_count"], 0);
     assert!(report(other.id + 1000, ReportWindow::Hour, 300).is_err());
 }
+
+#[test]
+fn the_report_describes_its_source_as_the_room_is_kept_today() {
+    let report = summarize(&[], ReportWindow::Hour, 10_000_000);
+    let source = report["source"].as_str().unwrap();
+    assert!(
+        source.contains(&format!(
+            "{} messages",
+            crate::db::mesh_room::ROOM_RETENTION
+        )),
+        "{source}"
+    );
+    assert!(!source.contains("while the chat is open"), "{source}");
+}

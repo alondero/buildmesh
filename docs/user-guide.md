@@ -503,7 +503,7 @@ Companion works inside the Mesh whose chat you are in. A node, issue or
 Circuit in another Mesh is refused. It does not merge pull requests, push,
 or rewrite history. Labels on a new issue must already exist in the
 repository. Progress counts come from the chat's saved record of the Mesh,
-which holds the latest 300 messages, so they match the **Recap** for the
+which holds the latest 2,000 messages, so they match the **Recap** for the
 same period.
 
 To message one or more nodes directly, type `@` in the message box. A menu

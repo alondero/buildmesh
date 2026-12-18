@@ -228,7 +228,10 @@ pub fn summarize(messages: &[RoomMessage], window: ReportWindow, now_ms: i64) ->
         "finished": listed(&digest.finished, node_line),
         "failed": listed(&digest.failed, node_line),
         "updates": digest.updates,
-        "source": "The Mesh's chat record, which keeps its latest 300 messages. Pull requests and Circuit Runs are added to it while the chat is open on the desktop.",
+        "source": format!(
+            "The Mesh's chat record, which keeps its latest {} messages. Buildmesh records node status, pull requests and Circuit Runs in it in the background.",
+            crate::db::mesh_room::ROOM_RETENTION
+        ),
     })
 }
 
