@@ -5,6 +5,7 @@ import { circuitStatusLine, needsYou } from '../../circuitRun';
 import { ProviderIcon } from '../../../components/Providers/ProviderIcon';
 
 import { getNodeStatusConfig } from '../../../lib/status';
+import { nodeIdentity } from '../../../lib/nodeIdentity';
 import { StatusGlyph } from '../StatusGlyph';
 
 export function NodeRow({
@@ -24,6 +25,7 @@ export function NodeRow({
   // — `archived` included (#788) — and safely falls back to idle on unknown
   // or missing statuses.
   const meta = getNodeStatusConfig(node);
+  const identity = nodeIdentity(node);
   const needsInput = node.status === "awaiting_input";
   // Single source of truth for the badge + label: the live `listProviders()`
   // payload (issue #328). The fallback (`'?' / '#555'` + raw id) fires when:
@@ -51,7 +53,9 @@ export function NodeRow({
         <div className="node-row-meta">
           <span style={{ color: meta.hex }} data-testid={`node-status-${node.id}`}>{meta.label}</span>
           {meshName && <span className="node-mesh-name"> · {meshName}</span>}
-          {node.branch && <span> · {node.branch}</span>}
+          {identity.isWorktree ? (
+            <span data-testid={`node-row-branch-${node.id}`}> · branch: {identity.worktreeSlug}</span>
+          ) : node.branch && <span> · {node.branch}</span>}
         </div>
         {circuitRun && (
           <div

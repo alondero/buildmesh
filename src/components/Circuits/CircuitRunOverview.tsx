@@ -26,6 +26,7 @@ import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'rea
 import { openUrl } from '@tauri-apps/plugin-opener';
 import type { CircuitRunOverview as Overview } from '../../types/generated/CircuitRunOverview';
 import type { CircuitStepPush } from '../../types/generated/CircuitStepPush';
+import type { NodeIdentity } from '../../lib/nodeIdentity';
 import type { CircuitNodeKind } from '../../types/generated/CircuitNodeKind';
 import type { StepPushOutcome } from '../../types/generated/StepPushOutcome';
 import { approveCircuitStep, cancelCircuitRun, pauseCircuitRun, resumeCircuitRun } from '../../lib/tauri';
@@ -58,6 +59,7 @@ interface CircuitRunOverviewProps {
   /** Focus (or reopen) an agent; a rejection is shown on the panel. */
   onOpenAgent: (nodeId: number) => void | Promise<void>;
   agentName: (nodeId: number) => string | null;
+  agentIdentity?: (nodeId: number) => NodeIdentity | null;
 }
 
 const GLYPHS: Record<RailState, { glyph: string; className: string; label: string }> = {
@@ -81,7 +83,7 @@ const PR_URL = /^https:\/\/github\.com\/[^/]+\/[^/]+\/pull\/\d+$/;
 
 const GHOST_BUTTON = 'inline-flex h-6 items-center rounded-md border border-border-strong px-2 text-meta text-text-secondary hover:bg-bg-card-hover hover:text-text-primary disabled:opacity-40';
 
-export function CircuitRunOverview({ overview, error, onRefresh, onChanged, onOpenAgent, agentName }: CircuitRunOverviewProps) {
+export function CircuitRunOverview({ overview, error, onRefresh, onChanged, onOpenAgent, agentName, agentIdentity }: CircuitRunOverviewProps) {
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [confirmCancel, setConfirmCancel] = useState(false);
@@ -279,7 +281,7 @@ export function CircuitRunOverview({ overview, error, onRefresh, onChanged, onOp
         {rounds !== null ? <ReviewRoundsPanel key={overview.run.id} rounds={rounds} control={limitControl} overview={overview} /> : limitControl}
 
         {/* 4. Who is involved */}
-        {agents.length > 0 && <AgentList agents={agents} agentName={agentName} onOpen={openAgent} />}
+        {agents.length > 0 && <AgentList agents={agents} agentName={agentName} agentIdentity={agentIdentity} onOpen={openAgent} />}
 
         {/* 5. Details */}
         <div className="space-y-1 border-t border-border-subtle pt-2">
@@ -325,9 +327,10 @@ export function CircuitRunOverview({ overview, error, onRefresh, onChanged, onOp
   );
 }
 
-function AgentList({ agents, agentName, onOpen }: {
+function AgentList({ agents, agentName, agentIdentity, onOpen }: {
   agents: readonly RunAgent[];
   agentName: (nodeId: number) => string | null;
+  agentIdentity?: (nodeId: number) => NodeIdentity | null;
   onOpen: (nodeId: number) => void;
 }) {
   const headingId = useId();
@@ -337,6 +340,7 @@ function AgentList({ agents, agentName, onOpen }: {
       <ul className="space-y-0.5">
         {agents.map((agent) => {
           const name = agentName(agent.agentNodeId) ?? `Agent #${agent.agentNodeId}`;
+          const identity = agentIdentity?.(agent.agentNodeId) ?? null;
           return (
             <li key={agent.agentNodeId} className="flex min-h-6 items-center gap-2" data-testid={`run-overview-agent-${agent.agentNodeId}`}>
               <span aria-hidden className={`h-2 w-2 shrink-0 rounded-pill ${agent.active ? 'bg-accent-cyan animate-pulse' : 'border border-border-strong'}`} />
@@ -344,6 +348,14 @@ function AgentList({ agents, agentName, onOpen }: {
                 <span className="font-mono text-text-primary">{name}</span>
                 <span className="text-text-secondary"> · {agent.role}</span>
                 {agent.active && <span className="text-accent-cyan"> · working now</span>}
+                {identity?.isWorktree && (
+                  <span
+                    data-testid={`run-overview-agent-branch-${agent.agentNodeId}`}
+                    className="text-micro text-text-secondary"
+                  >
+                    {" "}· branch: <span className="break-all font-mono">{identity.worktreeSlug}</span>
+                  </span>
+                )}
               </span>
               <button type="button" onClick={() => onOpen(agent.agentNodeId)} aria-label={`Open ${name}`}
                 className="inline-flex h-6 shrink-0 items-center rounded-md px-2 text-accent-cyan hover:bg-accent-cyan/10">

@@ -1,25 +1,32 @@
 import { create } from 'zustand';
+import type { NodeIdentity } from '../lib/nodeIdentity';
 import type { WorktreeCloseAction, WorktreeCloseSafety } from '../lib/worktreeClose';
 
 interface WorktreeClosePrompt {
   reason?: 'active-session';
   nodeName: string;
+  identity?: NodeIdentity;
   safety: WorktreeCloseSafety;
   resolve: (action: WorktreeCloseAction) => void;
 }
 
 interface WorktreeClosePromptState {
   pending: WorktreeClosePrompt | null;
-  request: (nodeName: string, safety: WorktreeCloseSafety, reason?: 'active-session') => Promise<WorktreeCloseAction>;
+  request: (
+    nodeName: string,
+    safety: WorktreeCloseSafety,
+    reason?: 'active-session',
+    identity?: NodeIdentity,
+  ) => Promise<WorktreeCloseAction>;
   choose: (action: WorktreeCloseAction) => void;
 }
 
 export const useWorktreeClosePromptStore = create<WorktreeClosePromptState>((set, get) => ({
   pending: null,
 
-  request: (nodeName, safety, reason) => new Promise<WorktreeCloseAction>((resolve) => {
+  request: (nodeName, safety, reason, identity) => new Promise<WorktreeCloseAction>((resolve) => {
     get().choose('cancel');
-    set({ pending: { nodeName, safety, resolve, reason } });
+    set({ pending: { nodeName, identity, safety, resolve, reason } });
   }),
 
   choose: (action) => {
@@ -33,6 +40,7 @@ export const useWorktreeClosePromptStore = create<WorktreeClosePromptState>((set
 export function requestWorktreeCloseAction(
   nodeName: string,
   safety: WorktreeCloseSafety,
+  identity?: NodeIdentity,
 ): Promise<WorktreeCloseAction> {
-  return useWorktreeClosePromptStore.getState().request(nodeName, safety);
+  return useWorktreeClosePromptStore.getState().request(nodeName, safety, undefined, identity);
 }

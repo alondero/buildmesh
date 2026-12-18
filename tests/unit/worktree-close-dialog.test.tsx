@@ -8,10 +8,12 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { WorktreeCloseDialog } from '../../src/components/WorktreeCloseDialog/WorktreeCloseDialog';
 import { useWorktreeClosePromptStore } from '../../src/stores/worktreeClosePromptStore';
+import { nodeIdentity } from '../../src/lib/nodeIdentity';
 import type { WorktreeCloseSafety } from '../../src/lib/worktreeClose';
+import type { AgentNode } from '../../src/types/generated/AgentNode';
 import type { GitStatus } from '../../src/types/generated/GitStatus';
 
 // The dialog reads the uncommitted file list through the shared git-status
@@ -217,5 +219,73 @@ describe('WorktreeCloseDialog (#643)', () => {
     // Only the unpushed-commits risk remains; no "uncommitted files" section.
     expect(screen.getByText(/has unpushed or unmerged commits/)).toBeTruthy();
     expect(screen.queryByText(/uncommitted files/i)).toBeNull();
+  });
+
+  it('names the durable worktree identity when the display title differs from the branch slug', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    const node = {
+      id: 9,
+      name: 'lanky-knotty-bank',
+      path: '/repos/demo',
+      branch: 'origin/main',
+      use_worktree: true,
+      worktree_name: 'upgraded-nipping-buzzard',
+      worktree_path: '/repos/demo/.worktrees/upgraded-nipping-buzzard',
+    } as AgentNode;
+    const safety: WorktreeCloseSafety = {
+      ...SAFETY,
+      worktree_path: '/repos/demo/.worktrees/upgraded-nipping-buzzard',
+    };
+    const action = useWorktreeClosePromptStore.getState().request(
+      node.name,
+      safety,
+      undefined,
+      nodeIdentity(node),
+    );
+
+    render(<WorktreeCloseDialog />);
+
+    const dialog = screen.getByRole('dialog');
+    expect(dialog.textContent).toContain('lanky-knotty-bank');
+    expect(dialog.textContent).toContain('branch upgraded-nipping-buzzard');
+    const identity = screen.getByTestId('worktree-close-identity');
+    expect(identity.textContent).toContain('branch: upgraded-nipping-buzzard');
+    expect(identity.textContent).toContain('/repos/demo/.worktrees/upgraded-nipping-buzzard');
+    expect(identity.textContent).toContain('base ref: origin/main');
+
+    fireEvent.click(screen.getByTestId('worktree-close-identity-copy-branch'));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('upgraded-nipping-buzzard'));
+    fireEvent.click(screen.getByTestId('worktree-close-identity-copy-path'));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('/repos/demo/.worktrees/upgraded-nipping-buzzard'));
+
+    fireEvent.click(screen.getByRole('button', { name: /^cancel$/i }));
+    await expect(action).resolves.toBe('cancel');
+  });
+
+  it('falls back to the worktree directory slug when no live identity was passed', () => {
+    useWorktreeClosePromptStore.getState().request('lanky-knotty-bank', {
+      ...SAFETY,
+      worktree_path: '/repos/demo/.worktrees/upgraded-nipping-buzzard',
+    });
+
+    render(<WorktreeCloseDialog />);
+
+    expect(screen.getByRole('dialog').textContent).toContain('branch upgraded-nipping-buzzard');
+    expect(screen.getByTestId('worktree-close-identity').textContent).toContain('branch: upgraded-nipping-buzzard');
+  });
+
+  it('keeps a root active-session confirmation free of worktree identity copy', () => {
+    useWorktreeClosePromptStore.getState().request('root-agent', {
+      ...SAFETY,
+      worktree_path: null,
+    }, 'active-session');
+
+    render(<WorktreeCloseDialog />);
+
+    const dialog = screen.getByRole('dialog');
+    expect(dialog.textContent).toContain('root-agent is still active');
+    expect(screen.queryByTestId('worktree-close-identity')).toBeNull();
+    expect(dialog.textContent).not.toContain('branch:');
   });
 });

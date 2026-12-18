@@ -8,6 +8,7 @@
  */
 import { openInFileManager } from '../../lib/tauri';
 import { FolderOpenIcon } from './FolderOpenIcon';
+import { CopyValueButton } from './CopyValueButton';
 
 interface PathHeaderProps {
   path: string;
@@ -30,6 +31,12 @@ export function PathHeader({ path }: PathHeaderProps) {
       >
         {path}
       </span>
+      <CopyValueButton
+        value={path}
+        label="path"
+        testId="path-header-copy-path"
+        className="p-1 rounded-md text-text-muted hover:text-accent-cyan hover:bg-bg-card transition-colors flex-shrink-0 ml-1"
+      />
       <button
         type="button"
         onClick={handleOpenInFileManager}

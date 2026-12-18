@@ -205,8 +205,14 @@ export default function ArchivedNodesScreen({
                   flexWrap: "wrap",
                 }}
               >
-                {s.branch && <span>⎇ {s.branch}</span>}
-                {s.worktree_name && <span>wt: {s.worktree_name}</span>}
+                {s.worktree_name ? (
+                  <span data-testid={`archive-branch-${s.session_id}`}>branch: {s.worktree_name}</span>
+                ) : s.branch && (
+                  <span>base ref: {s.branch}</span>
+                )}
+                {s.worktree_name && s.branch && (
+                  <span>base ref: {s.branch}</span>
+                )}
                 {/* Issue #2332 — which harness owns the conversation. Shown
                     collapsed so the origin is visible before expanding, and
                     omitted entirely when it is genuinely unknown. */}

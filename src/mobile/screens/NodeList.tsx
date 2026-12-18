@@ -293,7 +293,7 @@ export default function NodeList({
   const matches = (node: AgentNode) => {
     const mesh = meshes?.find((m) => m.id === node.mesh_id);
     const textMatches =
-      `${node.name} ${node.branch} ${mesh?.name} ${node.provider}`
+      `${node.name} ${node.branch} ${node.worktree_name ?? ""} ${mesh?.name} ${node.provider}`
         .toLowerCase()
         .includes(query.trim().toLowerCase());
     return (

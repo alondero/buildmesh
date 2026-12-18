@@ -17,13 +17,18 @@
 
 import { AgentChangedFilesList } from './AgentChangedFilesList';
 import { PathHeader } from '../shared/PathHeader';
+import { NodeIdentityBranch } from '../shared/NodeIdentityMeta';
 import { useProbeContext } from '../../hooks/useProbeContext';
+import { useAgentNodeStore } from '../../stores/agentNodeStore';
 import { useUIStore } from '../../stores/uiStore';
+import { nodeIdentity } from '../../lib/nodeIdentity';
 
 export function AgentChangesTab() {
   const { activeNodeId, activePath, activeMeshId } = useProbeContext();
   const openDiff = useUIStore((s) => s.openDiff);
   const activeDiffFile = useUIStore((s) => s.activeDiffFile);
+  const activeNode = useAgentNodeStore((s) =>
+    activeNodeId === null ? null : s.nodesById[activeNodeId] ?? null);
 
   // ProbeTabBody gates on an available Agent subject before mounting this
   // component, so the guard is a type-narrowing convenience rather than the
@@ -43,11 +48,36 @@ export function AgentChangesTab() {
       source: 'base',
     });
 
+  const identity = activeNode ? nodeIdentity(activeNode) : null;
+
   // PathHeader must sit outside the scroll context so it stays pinned
   // at the top while diffs scroll underneath.
   return (
     <div className="flex flex-col h-full overflow-hidden">
       <PathHeader path={activePath} />
+      {activeNode && identity && (
+        <div
+          data-testid="agent-changes-identity"
+          className="flex min-w-0 shrink-0 flex-wrap items-center gap-x-2 gap-y-0.5 border-b border-border-subtle bg-bg-surface/60 px-2 py-1 text-micro"
+        >
+          <span className="min-w-0 max-w-full truncate font-medium text-text-primary" title={activeNode.name}>
+            {activeNode.name}
+          </span>
+          <span aria-hidden="true" className="text-text-muted">·</span>
+          <NodeIdentityBranch
+            identity={identity}
+            copyable
+            wrap
+            testId="agent-changes-branch"
+            copyButtonTestId="agent-changes-copy-branch"
+          />
+          {identity.baseRef && (
+            <span className="min-w-0 text-text-muted">
+              base ref: <span className="break-all font-mono text-text-secondary">{identity.baseRef}</span>
+            </span>
+          )}
+        </div>
+      )}
       <AgentChangedFilesList
         nodeId={activeNodeId}
         rootPath={activePath}

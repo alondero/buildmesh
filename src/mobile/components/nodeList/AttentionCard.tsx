@@ -6,6 +6,7 @@ import { circuitStatusLine, needsYou } from '../../circuitRun';
 import { ProviderIcon } from '../../../components/Providers/ProviderIcon';
 
 import { type NodeInputRequest } from '../../../lib/status';
+import { nodeIdentity } from '../../../lib/nodeIdentity';
 import type { SentAction } from './types';
 import { textSize } from "../../textSize";
 
@@ -64,6 +65,10 @@ export function AttentionCard({
   );
   const providerLabel =
     node.launch_configuration?.name ?? providerMeta?.label ?? node.provider;
+  const identity = nodeIdentity(node);
+  const branchLine = identity.isWorktree
+    ? `branch: ${identity.worktreeSlug}`
+    : node.branch || "No branch reported";
   // BOTH chips disable when an action was taken (or is in flight) on this
   // card — see the state machine comment above. `sent` (enum) gives us the
   // strict superset that the previous boolean `sent` couldn't: the
@@ -122,7 +127,7 @@ export function AttentionCard({
           </span>
         </div>
         <div className="node-attention-meta">
-          {meshName ?? "Unknown mesh"} · {node.branch || "No branch reported"} ·{" "}
+          {meshName ?? "Unknown mesh"} · {branchLine} ·{" "}
           {providerLabel}
         </div>
         {circuitRun && <div className="node-circuit-line" data-testid={`node-circuit-${node.id}`} data-needs-you={needsYou(circuitRun)}>{circuitStatusLine(circuitRun)}</div>}

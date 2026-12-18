@@ -17,6 +17,8 @@ import { useSubmenu, focusWithoutScroll } from '../../hooks/useSubmenu';
 import { useAriaMenu } from '../../hooks/useAriaMenu';
 import { useAnchoredPosition } from '../../hooks/useAnchoredPosition';
 import { getNodeGitPath } from '../../lib/paths';
+import { nodeIdentity } from '../../lib/nodeIdentity';
+import { NodeIdentityBranch, NodeIdentityDetails } from '../shared/NodeIdentityMeta';
 import { getNodeStatusConfig, hasLimitedLiveStatus, isSignalHealthProblem, isStartingStatus, signalCapabilitiesForNode, signalHealthNote } from '../../lib/status';
 import { canResumeSuspendedNode, hasLostConversation } from '../../lib/suspended';
 import { MissingSessionIdBadge } from '../shared/MissingSessionIdBadge';
@@ -125,6 +127,9 @@ export function GridNodeHeader({ nodeId, titleNodeId = nodeId, activity, attenti
   const museTelemetry = useMuseSessionTelemetry(nodeId, node?.provider ?? '');
   if (!node || !titleNode) return null;
 
+  const titleIdentity = nodeIdentity(titleNode);
+  const selectedIdentity = nodeIdentity(node);
+  const showTitleIdentity = titleIdentity.isWorktree && titleIdentity.displayDiffersFromSlug;
   const mesh = meshesById.get(titleNode.mesh_id);
   const meshColor = getMeshColor(titleNode.mesh_id, mesh?.color);
   const canResume = canResumeSuspendedNode(node);
@@ -212,6 +217,22 @@ export function GridNodeHeader({ nodeId, titleNodeId = nodeId, activity, attenti
           <InlineEditableText value={titleNode.name} onCommit={next => { void renameAgentNode(titleNode.id, next).catch(() => {}); }}
             className="text-label font-semibold text-text-primary" />
         </span>
+        {showTitleIdentity && (
+          <span
+            onPointerDown={event => event.stopPropagation()}
+            onDoubleClick={event => event.stopPropagation()}
+            className="flex min-w-0 items-center"
+          >
+            <NodeIdentityBranch
+              identity={titleIdentity}
+              copyable
+              showRoot={false}
+              testId="grid-node-identity"
+              copyButtonTestId="grid-node-identity-copy-branch"
+              className="max-w-48 rounded-sm bg-bg-base/60 px-1 py-0.5"
+            />
+          </span>
+        )}
         {titleNode.is_pinned && <PinnedNodeMarker />}
         {lostConversation && <MissingSessionIdBadge compact={compactHeader} />}
         {signalUnavailable && <SignalHealthBadge compact={compactHeader} health={node.signal_health} capabilities={signalCapabilities} />}
@@ -257,7 +278,12 @@ export function GridNodeHeader({ nodeId, titleNodeId = nodeId, activity, attenti
           details={<>
             <div className="truncate text-label font-medium text-text-primary" title={node.name}>{node.name}</div>
             <div className="mt-1 text-text-muted">{mesh?.name} · #{node.id} · {node.provider}</div>
-            <div className="truncate text-text-muted" title={gitPath ?? undefined}>{node.use_worktree ? 'Worktree' : 'Repository root'} · {node.branch}</div>
+            <NodeIdentityDetails
+              identity={selectedIdentity}
+              includeBaseRef
+              testId="grid-node-details-identity"
+              className="mt-1 border-t border-border-subtle pt-1"
+            />
             {/* Issue #2328 — the kebab details is the header's only git-summary
                 surface, so it has to name the difference between "observed
                 clean" (nothing rendered, correct) and "the status fetch is

@@ -271,4 +271,35 @@ describe("mobile ChangesScreen status badges", () => {
       expect(screen.getByTestId("changes-ask-split").textContent).toBe("Asked agent to split");
     });
   });
+
+  it("names the display title and immutable branch slug in the review header", async () => {
+    const renamed = {
+      ...node,
+      id: 43,
+      name: "lanky-knotty-bank",
+      path: "/repos/demo",
+      branch: "origin/main",
+      use_worktree: true,
+      worktree_name: "upgraded-nipping-buzzard",
+      worktree_path: "/repos/demo/.worktrees/upgraded-nipping-buzzard",
+    } as AgentNode;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(async (url: string) => {
+        if (url.includes("/git/status")) {
+          return { ok: true, status: 200, json: async () => [{ path: "src/app.ts", status: "modified", additions: 1, deletions: 0 }] };
+        }
+        if (url.includes("/git/summary")) return { ok: true, status: 200, json: async () => ({ added: 1, modified: 0, deleted: 0 }) };
+        if (url.includes("/git/branch")) return { ok: true, status: 200, json: async () => ({ branch: "upgraded-nipping-buzzard" }) };
+        if (url.includes("/api/gh/auth")) return { ok: true, status: 200, json: async () => ({ ok: true }) };
+        return { ok: true, status: 200, json: async () => ({}) };
+      }),
+    );
+
+    render(<ChangesScreen node={renamed} onBack={() => {}} onOpenDiff={() => {}} onOpenPr={() => {}} />);
+
+    expect(await screen.findByTestId("changes-file-src/app.ts")).toBeTruthy();
+    expect(document.querySelector(".appbar-title")?.textContent).toBe("lanky-knotty-bank");
+    expect(document.querySelector(".appbar-sub")?.textContent).toContain("upgraded-nipping-buzzard");
+  });
 });

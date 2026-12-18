@@ -1305,6 +1305,33 @@ describe('useAgentNodeStore', () => {
       expect(mockInvoke).toHaveBeenCalledWith('delete_agent_node', {nodeId:70,removeWorktree:false});
     });
 
+    it('attaches the live worktree identity to a risky close confirmation (issue #2987)', async () => {
+      const node = makeNode({
+        id: 71,
+        name: 'lanky-knotty-bank',
+        path: '/repos/demo',
+        branch: 'origin/main',
+        use_worktree: true,
+        worktree_name: 'upgraded-nipping-buzzard',
+        worktree_path: '/repos/demo/.worktrees/upgraded-nipping-buzzard',
+      });
+      seedAgentNodes([node], node.id);
+      mockDeleteFlow(makeSafety({
+        worktree_path: '/repos/demo/.worktrees/upgraded-nipping-buzzard',
+        has_uncommitted: true,
+      }));
+      const close = useAgentNodeStore.getState().deleteAgentNode(node.id);
+      await vi.waitFor(() => expect(useWorktreeClosePromptStore.getState().pending).not.toBeNull());
+      const pending = useWorktreeClosePromptStore.getState().pending!;
+      expect(pending.nodeName).toBe('lanky-knotty-bank');
+      expect(pending.identity?.worktreeSlug).toBe('upgraded-nipping-buzzard');
+      expect(pending.identity?.workingPath).toBe('/repos/demo/.worktrees/upgraded-nipping-buzzard');
+      expect(pending.identity?.displayDiffersFromSlug).toBe(true);
+      useWorktreeClosePromptStore.getState().choose('cancel');
+      await close;
+      expect(useAgentNodeStore.getState().nodesById[node.id]).toBe(node);
+    });
+
     it('silently removes a clean worktree when closing the node', async () => {
       seedAgentNodes([makeNode({ id: 15 })], 15);
       mockDeleteFlow(makeSafety());

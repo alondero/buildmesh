@@ -83,6 +83,8 @@ import type { SpawnOption } from '../../lib/groups';
 import { dropdownId } from '../../lib/dropdownId';
 import { formatListTimestamp } from '../../lib/time';
 import { adapterIdFromProvider, archiveHarnessLabel, resumeOptionForHarness } from '../../lib/archiveProvenance';
+import { archivedNodeIdentity } from '../../lib/nodeIdentity';
+import { NodeIdentityBranch } from '../shared/NodeIdentityMeta';
 
 // Issue #2461 — `timeAgo` used to live here: the relative age this tab
 // renders, with a local `days >= 30` cut to an absolute date (the
@@ -114,6 +116,8 @@ function resumeUnavailableReason(session: ArchivedAgentNode): string {
   }
   return `${label} is not installed.`;
 }
+
+const ARCHIVED_WORKTREE_VALUE_CLASS = 'text-micro text-accent-violet-strong font-mono';
 
 export async function loadArchive({ meshId, meshPath }: ProbeLoadContext) {
   return meshId === null || !meshPath ? [] : discoverAgentNodes(meshId, meshPath);
@@ -292,6 +296,7 @@ export function ArchivedNodesTab({ meshId, meshPath }: { meshId?: number; meshPa
               // two cannot disagree about whether this entry is resumable.
               const harnessLabel = archiveHarnessLabel(session.provider);
               const ownOption = ownHarnessOption(session);
+              const identity = archivedNodeIdentity(session);
               return (
                 <div
                   key={session.session_id}
@@ -299,18 +304,24 @@ export function ArchivedNodesTab({ meshId, meshPath }: { meshId?: number; meshPa
                 >
                   <div className="flex-1 min-w-0">
                     <div className="text-meta text-text-primary truncate">{session.first_message}</div>
-                    <div className="flex items-center gap-2 mt-0.5">
-                      {session.branch && (
+                    <div className="flex items-center gap-2 mt-0.5 flex-wrap">
+                      {identity.isWorktree ? (
+                        <NodeIdentityBranch
+                          identity={identity}
+                          copyable
+                          wrap
+                          showRoot={false}
+                          testId={`archive-identity-${session.session_id}`}
+                          copyButtonTestId={`archive-identity-copy-${session.session_id}`}
+                          valueClassName={ARCHIVED_WORKTREE_VALUE_CLASS}
+                        />
+                      ) : session.branch && (
                         <span className="text-micro text-text-secondary font-mono">{session.branch}</span>
                       )}
-                      {/* Issue #2745 — the graphic violet accent is not
-                          text-safe: it measured 4.25:1 on the row's hover
-                          wash in the dark theme, under the 4.5:1 body-text
-                          floor (4.67:1 at rest, which clears it). The
-                          text-safe step is the same rule the rest of the
-                          violet text follows. */}
-                      {session.worktree_name && (
-                        <span className="text-micro text-accent-violet-strong font-mono">{session.worktree_name}</span>
+                      {identity.isWorktree && session.branch && (
+                        <span className="text-micro text-text-secondary">
+                          base ref: <span className="font-mono">{session.branch}</span>
+                        </span>
                       )}
                       {/* Issue #2332 — which harness owns the conversation,
                           stated before the user opens the picker. */}

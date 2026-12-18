@@ -3,6 +3,7 @@ import {
   requestWorktreeCloseAction,
   useWorktreeClosePromptStore,
 } from '../../src/stores/worktreeClosePromptStore';
+import { nodeIdentity } from '../../src/lib/nodeIdentity';
 import type { WorktreeCloseSafety } from '../../src/lib/worktreeClose';
 
 function makeSafety(overrides: Partial<WorktreeCloseSafety> = {}): WorktreeCloseSafety {
@@ -32,6 +33,30 @@ describe('useWorktreeClosePromptStore', () => {
       useWorktreeClosePromptStore.getState().choose('remove');
       await expect(actionPromise).resolves.toBe('remove');
       expect(useWorktreeClosePromptStore.getState().pending).toBeNull();
+    });
+
+    it('carries the live node identity to the close confirmation (issue #2987)', async () => {
+      const safety = makeSafety({
+        worktree_path: '/repos/demo/.worktrees/upgraded-nipping-buzzard',
+        has_uncommitted: true,
+      });
+      const identity = nodeIdentity({
+        name: 'lanky-knotty-bank',
+        path: '/repos/demo',
+        branch: 'origin/main',
+        use_worktree: true,
+        worktree_name: 'upgraded-nipping-buzzard',
+        worktree_path: '/repos/demo/.worktrees/upgraded-nipping-buzzard',
+      });
+      const actionPromise = requestWorktreeCloseAction('lanky-knotty-bank', safety, identity);
+
+      const pending = useWorktreeClosePromptStore.getState().pending;
+      expect(pending?.identity).toEqual(identity);
+      expect(pending?.identity?.worktreeSlug).toBe('upgraded-nipping-buzzard');
+      expect(pending?.identity?.displayDiffersFromSlug).toBe(true);
+
+      useWorktreeClosePromptStore.getState().choose('cancel');
+      await expect(actionPromise).resolves.toBe('cancel');
     });
 
     // Regression test for issue #644: a back-to-back close (click × on A, then

@@ -67,6 +67,8 @@ import { DiffOverlayShell } from './DiffOverlayShell';
 import { DiffFileNavDrawer } from './DiffFileNavDrawer';
 import { ConfirmDialog } from '../ConfirmDialog/ConfirmDialog';
 import { LoadingState } from '../shared/Spinner';
+import { NodeIdentityBranch } from '../shared/NodeIdentityMeta';
+import { nodeIdentity, type NodeIdentity } from '../../lib/nodeIdentity';
 
 interface CenterDiffOverlayProps {
   /** The file + lens to render. The parent only mounts us when this is
@@ -89,26 +91,45 @@ export function CenterDiffOverlay({ diff }: CenterDiffOverlayProps) {
   );
   const meshName = useMeshStore((s) => s.meshesById.get(diff.meshId)?.name ?? null);
   const parentLabel = node?.name ?? meshName ?? 'Workspace';
+  const identity = node ? nodeIdentity(node) : null;
 
   // These three hooks run every render, in the same order, regardless of
   // source. The per-source bodies (which call a differing number of hooks)
   // live in their own components below — see the Rules-of-Hooks note above.
   if (diff.source === 'pr') {
-    return <CenterPrDiff diff={diff} closeDiff={closeDiff} parentLabel={parentLabel} />;
+    return <CenterPrDiff diff={diff} closeDiff={closeDiff} parentLabel={parentLabel} identity={identity} />;
   }
-  return <CenterHeadBaseDiff diff={diff} closeDiff={closeDiff} parentLabel={parentLabel} />;
+  return <CenterHeadBaseDiff diff={diff} closeDiff={closeDiff} parentLabel={parentLabel} identity={identity} />;
 }
 
 interface DiffBranchProps<D extends DiffContext> {
   diff: D;
   closeDiff: () => void;
   parentLabel: string;
+  identity: NodeIdentity | null;
+}
+
+function DiffIdentityBreadcrumb({ identity }: { identity: NodeIdentity | null }) {
+  if (!identity?.isWorktree) return null;
+  return (
+    <>
+      <span className="text-text-muted text-micro shrink-0">·</span>
+      <NodeIdentityBranch
+        identity={identity}
+        copyable
+        showRoot={false}
+        testId="diff-overlay-node-identity"
+        copyButtonTestId="diff-overlay-copy-branch"
+        className="shrink-0"
+      />
+    </>
+  );
 }
 
 // PR diffs (`source: 'pr'`) don't use the local-git fetch path at all —
 // PrDiffView handles its own state. The shell is the same; only the
 // breadcrumb + mode label + body differ.
-function CenterPrDiff({ diff, closeDiff, parentLabel }: DiffBranchProps<PrDiffContext>) {
+function CenterPrDiff({ diff, closeDiff, parentLabel, identity }: DiffBranchProps<PrDiffContext>) {
   const prLabel = diff.prNumber !== undefined ? `PR #${diff.prNumber}` : 'PR';
   return (
     <DiffOverlayShell
@@ -147,6 +168,7 @@ function CenterPrDiff({ diff, closeDiff, parentLabel }: DiffBranchProps<PrDiffCo
           >
             {parentLabel}
           </span>
+          <DiffIdentityBreadcrumb identity={identity} />
         </>
       }
     >
@@ -157,7 +179,7 @@ function CenterPrDiff({ diff, closeDiff, parentLabel }: DiffBranchProps<PrDiffCo
 
 // Head/base diffs fetch from the local git commands the existing review
 // surface uses, and live-refresh while the agent keeps editing.
-function CenterHeadBaseDiff({ diff, closeDiff, parentLabel }: DiffBranchProps<FileDiffContext>) {
+function CenterHeadBaseDiff({ diff, closeDiff, parentLabel, identity }: DiffBranchProps<FileDiffContext>) {
   const [files, setFiles] = useState<FileDiff[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   // Issue #1264 — track the most recent BACKGROUND refresh failure so a
@@ -392,6 +414,7 @@ function CenterHeadBaseDiff({ diff, closeDiff, parentLabel }: DiffBranchProps<Fi
           >
             {parentLabel}
           </span>
+          <DiffIdentityBreadcrumb identity={identity} />
         </>
       }
     >

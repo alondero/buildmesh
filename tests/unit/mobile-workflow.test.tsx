@@ -748,6 +748,68 @@ describe("mobile work details", () => {
     );
     expect(await screen.findByRole("button", { name: "Resume agent" })).toBeTruthy();
   });
+
+  it("shows the immutable branch and worktree identity with copy controls and close confirmation", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    const worktreeNode = {
+      ...node,
+      id: 8,
+      name: "lanky-knotty-bank",
+      path: "/repos/demo",
+      branch: "origin/main",
+      use_worktree: true,
+      worktree_name: "upgraded-nipping-buzzard",
+      worktree_path: "/repos/demo/.worktrees/upgraded-nipping-buzzard",
+    } as AgentNode;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) =>
+        Promise.resolve(
+          response(
+            url === "/api/nodes"
+              ? [worktreeNode]
+              : url === "/api/providers"
+                ? [provider]
+                : url.includes("/pulls")
+                  ? emptyPulls
+                  : [],
+          ),
+        ),
+      ),
+    );
+    render(
+      <NodeOverview
+        node={worktreeNode}
+        visitId={1}
+        onBack={vi.fn()}
+        onTerminal={vi.fn()}
+        onChanges={vi.fn()}
+        onAuthFailed={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByTestId("node-overview-branch").textContent).toContain("upgraded-nipping-buzzard");
+    expect(screen.getByTestId("node-overview-worktree").textContent).toContain(
+      "/repos/demo/.worktrees/upgraded-nipping-buzzard",
+    );
+    fireEvent.click(screen.getByTestId("node-overview-copy-branch"));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith("upgraded-nipping-buzzard"));
+    fireEvent.click(screen.getByTestId("node-overview-copy-worktree"));
+    await waitFor(() =>
+      expect(writeText).toHaveBeenCalledWith("/repos/demo/.worktrees/upgraded-nipping-buzzard"),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    const dialog = screen.getByRole("alertdialog");
+    expect(dialog.textContent).toContain("Close lanky-knotty-bank?");
+    const closeIdentity = screen.getByTestId("close-agent-identity");
+    expect(closeIdentity.textContent).toContain("branch: upgraded-nipping-buzzard");
+    expect(closeIdentity.textContent).toContain("/repos/demo/.worktrees/upgraded-nipping-buzzard");
+    expect(dialog.textContent).toContain(
+      "Stop this agent and remove it from Work? Its worktree and files will be kept.",
+    );
+  });
 });
 
 

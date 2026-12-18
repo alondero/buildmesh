@@ -470,4 +470,61 @@ describe('AgentChangesTab (#376)', () => {
     expect(mechanical.textContent).toContain('Mechanical: 1 file');
     expect(mechanical.textContent).not.toContain('+300');
   });
+
+  it('shows the focused node display name and immutable branch identity with copyable values', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    const renamed: AgentNode = {
+      ...NODE,
+      id: 17,
+      name: 'lanky-knotty-bank',
+      path: '/repos/demo',
+      branch: 'origin/main',
+      use_worktree: true,
+      worktree_name: 'upgraded-nipping-buzzard',
+      worktree_path: '/repos/demo/.worktrees/upgraded-nipping-buzzard',
+    };
+    seedAgentNodes([renamed], renamed.id);
+
+    render(<AgentChangesTab />);
+
+    expect(await screen.findByText('src/app.ts')).toBeTruthy();
+    const identity = screen.getByTestId('agent-changes-identity');
+    expect(identity.textContent).toContain('lanky-knotty-bank');
+    expect(screen.getByTestId('agent-changes-branch').textContent).toBe('branch: upgraded-nipping-buzzard');
+    expect(identity.textContent).toContain('base ref: origin/main');
+
+    fireEvent.click(screen.getByTestId('agent-changes-copy-branch'));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('upgraded-nipping-buzzard'));
+    fireEvent.click(screen.getByTestId('path-header-copy-path'));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('/repos/demo/.worktrees/upgraded-nipping-buzzard'));
+  });
+
+  it('identifies a root node as the repository root with a copyable checkout path', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    const root: AgentNode = {
+      ...NODE,
+      id: 18,
+      name: 'root-agent',
+      path: '/repos/demo',
+      branch: 'origin/main',
+      use_worktree: false,
+      worktree_name: null,
+      worktree_path: null,
+    };
+    seedAgentNodes([root], root.id);
+
+    render(<AgentChangesTab />);
+
+    expect(await screen.findByText('src/app.ts')).toBeTruthy();
+    const identity = screen.getByTestId('agent-changes-identity');
+    expect(identity.textContent).toContain('root-agent');
+    expect(identity.textContent).toContain('Repository root');
+    expect(identity.textContent).not.toContain('branch:');
+    expect(screen.queryByTestId('agent-changes-copy-branch')).toBeNull();
+
+    fireEvent.click(screen.getByTestId('path-header-copy-path'));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('/repos/demo'));
+  });
 });

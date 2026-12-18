@@ -175,6 +175,23 @@ describe("DiffScreen — hunk-less diffs are not all 'no changes' (issue #2024 r
     expect(note).toMatch(/no changes/i);
   });
 
+  it("names the node and its immutable branch in the diff screen header", async () => {
+    stubDiff({ files: [] });
+    const renamed = {
+      ...node,
+      name: "lanky-knotty-bank",
+      path: "/repos/demo",
+      branch: "origin/main",
+      use_worktree: true,
+      worktree_name: "upgraded-nipping-buzzard",
+      worktree_path: "/repos/demo/.worktrees/upgraded-nipping-buzzard",
+    } as AgentNode;
+    render(<DiffScreen node={renamed} filePath="src/a.ts" onBack={() => {}} />);
+    expect(await screen.findByTestId("diff-screen-branch")).toBeTruthy();
+    expect(screen.getByTestId("diff-screen-branch").textContent).toBe(" · branch: upgraded-nipping-buzzard");
+    expect(screen.getByText(/lanky-knotty-bank/)).toBeTruthy();
+  });
+
   it("announces a large file with sizes and loads the full diff on demand (issue 2020)", async () => {
     const large: DiffResult = {
       files: [

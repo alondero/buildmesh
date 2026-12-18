@@ -6,6 +6,7 @@ import { AgentNode, isAuthError, isRateLimited, terminalWsUrl } from "../api";
 import { attachTouchPan } from "../../components/Terminal/attachTouchPan";
 import { attachMobileTerminalLinks } from "../../components/Terminal/attachMobileTerminalLinks";
 import { QUICK_KEYS } from "./quickKeys";
+import { nodeIdentity } from "../../lib/nodeIdentity";
 import { AppBar, Sheet } from "../ui";
 import { loadUnicode11Widths } from "../../components/Terminal/loadUnicode11Widths";
 import { terminalThemeFor } from "../../components/Terminal/terminalConfig";
@@ -696,6 +697,8 @@ export default function TerminalScreen({
     retryNow();
   }
 
+  const identity = nodeIdentity(node);
+
   return (
     <div data-testid="terminal-screen" className="screen">
       {/* Swipe-down on the app bar dismisses back to the list (issue #1377).
@@ -722,7 +725,9 @@ export default function TerminalScreen({
           backTestId="terminal-back"
           title={node.name}
           subtitle={
-            node.branch ? `${node.provider} · ⎇ ${node.branch}` : node.provider
+            identity.isWorktree
+              ? `${node.provider} · branch: ${identity.worktreeSlug}`
+              : node.branch ? `${node.provider} · ⎇ ${node.branch}` : node.provider
           }
         >
           <button

@@ -2,6 +2,8 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { NodeGlanceState } from '../../hooks/useNodeGlance';
 import { NodeTokenUseSummary } from '../AgentNodeView/NodeTokenUseSummary';
+import { NodeIdentityDetails } from './NodeIdentityMeta';
+import type { NodeIdentity } from '../../lib/nodeIdentity';
 import { getStatusConfig } from '../../lib/status';
 import {
   activityHeadline, activityLine, glanceTimings, timingLine, toolCountLine, unavailableCopy,
@@ -60,11 +62,12 @@ const GUTTER = 8;
  * architecture index). Pointer entry keeps it open so the text can be read
  * and selected.
  */
-export function NodeGlanceHoverCard({ anchor, id, name, nodeId, state, onPointerEnter, onPointerLeave }: {
+export function NodeGlanceHoverCard({ anchor, id, name, nodeId, identity, state, onPointerEnter, onPointerLeave }: {
   anchor: HTMLElement;
   id: string;
   name: string;
   nodeId?: number;
+  identity?: NodeIdentity;
   state: NodeGlanceState;
   onPointerEnter: () => void;
   onPointerLeave: () => void;
@@ -100,6 +103,15 @@ export function NodeGlanceHoverCard({ anchor, id, name, nodeId, state, onPointer
       className="fixed z-40 max-h-[60vh] overflow-y-auto rounded-md border border-border-subtle bg-bg-overlay p-3 shadow-md"
     >
       <p className="mb-2 truncate text-meta font-medium text-text-primary">{name}</p>
+      {identity && (
+        <NodeIdentityDetails
+          identity={identity}
+          includeBaseRef={false}
+          copyable
+          testId="node-glance-identity"
+          className="mb-2 rounded-md border border-border-subtle bg-bg-card px-2 py-1"
+        />
+      )}
       <NodeGlanceSummary state={state} />
       {nodeId !== undefined && <div className="text-micro"><NodeTokenUseSummary nodeId={nodeId} /></div>}
     </div>,

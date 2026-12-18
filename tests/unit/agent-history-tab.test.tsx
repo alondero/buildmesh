@@ -251,6 +251,23 @@ describe('AgentHistoryTab (#2461)', () => {
     await settleReads();
   });
 
+  it('shows the immutable worktree branch for a renamed agent in history', async () => {
+    mockBackend([
+      entry(1, 'lanky-knotty-bank', {
+        path: '/repos/api',
+        branch: 'origin/main',
+        use_worktree: true,
+        worktree_name: 'upgraded-nipping-buzzard',
+        worktree_path: '/repos/api/.worktrees/upgraded-nipping-buzzard',
+      }),
+    ]);
+    render(<AgentHistoryTab />);
+
+    const name = await screen.findByText('lanky-knotty-bank');
+    expect(name.parentElement!.textContent).toContain('branch: upgraded-nipping-buzzard');
+    await settleReads();
+  });
+
   describe('meaningful recency ordering (#2801)', () => {
     /** The row's timing line: "Last changed …", "Archived …" or "Created …". */
     function timingLine(name: string): HTMLElement {

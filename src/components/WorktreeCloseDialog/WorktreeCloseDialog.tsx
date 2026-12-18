@@ -3,6 +3,8 @@ import { ConfirmDialog } from '../ConfirmDialog/ConfirmDialog';
 import { useWorktreeClosePromptStore } from '../../stores/worktreeClosePromptStore';
 import { useChangedFiles } from '../../hooks/useChangedFiles';
 import { fileDiffStatusMeta } from '../../lib/status';
+import { closePromptIdentity } from '../../lib/nodeIdentity';
+import { CopyValueButton } from '../shared/CopyValueButton';
 import { ChangedFileRow } from '../FileTree/ChangedFileRow';
 
 export function WorktreeCloseDialog() {
@@ -32,9 +34,17 @@ export function WorktreeCloseDialog() {
   // `pending` is set, so Escape is never stolen from agent CLIs in the grid.
   if (!pending) return null;
 
+  const identity = pending.identity ?? closePromptIdentity({
+    nodeName: pending.nodeName,
+    worktreePath: pending.safety.worktree_path,
+  });
+  const subject = identity.isWorktree && identity.displayDiffersFromSlug
+    ? `${pending.nodeName} (branch ${identity.worktreeSlug})`
+    : pending.nodeName;
+
   if (pending.reason === 'active-session') {
     return <ConfirmDialog title="Close active session?"
-      message={`${pending.nodeName} is still active. Closing stops its process and removes the node. Files in the repository will be kept.`}
+      message={`${subject} is still active. Closing stops its process and removes the node. Files in the repository will be kept.`}
       confirmLabel="Close session" onConfirm={() => choose('remove')} onCancel={() => choose('cancel')} />;
   }
 
@@ -49,12 +59,40 @@ export function WorktreeCloseDialog() {
 <Modal onClose={() => choose('cancel')} labelledBy="worktree-close-title" maxWidth="max-w-md">
       <h2 id="worktree-close-title" className="text-meta font-semibold text-text-primary mb-2">Remove agent worktree &amp; branch?</h2>
       <p className="text-micro text-text-secondary mb-2">
-        {pending.nodeName} has {riskText}. Removing also deletes its local branch.
+        {subject} has {riskText}. Removing also deletes its local branch.
       </p>
-      {pending.safety.worktree_path && (
-        <p className={`text-micro font-mono text-text-secondary bg-bg-card border border-border-subtle rounded-md px-2 py-1 break-all ${pending.safety.has_uncommitted ? 'mb-2' : 'mb-5'}`}>
-          {pending.safety.worktree_path}
-        </p>
+      {identity.isWorktree && (
+        <div
+          data-testid="worktree-close-identity"
+          className={`min-w-0 space-y-1 rounded-md border border-border-subtle bg-bg-card px-2 py-1.5 text-micro text-text-secondary ${pending.safety.has_uncommitted ? 'mb-2' : 'mb-5'}`}
+        >
+          <div className="flex min-w-0 flex-wrap items-center gap-x-1 gap-y-0.5">
+            <span className="min-w-0 break-all">
+              branch: <span className="font-mono text-text-primary">{identity.worktreeSlug}</span>
+            </span>
+            <CopyValueButton
+              value={identity.worktreeSlug ?? ''}
+              label="branch name"
+              testId="worktree-close-identity-copy-branch"
+            />
+          </div>
+          {pending.safety.worktree_path && (
+            <div className="flex min-w-0 flex-wrap items-center gap-x-1 gap-y-0.5">
+              <span className="text-text-muted">worktree:</span>
+              <span className="min-w-0 break-all font-mono text-text-secondary">{pending.safety.worktree_path}</span>
+              <CopyValueButton
+                value={pending.safety.worktree_path}
+                label="worktree path"
+                testId="worktree-close-identity-copy-path"
+              />
+            </div>
+          )}
+          {identity.baseRef && (
+            <div className="min-w-0 break-all">
+              <span className="text-text-muted">base ref:</span> <span className="font-mono">{identity.baseRef}</span>
+            </div>
+          )}
+        </div>
       )}
       {pending.safety.has_uncommitted && (
         <div className="mb-5">

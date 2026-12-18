@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { NodeItem } from '../../src/components/Sidebar/NodeItem';
 import { getMeshColor } from '../../src/lib/meshColors';
@@ -216,5 +216,60 @@ describe('NodeItem', () => {
     rerender(<NodeItem node={makeNode()} meshColor={meshColor} onSelectNode={() => {}} onDeleteNode={() => {}} />);
     expect(screen.getByRole('img', { name: 'Running. Circuit needs attention' })).toBeTruthy();
     expect(container.querySelector('[data-orbit]')?.getAttribute('data-orbit')).toBe('dashed');
+  });
+});
+
+describe('NodeItem durable node identity (issue #2987)', () => {
+  const writeText = vi.fn();
+
+  beforeEach(() => {
+    useAgentNodeStore.setState({ activeNodeId: null, circuitOwnerships: {} });
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    writeText.mockReset().mockResolvedValue(undefined);
+  });
+
+  it('shows a renamed worktree node with its immutable branch slug and copyable value', async () => {
+    const onSelectNode = vi.fn();
+    const node = makeNode({
+      id: 21,
+      name: 'lanky-knotty-bank',
+      path: '/repos/demo',
+      branch: 'origin/main',
+      use_worktree: true,
+      worktree_name: 'upgraded-nipping-buzzard',
+      worktree_path: '/repos/demo/.worktrees/upgraded-nipping-buzzard',
+    });
+    render(<NodeItem node={node} meshColor={meshColor} onSelectNode={onSelectNode} onDeleteNode={() => {}} />);
+
+    expect(screen.getByText('lanky-knotty-bank')).toBeTruthy();
+    const identity = screen.getByTestId('node-item-identity');
+    expect(identity.textContent).toBe('branch: upgraded-nipping-buzzard');
+    expect(onSelectNode).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId('node-item-identity-copy-branch'));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('upgraded-nipping-buzzard'));
+    expect(onSelectNode).not.toHaveBeenCalled();
+  });
+
+  it('shows a manually renamed node with its slug while root nodes stay branch-free', () => {
+    const manual = makeNode({
+      id: 22,
+      name: 'Security review follow-up',
+      use_worktree: true,
+      worktree_name: 'bold-keen-brook',
+      worktree_path: '/repos/demo/.worktrees/bold-keen-brook',
+    });
+    const { unmount } = render(
+      <NodeItem node={manual} meshColor={meshColor} onSelectNode={() => {}} onDeleteNode={() => {}} />,
+    );
+    expect(screen.getByText('Security review follow-up')).toBeTruthy();
+    expect(screen.getByTestId('node-item-identity').textContent).toBe('branch: bold-keen-brook');
+    unmount();
+
+    render(
+      <NodeItem node={makeNode({ id: 23, name: 'root-agent', use_worktree: false })} meshColor={meshColor} onSelectNode={() => {}} onDeleteNode={() => {}} />,
+    );
+    expect(screen.getByText('root-agent')).toBeTruthy();
+    expect(screen.queryByTestId('node-item-identity')).toBeNull();
   });
 });

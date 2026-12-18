@@ -126,6 +126,9 @@ describe("ArchivedNodesScreen", () => {
     });
     expect(screen.getByTestId("node-abc-002")).toBeTruthy();
 
+    expect(screen.getByTestId("archive-branch-abc-001").textContent).toBe("branch: wt-flaky");
+    expect(screen.getByTestId("archive-branch-abc-001").parentElement?.textContent).toContain("base ref: main");
+
     // The newer session (#001, timestamp 2026-08-25) must come BEFORE
     // #002 (2026-08-20) in DOM order. Sort regression: the screen used
     // to render in backend order, which is arbitrary.

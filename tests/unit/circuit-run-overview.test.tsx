@@ -11,6 +11,7 @@ import { continueCircuitReview, setCircuitReviewRoundLimit } from '../../src/lib
 import { reviewContinuation } from './helpers/reviewContinuation';
 import { circuitRunOverview, pushCircuitStep } from '../../src/lib/tauri/circuitEvidence';
 import { approveCircuitStep, cancelCircuitRun, pauseCircuitRun, resumeCircuitRun } from '../../src/lib/tauri';
+import { nodeIdentity } from '../../src/lib/nodeIdentity';
 import type { CircuitRunOverview as Overview } from '../../src/types/generated/CircuitRunOverview';
 import type { AutopilotCircuitRunStep } from '../../src/types/generated/AutopilotCircuitRunStep';
 import type { CircuitGraph } from '../../src/types/generated/CircuitGraph';
@@ -449,6 +450,27 @@ describe('Overview panel', () => {
     expect(screen.getByTestId('run-overview-agent-2').textContent).toContain('Code reviewer · working now');
     fireEvent.click(screen.getByRole('button', { name: 'Open Agent 2' }));
     expect(onOpenAgent).toHaveBeenCalledWith(2);
+  });
+
+  it('shows the immutable worktree branch beside an agent renamed in the overview list', () => {
+    render(
+      <CircuitRunOverview
+        {...props}
+        agentName={(id) => id === 2 ? 'lanky-knotty-bank' : `Agent ${id}`}
+        agentIdentity={(id) => id === 2 ? nodeIdentity({
+          name: 'lanky-knotty-bank',
+          path: '/repos/demo',
+          branch: 'origin/main',
+          use_worktree: true,
+          worktree_name: 'upgraded-nipping-buzzard',
+        }) : null}
+        overview={reviewingRoundTwo()}
+      />,
+    );
+
+    const agent = screen.getByTestId('run-overview-agent-2');
+    expect(agent.textContent).toContain('lanky-knotty-bank');
+    expect(screen.getByTestId('run-overview-agent-branch-2').textContent).toBe(' · branch: upgraded-nipping-buzzard');
   });
 
   it('offers to move a step on by hand behind a toggle when nothing is holding it', () => {

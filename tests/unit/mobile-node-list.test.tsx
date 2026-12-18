@@ -2519,6 +2519,23 @@ describe("NodeRow", () => {
 
     expect(meta(row(makeNode(2, "idle")))).toBe("Idle");
   });
+
+  it("shows a renamed worktree node's display name beside its immutable branch slug", () => {
+    const node = {
+      ...makeNode(3, "idle"),
+      name: "lanky-knotty-bank",
+      path: "/repos/demo",
+      branch: "origin/main",
+      use_worktree: true,
+      worktree_name: "upgraded-nipping-buzzard",
+      worktree_path: "/repos/demo/.worktrees/upgraded-nipping-buzzard",
+    } as AgentNode;
+    const button = row(node);
+    expect(button.querySelector(".node-row-name")?.textContent).toBe("lanky-knotty-bank");
+    const meta = button.querySelector(".node-row-meta")?.textContent ?? "";
+    expect(meta).toContain("branch: upgraded-nipping-buzzard");
+    expect(meta).not.toContain("origin/main");
+  });
 });
 
 function avatarTitle(row: HTMLElement): string | null {

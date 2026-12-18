@@ -25,6 +25,8 @@ import { NodeGlanceHoverCard } from '../shared/NodeGlanceCard';
 import { useNodeGlance } from '../../hooks/useNodeGlance';
 import { getNodeGlance } from '../../lib/tauri/agentNode';
 import { nodeProviderHoverTitle } from '../../lib/nodeLaunchHover';
+import { nodeIdentity } from '../../lib/nodeIdentity';
+import { NodeIdentityBranch } from '../shared/NodeIdentityMeta';
 import type { AgentNode } from '../../types/generated/AgentNode';
 
 // Issue #776 — Regenerate is the entry point for the new "restart this
@@ -89,6 +91,8 @@ const GLANCE_OPEN_DELAY_MS = 500;
 const GLANCE_CLOSE_DELAY_MS = 150;
 
 function NodeItemView({ node, providerList, onSelectNode, onDeleteNode }: NodeItemProps) {
+  const identity = nodeIdentity(node);
+  const showIdentity = identity.isWorktree && identity.displayDiffersFromSlug;
   const signalCapabilities = signalCapabilitiesForNode(node, providerList);
   const limitedLiveStatus = hasLimitedLiveStatus(signalCapabilities);
   const providerHoverTitle = nodeProviderHoverTitle(node);
@@ -458,6 +462,7 @@ function NodeItemView({ node, providerList, onSelectNode, onDeleteNode }: NodeIt
       {/* Issue #1364 §3 — node-level status-reporting fault (see GridNodeHeader). */}
       {isSignalHealthProblem(node.signal_health, signalCapabilities) && <SignalHealthBadge compact health={node.signal_health} capabilities={signalCapabilities} />}
       <ProviderIcon providerId={node.provider} title={limitedLiveStatus ? `${providerHoverTitle}: limited live status` : providerHoverTitle} className="h-3 w-3 opacity-90" />
+      <div className="min-w-0 flex-1 flex flex-col">
       <InlineEditableText
         // `id` anchors the menu's `aria-labelledby` to a name-only
         // span (not the whole row, whose textContent would include
@@ -472,8 +477,24 @@ function NodeItemView({ node, providerList, onSelectNode, onDeleteNode }: NodeIt
             addToast('Rename failed', formatError(err), 'error');
           });
         }}
-        className="min-w-0 flex-1 truncate text-text-primary font-sans text-left text-label"
+        className="min-w-0 truncate text-text-primary font-sans text-left text-label"
       />
+        {showIdentity && (
+          <span
+            onPointerDown={event => event.stopPropagation()}
+            onDoubleClick={event => event.stopPropagation()}
+            className="mt-0.5 flex min-w-0 items-center"
+          >
+            <NodeIdentityBranch
+              identity={identity}
+              copyable
+              showRoot={false}
+              testId="node-item-identity"
+              copyButtonTestId="node-item-identity-copy-branch"
+            />
+          </span>
+        )}
+      </div>
       {node.is_pinned && <PinnedNodeMarker onMeshTint />}
       {lostConversation && <MissingSessionIdBadge />}
       {showRestart && (
@@ -762,6 +783,7 @@ function NodeItemView({ node, providerList, onSelectNode, onDeleteNode }: NodeIt
           id={`node-glance-${node.id}`}
           name={node.name}
           nodeId={node.id}
+          identity={identity}
           state={glance}
           onPointerEnter={() => clearTimeout(glanceTimer.current)}
           onPointerLeave={() => scheduleGlance(false)}

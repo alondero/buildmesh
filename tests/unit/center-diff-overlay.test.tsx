@@ -314,4 +314,47 @@ describe('CenterDiffOverlay (#379)', () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(useUIStore.getState().activeDiffFile).toEqual(BASE_CTX);
   });
+
+  it('identifies the same immutable branch slug shown in the node header', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    const renamed: AgentNode = {
+      ...NODE,
+      name: 'lanky-knotty-bank',
+      path: '/repos/demo',
+      branch: 'origin/main',
+      use_worktree: true,
+      worktree_name: 'upgraded-nipping-buzzard',
+      worktree_path: '/repos/demo/.worktrees/upgraded-nipping-buzzard',
+    };
+    seedAgentNodes([renamed, OTHER_NODE], renamed.id);
+
+    render(<CenterDiffOverlay diff={{ ...BASE_CTX, rootPath: renamed.worktree_path ?? renamed.path }} />);
+
+    expect(await screen.findByText('src/app.ts')).toBeTruthy();
+    expect(screen.getByText('lanky-knotty-bank')).toBeTruthy();
+    const identity = screen.getByTestId('diff-overlay-node-identity');
+    expect(identity.textContent).toBe('branch: upgraded-nipping-buzzard');
+    fireEvent.click(screen.getByTestId('diff-overlay-copy-branch'));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('upgraded-nipping-buzzard'));
+  });
+
+  it('does not invent a branch label for a root node diff', async () => {
+    const root: AgentNode = {
+      ...NODE,
+      name: 'root-agent',
+      path: '/repos/demo',
+      branch: 'origin/main',
+      use_worktree: false,
+      worktree_name: null,
+      worktree_path: null,
+    };
+    seedAgentNodes([root, OTHER_NODE], root.id);
+
+    render(<CenterDiffOverlay diff={{ ...BASE_CTX, rootPath: root.path }} />);
+
+    expect(await screen.findByText('src/app.ts')).toBeTruthy();
+    expect(screen.getByText('root-agent')).toBeTruthy();
+    expect(screen.queryByTestId('diff-overlay-node-identity')).toBeNull();
+  });
 });

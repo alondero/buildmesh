@@ -11,6 +11,8 @@ import { formatError } from '../../lib/errorUtils';
 import { formatListTimestamp, parseSqliteTimestamp } from '../../lib/time';
 import { getNodeStatusConfig, signalCapabilitiesForNode, STATUS_CONFIG } from '../../lib/status';
 import { canResumeSuspendedNode } from '../../lib/suspended';
+import { nodeIdentity } from '../../lib/nodeIdentity';
+import { NodeIdentityBranch } from '../shared/NodeIdentityMeta';
 import { ArchivedNodesTab } from './ArchivedNodesTab';
 import { ProbeTabBody } from './ProbeTabBody';
 import { ProbeFilterSegments } from './ProbeChoiceStrip';
@@ -182,7 +184,7 @@ export function AgentHistoryTab() {
     return sortHistoryEntries([...merged.values()].filter(n => {
       const mesh = meshes.find(m => m.id === n.mesh_id);
       return (!scope || n.mesh_id === Number(scope)) && (!statusFilter || n.status === statusFilter)
-        && (!query || `${n.name} ${mesh?.name ?? ''} ${n.branch} ${n.cli_session_id ?? ''}`.toLowerCase().includes(query));
+        && (!query || `${n.name} ${mesh?.name ?? ''} ${n.branch} ${n.worktree_name ?? ''} ${n.cli_session_id ?? ''}`.toLowerCase().includes(query));
     }), order);
   }, [history, live, scope, statusFilter, search, meshes, order]);
   const selectedMesh = meshes.find(m => String(m.id) === scope) ?? meshes[0];
@@ -245,11 +247,17 @@ export function AgentHistoryTab() {
             // the raw timestamp's trailing `Z` onto a line of its own.
             const timing = sessionTiming(node);
             const span = sessionSpan(node);
+            const identity = nodeIdentity(node);
             const showResume = canResumeSuspendedNode(node);
             const showRecovery = node.status === 'archived' || node.status === 'error' || node.status === 'lost' || showResume;
             return <div key={node.id} className="min-w-0 rounded-md border border-border-default p-2">
               <p className="break-all text-meta text-text-primary">{node.name}</p>
-              <p className="break-all text-micro text-text-secondary">{meshes.find(m => m.id === node.mesh_id)?.name ?? `Missing repository ${node.mesh_id}`} · {node.branch}</p>
+              <p className="break-all text-micro text-text-secondary">
+                {meshes.find(m => m.id === node.mesh_id)?.name ?? `Missing repository ${node.mesh_id}`}
+                {identity.isWorktree ? (
+                  <> · <NodeIdentityBranch identity={identity} wrap showRoot={false} valueClassName="font-mono text-text-secondary" /></>
+                ) : node.branch && <> · {node.branch}</>}
+              </p>
               <p className={`text-micro ${config.color}`} title={config.title}>{config.label}</p>
               <p className="break-words text-micro text-text-secondary" title={timing.exact}>{timing.label}</p>
               {span && <p className="break-words text-micro text-text-secondary" title={span.exact}>{span.label}</p>}

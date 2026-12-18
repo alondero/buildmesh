@@ -26,7 +26,10 @@ import type {
   RunRecordCommand,
 } from '../../types/generated/TranscriptRunRecord';
 import { useUIStore } from '../../stores/uiStore';
+import { useAgentNodeStore } from '../../stores/agentNodeStore';
+import { nodeIdentity } from '../../lib/nodeIdentity';
 import { ErrorState, LoadingState, RefreshControl } from '../shared/Spinner';
+import { NodeIdentityBranch } from '../shared/NodeIdentityMeta';
 import { ProbeTabBody } from './ProbeTabBody';
 import { ProbeToolbar } from './ProbeToolbar';
 
@@ -40,6 +43,8 @@ function recordTimingLabel(record: NodeRunRecord): string {
 
 export function AgentRunRecordTab() {
   const { activeNodeId } = useProbeContext();
+  const activeNode = useAgentNodeStore((state) =>
+    activeNodeId === null ? null : state.nodesById[activeNodeId] ?? null);
   const visible = useDocumentVisible();
   const openProbeTab = useUIStore((state) => state.openProbeTab);
   const resource = useProbeResource(
@@ -50,6 +55,7 @@ export function AgentRunRecordTab() {
   );
   const record = resource.state.data;
   const { error, attempted, refreshing } = resource.state;
+  const identity = activeNode ? nodeIdentity(activeNode) : null;
 
   return (
     <div
@@ -66,6 +72,22 @@ export function AgentRunRecordTab() {
           />
         )}
       >
+        {activeNode && identity && (
+          <span
+            data-testid="run-record-node-identity-bar"
+            className="flex min-w-0 max-w-full flex-wrap items-center gap-x-1.5 gap-y-0.5 text-micro text-text-secondary"
+          >
+            <span className="min-w-0 break-all font-medium text-text-primary">{activeNode.name}</span>
+            <span aria-hidden="true" className="text-text-muted">·</span>
+            <NodeIdentityBranch
+              identity={identity}
+              copyable
+              wrap
+              testId="run-record-node-identity"
+              copyButtonTestId="run-record-copy-branch"
+            />
+          </span>
+        )}
         {record !== null && (
           <span className="min-w-0 break-words text-micro text-text-secondary">
             {recordTimingLabel(record)}

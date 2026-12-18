@@ -156,6 +156,25 @@ describe('AgentRunRecordTab (#3079)', () => {
     expect(useUIStore.getState().probeTab).toBe('review');
   });
 
+  it('names the node and immutable branch identity in the run-record toolbar', async () => {
+    const renamed: AgentNode = {
+      ...NODE,
+      id: 17,
+      name: 'lanky-knotty-bank',
+      path: '/repos/demo',
+      branch: 'origin/main',
+      use_worktree: true,
+      worktree_name: 'upgraded-nipping-buzzard',
+      worktree_path: '/repos/demo/.worktrees/upgraded-nipping-buzzard',
+    };
+    seedAgentNodes([renamed], renamed.id);
+    render(<AgentRunRecordTab />);
+
+    await screen.findByTestId('run-record-final-message');
+    expect(screen.getByTestId('run-record-node-identity-bar').textContent).toContain('lanky-knotty-bank');
+    expect(screen.getByTestId('run-record-node-identity').textContent).toBe('branch: upgraded-nipping-buzzard');
+  });
+
   it('says no test command was run when only build/lint were recorded', async () => {
     mockRecord(record({
       transcript: {

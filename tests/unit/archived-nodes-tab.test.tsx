@@ -641,4 +641,35 @@ describe('ArchivedNodesTab (#378)', () => {
       );
     });
   });
+
+  it('uses the same durable branch identity vocabulary as live nodes and keeps it copyable', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    const renamed: ArchivedAgentNode = {
+      ...SESSIONS[0],
+      session_id: 's-renamed',
+      first_message: 'lanky-knotty-bank',
+      branch: 'origin/main',
+      worktree_name: 'upgraded-nipping-buzzard',
+      cwd: '/repos/demo/.worktrees/upgraded-nipping-buzzard',
+    };
+    mockBackend({ sessions: [renamed] });
+    render(<ArchivedNodesTab meshId={MESH.id} meshPath={MESH.path} />);
+
+    expect(await screen.findByText('lanky-knotty-bank')).toBeTruthy();
+    const identity = screen.getByTestId('archive-identity-s-renamed');
+    expect(identity.textContent).toBe('branch: upgraded-nipping-buzzard');
+    expect(screen.getByText('origin/main')).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId('archive-identity-copy-s-renamed'));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('upgraded-nipping-buzzard'));
+  });
+
+  it('shows the durable row worktree as a branch identity rather than an unlabelled tag', async () => {
+    mockBackend({ sessions: [DURABLE_ROW] });
+    render(<ArchivedNodesTab meshId={MESH.id} meshPath={MESH.path} />);
+
+    const identity = await screen.findByTestId('archive-identity-node-77');
+    expect(identity.textContent).toBe('branch: brave-fox');
+  });
 });

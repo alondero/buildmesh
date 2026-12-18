@@ -5,6 +5,7 @@ import * as api from '../../lib/tauri/agentNode';
 import { killAgent, cancelTerminalInput } from '../../lib/tauri/agent';
 import { disposeTerminal } from '../../components/Terminal/Terminal';
 import { hasWorktreeCloseRisk, type WorktreeCloseAction, type WorktreeCloseSafety } from '../../lib/worktreeClose';
+import { nodeIdentity } from '../../lib/nodeIdentity';
 import { requestWorktreeCloseAction, useWorktreeClosePromptStore } from '../worktreeClosePromptStore';
 import { isActiveForExit } from '../../lib/exitGuard';
 import { addToast } from '../toastStore';
@@ -16,7 +17,7 @@ type WorktreeCloseActionResolver = (
 ) => Promise<WorktreeCloseAction>;
 
 const defaultWorktreeCloseActionResolver: WorktreeCloseActionResolver = (node, safety) =>
-  requestWorktreeCloseAction(node.name, safety);
+  requestWorktreeCloseAction(node.name, safety, nodeIdentity(node));
 
 let worktreeCloseActionResolver = defaultWorktreeCloseActionResolver;
 
@@ -76,7 +77,12 @@ export function createCloseSlice(set: SetAgentNodeState, get: GetAgentNodeState,
       } else if (!safety.worktree_path) {
         const liveNode = get().nodesById[id];
         if (liveNode && isActiveForExit(liveNode.status)) {
-          const action = await useWorktreeClosePromptStore.getState().request(liveNode.name, safety, 'active-session');
+          const action = await useWorktreeClosePromptStore.getState().request(
+            liveNode.name,
+            safety,
+            'active-session',
+            nodeIdentity(liveNode),
+          );
           if (action === 'cancel') { clearClosing(); return; }
         }
       }

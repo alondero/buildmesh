@@ -970,3 +970,87 @@ describe('GridNodeHeader git-summary outcomes (issue #2328)', () => {
     expect(details.textContent).not.toContain('changed files');
   });
 });
+
+describe('GridNodeHeader durable node identity (issue #2987)', () => {
+  const writeText = vi.fn();
+  const WORKTREE_NODE: AgentNode = {
+    ...NODE,
+    id: 31,
+    name: 'lanky-knotty-bank',
+    path: '/repos/demo',
+    branch: 'origin/main',
+    use_worktree: true,
+    worktree_name: 'upgraded-nipping-buzzard',
+    worktree_path: '/repos/demo/.worktrees/upgraded-nipping-buzzard',
+  };
+
+  beforeEach(() => {
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    writeText.mockReset().mockResolvedValue(undefined);
+    seedAgentNodes([WORKTREE_NODE], WORKTREE_NODE.id);
+    useAgentNodeStore.setState({ circuitOwnerships: {} });
+    useMeshStore.setState({ meshesById: new Map([[MESH.id, MESH]]), selectedMeshId: MESH.id });
+    useUIStore.setState({ viewMode: 'mesh', probeOpen: false, probeTab: 'files', pendingCircuitRunFocus: null });
+    summaryMock.mockReturnValue(null);
+    prMock.mockReturnValue(null);
+    telemetryMock.mockReturnValue(null);
+  });
+
+  it('shows the semantic display name and immutable branch slug together in the live header', async () => {
+    render(<GridNodeHeader nodeId={WORKTREE_NODE.id} onBuildRun={() => {}} />);
+
+    expect(screen.getByText('lanky-knotty-bank')).toBeTruthy();
+    const identity = screen.getByTestId('grid-node-identity');
+    expect(identity.textContent).toBe('branch: upgraded-nipping-buzzard');
+    expect(identity.getAttribute('data-worktree-slug')).toBe('upgraded-nipping-buzzard');
+    fireEvent.click(screen.getByTestId('grid-node-identity-copy-branch'));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('upgraded-nipping-buzzard'));
+  });
+
+  it('keeps a manual rename paired with the slug and exposes copyable identity in details', async () => {
+    const manual = {
+      ...WORKTREE_NODE,
+      id: 32,
+      name: 'Auth refresh follow-up',
+      worktree_name: 'bold-keen-brook',
+      worktree_path: '/custom/worktrees/bold-keen-brook',
+    };
+    seedAgentNodes([manual], manual.id);
+    render(<GridNodeHeader nodeId={manual.id} onBuildRun={() => {}} />);
+
+    expect(screen.getByText('Auth refresh follow-up')).toBeTruthy();
+    expect(screen.getByTestId('grid-node-identity').textContent).toBe('branch: bold-keen-brook');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Agent node actions' }));
+    const details = screen.getByTestId('grid-node-details-identity');
+    expect(details.textContent).toContain('branch: bold-keen-brook');
+    expect(details.textContent).toContain('/custom/worktrees/bold-keen-brook');
+    expect(details.textContent).toContain('base ref: origin/main');
+
+    fireEvent.click(screen.getByTestId('grid-node-details-identity-copy-branch'));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('bold-keen-brook'));
+    fireEvent.click(screen.getByTestId('grid-node-details-identity-copy-path'));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('/custom/worktrees/bold-keen-brook'));
+  });
+
+  it('root nodes keep branch metadata out of the title bar and expose a copyable repository root in details', async () => {
+    seedAgentNodes([NODE], NODE.id);
+    render(<GridNodeHeader nodeId={NODE.id} onBuildRun={() => {}} />);
+
+    const header = screen.getByTestId('grid-node-header');
+    expect(header.textContent).toContain(NODE.name);
+    expect(header.textContent).not.toContain('branch:');
+    expect(header.textContent).not.toContain('Repository root');
+    expect(screen.queryByTestId('grid-node-identity')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Agent node actions' }));
+    const details = screen.getByTestId('grid-node-details-identity');
+    expect(details.textContent).toContain('Repository root');
+    expect(details.textContent).toContain(NODE.path);
+    expect(details.textContent).toContain('base ref: main');
+    expect(details.textContent).not.toContain('branch:');
+
+    fireEvent.click(screen.getByTestId('grid-node-details-identity-copy-path'));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(NODE.path));
+  });
+});

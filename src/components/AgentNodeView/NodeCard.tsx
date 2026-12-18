@@ -18,6 +18,7 @@ import { useCircuitRunOverview } from '../Circuits/useCircuitRunOverview';
 import { overviewNeedsYou } from '../Circuits/runOverviewModel';
 import { overviewTabStatus } from './overviewTabStatus';
 import { openAgentNode } from '../../lib/focusAgentNode';
+import { nodeIdentity } from '../../lib/nodeIdentity';
 
 // Keep the utility terminal's second xterm registry out of the initial bundle.
 const BuildRunTerminal = lazy(() => import('../Terminal/BuildRunTerminal').then((m) => ({ default: m.BuildRunTerminal })));
@@ -248,7 +249,11 @@ function NodeCardView({ nodeId, memberIds: memberIdsProp, isActive, onActivate, 
               onRefresh={runOverview.refresh}
               onChanged={() => { void useAgentNodeStore.getState().fetchAgentNodes(); }}
               onOpenAgent={openAgent}
-              agentName={id => useAgentNodeStore.getState().nodesById[id]?.name ?? null} />
+              agentName={id => useAgentNodeStore.getState().nodesById[id]?.name ?? null}
+              agentIdentity={id => {
+                const record = useAgentNodeStore.getState().nodesById[id];
+                return record ? nodeIdentity(record) : null;
+              }} />
           </Suspense>
         ) : showingUtility && selectedUtilityMode ? (
           <Suspense fallback={<span className="p-2 text-text-muted">Loading terminal…</span>}>

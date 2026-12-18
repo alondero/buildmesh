@@ -10,6 +10,7 @@ import { ProviderIcon } from '../Providers/ProviderIcon';
 import { PinnedNodeMarker } from '../shared/PinIcon';
 import type { OverviewTabStatus } from './overviewTabStatus';
 import type { AgentNode } from '../../types/generated/AgentNode';
+import { nodeIdentity } from '../../lib/nodeIdentity';
 
 interface NodeActivityTabsProps {
   rootId: number;
@@ -61,6 +62,13 @@ export function NodeActivityTabs({ rootId, members, utilities, selectedId, showi
   const tabs: ActivityTab[] = overview && members[0]
     ? [{ key: 'overview', member: members[0], utility: false, overview: true, label: 'Overview' }, ...agentTabs]
     : agentTabs;
+  const memberIdentity = (member: AgentNode) => nodeIdentity(member);
+  const tabSecondary = (tab: ActivityTab) => {
+    if (tab.overview) return overview?.status?.detail ?? 'Where the circuit run is';
+    if (tab.label !== tab.member.name) return tab.member.name;
+    const identity = memberIdentity(tab.member);
+    return identity.isWorktree ? `branch: ${identity.worktreeSlug}` : tab.member.branch || tab.member.provider;
+  };
   const selectedIndex = overview?.selected
     ? 0
     : tabs.findIndex(tab => !tab.overview && tab.member.id === selectedId && tab.utility === showingUtility);
@@ -198,7 +206,7 @@ export function NodeActivityTabs({ rootId, members, utilities, selectedId, showi
               : 'text-text-secondary'
           }`}>
           <span aria-hidden="true" className={tab.utility || tab.overview ? 'text-text-muted' : getStatusConfig(tab.member.status).color}>{index === selectedIndex ? '✓' : tab.utility || tab.overview ? '›' : statusGlyph(tab.member.status)}</span>
-          <span className="min-w-0 flex-1"><span className="block font-medium text-text-primary">{tab.label}</span><span className="block truncate text-text-muted">{tab.overview ? overview?.status?.detail ?? 'Where the circuit run is' : tab.label === tab.member.name ? (tab.member.branch || tab.member.provider) : tab.member.name}</span></span>
+          <span className="min-w-0 flex-1"><span className="block font-medium text-text-primary">{tab.label}</span><span className="block truncate text-text-muted">{tabSecondary(tab)}</span></span>
           {showPin(tab) && <PinnedNodeMarker />}
           {tab.overview ? overview?.needsYou && <span className="text-micro text-status-warning">needs you</span>
             : !tab.utility && <span className="text-micro text-text-muted">{tab.member.status.replace(/_/g, ' ')}</span>}

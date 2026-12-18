@@ -154,6 +154,25 @@ describe('desktop sidebar hover card', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(500); });
     expect(screen.getByRole('tooltip').textContent).toContain("doesn't keep a transcript");
   });
+
+  it('shows the immutable branch slug and worktree path in the row hover details', async () => {
+    getNodeGlance.mockResolvedValue(running);
+    const renamed: AgentNode = {
+      ...node,
+      name: 'lanky-knotty-bank',
+      path: '/repos/demo',
+      branch: 'origin/main',
+      use_worktree: true,
+      worktree_name: 'upgraded-nipping-buzzard',
+      worktree_path: '/repos/demo/.worktrees/upgraded-nipping-buzzard',
+    };
+    render(<NodeItem node={renamed} meshColor={getMeshColor(3)} onSelectNode={() => {}} onDeleteNode={() => {}} />);
+    fireEvent.pointerEnter(row(), { pointerType: 'mouse' });
+    await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+    const identity = screen.getByTestId('node-glance-identity');
+    expect(identity.textContent).toContain('branch: upgraded-nipping-buzzard');
+    expect(identity.textContent).toContain('/repos/demo/.worktrees/upgraded-nipping-buzzard');
+  });
 });
 
 describe('phone node screen', () => {

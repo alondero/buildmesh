@@ -3,6 +3,7 @@ import { AgentNode, DiffHunk, DiffResult, diffFile, isAuthError } from "../api";
 import { AppBar, CenterNote, PulseDots } from "../ui";
 import { useAsyncEffect } from "../../hooks/useAsyncEffect";
 import { formatDiffBytes } from "../../components/Diff/diffFormat";
+import { nodeIdentity } from "../../lib/nodeIdentity";
 import { textSize } from "../textSize";
 
 type Props = {
@@ -25,6 +26,7 @@ export default function DiffScreen({
   const [error, setError] = useState<string | null>(null);
   const [includeLarge, setIncludeLarge] = useState(false);
   const [retryNonce, setRetryNonce] = useState(0);
+  const identity = nodeIdentity(node);
 
   useAsyncEffect((signal) => {
     diffFile(node.id, filePath, includeLarge)
@@ -47,6 +49,14 @@ export default function DiffScreen({
       <AppBar
         onBack={onBack}
         backTestId="diff-back"
+        subtitle={
+          <>
+            {node.name}
+            {identity.isWorktree && (
+              <span data-testid="diff-screen-branch"> · branch: {identity.worktreeSlug}</span>
+            )}
+          </>
+        }
         title={
           <span
             style={{

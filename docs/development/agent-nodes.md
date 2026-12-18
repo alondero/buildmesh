@@ -45,6 +45,27 @@ an SVG; `tests/integration/ui-shot-node-header.steps.mjs` measures the
 rendered boxes in Chromium at the labelled and icon-only tiers and fails
 when a glyph leaves the 12px box.
 
+### Node identity in live surfaces
+
+An Agent Node has two identities that must stay visible side by side. Its
+`name` is the mutable human title (the initial generated slug, a semantic
+automatic rename, or a manual rename). Its `worktree_name` is the immutable
+worktree directory and local branch created at spawn; a Root Node has no
+node-owned branch and works directly in the repository checkout. The base ref
+in `branch` is where a worktree was cut from, not a substitute branch name.
+
+`src/lib/nodeIdentity.ts` derives the shared identity shape, and live surfaces
+render the immutable slug as secondary metadata whenever it differs from the
+title: the card header, sidebar row and hover details, header details popover,
+Circuit Overview agent list, Agent Changes header, diff-overlay breadcrumb,
+Agent Run Record toolbar, and mobile Overview/Changes/Diff headers. Worktree branch slugs and worktree paths
+are copyable there, and the close/delete confirmation carries the same identity
+from the live node into `WorktreeClosePrompt`, so the confirmation names which
+branch will be removed even when the title was renamed. Archive rows use the same `branch: <slug>`
+vocabulary as live nodes. Root-node views say `Repository root` and expose the
+checkout path instead of inventing a branch. The UX does not rename or migrate
+existing worktrees or branches; that remains outside this contract.
+
 ### Refresh fences and event handling in the node store
 
 Stores coordinate by direct calls ([ADR 0069](../adr/0069-frontend-stores-coordinate-by-direct-calls.md)).

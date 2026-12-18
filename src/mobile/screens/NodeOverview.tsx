@@ -10,6 +10,9 @@ import { NodePullRequest } from './PullRequests';
 import { NodeCircuitRunPanel } from './CircuitRun';
 import { StartReview } from './StartReview';
 import { NodeGlancePanel } from '../components/NodeGlancePanel';
+import { textSize } from "../textSize";
+import { nodeIdentity } from '../../lib/nodeIdentity';
+import { writeTextToClipboard } from '../../lib/clipboard';
 
 export default function NodeOverview({
   node: initial,
@@ -153,6 +156,22 @@ export default function NodeOverview({
   const signalCapabilities = signalCapabilitiesForNode(node, providers);
   const limitedLiveStatus = hasLimitedLiveStatus(signalCapabilities);
   const status = getNodeStatusConfig(node, signalCapabilities);
+  const identity = nodeIdentity(node);
+  const copyStyle = {
+    marginLeft: 8,
+    padding: "2px 8px",
+    borderRadius: 6,
+    border: "1px solid var(--border)",
+    background: "transparent",
+    color: "var(--text-dim)",
+    fontSize: textSize(11),
+    cursor: "pointer",
+  } as const;
+  async function copyNodeValue(value: string, label: string) {
+    const copied = await writeTextToClipboard(value);
+    setControlError("");
+    setControlNotice(copied ? `${label} copied.` : `Couldn't copy ${label}.`);
+  }
   // The HTTP input endpoint caps the entire encoded JSON body at 1 KiB.
   const seq = `${draft.trim()}\r`;
   const fits = new TextEncoder().encode(JSON.stringify({ seq })).length <= 1024;
@@ -320,6 +339,62 @@ export default function NodeOverview({
           </>}
           <dt>Agent</dt>
           <dd>{node.launch_configuration?.name ?? node.provider}</dd>
+          {identity.isWorktree ? (
+            <>
+              <dt>Branch</dt>
+              <dd data-testid="node-overview-branch">
+                <span style={{ fontFamily: '"JetBrains Mono", "Fira Code", "Cascadia Code", "Consolas", monospace', wordBreak: "break-all" }}>
+                  {identity.worktreeSlug}
+                </span>
+                <button
+                  type="button"
+                  data-testid="node-overview-copy-branch"
+                  aria-label="Copy branch name"
+                  style={copyStyle}
+                  onClick={() => void copyNodeValue(identity.worktreeSlug ?? "", "Branch name")}
+                >
+                  Copy
+                </button>
+              </dd>
+              <dt>Worktree</dt>
+              <dd data-testid="node-overview-worktree">
+                <span style={{ fontFamily: '"JetBrains Mono", "Fira Code", "Cascadia Code", "Consolas", monospace', wordBreak: "break-all" }}>
+                  {identity.workingPath || "Path unavailable"}
+                </span>
+                {identity.workingPath && (
+                  <button
+                    type="button"
+                    data-testid="node-overview-copy-worktree"
+                    aria-label="Copy worktree path"
+                    style={copyStyle}
+                    onClick={() => void copyNodeValue(identity.workingPath, "Worktree path")}
+                  >
+                    Copy
+                  </button>
+                )}
+              </dd>
+            </>
+          ) : (
+            <>
+              <dt>Repository root</dt>
+              <dd data-testid="node-overview-root">
+                <span style={{ fontFamily: '"JetBrains Mono", "Fira Code", "Cascadia Code", "Consolas", monospace', wordBreak: "break-all" }}>
+                  {identity.workingPath || "Path unavailable"}
+                </span>
+                {identity.workingPath && (
+                  <button
+                    type="button"
+                    data-testid="node-overview-copy-root"
+                    aria-label="Copy repository path"
+                    style={copyStyle}
+                    onClick={() => void copyNodeValue(identity.workingPath, "Repository path")}
+                  >
+                    Copy
+                  </button>
+                )}
+              </dd>
+            </>
+          )}
           <dt>Base reference</dt>
           <dd>{node.branch || "No reference reported"}</dd>
         </dl>
@@ -416,6 +491,21 @@ export default function NodeOverview({
                 <p id="close-agent-title">
                   <strong>Close {node.name}?</strong>
                 </p>
+                {identity.isWorktree && identity.displayDiffersFromSlug && (
+                  <div data-testid="close-agent-identity" style={{ fontSize: textSize(12), color: "var(--text-dim)" }}>
+                    <p style={{ margin: "4px 0" }}>
+                      branch:{" "}
+                      <span style={{ fontFamily: '"JetBrains Mono", "Fira Code", "Cascadia Code", "Consolas", monospace', wordBreak: "break-all" }}>
+                        {identity.worktreeSlug}
+                      </span>
+                    </p>
+                    {identity.workingPath && (
+                      <p style={{ margin: "4px 0", fontFamily: '"JetBrains Mono", "Fira Code", "Cascadia Code", "Consolas", monospace', wordBreak: "break-all" }}>
+                        {identity.workingPath}
+                      </p>
+                    )}
+                  </div>
+                )}
                 <p id="close-agent-text">
                   Stop this agent and remove it from Work? Its worktree and files will be kept.
                 </p>
