@@ -1885,6 +1885,45 @@ fn reader_pool_stats_report_saturation_and_lease_length() {
     );
 }
 
+#[test]
+fn reader_pool_stats_report_recent_lease_p99() {
+    let temp = tempfile::tempdir().unwrap();
+    let db_path = temp.path().join("reader-lease-p99.db");
+    let writer = rusqlite::Connection::open(&db_path).unwrap();
+    super::apply_connection_pragmas(&writer, false).unwrap();
+    writer
+        .execute("CREATE TABLE probe (value INTEGER NOT NULL)", [])
+        .unwrap();
+    let manual = ManualClock::new();
+    let readers = super::ReaderPool::open_sized_with_clock(
+        &db_path,
+        super::READER_POOL_SIZE,
+        super::READER_CHECKOUT_TIMEOUT,
+        manual.clock.clone(),
+    )
+    .unwrap();
+    let mut millis = 0;
+    for index in 0..100 {
+        let reader = readers.checkout().unwrap();
+        millis += if index == 50 { 150 } else { 10 };
+        manual.advance_to(millis);
+        drop(reader);
+    }
+    assert_eq!(readers.stats().lease_p99_ms, 10);
+    let reader = readers.checkout().unwrap();
+    millis += 150;
+    manual.advance_to(millis);
+    drop(reader);
+    assert_eq!(readers.stats().lease_p99_ms, 150);
+    for _ in 0..super::LEASE_SAMPLE_CAPACITY {
+        let reader = readers.checkout().unwrap();
+        millis += 10;
+        manual.advance_to(millis);
+        drop(reader);
+    }
+    assert_eq!(readers.stats().lease_p99_ms, 10);
+}
+
 /// Issue #1533: the queueing time before a reader is handed out is **wait**
 /// time, not lease time.
 ///

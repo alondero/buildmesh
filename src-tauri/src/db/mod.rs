@@ -202,6 +202,8 @@ const READER_POOL_SIZE: usize = 8;
 // an *absolute* deadline — see [`ReaderPool::checkout`] — so a spurious
 // wakeup cannot hand the caller a fresh timeout.
 const READER_CHECKOUT_TIMEOUT: Duration = Duration::from_secs(1);
+const LEASE_SAMPLE_CAPACITY: usize = 1024;
+const EMPTY_LEASE_SAMPLE: u64 = u64::MAX;
 static INIT_LOCK: Mutex<()> = Mutex::new(());
 
 struct Database {
@@ -246,7 +248,6 @@ fn system_clock() -> PoolClock {
 /// Plain atomics on purpose: the diagnostics sampler reads them from its own
 /// thread while the pool is serving checkouts, and a counter that needed the
 /// pool's mutex would make the observer part of the contention it measures.
-#[derive(Default)]
 struct PoolCounters {
     /// Readers currently checked out.
     in_use: AtomicU64,
@@ -258,6 +259,48 @@ struct PoolCounters {
     longest_wait_ms: AtomicU64,
     /// Longest time a reader was held.
     longest_lease_ms: AtomicU64,
+    lease_samples: [AtomicU64; LEASE_SAMPLE_CAPACITY],
+    lease_sample_next: AtomicU64,
+}
+
+impl Default for PoolCounters {
+    fn default() -> Self {
+        Self {
+            in_use: AtomicU64::new(0),
+            checkouts: AtomicU64::new(0),
+            timeouts: AtomicU64::new(0),
+            longest_wait_ms: AtomicU64::new(0),
+            longest_lease_ms: AtomicU64::new(0),
+            lease_samples: std::array::from_fn(|_| AtomicU64::new(EMPTY_LEASE_SAMPLE)),
+            lease_sample_next: AtomicU64::new(0),
+        }
+    }
+}
+
+impl PoolCounters {
+    fn record_lease(&self, held: Duration) {
+        let millis = u64::try_from(held.as_millis())
+            .unwrap_or(u64::MAX - 1)
+            .min(u64::MAX - 1);
+        let index = (self.lease_sample_next.fetch_add(1, Ordering::Relaxed) as usize)
+            % LEASE_SAMPLE_CAPACITY;
+        self.lease_samples[index].store(millis, Ordering::Relaxed);
+    }
+
+    fn recent_lease_p99_ms(&self) -> u64 {
+        let mut samples: Vec<u64> = self
+            .lease_samples
+            .iter()
+            .map(|sample| sample.load(Ordering::Relaxed))
+            .filter(|millis| *millis != EMPTY_LEASE_SAMPLE)
+            .collect();
+        if samples.is_empty() {
+            return 0;
+        }
+        samples.sort_unstable();
+        let rank = (samples.len() * 99).div_ceil(100);
+        samples[rank.saturating_sub(1).min(samples.len() - 1)]
+    }
 }
 
 /// What the user is told when a read could not get a database connection.
@@ -423,6 +466,7 @@ impl ReaderPool {
             timeouts: self.counters.timeouts.load(Ordering::Relaxed),
             longest_wait_ms: self.counters.longest_wait_ms.load(Ordering::Relaxed),
             longest_lease_ms: self.counters.longest_lease_ms.load(Ordering::Relaxed),
+            lease_p99_ms: self.counters.recent_lease_p99_ms(),
         }
     }
 }
@@ -443,6 +487,7 @@ pub struct ReaderPoolStats {
     pub longest_wait_ms: u64,
     /// Longest time a reader was held.
     pub longest_lease_ms: u64,
+    pub lease_p99_ms: u64,
 }
 
 pub struct ReadConnection<'a> {
@@ -476,6 +521,7 @@ impl Drop for ReadConnection<'_> {
                 .counters
                 .longest_lease_ms
                 .fetch_max(held.as_millis() as u64, Ordering::Relaxed);
+            self.pool.counters.record_lease(held);
             let conn = if conn.is_autocommit() {
                 conn
             } else {

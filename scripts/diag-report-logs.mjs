@@ -5,9 +5,16 @@ const HOUR = 60 * MINUTE;
 export const defaults = {
   rendererInputP90Ms: 50,
   rendererSustainedSeconds: 600,
+  compositorCpuPercent: 50,
+  compositorSustainedSeconds: 600,
+  nativeThreadCpuPercent: 50,
+  nativeThreadSustainedSeconds: 1800,
   rendererGapSeconds: 30,
   poolCheckoutsPerSecond: 200,
+  dbLeaseP99Ms: 100,
   poolSustainedSeconds: 600,
+  childKindGrowth: 10,
+  childKindGrowthHours: 1,
   logBytesPerMinute: 1_000_000,
   logRepeatsPerHour: 1000,
   syncFailures: 10,
@@ -59,6 +66,50 @@ function blockField(line, key) {
   const start = index + key.length + 2;
   const end = line.indexOf(' ', start);
   return line.slice(start, end === -1 ? undefined : end);
+}
+
+function detailPoint(point, text) {
+  const space = point.line.indexOf(' ');
+  return { ...point, line: `${point.line.slice(0, space)} ${text}` };
+}
+
+function compositorPercent(block) {
+  if (!block || block === 'na') return NaN;
+  let percent = NaN;
+  for (const entry of block.split(',')) {
+    if (!entry.startsWith('renderer@')) continue;
+    const value = numberField(entry, 'Compositor:', '/');
+    if (Number.isFinite(value) && !(value <= percent)) percent = value;
+  }
+  return percent;
+}
+
+function threadPercents(block) {
+  const threads = new Map();
+  if (!block || block === 'na') return threads;
+  for (const entry of block.split(',')) {
+    const separator = entry.indexOf(':pct:');
+    if (separator === -1) continue;
+    const identity = entry.slice(0, separator);
+    const at = identity.indexOf('@');
+    const name = at === -1 ? identity : identity.slice(0, at);
+    if (name === 'unnamed') continue;
+    const percent = numberField(entry.slice(separator + 1), 'pct:', '/');
+    if (!Number.isFinite(percent)) continue;
+    threads.set(identity, { name, percent, entry });
+  }
+  return threads;
+}
+
+function childKindCounts(block) {
+  if (!block || block === 'na') return null;
+  const counts = {};
+  for (const kind of ['git', 'pty', 'shell', 'agent', 'webview', 'other']) {
+    const value = numberField(block, `${kind}:`, '/');
+    if (!Number.isFinite(value)) return null;
+    counts[kind] = value;
+  }
+  return counts;
 }
 
 class TimeWindow {
@@ -133,6 +184,35 @@ function sustained(threshold, seconds, record) {
   };
 }
 
+function episode(threshold, record) {
+  let first;
+  let peak;
+  let last;
+  let measured;
+  const flush = () => {
+    if (first) record(measured, first, last, [first, peak, last]);
+    first = peak = last = undefined;
+  };
+  return {
+    observe(value, point) {
+      if (!(value > threshold)) {
+        flush();
+        return;
+      }
+      if (!first) {
+        first = point;
+        measured = value;
+        peak = point;
+      } else if (value > measured) {
+        measured = value;
+        peak = point;
+      }
+      last = point;
+    },
+    flush,
+  };
+}
+
 function syncFailure(message) {
   const match = /^pool_worker: background sync for mesh (\d+) (.+)$/.exec(message);
   if (!match) return null;
@@ -184,6 +264,110 @@ export function collectLogAnomalies({ since, now, thresholds: t }, pendingRuns) 
       ...duration,
     });
   });
+  const compositorCpu = sustained(t.compositorCpuPercent, t.compositorSustainedSeconds, (value, first, last, points, duration) => {
+    save({
+      ...finding('compositor-cpu', 1, 'Renderer Compositor CPU', value,
+        t.compositorCpuPercent, '% CPU', first, last, 'src/lib/diagnostics/rendererRecovery.ts', points),
+      ...duration,
+    });
+  });
+  const leaseP99 = episode(t.dbLeaseP99Ms, (value, first, last, points) => {
+    save(finding('db-lease-p99', 6, 'Database reader lease p99', value,
+      t.dbLeaseP99Ms, 'ms', first, last, 'src-tauri/src/db/mod.rs', points));
+  });
+  const threads = new Map();
+  const childTrackers = new Map();
+  let childPty;
+  let childBaseline;
+
+  function flushThreads() {
+    for (const tracker of threads.values()) tracker.flush();
+    threads.clear();
+  }
+
+  function flushChildGrowth() {
+    for (const tracker of childTrackers.values()) tracker.flush();
+    childTrackers.clear();
+    childBaseline = undefined;
+    childPty = undefined;
+  }
+
+  function resetStretches() {
+    compositorCpu.flush();
+    leaseP99.flush();
+    flushThreads();
+    flushChildGrowth();
+  }
+
+  function observeThreads(values, point) {
+    for (const [key, tracker] of threads) {
+      if (values.has(key)) continue;
+      tracker.flush();
+      threads.delete(key);
+    }
+    for (const [key, value] of values) {
+      const evidencePoint = detailPoint(point, `DIAG thread_cpu=${value.entry}`);
+      if (!(value.percent > t.nativeThreadCpuPercent)) {
+        const tracker = threads.get(key);
+        if (tracker) {
+          tracker.flush();
+          threads.delete(key);
+        }
+        continue;
+      }
+      let tracker = threads.get(key);
+      if (!tracker) {
+        const name = value.name;
+        tracker = sustained(t.nativeThreadCpuPercent, t.nativeThreadSustainedSeconds, (measured, first, last, points, duration) => {
+          save({
+            ...finding('native-thread-cpu', 6, `Native thread ${name} CPU`, measured,
+              t.nativeThreadCpuPercent, '% CPU', first, last, 'src-tauri/src/', points),
+            ...duration,
+          }, `native-thread:${key}`);
+        });
+        threads.set(key, tracker);
+      }
+      tracker.observe(value.percent, evidencePoint);
+    }
+  }
+
+  function observeChildGrowth(counts, pty, block, point) {
+    if (!counts || !Number.isFinite(pty)) {
+      flushChildGrowth();
+      return;
+    }
+    if (childBaseline === undefined || pty !== childPty) {
+      flushChildGrowth();
+      childPty = pty;
+      childBaseline = { ...counts };
+      return;
+    }
+    const evidencePoint = detailPoint(point, `DIAG pty=${pty} child_kinds=${block}`);
+    for (const [kind, count] of Object.entries(counts)) {
+      if (kind === 'pty') continue;
+      if (count < childBaseline[kind]) childBaseline[kind] = count;
+      const excess = count - childBaseline[kind];
+      let tracker = childTrackers.get(kind);
+      if (!(excess > t.childKindGrowth)) {
+        if (tracker) {
+          tracker.flush();
+          childTrackers.delete(kind);
+        }
+        continue;
+      }
+      if (!tracker) {
+        tracker = sustained(t.childKindGrowth, t.childKindGrowthHours * HOUR / SECOND, (measured, first, last, points, duration) => {
+          save({
+            ...finding('child-kind-growth', 6, `Child processes of kind ${kind} growing`, measured,
+              t.childKindGrowth, 'extra processes', first, last, 'src-tauri/src/agent/process/', points),
+            ...duration,
+          }, `child-kind:${kind}`);
+        });
+        childTrackers.set(kind, tracker);
+      }
+      tracker.observe(excess, evidencePoint);
+    }
+  }
 
   function collectEvent(id, title, point, startingPoint, priority) {
     if (point.time < since) return;
@@ -220,6 +404,7 @@ export function collectLogAnomalies({ since, now, thresholds: t }, pendingRuns) 
       gapSeconds = Math.max(t.diagGapSeconds, 3 * (cadence || 0) / SECOND);
       poolRate.flush();
       timeoutBurst = new TimeWindow(t.gitTimeoutWindowSeconds * SECOND);
+      resetStretches();
       return;
     }
     const uptime = numberField(body, 'uptime_s=');
@@ -240,6 +425,7 @@ export function collectLogAnomalies({ since, now, thresholds: t }, pendingRuns) 
     if (!previous || restarted || elapsed > gapSeconds || previous.time < since) {
       poolRate.flush();
       timeoutBurst = new TimeWindow(t.gitTimeoutWindowSeconds * SECOND);
+      resetStretches();
       return;
     }
     poolRate.observe((point.checkouts - previous.checkouts) / elapsed, point, previous);
@@ -252,6 +438,15 @@ export function collectLogAnomalies({ since, now, thresholds: t }, pendingRuns) 
           t.gitTimeoutsPerWindow, `timeouts/${t.gitTimeoutWindowSeconds}s`, timeoutBurst.first, point, native));
       }
     }
+    const webviewBlock = blockField(body, 'webview_cpu');
+    compositorCpu.observe(compositorPercent(webviewBlock),
+      detailPoint(point, `DIAG webview_cpu=${webviewBlock ?? 'na'}`));
+    const dbPool = blockField(body, 'db_pool');
+    leaseP99.observe(numberField(dbPool, 'lease_p99_ms:', '/'),
+      detailPoint(point, `DIAG db_pool=${dbPool ?? 'off'}`));
+    observeThreads(threadPercents(blockField(body, 'thread_cpu')), point);
+    const childBlock = blockField(body, 'child_kinds');
+    observeChildGrowth(childKindCounts(childBlock), numberField(body, 'pty='), childBlock ?? 'na', point);
   }
 
   function saveRepeat(body, group) {
@@ -387,6 +582,7 @@ export function collectLogAnomalies({ since, now, thresholds: t }, pendingRuns) 
     sources: { 'diagnostics.log': readLine, 'renderer-diagnostics.log': readLine, 'buildmesh.log': readLine },
     finish() {
       poolRate.flush();
+      resetStretches();
       for (const [body, group] of messages) saveRepeat(body, group);
       if (growthPeak) {
         save(finding('log-growth', 7, 'Buildmesh log growth', growthPeak.value, t.logBytesPerMinute,

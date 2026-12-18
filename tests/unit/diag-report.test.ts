@@ -14,6 +14,14 @@ const stamp = (clock: string) => `2026-11-19T${clock}.000Z`;
 const traced = (time: string, target: string, message: string) => `${time}  INFO ${target}: ${message}\n`;
 const diag = (time: string, uptime: number, checkouts: number, timeouts = 0) =>
   `${time} DIAG uptime_s=${uptime} child_procs=7 pty=1 git_timeouts=${timeouts} db_pool=use:1/avail:5/checkouts:${checkouts}/timeouts:0/wait_ms:75/lease_ms:310\n`;
+const nativeDiag = (time: string, options: {
+  uptime: number;
+  leaseP99?: number;
+  pty?: number;
+  childKinds?: string;
+  threads?: string;
+  webview?: string;
+}) => `${time} DIAG uptime_s=${options.uptime} rss_mb=100 priv_mb=50 handles=100 threads=20 child_procs=10 watchers=0 pty=${options.pty ?? 2} pty_qmsg=0 pty_qbytes=0 git_changed=0(+0/0.0ps) bg_sync=att:0/adv:0/fail_perm:0/fail_trans:0/fail_timeout:0/fail_net:0/last_ms:0 git_timeouts=0 db_pool=use:0/avail:8/checkouts:10/timeouts:0/wait_ms:0/lease_ms:10/lease_p99_ms:${options.leaseP99 ?? 5} webview2_failures=0 log_bytes_per_min=0 child_kinds=${options.childKinds ?? 'git:0/pty:4/shell:1/agent:2/webview:2/other:20'} thread_cpu=${options.threads ?? 'circuit-worker@42:pct:1.0/cpu_s:10.0,unnamed:pct:99.0/cpu_s:1.0'} webview_cpu=${options.webview ?? 'browser@10:pct:2.0/rss_mb:10,renderer@11:pct:20.0/rss_mb:20/Compositor:2.0/CrRendererMain:5.0'}\n`;
 
 let directory: string;
 
@@ -297,5 +305,79 @@ describe('diag:report CLI', () => {
       db.close();
     }
     expect(report().anomalies).toEqual([]);
+  });
+
+  it('reports sustained compositor CPU, named native thread CPU, lease p99 and child-kind growth', () => {
+    const thresholds = join(directory, 'thresholds.json');
+    writeFileSync(thresholds, JSON.stringify({
+      compositorSustainedSeconds: 20,
+      nativeThreadSustainedSeconds: 15,
+      childKindGrowthHours: 0.01,
+    }));
+    const start = Date.parse(stamp('08:00:00'));
+    const lines = [`${stamp('08:00:00')} DIAG session_start git_sha=123 interval_ms=5000\n`];
+    for (let index = 1; index <= 22; index += 1) {
+      const hot = index >= 4;
+      lines.push(nativeDiag(new Date(start + index * 10_000).toISOString(), {
+        uptime: index * 10,
+        leaseP99: hot ? 120 : 5,
+        childKinds: `git:0/pty:4/shell:1/agent:2/webview:2/other:${hot ? 35 : 20}`,
+        threads: `circuit-worker@42:pct:${hot ? 70 : 1.0}/cpu_s:10.0,unnamed:pct:99.0/cpu_s:1.0`,
+        webview: `browser@10:pct:2.0/rss_mb:10,renderer@11:pct:20.0/rss_mb:20/Compositor:${hot ? 60 : 2.0}/CrRendererMain:5.0`,
+      }));
+    }
+    log('diagnostics.log', lines.join(''));
+    const { anomalies } = report('--thresholds', thresholds);
+    expect(anomalies).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        id: 'compositor-cpu', title: 'Renderer Compositor CPU', measured: 60, threshold: 50,
+        firstSeen: stamp('08:00:40'), lastSeen: stamp('08:03:40'),
+        evidence: [expect.stringContaining('Compositor:60'), expect.stringContaining('Compositor:60')],
+      }),
+      expect.objectContaining({
+        id: 'native-thread-cpu', title: 'Native thread circuit-worker CPU', measured: 70, threshold: 50,
+        firstSeen: stamp('08:00:40'), lastSeen: stamp('08:03:40'),
+        evidence: [expect.stringContaining('thread_cpu=circuit-worker@42:pct:70'), expect.stringContaining('pct:70')],
+      }),
+      expect.objectContaining({
+        id: 'db-lease-p99', title: 'Database reader lease p99', measured: 120, threshold: 100,
+        firstSeen: stamp('08:00:40'), lastSeen: stamp('08:03:40'),
+        evidence: [expect.stringContaining('lease_p99_ms:120'), expect.stringContaining('lease_p99_ms:120')],
+      }),
+      expect.objectContaining({
+        id: 'child-kind-growth', title: 'Child processes of kind other growing', measured: 15, threshold: 10,
+        firstSeen: stamp('08:00:40'), lastSeen: stamp('08:03:40'), durationSeconds: 180, durationThresholdSeconds: 36,
+        evidence: [
+          expect.stringContaining('pty=2 child_kinds=git:0/pty:4/shell:1/agent:2/webview:2/other:35'),
+          expect.stringContaining('pty=2 child_kinds=git:0/pty:4/shell:1/agent:2/webview:2/other:35'),
+        ],
+      }),
+    ]));
+    expect(anomalies).toHaveLength(4);
+  });
+
+  it('ignores brief native resource spikes and resets child growth when a PTY session opens', () => {
+    const thresholds = join(directory, 'thresholds.json');
+    writeFileSync(thresholds, JSON.stringify({
+      compositorSustainedSeconds: 20,
+      nativeThreadSustainedSeconds: 15,
+      childKindGrowthHours: 0.01,
+    }));
+    const start = Date.parse(stamp('08:00:00'));
+    const lines = [`${stamp('08:00:00')} DIAG session_start git_sha=123 interval_ms=5000\n`];
+    for (let index = 1; index <= 9; index += 1) {
+      const spike = index === 3 || index === 4;
+      const newPty = index >= 5;
+      lines.push(nativeDiag(new Date(start + index * 10_000).toISOString(), {
+        uptime: index * 10,
+        pty: newPty ? 3 : 2,
+        leaseP99: 5,
+        childKinds: `git:0/pty:4/shell:1/agent:2/webview:2/other:${spike || newPty ? 35 : 20}`,
+        threads: `circuit-worker@42:pct:${spike ? 80 : 1.0}/cpu_s:10.0`,
+        webview: `renderer@11:pct:20.0/rss_mb:20/Compositor:${spike ? 60 : 2.0}/CrRendererMain:5.0`,
+      }));
+    }
+    log('diagnostics.log', lines.join(''));
+    expect(report('--thresholds', thresholds).anomalies).toEqual([]);
   });
 });

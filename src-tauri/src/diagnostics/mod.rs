@@ -360,13 +360,14 @@ fn format_line(s: &Sample) -> String {
     // than as a healthy pool of zeroes.
     let db_pool = match s.db_pool {
         Some(pool) => format!(
-            "use:{}/avail:{}/checkouts:{}/timeouts:{}/wait_ms:{}/lease_ms:{}",
+            "use:{}/avail:{}/checkouts:{}/timeouts:{}/wait_ms:{}/lease_ms:{}/lease_p99_ms:{}",
             pool.in_use,
             pool.available,
             pool.checkouts,
             pool.timeouts,
             pool.longest_wait_ms,
-            pool.longest_lease_ms
+            pool.longest_lease_ms,
+            pool.lease_p99_ms
         ),
         None => "off".to_string(),
     };

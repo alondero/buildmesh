@@ -88,6 +88,7 @@ fn sample_fixture() -> Sample {
             timeouts: 1,
             longest_wait_ms: 980,
             longest_lease_ms: 1_250,
+            lease_p99_ms: 420,
         }),
     }
 }
@@ -144,7 +145,7 @@ fn format_line_renders_expected_fields() {
     // Issue #1533: the reader pool's saturation is on the line, so a pool
     // exhaustion that used to kill the app is diagnosable after the fact.
     assert!(
-        line.contains("db_pool=use:3/avail:5/checkouts:412/timeouts:1/wait_ms:980/lease_ms:1250"),
+        line.contains("db_pool=use:3/avail:5/checkouts:412/timeouts:1/wait_ms:980/lease_ms:1250/lease_p99_ms:420"),
         "pool saturation on the DIAG line: {line}"
     );
     assert!(line.contains("child_kinds=git:2/pty:1/shell:1/agent:1/webview:2/other:1"));
