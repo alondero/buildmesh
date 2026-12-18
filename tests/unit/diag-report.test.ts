@@ -356,6 +356,57 @@ describe('diag:report CLI', () => {
     expect(anomalies).toHaveLength(4);
   });
 
+  it('observes the first native sample and samples on gap and restart boundaries', () => {
+    log('diagnostics.log', [
+      `${stamp('08:00:00')} DIAG session_start git_sha=123 interval_ms=5000\n`,
+      nativeDiag(stamp('08:00:05'), { uptime: 5, leaseP99: 140 }),
+      nativeDiag(stamp('08:00:10'), { uptime: 10, leaseP99: 5 }),
+      nativeDiag(stamp('08:01:10'), { uptime: 70, leaseP99: 160 }),
+      nativeDiag(stamp('08:01:15'), { uptime: 75, leaseP99: 5 }),
+    ].join(''));
+    const { anomalies } = report();
+    expect(anomalies).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        id: 'db-lease-p99', measured: 160, firstSeen: stamp('08:01:10'), lastSeen: stamp('08:01:10'),
+      }),
+    ]));
+
+    log('diagnostics.log', [
+      `${stamp('08:10:00')} DIAG session_start git_sha=123 interval_ms=5000\n`,
+      nativeDiag(stamp('08:10:05'), { uptime: 5, leaseP99: 140 }),
+      nativeDiag(stamp('08:10:10'), { uptime: 10, leaseP99: 5 }),
+    ].join(''));
+    expect(report().anomalies).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        id: 'db-lease-p99', measured: 140, firstSeen: stamp('08:10:05'), lastSeen: stamp('08:10:05'),
+      }),
+    ]));
+
+    log('diagnostics.log', [
+      `${stamp('08:20:00')} DIAG session_start git_sha=123 interval_ms=5000\n`,
+      nativeDiag(stamp('08:20:05'), { uptime: 100, leaseP99: 5 }),
+      nativeDiag(stamp('08:20:10'), { uptime: 105, leaseP99: 5 }),
+      nativeDiag(stamp('08:20:15'), { uptime: 5, leaseP99: 180 }),
+      nativeDiag(stamp('08:20:20'), { uptime: 10, leaseP99: 5 }),
+    ].join(''));
+    expect(report().anomalies).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        id: 'db-lease-p99', measured: 180, firstSeen: stamp('08:20:15'), lastSeen: stamp('08:20:15'),
+      }),
+    ]));
+  });
+
+  it('ignores native samples before the log lookback', () => {
+    log('diagnostics.log', [
+      `${stamp('09:05:40')} DIAG session_start git_sha=123 interval_ms=5000\n`,
+      nativeDiag(stamp('09:05:45'), { uptime: 5, leaseP99: 5 }),
+      nativeDiag(stamp('09:05:50'), { uptime: 10, leaseP99: 150 }),
+      nativeDiag(stamp('09:06:05'), { uptime: 15, leaseP99: 5 }),
+      nativeDiag(stamp('09:06:10'), { uptime: 20, leaseP99: 5 }),
+    ].join(''));
+    expect(report('--since', '10m').anomalies).toEqual([]);
+  });
+
   it('ignores brief native resource spikes and resets child growth when a PTY session opens', () => {
     const thresholds = join(directory, 'thresholds.json');
     writeFileSync(thresholds, JSON.stringify({

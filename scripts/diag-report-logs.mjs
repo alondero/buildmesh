@@ -426,18 +426,19 @@ export function collectLogAnomalies({ since, now, thresholds: t }, pendingRuns) 
       poolRate.flush();
       timeoutBurst = new TimeWindow(t.gitTimeoutWindowSeconds * SECOND);
       resetStretches();
-      return;
-    }
-    poolRate.observe((point.checkouts - previous.checkouts) / elapsed, point, previous);
-    const delta = point.timeouts - previous.timeouts;
-    if (delta < 0) timeoutBurst = new TimeWindow(t.gitTimeoutWindowSeconds * SECOND);
-    if (delta > 0) {
-      timeoutBurst.add(point, delta);
-      if (timeoutBurst.total > t.gitTimeoutsPerWindow) {
-        save(finding('git-timeouts', 7, 'Git subprocess timeout burst', timeoutBurst.total,
-          t.gitTimeoutsPerWindow, `timeouts/${t.gitTimeoutWindowSeconds}s`, timeoutBurst.first, point, native));
+    } else {
+      poolRate.observe((point.checkouts - previous.checkouts) / elapsed, point, previous);
+      const delta = point.timeouts - previous.timeouts;
+      if (delta < 0) timeoutBurst = new TimeWindow(t.gitTimeoutWindowSeconds * SECOND);
+      if (delta > 0) {
+        timeoutBurst.add(point, delta);
+        if (timeoutBurst.total > t.gitTimeoutsPerWindow) {
+          save(finding('git-timeouts', 7, 'Git subprocess timeout burst', timeoutBurst.total,
+            t.gitTimeoutsPerWindow, `timeouts/${t.gitTimeoutWindowSeconds}s`, timeoutBurst.first, point, native));
+        }
       }
     }
+    if (point.time < since) return;
     const webviewBlock = blockField(body, 'webview_cpu');
     compositorCpu.observe(compositorPercent(webviewBlock),
       detailPoint(point, `DIAG webview_cpu=${webviewBlock ?? 'na'}`));
