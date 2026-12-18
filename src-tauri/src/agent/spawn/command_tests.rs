@@ -534,7 +534,14 @@ fn mcode_spawn_validates_final_model_for_fresh_and_resumed_sessions() {
                 resume_cause: crate::agent::spawn::ResumeCause::Explicit,
             })
             .unwrap();
-            if runtime == EnvType::Wsl {
+            if runtime == EnvType::WindowsInterop || (runtime == EnvType::Windows && cfg!(windows))
+            {
+                let launch = rendered_spawn_command(&command);
+                assert!(
+                    launch.contains(r#""--model" "custom_provider:local/MiniMax-M3#variant""#),
+                    "{runtime:?}: {launch}"
+                );
+            } else {
                 let argv: Vec<_> = command
                     .get_argv()
                     .iter()
@@ -544,12 +551,6 @@ fn mcode_spawn_validates_final_model_for_fresh_and_resumed_sessions() {
                     argv.windows(2)
                         .any(|pair| pair == ["--model", "custom_provider:local/MiniMax-M3#variant"]),
                     "{runtime:?}: {argv:?}"
-                );
-            } else {
-                let launch = rendered_spawn_command(&command);
-                assert!(
-                    launch.contains(r#""--model" "custom_provider:local/MiniMax-M3#variant""#),
-                    "{runtime:?}: {launch}"
                 );
             }
 
