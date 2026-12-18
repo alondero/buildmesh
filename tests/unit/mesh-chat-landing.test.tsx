@@ -147,7 +147,7 @@ beforeEach(() => {
   openUrl.mockReset().mockResolvedValue(undefined);
   useMeshStore.setState({ meshes: [mesh], meshesById: new Map([[1, mesh]]), selectedMeshId: 1 });
   useCompanionStore.setState({ task: null, visible: false, starting: false, error: null });
-  useMeshRooms.setState({ rooms: {}, readAt: {}, openPrs: {} });
+  useMeshRooms.setState({ rooms: {}, readAt: {}, memberReadAt: {}, openPrs: {} });
   updateComposer(1, { draft: '', sending: false, error: '' });
   useUIStore.setState({ viewMode: 'chat', lastNonSingleMode: 'mesh' });
   seedAgentNodes(nodes());
@@ -295,7 +295,84 @@ describe('team roster', () => {
     const row = within(team).getByTestId('chat-roster-node-2');
     expect(within(row).getByText('Done')).toBeTruthy();
     expect((await within(row).findByRole('link', { name: /PR #42/ })).getAttribute('href')).toBe(`${REPO}/pull/42`);
-    expect(within(team).getByRole('button', { name: 'Conversation with shell' })).toBeTruthy();
+    expect(within(team).queryByRole('button', { name: 'Conversation with shell' })).toBeNull();
+    const shellRow = within(team).getByTestId('chat-roster-node-4');
+    expect(within(shellRow).getByText('Terminal')).toBeTruthy();
+    expect(within(shellRow).getByText(', cannot receive messages.')).toBeTruthy();
+    expect(within(shellRow).getByRole('button', { name: 'Open shell terminal' })).toBeTruthy();
+    expect(shellRow.querySelector('[title]')?.getAttribute('title')).toContain('Terminal nodes cannot receive messages.');
+  });
+
+  it('shows unread counts per member and clears each when that member conversation is read', async () => {
+    markRoomRead(1, 1000);
+    render(<MeshChat />);
+    const team = screen.getByRole('complementary', { name: 'Mesh team' });
+    const scroller = log();
+    Object.defineProperties(scroller, {
+      scrollHeight: { configurable: true, value: 2000 }, clientHeight: { configurable: true, value: 400 },
+      scrollTop: { configurable: true, writable: true, value: 0 },
+    });
+    fireEvent.scroll(scroller);
+    await act(async () => {
+      const at = Date.now();
+      await postMessage(1, { id: 'n2-new', at, author: 'fix-terminal-blank', nodeId: 2, kind: 'node', event: 'transcript', text: 'New from node 2' });
+      await postMessage(1, { id: 'n3-new', at: at + 1, author: 'diff-panel-refactor', nodeId: 3, kind: 'node', event: 'transcript', text: 'New from node 3' });
+      await postMessage(1, { id: 'companion-new', at: at + 2, author: 'Companion', kind: 'assistant', text: 'Companion update' });
+    });
+    expect(within(team).getByTestId('chat-roster-unread-2').textContent).toBe('1');
+    expect(within(team).getByTestId('chat-roster-unread-3').textContent).toBe('1');
+    expect(within(team).getByTestId('chat-roster-unread-companion').textContent).toBe('1');
+    expect(within(team).getByRole('button', { name: 'Conversation with fix-terminal-blank, 1 unread' })).toBeTruthy();
+
+    fireEvent.click(within(team).getByRole('button', { name: 'Conversation with fix-terminal-blank, 1 unread' }));
+    scroller.scrollTop = 1600;
+    fireEvent.scroll(scroller);
+    await waitFor(() => expect(within(team).queryByTestId('chat-roster-unread-2')).toBeNull());
+    expect(within(team).getByTestId('chat-roster-unread-3').textContent).toBe('1');
+    expect(within(team).getByTestId('chat-roster-unread-companion').textContent).toBe('1');
+
+    fireEvent.click(within(team).getByRole('button', { name: 'Conversation with diff-panel-refactor, 1 unread' }));
+    await waitFor(() => expect(within(team).queryByTestId('chat-roster-unread-3')).toBeNull());
+    expect(within(team).getByTestId('chat-roster-unread-companion').textContent).toBe('1');
+
+    fireEvent.click(within(team).getByRole('button', { name: 'Conversation with Companion, 1 unread' }));
+    await waitFor(() => expect(within(team).queryByTestId('chat-roster-unread-companion')).toBeNull());
+  });
+
+  it('opens the node conversation with the sent message and reply after sending from Needs you', async () => {
+    watch();
+    render(<MeshChat />);
+    fireEvent.click(screen.getByRole('tab', { name: /Needs you/ }));
+    expect(screen.getByRole('tab', { name: /Needs you/ }).getAttribute('aria-selected')).toBe('true');
+    fireEvent.change(inputBox(), { target: { value: '@diff-panel-refactor answer please' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(sendRoomMessage).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'diff-panel-refactor' }).getAttribute('aria-selected')).toBe('true'));
+    expect(within(log()).getByText('answer please')).toBeTruthy();
+    await act(async () => {
+      await postMessage(1, { id: 'node-reply', at: Date.now() + 1, author: 'diff-panel-refactor', nodeId: 3, kind: 'node', text: 'Reply in the node conversation' });
+    });
+    expect(within(log()).getByText('Reply in the node conversation')).toBeTruthy();
+  });
+
+  it('opens Companion with the sent message and reply after sending from Pull requests, and returns to Activity for a fan-out', async () => {
+    watch();
+    backend.setCompanion({ response: 'All six nodes are on track.' });
+    render(<MeshChat />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Pull requests' }));
+    fireEvent.change(inputBox(), { target: { value: 'How is the fleet?' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(sendRoomMessage).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'Companion' }).getAttribute('aria-selected')).toBe('true'));
+    expect(within(log()).getByText('How is the fleet?')).toBeTruthy();
+    expect(await within(log()).findByText('All six nodes are on track.')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('tab', { name: /Needs you/ }));
+    fireEvent.change(inputBox(), { target: { value: '@fix-terminal-blank @diff-panel-refactor sync up' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(sendRoomMessage).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'Activity' }).getAttribute('aria-selected')).toBe('true'));
+    expect(within(log()).getAllByText('sync up')).toHaveLength(2);
   });
 
   it('narrows the conversation to a member and sends untagged messages to them', async () => {
@@ -357,6 +434,34 @@ describe('questions', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
     await waitFor(() => expect(sendRoomMessage).toHaveBeenCalledTimes(1));
     expect(sendRoomMessage).toHaveBeenCalledWith(1, 'New parser', [{ kind: 'node', nodeId: 3 }]);
+  });
+
+  it('drafts an answer containing another node tag as literal text and addresses only the asking node', async () => {
+    watch();
+    render(<MeshChat />);
+    act(() => seedAgentNodes(nodes({ 3: { status: 'awaiting_input', lifecycle: question(3, '2026-12-14T10:00:00Z', ['Use @fix-terminal-blank']) } })));
+    const card = await within(log()).findByTestId('chat-question-3');
+    fireEvent.click(within(card).getByRole('button', { name: 'Use @fix-terminal-blank' }));
+    const box = inputBox() as HTMLTextAreaElement;
+    expect(box.value).toBe('@diff-panel-refactor Use \\@fix-terminal-blank');
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(sendRoomMessage).toHaveBeenCalledTimes(1));
+    expect(sendRoomMessage).toHaveBeenCalledWith(1, 'Use @fix-terminal-blank', [{ kind: 'node', nodeId: 3 }]);
+  });
+
+  it('visibly links a reply to the question it answers', async () => {
+    watch();
+    render(<MeshChat />);
+    askQuestion();
+    const card = await within(log()).findByTestId('chat-question-3');
+    fireEvent.click(within(card).getByRole('button', { name: 'New parser' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(sendRoomMessage).toHaveBeenCalledTimes(1));
+    const quote = await within(log()).findByTestId('chat-reply-to-question');
+    expect(quote.textContent).toContain("In reply to diff-panel-refactor's question");
+    expect(quote.textContent).toContain('Which parser should I use?');
+    fireEvent.click(quote);
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
   });
 
   it('offers no answer buttons once the node has moved on', async () => {

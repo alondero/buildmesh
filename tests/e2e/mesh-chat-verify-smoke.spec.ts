@@ -233,6 +233,51 @@ test('Mesh Chat fills the canvas and keeps messages with the selected mesh acros
   await expect(chat).toHaveCount(0);
 });
 
+test('sending from Needs you or Pull requests keeps the sent message and reply in view', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.addInitScript(buildInitScript(roomFixtures));
+  await installRoomMock(page);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Open mesh chat for buildmesh', exact: true }).click();
+  const chat = page.getByTestId('terminal-workspace').getByRole('region', { name: 'Mesh Chat' });
+  const log = page.getByRole('log', { name: 'buildmesh messages' });
+  const input = page.getByRole('textbox', { name: 'Message', exact: true });
+  const timestamp = new Date().toISOString();
+  const lifecycle = {
+    session_id: 2, status: 'awaiting_input', kind: 'question_requested', timestamp,
+    message: 'Which parser should I use?', request: { choices: ['Existing parser', 'New parser'] },
+  };
+  const nodesWithQuestion = roomFixtures.list_agent_nodes.map((node: Record<string, unknown> & { id: number }) => (
+    node.id === 2 ? { ...node, status: 'awaiting_input', lifecycle, status_changed_at: timestamp } : node
+  ));
+  await page.evaluate(({ nodes, lifecycle: event }) => {
+    window.__BUILDMESH_MOCK__.on('list_agent_nodes', nodes);
+    window.__BUILDMESH_MOCK__.emit('agent-lifecycle', event);
+  }, { nodes: nodesWithQuestion, lifecycle });
+  await expect(log.getByText('Which parser should I use?')).toBeVisible();
+
+  await chat.getByRole('tab', { name: /Needs you/ }).click();
+  await expect(chat.getByRole('tab', { name: /Needs you/ })).toHaveAttribute('aria-selected', 'true');
+  await log.getByRole('button', { name: 'Existing parser' }).click();
+  await expect(input).toHaveValue('@diff-panel-refactor Existing parser');
+  await input.press('Enter');
+  await expect(chat.getByRole('tab', { name: 'diff-panel-refactor' })).toHaveAttribute('aria-selected', 'true');
+  await expect(log.locator('article').filter({ hasText: 'to diff-panel-refactor' })).toContainText('Existing parser');
+  await page.evaluate(() => window.__BUILDMESH_MOCK__.emit('mesh-room-message', {
+    meshId: 1,
+    dropped: [],
+    message: { id: 'node-reply-1', at: Date.now(), author: 'diff-panel-refactor', nodeId: 2, kind: 'node', event: 'transcript', text: 'Node reply after answer' },
+  }));
+  await expect(log).toContainText('Node reply after answer');
+
+  await chat.getByRole('tab', { name: 'Pull requests' }).click();
+  await input.fill('Status check');
+  await input.press('Enter');
+  await expect(chat.getByRole('tab', { name: 'Companion' })).toHaveAttribute('aria-selected', 'true');
+  await expect(log).toContainText('Status check');
+  await expect(log).toContainText('Parser work assigned.');
+});
+
 test('clicking a node name in Mesh Chat opens that node in Single view', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.addInitScript(buildInitScript(roomFixtures));

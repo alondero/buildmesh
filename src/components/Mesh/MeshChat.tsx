@@ -10,14 +10,14 @@ import { useAllAgentNodes } from '../../stores/agentNodeStore';
 import { useMeshStore } from '../../stores/meshStore';
 import { companionRunning, initializeCompanion, useCompanionStore } from '../../stores/companionStore';
 import {
-  loadRoom, markRoomRead, messageEvent, readComposer, updateComposer, useComposer, useMeshRooms, useRoom,
-  type RoomMessage,
+  COMPANION_MEMBER_KEY, loadRoom, markMemberRead, markMembersRead, markRoomRead, memberReadKey, messageEvent,
+  readComposer, seedMemberReads, updateComposer, useComposer, useMeshRooms, useRoom, type RoomMessage,
 } from '../../stores/meshRoomStore';
 import { isDocumentHidden, onDocumentVisible } from '../../lib/documentVisibility';
 import { useUIStore } from '../../stores/uiStore';
 import {
-  COMPANION_MENTION_TARGET, buildMentionTargets, filterMentionTargets, findMentionTrigger, insertMention, prependMention,
-  resolveMessageTargets, type MentionTarget,
+  COMPANION_MENTION_TARGET, buildMentionTargets, escapeLiteralMentions, filterMentionTargets, findMentionTrigger,
+  insertMention, prependMention, resolveMessageTargets, type MentionTarget,
 } from './meshChatMentions';
 import type { Mesh } from '../../types/generated/Mesh';
 import type { RoomRecipient } from '../../types/generated/RoomRecipient';
@@ -48,6 +48,21 @@ function viewMatches(view: ChatView, message: RoomMessage): boolean {
     case 'companion': return message.kind === 'assistant' || (message.kind === 'user' && message.recipient === 'Companion');
     case 'node': return message.nodeId === view.nodeId || message.recipientNodeId === view.nodeId;
   }
+}
+
+function viewForRecipients(recipients: MentionTarget[]): ChatView {
+  if (recipients.length !== 1) return { kind: 'all' };
+  const only = recipients[0];
+  return only.kind === 'assistant' ? { kind: 'companion' } : { kind: 'node', nodeId: only.nodeId };
+}
+
+function viewShowsRecipients(view: ChatView, recipients: MentionTarget[]): boolean {
+  if (view.kind === 'all') return true;
+  if (recipients.length !== 1) return false;
+  const only = recipients[0];
+  if (view.kind === 'companion') return only.kind === 'assistant';
+  if (view.kind === 'node') return only.kind === 'node' && only.nodeId === view.nodeId;
+  return false;
 }
 
 function Conversation({ mesh }: { mesh: Mesh }) {
@@ -94,8 +109,12 @@ function Conversation({ mesh }: { mesh: Mesh }) {
 
   const [view, setView] = useState<ChatView>({ kind: 'all' });
   const viewNode = view.kind === 'node' ? nodeById.get(view.nodeId) : undefined;
+  const memberReadAt = useMeshRooms(s => s.memberReadAt[mesh.id]);
+  const meshReadAt = useMeshRooms(s => s.readAt[mesh.id]);
   useEffect(() => {
-    if (view.kind === 'node' && (!viewNode || viewNode.mesh_id !== mesh.id || viewNode.status === 'archived')) setView({ kind: 'all' });
+    if (view.kind === 'node' && (!viewNode || viewNode.mesh_id !== mesh.id || viewNode.status === 'archived' || viewNode.provider === 'terminal')) {
+      setView({ kind: 'all' });
+    }
   }, [view, viewNode, mesh.id]);
   const fallbackTarget = useMemo(
     () => (view.kind === 'node' ? mentionTargets.find(t => t.kind === 'node' && t.nodeId === view.nodeId) : undefined) ?? COMPANION_MENTION_TARGET,
@@ -109,19 +128,34 @@ function Conversation({ mesh }: { mesh: Mesh }) {
     return () => clearInterval(timer);
   }, []);
   useEffect(() => {
-    if (atBottom.current && !isDocumentHidden() && room.messages.length > 0) markRoomRead(mesh.id);
-  }, [room.messages, mesh.id]);
+    seedMemberReads(mesh.id, [COMPANION_MEMBER_KEY, ...members.map(member => memberReadKey(member.id))], meshReadAt);
+  }, [mesh.id, members, meshReadAt]);
+  const markReadForView = useCallback(() => {
+    if (isDocumentHidden()) return;
+    const messages = useMeshRooms.getState().rooms[mesh.id]?.messages ?? [];
+    if (messages.length === 0) return;
+    markRoomRead(mesh.id);
+    if (view.kind === 'all') {
+      markMembersRead(mesh.id, [COMPANION_MEMBER_KEY, ...members.map(member => memberReadKey(member.id))]);
+    } else if (view.kind === 'node') {
+      markMemberRead(mesh.id, memberReadKey(view.nodeId));
+    } else if (view.kind === 'companion') {
+      markMemberRead(mesh.id, COMPANION_MEMBER_KEY);
+    }
+  }, [mesh.id, view, members]);
+  useEffect(() => {
+    if (atBottom.current) markReadForView();
+  }, [room.messages, mesh.id, markReadForView]);
   useEffect(() => {
     const read = () => {
-      const messages = useMeshRooms.getState().rooms[mesh.id]?.messages ?? [];
-      if (atBottom.current && !isDocumentHidden() && messages.length > 0) markRoomRead(mesh.id);
+      if (atBottom.current) markReadForView();
     };
     const stop = onDocumentVisible(read);
     return () => {
       stop();
       read();
     };
-  }, [mesh.id]);
+  }, [markReadForView]);
   const awayRange = unreadSince !== undefined && openedAt - unreadSince >= DIGEST_AWAY_MS;
   const [digestRange, setDigestRange] = useState<DigestRange | null>(awayRange ? 'away' : null);
   const [digestRequested, setDigestRequested] = useState(false);
@@ -260,6 +294,10 @@ function Conversation({ mesh }: { mesh: Mesh }) {
         name: submitted.recipients.find(r => r.kind === 'node' && r.nodeId === failure.nodeId)?.name ?? failure.target,
         message: failure.message,
       }));
+      const delivered = submitted.recipients.filter(recipient => recipient.kind === 'assistant'
+        ? !outcome.failures.some(failure => failure.nodeId === undefined && failure.target === 'Companion')
+        : !outcome.failures.some(failure => failure.nodeId === recipient.nodeId));
+      if (delivered.length > 0 && !viewShowsRecipients(view, delivered)) setView(viewForRecipients(delivered));
       if (failed.length === 0) {
         if (quickAsk === undefined) replaceDraft('');
       } else if (failed.length === submitted.recipients.length || quickAsk !== undefined) {
@@ -277,7 +315,7 @@ function Conversation({ mesh }: { mesh: Mesh }) {
     const replyNode = members.find(n => n.id === message.nodeId && n.provider !== 'terminal');
     if (!replyNode) return;
     const current = (input.current?.value ?? draft).trim();
-    const answer = choice.replace(/`/g, '');
+    const answer = escapeLiteralMentions(choice.replace(/`/g, ''), mentionTargets);
     const next = prependMention(current ? `${current} ${answer}` : answer, { id: String(replyNode.id), name: replyNode.name }, mentionTargets);
     replaceDraft(next);
     setCaret(next.length);
@@ -365,7 +403,7 @@ function Conversation({ mesh }: { mesh: Mesh }) {
           onScroll={e => {
             const el = e.currentTarget;
             atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
-            if (atBottom.current && !isDocumentHidden()) markRoomRead(mesh.id);
+            if (atBottom.current) markReadForView();
           }}>
           <div className="mt-auto w-full shrink-0">
             {!visibleMessages.length && <p className="my-6 text-meta text-text-secondary">{emptyText}</p>}
@@ -455,6 +493,7 @@ function Conversation({ mesh }: { mesh: Mesh }) {
         </div>
       </div>
       <ChatRoster members={members} messages={room.messages} openPrs={openPrs} view={view} onSelect={setView} now={now}
+        readAt={meshReadAt} memberReadAt={memberReadAt}
         companionBusy={companionRunning(ownTask)}
         companionLine={companionRunning(ownTask) ? ownTask?.steps.slice(-1)[0] || 'Working…' : 'Ask how the mesh is getting on'} />
     </div>

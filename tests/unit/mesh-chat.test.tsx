@@ -102,7 +102,7 @@ beforeEach(() => {
   getOpenPrForNode.mockReset().mockResolvedValue({ pr: null, remote_state: 'github' });
   useMeshStore.setState({ meshes: [mesh], meshesById: new Map([[1, mesh]]), selectedMeshId: 1 });
   useCompanionStore.setState({ task: null, visible: false, starting: false, error: null });
-  useMeshRooms.setState({ rooms: {}, readAt: {}, openPrs: {} });
+  useMeshRooms.setState({ rooms: {}, readAt: {}, memberReadAt: {}, openPrs: {} });
   updateComposer(1, { draft: '', sending: false, error: '' });
   useUIStore.setState({ viewMode: 'chat', lastNonSingleMode: 'mesh' });
   seedNodes();

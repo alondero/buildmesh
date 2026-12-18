@@ -31,6 +31,7 @@ type Room = { messages: RoomMessage[]; storageError?: string };
 const emptyRoom: Room = { messages: [] };
 const storageKey = (meshId: number) => `buildmesh.mesh-chat.v1.${meshId}`;
 const readAtKey = 'buildmesh.mesh-chat.read.v1';
+const memberReadAtKey = 'buildmesh.mesh-chat.member-read.v1';
 
 function readNumberRecord(key: string): Record<number, number> {
   try {
@@ -40,6 +41,26 @@ function readNumberRecord(key: string): Record<number, number> {
     for (const [id, value] of Object.entries(parsed)) {
       const meshId = Number(id);
       if (Number.isInteger(meshId) && typeof value === 'number' && Number.isFinite(value)) record[meshId] = value;
+    }
+    return record;
+  } catch {
+    return {};
+  }
+}
+
+function readMemberReadAt(): Record<number, Record<string, number>> {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(memberReadAtKey) ?? '{}');
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const record: Record<number, Record<string, number>> = {};
+    for (const [id, value] of Object.entries(parsed)) {
+      const meshId = Number(id);
+      if (!Number.isInteger(meshId) || !value || typeof value !== 'object' || Array.isArray(value)) continue;
+      const members: Record<string, number> = {};
+      for (const [key, at] of Object.entries(value)) {
+        if (typeof at === 'number' && Number.isFinite(at)) members[key] = at;
+      }
+      record[meshId] = members;
     }
     return record;
   } catch {
@@ -58,11 +79,20 @@ function readLegacyRoom(meshId: number): RoomMessage[] {
   }
 }
 
+export const COMPANION_MEMBER_KEY = 'assistant';
+export const memberReadKey = (nodeId: number) => String(nodeId);
+
 export const useMeshRooms = create<{
   rooms: Record<number, Room>;
   readAt: Record<number, number>;
+  memberReadAt: Record<number, Record<string, number>>;
   openPrs: Record<number, RoomPullRequest | null>;
-}>(() => ({ rooms: {}, readAt: readNumberRecord(readAtKey), openPrs: {} }));
+}>(() => ({
+  rooms: {},
+  readAt: readNumberRecord(readAtKey),
+  memberReadAt: readMemberReadAt(),
+  openPrs: {},
+}));
 
 export function markRoomRead(meshId: number, at: number = Date.now()): void {
   const current = useMeshRooms.getState().readAt[meshId];
@@ -74,6 +104,65 @@ export function markRoomRead(meshId: number, at: number = Date.now()): void {
   } catch {
     return;
   }
+}
+
+export function markMembersRead(meshId: number, keys: string[], at: number = Date.now()): void {
+  const state = useMeshRooms.getState();
+  const currentMesh = state.memberReadAt[meshId] ?? {};
+  let changed = false;
+  const nextMesh = { ...currentMesh };
+  for (const key of keys) {
+    const current = nextMesh[key];
+    if (current !== undefined && current >= at) continue;
+    nextMesh[key] = at;
+    changed = true;
+  }
+  if (!changed) return;
+  const memberReadAt = { ...state.memberReadAt, [meshId]: nextMesh };
+  useMeshRooms.setState({ memberReadAt });
+  try {
+    localStorage.setItem(memberReadAtKey, JSON.stringify(memberReadAt));
+  } catch {
+    return;
+  }
+}
+
+export function markMemberRead(meshId: number, key: string, at: number = Date.now()): void {
+  markMembersRead(meshId, [key], at);
+}
+
+export function seedMemberReads(meshId: number, keys: string[], at: number | undefined): void {
+  if (at === undefined) return;
+  const state = useMeshRooms.getState();
+  const currentMesh = state.memberReadAt[meshId] ?? {};
+  let changed = false;
+  const nextMesh = { ...currentMesh };
+  for (const key of keys) {
+    if (nextMesh[key] !== undefined) continue;
+    nextMesh[key] = at;
+    changed = true;
+  }
+  if (!changed) return;
+  const memberReadAt = { ...state.memberReadAt, [meshId]: nextMesh };
+  useMeshRooms.setState({ memberReadAt });
+  try {
+    localStorage.setItem(memberReadAtKey, JSON.stringify(memberReadAt));
+  } catch {
+    return;
+  }
+}
+
+export function memberUnreadCount(
+  messages: RoomMessage[],
+  readAt: number | undefined,
+  matches: (message: RoomMessage) => boolean,
+): number {
+  if (readAt === undefined) return 0;
+  let count = 0;
+  for (const message of messages) {
+    if (message.at > readAt && isNewsworthy(message) && matches(message)) count += 1;
+  }
+  return count;
 }
 
 export function isNewsworthy(message: RoomMessage): boolean {
@@ -363,6 +452,9 @@ export function watchMeshRooms() {
       const readAt = { ...useMeshRooms.getState().readAt };
       delete readAt[mesh.id];
       useMeshRooms.setState({ readAt });
+      const memberReadAt = { ...useMeshRooms.getState().memberReadAt };
+      delete memberReadAt[mesh.id];
+      useMeshRooms.setState({ memberReadAt });
       chains.delete(mesh.id);
       loads.delete(mesh.id);
       failedLoads.delete(mesh.id);
@@ -371,6 +463,7 @@ export function watchMeshRooms() {
       try {
         localStorage.removeItem(storageKey(mesh.id));
         localStorage.setItem(readAtKey, JSON.stringify(readAt));
+        localStorage.setItem(memberReadAtKey, JSON.stringify(memberReadAt));
       } catch { continue; }
     }
   });

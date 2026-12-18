@@ -79,6 +79,10 @@ function isMentionStart(text: string, i: number): boolean {
   return i === 0 || /\s/.test(text[i - 1]);
 }
 
+function isEscapedAt(text: string, i: number): boolean {
+  return i > 0 && text[i - 1] === '\\';
+}
+
 function isMentionBoundary(text: string, endIdx: number): boolean {
   return endIdx >= text.length || /[\s,:;.!?)}\]]/.test(text[endIdx]);
 }
@@ -88,7 +92,7 @@ function scanMentionSpans(text: string, targets: MentionTarget[]): MentionSpan[]
   const spans: MentionSpan[] = [];
   let i = 0;
   while (i < text.length) {
-    if (text[i] === '@' && isMentionStart(text, i)) {
+    if (text[i] === '@' && isMentionStart(text, i) && !isEscapedAt(text, i)) {
       let matched = false;
       for (const c of candidates) {
         const end = i + 1 + c.name.length;
@@ -118,6 +122,22 @@ function skipLeadingSpans(text: string, spans: MentionSpan[]): number {
   }
 }
 
+export function escapeLiteralMentions(text: string, targets: MentionTarget[]): string {
+  const spans = scanMentionSpans(text, targets);
+  if (spans.length === 0) return text;
+  let escaped = '';
+  let cursor = 0;
+  for (const span of spans) {
+    escaped += `${text.slice(cursor, span.start)}\\${text.slice(span.start, span.end)}`;
+    cursor = span.end;
+  }
+  return escaped + text.slice(cursor);
+}
+
+function unescapeMentions(text: string): string {
+  return text.replace(/\\@/g, '@');
+}
+
 export function resolveMessageTargets(
   text: string,
   targets: MentionTarget[],
@@ -130,7 +150,7 @@ export function resolveMessageTargets(
   }
   const recipients = tagged.length > 0 ? tagged : [fallback];
   const pos = skipLeadingSpans(text, spans);
-  return { tagged, recipients, body: text.slice(pos).trim() };
+  return { tagged, recipients, body: unescapeMentions(text.slice(pos).trim()) };
 }
 
 export function prependMention(

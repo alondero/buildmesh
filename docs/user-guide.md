@@ -373,7 +373,11 @@ terminal. The header counts the nodes that are working, the nodes that need
 you, the open pull requests and the pull requests merged today. The **Team**
 list on the right shows every node with its status, what it last said, how
 long ago, and a link to its open pull request; nodes waiting on you are listed
-first. The list hides when the workspace is too narrow for it.
+first. A member with unread messages shows a count in the list, cleared when
+you read that member's conversation. Terminal members are shown more quietly
+with a **Terminal** tag and cannot receive messages, so they are not offered
+as conversation recipients. The list hides when the workspace is too narrow
+for it.
 
 The conversation shows what each node reports:
 
@@ -388,19 +392,25 @@ The conversation shows what each node reports:
   was closed when they happened.
 - **Questions** appear as amber cards. When the agent listed its answers,
   choose one to draft it as a reply to that node, then press **Send**;
-  otherwise use **Reply** or **Open terminal**. The answer is delivered as a
-  message, so when the agent is showing its own selection menu, pick the
-  option in its terminal instead. Chat offers no answers for a permission
-  prompt: open the terminal to decide.
+  otherwise use **Reply** or **Open terminal**. Text in a drafted answer that
+  contains another node's `@name` is treated as literal text, so only the node
+  that asked the question is addressed. The reply shows an **In reply to**
+  quote naming the question, and selecting it jumps back to the question card.
+  The answer is delivered as a message, so when the agent is showing its own
+  selection menu, pick the option in its terminal instead. Chat offers no
+  answers for a permission prompt: open the terminal to decide.
 - **Status changes** and finished **Circuit Runs** are compact lines; several
   in a row fold into one line you can expand.
 
 Use the tabs under the header to narrow the conversation: **Activity** shows
 everything, **Needs you** lists the nodes waiting on you right now, and
-**Pull requests** shows only pull request cards. Choose a member in the Team
-list to see only your conversation with that node; while it is open, a message
-without an `@` tag goes to that node. Choose **Companion** there to see only
-your conversation with Companion.
+**Pull requests** shows only pull request cards. If you send a message while
+one of those narrowed tabs is open, chat switches to the conversation the
+message belongs to: that member's view for one recipient, or **Activity** when
+the message goes to several. Choose a member in the Team list to see only your
+conversation with that node; while it is open, a message without an `@` tag
+goes to that node. Choose **Companion** there to see only your conversation
+with Companion.
 
 When you come back after ten minutes or more, chat opens on a recap of what
 happened while you were away: pull requests merged and opened, questions

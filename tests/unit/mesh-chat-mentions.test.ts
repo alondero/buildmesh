@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  buildMentionTargets, COMPANION_MENTION_TARGET, filterMentionTargets, findMentionTrigger, insertMention,
-  prependMention, resolveMessageTargets, type MentionTarget,
+  buildMentionTargets, COMPANION_MENTION_TARGET, escapeLiteralMentions, filterMentionTargets, findMentionTrigger,
+  insertMention, prependMention, resolveMessageTargets, type MentionTarget,
 } from '../../src/components/Mesh/meshChatMentions';
 import { makeAgentNode } from './helpers/makeAgentNode';
 
@@ -158,6 +158,17 @@ describe('resolveMessageTargets', () => {
     const resolved = resolveMessageTargets('@api', targets);
     expect(resolved.body).toBe('');
     expect(resolved.recipients).toEqual([api]);
+  });
+  it('treats an escaped literal mention as body text, not a recipient', () => {
+    const answer = escapeLiteralMentions('Use @api-v2 here', targets);
+    expect(answer).toBe('Use \\@api-v2 here');
+    const draft = prependMention(answer, { id: '3', name: 'web worker' }, targets);
+    const resolved = resolveMessageTargets(draft, targets);
+    expect(resolved.recipients).toEqual([webWorker]);
+    expect(resolved.body).toBe('Use @api-v2 here');
+  });
+  it('leaves @ text that matches no target untouched', () => {
+    expect(escapeLiteralMentions('email me@example.com', targets)).toBe('email me@example.com');
   });
 });
 
