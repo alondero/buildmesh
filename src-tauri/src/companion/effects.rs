@@ -596,15 +596,14 @@ impl Performer<'_> {
                     };
                     results.push(RoomActionResult {
                         node_id: (!discard_worktree).then_some(node_id),
-                        note: Some(
+                        note: outcome.is_ok().then(|| {
                             if discard_worktree {
                                 "stopped and worktree deleted"
                             } else {
                                 "stopped"
                             }
-                            .to_string(),
-                        )
-                        .filter(|_| outcome.is_ok()),
+                            .to_string()
+                        }),
                         error: outcome.err(),
                         ..done(label)
                     });
