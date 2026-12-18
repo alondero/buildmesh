@@ -693,7 +693,9 @@ cmd.exe expands the variable in one pass, so `%` in the prompt stays literal, an
 its quote state stays paired across the doubled quotes. A `.cmd` shim then
 forwards `%*` and the final CRT argv parser decodes the quotes and backslashes.
 The expanded line is budgeted against cmd's 8,191-character limit, and the
-variable is inherited by the agent. The regression
+variable is inherited by the agent; on `WindowsInterop`, `apply_wsl_env` adds
+`BUILDMESH_CMD_LINE/w` to `WSLENV` so it reaches the Windows PowerShell and
+cmd.exe processes. The regression
 `agent::spawn_environment::tests::cmd_shell_delivers_quoted_prompts_with_cmd_metacharacters_to_the_agent`
 runs a setup-style prompt with quotes, angle brackets, `%PATH%` and Unicode
 through both native and interop Cmd launches; `cmd_shell_quoting_doubles_quotes_and_preserves_backslashes`

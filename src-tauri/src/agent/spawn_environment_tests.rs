@@ -2021,6 +2021,40 @@ fn apply_wsl_env_carries_attention_callback_variables() {
 }
 
 #[test]
+fn apply_wsl_env_carries_cmd_line_for_windows_interop() {
+    let mut command = portable_pty::CommandBuilder::new("powershell.exe");
+    apply_wsl_env(
+        &mut command,
+        crate::models::EnvType::WindowsInterop,
+        &[],
+        &[],
+    );
+    assert!(!command
+        .get_env("WSLENV")
+        .map(|value| value.to_string_lossy().contains("BUILDMESH_CMD_LINE"))
+        .unwrap_or(false));
+
+    command.env("BUILDMESH_CMD_LINE", r#""probe.cmd" "--prompt" "hi""#);
+    apply_wsl_env(
+        &mut command,
+        crate::models::EnvType::WindowsInterop,
+        &[],
+        &[],
+    );
+    let wslenv = command
+        .get_env("WSLENV")
+        .expect("WSLENV should be configured for WindowsInterop")
+        .to_string_lossy()
+        .into_owned();
+    assert!(
+        wslenv
+            .split(':')
+            .any(|entry| entry == "BUILDMESH_CMD_LINE/w"),
+        "{wslenv}"
+    );
+}
+
+#[test]
 fn append_to_wslenv_deduplicates_by_base_name() {
     let mut wslenv = "SSH_AUTH_SOCK/up:CODEX_HOME/u".to_string();
     append_to_wslenv(&mut wslenv, "CODEX_HOME", "/u");

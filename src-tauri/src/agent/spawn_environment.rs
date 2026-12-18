@@ -684,11 +684,6 @@ fn powershell_spawn(
 /// falls back to `USERPROFILE` and opens in the home folder instead of the
 /// node's. `WindowsShell::Direct` is the case that proves it — it establishes
 /// no location of its own, so it must both map and keep the directory.
-///
-/// Only the PowerShell arms map. The `Cmd` arms run `pushd` inside their own
-/// command already and keep the working directory they have always had; see
-/// the note in [`needs_unc_pushd`] about why that arm still hands cmd.exe a
-/// UNC path.
 fn maps_directory_with_pushd(
     env_type: EnvType,
     windows_shell: WindowsShell,
@@ -1145,6 +1140,9 @@ pub(crate) fn apply_wsl_env(
     }
     if cmd.get_env("BUILDMESH_HOOK_TOKEN").is_some() {
         set_wslenv_direction(&mut wslenv, "BUILDMESH_HOOK_TOKEN", direction);
+    }
+    if cmd.get_env(CMD_LINE_ENV).is_some() {
+        set_wslenv_direction(&mut wslenv, CMD_LINE_ENV, direction);
     }
     for key in command_variables {
         set_wslenv_direction(&mut wslenv, key, direction);
