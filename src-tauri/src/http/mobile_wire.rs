@@ -480,6 +480,7 @@ fn room_messages() -> Vec<crate::models::RoomMessage> {
         request_key: None,
         pr: None,
         circuit: None,
+        action: None,
     };
     vec![
         RoomMessage {

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { buildDigest, describeSpan, shortAge, startOfDay } from '../../src/lib/meshChatDigest';
 import type { RoomMessage } from '../../src/stores/meshRoomStore';
@@ -97,5 +98,27 @@ describe('digest wording', () => {
     const noon = new Date(2026, 11, 14, 12, 30).getTime();
     expect(new Date(startOfDay(noon)).getHours()).toBe(0);
     expect(startOfDay(noon)).toBe(new Date(2026, 11, 14).getTime());
+  });
+});
+
+describe('the digest shared with Companion\'s room report', () => {
+  const fixture = JSON.parse(readFileSync('src-tauri/src/services/fixtures/mesh_room_digest.json', 'utf8')) as {
+    since: number; until: number; messages: RoomMessage[];
+    expected: {
+      merged: number[]; opened: number[]; questions: string[]; finished: string[]; failed: string[];
+      circuits: { completed: number; failed: number; cancelled: number }; updates: number;
+    };
+  };
+
+  it('counts the same pull requests, questions and Circuit Runs as the Rust report', () => {
+    const digest = buildDigest(fixture.messages, fixture.since, fixture.until);
+
+    expect(digest.merged.map(m => m.pr?.number)).toEqual(fixture.expected.merged);
+    expect(digest.opened.map(m => m.pr?.number)).toEqual(fixture.expected.opened);
+    expect(digest.questions.map(m => m.id)).toEqual(fixture.expected.questions);
+    expect(digest.finished.map(m => m.id)).toEqual(fixture.expected.finished);
+    expect(digest.failed.map(m => m.id)).toEqual(fixture.expected.failed);
+    expect(digest.circuits).toEqual(fixture.expected.circuits);
+    expect(digest.updates).toBe(fixture.expected.updates);
   });
 });

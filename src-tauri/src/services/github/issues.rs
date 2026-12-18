@@ -11,6 +11,12 @@ use serde::{Deserialize, Serialize};
 use super::pagination::require_complete_read;
 use super::sync::{rest_failure, GitHubClient, GitHubError};
 
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct CreatedIssue {
+    pub number: i64,
+    pub html_url: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Issue {
     pub number: i64,
@@ -637,6 +643,17 @@ impl GitHubClient {
         issue_number: i64,
         body: &str,
     ) -> Result<(), GitHubError> {
+        self.post_issue_comment(owner, repo, issue_number, body)
+            .map(|_| ())
+    }
+
+    pub fn post_issue_comment(
+        &self,
+        owner: &str,
+        repo: &str,
+        issue_number: i64,
+        body: &str,
+    ) -> Result<Option<String>, GitHubError> {
         let url = self.rest_url(&format!(
             "/repos/{}/{}/issues/{}/comments",
             owner, repo, issue_number
@@ -657,12 +674,52 @@ impl GitHubClient {
             .send()?;
 
         let status = resp.status();
+        let text = resp.text().unwrap_or_default();
         if !status.is_success() {
-            let body = resp.text().unwrap_or_default();
-            return Err(rest_failure(status, body));
+            return Err(rest_failure(status, text));
         }
-        let _ = resp.bytes();
-        Ok(())
+        Ok(serde_json::from_str::<serde_json::Value>(&text)
+            .ok()
+            .and_then(|comment| comment["html_url"].as_str().map(str::to_owned)))
+    }
+
+    pub fn create_issue(
+        &self,
+        owner: &str,
+        repo: &str,
+        title: &str,
+        body: &str,
+        labels: &[String],
+    ) -> Result<Option<CreatedIssue>, GitHubError> {
+        let url = self.rest_url(&format!("/repos/{owner}/{repo}/issues"));
+
+        #[derive(Serialize)]
+        struct NewIssue<'a> {
+            title: &'a str,
+            body: &'a str,
+            #[serde(skip_serializing_if = "<[String]>::is_empty")]
+            labels: &'a [String],
+        }
+
+        let resp = self
+            .client
+            .post(&url)
+            .header(AUTHORIZATION, format!("Bearer {}", self.token))
+            .header(USER_AGENT, "buildmesh")
+            .header(ACCEPT, "application/vnd.github+json")
+            .json(&NewIssue {
+                title,
+                body,
+                labels,
+            })
+            .send()?;
+
+        let status = resp.status();
+        let text = resp.text().unwrap_or_default();
+        if !status.is_success() {
+            return Err(rest_failure(status, text));
+        }
+        Ok(serde_json::from_str(&text).ok())
     }
 
     /// Close an issue (`PATCH /repos/{o}/{r}/issues/{n}` with

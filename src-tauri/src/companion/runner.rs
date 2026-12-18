@@ -1,5 +1,5 @@
 //! Capability-driven background inference and Buildmesh tool dispatch.
-use super::{tools, CompanionState, CompanionTask};
+use super::{actions::ToolOutcome, tools, CompanionState, CompanionTask};
 use crate::{
     agent::background::{BackgroundLaunch, BackgroundProcessGuard},
     blocking::run_blocking,
@@ -140,16 +140,30 @@ pub(super) async fn infer(
     .await
 }
 
+pub(super) fn tool_result(outcome: ToolOutcome) -> (&'static str, Value) {
+    match outcome {
+        ToolOutcome::Done(value) => ("Completed", value),
+        ToolOutcome::Declined(reason) => (
+            "Cancelled",
+            json!({"status":"cancelled","reason":reason,"note":"Nothing was changed."}),
+        ),
+        ToolOutcome::Failed(error) => ("Failed", json!({"status":"failed","error":error})),
+    }
+}
+
 pub(super) fn room_brief(mesh: i64) -> String {
     format!(
         "This conversation belongs to Mesh {mesh}. All tools are scoped to that Mesh. \
 You are the engineering manager for this Mesh's Agent Nodes and you report to the user, who directs the Mesh through this chat. \
 The room's recent messages follow as context, so treat the request as a follow-up to them. \
 Lead with the answer in one or two sentences, then the supporting detail as a short Markdown list. \
-For progress questions, check node health, open and recently merged pull requests and Circuit Runs before answering, and say what needs the user's decision. \
+For progress questions, call get_room_report first and quote its node statuses and its pull request and Circuit Run counts as they are, then say what needs the user's decision. \
 A closed pull request merged only when it carries merged_at. \
 Link every pull request and issue with its full URL, name nodes as [name](buildmesh://node/ID), and state counts you verified instead of estimates. \
-When you notice a recurring problem, say so and propose the issue you would file; do not claim to have filed it."
+You act for the user through the action tools: file or comment on an issue, message one or several nodes, start a Worktree Node from an issue or a prompt, or start a Circuit Run. \
+When the user asks for one of these, call the tool with the full draft instead of describing what you would do; the user sees the draft and confirms or cancels it in the chat. \
+When you notice a recurring problem nobody asked you to act on, say so and offer to file the issue. \
+Report an action as done only when its result says succeeded, and say plainly when it was cancelled, failed or only partly done."
     )
 }
 
@@ -289,7 +303,7 @@ pub async fn run(
                 state.update(app, &task.id, "companion://step", |t| {
                     t.steps.push(format!("Running {}", name.replace('_', " ")))
                 });
-                let result = tools::execute(
+                let outcome = tools::execute(
                     tools::ToolContext {
                         app,
                         state,
@@ -303,21 +317,10 @@ pub async fn run(
                     &mut spawns,
                 )
                 .await;
+                let (verb, result) = tool_result(outcome);
                 state.update(app, &task.id, "companion://step", |t| {
-                    t.steps.push(format!(
-                        "{} {}",
-                        if result.is_ok() {
-                            "Completed"
-                        } else {
-                            "Failed"
-                        },
-                        name.replace('_', " ")
-                    ))
+                    t.steps.push(format!("{verb} {}", name.replace('_', " ")))
                 });
-                let result = match result {
-                    Ok(value) => value,
-                    Err(error) => json!({"error":error}),
-                };
                 record_step(&mut history, raw, result, budget);
             }
         }

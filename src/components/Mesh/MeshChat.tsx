@@ -91,6 +91,12 @@ function Conversation({ mesh }: { mesh: Mesh }) {
   }, [sending, mesh.id]);
   const atBottom = useRef(true);
   const busy = starting || companionRunning(task);
+  useEffect(() => { void initializeCompanion().catch(() => undefined); }, []);
+  const activeTaskId = companionRunning(ownTask) ? ownTask?.id ?? null : null;
+  const awaitingTaskId = ownTask?.confirmation ? activeTaskId : null;
+  const awaitingMessageId = awaitingTaskId === null ? null
+    : room.messages.filter(m => m.action?.taskId === awaitingTaskId).slice(-1)[0]?.id ?? null;
+  const confirmationOnCard = room.messages.some(m => m.id === awaitingMessageId && m.action?.state === 'proposed');
 
   const [view, setView] = useState<ChatView>({ kind: 'all' });
   const viewNode = view.kind === 'node' ? nodeById.get(view.nodeId) : undefined;
@@ -292,6 +298,7 @@ function Conversation({ mesh }: { mesh: Mesh }) {
     authorName: displayAuthor, recipientName: displayRecipient, openQuestions,
     canReply: nodeId => members.some(n => n.id === nodeId && n.provider !== 'terminal'),
     onReply: replyTo, onAnswer: draftAnswer,
+    decisions: { activeTaskId, awaitingTaskId, awaitingMessageId, onDecide: approved => void useCompanionStore.getState().respond(approved) },
   };
   const digestRanges: DigestRange[] = unreadSince !== undefined ? ['away', 'hour', 'today', 'day'] : ['hour', 'today', 'day'];
   const tabs: { view: ChatView; label: string; count?: number }[] = [
@@ -378,8 +385,8 @@ function Conversation({ mesh }: { mesh: Mesh }) {
             {room.storageError && <p role="alert" className="px-4 text-micro text-status-warning-strong">{room.storageError}</p>}
             {companionRunning(ownTask) && <div className="flex flex-wrap items-center gap-2 py-2 text-meta text-text-secondary">
               <span aria-hidden className="animate-pulse text-accent-violet-strong">✦</span>
-              <span role="status" className="text-accent-violet-strong">{ownTask?.steps.slice(-1)[0] || 'Companion is working…'}</span>
-              {ownTask?.confirmation && <button type="button" onClick={() => void useCompanionStore.getState().respond(true)}
+              <span role="status" className="text-accent-violet-strong">{confirmationOnCard ? 'Waiting for you to confirm or cancel the action above' : ownTask?.steps.slice(-1)[0] || 'Companion is working…'}</span>
+              {ownTask?.confirmation && !confirmationOnCard && <button type="button" onClick={() => void useCompanionStore.getState().respond(true)}
                 className="min-h-6 rounded-md bg-accent-cyan px-2 text-meta font-semibold text-on-accent-cyan">Confirm action</button>}
               <button type="button" onClick={() => void useCompanionStore.getState().cancel()}
                 className="min-h-6 rounded-md border border-border-default px-2 text-meta text-text-primary hover:bg-bg-card-hover">Cancel task</button>
@@ -456,7 +463,7 @@ function Conversation({ mesh }: { mesh: Mesh }) {
       </div>
       <ChatRoster members={members} messages={room.messages} openPrs={openPrs} view={view} onSelect={setView} now={now}
         companionBusy={companionRunning(ownTask)}
-        companionLine={companionRunning(ownTask) ? ownTask?.steps.slice(-1)[0] || 'Working…' : 'Ask how the mesh is getting on'} />
+        companionLine={confirmationOnCard ? 'Waiting for your confirmation' : companionRunning(ownTask) ? ownTask?.steps.slice(-1)[0] || 'Working…' : 'Ask how the mesh is getting on'} />
     </div>
   </section>;
 }

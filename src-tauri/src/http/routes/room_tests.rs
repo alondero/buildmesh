@@ -31,6 +31,7 @@ fn message(id: &str, at: i64) -> RoomMessage {
         request_key: None,
         pr: None,
         circuit: None,
+        action: None,
     }
 }
 

@@ -1,0 +1,640 @@
+use super::actions::{card, Approved, Gate, Mutation, Planned, Recipient};
+use super::tools::{SpawnInput, SpawnLedger, Tool};
+use super::CompanionState;
+use crate::blocking::run_blocking;
+use crate::db;
+use crate::models::{RoomAction, RoomActionKind, RoomActionResult};
+use crate::services::github::repository::resolve_github_owner_repo;
+use crate::services::github::GitHubClient;
+use tauri::AppHandle;
+use tokio::sync::watch;
+
+pub const ISSUE_TITLE_MAX_BYTES: usize = 256;
+pub const ISSUE_BODY_MAX_BYTES: usize = 32_000;
+pub const ISSUE_LABELS_MAX: usize = 10;
+pub const MESSAGE_MAX_BYTES: usize = 16_000;
+pub const TARGETS_MAX: usize = 10;
+
+pub enum Plan {
+    Read(Tool),
+    Act(Box<Planned>),
+}
+
+fn bounded(text: &str, what: &str, limit: usize) -> Result<String, String> {
+    let text = text.trim();
+    if text.is_empty() || text.len() > limit {
+        return Err(format!("{what} must be between 1 and {limit} bytes"));
+    }
+    Ok(text.to_string())
+}
+
+fn plural(count: usize, one: &str) -> String {
+    if count == 1 {
+        format!("1 {one}")
+    } else {
+        format!("{count} {one}s")
+    }
+}
+
+fn distinct(node_ids: &[i64]) -> Result<(), String> {
+    let unique: std::collections::HashSet<_> = node_ids.iter().collect();
+    if node_ids.is_empty() || node_ids.len() > TARGETS_MAX || unique.len() != node_ids.len() {
+        return Err(format!(
+            "Choose between 1 and {TARGETS_MAX} different nodes"
+        ));
+    }
+    Ok(())
+}
+
+fn repository_label(mesh_id: i64) -> Result<String, String> {
+    let mesh = db::get_mesh_by_id(mesh_id).map_err(|error| error.to_string())?;
+    Ok(resolve_github_owner_repo(&mesh)
+        .map(|(owner, repo)| format!("{owner}/{repo}"))
+        .unwrap_or_else(|_| "this Mesh's repository".to_string()))
+}
+
+fn act(card: RoomAction, mutation: Mutation) -> Result<Plan, String> {
+    Ok(Plan::Act(Box::new(Planned { card, mutation })))
+}
+
+pub async fn plan(
+    call: Tool,
+    task_id: &str,
+    spawns: &SpawnLedger,
+    limit: u32,
+) -> Result<Plan, String> {
+    match call {
+        Tool::CreateGithubIssue {
+            mesh_id,
+            title,
+            body,
+            labels,
+        } => {
+            let title = bounded(&title, "An issue title", ISSUE_TITLE_MAX_BYTES)?;
+            let body = bounded(&body, "An issue body", ISSUE_BODY_MAX_BYTES)?;
+            let labels: Vec<String> = labels
+                .unwrap_or_default()
+                .iter()
+                .map(|label| label.trim().to_string())
+                .filter(|label| !label.is_empty())
+                .collect();
+            if labels.len() > ISSUE_LABELS_MAX {
+                return Err(format!("An issue takes at most {ISSUE_LABELS_MAX} labels"));
+            }
+            let repository =
+                run_blocking("companion_repository", move || repository_label(mesh_id)).await?;
+            let mut fields = vec![("Title", title.clone()), ("Body", body.clone())];
+            if !labels.is_empty() {
+                fields.push(("Labels", labels.join(", ")));
+            }
+            act(
+                card(
+                    RoomActionKind::CreateIssue,
+                    task_id,
+                    format!("Create a GitHub issue in {repository}"),
+                    fields,
+                ),
+                Mutation::CreateIssue {
+                    mesh_id,
+                    title,
+                    body,
+                    labels,
+                },
+            )
+        }
+        Tool::CommentOnGithubIssue {
+            mesh_id,
+            issue_number,
+            body,
+        } => {
+            if issue_number < 1 {
+                return Err("Name the issue to comment on by its number".into());
+            }
+            let body = bounded(&body, "A comment", ISSUE_BODY_MAX_BYTES)?;
+            let repository =
+                run_blocking("companion_repository", move || repository_label(mesh_id)).await?;
+            act(
+                card(
+                    RoomActionKind::CommentIssue,
+                    task_id,
+                    format!("Comment on issue #{issue_number} in {repository}"),
+                    vec![("Comment", body.clone())],
+                ),
+                Mutation::CommentIssue {
+                    mesh_id,
+                    issue_number,
+                    body,
+                },
+            )
+        }
+        Tool::MessageNodes { node_ids, text } => {
+            distinct(&node_ids)?;
+            let text = bounded(&text, "A message", MESSAGE_MAX_BYTES)?;
+            let recipients = run_blocking("companion_recipients", move || {
+                node_ids
+                    .iter()
+                    .map(|id| {
+                        let node = db::get_agent_node_by_id(*id).map_err(|e| e.to_string())?;
+                        if crate::agent::provider::resolve_node_provider(&node)
+                            == crate::models::Provider::Terminal
+                        {
+                            return Err(format!(
+                                "{} is a plain terminal. Choose an Agent Node to receive the message.",
+                                node.name
+                            ));
+                        }
+                        Ok(Recipient {
+                            node_id: node.id,
+                            mesh_id: node.mesh_id,
+                            name: node.name,
+                        })
+                    })
+                    .collect::<Result<Vec<_>, String>>()
+            })
+            .await?;
+            let names: Vec<_> = recipients.iter().map(|r| r.name.clone()).collect();
+            act(
+                card(
+                    RoomActionKind::MessageNodes,
+                    task_id,
+                    format!("Send a message to {}", plural(recipients.len(), "node")),
+                    vec![("Recipients", names.join(", ")), ("Message", text.clone())],
+                ),
+                Mutation::MessageNodes { recipients, text },
+            )
+        }
+        Tool::SpawnWorktreeNodes { mesh_id, requests } => {
+            for request in &requests {
+                if request.issue_number.is_some() == request.initial_prompt.is_some()
+                    || request
+                        .initial_prompt
+                        .as_ref()
+                        .is_some_and(|p| p.trim().is_empty() || p.len() > MESSAGE_MAX_BYTES)
+                {
+                    return Err("Each spawn needs either one issue number or an initial prompt (1-16000 bytes)".into());
+                }
+            }
+            spawns.check(&requests, limit)?;
+            let open_issues = if requests.iter().any(|r| r.issue_number.is_some()) {
+                run_blocking("companion_open_issues", move || {
+                    crate::services::github::feeds::get_repo_issues_blocking(mesh_id)
+                })
+                .await?
+                .items
+            } else {
+                Vec::new()
+            };
+            let configurations = if requests.iter().any(|r| r.launch_config_id.is_some()) {
+                run_blocking("companion_launch_names", crate::preferences::load)
+                    .await?
+                    .spawn_configurations
+            } else {
+                Vec::new()
+            };
+            let mut fields = Vec::new();
+            let labels: Vec<String> = (1..=requests.len()).map(|n| format!("Node {n}")).collect();
+            for (request, label) in requests.iter().zip(&labels) {
+                let work = match (request.issue_number, &request.initial_prompt) {
+                    (Some(number), _) => {
+                        let title = open_issues
+                            .iter()
+                            .find(|issue| issue.number == number)
+                            .map(|issue| issue.title.clone())
+                            .ok_or_else(|| {
+                                format!("Issue #{number} is not in the current open issue list")
+                            })?;
+                        format!("Issue #{number}: {title}")
+                    }
+                    (None, prompt) => prompt.clone().unwrap_or_default(),
+                };
+                let launch = match &request.launch_config_id {
+                    Some(id) => configurations
+                        .iter()
+                        .find(|configuration| &configuration.id == id)
+                        .map_or_else(|| id.clone(), |configuration| configuration.name.clone()),
+                    None => "the Mesh's default Launch Configuration".to_string(),
+                };
+                fields.push((label.as_str(), format!("{work}\nStarts with {launch}")));
+            }
+            act(
+                card(
+                    RoomActionKind::SpawnNodes,
+                    task_id,
+                    format!("Start {}", plural(requests.len(), "Worktree Node")),
+                    fields,
+                ),
+                Mutation::SpawnNodes {
+                    mesh_id,
+                    requests,
+                    open_issues,
+                },
+            )
+        }
+        Tool::StartCircuitRun {
+            mesh_id,
+            circuit_id,
+            prompt,
+        } => {
+            let prompt = bounded(&prompt, "A Circuit Run prompt", MESSAGE_MAX_BYTES)?;
+            let circuit = run_blocking("companion_circuit", move || {
+                let Some(id) = circuit_id else {
+                    return Ok("This Mesh's issue review Circuit".to_string());
+                };
+                crate::services::circuit_control::list_circuits(mesh_id)
+                    .map_err(|error| error.to_string())?
+                    .into_iter()
+                    .find(|circuit| circuit.id == id)
+                    .map(|circuit| circuit.name)
+                    .ok_or_else(|| "That Circuit does not belong to this Mesh".to_string())
+            })
+            .await?;
+            act(
+                card(
+                    RoomActionKind::StartCircuitRun,
+                    task_id,
+                    "Start a Circuit Run",
+                    vec![("Circuit", circuit), ("Prompt", prompt.clone())],
+                ),
+                Mutation::StartCircuitRun {
+                    mesh_id,
+                    circuit_id,
+                    prompt,
+                },
+            )
+        }
+        Tool::TerminateNodes {
+            node_ids,
+            discard_worktree,
+        } => {
+            distinct(&node_ids)?;
+            let targets = node_ids.clone();
+            let found = run_blocking("companion_termination_targets", move || {
+                targets
+                    .iter()
+                    .map(|id| db::get_agent_node_by_id(*id).map_err(|e| e.to_string()))
+                    .collect::<Result<Vec<_>, _>>()
+            })
+            .await?;
+            let names: Vec<_> = found
+                .iter()
+                .map(|node| format!("{}: {} ({})", node.id, node.name, node.path))
+                .collect();
+            let nodes = found.into_iter().map(|node| (node.id, node.name)).collect();
+            let worktrees = if discard_worktree {
+                "DELETE their worktrees and uncommitted files."
+            } else {
+                "Retain worktrees and files."
+            };
+            act(
+                card(
+                    RoomActionKind::StopNodes,
+                    task_id,
+                    format!("Stop {}", plural(node_ids.len(), "node")),
+                    vec![
+                        ("Nodes", names.join("\n")),
+                        ("Worktrees", worktrees.to_string()),
+                    ],
+                ),
+                Mutation::StopNodes {
+                    nodes,
+                    discard_worktree,
+                },
+            )
+        }
+        Tool::BulkReconfigureReviewers {
+            node_ids,
+            provider_route,
+        } => {
+            distinct(&node_ids)?;
+            let targets = node_ids.clone();
+            let names = run_blocking("companion_reviewer_targets", move || {
+                targets
+                    .iter()
+                    .map(|id| {
+                        db::get_agent_node_by_id(*id)
+                            .map(|node| format!("{}: {}", node.id, node.name))
+                            .map_err(|e| e.to_string())
+                    })
+                    .collect::<Result<Vec<_>, _>>()
+            })
+            .await?;
+            act(
+                card(
+                    RoomActionKind::ReconfigureReviewers,
+                    task_id,
+                    format!(
+                        "Change unstarted reviewers for {}",
+                        plural(node_ids.len(), "node")
+                    ),
+                    vec![
+                        ("Nodes", names.join("\n")),
+                        ("Reviewer", provider_route.clone()),
+                        (
+                            "Note",
+                            "Already-started reviewers cause the whole change to be rejected."
+                                .to_string(),
+                        ),
+                    ],
+                ),
+                Mutation::ReconfigureReviewers {
+                    node_ids,
+                    provider_route,
+                },
+            )
+        }
+        read @ (Tool::GetFleetOverview
+        | Tool::ListNodes { .. }
+        | Tool::InspectNode { .. }
+        | Tool::ListGithubIssues { .. }
+        | Tool::ListGithubPrs { .. }
+        | Tool::GetCircuitSummary { .. }
+        | Tool::GetRoomReport { .. }
+        | Tool::NavigateUi { .. }) => Ok(Plan::Read(read)),
+    }
+}
+
+pub struct TaskGate<'a> {
+    pub app: &'a AppHandle,
+    pub state: &'a CompanionState,
+    pub id: &'a str,
+    pub mesh_id: Option<i64>,
+    pub index: usize,
+    pub cancel: &'a watch::Receiver<bool>,
+    pub at: i64,
+}
+
+impl Gate for TaskGate<'_> {
+    async fn publish(&self, card: &RoomAction) -> Result<(), String> {
+        let Some(mesh_id) = self.mesh_id else {
+            return Ok(());
+        };
+        let message =
+            crate::services::mesh_room::action_message(self.id, self.index, self.at, card);
+        let app = self.app.clone();
+        let recorded = run_blocking("companion_action_card", move || {
+            crate::services::mesh_room::record(&app, mesh_id, message, true, Vec::new())
+                .map(|_| ())
+                .map_err(String::from)
+        })
+        .await;
+        if let Err(error) = &recorded {
+            tracing::warn!(%error, "Companion's action card could not be recorded");
+        }
+        recorded
+    }
+
+    async fn confirm(&self, description: String) -> Result<(), String> {
+        self.state.confirm(self.app, self.id, description).await
+    }
+
+    fn cancelled(&self) -> bool {
+        *self.cancel.borrow()
+    }
+}
+
+pub struct Performer<'a> {
+    pub app: &'a AppHandle,
+    pub state: &'a CompanionState,
+    pub id: &'a str,
+    pub cancel: &'a watch::Receiver<bool>,
+    pub limit: u32,
+}
+
+fn done(label: impl Into<String>) -> RoomActionResult {
+    RoomActionResult {
+        label: label.into(),
+        ..Default::default()
+    }
+}
+
+fn not_attempted(label: impl Into<String>, node_id: Option<i64>) -> RoomActionResult {
+    RoomActionResult {
+        label: label.into(),
+        node_id,
+        error: Some(super::actions::NOT_ATTEMPTED.to_string()),
+        ..Default::default()
+    }
+}
+
+fn excerpt(text: &str) -> String {
+    let line = text.lines().next().unwrap_or_default();
+    if line.chars().count() <= 60 {
+        return line.to_string();
+    }
+    format!("{}…", line.chars().take(59).collect::<String>())
+}
+
+impl Performer<'_> {
+    fn cancelled(&self) -> bool {
+        *self.cancel.borrow()
+    }
+
+    pub async fn perform(
+        &self,
+        approved: Approved,
+        spawns: &mut SpawnLedger,
+    ) -> Result<Vec<RoomActionResult>, String> {
+        match approved.into_mutation() {
+            Mutation::CreateIssue {
+                mesh_id,
+                title,
+                body,
+                labels,
+            } => {
+                run_blocking("companion_create_issue", move || {
+                    let mesh = db::get_mesh_by_id(mesh_id).map_err(|e| e.to_string())?;
+                    let (owner, repo) = resolve_github_owner_repo(&mesh)?;
+                    let issue = GitHubClient::new()
+                        .and_then(|client| {
+                            client.create_issue(&owner, &repo, &title, &body, &labels)
+                        })
+                        .map_err(|e| e.to_string())?;
+                    Ok(vec![match issue {
+                        Some(issue) => RoomActionResult {
+                            url: Some(issue.html_url),
+                            ..done(format!("Issue #{}: {title}", issue.number))
+                        },
+                        None => RoomActionResult {
+                            url: Some(format!("https://github.com/{owner}/{repo}/issues")),
+                            note: Some(
+                                "Created, but GitHub's reply did not include its number"
+                                    .to_string(),
+                            ),
+                            ..done(format!("Issue: {title}"))
+                        },
+                    }])
+                })
+                .await
+            }
+            Mutation::CommentIssue {
+                mesh_id,
+                issue_number,
+                body,
+            } => {
+                run_blocking("companion_comment_issue", move || {
+                    let mesh = db::get_mesh_by_id(mesh_id).map_err(|e| e.to_string())?;
+                    let (owner, repo) = resolve_github_owner_repo(&mesh)?;
+                    let url = GitHubClient::new()
+                        .and_then(|client| {
+                            client.post_issue_comment(&owner, &repo, issue_number, &body)
+                        })
+                        .map_err(|e| e.to_string())?
+                        .unwrap_or_else(|| {
+                            format!("https://github.com/{owner}/{repo}/issues/{issue_number}")
+                        });
+                    Ok(vec![RoomActionResult {
+                        url: Some(url),
+                        ..done(format!("Comment on issue #{issue_number}"))
+                    }])
+                })
+                .await
+            }
+            Mutation::MessageNodes { recipients, text } => {
+                let mut results = Vec::new();
+                for recipient in recipients {
+                    if self.cancelled() {
+                        results.push(not_attempted(recipient.name, Some(recipient.node_id)));
+                        continue;
+                    }
+                    let delivered = crate::services::mesh_room::deliver_from_companion(
+                        self.app,
+                        recipient.mesh_id,
+                        recipient.node_id,
+                        &text,
+                    )
+                    .await;
+                    let (note, error) = match delivered {
+                        Ok(receipt) => (receipt, None),
+                        Err(error) => (None, Some(error)),
+                    };
+                    results.push(RoomActionResult {
+                        label: recipient.name,
+                        node_id: Some(recipient.node_id),
+                        note,
+                        error,
+                        ..Default::default()
+                    });
+                }
+                Ok(results)
+            }
+            Mutation::SpawnNodes {
+                mesh_id,
+                requests,
+                open_issues,
+            } => {
+                let prepared = spawns.admit(requests, self.limit, &open_issues)?;
+                let count = prepared.len();
+                let mut results = Vec::new();
+                for (request, title) in prepared {
+                    let label = spawn_label(&request);
+                    if self.cancelled() {
+                        results.push(not_attempted(label, None));
+                        continue;
+                    }
+                    self.state
+                        .update(self.app, self.id, "companion://step", |t| {
+                            t.steps
+                                .push(format!("Spawning node {} of {count}", results.len() + 1))
+                        });
+                    let result =
+                        match super::tools::spawn_issue(self.app, mesh_id, request, title).await {
+                            Ok(node) => RoomActionResult {
+                                node_id: Some(node.id),
+                                note: Some(label),
+                                ..done(node.name)
+                            },
+                            Err(error) => RoomActionResult {
+                                error: Some(error),
+                                ..done(label)
+                            },
+                        };
+                    results.push(result);
+                }
+                Ok(results)
+            }
+            Mutation::StartCircuitRun {
+                mesh_id,
+                circuit_id,
+                prompt,
+            } => {
+                let app = self.app.clone();
+                run_blocking("companion_circuit_run", move || {
+                    let preferences = crate::preferences::load()?;
+                    let run = crate::services::circuit_control::queue_prompt(
+                        Some(&app),
+                        mesh_id,
+                        &prompt,
+                        circuit_id,
+                        &preferences,
+                    )?;
+                    Ok(vec![RoomActionResult {
+                        note: Some(run.state),
+                        ..done(format!("Circuit Run #{}", run.id))
+                    }])
+                })
+                .await
+            }
+            Mutation::StopNodes {
+                nodes,
+                discard_worktree,
+            } => {
+                let mut results = Vec::new();
+                for (node_id, label) in nodes {
+                    if self.cancelled() {
+                        results.push(not_attempted(label, Some(node_id)));
+                        continue;
+                    }
+                    let outcome = if discard_worktree {
+                        crate::commands::agent_node::delete_agent_node(
+                            node_id,
+                            Some(true),
+                            self.app.clone(),
+                        )
+                        .await
+                    } else {
+                        crate::agent::process::kill_agent(node_id).await
+                    };
+                    results.push(RoomActionResult {
+                        node_id: (!discard_worktree).then_some(node_id),
+                        note: Some(
+                            if discard_worktree {
+                                "stopped and worktree deleted"
+                            } else {
+                                "stopped"
+                            }
+                            .to_string(),
+                        )
+                        .filter(|_| outcome.is_ok()),
+                        error: outcome.err(),
+                        ..done(label)
+                    });
+                }
+                Ok(results)
+            }
+            Mutation::ReconfigureReviewers {
+                node_ids,
+                provider_route,
+            } => {
+                run_blocking("companion_reconfigure_reviewers", move || {
+                    crate::db::circuit::review_configuration::reconfigure_reviewers(
+                        &node_ids,
+                        &provider_route,
+                    )
+                    .map_err(|e| e.to_string())?;
+                    Ok(vec![done(format!(
+                        "Reviewers for {} now use {provider_route}",
+                        plural(node_ids.len(), "node")
+                    ))])
+                })
+                .await
+            }
+        }
+    }
+}
+
+fn spawn_label(request: &SpawnInput) -> String {
+    match (request.issue_number, &request.initial_prompt) {
+        (Some(number), _) => format!("Issue #{number}"),
+        (None, prompt) => excerpt(prompt.as_deref().unwrap_or_default()),
+    }
+}

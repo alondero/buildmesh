@@ -34,6 +34,7 @@ pub(crate) const MESH_ROOM_DDL: &str = "
         request_key TEXT,
         pr TEXT,
         circuit TEXT,
+        action TEXT,
         UNIQUE (mesh_id, message_id)
     );
     CREATE INDEX IF NOT EXISTS idx_mesh_room_messages_mesh_at
@@ -100,8 +101,8 @@ pub(crate) fn append_room_message_inner(
     tx.execute(
         "INSERT INTO mesh_room_messages (
             mesh_id, message_id, author, kind, text, at, node_id, recipient,
-            recipient_node_id, receipt, event, status, choices, request_key, pr, circuit
-        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
+            recipient_node_id, receipt, event, status, choices, request_key, pr, circuit, action
+        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)",
         params![
             mesh_id,
             message.id,
@@ -119,6 +120,7 @@ pub(crate) fn append_room_message_inner(
             message.request_key,
             to_json(&message.pr)?,
             to_json(&message.circuit)?,
+            to_json(&message.action)?,
         ],
     )?;
     tx.execute(
@@ -150,7 +152,7 @@ pub(crate) fn list_room_messages_inner(
 ) -> SqlResult<Vec<RoomMessage>> {
     let mut stmt = conn.prepare(
         "SELECT message_id, author, kind, text, at, node_id, recipient, recipient_node_id,
-                receipt, event, status, choices, request_key, pr, circuit
+                receipt, event, status, choices, request_key, pr, circuit, action
          FROM mesh_room_messages
          WHERE mesh_id = ?1
          ORDER BY at ASC, id ASC",
@@ -171,7 +173,7 @@ pub(crate) fn room_message_inner(
 ) -> SqlResult<Option<RoomMessage>> {
     conn.query_row(
         "SELECT message_id, author, kind, text, at, node_id, recipient, recipient_node_id,
-                receipt, event, status, choices, request_key, pr, circuit
+                receipt, event, status, choices, request_key, pr, circuit, action
          FROM mesh_room_messages
          WHERE mesh_id = ?1 AND message_id = ?2",
         params![mesh_id, message_id],
@@ -196,6 +198,7 @@ fn row_message(row: &rusqlite::Row<'_>) -> rusqlite::Result<RoomMessage> {
     let choices: Option<String> = row.get(11)?;
     let pr: Option<String> = row.get(13)?;
     let circuit: Option<String> = row.get(14)?;
+    let action: Option<String> = row.get(15)?;
     Ok(RoomMessage {
         id: row.get(0)?,
         author: row.get(1)?,
@@ -215,6 +218,7 @@ fn row_message(row: &rusqlite::Row<'_>) -> rusqlite::Result<RoomMessage> {
         request_key: row.get(12)?,
         pr: from_json(13, pr)?,
         circuit: from_json(14, circuit)?,
+        action: from_json(15, action)?,
     })
 }
 

@@ -19,6 +19,7 @@ fn node_message(id: &str, author: &str, at: i64) -> RoomMessage {
         request_key: None,
         pr: None,
         circuit: None,
+        action: None,
     }
 }
 
@@ -191,18 +192,10 @@ fn a_companion_task_contributes_its_prompt_once_and_its_answer_per_revision() {
 }
 
 #[test]
-fn a_companion_task_reports_its_error_confirmation_and_cancellation() {
+fn a_companion_task_reports_its_error_and_cancellation() {
     let mut failed = task(Some(3));
     failed.error = Some("The model refused.".to_string());
     assert_eq!(companion_messages(&failed, 1)[1].text, "The model refused.");
-
-    let mut confirming = task(Some(3));
-    confirming.status = "confirming".to_string();
-    confirming.confirmation = Some("Close node fix-login?".to_string());
-    assert_eq!(
-        companion_messages(&confirming, 1)[1].text,
-        "Close node fix-login?"
-    );
 
     let mut cancelled = task(Some(3));
     cancelled.status = "cancelled".to_string();
@@ -210,6 +203,79 @@ fn a_companion_task_reports_its_error_confirmation_and_cancellation() {
 }
 
 #[test]
+fn a_pending_confirmation_is_shown_by_its_action_card_alone() {
+    let mut confirming = task(Some(3));
+    confirming.status = "confirming".to_string();
+    confirming.confirmation = Some("Stop 1 node\nNodes: 7: fix-login".to_string());
+    let messages = companion_messages(&confirming, 1);
+    assert_eq!(messages.len(), 1, "{messages:?}");
+    assert_eq!(messages[0].id, "prompt/task-1");
+}
+
+#[test]
+fn an_action_card_keeps_one_room_message_through_every_state() {
+    use crate::companion::actions::card;
+    use crate::models::{RoomActionKind, RoomActionResult, RoomActionState};
+    let mut action = card(
+        RoomActionKind::CreateIssue,
+        "task-1",
+        "Create a GitHub issue in octo/repo",
+        vec![
+            ("Title", "Flaky retention test".to_string()),
+            ("Body", "It fails under load.".to_string()),
+        ],
+    );
+    let proposed = action_message("task-1", 4, 100, &action);
+    assert_eq!(proposed.id, "action/task-1/4");
+    assert_eq!(proposed.kind, RoomMessageKind::Assistant);
+    assert_eq!(proposed.author, "Companion");
+    assert!(proposed.text.contains("Title: Flaky retention test"));
+    assert!(proposed.text.contains("Body: It fails under load."));
+
+    action.state = RoomActionState::Succeeded;
+    action.results = vec![RoomActionResult {
+        label: "Issue #12: Flaky retention test".to_string(),
+        url: Some("https://github.com/octo/repo/issues/12".to_string()),
+        ..Default::default()
+    }];
+    let settled = action_message("task-1", 4, 100, &action);
+    assert_eq!(settled.id, proposed.id);
+    assert_eq!(settled.at, proposed.at);
+    assert!(settled.text.starts_with("Done: "), "{}", settled.text);
+    assert!(settled
+        .text
+        .contains("https://github.com/octo/repo/issues/12"));
+    assert_eq!(settled.action.unwrap().state, RoomActionState::Succeeded);
+}
+
+#[test]
 fn a_companion_task_outside_every_mesh_writes_nothing() {
     assert!(companion_messages(&task(None), 1).is_empty());
+}
+
+#[test]
+fn a_delivery_the_room_could_not_record_is_still_a_delivery_for_companion() {
+    let unrecorded = || Delivered {
+        receipt: Some("Staged; press Enter to submit".to_string()),
+        unrecorded: Some(("fix-login".to_string(), "disk full".to_string())),
+    };
+    assert_eq!(
+        unrecorded().note().as_deref(),
+        Some("Delivered, but the conversation could not record it")
+    );
+    assert_eq!(
+        unrecorded().recorded(),
+        Err((
+            "fix-login".to_string(),
+            "Delivered, but the room could not record it: disk full".to_string()
+        ))
+    );
+    let recorded = Delivered {
+        receipt: Some("Staged; press Enter to submit".to_string()),
+        unrecorded: None,
+    };
+    assert_eq!(
+        recorded.note().as_deref(),
+        Some("Staged; press Enter to submit")
+    );
 }

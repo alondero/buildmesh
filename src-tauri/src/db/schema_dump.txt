@@ -381,6 +381,7 @@ CREATE TABLE mesh_room_messages (
         request_key TEXT,
         pr TEXT,
         circuit TEXT,
+        action TEXT,
         UNIQUE (mesh_id, message_id)
     )
 

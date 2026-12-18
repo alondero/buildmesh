@@ -4,6 +4,7 @@ import { getStatusConfig, nodeInputRequest } from '../../../lib/status';
 import { messageEvent, type RoomMessage } from '../../../stores/meshRoomStore';
 import { StatusGlyphCore } from '../../shared/NodeStatusGlyph';
 import { SafeLink } from '../../shared/SafeLink';
+import { ChatActionCard, type ActionDecisions } from './ChatActionCard';
 import type { AgentNode } from '../../../types/generated/AgentNode';
 
 const ChatMarkdown = lazy(() => import('./ChatMarkdown'));
@@ -24,11 +25,13 @@ export interface ChatFeedContext {
   canReply: (nodeId: number | undefined) => boolean;
   onReply: (nodeId: number) => void;
   onAnswer: (message: RoomMessage, choice: string) => void;
+  decisions: ActionDecisions;
 }
 
-type RowKind = 'activity' | 'pr' | 'question' | 'message';
+type RowKind = 'activity' | 'pr' | 'question' | 'action' | 'message';
 
 function rowKind(message: RoomMessage): RowKind {
+  if (message.action) return 'action';
   const event = messageEvent(message);
   if (event === 'status' || event === 'circuit') return 'activity';
   if (event === 'pr' && message.pr) return 'pr';
@@ -278,6 +281,8 @@ export function ChatFeed({ messages, context, unreadSince, unreadUntil }: ChatFe
         : row.kind === 'activity' ? <ActivityRow message={message} context={context} />
         : row.kind === 'pr' ? <PullRequestRow message={message} context={context} />
         : row.kind === 'question' ? <QuestionRow message={message} context={context} />
+        : row.kind === 'action' && message.action ? <ChatActionCard message={message} action={message.action} decisions={context.decisions}
+            nodeKnown={nodeId => { const node = context.nodeById.get(nodeId); return node !== undefined && node.status !== 'archived'; }} time={<Time at={message.at} />} />
         : <MessageRow message={message} grouped={row.grouped} context={context} />}
     </div>);
     if (fold) index = end;

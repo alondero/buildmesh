@@ -1,0 +1,369 @@
+{
+  "since": 100,
+  "until": 300,
+  "messages": [
+    {
+      "id": "pr-merged/39",
+      "author": "GitHub",
+      "kind": "system",
+      "text": "pr-merged/39",
+      "at": 40,
+      "event": "pr",
+      "pr": {
+        "number": 39,
+        "url": "https://github.com/octo/repo/pull/39",
+        "title": "PR 39",
+        "state": "merged"
+      }
+    },
+    {
+      "id": "pr/1/42",
+      "author": "fix-login",
+      "kind": "node",
+      "text": "pr/1/42",
+      "at": 50,
+      "nodeId": 1,
+      "event": "pr",
+      "pr": {
+        "number": 42,
+        "url": "https://github.com/octo/repo/pull/42",
+        "title": "PR 42",
+        "state": "open"
+      }
+    },
+    {
+      "id": "circuit/8/completed",
+      "author": "Circuits",
+      "kind": "system",
+      "text": "circuit/8/completed",
+      "at": 90,
+      "event": "circuit",
+      "circuit": {
+        "runId": 8,
+        "name": "Issue review",
+        "state": "completed"
+      }
+    },
+    {
+      "id": "pr/1/40",
+      "author": "fix-login",
+      "kind": "node",
+      "text": "pr/1/40",
+      "at": 100,
+      "nodeId": 1,
+      "event": "pr",
+      "pr": {
+        "number": 40,
+        "url": "https://github.com/octo/repo/pull/40",
+        "title": "PR 40",
+        "state": "open"
+      }
+    },
+    {
+      "id": "status/1/t1/awaiting_input",
+      "author": "fix-login",
+      "kind": "node",
+      "text": "Which parser?",
+      "at": 110,
+      "nodeId": 1,
+      "status": "awaiting_input"
+    },
+    {
+      "id": "pr/2/43",
+      "author": "release",
+      "kind": "node",
+      "text": "pr/2/43",
+      "at": 120,
+      "nodeId": 2,
+      "event": "pr",
+      "pr": {
+        "number": 43,
+        "url": "https://github.com/octo/repo/pull/43",
+        "title": "PR 43",
+        "state": "open"
+      }
+    },
+    {
+      "id": "q-2",
+      "author": "release",
+      "kind": "node",
+      "text": "Ship it?",
+      "at": 130,
+      "nodeId": 2,
+      "event": "question"
+    },
+    {
+      "id": "status/3/t2/completed",
+      "author": "docs",
+      "kind": "node",
+      "text": "status/3/t2/completed",
+      "at": 140,
+      "nodeId": 3,
+      "status": "completed"
+    },
+    {
+      "id": "pr/2/41",
+      "author": "release",
+      "kind": "node",
+      "text": "pr/2/41",
+      "at": 150,
+      "nodeId": 2,
+      "event": "pr",
+      "pr": {
+        "number": 41,
+        "url": "https://github.com/octo/repo/pull/41",
+        "title": "PR 41",
+        "state": "open"
+      }
+    },
+    {
+      "id": "pr-closed/43",
+      "author": "release",
+      "kind": "node",
+      "text": "pr-closed/43",
+      "at": 160,
+      "nodeId": 2,
+      "event": "pr",
+      "pr": {
+        "number": 43,
+        "url": "https://github.com/octo/repo/pull/43",
+        "title": "PR 43",
+        "state": "closed"
+      }
+    },
+    {
+      "id": "status/3/t3/ready",
+      "author": "docs",
+      "kind": "node",
+      "text": "status/3/t3/ready",
+      "at": 170,
+      "nodeId": 3,
+      "event": "status",
+      "status": "ready"
+    },
+    {
+      "id": "status/4/t4/error",
+      "author": "flaky",
+      "kind": "node",
+      "text": "status/4/t4/error",
+      "at": 175,
+      "nodeId": 4,
+      "event": "status",
+      "status": "error"
+    },
+    {
+      "id": "status/1/t5/awaiting_input",
+      "author": "fix-login",
+      "kind": "node",
+      "text": "Old or new parser?",
+      "at": 180,
+      "nodeId": 1,
+      "event": "question",
+      "status": "awaiting_input"
+    },
+    {
+      "id": "status/4/t6/running",
+      "author": "flaky",
+      "kind": "node",
+      "text": "status/4/t6/running",
+      "at": 185,
+      "nodeId": 4,
+      "event": "status",
+      "status": "running"
+    },
+    {
+      "id": "pr-merged/40",
+      "author": "fix-login",
+      "kind": "node",
+      "text": "pr-merged/40",
+      "at": 200,
+      "nodeId": 1,
+      "event": "pr",
+      "pr": {
+        "number": 40,
+        "url": "https://github.com/octo/repo/pull/40",
+        "title": "PR 40",
+        "state": "merged"
+      }
+    },
+    {
+      "id": "circuit/9/completed",
+      "author": "Circuits",
+      "kind": "system",
+      "text": "circuit/9/completed",
+      "at": 210,
+      "circuit": {
+        "runId": 9,
+        "name": "Issue review",
+        "state": "completed"
+      }
+    },
+    {
+      "id": "circuit/10/completed",
+      "author": "Circuits",
+      "kind": "system",
+      "text": "circuit/10/completed",
+      "at": 215,
+      "event": "circuit",
+      "circuit": {
+        "runId": 10,
+        "name": "Issue review",
+        "state": "completed"
+      }
+    },
+    {
+      "id": "circuit/11/failed",
+      "author": "Circuits",
+      "kind": "system",
+      "text": "circuit/11/failed",
+      "at": 220,
+      "event": "circuit",
+      "circuit": {
+        "runId": 11,
+        "name": "Issue review",
+        "state": "failed"
+      }
+    },
+    {
+      "id": "circuit/12/cancelled",
+      "author": "Circuits",
+      "kind": "system",
+      "text": "circuit/12/cancelled",
+      "at": 225,
+      "event": "circuit",
+      "circuit": {
+        "runId": 12,
+        "name": "Issue review",
+        "state": "cancelled"
+      }
+    },
+    {
+      "id": "circuit/13/running",
+      "author": "Circuits",
+      "kind": "system",
+      "text": "circuit/13/running",
+      "at": 230,
+      "event": "circuit",
+      "circuit": {
+        "runId": 13,
+        "name": "Issue review",
+        "state": "running"
+      }
+    },
+    {
+      "id": "transcript/2/240",
+      "author": "release",
+      "kind": "node",
+      "text": "Rebased onto main.",
+      "at": 240,
+      "nodeId": 2,
+      "event": "transcript"
+    },
+    {
+      "id": "companion/task/1",
+      "author": "Companion",
+      "kind": "assistant",
+      "text": "Two nodes need you.",
+      "at": 250
+    },
+    {
+      "id": "u1",
+      "author": "You",
+      "kind": "user",
+      "text": "Catch me up",
+      "at": 260,
+      "recipient": "Companion"
+    },
+    {
+      "id": "lost-1",
+      "author": "old-node",
+      "kind": "node",
+      "text": "lost-1",
+      "at": 270,
+      "event": "status",
+      "status": "lost"
+    },
+    {
+      "id": "action/task/2",
+      "author": "Companion",
+      "kind": "assistant",
+      "text": "Done: Send a message to 1 node",
+      "at": 280,
+      "action": {
+        "kind": "message_nodes",
+        "state": "succeeded",
+        "taskId": "task",
+        "summary": "Send a message to 1 node",
+        "fields": [],
+        "results": [
+          {
+            "label": "release",
+            "nodeId": 2
+          }
+        ]
+      }
+    },
+    {
+      "id": "pr/5/44",
+      "author": "parser",
+      "kind": "node",
+      "text": "pr/5/44",
+      "at": 300,
+      "nodeId": 5,
+      "event": "pr",
+      "pr": {
+        "number": 44,
+        "url": "https://github.com/octo/repo/pull/44",
+        "title": "PR 44",
+        "state": "open"
+      }
+    },
+    {
+      "id": "pr/5/45",
+      "author": "parser",
+      "kind": "node",
+      "text": "pr/5/45",
+      "at": 301,
+      "nodeId": 5,
+      "event": "pr",
+      "pr": {
+        "number": 45,
+        "url": "https://github.com/octo/repo/pull/45",
+        "title": "PR 45",
+        "state": "open"
+      }
+    }
+  ],
+  "expected": {
+    "merged": [
+      40
+    ],
+    "opened": [
+      44,
+      41
+    ],
+    "questions": [
+      "status/1/t5/awaiting_input",
+      "q-2"
+    ],
+    "finished": [
+      "status/3/t3/ready"
+    ],
+    "failed": [
+      "lost-1",
+      "status/4/t4/error"
+    ],
+    "circuits": {
+      "completed": 2,
+      "failed": 1,
+      "cancelled": 1
+    },
+    "updates": 3,
+    "openNow": [
+      45,
+      44,
+      41,
+      42
+    ]
+  }
+}

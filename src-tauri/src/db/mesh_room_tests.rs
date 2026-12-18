@@ -37,6 +37,7 @@ fn message(id: &str, at: i64) -> RoomMessage {
         request_key: None,
         pr: None,
         circuit: None,
+        action: None,
     }
 }
 
@@ -177,6 +178,24 @@ fn every_optional_field_survives_the_round_trip() {
         request_key: Some("req-1".to_string()),
         pr: Some(pull_request_card(42, RoomPullRequestState::Merged)),
         circuit: Some(circuit_run(9)),
+        action: Some(crate::models::RoomAction {
+            kind: crate::models::RoomActionKind::CreateIssue,
+            state: crate::models::RoomActionState::Succeeded,
+            task_id: "task-1".to_string(),
+            summary: "Create a GitHub issue in octo/repo".to_string(),
+            fields: vec![crate::models::RoomActionField {
+                label: "Title".to_string(),
+                value: "Flaky retention test".to_string(),
+            }],
+            results: vec![crate::models::RoomActionResult {
+                label: "Issue #12: Flaky retention test".to_string(),
+                url: Some("https://github.com/octo/repo/issues/12".to_string()),
+                node_id: Some(7),
+                note: Some("queued".to_string()),
+                error: Some("partial".to_string()),
+            }],
+            error: Some("One step failed".to_string()),
+        }),
     };
     append_room_message(3, &full, false, &[]).unwrap();
 

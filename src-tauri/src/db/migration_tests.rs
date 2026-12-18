@@ -3261,3 +3261,51 @@ fn a_database_without_the_mesh_room_gets_it_on_the_next_launch() {
         .unwrap();
     assert_eq!(kept, 1, "a second initialisation changes nothing");
 }
+
+#[test]
+fn a_room_from_before_action_cards_gains_the_column_and_keeps_its_messages() {
+    let conn = rusqlite::Connection::open_in_memory().unwrap();
+    crate::db::init_schema(&conn).unwrap();
+    conn.execute_batch(
+        "DROP TABLE mesh_room_messages;
+         CREATE TABLE mesh_room_messages (
+             id INTEGER PRIMARY KEY AUTOINCREMENT,
+             mesh_id INTEGER NOT NULL,
+             message_id TEXT NOT NULL,
+             author TEXT NOT NULL,
+             kind TEXT NOT NULL,
+             text TEXT NOT NULL,
+             at INTEGER NOT NULL,
+             node_id INTEGER,
+             recipient TEXT,
+             recipient_node_id INTEGER,
+             receipt TEXT,
+             event TEXT,
+             status TEXT,
+             choices TEXT,
+             request_key TEXT,
+             pr TEXT,
+             circuit TEXT,
+             UNIQUE (mesh_id, message_id)
+         );
+         INSERT INTO mesh_room_messages (mesh_id, message_id, author, kind, text, at)
+         VALUES (9061, 'kept', 'fix-login', 'node', 'Still here', 1);",
+    )
+    .expect("a room table from before action cards");
+
+    crate::db::init_schema(&conn).unwrap();
+    crate::db::init_schema(&conn).unwrap();
+
+    let columns: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM pragma_table_info('mesh_room_messages') WHERE name = 'action'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(columns, 1, "added once, and a second launch adds nothing");
+    let kept = crate::db::mesh_room::list_room_messages_inner(&conn, 9061).unwrap();
+    assert_eq!(kept.len(), 1);
+    assert_eq!(kept[0].text, "Still here");
+    assert_eq!(kept[0].action, None);
+}

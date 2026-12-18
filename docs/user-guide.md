@@ -436,7 +436,57 @@ to Companion in one click. In a Mesh's chat Companion answers as the manager
 of that Mesh's nodes: it checks node health, pull requests and Circuit Runs,
 leads with the answer, and links the nodes and pull requests it mentions. It
 uses recent messages for context and scopes its tools to the channel's Mesh.
-Confirm or cancel an action in the channel when prompted.
+
+### Let Companion act on the Mesh
+
+In a Mesh's chat you can instruct Companion instead of each node. It can:
+
+| Ask for | What Companion does | Needs your confirmation |
+|---|---|---|
+| "How are the agents getting on?", "What merged today?" | Reads each node's status and transcript tail, and counts pull requests, open questions and Circuit Runs from the Mesh's chat record | No |
+| "Create an issue for the flaky retention test" | Drafts a title and body, and optional labels, for the Mesh's GitHub repository | Yes |
+| "Comment on issue 3213 that this is fixed" | Drafts a comment on that issue | Yes |
+| "Tell fix-login and release to rebase and re-run" | Sends one message to each named node | Yes |
+| "Start a node on issue 3213", "Spawn a node to fix the flaky test" | Starts a Worktree Node from the issue or prompt with the Mesh's default Launch Configuration, unless you name another | Yes |
+| "Run the review Circuit on this prompt" | Queues the prompt on the Mesh's enabled issue review Circuit | Yes |
+| "Stop those two nodes", "Switch the unstarted reviewers to Codex" | Stops nodes (optionally deleting their worktrees) or changes reviewers that have not started | Yes |
+
+Everything that changes something appears first as a card in the
+conversation. The card shows exactly what will happen: the issue's title and
+body, the comment, or each recipient and the text they will receive.
+Choose **Confirm** to run it or **Cancel** to drop it. Until you confirm,
+no issue is filed, no message is sent and no node is started or stopped.
+Companion cannot confirm on your behalf.
+
+After you decide, the same card shows the outcome:
+
+- **Done** with the result: a link to the new issue or comment, the nodes
+  that received the message, the node that was started, or the queued
+  Circuit Run.
+- **Partly done** when some recipients or nodes succeeded and others did not;
+  each failure is listed beside its name.
+- **Failed** with the error, when Buildmesh could not confirm the action
+  for any recipient or node.
+- **Cancelled** when you declined. Nothing was changed.
+
+A message Companion delivered also appears in the conversation as its own
+entry addressed to the node, like a message you sent yourself. Cards are
+saved with the conversation, so what Companion did stays visible after a
+restart. A card that was still waiting for your answer when Buildmesh closed
+shows **Not run**, and one that was running shows **Interrupted**: check the
+result before asking again. If Buildmesh cannot save a card to the
+conversation, Companion does not ask and does not act; it reports the failure
+instead. A card marked **Outcome not recorded** means the action was decided
+but its result could not be saved: ask Companion what happened before
+repeating it.
+
+Companion works inside the Mesh whose chat you are in. A node, issue or
+Circuit in another Mesh is refused. It does not merge pull requests, push,
+or rewrite history. Labels on a new issue must already exist in the
+repository. Progress counts come from the chat's saved record of the Mesh,
+which holds the latest 300 messages and gains pull requests and Circuit Runs
+while the chat is open on the desktop, so they match the **Recap** for the
+same period.
 
 To message one or more nodes directly, type `@` in the message box. A menu
 opens above the chat bar listing Companion and the non-terminal nodes in the
@@ -499,13 +549,19 @@ spawn limit (default 5, maximum 10). Within one task, a later spawn call for a
 prompt or issue Companion already requested is refused and reported.
 
 Companion can inspect nodes and transcript tails, read GitHub issues and PRs,
-summarize Circuits, spawn isolated Worktree Nodes, and deliver follow-up prompts.
+and summarize Circuits without asking. It can also file and comment on GitHub
+issues, message nodes, spawn isolated Worktree Nodes and start a Circuit Run.
 New nodes use the Mesh's launch defaults unless the request names a different
 Launch Configuration. Tool progress and partial failures appear in the sheet;
-a delivery marked **unverified** is not proof the target consumed the prompt.
+a delivery note such as **Staged; press Enter to submit** means the target has
+not taken the message yet.
 
-Stopping nodes, deleting their worktrees, and changing reviewer configurations
-require inline confirmation. Deleting a worktree can discard uncommitted files.
+Every action that changes something requires inline confirmation: filing or
+commenting on an issue, messaging nodes, spawning nodes, starting a Circuit
+Run, stopping nodes, deleting their worktrees, and changing reviewer
+configurations. The confirmation shows the full draft. See
+[Let Companion act on the Mesh](#let-companion-act-on-the-mesh) for the cards
+a Mesh's chat shows. Deleting a worktree can discard uncommitted files.
 Reviewer configuration changes apply atomically to reviewers whose steps have
 not started; an already-started reviewer requires a fresh review. Enter activates
 the focused confirmation button; Escape rejects the pending action.

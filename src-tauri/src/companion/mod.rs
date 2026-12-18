@@ -1,4 +1,6 @@
 //! Single-intent fleet coordination. The task outlives its presentation surface.
+pub mod actions;
+pub mod effects;
 pub mod runner;
 pub mod tools;
 

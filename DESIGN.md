@@ -756,6 +756,14 @@ contract as the rest of the app rather than a chat product's palette:
   whose state is a chip: green for merged, neutral for open, draft and closed.
   Status changes and Circuit Runs are single metadata-size lines with the
   status glyph; four or more in a row fold into one.
+- **A Companion action is a card with one state chip.** While it waits for
+  the user it takes the question's amber wash and carries the only filled
+  button in the feed, **Confirm**, beside a bordered **Cancel**; the draft
+  (title and body, or recipients and text) is shown in full as plain text.
+  Once decided it drops to `bg-card` with a neutral border: green chip for
+  done, amber for partly done or interrupted, the error status colour for
+  failed, neutral for cancelled and not run. The result replaces the draft,
+  which folds into a disclosure.
 - **Links are underlined primary text**, not cyan, so a long agent report does
   not read as a wall of accent. In-app links from Companion stay violet.
 - **Images are bordered thumbnails** no taller than 320px and no wider than the

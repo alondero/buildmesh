@@ -119,6 +119,74 @@ pub struct RoomCircuitRun {
     pub state: String,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "RoomActionKind.ts")]
+#[serde(rename_all = "snake_case")]
+pub enum RoomActionKind {
+    CreateIssue,
+    CommentIssue,
+    MessageNodes,
+    SpawnNodes,
+    StartCircuitRun,
+    StopNodes,
+    ReconfigureReviewers,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "RoomActionState.ts")]
+#[serde(rename_all = "snake_case")]
+pub enum RoomActionState {
+    Proposed,
+    Running,
+    Succeeded,
+    Partial,
+    Failed,
+    Cancelled,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "RoomActionField.ts")]
+pub struct RoomActionField {
+    pub label: String,
+    pub value: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "RoomActionResult.ts")]
+#[serde(rename_all = "camelCase")]
+pub struct RoomActionResult {
+    pub label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional, as = "Option<i32>")]
+    pub node_id: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub note: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "RoomAction.ts")]
+#[serde(rename_all = "camelCase")]
+pub struct RoomAction {
+    pub kind: RoomActionKind,
+    pub state: RoomActionState,
+    pub task_id: String,
+    pub summary: String,
+    #[serde(default)]
+    pub fields: Vec<RoomActionField>,
+    #[serde(default)]
+    pub results: Vec<RoomActionResult>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub error: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "RoomMessage.ts")]
 #[serde(rename_all = "camelCase")]
@@ -159,6 +227,9 @@ pub struct RoomMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub circuit: Option<RoomCircuitRun>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub action: Option<RoomAction>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]

@@ -2019,6 +2019,9 @@ fn run_always(conn: &Connection, step: AlwaysStep) -> SqlResult<()> {
         }
         AlwaysStep::EnsureMeshRoom => {
             conn.execute_batch(crate::db::mesh_room::MESH_ROOM_DDL)?;
+            if !column_present(conn, "mesh_room_messages", "action")? {
+                conn.execute("ALTER TABLE mesh_room_messages ADD COLUMN action TEXT", [])?;
+            }
         }
     }
     Ok(())

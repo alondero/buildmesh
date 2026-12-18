@@ -141,9 +141,9 @@ pub async fn send(
         match recipient.kind {
             RoomRecipientKind::Node => match recipient.node_id {
                 Some(node_id) => {
-                    if let Err((target, message)) =
-                        deliver_to_node(app, mesh_id, node_id, &body, sent_at).await
-                    {
+                    let delivery =
+                        deliver_to_node(app, mesh_id, node_id, &body, sent_at, Sender::User).await;
+                    if let Err((target, message)) = delivery.and_then(Delivered::recorded) {
                         failures.push(RoomSendFailure {
                             target,
                             node_id: Some(node_id),
@@ -189,13 +189,96 @@ pub fn record_companion_task(app: &AppHandle, task: &CompanionTask) {
     });
 }
 
+#[derive(Clone, Copy)]
+enum Sender {
+    User,
+    Companion,
+}
+
+pub async fn deliver_from_companion(
+    app: &AppHandle,
+    mesh_id: i64,
+    node_id: i64,
+    body: &str,
+) -> Result<Option<String>, String> {
+    deliver_to_node(app, mesh_id, node_id, body, now_ms(), Sender::Companion)
+        .await
+        .map(Delivered::note)
+        .map_err(|(_, message)| message)
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct Delivered {
+    pub receipt: Option<String>,
+    pub unrecorded: Option<(String, String)>,
+}
+
+impl Delivered {
+    fn recorded(self) -> Result<(), (String, String)> {
+        match self.unrecorded {
+            Some((target, error)) => Err((
+                target,
+                format!("Delivered, but the room could not record it: {error}"),
+            )),
+            None => Ok(()),
+        }
+    }
+
+    pub(crate) fn note(self) -> Option<String> {
+        match self.unrecorded {
+            Some(_) => Some("Delivered, but the conversation could not record it".to_string()),
+            None => self.receipt,
+        }
+    }
+}
+
+const ACTION_TEXT_MAX_BYTES: usize = 4_096;
+
+fn bounded_text(text: String) -> String {
+    if text.len() <= ACTION_TEXT_MAX_BYTES {
+        return text;
+    }
+    let mut end = ACTION_TEXT_MAX_BYTES - '…'.len_utf8();
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    format!("{}…", &text[..end])
+}
+
+pub fn action_message(
+    task_id: &str,
+    index: usize,
+    at: i64,
+    action: &crate::models::RoomAction,
+) -> RoomMessage {
+    RoomMessage {
+        id: format!("action/{task_id}/{index}"),
+        author: "Companion".to_string(),
+        kind: RoomMessageKind::Assistant,
+        text: bounded_text(crate::companion::actions::card_text(action)),
+        at,
+        node_id: None,
+        recipient: None,
+        recipient_node_id: None,
+        receipt: None,
+        event: None,
+        status: None,
+        choices: None,
+        request_key: None,
+        pr: None,
+        circuit: None,
+        action: Some(action.clone()),
+    }
+}
+
 async fn deliver_to_node(
     app: &AppHandle,
     mesh_id: i64,
     node_id: i64,
     body: &str,
     sent_at: i64,
-) -> Result<(), (String, String)> {
+    sender: Sender,
+) -> Result<Delivered, (String, String)> {
     let app_for_work = app.clone();
     let text = body.to_string();
     let delivered = crate::commands::run_blocking("mesh_room_handover", move || {
@@ -221,35 +304,39 @@ async fn deliver_to_node(
     .map_err(|message| (format!("Node {node_id}"), message))?;
 
     let (name, receipt) = delivered;
+    let (author, kind) = match sender {
+        Sender::User => ("You", RoomMessageKind::User),
+        Sender::Companion => ("Companion", RoomMessageKind::Assistant),
+    };
     let message = RoomMessage {
         id: uuid::Uuid::new_v4().to_string(),
-        author: "You".to_string(),
-        kind: RoomMessageKind::User,
+        author: author.to_string(),
+        kind,
         text: body.to_string(),
         at: sent_at,
         node_id: None,
         recipient: Some(name.clone()),
         recipient_node_id: Some(node_id),
-        receipt,
+        receipt: receipt.clone(),
         event: None,
         status: None,
         choices: None,
         request_key: None,
         pr: None,
         circuit: None,
+        action: None,
     };
     let app_for_record = app.clone();
-    crate::commands::run_blocking("mesh_room_record", move || {
+    let unrecorded = crate::commands::run_blocking("mesh_room_record", move || {
         record(&app_for_record, mesh_id, message, false, Vec::new()).map_err(String::from)
     })
     .await
-    .map_err(|error| {
-        (
-            name,
-            format!("Delivered, but the room could not record it: {error}"),
-        )
+    .err()
+    .map(|error| (name, error));
+    Ok(Delivered {
+        receipt,
+        unrecorded,
     })
-    .map(|_| ())
 }
 
 async fn start_companion(
@@ -304,18 +391,13 @@ fn companion_messages(task: &CompanionTask, at: i64) -> Vec<RoomMessage> {
         request_key: None,
         pr: None,
         circuit: None,
+        action: None,
     }];
     let spoken = task
         .response
         .clone()
         .or_else(|| task.error.clone())
-        .or_else(|| {
-            if task.status == "cancelled" {
-                Some("Task cancelled.".to_string())
-            } else {
-                task.confirmation.clone()
-            }
-        });
+        .or_else(|| (task.status == "cancelled").then(|| "Task cancelled.".to_string()));
     if let Some(text) = spoken {
         messages.push(RoomMessage {
             id: format!("companion/{}/{}", task.id, task.revision),
@@ -333,6 +415,7 @@ fn companion_messages(task: &CompanionTask, at: i64) -> Vec<RoomMessage> {
             request_key: None,
             pr: None,
             circuit: None,
+            action: None,
         });
     }
     messages
@@ -455,7 +538,7 @@ fn db_error(error: rusqlite::Error) -> RoomError {
     }
 }
 
-fn now_ms() -> i64 {
+pub(crate) fn now_ms() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|elapsed| elapsed.as_millis() as i64)

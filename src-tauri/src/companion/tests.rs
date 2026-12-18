@@ -80,14 +80,35 @@ fn room_tools_scope_inventory_and_reject_foreign_actions_before_dispatch() {
     let id = crate::db::write_conn().query_row(
         "INSERT INTO agent_nodes(mesh_id, name, path, branch, env, provider) VALUES (?1,'other','C:/other','main','windows','codex') RETURNING id",
         [other.id], |row| row.get(0)).unwrap();
+    let local = node(mesh.id, "local");
+    assert_eq!(
+        scope_call(
+            Tool::MessageNodes {
+                node_ids: vec![local, id],
+                text: "Hello".into()
+            },
+            mesh.id
+        )
+        .unwrap_err(),
+        "Target belongs to another Mesh"
+    );
     assert!(scope_call(
-        Tool::DriveNodePrompt {
-            node_id: id,
-            prompt: "Hello".into()
+        Tool::MessageNodes {
+            node_ids: vec![local],
+            text: "Hello".into()
         },
         mesh.id
     )
-    .is_err());
+    .is_ok());
+    for foreign in [
+        serde_json::json!({"tool":"create_github_issue","mesh_id":other.id,"title":"t","body":"b"}),
+        serde_json::json!({"tool":"comment_on_github_issue","mesh_id":other.id,"issue_number":1,"body":"b"}),
+        serde_json::json!({"tool":"start_circuit_run","mesh_id":other.id,"prompt":"p"}),
+        serde_json::json!({"tool":"get_room_report","mesh_id":other.id}),
+    ] {
+        let call: Tool = serde_json::from_value(foreign.clone()).unwrap();
+        assert!(scope_call(call, mesh.id).is_err(), "{foreign}");
+    }
     assert!(
         matches!(scope_call(Tool::GetFleetOverview, mesh.id), Ok(Tool::ListNodes { mesh_id: Some(id), .. }) if id == mesh.id)
     );
@@ -624,4 +645,512 @@ fn prompt_keeps_the_latest_result_visible_at_an_argument_transport_limit() {
             "step {step}: the latest result stays visible"
         );
     }
+}
+
+fn node(mesh_id: i64, name: &str) -> i64 {
+    crate::db::write_conn()
+        .query_row(
+            "INSERT INTO agent_nodes(mesh_id, name, path, branch, env, provider) VALUES (?1,?2,'C:/node','main','windows','codex') RETURNING id",
+            rusqlite::params![mesh_id, name],
+            |row| row.get(0),
+        )
+        .unwrap()
+}
+
+struct ScriptedGate {
+    decision: Result<(), String>,
+    cancelled: bool,
+    unwritable: Vec<crate::models::RoomActionState>,
+    asked: std::sync::Mutex<Vec<String>>,
+    cards: std::sync::Mutex<Vec<crate::models::RoomAction>>,
+}
+
+impl ScriptedGate {
+    fn answering(decision: Result<(), String>, cancelled: bool) -> Self {
+        Self {
+            decision,
+            cancelled,
+            unwritable: Vec::new(),
+            asked: Default::default(),
+            cards: Default::default(),
+        }
+    }
+
+    fn unable_to_record(mut self, states: &[crate::models::RoomActionState]) -> Self {
+        self.unwritable = states.to_vec();
+        self
+    }
+
+    fn states(&self) -> Vec<crate::models::RoomActionState> {
+        self.cards.lock().unwrap().iter().map(|c| c.state).collect()
+    }
+}
+
+impl actions::Gate for ScriptedGate {
+    async fn publish(&self, card: &crate::models::RoomAction) -> Result<(), String> {
+        if self.unwritable.contains(&card.state) {
+            return Err("the room is unavailable".into());
+        }
+        self.cards.lock().unwrap().push(card.clone());
+        Ok(())
+    }
+
+    async fn confirm(&self, description: String) -> Result<(), String> {
+        self.asked.lock().unwrap().push(description);
+        self.decision.clone()
+    }
+
+    fn cancelled(&self) -> bool {
+        self.cancelled
+    }
+}
+
+fn changes_the_mesh(tool: &tools::Tool) -> bool {
+    use tools::Tool;
+    match tool {
+        Tool::GetFleetOverview
+        | Tool::ListNodes { .. }
+        | Tool::InspectNode { .. }
+        | Tool::ListGithubIssues { .. }
+        | Tool::ListGithubPrs { .. }
+        | Tool::GetCircuitSummary { .. }
+        | Tool::GetRoomReport { .. }
+        | Tool::NavigateUi { .. } => false,
+        Tool::SpawnWorktreeNodes { .. }
+        | Tool::MessageNodes { .. }
+        | Tool::CreateGithubIssue { .. }
+        | Tool::CommentOnGithubIssue { .. }
+        | Tool::StartCircuitRun { .. }
+        | Tool::TerminateNodes { .. }
+        | Tool::BulkReconfigureReviewers { .. } => true,
+    }
+}
+
+async fn planned(call: &serde_json::Value) -> effects::Plan {
+    let tool: tools::Tool = serde_json::from_value(call.clone()).unwrap();
+    effects::plan(tool, "task-1", &tools::SpawnLedger::default(), 5)
+        .await
+        .unwrap_or_else(|error| panic!("{call}: {error}"))
+}
+
+#[tokio::test]
+async fn every_tool_that_changes_the_mesh_does_nothing_until_the_user_confirms() {
+    use crate::models::RoomActionState::{Cancelled, Proposed, Running, Succeeded};
+    use serde_json::json;
+    let _db = crate::db::test_support::isolated();
+    let mesh = crate::db::create_mesh("room", "C:/room").unwrap().id;
+    let first = node(mesh, "fix-login");
+    let second = node(mesh, "release");
+    let calls = [
+        (json!({"tool":"get_fleet_overview"}), vec![]),
+        (json!({"tool":"list_nodes"}), vec![]),
+        (json!({"tool":"inspect_node","node_id":first}), vec![]),
+        (json!({"tool":"list_github_issues","mesh_id":mesh}), vec![]),
+        (json!({"tool":"list_github_prs","mesh_id":mesh}), vec![]),
+        (json!({"tool":"get_circuit_summary","mesh_id":mesh}), vec![]),
+        (json!({"tool":"get_room_report","mesh_id":mesh}), vec![]),
+        (json!({"tool":"navigate_ui","node_id":first}), vec![]),
+        (
+            json!({"tool":"create_github_issue","mesh_id":mesh,"title":"Retention test is flaky","body":"It fails under load.","labels":["bug"]}),
+            vec![
+                "Title: Retention test is flaky",
+                "Body: It fails under load.",
+                "Labels: bug",
+            ],
+        ),
+        (
+            json!({"tool":"comment_on_github_issue","mesh_id":mesh,"issue_number":12,"body":"Seen again today."}),
+            vec!["issue #12", "Comment: Seen again today."],
+        ),
+        (
+            json!({"tool":"message_nodes","node_ids":[first, second],"text":"Rebase and re-run."}),
+            vec![
+                "Recipients: fix-login, release",
+                "Message: Rebase and re-run.",
+            ],
+        ),
+        (
+            json!({"tool":"spawn_worktree_nodes","mesh_id":mesh,"requests":[{"initial_prompt":"Fix the flaky test"}]}),
+            vec![
+                "Start 1 Worktree Node",
+                "Fix the flaky test",
+                "default Launch Configuration",
+            ],
+        ),
+        (
+            json!({"tool":"start_circuit_run","mesh_id":mesh,"prompt":"Review the parser"}),
+            vec!["Start a Circuit Run", "Prompt: Review the parser"],
+        ),
+        (
+            json!({"tool":"terminate_nodes","node_ids":[first],"discard_worktree":true}),
+            vec!["Stop 1 node", "fix-login", "DELETE their worktrees"],
+        ),
+        (
+            json!({"tool":"bulk_reconfigure_reviewers","node_ids":[first],"provider_route":"claude"}),
+            vec!["Change unstarted reviewers", "Reviewer: claude"],
+        ),
+    ];
+    let mut gated = 0;
+    for (call, shown) in &calls {
+        let tool: tools::Tool = serde_json::from_value(call.clone()).unwrap();
+        let expected = changes_the_mesh(&tool);
+        let effects::Plan::Act(action) = planned(call).await else {
+            assert!(!expected, "{call} must wait for confirmation");
+            continue;
+        };
+        assert!(expected, "{call} is read-only and needs no confirmation");
+        gated += 1;
+
+        for (gate, reason) in [
+            (
+                ScriptedGate::answering(Err("Action cancelled by user".into()), false),
+                "Action cancelled by user",
+            ),
+            (ScriptedGate::answering(Ok(()), true), "Task cancelled"),
+        ] {
+            let effects::Plan::Act(action) = planned(call).await else {
+                unreachable!()
+            };
+            let ran = std::sync::atomic::AtomicUsize::new(0);
+            let count = &ran;
+            let outcome = actions::confirm_then(&gate, *action, move |_| async move {
+                count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                Ok(vec![])
+            })
+            .await;
+            assert_eq!(ran.into_inner(), 0, "{call}: ran without confirmation");
+            assert_eq!(
+                outcome,
+                actions::ToolOutcome::Declined(reason.into()),
+                "{call}"
+            );
+            assert_eq!(gate.states(), [Proposed, Cancelled], "{call}");
+            let asked = gate.asked.lock().unwrap();
+            assert_eq!(asked.len(), 1, "{call}");
+            for text in shown {
+                assert!(
+                    asked[0].contains(text),
+                    "{call}: {:?} lacks {text:?}",
+                    asked[0]
+                );
+            }
+        }
+
+        let gate = ScriptedGate::answering(Ok(()), false);
+        let ran = std::sync::atomic::AtomicUsize::new(0);
+        let count = &ran;
+        let outcome = actions::confirm_then(&gate, *action, move |_| async move {
+            count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Ok(vec![crate::models::RoomActionResult {
+                label: "done".into(),
+                ..Default::default()
+            }])
+        })
+        .await;
+        assert_eq!(ran.into_inner(), 1, "{call}: confirmed once, runs once");
+        assert!(matches!(outcome, actions::ToolOutcome::Done(_)), "{call}");
+        assert_eq!(gate.states(), [Proposed, Running, Succeeded], "{call}");
+    }
+    assert_eq!(gated, 7, "one sample for every tool that changes the Mesh");
+    assert_eq!(calls.len(), 15, "one sample for every tool");
+}
+
+#[tokio::test]
+async fn a_message_to_several_nodes_carries_exactly_the_confirmed_recipients() {
+    let _db = crate::db::test_support::isolated();
+    let mesh = crate::db::create_mesh("room", "C:/room").unwrap().id;
+    let first = node(mesh, "fix-login");
+    let second = node(mesh, "release");
+    node(mesh, "bystander");
+    let call = serde_json::json!({"tool":"message_nodes","node_ids":[first, second],"text":" Rebase and re-run. "});
+    let effects::Plan::Act(action) = planned(&call).await else {
+        panic!("a message changes the Mesh")
+    };
+    let gate = ScriptedGate::answering(Ok(()), false);
+    let delivered = std::sync::Mutex::new(None);
+    let slot = &delivered;
+    actions::confirm_then(&gate, *action, move |approved| async move {
+        *slot.lock().unwrap() = Some(approved.into_mutation());
+        Ok(vec![])
+    })
+    .await;
+    let Some(actions::Mutation::MessageNodes { recipients, text }) =
+        delivered.into_inner().unwrap()
+    else {
+        panic!("the confirmed action is the message")
+    };
+    assert_eq!(text, "Rebase and re-run.");
+    assert_eq!(
+        recipients
+            .iter()
+            .map(|r| (r.node_id, r.mesh_id, r.name.as_str()))
+            .collect::<Vec<_>>(),
+        [(first, mesh, "fix-login"), (second, mesh, "release")]
+    );
+
+    for refused in [
+        serde_json::json!({"tool":"message_nodes","node_ids":[first, first],"text":"Twice"}),
+        serde_json::json!({"tool":"message_nodes","node_ids":[],"text":"Nobody"}),
+        serde_json::json!({"tool":"message_nodes","node_ids":[first],"text":"  "}),
+        serde_json::json!({"tool":"message_nodes","node_ids":[first + 1000],"text":"Missing"}),
+    ] {
+        let tool: tools::Tool = serde_json::from_value(refused.clone()).unwrap();
+        assert!(
+            effects::plan(tool, "task-1", &tools::SpawnLedger::default(), 5)
+                .await
+                .is_err(),
+            "{refused}"
+        );
+    }
+}
+
+fn proposal() -> actions::Planned {
+    actions::Planned {
+        card: actions::card(
+            crate::models::RoomActionKind::MessageNodes,
+            "task-1",
+            "Send a message to 2 nodes",
+            vec![("Message", "Rebase".to_string())],
+        ),
+        mutation: actions::Mutation::MessageNodes {
+            recipients: vec![],
+            text: "Rebase".into(),
+        },
+    }
+}
+
+fn result(label: &str, error: Option<&str>) -> crate::models::RoomActionResult {
+    crate::models::RoomActionResult {
+        label: label.into(),
+        error: error.map(str::to_owned),
+        ..Default::default()
+    }
+}
+
+#[tokio::test]
+async fn a_failed_action_is_reported_apart_from_a_cancelled_and_a_successful_one() {
+    use crate::models::RoomActionState::{Failed, Partial, Proposed, Running, Succeeded};
+    use actions::ToolOutcome;
+
+    let gate = ScriptedGate::answering(Ok(()), false);
+    let refused = actions::confirm_then(&gate, proposal(), |_| async {
+        Err("GitHub API error 403: Resource not accessible".to_string())
+    })
+    .await;
+    assert_eq!(
+        refused,
+        ToolOutcome::Failed("GitHub API error 403: Resource not accessible".into())
+    );
+    assert_eq!(gate.states(), [Proposed, Running, Failed]);
+    let card = gate.cards.lock().unwrap().last().cloned().unwrap();
+    assert_eq!(
+        card.error.as_deref(),
+        Some("GitHub API error 403: Resource not accessible")
+    );
+    assert!(actions::card_text(&card).starts_with("Failed: "));
+
+    let gate = ScriptedGate::answering(Ok(()), false);
+    let nobody = actions::confirm_then(&gate, proposal(), |_| async {
+        Ok(vec![
+            result("fix-login", Some("not running")),
+            result("release", Some("not running")),
+        ])
+    })
+    .await;
+    assert_eq!(
+        nobody,
+        ToolOutcome::Failed("fix-login: not running; release: not running".into())
+    );
+    assert_eq!(gate.states(), [Proposed, Running, Failed]);
+
+    let gate = ScriptedGate::answering(Ok(()), false);
+    let some = actions::confirm_then(&gate, proposal(), |_| async {
+        Ok(vec![
+            result("fix-login", None),
+            result("release", Some("not running")),
+        ])
+    })
+    .await;
+    let ToolOutcome::Done(value) = some else {
+        panic!("a partly delivered message reports what was delivered")
+    };
+    assert_eq!(value["status"], "partial");
+    assert_eq!(value["results"][1]["error"], "not running");
+    assert_eq!(gate.states(), [Proposed, Running, Partial]);
+    let card = gate.cards.lock().unwrap().last().cloned().unwrap();
+    assert!(actions::card_text(&card).starts_with("Partly done: "));
+
+    let gate = ScriptedGate::answering(Ok(()), false);
+    let all = actions::confirm_then(&gate, proposal(), |_| async {
+        Ok(vec![result("fix-login", None)])
+    })
+    .await;
+    assert!(matches!(&all, ToolOutcome::Done(value) if value["status"] == "succeeded"));
+    assert_eq!(gate.states(), [Proposed, Running, Succeeded]);
+
+    let seen: Vec<_> = [
+        all,
+        ToolOutcome::Declined("Action cancelled by user".into()),
+        refused,
+    ]
+    .into_iter()
+    .map(runner::tool_result)
+    .map(|(step, value)| (step, value["status"].as_str().unwrap().to_owned()))
+    .collect();
+    assert_eq!(
+        seen,
+        [
+            ("Completed", "succeeded".to_string()),
+            ("Cancelled", "cancelled".to_string()),
+            ("Failed", "failed".to_string()),
+        ]
+    );
+}
+
+#[test]
+fn the_catalog_only_offers_calls_the_dispatcher_accepts() {
+    let mut offered = std::collections::BTreeSet::new();
+    let mut rest = tools::CATALOG;
+    while let Some(start) = rest.find(r#"{"tool":"#) {
+        rest = &rest[start..];
+        let mut stream = serde_json::Deserializer::from_str(rest).into_iter::<serde_json::Value>();
+        let call = stream.next().unwrap().unwrap();
+        rest = &rest[stream.byte_offset()..];
+        offered.insert(call["tool"].as_str().unwrap().to_owned());
+        serde_json::from_value::<tools::Tool>(call.clone())
+            .unwrap_or_else(|error| panic!("{call}: {error}"));
+    }
+    assert_eq!(
+        offered.into_iter().collect::<Vec<_>>(),
+        [
+            "bulk_reconfigure_reviewers",
+            "comment_on_github_issue",
+            "create_github_issue",
+            "get_circuit_summary",
+            "get_fleet_overview",
+            "get_room_report",
+            "inspect_node",
+            "list_github_issues",
+            "list_github_prs",
+            "list_nodes",
+            "message_nodes",
+            "navigate_ui",
+            "spawn_worktree_nodes",
+            "start_circuit_run",
+            "terminate_nodes",
+        ]
+    );
+}
+
+#[test]
+fn the_room_brief_directs_actions_through_tools_and_honest_reporting() {
+    let brief = runner::room_brief(7);
+    assert!(brief.contains("get_room_report"));
+    assert!(brief.contains("call the tool with the full draft"));
+    assert!(brief.contains("only when its result says succeeded"));
+    assert!(!brief.contains("do not claim to have filed it"));
+}
+
+#[tokio::test]
+async fn an_action_whose_draft_cannot_be_shown_is_refused_without_asking() {
+    use crate::models::RoomActionState::{Proposed, Running};
+    for (unwritable, asked) in [(Proposed, 0), (Running, 1)] {
+        let gate = ScriptedGate::answering(Ok(()), false).unable_to_record(&[unwritable]);
+        let ran = std::sync::atomic::AtomicUsize::new(0);
+        let count = &ran;
+        let outcome = actions::confirm_then(&gate, proposal(), move |_| async move {
+            count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Ok(vec![])
+        })
+        .await;
+        assert_eq!(ran.into_inner(), 0, "{unwritable:?}: ran unseen");
+        assert_eq!(gate.asked.lock().unwrap().len(), asked, "{unwritable:?}");
+        let actions::ToolOutcome::Failed(error) = outcome else {
+            panic!("{unwritable:?}: {outcome:?}")
+        };
+        assert!(error.contains("Nothing was done"), "{error}");
+        assert!(error.contains("the room is unavailable"), "{error}");
+    }
+}
+
+#[tokio::test]
+async fn an_outcome_the_room_could_not_record_still_reaches_the_model() {
+    use crate::models::RoomActionState::Succeeded;
+    let gate = ScriptedGate::answering(Ok(()), false).unable_to_record(&[Succeeded]);
+    let outcome = actions::confirm_then(&gate, proposal(), |_| async {
+        Ok(vec![crate::models::RoomActionResult {
+            label: "fix-login".into(),
+            ..Default::default()
+        }])
+    })
+    .await;
+    let actions::ToolOutcome::Done(value) = outcome else {
+        panic!("{outcome:?}")
+    };
+    assert_eq!(value["status"], "succeeded");
+    assert!(
+        value["note"]
+            .as_str()
+            .is_some_and(|note| note.contains("could not be recorded")),
+        "{value}"
+    );
+}
+
+#[tokio::test]
+async fn an_action_stopped_before_anything_was_attempted_is_cancelled() {
+    use crate::models::RoomActionState::{Cancelled, Proposed, Running};
+    let skipped = |label: &str| crate::models::RoomActionResult {
+        label: label.into(),
+        error: Some(actions::NOT_ATTEMPTED.into()),
+        ..Default::default()
+    };
+    let gate = ScriptedGate::answering(Ok(()), false);
+    let outcome = actions::confirm_then(&gate, proposal(), |_| async {
+        Ok(vec![skipped("fix-login"), skipped("release")])
+    })
+    .await;
+    assert!(
+        matches!(outcome, actions::ToolOutcome::Declined(_)),
+        "{outcome:?}"
+    );
+    assert_eq!(gate.states(), [Proposed, Running, Cancelled]);
+
+    let gate = ScriptedGate::answering(Ok(()), false);
+    let outcome = actions::confirm_then(&gate, proposal(), |_| async {
+        Ok(vec![
+            crate::models::RoomActionResult {
+                label: "fix-login".into(),
+                ..Default::default()
+            },
+            skipped("release"),
+        ])
+    })
+    .await;
+    let actions::ToolOutcome::Done(value) = outcome else {
+        panic!("{outcome:?}")
+    };
+    assert_eq!(value["status"], "partial");
+}
+
+#[test]
+fn a_long_draft_still_fits_in_the_room() {
+    let card = actions::card(
+        crate::models::RoomActionKind::SpawnNodes,
+        "task-1",
+        "Start 5 Worktree Nodes",
+        (0..5).map(|_| ("Node", "é".repeat(8_000))).collect(),
+    );
+    let message = crate::services::mesh_room::action_message("task-1", 0, 1, &card);
+    assert!(message.text.len() <= 4_096, "{}", message.text.len());
+    assert!(message
+        .text
+        .starts_with("Needs your confirmation: Start 5 Worktree Nodes"));
+    assert!(message.text.ends_with('…'));
+    assert_eq!(message.action.unwrap().fields[4].value.len(), 16_000);
+}
+
+#[test]
+fn the_catalog_does_not_promise_that_a_failure_changed_nothing() {
+    assert!(!tools::CATALOG.contains("Failed means it did not happen"));
+    assert!(tools::CATALOG.contains("ask before trying again"));
 }
