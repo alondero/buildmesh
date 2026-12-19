@@ -16,6 +16,15 @@ That shared singleton is process-lifetime state. This document is the
 contract for how much of it buildmesh keeps, and for how fresh a value read
 out of it is allowed to be.
 
+The Repository destination's prune read is deliberately snapshot-oriented:
+`useGitPruneInfo` passes `null` as the dual-key subscription path, so it uses
+the shared cache and explicit `refresh()` after its own writes, but does not
+refetch on `GIT_CHANGED`. Active agents emit that event continuously for edits
+under the mesh's worktrees; re-running the full branch/worktree scan on every
+freshness window kept the cleanup list refreshing and its selection controls
+disabled. The user drives that list through mount, manual Refresh, and the
+destination's own mutation flows.
+
 ## Sidebar batch fan-in and backend topology cache
 
 Branch-status and mesh-health freshness still belong to the path-keyed cache

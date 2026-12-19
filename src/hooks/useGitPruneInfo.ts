@@ -13,12 +13,11 @@ export interface UseGitPruneInfoResult {
 
 export function useGitPruneInfo(
   meshId: number | null,
-  meshPath: string | null,
 ): UseGitPruneInfoResult {
   const { data, loading, error, refresh } = usePathInvalidatedQuery(
     gitPruneInfoClient,
     meshId,
-    meshPath,
+    null,
   );
   const repos = useMemo(() => data ?? [], [data]);
   const mergeScanTruncated = useMemo(
