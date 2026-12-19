@@ -830,17 +830,24 @@ label does not cancel a run that has already started. Circuit status refreshes
 while the Issues inspector is open and with **Refresh issues**.
 
 Open **Circuits** to configure automated flows and their triggers. **Max concurrent
-circuit runs** controls how many runs the selected mesh can admit at once.
-Settings > Autopilot > **Circuit agent pool size** adds an optional cap on agents
+circuit runs** controls how many runs the selected mesh runs at once. Pausing a
+running run releases its slot so queued work can advance; resuming returns the
+run to the queue with its progress intact, and it continues when a slot is free.
+For queued work, **Start now** admits that run over the mesh limit when you know
+there is room; the optional app-wide agent pool still applies. Settings > Autopilot > **Circuit agent pool size** adds an optional cap on agents
 across all meshes; leave it empty for no global cap, or use 0 to pause new launches.
 
 The **Activity** view opens on a summary of what the circuits on this mesh are
-doing: runs holding a slot, runs waiting to start, and finished runs that are
+doing: active runs in Activity (running and paused, though only running uses a
+slot), runs waiting to start, and finished runs that are
 still asking for a decision. The summary names whichever of those needs you
 first, so a mesh with a backlog or a failed run does not read as an all-clear —
 **No active runs** says only that no run is executing at that moment. Choose
 **Review in History** to open the finished runs that need a decision, or
-**View queue** to reorder or cancel the waiting ones. When the count of runs
+**View queue** to reorder or cancel the waiting ones. When a queued run is waiting because every run slot is busy, the queue lists
+the running runs holding the slots with **Pause** actions and offers **Start now**
+on the queued run. Resumed runs appear as continuing work with a **Resumed**
+label. When the count of runs
 asking for attention is unavailable, the summary says so instead of reporting
 an empty mesh.
 

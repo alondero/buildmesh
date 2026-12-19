@@ -82,6 +82,7 @@ test('the guarded command module still declares the commands the guard protects'
     'approve_circuit_step',
     'pause_circuit_run',
     'resume_circuit_run',
+    'start_circuit_run_now',
     'continue_circuit_review',
     'set_circuit_review_round_limit',
     'trigger_circuit_from_node',

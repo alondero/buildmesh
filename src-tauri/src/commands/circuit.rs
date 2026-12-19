@@ -583,14 +583,21 @@ pub async fn set_circuit_review_round_limit(
 /// current steps finish. Idempotent-friendly (pausing a paused run is a
 /// no-op error only if the run isn't active).
 #[command]
-pub fn pause_circuit_run(run_id: i64) -> Result<(), String> {
-    crate::services::circuit_control::pause_run(run_id).map_err(|error| error.to_string())
+pub fn pause_circuit_run(app: AppHandle, run_id: i64) -> Result<(), String> {
+    crate::services::circuit_control::pause_run(Some(&app), run_id)
+        .map_err(|error| error.to_string())
 }
 
-/// Resume one paused run; automation picks up exactly where it stopped.
 #[command]
-pub fn resume_circuit_run(run_id: i64) -> Result<(), String> {
-    crate::services::circuit_control::resume_run(run_id).map_err(|error| error.to_string())
+pub fn resume_circuit_run(app: AppHandle, run_id: i64) -> Result<(), String> {
+    crate::services::circuit_control::resume_run(Some(&app), run_id)
+        .map_err(|error| error.to_string())
+}
+
+#[command]
+pub fn start_circuit_run_now(app: AppHandle, run_id: i64) -> Result<(), String> {
+    crate::services::circuit_control::start_run_now(Some(&app), run_id)
+        .map_err(|error| error.to_string())
 }
 
 /// Approve a CollaboratorCheck gate parked in `blocked` on this run.

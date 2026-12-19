@@ -24,6 +24,7 @@ const KIND_TITLES: Record<string, string> = {
   observation_readiness: 'Session observation',
   review_extension: 'Review rounds added',
   review_round_limit: 'Review rounds changed',
+  operator_start_now: 'Started queued run now',
   run_transition: 'Run state',
   step_transition: 'Step state',
   effect_intent: 'Action intended',

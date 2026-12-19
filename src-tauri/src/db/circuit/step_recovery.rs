@@ -357,6 +357,8 @@ pub(crate) fn recover_failed_run_locked(
     let mut mutation = super::context_store::ContextMutation::new();
     mutation.reset(super::context_store::ContextScope::node(&request.node_id));
     mutation.put("operator.recovered", "1");
+    mutation.remove("operator.admit_now");
+    mutation.remove("operator.resumed");
 
     match request.action {
         RecoveryAction::Retry => {

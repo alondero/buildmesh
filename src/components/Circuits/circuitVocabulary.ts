@@ -18,7 +18,9 @@ export const STEP_STATUS_QUEUED_LEGACY = 'queued';
 
 export const TERMINAL_RUN_STATES = ['completed', 'failed', 'cancelled'] as const satisfies readonly RunState[];
 
-export const ADMITTED_RUN_STATES = ['running', 'paused'] as const satisfies readonly RunState[];
+export const ADMITTED_RUN_STATES = ['running'] as const satisfies readonly RunState[];
+
+export const ACTIVE_RUN_STATES = ['running', 'paused'] as const satisfies readonly RunState[];
 
 export const LIVE_RUN_STATES = ['pending', 'running', 'paused'] as const satisfies readonly RunState[];
 
@@ -28,6 +30,10 @@ export function isTerminalRunState(state: string): boolean {
 
 export function isAdmittedRunState(state: string): boolean {
   return (ADMITTED_RUN_STATES as readonly string[]).includes(state);
+}
+
+export function isActiveRunState(state: string): boolean {
+  return (ACTIVE_RUN_STATES as readonly string[]).includes(state);
 }
 
 export function isQueuedStepStatus(status: string): boolean {

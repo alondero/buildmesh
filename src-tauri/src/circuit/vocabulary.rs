@@ -67,12 +67,19 @@ impl RunState {
         matches!(s, "completed" | "failed" | "cancelled")
     }
 
-    /// Already-admitted runs that occupy a `circuit_run_capacity` slot.
     pub const fn is_admitted(self) -> bool {
-        matches!(self, Self::Running | Self::Paused)
+        matches!(self, Self::Running)
     }
 
     pub fn is_admitted_db_str(s: &str) -> bool {
+        matches!(s, "running")
+    }
+
+    pub const fn is_active(self) -> bool {
+        matches!(self, Self::Running | Self::Paused)
+    }
+
+    pub fn is_active_db_str(s: &str) -> bool {
         matches!(s, "running" | "paused")
     }
 
@@ -88,8 +95,8 @@ impl RunState {
     /// Trusted SQL `IN (...)` list for live run rows. Compile-time tokens
     /// only — never interpolate user input through this.
     pub const SQL_IN_LIVE: &'static str = "'pending', 'running', 'paused'";
-    /// Admitted runs (`running` + `paused`) counted against mesh capacity.
-    pub const SQL_IN_ADMITTED: &'static str = "'running', 'paused'";
+    pub const SQL_IN_ADMITTED: &'static str = "'running'";
+    pub const SQL_IN_ACTIVE: &'static str = "'running', 'paused'";
     /// Terminal run states that release a capacity slot.
     pub const SQL_IN_TERMINAL: &'static str = "'completed', 'failed', 'cancelled'";
     /// Terminal run states whose rows the retention sweep may delete.

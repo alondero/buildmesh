@@ -4013,14 +4013,8 @@ fn concurrency_counters_count_only_running_work() {
 
 // Run-level admission gate (issue #1467).
 
-/// `running`/`paused` runs count as admitted; `pending` runs do NOT.
-/// The gate's job is exactly to decide whether a pending run gets to
-/// become running — if it counted, every pending run would see itself
-/// plus peers and the gate would deadlock. This is the contract that
-/// lets the worker treat admission as a per-run counter, distinct
-/// from the per-agent-node counter.
 #[test]
-fn count_active_circuit_runs_includes_running_paused_only() {
+fn count_active_circuit_runs_counts_running_only_and_pause_releases_slot() {
     let mut conn = isolated_test_conn();
     let mesh = create_mesh_inner(&conn, "circuit-run-count", "/tmp/circuit-run-count").unwrap();
     let c1 =
@@ -4030,7 +4024,6 @@ fn count_active_circuit_runs_includes_running_paused_only() {
     let c3 =
         create_autopilot_circuit_inner(&conn, mesh.id, "c3", "", &sample_graph_json()).unwrap();
 
-    // One pending, one running, one paused — only the latter two count.
     let r_pending = create_circuit_run_locked(&mut conn, c1.id, mesh.id, "", "{}").unwrap();
     let r_running = create_circuit_run_locked(&mut conn, c2.id, mesh.id, "", "{}").unwrap();
     let r_paused = create_circuit_run_locked(&mut conn, c3.id, mesh.id, "", "{}").unwrap();
@@ -4041,8 +4034,8 @@ fn count_active_circuit_runs_includes_running_paused_only() {
 
     assert_eq!(
         count_active_circuit_runs_inner(&conn, mesh.id).unwrap(),
-        2,
-        "admitted runs = running + paused; pending does not count toward the gate's input"
+        1,
+        "only running holds a slot; pending and paused do not count toward the gate's input"
     );
 
     // Sanity: the pending run still exists in the run ledger
@@ -4051,11 +4044,6 @@ fn count_active_circuit_runs_includes_running_paused_only() {
     assert_eq!(still_there.state, "pending");
 }
 
-/// Terminal runs (`completed`, `failed`) do NOT count toward the
-/// run-admission gate. Mirrors the per-step `paused_runs_stay_active_and_counters_count_them`
-/// test for the new run-level seam. Note: `pending` runs are also
-/// excluded (see `count_active_circuit_runs_includes_running_paused_only`
-/// for why — counting `pending` would self-deadlock at admission time).
 #[test]
 fn count_active_circuit_runs_excludes_terminal_states() {
     let mut conn = isolated_test_conn();
@@ -4083,7 +4071,7 @@ fn count_active_circuit_runs_excludes_terminal_states() {
     assert_eq!(
         count_active_circuit_runs_inner(&conn, mesh.id).unwrap(),
         0,
-        "only running/paused count; pending and terminal both excluded"
+        "only running holds a slot; pending and terminal both excluded"
     );
 
     // Sanity: the terminal commits didn't wipe rows. r_pending is
@@ -4569,6 +4557,139 @@ fn paused_runs_stay_active_and_counters_count_them() {
         .filter(|a| a.run.circuit_id == circuit.id)
         .collect();
     assert_eq!(mine[0].run.state, "running");
+}
+
+#[test]
+fn requeueing_a_paused_run_preserves_progress_and_returns_it_to_the_mesh_queue() {
+    let mut conn = isolated_test_conn();
+    let mesh = create_mesh_inner(&conn, "circuit-requeue", "/tmp/circuit-requeue").unwrap();
+    let circuit =
+        create_autopilot_circuit_inner(&conn, mesh.id, "pause-resume", "", &sample_graph_json())
+            .unwrap();
+    let run = create_circuit_run_locked(
+        &mut conn,
+        circuit.id,
+        mesh.id,
+        "manual:requeue",
+        r#"{"operator.admit_now":"1"}"#,
+    )
+    .unwrap();
+    commit_circuit_advance_locked(
+        &mut conn,
+        run,
+        Some("running"),
+        None,
+        &[CircuitStepOp {
+            node_id: "spawn".into(),
+            status: "completed".into(),
+            outcome: Some(Some("completed".into())),
+            error: None,
+            agent_node_id: Some(901),
+            attempt: 1,
+            fresh_attempt: false,
+        }],
+    )
+    .unwrap();
+    set_circuit_run_state_inner(&conn, run, "paused").unwrap();
+    let existing =
+        create_circuit_run_locked(&mut conn, circuit.id, mesh.id, "manual:existing", "{}").unwrap();
+
+    circuit::queue::requeue_paused_circuit_run_locked(&mut conn, run).unwrap();
+
+    let row = get_circuit_run_inner(&conn, run).unwrap().unwrap();
+    assert_eq!(row.state, "pending");
+    let stored = circuit::context_store::StoredContext::of_column(&row.context_json);
+    assert_eq!(stored.get("operator.resumed"), Some("1"));
+    assert_eq!(stored.get("operator.admit_now"), None);
+    let step = list_circuit_run_steps_inner(&conn, run)
+        .unwrap()
+        .into_iter()
+        .find(|step| step.node_id == "spawn")
+        .unwrap();
+    assert_eq!(step.status, "completed");
+    assert_eq!(step.agent_node_id, Some(901));
+    let queued: Vec<i64> = list_queued_circuit_runs_inner(&conn, mesh.id)
+        .unwrap()
+        .into_iter()
+        .map(|(run, _)| run.id)
+        .collect();
+    assert_eq!(
+        queued,
+        vec![existing, run],
+        "resume joins the back of the queue"
+    );
+    let (kind, detail, source): (String, String, String) = conn
+        .query_row(
+            "SELECT kind, detail, source FROM circuit_run_history
+             WHERE run_id = ?1 ORDER BY id DESC LIMIT 1",
+            params![run],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )
+        .unwrap();
+    assert_eq!(
+        (kind.as_str(), detail.as_str(), source.as_str()),
+        ("run_transition", "pending", "operator")
+    );
+}
+
+#[test]
+fn starting_a_queued_run_now_marks_it_durably_and_refuses_non_queued_runs() {
+    let mut conn = isolated_test_conn();
+    let mesh = create_mesh_inner(&conn, "circuit-start-now", "/tmp/circuit-start-now").unwrap();
+    let circuit =
+        create_autopilot_circuit_inner(&conn, mesh.id, "start-now", "", &sample_graph_json())
+            .unwrap();
+    let pending =
+        create_circuit_run_locked(&mut conn, circuit.id, mesh.id, "manual:now", "{}").unwrap();
+    let running =
+        create_circuit_run_locked(&mut conn, circuit.id, mesh.id, "manual:running", "{}").unwrap();
+    set_circuit_run_state_inner(&conn, running, "running").unwrap();
+
+    circuit::queue::admit_circuit_run_now_locked(&mut conn, pending).unwrap();
+
+    let row = get_circuit_run_inner(&conn, pending).unwrap().unwrap();
+    let stored = circuit::context_store::StoredContext::of_column(&row.context_json);
+    assert_eq!(stored.get("operator.admit_now"), Some("1"));
+    let (kind, source): (String, String) = conn
+        .query_row(
+            "SELECT kind, source FROM circuit_run_history
+             WHERE run_id = ?1 ORDER BY id DESC LIMIT 1",
+            params![pending],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(
+        (kind.as_str(), source.as_str()),
+        ("operator_start_now", "operator")
+    );
+
+    let error = circuit::queue::admit_circuit_run_now_locked(&mut conn, running)
+        .unwrap_err()
+        .to_string();
+    assert!(
+        error.contains("only queued runs can be started now"),
+        "{error}"
+    );
+    let missing = circuit::queue::admit_circuit_run_now_locked(&mut conn, 999_999)
+        .unwrap_err()
+        .to_string();
+    assert!(missing.contains("does not exist"), "{missing}");
+}
+
+#[test]
+fn requeueing_requires_a_paused_run() {
+    let mut conn = isolated_test_conn();
+    let mesh =
+        create_mesh_inner(&conn, "circuit-requeue-state", "/tmp/circuit-requeue-state").unwrap();
+    let circuit =
+        create_autopilot_circuit_inner(&conn, mesh.id, "pause-state", "", &sample_graph_json())
+            .unwrap();
+    let run =
+        create_circuit_run_locked(&mut conn, circuit.id, mesh.id, "manual:state", "{}").unwrap();
+    let error = circuit::queue::requeue_paused_circuit_run_locked(&mut conn, run)
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("only paused runs can be resumed"), "{error}");
 }
 
 #[test]

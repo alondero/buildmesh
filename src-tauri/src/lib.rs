@@ -519,6 +519,7 @@ pub fn run() {
             commands::circuit::recover_failed_circuit_run,
             commands::circuit::pause_circuit_run,
             commands::circuit::resume_circuit_run,
+            commands::circuit::start_circuit_run_now,
             commands::circuit::continue_circuit_review,
             commands::circuit::set_circuit_review_round_limit,
             commands::circuit::approve_circuit_step,

@@ -88,7 +88,7 @@ pub async fn set_round_limit(
 /// Gracefully pause one active run: the graph stops advancing while the
 /// current steps finish. Idempotent-friendly (pausing a paused run is a
 /// no-op error only if the run isn't active).
-pub fn pause_run(run_id: i64) -> Result<(), DbError> {
+pub fn pause_run(app: Option<&AppHandle>, run_id: i64) -> Result<(), DbError> {
     let run = crate::db::get_circuit_run(run_id)
         .map_err(DbError::from)?
         .ok_or_else(|| DbError::Rendered(format!("run {} does not exist", run_id)))?;
@@ -107,30 +107,29 @@ pub fn pause_run(run_id: i64) -> Result<(), DbError> {
         )));
     }
     crate::services::circuit_worker::wake_circuit_worker();
-    tracing::info!("circuits: run {} paused", run_id);
+    crate::services::circuit_worker::emit_run_updated(app, run_id, "paused");
+    tracing::info!(
+        "circuits: run {} paused and released its mesh run slot",
+        run_id
+    );
     Ok(())
 }
 
-/// Resume one paused run; automation picks up exactly where it stopped.
-pub fn resume_run(run_id: i64) -> Result<(), DbError> {
-    let run = crate::db::get_circuit_run(run_id)
-        .map_err(DbError::from)?
-        .ok_or_else(|| DbError::Rendered(format!("run {} does not exist", run_id)))?;
-    if run.state != "paused" {
-        return Err(DbError::Rendered(format!(
-            "only paused runs can be resumed (run {} is {})",
-            run_id, run.state
-        )));
-    }
-    if !crate::db::transition_circuit_run_state(run_id, "paused", "running")
-        .map_err(DbError::from)?
-    {
-        return Err(DbError::Rendered(format!(
-            "run {} changed state before it could be resumed",
-            run_id
-        )));
-    }
+pub fn resume_run(app: Option<&AppHandle>, run_id: i64) -> Result<(), DbError> {
+    crate::db::circuit::queue::requeue_paused_circuit_run(run_id)?;
     crate::services::circuit_worker::wake_circuit_worker();
-    tracing::info!("circuits: run {} resumed", run_id);
+    crate::services::circuit_worker::emit_run_updated(app, run_id, "pending");
+    tracing::info!("circuits: run {} resumed into the admission queue", run_id);
+    Ok(())
+}
+
+pub fn start_run_now(app: Option<&AppHandle>, run_id: i64) -> Result<(), DbError> {
+    crate::db::circuit::queue::admit_circuit_run_now(run_id)?;
+    crate::services::circuit_worker::wake_circuit_worker();
+    crate::services::circuit_worker::emit_run_updated(app, run_id, "pending");
+    tracing::info!(
+        "circuits: run {} queued to start now over mesh capacity",
+        run_id
+    );
     Ok(())
 }

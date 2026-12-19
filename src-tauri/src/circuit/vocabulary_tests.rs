@@ -63,8 +63,14 @@ fn sql_in_lists_are_the_canonical_tokens() {
         assert!(RunState::SQL_IN_LIVE.contains(token), "{token}");
     }
     for token in ["running", "paused"] {
-        assert!(RunState::SQL_IN_ADMITTED.contains(token), "{token}");
+        assert!(RunState::SQL_IN_ACTIVE.contains(token), "{token}");
+        assert!(RunState::is_active_db_str(token), "{token}");
     }
+    assert_eq!(RunState::SQL_IN_ADMITTED, "'running'");
+    assert!(RunState::is_admitted_db_str("running"));
+    assert!(!RunState::is_admitted_db_str("paused"));
+    assert!(!RunState::is_admitted_db_str("pending"));
+    assert!(RunState::SQL_IN_LIVE.contains("pending"));
     for token in ["completed", "failed", "cancelled"] {
         assert!(RunState::SQL_IN_TERMINAL.contains(token), "{token}");
         assert!(StepStatus::SQL_IN_IN_FLIGHT.contains("pending_slot"));

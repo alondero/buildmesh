@@ -26,6 +26,7 @@ import {
 import type { CircuitRunDetail } from '../../types/generated/CircuitRunDetail';
 import type { CircuitWithRuns } from '../../types/generated/CircuitWithRuns';
 import {
+  isActiveRunState as isActiveVocabularyState,
   isAdmittedRunState,
   isTerminalStepStatus,
   pendingRunBind,
@@ -196,15 +197,8 @@ export function runNeedsOutstandingAttention(
   return detail.run.attention_dismissed_at === null && runNeedsAttention(detail, reviewCircuit, context, now);
 }
 
-/**
- * Activity is strictly the actively-managed set: runs holding a
- * mesh circuit-run slot (`running` + `paused`). Mirrors
- * `db::count_active_circuit_runs` — `pending` lives in the queue,
- * terminal states live in History. Failures and review-attention
- * surface in History with `runNeedsAttention`, not here.
- */
 export function isActiveRunState(state: string): boolean {
-  return state === 'running' || state === 'paused';
+  return isActiveVocabularyState(state);
 }
 
 /**
@@ -360,7 +354,6 @@ export interface CircuitActivityStats {
   /** Alias of activeCount kept for backwards compat — Activity IS the
    * active set now, so both numbers agree. Prefer activeCount. */
   activityCount: number;
-  /** Runs holding a circuit-run slot (`running` + `paused`). */
   activeCount: number;
   /** All runs needing attention (live + terminal). Drives the header
    * status line. Do NOT use for the History-only filter label — a paused
@@ -420,37 +413,6 @@ if (runNeedsOutstandingAttention(detail, reviewCircuitForRun(detail, reviewCircu
   return { activityCount: activeCount, activeCount, attentionCount, historyAttentionCount, activeAttentionCount, historyCount, queuedCount };
 }
 
-/**
- * The Activity view's one summary (issue #2740).
- *
- * Activity mixes three independent dimensions — what is holding a slot, what is
- * waiting to start, and what is waiting for a person — and the old copy
- * derived its empty state from the first dimension alone. Zero active runs
- * therefore read as "Ready for work" while a finished run was still asking
- * for attention, so the user had to reconcile the contradictions by hand.
- *
- * This derivation keeps the three apart and states the most urgent one
- * first:
- *
- * - **attention** wins the headline whenever a finished run needs a
- *   decision, and the summary foregrounds the route to those runs — that is
- *   the work a person has to act on.
- * - **active** is the headline while runs hold slots. The set is `running`
- *   plus `paused`, so it is called active rather than running: a run parked
- *   on the operator is not making progress, and the count says so when one
- *   of the active runs is asking for a decision.
- * - **queued** and **idle** both label the absence of execution
- *   literally ("No active runs"). Zero active runs is a fact about
- *   execution, not a claim that everything is fine — so the idle copy
- *   appears only once the counts establish it.
- *
- * The outstanding attention count carries what the loaded window does not:
- * when that count could not be read, "no run needs a decision" is not
- * established, and the summary says so instead of going quiet.
- *
- * Each state is pinned by the cases in
- * `tests/unit/circuit-run-diagnostics.test.ts`.
- */
 export type CircuitActivityTone = 'attention' | 'active' | 'queued' | 'idle' | 'unverified';
 
 export type CircuitActivityAction = 'attention' | 'queue' | 'manage';
@@ -467,7 +429,6 @@ export interface CircuitActivitySummary {
 }
 
 export interface CircuitActivitySummaryInput {
-  /** Runs holding a slot (`running` + `paused`). */
   activeCount: number;
   /** Live runs asking for a decision — paused, blocked or awaiting a review. */
   activeAttentionCount: number;
@@ -491,14 +452,6 @@ function attentionLabel(count: number): string {
   return `${count} finished ${pluralRuns(count)} need${count === 1 ? 's' : ''} attention`;
 }
 
-/**
- * The active set, with the runs that are waiting on a person called out.
- *
- * A paused or blocked run holds a slot without making progress, so counting
- * it as plain activity would read as work in flight. The header's count
- * already reports the two together; the summary says which of the active
- * runs are waiting.
- */
 function activeLabel(activeCount: number, activeAttentionCount: number): string {
   if (activeCount === 0) return 'No active runs';
   if (activeAttentionCount === 0) return `${activeCount} active`;
@@ -644,57 +597,14 @@ export function runStuckReason(
   return `No progress for ${formatDurationMs(quiet)} — the run has not moved since it was last updated. Cancel it, or open its agent node to see what it is waiting for.`;
 }
 
-/**
- * Two distinct capacity budgets a stuck run can be bound by, kept
- * verbally distinct in the UI copy per the AC on issue #1467:
- *
- *   1. **Mesh circuit-run admission** — `meshes.circuit_run_capacity`,
- *      the cap #1467 introduced. One slot per admitted run regardless
- *      of how many agent nodes the run's blueprint fans out to. A run
- *      in `state='pending'` is parked here until the mesh has fewer
- *      `running`/`paused` runs than the cap (issue #1475).
- *   2. **Circuit agent slots** — the run's durable blueprint lease,
- *      optionally bounded by the app-wide Circuit agent pool. A
- *      `pending_slot` step is parked here. The legacy mesh node setting
- *      is not a circuit budget, and there is no per-circuit step budget
- *      (ADR 0042 retired it).
- *
- * The Probe's two copy strings spell out which budget binds: "circuit-
- * run slots" and "circuit agent slot". A user reading "waiting for a
- * slot" should be able to tell which.
- *
- * `meshActiveRuns` is a CLIENT-SIDE OBSERVATION through a paginated
- * window (`listCircuitsWithRuns(meshId, 10)`, `listCircuitProbe`), not an
- * authoritative count. The worker reads across all runs
- * (`db::count_active_circuit_runs`). In practice the wire observation
- * covers the admitted universe — `pending` lives in the queue, not the
- * ledger — but the ten-run terminal-history cap can still drop an
- * admitted run whose terminal row landed outside the window. The hedged
- * wording in `pendingAdmissionDetail` keeps that from becoming a false
- * statement.
- */
 export interface CircuitCapacity {
   /** `meshes.circuit_run_capacity` — circuit runs this mesh admits at once
    *  (issue #1467 / schema v36, default 2). Read from the mesh row the
    *  Probe already has in `meshStore`; no new IPC needed. */
   meshRunCapacity: number;
-  /** Runs currently `running` or `paused` across this mesh — mirrors
-   *  `db::count_active_circuit_runs` (issue #1467). Deliberately excludes
-   *  `pending` because counting pending self-deadlocks: every pending
-   *  run would see itself + peers, so `count < cap` is always false
-   *  and no run ever admits. */
   meshActiveRuns: number;
 }
 
-/**
- * Count this mesh's `running` + `paused` runs across every circuit —
- * the frontend's stand-in for the worker's `db::count_active_circuit_runs`.
- * Same window caveat as the other client-side counts (see `CircuitCapacity`).
- *
- * `pending` is intentionally NOT counted: the backend excludes it for
- * the self-deadlock reason named on `CircuitCapacity.meshActiveRuns`,
- * and matching that here keeps the copy accurate.
- */
 export function countActiveRuns(
   runs: Array<{ run: { state: string } }>
 ): number {
@@ -748,7 +658,7 @@ export function runActivity(
       kind: 'idle',
       label: 'Paused',
       nodeId: (running ?? blocked ?? queued)?.node_id ?? null,
-      detail: 'Resume to continue this run.',
+      detail: 'Paused — this run has released its run slot. Resume returns it to the queue.',
     };
   }
   if (run.state === 'failed') {

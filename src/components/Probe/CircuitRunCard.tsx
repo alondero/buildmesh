@@ -433,6 +433,7 @@ export function CircuitRunCard({
               type="button"
               onClick={onPause}
               disabled={busy}
+              title="Stop advancing and release this run's mesh slot for queued work"
               data-testid={`run-pause-${run.id}`}
               className="min-h-[24px] px-1.5 py-0.5 text-micro rounded-md bg-text-muted/10 text-text-muted hover:text-text-primary disabled:opacity-40"
             >
@@ -444,6 +445,7 @@ export function CircuitRunCard({
               type="button"
               onClick={onResume}
               disabled={busy}
+              title="Return this run to the queue; it continues when a run slot is free"
               data-testid={`run-resume-${run.id}`}
               className="min-h-[24px] px-1.5 py-0.5 text-micro rounded-md bg-accent-cyan/15 text-accent-cyan hover:bg-accent-cyan/25 disabled:opacity-40"
             >
