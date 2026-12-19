@@ -4,7 +4,9 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
+  ACTIVE_RUN_STATES,
   ADMITTED_RUN_STATES,
+  isActiveRunState,
   isQueuedStepStatus,
   isTerminalRunState,
   pendingRunBind,
@@ -29,7 +31,10 @@ describe('circuit vocabulary', () => {
     expect([...TERMINAL_RUN_STATES]).toEqual(['completed', 'failed', 'cancelled']);
     expect(isTerminalRunState('completed')).toBe(true);
     expect(isTerminalRunState('paused')).toBe(false);
-    expect([...ADMITTED_RUN_STATES]).toEqual(['running', 'paused']);
+    expect([...ADMITTED_RUN_STATES]).toEqual(['running']);
+    expect([...ACTIVE_RUN_STATES]).toEqual(['running', 'paused']);
+    expect(isActiveRunState('paused')).toBe(true);
+    expect(isActiveRunState('pending')).toBe(false);
   });
 
   it('explains a queued step by the agent lease only, never a step budget', () => {

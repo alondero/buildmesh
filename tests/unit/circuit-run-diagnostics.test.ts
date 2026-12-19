@@ -270,7 +270,6 @@ describe('run diagnostics', () => {
       const completed = detail(3, 'completed', '2026-08-22 10:03:00');
       const cancelled = detail(4, 'cancelled', '2026-08-22 10:04:00');
       const offsetCompleted = detail(5, 'completed', '2026-08-22T12:05:00+02:00');
-      // Activity mirrors the capacity set: running + paused only.
       expect(runBelongsToActivity(pending)).toBe(false);
       expect(runBelongsToActivity(failed)).toBe(false);
       expect(runBelongsToActivity(cancelled)).toBe(false);
@@ -305,7 +304,7 @@ describe('run diagnostics', () => {
       expect(liveOnly.historyCount).toBe(0);
     });
 
-    it('treats only running/paused as active (capacity set)', () => {
+    it('treats only running/paused as active Activity rows', () => {
       expect(isActiveRunState('running')).toBe(true);
       expect(isActiveRunState('paused')).toBe(true);
       expect(isActiveRunState('pending')).toBe(false);
@@ -656,6 +655,7 @@ describe('run diagnostics', () => {
       expect(activity.label).toBe('Paused');
       expect(activity.nodeId).toBe('implementer');
       expect(activity.detail).toContain('Resume');
+      expect(activity.detail).toContain('released its run slot');
     });
 
     it('explains a pending run as waiting on mesh-level run admission (#1475)', () => {
@@ -742,9 +742,7 @@ describe('run diagnostics', () => {
   });
 
   describe('countActiveRuns (issue #1467 / #1475)', () => {
-    it('counts running + paused runs across the mesh', () => {
-      // Mirrors `db::count_active_circuit_runs` semantics — `running`
-      // and `paused` admit, `pending` and terminal states do not.
+    it('counts only running runs as mesh slot holders', () => {
       expect(
         countActiveRuns([
           { run: { state: 'running' } },
@@ -754,7 +752,7 @@ describe('run diagnostics', () => {
           { run: { state: 'failed' } },
           { run: { state: 'cancelled' } },
         ])
-      ).toBe(2);
+      ).toBe(1);
     });
 
     it('counts an empty ledger as zero rather than undefined', () => {

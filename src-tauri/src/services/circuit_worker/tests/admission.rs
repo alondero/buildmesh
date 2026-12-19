@@ -24,26 +24,32 @@ fn replaying_admission_held_100000_times_writes_under_one_megabyte() {
 
 #[test]
 fn disabled_circuits_still_drive_manual_trigger_now_runs() {
-    assert!(should_drive_circuit_run(true, "interval:1", false));
-    assert!(should_drive_circuit_run(true, "manual:1", false));
+    assert!(should_drive_circuit_run(true, "interval:1", false, false));
+    assert!(should_drive_circuit_run(true, "manual:1", false, false));
     assert!(
-        should_drive_circuit_run(false, "manual:1724000000000", false),
+        should_drive_circuit_run(false, "manual:1724000000000", false, false),
         "Trigger Now is the dry-run seam on a draft circuit"
     );
     assert!(
-        !should_drive_circuit_run(false, "interval:1", false),
+        !should_drive_circuit_run(false, "interval:1", false, false),
         "background interval runs stay parked while disabled"
     );
     assert!(!should_drive_circuit_run(
         false,
         "issue:42:buildmesh:run",
+        false,
         false
     ));
     assert!(should_drive_circuit_run(
         false,
         "issue:42:buildmesh:run",
-        true
+        true,
+        false
     ));
+    assert!(
+        should_drive_circuit_run(false, "interval:1", false, true),
+        "an explicit operator resume or Start now is not parked by a disabled circuit"
+    );
 }
 
 // Circuit-run admission gate (issue #1467).
@@ -56,8 +62,23 @@ fn disabled_circuits_still_drive_manual_trigger_now_runs() {
 // separately in `db/circuit_tests.rs`; here we verify the gate
 // composes correctly with state transitions on real rows.
 
-/// `running` and `paused` runs always pass the gate — they already
-/// hold a slot from their `pending` admission.
+#[test]
+fn operator_directed_reads_resume_and_start_now_flags_from_stored_context() {
+    let mut resumed = active_row_with_state(9_999_001, 9_999_020, "pending");
+    resumed.run.context_json = r#"{"operator.resumed":"1"}"#.into();
+    assert!(super::admission::operator_directed(&resumed));
+    assert!(!super::admission::operator_start_now(&resumed));
+
+    let mut start_now = active_row_with_state(9_999_001, 9_999_021, "pending");
+    start_now.run.context_json = r#"{"operator.admit_now":"1"}"#.into();
+    assert!(super::admission::operator_directed(&start_now));
+    assert!(super::admission::operator_start_now(&start_now));
+
+    let plain = active_row_with_state(9_999_001, 9_999_022, "pending");
+    assert!(!super::admission::operator_directed(&plain));
+    assert!(!super::admission::operator_start_now(&plain));
+}
+
 #[test]
 fn may_admit_run_running_and_paused_unconditional_pass() {
     let mesh = crate::models::Mesh {
@@ -157,6 +178,22 @@ fn may_admit_run_pending_saturated_mesh_defers() {
     assert!(
         !may_admit_run(&pending_row_3, &mesh_row),
         "at cap — must defer to next pass (FIFO)",
+    );
+
+    crate::db::circuit::queue::admit_circuit_run_now(pending_run_3).unwrap();
+    let override_row = crate::db::list_active_circuit_runs()
+        .unwrap()
+        .into_iter()
+        .find(|r| r.run.id == pending_run_3)
+        .expect("over-capacity pending run must remain listed");
+    assert!(
+        may_admit_run(&override_row, &mesh_row),
+        "operator Start now must admit a queued run over the mesh limit"
+    );
+    assert_eq!(
+        crate::db::count_active_circuit_runs(mesh.id).unwrap(),
+        2,
+        "the override admits the pending run; it does not itself change the live count"
     );
 
     // Terminal the running run via `commit_circuit_advance`'s

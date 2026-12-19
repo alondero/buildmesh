@@ -4,6 +4,10 @@ use std::fmt::Write as _;
 
 use rusqlite::{params, Connection, OptionalExtension};
 
+use crate::db::circuit::context_store::ContextMutation;
+use crate::db::circuit::evidence::{
+    append_history, HistoryEvent, DISPOSITION_APPLIED, SOURCE_OPERATOR,
+};
 use crate::db::{DbError, SqlResult};
 use crate::models::AutopilotCircuitRun;
 
@@ -59,6 +63,127 @@ pub(crate) fn list_queued_circuit_runs_inner(
     }
     Ok(queued)
 }
+pub fn requeue_paused_circuit_run(run_id: i64) -> Result<(), DbError> {
+    let mut db = crate::db::write_conn();
+    requeue_paused_circuit_run_locked(&mut db, run_id)
+}
+
+pub(crate) fn requeue_paused_circuit_run_locked(
+    db: &mut Connection,
+    run_id: i64,
+) -> Result<(), DbError> {
+    let tx = db.transaction()?;
+    let row: Option<(i64, String)> = tx
+        .query_row(
+            "SELECT mesh_id, state FROM autopilot_circuit_runs WHERE id = ?1",
+            params![run_id],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()?;
+    let Some((mesh_id, state)) = row else {
+        return Err(DbError::not_found(format!("run {} does not exist", run_id)));
+    };
+    if state != "paused" {
+        return Err(DbError::conflict(format!(
+            "only paused runs can be resumed (run {} is {})",
+            run_id, state
+        )));
+    }
+    let next_position: i64 = tx.query_row(
+        "SELECT COALESCE(MAX(queue_position), 0) + 1 FROM autopilot_circuit_runs WHERE mesh_id = ?1",
+        params![mesh_id],
+        |row| row.get(0),
+    )?;
+    let mut mutation = ContextMutation::new();
+    mutation.put("operator.resumed", "1");
+    mutation.remove("operator.admit_now");
+    let applied = super::context_store::apply_mutation(&tx, run_id, &mutation)?;
+    let updated = tx.execute(
+        "UPDATE autopilot_circuit_runs \
+         SET state = 'pending', queue_position = ?2, context_json = ?3, \
+             updated_at = datetime('now') \
+         WHERE id = ?1 AND state = 'paused'",
+        params![run_id, next_position, applied.column_json()],
+    )?;
+    if updated == 0 {
+        return Err(DbError::conflict(format!(
+            "run {} changed state before it could be resumed",
+            run_id
+        )));
+    }
+    append_history(
+        &tx,
+        HistoryEvent {
+            run_id,
+            node_id: None,
+            attempt: None,
+            kind: "run_transition",
+            detail: "pending",
+            source: Some(SOURCE_OPERATOR),
+            disposition: Some(DISPOSITION_APPLIED),
+        },
+    )?;
+    tx.commit()?;
+    Ok(())
+}
+
+pub fn admit_circuit_run_now(run_id: i64) -> Result<(), DbError> {
+    let mut db = crate::db::write_conn();
+    admit_circuit_run_now_locked(&mut db, run_id)
+}
+
+pub(crate) fn admit_circuit_run_now_locked(
+    db: &mut Connection,
+    run_id: i64,
+) -> Result<(), DbError> {
+    let tx = db.transaction()?;
+    let state: Option<String> = tx
+        .query_row(
+            "SELECT state FROM autopilot_circuit_runs WHERE id = ?1",
+            params![run_id],
+            |row| row.get(0),
+        )
+        .optional()?;
+    let Some(state) = state else {
+        return Err(DbError::not_found(format!("run {} does not exist", run_id)));
+    };
+    if state != "pending" {
+        return Err(DbError::conflict(format!(
+            "only queued runs can be started now (run {} is {})",
+            run_id, state
+        )));
+    }
+    let mut mutation = ContextMutation::new();
+    mutation.put("operator.admit_now", "1");
+    let applied = super::context_store::apply_mutation(&tx, run_id, &mutation)?;
+    let updated = tx.execute(
+        "UPDATE autopilot_circuit_runs \
+         SET context_json = ?2, updated_at = datetime('now') \
+         WHERE id = ?1 AND state = 'pending'",
+        params![run_id, applied.column_json()],
+    )?;
+    if updated == 0 {
+        return Err(DbError::conflict(format!(
+            "run {} changed state before it could be started now",
+            run_id
+        )));
+    }
+    append_history(
+        &tx,
+        HistoryEvent {
+            run_id,
+            node_id: None,
+            attempt: None,
+            kind: "operator_start_now",
+            detail: "Operator admitted this queued run ahead of the mesh run limit.",
+            source: Some(SOURCE_OPERATOR),
+            disposition: Some(DISPOSITION_APPLIED),
+        },
+    )?;
+    tx.commit()?;
+    Ok(())
+}
+
 /// Swap one pending run with its adjacent queue neighbour. Returns false at
 /// the front/back boundary. Running and terminal rows cannot be reordered.
 pub fn move_queued_circuit_run(run_id: i64, toward_front: bool) -> SqlResult<bool> {

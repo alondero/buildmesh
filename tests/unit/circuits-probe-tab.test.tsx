@@ -42,6 +42,7 @@ import {
   listCircuitRuns,
   pauseCircuitRun,
   resumeCircuitRun,
+  startCircuitRunNow,
   cancelCircuitRun,
   cancelCircuitRuns,
   moveCircuitRun,
@@ -227,6 +228,7 @@ queueWaits?: Record<string, string>;
       cmd === 'delete_circuit' ||
       cmd === 'pause_circuit_run' ||
       cmd === 'resume_circuit_run' ||
+      cmd === 'start_circuit_run_now' ||
       cmd === 'cancel_circuit_run' ||
       cmd === 'cancel_circuit_runs' ||
       cmd === 'move_circuit_run' ||
@@ -537,7 +539,7 @@ describe('CircuitsProbeTab', () => {
     expect(screen.getByTestId(`queue-pending-reason-${queue[0].run.id}`).textContent).toContain('Global agent limit');
   });
 
-  it('does not present reordered activity cards as stable numbered slots', async () => {
+  it('keeps a paused run in Activity while releasing its mesh slot', async () => {
     const running = { ...RUN_RUNNING, run: { ...RUN_RUNNING.run, updated_at: minutesAgo(3) } };
     const paused = {
       ...RUN_RUNNING,
@@ -548,8 +550,56 @@ describe('CircuitsProbeTab', () => {
 
     expect(await screen.findByTestId('run-card-12')).toBeTruthy();
     expect(screen.getByTestId('run-card-13')).toBeTruthy();
-    expect(screen.getByText('2 / 2 slots occupied')).toBeTruthy();
+    expect(screen.getByText('1 / 2 slots occupied')).toBeTruthy();
     expect(screen.queryByText(/^Slot \d+$/)).toBeNull();
+  });
+
+  it('lists slot holders with Pause and offers Start now for a queued run when full', async () => {
+    const secondRunning = { ...RUN_RUNNING, run: { ...RUN_RUNNING.run, id: 13, updated_at: minutesAgo(2) } };
+    mockBackend({ runs: [RUN_RUNNING, secondRunning], queue: QUEUE });
+    openProbeDestination('circuits');
+    expect(await screen.findByText('2 / 2 slots occupied')).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId('circuits-view-queue'));
+    expect(await screen.findByTestId('queue-slot-holders')).toBeTruthy();
+    expect(screen.getByTestId('queue-slot-holders').textContent).toContain('Pause a run to free its slot');
+    expect(screen.getByTestId('queue-holder-pause-12')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('queue-holder-pause-12'));
+    await waitFor(() => {
+      expect(invoke).toHaveBeenCalledWith('pause_circuit_run', { runId: 12 });
+    });
+
+    fireEvent.click(screen.getByTestId('queue-start-now-21'));
+    await waitFor(() => {
+      expect(invoke).toHaveBeenCalledWith('start_circuit_run_now', { runId: 21 });
+    });
+  });
+
+  it('shows over-capacity occupancy truthfully after a manual Start now', async () => {
+    const manual = {
+      ...RUN_RUNNING,
+      run: { ...RUN_RUNNING.run, id: 12, context_json: JSON.stringify({ 'operator.admit_now': '1' }) },
+    };
+    const second = { ...RUN_RUNNING, run: { ...RUN_RUNNING.run, id: 13, updated_at: minutesAgo(2) } };
+    const third = { ...RUN_RUNNING, run: { ...RUN_RUNNING.run, id: 14, updated_at: minutesAgo(1) } };
+    mockBackend({ runs: [manual, second, third] });
+    openProbeDestination('circuits');
+
+    const warning = await screen.findByTestId('run-slots-over-capacity');
+    expect(warning.textContent).toContain('3 running / 2 configured');
+    expect(warning.textContent).toContain('1 over capacity');
+    expect(warning.textContent).toContain('1 started manually');
+  });
+
+  it('marks a resumed queue entry so it reads as continuing mid-run', async () => {
+    const resumed = {
+      ...QUEUE[0],
+      run: { ...QUEUE[0].run, context_json: JSON.stringify({ 'operator.resumed': '1' }) },
+    };
+    mockBackend({ queue: [resumed] });
+    openProbeDestination('circuits');
+    fireEvent.click(await screen.findByTestId('circuits-view-queue'));
+    expect((await screen.findByTestId(`queue-resumed-${resumed.run.id}`)).textContent).toBe('Resumed');
   });
 
   it('prioritizes attention in History and separates activity, queue, and configuration', async () => {
@@ -2651,6 +2701,9 @@ describe('Autopilot Circuits IPC contract (ADR-0010 seam)', () => {
     await resumeCircuitRun(11);
     expect(invoke).toHaveBeenLastCalledWith('resume_circuit_run', { runId: 11 });
 
+    await startCircuitRunNow(11);
+    expect(invoke).toHaveBeenLastCalledWith('start_circuit_run_now', { runId: 11 });
+
     await cancelCircuitRun(11);
     expect(invoke).toHaveBeenLastCalledWith('cancel_circuit_run', { runId: 11 });
 
@@ -2768,8 +2821,6 @@ describe('CircuitsProbeTab Activity summary (#2740)', () => {
   });
 
   it('calls out the active runs that are waiting on a person', async () => {
-    // A paused run holds a slot without making progress, and it needs the
-    // operator: the summary must not present it as plain activity.
     const paused = { ...RUN_RUNNING, run: { ...RUN_RUNNING.run, id: 14, state: 'paused' } };
     mockBackend({ runs: [paused] });
     openProbeDestination('circuits');

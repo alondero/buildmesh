@@ -674,8 +674,13 @@ impl PassPace {
 /// Now does, and issue #1356 keeps that dry-run seam independent of
 /// the enabled flag. Interval/GitHub runs on a disabled circuit stay
 /// parked until the user opts in.
-fn should_drive_circuit_run(enabled: bool, trigger_identity: &str, review_extended: bool) -> bool {
-    enabled || trigger_identity.starts_with("manual:") || review_extended
+fn should_drive_circuit_run(
+    enabled: bool,
+    trigger_identity: &str,
+    review_extended: bool,
+    operator_directed: bool,
+) -> bool {
+    enabled || trigger_identity.starts_with("manual:") || review_extended || operator_directed
 }
 
 /// A running run as the drive pass loaded it, before that pass mutates the
@@ -742,7 +747,7 @@ fn run_pass(app: &AppHandle) -> Vec<ObservedRun> {
     // Repair leases for active runs created before the reservation table was
     // introduced. This is idempotent and keeps restarts from losing a claim.
     for active in &runs {
-        if RunState::is_admitted_db_str(&active.run.state) {
+        if RunState::is_active_db_str(&active.run.state) {
             let required = required_agent_slots(active);
             if required > 0 {
                 // A failed reservation read is *unknown*, not zero (issue
@@ -801,6 +806,7 @@ fn run_pass(app: &AppHandle) -> Vec<ObservedRun> {
                     crate::circuit::lineage::RunLineage::is_extended(|key| stored.get(key))
                         || stored.get("operator.recovered") == Some("1")
                 },
+                admission::operator_directed(&active),
             )
         {
             record_queue_wait(
@@ -810,7 +816,6 @@ fn run_pass(app: &AppHandle) -> Vec<ObservedRun> {
             continue;
         }
         // Pending runs that the gate deferred re-appear next pass;
-        // running/paused runs always proceed (they already hold a slot).
         if active.run.state == "pending" {
             let mesh = mesh_cache
                 .entry(active.run.mesh_id)

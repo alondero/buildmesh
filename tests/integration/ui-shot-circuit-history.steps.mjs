@@ -15,8 +15,6 @@ import path from 'node:path';
 //   * the waiting run is seeded `paused`, which the worker never drives, so its
 //     `pending_slot` step stays parked (a running run's queued step would be
 //     promoted now that no per-circuit step budget holds it back, ADR 0042);
-//   * four unfinished fixtures fill the mesh's four run slots, keeping the
-//     pending run queued while the capacity meter remains internally coherent.
 const GRAPH = JSON.stringify({
   version: 2,
   nodes: [
@@ -31,7 +29,7 @@ export default async function ({ page, invoke }) {
   const profileId = process.env.BUILDMESH_PROFILE_ID ?? 'com.alond.buildmesh.dev';
   const db = new DatabaseSync(path.join(process.env.APPDATA, profileId, 'buildmesh.db'));
   try {
-    db.prepare('UPDATE meshes SET path=?, pre_spawn_pool_size=0, circuit_run_capacity=4 WHERE id=?')
+    db.prepare('UPDATE meshes SET path=?, pre_spawn_pool_size=0, circuit_run_capacity=2 WHERE id=?')
       .run(process.cwd(), mesh.id);
     const circuit = db.prepare("INSERT INTO autopilot_circuits (mesh_id,name,graph_json,enabled) VALUES (?,?,?,0)")
       .run(mesh.id, 'Lifecycle states', GRAPH).lastInsertRowid;
