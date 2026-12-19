@@ -20,6 +20,7 @@
 import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
 import { preloadProbeTabs } from './helpers/preloadProbeTabs';
 import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { emit } from '@tauri-apps/api/event';
 import userEvent from '@testing-library/user-event';
 import { invoke } from '@tauri-apps/api/core';
 import { ProbePanel } from '../../src/components/Probe/ProbePanel';
@@ -447,6 +448,35 @@ describe('RepositoryTab (issue #1460)', () => {
     // Delete is disabled until a selection is made — it must exist but be off.
     const deleteBtn = screen.getByRole('button', { name: /Delete Selected/i });
     expect((deleteBtn as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('stays selectable after GIT_CHANGED instead of refreshing again', async () => {
+    mockBackend();
+    openProbeDestination('worktrees');
+    await screen.findByText('feature/done');
+    const reads = () =>
+      vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === 'get_git_prune_info').length;
+    const initialReads = reads();
+
+    vi.useFakeTimers();
+    try {
+      await act(async () => {
+        await emit('git-changed', { path: '/repos/demo' });
+        await vi.advanceTimersByTimeAsync(10_000);
+      });
+      expect(reads()).toBe(initialReads);
+      const selectRecommended = screen.getByRole('button', {
+        name: /Select recommended/i,
+      }) as HTMLButtonElement;
+      expect(selectRecommended.disabled).toBe(false);
+      fireEvent.click(selectRecommended);
+      const deleteSelected = screen.getByRole('button', {
+        name: /Delete Selected/i,
+      }) as HTMLButtonElement;
+      expect(deleteSelected.disabled).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('opens a confirmation dialog before deleting, and only invokes delete_branches/delete_worktrees after confirm', async () => {

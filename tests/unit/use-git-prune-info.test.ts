@@ -1,7 +1,9 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
+import { emit } from '@tauri-apps/api/event';
 import { invoke } from '@tauri-apps/api/core';
 import { useGitPruneInfo } from '../../src/hooks/useGitPruneInfo';
+import { resetPathInvalidatedCacheForTests } from '../../src/lib/pathInvalidatedCache';
 
 // Force the helper to behave as on Windows so the path normalisation in
 // `pathMatchesGitEvent` runs the same way regardless of the host running the
@@ -54,16 +56,18 @@ function callsTo(cmd: string): number {
 }
 
 beforeEach(() => {
+  resetPathInvalidatedCacheForTests();
   mockInvoke.mockReset();
   mockInvoke.mockResolvedValue(PRUNE_OK);
 });
 
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 describe('useGitPruneInfo — the Repository destination read', () => {
-  // The read goes through the shared git cache, so it is keyed by mesh id
-  // and the GIT_CHANGED subscription is scoped to the mesh root (issue
-  // #2580).
   it('reads the prune info on mount, keyed by meshId', async () => {
-    const { result } = renderHook(() => useGitPruneInfo(101, MESH_PATH));
+    const { result } = renderHook(() => useGitPruneInfo(101));
 
     await waitFor(() => expect(result.current.repos).toEqual(PRUNE_OK));
     expect(mockInvoke).toHaveBeenCalledWith('get_git_prune_info', { meshId: 101 });
@@ -74,13 +78,13 @@ describe('useGitPruneInfo — the Repository destination read', () => {
   // with many branches over a long history kept it spinning for tens of
   // minutes. A second visit must be served from the cache.
   it('serves a repeat visit from the cache instead of re-reading', async () => {
-    const first = renderHook(() => useGitPruneInfo(102, MESH_PATH));
+    const first = renderHook(() => useGitPruneInfo(102));
     await waitFor(() => expect(first.result.current.repos).toEqual(PRUNE_OK));
     expect(callsTo('get_git_prune_info')).toBe(1);
 
     first.unmount();
 
-    const second = renderHook(() => useGitPruneInfo(102, MESH_PATH));
+    const second = renderHook(() => useGitPruneInfo(102));
     await waitFor(() => expect(second.result.current.repos).toEqual(PRUNE_OK));
 
     expect(callsTo('get_git_prune_info')).toBe(1);
@@ -93,9 +97,33 @@ describe('useGitPruneInfo — the Repository destination read', () => {
   it('surfaces a truncated merge scan', async () => {
     mockInvoke.mockResolvedValue(PRUNE_TRUNCATED);
 
-    const { result } = renderHook(() => useGitPruneInfo(103, MESH_PATH));
+    const { result } = renderHook(() => useGitPruneInfo(103));
 
     await waitFor(() => expect(result.current.mergeScanTruncated).toBe(true));
+  });
+
+  it('does not auto-refetch on matching GIT_CHANGED events', async () => {
+    vi.useFakeTimers();
+    const { result, unmount } = renderHook(() => useGitPruneInfo(106));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(result.current.repos).toEqual(PRUNE_OK);
+    expect(callsTo('get_git_prune_info')).toBe(1);
+
+    for (let i = 0; i < 4; i++) {
+      await act(async () => {
+        await emit('git-changed', { path: MESH_PATH });
+        await vi.advanceTimersByTimeAsync(1_000);
+      });
+    }
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
+
+    expect(callsTo('get_git_prune_info')).toBe(1);
+    expect(result.current.loading).toBe(false);
+    unmount();
   });
 
   // A failed read must surface as an error, not as an empty repository list.
@@ -104,7 +132,7 @@ describe('useGitPruneInfo — the Repository destination read', () => {
   it('surfaces a failed read as an error rather than an empty list', async () => {
     mockInvoke.mockRejectedValue(new Error('git exploded'));
 
-    const { result } = renderHook(() => useGitPruneInfo(104, MESH_PATH));
+    const { result } = renderHook(() => useGitPruneInfo(104));
 
     await waitFor(() => expect(result.current.error).toBeInstanceOf(Error));
     expect(result.current.repos).toEqual([]);
@@ -113,7 +141,7 @@ describe('useGitPruneInfo — the Repository destination read', () => {
   // The imperative refresh must re-read, bypassing the cache — the
   // destination calls it after a delete or a restore.
   it('exposes a refresh() handle that re-invokes the read', async () => {
-    const { result } = renderHook(() => useGitPruneInfo(105, MESH_PATH));
+    const { result } = renderHook(() => useGitPruneInfo(105));
     await waitFor(() => expect(result.current.repos).toEqual(PRUNE_OK));
     expect(callsTo('get_git_prune_info')).toBe(1);
 

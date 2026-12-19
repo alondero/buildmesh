@@ -1,57 +1,4 @@
 import type { ProbeLoadContext } from '../../lib/probeResource';
-/**
- * RepositoryTab — the Probe Panel's Repository destination (issue #1460).
- *
- * This destination is **maintenance only**. It used to be the "Worktree
- * Manager" and carried two unrelated jobs in one column: a worktree
- * configuration card (use-worktree, base ref, mode, warm pool, worktree
- * directory) and the Git-maintenance surface. Issue #1460 split them;
- * configuration now lives in `ProjectSettingsTab`, and what remains here is
- * the operational half:
- *
- *   1. **Health and recovery** — drift detection, base-branch hostage, and
- *      the one-click Restore / Free buttons. The shared `useMeshHealth` and
- *      `useMeshRecovery` hooks are the source of truth (the sidebar's `!`
- *      badge reads from the same hook, so the two cannot disagree about the
- *      project's state).
- *   2. **Branches and worktrees** — list local branches and worktrees per
- *      repo (a project can include nested repos), with a "recommended"
- *      selection helper for merged + orphan + clean branches and stale
- *      worktrees. Delete goes through a `ConfirmDialog`.
- *   3. **Remote-tracking prune** — per-repo button to drop local refs to
- *      remote branches whose upstream is gone.
- *
- * The two jobs sit in separate `ProbeSection` frames because the issue's
- * acceptance criteria require recovery to read as different from cleanup:
- * "Restore root to main" and "Delete 4 branches" are not the same class of
- * click, and one undifferentiated heading is exactly what made the old
- * surface hard to trust. Nothing here writes configuration — the
- * `updateMesh*` wrappers are gone from the imports for that reason, and a
- * regression test asserts the strategy controls are absent.
- *
- * The IPC seam (ADR-0010) is observed: every `invoke` goes through
- * `src/lib/tauri.ts` (`getGitPruneInfo`, `deleteBranches`, `deleteWorktrees`,
- * `pruneRemoteTracking`). ESLint rejects raw static `invoke` imports.
- *
- * Reactivity: the prune info is read through the shared git cache, so it is
- * fetched on mount, refreshed after every delete / free / restore (the
- * recovery hook invalidates both health + prune on success), and re-read when
- * `GIT_CHANGED` says the repository moved (a burst of events collapses into
- * one trailing refetch). The health block re-renders whenever the shared
- * cache updates, including on GIT_CHANGED events from the file-watcher.
- *
- * Issue #2580 — the read is bounded and honest. The backend caps the
- * squash-merge scan with a wall-clock budget and reports when it gave up, and
- * the cache means a return visit does not re-run the whole walk. Before that,
- * a repository with many branches over a long `main` history kept this
- * destination spinning for tens of minutes before it could render even the
- * worktree list.
- *
- * The destination id is still `worktrees` and is deliberately NOT renamed:
- * ADR-0030 keeps `probe-<tab>` ids stable for existing callers and deep
- * links. See `docs/adr/0038-project-settings-vs-repository.md`.
- */
-
 import { formatError } from '../../lib/errorUtils';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useProbeContext } from '../../hooks/useProbeContext';
@@ -194,17 +141,13 @@ function RepositoryContents() {
   // `!` badge too) and refetches on GIT_CHANGED / focus.
   const { health, refresh: refreshHealth } = useMeshHealth(activeMeshId, activeMeshPath);
 
-  // The prune read goes through the shared cache (issue #2580): it is
-  // invalidated by GIT_CHANGED, rate-limited, and cached per mesh, so a
-  // return visit does not re-run the whole walk from scratch. The health
-  // block above already worked this way.
   const {
     repos,
     loading,
     error: readError,
     refresh: refreshPrune,
     mergeScanTruncated,
-  } = useGitPruneInfo(activeMeshId, activeMeshPath);
+  } = useGitPruneInfo(activeMeshId);
   // A failed read and a failed action are different states, so they get
   // different channels: a read failure means the list itself is unavailable,
   // while an action failure (delete, remote prune) happened against a list
