@@ -20,6 +20,7 @@ import {
   LazyCanvasSpawnMenu,
   LazyCloneProgressModal,
   LazyCommandOmnibar,
+  LazyHelpSupportModal,
   LazyMeshCreateModal,
   LazyProbePanel,
   LazyShortcutCheatsheet,
@@ -121,6 +122,8 @@ function App() {
   // Omnibar's "Show Cheatsheet" command opens the same modal without a
   // window-event side channel.
   const cheatsheetOpen = useUIStore((s) => s.cheatsheetOpen);
+  const helpSupportOpen = useUIStore((s) => s.helpSupportOpen);
+  const helpSupportFocus = useUIStore((s) => s.helpSupportFocus);
   // Issue #1536 — the App-level mounts for the canvas empty state's
   // Mesh Create modal and Spawn Menu dialog. Subscribing (NOT calling
   // `useUIStore.getState()` inside the render body) keeps the mounts
@@ -485,6 +488,15 @@ function App() {
       {cheatsheetOpen && (
         <Suspense fallback={null}>
           <LazyShortcutCheatsheet open={cheatsheetOpen} onClose={() => useUIStore.getState().closeCheatsheet()} />
+        </Suspense>
+      )}
+      {helpSupportOpen && (
+        <Suspense fallback={null}>
+          <LazyHelpSupportModal
+            open={helpSupportOpen}
+            focus={helpSupportFocus}
+            onClose={() => useUIStore.getState().closeHelpSupport()}
+          />
         </Suspense>
       )}
       {/* Universal Command Omnibar (issue #1411). Same mount/unmount

@@ -163,6 +163,8 @@ beforeEach(() => {
     probeTab: 'files',
     appSettingsOpen: false,
     remoteAccessOpen: false,
+    helpSupportOpen: false,
+    helpSupportFocus: 'general',
     gridSearchQuery: '',
     gridProviderFilter: null,
     gridStatusFilter: null,
@@ -364,6 +366,7 @@ describe('utilities fold into More below 1700px', () => {
     expect(within(panel).getByRole('button', { name: /Usage/ })).toBeTruthy();
     expect(within(panel).getByRole('button', { name: /^Settings/ })).toBeTruthy();
     expect(within(panel).getByRole('button', { name: /Mobile remote access/ })).toBeTruthy();
+    expect(within(panel).getByRole('button', { name: 'Help & Support' })).toBeTruthy();
     expect(within(panel).getByRole('slider', { name: 'Terminal text size' })).toBeTruthy();
   });
 
@@ -378,6 +381,23 @@ describe('utilities fold into More below 1700px', () => {
 
     fireEvent.click(within(openMore()).getByRole('button', { name: /Mobile remote access/ }));
     expect(useUIStore.getState().remoteAccessOpen).toBe(true);
+
+    const more = screen.getByRole('button', { name: 'More' });
+    fireEvent.click(within(openMore()).getByTestId('titlebar-overflow-help-support'));
+    expect(useUIStore.getState()).toMatchObject({ helpSupportOpen: true, helpSupportFocus: 'general' });
+    expect(document.activeElement).toBe(more);
+    expect(screen.queryByTestId('titlebar-overflow-panel')).toBeNull();
+  });
+
+  it('records the More trigger as the focus target when Help & Support opens from the panel', async () => {
+    await renderAt(900);
+    const more = screen.getByRole('button', { name: 'More' });
+    fireEvent.click(more);
+    const help = within(screen.getByTestId('titlebar-overflow-panel')).getByTestId('titlebar-overflow-help-support');
+    expect(help.getAttribute('aria-description')).toBe('Guides, shortcuts and bug reports');
+    fireEvent.click(help);
+    expect(useUIStore.getState().helpSupportOpen).toBe(true);
+    expect(document.activeElement).toBe(more);
   });
 
   it('drives the shared terminal text size from the folded zoom slider', async () => {
@@ -400,7 +420,7 @@ describe('utilities fold into More below 1700px', () => {
   it('lists only the folded utilities: no Probe destination rows', async () => {
     await renderAt(1280);
     act(() => useUIStore.getState().openProbeTab('review'));
-    expect(screen.getByRole('button', { name: 'More' }).title).toBe('Usage, terminal text size, settings and mobile access');
+    expect(screen.getByRole('button', { name: 'More' }).title).toBe('Usage, terminal text size, settings, mobile access and help');
     const panel = openMore();
     expect(Array.from(panel.querySelectorAll('[data-testid]'), el => el.getAttribute('data-testid'))
       .filter(id => id?.startsWith('titlebar-overflow-'))).toEqual([
@@ -408,9 +428,10 @@ describe('utilities fold into More below 1700px', () => {
       'titlebar-overflow-zoom',
       'titlebar-overflow-settings',
       'titlebar-overflow-remote-access',
+      'titlebar-overflow-help-support',
     ]);
     expect(within(panel).getAllByRole('button').filter(button => button.dataset.testid?.startsWith('titlebar-overflow-'))
-      .map(button => button.textContent)).toEqual(['Usage', 'Settings', 'Mobile remote access']);
+      .map(button => button.textContent)).toEqual(['Usage', 'Settings', 'Mobile remote access', 'Help & Support']);
     for (const tab of ['files', 'review', 'properties', 'worktrees', 'issues', 'pulls', 'circuits', 'sessions', 'scratchpad']) {
       expect(within(panel).queryByTestId(`titlebar-overflow-${tab}`)).toBeNull();
     }

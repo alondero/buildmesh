@@ -172,7 +172,11 @@ export const APP_COMMANDS: readonly AppCommand[] = [
   // query) when the user types a bare `settings` (issue #1375).
   { id: 'open-settings', label: 'Open Settings', subtitle: 'App preferences', icon: 'settings', keywords: ['settings', 'preferences', 'config'] },
   { id: 'open-remote-access', label: 'Open Remote Access', subtitle: 'Mobile QR pairing', icon: 'remote', keywords: ['mobile', 'qr', 'pair'] },
-  { id: 'show-cheatsheet', label: 'Show Cheatsheet', subtitle: 'Keyboard shortcuts', icon: 'cheatsheet', keywords: ['shortcuts', 'keys', 'help', '?'] },
+  { id: 'open-help-support', label: 'Help & Support', subtitle: 'Guides, diagnostics and bug-report preparation', icon: 'help', keywords: ['help', 'support', 'help and support', 'assistance', 'diagnostics'] },
+  { id: 'open-user-guide', label: 'Open User Guide', subtitle: 'Buildmesh user guide in your browser', icon: 'help', keywords: ['user guide', 'guide', 'documentation', 'docs', 'manual', 'how to use', 'how to', 'walkthrough', 'getting started'] },
+  { id: 'open-troubleshooting', label: 'Open Troubleshooting', subtitle: 'Fix common problems in your browser', icon: 'help', keywords: ['troubleshooting', 'troubleshoot', 'fix a problem', 'problem', 'not working', 'something is wrong', 'recovery', 'fix'] },
+  { id: 'report-problem', label: 'Report a Problem', subtitle: 'Review diagnostics and open the bug report form', icon: 'report', keywords: ['report a problem', 'report bug', 'bug report', 'bug', 'report', 'file a bug', 'issue', 'feedback', 'crash'] },
+  { id: 'show-cheatsheet', label: 'Show Cheatsheet', subtitle: 'Keyboard shortcuts', icon: 'cheatsheet', keywords: ['shortcuts', 'keyboard shortcuts', 'keys', 'help', '?'] },
   { id: 'git-sync', label: 'Git sync', subtitle: 'Fetch and pull all meshes', icon: 'sync', keywords: ['fetch', 'pull', 'git'] },
   ...Object.values(PROBE_DESTINATION_COMMANDS),
 ];

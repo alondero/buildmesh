@@ -123,6 +123,7 @@ under `.tmp/ui-shot-scenarios/`. Available scenarios:
 | Scenario | Browser behaviour |
 |---|---|
 | `idle-animation` | Decorative animations pause while the window is unfocused and resume when focus returns (issue #2599) |
+| `help-support` | Keyboard-only Help & Support discovery, reviewed diagnostic summary copy, opener links, no GitHub writes and focus return at 900px / 150% text (issue #2802) |
 
 When a review needs a browser behaviour that is not listed, say which scenario
 is missing and add it to the registry rather than leaving the assertion in a

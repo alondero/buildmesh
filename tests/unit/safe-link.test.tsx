@@ -41,6 +41,11 @@ vi.mock('@tauri-apps/plugin-opener', () => ({
   openUrl: openUrlMock,
 }));
 
+const { runtimeFlag } = vi.hoisted(() => ({ runtimeFlag: { tauri: false } }));
+vi.mock('../../src/lib/tauri/webview', () => ({
+  isTauriRuntime: () => runtimeFlag.tauri,
+}));
+
 describe('SafeLink (#463)', () => {
   beforeEach(() => {
     openUrlMock.mockReset();
@@ -155,6 +160,18 @@ describe('SafeLink (#463)', () => {
     const rel = link.getAttribute('rel') ?? '';
     expect(rel).toContain('noopener');
     expect(rel).toContain('noreferrer');
+  });
+
+  it('keeps the opener route in Tauri runtime instead of target=_blank', () => {
+    runtimeFlag.tauri = true;
+    try {
+      render(<SafeLink url="https://github.com/acme/demo/issues/102">Tauri link</SafeLink>);
+      const link = screen.getByRole('link', { name: 'Tauri link' });
+      expect(link.getAttribute('href')).toBe('https://github.com/acme/demo/issues/102');
+      expect(link.getAttribute('target')).toBeNull();
+    } finally {
+      runtimeFlag.tauri = false;
+    }
   });
 
   it('passes through className and title for styling + hover tooltip', () => {

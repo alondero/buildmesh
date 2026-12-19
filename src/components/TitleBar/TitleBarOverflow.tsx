@@ -5,7 +5,7 @@ import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { useUIStore } from '../../stores/uiStore';
 import { HeaderPillButton } from './HeaderPillButton';
 import { UsageIcon } from '../Probe/probeIcons';
-import { MobileIcon, SettingsIcon, ZoomIcon } from './utilityIcons';
+import { HelpIcon, MobileIcon, SettingsIcon, ZoomIcon } from './utilityIcons';
 import { TerminalTextSize } from './ZoomControl';
 import { TOOL_DISCOVERY_TILES } from '../CommandOmnibar/toolDiscovery';
 import { dropdownId } from '../../lib/dropdownId';
@@ -62,7 +62,7 @@ export function TitleBarOverflow({ includeUtilities = false }: { includeUtilitie
         ariaHasPopup="dialog"
         ariaControls={open ? OVERFLOW_ID : undefined}
         onClick={() => setOpen((value) => !value)}
-        title={usageOpen ? 'Usage is open in the inspector' : 'Usage, terminal text size, settings and mobile access'}
+        title={usageOpen ? 'Usage is open in the inspector' : 'Usage, terminal text size, settings, mobile access and help'}
         label="More"
         active={open}
         icon={<MoreIcon className="h-4 w-4 shrink-0" />}
@@ -119,6 +119,17 @@ export function TitleBarOverflow({ includeUtilities = false }: { includeUtilitie
                 data-testid="titlebar-overflow-remote-access"
                 icon={MobileIcon}
                 label="Mobile remote access"
+              />
+              <DestinationRow
+                onClick={() => {
+                  triggerRef.current?.focus();
+                  useUIStore.getState().openHelpSupport();
+                  setOpen(false);
+                }}
+                data-testid="titlebar-overflow-help-support"
+                icon={HelpIcon}
+                label="Help & Support"
+                description="Guides, shortcuts and bug reports"
               />
           </>
         </div>

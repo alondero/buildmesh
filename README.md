@@ -172,7 +172,10 @@ To upgrade manually on Windows, install the new `.msi` or `-setup.exe` over the 
 
 ### Get help
 
-- **Bug or unexpected behaviour?** Open an issue using the [bug template](.github/ISSUE_TEMPLATE/bug.md). Include the contents of `logs\buildmesh.log` for the relevant session and your version (from *Help → About*, or the installer filename).
+Open **Help & Support** from **More** or **Settings → General → Help & Support**, or open the command palette (`Ctrl+Shift+P` / `Cmd+P`) and search for `user guide`, `troubleshooting` or `report bug`. It opens the [user guide](docs/user-guide.md), [Troubleshooting](docs/troubleshooting.md) and the keyboard shortcuts cheatsheet, and prepares a bug report:
+
+- **Copy diagnostic summary** shows the text first: Buildmesh version, profile, OS/runtime and safe data/log locations. It reads only those fields, so keys, tokens, prompts, repository contents and terminal output are left out.
+- **Report a problem** opens the [bug template](.github/ISSUE_TEMPLATE/bug.md) in your browser with that bounded summary prefilled. Buildmesh only opens the prefilled form in your browser; you review and submit it on GitHub.
 - **Feature request?** Use the [feature template](.github/ISSUE_TEMPLATE/feature.md).
 - **Question / "how do I…"** — open a [GitHub Discussion](https://github.com/alondero/buildmesh/discussions) (or an issue with no template).
 - **Security vulnerability** — **do not** file a public issue; report privately through [GitHub Security Advisories](https://github.com/alondero/buildmesh/security/advisories/new). See [`SECURITY.md`](SECURITY.md) for the supported-versions policy and response timeline.

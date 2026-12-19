@@ -4,6 +4,13 @@ Use the smallest safe recovery first. If the problem involves credentials,
 pairing, sandboxing, a worktree, or a remote connection, preserve the relevant
 log before retrying and redact secrets before sharing it.
 
+Open **Help & Support** in Buildmesh (from **More**, **Settings → General →
+Help & Support**, or the command palette with `help`, `troubleshooting` or
+`report bug`) to reach this guide, copy a reviewed diagnostic summary, or open
+GitHub's bug report template in your browser. The summary reads only app
+version, profile, OS/runtime and data/log locations; keys, tokens, prompt
+contents, repository contents and raw terminal output are left out.
+
 ## No agent CLI appears in the Spawn Menu
 
 Buildmesh only lists a harness it can detect in the selected runtime.
@@ -1044,7 +1051,9 @@ instead — see the section above.
 
 ## What to include in a report
 
-Use the [bug report template](../.github/ISSUE_TEMPLATE/bug.md) and include:
+Use **Help & Support → Report a problem** in the app to open the
+[bug report template](../.github/ISSUE_TEMPLATE/bug.md) with a reviewed
+diagnostic summary prefilled, or use the template directly and include:
 
 - Buildmesh version and release/dev profile;
 - OS version and native/WSL runtime;

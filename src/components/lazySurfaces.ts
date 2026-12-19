@@ -43,6 +43,7 @@ import type { MeshCreateModal } from './Mesh/MeshCreateModal';
 import type { CloneProgressModal } from './Mesh/CloneProgressModal';
 import type { CanvasSpawnMenu } from './AgentNodeView/CanvasSpawnMenu';
 import type { ShortcutCheatsheet } from './ShortcutCheatsheet/ShortcutCheatsheet';
+import type { HelpSupportModal } from './HelpSupport/HelpSupportModal';
 
 /** The circuit canvas editor overlay (issue #1209). */
 export function loadCircuitEditorOverlay(): Promise<{ default: typeof CircuitEditorOverlay }> {
@@ -91,6 +92,10 @@ export function loadShortcutCheatsheet(): Promise<{ default: typeof ShortcutChea
   return import('./ShortcutCheatsheet/ShortcutCheatsheet').then((m) => ({ default: m.ShortcutCheatsheet }));
 }
 
+export function loadHelpSupportModal(): Promise<{ default: typeof HelpSupportModal }> {
+  return import('./HelpSupport/HelpSupportModal').then((m) => ({ default: m.HelpSupportModal }));
+}
+
 export const LazyAgentNodeView = lazy(loadAgentNodeView);
 export const LazyProbePanel = lazy(loadProbePanel);
 export const LazyCommandOmnibar = lazy(loadCommandOmnibar);
@@ -98,6 +103,7 @@ export const LazyMeshCreateModal = lazy(loadMeshCreateModal);
 export const LazyCloneProgressModal = lazy(loadCloneProgressModal);
 export const LazyCanvasSpawnMenu = lazy(loadCanvasSpawnMenu);
 export const LazyShortcutCheatsheet = lazy(loadShortcutCheatsheet);
+export const LazyHelpSupportModal = lazy(loadHelpSupportModal);
 
 /**
  * The lazy surfaces this module owns, by name.
@@ -118,6 +124,7 @@ export const LAZY_SURFACE_LOADERS = {
   cloneProgressModal: loadCloneProgressModal,
   canvasSpawnMenu: loadCanvasSpawnMenu,
   shortcutCheatsheet: loadShortcutCheatsheet,
+  helpSupportModal: loadHelpSupportModal,
 } as const;
 
 /** The name of a lazy surface this module owns. */

@@ -21,6 +21,7 @@
  * `remoteAccessOpen`), the same source of truth App's `?` key and TitleBar's
  * header buttons already use — no window-event side channel.
  */
+import { openUrl } from '@tauri-apps/plugin-opener';
 import type { Mesh } from '../../types/generated/Mesh';
 import type { ViewMode } from '../../stores/uiStore';
 import type { SpawnOption } from '../../lib/groups';
@@ -39,6 +40,7 @@ import {
 } from '../../lib/probeContext';
 import { requestIssueNavigation } from '../../lib/omnibar/issueNavigation';
 import { enterMeshGrid } from '../../lib/gridShortcuts';
+import { TROUBLESHOOTING_URL, USER_GUIDE_URL } from '../../lib/helpSupport';
 
 /** Everything `executeOmnibarItem` needs beyond the stores themselves. */
 export interface OmnibarActionContext {
@@ -96,6 +98,20 @@ export function runOmnibarCommand(id: string, ctx: OmnibarActionContext): boolea
     case 'open-remote-access':
       useUIStore.getState().openRemoteAccess();
       return true;
+    case 'open-help-support':
+      focusHelpReturnTrigger();
+      useUIStore.getState().openHelpSupport();
+      return true;
+    case 'report-problem':
+      focusHelpReturnTrigger();
+      useUIStore.getState().openHelpSupport('report');
+      return true;
+    case 'open-user-guide':
+      void openUrl(USER_GUIDE_URL).catch(console.error);
+      return true;
+    case 'open-troubleshooting':
+      void openUrl(TROUBLESHOOTING_URL).catch(console.error);
+      return true;
     case 'show-cheatsheet':
       useUIStore.getState().openCheatsheet();
       return true;
@@ -109,6 +125,10 @@ export function runOmnibarCommand(id: string, ctx: OmnibarActionContext): boolea
       }
       return false;
   }
+}
+
+function focusHelpReturnTrigger(): void {
+  document.querySelector<HTMLElement>('[data-testid="titlebar-command-search"]')?.focus();
 }
 
 /**

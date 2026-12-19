@@ -117,6 +117,8 @@ beforeEach(() => {
     appSettingsOpen: false,
     appSettingsTab: 'general',
     remoteAccessOpen: false,
+    helpSupportOpen: false,
+    helpSupportFocus: 'general',
     focusGridSearchRequest: 0,
   });
   // The zoom slider is a view over the module-level terminal font size, which
@@ -448,7 +450,7 @@ describe('TitleBar (bespoke window chrome)', () => {
         await renderNarrowTitleBar();
         expect(screen.queryByTestId('titlebar-overflow-panel')).toBeNull();
         expect(more().getAttribute('aria-expanded')).toBe('false');
-        expect(more().title).toBe('Usage, terminal text size, settings and mobile access');
+        expect(more().title).toBe('Usage, terminal text size, settings, mobile access and help');
 
         fireEvent.click(more());
         expect(more().getAttribute('aria-expanded')).toBe('true');

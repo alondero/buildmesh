@@ -13,6 +13,16 @@ export const UI_SHOT_SCENARIOS = Object.freeze({
     steps: integrationTest('ui-shot-idle-animation.steps.mjs'),
     output: resolve(repoRoot, '.tmp', 'ui-shot-scenarios', 'idle-animation.png'),
   }),
+  'help-support': Object.freeze({
+    summary: 'Help & Support discovery, reviewed diagnostic summary, opener links and focus return at 900px / 150% text (issue #2802).',
+    passOutput: 'PASS: Help & Support discovery, reviewed summary copy, distinct bug/security links, no GitHub writes, and focus return verified.',
+    mock: true,
+    serve: true,
+    viewport: '900x700',
+    selector: '[aria-labelledby="help-support-title"]',
+    steps: integrationTest('ui-shot-help-support.steps.mjs'),
+    output: resolve(repoRoot, '.tmp', 'ui-shot-scenarios', 'help-support.png'),
+  }),
 });
 
 export function uiShotScenario(name) {

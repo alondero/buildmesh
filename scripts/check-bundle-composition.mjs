@@ -178,6 +178,11 @@ export const FORBIDDEN = [
     stem: 'ShortcutCheatsheet',
     why: 'lazySurfaces lazy-loads it so the cheatsheet costs nothing until it opens',
   },
+  {
+    specifier: './HelpSupport/HelpSupportModal',
+    stem: 'HelpSupportModal',
+    why: 'lazySurfaces lazy-loads it so Help & Support costs nothing until the user opens it',
+  },
 ];
 
 function parseArgs(argv) {

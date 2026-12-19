@@ -10,6 +10,7 @@ import { MeshCreateModal } from '../../src/components/Mesh/MeshCreateModal';
 import { ProbePanel } from '../../src/components/Probe/ProbePanel';
 import { RemoteAccessModal } from '../../src/components/RemoteAccess/RemoteAccessModal';
 import { ShortcutCheatsheet } from '../../src/components/ShortcutCheatsheet/ShortcutCheatsheet';
+import { HelpSupportModal } from '../../src/components/HelpSupport/HelpSupportModal';
 import {
   LAZY_SURFACE_LOADERS,
   loadAgentNodeView,
@@ -18,6 +19,7 @@ import {
   loadCircuitEditorOverlay,
   loadCloneProgressModal,
   loadCommandOmnibar,
+  loadHelpSupportModal,
   loadMeshCreateModal,
   loadProbePanel,
   loadRemoteAccessModal,
@@ -59,6 +61,7 @@ describe('lazy surfaces', () => {
     await expect(loadCloneProgressModal()).resolves.toEqual({ default: CloneProgressModal });
     await expect(loadCanvasSpawnMenu()).resolves.toEqual({ default: CanvasSpawnMenu });
     await expect(loadShortcutCheatsheet()).resolves.toEqual({ default: ShortcutCheatsheet });
+    await expect(loadHelpSupportModal()).resolves.toEqual({ default: HelpSupportModal });
   });
 
   it('maps each surface name to that surface’s loader', () => {
@@ -72,6 +75,7 @@ describe('lazy surfaces', () => {
     expect(LAZY_SURFACE_LOADERS.cloneProgressModal).toBe(loadCloneProgressModal);
     expect(LAZY_SURFACE_LOADERS.canvasSpawnMenu).toBe(loadCanvasSpawnMenu);
     expect(LAZY_SURFACE_LOADERS.shortcutCheatsheet).toBe(loadShortcutCheatsheet);
+    expect(LAZY_SURFACE_LOADERS.helpSupportModal).toBe(loadHelpSupportModal);
   });
 
   it('preloads the named surfaces', async () => {

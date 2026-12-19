@@ -36,6 +36,7 @@ programs for you.
 - [Launch Configurations](#launch-configurations)
 - [Use more than one Codex login](#use-more-than-one-codex-login)
 - [Settings that matter](#settings-that-matter)
+- [Get help and report a problem](#get-help-and-report-a-problem)
 - [See how many more agents your machine can run](#see-how-many-more-agents-your-machine-can-run)
 - [Diagnose a slow hub](#diagnose-a-slow-hub)
 - [When Buildmesh cannot read your settings](#when-buildmesh-cannot-read-your-settings)
@@ -341,8 +342,9 @@ move between tabs without losing what you typed. A tab with nothing typed
 after its character lists its recent items first.
 
 **Usage**, **Settings** and **Mobile** have title-bar buttons on wider windows
-and move into **More** when space is limited. **More** holds only those
-controls, so it is absent while they have their own buttons.
+and move into **More** when space is limited. **More** holds those controls and
+**Help & Support**; it is absent while the utilities have their own buttons,
+and Help & Support remains available from Settings and the command palette.
 
 Settings opens with focus on **General**. Use Up/Down to select a section
 (wrapping at either end), or Home/End to select the first/last section. Tab
@@ -1752,6 +1754,29 @@ CLI and WSL probes. Routes awaiting runtime verification explain that state
 and remain unavailable until verified. Failed checks keep a **Retry** action;
 defaults stay disabled if preferences failed to load, so a failed read cannot
 overwrite saved choices.
+
+## Get help and report a problem
+
+Open **Help & Support** from the title bar's **More** menu, from **Settings →
+General → Help & Support**, or from the command palette by searching `help`,
+`user guide`, `troubleshooting` or `report bug`. Escape closes it and returns
+focus to the control that opened it.
+
+- **User guide** and **Troubleshooting** open the documentation in your default
+  browser.
+- **Keyboard shortcuts** opens the cheatsheet (`?` from the canvas).
+- **Diagnostic summary** previews the text before you copy it: app version,
+  profile, OS/runtime and the data and log file locations. It reads only those
+  fields, so keys, tokens, prompts, repository contents and raw terminal output
+  are left out. If reading the version or locations fails, the summary shows an
+  unavailable fallback and the documentation links stay usable.
+- **Report a problem** opens GitHub's [bug report template](../.github/ISSUE_TEMPLATE/bug.md)
+  in your browser with that bounded summary prefilled for you to review.
+  Buildmesh only opens the prefilled form; you review and create the issue on
+  GitHub.
+- **Security issue?** Report it privately through
+  [GitHub Security Advisories](https://github.com/alondero/buildmesh/security/advisories/new),
+  not a public issue. See [`SECURITY.md`](../SECURITY.md).
 
 ## See how many more agents your machine can run
 

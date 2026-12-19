@@ -524,10 +524,12 @@ export function ModalCloseButton({
   onClose,
   label = 'Close',
   ref,
+  className = '',
 }: {
   onClose: () => void;
   label?: string;
   ref?: Ref<HTMLButtonElement>;
+  className?: string;
 }) {
   // When rendered inside a <Modal>, route the click through the Modal's
   // dirty-aware close so the × honours the unsaved-changes guard (issue #808).
@@ -543,7 +545,7 @@ export function ModalCloseButton({
       // dismissal gesture on `mousedown` — before the browser moves focus
       // and fires the field's `blur` (issue #2458).
       data-modal-dismiss="close"
-      className="shrink-0 flex items-center justify-center w-7 h-7 rounded-md text-text-secondary hover:text-text-primary hover:bg-bg-card-hover transition-colors text-xl leading-none"
+      className={`shrink-0 flex items-center justify-center w-7 h-7 rounded-md text-text-secondary hover:text-text-primary hover:bg-bg-card-hover transition-colors text-xl leading-none ${className}`}
     >
       ×
     </button>

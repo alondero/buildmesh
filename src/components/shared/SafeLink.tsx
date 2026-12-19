@@ -65,6 +65,7 @@
 
 import { type ReactNode } from 'react';
 import { openUrl } from '@tauri-apps/plugin-opener';
+import { isTauriRuntime } from '../../lib/tauri/webview';
 import { OpenExternalIcon } from './OpenExternalIcon';
 
 export interface SafeLinkProps {
@@ -133,7 +134,7 @@ export function SafeLink({ url, children, className, ariaLabel, title, external 
   return (
     <a
       href={url}
-      target="_blank"
+      target={isTauriRuntime() ? undefined : '_blank'}
       rel="noopener noreferrer"
       aria-label={ariaLabel}
       title={title}

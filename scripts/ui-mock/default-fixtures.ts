@@ -325,6 +325,12 @@ export function buildDefaultFixtures() {
     get_git_branch_status: null as GitBranchStatus | null,
     get_git_summary: { total: 0, added: 0, modified: 0, deleted: 0 } satisfies GitSummary,
     get_app_identifier: 'com.alond.buildmesh.dev',
+    get_diagnostic_paths: {
+      profile_dir: '/home/user/.buildmesh',
+      log_dir: '/home/user/.buildmesh/logs',
+      main_log: '/home/user/.buildmesh/logs/buildmesh.log',
+      panic_log: '/home/user/.buildmesh/logs/panic.log',
+    },
     'plugin:app|version': '1.7.0',
     log_frontend: null,
     subscribe_agent_output: null,

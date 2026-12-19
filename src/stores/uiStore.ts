@@ -6,6 +6,7 @@ import type { SessionStatus } from '../types/generated/SessionStatus';
 import type { ProbeTab } from '../lib/probeContext';
 import { rememberProbeSubview, restoredProbeSubview } from '../lib/probeGroups';
 import { pushProbeWorkingSet, EMPTY_PROBE_WORKING_SET, type ProbeWorkingSet } from '../lib/probeWorkingSet';
+import type { HelpSupportFocus } from '../lib/helpSupport';
 
 export type AppSettingsTab = 'general' | 'providers' | 'harnesses' | 'autopilot' | 'prompts' | 'remote';
 
@@ -215,6 +216,12 @@ interface UIState extends GridControls {
   openCheatsheet: () => void;
   closeCheatsheet: () => void;
   toggleCheatsheet: () => void;
+
+  helpSupportOpen: boolean;
+  helpSupportFocus: HelpSupportFocus;
+  openHelpSupport: (focus?: HelpSupportFocus) => void;
+  closeHelpSupport: () => void;
+
   appSettingsOpen: boolean;
   appSettingsTab: AppSettingsTab;
   openAppSettings: (tab?: AppSettingsTab) => void;
@@ -367,6 +374,15 @@ export const useUIStore = create<UIState>((set, get) => {
     },
     toggleCheatsheet: () => {
       set({ cheatsheetOpen: !get().cheatsheetOpen });
+    },
+
+    helpSupportOpen: false,
+    helpSupportFocus: 'general',
+    openHelpSupport: (focus = 'general') => {
+      set({ helpSupportOpen: true, helpSupportFocus: focus });
+    },
+    closeHelpSupport: () => {
+      set({ helpSupportOpen: false });
     },
 
     appSettingsOpen: false,
