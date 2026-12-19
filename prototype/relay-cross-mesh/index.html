@@ -1,0 +1,1914 @@
+<!DOCTYPE html>
+<!-- PROTOTYPE — throwaway (Wayfinder #3286, Map #3279).
+     Follow-up question on Variant A (Split Desk):
+     How should a single Mesh with MULTIPLE active Agent Nodes in mixed states appear in
+     the left Fleet Rollup, and how should it look as nodes update live?
+     Three structurally different multi-node rollup models inside Split Desk, switchable
+     via ?variant=A1|A2|A3 and the floating bottom bar (or Left/Right arrow keys):
+       A1 — Mesh-First (Single Home): each Mesh lives once in its highest-severity bucket,
+            with all of its active nodes nested underneath.
+       A2 — Bucket-Split (Mesh Groups): each bucket contains only nodes in that state,
+            grouped by Mesh (a mixed-state Mesh appears in each relevant bucket).
+       A3 — Urgent Nodes + Stable Mesh List: Needs You & Stalled show actionable node cards;
+            Active below lists every active Mesh stably in place with live per-node status rows.
+     Includes step-by-step & auto-play Live Update Simulator to watch nodes transition states.
+     Double-click this file to open locally. Nothing persists (in-memory state only). -->
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PROTOTYPE — Buildmesh Relay · Variant A Multi-Node Rollup (A1 / A2 / A3)</title>
+<style>
+  :root {
+    --bg-base: #0a0a0e;
+    --bg-surface: #131318;
+    --bg-overlay: #1c1c24;
+    --bg-card: #1a1a21;
+    --bg-card-hover: #21212a;
+    --bg-input: #0e0e13;
+    --bg-selection: #1a2a3a;
+    --bg-highlight: rgba(0, 212, 255, 0.08);
+
+    --text-primary: #e2e8f0;
+    --text-secondary: #94a3b8;
+    --text-muted: #8690a0;
+
+    --accent-cyan: #00d4ff;
+    --accent-cyan-strong: #00d4ff;
+    --accent-cyan-dim: rgba(0, 212, 255, 0.14);
+    --on-accent-cyan: #0a0a0e;
+
+    --accent-violet: #8b5cf6;
+    --accent-violet-strong: #c4b5fd;
+    --accent-violet-wash: rgba(139, 92, 246, 0.12);
+    --accent-violet-border: rgba(139, 92, 246, 0.34);
+
+    --accent-green: #22c55e;
+    --accent-green-wash: rgba(34, 197, 94, 0.13);
+    --accent-green-border: rgba(34, 197, 94, 0.30);
+
+    --accent-amber: #f59e0b;
+    --accent-amber-wash: rgba(245, 158, 11, 0.10);
+    --accent-amber-border: rgba(245, 158, 11, 0.32);
+
+    --accent-red: #ef4444;
+    --accent-red-wash: rgba(239, 68, 68, 0.11);
+    --accent-red-border: rgba(239, 68, 68, 0.32);
+
+    --border: rgba(255, 255, 255, 0.08);
+    --border-strong: rgba(255, 255, 255, 0.15);
+    --border-subtle: rgba(255, 255, 255, 0.05);
+    --shadow-float: 0 8px 28px rgba(0, 0, 0, 0.65);
+  }
+
+  html[data-theme="light"] {
+    --bg-base: #fafafa;
+    --bg-surface: #ffffff;
+    --bg-overlay: #ffffff;
+    --bg-card: #f5f5f7;
+    --bg-card-hover: #ebebed;
+    --bg-input: #ffffff;
+    --bg-selection: #cce8ff;
+    --bg-highlight: rgba(8, 145, 178, 0.08);
+
+    --text-primary: #0f172a;
+    --text-secondary: #475569;
+    --text-muted: #5b6471;
+
+    --accent-cyan: #0891b2;
+    --accent-cyan-strong: #155e75;
+    --accent-cyan-dim: rgba(8, 145, 178, 0.13);
+    --on-accent-cyan: #0a0a0e;
+
+    --accent-violet: #7c3aed;
+    --accent-violet-strong: #5b21b6;
+    --accent-violet-wash: rgba(124, 58, 237, 0.10);
+    --accent-violet-border: rgba(124, 58, 237, 0.30);
+
+    --accent-green: #16a34a;
+    --accent-green-wash: rgba(22, 163, 74, 0.11);
+    --accent-green-border: rgba(22, 163, 74, 0.28);
+
+    --accent-amber: #d97706;
+    --accent-amber-wash: rgba(217, 119, 6, 0.10);
+    --accent-amber-border: rgba(217, 119, 6, 0.32);
+
+    --accent-red: #dc2626;
+    --accent-red-wash: rgba(220, 38, 38, 0.10);
+    --accent-red-border: rgba(220, 38, 38, 0.30);
+
+    --border: rgba(15, 23, 42, 0.10);
+    --border-strong: rgba(15, 23, 42, 0.18);
+    --border-subtle: rgba(15, 23, 42, 0.06);
+    --shadow-float: 0 8px 28px rgba(15, 23, 42, 0.16);
+  }
+
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    font-family: 'Geist', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    font-size: 13px;
+    line-height: 1.45;
+    color: var(--text-primary);
+    background: var(--bg-base);
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  button, input, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  button:focus-visible, input:focus-visible, textarea:focus-visible {
+    outline: 1.5px solid var(--accent-cyan);
+    outline-offset: 1px;
+  }
+
+  ::-webkit-scrollbar { width: 7px; height: 7px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.22); border-radius: 4px; }
+  ::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.38); }
+
+  /* Flash animations for live state updates */
+  @keyframes flashCyan {
+    0% { box-shadow: 0 0 0 2px var(--accent-cyan), inset 0 0 22px rgba(0, 212, 255, 0.25); }
+    100% { box-shadow: 0 0 0 0 transparent, inset 0 0 0 transparent; }
+  }
+  @keyframes flashAmber {
+    0% { box-shadow: 0 0 0 2px var(--accent-amber), inset 0 0 24px rgba(245, 158, 11, 0.28); }
+    100% { box-shadow: 0 0 0 0 transparent, inset 0 0 0 transparent; }
+  }
+  @keyframes flashGreen {
+    0% { box-shadow: 0 0 0 2px var(--accent-green), inset 0 0 22px rgba(34, 197, 94, 0.24); }
+    100% { box-shadow: 0 0 0 0 transparent, inset 0 0 0 transparent; }
+  }
+  @keyframes pulseDot {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.45; transform: scale(0.88); }
+  }
+  .flash-cyan { animation: flashCyan 1.9s ease-out; }
+  .flash-amber { animation: flashAmber 2.1s ease-out; }
+  .flash-green { animation: flashGreen 1.9s ease-out; }
+
+  /* Shell */
+  .app-shell { display: flex; flex-direction: column; height: 100vh; width: 100vw; }
+  .titlebar {
+    height: 40px; flex: none; background: var(--bg-surface); border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; padding: 0 10px; gap: 8px; user-select: none;
+  }
+  .tb-left, .tb-right { display: flex; align-items: center; gap: 6px; }
+  .tb-center { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; }
+  .brand { display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 12.5px; padding: 0 4px; }
+  .brand-mark {
+    width: 16px; height: 16px; border-radius: 4px; border: 1.5px solid var(--accent-cyan);
+    display: inline-flex; align-items: center; justify-content: center; font-size: 9px; color: var(--accent-cyan); font-weight: 700;
+  }
+  .icon-btn {
+    min-width: 26px; height: 26px; padding: 0 7px; border-radius: 5px; border: 1px solid transparent;
+    background: transparent; color: var(--text-secondary); display: inline-flex; align-items: center; justify-content: center; gap: 5px; font-size: 12px;
+  }
+  .icon-btn:hover { background: var(--bg-card-hover); color: var(--text-primary); }
+  .icon-btn.active { background: var(--bg-card); color: var(--text-primary); border-color: var(--border); }
+
+  .shell-switch {
+    display: inline-flex; background: var(--bg-base); border: 1px solid var(--border); border-radius: 6px; padding: 2px; gap: 2px;
+  }
+  .shell-switch button {
+    height: 24px; padding: 0 10px; border: 0; border-radius: 4px; background: transparent;
+    color: var(--text-secondary); font-size: 12px; font-weight: 500; display: inline-flex; align-items: center; gap: 5px;
+  }
+  .shell-switch button:hover { color: var(--text-primary); }
+  .shell-switch button.active { background: var(--bg-card-hover); color: var(--text-primary); box-shadow: inset 0 0 0 1px var(--border-strong); }
+  .badge-amber {
+    background: var(--accent-amber-wash); color: var(--accent-amber); border: 1px solid var(--accent-amber-border);
+    font-size: 10px; font-weight: 600; padding: 0 5px; border-radius: 99px; line-height: 15px;
+  }
+  .back-relay-btn {
+    height: 26px; padding: 0 10px; border-radius: 5px; border: 1px solid var(--accent-cyan);
+    background: var(--accent-cyan-dim); color: var(--accent-cyan-strong); font-size: 12px; font-weight: 500;
+    display: inline-flex; align-items: center; gap: 5px;
+  }
+  .omnibar-trigger {
+    height: 26px; min-width: 200px; max-width: 320px; flex: 0 1 260px; border-radius: 6px;
+    border: 1px solid var(--border); background: var(--bg-input); color: var(--text-muted); padding: 0 9px;
+    display: inline-flex; align-items: center; justify-content: space-between; font-size: 11.5px;
+  }
+  .omnibar-trigger:hover { border-color: var(--border-strong); color: var(--text-secondary); }
+  .kbd {
+    font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-size: 10px;
+    padding: 1px 5px; border-radius: 4px; border: 1px solid var(--border); background: var(--bg-card); color: var(--text-secondary);
+  }
+
+  .app-body { flex: 1; min-height: 0; display: flex; overflow: hidden; position: relative; }
+  .sidebar {
+    width: 230px; flex: none; background: var(--bg-surface); border-right: 1px solid var(--border);
+    display: flex; flex-direction: column; min-height: 0;
+  }
+  .sidebar.hidden { display: none; }
+  .sidebar-head {
+    padding: 8px 10px; border-bottom: 1px solid var(--border-subtle);
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 11px; font-weight: 600; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.06em;
+  }
+  .sidebar-list { flex: 1; overflow-y: auto; padding: 4px 0 64px; }
+  .sb-mesh {
+    width: 100%; border: 0; background: transparent; padding: 5px 10px 5px 8px; border-left: 2.5px solid transparent;
+    display: flex; align-items: center; gap: 7px; text-align: left; font-size: 12px; color: var(--text-secondary);
+  }
+  .sb-mesh:hover { background: var(--bg-card-hover); color: var(--text-primary); }
+  .sb-mesh .name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .stage { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+
+  /* Tokens & Controls */
+  .dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; flex: none; }
+  .dot.amber { background: var(--accent-amber); box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.22); animation: pulseDot 1.8s infinite; }
+  .dot.red { background: var(--accent-red); }
+  .dot.cyan { background: var(--accent-cyan); }
+  .dot.green { background: var(--accent-green); }
+  .dot.muted { background: var(--text-muted); opacity: 0.55; }
+
+  .chip {
+    display: inline-flex; align-items: center; gap: 4px; font-size: 10.5px; font-weight: 500;
+    padding: 1px 7px; border-radius: 99px; border: 1px solid var(--border); background: var(--bg-card);
+    color: var(--text-secondary); white-space: nowrap;
+  }
+  .chip.amber { background: var(--accent-amber-wash); border-color: var(--accent-amber-border); color: var(--accent-amber); }
+  .chip.red { background: var(--accent-red-wash); border-color: var(--accent-red-border); color: var(--accent-red); }
+  .chip.green { background: var(--accent-green-wash); border-color: var(--accent-green-border); color: var(--accent-green); }
+  .chip.cyan { background: var(--accent-cyan-dim); border-color: rgba(0, 212, 255, 0.30); color: var(--accent-cyan-strong); }
+  .chip.violet { background: var(--accent-violet-wash); border-color: var(--accent-violet-border); color: var(--accent-violet-strong); }
+
+  .delta-pill {
+    display: inline-flex; align-items: center; gap: 3px; font-size: 10px; font-weight: 600;
+    padding: 1px 6px; border-radius: 4px;
+    background: var(--accent-cyan-dim); color: var(--accent-cyan-strong); border: 1px solid rgba(0, 212, 255, 0.35);
+    white-space: nowrap;
+  }
+  .delta-pill.amber { background: var(--accent-amber-wash); color: var(--accent-amber); border-color: var(--accent-amber-border); }
+  .delta-pill.green { background: var(--accent-green-wash); color: var(--accent-green); border-color: var(--accent-green-border); }
+
+  .btn {
+    height: 26px; padding: 0 9px; border-radius: 5px; border: 1px solid var(--border-strong);
+    background: var(--bg-card); color: var(--text-primary); font-size: 11.5px; font-weight: 500;
+    display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
+  }
+  .btn:hover { background: var(--bg-card-hover); }
+  .btn.quiet { border-color: transparent; background: transparent; color: var(--text-secondary); }
+  .btn.quiet:hover { background: var(--bg-card-hover); color: var(--text-primary); }
+  .btn.primary { background: var(--accent-cyan); border-color: var(--accent-cyan); color: var(--on-accent-cyan); font-weight: 600; }
+  .btn.primary:hover { filter: brightness(1.08); }
+  .btn.violet { background: var(--accent-violet-wash); border-color: var(--accent-violet-border); color: var(--accent-violet-strong); }
+  .btn.violet:hover { filter: brightness(1.12); }
+  .btn.sm { height: 24px; padding: 0 7px; font-size: 11px; }
+  .btn.xs { height: 21px; padding: 0 6px; font-size: 10.5px; }
+
+  .mesh-tag { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; color: var(--text-primary); }
+  .mesh-swatch { width: 8px; height: 8px; border-radius: 2px; flex: none; }
+  .meta { font-size: 11.5px; color: var(--text-secondary); }
+  .micro { font-size: 10.5px; color: var(--text-muted); }
+  .mono { font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-size: 11.5px; }
+
+  /* Split Desk Grid (Variant A family) */
+  .split-desk {
+    flex: 1; min-height: 0; display: grid;
+    grid-template-columns: minmax(420px, 46%) 1fr;
+    overflow: hidden;
+  }
+  .rollup-pane {
+    border-right: 1px solid var(--border);
+    background: var(--bg-surface);
+    display: flex; flex-direction: column; min-height: 0;
+  }
+  .rollup-top {
+    padding: 9px 12px; border-bottom: 1px solid var(--border);
+    display: flex; flex-direction: column; gap: 7px;
+  }
+  .rollup-counts { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+  .search-input {
+    width: 100%; height: 27px; background: var(--bg-input); border: 1px solid var(--border);
+    border-radius: 6px; padding: 0 9px; font-size: 12px;
+  }
+
+  /* Live Update Simulator Strip */
+  .live-sim-strip {
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--border-strong);
+    background: var(--bg-highlight);
+    display: flex; flex-direction: column; gap: 5px;
+  }
+  .live-sim-row {
+    display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  }
+  .live-sim-note {
+    font-size: 11.5px; color: var(--text-primary); line-height: 1.38;
+    padding: 5px 8px; border-radius: 5px;
+    background: var(--bg-card); border: 1px solid var(--border);
+  }
+  .live-sim-note b { color: var(--accent-cyan-strong); }
+
+  .rollup-scroll {
+    flex: 1; min-height: 0; overflow-y: auto; padding: 8px 10px 72px;
+    display: flex; flex-direction: column; gap: 11px;
+  }
+
+  .bucket-hdr {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 4px 6px; border: 0; background: transparent; width: 100%; text-align: left;
+    color: var(--text-secondary); font-size: 10.5px; font-weight: 700;
+    text-transform: uppercase; letter-spacing: 0.06em;
+  }
+  .bucket-hdr .left { display: flex; align-items: center; gap: 6px; }
+  .bucket-stack { display: flex; flex-direction: column; gap: 6px; margin-top: 3px; }
+
+  /* Mesh Container Card (for multi-node Meshes) */
+  .mesh-card {
+    border-radius: 7px;
+    border: 1px solid var(--border);
+    border-left-width: 3px;
+    background: var(--bg-card);
+    overflow: hidden;
+  }
+  .mesh-card.amber { border-color: var(--accent-amber-border); background: var(--accent-amber-wash); }
+  .mesh-card.red { border-color: var(--accent-red-border); background: var(--accent-red-wash); }
+  .mesh-card.focused { box-shadow: 0 0 0 1.5px var(--accent-cyan); }
+
+  .mesh-card-hdr {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    padding: 7px 10px;
+    border-bottom: 1px solid var(--border-subtle);
+    cursor: pointer;
+    flex-wrap: wrap;
+  }
+  .mesh-card-hdr:hover { background: rgba(255,255,255,0.025); }
+  .mesh-card-hdr .left { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
+  .mesh-card-hdr .right { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+
+  /* Nested Node Rows inside a Mesh Card */
+  .node-list { display: flex; flex-direction: column; }
+  .node-row {
+    padding: 7px 10px 7px 12px;
+    border-bottom: 1px solid var(--border-subtle);
+    display: flex; flex-direction: column; gap: 4px;
+    background: rgba(0, 0, 0, 0.14);
+  }
+  html[data-theme="light"] .node-row { background: rgba(15, 23, 42, 0.02); }
+  .node-row:last-child { border-bottom: 0; }
+  .node-row.amber { background: var(--accent-amber-wash); }
+  .node-row.red { background: var(--accent-red-wash); }
+  .node-row.compact-sibling {
+    padding: 5px 10px 5px 12px;
+    flex-direction: row; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .node-row-top {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap;
+  }
+  .node-row-id { display: flex; align-items: center; gap: 6px; min-width: 0; flex-wrap: wrap; }
+  .node-row-msg { font-size: 12px; color: var(--text-primary); line-height: 1.4; padding-left: 13px; }
+  .node-row-actions { display: flex; align-items: center; gap: 5px; padding-left: 13px; margin-top: 2px; flex-wrap: wrap; }
+
+  /* Mini node dot strip for collapsed Active meshes in A3 */
+  .node-dot-strip {
+    display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+    padding: 5px 10px 6px 12px;
+    background: rgba(0, 0, 0, 0.10);
+  }
+  html[data-theme="light"] .node-dot-strip { background: rgba(15, 23, 42, 0.02); }
+  .node-pill {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 2px 7px; border-radius: 5px;
+    border: 1px solid var(--border); background: var(--bg-surface);
+    font-size: 11px; color: var(--text-secondary);
+  }
+  .node-pill:hover { border-color: var(--border-strong); color: var(--text-primary); }
+  .node-pill.amber { border-color: var(--accent-amber-border); background: var(--accent-amber-wash); color: var(--accent-amber); }
+  .node-pill.red { border-color: var(--accent-red-border); background: var(--accent-red-wash); color: var(--accent-red); }
+  .node-pill.green { border-color: var(--accent-green-border); color: var(--accent-green); }
+
+  /* Deterministic Digest Box */
+  .digest-box {
+    margin: 0 10px 8px;
+    padding: 7px 9px; border-radius: 6px;
+    background: var(--bg-base); border: 1px solid var(--border); font-size: 11.5px;
+  }
+  .digest-metrics { display: flex; flex-wrap: wrap; gap: 8px; color: var(--text-secondary); font-size: 11px; margin-bottom: 4px; }
+  .digest-metrics b { color: var(--text-primary); }
+  .digest-excerpt {
+    color: var(--text-secondary); font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+    font-size: 11px; border-left: 2px solid var(--border-strong); padding-left: 7px; margin: 4px 0 6px;
+  }
+  .digest-llm {
+    margin-top: 6px; padding: 7px 9px; border-radius: 5px;
+    background: var(--accent-violet-wash); border: 1px solid var(--accent-violet-border);
+    color: var(--text-primary); font-size: 12px;
+  }
+
+  .idle-grid { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+  .idle-pill {
+    padding: 3px 8px; border-radius: 5px; border: 1px solid var(--border); background: var(--bg-card);
+    color: var(--text-secondary); font-size: 11px; display: inline-flex; align-items: center; gap: 5px;
+  }
+  .idle-pill:hover { color: var(--text-primary); border-color: var(--border-strong); }
+
+  /* Right Pane: Relay Thread */
+  .thread-wrap { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+  .thread-toolbar {
+    flex: none; padding: 8px 14px; border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    background: var(--bg-surface); flex-wrap: wrap;
+  }
+  .filter-pills { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+  .pill-btn {
+    height: 24px; padding: 0 9px; border-radius: 99px; border: 1px solid var(--border);
+    background: transparent; color: var(--text-secondary); font-size: 11.5px;
+  }
+  .pill-btn:hover { background: var(--bg-card-hover); color: var(--text-primary); }
+  .pill-btn.active { background: var(--bg-selection); border-color: rgba(0, 212, 255, 0.35); color: var(--text-primary); }
+  .thread-feed {
+    flex: 1; min-height: 0; overflow-y: auto; padding: 12px 14px 20px;
+    display: flex; flex-direction: column; gap: 9px;
+  }
+  .card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 7px; padding: 10px 12px; }
+  .card.amber { background: var(--accent-amber-wash); border-color: var(--accent-amber-border); }
+  .card.red { background: var(--accent-red-wash); border-color: var(--accent-red-border); }
+  .card.companion { background: var(--bg-card); border-color: var(--accent-violet-border); }
+  .card.rail { border-left-width: 3px; }
+  .card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 5px; flex-wrap: wrap; }
+  .card-title { display: flex; align-items: center; gap: 6px; min-width: 0; flex-wrap: wrap; }
+  .card-body { font-size: 12.5px; line-height: 1.46; }
+  .card-actions { display: flex; align-items: center; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+  .meta-line { display: flex; align-items: center; gap: 7px; font-size: 11.5px; color: var(--text-secondary); padding: 3px 6px; border-radius: 5px; }
+  .meta-line:hover { background: var(--bg-card); }
+  .meta-line .time { margin-left: auto; font-size: 10.5px; color: var(--text-muted); }
+  .action-draft {
+    margin: 7px 0; padding: 8px 10px; border-radius: 5px; background: var(--bg-base); border: 1px solid var(--border);
+    font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-size: 11.5px; white-space: pre-wrap;
+  }
+
+  /* Composer */
+  .composer { flex: none; border-top: 1px solid var(--border); background: var(--bg-surface); padding: 9px 14px 58px; }
+  .composer-inner { background: var(--bg-input); border: 1px solid var(--border-strong); border-radius: 8px; padding: 7px 9px; }
+  .composer-inner:focus-within { border-color: var(--accent-cyan); }
+  .composer-draft-banner {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 4px 8px; margin-bottom: 6px; border-radius: 5px; background: var(--bg-card); border: 1px solid var(--border);
+    font-size: 11px; color: var(--text-secondary);
+  }
+  .composer textarea {
+    width: 100%; min-height: 36px; resize: none; border: 0; background: transparent; outline: none;
+    font-size: 12.5px; line-height: 1.4; color: var(--text-primary);
+  }
+  .composer-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; flex-wrap: wrap; }
+  .prompt-chip {
+    height: 22px; padding: 0 7px; border-radius: 4px; border: 1px solid var(--border);
+    background: var(--bg-card); color: var(--text-secondary); font-size: 11px;
+  }
+  .prompt-chip:hover { color: var(--text-primary); border-color: var(--border-strong); }
+
+  /* Mock Workspace */
+  .workspace-mock { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 18px 20px 76px; gap: 12px; overflow-y: auto; }
+  .ws-banner {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 10px 14px; border-radius: 7px; background: var(--bg-card); border: 1px solid var(--border); border-left-width: 4px; flex-wrap: wrap;
+  }
+  .term-mock {
+    flex: 1; min-height: 240px; border-radius: 7px; background: #07070a; border: 1px solid var(--border);
+    padding: 14px; font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-size: 12px; color: #cbd5e1; white-space: pre-wrap;
+  }
+
+  /* Floating Bottom Prototype Switcher */
+  .proto-bar {
+    position: fixed; left: 50%; bottom: 10px; transform: translateX(-50%); z-index: 50;
+    display: flex; align-items: center; gap: 8px; padding: 5px 10px; border-radius: 999px;
+    background: var(--bg-overlay); border: 1.5px solid var(--accent-cyan); box-shadow: var(--shadow-float); max-width: 96vw;
+  }
+  .proto-bar .arrow {
+    width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--border-strong);
+    background: var(--bg-card); color: var(--text-primary); display: inline-flex; align-items: center; justify-content: center;
+  }
+  .proto-bar .arrow:hover { border-color: var(--accent-cyan); color: var(--accent-cyan); }
+  .proto-label { font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .proto-tag {
+    font-size: 9.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
+    padding: 2px 6px; border-radius: 99px; background: var(--accent-cyan-dim); color: var(--accent-cyan-strong);
+  }
+  .proto-state {
+    font-size: 10.5px; color: var(--text-secondary); border-left: 1px solid var(--border); padding-left: 8px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 340px;
+  }
+  .proto-state b { color: var(--text-primary); }
+
+  @media (max-width: 960px) {
+    .split-desk { grid-template-columns: 1fr; grid-template-rows: 52% 48%; }
+    .rollup-pane { border-right: 0; border-bottom: 1px solid var(--border); }
+    .proto-state { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="app-shell">
+  <header class="titlebar" id="titlebar"></header>
+  <div class="app-body">
+    <aside class="sidebar hidden" id="sidebar"></aside>
+    <main class="stage" id="stage"></main>
+  </div>
+</div>
+
+<!-- Floating Bottom Variant Switcher -->
+<div class="proto-bar" role="region" aria-label="Prototype variant switcher">
+  <span class="proto-tag">Variant A · Multi-Node</span>
+  <button class="arrow" id="prev-variant" title="Previous rollup model (←)" aria-label="Previous variant">←</button>
+  <span class="proto-label" id="variant-label">A1 · Mesh-First</span>
+  <button class="arrow" id="next-variant" title="Next rollup model (→)" aria-label="Next variant">→</button>
+  <span class="proto-state" id="proto-state"></span>
+</div>
+
+<script>
+// =============================================================================
+// 1. MULTI-NODE 50-MESH / 18-ACTIVE-NODE DATASET
+//    Several Meshes intentionally hold 2–3 concurrent Agent Nodes in MIXED states!
+// =============================================================================
+const PALETTE = ['#38bdf8','#fbbf24','#34d399','#fb7185','#a78bfa','#fb923c','#22d3ee','#f472b6'];
+
+const IDLE_MESH_NAMES = [
+  'analytics-etl','audit-log-exporter','brand-assets','ci-runners','cli-wrapper',
+  'config-schema','cron-scheduler','customer-portal','data-anonymizer','design-tokens',
+  'dev-containers','email-templates','env-secrets-sync','feature-flags','geoip-updater',
+  'graphql-federation','healthcheck-probe','i18n-catalog','incident-runbooks','infra-terraform',
+  'invoice-pdf-gen','k8s-manifests','load-generator','marketing-site','media-transcoder',
+  'metrics-collector','oauth-clients','onboarding-flows','pdf-signer','plugin-sdk',
+  'rate-limiter','release-notes-bot','s3-lifecycle','sandbox-images','schema-registry',
+  'sdk-python','sdk-typescript','search-indexer','status-page','webhook-relay'
+];
+
+function createInitialMeshes() {
+  const active = [
+    // 1. buildmesh-app — 3 nodes: TWO Needs You + ONE Running
+    {
+      id: 'buildmesh-app', name: 'buildmesh-app', color: '#a78bfa', continuous: false,
+      digest: { window: 'Last 2h', commits: 11, turns: 43, prs: '1 merged (#3276)', errors: 0,
+        excerpt: 'win-pty-resize paused on wrap decision; android-sync-bridge passing wire tests.' },
+      llmSummary: 'Two nodes need quick decisions (ConPTY wrap clamping and a local migration), while `android-sync-bridge` is progressing cleanly on the sync wire schema.',
+      nodes: [
+        { id: 'win-pty-resize', name: 'win-pty-resize', status: 'awaiting_input', kind: 'question', updatedAgo: '3m',
+          summary: 'ConPTY resize drops last wrapped line below 52 cols. Clamp minimum width to 52 or pad scrollback?',
+          choices: ['Clamp min cols to 52', 'Pad scrollback buffer'], turns: 22, commits: 5 },
+        { id: 'relay-wire-types', name: 'relay-wire-types', status: 'awaiting_input', kind: 'permission', updatedAgo: '1m',
+          summary: 'Permission requested: run `npm run generate-types` to refresh TS bindings.',
+          choices: ['Approve generate-types', 'Deny — inspect diff first'], turns: 9, commits: 2 },
+        { id: 'android-sync-bridge', name: 'android-sync-bridge', status: 'running', kind: 'working', updatedAgo: '18s',
+          summary: 'Implementing delta cursor snapshot endpoint (6 commits · 12 turns).',
+          choices: [], turns: 12, commits: 4 }
+      ]
+    },
+    // 2. billing-api — 3 nodes: ONE Needs You + ONE Stalled + ONE Running (all 3 buckets!)
+    {
+      id: 'billing-api', name: 'billing-api', color: '#38bdf8', continuous: false,
+      digest: { window: 'Last 3h', commits: 8, turns: 41, prs: '0 merged', errors: 0,
+        excerpt: 'stripe-webhook-fix waiting on TTL choice; invoice-retry-worker quiet 46m on Redis lock.' },
+      llmSummary: '`billing-api` has mixed health across 3 nodes: webhook replay fix just needs a 24h/72h TTL call, `tax-ledger-refactor` is healthy, and `invoice-retry-worker` has been silent 46m.',
+      nodes: [
+        { id: 'stripe-webhook-fix', name: 'stripe-webhook-fix', status: 'awaiting_input', kind: 'question', updatedAgo: '12m',
+          summary: 'Should idempotency keys expire after 24h or 72h for replayable Stripe invoices?',
+          choices: ['24h (Stripe default)', '72h (retry window)'], turns: 17, commits: 4 },
+        { id: 'invoice-retry-worker', name: 'invoice-retry-worker', status: 'stalled', kind: 'stall_timeout', stallBadge: 'Silent 46m', updatedAgo: '46m',
+          summary: 'No Node Turn or file change for 46m (last output: waiting on local Redis test lock).',
+          choices: [], turns: 9, commits: 1 },
+        { id: 'tax-ledger-refactor', name: 'tax-ledger-refactor', status: 'running', kind: 'working', updatedAgo: '42s',
+          summary: 'Extracting VAT rounding helpers; 38/38 unit tests green.',
+          choices: [], turns: 15, commits: 3 }
+      ]
+    },
+    // 3. telemetry-pipeline — 3 nodes, Continuous-Goal Day 4: ONE Stalled + TWO Running
+    {
+      id: 'telemetry-pipeline', name: 'telemetry-pipeline', color: '#22d3ee', continuous: true,
+      goalTitle: 'Continuous ingestion latency optimization', goalDay: 'Day 4',
+      digest: { window: 'Last 6h', commits: 14, turns: 47, prs: '1 merged (#892)', errors: 0,
+        excerpt: 'p99 flush dropped 18.4ms -> 11.2ms on 200k/s replay; oom-guard-fuzz silent 38m on 4GB fixture.' },
+      llmSummary: 'Day 4 latency push is strong (`ingest-batcher` + `ringbuf-bench` cut p99 by 39% and merged #892), though `oom-guard-fuzz` stalled 38m ago on a 4GB replay fixture.',
+      nodes: [
+        { id: 'oom-guard-fuzz', name: 'oom-guard-fuzz', status: 'stalled', kind: 'stall_timeout', stallBadge: 'Silent 38m', updatedAgo: '38m',
+          summary: 'No Node Turn for 38m while replaying 4GB compressed burst fixture.',
+          choices: [], turns: 6, commits: 0 },
+        { id: 'ingest-batcher', name: 'ingest-batcher', status: 'running', kind: 'working', updatedAgo: '9s',
+          summary: 'p99 flush 18.4ms → 11.2ms; tuning batch allocator pooling.',
+          choices: [], turns: 28, commits: 10 },
+        { id: 'ringbuf-bench', name: 'ringbuf-bench', status: 'running', kind: 'working', updatedAgo: '2m',
+          summary: 'Running 10M event soak benchmark on zero-copy ring buffer.',
+          choices: [], turns: 13, commits: 4 }
+      ]
+    },
+    // 4. auth-gateway — 2 nodes: ONE Needs You + ONE Running
+    {
+      id: 'auth-gateway', name: 'auth-gateway', color: '#fb7185', continuous: false,
+      digest: { window: 'Last 2h', commits: 5, turns: 22, prs: '0 merged', errors: 0,
+        excerpt: 'oidc-pkce-rollout awaiting migration approval; jwt-key-rotation passing JWKS tests.' },
+      llmSummary: '`oidc-pkce-rollout` is paused for local Prisma migration approval; `jwt-key-rotation` is running cleanly with JWKS tests passing.',
+      nodes: [
+        { id: 'oidc-pkce-rollout', name: 'oidc-pkce-rollout', status: 'awaiting_input', kind: 'permission', updatedAgo: '6m',
+          summary: 'Permission requested: run `npx prisma migrate dev --name add_pkce_state` on local DB.',
+          choices: ['Approve local migration', 'Deny — show SQL'], turns: 11, commits: 2 },
+        { id: 'jwt-key-rotation', name: 'jwt-key-rotation', status: 'running', kind: 'working', updatedAgo: '1m',
+          summary: 'Adding dual-key overlap window tests for JWKS rotation.',
+          choices: [], turns: 11, commits: 3 }
+      ]
+    },
+    // 5. checkout-web — 2 nodes: ONE Error/Retry Loop + ONE Ready
+    {
+      id: 'checkout-web', name: 'checkout-web', color: '#f472b6', continuous: false,
+      digest: { window: 'Last 2h', commits: 4, turns: 26, prs: '0 merged', errors: 3,
+        excerpt: 'cart-tax-e2e failed 3x on /api/vat-quote timeout; coupon-ui-polish finished cleanly.' },
+      llmSummary: '`coupon-ui-polish` wrapped up and is ready at prompt, while `cart-tax-e2e` is looping on a closed VAT mock port.',
+      nodes: [
+        { id: 'cart-tax-e2e', name: 'cart-tax-e2e', status: 'error', kind: 'retry_loop', stallBadge: '3x retry loop', updatedAgo: '11m',
+          summary: '3 consecutive Playwright failures in `tax-vat.spec.ts` (timeout on `/api/vat-quote`).',
+          choices: [], turns: 19, commits: 1 },
+        { id: 'coupon-ui-polish', name: 'coupon-ui-polish', status: 'ready', kind: 'ready', updatedAgo: '5m',
+          summary: 'Turn finished cleanly — promo code spacing fix verified, ready at prompt.',
+          choices: [], turns: 7, commits: 3 }
+      ]
+    },
+    // 6. mobile-sync — 1 node: Needs You (Blocked)
+    {
+      id: 'mobile-sync', name: 'mobile-sync', color: '#34d399', continuous: false,
+      digest: { window: 'Last 3h', commits: 3, turns: 14, prs: '0 merged', errors: 1,
+        excerpt: 'Merge conflict on field 14 (sequence_cursor) against core-protocol PR #418.' },
+      llmSummary: 'Single node paused cleanly on a protobuf conflict with unmerged PR #418 in `core-protocol`.',
+      nodes: [
+        { id: 'offline-queue-merge', name: 'offline-queue-merge', status: 'awaiting_input', kind: 'blocked', updatedAgo: '27m',
+          summary: 'Blocked on `proto/sync_v2.proto` conflict with PR #418 in `core-protocol`. Wait or rebase?',
+          choices: ['Wait for PR #418', 'Rebase onto main now'], turns: 14, commits: 3 }
+      ]
+    },
+    // 7. docs-gardener — 1 node, Continuous-Goal Day 7
+    {
+      id: 'docs-gardener', name: 'docs-gardener', color: '#fbbf24', continuous: true,
+      goalTitle: 'Ongoing API docs & SDK drift patrol', goalDay: 'Day 7',
+      digest: { window: 'Last 6h', commits: 6, turns: 19, prs: '2 merged (#213, #214)', errors: 0,
+        excerpt: 'Synced 9 webhook payload schemas against openapi.yaml; 3 Python snippets queued.' },
+      llmSummary: 'Day 7 patrol merged PRs #213 and #214 cleanly with zero errors; 3 Python SDK snippets remaining.',
+      nodes: [
+        { id: 'api-drift-patrol', name: 'api-drift-patrol', status: 'running', kind: 'working', updatedAgo: '3m',
+          summary: 'Synced 9 webhook schemas, 2 PRs merged; 3 Python snippets left.',
+          choices: [], turns: 19, commits: 6 }
+      ]
+    },
+    // 8. perf-fuzz-lab — 1 node, Continuous-Goal Day 3
+    {
+      id: 'perf-fuzz-lab', name: 'perf-fuzz-lab', color: '#38bdf8', continuous: true,
+      goalTitle: 'Nightly parser fuzzing & crash triage', goalDay: 'Day 3',
+      digest: { window: 'Last 6h', commits: 3, turns: 64, prs: '0 merged', errors: 1,
+        excerpt: 'Minimized UTF-8 YAML anchor panic (corpus #4412) to 19-byte reproducer.' },
+      llmSummary: 'Isolated and minimized a real UTF-8 YAML anchor panic across 64 fuzzing turns; reproducer committed.',
+      nodes: [
+        { id: 'parser-fuzzer', name: 'parser-fuzzer', status: 'running', kind: 'working', updatedAgo: '2m',
+          summary: '1 crash minimized & checked in (corpus #4412); continuing fuzz run.',
+          choices: [], turns: 64, commits: 3 }
+      ]
+    },
+    // 9. core-protocol — 1 node: Running
+    {
+      id: 'core-protocol', name: 'core-protocol', color: '#34d399', continuous: false,
+      digest: { window: 'Last 3h', commits: 8, turns: 23, prs: '0 merged', errors: 0,
+        excerpt: 'CRC32C round-trip tests passing; CI finalizing on PR #418.' },
+      llmSummary: 'PR #418 (`sync_v2.proto`) is nearly merged and will unblock `mobile-sync`.',
+      nodes: [
+        { id: 'sync-v2-framing', name: 'sync-v2-framing', status: 'running', kind: 'working', updatedAgo: '1m',
+          summary: 'Waiting on final CI check for PR #418 (CRC32C framing).',
+          choices: [], turns: 23, commits: 8 }
+      ]
+    },
+    // 10. notifications-svc — 1 node: Running
+    {
+      id: 'notifications-svc', name: 'notifications-svc', color: '#fb923c', continuous: false,
+      digest: { window: 'Last 1h', commits: 5, turns: 12, prs: '1 merged (#109)', errors: 0,
+        excerpt: 'Unit tests green for APNs 429 exponential backoff with 20% jitter.' },
+      llmSummary: 'Merged PR #109 and finishing APNs 429 jitter tests cleanly.',
+      nodes: [
+        { id: 'apns-token-refresh', name: 'apns-token-refresh', status: 'running', kind: 'working', updatedAgo: '30s',
+          summary: 'Adding jittered retry on APNs 429 responses (tests green).',
+          choices: [], turns: 12, commits: 5 }
+      ]
+    }
+  ];
+
+  const idle = IDLE_MESH_NAMES.map((name, i) => ({
+    id: name, name, color: PALETTE[(i + 1) % PALETTE.length], continuous: false,
+    digest: null, llmSummary: null, nodes: []
+  }));
+
+  return [...active, ...idle];
+}
+
+function createInitialFeed() {
+  return [
+    {
+      id: 'evt-1', type: 'circuit', category: 'outcomes', time: '28m ago',
+      meshId: 'telemetry-pipeline', color: '#22d3ee',
+      text: 'Circuit nightly-bench completed on telemetry-pipeline (p99 flush 18.4ms → 11.2ms)'
+    },
+    {
+      id: 'evt-2', type: 'pr_merged', category: 'outcomes', time: '22m ago',
+      meshId: 'docs-gardener', color: '#fbbf24', pr: '#214',
+      title: 'Update webhook signature verification examples across JS/Go', author: 'api-drift-patrol'
+    },
+    {
+      id: 'evt-3', type: 'checkin', category: 'outcomes', time: '16m ago',
+      meshId: 'perf-fuzz-lab', color: '#38bdf8', node: 'parser-fuzzer',
+      text: 'Explicit check-in (Day 3): minimized UTF-8 YAML anchor panic to a 19-byte reproducer in corpus #4412.'
+    },
+    {
+      id: 'evt-4', type: 'needs_you', category: 'needs_you', time: '12m ago',
+      meshId: 'billing-api', color: '#38bdf8', node: 'stripe-webhook-fix',
+      text: 'Should idempotency keys expire after 24h or 72h for replayable Stripe invoices?',
+      choices: ['24h (Stripe default)', '72h (retry window)'], resolved: false
+    },
+    {
+      id: 'evt-5', type: 'action_card', category: 'companion', time: '9m ago',
+      status: 'pending',
+      title: 'Draft: Unstick 3 stalled / errored nodes across 3 Meshes',
+      summary: 'Companion proposes targeted check-ins (one-tier orchestration, no code edits):',
+      draft: '1. @billing-api/invoice-retry-worker → check Redis lock holder\n2. @telemetry-pipeline/oom-guard-fuzz → report fixture progress or split input\n3. @checkout-web/cart-tax-e2e → pause Playwright retries until mock port restarts',
+      resultText: 'Dispatched check-ins to billing-api, telemetry-pipeline, and checkout-web Channels.'
+    },
+    {
+      id: 'evt-6', type: 'needs_you', category: 'needs_you', time: '3m ago',
+      meshId: 'buildmesh-app', color: '#a78bfa', node: 'win-pty-resize',
+      text: 'ConPTY resize drops last wrapped line below 52 cols. Clamp minimum width to 52 or pad scrollback?',
+      choices: ['Clamp min cols to 52', 'Pad scrollback buffer'], resolved: false
+    }
+  ];
+}
+
+// =============================================================================
+// 2. LIVE UPDATE SCRIPTED STEPS (watch how multi-node Meshes move & update!)
+// =============================================================================
+const LIVE_STEPS = [
+  {
+    label: 'Step 1/6 · New Needs You inside a 3-node Mesh',
+    desc: 'telemetry-pipeline/ringbuf-bench asks a question (Running → Needs You). Watch how telemetry-pipeline moves or splits while its other 2 nodes stay Stalled & Running.',
+    apply(st) {
+      const m = st.meshes.find(x => x.id === 'telemetry-pipeline');
+      const n = m.nodes.find(x => x.id === 'ringbuf-bench');
+      n.status = 'awaiting_input';
+      n.kind = 'question';
+      n.updatedAgo = 'just now';
+      n.summary = '10M event soak passed with 0 leaks — promote zero-copy allocator to default flag?';
+      n.choices = ['Promote to default', 'Keep behind flag'];
+      n.delta = { text: '↑ Needs You', tone: 'amber' };
+      m.delta = { text: '↑ ringbuf-bench needs you', tone: 'amber' };
+      st.flashIds.add('mesh:telemetry-pipeline');
+      st.flashIds.add('node:telemetry-pipeline/ringbuf-bench');
+      st.feed.push({
+        id: 'live-' + Date.now(), type: 'needs_you', category: 'needs_you', time: 'Just now',
+        meshId: 'telemetry-pipeline', color: m.color, node: 'ringbuf-bench',
+        text: n.summary, choices: n.choices, resolved: false
+      });
+    }
+  },
+  {
+    label: 'Step 2/6 · 1 of 2 Needs You nodes answered in buildmesh-app',
+    desc: 'buildmesh-app/relay-wire-types approved (Needs You → Running), while win-pty-resize STILL needs you. Notice how buildmesh-app stays urgent with 1 remaining question.',
+    apply(st) {
+      const m = st.meshes.find(x => x.id === 'buildmesh-app');
+      const n = m.nodes.find(x => x.id === 'relay-wire-types');
+      n.status = 'running';
+      n.kind = 'working';
+      n.updatedAgo = 'just now';
+      n.summary = 'Running `npm run generate-types` — 14 wire types updated cleanly.';
+      n.choices = [];
+      n.turns += 1;
+      n.delta = { text: '✓ Resumed', tone: 'green' };
+      m.delta = { text: '1/2 answered', tone: 'cyan' };
+      st.flashIds.add('mesh:buildmesh-app');
+      st.flashIds.add('node:buildmesh-app/relay-wire-types');
+    }
+  },
+  {
+    label: 'Step 3/6 · Last Needs You answered in buildmesh-app (Mesh clears!)',
+    desc: 'buildmesh-app/win-pty-resize answered (Needs You → Running). Now all 3 nodes in buildmesh-app are Running — watch A1 drop the whole Mesh card down to Active, while A3 keeps buildmesh-app anchored in place.',
+    apply(st) {
+      const m = st.meshes.find(x => x.id === 'buildmesh-app');
+      const n = m.nodes.find(x => x.id === 'win-pty-resize');
+      n.status = 'running';
+      n.kind = 'working';
+      n.updatedAgo = 'just now';
+      n.summary = 'Implementing 52-col clamp in ConPTY resize handler (tests running).';
+      n.choices = [];
+      n.turns += 1;
+      n.delta = { text: '↓ Active', tone: 'green' };
+      m.delta = { text: '↓ All 3 running', tone: 'green' };
+      st.flashIds.add('mesh:buildmesh-app');
+      st.flashIds.add('node:buildmesh-app/win-pty-resize');
+      st.feed.forEach(f => { if (f.meshId === 'buildmesh-app' && f.type === 'needs_you') f.resolved = true; });
+    }
+  },
+  {
+    label: 'Step 4/6 · Stalled sibling recovers inside a mixed-state Mesh',
+    desc: 'billing-api/invoice-retry-worker breaks free of Redis lock (Stalled → Running), while stripe-webhook-fix still Needs You.',
+    apply(st) {
+      const m = st.meshes.find(x => x.id === 'billing-api');
+      const n = m.nodes.find(x => x.id === 'invoice-retry-worker');
+      n.status = 'running';
+      n.kind = 'working';
+      n.stallBadge = null;
+      n.updatedAgo = 'just now';
+      n.summary = 'Lock cleared — retrying 12 queued invoices; 0 failures.';
+      n.turns += 2;
+      n.delta = { text: '✓ Unstalled', tone: 'green' };
+      m.delta = { text: 'Stall cleared', tone: 'green' };
+      st.flashIds.add('mesh:billing-api');
+      st.flashIds.add('node:billing-api/invoice-retry-worker');
+    }
+  },
+  {
+    label: 'Step 5/6 · Quiet background progress tick (0 Relay chat noise)',
+    desc: 'telemetry-pipeline/ingest-batcher pushes +2 commits / +4 Node Turns (p99 11.2ms → 9.8ms). Digest counters update quietly in place without adding a noisy chat message.',
+    apply(st) {
+      const m = st.meshes.find(x => x.id === 'telemetry-pipeline');
+      const n = m.nodes.find(x => x.id === 'ingest-batcher');
+      n.commits += 2;
+      n.turns += 4;
+      n.updatedAgo = 'just now';
+      n.summary = 'p99 flush 11.2ms → 9.8ms after allocator pooling (+2 commits).';
+      m.digest.commits += 2;
+      m.digest.turns += 4;
+      m.digest.excerpt = 'p99 flush now 9.8ms on 200k/s replay; allocator pooling merged locally.';
+      n.delta = { text: '+2 commits', tone: 'cyan' };
+      m.delta = { text: 'Digest updated', tone: 'cyan' };
+      st.flashIds.add('mesh:telemetry-pipeline');
+      st.flashIds.add('node:telemetry-pipeline/ingest-batcher');
+    }
+  },
+  {
+    label: 'Step 6/6 · PR merged + Idle Mesh wakes up (40 → 39 quiet)',
+    desc: 'core-protocol merges PR #418 (promoted to Relay thread!) and goes Ready; previously idle sdk-typescript spawns a node and enters Active.',
+    apply(st) {
+      const cp = st.meshes.find(x => x.id === 'core-protocol');
+      const cn = cp.nodes[0];
+      cn.status = 'ready';
+      cn.updatedAgo = 'just now';
+      cn.summary = 'PR #418 merged — node at prompt, ready for next task.';
+      cn.delta = { text: '✓ PR #418 merged', tone: 'green' };
+      cp.digest.prs = '1 merged (#418)';
+      cp.delta = { text: 'PR merged', tone: 'green' };
+      st.flashIds.add('mesh:core-protocol');
+      st.flashIds.add('node:core-protocol/sync-v2-framing');
+
+      const sdk = st.meshes.find(x => x.id === 'sdk-typescript');
+      sdk.digest = { window: 'Last 10m', commits: 1, turns: 3, prs: '0 merged', errors: 0,
+        excerpt: 'Regenerating TypeScript client from core-protocol sync_v2.proto.' };
+      sdk.nodes = [{
+        id: 'sync-v2-codegen', name: 'sync-v2-codegen', status: 'running', kind: 'working',
+        updatedAgo: 'just now', summary: 'Spawned to pick up core-protocol PR #418 wire changes.',
+        choices: [], turns: 3, commits: 1, delta: { text: '★ Woke from idle', tone: 'cyan' }
+      }];
+      sdk.delta = { text: '★ Active now', tone: 'cyan' };
+      st.flashIds.add('mesh:sdk-typescript');
+      st.flashIds.add('node:sdk-typescript/sync-v2-codegen');
+
+      st.feed.push({
+        id: 'live-pr-' + Date.now(), type: 'pr_merged', category: 'outcomes', time: 'Just now',
+        meshId: 'core-protocol', color: cp.color, pr: '#418',
+        title: 'Finalize sync_v2.proto framing & CRC32C checksums', author: 'sync-v2-framing'
+      });
+    }
+  }
+];
+
+// =============================================================================
+// 3. STATE & HELPERS
+// =============================================================================
+const VARIANTS = [
+  { key: 'A1', name: 'Mesh-First (Single Home)', desc: 'Each Mesh lives once in its highest-severity bucket, with all nodes nested inside' },
+  { key: 'A2', name: 'Bucket-Split (Mesh Groups)', desc: 'Each bucket shows only nodes in that state, grouped by Mesh' },
+  { key: 'A3', name: 'Urgent Nodes + Stable Mesh List', desc: 'Flat node cards for Needs You/Stalled; stable Active Mesh list with live node dots/rows' }
+];
+
+function readInitialVariant() {
+  try {
+    const v = (new URLSearchParams(window.location.search).get('variant') || '').toUpperCase();
+    if (['A1','A2','A3'].includes(v)) return v;
+  } catch (_) {}
+  const h = (window.location.hash || '').replace('#variant=','').toUpperCase();
+  if (['A1','A2','A3'].includes(h)) return h;
+  return 'A1';
+}
+
+const state = {
+  variant: readInitialVariant(),
+  theme: 'dark',
+  shellMode: 'relay',
+  workspaceTarget: null,
+  sidebarOpen: false,
+  rollupQuery: '',
+  filter: 'all',
+  focusedMeshId: null,
+  expandedMeshIds: new Set(['buildmesh-app', 'billing-api', 'telemetry-pipeline']),
+  expandedDigestIds: new Set(['telemetry-pipeline']),
+  llmSummarizedIds: new Set(),
+  idleExpanded: false,
+  composerText: '',
+  composerDraftMeta: null,
+  meshes: createInitialMeshes(),
+  feed: createInitialFeed(),
+  liveStepIdx: 0,
+  livePlaying: false,
+  liveTimer: null,
+  liveNote: 'Click "Next step →" or "▶ Auto-play" to watch multi-node Meshes transition across buckets live.',
+  flashIds: new Set(),
+  lastAction: 'Loaded 50 Meshes · 18 active nodes'
+};
+
+function syncUrlVariant() {
+  try {
+    const u = new URL(window.location.href);
+    u.searchParams.set('variant', state.variant);
+    window.history.replaceState(null, '', u.toString());
+  } catch (_) {
+    try { window.location.hash = 'variant=' + state.variant; } catch (__) {}
+  }
+}
+
+function setVariant(key) {
+  state.variant = key;
+  state.shellMode = 'relay';
+  const v = VARIANTS.find(x => x.key === key);
+  state.lastAction = `${key} (${v.name})`;
+  syncUrlVariant();
+  render();
+}
+
+function cycleVariant(dir) {
+  const idx = VARIANTS.findIndex(v => v.key === state.variant);
+  setVariant(VARIANTS[(idx + dir + VARIANTS.length) % VARIANTS.length].key);
+}
+
+function nodeBucket(node) {
+  if (node.status === 'awaiting_input') return 'needs_you';
+  if (node.status === 'stalled' || node.status === 'error') return 'stalled';
+  return 'active';
+}
+
+function meshHighestBucket(mesh) {
+  if (!mesh.nodes.length) return 'idle';
+  if (mesh.nodes.some(n => nodeBucket(n) === 'needs_you')) return 'needs_you';
+  if (mesh.nodes.some(n => nodeBucket(n) === 'stalled')) return 'stalled';
+  return 'active';
+}
+
+function statusDotClass(status) {
+  if (status === 'awaiting_input') return 'amber';
+  if (status === 'stalled' || status === 'error') return 'red';
+  if (status === 'ready') return 'green';
+  if (status === 'running') return 'cyan';
+  return 'muted';
+}
+
+function statusLabel(node) {
+  if (node.status === 'awaiting_input') return node.kind === 'permission' ? 'Permission' : node.kind === 'blocked' ? 'Blocked' : 'Needs You';
+  if (node.status === 'stalled' || node.status === 'error') return node.stallBadge || 'Stalled';
+  if (node.status === 'ready') return 'Ready';
+  return 'Running';
+}
+
+function fleetStats() {
+  let activeNodes = 0, needsYouNodes = 0, stalledNodes = 0, runningNodes = 0, idleMeshes = 0, activeMeshes = 0;
+  for (const m of state.meshes) {
+    if (!m.nodes.length) { idleMeshes++; continue; }
+    activeMeshes++;
+    for (const n of m.nodes) {
+      activeNodes++;
+      const b = nodeBucket(n);
+      if (b === 'needs_you') needsYouNodes++;
+      else if (b === 'stalled') stalledNodes++;
+      else runningNodes++;
+    }
+  }
+  return { activeNodes, needsYouNodes, stalledNodes, runningNodes, idleMeshes, activeMeshes };
+}
+
+function esc(s) {
+  return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+// =============================================================================
+// 4. LIVE UPDATE ENGINE & INTERACTIONS
+// =============================================================================
+function clearDeltas() {
+  state.flashIds.clear();
+  for (const m of state.meshes) {
+    m.delta = null;
+    for (const n of m.nodes) n.delta = null;
+  }
+}
+
+function runNextLiveStep() {
+  if (state.liveStepIdx >= LIVE_STEPS.length) {
+    stopAutoPlay();
+    state.liveNote = 'All 6 transitions complete. Click "↺ Reset" to replay or compare A1 / A2 / A3.';
+    render();
+    return;
+  }
+  clearDeltas();
+  const step = LIVE_STEPS[state.liveStepIdx];
+  state.liveStepIdx++;
+  step.apply(state);
+  state.liveNote = `<b>${esc(step.label)}:</b> ${esc(step.desc)}`;
+  state.lastAction = step.label;
+  render();
+  const feedEl = document.getElementById('thread-feed');
+  if (feedEl) feedEl.scrollTop = feedEl.scrollHeight;
+}
+
+function toggleAutoPlay() {
+  if (state.livePlaying) {
+    stopAutoPlay();
+    render();
+    return;
+  }
+  if (state.liveStepIdx >= LIVE_STEPS.length) resetLiveSim(true);
+  state.livePlaying = true;
+  runNextLiveStep();
+  state.liveTimer = setInterval(() => {
+    if (state.liveStepIdx >= LIVE_STEPS.length) {
+      stopAutoPlay();
+      render();
+      return;
+    }
+    runNextLiveStep();
+  }, 2600);
+}
+
+function stopAutoPlay() {
+  state.livePlaying = false;
+  if (state.liveTimer) { clearInterval(state.liveTimer); state.liveTimer = null; }
+}
+
+function resetLiveSim(silent) {
+  stopAutoPlay();
+  state.meshes = createInitialMeshes();
+  state.feed = createInitialFeed();
+  state.liveStepIdx = 0;
+  state.flashIds.clear();
+  state.liveNote = 'Reset to initial 50-Mesh snapshot (18 active nodes across 10 active Meshes, 40 quiet).';
+  state.lastAction = 'Reset simulation';
+  if (!silent) render();
+}
+
+function toggleTheme() {
+  state.theme = state.theme === 'dark' ? 'light' : 'dark';
+  document.documentElement.setAttribute('data-theme', state.theme);
+  render();
+}
+
+function diveToWorkspace(meshId, viewMode, nodeName, ev) {
+  if (ev) ev.stopPropagation();
+  const m = state.meshes.find(x => x.id === meshId);
+  state.workspaceTarget = { meshId, viewMode, nodeName: nodeName || (m?.nodes[0]?.name) || 'root' };
+  state.shellMode = 'workspace';
+  state.lastAction = `Dived to ${meshId} (${viewMode === 'chat' ? 'Channel' : 'Node'})`;
+  render();
+}
+
+function toggleMeshExpand(meshId, ev) {
+  if (ev) ev.stopPropagation();
+  if (state.expandedMeshIds.has(meshId)) state.expandedMeshIds.delete(meshId);
+  else state.expandedMeshIds.add(meshId);
+  render();
+}
+
+function toggleDigest(meshId, ev) {
+  if (ev) ev.stopPropagation();
+  if (state.expandedDigestIds.has(meshId)) state.expandedDigestIds.delete(meshId);
+  else state.expandedDigestIds.add(meshId);
+  render();
+}
+
+function toggleLlmSummary(meshId, ev) {
+  if (ev) ev.stopPropagation();
+  if (state.llmSummarizedIds.has(meshId)) state.llmSummarizedIds.delete(meshId);
+  else state.llmSummarizedIds.add(meshId);
+  render();
+}
+
+function draftReply(meshId, nodeName, choiceText, ev) {
+  if (ev) ev.stopPropagation();
+  state.composerText = `@${meshId}/${nodeName} ${choiceText.replace(/@/g, '\\@')}`;
+  state.composerDraftMeta = { meshId, node: nodeName, label: `Drafting reply to ${meshId}/${nodeName} (Send to resolve node live)` };
+  state.lastAction = `Drafted reply for ${meshId}/${nodeName}`;
+  render();
+  const ta = document.getElementById('relay-composer-input');
+  if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
+}
+
+function askCompanionAbout(meshId, prompt, ev) {
+  if (ev) ev.stopPropagation();
+  state.composerText = prompt;
+  state.composerDraftMeta = { meshId, node: null, label: `Asking Companion about ${meshId}` };
+  render();
+  const ta = document.getElementById('relay-composer-input');
+  if (ta) ta.focus();
+}
+
+function decideActionCard(id, status) {
+  const item = state.feed.find(f => f.id === id);
+  if (item) item.status = status;
+  state.lastAction = `Action card → ${status}`;
+  render();
+}
+
+function sendComposer() {
+  const text = (state.composerText || '').trim();
+  if (!text) return;
+  const meta = state.composerDraftMeta;
+  state.feed.push({
+    id: 'u-' + Date.now(), type: 'user_msg', category: 'companion', time: 'Just now',
+    replyTo: meta ? `${meta.meshId}/${meta.node || 'Channel'}` : null, text
+  });
+
+  // Live transition when replying to a Needs You node!
+  if (meta && meta.meshId && meta.node) {
+    clearDeltas();
+    const m = state.meshes.find(x => x.id === meta.meshId);
+    const n = m?.nodes.find(x => x.name === meta.node);
+    if (n && n.status === 'awaiting_input') {
+      n.status = 'running';
+      n.kind = 'working';
+      n.choices = [];
+      n.updatedAgo = 'just now';
+      n.summary = `Received answer ("${text.replace(/^@\S+\s*/, '').slice(0, 52)}") — continuing turn.`;
+      n.delta = { text: '✓ Answered → Running', tone: 'green' };
+      m.delta = { text: `${n.name} resumed`, tone: 'green' };
+      state.flashIds.add('mesh:' + m.id);
+      state.flashIds.add(`node:${m.id}/${n.name}`);
+      state.liveNote = `<b>Live reply applied:</b> ${m.name}/${n.name} transitioned Needs You → Running.`;
+    }
+    state.feed.forEach(f => {
+      if (f.type === 'needs_you' && f.meshId === meta.meshId && f.node === meta.node) f.resolved = true;
+    });
+  }
+
+  state.feed.push({
+    id: 'c-' + Date.now(), type: 'companion_msg', category: 'companion', time: 'Just now',
+    text: text.startsWith('@')
+      ? `Routed to ${text.split(/\s+/)[0]}. Rollup updated — watching for next Node Turn.`
+      : `Read current rollup across 50 Meshes (${fleetStats().activeNodes} active nodes). Tell me if you want me to draft an action card.`
+  });
+
+  state.composerText = '';
+  state.composerDraftMeta = null;
+  if (state.filter === 'outcomes') state.filter = 'all';
+  render();
+  const feedEl = document.getElementById('thread-feed');
+  if (feedEl) feedEl.scrollTop = feedEl.scrollHeight;
+}
+
+// =============================================================================
+// 5. SHARED NODE / DIGEST / THREAD RENDERERS
+// =============================================================================
+function flashClass(key, delta) {
+  if (!state.flashIds.has(key)) return '';
+  if (delta?.tone === 'amber') return 'flash-amber';
+  if (delta?.tone === 'green') return 'flash-green';
+  return 'flash-cyan';
+}
+
+function renderDeltaPill(delta) {
+  if (!delta) return '';
+  return `<span class="delta-pill ${delta.tone || ''}">${esc(delta.text)}</span>`;
+}
+
+function renderDigestHtml(mesh) {
+  if (!mesh.digest) return '';
+  const hasLlm = state.llmSummarizedIds.has(mesh.id);
+  return `
+    <div class="digest-box">
+      <div class="digest-metrics">
+        <span><b>${esc(mesh.digest.window)}</b> · 0 tokens</span>
+        <span><b>${mesh.digest.commits}</b> commits</span>
+        <span><b>${mesh.digest.turns}</b> turns</span>
+        <span><b>${esc(mesh.digest.prs)}</b></span>
+        <span><b>${mesh.digest.errors}</b> errors</span>
+      </div>
+      <div class="digest-excerpt">${esc(mesh.digest.excerpt)}</div>
+      <div style="display:flex;gap:5px;flex-wrap:wrap">
+        <button class="btn xs violet" onclick="toggleLlmSummary('${mesh.id}', event)">
+          ✦ ${hasLlm ? 'Hide summary' : 'Summarize'}
+        </button>
+        <button class="btn xs" onclick="diveToWorkspace('${mesh.id}','chat','', event)">Open Channel</button>
+      </div>
+      ${hasLlm ? `
+        <div class="digest-llm">
+          <div style="font-size:10px;font-weight:600;color:var(--accent-violet-strong);margin-bottom:2px">✦ Companion on-demand summary (1 turn)</div>
+          <div>${esc(mesh.llmSummary)}</div>
+        </div>
+      ` : ''}
+    </div>
+  `;
+}
+
+function renderNodeRowHtml(mesh, node, opts = {}) {
+  const b = nodeBucket(node);
+  const key = `node:${mesh.id}/${node.name}`;
+  const isCompactSibling = opts.compactIfCalm && b === 'active';
+  if (isCompactSibling) {
+    return `
+      <div class="node-row compact-sibling ${flashClass(key, node.delta)}">
+        <div class="node-row-id">
+          <span class="dot ${statusDotClass(node.status)}"></span>
+          <span class="mono" style="color:var(--text-primary)">${esc(node.name)}</span>
+          <span class="micro">${esc(statusLabel(node))} · ${node.commits}c · ${node.turns}t · ${esc(node.updatedAgo)}</span>
+          ${renderDeltaPill(node.delta)}
+        </div>
+        <button class="btn xs quiet" onclick="diveToWorkspace('${mesh.id}','single','${esc(node.name)}', event)">Node</button>
+      </div>
+    `;
+  }
+
+  const toneCls = b === 'needs_you' ? 'amber' : b === 'stalled' ? 'red' : '';
+  return `
+    <div class="node-row ${toneCls} ${flashClass(key, node.delta)}">
+      <div class="node-row-top">
+        <div class="node-row-id">
+          <span class="dot ${statusDotClass(node.status)}"></span>
+          <span class="mono" style="font-weight:600;color:var(--text-primary)">${esc(node.name)}</span>
+          <span class="chip ${b==='needs_you'?'amber':b==='stalled'?'red':node.status==='ready'?'green':'cyan'}">${esc(statusLabel(node))}</span>
+          ${renderDeltaPill(node.delta)}
+        </div>
+        <span class="micro">${node.commits}c · ${node.turns}t · ${esc(node.updatedAgo)}</span>
+      </div>
+      <div class="node-row-msg">${esc(node.summary)}</div>
+      <div class="node-row-actions">
+        ${b === 'needs_you' ? node.choices.map(c =>
+          `<button class="btn xs" onclick="draftReply('${mesh.id}','${esc(node.name)}','${esc(c).replace(/'/g,"\\'")}', event)">${esc(c)}</button>`
+        ).join('') : ''}
+        ${b === 'stalled' ? `
+          <button class="btn xs violet" onclick="askCompanionAbout('${mesh.id}','Diagnose why @${mesh.id}/${node.name} stalled', event)">✦ Diagnose</button>
+        ` : ''}
+        <button class="btn xs quiet" onclick="diveToWorkspace('${mesh.id}','single','${esc(node.name)}', event)">Open Node</button>
+      </div>
+    </div>
+  `;
+}
+
+function renderMeshMixPills(mesh) {
+  const ny = mesh.nodes.filter(n => nodeBucket(n) === 'needs_you').length;
+  const st = mesh.nodes.filter(n => nodeBucket(n) === 'stalled').length;
+  const run = mesh.nodes.filter(n => nodeBucket(n) === 'active').length;
+  const parts = [];
+  if (ny) parts.push(`<span class="chip amber">${ny} needs you</span>`);
+  if (st) parts.push(`<span class="chip red">${st} stalled</span>`);
+  if (run) parts.push(`<span class="chip cyan">${run} active</span>`);
+  return parts.join('');
+}
+
+// =============================================================================
+// 6. THREE MULTI-NODE ROLLUP MODELS (A1, A2, A3)
+// =============================================================================
+function filteredMeshes() {
+  const q = state.rollupQuery.trim().toLowerCase();
+  if (!q) return state.meshes;
+  return state.meshes.filter(m =>
+    m.name.toLowerCase().includes(q) ||
+    m.nodes.some(n => n.name.toLowerCase().includes(q) || n.summary.toLowerCase().includes(q))
+  );
+}
+
+// --- A1: MESH-FIRST (SINGLE HOME) ---
+// Each Mesh appears ONCE in its highest-severity bucket, with all active nodes nested inside.
+function renderRollupA1() {
+  const list = filteredMeshes();
+  const buckets = {
+    needs_you: list.filter(m => meshHighestBucket(m) === 'needs_you'),
+    stalled: list.filter(m => meshHighestBucket(m) === 'stalled'),
+    active: list.filter(m => meshHighestBucket(m) === 'active'),
+    idle: list.filter(m => meshHighestBucket(m) === 'idle')
+  };
+
+  const renderMeshGroup = (m, bucketTone) => {
+    const isUrgent = bucketTone === 'needs_you' || bucketTone === 'stalled';
+    const expanded = isUrgent || state.expandedMeshIds.has(m.id);
+    const showDigest = state.expandedDigestIds.has(m.id);
+    // Order nodes by severity inside the Mesh card: Needs You -> Stalled -> Running/Ready
+    const sevOrder = { needs_you: 0, stalled: 1, active: 2 };
+    const sortedNodes = [...m.nodes].sort((a, b) => sevOrder[nodeBucket(a)] - sevOrder[nodeBucket(b)]);
+    const key = 'mesh:' + m.id;
+    return `
+      <div class="mesh-card ${bucketTone==='needs_you'?'amber':bucketTone==='stalled'?'red':''} ${flashClass(key, m.delta)}" style="border-left-color:${m.color}">
+        <div class="mesh-card-hdr" onclick="toggleMeshExpand('${m.id}', event)">
+          <div class="left">
+            <span class="micro">${expanded ? '▾' : '▸'}</span>
+            <span class="mesh-tag">${esc(m.name)}</span>
+            ${m.continuous ? `<span class="chip cyan">Continuous · ${esc(m.goalDay)}</span>` : ''}
+            ${renderMeshMixPills(m)}
+            ${renderDeltaPill(m.delta)}
+          </div>
+          <div class="right">
+            <button class="btn xs quiet" onclick="toggleDigest('${m.id}', event)">${showDigest ? 'Hide digest' : 'Digest'}</button>
+            <button class="btn xs quiet" onclick="diveToWorkspace('${m.id}','chat','', event)">Channel</button>
+          </div>
+        </div>
+        ${expanded ? `
+          <div class="node-list">
+            ${sortedNodes.map(n => renderNodeRowHtml(m, n, { compactIfCalm: isUrgent })).join('')}
+          </div>
+        ` : `
+          <div class="node-dot-strip">
+            ${sortedNodes.map(n => `
+              <button class="node-pill" onclick="diveToWorkspace('${m.id}','single','${esc(n.name)}', event)">
+                <span class="dot ${statusDotClass(n.status)}"></span>${esc(n.name)}
+              </button>
+            `).join('')}
+          </div>
+        `}
+        ${showDigest ? renderDigestHtml(m) : ''}
+      </div>
+    `;
+  };
+
+  return `
+    <div>
+      <div class="bucket-hdr">
+        <span class="left"><span class="dot amber"></span>Needs You (${buckets.needs_you.length} Meshes · ${buckets.needs_you.reduce((a,m)=>a+m.nodes.length,0)} nodes inside)</span>
+        <span class="micro">1 home per Mesh</span>
+      </div>
+      <div class="bucket-stack">
+        ${buckets.needs_you.length ? buckets.needs_you.map(m => renderMeshGroup(m, 'needs_you')).join('') : `<div class="meta" style="padding:6px">No Meshes need you right now.</div>`}
+      </div>
+    </div>
+
+    <div>
+      <div class="bucket-hdr">
+        <span class="left"><span class="dot red"></span>Stalled / At Risk (${buckets.stalled.length} Meshes)</span>
+        <span class="micro">Stalled siblings inside Needs You stay grouped above</span>
+      </div>
+      <div class="bucket-stack">
+        ${buckets.stalled.length ? buckets.stalled.map(m => renderMeshGroup(m, 'stalled')).join('') : `<div class="meta" style="padding:6px">No stalled-only Meshes.</div>`}
+      </div>
+    </div>
+
+    <div>
+      <div class="bucket-hdr">
+        <span class="left"><span class="dot cyan"></span>Active (${buckets.active.length} Meshes)</span>
+        <span class="micro">Click Mesh header to expand nodes</span>
+      </div>
+      <div class="bucket-stack">
+        ${buckets.active.map(m => renderMeshGroup(m, 'active')).join('')}
+      </div>
+    </div>
+
+    ${renderIdleSection(buckets.idle)}
+  `;
+}
+
+// --- A2: BUCKET-SPLIT (MESH GROUPS) ---
+// Each bucket contains ONLY the nodes in that state, grouped by Mesh.
+// A Mesh with mixed nodes appears in each relevant bucket with a sibling indicator.
+function renderRollupA2() {
+  const list = filteredMeshes();
+  const groupForBucket = (bName) => list
+    .map(m => ({ mesh: m, nodes: m.nodes.filter(n => nodeBucket(n) === bName) }))
+    .filter(g => g.nodes.length > 0);
+
+  const nyGroups = groupForBucket('needs_you');
+  const stGroups = groupForBucket('stalled');
+  const actGroups = groupForBucket('active');
+  const idleMeshes = list.filter(m => m.nodes.length === 0);
+
+  const renderSlice = ({ mesh: m, nodes }, bName) => {
+    const otherCount = m.nodes.length - nodes.length;
+    const expanded = bName !== 'active' || state.expandedMeshIds.has(m.id);
+    const showDigest = bName === 'active' && state.expandedDigestIds.has(m.id);
+    const key = 'mesh:' + m.id;
+    return `
+      <div class="mesh-card ${bName==='needs_you'?'amber':bName==='stalled'?'red':''} ${flashClass(key, m.delta)}" style="border-left-color:${m.color}">
+        <div class="mesh-card-hdr" onclick="toggleMeshExpand('${m.id}', event)">
+          <div class="left">
+            ${bName === 'active' ? `<span class="micro">${expanded ? '▾' : '▸'}</span>` : ''}
+            <span class="mesh-tag">${esc(m.name)}</span>
+            ${m.continuous && bName === 'active' ? `<span class="chip cyan">Continuous · ${esc(m.goalDay)}</span>` : ''}
+            <span class="chip ${bName==='needs_you'?'amber':bName==='stalled'?'red':'cyan'}">${nodes.length} ${bName==='needs_you'?'needs you':bName==='stalled'?'stalled':'running/ready'}</span>
+            ${otherCount > 0 ? `<span class="micro">+${otherCount} in other bucket${otherCount>1?'s':''}</span>` : ''}
+          </div>
+          <div class="right">
+            ${bName === 'active' ? `<button class="btn xs quiet" onclick="toggleDigest('${m.id}', event)">${showDigest ? 'Hide digest' : 'Digest'}</button>` : ''}
+            <button class="btn xs quiet" onclick="diveToWorkspace('${m.id}','chat','', event)">Channel</button>
+          </div>
+        </div>
+        ${expanded ? `
+          <div class="node-list">
+            ${nodes.map(n => renderNodeRowHtml(m, n, { compactIfCalm: false })).join('')}
+          </div>
+        ` : `
+          <div class="node-dot-strip">
+            ${nodes.map(n => `
+              <button class="node-pill" onclick="diveToWorkspace('${m.id}','single','${esc(n.name)}', event)">
+                <span class="dot ${statusDotClass(n.status)}"></span>${esc(n.name)}
+              </button>
+            `).join('')}
+          </div>
+        `}
+        ${showDigest ? renderDigestHtml(m) : ''}
+      </div>
+    `;
+  };
+
+  return `
+    <div>
+      <div class="bucket-hdr">
+        <span class="left"><span class="dot amber"></span>Needs You (${nyGroups.reduce((a,g)=>a+g.nodes.length,0)} nodes across ${nyGroups.length} Meshes)</span>
+        <span class="micro">Pure state buckets</span>
+      </div>
+      <div class="bucket-stack">
+        ${nyGroups.length ? nyGroups.map(g => renderSlice(g, 'needs_you')).join('') : `<div class="meta" style="padding:6px">No nodes need you.</div>`}
+      </div>
+    </div>
+
+    <div>
+      <div class="bucket-hdr">
+        <span class="left"><span class="dot red"></span>Stalled / At Risk (${stGroups.reduce((a,g)=>a+g.nodes.length,0)} nodes across ${stGroups.length} Meshes)</span>
+        <span class="micro">Every stalled node shown here</span>
+      </div>
+      <div class="bucket-stack">
+        ${stGroups.length ? stGroups.map(g => renderSlice(g, 'stalled')).join('') : `<div class="meta" style="padding:6px">No stalled nodes.</div>`}
+      </div>
+    </div>
+
+    <div>
+      <div class="bucket-hdr">
+        <span class="left"><span class="dot cyan"></span>Active (${actGroups.reduce((a,g)=>a+g.nodes.length,0)} nodes across ${actGroups.length} Meshes)</span>
+        <span class="micro">Only running/ready slices</span>
+      </div>
+      <div class="bucket-stack">
+        ${actGroups.map(g => renderSlice(g, 'active')).join('')}
+      </div>
+    </div>
+
+    ${renderIdleSection(idleMeshes)}
+  `;
+}
+
+// --- A3: URGENT NODES (TOP) + STABLE ACTIVE MESH LIST (BOTTOM) ---
+// Needs You & Stalled are flat actionable node items.
+// Active Fleet below lists EVERY active Mesh stably in place (never jumps!) with live per-node status pills/rows.
+function renderRollupA3() {
+  const list = filteredMeshes();
+  const urgentNeeds = [];
+  const urgentStalled = [];
+  const activeMeshes = [];
+  const idleMeshes = [];
+
+  for (const m of list) {
+    if (!m.nodes.length) { idleMeshes.push(m); continue; }
+    activeMeshes.push(m);
+    for (const n of m.nodes) {
+      if (nodeBucket(n) === 'needs_you') urgentNeeds.push({ mesh: m, node: n });
+      else if (nodeBucket(n) === 'stalled') urgentStalled.push({ mesh: m, node: n });
+    }
+  }
+
+  const renderFlatUrgent = ({ mesh: m, node: n }, tone) => {
+    const key = `node:${m.id}/${n.name}`;
+    return `
+      <div class="mesh-card ${tone} ${flashClass(key, n.delta)}" style="border-left-color:${m.color}">
+        <div class="node-row ${tone}" style="border:0">
+          <div class="node-row-top">
+            <div class="node-row-id">
+              <span class="dot ${statusDotClass(n.status)}"></span>
+              <span class="mesh-tag">${esc(m.name)}</span>
+              <span class="micro">/</span>
+              <span class="mono" style="font-weight:600">${esc(n.name)}</span>
+              <span class="chip ${tone}">${esc(statusLabel(n))}</span>
+              ${renderDeltaPill(n.delta)}
+            </div>
+            <span class="micro">${esc(n.updatedAgo)}</span>
+          </div>
+          <div class="node-row-msg">${esc(n.summary)}</div>
+          <div class="node-row-actions">
+            ${tone === 'amber' ? n.choices.map(c =>
+              `<button class="btn xs" onclick="draftReply('${m.id}','${esc(n.name)}','${esc(c).replace(/'/g,"\\'")}', event)">${esc(c)}</button>`
+            ).join('') : `
+              <button class="btn xs violet" onclick="askCompanionAbout('${m.id}','Diagnose why @${m.id}/${n.name} stalled', event)">✦ Diagnose</button>
+            `}
+            <button class="btn xs quiet" onclick="diveToWorkspace('${m.id}','chat','${esc(n.name)}', event)">Channel</button>
+            <button class="btn xs quiet" onclick="diveToWorkspace('${m.id}','single','${esc(n.name)}', event)">Node</button>
+          </div>
+        </div>
+      </div>
+    `;
+  };
+
+  return `
+    <div>
+      <div class="bucket-hdr">
+        <span class="left"><span class="dot amber"></span>Needs You — Action Queue (${urgentNeeds.length} nodes)</span>
+        <span class="micro">Pops in/out per node</span>
+      </div>
+      <div class="bucket-stack">
+        ${urgentNeeds.length ? urgentNeeds.map(x => renderFlatUrgent(x, 'amber')).join('') : `<div class="meta" style="padding:6px">Queue clear — no nodes waiting on you.</div>`}
+      </div>
+    </div>
+
+    <div>
+      <div class="bucket-hdr">
+        <span class="left"><span class="dot red"></span>Stalled / At Risk (${urgentStalled.length} nodes)</span>
+        <span class="micro">Signal-based</span>
+      </div>
+      <div class="bucket-stack">
+        ${urgentStalled.length ? urgentStalled.map(x => renderFlatUrgent(x, 'red')).join('') : `<div class="meta" style="padding:6px">No stalled nodes.</div>`}
+      </div>
+    </div>
+
+    <div>
+      <div class="bucket-hdr">
+        <span class="left"><span class="dot cyan"></span>All Active Meshes — Stable List (${activeMeshes.length} Meshes · ${activeMeshes.reduce((a,m)=>a+m.nodes.length,0)} nodes)</span>
+        <span class="micro">Meshes stay put; node dots update live</span>
+      </div>
+      <div class="bucket-stack">
+        ${activeMeshes.map(m => {
+          const expanded = state.expandedMeshIds.has(m.id);
+          const showDigest = state.expandedDigestIds.has(m.id);
+          const key = 'mesh:' + m.id;
+          return `
+            <div class="mesh-card ${flashClass(key, m.delta)}" style="border-left-color:${m.color}">
+              <div class="mesh-card-hdr" onclick="toggleMeshExpand('${m.id}', event)">
+                <div class="left">
+                  <span class="micro">${expanded ? '▾' : '▸'}</span>
+                  <span class="mesh-tag">${esc(m.name)}</span>
+                  ${m.continuous ? `<span class="chip cyan">Continuous · ${esc(m.goalDay)}</span>` : ''}
+                  <span class="micro">${m.nodes.length} node${m.nodes.length>1?'s':''}</span>
+                  ${renderDeltaPill(m.delta)}
+                </div>
+                <div class="right">
+                  <button class="btn xs quiet" onclick="toggleDigest('${m.id}', event)">${showDigest ? 'Hide digest' : 'Digest'}</button>
+                  <button class="btn xs quiet" onclick="diveToWorkspace('${m.id}','chat','', event)">Channel</button>
+                </div>
+              </div>
+              <!-- Always-visible live per-node pill strip (updates color in place!) -->
+              <div class="node-dot-strip">
+                ${m.nodes.map(n => {
+                  const nb = nodeBucket(n);
+                  const pillTone = nb==='needs_you'?'amber':nb==='stalled'?'red':n.status==='ready'?'green':'';
+                  return `
+                    <button class="node-pill ${pillTone} ${flashClass('node:'+m.id+'/'+n.name, n.delta)}"
+                      onclick="diveToWorkspace('${m.id}','single','${esc(n.name)}', event)">
+                      <span class="dot ${statusDotClass(n.status)}"></span>
+                      <span class="mono" style="font-size:10.5px">${esc(n.name)}</span>
+                      <span class="micro">· ${esc(n.updatedAgo)}</span>
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+              ${expanded ? `
+                <div class="node-list">
+                  ${m.nodes.map(n => renderNodeRowHtml(m, n, { compactIfCalm: true })).join('')}
+                </div>
+              ` : ''}
+              ${showDigest ? renderDigestHtml(m) : ''}
+            </div>
+          `;
+        }).join('')}
+      </div>
+    </div>
+
+    ${renderIdleSection(idleMeshes)}
+  `;
+}
+
+function renderIdleSection(idleMeshes) {
+  const q = state.rollupQuery.trim();
+  return `
+    <div>
+      <button class="bucket-hdr" onclick="state.idleExpanded=!state.idleExpanded;render()">
+        <span class="left"><span class="dot muted"></span>Idle (${idleMeshes.length} quiet — zero events emitted)</span>
+        <span class="micro">${state.idleExpanded ? 'Hide ▴' : 'Show all ▾'}</span>
+      </button>
+      ${(state.idleExpanded || q) ? `
+        <div class="idle-grid">
+          ${idleMeshes.map(m => `
+            <button class="idle-pill" onclick="diveToWorkspace('${m.id}','chat','', event)">
+              <span class="mesh-swatch" style="background:${m.color}"></span>${esc(m.name)}
+            </button>
+          `).join('')}
+        </div>
+      ` : ''}
+    </div>
+  `;
+}
+
+// =============================================================================
+// 7. RIGHT PANE (RELAY THREAD) & SHELL RENDERERS
+// =============================================================================
+function renderFeedItemHtml(item) {
+  if (item.type === 'circuit') {
+    return `
+      <div class="meta-line">
+        <span class="dot green"></span><span class="mesh-swatch" style="background:${item.color}"></span>
+        <span>${esc(item.text)}</span>
+        <span class="time">${esc(item.time)}</span>
+      </div>`;
+  }
+  if (item.type === 'pr_merged') {
+    return `
+      <div class="card rail" style="border-left-color:${item.color}">
+        <div class="card-top">
+          <div class="card-title">
+            <span class="mesh-tag"><span class="mesh-swatch" style="background:${item.color}"></span>${esc(item.meshId)}</span>
+            <span class="chip green">PR ${esc(item.pr)} Merged</span>
+            <span class="micro">by ${esc(item.author)}</span>
+          </div>
+          <span class="micro">${esc(item.time)}</span>
+        </div>
+        <div class="card-body">${esc(item.title)}</div>
+      </div>`;
+  }
+  if (item.type === 'checkin') {
+    return `
+      <div class="card rail" style="border-left-color:${item.color}">
+        <div class="card-top">
+          <div class="card-title">
+            <span class="mesh-tag"><span class="mesh-swatch" style="background:${item.color}"></span>${esc(item.meshId)}</span>
+            <span class="micro mono">${esc(item.node)}</span>
+            <span class="chip">Check-in</span>
+          </div>
+          <span class="micro">${esc(item.time)}</span>
+        </div>
+        <div class="card-body">${esc(item.text)}</div>
+      </div>`;
+  }
+  if (item.type === 'needs_you') {
+    return `
+      <div class="card rail ${item.resolved ? '' : 'amber'}" style="border-left-color:${item.resolved ? item.color : 'var(--accent-amber)'}">
+        <div class="card-top">
+          <div class="card-title">
+            <span class="dot ${item.resolved ? 'green' : 'amber'}"></span>
+            <span class="mesh-tag">${esc(item.meshId)}</span>
+            <span class="micro mono">${esc(item.node)}</span>
+            <span class="chip ${item.resolved ? 'green' : 'amber'}">${item.resolved ? 'Answered' : 'Needs You'}</span>
+          </div>
+          <span class="micro">${esc(item.time)}</span>
+        </div>
+        <div class="card-body">${esc(item.text)}</div>
+        <div class="card-actions">
+          ${!item.resolved && item.choices ? item.choices.map(c =>
+            `<button class="btn sm" onclick="draftReply('${item.meshId}','${esc(item.node)}','${esc(c).replace(/'/g,"\\'")}', event)">${esc(c)}</button>`
+          ).join('') : ''}
+          <button class="btn sm quiet" onclick="diveToWorkspace('${item.meshId}','single','${esc(item.node)}', event)">Open Node</button>
+        </div>
+      </div>`;
+  }
+  if (item.type === 'action_card') {
+    const isPending = item.status === 'pending';
+    const isDone = item.status === 'done';
+    return `
+      <div class="card ${isPending ? 'amber' : ''}">
+        <div class="card-top">
+          <div class="card-title">
+            <span style="color:var(--accent-violet)">✦</span>
+            <span style="font-weight:600;color:var(--accent-violet-strong)">Companion</span>
+            <span style="font-weight:600">${esc(item.title)}</span>
+            <span class="chip ${isPending?'amber':isDone?'green':''}">${isPending?'Waiting for confirmation':isDone?'Done':'Cancelled'}</span>
+          </div>
+          <span class="micro">${esc(item.time)}</span>
+        </div>
+        ${isPending ? `
+          <div class="meta">${esc(item.summary)}</div>
+          <div class="action-draft">${esc(item.draft)}</div>
+          <div class="card-actions">
+            <button class="btn primary" onclick="decideActionCard('${item.id}','done')">Confirm</button>
+            <button class="btn" onclick="decideActionCard('${item.id}','cancelled')">Cancel</button>
+          </div>
+        ` : `
+          <div class="card-body">${isDone ? esc(item.resultText) : 'Cancelled — no messages sent.'}</div>
+        `}
+      </div>`;
+  }
+  if (item.type === 'user_msg') {
+    return `
+      <div class="card" style="background:var(--bg-selection);border-color:rgba(0,212,255,0.22)">
+        <div class="card-top">
+          <div class="card-title"><span style="font-weight:600">You</span>${item.replyTo ? `<span class="chip">In reply to ${esc(item.replyTo)}</span>` : ''}</div>
+          <span class="micro">${esc(item.time)}</span>
+        </div>
+        <div class="card-body">${esc(item.text)}</div>
+      </div>`;
+  }
+  if (item.type === 'companion_msg') {
+    return `
+      <div class="card companion">
+        <div class="card-top">
+          <div class="card-title"><span style="color:var(--accent-violet)">✦</span><span style="font-weight:600;color:var(--accent-violet-strong)">Companion</span></div>
+          <span class="micro">${esc(item.time)}</span>
+        </div>
+        <div class="card-body">${esc(item.text)}</div>
+      </div>`;
+  }
+  return '';
+}
+
+function renderSplitDesk() {
+  const stats = fleetStats();
+  const curVar = VARIANTS.find(v => v.key === state.variant);
+  const feedItems = state.feed.filter(f => state.filter === 'all' || f.category === state.filter);
+  const rollupBody = state.variant === 'A1' ? renderRollupA1()
+    : state.variant === 'A2' ? renderRollupA2()
+    : renderRollupA3();
+
+  return `
+    <div class="split-desk">
+      <!-- Left: 4-Bucket Multi-Node Fleet Rollup -->
+      <section class="rollup-pane" aria-label="Multi-node fleet rollup">
+        <div class="rollup-top">
+          <div class="rollup-counts">
+            <span style="font-weight:600">Fleet Rollup</span>
+            <span class="chip amber">${stats.needsYouNodes} Needs You</span>
+            <span class="chip red">${stats.stalledNodes} Stalled</span>
+            <span class="chip cyan">${stats.activeNodes} active nodes · ${stats.activeMeshes} Meshes</span>
+            <span class="chip">${stats.idleMeshes} quiet</span>
+          </div>
+          <input id="rollup-search-input" class="search-input" type="search"
+            placeholder="Filter 50 Meshes or 18 active nodes…"
+            value="${esc(state.rollupQuery)}" oninput="state.rollupQuery=this.value;render()">
+        </div>
+
+        <!-- Live Update Simulator Controls -->
+        <div class="live-sim-strip">
+          <div class="live-sim-row">
+            <span style="font-size:11px;font-weight:600;color:var(--accent-cyan-strong)">${esc(curVar.key)} · ${esc(curVar.name)}</span>
+            <span style="margin-left:auto;display:flex;gap:5px">
+              <button class="btn xs ${state.livePlaying ? 'primary' : ''}" onclick="toggleAutoPlay()">
+                ${state.livePlaying ? '⏸ Pause' : '▶ Auto-play'}
+              </button>
+              <button class="btn xs primary" onclick="runNextLiveStep()">
+                Next step → (${state.liveStepIdx}/${LIVE_STEPS.length})
+              </button>
+              <button class="btn xs" onclick="resetLiveSim()">↺ Reset</button>
+            </span>
+          </div>
+          <div class="live-sim-note">${state.liveNote}</div>
+        </div>
+
+        <div class="rollup-scroll" id="rollup-scroll">
+          ${rollupBody}
+        </div>
+      </section>
+
+      <!-- Right: Relay Thread & Composer -->
+      <section class="thread-wrap" aria-label="Relay thread">
+        <div class="thread-toolbar">
+          <div style="display:flex;align-items:center;gap:7px">
+            <span style="color:var(--accent-violet)">✦</span>
+            <span style="font-weight:600">Relay</span>
+            <span class="micro">Promoted exceptions, hard outcomes & Companion</span>
+          </div>
+          <div class="filter-pills">
+            ${[['all','All'],['needs_you','Needs You'],['outcomes','Outcomes'],['companion','Companion']].map(([k,l]) =>
+              `<button class="pill-btn ${state.filter===k?'active':''}" onclick="state.filter='${k}';render()">${l}</button>`
+            ).join('')}
+          </div>
+        </div>
+
+        <div class="thread-feed" id="thread-feed">
+          ${feedItems.map(renderFeedItemHtml).join('')}
+        </div>
+
+        <div class="composer">
+          <div class="composer-inner">
+            ${state.composerDraftMeta ? `
+              <div class="composer-draft-banner">
+                <span>${esc(state.composerDraftMeta.label)}</span>
+                <button class="btn xs quiet" onclick="state.composerDraftMeta=null;state.composerText='';render()">Clear</button>
+              </div>
+            ` : ''}
+            <textarea id="relay-composer-input" rows="2"
+              placeholder="Ask Companion across 50 Meshes, or click any Needs You option to draft & resolve live…"
+              oninput="state.composerText=this.value"
+              onkeydown="if(event.key==='Enter' && !event.shiftKey){event.preventDefault();sendComposer();}">${esc(state.composerText)}</textarea>
+            <div class="composer-foot">
+              <div style="display:flex;gap:5px;flex-wrap:wrap">
+                <button class="prompt-chip" onclick="draftReply('buildmesh-app','relay-wire-types','Approve generate-types')">Approve @buildmesh-app/relay-wire-types</button>
+                <button class="prompt-chip" onclick="draftReply('billing-api','stripe-webhook-fix','Use 72h (retry window)')">Answer @billing-api/stripe-webhook-fix</button>
+              </div>
+              <button class="btn primary sm" onclick="sendComposer()">Send ↵</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  `;
+}
+
+function renderWorkspaceMock() {
+  const t = state.workspaceTarget || { meshId: 'buildmesh-app', viewMode: 'single', nodeName: 'win-pty-resize' };
+  const m = state.meshes.find(x => x.id === t.meshId) || state.meshes[0];
+  const node = m.nodes.find(n => n.name === t.nodeName) || m.nodes[0];
+  return `
+    <div class="workspace-mock">
+      <div class="ws-banner" style="border-left-color:${m.color}">
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+          <button class="back-relay-btn" onclick="state.shellMode='relay';render()">← Back to Relay</button>
+          <span class="mesh-tag" style="font-size:14px"><span class="mesh-swatch" style="background:${m.color}"></span>${esc(m.name)}</span>
+          <span class="chip">${t.viewMode === 'chat' ? 'Mesh Channel' : `Node: ${esc(t.nodeName)}`}</span>
+        </div>
+      </div>
+      <div class="term-mock">$ # Workspace (${t.viewMode === 'chat' ? 'Mesh Channel' : 'Agent Node'}) — ${esc(m.name)} / ${esc(t.nodeName)}
+${node ? `[status: ${node.status}] ${node.summary}\n[turns: ${node.turns}, commits: ${node.commits}]` : '[idle mesh]'}
+
+█  Click "← Back to Relay" to return to ${state.variant} with simulation state preserved.</div>
+    </div>
+  `;
+}
+
+function captureFocus() {
+  const el = document.activeElement;
+  if (!el || !el.id || (el.tagName !== 'INPUT' && el.tagName !== 'TEXTAREA')) return null;
+  return { id: el.id, start: el.selectionStart, end: el.selectionEnd };
+}
+function restoreFocus(snap) {
+  if (!snap) return;
+  const el = document.getElementById(snap.id);
+  if (!el) return;
+  el.focus();
+  try { el.setSelectionRange(snap.start, snap.end); } catch (_) {}
+}
+
+function renderTitlebar() {
+  const stats = fleetStats();
+  const inRelay = state.shellMode === 'relay';
+  document.getElementById('titlebar').innerHTML = `
+    <div class="tb-left">
+      <button class="icon-btn ${state.sidebarOpen ? 'active' : ''}" onclick="state.sidebarOpen=!state.sidebarOpen;render()" title="Toggle sidebar">☰</button>
+      <span class="brand"><span class="brand-mark">B</span>Buildmesh</span>
+      <div class="shell-switch">
+        <button class="${inRelay ? 'active' : ''}" onclick="state.shellMode='relay';render()">
+          Relay <span class="badge-amber">${stats.needsYouNodes}</span>
+        </button>
+        <button class="${!inRelay ? 'active' : ''}" onclick="state.shellMode='workspace';render()">Workspace</button>
+      </div>
+      ${!inRelay ? `<button class="back-relay-btn" onclick="state.shellMode='relay';render()">← Back to Relay</button>` : ''}
+    </div>
+    <div class="tb-center">
+      <button class="omnibar-trigger" onclick="alert('Omnibar Companion overlay shares CompanionState with Relay.')">
+        <span>Search or ask Companion…</span><span class="kbd">⌘K</span>
+      </button>
+    </div>
+    <div class="tb-right">
+      <button class="icon-btn" onclick="toggleTheme()">${state.theme === 'dark' ? '☀ Light' : '☾ Dark'}</button>
+    </div>
+  `;
+}
+
+function renderSidebar() {
+  const el = document.getElementById('sidebar');
+  el.classList.toggle('hidden', !state.sidebarOpen);
+  if (!state.sidebarOpen) return;
+  el.innerHTML = `
+    <div class="sidebar-head"><span>Meshes (${state.meshes.length})</span><button class="btn xs quiet" onclick="state.sidebarOpen=false;render()">×</button></div>
+    <div class="sidebar-list">
+      ${state.meshes.map(m => {
+        const hb = meshHighestBucket(m);
+        const dc = hb==='needs_you'?'amber':hb==='stalled'?'red':hb==='active'?'cyan':'muted';
+        return `<button class="sb-mesh" style="border-left-color:${m.color}" onclick="diveToWorkspace('${m.id}','chat','')">
+          <span class="dot ${dc}"></span><span class="name">${esc(m.name)}</span>
+          <span class="micro">${m.nodes.length || ''}</span>
+        </button>`;
+      }).join('')}
+    </div>
+  `;
+}
+
+function renderProtoBar() {
+  const v = VARIANTS.find(x => x.key === state.variant) || VARIANTS[0];
+  document.getElementById('variant-label').textContent = `${v.key} · ${v.name}`;
+  const s = fleetStats();
+  document.getElementById('proto-state').innerHTML =
+    `step=<b>${state.liveStepIdx}/${LIVE_STEPS.length}</b> · needs=<b>${s.needsYouNodes}</b> · stalled=<b>${s.stalledNodes}</b> · active=<b>${s.activeNodes}</b>`;
+}
+
+function render() {
+  const snap = captureFocus();
+  const prevScroll = document.getElementById('rollup-scroll')?.scrollTop;
+  renderTitlebar();
+  renderSidebar();
+  document.getElementById('stage').innerHTML = state.shellMode === 'workspace' ? renderWorkspaceMock() : renderSplitDesk();
+  if (prevScroll != null) {
+    const rs = document.getElementById('rollup-scroll');
+    if (rs) rs.scrollTop = prevScroll;
+  }
+  renderProtoBar();
+  restoreFocus(snap);
+}
+
+document.getElementById('prev-variant').addEventListener('click', () => cycleVariant(-1));
+document.getElementById('next-variant').addEventListener('click', () => cycleVariant(1));
+window.addEventListener('keydown', (e) => {
+  const tag = (document.activeElement?.tagName || '').toLowerCase();
+  if (tag === 'input' || tag === 'textarea' || document.activeElement?.isContentEditable) return;
+  if (e.key === 'ArrowLeft') { e.preventDefault(); cycleVariant(-1); }
+  if (e.key === 'ArrowRight') { e.preventDefault(); cycleVariant(1); }
+});
+
+syncUrlVariant();
+render();
+</script>
+</body>
+</html>
