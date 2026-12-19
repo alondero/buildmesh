@@ -86,18 +86,24 @@ pub(super) fn sweep_holds(runs: &[db::ActiveCircuitRun]) {
     });
 }
 
+pub(super) const OPERATOR_START_NOW_KEY: &str = "operator.admit_now";
+pub(super) const OPERATOR_RESUMED_KEY: &str = "operator.resumed";
+
+pub(super) fn operator_start_now(active: &db::ActiveCircuitRun) -> bool {
+    crate::db::circuit::context_store::StoredContext::of_column(&active.run.context_json)
+        .get(OPERATOR_START_NOW_KEY)
+        == Some("1")
+}
+
+pub(super) fn operator_directed(active: &db::ActiveCircuitRun) -> bool {
+    let stored =
+        crate::db::circuit::context_store::StoredContext::of_column(&active.run.context_json);
+    stored.get(OPERATOR_START_NOW_KEY) == Some("1") || stored.get(OPERATOR_RESUMED_KEY) == Some("1")
+}
+
 /// Issue #1467 admission gate. Returns `true` if a fresh `pending` run
 /// on this mesh should fire its `Triggered` event this pass.
 ///
-/// Semantics:
-///   * The mesh-level cap (`meshes.circuit_run_capacity`, default 2)
-///     counts **admitted** runs (`running`/`paused`). Deliberately
-///     excludes `pending` — counting pending would self-deadlock (every
-///     pending run's count read would see itself + peers, so
-///     `count < cap` is always false and no run ever admits). See
-///     `db::count_active_circuit_runs`'s doc for the full rationale.
-///     Every admitted run holds one slot regardless of how many agent
-///     nodes its blueprint fans out to.
 ///   * A `running` or `paused` run always passes the gate (it's already
 ///     been admitted; the legacy `set_circuit_run_state` flow doesn't
 ///     reject its target here).
@@ -113,6 +119,10 @@ pub(super) fn sweep_holds(runs: &[db::ActiveCircuitRun]) {
 /// retried.
 pub(super) fn may_admit_run(active: &db::ActiveCircuitRun, mesh: &crate::models::Mesh) -> bool {
     let state = RunState::from_db_str(&active.run.state);
+    if state == RunState::Pending && operator_start_now(active) {
+        forget_hold(active.run.id);
+        return true;
+    }
     let mut observed_count = None;
     let admitted = may_admit_run_with(state, mesh.circuit_run_capacity, || {
         let active_runs = match db::count_active_circuit_runs(active.run.mesh_id) {

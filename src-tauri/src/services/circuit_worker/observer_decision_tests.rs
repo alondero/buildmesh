@@ -15,7 +15,7 @@ use crate::circuit::model::{CircuitEdge, CircuitNode, EdgeCondition, StepOutcome
 use crate::circuit::stepper::{Capacity, Effect};
 
 #[test]
-fn admission_preserves_supplied_queue_order_and_paused_reservations() {
+fn admission_preserves_supplied_queue_order_and_paused_cleanup() {
     let mut pending = [
         view(spawn(), RunState::Pending, StepStatus::Queued, None),
         view(spawn(), RunState::Pending, StepStatus::Queued, None),
@@ -33,7 +33,7 @@ fn admission_preserves_supplied_queue_order_and_paused_reservations() {
             condition: EdgeCondition::Always,
         });
     }
-    let mut admitted = 1; // A paused run retains one Mesh slot.
+    let mut admitted = 1;
     let mut started = Vec::new();
     for run in &mut pending {
         if may_admit_run_with(run.state, 2, || Some(admitted)) {
@@ -70,6 +70,39 @@ fn admission_preserves_supplied_queue_order_and_paused_reservations() {
             "admitted runs need no count read"
         )));
     }
+}
+
+#[test]
+fn resumed_pending_run_enters_running_without_resetting_its_preserved_steps() {
+    let mut run = view(spawn(), RunState::Pending, StepStatus::Running, Some(42));
+    run.graph.nodes.push(CircuitNode {
+        id: "trigger".into(),
+        kind: CircuitNodeKind::Manual,
+    });
+    run.graph.edges.push(CircuitEdge {
+        from: "trigger".into(),
+        to: "step".into(),
+        condition: EdgeCondition::Always,
+    });
+    run.steps.push(StepView {
+        node_id: "trigger".into(),
+        status: StepStatus::Completed,
+        outcome: Some(StepOutcome::Completed),
+        error: None,
+        agent_node_id: None,
+        attempt: 1,
+    });
+    run.context.set("operator.resumed", "1");
+    let preserved = run.step("step").unwrap().clone();
+    let transition = advance(&mut run, &CircuitEvent::Triggered);
+    assert_eq!(run.state, RunState::Running);
+    assert!(transition.run_state_changed);
+    assert_eq!(run.step("trigger").unwrap().status, StepStatus::Completed);
+    assert_eq!(
+        run.step("step").unwrap(),
+        &preserved,
+        "a resumed queued run keeps its in-flight step, agent and attempt"
+    );
 }
 
 #[test]

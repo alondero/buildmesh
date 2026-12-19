@@ -75,6 +75,7 @@ import {
   reorderCircuitQueue,
   queueCircuitPrompt,
   resumeCircuitRun,
+  startCircuitRunNow,
   continueCircuitReview,
   setCircuitEnabled,
   triggerCircuitNow,
@@ -85,7 +86,7 @@ import {
 } from '../../lib/tauri';
 import { recordedLabel } from '../Circuits/runIdentity';
 import { parseRunContext } from '../Circuits/runStepPresentation';
-import { isTerminalRunState } from '../Circuits/circuitVocabulary';
+import { isTerminalRunState, pendingRunBind } from '../Circuits/circuitVocabulary';
 import { parseGraph } from '../Circuits/circuitGraphModel';
 import {
   countCircuitRunAttention,
@@ -223,6 +224,7 @@ function SortableQueueRow({
   meshRunCapacity,
   meshActiveRuns,
   waitReason,
+  onStartNow,
   onMove,
   onCancel,
 }: {
@@ -235,6 +237,7 @@ function SortableQueueRow({
   meshRunCapacity: number;
   meshActiveRuns: number;
   waitReason?: string;
+  onStartNow: (runId: number) => void;
   onMove: (runId: number, direction: 'up' | 'down' | 'top' | 'bottom') => void;
   onCancel: (runId: number) => void;
 }) {
@@ -246,6 +249,9 @@ function SortableQueueRow({
     transition,
     opacity: isDragging ? 0.5 : 1,
   };
+  const context = parseRunContext(entry.run.context_json);
+  const resumed = context['operator.resumed'] === '1';
+  const canStartNow = pendingRunBind(meshRunCapacity, meshActiveRuns) !== null;
   return (
     <li
       ref={setNodeRef}
@@ -280,8 +286,17 @@ function SortableQueueRow({
           {entry.queue_rank}
         </span>
         <span className="text-micro text-text-primary break-words min-w-0 flex-1">
-          {recordedLabel(parseRunContext(entry.run.context_json)) ?? entry.circuit_name}
+          {recordedLabel(context) ?? entry.circuit_name}
         </span>
+        {resumed && (
+          <span
+            className="text-micro rounded-sm bg-accent-cyan/10 px-1 py-0.5 text-accent-cyan shrink-0"
+            title="This run was paused and will continue when a run slot is free."
+            data-testid={`queue-resumed-${entry.run.id}`}
+          >
+            Resumed
+          </span>
+        )}
       </div>
       <div className="mt-1 flex flex-wrap items-center gap-1 pl-4">
         <button
@@ -324,6 +339,19 @@ function SortableQueueRow({
         >
           ⤓
         </button>
+        {canStartNow && (
+          <button
+            type="button"
+            onClick={() => onStartNow(entry.run.id)}
+            disabled={busy}
+            aria-label={`Start run ${entry.run.id} now`}
+            title="Start this queued run now, even over the mesh run limit or while the circuit is disabled"
+            data-testid={`queue-start-now-${entry.run.id}`}
+            className="min-h-[24px] px-1.5 py-0.5 text-micro rounded-md text-accent-cyan hover:bg-accent-cyan/10 disabled:opacity-40"
+          >
+            Start now
+          </button>
+        )}
         <button
           type="button"
           onClick={() => onCancel(entry.run.id)}
@@ -415,6 +443,19 @@ export function CircuitsProbeTab() {
   );
   const annotatedRows = useMemo(() => annotateCircuitRows(rows), [rows]);
   const meshActiveRuns = useMemo(() => countActiveRuns(allRuns), [allRuns]);
+  const runningRuns = useMemo(() => rows.flatMap(({ circuit, runs }) => runs
+    .filter(({ run }) => run.state === 'running')
+    .map(({ run }) => {
+      const context = parseRunContext(run.context_json);
+      return {
+        id: run.id,
+        circuitName: circuit.name,
+        label: recordedLabel(context) ?? circuit.name,
+        manual: context['operator.admit_now'] === '1',
+      };
+    })), [rows]);
+  const manualRunCount = useMemo(() => runningRuns.filter((run) => run.manual).length, [runningRuns]);
+  const overCapacityCount = Math.max(0, meshActiveRuns - meshRunCapacity);
   // The stuck reading is a function of wall-clock time, not of the payload:
   // a run that stops moving sends no event when it crosses the threshold,
   // so the snapshot is re-judged against a clock of its own (issue #2831).
@@ -1018,7 +1059,7 @@ export function CircuitsProbeTab() {
         {view === 'manage' && <section className="p-3 border-b border-border-subtle space-y-3">
           <h3 className="text-micro font-semibold text-text-primary">Run capacity</h3>
           {meshRow && <CircuitRunCapacity key={activeMeshId} meshId={activeMeshId} capacity={meshRunCapacity} />}
-          <p className="text-micro text-text-secondary">Paused runs still count toward run capacity. Disabling a circuit stops new automatic runs; work already in progress continues.</p>
+          <p className="text-micro text-text-secondary">Paused runs release their run slot; their live agents still count toward the app-wide Circuit agent pool. Resume returns a paused run to the queue. Start now can admit a queued run over the mesh limit. Disabling a circuit stops new automatic runs; work already in progress continues.</p>
           <details><summary className="cursor-pointer text-micro text-accent-cyan min-h-[24px]">Create a circuit</summary>
       <CircuitCreateForm
         busy={busy}
@@ -1095,6 +1136,9 @@ export function CircuitsProbeTab() {
           {meshActiveRuns < meshRunCapacity && <p className="mt-2 text-micro text-text-secondary">
             {meshRunCapacity - meshActiveRuns} available · {queue.length === 0 ? 'Waiting for work' : queueWaits[String(queue[0].run.id)] ? `Last checked: ${queueWaitText(queueWaits[String(queue[0].run.id)])}` : 'Checking admission for queued work'}
           </p>}
+          {overCapacityCount > 0 && <p className="mt-2 text-micro text-status-warning break-words" data-testid="run-slots-over-capacity">
+            {meshActiveRuns} running / {meshRunCapacity} configured — {overCapacityCount} over capacity{manualRunCount > 0 ? ` (${manualRunCount} started manually)` : ''}. New queued runs wait until running drops below {meshRunCapacity}.
+          </p>}
           {activityStats.activeCount > 1 && <details className="mt-2 text-micro text-text-secondary">
             <summary className="cursor-pointer min-h-[24px]">Run actions</summary>
           <button
@@ -1127,6 +1171,31 @@ export function CircuitsProbeTab() {
           </section>
         )}
         {view === 'queue' && queue.length === 0 && <EmptyState label="Queue is empty" hint="Runs waiting to start will appear here." />}
+        {view === 'queue' && queue.length > 0 && pendingRunBind(meshRunCapacity, meshActiveRuns) !== null && (
+          <section className="mx-2 mt-2 rounded-md border border-status-warning/30 bg-status-warning/5 p-2" data-testid="queue-slot-holders">
+            <h3 className="text-micro font-semibold text-text-primary">Run slots are full</h3>
+            <p className="mt-0.5 text-micro text-text-secondary break-words">
+              {meshActiveRuns} / {meshRunCapacity} running. Pause a run to free its slot, or use Start now on a queued run to admit it over the limit.
+            </p>
+            {runningRuns.length > 0 && <ul className="mt-1 flex flex-col gap-1">
+              {runningRuns.map((run) => (
+                <li key={run.id} className="flex flex-wrap items-center justify-between gap-1 text-micro text-text-secondary">
+                  <span className="min-w-0 break-words">{run.label} · {run.circuitName} · Run #{run.id}</span>
+                  <button
+                    type="button"
+                    onClick={() => runAction(() => pauseCircuitRun(run.id))}
+                    disabled={busy}
+                    aria-label={`Pause run ${run.id} to free a run slot`}
+                    data-testid={`queue-holder-pause-${run.id}`}
+                    className="min-h-[24px] px-1.5 py-0.5 rounded-md text-accent-cyan hover:bg-accent-cyan/10 disabled:opacity-40"
+                  >
+                    Pause
+                  </button>
+                </li>
+              ))}
+            </ul>}
+          </section>
+        )}
         {view === 'queue' && queue.length > 0 && (
           <section className="border-b border-border-subtle p-2" data-testid="circuit-queue">
             <div className="flex items-baseline justify-between gap-2 mb-1.5">
@@ -1148,6 +1217,7 @@ export function CircuitsProbeTab() {
                       onToggleSelected={() => toggleQueueSelected(entry.run.id)}
                       meshRunCapacity={meshRunCapacity}
                       meshActiveRuns={meshActiveRuns}
+                      onStartNow={(runId) => runAction(() => startCircuitRunNow(runId))}
                       onMove={handleQueueMove}
                       onCancel={(runId) => runAction(() => cancelCircuitRun(runId))}
                     />

@@ -41,6 +41,7 @@ pub use catalog::{
 };
 pub use operator::{
     approve_step, pause_run, push_step, record_outcome, recover_run, resume_run, set_round_limit,
+    start_run_now,
 };
 pub use prompts::queue_prompt;
 pub use review::{continue_review, start_review};

@@ -7,7 +7,7 @@ import { useUIStore } from '../../src/stores/uiStore';
 import { useMeshStore } from '../../src/stores/meshStore';
 import { NodeCard } from '../../src/components/AgentNodeView/NodeCard';
 import { CircuitRunOverview } from '../../src/components/Circuits/CircuitRunOverview';
-import { continueCircuitReview, setCircuitReviewRoundLimit } from '../../src/lib/tauri/circuit';
+import { continueCircuitReview, setCircuitReviewRoundLimit, startCircuitRunNow } from '../../src/lib/tauri/circuit';
 import { reviewContinuation } from './helpers/reviewContinuation';
 import { circuitRunOverview, pushCircuitStep } from '../../src/lib/tauri/circuitEvidence';
 import { approveCircuitStep, cancelCircuitRun, pauseCircuitRun, resumeCircuitRun } from '../../src/lib/tauri';
@@ -57,6 +57,7 @@ vi.mock('../../src/lib/tauri/circuit', async (importOriginal) => ({
   ...await importOriginal<typeof import('../../src/lib/tauri/circuit')>(),
   setCircuitReviewRoundLimit: vi.fn(),
   continueCircuitReview: vi.fn(),
+  startCircuitRunNow: vi.fn(() => Promise.resolve()),
 }));
 
 const node = (id: number, overrides: Partial<AgentNode> = {}): AgentNode => ({
@@ -130,6 +131,7 @@ beforeEach(() => {
   useMeshStore.setState({ selectedMeshId: 1 });
   vi.mocked(continueCircuitReview).mockReset();
   vi.mocked(setCircuitReviewRoundLimit).mockReset();
+  vi.mocked(startCircuitRunNow).mockClear();
   vi.mocked(circuitRunOverview).mockReset();
   vi.mocked(pushCircuitStep).mockReset();
   disposeUtility.mockClear();
@@ -595,6 +597,20 @@ describe('Overview panel', () => {
     expect(cancelCircuitRun).not.toHaveBeenCalled();
     fireEvent.click(screen.getByTestId('run-overview-cancel-confirm'));
     await waitFor(() => expect(cancelCircuitRun).toHaveBeenCalledWith(10));
+  });
+
+  it('offers Start now on a queued run instead of Pause or Cancel', async () => {
+    const queued = overview();
+    queued.run.state = 'pending';
+    queued.steps = [];
+    const onChanged = vi.fn();
+    render(<CircuitRunOverview overview={queued} error={null} onChanged={onChanged}
+      onRefresh={vi.fn()} onOpenAgent={vi.fn()} agentName={() => null} />);
+    expect(screen.queryByRole('button', { name: 'Pause' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Cancel/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Start now' }));
+    await waitFor(() => expect(startCircuitRunNow).toHaveBeenCalledWith(10));
+    await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1));
   });
 
   it('asks for approval on a blocked step and approves that step', async () => {

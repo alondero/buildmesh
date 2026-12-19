@@ -30,13 +30,13 @@ import type { NodeIdentity } from '../../lib/nodeIdentity';
 import type { CircuitNodeKind } from '../../types/generated/CircuitNodeKind';
 import type { StepPushOutcome } from '../../types/generated/StepPushOutcome';
 import { approveCircuitStep, cancelCircuitRun, pauseCircuitRun, resumeCircuitRun } from '../../lib/tauri';
+import { continueCircuitReview, setCircuitReviewRoundLimit, startCircuitRunNow } from '../../lib/tauri/circuit';
 import { pushCircuitStep } from '../../lib/tauri/circuitEvidence';
 import { formatError } from '../../lib/errorUtils';
 import { useUIStore } from '../../stores/uiStore';
 import { useMeshStore } from '../../stores/meshStore';
 import { LiveRunDuration } from '../Probe/CircuitRunCard';
 import { CircuitEvidenceHistory } from './CircuitEvidenceHistory';
-import { continueCircuitReview, setCircuitReviewRoundLimit } from '../../lib/tauri/circuit';
 import { ReviewExtension } from './ReviewExtension';
 import { ReviewRoundLimit } from './ReviewRoundLimit';
 import { RunNextSteps, runNeedsNextSteps } from './RunNextStepsPanel';
@@ -168,23 +168,38 @@ export function CircuitRunOverview({ overview, error, onRefresh, onChanged, onOp
               {runStateLabel(run.state)}
             </span>
             <span className="min-w-0 break-words text-text-secondary">{overview.circuit_name}</span>
-            {live && (
+            {(live || run.state === 'pending') && (
               <span className="ml-auto flex flex-wrap items-center gap-1">
+                {run.state === 'pending' && (
+                  <button type="button" disabled={busy}
+                    title="Start this queued run now instead of waiting for admission, including over the mesh run limit or while the circuit is disabled"
+                    data-testid="run-overview-start-now"
+                    onClick={() => void act(() => startCircuitRunNow(run.id))}
+                    className="inline-flex h-6 items-center rounded-md border border-accent-cyan/40 bg-accent-cyan/15 text-accent-cyan hover:bg-accent-cyan/25 disabled:opacity-40 px-2 text-meta font-medium">
+                    Start now
+                  </button>
+                )}
                 {run.state === 'running' && (
-                  <button type="button" disabled={busy} onClick={() => void act(() => pauseCircuitRun(run.id))} className={GHOST_BUTTON}>
+                  <button type="button" disabled={busy}
+                    title="Stop advancing and release this run's mesh slot for queued work"
+                    onClick={() => void act(() => pauseCircuitRun(run.id))} className={GHOST_BUTTON}>
                     Pause
                   </button>
                 )}
                 {run.state === 'paused' && (
-                  <button type="button" disabled={busy} onClick={() => void act(() => resumeCircuitRun(run.id))}
+                  <button type="button" disabled={busy}
+                    title="Return this run to the queue; it continues when a run slot is free"
+                    onClick={() => void act(() => resumeCircuitRun(run.id))}
                     className="inline-flex h-6 items-center rounded-md border border-transparent bg-accent-cyan/80 text-on-accent-cyan hover:bg-accent-cyan active:bg-accent-blue disabled:bg-bg-card-hover disabled:text-text-muted px-2 text-meta font-medium">
                     Resume
                   </button>
                 )}
-                <button type="button" disabled={busy || confirmCancel} onClick={() => setConfirmCancel(true)}
-                  className="inline-flex h-6 items-center rounded-md px-2 text-meta text-status-error hover:bg-status-error/10 disabled:opacity-40">
-                  Cancel…
-                </button>
+                {live && (
+                  <button type="button" disabled={busy || confirmCancel} onClick={() => setConfirmCancel(true)}
+                    className="inline-flex h-6 items-center rounded-md px-2 text-meta text-status-error hover:bg-status-error/10 disabled:opacity-40">
+                    Cancel…
+                  </button>
+                )}
               </span>
             )}
           </div>
