@@ -264,7 +264,7 @@ function fullScopeLabel(scope: DerivedScope, soloNode: AgentNode | null, meshes:
       text: name,
       detail: name,
       tooltip: scope.viewMode === 'chat'
-        ? `Mesh Chat in ${name}. Choose another Mesh here.`
+        ? `Channel in ${name}. Choose another Mesh here.`
         : `Mesh scope: ${name} — ${nodeCount(scope.visibleNodeCount)} in this Mesh. Choose another Mesh here.`,
       Icon: MeshGlyph,
       meshScoped: true,

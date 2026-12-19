@@ -159,7 +159,7 @@ private fun BuildmeshShell(vm: BuildmeshViewModel, invitation: String, requested
                     val title = when (screen) {
                         "mesh" -> selectedMesh?.text("name") ?: "Mesh"
                         "node", "terminal", "changes", "diff", "pr" -> selected?.text("name") ?: "Agent Node"
-                        "chat" -> selectedMesh?.text("name") ?: "Chat"
+                        "chat" -> selectedMesh?.text("name") ?: "Channel"
                         "issues" -> "Issues"; "pulls" -> "Pull requests"; "archive" -> "Archive"; "capture" -> "New task"
                         "connection" -> "Settings"; "usage" -> "Usage"; "jump" -> "Jump"; else -> "Buildmesh"
                     }
@@ -491,7 +491,7 @@ private fun MeshWork(
             }
             item {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = { openMesh(meshId, "chat") }) { Text("Chat") }
+                    TextButton(onClick = { openMesh(meshId, "chat") }) { Text("Channel") }
                     TextButton(onClick = { openMesh(meshId, "pulls") }) { Text("Pull requests") }
                     TextButton(onClick = { openMesh(meshId, "issues") }) { Text("Issues") }
                     TextButton(onClick = { openMesh(meshId, "archive") }) { Text("Archive") }

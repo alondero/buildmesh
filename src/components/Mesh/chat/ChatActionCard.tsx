@@ -38,7 +38,7 @@ const STANDING: Record<Standing, { label: string; chip: string; note?: string }>
   interrupted: { label: 'Interrupted', chip: amberChip, note: 'Buildmesh closed while this was running. Check what happened before asking again.' },
   succeeded: { label: 'Done', chip: `${chipBase} bg-accent-green/10 text-status-success-strong ring-accent-green/30` },
   partial: { label: 'Partly done', chip: amberChip },
-  failed: { label: 'Failed', chip: `${chipBase} bg-status-error/10 text-status-error ring-status-error/30` },
+  failed: { label: 'Failed', chip: `${chipBase} bg-status-error/10 text-status-error-strong ring-status-error/30` },
   cancelled: { label: 'Cancelled', chip: neutralChip, note: 'Nothing was changed.' },
 };
 
@@ -64,7 +64,7 @@ function Result({ result, nodeKnown }: { result: RoomActionResult; nodeKnown: (n
   return <li className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-label">
     {label}
     {result.note && <span className="break-words text-meta text-text-secondary">{result.note}</span>}
-    {result.error && <span className="break-words text-meta text-status-error">Failed: {result.error}</span>}
+    {result.error && <span className="break-words text-meta text-status-error-strong">Failed: {result.error}</span>}
   </li>;
 }
 
@@ -90,7 +90,7 @@ export function ChatActionCard({ message, action, decisions, nodeKnown, time }: 
         <span className="ml-auto shrink-0">{time}</span>
       </div>
       {shown.note && <p className="mt-1 text-meta text-text-secondary">{shown.note}</p>}
-      {action.error && <p role="alert" className="mt-1 break-words text-meta text-status-error">{action.error}</p>}
+      {action.error && <p role="alert" className="mt-1 break-words text-meta text-status-error-strong">{action.error}</p>}
       {action.results.length > 0 && <ul aria-label="Result" className="mt-2 grid gap-1">
         {action.results.map((result, index) => <Result key={`${index}-${result.label}`} result={result} nodeKnown={nodeKnown} />)}
       </ul>}

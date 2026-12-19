@@ -195,6 +195,7 @@ describe('light theme token coverage (#734)', () => {
     'status-warning-strong',
     'status-warning-bg',
     'status-error',
+    'status-error-strong',
     'status-error-bg',
     'status-idle',
     'status-idle-bg',
@@ -260,5 +261,19 @@ describe('status token layering (#741)', () => {
   it('light --color-status-idle-bg is the 10% wash of the idle hue', () => {
     expect(readLightToken('status-idle-bg')).toBe('rgba(71, 85, 105, 0.10)');
     expect(readLightToken('status-running-bg')).toBe('rgba(8, 145, 178, 0.10)');
+  });
+});
+
+describe('error text on light surfaces (#3300)', () => {
+  it.each([
+    ['bg-base', LIGHT_BG_BASE],
+    ['bg-surface', LIGHT_BG_SURFACE],
+    ['bg-card', LIGHT_BG_CARD],
+  ])('status-error-strong clears AA body contrast on %s', (_name, surface) => {
+    expect(contrastRatio(readLightToken('status-error-strong'), surface)).toBeGreaterThanOrEqual(AA_BODY_THRESHOLD);
+  });
+
+  it('the graphic status-error step is under AA body contrast on bg-card, which is why text uses the strong step', () => {
+    expect(contrastRatio(readLightToken('status-error'), LIGHT_BG_CARD)).toBeLessThan(AA_BODY_THRESHOLD);
   });
 });

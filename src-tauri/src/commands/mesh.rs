@@ -429,7 +429,9 @@ pub async fn delete_mesh(mesh_id: i64) -> Result<(), String> {
     // dir as a Repository and walks the admin gitdir). Calling it inline
     // on the async runtime pins a Tokio worker thread for the full
     // duration (#642.4 / #1380).
-    crate::commands::run_blocking("delete_mesh", move || delete_mesh_inner(mesh_id)).await
+    crate::commands::run_blocking("delete_mesh", move || delete_mesh_inner(mesh_id)).await?;
+    crate::services::relay::reset();
+    Ok(())
 }
 
 /// Update a mesh's layout preference

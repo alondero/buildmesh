@@ -49,6 +49,7 @@ For backend responsibility ownership, see the
 | Coordinator API, LAN/VPN exposure | [remote-access.md](development/remote-access.md) | `src-tauri/src/http/`, `src-tauri/src/coordinator/` |
 | State recovery: snapshot, export, integrity, restore | [state-recovery.md](development/state-recovery.md) | `src-tauri/src/services/state_recovery/` |
 | Rust conventions: DB, threading, caches, guards, wire types | [rust-conventions.md](development/rust-conventions.md) | `src-tauri/src/db/`, `src-tauri/src/commands/`, `src/types/generated/` |
+| Relay: cross-Mesh stream, Fleet Rollup, read cursors, Shell Mode | [relay.md](development/relay.md) | `src-tauri/src/services/{relay,relay_rollup}.rs`, `src-tauri/src/db/relay.rs`, `src/components/Relay/`, `src/stores/relayStore.ts` |
 | Mobile client | [mobile.md](development/mobile.md) | `src/mobile/`, `src-tauri/src/http/routes/` |
 
 Supporting detail that is a current contract rather than architecture: the

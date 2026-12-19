@@ -177,4 +177,16 @@ describe('Companion local failures', () => {
       { provider: 'Companion', message: 'listen failed', severity: 'error', read: false },
     ]);
   });
+
+  it('yields to the Relay composer, which shows the running task itself', () => {
+    useCompanionStore.setState({ task: task() });
+    useUIStore.setState({ shellMode: 'workspace' });
+    const { unmount } = render(<CompanionPill />);
+    expect(screen.getByRole('button', { name: 'Cancel Companion task' })).toBeTruthy();
+    unmount();
+    useUIStore.setState({ shellMode: 'relay' });
+    render(<CompanionPill />);
+    expect(screen.queryByRole('button', { name: 'Cancel Companion task' })).toBeNull();
+    useUIStore.setState({ shellMode: 'workspace' });
+  });
 });

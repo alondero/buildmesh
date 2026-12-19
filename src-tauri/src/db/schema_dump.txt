@@ -78,6 +78,14 @@ index:idx_mesh_room_messages_mesh_at
 CREATE INDEX idx_mesh_room_messages_mesh_at
         ON mesh_room_messages(mesh_id, at, id)
 
+index:idx_relay_messages_at
+CREATE INDEX idx_relay_messages_at
+        ON relay_messages(at, id)
+
+index:idx_relay_messages_open
+CREATE INDEX idx_relay_messages_open
+        ON relay_messages(category, node_id) WHERE resolved_at IS NULL
+
 index:idx_warm_worktrees_mesh_status_created
 CREATE INDEX idx_warm_worktrees_mesh_status_created
             ON warm_worktrees(mesh_id, status, created_at)
@@ -415,6 +423,37 @@ CREATE TABLE pending_worktree_removals (
             notified_error TEXT,
             notified_at INTEGER NOT NULL DEFAULT 0
         )
+
+table:relay_messages
+CREATE TABLE relay_messages (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        message_id TEXT NOT NULL UNIQUE,
+        category TEXT NOT NULL,
+        mesh_id INTEGER,
+        source_message_id TEXT,
+        resolved_at INTEGER,
+        author TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        text TEXT NOT NULL,
+        at INTEGER NOT NULL,
+        node_id INTEGER,
+        recipient TEXT,
+        recipient_node_id INTEGER,
+        receipt TEXT,
+        event TEXT,
+        status TEXT,
+        choices TEXT,
+        request_key TEXT,
+        pr TEXT,
+        circuit TEXT,
+        action TEXT
+    )
+
+table:relay_read_cursors
+CREATE TABLE relay_read_cursors (
+        scope TEXT PRIMARY KEY,
+        read_at INTEGER NOT NULL
+    )
 
 table:warm_worktrees
 CREATE TABLE warm_worktrees (

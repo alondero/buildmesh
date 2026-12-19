@@ -76,6 +76,7 @@ pub mod mesh_properties;
 pub mod mesh_room;
 pub mod mesh_setup;
 pub mod node_usage;
+pub mod relay;
 pub mod semantic_turns;
 pub mod warm_pool;
 pub mod worktree_env;
@@ -90,6 +91,7 @@ pub use drive::*;
 pub use error::DbError;
 pub use mesh::*;
 pub use mesh_room::*;
+pub use relay::*;
 pub use semantic_turns::*;
 pub use warm_pool::*;
 

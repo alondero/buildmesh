@@ -14,6 +14,7 @@ programs for you.
 - [Resize panes with the keyboard](#resize-panes-with-the-keyboard)
 - [Open tools from the title bar](#open-tools-from-the-title-bar)
 - [Coordinate agents with Companion](#coordinate-agents-with-companion)
+- [Relay](#relay)
 - [See which scope you are looking at](#see-which-scope-you-are-looking-at)
 - [Find agents that need attention](#find-agents-that-need-attention)
 - [Configure Autopilot Circuits](#configure-autopilot-circuits)
@@ -402,10 +403,10 @@ its saved session when available. **Discovered sessions** scans CLI history
 for the explicitly selected repository. The highlighted button is the view you
 are in, and each view has its own **Refresh**.
 
-## Mesh chat
+## Mesh Channel
 
-Choose **Mesh Chat** from the title bar's view selector, or use the speech
-bubble beside a Mesh in the sidebar. Chat fills the same workspace as Mesh Grid:
+Choose **Channel** from the title bar's view selector, or use the speech
+bubble beside a Mesh in the sidebar. The Channel fills the same workspace as Mesh Grid:
 the header, transcript and composer use the workspace's full width rather than
 a centered narrow column. Select another Mesh in the sidebar or title bar to
 switch conversations. Choose **Mesh Grid** or open an Agent Node to return to
@@ -637,6 +638,96 @@ readable in the notifications history (the bell) after it fades.
 already provisioning a node finishes before cancellation settles. Completed
 spawns remain visible and are not rolled back. Tasks are single-intent and
 in-memory: closing the app ends the task, and only one task can run at once.
+
+## Relay
+
+Relay shows every Mesh at once. Use it to see which agents are waiting on you,
+which have gone quiet, and what finished, without opening each Mesh.
+
+Open it with **Relay** in the title bar, `Ctrl+Alt+R` (`⌘⌥R` on macOS), or
+**Switch to Relay** in the command field. **Workspace** takes you back to the
+terminals. Buildmesh reopens in whichever one you left it in.
+
+When agents are waiting, the **Relay** button shows an amber number: how many
+nodes need you. It shows nothing when none do. In a narrower window the
+**Relay | Workspace** pair folds to a single **Relay** button, then to an
+icon; selecting it again returns to Workspace.
+
+### The Fleet Rollup
+
+The left side is the Fleet Rollup. It shows only the groups that have something
+in them, so with nothing waiting you see just your active Meshes:
+
+| Part | What is in it |
+|---|---|
+| **Needs You** | Nodes that asked a question, want a permission or wait for input, and Circuit Runs that paused for you. Oldest first. |
+| **Stalled / At risk** | A running node with no activity for 20 minutes (**Quiet**), or one that failed three times in a row (**Error loop**). |
+| **Active Meshes** | Meshes with a running node or a running Circuit Run, with their nodes and unread Channel count. |
+| **Quiet Meshes** | Every other Mesh, folded into one line. Select it to see the names. |
+
+Select **Digest** on a Mesh for its last 24 hours: finished turns, merged and
+opened pull requests, questions, failures and Circuit outcomes. The digest does
+not count commits. **Summarize** under the digest writes a request to Companion
+in the composer for you to send.
+
+The rollup is built from what Buildmesh already knows. It does not ask a model
+anything, so keeping it open uses no tokens.
+
+### The stream
+
+The right side lists the events worth an interruption: questions, blocked
+Circuit Runs, failures, merged pull requests, Circuit outcomes, check-ins, and
+your conversation with Companion. Ordinary progress stays in each Mesh's
+Channel. Use **All**, **Needs You**, **Outcomes** and **Companion** to narrow
+it.
+
+An answered question stays in the stream marked **resolved**, and leaves
+**Needs You** at once.
+
+### Write in Relay
+
+As you type, a line under the composer says where the message will go.
+
+| You type | What happens |
+|---|---|
+| Plain text | Companion answers across every Mesh. |
+| `@mesh` and a message | Companion answers for that Mesh. |
+| `@mesh/node` and a message | The message goes straight to that node, and is copied to the Mesh's Channel. The node's next reply appears in Relay. |
+| `/open @mesh` or `/open @mesh/node` | Opens the Mesh or node in Workspace. |
+| `/channel @mesh` | Opens the Mesh's Channel. |
+| `/spawn @mesh` and an optional prompt | Opens the spawn dialog for that Mesh. |
+| `/workspace` | Returns to Workspace. |
+| `/help` | Lists these commands. |
+
+Type `@` to pick a Mesh or node from a list. To write an `@` that addresses
+nobody, type `\@`. You can name up to 32 nodes in one message.
+
+Selecting an offered answer on a Needs You card writes it into the composer.
+Nothing is sent until you press **Send**.
+
+After Relay takes you into a Mesh, **Back to Relay** in the title bar returns
+you.
+
+### Let Companion act across Meshes
+
+Companion in Relay can propose the same actions as in a Channel, across more
+than one Mesh. Each proposal is a card that lists every target as
+`mesh / node` and waits for **Confirm**. If a node has gone by the time you
+confirm, the card skips it, says why, and ends **Partly done**.
+
+Companion runs one task at a time. If you send while it is working, Relay says
+so and offers **Cancel & send**. Messages to a node are not affected.
+
+### Limits
+
+- The 20-minute and three-error thresholds are fixed.
+- After Buildmesh restarts, the count of errors in a row starts again from
+  zero, and a node's reply to a message you sent before the restart appears only in
+  its Channel.
+- Read state for Relay and each Channel is kept on the desktop, so it is the
+  same on every window. The Android app does not show Relay yet.
+- If Relay says it could not load, select **Retry**. If it keeps failing, see
+  [Get help and report a problem](#get-help-and-report-a-problem).
 
 ## See which scope you are looking at
 

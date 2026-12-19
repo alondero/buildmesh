@@ -111,7 +111,7 @@ Return exactly one JSON object per turn, no code fences:
 {"tool":"list_github_issues","mesh_id":1}, {"tool":"list_github_prs","mesh_id":1},
 Issues accept optional state (open/closed/all), label and limit. PRs accept state (open/closed) and limit. Lists default to open; limit is 1..1000.
 {"tool":"get_circuit_summary","mesh_id":1},
-{"tool":"get_room_report","mesh_id":1,"window":"today"} (computed from the Mesh's chat record: every node's status, open questions, pull requests opened and merged, and Circuit Run outcomes; window is hour, today or day and defaults to today; quote its counts as they are),
+{"tool":"get_room_report","mesh_id":1,"window":"today"} (computed from the Mesh's Channel record: every node's status, open questions, pull requests opened and merged, and Circuit Run outcomes; window is hour, today or day and defaults to today; quote its counts as they are),
 Actions. Each of these shows the user exactly what will happen and waits for their decision before anything changes:
 {"tool":"create_github_issue","mesh_id":1,"title":"...","body":"Markdown","labels":["bug"]} (labels optional and must already exist),
 {"tool":"comment_on_github_issue","mesh_id":1,"issue_number":123,"body":"Markdown"},
@@ -355,7 +355,7 @@ async fn dispatch(
     if *cancel.borrow() {
         return Err("Task cancelled".into());
     }
-    match effects::plan(call, id, spawns, limit).await? {
+    match effects::plan_for(call, id, spawns, limit, mesh_id.is_none()).await? {
         Plan::Read(call) => read(app, state, id, index, call)
             .await
             .map(ToolOutcome::Done),

@@ -804,7 +804,7 @@ and the removal of its `known-flakes.json` entry. The deferred-discovery
 sibling tests take the same event synchronization instead of polling.
 
 The three flakes recorded in #3182 are the same owner rule in three shapes.
-The Mesh Chat verify-smoke spec typed its reply with `pressSequentially`:
+The Mesh Channel verify-smoke spec typed its reply with `pressSequentially`:
 one character at a time into a composer whose every keystroke
 re-renders it, so under load a character could land after the rest
 (`Use the existing parser.` arrived as `se the existing parser.U`). The

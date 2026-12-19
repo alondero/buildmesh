@@ -150,14 +150,14 @@ async function raiseQuestion(page: Page) {
   }, { nodes: nodesWithQuestion, lifecycle, message: recorded });
 }
 
-test('Mesh Chat fills the canvas and keeps messages with the selected mesh across reloads', async ({ page }, testInfo) => {
+test('Mesh Channel fills the canvas and keeps messages with the selected mesh across reloads', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.addInitScript(buildInitScript(roomFixtures));
   await installRoomMock(page);
   await page.goto('/');
   const workspace = page.getByTestId('terminal-workspace');
   const grid = workspace.getByTestId('grid-scroll-viewport');
-  const chat = workspace.getByRole('region', { name: 'Mesh Chat' });
+  const chat = workspace.getByRole('region', { name: 'Mesh Channel' });
   const viewSelector = page.getByTestId('view-selector');
   const sidebarMesh = (id: number) => page.locator('#mesh-item-name-' + id);
   await expect(grid).toBeVisible();
@@ -165,7 +165,7 @@ test('Mesh Chat fills the canvas and keeps messages with the selected mesh acros
   await page.getByTestId('view-selector-mode-chat').click();
   await expect(chat.getByRole('button', { name: 'Choose mesh' })).toBeVisible();
   await page.getByTestId('scope-picker-mesh-1').click();
-  await expect(viewSelector).toHaveAttribute('aria-label', 'Mesh Chat · buildmesh');
+  await expect(viewSelector).toHaveAttribute('aria-label', 'Channel · buildmesh');
   await expect(sidebarMesh(1)).toHaveAttribute('aria-current', 'true');
   await expect(grid).toHaveCount(0);
   expect(await chat.boundingBox()).toEqual(await workspace.boundingBox());
@@ -173,7 +173,7 @@ test('Mesh Chat fills the canvas and keeps messages with the selected mesh acros
   await expect(log.getByText('fix-terminal-blank', { exact: true })).toBeVisible();
   await expect(log.getByText('diff-panel-refactor', { exact: true })).toBeVisible();
   await sidebarMesh(2).click();
-  await expect(viewSelector).toHaveAttribute('aria-label', 'Mesh Chat · playground');
+  await expect(viewSelector).toHaveAttribute('aria-label', 'Channel · playground');
   await expect(page.getByRole('log').getByText('scratch', { exact: true }).first()).toBeVisible();
   await raiseQuestion(page);
   await expect(page.getByRole('log')).not.toContainText('Which parser');
@@ -232,7 +232,7 @@ test('Mesh Chat fills the canvas and keeps messages with the selected mesh acros
   await chat.screenshot({ path: testInfo.outputPath('mesh-chat.png') });
   await sidebarMesh(2).click();
   await page.reload();
-  await expect(viewSelector).toHaveAttribute('aria-label', 'Mesh Chat · playground');
+  await expect(viewSelector).toHaveAttribute('aria-label', 'Channel · playground');
   await expect(page.getByRole('log', { name: 'playground messages' })).not.toContainText('parser');
   await sidebarMesh(1).click();
   await expect(log).toContainText('Parser work assigned.');
@@ -249,8 +249,8 @@ test('sending from Needs you or Pull requests keeps the sent message and reply i
   await page.addInitScript(buildInitScript(roomFixtures));
   await installRoomMock(page);
   await page.goto('/');
-  await page.getByRole('button', { name: 'Open mesh chat for buildmesh', exact: true }).click();
-  const chat = page.getByTestId('terminal-workspace').getByRole('region', { name: 'Mesh Chat' });
+  await page.getByRole('button', { name: 'Open the Channel for buildmesh', exact: true }).click();
+  const chat = page.getByTestId('terminal-workspace').getByRole('region', { name: 'Mesh Channel' });
   const log = page.getByRole('log', { name: 'buildmesh messages' });
   const input = page.getByRole('textbox', { name: 'Message', exact: true });
   await raiseQuestion(page);
@@ -278,12 +278,12 @@ test('sending from Needs you or Pull requests keeps the sent message and reply i
   await expect(log).toContainText('Parser work assigned.');
 });
 
-test('clicking a node name in Mesh Chat opens that node in Single view', async ({ page }) => {
+test('clicking a node name in the Mesh Channel opens that node in Single view', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.addInitScript(buildInitScript(roomFixtures));
   await installRoomMock(page);
   await page.goto('/');
-  await page.getByRole('button', { name: 'Open mesh chat for buildmesh', exact: true }).click();
+  await page.getByRole('button', { name: 'Open the Channel for buildmesh', exact: true }).click();
   const log = page.getByRole('log', { name: 'buildmesh messages' });
   const author = log.getByRole('button', { name: 'diff-panel-refactor', exact: true }).first();
   await expect(author).toBeVisible();
@@ -292,14 +292,14 @@ test('clicking a node name in Mesh Chat opens that node in Single view', async (
 
   await expect(page.getByTestId('view-selector')).toHaveAttribute('aria-label', 'Single · diff-panel-refactor · buildmesh');
   await expect(page.locator('[data-node-card-id="2"]')).toBeVisible();
-  await expect(page.getByRole('region', { name: 'Mesh Chat' })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Mesh Channel' })).toHaveCount(0);
 });
 
 test('a delayed node rejection and a new transcript stay with their room', async ({ page }) => {
   await page.addInitScript(buildInitScript(roomFixtures));
   await installRoomMock(page, { delayMs: 500, failNodeId: 2, failTarget: 'diff-panel-refactor', failMessage: 'Node disconnected' });
   await page.goto('/');
-  const openChat = page.getByRole('button', { name: 'Open mesh chat for buildmesh', exact: true });
+  const openChat = page.getByRole('button', { name: 'Open the Channel for buildmesh', exact: true });
   await openChat.click();
   await expect(openChat).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('textbox', { name: 'Message', exact: true }).fill('@diff-panel-refactor Keep this draft');
@@ -330,7 +330,7 @@ test('a project file diff opens over Chat and returns to the same conversation',
   }));
   await installRoomMock(page);
   await page.goto('/');
-  await page.getByRole('button', { name: 'Open mesh chat for buildmesh', exact: true }).click();
+  await page.getByRole('button', { name: 'Open the Channel for buildmesh', exact: true }).click();
   const workspace = page.getByTestId('terminal-workspace');
   const input = workspace.getByRole('textbox', { name: 'Message', exact: true });
   await input.fill('Review the parser');

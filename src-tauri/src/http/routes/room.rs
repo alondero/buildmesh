@@ -18,6 +18,19 @@ pub struct RoomSendRequest {
 
 pub async fn list(req: &ParsedRequest) -> Response {
     let mesh_id = req.id0();
+    if let Some(after) = req.query_param("after") {
+        let Ok(after) = after.parse::<i64>() else {
+            return Response::json_error("400 Bad Request", "`after` must be a whole number.");
+        };
+        return match crate::blocking::run_blocking_typed("http_mesh_room_page", move || {
+            crate::services::relay::channel_page(mesh_id, after)
+        })
+        .await
+        {
+            Ok(page) => serialized_or_500("200 OK", &page),
+            Err(error) => failure(&error),
+        };
+    }
     match crate::blocking::run_blocking_typed("http_mesh_room_list", move || {
         mesh_room::list(mesh_id)
     })

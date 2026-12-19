@@ -610,6 +610,8 @@ describe('indexCommands (issue #1410 §1)', () => {
       'view-chat',
       'view-pinned',
       'view-all',
+      'shell-relay',
+      'shell-workspace',
       'open-settings',
       'open-remote-access',
       'show-cheatsheet',

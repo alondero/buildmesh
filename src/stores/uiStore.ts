@@ -7,12 +7,15 @@ import type { ProbeTab } from '../lib/probeContext';
 import { rememberProbeSubview, restoredProbeSubview } from '../lib/probeGroups';
 import { pushProbeWorkingSet, EMPTY_PROBE_WORKING_SET, type ProbeWorkingSet } from '../lib/probeWorkingSet';
 import type { HelpSupportFocus } from '../lib/helpSupport';
+import { readNavigationSnapshot } from '../lib/navigationSnapshot';
 
 export type AppSettingsTab = 'general' | 'providers' | 'harnesses' | 'autopilot' | 'prompts' | 'remote';
 
 export type ProjectSettingsView = 'general' | 'agents' | 'commands' | 'worktrees';
 
 export type ViewMode = 'single' | 'mesh' | 'chat' | 'pinned' | 'all';
+
+export type ShellMode = 'workspace' | 'relay';
 
 export type OmnibarMode = 'files' | 'commands';
 
@@ -246,6 +249,12 @@ interface UIState extends GridControls {
   setDragTargetNodeId: (nodeId: number | null) => void;
 
   viewMode: ViewMode;
+  shellMode: ShellMode;
+  cameFromRelay: boolean;
+  relaySidebarOpen: boolean;
+  setShellMode: (mode: ShellMode) => void;
+  diveFromRelay: () => void;
+  toggleRelaySidebar: () => void;
   lastNonSingleMode: GridViewMode;
   setViewMode: (mode: ViewMode) => void;
   exitSingleMode: () => void;
@@ -430,6 +439,26 @@ export const useUIStore = create<UIState>((set, get) => {
     },
 
     viewMode: initialViewMode,
+    shellMode: readNavigationSnapshot()?.shellMode ?? 'workspace',
+    cameFromRelay: false,
+    relaySidebarOpen: false,
+
+    setShellMode: (mode) => {
+      if (get().shellMode === mode) {
+        if (get().cameFromRelay) set({ cameFromRelay: false });
+        return;
+      }
+      set({ shellMode: mode, cameFromRelay: false, relaySidebarOpen: false });
+      bumpRendererActivity('view_switch');
+    },
+
+    diveFromRelay: () => {
+      if (get().shellMode !== 'relay') return;
+      set({ shellMode: 'workspace', cameFromRelay: true, relaySidebarOpen: false });
+      bumpRendererActivity('view_switch');
+    },
+
+    toggleRelaySidebar: () => set(state => ({ relaySidebarOpen: !state.relaySidebarOpen })),
     lastNonSingleMode: initialViewMode === 'single' ? 'all' : initialViewMode === 'chat' ? 'mesh' : initialViewMode,
 
     setViewMode: (mode) => {

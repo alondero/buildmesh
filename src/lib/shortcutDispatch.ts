@@ -234,6 +234,21 @@ export const SHORTCUT_ACTIONS: readonly ShortcutActionSpec[] = [
     },
   },
   {
+    action: 'toggle-relay',
+    accelerator: () => 'CommandOrControl+Alt+R',
+    guards: { rate: { kind: 'cooldown', ms: COOLDOWN_MS } },
+    run: () => {
+      const ui = useUIStore.getState();
+      ui.setShellMode(ui.shellMode === 'relay' ? 'workspace' : 'relay');
+    },
+    catalog: {
+      group: 'app',
+      description: 'Switch between Relay and Workspace (Back to Relay)',
+      winKey: 'Ctrl+Alt+R',
+      macKey: '⌘+⌥+R',
+    },
+  },
+  {
     action: 'open-omnibar',
     accelerator: mac => (mac ? 'CommandOrControl+K' : 'CommandOrControl+Shift+K'),
     run: () => { useUIStore.getState().toggleOmnibar('files'); },

@@ -1,5 +1,15 @@
 use super::*;
 
+impl CompanionState {
+    pub(crate) fn start(
+        &self,
+        prompt: String,
+        mesh_id: Option<i64>,
+    ) -> Result<(CompanionTask, watch::Receiver<bool>), String> {
+        self.start_on(prompt, mesh_id, false)
+    }
+}
+
 #[test]
 fn one_task_owns_the_runner_until_it_finishes_even_after_cancel() {
     let state = CompanionState::default();
@@ -728,7 +738,7 @@ fn changes_the_mesh(tool: &tools::Tool) -> bool {
 
 async fn planned(call: &serde_json::Value) -> effects::Plan {
     let tool: tools::Tool = serde_json::from_value(call.clone()).unwrap();
-    effects::plan(tool, "task-1", &tools::SpawnLedger::default(), 5)
+    effects::plan_for(tool, "task-1", &tools::SpawnLedger::default(), 5, false)
         .await
         .unwrap_or_else(|error| panic!("{call}: {error}"))
 }
@@ -896,7 +906,7 @@ async fn a_message_to_several_nodes_carries_exactly_the_confirmed_recipients() {
     ] {
         let tool: tools::Tool = serde_json::from_value(refused.clone()).unwrap();
         assert!(
-            effects::plan(tool, "task-1", &tools::SpawnLedger::default(), 5)
+            effects::plan_for(tool, "task-1", &tools::SpawnLedger::default(), 5, false)
                 .await
                 .is_err(),
             "{refused}"
@@ -1153,4 +1163,116 @@ fn a_long_draft_still_fits_in_the_room() {
 fn the_catalog_does_not_promise_that_a_failure_changed_nothing() {
     assert!(!tools::CATALOG.contains("Failed means it did not happen"));
     assert!(tools::CATALOG.contains("ask before trying again"));
+}
+
+async fn cross_mesh_plan(call: &serde_json::Value) -> actions::Planned {
+    let tool: tools::Tool = serde_json::from_value(call.clone()).unwrap();
+    match effects::plan_for(tool, "task-1", &tools::SpawnLedger::default(), 5, true)
+        .await
+        .unwrap()
+    {
+        effects::Plan::Act(action) => *action,
+        effects::Plan::Read(_) => panic!("{call} changes a Mesh"),
+    }
+}
+
+fn detail<'a>(card: &'a crate::models::RoomAction, label: &str) -> &'a str {
+    card.fields
+        .iter()
+        .find(|field| field.label == label)
+        .map(|field| field.value.as_str())
+        .unwrap_or_else(|| panic!("the card has no {label} row: {:?}", card.fields))
+}
+
+#[tokio::test]
+async fn a_cross_mesh_card_names_every_target_as_mesh_and_node() {
+    let _db = crate::db::test_support::isolated();
+    let api = crate::db::create_mesh("api", "C:/cross-api").unwrap().id;
+    let web = crate::db::create_mesh("web", "C:/cross-web").unwrap().id;
+    let first = node(api, "fix-login");
+    let second = node(web, "fix-login");
+
+    let message = cross_mesh_plan(
+        &serde_json::json!({"tool":"message_nodes","node_ids":[first, second],"text":"Rebase"}),
+    )
+    .await;
+    assert_eq!(
+        detail(&message.card, "Recipients"),
+        "api / fix-login, web / fix-login"
+    );
+    let actions::Mutation::MessageNodes { recipients, .. } = &message.mutation else {
+        panic!("the plan is a message")
+    };
+    assert_eq!(
+        recipients
+            .iter()
+            .map(|r| (r.mesh_id, r.name.as_str()))
+            .collect::<Vec<_>>(),
+        [(api, "api / fix-login"), (web, "web / fix-login")]
+    );
+
+    let stop =
+        cross_mesh_plan(&serde_json::json!({"tool":"terminate_nodes","node_ids":[first, second]}))
+            .await;
+    assert_eq!(
+        detail(&stop.card, "Nodes"),
+        format!("{first}: api / fix-login (C:/node)\n{second}: web / fix-login (C:/node)")
+    );
+
+    let inside_one_mesh =
+        planned(&serde_json::json!({"tool":"message_nodes","node_ids":[first],"text":"Rebase"}))
+            .await;
+    let effects::Plan::Act(inside) = inside_one_mesh else {
+        panic!("a message changes the Mesh")
+    };
+    assert_eq!(detail(&inside.card, "Recipients"), "fix-login");
+}
+
+#[tokio::test]
+async fn a_target_that_vanished_after_confirmation_is_skipped_and_the_rest_are_partly_done() {
+    use crate::models::RoomActionState::{Partial, Proposed, Running};
+    let _db = crate::db::test_support::isolated();
+    let api = crate::db::create_mesh("api", "C:/stale-api").unwrap().id;
+    let kept = node(api, "kept");
+    let gone = node(api, "gone");
+    crate::db::write_conn()
+        .execute("DELETE FROM agent_nodes WHERE id = ?1", [gone])
+        .unwrap();
+
+    assert_eq!(effects::stale_target(kept, "api / kept").await, None);
+    let skipped = effects::stale_target(gone, "api / gone")
+        .await
+        .expect("a deleted node is skipped");
+    assert_eq!(skipped.label, "api / gone");
+    assert_eq!(skipped.error.as_deref(), Some(effects::STALE_TARGET));
+
+    let gate = ScriptedGate::answering(Ok(()), false);
+    let outcome = actions::confirm_then(&gate, proposal(), |_| async move {
+        Ok(vec![result("api / kept", None), skipped])
+    })
+    .await;
+    let actions::ToolOutcome::Done(value) = outcome else {
+        panic!("the valid target still went ahead")
+    };
+    assert_eq!(value["status"], "partial");
+    assert_eq!(value["results"][1]["error"], effects::STALE_TARGET);
+    assert_eq!(gate.states(), [Proposed, Running, Partial]);
+    let card = gate.cards.lock().unwrap().last().cloned().unwrap();
+    assert!(actions::card_text(&card).starts_with("Partly done: "));
+}
+
+#[test]
+fn relay_brief_tells_companion_it_spans_every_mesh_and_what_it_was_given() {
+    let brief = runner::relay_brief();
+    for expected in [
+        "every Mesh",
+        "Fleet Rollup",
+        "mesh / [name]",
+        "never walk every Mesh",
+    ] {
+        assert!(
+            brief.contains(expected),
+            "the brief mentions {expected}: {brief}"
+        );
+    }
 }

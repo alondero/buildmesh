@@ -79,7 +79,7 @@ export interface ViewModeSegment {
 export const VIEW_MODE_SEGMENTS: ViewModeSegment[] = [
   { mode: 'single', label: 'Single', Icon: SingleIcon },
   { mode: 'mesh', label: 'Mesh Grid', Icon: MeshGridIcon },
-  { mode: 'chat', label: 'Mesh Chat', Icon: MeshChatIcon },
+  { mode: 'chat', label: 'Channel', Icon: MeshChatIcon },
   { mode: 'pinned', label: 'Pinned', Icon: PinnedIcon },
   { mode: 'all', label: 'All Nodes', Icon: AllNodesIcon },
 ];

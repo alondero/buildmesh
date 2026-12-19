@@ -8,6 +8,7 @@ import {
   loadRoom, markRoomRead, openPullRequests, postMessage, unreadCount, updateComposer, useMeshRooms, useUnreadCount, watchMeshRooms,
   type RoomMessage,
 } from '../../src/stores/meshRoomStore';
+import { refreshUnread, resetRelayStoreForTests, watchRelay } from '../../src/stores/relayStore';
 import { resetPathInvalidatedCacheForTests } from '../../src/lib/pathInvalidatedCache';
 import { useAgentNodeStore } from '../../src/stores/agentNodeStore';
 import { useUIStore } from '../../src/stores/uiStore';
@@ -37,6 +38,28 @@ const room = vi.hoisted(() => {
     state.backend ? state.backend.listen(event, handler) : Promise.resolve(() => {}));
   return state;
 });
+const relay = vi.hoisted(() => {
+  const cursors = new Map<number, number>();
+  const newsworthy = (message: { id: string; kind: string; event?: string }) =>
+    message.kind !== 'user' && message.event !== 'status' && !(message.id.startsWith('status/') && !message.id.endsWith('/awaiting_input'));
+  return {
+    cursors,
+    relayMarkRead: vi.fn(async (readAt: number, meshId?: number) => {
+      if (meshId !== undefined) cursors.set(meshId, Math.max(cursors.get(meshId) ?? 0, readAt));
+    }),
+    relayUnread: vi.fn(async () => ({
+      relay: 0,
+      meshes: await Promise.all([...cursors].map(async ([meshId, readAt]) => ({
+        meshId,
+        readAt,
+        unread: ((await room.backend?.listRoomMessages(meshId)) ?? []).filter(m => m.at > readAt && newsworthy(m)).length,
+      }))),
+    })),
+    relayStream: vi.fn(async () => ({ messages: [], latestSeq: 0 })),
+    relayRollup: vi.fn(async () => ({ generatedAt: 0, needsYou: [], stalled: [], active: [], idle: [], relayUnread: 0 })),
+  };
+});
+vi.mock('../../src/lib/tauri/relay', () => relay);
 vi.mock('../../src/lib/tauri/meshRoom', () => ({
   listRoomMessages: room.listRoomMessages,
   postRoomMessage: room.postRoomMessage,
@@ -85,7 +108,9 @@ let backend: FakeRoomBackend;
 let stopWatching: (() => void) | undefined;
 
 function watch() {
-  stopWatching = watchMeshRooms();
+  const stopRooms = watchMeshRooms();
+  const stopRelay = watchRelay();
+  stopWatching = () => { stopRooms(); stopRelay(); };
 }
 
 afterEach(() => {
@@ -127,6 +152,9 @@ beforeEach(() => {
   room.postRoomMessage.mockClear();
   room.sendRoomMessage.mockClear();
   room.listen.mockClear();
+  relay.cursors.clear();
+  relay.relayMarkRead.mockClear();
+  resetRelayStoreForTests();
   github.getOpenPrForNode.mockReset().mockResolvedValue({ pr: null, remote_state: 'github' });
   github.getRepoPulls.mockReset().mockResolvedValue({ items: [], completeness: { complete: true, reason: null }, next_cursor: null });
   github.getGitHubUrlForMesh.mockReset().mockResolvedValue(REPO);
@@ -155,6 +183,7 @@ const openCard = (nodeId: number, number: number, at: number, draft = false): Ro
 describe('room events', () => {
   it('leaves an observed status change to the desktop recorder and records one it has no observation for', async () => {
     watch();
+    loadRoom(1);
     act(() => seedAgentNodes(nodes({ 3: { status: 'awaiting_input', lifecycle: question(3, '2026-12-14T10:00:00Z') } })));
     await waitFor(() => expect(roomMessages().find(m => m.nodeId === 2)).toMatchObject({ event: 'status', status: 'running', text: 'Running' }));
     expect(roomMessages().some(m => m.nodeId === 3 && m.status === 'awaiting_input')).toBe(false);
@@ -206,11 +235,11 @@ describe('room events', () => {
     expect(listCircuitsWithRuns).not.toHaveBeenCalled();
   });
 
-  it('counts a node\'s finished turn in the sidebar while the chat is closed', async () => {
+  it('counts a node\'s finished turn in the sidebar from the shared cursor, without fetching the Channel', async () => {
     markRoomRead(1, 1000);
     const { result } = renderHook(() => useUnreadCount(1));
     watch();
-    await waitFor(() => expect(room.listRoomMessages).toHaveBeenCalledWith(1));
+    await waitFor(() => expect(relay.relayUnread).toHaveBeenCalled());
     expect(result.current).toBe(0);
     await act(async () => {
       await backend.postRoomMessage(1, { id: 'transcript/2/5000', at: 5000, author: 'fix-terminal-blank', nodeId: 2, kind: 'node',
@@ -218,9 +247,10 @@ describe('room events', () => {
       await backend.postRoomMessage(1, openCard(3, 44, 6000), true, []);
     });
     await waitFor(() => expect(result.current).toBe(2));
+    expect(room.listRoomMessages).not.toHaveBeenCalled();
 
     render(<MeshChat />);
-    expect(within(log()).getByText('Repainted the terminal.')).toBeTruthy();
+    expect(await within(log()).findByText('Repainted the terminal.')).toBeTruthy();
     expect(within(log()).getByTestId('chat-pr-open-44')).toBeTruthy();
   });
 
@@ -237,11 +267,36 @@ describe('room events', () => {
     expect(unreadCount(messages, 40)).toBe(0);
   });
 
-  it('never moves the read marker backwards and keeps it across a restart', () => {
+  it('never moves the read marker backwards and stores it on the desktop backend', () => {
     markRoomRead(1, 500);
     markRoomRead(1, 200);
     expect(useMeshRooms.getState().readAt[1]).toBe(500);
-    expect(JSON.parse(localStorage.getItem('buildmesh.mesh-chat.read.v1') ?? '{}')).toEqual({ 1: 500 });
+    expect(relay.relayMarkRead.mock.calls).toEqual([[500, 1]]);
+    expect(localStorage.getItem('buildmesh.mesh-chat.read.v1')).toBeNull();
+  });
+
+  it('moves read markers saved by an older build to the backend once', async () => {
+    localStorage.setItem('buildmesh.mesh-chat.read.v1', JSON.stringify({ 1: 700 }));
+    watch();
+    await waitFor(() => expect(relay.relayMarkRead).toHaveBeenCalledWith(700, 1));
+    await waitFor(() => expect(localStorage.getItem('buildmesh.mesh-chat.read.v1')).toBeNull());
+  });
+
+  it('keeps read markers saved by an older build until the backend has taken them', async () => {
+    localStorage.setItem('buildmesh.mesh-chat.read.v1', JSON.stringify({ 7: 800 }));
+    relay.relayMarkRead.mockRejectedValueOnce(new Error('Relay is offline'));
+    watch();
+    await waitFor(() => expect(relay.relayMarkRead).toHaveBeenCalledWith(800, 7));
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(localStorage.getItem('buildmesh.mesh-chat.read.v1')).toBe(JSON.stringify({ 7: 800 }));
+  });
+
+  it('adopts a read marker another device advanced', async () => {
+    markRoomRead(1, 500);
+    relay.cursors.set(1, 900);
+    watch();
+    await refreshUnread();
+    expect(useMeshRooms.getState().readAt[1]).toBe(900);
   });
 });
 
@@ -573,8 +628,11 @@ describe('catching up', () => {
     markRoomRead(1, 1000);
     await postMessage(1, { id: 'saved', at: 2000, author: 'fix-terminal-blank', nodeId: 2, kind: 'node', text: 'While you were out' });
     useMeshRooms.setState({ rooms: {} });
+    room.listRoomMessages.mockClear();
     const { result } = renderHook(() => useUnreadCount(1));
-    await waitFor(() => expect(result.current).toBe(1));
+    await act(async () => { await refreshUnread(); });
+    expect(result.current).toBe(1);
+    expect(room.listRoomMessages).not.toHaveBeenCalled();
   });
 
   it('leaves a room unread when the user leaves while scrolled up', async () => {
@@ -843,5 +901,19 @@ describe('Companion quick asks', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Conversation with fix-terminal-blank' }));
     expect(screen.queryByRole('group', { name: 'Ask Companion' })).toBeNull();
     expect(useAgentNodeStore.getState().nodesById[2]).toBeTruthy();
+  });
+});
+
+describe('startup at fleet scale', () => {
+  it('does not fetch a Channel until it is opened, then back-fills that Mesh\'s node status', async () => {
+    watch();
+    await waitFor(() => expect(relay.relayUnread).toHaveBeenCalled());
+    expect(room.listRoomMessages).not.toHaveBeenCalled();
+    expect(room.postRoomMessage).not.toHaveBeenCalled();
+
+    loadRoom(1);
+
+    await waitFor(() => expect(roomMessages().find(m => m.nodeId === 2)).toMatchObject({ event: 'status', status: 'running' }));
+    expect(room.listRoomMessages).toHaveBeenCalledTimes(1);
   });
 });

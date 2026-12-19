@@ -361,6 +361,7 @@ pub(crate) enum AlwaysStep {
     EnsureCircuitRunArtifacts,
     EnsureAgentNodeUsage,
     EnsureMeshRoom,
+    EnsureRelay,
 }
 
 // `pub(crate)` so the migration tests reset the exact flag a migration reads: a
@@ -1288,6 +1289,7 @@ const ALWAYS_STEPS: &[AlwaysStep] = &[
     AlwaysStep::EnsureCircuitRunArtifacts,
     AlwaysStep::EnsureAgentNodeUsage,
     AlwaysStep::EnsureMeshRoom,
+    AlwaysStep::EnsureRelay,
 ];
 
 // The runner: evolve_to.
@@ -2022,6 +2024,9 @@ fn run_always(conn: &Connection, step: AlwaysStep) -> SqlResult<()> {
             if !column_present(conn, "mesh_room_messages", "action")? {
                 conn.execute("ALTER TABLE mesh_room_messages ADD COLUMN action TEXT", [])?;
             }
+        }
+        AlwaysStep::EnsureRelay => {
+            conn.execute_batch(crate::db::relay::RELAY_DDL)?;
         }
     }
     Ok(())

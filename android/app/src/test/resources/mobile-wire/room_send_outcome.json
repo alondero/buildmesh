@@ -7,6 +7,7 @@
     "mesh_id": 3,
     "navigation": null,
     "prompt": "Catch me up",
+    "relay": false,
     "response": null,
     "revision": 2,
     "status": "confirming",

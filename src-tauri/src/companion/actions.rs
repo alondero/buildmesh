@@ -47,6 +47,7 @@ pub enum Mutation {
     ReconfigureReviewers {
         node_ids: Vec<i64>,
         provider_route: String,
+        cross_mesh: bool,
     },
 }
 

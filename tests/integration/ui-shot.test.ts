@@ -227,7 +227,7 @@ describe('ui-shot mock mode', () => {
     }
   }, TEST_DEADLINE_MS);
 
-  it('fills the Mesh Chat workspace width with the transcript, header and composer', async () => {
+  it('fills the Mesh Channel workspace width with the transcript, header and composer', async () => {
     const folder = await mkdtemp(join(tmpdir(), 'buildmesh-ui-shot-mesh-chat-'));
     try {
       const port = await freePort();
@@ -238,18 +238,18 @@ describe('ui-shot mock mode', () => {
         '--serve',
         '--mock-url', `http://127.0.0.1:${port}`,
         '--steps', meshChatWidthSteps,
-        '--selector', 'section[aria-label="Mesh Chat"]',
+        '--selector', 'section[aria-label="Mesh Channel"]',
       ]);
 
       expect(result.code, result.stderr).toBe(0);
-      expect(result.stdout).toContain('PASS: Mesh Chat transcript, header and composer fill the workspace content width');
+      expect(result.stdout).toContain('PASS: Mesh Channel transcript, header and composer fill the workspace content width');
       expect((await stat(output)).size).toBeGreaterThan(0);
     } finally {
       await rm(folder, { recursive: true, force: true });
     }
   }, TEST_DEADLINE_MS);
 
-  it('lands a returning user in Mesh Chat: glance, roster, catch-up, answers and Companion', async () => {
+  it('lands a returning user in the Mesh Channel: glance, roster, catch-up, answers and Companion', async () => {
     const folder = await mkdtemp(join(tmpdir(), 'buildmesh-ui-shot-mesh-chat-landing-'));
     try {
       const port = await freePort();
@@ -260,11 +260,11 @@ describe('ui-shot mock mode', () => {
         '--serve',
         '--mock-url', `http://127.0.0.1:${port}`,
         '--steps', meshChatLandingSteps,
-        '--selector', 'section[aria-label="Mesh Chat"]',
+        '--selector', 'section[aria-label="Mesh Channel"]',
       ], WRAPPER_DEADLINE_MS, { MESH_CHAT_SHOT: 'full' });
 
       expect(result.code, result.stderr).toBe(0);
-      expect(result.stdout).toContain('PASS: Mesh Chat landing');
+      expect(result.stdout).toContain('PASS: Mesh Channel landing');
       expect((await stat(output)).size).toBeGreaterThan(0);
     } finally {
       await rm(folder, { recursive: true, force: true });

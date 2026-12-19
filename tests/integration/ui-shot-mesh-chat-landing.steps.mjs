@@ -157,8 +157,8 @@ export default async function ({ page }) {
   }));
   await page.addInitScript(scenario);
   await page.reload({ waitUntil: 'domcontentloaded' });
-  await page.getByRole('button', { name: 'Open mesh chat for buildmesh', exact: true }).click();
-  const chat = page.getByRole('region', { name: 'Mesh Chat' });
+  await page.getByRole('button', { name: 'Open the Channel for buildmesh', exact: true }).click();
+  const chat = page.getByRole('region', { name: 'Mesh Channel' });
   const log = page.getByRole('log', { name: 'buildmesh messages' });
   await log.waitFor();
 
@@ -238,5 +238,5 @@ export default async function ({ page }) {
   await chat.getByRole('group', { name: 'Ask Companion' }).getByRole('button', { name: 'Who needs me?' }).click();
   await log.getByText('Two nodes need you:').waitFor();
   assert.equal((await page.evaluate(() => window.__companionPrompts)).length, 1);
-  console.log('PASS: Mesh Chat landing — glance, roster, digest, merged cards, rich text, answer from chat, Companion quick ask');
+  console.log('PASS: Mesh Channel landing — glance, roster, digest, merged cards, rich text, answer from chat, Companion quick ask');
 }

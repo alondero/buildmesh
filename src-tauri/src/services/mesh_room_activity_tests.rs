@@ -955,3 +955,43 @@ async fn the_recorder_hears_lifecycle_and_circuit_events_from_the_shared_bus() {
     assert!(heard_turn, "the lifecycle event reached the recorder");
     assert!(heard_run, "the Circuit Run update reached the recorder");
 }
+
+fn node_in(mesh_id: i64, status: SessionStatus) -> AgentNode {
+    let mut node = node(mesh_id * 100, mesh_id, "worker");
+    node.status = status;
+    node
+}
+
+#[test]
+fn a_periodic_sweep_reads_only_meshes_with_live_work() {
+    let nodes = [
+        node_in(1, SessionStatus::Running),
+        node_in(2, SessionStatus::Idle),
+        node_in(3, SessionStatus::Completed),
+        node_in(4, SessionStatus::AwaitingInput),
+    ];
+    let all = [1, 2, 3, 4, 5, 6];
+
+    assert_eq!(sweep_scope(&nodes, &[6], &all, false), [1, 4, 6]);
+    assert_eq!(
+        sweep_scope(&nodes, &[6], &all, true),
+        all,
+        "the first sweep after a start catches every Mesh up"
+    );
+    assert_eq!(
+        sweep_scope(&nodes[1..3], &[], &all, false),
+        Vec::<i64>::new()
+    );
+}
+
+#[test]
+fn pull_request_feeds_are_fetched_only_for_live_nodes_and_open_cards() {
+    let nodes = [
+        node_in(1, SessionStatus::Running),
+        node_in(2, SessionStatus::Idle),
+        node_in(3, SessionStatus::Completed),
+    ];
+
+    assert_eq!(github_sweep_scope(&nodes, &[3, 9]), [1, 3, 9]);
+    assert_eq!(github_sweep_scope(&nodes[1..], &[]), Vec::<i64>::new());
+}

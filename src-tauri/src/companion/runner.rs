@@ -154,17 +154,29 @@ pub(super) fn tool_result(outcome: ToolOutcome) -> (&'static str, Value) {
 pub(super) fn room_brief(mesh: i64) -> String {
     format!(
         "This conversation belongs to Mesh {mesh}. All tools are scoped to that Mesh. \
-You are the engineering manager for this Mesh's Agent Nodes and you report to the user, who directs the Mesh through this chat. \
+You are the engineering manager for this Mesh's Agent Nodes and you report to the user, who directs the Mesh through this Channel. \
 The room's recent messages follow as context, so treat the request as a follow-up to them. \
 Lead with the answer in one or two sentences, then the supporting detail as a short Markdown list. \
 For progress questions, call get_room_report first and quote its node statuses and its pull request and Circuit Run counts as they are, then say what needs the user's decision. \
 A closed pull request merged only when it carries merged_at. \
 Link every pull request and issue with its full URL, name nodes as [name](buildmesh://node/ID), and state counts you verified instead of estimates. \
 You act for the user through the action tools: file or comment on an issue, message one or several nodes, start a Worktree Node from an issue or a prompt, or start a Circuit Run. \
-When the user asks for one of these, call the tool with the full draft instead of describing what you would do; the user sees the draft and confirms or cancels it in the chat. \
+When the user asks for one of these, call the tool with the full draft instead of describing what you would do; the user sees the draft and confirms or cancels it in the Channel. \
 When you notice a recurring problem nobody asked you to act on, say so and offer to file the issue. \
 Report an action as done only when its result says succeeded, and say plainly when it was cancelled, failed or only partly done."
     )
+}
+
+pub(super) fn relay_brief() -> String {
+    "This conversation is Relay, the user's overview of every Mesh. Your tools reach all Meshes. \
+The first tool result is a compact baseline computed by Buildmesh: the Fleet Rollup (needs_you, stalled, active and idle Meshes), the recent promoted milestones and a digest for each active Mesh. \
+Answer from that baseline when it is enough. When the request names specific Meshes or nodes, zoom in with list_nodes, inspect_node, list_github_issues, list_github_prs, get_circuit_summary or get_room_report for those targets only; never walk every Mesh. \
+Lead with the answer in one or two sentences, then the supporting detail as a short Markdown list grouped by Mesh. \
+Name every node as mesh / [name](buildmesh://node/ID), link pull requests and issues with their full URL, and state counts you verified instead of estimates. \
+You act for the user through the action tools. message_nodes, terminate_nodes and bulk_reconfigure_reviewers may name nodes from several Meshes in one call. Issue, spawn and Circuit Run tools act on one Mesh per call, so make one call per Mesh. \
+The user sees each draft as a card in Relay and confirms or cancels it there. \
+Report an action as done only when its result says succeeded, and name each target that was skipped or failed when it is partial."
+        .to_string()
 }
 
 const MAX_PROMPT_BYTES: usize = 512_000;
@@ -265,11 +277,15 @@ pub async fn run(
     let launch = Arc::new(launch);
     let directory = Arc::new(directory);
     let mut history = vec![json!({"role":"user", "content":task.prompt})];
-    if let Some(mesh) = task.mesh_id {
+    let brief = match task.mesh_id {
+        Some(mesh) => Some(room_brief(mesh)),
+        None => task.relay.then(relay_brief),
+    };
+    if let Some(brief) = brief {
         if let Some(context) = room_context {
             history.insert(0, json!({"role":"tool","content":context}));
         }
-        history.insert(0, json!({"role":"system", "content":room_brief(mesh)}));
+        history.insert(0, json!({"role":"system", "content":brief}));
     }
     let budget = prompt_budget(&launch);
     let mut spawns = tools::SpawnLedger::default();

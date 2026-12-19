@@ -8,8 +8,9 @@ pub(crate) fn start_companion_task(
     prompt: String,
     mesh_id: Option<i64>,
     room_context: Option<String>,
+    relay: bool,
 ) -> Result<CompanionTask, String> {
-    let (snapshot, cancel) = state.start(prompt, mesh_id)?;
+    let (snapshot, cancel) = state.start_on(prompt, mesh_id, relay)?;
     crate::services::mesh_room::record_companion_task(app, &snapshot);
     let app = app.clone();
     let owned = state.clone();
@@ -58,7 +59,22 @@ pub async fn companion_execute_prompt(
     {
         return Err("Room context too long".into());
     }
-    start_companion_task(&app, state.inner(), prompt, mesh_id, room_context)
+    start_companion_task(&app, state.inner(), prompt, mesh_id, room_context, false)
+}
+
+#[tauri::command]
+pub fn companion_open_in_relay(
+    app: AppHandle,
+    state: State<'_, CompanionState>,
+    task_id: String,
+) -> Result<(), String> {
+    let snapshot = state
+        .surface_in_relay(&task_id)
+        .or_else(|| state.snapshot().filter(|task| task.id == task_id))
+        .ok_or("Task no longer exists")?;
+    let _ = app.emit_ipc("companion://step", snapshot.clone());
+    crate::services::mesh_room::record_companion_task(&app, &snapshot);
+    Ok(())
 }
 
 #[tauri::command]

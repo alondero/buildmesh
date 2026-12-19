@@ -48,6 +48,9 @@ import type { StateSnapshot } from '../../src/types/generated/StateSnapshot';
 import type { StateIntegrityReport } from '../../src/types/generated/StateIntegrityReport';
 import type { PendingWorktreeRemoval } from '../../src/types/generated/PendingWorktreeRemoval';
 import type { MeshRow } from '../../src/types/generated/MeshRow';
+import type { FleetRollup } from '../../src/types/generated/FleetRollup';
+import type { RelayStreamPage } from '../../src/types/generated/RelayStreamPage';
+import type { RelayUnread } from '../../src/types/generated/RelayUnread';
 import type { MeshOverlapReport } from '../../src/types/generated/MeshOverlapReport';
 
 /** Fresh wire responses for each browser, checked by the root tsc gate. */
@@ -194,6 +197,17 @@ export function buildDefaultFixtures() {
     list_meshes: meshes,
     list_agent_nodes: agentNodes,
     list_saved_prompts: [] satisfies SavedPrompt[],
+    relay_stream: { messages: [], latestSeq: 0 } satisfies RelayStreamPage,
+    relay_unread: { relay: 0, meshes: [] } satisfies RelayUnread,
+    relay_mark_read: null,
+    relay_rollup: {
+      generatedAt: 0,
+      needsYou: [],
+      stalled: [],
+      active: [],
+      idle: meshes.map(mesh => ({ meshId: mesh.id, name: mesh.name, nodes: [], unread: 0 })),
+      relayUnread: 0,
+    } satisfies FleetRollup,
     get_default_provider: 'anthropic',
     get_mesh_worktree_environment: {
       setup_command: 'npm ci',

@@ -30,6 +30,7 @@ fn task(mesh_id: Option<i64>) -> CompanionTask {
         generation: 1,
         prompt: "Catch me up".to_string(),
         mesh_id,
+        relay: false,
         status: "running".to_string(),
         steps: vec!["Running list nodes".to_string()],
         confirmation: None,
@@ -256,6 +257,7 @@ fn a_companion_task_outside_every_mesh_writes_nothing() {
 #[test]
 fn a_delivery_the_room_could_not_record_is_still_a_delivery_for_companion() {
     let unrecorded = || Delivered {
+        name: "fix-login".to_string(),
         receipt: Some("Staged; press Enter to submit".to_string()),
         unrecorded: Some(("fix-login".to_string(), "disk full".to_string())),
     };
@@ -271,6 +273,7 @@ fn a_delivery_the_room_could_not_record_is_still_a_delivery_for_companion() {
         ))
     );
     let recorded = Delivered {
+        name: "fix-login".to_string(),
         receipt: Some("Staged; press Enter to submit".to_string()),
         unrecorded: None,
     };

@@ -135,7 +135,7 @@ export const INITIAL_POSITION: PrototypePosition = {
 export const VIEW_MODE_LABELS: Record<PrototypeViewMode, string> = {
   single: 'Single',
   mesh: 'Mesh Grid',
-  chat: 'Mesh Chat',
+  chat: 'Channel',
   pinned: 'Pinned',
   all: 'All Nodes',
 };
@@ -173,7 +173,7 @@ export function positionBaseLabel(position: NavigationLocation): string {
     return 'Single · no agent node';
   }
   if (position.viewMode === 'chat') {
-    return mesh ? `Mesh Chat · ${mesh.name}` : 'Mesh Chat · no mesh';
+    return mesh ? `Channel · ${mesh.name}` : 'Channel · no mesh';
   }
   if (position.viewMode === 'mesh') {
     return mesh ? `Mesh Grid · ${mesh.name}` : 'Mesh Grid · no mesh';
