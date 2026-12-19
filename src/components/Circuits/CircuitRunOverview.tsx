@@ -172,7 +172,7 @@ export function CircuitRunOverview({ overview, error, onRefresh, onChanged, onOp
               <span className="ml-auto flex flex-wrap items-center gap-1">
                 {run.state === 'pending' && (
                   <button type="button" disabled={busy}
-                    title="Admit this queued run now, even over the mesh run limit"
+                    title="Start this queued run now instead of waiting for admission, including over the mesh run limit or while the circuit is disabled"
                     data-testid="run-overview-start-now"
                     onClick={() => void act(() => startCircuitRunNow(run.id))}
                     className="inline-flex h-6 items-center rounded-md border border-accent-cyan/40 bg-accent-cyan/15 text-accent-cyan hover:bg-accent-cyan/25 disabled:opacity-40 px-2 text-meta font-medium">

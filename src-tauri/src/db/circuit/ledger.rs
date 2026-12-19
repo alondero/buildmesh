@@ -1842,7 +1842,6 @@ pub(crate) fn transition_circuit_run_state_inner(
     Ok(updated > 0)
 }
 
-/// Is this DB string a terminal run state? The three terminal values
 pub fn is_terminal_run_state(state: &str) -> bool {
     crate::circuit::stepper::RunState::from_db_str(state).is_terminal()
 }
@@ -2476,17 +2475,20 @@ pub fn clear_circuit_step_agent_node_by_agent_id(run_id: i64, agent_node_id: i64
 }
 // Concurrency counters — the inputs to the stepper's capacity snapshot.
 
-/// **Admitted** circuit runs on this mesh (issue #1467) — the input to
-///
-/// Why exclude `pending` — counting pending runs toward the cap would
-/// self-deadlock: on a mesh with 3 pending runs and cap=2, every
-/// pending run's count read sees itself + peers, so 3 < 2 = false and
-///
 /// One unit = one admitted run regardless of how many agent nodes the
 /// blueprint fans out to. This is the seam that fixes the two-overlap
 /// PR-review deadlock (issue #1355 / runs 3+4 of circuit 5) where the
 /// agent-node count saturated on the implementation agent and parked
 /// the reviewer step in `pending_slot` indefinitely.
+///
+///   * `running` holds capacity (an admitted run's steps may fan out to
+///     many agents; the run keeps its one slot regardless of fan-out).
+///   * `pending` does NOT count (not yet admitted; the gate is the
+///     admission decision).
+///   * Terminal runs (`completed`/`failed`) do NOT count: a terminal
+///     `commit_circuit_advance` transitions the row out of this set in a
+///     single `UPDATE`, and a repeated terminal signal is a no-op (so we
+///     never double-decrement capacity).
 pub fn count_active_circuit_runs(mesh_id: i64) -> SqlResult<i64> {
     let db = crate::db::read_conn()?;
     count_active_circuit_runs_inner(&db, mesh_id)
