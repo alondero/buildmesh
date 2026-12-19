@@ -166,13 +166,19 @@ export function reloadRelay(): Promise<void> {
   return loadRelay();
 }
 
-export function markChannelRead(meshId: number, at: number): void {
+export function markChannelRead(meshId: number, at: number): Promise<boolean> {
   const current = useRelayStore.getState().channelUnread[meshId];
-  if (current && current.readAt >= at) return;
+  if (current && current.readAt >= at) return Promise.resolve(true);
   useRelayStore.setState(state => ({
     channelUnread: { ...state.channelUnread, [meshId]: { unread: current?.unread ?? 0, readAt: at } },
   }));
-  void api.relayMarkRead(at, meshId).then(scheduleUnreadRefresh, () => undefined);
+  return api.relayMarkRead(at, meshId).then(
+    () => {
+      scheduleUnreadRefresh();
+      return true;
+    },
+    () => false,
+  );
 }
 
 export function markRelayRead(at: number = Date.now()): void {

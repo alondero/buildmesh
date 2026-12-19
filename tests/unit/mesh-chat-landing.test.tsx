@@ -279,7 +279,16 @@ describe('room events', () => {
     localStorage.setItem('buildmesh.mesh-chat.read.v1', JSON.stringify({ 1: 700 }));
     watch();
     await waitFor(() => expect(relay.relayMarkRead).toHaveBeenCalledWith(700, 1));
-    expect(localStorage.getItem('buildmesh.mesh-chat.read.v1')).toBeNull();
+    await waitFor(() => expect(localStorage.getItem('buildmesh.mesh-chat.read.v1')).toBeNull());
+  });
+
+  it('keeps read markers saved by an older build until the backend has taken them', async () => {
+    localStorage.setItem('buildmesh.mesh-chat.read.v1', JSON.stringify({ 7: 800 }));
+    relay.relayMarkRead.mockRejectedValueOnce(new Error('Relay is offline'));
+    watch();
+    await waitFor(() => expect(relay.relayMarkRead).toHaveBeenCalledWith(800, 7));
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(localStorage.getItem('buildmesh.mesh-chat.read.v1')).toBe(JSON.stringify({ 7: 800 }));
   });
 
   it('adopts a read marker another device advanced', async () => {

@@ -95,7 +95,7 @@ export function markRoomRead(meshId: number, at: number = Date.now()): void {
   const current = useMeshRooms.getState().readAt[meshId];
   if (current !== undefined && current >= at) return;
   useMeshRooms.setState({ readAt: { ...useMeshRooms.getState().readAt, [meshId]: at } });
-  markChannelRead(meshId, at);
+  void markChannelRead(meshId, at);
 }
 
 function adoptSharedReadCursors(): void {
@@ -110,9 +110,10 @@ function adoptSharedReadCursors(): void {
   if (next) useMeshRooms.setState({ readAt: next });
 }
 
-function moveLegacyReadCursors(): void {
-  const legacy = readNumberRecord(readAtKey);
-  for (const [id, at] of Object.entries(legacy)) markChannelRead(Number(id), at);
+async function moveLegacyReadCursors(): Promise<void> {
+  const legacy = Object.entries(readNumberRecord(readAtKey));
+  const stored = await Promise.all(legacy.map(([id, at]) => markChannelRead(Number(id), at)));
+  if (!stored.every(Boolean)) return;
   try {
     localStorage.removeItem(readAtKey);
   } catch {
@@ -390,7 +391,7 @@ export function watchMeshRooms() {
   reporting = true;
   for (const meshId of Object.keys(useMeshRooms.getState().rooms)) reportMeshNodes(Number(meshId));
   const nodes = useAgentNodeStore.subscribe((s, p) => watchNodes(s.nodesById, p.nodesById));
-  moveLegacyReadCursors();
+  void moveLegacyReadCursors();
   adoptSharedReadCursors();
   const cursors = useRelayStore.subscribe((s, p) => {
     if (s.channelUnread !== p.channelUnread) adoptSharedReadCursors();

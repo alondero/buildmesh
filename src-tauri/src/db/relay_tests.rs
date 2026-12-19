@@ -116,6 +116,21 @@ fn the_first_page_is_the_newest_rows_oldest_first() {
 }
 
 #[test]
+fn a_cursor_page_returns_every_row_after_the_cursor_whatever_the_limit() {
+    let _db = isolated();
+    for (id, at) in [("a", 100), ("b", 200), ("c", 300), ("d", 400)] {
+        record_relay_message(&entry(id, at, RelayCategory::CheckIn, Some(1)), false).unwrap();
+    }
+    let (all, _) = list_relay_messages(0, 50).unwrap();
+    let after_a = all[0].seq;
+
+    let (rest, latest) = list_relay_messages(after_a, 1).unwrap();
+
+    assert_eq!(ids(&rest), ["b", "c", "d"]);
+    assert_eq!(latest, all[3].seq);
+}
+
+#[test]
 fn retention_is_a_row_cap_that_drops_the_oldest_and_keeps_quiet_history() {
     let _db = isolated();
     let conn = crate::db::write_conn();

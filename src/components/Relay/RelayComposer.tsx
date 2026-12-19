@@ -99,7 +99,7 @@ export function RelayComposer() {
     </ul>}
     <div className="flex items-end gap-2">
       <textarea ref={input} rows={2} aria-label="Message Relay" value={draft} disabled={sending}
-        aria-describedby="relay-composer-hint" aria-controls={options.length > 0 ? 'relay-mention-options' : undefined}
+        aria-describedby={route.kind !== 'empty' ? 'relay-composer-hint' : undefined} aria-controls={options.length > 0 ? 'relay-mention-options' : undefined}
         aria-activedescendant={options[picked] ? `relay-mention-${options[picked].key}` : undefined}
         placeholder="Ask Companion, @mesh, @mesh/node, or / for commands"
         className="min-h-[3rem] min-w-0 flex-1 resize-none rounded-md border border-border-default bg-bg-input px-2 py-1 text-label text-text-primary placeholder:text-text-muted"

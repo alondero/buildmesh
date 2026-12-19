@@ -175,7 +175,10 @@ A client starts with three requests whatever the number of Meshes: the stream,
 the rollup, and the unread counts. After that:
 
 1. On `relay-message`, add the row if its `seq` is the next one; otherwise
-   fetch `after` the last `seq` it holds.
+   fetch `after` the last `seq` it holds. A request with `after` returns every
+   row after that `seq` and ignores `limit`, so a cursor never skips rows; the
+   table is capped at 5,000 rows, which bounds the reply. `limit` applies only
+   to the first page, which has no `after`.
 2. On `relay-rollup-changed` or a Channel message, refetch once per burst. The
    desktop coalesces to one request per 150 ms.
 3. On `relay-read`, keep the larger cursor.

@@ -261,6 +261,17 @@ describe('Fleet Rollup', () => {
     expect(screen.queryByTestId('relay-composer-hint')).toBeNull();
   });
 
+  it('points the composer at its hint only while the hint is drawn', async () => {
+    backend.rollup = rollup({ needsYou: [], stalled: [] });
+    await desk();
+    expect(screen.queryByTestId('relay-composer-hint')).toBeNull();
+    expect(composer().getAttribute('aria-describedby')).toBeNull();
+
+    fireEvent.change(composer(), { target: { value: '@web Are you there?' } });
+    expect(screen.getByTestId('relay-composer-hint')).toBeTruthy();
+    expect(composer().getAttribute('aria-describedby')).toBe('relay-composer-hint');
+  });
+
   it('explains each quiet state in plain words', async () => {
     backend.rollup = rollup({ needsYou: [], stalled: [], active: [], idle: [] });
     backend.messages = [];

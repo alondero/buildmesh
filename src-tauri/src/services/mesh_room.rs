@@ -144,7 +144,9 @@ pub async fn send(
                 Some(node_id) => {
                     let delivery =
                         deliver_to_node(app, mesh_id, node_id, &body, sent_at, Sender::User).await;
-                    if let Err((target, message)) = delivery.and_then(Delivered::recorded) {
+                    if let Err((target, message)) =
+                        delivery.and_then(|delivered| delivered.recorded())
+                    {
                         failures.push(RoomSendFailure {
                             target,
                             node_id: Some(node_id),
@@ -226,10 +228,10 @@ pub(crate) struct Delivered {
 }
 
 impl Delivered {
-    fn recorded(self) -> Result<(), (String, String)> {
-        match self.unrecorded {
+    pub(crate) fn recorded(&self) -> Result<(), (String, String)> {
+        match &self.unrecorded {
             Some((target, error)) => Err((
-                target,
+                target.clone(),
                 format!("Delivered, but the room could not record it: {error}"),
             )),
             None => Ok(()),

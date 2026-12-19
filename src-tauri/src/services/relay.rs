@@ -511,6 +511,15 @@ pub(crate) fn route(targets: &[RelayTarget]) -> Result<Route, RoomError> {
     }
 }
 
+fn channel_copy_failure(delivered: &mesh_room::Delivered, node_id: i64) -> Option<RoomSendFailure> {
+    let (target, message) = delivered.recorded().err()?;
+    Some(RoomSendFailure {
+        target,
+        node_id: Some(node_id),
+        message,
+    })
+}
+
 pub async fn send(
     app: &AppHandle,
     companion: &CompanionState,
@@ -560,6 +569,7 @@ pub async fn send(
                 match mesh_room::deliver_from_relay(app, mesh_id, node_id, &body, sent_at).await {
                     Ok(delivered) => {
                         reply_waiters().expect(node_id, sent_at);
+                        failures.extend(channel_copy_failure(&delivered, node_id));
                         let mut message = line(
                             uuid::Uuid::new_v4().to_string(),
                             "You",

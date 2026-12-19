@@ -516,3 +516,32 @@ fn a_check_in_is_validated_and_promoted_from_the_channel() {
     assert_eq!(promoted.len(), 1);
     assert_eq!(promoted[0].category, RelayCategory::CheckIn);
 }
+
+#[test]
+fn a_directive_that_reached_the_terminal_but_not_its_channel_is_reported_against_its_node() {
+    let delivered = mesh_room::Delivered {
+        name: "fix-login".to_string(),
+        receipt: Some("Staged; press Enter to submit".to_string()),
+        unrecorded: Some(("fix-login".to_string(), "disk full".to_string())),
+    };
+
+    let failure = channel_copy_failure(&delivered, 7).expect("the Channel copy failed");
+
+    assert_eq!(failure.target, "fix-login");
+    assert_eq!(failure.node_id, Some(7));
+    assert_eq!(
+        failure.message,
+        "Delivered, but the room could not record it: disk full"
+    );
+}
+
+#[test]
+fn a_directive_whose_channel_copy_was_recorded_reports_nothing() {
+    let delivered = mesh_room::Delivered {
+        name: "fix-login".to_string(),
+        receipt: None,
+        unrecorded: None,
+    };
+
+    assert!(channel_copy_failure(&delivered, 7).is_none());
+}
