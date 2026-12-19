@@ -883,6 +883,12 @@ fn run_pass(app: &AppHandle) -> Vec<ObservedRun> {
             ) {
                 continue;
             }
+            if admission::operator_start_now(&active) {
+                tracing::info!(
+                    "circuits: run {} admitted over mesh capacity by operator Start now",
+                    active.run.id
+                );
+            }
         }
         if let Err(e) = drive_run(app, &active, &mut observed) {
             tracing::warn!("circuits: run {} pass failed: {}", active.run.id, e);

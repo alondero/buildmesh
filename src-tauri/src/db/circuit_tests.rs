@@ -4044,10 +4044,6 @@ fn count_active_circuit_runs_counts_running_only_and_pause_releases_slot() {
     assert_eq!(still_there.state, "pending");
 }
 
-/// Terminal runs (`completed`, `failed`) do NOT count toward the
-/// run-admission gate. Mirrors the per-step `paused_runs_stay_active_and_counters_count_them`
-/// test for the new run-level seam. Note: `pending` runs are also
-/// for why — counting `pending` would self-deadlock at admission time).
 #[test]
 fn count_active_circuit_runs_excludes_terminal_states() {
     let mut conn = isolated_test_conn();

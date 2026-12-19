@@ -345,7 +345,7 @@ function SortableQueueRow({
             onClick={() => onStartNow(entry.run.id)}
             disabled={busy}
             aria-label={`Start run ${entry.run.id} now`}
-            title="Admit this queued run now, even over the mesh run limit"
+            title="Start this queued run now, even over the mesh run limit or while the circuit is disabled"
             data-testid={`queue-start-now-${entry.run.id}`}
             className="min-h-[24px] px-1.5 py-0.5 text-micro rounded-md text-accent-cyan hover:bg-accent-cyan/10 disabled:opacity-40"
           >

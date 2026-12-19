@@ -580,6 +580,8 @@ pub async fn set_circuit_review_round_limit(
 }
 
 /// Gracefully pause one active run: the graph stops advancing while the
+/// current steps finish. Idempotent-friendly (pausing a paused run is a
+/// no-op error only if the run isn't active).
 #[command]
 pub fn pause_circuit_run(app: AppHandle, run_id: i64) -> Result<(), String> {
     crate::services::circuit_control::pause_run(Some(&app), run_id)

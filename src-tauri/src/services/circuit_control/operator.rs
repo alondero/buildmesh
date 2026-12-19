@@ -86,6 +86,8 @@ pub async fn set_round_limit(
 }
 
 /// Gracefully pause one active run: the graph stops advancing while the
+/// current steps finish. Idempotent-friendly (pausing a paused run is a
+/// no-op error only if the run isn't active).
 pub fn pause_run(app: Option<&AppHandle>, run_id: i64) -> Result<(), DbError> {
     let run = crate::db::get_circuit_run(run_id)
         .map_err(DbError::from)?

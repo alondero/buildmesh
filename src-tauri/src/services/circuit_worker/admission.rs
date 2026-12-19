@@ -104,8 +104,13 @@ pub(super) fn operator_directed(active: &db::ActiveCircuitRun) -> bool {
 /// Issue #1467 admission gate. Returns `true` if a fresh `pending` run
 /// on this mesh should fire its `Triggered` event this pass.
 ///
-/// Semantics:
-///   * The mesh-level cap (`meshes.circuit_run_capacity`, default 2)
+///   * A `running` or `paused` run always passes the gate (it's already
+///     been admitted; the legacy `set_circuit_run_state` flow doesn't
+///     reject its target here).
+///   * A `pending` run is admitted if the mesh's slot count is below
+///     the cap; otherwise it stays `pending` in the DB and is re-
+///     evaluated on the next pass (every 2s fast tick, plus the wake
+///     condvar that fires when a terminal transition releases a slot).
 ///
 /// **Read failure fails CLOSED** (admit = false) so a transient
 /// DB hiccup never lets a run escalate past the gate without a count
@@ -116,10 +121,6 @@ pub(super) fn may_admit_run(active: &db::ActiveCircuitRun, mesh: &crate::models:
     let state = RunState::from_db_str(&active.run.state);
     if state == RunState::Pending && operator_start_now(active) {
         forget_hold(active.run.id);
-        tracing::info!(
-            "circuits: run {} admitted over mesh capacity by operator Start now",
-            active.run.id
-        );
         return true;
     }
     let mut observed_count = None;
