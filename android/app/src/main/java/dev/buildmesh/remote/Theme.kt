@@ -1,8 +1,10 @@
 package dev.buildmesh.remote
 
-import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -261,13 +263,17 @@ private fun colourScheme(palette: MeshPalette, light: Boolean): ColorScheme {
     )
 }
 
-private fun findActivity(context: Context?): Activity? {
+internal fun meshSystemBarStyle(light: Boolean): SystemBarStyle =
+    if (light) SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+    else SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+
+private fun findActivity(context: Context?): ComponentActivity? {
     var current = context
     while (current is ContextWrapper) {
-        if (current is Activity) return current
+        if (current is ComponentActivity) return current
         current = current.baseContext
     }
-    return current as? Activity
+    return current as? ComponentActivity
 }
 
 @Composable
@@ -295,6 +301,10 @@ fun BuildmeshTheme(content: @Composable () -> Unit) {
     SideEffect {
         MeshColors.apply(palette)
         findActivity(view.context)?.let { activity ->
+            activity.enableEdgeToEdge(
+                statusBarStyle = meshSystemBarStyle(light),
+                navigationBarStyle = meshSystemBarStyle(light),
+            )
             activity.window.decorView.setBackgroundColor(palette.background.toArgb())
             WindowCompat.getInsetsController(activity.window, view).apply {
                 isAppearanceLightStatusBars = light

@@ -441,7 +441,11 @@ controls in Settings, stored per phone/browser and restored on launch:
 - **Appearance:** System (default; follows the phone's light or dark
   appearance), Light or Dark. The mobile web client re-points its `:root` tokens
   under `:root[data-theme="light"]` with the desktop light palette values, and
-  the Android `LightMeshColors` palette mirrors the same tokens.
+  the Android `LightMeshColors` palette mirrors the same tokens. The Android
+  client switches its Material scheme, palette, system bars and launch-window
+  resources together, and both Android palettes clear the same WCAG AA text and
+  filled-action contrast floors as the desktop and mobile stylesheets
+  ([ADR 0077](docs/adr/0077-android-follows-phone-appearance.md)).
 - **Text size:** 100% (default) to 150%, in 10% steps. It scales interface text
   only through `--mobile-text-scale` on the web root and the Compose
   `fontScale`; spacing, hit targets and terminal output keep their sizes.
@@ -451,7 +455,8 @@ controls in Settings, stored per phone/browser and restored on launch:
   honours the system `prefers-reduced-motion: reduce` query.
 
 These values are pinned by `tests/unit/mobile-display-preferences.test.ts` and
-`tests/unit/android-token-mirror.test.ts`.
+`tests/unit/android-token-mirror.test.ts`; `ThemeBrandingTest` renders both
+Android schemes on a device.
 
 The native Android client mirrors this scale in `MeshTypeScale`
 (`Theme.kt`); `tests/unit/android-token-mirror.test.ts` recomputes those

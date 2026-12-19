@@ -12,6 +12,12 @@ const KOTLIN_THEME = readFileSync(
   resolve(__dirname, '../../android/app/src/main/java/dev/buildmesh/remote/Theme.kt'),
   'utf8',
 );
+const KOTLIN_MAIN = readFileSync(
+  resolve(__dirname, '../../android/app/src/main/java/dev/buildmesh/remote/MainActivity.kt'),
+  'utf8',
+);
+const ANDROID_VALUES = 'android/app/src/main/res/values';
+const ANDROID_NIGHT_VALUES = 'android/app/src/main/res/values-night';
 
 function stubMatchMedia(matches: boolean) {
   const listeners = new Set<() => void>();
@@ -159,6 +165,28 @@ describe('mobile display preference stylesheet pins', () => {
     expect(KOTLIN_THEME).toContain('settings.reducedMotion');
     expect(KOTLIN_THEME).toContain('LocalReducedMotion provides');
     expect(KOTLIN_THEME).toContain('LightMeshColors');
+  });
+
+  it('keeps the Android system bars and launch window in step with the appearance', () => {
+    expect(KOTLIN_THEME).toContain('isAppearanceLightStatusBars = light');
+    expect(KOTLIN_THEME).toContain('isAppearanceLightNavigationBars = light');
+    expect(KOTLIN_THEME).toContain('meshSystemBarStyle(light)');
+    expect(KOTLIN_MAIN).toContain('DisplayPreferencesStore(this).read()');
+    expect(KOTLIN_MAIN).toContain('isLightTheme(');
+    expect(KOTLIN_MAIN).toContain('meshSystemBarStyle(');
+    expect(KOTLIN_MAIN).not.toMatch(/statusBarStyle\s*=\s*SystemBarStyle\.dark/);
+    expect(KOTLIN_MAIN).not.toMatch(/navigationBarStyle\s*=\s*SystemBarStyle\.dark/);
+
+    const lightStyles = readFileSync(resolve(__dirname, '../..', `${ANDROID_VALUES}/styles.xml`), 'utf8');
+    const lightColours = readFileSync(resolve(__dirname, '../..', `${ANDROID_VALUES}/colors.xml`), 'utf8');
+    const darkStyles = readFileSync(resolve(__dirname, '../..', `${ANDROID_NIGHT_VALUES}/styles.xml`), 'utf8');
+    const darkColours = readFileSync(resolve(__dirname, '../..', `${ANDROID_NIGHT_VALUES}/colors.xml`), 'utf8');
+    expect(lightStyles).toContain('Theme.Material.Light.NoActionBar');
+    expect(lightStyles).toMatch(/android:windowLightStatusBar">true/);
+    expect(lightColours).toMatch(/buildmesh_background">#fafafa/);
+    expect(darkStyles).toContain('Theme.Material.NoActionBar');
+    expect(darkStyles).toMatch(/android:windowLightStatusBar">false/);
+    expect(darkColours).toMatch(/buildmesh_background">#0a0a0e/);
   });
 
   it('documents the values in DESIGN.md', () => {

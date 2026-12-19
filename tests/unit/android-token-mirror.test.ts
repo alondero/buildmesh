@@ -150,6 +150,35 @@ function describeColour(colour: Rgba): string {
   return `rgb(${colour.r}, ${colour.g}, ${colour.b}) @ ${colour.a}`;
 }
 
+function linearChannel(channel: number): number {
+  const scaled = channel / 255;
+  return scaled <= 0.03928 ? scaled / 12.92 : Math.pow((scaled + 0.055) / 1.055, 2.4);
+}
+
+function relativeLuminance(colour: Rgba): number {
+  return (
+    0.2126 * linearChannel(colour.r) +
+    0.7152 * linearChannel(colour.g) +
+    0.0722 * linearChannel(colour.b)
+  );
+}
+
+function composite(foreground: Rgba, surface: Rgba): Rgba {
+  const mix = (front: number, back: number) => front * foreground.a + back * (1 - foreground.a);
+  return {
+    r: mix(foreground.r, surface.r),
+    g: mix(foreground.g, surface.g),
+    b: mix(foreground.b, surface.b),
+    a: 1,
+  };
+}
+
+function contrastRatio(foreground: Rgba, surface: Rgba): number {
+  const lighter = Math.max(relativeLuminance(foreground), relativeLuminance(surface));
+  const darker = Math.min(relativeLuminance(foreground), relativeLuminance(surface));
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
 // ---------- CSS source readers ---------------------------------------------
 
 /** A `--color-<name>` token from the dark theme in `src/App.css`. */
@@ -420,6 +449,66 @@ describe('the Android colour mirror (#2612)', () => {
       `${palette}.${name} is ${describeColour(actual)} but --${token} is ${describeColour(expected)}`,
     ).toBe(true);
   });
+
+  it.each(['DarkMeshColors', 'LightMeshColors'])(
+    '%s text tiers clear WCAG AA on every surface the Android client paints text onto',
+    (palette) => {
+      const surfaces = ['background', 'surface', 'overlay', 'card', 'cardHover', 'input'] as const;
+      for (const tier of ['text', 'secondary', 'muted'] as const) {
+        for (const surface of surfaces) {
+          const ratio = contrastRatio(
+            meshColour(theme, palette, tier),
+            meshColour(theme, palette, surface),
+          );
+          expect(
+            ratio,
+            `${palette}.${tier} on ${palette}.${surface} is ${ratio.toFixed(2)}:1, below 4.5:1`,
+          ).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+    },
+  );
+
+  it.each(['DarkMeshColors', 'LightMeshColors'])(
+    '%s primary text clears WCAG AA on the selection surface',
+    (palette) => {
+      const ratio = contrastRatio(
+        meshColour(theme, palette, 'text'),
+        meshColour(theme, palette, 'selection'),
+      );
+      expect(ratio).toBeGreaterThanOrEqual(4.5);
+    },
+  );
+
+  it.each(['DarkMeshColors', 'LightMeshColors'])(
+    '%s filled-action label clears WCAG AA on the accent and resting fill over every surface',
+    (palette) => {
+      const onAccent = meshColour(theme, palette, 'onAccent');
+      expect(contrastRatio(onAccent, meshColour(theme, palette, 'accent'))).toBeGreaterThanOrEqual(4.5);
+      const resting = meshColour(theme, palette, 'accentRest');
+      for (const surface of ['background', 'surface', 'card', 'cardHover', 'selection'] as const) {
+        const fill = composite(resting, meshColour(theme, palette, surface));
+        const ratio = contrastRatio(onAccent, fill);
+        expect(
+          ratio,
+          `${palette}.onAccent on accentRest over ${surface} is ${ratio.toFixed(2)}:1, below 4.5:1`,
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+    },
+  );
+
+  it.each(['DarkMeshColors', 'LightMeshColors'])(
+    '%s text hierarchy stays monotonic on the app background',
+    (palette) => {
+      const background = meshColour(theme, palette, 'background');
+      const primary = contrastRatio(meshColour(theme, palette, 'text'), background);
+      const secondary = contrastRatio(meshColour(theme, palette, 'secondary'), background);
+      const muted = contrastRatio(meshColour(theme, palette, 'muted'), background);
+      expect(primary).toBeGreaterThan(secondary);
+      expect(secondary).toBeGreaterThan(muted);
+      expect(muted).toBeGreaterThan(1);
+    },
+  );
 
   it('light mobile surfaces and text tokens mirror the light palette', () => {
     const mobile = read('src/mobile/styles.css');

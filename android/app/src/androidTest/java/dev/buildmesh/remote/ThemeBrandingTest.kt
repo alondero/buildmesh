@@ -2,6 +2,7 @@ package dev.buildmesh.remote
 
 import androidx.activity.ComponentActivity
 import android.app.Application
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.ColorScheme
@@ -26,6 +27,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.core.view.WindowCompat
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.Assert.assertEquals
@@ -58,6 +60,15 @@ class ThemeBrandingTest {
         } finally { screenshot.recycle() }
     }
 
+    private fun assertSystemBarsFollow(light: Boolean) {
+        val controller = WindowCompat.getInsetsController(
+            compose.activity.window,
+            compose.activity.window.decorView,
+        )
+        assertEquals(light, controller.isAppearanceLightStatusBars)
+        assertEquals(light, controller.isAppearanceLightNavigationBars)
+    }
+
     @Test fun materialContainersUseBuildmeshColours() {
         lateinit var palette: ColorScheme
         compose.setContent {
@@ -69,15 +80,61 @@ class ThemeBrandingTest {
                 }
             }
         }
+        compose.waitForIdle()
         compose.runOnIdle {
             assertEquals(0xff1a2a3a.toInt(), palette.secondaryContainer.toArgb())
             assertEquals(0xff00d4ff.toInt(), palette.onSecondaryContainer.toArgb())
             assertEquals(0xff131318.toInt(), palette.surfaceContainer.toArgb())
             assertEquals(0xff1c1c24.toInt(), palette.surfaceContainerHigh.toArgb())
             assertEquals(0xffef4444.toInt(), palette.onErrorContainer.toArgb())
+            assertEquals(DarkMeshColors.background.toArgb(), MeshColors.background.toArgb())
+            assertSystemBarsFollow(light = false)
         }
         val pixels = compose.onNodeWithTag("navigation").captureToImage().toPixelMap()
         assertEquals(0xff131318.toInt(), pixels[1, 1].toArgb())
+    }
+
+    @Test fun lightAppearanceRendersLightMaterialContainersAndSystemBars() {
+        DisplayPreferencesStore(ApplicationProvider.getApplicationContext()).write(
+            DisplaySettings(ThemeChoice.Light, 100, false),
+        )
+        lateinit var palette: ColorScheme
+        compose.setContent {
+            BuildmeshTheme {
+                palette = MaterialTheme.colorScheme
+                Column {
+                    Text("Theme")
+                    NavigationBar(Modifier.testTag("navigation")) { Text("Overview") }
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.runOnIdle {
+            assertEquals(0xffcce8ff.toInt(), palette.secondaryContainer.toArgb())
+            assertEquals(0xff0891b2.toInt(), palette.onSecondaryContainer.toArgb())
+            assertEquals(0xffffffff.toInt(), palette.surfaceContainer.toArgb())
+            assertEquals(0xffffffff.toInt(), palette.surfaceContainerHigh.toArgb())
+            assertEquals(0xffdc2626.toInt(), palette.onErrorContainer.toArgb())
+            assertEquals(LightMeshColors.background.toArgb(), MeshColors.background.toArgb())
+            assertSystemBarsFollow(light = true)
+        }
+        val pixels = compose.onNodeWithTag("navigation").captureToImage().toPixelMap()
+        assertEquals(0xffffffff.toInt(), pixels[1, 1].toArgb())
+    }
+
+    @Test fun systemAppearanceFollowsThePhoneNightMode() {
+        DisplayPreferencesStore(ApplicationProvider.getApplicationContext()).write(
+            DisplaySettings(ThemeChoice.System, 100, false),
+        )
+        val systemDark = (compose.activity.resources.configuration.uiMode and
+            Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        compose.setContent { BuildmeshTheme { Text("Theme") } }
+        compose.waitForIdle()
+        compose.runOnIdle {
+            val expected = if (systemDark) DarkMeshColors else LightMeshColors
+            assertEquals(expected.background.toArgb(), MeshColors.background.toArgb())
+            assertSystemBarsFollow(light = !systemDark)
+        }
     }
 
     @Test fun pairingRendersTheRelayBadgeAndWordmark() {

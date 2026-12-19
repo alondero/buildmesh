@@ -209,9 +209,12 @@ edit the canonical SVGs rather than native copies. `DisplayPreferences.kt`
 stores System/Light/Dark appearance, a 100%–150% text-size value in 10% steps
 and a reduce-motion switch in `display_preferences`; `BuildmeshTheme` applies
 them through `LocalDensity` (text-only scaling), `LightMeshColors` and
-`LocalReducedMotion`, and keeps the system bars in step. `MainActivity` owns
-the edge-to-edge setup; the resource theme supplies the initial window
-background.
+`LocalReducedMotion`. `MainActivity` sets the initial edge-to-edge bar styles
+from the saved choice and the phone's night mode, and `BuildmeshTheme`
+re-applies the matching transparent `SystemBarStyle` and light or dark bar
+icons whenever the active appearance changes; `values` and `values-night`
+supply the matching launch-window theme. The decision is recorded in
+[ADR 0077](../adr/0077-android-follows-phone-appearance.md).
 
 Compose owns the mesh list and mesh pages, mesh selection, node details and replies,
 the Mesh Chat conversation and composer, task capture, issue spawning, archive import/resume, changed files, selectable
@@ -584,8 +587,9 @@ than copied by hand:
 
 **Gate:** `tests/unit/android-token-mirror.test.ts` recomputes all three
 against their sources and fails when they drift, including the light palette
-against the desktop light tokens and the mobile light surfaces. The Android
-build checks the
+against the desktop light tokens and the mobile light surfaces. It also
+computes both Android palettes against the shared WCAG AA text, selection and
+filled-action contrast floors. The Android build checks the
 generated status table against its source too
 (`scripts/generate-android-status-table.mjs --check`), so a status added to
 `src/lib/status.ts` without `npm run android:status-table` fails the build
@@ -734,8 +738,9 @@ an instrumentation suite that drives a fake backend. `DisplayPreferencesTest`,
 `JumpSearchTest` and `PromptLibraryTest` cover the display range and system
 appearance rules, the Jump index across meshes/issues/PRs/agents, and the saved
 prompt route's wire fixture. `ThemeBrandingTest` writes and reloads the
-display preferences, then checks the light palette, scaled `LocalDensity` and
-`LocalReducedMotion` in composition.
+display preferences, renders both the dark and light schemes, and checks their
+Material containers, rendered navigation pixels, system-bar appearance, scaled
+`LocalDensity` and `LocalReducedMotion` in composition.
 
 ```powershell
 android\gradlew.bat -p android connectedDebugAndroidTest
