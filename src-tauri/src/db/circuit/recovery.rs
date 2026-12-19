@@ -564,6 +564,8 @@ pub(crate) fn extend_failed_review_locked(
         mutation.put("source.output", report);
     }
     mutation.remove("cleanup.pending");
+    mutation.remove("operator.admit_now");
+    mutation.remove("operator.resumed");
     mutation.put("retry.attempt", next_attempt.to_string());
     mutation.put("retry.max_retries", next_limit.to_string());
     mutation.put("review.round_limit", next_limit.to_string());

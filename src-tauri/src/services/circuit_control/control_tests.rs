@@ -11,7 +11,10 @@ use crate::db::circuit::step_recovery::{RecoveryAction, RecoveryRequest};
 use crate::db::circuit::CircuitStepOp;
 use crate::models::{EnvType, SessionStatus};
 
-use super::{approve_step, cancel_run, queue_prompt, record_outcome, recover_run, start_review};
+use super::{
+    approve_step, cancel_run, pause_run, queue_prompt, record_outcome, recover_run, resume_run,
+    start_review, start_run_now,
+};
 
 /// A step write, in the shape the worker's commit takes.
 fn step(node_id: &str, status: &str, attempt: i32, error: Option<&str>) -> CircuitStepOp {
@@ -85,6 +88,71 @@ fn step_status(run: i64, node_id: &str) -> String {
         .find(|step| step.node_id == node_id)
         .unwrap()
         .status
+}
+
+#[test]
+fn pausing_releases_the_mesh_slot_and_resuming_requeues_progress() {
+    let _db = crate::db::test_support::isolated();
+    let (_, run) = review_run();
+    advance(run, "running", &[step("trigger", "completed", 1, None)]);
+    let mesh_id = crate::db::get_circuit_run(run).unwrap().unwrap().mesh_id;
+    assert_eq!(crate::db::count_active_circuit_runs(mesh_id).unwrap(), 1);
+
+    pause_run(None, run).unwrap();
+    assert_eq!(
+        crate::db::get_circuit_run(run).unwrap().unwrap().state,
+        "paused"
+    );
+    assert_eq!(
+        crate::db::count_active_circuit_runs(mesh_id).unwrap(),
+        0,
+        "pause yields the mesh run slot"
+    );
+
+    resume_run(None, run).unwrap();
+    assert_eq!(
+        crate::db::get_circuit_run(run).unwrap().unwrap().state,
+        "pending"
+    );
+    assert!(crate::db::list_queued_circuit_runs(mesh_id)
+        .unwrap()
+        .iter()
+        .any(|(queued, _)| queued.id == run));
+    let context = serde_json::from_str::<std::collections::BTreeMap<String, String>>(
+        &crate::db::get_circuit_run(run)
+            .unwrap()
+            .unwrap()
+            .context_json,
+    )
+    .unwrap();
+    assert_eq!(
+        context.get("operator.resumed").map(String::as_str),
+        Some("1")
+    );
+    assert_eq!(step_status(run, "trigger"), "completed");
+}
+
+#[test]
+fn starting_a_queued_run_now_marks_it_and_refuses_running_runs() {
+    let _db = crate::db::test_support::isolated();
+    let (_, run) = review_run();
+
+    start_run_now(None, run).unwrap();
+    let context = serde_json::from_str::<std::collections::BTreeMap<String, String>>(
+        &crate::db::get_circuit_run(run)
+            .unwrap()
+            .unwrap()
+            .context_json,
+    )
+    .unwrap();
+    assert_eq!(
+        context.get("operator.admit_now").map(String::as_str),
+        Some("1")
+    );
+
+    advance(run, "running", &[]);
+    let refused = start_run_now(None, run).unwrap_err().to_string();
+    assert!(refused.contains("only queued runs"), "{refused}");
 }
 
 #[test]

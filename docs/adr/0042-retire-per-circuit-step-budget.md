@@ -60,9 +60,12 @@ Invariants:
    reserves each run's declared `SpawnAgentNode` footprint up front (the
    issue #1467 fix), so a run's own steps never block each other on agent
    accounting. Pool pressure delays agent steps; completing steps free it.
-3. **Run admission is unchanged.** `circuit_run_capacity` still bounds
-   admitted (`running` + `paused`) runs per mesh, `pending` still does not
-   count, and a paused run still retains its run slot.
+3. **Run admission bounds running runs.** `circuit_run_capacity` counts
+   `running` runs only: pausing releases the run's mesh slot and resuming
+   returns it to the queue with its progress preserved (ADR-0028 December 2026
+   amendment). `pending` does not count, and a queued run can use an explicit
+   Start now override while the durable agent lease and optional agent pool
+   still bound resources.
 4. **No per-circuit ceiling of any scope remains.** Neither shared across
    runs nor per run. Blueprint overlap needs (implementer + reviewer) fall
    out of the graph instead of a stored constant.

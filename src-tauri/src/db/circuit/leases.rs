@@ -242,6 +242,7 @@ pub(crate) const RETAINED_CIRCUIT_AGENT_NODES_SQL: &str = "SELECT COUNT(DISTINCT
      )";
 
 /// Per-test isolated variant of [`count_retained_circuit_agent_nodes_total`] (issue #1691).
+///
 pub(crate) fn count_retained_circuit_agent_nodes_total_inner(db: &Connection) -> SqlResult<i64> {
     db.query_row(RETAINED_CIRCUIT_AGENT_NODES_SQL, [], |row| row.get(0))
 }
@@ -511,6 +512,7 @@ pub(crate) fn claim_circuit_agent_cleanup_inner(
         params![node_id],
     )?;
     let generation = lifecycle_generation(node_id, "cleanup");
+    let live = RunState::SQL_IN_LIVE;
     let updated = tx.execute(
         &format!(
             "UPDATE agent_node_lifecycle_leases
@@ -529,11 +531,11 @@ pub(crate) fn claim_circuit_agent_cleanup_inner(
                AND a.id IS NOT r.source_agent_node_id
                AND NOT EXISTS (SELECT 1 FROM autopilot_circuit_runs borrowed
                    WHERE borrowed.source_agent_node_id = a.id
-                     AND borrowed.state IN ('pending', 'running', 'paused'))
+                     AND borrowed.state IN ({live}))
                AND NOT EXISTS (SELECT 1 FROM autopilot_circuit_run_steps other
                    JOIN autopilot_circuit_runs active ON active.id = other.run_id
                    WHERE other.agent_node_id = a.id
-                     AND active.state IN ('running', 'paused'))
+                     AND active.state IN ({live}))
            )"
         ),
         params![node_id, generation, NODE_LEASE_TTL_SECS],
@@ -624,6 +626,7 @@ pub(crate) fn failed_circuit_agents_for_cleanup_inner(
     conn: &rusqlite::Connection,
 ) -> SqlResult<Vec<i64>> {
     import_legacy_cleanup_requests(conn)?;
+    let live = RunState::SQL_IN_LIVE;
     let mut stmt = conn.prepare(&format!(
         "SELECT l.node_id FROM agent_node_lifecycle_leases l
          JOIN agent_nodes a ON a.id = l.node_id
@@ -634,11 +637,11 @@ pub(crate) fn failed_circuit_agents_for_cleanup_inner(
                WHERE s.agent_node_id = l.node_id AND {RETIRABLE_STEP_AGENT})
            AND NOT EXISTS (SELECT 1 FROM autopilot_circuit_runs borrowed
                WHERE borrowed.source_agent_node_id = l.node_id
-                 AND borrowed.state IN ('pending', 'running', 'paused'))
+                 AND borrowed.state IN ({live}))
            AND NOT EXISTS (SELECT 1 FROM autopilot_circuit_run_steps other
                JOIN autopilot_circuit_runs active ON active.id = other.run_id
                WHERE other.agent_node_id = l.node_id
-                 AND active.state IN ('running', 'paused'))
+                 AND active.state IN ({live}))
          ORDER BY l.node_id"
     ))?;
     let ids = stmt.query_map([], |row| row.get(0))?.collect();
@@ -648,11 +651,14 @@ pub(crate) fn failed_circuit_agents_for_cleanup_inner(
 pub fn count_active_circuit_agent_nodes_for_run(run_id: i64) -> SqlResult<i64> {
     let db = crate::db::read_conn()?;
     db.query_row(
-        "SELECT COUNT(DISTINCT s.agent_node_id) \
-         FROM autopilot_circuit_run_steps s \
-         JOIN autopilot_circuit_runs r ON r.id = s.run_id \
-         WHERE r.id = ?1 AND r.state IN ('running', 'paused') \
-           AND s.agent_node_id IS NOT NULL",
+        &format!(
+            "SELECT COUNT(DISTINCT s.agent_node_id) \
+             FROM autopilot_circuit_run_steps s \
+             JOIN autopilot_circuit_runs r ON r.id = s.run_id \
+             WHERE r.id = ?1 AND r.state IN ({}) \
+               AND s.agent_node_id IS NOT NULL",
+            RunState::SQL_IN_LIVE
+        ),
         params![run_id],
         |row| row.get(0),
     )
@@ -820,7 +826,6 @@ fn compactable_runs_sql() -> String {
 
 /// Bound `autopilot_circuit_runs` to a retention window. Returns
 /// `(rows_deleted, rows_compacted)`.
-///
 /// Wrapped in one transaction so a mid-sweep failure can't leave step rows
 /// orphaned by a half-applied delete.
 pub fn prune_terminal_circuit_runs_older_than(days: i64) -> SqlResult<(usize, usize)> {

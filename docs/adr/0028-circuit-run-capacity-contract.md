@@ -33,6 +33,35 @@ occupied, and the downstream reviewer step was parked in `pending_slot`
 until the implementer's slot freed — which never happened unless the
 user intervened.
 
+## Amendment (December 2026)
+
+Circuit-run slots are **revocable**. Only a `running` run occupies a mesh
+`circuit_run_capacity` slot (`db::count_active_circuit_runs`). **Pausing a
+running run releases its slot**, so the worker admits the next queued run on
+its next pass. **Resuming a paused run returns it to the pending queue** at
+the back of its mesh queue with its steps, context, worktrees and durable
+agent lease intact; the `operator.resumed` context flag lets that explicit
+operator work continue even if the circuit was disabled while paused. A
+resumed run that reaches the front of the queue when a slot is free starts
+immediately; otherwise it waits in queue order.
+
+A queued run also accepts an explicit **Start now** operator override. The
+durable `operator.admit_now` context flag lets the admission gate admit that
+run over the mesh limit; the override is one-shot for that queue wait and a
+later resume clears it. Every admission still checks the run's durable
+agent lease and the optional app-wide Circuit agent pool, so those remain the
+hard resource limits. A paused or requeued run's live agents continue to count
+against the optional pool while it is out of the mesh run queue.
+
+The Probe's Activity view continues to show both `running` and `paused` runs
+(so a paused run can be resumed), while its run-slot meter counts `running`
+only and states over-capacity runs started manually. The queue lists queued
+runs with their resume state, shows the active runs holding slots with Pause
+actions when full, and offers Start now on a queued run. This amendment
+supersedes the earlier "paused run retains its slot" and "admission unit is
+running or paused" statements below; the original September amendment's
+separate agent lease and optional global pool remain in force.
+
 ## Context
 
 The knowledge primer flagged this exact gap as "per-run only until the
