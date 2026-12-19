@@ -265,7 +265,7 @@ pub(crate) fn delete_room_messages_for_mesh_inner(
     )
 }
 
-fn row_message(row: &rusqlite::Row<'_>) -> rusqlite::Result<RoomMessage> {
+pub(crate) fn row_message(row: &rusqlite::Row<'_>) -> rusqlite::Result<RoomMessage> {
     let kind: String = row.get(2)?;
     let event: Option<String> = row.get(9)?;
     let choices: Option<String> = row.get(11)?;
@@ -295,7 +295,7 @@ fn row_message(row: &rusqlite::Row<'_>) -> rusqlite::Result<RoomMessage> {
     })
 }
 
-fn to_json<T: serde::Serialize>(value: &Option<T>) -> rusqlite::Result<Option<String>> {
+pub(crate) fn to_json<T: serde::Serialize>(value: &Option<T>) -> rusqlite::Result<Option<String>> {
     value
         .as_ref()
         .map(serde_json::to_string)
@@ -313,7 +313,7 @@ fn from_json<T: serde::de::DeserializeOwned>(
         .map_err(|error| conversion_error(index, error))
 }
 
-fn parse_enum<T>(
+pub(crate) fn parse_enum<T>(
     index: usize,
     value: &str,
     parse: impl FnOnce(&str) -> Option<T>,

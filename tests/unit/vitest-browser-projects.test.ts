@@ -218,7 +218,7 @@ describe('recorded-flake budgets (issue #3182)', () => {
     expect(listed).toEqual([]);
   });
 
-  it('writes the Mesh Chat reply with one deterministic fill, not per-character keystrokes', () => {
+  it('writes the Mesh Channel reply with one deterministic fill, not per-character keystrokes', () => {
     const spec = readFileSync(resolve(root, 'tests/e2e/mesh-chat-verify-smoke.spec.ts'), 'utf8');
     expect(spec).not.toContain('pressSequentially');
     expect(spec).toContain("await input.fill('@diff-panel-refactor Use the existing parser.');");
@@ -234,7 +234,7 @@ describe('recorded-flake budgets (issue #3182)', () => {
     expect(settings).toContain('NAVIGATION_TIMEOUT_MS + 2 * LAZY_SURFACE_TIMEOUT_MS');
   });
 
-  it('keeps the Mesh Chat landing fixture merged PRs inside today after midnight', () => {
+  it('keeps the Mesh Channel landing fixture merged PRs inside today after midnight', () => {
     const steps = readFileSync(resolve(root, 'tests/integration/ui-shot-mesh-chat-landing.steps.mjs'), 'utf8');
     expect(steps).toContain('Math.max(startOfToday + 1, now - pr.ago)');
     const unit = readFileSync(resolve(root, 'tests/unit/mesh-chat-landing.test.tsx'), 'utf8');

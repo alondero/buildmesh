@@ -23,6 +23,7 @@ import {
   LazyHelpSupportModal,
   LazyMeshCreateModal,
   LazyProbePanel,
+  LazyRelayDesk,
   LazyShortcutCheatsheet,
   loadAgentNodeView,
 } from './components/lazySurfaces';
@@ -53,6 +54,7 @@ import * as api from './lib/tauri';
 import { addToast, dismissToast, useToastStore } from './stores/toastStore';
 import type { CircuitNotificationPayload } from './types/generated/CircuitEvents';
 import { watchMeshRooms } from './stores/meshRoomStore';
+import { watchRelay } from './stores/relayStore';
 import './App.css';
 
 const WINDOW_SHORTCUT_BINDINGS = shortcutBindings(isMac);
@@ -85,6 +87,7 @@ function ProbePanelSkeleton() {
 
 function App() {
   useEffect(watchMeshRooms, []);
+  useEffect(watchRelay, []);
   // Issue #1246 — select actions individually. Subscribing to the bare
   // store (no selector) subscribes the component to the *entire* state
   // object, so every patchAgentNode (attention flip, status update, etc.)
@@ -136,6 +139,8 @@ function App() {
   const canvasSpawnMenuMeshId = useUIStore((s) => s.canvasSpawnMenuMeshId);
   const canvasSpawnMenuRequestId = useUIStore((s) => s.canvasSpawnMenuRequestId);
   const probeOpen = useUIStore((s) => s.probeOpen);
+  const shellMode = useUIStore((s) => s.shellMode);
+  const relaySidebarOpen = useUIStore((s) => s.relaySidebarOpen);
   const omnibarOpen = useUIStore((s) => s.omnibarOpen);
   // Paste absolute file paths into the hovered agent terminal on OS file drop.
   useFileDropToTerminal();
@@ -428,13 +433,19 @@ function App() {
           as the port is open; it renders nothing when no port is open. */}
       <DevtoolsPortBanner />
       <div className="flex flex-1 overflow-hidden">
-        <Sidebar />
-        <div data-testid="terminal-workspace" className="min-w-[300px] flex-[1_0_300px] flex flex-col overflow-hidden">
-          <Suspense fallback={<AgentNodeViewSkeleton />}>
-            <LazyAgentNodeView />
+        {(shellMode === 'workspace' || relaySidebarOpen) && <Sidebar />}
+        {shellMode === 'relay' ? (
+          <Suspense fallback={<div role="status" aria-label="Loading Relay" className="flex-1" />}>
+            <LazyRelayDesk />
           </Suspense>
-        </div>
-        {probeOpen && (
+        ) : (
+          <div data-testid="terminal-workspace" className="min-w-[300px] flex-[1_0_300px] flex flex-col overflow-hidden">
+            <Suspense fallback={<AgentNodeViewSkeleton />}>
+              <LazyAgentNodeView />
+            </Suspense>
+          </div>
+        )}
+        {shellMode === 'workspace' && probeOpen && (
           <Suspense fallback={<ProbePanelSkeleton />}>
             <LazyProbePanel />
           </Suspense>

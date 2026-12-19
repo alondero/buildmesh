@@ -5,8 +5,9 @@ import { formatError } from '../../lib/errorUtils';
 
 export function CompanionPill() {
   const task = useCompanionStore(s => s.task);
+  const inRelay = useUIStore(s => s.shellMode === 'relay');
   useEffect(() => { void initializeCompanion().catch(error => useCompanionStore.setState({ error: formatError(error) })); }, []);
-  if (!task || !companionRunning(task)) return null;
+  if (inRelay || !task || !companionRunning(task)) return null;
   return <div className="flex items-center gap-2 text-micro text-accent-violet-strong">
     <button type="button" onClick={() => {
       useCompanionStore.setState({ visible: true });

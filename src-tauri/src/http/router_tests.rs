@@ -144,6 +144,13 @@ GET /api/nodes/{id}/reviews -> Admin
 POST /api/nodes/{id}/reviews -> Admin
 GET /api/meshes/{id}/room -> Admin
 POST /api/meshes/{id}/room/messages -> Admin
+GET /api/meshes/{id}/room/digest -> Admin
+GET /api/relay -> Admin
+GET /api/relay/rollup -> Admin
+GET /api/relay/unread -> Admin
+POST /api/relay/read -> Admin
+POST /api/relay/messages -> Admin
+POST /api/relay/check-ins -> Admin
 GET /api/meshes/{id}/github-url -> Admin
 GET /api/companion -> Admin
 POST /api/companion/* -> Admin

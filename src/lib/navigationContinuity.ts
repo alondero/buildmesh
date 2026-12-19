@@ -331,6 +331,7 @@ export function currentNavigationSnapshot(): NavigationSnapshot {
     : nodes.nodesById[nodes.activeNodeId];
   return {
     version: NAVIGATION_SNAPSHOT_VERSION,
+    shellMode: ui.shellMode,
     viewMode: ui.viewMode,
     gridMode: ui.lastNonSingleMode,
     // The All Nodes invariant, applied to the RECORD as well as to the
@@ -346,6 +347,7 @@ export function currentNavigationSnapshot(): NavigationSnapshot {
 
 function sameSnapshot(a: NavigationSnapshot, b: NavigationSnapshot): boolean {
   return a.viewMode === b.viewMode
+    && a.shellMode === b.shellMode
     && a.gridMode === b.gridMode
     && a.selectedMeshId === b.selectedMeshId
     && a.selectedMeshName === b.selectedMeshName
@@ -412,7 +414,11 @@ export function restoreNavigation(baseline: NavigationState): NavigationRestoreR
     nodes: useAgentNodeStore.getState().getAgentNodes(),
     controls: gridControlsFrom(useUIStore.getState()),
   });
+  const shellMode = useUIStore.getState().shellMode;
   applyNavigationRestore(plan);
+  if (useUIStore.getState().shellMode !== shellMode) {
+    useUIStore.setState({ shellMode, cameFromRelay: false });
+  }
   announceRecovery(plan);
   openSnapshotPersistence();
   return {

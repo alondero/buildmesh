@@ -1,5 +1,19 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { companionRunning, useCompanionStore } from '../../stores/companionStore';
+import { companionRunning, reportCompanionError, useCompanionStore } from '../../stores/companionStore';
+import { openCompanionTaskInRelay } from '../../lib/tauri/relay';
+import { refreshStream } from '../../stores/relayStore';
+import { useUIStore } from '../../stores/uiStore';
+
+async function openInRelay(taskId: string): Promise<void> {
+  try {
+    await openCompanionTaskInRelay(taskId);
+    await refreshStream();
+    useUIStore.getState().setShellMode('relay');
+    useUIStore.getState().closeOmnibar();
+  } catch (error) {
+    reportCompanionError(error);
+  }
+}
 
 const CompanionResponse = lazy(() => import('./CompanionResponse'));
 
@@ -53,6 +67,7 @@ export function CompanionMode({ initialPrompt, onBack }: { initialPrompt: string
     </div>
     <div className="flex justify-between p-3 border-t border-border-subtle text-meta">
       <button type="button" onClick={onBack}>Back to commands</button>
+      {task && <button type="button" className="text-accent-violet-strong" onClick={() => void openInRelay(task.id)}>Open in Relay</button>}
       {running && <button type="button" className="text-accent-red" onClick={() => void cancel()}>Cancel task</button>}
     </div>
   </div>;

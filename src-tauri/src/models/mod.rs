@@ -12,6 +12,7 @@ mod mesh_room;
 mod mesh_setup;
 mod node_usage;
 mod overlap;
+mod relay;
 mod worktree_env;
 
 pub use agent::*;
@@ -23,6 +24,7 @@ pub use mesh_room::*;
 pub use mesh_setup::*;
 pub use node_usage::*;
 pub use overlap::*;
+pub use relay::*;
 pub use worktree_env::*;
 
 /// Re-export the wire-level Agent Harness configuration value type from

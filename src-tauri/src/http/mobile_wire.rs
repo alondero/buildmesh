@@ -533,6 +533,7 @@ fn companion_task() -> crate::companion::CompanionTask {
         generation: 1,
         prompt: "Catch me up".to_string(),
         mesh_id: Some(3),
+        relay: false,
         status: "confirming".to_string(),
         steps: vec!["Reading the room".to_string()],
         confirmation: Some("Close node Created agent?".to_string()),

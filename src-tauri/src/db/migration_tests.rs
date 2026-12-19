@@ -3263,6 +3263,60 @@ fn a_database_without_the_mesh_room_gets_it_on_the_next_launch() {
 }
 
 #[test]
+fn a_database_without_relay_gets_it_on_the_next_launch() {
+    let conn = rusqlite::Connection::open_in_memory().unwrap();
+    crate::db::init_schema(&conn).unwrap();
+    conn.execute_batch(
+        "INSERT INTO meshes (id, name, path) VALUES (9061, 'relay', 'C:/relay');
+         INSERT INTO mesh_room_messages (mesh_id, message_id, author, kind, text, at)
+         VALUES (9061, 'said', 'fix-login', 'node', 'Before Relay', 1);
+         DROP TABLE relay_messages;
+         DROP TABLE relay_read_cursors;",
+    )
+    .expect("a database from before Relay existed");
+
+    crate::db::init_schema(&conn).unwrap();
+
+    let present = |kind: &str, name: &str| -> bool {
+        conn.query_row(
+            "SELECT COUNT(*) > 0 FROM sqlite_master WHERE type = ?1 AND name = ?2",
+            [kind, name],
+            |row| row.get(0),
+        )
+        .unwrap()
+    };
+    assert!(present("table", "relay_messages"));
+    assert!(present("table", "relay_read_cursors"));
+    assert!(present("index", "idx_relay_messages_at"));
+    assert!(present("index", "idx_relay_messages_open"));
+    let said: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM mesh_room_messages WHERE mesh_id = 9061",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(said, 1, "the Channel record survives the upgrade");
+
+    conn.execute_batch(
+        "INSERT INTO relay_messages (message_id, category, mesh_id, author, kind, text, at)
+         VALUES ('kept', 'pr_merged', 9061, 'fix-login', 'node', 'Merged', 2);
+         INSERT INTO relay_read_cursors (scope, read_at) VALUES ('relay', 2);",
+    )
+    .unwrap();
+    crate::db::init_schema(&conn).unwrap();
+    let kept: i64 = conn
+        .query_row(
+            "SELECT (SELECT COUNT(*) FROM relay_messages WHERE message_id = 'kept')
+                  + (SELECT COUNT(*) FROM relay_read_cursors WHERE scope = 'relay')",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(kept, 2, "a second initialisation changes nothing");
+}
+
+#[test]
 fn a_room_from_before_action_cards_gains_the_column_and_keeps_its_messages() {
     let conn = rusqlite::Connection::open_in_memory().unwrap();
     crate::db::init_schema(&conn).unwrap();

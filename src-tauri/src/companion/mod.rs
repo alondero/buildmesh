@@ -79,6 +79,8 @@ pub struct CompanionTask {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional, as = "Option<i32>")]
     pub mesh_id: Option<i64>,
+    #[serde(default)]
+    pub relay: bool,
     pub status: String,
     pub steps: Vec<String>,
     pub confirmation: Option<String>,
@@ -111,10 +113,11 @@ impl CompanionState {
         self.0.lock().unwrap().as_ref().map(|t| t.snapshot.clone())
     }
 
-    pub fn start(
+    pub fn start_on(
         &self,
         prompt: String,
         mesh_id: Option<i64>,
+        relay: bool,
     ) -> Result<(CompanionTask, watch::Receiver<bool>), String> {
         if prompt.trim().is_empty() || prompt.len() > 16_000 {
             return Err("Enter a prompt between 1 and 16000 bytes".into());
@@ -135,6 +138,7 @@ impl CompanionState {
             generation: slot.as_ref().map_or(1, |t| t.snapshot.generation + 1),
             prompt,
             mesh_id,
+            relay,
             status: "running".into(),
             steps: vec![],
             confirmation: None,
@@ -168,6 +172,17 @@ impl CompanionState {
         };
         let _ = app.emit_ipc(event, snapshot.clone());
         crate::services::mesh_room::record_companion_task(app, &snapshot);
+    }
+
+    pub fn surface_in_relay(&self, id: &str) -> Option<CompanionTask> {
+        let mut slot = self.0.lock().unwrap();
+        let task = slot.as_mut().filter(|t| t.snapshot.id == id)?;
+        if task.snapshot.relay {
+            return None;
+        }
+        task.snapshot.relay = true;
+        task.snapshot.revision += 1;
+        Some(task.snapshot.clone())
     }
 
     pub fn cancel(&self, id: &str) -> Result<CompanionTask, String> {

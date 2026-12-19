@@ -34,7 +34,7 @@ export default async function ({ page }) {
     mock.on('mesh_room_send', () => ({ failures: [] }));
   });
   await page.reload({ waitUntil: 'domcontentloaded' });
-  await page.getByRole('button', { name: 'Open mesh chat for buildmesh', exact: true }).click();
+  await page.getByRole('button', { name: 'Open the Channel for buildmesh', exact: true }).click();
   const transcript = page.getByRole('log', { name: 'buildmesh messages' });
   await transcript.waitFor();
   await transcript.getByText('Running', { exact: true }).waitFor();
@@ -48,7 +48,7 @@ export default async function ({ page }) {
       const rect = element.getBoundingClientRect();
       return { x: rect.x, width: rect.width, right: rect.right };
     };
-    const section = document.querySelector('section[aria-label="Mesh Chat"]');
+    const section = document.querySelector('section[aria-label="Mesh Channel"]');
     const log = section.querySelector('[role="log"]');
     const header = section.querySelector('header');
     const composer = section.querySelector('form')?.parentElement?.parentElement;
@@ -65,13 +65,13 @@ export default async function ({ page }) {
 
   const closeEnough = (actual, expected) => Math.abs(actual - expected) <= 1;
   assert.ok(closeEnough(geometry.messages.width, geometry.logAvailableWidth),
-    `Mesh Chat messages width ${geometry.messages.width} did not fill log content width ${geometry.logAvailableWidth}`);
+    `Mesh Channel messages width ${geometry.messages.width} did not fill log content width ${geometry.logAvailableWidth}`);
   assert.ok(closeEnough(geometry.headerContent.width, geometry.headerAvailableWidth),
-    `Mesh Chat header width ${geometry.headerContent.width} did not fill header content width ${geometry.headerAvailableWidth}`);
+    `Mesh Channel header width ${geometry.headerContent.width} did not fill header content width ${geometry.headerAvailableWidth}`);
   assert.ok(closeEnough(geometry.composerContent.width, geometry.composerAvailableWidth),
-    `Mesh Chat composer width ${geometry.composerContent.width} did not fill composer content width ${geometry.composerAvailableWidth}`);
+    `Mesh Channel composer width ${geometry.composerContent.width} did not fill composer content width ${geometry.composerAvailableWidth}`);
   assert.ok(closeEnough(geometry.form.width, geometry.composerContent.width),
-    `Mesh Chat form width ${geometry.form.width} did not fill its composer width ${geometry.composerContent.width}`);
+    `Mesh Channel form width ${geometry.form.width} did not fill its composer width ${geometry.composerContent.width}`);
 
-  console.log(`PASS: Mesh Chat transcript, header and composer fill the workspace content width: ${JSON.stringify(geometry)}`);
+  console.log(`PASS: Mesh Channel transcript, header and composer fill the workspace content width: ${JSON.stringify(geometry)}`);
 }

@@ -45,7 +45,7 @@ export function ExternalEditorRow() {
     <SettingsRow
       label="External editor"
       htmlFor="external-editor"
-      summary="Program Mesh Chat uses to open a file an agent mentioned."
+      summary="Program a Channel uses to open a file an agent mentioned."
       controlClassName="w-72 shrink-0"
       details={
         <>

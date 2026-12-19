@@ -150,9 +150,9 @@ export function MockSidebar({ current, actions }: { current: PrototypePosition; 
                 </button>
                 <button
                   type="button"
-                  aria-label={`Open mesh chat for ${mesh.name}`}
+                  aria-label={`Open the Channel for ${mesh.name}`}
                   aria-pressed={selected && current.viewMode === 'chat'}
-                  title={`Open mesh chat for ${mesh.name}`}
+                  title={`Open the Channel for ${mesh.name}`}
                   onClick={() => actions.openChat(mesh.id)}
                   className={`mr-1 inline-flex h-6 min-w-[24px] items-center justify-center rounded-md text-micro ${selected && current.viewMode === 'chat' ? 'bg-accent-cyan/15 text-accent-cyan' : 'text-text-secondary hover:bg-bg-card-hover hover:text-text-primary'}`}
                 >☰</button>

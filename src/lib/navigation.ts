@@ -34,6 +34,7 @@ export function focusNode(nodeId: number, options: NodeFocusOptions = {}): boole
   useNodeActivityStore.getState().activateNode(nodeId, options.utility, options.utilityMode, options.focusTerminal);
   if (options.projectSettingsView) ui.openProjectSettings(options.projectSettingsView);
   else if (options.probeTab) ui.openProbeTab(options.probeTab);
+  ui.diveFromRelay();
   return true;
 }
 
@@ -50,12 +51,14 @@ export function enterMesh(meshId: number, options: { probeTab?: ProbeTab; projec
   ui.setViewMode(options.view ?? (ui.viewMode === 'chat' && options.nodeId === undefined ? 'chat' : 'mesh'));
   if (options.projectSettingsView) ui.openProjectSettings(options.projectSettingsView);
   else if (options.probeTab) ui.openProbeTab(options.probeTab);
+  ui.diveFromRelay();
   return true;
 }
 
 export function enterMeshChat(): void {
   const ui = useUIStore.getState();
   ui.setViewMode('chat');
+  ui.diveFromRelay();
   if (useMeshStore.getState().selectedMeshId === null) ui.requestOpenScopePicker();
 }
 

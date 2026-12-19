@@ -14,4 +14,4 @@ run_id: number | null, } | { "type": "attention-cleared", session_id: number, } 
  * `bigint` that `JSON.parse` can never actually produce on the wire.
  * The client gets a plain number it can use in a tooltip.
  */
-queued_bytes: number, queued_messages: number, } | { "type": "agent-lifecycle" } & LifecycleChangedPayload | { "type": "mesh-room-updated", mesh_id: number, } | { "type": "companion-task-updated", task: CompanionTask, };
+queued_bytes: number, queued_messages: number, } | { "type": "agent-lifecycle" } & LifecycleChangedPayload | { "type": "mesh-room-updated", mesh_id: number, } | { "type": "companion-task-updated", task: CompanionTask, } | { "type": "relay-updated", seq: number, } | { "type": "relay-rollup-updated" } | { "type": "relay-read-updated", scope: string, read_at: number, } | { "type": "resync" };

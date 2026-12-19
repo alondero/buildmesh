@@ -874,7 +874,10 @@ instrumentation dispatcher read those fixtures instead of inline strings.
   travels as `configuration_id` beside its Spawn Option, a proxied option has
   no configuration of its own, and the mesh default sends neither — three
   different bodies on the same route, each with its own fixture.
-- **The Mesh Chat bodies are in the set.** `room_messages`,
+- **Relay has its own routes.** The cross-Mesh stream, Fleet Rollup, shared
+  read cursors and the `Resync` event are described in [relay.md](relay.md).
+  The mobile SPA and the Android client do not call them yet.
+- **The Mesh Channel bodies are in the set.** `room_messages`,
   `room_send_request`, `room_send_outcome`, `companion_task`,
   `companion_respond_request` and `mesh_github_url` are derived from the Rust
   types the room, Companion and GitHub-URL routes send, and the Android client's

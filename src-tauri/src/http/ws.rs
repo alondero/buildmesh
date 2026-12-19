@@ -49,6 +49,11 @@ fn revocation_terminates(
     }
 }
 
+pub(crate) fn resync_frame() -> String {
+    serde_json::to_string(&super::events::EventMsg::Resync)
+        .unwrap_or_else(|_| r#"{"type":"resync"}"#.to_string())
+}
+
 /// Server-pushes [`super::events::EventMsg`] JSON to a connected mobile
 /// client. The client never sends anything; we ignore inbound frames
 /// other than Close. `device_id` is the paired device this socket belongs to
@@ -77,9 +82,15 @@ pub(crate) async fn handle_events_ws_connection(
                         break;
                     }
                 }
-                Err(broadcast::error::RecvError::Lagged(_)) => {
-                    // Client fell behind; drop the gap and keep going.
-                    continue;
+                Err(broadcast::error::RecvError::Lagged(skipped)) => {
+                    tracing::warn!(skipped, "/ws/events lagged; asking the client to resync");
+                    if write
+                        .send(tungstenite::Message::Text(resync_frame().into()))
+                        .await
+                        .is_err()
+                    {
+                        break;
+                    }
                 }
                 Err(broadcast::error::RecvError::Closed) => break,
             }

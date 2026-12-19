@@ -217,7 +217,7 @@ supply the matching launch-window theme. The decision is recorded in
 [ADR 0077](../adr/0077-android-follows-phone-appearance.md).
 
 Compose owns the mesh list and mesh pages, mesh selection, node details and replies,
-the Mesh Chat conversation and composer, task capture, issue spawning, archive import/resume, changed files, selectable
+the Mesh Channel conversation and composer, task capture, issue spawning, archive import/resume, changed files, selectable
 diffs, mesh-branch PR creation and settings. Settings also
 owns the appearance, text-size and reduce-motion controls, the background
 notifications switch and the browser-independent forget/retry actions. Task
@@ -599,7 +599,7 @@ One caller is exempt: `workCircuitOrbit` names statuses directly because it
 says which orbit a node gets, not what the statuses are called or how they
 look. A status outside those rules keeps the default orbit.
 
-## Mesh Chat on the phone
+## Mesh Channel on the phone
 
 The conversation is the desktop's own room: one server-owned room per Mesh in
 SQLite, read by `GET /api/meshes/{id}/room` and written by
@@ -731,7 +731,7 @@ The terminal's quick-key row has its own suite: the approval keys are not
 duplicated there, Shift then Left and Shift then Tab send the harness chords,
 Ctrl then J sends a newline, a modifier applies once, and the approval
 sequences the band sends are the desktop's `y\r` / `n\r`.
-The Mesh Chat rules have their own JVM suites (`MeshRoomTest`, `MeshRoomRowsTest`,
+The Mesh Channel rules have their own JVM suites (`MeshRoomTest`, `MeshRoomRowsTest`,
 `MeshRoomDigestTest`, `MeshRoomMentionsTest`, `MeshRoomTextTest`) that read the
 room, send-outcome, Companion and GitHub-URL fixtures, and the chat screen has
 an instrumentation suite that drives a fake backend. `DisplayPreferencesTest`,

@@ -14,6 +14,7 @@ pub const ISSUE_BODY_MAX_BYTES: usize = 32_000;
 pub const ISSUE_LABELS_MAX: usize = 10;
 pub const MESSAGE_MAX_BYTES: usize = 16_000;
 pub const TARGETS_MAX: usize = 10;
+pub const STALE_TARGET: &str = "Skipped: this node no longer exists";
 
 pub enum Plan {
     Read(Tool),
@@ -57,11 +58,22 @@ fn act(card: RoomAction, mutation: Mutation) -> Result<Plan, String> {
     Ok(Plan::Act(Box::new(Planned { card, mutation })))
 }
 
-pub async fn plan(
+pub(crate) fn target_label(node: &crate::models::AgentNode, cross_mesh: bool) -> String {
+    if !cross_mesh {
+        return node.name.clone();
+    }
+    let mesh = db::get_mesh_by_id(node.mesh_id)
+        .map(|mesh| mesh.name)
+        .unwrap_or_else(|_| format!("Mesh {}", node.mesh_id));
+    format!("{mesh} / {}", node.name)
+}
+
+pub async fn plan_for(
     call: Tool,
     task_id: &str,
     spawns: &SpawnLedger,
     limit: u32,
+    cross_mesh: bool,
 ) -> Result<Plan, String> {
     match call {
         Tool::CreateGithubIssue {
@@ -146,7 +158,7 @@ pub async fn plan(
                         Ok(Recipient {
                             node_id: node.id,
                             mesh_id: node.mesh_id,
-                            name: node.name,
+                            name: target_label(&node, cross_mesh),
                         })
                     })
                     .collect::<Result<Vec<_>, String>>()
@@ -275,11 +287,20 @@ pub async fn plan(
                     .collect::<Result<Vec<_>, _>>()
             })
             .await?;
-            let names: Vec<_> = found
-                .iter()
-                .map(|node| format!("{}: {} ({})", node.id, node.name, node.path))
-                .collect();
-            let nodes = found.into_iter().map(|node| (node.id, node.name)).collect();
+            let (names, nodes): (Vec<_>, Vec<_>) =
+                run_blocking("companion_termination_labels", move || {
+                    Ok(found
+                        .iter()
+                        .map(|node| {
+                            let label = target_label(node, cross_mesh);
+                            (
+                                format!("{}: {label} ({})", node.id, node.path),
+                                (node.id, label),
+                            )
+                        })
+                        .unzip())
+                })
+                .await?;
             let worktrees = if discard_worktree {
                 "DELETE their worktrees and uncommitted files."
             } else {
@@ -312,7 +333,7 @@ pub async fn plan(
                     .iter()
                     .map(|id| {
                         db::get_agent_node_by_id(*id)
-                            .map(|node| format!("{}: {}", node.id, node.name))
+                            .map(|node| format!("{}: {}", node.id, target_label(&node, cross_mesh)))
                             .map_err(|e| e.to_string())
                     })
                     .collect::<Result<Vec<_>, _>>()
@@ -331,7 +352,7 @@ pub async fn plan(
                         ("Reviewer", provider_route.clone()),
                         (
                             "Note",
-                            "Already-started reviewers cause the whole change to be rejected."
+                            "A node whose reviewers already started is skipped and reported; the others still change."
                                 .to_string(),
                         ),
                     ],
@@ -339,6 +360,7 @@ pub async fn plan(
                 Mutation::ReconfigureReviewers {
                     node_ids,
                     provider_route,
+                    cross_mesh,
                 },
             )
         }
@@ -365,16 +387,32 @@ pub struct TaskGate<'a> {
 
 impl Gate for TaskGate<'_> {
     async fn publish(&self, card: &RoomAction) -> Result<(), String> {
-        let Some(mesh_id) = self.mesh_id else {
-            return Ok(());
+        let surfaced = match self.mesh_id {
+            None => self.state.surface_in_relay(self.id),
+            Some(_) => None,
         };
-        let message =
-            crate::services::mesh_room::action_message(self.id, self.index, self.at, card);
+        let in_relay = self.mesh_id.is_none()
+            || self
+                .state
+                .snapshot()
+                .is_some_and(|task| task.id == self.id && task.relay);
         let app = self.app.clone();
+        let (id, index, at, mesh_id) = (self.id.to_string(), self.index, self.at, self.mesh_id);
+        let card = card.clone();
         let recorded = run_blocking("companion_action_card", move || {
-            crate::services::mesh_room::record(&app, mesh_id, message, true, Vec::new())
-                .map(|_| ())
-                .map_err(String::from)
+            if let Some(task) = surfaced {
+                crate::services::relay::record_companion_task(&app, &task).map_err(String::from)?;
+            }
+            if let Some(mesh_id) = mesh_id {
+                let message = crate::services::mesh_room::action_message(&id, index, at, &card);
+                crate::services::mesh_room::record(&app, mesh_id, message, true, Vec::new())
+                    .map_err(String::from)?;
+            }
+            if in_relay {
+                crate::services::relay::record_action(&app, &id, index, at, mesh_id, &card)
+                    .map_err(String::from)?;
+            }
+            Ok(())
         })
         .await;
         if let Err(error) = &recorded {
@@ -405,6 +443,19 @@ fn done(label: impl Into<String>) -> RoomActionResult {
         label: label.into(),
         ..Default::default()
     }
+}
+
+pub(crate) async fn stale_target(node_id: i64, label: &str) -> Option<RoomActionResult> {
+    let exists = run_blocking("companion_target_exists", move || {
+        Ok(db::get_agent_node_by_id(node_id).is_ok())
+    })
+    .await
+    .unwrap_or(true);
+    (!exists).then(|| RoomActionResult {
+        label: label.to_string(),
+        error: Some(STALE_TARGET.to_string()),
+        ..Default::default()
+    })
 }
 
 fn not_attempted(label: impl Into<String>, node_id: Option<i64>) -> RoomActionResult {
@@ -496,6 +547,10 @@ impl Performer<'_> {
                         results.push(not_attempted(recipient.name, Some(recipient.node_id)));
                         continue;
                     }
+                    if let Some(skipped) = stale_target(recipient.node_id, &recipient.name).await {
+                        results.push(skipped);
+                        continue;
+                    }
                     let delivered = crate::services::mesh_room::deliver_from_companion(
                         self.app,
                         recipient.mesh_id,
@@ -584,6 +639,10 @@ impl Performer<'_> {
                         results.push(not_attempted(label, Some(node_id)));
                         continue;
                     }
+                    if let Some(skipped) = stale_target(node_id, &label).await {
+                        results.push(skipped);
+                        continue;
+                    }
                     let outcome = if discard_worktree {
                         crate::commands::agent_node::delete_agent_node(
                             node_id,
@@ -613,19 +672,44 @@ impl Performer<'_> {
             Mutation::ReconfigureReviewers {
                 node_ids,
                 provider_route,
+                cross_mesh,
             } => {
-                run_blocking("companion_reconfigure_reviewers", move || {
-                    crate::db::circuit::review_configuration::reconfigure_reviewers(
-                        &node_ids,
-                        &provider_route,
-                    )
-                    .map_err(|e| e.to_string())?;
-                    Ok(vec![done(format!(
-                        "Reviewers for {} now use {provider_route}",
-                        plural(node_ids.len(), "node")
-                    ))])
-                })
-                .await
+                let mut results = Vec::new();
+                for node_id in node_ids {
+                    if self.cancelled() {
+                        results.push(not_attempted(format!("Node {node_id}"), Some(node_id)));
+                        continue;
+                    }
+                    let route = provider_route.clone();
+                    let outcome = run_blocking("companion_reconfigure_reviewers", move || {
+                        let Ok(node) = db::get_agent_node_by_id(node_id) else {
+                            return Ok((format!("Node {node_id}"), Some(STALE_TARGET.to_string())));
+                        };
+                        let label = target_label(&node, cross_mesh);
+                        let error =
+                            crate::db::circuit::review_configuration::reconfigure_reviewers(
+                                &[node_id],
+                                &route,
+                            )
+                            .err()
+                            .map(|error| error.to_string());
+                        Ok((label, error))
+                    })
+                    .await;
+                    let (label, error) = match outcome {
+                        Ok(outcome) => outcome,
+                        Err(error) => (format!("Node {node_id}"), Some(error)),
+                    };
+                    results.push(RoomActionResult {
+                        node_id: Some(node_id),
+                        note: error
+                            .is_none()
+                            .then(|| format!("reviewers now use {provider_route}")),
+                        error,
+                        ..done(label)
+                    });
+                }
+                Ok(results)
             }
         }
     }

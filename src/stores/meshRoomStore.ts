@@ -1,4 +1,3 @@
-import { useEffect } from 'react';
 import { create } from 'zustand';
 import { formatError } from '../lib/errorUtils';
 import { getNodeStatusConfig, nodeInputRequest } from '../lib/status';
@@ -6,6 +5,7 @@ import { listen } from '../lib/tauri/eventListen';
 import * as roomApi from '../lib/tauri/meshRoom';
 import { useAgentNodeStore } from './agentNodeStore';
 import { useMeshStore } from './meshStore';
+import { markChannelRead, useRelayStore } from './relayStore';
 import type { AgentNode } from '../types/generated/AgentNode';
 import type { MeshRoomMessageEvent } from '../types/generated/MeshRoomMessageEvent';
 import type { RoomCircuitRun } from '../types/generated/RoomCircuitRun';
@@ -94,10 +94,27 @@ export const useMeshRooms = create<{
 export function markRoomRead(meshId: number, at: number = Date.now()): void {
   const current = useMeshRooms.getState().readAt[meshId];
   if (current !== undefined && current >= at) return;
-  const readAt = { ...useMeshRooms.getState().readAt, [meshId]: at };
-  useMeshRooms.setState({ readAt });
+  useMeshRooms.setState({ readAt: { ...useMeshRooms.getState().readAt, [meshId]: at } });
+  markChannelRead(meshId, at);
+}
+
+function adoptSharedReadCursors(): void {
+  const shared = useRelayStore.getState().channelUnread;
+  const local = useMeshRooms.getState().readAt;
+  let next: Record<number, number> | undefined;
+  for (const [id, cursor] of Object.entries(shared)) {
+    const meshId = Number(id);
+    if ((local[meshId] ?? -Infinity) >= cursor.readAt) continue;
+    next = { ...(next ?? local), [meshId]: cursor.readAt };
+  }
+  if (next) useMeshRooms.setState({ readAt: next });
+}
+
+function moveLegacyReadCursors(): void {
+  const legacy = readNumberRecord(readAtKey);
+  for (const [id, at] of Object.entries(legacy)) markChannelRead(Number(id), at);
   try {
-    localStorage.setItem(readAtKey, JSON.stringify(readAt));
+    localStorage.removeItem(readAtKey);
   } catch {
     return;
   }
@@ -174,8 +191,7 @@ export function unreadCount(messages: RoomMessage[], readAt: number | undefined)
 }
 
 export function useUnreadCount(meshId: number): number {
-  useEffect(() => { loadRoom(meshId); }, [meshId]);
-  return useMeshRooms(s => unreadCount(s.rooms[meshId]?.messages ?? emptyRoom.messages, s.readAt[meshId]));
+  return useRelayStore(s => s.channelUnread[meshId]?.unread ?? 0);
 }
 
 const emptyComposer = { draft: '', sending: false, error: '' };
@@ -264,6 +280,7 @@ export function ensureRoom(meshId: number): Promise<RoomMessage[] | null> {
       pendingChanges.delete(meshId);
       const messages = queued.reduce((current, change) => mergeRoomChange(current, change.message, change.dropped), room.messages);
       setRoom(meshId, { ...room, messages });
+      if (!loaded) queueMicrotask(() => reportMeshNodes(meshId));
       return messages;
     } catch (error) {
       failedLoads.add(meshId);
@@ -352,15 +369,32 @@ function reportNode(node: AgentNode, previous?: AgentNode): Promise<void> {
   });
 }
 
+function reportMeshNodes(meshId: number): void {
+  if (!reporting) return;
+  for (const node of Object.values(useAgentNodeStore.getState().nodesById)) {
+    if (node.mesh_id === meshId) void reportNode(node);
+  }
+}
+
+let reporting = false;
+
 export function watchMeshRooms() {
   const watchNodes = (nodes: Record<number, AgentNode>, previous: Record<number, AgentNode>) => {
     if (nodes === previous) return;
     for (const node of Object.values(nodes)) {
-      if (previous[node.id] !== node) void reportNode(node, previous[node.id]);
+      const before = previous[node.id];
+      if (before === node) continue;
+      if (before || useMeshRooms.getState().rooms[node.mesh_id]) void reportNode(node, before);
     }
   };
-  watchNodes(useAgentNodeStore.getState().nodesById, {});
+  reporting = true;
+  for (const meshId of Object.keys(useMeshRooms.getState().rooms)) reportMeshNodes(Number(meshId));
   const nodes = useAgentNodeStore.subscribe((s, p) => watchNodes(s.nodesById, p.nodesById));
+  moveLegacyReadCursors();
+  adoptSharedReadCursors();
+  const cursors = useRelayStore.subscribe((s, p) => {
+    if (s.channelUnread !== p.channelUnread) adoptSharedReadCursors();
+  });
   let stopEvents: (() => void) | undefined;
   let disposed = false;
   void listen<MeshRoomMessageEvent>('mesh-room-message', ({ payload }) => {
@@ -392,10 +426,9 @@ export function watchMeshRooms() {
       pendingSeeds.delete(mesh.id);
       try {
         localStorage.removeItem(storageKey(mesh.id));
-        localStorage.setItem(readAtKey, JSON.stringify(readAt));
         localStorage.setItem(memberReadAtKey, JSON.stringify(memberReadAt));
       } catch { continue; }
     }
   });
-  return () => { disposed = true; stopEvents?.(); nodes(); meshes(); };
+  return () => { disposed = true; reporting = false; stopEvents?.(); nodes(); cursors(); meshes(); };
 }

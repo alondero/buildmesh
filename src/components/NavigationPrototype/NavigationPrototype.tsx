@@ -134,7 +134,7 @@ function crumbsFor(position: PrototypePosition): string[] {
   if (position.viewMode === 'single') {
     return [mesh?.name ?? 'All meshes', 'Single', node?.name ?? 'No agent node'];
   }
-  if (position.viewMode === 'chat') return [mesh?.name ?? 'No mesh', 'Mesh Chat'];
+  if (position.viewMode === 'chat') return [mesh?.name ?? 'No mesh', 'Channel'];
   if (position.viewMode === 'mesh') return [mesh?.name ?? 'No mesh', 'Mesh Grid'];
   if (position.viewMode === 'pinned') return ['All meshes', 'Pinned'];
   return ['All meshes', 'All Nodes'];
@@ -434,7 +434,7 @@ export function NavigationPrototype() {
 
   const openChat = (meshId: number) => {
     const mesh = meshById(meshId);
-    nav.navigate({ meshId, nodeId: null, viewMode: 'chat' }, `Opened Mesh Chat for ${mesh?.name ?? 'mesh'}`);
+    nav.navigate({ meshId, nodeId: null, viewMode: 'chat' }, `Opened the Channel for ${mesh?.name ?? 'mesh'}`);
   };
 
   const openNode = (meshId: number, nodeId: number) => {

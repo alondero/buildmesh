@@ -209,7 +209,7 @@ describe('below 1700px: one labelled View selector', () => {
     expect(selector().getAttribute('aria-expanded')).toBe('true');
     const views = within(panel).getByRole('group', { name: 'View' });
     const rows = within(views).getAllByRole('button');
-    expect(rows.map(row => row.textContent)).toEqual(['Single', 'Mesh Grid', 'Mesh Chat', 'Pinned', 'All Nodes']);
+    expect(rows.map(row => row.textContent)).toEqual(['Single', 'Mesh Grid', 'Channel', 'Pinned', 'All Nodes']);
     expect(within(views).getByRole('button', { name: 'All Nodes' }).getAttribute('aria-pressed')).toBe('true');
     expect(within(views).getByRole('button', { name: 'Pinned' }).getAttribute('aria-pressed')).toBe('false');
     // Colour is never the only signal: the active row carries a check glyph

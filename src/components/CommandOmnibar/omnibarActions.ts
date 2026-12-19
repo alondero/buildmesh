@@ -74,6 +74,13 @@ export function runOmnibarCommand(id: string, ctx: OmnibarActionContext): boolea
     // own special case.
     case 'view-all':
       ctx.setViewMode(id.slice('view-'.length) as ViewMode);
+      useUIStore.getState().diveFromRelay();
+      return true;
+    case 'shell-relay':
+      useUIStore.getState().setShellMode('relay');
+      return true;
+    case 'shell-workspace':
+      useUIStore.getState().setShellMode('workspace');
       return true;
     case 'view-chat':
       enterMeshChat();

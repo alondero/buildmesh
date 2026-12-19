@@ -84,6 +84,7 @@
   --color-status-warning-strong: #f59e0b;
   --color-status-warning-bg: rgba(245, 158, 11, 0.10);
   --color-status-error: #ef4444;
+  --color-status-error-strong: #ef4444;
   --color-status-error-bg: rgba(239, 68, 68, 0.10);
   --color-status-idle: #94a3b8;
   --color-status-idle-bg: rgba(148, 163, 184, 0.10);
@@ -325,6 +326,7 @@
   --color-status-warning-strong: #92400e;
   --color-status-warning-bg: rgba(217, 119, 6, 0.10);
   --color-status-error: #dc2626;
+  --color-status-error-strong: #991b1b;
   --color-status-error-bg: rgba(220, 38, 38, 0.10);
   --color-status-idle: #475569;
   --color-status-idle-bg: rgba(71, 85, 105, 0.10);

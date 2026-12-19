@@ -16,6 +16,7 @@ use crate::models::{
 use crate::services::github::wire::GitHubPullRequest;
 use crate::services::mesh_room::{self, RoomError};
 use crate::services::node_glance::{self, NodeGlance};
+use crate::services::{relay, relay_rollup};
 
 #[cfg(test)]
 #[path = "mesh_room_activity_tests.rs"]
@@ -633,14 +634,14 @@ pub fn start(app: AppHandle) {
         .name("mesh-room-activity".to_string())
         .spawn(move || run_local(&local, work_queue, github))
     {
-        tracing::error!(%error, "Mesh Chat activity recorder could not start");
+        tracing::error!(%error, "Mesh Channel activity recorder could not start");
         return;
     }
     if let Err(error) = std::thread::Builder::new()
         .name("mesh-room-github".to_string())
         .spawn(move || run_github(&app, github_queue))
     {
-        tracing::error!(%error, "Mesh Chat pull request recorder could not start");
+        tracing::error!(%error, "Mesh Channel pull request recorder could not start");
     }
     tauri::async_runtime::spawn(forward_events(events, work));
 }
@@ -664,11 +665,13 @@ async fn forward_events(mut events: broadcast::Receiver<EventMsg>, work: Sender<
 
 fn run_local(app: &AppHandle, queue: Receiver<Work>, github: Sender<i64>) {
     let mut next_sweep = Instant::now();
+    let mut full_sweep = true;
     let mut settling: Vec<(Instant, i64)> = Vec::new();
     loop {
         let now = Instant::now();
         if now >= next_sweep {
-            sweep_local(app);
+            sweep_local(app, full_sweep);
+            full_sweep = false;
             next_sweep = Instant::now() + LOCAL_SWEEP_INTERVAL;
         }
         let (ready, waiting): (Vec<_>, Vec<_>) =
@@ -682,23 +685,41 @@ fn run_local(app: &AppHandle, queue: Receiver<Work>, github: Sender<i64>) {
             .map(|(due, _)| *due)
             .fold(next_sweep, Instant::min);
         match queue.recv_timeout(wake.saturating_duration_since(Instant::now())) {
-            Ok(Work::Lifecycle(event)) => match record_lifecycle(app, &event, now_ms()) {
-                Ok(Some(mesh_id)) if ends_turn(event.kind) => {
-                    read_transcript(app, event.session_id, None);
-                    settling.push((Instant::now() + TRANSCRIPT_SETTLE_DELAY, event.session_id));
-                    let _ = github.send(mesh_id);
+            Ok(Work::Lifecycle(event)) => {
+                relay_rollup::tracker().saw_lifecycle(
+                    event.session_id,
+                    event.kind,
+                    ledger_timestamp_ms(&event.timestamp).unwrap_or_else(now_ms),
+                );
+                match record_lifecycle(app, &event, now_ms()) {
+                    Ok(Some(mesh_id)) if ends_turn(event.kind) => {
+                        read_transcript(app, event.session_id, None);
+                        settling.push((Instant::now() + TRANSCRIPT_SETTLE_DELAY, event.session_id));
+                        let _ = github.send(mesh_id);
+                    }
+                    Ok(_) => {}
+                    Err(error) => {
+                        tracing::warn!(node_id = event.session_id, %error, "Mesh Channel could not record a status change")
+                    }
                 }
-                Ok(_) => {}
-                Err(error) => {
-                    tracing::warn!(node_id = event.session_id, %error, "Mesh Chat could not record a status change")
-                }
-            },
+                relay::rollup_changed(app);
+            }
             Ok(Work::CircuitRun(run_id)) => {
                 if let Err(error) = record_circuit_run(app, run_id, None) {
-                    tracing::warn!(run_id, %error, "Mesh Chat could not record a Circuit Run");
+                    tracing::warn!(run_id, %error, "Mesh Channel could not record a Circuit Run");
                 }
+                match relay::observe_circuit_run(run_id, now_ms()) {
+                    Ok(changed) => relay::announce(app, &changed),
+                    Err(error) => {
+                        tracing::warn!(run_id, %error, "Relay could not record a paused Circuit Run")
+                    }
+                }
+                relay::rollup_changed(app);
             }
-            Ok(Work::Sweep) => next_sweep = Instant::now(),
+            Ok(Work::Sweep) => {
+                full_sweep = true;
+                next_sweep = Instant::now();
+            }
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => break,
         }
@@ -712,16 +733,75 @@ fn read_transcript(writer: &dyn RoomWriter, node_id: i64, horizon_ms: Option<i64
     let Ok(glance) = node_glance::read_blocking(node_id) else {
         return;
     };
+    if let Some(at) = glance
+        .transcript
+        .as_ref()
+        .and_then(|transcript| transcript.updated_at_ms)
+    {
+        relay_rollup::tracker().saw_activity(node_id, at);
+    }
     if let Err(error) = record_transcript(writer, &node, &glance, horizon_ms) {
-        tracing::warn!(node_id, %error, "Mesh Chat could not record what a node said");
+        tracing::warn!(node_id, %error, "Mesh Channel could not record what a node said");
     }
 }
 
-fn sweep_local(app: &AppHandle) {
+pub(crate) fn sweep_scope(
+    nodes: &[AgentNode],
+    live_run_meshes: &[i64],
+    all_meshes: &[i64],
+    full: bool,
+) -> Vec<i64> {
+    if full {
+        return all_meshes.to_vec();
+    }
+    relay_rollup::active_mesh_ids(nodes, live_run_meshes)
+}
+
+fn read_or_warn<T: Default, E: std::fmt::Display>(what: &str, read: Result<T, E>) -> T {
+    read.unwrap_or_else(|error| {
+        tracing::warn!(%error, "Relay sweep could not read {what}");
+        T::default()
+    })
+}
+
+fn settle_relay(app: &AppHandle, nodes: &[AgentNode]) {
+    let node_ids: Vec<i64> = nodes.iter().map(|node| node.id).collect();
+    relay_rollup::tracker().keep_only(&node_ids);
+    let paused = read_or_warn("paused Circuit Runs", db::paused_circuit_runs());
+    let mut changed = Vec::new();
+    for run in paused {
+        match relay::observe_circuit_run(run.run_id, now_ms()) {
+            Ok(promoted) => changed.extend(promoted),
+            Err(error) => {
+                tracing::warn!(run_id = run.run_id, %error, "Relay could not record a paused Circuit Run")
+            }
+        }
+    }
+    match relay::reconcile(nodes, now_ms()) {
+        Ok(resolved) => changed.extend(resolved),
+        Err(error) => tracing::warn!(%error, "Relay could not settle resolved cards"),
+    }
+    relay::announce(app, &changed);
+    relay::rollup_changed(app);
+}
+
+fn sweep_local(app: &AppHandle, full: bool) {
     let horizon = now_ms() - ACTIVITY_BACKFILL_MS;
+    let live_runs = read_or_warn(
+        "Meshes with live Circuit Runs",
+        db::meshes_with_live_circuit_runs(),
+    );
+    let all_meshes: Vec<i64> = match db::list_meshes() {
+        Ok(meshes) => meshes.into_iter().map(|mesh| mesh.id).collect(),
+        Err(error) => {
+            tracing::warn!(%error, "Mesh Channel could not list meshes to backfill");
+            return;
+        }
+    };
     match db::list_agent_nodes() {
         Ok(nodes) => {
-            for node in &nodes {
+            let scope = sweep_scope(&nodes, &live_runs, &all_meshes, full);
+            for node in nodes.iter().filter(|node| scope.contains(&node.mesh_id)) {
                 if let Some(event) = node
                     .lifecycle
                     .as_ref()
@@ -730,32 +810,40 @@ fn sweep_local(app: &AppHandle) {
                     if let Err(error) =
                         post_new(app, node.mesh_id, status_message(node, event, now_ms()))
                     {
-                        tracing::warn!(node_id = node.id, %error, "Mesh Chat could not record a status change");
+                        tracing::warn!(node_id = node.id, %error, "Mesh Channel could not record a status change");
                     }
                 }
                 read_transcript(app, node.id, Some(horizon));
             }
-        }
-        Err(error) => tracing::warn!(%error, "Mesh Chat could not list nodes to backfill"),
-    }
-    match db::list_meshes() {
-        Ok(meshes) => {
-            for mesh in meshes {
-                if let Err(error) = record_mesh_circuit_runs(app, mesh.id, horizon) {
-                    tracing::warn!(mesh_id = mesh.id, %error, "Mesh Chat could not record Circuit Runs");
+            for mesh_id in &scope {
+                if let Err(error) = record_mesh_circuit_runs(app, *mesh_id, horizon) {
+                    tracing::warn!(mesh_id, %error, "Mesh Channel could not record Circuit Runs");
                 }
             }
+            settle_relay(app, &nodes);
         }
-        Err(error) => tracing::warn!(%error, "Mesh Chat could not list meshes to backfill"),
+        Err(error) => tracing::warn!(%error, "Mesh Channel could not list nodes to backfill"),
     }
 }
 
-fn github_sweep_meshes() -> Vec<i64> {
-    let mut meshes: BTreeSet<i64> = db::list_agent_nodes()
-        .map(|nodes| nodes.into_iter().map(|node| node.mesh_id).collect())
-        .unwrap_or_default();
-    meshes.extend(db::meshes_with_open_pull_request_cards().unwrap_or_default());
+pub(crate) fn github_sweep_scope(nodes: &[AgentNode], with_open_cards: &[i64]) -> Vec<i64> {
+    let mut meshes: BTreeSet<i64> = nodes
+        .iter()
+        .filter(|node| relay_rollup::is_live(node.status))
+        .map(|node| node.mesh_id)
+        .collect();
+    meshes.extend(with_open_cards.iter().copied());
     meshes.into_iter().collect()
+}
+
+fn github_sweep_meshes() -> Vec<i64> {
+    github_sweep_scope(
+        &read_or_warn("Agent Nodes", db::list_agent_nodes()),
+        &read_or_warn(
+            "Meshes with open pull request cards",
+            db::meshes_with_open_pull_request_cards(),
+        ),
+    )
 }
 
 fn run_github(app: &AppHandle, queue: Receiver<i64>) {
@@ -763,7 +851,7 @@ fn run_github(app: &AppHandle, queue: Receiver<i64>) {
     loop {
         for mesh_id in schedule.take_due(Instant::now(), &github_sweep_meshes) {
             if let Err(error) = check_mesh_pull_requests(app, mesh_id) {
-                tracing::debug!(mesh_id, %error, "Mesh Chat skipped a pull request check");
+                tracing::debug!(mesh_id, %error, "Mesh Channel skipped a pull request check");
             }
         }
         match queue.recv_timeout(schedule.next_wake(Instant::now())) {

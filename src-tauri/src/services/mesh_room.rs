@@ -102,6 +102,7 @@ pub fn record(
                 .unwrap_or(message)
         };
         announce(app, mesh_id, &stored, &outcome.dropped);
+        crate::services::relay::observe_channel(app, mesh_id, &stored);
     }
     Ok(outcome)
 }
@@ -158,7 +159,7 @@ pub async fn send(
                 }),
             },
             RoomRecipientKind::Assistant => {
-                match start_companion(app, companion, mesh_id, &body).await {
+                match start_companion(app, companion, mesh_id, &body, false).await {
                     Ok(task) => companion_task = Some(task),
                     Err(message) => failures.push(RoomSendFailure {
                         target: "Companion".to_string(),
@@ -207,8 +208,19 @@ pub async fn deliver_from_companion(
         .map_err(|(_, message)| message)
 }
 
+pub(crate) async fn deliver_from_relay(
+    app: &AppHandle,
+    mesh_id: i64,
+    node_id: i64,
+    body: &str,
+    sent_at: i64,
+) -> Result<Delivered, (String, String)> {
+    deliver_to_node(app, mesh_id, node_id, body, sent_at, Sender::User).await
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct Delivered {
+    pub name: String,
     pub receipt: Option<String>,
     pub unrecorded: Option<(String, String)>,
 }
@@ -332,18 +344,20 @@ async fn deliver_to_node(
     })
     .await
     .err()
-    .map(|error| (name, error));
+    .map(|error| (name.clone(), error));
     Ok(Delivered {
+        name,
         receipt,
         unrecorded,
     })
 }
 
-async fn start_companion(
+pub(crate) async fn start_companion(
     app: &AppHandle,
     companion: &CompanionState,
     mesh_id: i64,
     body: &str,
+    relay: bool,
 ) -> Result<CompanionTask, String> {
     let context =
         crate::blocking::run_blocking_typed("mesh_room_context", move || room_context(mesh_id))
@@ -354,6 +368,7 @@ async fn start_companion(
         body.to_string(),
         Some(mesh_id),
         Some(context),
+        relay,
     )
 }
 
@@ -361,6 +376,7 @@ fn record_companion_task_blocking(app: &AppHandle, task: &CompanionTask) -> Resu
     emit(EventMsg::CompanionTaskUpdated {
         task: Box::new(task.clone()),
     });
+    crate::services::relay::record_companion_task(app, task).map_err(String::from)?;
     let Some(mesh_id) = task.mesh_id else {
         return Ok(());
     };
@@ -462,7 +478,7 @@ fn validate(message: &RoomMessage) -> Result<(), RoomError> {
     Ok(())
 }
 
-fn validate_send(body: &str, recipients: &[RoomRecipient]) -> Result<String, RoomError> {
+pub(crate) fn validate_body(body: &str) -> Result<String, RoomError> {
     let body = body.trim();
     if body.is_empty() {
         return Err(RoomError::Invalid("Enter a message first.".to_string()));
@@ -472,6 +488,11 @@ fn validate_send(body: &str, recipients: &[RoomRecipient]) -> Result<String, Roo
             "A message is at most {ROOM_TEXT_MAX_BYTES} bytes."
         )));
     }
+    Ok(body.to_string())
+}
+
+fn validate_send(body: &str, recipients: &[RoomRecipient]) -> Result<String, RoomError> {
+    let body = validate_body(body)?;
     if recipients.is_empty() {
         return Err(RoomError::Invalid(
             "Choose who the message goes to.".to_string(),
@@ -482,10 +503,10 @@ fn validate_send(body: &str, recipients: &[RoomRecipient]) -> Result<String, Roo
             "A message goes to at most {ROOM_SEND_MAX_RECIPIENTS} recipients."
         )));
     }
-    Ok(body.to_string())
+    Ok(body)
 }
 
-fn require_mesh(mesh_id: i64) -> Result<(), RoomError> {
+pub(crate) fn require_mesh(mesh_id: i64) -> Result<(), RoomError> {
     db::get_mesh_by_id(mesh_id)
         .map(|_| ())
         .map_err(|error| match error {

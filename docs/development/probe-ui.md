@@ -11,7 +11,7 @@ Terminal grids retain 300px-wide panes and scroll inside their workspace when
 the grid cannot fit; selecting a node brings its card into view without changing
 the grid's row topology or saved proportions.
 
-The canvas exposes five **View Modes** (wayfinder #982; state model #983; rendering #986): Single, Mesh Chat, and the Mesh Grid, Pinned and All Nodes grids. Search narrows the selected grid's scope. The active mode is a desktop UI string-literal union. `deriveScope` in `src/lib/viewModes.ts` is the pure definition of the effective scope: the View Mode, the anchoring Mesh or none, whether the scope is Mesh-scoped, the visible and pre-filter node counts, and the Mesh the focused node contributes. `resolveSingleNode` is the Single-mode fallback (the active node, then the first node of the grid Single was entered from, then any node only when no filters are active).
+The canvas exposes five **View Modes** (wayfinder #982; state model #983; rendering #986): Single, Mesh Channel, and the Mesh Grid, Pinned and All Nodes grids. Search narrows the selected grid's scope. The active mode is a desktop UI string-literal union. `deriveScope` in `src/lib/viewModes.ts` is the pure definition of the effective scope: the View Mode, the anchoring Mesh or none, whether the scope is Mesh-scoped, the visible and pre-filter node counts, and the Mesh the focused node contributes. `resolveSingleNode` is the Single-mode fallback (the active node, then the first node of the grid Single was entered from, then any node only when no filters are active).
 
 React surfaces read that answer through `useScope` (`src/hooks/useScope.ts`). The hook is the only place that joins View Mode, the selected Mesh, and the active Agent Node for the scope question, and it delegates to those two functions instead of restating them. Keyboard traversal calls `readScope`, the same assembly against the current store snapshot. Mesh names are opt-in (`useScope({ meshNames: true })`) so a rename re-renders the title-bar scope indicator and not the terminal grid. Two rules that are not the grid scope live in the same module: `diffLensDiverged` closes a diff when the focused node or the selected Mesh leaves the lens the diff was opened on, and `selectedActivityMember` chooses which member a Node Activity card shows. Card selections stay a per-card subscription, so a utility toggle does not re-render every scope consumer. The grid render, the canvas empty state's counts, keyboard traversal (#987), the title-bar scope indicator, and unit tests therefore cannot disagree about the scope (#2071).
 
@@ -20,7 +20,7 @@ React surfaces read that answer through `useScope` (`src/hooks/useScope.ts`). Th
 - **pinned** — Cross-mesh filter over `is_pinned`; deliberately never touches `selectedMeshId`.
 - **chat** — Show the selected Mesh's conversation in the canvas. The sidebar
   and title bar picker switch the Mesh in place. With no selection, opening
-  Mesh Chat asks for one. Selecting a node in the sidebar opens its grid,
+  Mesh Channel asks for one. Selecting a node in the sidebar opens its grid,
   clicking a node author in the conversation solos that node in Single view,
   and a saved Chat view restores with its Mesh on relaunch. The room is a
   log of typed events in `meshRoomStore` (status, question, pull request,
@@ -154,7 +154,7 @@ The rules the plan keeps:
 - **Never guess a subject.** A deleted Mesh is dropped, never replaced with
   another repository; a deleted or archived Agent Node is dropped, never
   replaced with the first node that happens to be there.
-- **Land somewhere useful.** Mesh Grid and Mesh Chat land in All Nodes if
+- **Land somewhere useful.** Mesh Grid and Mesh Channel land in All Nodes if
   their saved Mesh is gone. Single whose node is gone lands in the grid Single was entered
   from. The loss is announced through the scope notice, which names what is
   gone and points at the scope label in the title bar as the way to choose

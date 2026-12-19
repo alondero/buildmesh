@@ -104,6 +104,7 @@ export const LazyCloneProgressModal = lazy(loadCloneProgressModal);
 export const LazyCanvasSpawnMenu = lazy(loadCanvasSpawnMenu);
 export const LazyShortcutCheatsheet = lazy(loadShortcutCheatsheet);
 export const LazyHelpSupportModal = lazy(loadHelpSupportModal);
+export const LazyRelayDesk = lazy(() => import('./Relay/RelayDesk'));
 
 /**
  * The lazy surfaces this module owns, by name.

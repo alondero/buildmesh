@@ -730,14 +730,14 @@ function MeshItemView({
             </button>
           </div>
           <div className="flex min-w-0 max-w-1/2 shrink-0 flex-col items-end justify-center">
-            <button type="button" title={`Open mesh chat for ${mesh.name}`} aria-label={`Open mesh chat for ${mesh.name}`}
+            <button type="button" title={`Open the Channel for ${mesh.name}`} aria-label={`Open the Channel for ${mesh.name}`}
               aria-pressed={chatActive}
               onClick={e => { e.stopPropagation(); enterMesh(mesh.id, { view: 'chat' }); }}
               className={`relative grid min-h-[24px] min-w-[24px] shrink-0 place-items-center rounded-md hover:bg-bg-card-hover hover:text-text-primary ${chatActive ? 'bg-bg-card-hover text-text-primary' : 'text-text-secondary'}`}>
               <svg aria-hidden width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">
                 <path d="M20 15a3 3 0 0 1-3 3H9l-5 3V6a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3z" /><path d="M8 8h8M8 12h6" />
               </svg>
-              {!chatActive && unreadChat > 0 && <span data-testid={`mesh-chat-unread-${mesh.id}`} title={`${unreadChat} new in chat`}
+              {!chatActive && unreadChat > 0 && <span data-testid={`mesh-chat-unread-${mesh.id}`} title={`${unreadChat} new in the Channel`}
                 className="absolute -right-1 -top-1 min-w-[14px] rounded-pill bg-text-primary px-1 text-center text-micro font-bold leading-[14px] tabular-nums text-bg-base">
                 <span aria-hidden>{unreadChat > 9 ? '9+' : unreadChat}</span><span className="sr-only">, {unreadChat} new</span>
               </span>}

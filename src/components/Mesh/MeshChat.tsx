@@ -350,7 +350,7 @@ function Conversation({ mesh }: { mesh: Mesh }) {
     : 'Start the conversation with Companion. New nodes will report here as they work.';
   const tabClass = (selected: boolean) => `flex min-h-6 items-center gap-1.5 rounded-md px-2 text-meta font-medium ${selected ? 'bg-bg-card-hover text-text-primary' : 'text-text-secondary hover:bg-bg-card-hover hover:text-text-primary'}`;
 
-  return <section aria-label="Mesh Chat" className="@container/chat flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+  return <section aria-label="Mesh Channel" className="@container/chat flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
     <header className="shrink-0 border-b border-border-subtle px-5 pb-2 pt-3">
       <div className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
@@ -512,7 +512,7 @@ export function MeshChat() {
   const openCreateMesh = useUIStore(s => s.openCreateMesh);
   if (mesh) return <Conversation key={mesh.id} mesh={mesh} />;
 
-  return <section aria-label="Mesh Chat" className="flex flex-1 flex-col items-center justify-center gap-3 p-5">
+  return <section aria-label="Mesh Channel" className="flex flex-1 flex-col items-center justify-center gap-3 p-5">
     <p className="text-meta text-text-secondary">{hasMeshes ? 'Choose a mesh to open its conversation.' : 'Create a mesh to start chatting.'}</p>
     <button type="button" onClick={hasMeshes ? openScopePicker : openCreateMesh}
       className="min-h-6 rounded-md border border-border-default px-3 py-1 text-meta text-text-primary hover:bg-bg-card-hover">

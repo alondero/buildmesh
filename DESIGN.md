@@ -157,6 +157,7 @@ not use `text-muted` for information the user needs to act on — that is what
 | `accent-amber` | `#f59e0b` | `#d97706` | Warning / diff-modified / needs attention |
 | `status-warning-strong` | `#f59e0b` | `#92400e` | The amber **as text** — Circuits gate-category labels |
 | `accent-red` | `#ef4444` | `#dc2626` | Error / diff-deleted / destructive |
+| `status-error-strong` | `#ef4444` | `#991b1b` | The red **as text** — failure lines on Relay and on Companion action cards, where `status-error` measures 4.44:1 on `bg-card` in the light theme |
 
 On light backgrounds the accents darken one step (cyan-500 → cyan-600 etc.)
 because the dark-theme hues fall below 3:1 on near-white. Always consume the
@@ -743,9 +744,9 @@ Tab enters the selected panel; inactive panels stay mounted to retain drafts.
 `text-text-muted`. Mobile `.field` additionally uses 16px text (iOS
 auto-zoom) and a 10px radius.
 
-### Mesh Chat
+### Mesh Channel
 
-Mesh Chat is the one conversational surface, and it follows the same colour
+Mesh Channel is the one conversational surface, and it follows the same colour
 contract as the rest of the app rather than a chat product's palette:
 
 - **Identity is the Mesh colour.** Node avatars are the Mesh colour at 22%
@@ -804,6 +805,40 @@ contract as the rest of the app rather than a chat product's palette:
   screen-reader text that it cannot receive messages. Only its open-terminal
   control stays interactive. All interactive controls in the roster and feed
   keep the 24px minimum hit target.
+
+### Relay
+
+Relay is the fleet view: the Fleet Rollup on the left, the stream and composer
+on the right, with a resizable split. It reuses the Mesh Channel's cards and
+rows; it does not get a palette of its own.
+
+- **The title bar cue is a count, nothing else.** The Shell Mode switch is a
+  neutral two-segment control at the labelled-switcher tier, one **Relay**
+  toggle from 1200px, and an icon toggle below that (widths scale with the
+  interface text size, like the other title bar tiers). When nodes are waiting it shows one amber
+  number beside **Relay**; when none are, it shows nothing. No dot, pulse or
+  second colour for stalled nodes.
+- **Amber means waiting on you.** A Needs You card uses the amber wash from
+  the Channel's question card; an open stream row carries an amber chip. A
+  resolved row keeps its place with a neutral chip, the label **resolved**,
+  and disabled answers.
+- **Stalled is neutral.** A stalled card has a neutral border and a text label
+  (**Quiet** or **Error loop**). It is not red: nothing has failed yet.
+- **Every row says where it came from.** Cards and rows are labelled
+  `mesh / node` in text. The Mesh colour may tint the label's rail but never
+  carries the identity alone.
+- **Direction is shape.** What the user sent is indented from the left; what
+  arrives has a left rule. Neither uses a status colour.
+- **Answers draft, they do not send.** An offered answer and **Ask Companion to
+  diagnose** fill the composer. The hint under the composer always names the
+  destination before the user presses Send.
+- **Nothing empty is drawn.** The rollup has no section headers: a Needs You
+  card, a stalled card and a Mesh row differ by shape and chip. A group
+  appears only when it has rows, and a zero count is left out of the summary
+  line. The composer's destination line appears once there is a draft.
+- **Idle Meshes stay folded.** Quiet Meshes are one line that expands to
+  names. An empty state is one sentence: no Meshes, all quiet, or nothing
+  promoted yet.
 
 ### Banners and toasts
 

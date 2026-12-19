@@ -19,6 +19,7 @@ import {
 
 const RECORD: NavigationSnapshot = {
   version: NAVIGATION_SNAPSHOT_VERSION,
+  shellMode: 'workspace',
   viewMode: 'mesh',
   gridMode: 'mesh',
   selectedMeshId: 2,
@@ -35,6 +36,22 @@ describe('the navigation snapshot record', () => {
   it('round-trips a record through storage', () => {
     writeNavigationSnapshot(RECORD);
     expect(readNavigationSnapshot()).toEqual(RECORD);
+  });
+
+  it('round-trips the Relay Shell Mode', () => {
+    writeNavigationSnapshot({ ...RECORD, shellMode: 'relay' });
+    expect(readNavigationSnapshot()?.shellMode).toBe('relay');
+  });
+
+  it('reads a record written before Shell Mode existed as Workspace', () => {
+    const { shellMode: _shellMode, ...legacy } = RECORD;
+    localStorage.setItem(NAVIGATION_SNAPSHOT_STORAGE_KEY, JSON.stringify(legacy));
+    expect(readNavigationSnapshot()).toEqual(RECORD);
+  });
+
+  it('reads an unknown Shell Mode as Workspace', () => {
+    localStorage.setItem(NAVIGATION_SNAPSHOT_STORAGE_KEY, JSON.stringify({ ...RECORD, shellMode: 'cockpit' }));
+    expect(readNavigationSnapshot()?.shellMode).toBe('workspace');
   });
 
   it('reads nothing when no record was written', () => {

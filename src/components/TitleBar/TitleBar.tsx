@@ -8,6 +8,7 @@ import { GridControls } from './GridControls';
 import { HeaderPillButton } from './HeaderPillButton';
 import { ScopeIndicator } from './ScopeIndicator';
 import { Wordmark } from './Wordmark';
+import { ShellModeSwitch } from './ShellModeSwitch';
 import { ZoomControl } from './ZoomControl';
 import { NotificationButton } from './NotificationButton';
 import { CompanionPill } from './CompanionPill';
@@ -16,6 +17,7 @@ import { ViewSelector } from './ViewSelector';
 import { MobileIcon, SettingsIcon } from './utilityIcons';
 import {
   LABELLED_SWITCHER_MIN_WIDTH,
+  SHELL_TOGGLE_LABEL_MIN_WIDTH,
   UTILITIES_IN_BAR_MIN_WIDTH,
   tierWidthAtTextScale,
 } from './titleBarTiers';
@@ -431,6 +433,7 @@ export function TitleBar() {
   const appSettingsTab = useUIStore((s) => s.appSettingsTab);
   const remoteAccessOpen = useUIStore((s) => s.remoteAccessOpen);
   const viewMode = useUIStore((s) => s.viewMode);
+  const shellMode = useUIStore((s) => s.shellMode);
   // #2421 — which controls each width tier mounts (see `titleBarTiers`). The
   // thresholds are 100%-text measurements, so a larger interface text size
   // folds controls earlier: at 150% the bar needs half again the width before
@@ -439,6 +442,7 @@ export function TitleBar() {
   const textScale = useTextScale();
   const labelledSwitcher = useMinWidth(tierWidthAtTextScale(LABELLED_SWITCHER_MIN_WIDTH, textScale));
   const utilitiesInBar = useMinWidth(tierWidthAtTextScale(UTILITIES_IN_BAR_MIN_WIDTH, textScale));
+  const shellToggleLabel = useMinWidth(tierWidthAtTextScale(SHELL_TOGGLE_LABEL_MIN_WIDTH, textScale));
   const [isMaximized, setIsMaximized] = useState(false);
   // The snap overlay is positioned onto this button's measured box, so the ref
   // has to reach the real DOM node (ADR-0035).
@@ -518,7 +522,8 @@ export function TitleBar() {
             </div>
           )}
           <Wordmark />
-          {labelledSwitcher ? (
+          <ShellModeSwitch size={labelledSwitcher ? 'full' : shellToggleLabel ? 'toggle' : 'icon'} />
+          {shellMode === 'relay' ? null : labelledSwitcher ? (
             <>
               <ViewModeSwitcher />
               <ScopeIndicator />
@@ -526,7 +531,7 @@ export function TitleBar() {
           ) : (
             <ViewSelector />
           )}
-          <GridControls hidden={viewMode === 'single' || viewMode === 'chat'} />
+          <GridControls hidden={shellMode === 'relay' || viewMode === 'single' || viewMode === 'chat'} />
         </div>
 
         {/* Centre cell — the #1375 command field. Non-draggable so clicks

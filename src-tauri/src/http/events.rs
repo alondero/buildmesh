@@ -65,6 +65,21 @@ pub enum EventMsg {
     CompanionTaskUpdated {
         task: Box<crate::companion::CompanionTask>,
     },
+    #[serde(rename = "relay-updated")]
+    RelayUpdated {
+        #[ts(type = "number")]
+        seq: i64,
+    },
+    #[serde(rename = "relay-rollup-updated")]
+    RelayRollupUpdated,
+    #[serde(rename = "relay-read-updated")]
+    RelayReadUpdated {
+        scope: String,
+        #[ts(type = "number")]
+        read_at: i64,
+    },
+    #[serde(rename = "resync")]
+    Resync,
 }
 
 static EVENTS_CHANNEL: OnceLock<broadcast::Sender<EventMsg>> = OnceLock::new();

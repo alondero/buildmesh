@@ -41,7 +41,7 @@
  * position, and the mode key is its synchronous seed.
  */
 
-import type { GridViewMode, ViewMode } from '../stores/uiStore';
+import type { GridViewMode, ShellMode, ViewMode } from '../stores/uiStore';
 
 export const NAVIGATION_SNAPSHOT_VERSION = 1;
 export const NAVIGATION_SNAPSHOT_STORAGE_KEY = 'buildmesh.navigation-snapshot';
@@ -52,6 +52,7 @@ export const NAVIGATION_SNAPSHOT_STORAGE_KEY = 'buildmesh.navigation-snapshot';
  */
 export interface NavigationSnapshot {
   version: number;
+  shellMode: ShellMode;
   /** The View Mode the canvas was showing. */
   viewMode: ViewMode;
   /** The grid mode Single was entered from — Single's Escape target. */
@@ -120,6 +121,7 @@ export function parseNavigationSnapshot(raw: string | null): NavigationSnapshot 
 
   return {
     version: NAVIGATION_SNAPSHOT_VERSION,
+    shellMode: record.shellMode === 'relay' ? 'relay' : 'workspace',
     viewMode: viewMode as ViewMode,
     // A record written before the grid mode was tracked (or a hand-edited
     // one) falls back to the neutral return target rather than failing the

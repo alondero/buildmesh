@@ -54,7 +54,7 @@ describe('ViewModeSwitcher (wayfinder #982 / #983 / #986)', () => {
       expect(group).toBeTruthy();
       expect(screen.getByRole('button', { name: /single/i })).toBeTruthy();
       expect(screen.getByRole('button', { name: /mesh grid/i })).toBeTruthy();
-      expect(screen.getByRole('button', { name: /mesh chat/i })).toBeTruthy();
+      expect(screen.getByRole('button', { name: /channel/i })).toBeTruthy();
       expect(screen.getByRole('button', { name: /pinned/i })).toBeTruthy();
       expect(screen.getByRole('button', { name: /all nodes/i })).toBeTruthy();
     });
@@ -62,7 +62,7 @@ describe('ViewModeSwitcher (wayfinder #982 / #983 / #986)', () => {
     it('marks exactly the active segment with aria-pressed=true', () => {
       useUIStore.setState({ viewMode: 'pinned' });
       render(<ViewModeSwitcher />);
-      const segments = ['Single', 'Mesh Grid', 'Mesh Chat', 'Pinned', 'All Nodes'];
+      const segments = ['Single', 'Mesh Grid', 'Channel', 'Pinned', 'All Nodes'];
       const activeIndexes = segments
         .map((s) => screen.getByRole('button', { name: new RegExp(s, 'i') }))
         .map((btn) => btn.getAttribute('aria-pressed') === 'true');
