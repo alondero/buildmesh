@@ -28,11 +28,14 @@ when retrying the same action, so a retry never spawns or prompts twice.";
 
 const SETUP_SERVER_NAME: &str = "buildmesh-mesh-setup";
 
-const SETUP_INSTRUCTIONS: &str = "Buildmesh Mesh Setup for the one Mesh this token belongs to. \
+const SETUP_INSTRUCTIONS: &str = concat!(
+    "Buildmesh Mesh Setup for the one Mesh this token belongs to. \
 Call get_mesh_setup first: it returns each setting Buildmesh can configure, its current value, \
 what it does, and what Buildmesh detected in the repository. Inspect the repository yourself, then \
 call propose_mesh_setup with the settings that should change and a reason for each. Nothing \
-changes until the user applies the proposal in Project settings.";
+changes until the user applies the proposal. ",
+    crate::services::mesh_setup::apply_guidance!()
+);
 
 use crate::services::mesh_setup;
 
@@ -137,7 +140,10 @@ const TOOLS: &[Tool] = &[
     Tool {
         name: "propose_mesh_setup",
         title: "Propose Mesh settings",
-        description: "Save a proposal of setting changes for the user to review in Project settings. Every change is validated; if any is invalid nothing is saved and the error names each problem. Changes equal to the current value are dropped. A new proposal replaces the pending one. No setting changes until the user applies it.",
+        description: concat!(
+            "Save a proposal of setting changes for the user to review. Every change is validated; if any is invalid nothing is saved and the error names each problem. Changes equal to the current value are dropped. A new proposal replaces the pending one. No setting changes until the user applies it. ",
+            crate::services::mesh_setup::apply_guidance!()
+        ),
         scope: Scope::Setup,
         schema: propose_schema,
     },
@@ -488,7 +494,10 @@ async fn call_setup_tool(
                     "next_step": if saved.is_empty() {
                         "Nothing needed to change, so no proposal is pending. Tell the user the Mesh is already set up."
                     } else {
-                        "Tell the user to review and apply the proposal in Project settings for this Mesh."
+                        concat!(
+                            "Tell the user the proposal is saved and waiting for their review. ",
+                            crate::services::mesh_setup::apply_guidance!()
+                        )
                     },
                 }))
             }

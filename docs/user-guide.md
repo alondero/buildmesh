@@ -1582,8 +1582,14 @@ Start it from any of these:
   including **Customise for this launch**. A saved copy of the prompt starts
   an ordinary agent without setup access.
 
-The agent never changes a setting itself. When it finishes, **Agent setup**
-lists each proposed change with the current value, the proposed value and the
+The agent never changes a setting itself, and asking it in its terminal to
+apply the changes does not apply them: it is instructed to point you to Agent
+setup. When it saves a proposal, a strip above its terminal shows how many
+changes are waiting to be applied, with a **Review changes** button that opens
+Agent setup for that Mesh beside the agent. The strip goes once the proposal
+is applied or dismissed.
+
+**Agent setup** lists each proposed change with the current value, the proposed value and the
 agent's reason. Clear the boxes for changes you do not want, then choose
 **Apply** to write the rest, or **Reject selected** or **Dismiss proposal** to
 discard them. A change that can no longer be applied, for example a worktree

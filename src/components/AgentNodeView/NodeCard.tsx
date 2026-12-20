@@ -2,6 +2,7 @@ import { useDraggable, useDroppable } from '@dnd-kit/core';
 import { memo, Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAgentNodeStore } from '../../stores/agentNodeStore';
+import { useMeshStore } from '../../stores/meshStore';
 import { selectedActivityMember } from '../../hooks/useScope';
 import { activityRootId, activityStatus, indexAgentNodes } from '../../lib/nodeActivities';
 import { resolveCircuitOutcome } from '../../lib/circuitNodePresentation';
@@ -10,6 +11,8 @@ import { AgentTerminal } from '../Terminal/Terminal';
 import { GridNodeHeader } from './GridNodeHeader';
 import { NodeDropCue } from './nodeDrag';
 import { SemanticTurnBanner } from './SemanticTurnBanner';
+import { MeshSetupProposalBanner } from './MeshSetupProposalBanner';
+import { usePendingMeshSetupChanges } from '../../stores/meshSetupProposalStore';
 import { NodeActivityTabs } from './NodeActivityTabs';
 import { NodeTerminalOverlay, isOverlayStatus } from './NodeTerminalOverlay';
 import { focusNode } from '../../lib/navigation';
@@ -127,6 +130,7 @@ function NodeCardView({ nodeId, memberIds: memberIdsProp, isActive, onActivate, 
   const spawnAgent = useAgentNodeStore((s) => s.spawnAgent);
   const restartFreshAgent = useAgentNodeStore((s) => s.restartFreshAgent);
   const nodeError = useAgentNodeStore((s) => s.nodeErrors[selectedId]);
+  const pendingSetupChanges = usePendingMeshSetupChanges(node?.mesh_id, selectedId);
   useEffect(() => {
     if (dismissedOverlayKey !== null && (!node || !isOverlayStatus(node.status))) {
       setDismissedOverlayKey(null);
@@ -239,6 +243,14 @@ function NodeCardView({ nodeId, memberIds: memberIdsProp, isActive, onActivate, 
           onResolve={(data) => writeToAgent(node.id, data)}
           onFinish={() => clearAttention(node.id)}
         />
+      )}
+      {pendingSetupChanges > 0 && (
+        <MeshSetupProposalBanner changes={pendingSetupChanges}
+          onReview={() => {
+            const meshes = useMeshStore.getState();
+            if (meshes.selectedMeshId !== null && meshes.selectedMeshId !== node.mesh_id) meshes.selectMesh(node.mesh_id);
+            focusNode(node.id, { projectSettingsView: 'general' });
+          }} />
       )}
       <div role={hasTabs ? 'tabpanel' : undefined} id={`activity-panel-${nodeId}`}
         aria-labelledby={hasTabs ? (showingOverview ? `activity-${nodeId}-overview` : `activity-${nodeId}-${showingUtility ? 'utility' : 'agent'}-${selectedId}`) : undefined}

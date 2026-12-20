@@ -16,6 +16,13 @@ use catalog::SetupChange;
 
 pub const PROPOSAL_CHANGED_EVENT: &str = "mesh-setup-proposal-changed";
 
+macro_rules! apply_guidance {
+    () => {
+        "You cannot apply a proposal yourself. The user applies it in Buildmesh under Project settings, General, Agent setup, by choosing Apply; while a proposal is pending, a Review changes button above your terminal in the desktop app opens it. If the user asks you to apply it or to make the changes, give them that route instead of looking for another way."
+    };
+}
+pub(crate) use apply_guidance;
+
 const MAX_SUMMARY_LENGTH: usize = 4000;
 const MAX_REASON_LENGTH: usize = 1000;
 
@@ -100,7 +107,10 @@ pub fn snapshot(mesh_id: i64) -> Result<Value, String> {
         "detected": detected,
         "pending_proposal": proposal,
         "checklist": CHECKLIST,
-        "next_step": "Inspect the repository, then call propose_mesh_setup with only the settings that should change and a reason for each. The user reviews and applies the proposal in Project settings; nothing changes until they do. A new proposal replaces the pending one, so include every change you still recommend.",
+        "next_step": concat!(
+            "Inspect the repository, then call propose_mesh_setup with only the settings that should change and a reason for each. Nothing changes until the user applies the proposal. A new proposal replaces the pending one, so include every change you still recommend. ",
+            apply_guidance!()
+        ),
     }))
 }
 

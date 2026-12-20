@@ -644,6 +644,7 @@ Chromium at the default 13px root:
 | Title bar | Always | 28px: 24px controls in a 1px-bordered row |
 | Activity tab strip | Several sessions, a utility terminal, or a Circuit Run | 25px: 24px tabs plus a border |
 | Semantic-turn banner | The agent is waiting on a decision | about 29px |
+| Mesh Setup proposal banner | The card's agent saved a Mesh Setup proposal that is still pending | about 29px |
 
 A card with no tabs therefore has about 30px of chrome, and a card with a
 Circuit Run about 55px. `tests/integration/ui-shot-node-review.steps.mjs`
@@ -845,7 +846,10 @@ rows; it does not get a palette of its own.
 Banner = inline strip at the top of a region; toast = floating card above
 content. Both take their colours from the status tokens: a 15% status-colour
 wash, status-colour text, ~25–35% status-colour border. No bespoke warning
-orange or success green hexes. The one carve-out: a **toast floats over
+orange or success green hexes. A banner that reports no status and only
+offers a route, such as the Mesh Setup proposal banner on a node card, takes
+the accent tint instead: `bg-accent-cyan/10` with a `border-accent-cyan/30`
+hairline and primary text. The one carve-out: a **toast floats over
 scrolling content**, so it composites the wash onto a solid `bg-card` base
 rather than onto transparency (`--surface-2` + status text/border on
 mobile).

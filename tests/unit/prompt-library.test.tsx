@@ -89,6 +89,13 @@ describe('Prompts Probe library', () => {
     }
   });
 
+  it('tells the setup agent it cannot apply the proposal and where the user applies it', () => {
+    const body = BUILT_IN_PROMPTS.find(prompt => prompt.id === MESH_SETUP_PROMPT_ID)!.body;
+    expect(body).toContain('cannot apply');
+    expect(body).toContain('Project settings, General, Agent setup');
+    expect(body).toMatch(/asks you to apply it or to make the changes/);
+  });
+
   it('starts an ordinary prompt without Mesh Setup access', async () => {
     setup();
     fireEvent.click(await screen.findByRole('button', { name: `Spawn ${SAVED.name}` }));

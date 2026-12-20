@@ -737,6 +737,60 @@ async fn propose_mesh_setup_saves_a_proposal_without_changing_a_setting() {
 }
 
 #[tokio::test]
+async fn the_setup_agent_is_told_it_cannot_apply_and_where_the_user_does() {
+    let _db = crate::db::test_support::isolated();
+    let (_, token) = seed_setup_node(760_005);
+    let guidance: &str = mesh_setup::apply_guidance!();
+    for needle in [
+        "cannot apply",
+        "Project settings, General, Agent setup",
+        "Apply",
+        "asks you to apply it or to make the changes",
+    ] {
+        assert!(guidance.contains(needle), "{needle}: {guidance}");
+    }
+
+    let initialize = rpc(
+        &token,
+        json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {} }),
+    )
+    .await;
+    let instructions = json_body(&initialize)["result"]["instructions"].clone();
+    assert!(instructions.as_str().unwrap().contains(guidance));
+
+    let list = rpc(
+        &token,
+        json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" }),
+    )
+    .await;
+    let tools = json_body(&list)["result"]["tools"].clone();
+    let propose = tools
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|tool| tool["name"] == "propose_mesh_setup")
+        .unwrap();
+    assert!(propose["description"].as_str().unwrap().contains(guidance));
+
+    let setup = result_json(&call(&token, "get_mesh_setup", json!({})).await);
+    assert!(setup["next_step"].as_str().unwrap().contains(guidance));
+
+    let saved = call(
+        &token,
+        "propose_mesh_setup",
+        json!({
+            "summary": "Rust workspace",
+            "changes": [{ "setting": "build_command", "value": "cargo build", "reason": "Cargo.toml" }]
+        }),
+    )
+    .await;
+    assert_eq!(saved["isError"], false, "{}", result_text(&saved));
+    let next_step = result_json(&saved)["next_step"].clone();
+    assert!(next_step.as_str().unwrap().contains(guidance));
+    mesh_setup::grants::revoke(760_005);
+}
+
+#[tokio::test]
 async fn a_setup_token_ends_when_its_node_is_archived() {
     let _db = crate::db::test_support::isolated();
     let (_, token) = seed_setup_node(760_004);
