@@ -67,9 +67,9 @@ internal data class RemoteLoad<T>(val loading: Boolean = true, val data: T? = nu
 
 @Composable
 internal fun LoadNotice(load: RemoteLoad<*>, retry: () -> Unit) {
-    if (load.loading) EmptyMessage("Loading…")
-    else if (load.error.isNotEmpty()) Column {
-        EmptyMessage(load.error)
+    if (load.loading) CenterNote(message = "Loading…")
+    else if (load.error.isNotEmpty()) Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        CenterNote(message = load.error)
         TextButton(onClick = retry) { Text("Retry") }
     }
 }
@@ -104,7 +104,7 @@ private fun ArchiveResourceScreen(api: BuildmeshApi, meshId: Long, state: Remote
     PullToRefreshList(refresh, Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item { LoadNotice(load) { refresh.request() } }
-            if (resources != null && resources.isEmpty()) item { EmptyMessage("No archived sessions found.") }
+            if (resources != null && resources.isEmpty()) item { CenterNote("No discoverable nodes", "This mesh has no archived nodes.") }
             items(resources.orEmpty()) { item ->
                 Card(colors = CardDefaults.cardColors(containerColor = MeshColors.card)) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -158,7 +158,7 @@ fun ChangesScreen(api: BuildmeshApi, id: Long, vm: BuildmeshViewModel, openFile:
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item { Text("Branch: ${branchLoad.data.orEmpty()}", color = MeshColors.secondary) }
             item { LoadNotice(changesLoad) { refresh.request() }; LoadNotice(branchLoad) { refresh.request() } }
-            if (changeWindow != null && changes.isEmpty()) item { EmptyMessage("Working tree is clean.") }
+            if (changeWindow != null && changes.isEmpty()) item { CenterNote("No changes", "The working tree is clean.") }
             if (changeWindow != null && changeWindow.truncated) {
                 item {
                     Text(
@@ -285,7 +285,7 @@ fun DiffScreen(api: BuildmeshApi, id: Long, file: String, vm: BuildmeshViewModel
                     color = when (kind) { "add" -> MeshColors.green; "remove" -> MeshColors.red; else -> MeshColors.text }) }
             }
         }
-        if (hunks != null && hunks.isEmpty()) item { EmptyMessage("No diff is available for this file.") }
+        if (hunks != null && hunks.isEmpty()) item { CenterNote(message = "No diff is available for this file.") }
     }
 }
 

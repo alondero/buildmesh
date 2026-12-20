@@ -216,9 +216,10 @@ icons whenever the active appearance changes; `values` and `values-night`
 supply the matching launch-window theme. The decision is recorded in
 [ADR 0077](../adr/0077-android-follows-phone-appearance.md).
 
-Compose owns the mesh list and mesh pages, mesh selection, node details and replies,
-the Mesh Channel conversation and composer, task capture, issue spawning, archive import/resume, changed files, selectable
-diffs, mesh-branch PR creation and settings. Settings also
+Compose owns the unified Agents home (phone list and wide split), mesh selection,
+node details and replies, the Mesh Channel conversation and composer, Capture,
+issue spawning, archive import/resume, changed files, selectable diffs,
+mesh-branch PR creation and settings. Settings also
 owns the appearance, text-size and reduce-motion controls, the background
 notifications switch and the browser-independent forget/retry actions. Task
 capture can search and pick the desktop's saved prompts from `GET /api/prompts`
@@ -232,92 +233,102 @@ from the backend menu, including saved configurations and capability filtering.
 
 The shell (`BuildmeshApp.kt`) separates *destinations*, which a person moves
 between at will, from *steps*, which they enter by tapping and leave with Back.
-The destinations are **Meshes**, **Usage** and **Settings** (`Destination`).
-They sit in a bottom navigation bar on a phone. A window at least 600dp wide,
-which covers a tablet and an unfolded fold, swaps the bar for a navigation rail
-and shows the mesh list beside the selected mesh's agents. The shell measures
-the window once and hands the answer to both the navigation component and
-`Dashboard(split = …)`, so one measurement decides both
-(`AppNavigationTest.aWideWindowSwapsTheBarForARailAndKeepsBothPanesOnScreen`
-pins the wide case). Only the destinations' own screens carry the bar or rail;
-an agent, its terminal, changes, Capture and the resource lists are full
-screens (`aMeshIsOneStepBelowMeshesAndBackClimbsOneStep`).
+The destinations are **Agents**, **Capture** and **Usage** (`Destination`),
+matching the browser's `MobileNav` and
+[DESIGN.md](../../DESIGN.md#mobile-patterns). They sit in a bottom navigation
+bar on a phone; Capture's icon sits in the bar's only accent pill
+(`MeshColors.accentRest`). A window at least 600dp wide swaps the bar for a
+navigation rail, and Agents shows `MeshDirectory` beside `MeshWork` for the
+selected mesh. The shell measures the window once and hands the answer to both
+the navigation component and `Dashboard(split = …)`, so one measurement
+decides both (`AppNavigationTest.aWideWindowSwapsTheBarForARailAndKeepsBothPanesOnScreen`
+pins the wide case). Only destinations carry the bar or rail; a node, its
+terminal, changes, diff, pull request creation, issues, pulls, archive, chat,
+settings and Jump are full steps with Back
+(`AppNavigationTest.homeListsAgentsAndOpeningOneHidesTheBarUntilBack`).
 
-Overview and Work used to be two bottom tabs. They were the two steps of one
-path (pick a mesh, then see its agents), so on a wide window, where both are on
-screen, the tabs had nothing left to switch. They are now the Meshes
-destination's two steps: the mesh list is its root, and tapping a mesh pushes
-that mesh's page (`screen == "mesh"`; a wide window folds it back into
-`"home"`). Capture was an action, not a place, so it is a **New task**
-floating button over Meshes on a phone, and at the head of the rail on a wide
-window, where it shows on all three destinations
-(`newTaskIsOnlyOfferedOverMeshes` covers the phone). It opens Capture for the
-selected mesh.
+Settings is reached from the gear action in the home app bar, not from the
+bottom bar; Back returns to Agents. Capture is a destination rather than a
+floating button: the phone home has no FAB, and the rail keeps Capture
+alongside Agents and Usage. A mesh heading's **New agent** split button opens Capture
+with that mesh (and the chosen launch) already selected; the bar remains and
+system back returns to Agents.
 
-Back climbs one step: an agent, a resource list (Issues, Pull requests,
-Archive), Chat or the mesh page returns to the mesh; Capture returns to where it was
-opened; Meshes' root, Usage and Settings return to Meshes, and the system Back
-from Meshes leaves the app. Usage and Settings show no Back arrow in the app
-bar, as destinations reached from the bar. Opening an agent also selects its
-mesh (`openNode`), so Back lands on the mesh it belongs to however the agent
-was reached: a notification, the waiting deck, an issue or pull request, or a
-new task. Reselecting Meshes from a mesh page returns to the list. Rotating or
-unfolding into a wide window turns the mesh page into the list-and-agents
-layout, and the reverse leaves the list showing with the mesh still selected.
+Back climbs one step: terminal, changes and PR creation return to the node,
+diff returns to changes, Jump returns to where it was opened, and everything
+else (Capture, Usage, a step reached from home, settings, chat, issues, pulls,
+archive, a node) returns to Agents. Opening an agent also selects its mesh
+(`openNode`), so the wide split pane and Capture keep the agent's mesh.
+Rotating or unfolding into a wide window turns home into the list-and-agents
+split layout and keeps the selected mesh.
 
-A mesh page offers **Chat** beside Pull requests, Issues and Archive. Chat is
-a full step (`screen == "chat"`): its app bar carries the mesh's name, Back
-returns to the mesh page, and it belongs to the Meshes destination. An agent's
-name in the conversation opens that node, and a file path opens that node's
-changed files, because the phone has no editor.
+The phone home (`AgentsHome`) is the converged list: summary strip
+(`SummaryStrip` — Need you / Running / All), search field, attention first
+(`Check these first` problems, `Circuit Runs need you`, then the
+`Waiting for input` deck) and then each mesh under a shared `SectionHeading`
+with its colour swatch. A node shown in an attention section is not repeated
+under its mesh; a search or the Running filter lists plain rows under their
+mesh instead. Android keeps a paired Circuit group as one bracketed row under
+its mesh and leaves its members out of the attention sections and deck. A mesh
+heading carries one tonal **New agent** split button and a More button opening
+`MeshActionsSheet` (New blank node when a terminal launch exists, Channel,
+Pull requests, Archive, GitHub Issues). Empty home and list states use the
+shared titled `CenterNote` copy (`No meshes yet`, `Nothing needs you right
+now`, `No agents match`), and `CenterNote` is also used for the Issues, Changes,
+Archive and Usage empty states. Like the desktop sidebar, meshes with
+non-archived nodes come first; both bands preserve saved mesh order. On a wide
+window `MeshDirectory` keeps that band order and shows each mesh's wrapping
+status dots and count; both panes use the same headings, rows and More sheet.
 
-Tapping a mesh name selects its ID and opens that mesh's agents.
-The mesh list shows meshes only: it does not list agents, and a mesh page does
-not offer a mesh selector, a search box, or an attention filter. Mesh
-headers summarize open (non-archived) nodes with wrapping status dots and a
-count. Empty mesh names use the muted text token; their actions remain
-available. Mesh cards omit filesystem paths and put the compact Spawn
-split button beside the name. Like the desktop sidebar, meshes with
-non-archived nodes come first; both groups preserve saved mesh order.
-A mesh page pins agents waiting on a person. An
-`awaiting_input` node that carries a request is pinned above that mesh's other
-agents, with what it asked, its mesh and branch, and the one action its request
-supports. That action is read from
-the observation, never from the bare status (issue #1966): a
-`permission_requested` request is answered with the desktop semantic-turn
-banner's own `Allow (Y)` / `Deny (N)` pair — `Approve (Y)` / `Deny (N)` when
-the turn is a `command_confirmation` — sending the same `y\r` / `n\r`
-keystrokes, while a question or an unclassified request offers the node's reply
-composer. Each enumerated answer is a tap that fills that composer on the node
-detail screen (the deck hands the choice into the node's draft) without sending
-a keystroke, and **Open to answer** / **Open to respond** opens the node detail
-screen, not the terminal. Both controls
-disable while a reply is in flight and retire only once the desktop accepted
-it; a send that fails signals the card, which clears the in-flight marker and
-hands the controls back instead of showing "Sending…" until the desktop
-replaces the request. State is keyed by the request rather than the node, so a
-node that asks again arrives with live controls. The deck is that mesh's agent
-list. A waiting agent who is on their own is left out of the rows under it. A paired group stays together in the rows. On a phone, the mesh list
-shows meshes only; a wide window keeps the deck in the agents pane beside the
-mesh list. The dashboard refreshes by pull-to-refresh as well as through the app-bar
-action, and the app-bar progress bar belongs to the first load and to a read the
-user asked for — the five-second poll never pulses the chrome. Node details open
-with the **Right now** [Node Glance](node-glance.md) card (`NodeGlance.kt`),
-read while the screen is resumed; for a node waiting on a person it follows the
-request and reply instead. Node details put
-the reply composer directly under the request it answers, above the
-terminal/changes/PR sections, which on a phone can be screens deep. Each
-enumerated answer is an outlined button that fills that composer and saves the
-draft without sending anything; Send reply remains the only keystroke delivery.
-An **Agent controls** section keeps the desktop's node actions visible:
-**Rename** with an inline name field, **Restart agent** for a failed node or
-**Resume agent** for a suspended one only where the provider row declares
-`supports_resume` (`NodeControls.kt`, failing closed), and **Close** with the
-same confirmation the swipe uses. The desktop's refusals — the shared rename
-validation, the unresumable-harness sentence and a failed spawn — are shown in
-its own words, and the confirmation dialog keeps its text while the close is
-sending. The row leaves Work only after the desktop acknowledges the close; a
-refusal keeps it. The swipe stays a shortcut to the same confirmation.
+Chat (`screen == "chat"`) is a full step opened from a mesh's More sheet: its
+app bar carries the mesh's name, Back returns to Agents, and an agent's name in
+the conversation opens that node while a file path opens that node's changed
+files, because the phone has no editor.
+
+An `awaiting_input` node that carries a request is pinned in the deck above
+the mesh sections, with what it asked, its mesh and branch, and the one action
+its request supports. That action is read from the observation rather than the
+bare status (issue #1966): a `permission_requested` request is answered with
+the desktop semantic-turn banner's own `Allow (Y)` / `Deny (N)` pair —
+`Approve (Y)` / `Deny (N)` when the turn is a `command_confirmation` —
+sending the same `y\r` / `n\r` keystrokes, while a question or an
+unclassified request offers the node's reply composer. Each enumerated answer
+is a tap that fills that composer on the node detail screen (the deck hands the
+choice into the node's draft) without sending a keystroke, and **Open to
+answer** / **Open to respond** opens the node detail screen, not the terminal.
+Both controls disable while a reply is in flight and retire only once the
+desktop accepted it; a send that fails signals the card, which clears the
+in-flight marker and hands the controls back instead of showing "Sending…"
+until the desktop replaces the request. State is keyed by the request rather
+than the node, so a node that asks again arrives with live controls. On a wide
+window the deck stays in `MeshWork` beside the mesh list. The dashboard
+refreshes by pull-to-refresh as well as through the app-bar action, and the
+app-bar progress bar belongs to the first load and to a read the user asked
+for — the five-second poll does not pulse the chrome.
+
+Node detail opens with the app bar naming the agent once and its status
+beneath. A waiting request (`Agent request`, suggested answers) comes first;
+otherwise the **Right now** [Node Glance](node-glance.md) card
+(`NodeGlance.kt`) leads, read while the screen is resumed. Provider and branch
+follow, then an **Agent controls** section keeps the desktop's node actions
+visible: **Rename** with an inline name field, **Restart agent** for a failed
+node or **Resume agent** for a suspended one only where the provider row
+declares `supports_resume` (`NodeControls.kt`, failing closed), and **Close**
+with the same confirmation the swipe uses. The desktop's refusals — the shared
+rename validation, the unresumable-harness sentence and a failed spawn — are
+shown in its own words, and the confirmation dialog keeps its text while the
+close is sending. The row leaves the home list only after the desktop
+acknowledges the close; a refusal keeps it. The swipe stays a shortcut to the
+same confirmation. Below controls, **Open terminal** is the full-width primary
+action, with **Review changes** and **Create pull request** sharing the next
+row and **Start review…** beneath them; Circuit run and pull request panels
+follow. `Create pull request` is Android-only on node detail; the browser's
+node pull request panel is read-only. The reply composer is pinned under the
+scrolling page with one accent-filled **Send reply** button; when the agent is
+busy or the screen is not accepting a reply, the composer stays visible and
+disabled with the copy "Available when idle or waiting". Each enumerated answer is an outlined button that fills that composer
+and saves the draft without sending anything; Send reply remains the only
+keystroke delivery.
 
 Issues, Archive, Changes, Pull requests and Usage refresh by pulling down,
 the gesture an Android user reaches for, and the pull re-reads that screen's
@@ -328,9 +339,9 @@ does not depend on scrolling. One indicator belongs to one gesture — the pull
 owns the indicator it shows, and the app-bar action keeps the thin progress
 bar — so a single gesture does not drive two spinners at once.
 
-Pull requests, Issues and Archive live on the selected mesh's page,
+Pull requests, Issues and Archive live behind each mesh's More sheet,
 including when that mesh has no open agents.
-A mesh page uses compact rows for its agents, with the desktop status-circle shapes
+The home mesh sections use compact rows for their agents, with the desktop status-circle shapes
 and Circuit orbit glyphs. Circuit-linked agents share one bracket, ordered with
 the representative first; each row opens that agent. Within a mesh group the
 activities that need a person come first — a failed or lost agent, then a
@@ -411,7 +422,7 @@ phone sends only a title hint and, for a pull request, the head fields from the
 feed. Archive resume accepts a Spawn Option only, so its **Resume with** picker offers
 no saved configurations or replacement logins and requires a resumable option.
 Archive HTTP 207 dismisses the launch dialog and reports the imported node and
-launch failure, so a user can inspect the mesh page before attempting another import.
+launch failure, so a user can inspect the home list before attempting another import.
 Pull requests are created from an Agent Node, because the create route requires
 `node_id` (`create_requires_a_node_id_in_the_body`): the node screen previews `GET /api/meshes/{id}/pr/source?node_id=` and submits
 `node_id` with the previewed `head_branch`, so a worktree that moved since the
@@ -575,8 +586,10 @@ than copied by hand:
 - **The type scale** lives in `MeshTypeScale` (`Theme.kt`) and answers to the
   mobile scale in [DESIGN.md](../../DESIGN.md#typography): 13px body, 15px card
   titles, 16px on text fields, 11–12px metadata, and a 10px floor for
-  micro-labels. The Material roles read those steps; the display and headline
-  roles are page chrome above the scale.
+  micro-labels. The browser stylesheet declares the same steps as
+  `--mobile-type-*` tokens consumed through `textSize()`. The Material roles
+  read those steps; the display and headline roles are page chrome above the
+  scale.
 - **The status vocabulary** is generated into
   `android/app/src/main/java/dev/buildmesh/remote/MeshStatusTable.kt` by
   `scripts/generate-android-status-table.mjs`, which reads `STATUS_CONFIG`

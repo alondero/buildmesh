@@ -48,7 +48,7 @@ class WorkListTest {
         compose.setContent { BuildmeshTheme {
             Surface(color = MeshColors.background) {
                 Box(Modifier.width(320.dp).fillMaxHeight()) {
-                    Dashboard(state, HomePane.Work, 1, {}, { opened += it }, { _, _ -> }, { _, _ -> }, { closed += it })
+                    Dashboard(state, 1, {}, { opened += it }, { _, _ -> }, { _, _ -> }, { closed += it })
                 }
             }
         } }
@@ -71,7 +71,7 @@ class WorkListTest {
         val closed = mutableListOf<Long>()
         compose.setContent { BuildmeshTheme {
             Surface(color = MeshColors.background) {
-                Dashboard(state, HomePane.Work, 1, {}, {}, { _, _ -> }, { _, _ -> }, { closed += it })
+                Dashboard(state, 1, {}, {}, { _, _ -> }, { _, _ -> }, { closed += it })
             }
         } }
         compose.onNodeWithText("Reviewer").performScrollTo().performTouchInput { swipeLeft() }
@@ -92,7 +92,7 @@ class WorkListTest {
                 LocalDensity provides Density(density, 1.4f)) {
                 Surface(color = MeshColors.background) {
                     Box(Modifier.width(320.dp).fillMaxHeight()) {
-                        Dashboard(state, HomePane.Work, 1, {}, {}, { _, _ -> }, { _, _ -> }, {})
+                        Dashboard(state, 1, {}, {}, { _, _ -> }, { _, _ -> }, {})
                     }
                 }
             }
@@ -109,7 +109,7 @@ class WorkListTest {
         var busy by mutableStateOf(false)
         compose.setContent { BuildmeshTheme {
             Surface(color = MeshColors.background) {
-                Dashboard(state.copy(busy = busy), HomePane.Work, 1, {}, {}, { _, _ -> }, { _, _ -> }, { closed += it })
+                Dashboard(state.copy(busy = busy), 1, {}, {}, { _, _ -> }, { _, _ -> }, { closed += it })
             }
         } }
         val closeAction = compose.onNodeWithText("Reviewer").performScrollTo().fetchSemanticsNode()
@@ -127,7 +127,7 @@ class WorkListTest {
         compose.setContent { BuildmeshTheme {
             Surface(color = MeshColors.background) {
                 Box(Modifier.width(320.dp).fillMaxHeight().testTag("work")) {
-                    Dashboard(state, HomePane.Work, 1, {}, { opened += it }, { _, _ -> }, { _, _ -> })
+                    Dashboard(state, 1, {}, { opened += it }, { _, _ -> }, { _, _ -> })
                 }
             }
         } }
@@ -163,7 +163,7 @@ class WorkListTest {
             CompositionLocalProvider(LocalDensity provides Density(density, 1.4f)) {
                 Surface(color = MeshColors.background) {
                     Box(Modifier.width(320.dp).fillMaxHeight()) {
-                        Dashboard(state, HomePane.Work, 1, {}, {}, { _, _ -> }, { _, _ -> })
+                        Dashboard(state, 1, {}, {}, { _, _ -> }, { _, _ -> })
                     }
                 }
             }
@@ -172,7 +172,6 @@ class WorkListTest {
         compose.onNodeWithText("Implementer with a long task name that should truncate").performScrollTo().assertIsDisplayed()
         compose.onNodeWithContentDescription("Paired group of 2 agents").assertExists()
         compose.onNodeWithText("Standalone agent").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Website agent").assertDoesNotExist()
         compose.onNodeWithText("Search agents or branches").assertDoesNotExist()
         compose.onNodeWithText("All meshes").assertDoesNotExist()
     }
@@ -188,7 +187,7 @@ class WorkListTest {
         } }
         val running = compose.onNodeWithTag("running").captureToImage().toPixelMap()
         val idle = compose.onNodeWithTag("idle").captureToImage().toPixelMap()
-        assertEquals(MeshColors.accent.toArgb(), running[running.width / 2, running.height / 2].toArgb())
+        assertEquals(MeshColors.status("running").toArgb(), running[running.width / 2, running.height / 2].toArgb())
         assertEquals(MeshColors.background.toArgb(), idle[idle.width / 2, idle.height / 2].toArgb())
     }
 }

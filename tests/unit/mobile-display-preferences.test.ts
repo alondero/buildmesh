@@ -122,7 +122,8 @@ describe('mobile display preferences state', () => {
 
   it('renders inline text sizes through the shared scale variable', async () => {
     const { textSize } = await import('../../src/mobile/textSize');
-    expect(textSize(13)).toBe('calc(13px * var(--mobile-text-scale, 1))');
+    expect(textSize(13)).toBe('calc(var(--mobile-type-body) * var(--mobile-text-scale, 1))');
+    expect(textSize(14)).toBe('calc(14px * var(--mobile-text-scale, 1))');
   });
 });
 

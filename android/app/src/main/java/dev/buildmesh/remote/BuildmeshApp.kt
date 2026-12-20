@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -21,6 +22,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -43,17 +46,15 @@ import kotlin.math.roundToInt
  * are steps inside Meshes, entered by tapping and left with Back.
  */
 private enum class Destination(val label: String, val icon: ImageVector, val screen: String) {
-    Meshes("Meshes", Icons.Default.Hub, "home"),
+    Agents("Agents", Icons.Default.Hub, "home"),
+    Capture("Capture", Icons.Default.Add, "capture"),
     Usage("Usage", Icons.Default.BarChart, "usage"),
-    Settings("Settings", Icons.Default.Settings, "connection"),
 }
 
-// "mesh" is the second step of Meshes on a phone: one mesh's agents, pushed
-// over the mesh list. A wide window has no such screen; it shows both at once.
 private fun destinationOf(screen: String) = when (screen) {
-    "home", "mesh", "chat" -> Destination.Meshes
+    "home" -> Destination.Agents
+    "capture" -> Destination.Capture
     "usage" -> Destination.Usage
-    "connection" -> Destination.Settings
     else -> null
 }
 
@@ -80,11 +81,6 @@ private fun BuildmeshShell(vm: BuildmeshViewModel, invitation: String, requested
     var jumpOrigin by rememberSaveable { mutableStateOf("home") }
     var focusIssue by rememberSaveable { mutableLongStateOf(0L) }
     var focusPull by rememberSaveable { mutableLongStateOf(0L) }
-    // Where Capture was opened from, so Back returns there.
-    var captureOrigin by rememberSaveable { mutableStateOf("home") }
-    // The screen that shows the selected mesh's agents: its own page on a phone,
-    // the right-hand pane of the list on a wide window.
-    fun meshScreen() = if (wide || meshId <= 0L) "home" else "mesh"
     // An agent lives in a mesh, so opening one also selects that mesh. Back then
     // lands on the mesh the agent belongs to, however the agent was reached
     // (a notification, the waiting deck, an issue, a new task).
@@ -96,14 +92,9 @@ private fun BuildmeshShell(vm: BuildmeshViewModel, invitation: String, requested
     fun openCapture(id: Long, option: String) {
         meshId = id
         launch = option
-        captureOrigin = screen
         screen = "capture"
     }
     LaunchedEffect(state.paired) { if (!state.paired) screen = "home" }
-    // Unfolding or rotating into a wide window turns the phone's mesh page into
-    // the list-and-agents layout. Without this a Back press would "leave" a
-    // screen that looks identical to the one it lands on.
-    LaunchedEffect(wide, screen) { if (wide && screen == "mesh") screen = "home" }
     // A notification names the node it is about, so opening it lands on that
     // node. The request waits for the inventory before it navigates: an empty
     // node list before the first read means "not loaded yet", not "that node
@@ -129,10 +120,6 @@ private fun BuildmeshShell(vm: BuildmeshViewModel, invitation: String, requested
             "terminal", "changes", "pr" -> "node"
             "diff" -> "changes"
             "jump" -> jumpOrigin
-            "node", "issues", "pulls", "archive", "chat" -> meshScreen()
-            // The mesh page is re-derived, because the window may have changed
-            // width while Capture was open; any other origin is a destination.
-            "capture" -> if (captureOrigin == "mesh") meshScreen() else captureOrigin
             else -> "home"
         }
     }
@@ -151,75 +138,79 @@ private fun BuildmeshShell(vm: BuildmeshViewModel, invitation: String, requested
     val showProgress = state.busy || state.manualRefresh || (state.refreshing && !state.loaded)
     var pulling by remember { mutableStateOf(false) }
     LaunchedEffect(state.refreshing) { if (pulling && !state.refreshing) pulling = false }
-    val startTask = { openCapture(meshId, "") }
     Scaffold(
         topBar = {
             if (state.paired) TopAppBar(title = {
                 if (screen == "home") BuildmeshWordmark() else {
                     val title = when (screen) {
-                        "mesh" -> selectedMesh?.text("name") ?: "Mesh"
                         "node", "terminal", "changes", "diff", "pr" -> selected?.text("name") ?: "Agent Node"
                         "chat" -> selectedMesh?.text("name") ?: "Channel"
-                        "issues" -> "Issues"; "pulls" -> "Pull requests"; "archive" -> "Archive"; "capture" -> "New task"
+                        "issues" -> "Issues"; "pulls" -> "Pull requests"; "archive" -> "Archive"; "capture" -> "Capture"
                         "connection" -> "Settings"; "usage" -> "Usage"; "jump" -> "Jump"; else -> "Buildmesh"
                     }
-                    Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val statusLabel = if (screen == "node" && selected != null) nodeLabel(selected) else null
+                    val terminalSubtitle = if (screen == "terminal" && selected != null) listOf(selected.text("provider"), selected.text("branch")).filter { it.isNotBlank() }.joinToString(" · ") else null
+                    Column {
+                        Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (statusLabel != null && selected != null) {
+                            Text(statusLabel, style = MaterialTheme.typography.labelMedium, color = MeshColors.status(selected.text("status")), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        } else if (!terminalSubtitle.isNullOrBlank()) {
+                            Text(terminalSubtitle, style = MaterialTheme.typography.labelMedium, color = MeshColors.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
                 }
             }, colors = TopAppBarDefaults.topAppBarColors(
                 containerColor = MeshColors.surface, scrolledContainerColor = MeshColors.surface,
                 navigationIconContentColor = MeshColors.secondary, actionIconContentColor = MeshColors.secondary,
             ),
                 navigationIcon = {
-                    // A destination reached from the bar has no Back arrow: its
-                    // Back is the system gesture, which returns to Meshes.
-                    if (screen !in setOf("home", "usage", "connection")) IconButton(onClick = ::back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+                    if (screen !in setOf("home", "capture", "usage")) IconButton(onClick = ::back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
                 }, actions = {
-                    if (screen != "jump") IconButton(onClick = {
+                    if (screen == "terminal" && selected != null) TextButton(onClick = { screen = "changes" }) { Text("Changes") }
+                    if (screen in setOf("home", "capture")) IconButton(onClick = {
                         jumpOrigin = screen
                         screen = "jump"
                     }) { Icon(Icons.Default.Search, "Jump to mesh, issue, pull request or agent") }
+                    if (screen == "home") IconButton(onClick = { screen = "connection" }) { Icon(Icons.Default.Settings, "Settings") }
                     IconButton(onClick = vm::retry) { Icon(Icons.Default.Refresh, "Refresh") }
                 })
         },
         bottomBar = {
             if (showNavigation && !wide) NavigationBar(Modifier.testTag("bottom-navigation"), containerColor = MeshColors.surface, tonalElevation = 0.dp) {
                 Destination.entries.forEach { target ->
+                    val capture = target == Destination.Capture
                     NavigationBarItem(selected = target == destination, colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = MeshColors.accent, selectedTextColor = MeshColors.accent,
-                        indicatorColor = MeshColors.selection,
-                        unselectedIconColor = MeshColors.secondary, unselectedTextColor = MeshColors.secondary,
-                    ), onClick = { screen = target.screen }, icon = { Icon(target.icon, null) }, label = { Text(target.label) })
+                        selectedIconColor = if (capture) MeshColors.onAccent else MeshColors.text,
+                        selectedTextColor = MeshColors.text,
+                        indicatorColor = if (capture) Color.Transparent else MeshColors.cardHover,
+                        unselectedIconColor = if (capture) MeshColors.onAccent else MeshColors.secondary,
+                        unselectedTextColor = if (capture) MeshColors.text else MeshColors.secondary,
+                    ), onClick = { screen = target.screen }, icon = {
+                        if (capture) Box(Modifier.width(44.dp).height(26.dp).clip(RoundedCornerShape(13.dp)).background(MeshColors.accentRest), contentAlignment = Alignment.Center) {
+                            Icon(target.icon, null, tint = MeshColors.onAccent)
+                        } else Icon(target.icon, null)
+                    }, label = { Text(target.label) })
                 }
             }
         },
-        // Starting a task is the app's one primary action, not a place to be:
-        // it floats over Meshes instead of taking a tab. A wide window keeps it
-        // at the head of the rail on every destination.
-        floatingActionButton = {
-            // The extended button clears its label's semantics, which would leave
-            // a screen reader announcing a button with no name.
-            if (showNavigation && !wide && destination == Destination.Meshes) ExtendedFloatingActionButton(
-                onClick = startTask,
-                modifier = Modifier.semantics { contentDescription = "New task" },
-                containerColor = MeshColors.accentRest, contentColor = MeshColors.onAccent,
-                icon = { Icon(Icons.Default.Add, null) }, text = { Text("New task") },
-            )
-        }, snackbarHost = { SnackbarHost(snackbar) },
+        snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         Row(Modifier.fillMaxSize().padding(padding)) {
             if (showNavigation && wide) NavigationRail(Modifier.testTag("navigation-rail"), containerColor = MeshColors.surface,
-                windowInsets = WindowInsets(0),
-                header = {
-                    FloatingActionButton(onClick = startTask, containerColor = MeshColors.accentRest, contentColor = MeshColors.onAccent) {
-                        Icon(Icons.Default.Add, "New task")
-                    }
-                }) {
+                windowInsets = WindowInsets(0)) {
                 Destination.entries.forEach { target ->
+                    val capture = target == Destination.Capture
                     NavigationRailItem(selected = target == destination, colors = NavigationRailItemDefaults.colors(
-                        selectedIconColor = MeshColors.accent, selectedTextColor = MeshColors.accent,
-                        indicatorColor = MeshColors.selection,
-                        unselectedIconColor = MeshColors.secondary, unselectedTextColor = MeshColors.secondary,
-                    ), onClick = { screen = target.screen }, icon = { Icon(target.icon, null) }, label = { Text(target.label) })
+                        selectedIconColor = if (capture) MeshColors.onAccent else MeshColors.text,
+                        selectedTextColor = MeshColors.text,
+                        indicatorColor = if (capture) Color.Transparent else MeshColors.cardHover,
+                        unselectedIconColor = if (capture) MeshColors.onAccent else MeshColors.secondary,
+                        unselectedTextColor = if (capture) MeshColors.text else MeshColors.secondary,
+                    ), onClick = { screen = target.screen }, icon = {
+                        if (capture) Box(Modifier.width(44.dp).height(26.dp).clip(RoundedCornerShape(13.dp)).background(MeshColors.accentRest), contentAlignment = Alignment.Center) {
+                            Icon(target.icon, null, tint = MeshColors.onAccent)
+                        } else Icon(target.icon, null)
+                    }, label = { Text(target.label) })
                 }
             }
             Column(Modifier.weight(1f).fillMaxHeight()) {
@@ -232,7 +223,7 @@ private fun BuildmeshShell(vm: BuildmeshViewModel, invitation: String, requested
                         // Pull-to-refresh is the phone's own gesture for a list the
                         // user is staring at; the app-bar action stays as the
                         // recovery affordance the error notice points at.
-                        "home", "mesh" -> PullToRefreshBox(
+                        "home" -> PullToRefreshBox(
                             isRefreshing = pulling,
                             // The gesture owns its own indicator, so this read is not
                             // marked manual: only a started read spins, and only
@@ -240,12 +231,12 @@ private fun BuildmeshShell(vm: BuildmeshViewModel, invitation: String, requested
                             onRefresh = { if (vm.refresh()) pulling = true },
                             modifier = Modifier.fillMaxSize(),
                         ) {
-                            Dashboard(state, if (screen == "mesh") HomePane.Work else HomePane.Meshes, meshId, { meshId = it }, { openNode(it) },
+                            Dashboard(state, meshId, { meshId = it }, { openNode(it) },
                                 { id, target ->
                                     meshId = id
                                     focusIssue = 0
                                     focusPull = 0
-                                    screen = if (target == "work") meshScreen() else target
+                                    screen = target
                                 }, { id, option -> openCapture(id, option) },
                                 closeNode = { id -> vm.closeNode(id) },
                                 split = wide,
@@ -260,8 +251,8 @@ private fun BuildmeshShell(vm: BuildmeshViewModel, invitation: String, requested
                                     openNode(id)
                                 })
                         }
-                        "node" -> if (selected != null) NodeScreen(selected, vm, { screen = "terminal" }, { screen = "changes" }, { screen = "pr" }, { id -> nodeId = id; screen = "terminal" }, onClosed = { screen = meshScreen() })
-                            else EmptyMessage("This node is no longer available.")
+                        "node" -> if (selected != null) NodeScreen(selected, vm, { screen = "terminal" }, { screen = "changes" }, { screen = "pr" }, { id -> nodeId = id; screen = "terminal" }, onClosed = { screen = "home" })
+                            else CenterNote(message = "This node is no longer available.")
                         "terminal" -> vm.api?.let { TerminalPane(it, nodeId, vm) }
                         "changes" -> vm.api?.let { ChangesScreen(it, nodeId, vm, { file = it; screen = "diff" }) }
                         "diff" -> vm.api?.let { DiffScreen(it, nodeId, file, vm) }
@@ -274,7 +265,7 @@ private fun BuildmeshShell(vm: BuildmeshViewModel, invitation: String, requested
                         }
                         "usage" -> vm.api?.let { UsageScreen(it, vm) }
                         "pr" -> if (selected != null) vm.api?.let { CreatePrScreen(it, selected.number("mesh_id"), nodeId, vm) }
-                            else EmptyMessage("This node is no longer available.")
+                            else CenterNote(message = "This node is no longer available.")
                         "connection" -> ConnectionScreen(state.origin, vm, {
                             meshId = 0; nodeId = 0; screen = "home"
                         })
@@ -288,7 +279,7 @@ private fun BuildmeshShell(vm: BuildmeshViewModel, invitation: String, requested
                                     meshId = id
                                     focusIssue = 0
                                     focusPull = 0
-                                    screen = meshScreen()
+                                    screen = "home"
                                 },
                                 openIssue = { id, number ->
                                     meshId = id
@@ -355,23 +346,12 @@ fun PairScreen(invitation: String, busy: Boolean, pair: (String, String) -> Unit
 // width the content area no longer has.
 private val MeshSplitMinWidth = 600.dp
 
-// The two steps of Meshes: the list of meshes, then one mesh's agents. A phone
-// shows one at a time; a split window shows both and ignores this.
-enum class HomePane { Meshes, Work }
-
-// The bottom of a list clears the floating New task button.
-private val FabClearance = 88.dp
-
 @Composable
-fun Dashboard(state: RemoteState, pane: HomePane, meshId: Long, selectMesh: (Long) -> Unit, openNode: (Long) -> Unit, openMesh: (Long, String) -> Unit,
+fun Dashboard(state: RemoteState, meshId: Long, selectMesh: (Long) -> Unit, openNode: (Long) -> Unit, openMesh: (Long, String) -> Unit,
     openCapture: (Long, String) -> Unit,
     closeNode: ((Long) -> Unit)? = null,
     split: Boolean = false,
     onChoose: (nodeId: Long, choice: String) -> Unit = { _, _ -> },
-    // `answer` returns false when the reply never reached the transport, and
-    // completes with `true` only once the desktop accepted it — or `false`
-    // when the send failed, so a tapped chip retires only on an acceptance
-    // and re-enables itself on a failure (issue #1966 review).
     answer: (nodeId: Long, sequence: String, onDone: (accepted: Boolean) -> Unit) -> Boolean = { _, _, _ -> false }) {
     var closingId by rememberSaveable { mutableStateOf<Long?>(null) }
     val closing = state.nodes.firstOrNull { it.number("id") == closingId && it.text("status") != "archived" }
@@ -390,19 +370,204 @@ fun Dashboard(state: RemoteState, pane: HomePane, meshId: Long, selectMesh: (Lon
     // Match Sidebar.tsx: open nodes determine the band; both bands keep saved mesh order.
     val (activeMeshes, inactiveMeshes) = state.meshes.partition { nodesByMesh.containsKey(it.number("id")) }
     val meshes = activeMeshes + inactiveMeshes
-    // A phone keeps the two steps apart; the mesh page carries the mesh's name
-    // in the app bar, so only the split layout repeats it as a heading.
     if (split) {
         Row(Modifier.fillMaxSize()) {
-            MeshDirectory(meshes, nodesByMesh, state, meshId, selectMesh, openMesh, openCapture, Modifier.width(280.dp).fillMaxHeight())
+            MeshDirectory(meshes, nodesByMesh, state, meshId, selectMesh, openCapture, Modifier.width(280.dp).fillMaxHeight())
             Box(Modifier.width(1.dp).fillMaxHeight().background(MeshColors.borderStrong))
             MeshWork(state, meshId, openNode, openMesh, answer, onChoose, closeNode, { closingId = it },
-                Modifier.weight(1f).fillMaxHeight(), showName = true)
+                Modifier.weight(1f).fillMaxHeight(), showName = true, openCapture = openCapture)
         }
-    } else if (pane == HomePane.Meshes) {
-        MeshDirectory(meshes, nodesByMesh, state, meshId, selectMesh, openMesh, openCapture, Modifier.fillMaxSize())
     } else {
-        MeshWork(state, meshId, openNode, openMesh, answer, onChoose, closeNode, { closingId = it }, Modifier.fillMaxSize(), showName = false)
+        AgentsHome(state, meshes, openNode, openMesh, openCapture, closeNode, { closingId = it }, onChoose, answer, Modifier.fillMaxSize())
+    }
+}
+
+@Composable
+private fun AgentsHome(
+    state: RemoteState,
+    meshes: List<JsonObject>,
+    openNode: (Long) -> Unit,
+    openMesh: (Long, String) -> Unit,
+    openCapture: (Long, String) -> Unit,
+    closeNode: ((Long) -> Unit)?,
+    onRequestClose: (Long) -> Unit,
+    onChoose: (nodeId: Long, choice: String) -> Unit,
+    answer: (nodeId: Long, sequence: String, onDone: (accepted: Boolean) -> Unit) -> Boolean,
+    modifier: Modifier = Modifier,
+) {
+    var filter by rememberSaveable { mutableStateOf(HomeFilter.All) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var actionsMesh by remember { mutableStateOf<JsonObject?>(null) }
+    val glyphMotion = rememberWorkGlyphMotion()
+    val openNodes = state.nodes.filter { it.text("status") != "archived" }
+    val allActivities = remember(state.nodes, state.circuitOwnerships) { workActivities(state.nodes, state.circuitOwnerships) }
+    val pairedIds = allActivities.filter { it.members.size > 1 }.flatMap { it.members }.map { it.number("id") }.toSet()
+    val problemNodes = openNodes.filter { it.text("status") in setOf("error", "lost") }
+    val problemIds = problemNodes.map { it.number("id") }.toSet()
+    val circuitNodes = openNodes.filter { node ->
+        val id = node.number("id")
+        id !in problemIds && node.text("status") != "awaiting_input" &&
+            state.circuitRuns.any { it.node_id == id && it.needs_you.isNotEmpty() }
+    }
+    val attentionIds = openNodes.filter { node ->
+        val id = node.number("id")
+        id in problemIds || node.text("status") == "awaiting_input" ||
+            state.circuitRuns.any { it.node_id == id && it.needs_you.isNotEmpty() }
+    }.map { it.number("id") }.toSet()
+    val attentionCount = attentionIds.size
+    val runningCount = openNodes.count { it.text("status") == "running" }
+    val q = query.trim()
+    val searching = q.isNotEmpty()
+    val narrowed = searching || filter != HomeFilter.All
+    val showAttention = !searching && filter != HomeFilter.Running
+    fun meshNameOf(node: JsonObject): String? =
+        meshes.firstOrNull { it.number("id") == node.number("mesh_id") }?.text("name")
+    fun matches(node: JsonObject): Boolean {
+        val textMatches = q.isEmpty() || listOf(node.text("name"), node.text("branch"), meshNameOf(node).orEmpty())
+            .any { it.contains(q, ignoreCase = true) }
+        val filterMatches = when (filter) {
+            HomeFilter.All -> true
+            HomeFilter.NeedYou -> node.number("id") in attentionIds
+            HomeFilter.Running -> node.text("status") == "running"
+        }
+        return textMatches && filterMatches
+    }
+    val matchedActivities = if (narrowed) allActivities.filter { activity -> activity.members.any(::matches) } else allActivities
+    val sectionActivities = when {
+        narrowed && filter == HomeFilter.NeedYou && !searching -> matchedActivities.filter { it.members.size > 1 }
+        narrowed -> matchedActivities
+        else -> matchedActivities.filter { activity -> activity.members.size > 1 || activity.members.any { it.number("id") !in attentionIds } }
+    }
+    val showMeshes = searching || filter != HomeFilter.NeedYou || sectionActivities.isNotEmpty()
+    val activitiesByMesh = sectionActivities.groupBy { it.root.number("mesh_id") }
+    val anyMatch = openNodes.any(::matches)
+    val emptyNote = narrowed && !anyMatch
+    val showAttentionSections = showAttention && (problemNodes.any { it.number("id") !in pairedIds } || circuitNodes.any { it.number("id") !in pairedIds } || waitingForInput(openNodes.filter { it.number("id") !in pairedIds }).isNotEmpty())
+    val meshSections = if (narrowed) meshes.filter { activitiesByMesh.containsKey(it.number("id")) } else meshes
+    val terminalLaunch = launchOptions(state.providers, needsPrompt = false, includeUnavailable = true)
+        .firstOrNull { it.text("harness_id") == "terminal" }?.text("id").orEmpty()
+    LazyColumn(modifier, contentPadding = PaddingValues(start = 12.dp, top = 8.dp, end = 12.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (meshes.isEmpty()) {
+            item {
+                if (state.refreshing) CenterNote(message = "Loading agents…")
+                else CenterNote("No meshes yet", "Add a repository in the desktop app and its meshes appear here.")
+            }
+        } else {
+            item(key = "summary-strip") {
+                Box(Modifier.padding(horizontal = 4.dp)) {
+                    SummaryStrip(attentionCount, runningCount, openNodes.size, filter, { filter = it })
+                }
+            }
+            item(key = "agents-search") {
+                OutlinedTextField(
+                    colors = buildmeshTextFieldColors(),
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = { Text("Search agents, meshes, branches…") },
+                    leadingIcon = { Icon(Icons.Default.Search, null) },
+                    singleLine = true,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp).testTag("agents-search"),
+                )
+            }
+            if (emptyNote) item(key = "empty-note") {
+                if (filter == HomeFilter.NeedYou && !searching) {
+                    CenterNote("Nothing needs you right now", "New requests and problems appear here as they arrive.")
+                } else {
+                    CenterNote("No agents match", "Try another search or filter.")
+                }
+            }
+            if (showAttentionSections) {
+                val sectionProblems = problemNodes.filter { it.number("id") !in pairedIds }
+                if (sectionProblems.isNotEmpty()) {
+                    item(key = "problems-heading") { SectionHeading("Check these first", color = MeshColors.red) }
+                    items(sectionProblems, key = { "problem-${it.number("id")}" }) { node ->
+                        Column(Modifier.fillMaxWidth()) {
+                            WorkActivityRows(WorkActivity(node, listOf(node)), state, glyphMotion, openNode, closeNode = null, meshName = meshNameOf(node))
+                            Text(
+                                "Agent reported an error. Open details to investigate.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MeshColors.secondary,
+                                modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 6.dp),
+                            )
+                        }
+                    }
+                }
+                val sectionCircuit = circuitNodes.filter { it.number("id") !in pairedIds }
+                if (sectionCircuit.isNotEmpty()) {
+                    item(key = "circuit-heading") { SectionHeading("Circuit Runs need you", color = MeshColors.amber) }
+                    items(sectionCircuit, key = { "circuit-${it.number("id")}" }) { node ->
+                        WorkActivityRows(WorkActivity(node, listOf(node)), state, glyphMotion, openNode, closeNode = null, meshName = meshNameOf(node))
+                    }
+                }
+                val deckScope = openNodes.filter { it.number("id") !in pairedIds }
+                if (waitingForInput(deckScope).isNotEmpty()) {
+                    item(key = "attention-deck") {
+                        AttentionDeck(deckScope, state.meshes, state.busy, openNode, onChoose, answer)
+                    }
+                }
+            }
+            if (showMeshes && !emptyNote) {
+                meshSections.forEach { mesh ->
+                    val id = mesh.number("id")
+                    val meshActivities = activitiesByMesh[id].orEmpty()
+                    item(key = "mesh-heading-$id") {
+                        SectionHeading(
+                            mesh.text("name"),
+                            modifier = Modifier.testTag("mesh-heading-$id"),
+                            swatch = meshSwatchColor(id, mesh.text("color").ifEmpty { null }),
+                            actions = {
+                                SpawnSplitButton(
+                                    meshDefaultName(mesh, state.providers),
+                                    launchOptions(state.providers, needsPrompt = false, includeUnavailable = true),
+                                    "a new agent in ${mesh.text("name")}",
+                                    !state.busy,
+                                    { openCapture(id, "") },
+                                    { openCapture(id, it.text("id")) },
+                                    compact = true,
+                                    compactLabel = "New agent",
+                                )
+                                IconButton(onClick = { actionsMesh = mesh }, modifier = Modifier.size(48.dp)) {
+                                    Icon(Icons.Default.MoreVert, contentDescription = "More actions for ${mesh.text("name")}")
+                                }
+                            },
+                        )
+                    }
+                    if (meshActivities.isEmpty()) {
+                        if (!narrowed) item(key = "mesh-note-$id") {
+                            Text(
+                                if (state.refreshing) "Loading agents…" else "No other agents in this mesh",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MeshColors.muted,
+                                modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp),
+                            )
+                        }
+                    } else {
+                        items(meshActivities, key = { "activity-$id-${it.root.number("id")}" }) { activity ->
+                            WorkActivityRows(activity, state, glyphMotion, openNode, closeNode?.let { { closed -> onRequestClose(closed) } })
+                        }
+                    }
+                }
+            }
+        }
+    }
+    actionsMesh?.let { mesh ->
+        val id = mesh.number("id")
+        MeshActionsSheet(
+            mesh = mesh,
+            onDismiss = { actionsMesh = null },
+            onNewBlankNode = terminalLaunch.takeIf { it.isNotEmpty() }?.let {
+                {
+                    actionsMesh = null
+                    openCapture(id, terminalLaunch)
+                }
+            },
+            onOpenChannel = { actionsMesh = null; openMesh(id, "chat") },
+            onOpenPulls = { actionsMesh = null; openMesh(id, "pulls") },
+            onOpenIssues = { actionsMesh = null; openMesh(id, "issues") },
+            onOpenArchive = { actionsMesh = null; openMesh(id, "archive") },
+        )
     }
 }
 
@@ -413,11 +578,10 @@ private fun MeshDirectory(
     state: RemoteState,
     selectedMeshId: Long,
     selectMesh: (Long) -> Unit,
-    openMesh: (Long, String) -> Unit,
     openCapture: (Long, String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    LazyColumn(modifier, contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = FabClearance),
+    LazyColumn(modifier, contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Text("Meshes", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
@@ -430,7 +594,6 @@ private fun MeshDirectory(
                     verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Column(Modifier.weight(1f).clickable(role = Role.Button, onClickLabel = "View work in ${mesh.text("name")}") {
                         selectMesh(id)
-                        openMesh(id, "work")
                     }.heightIn(min = 48.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(mesh.text("name"), style = MaterialTheme.typography.titleMedium,
                             color = if (members.isEmpty()) MeshColors.muted else MeshColors.text,
@@ -440,13 +603,14 @@ private fun MeshDirectory(
                     // Both halves open Capture pre-filled, where the first
                     // prompt is written; an empty prompt opens a plain session.
                     SpawnSplitButton(meshDefaultName(mesh, state.providers), launchOptions(state.providers, needsPrompt = false, includeUnavailable = true),
-                        "a task in ${mesh.text("name")}", true,
-                        { openCapture(id, "") }, { openCapture(id, it.text("id")) }, compact = true)
+                        "a new agent in ${mesh.text("name")}", true,
+                        { openCapture(id, "") }, { openCapture(id, it.text("id")) }, compact = true, compactLabel = "New agent")
                 }
             }
         }
         if (meshes.isEmpty()) item {
-            EmptyMessage(if (state.refreshing) "Loading agents…" else "No meshes yet. Add a repository on the desktop to start.")
+            if (state.refreshing) CenterNote(message = "Loading agents…")
+            else CenterNote("No meshes yet", "Add a repository in the desktop app and its meshes appear here.")
         }
     }
 }
@@ -463,6 +627,7 @@ private fun MeshWork(
     onRequestClose: (Long) -> Unit,
     modifier: Modifier = Modifier,
     showName: Boolean,
+    openCapture: (Long, String) -> Unit,
 ) {
     val mesh = state.meshes.firstOrNull { it.number("id") == meshId }
     val scope = if (mesh == null) emptyList() else state.nodes.filter {
@@ -479,22 +644,25 @@ private fun MeshWork(
         else if (activity.members.any { it.number("id") in waitingIds }) null
         else activity
     }
+    var actionsOpen by remember(meshId) { mutableStateOf(false) }
+    val terminalLaunch = launchOptions(state.providers, needsPrompt = false, includeUnavailable = true)
+        .firstOrNull { it.text("harness_id") == "terminal" }?.text("id").orEmpty()
     val glyphMotion = rememberWorkGlyphMotion()
-    LazyColumn(modifier, contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = FabClearance),
+    LazyColumn(modifier, contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (mesh == null) {
-            item { EmptyMessage("Select a mesh to see its agents.") }
+            item { CenterNote(message = "Select a mesh to see its agents.") }
         } else {
             if (showName) item {
                 Text(mesh.text("name"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             item {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = { openMesh(meshId, "chat") }) { Text("Channel") }
-                    TextButton(onClick = { openMesh(meshId, "pulls") }) { Text("Pull requests") }
-                    TextButton(onClick = { openMesh(meshId, "issues") }) { Text("Issues") }
-                    TextButton(onClick = { openMesh(meshId, "archive") }) { Text("Archive") }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Spacer(Modifier.weight(1f))
+                    IconButton(onClick = { actionsOpen = true }) {
+                        Icon(Icons.Default.MoreVert, contentDescription = "More actions for ${mesh.text("name")}")
+                    }
                 }
             }
             if (waitingIds.isNotEmpty()) item(key = "waiting-for-input") {
@@ -504,9 +672,26 @@ private fun MeshWork(
                 WorkActivityRows(it, state, glyphMotion, openNode, closeNode?.let { { id -> onRequestClose(id) } })
             }
             if (activities.isEmpty() && waitingIds.isEmpty()) item {
-                EmptyMessage(if (state.refreshing) "Loading agents…" else "No agents in this mesh yet.")
+                if (state.refreshing) CenterNote(message = "Loading agents…")
+                else CenterNote(message = "No other agents in this mesh")
             }
         }
+    }
+    if (actionsOpen && mesh != null) {
+        MeshActionsSheet(
+            mesh = mesh,
+            onDismiss = { actionsOpen = false },
+            onNewBlankNode = terminalLaunch.takeIf { it.isNotEmpty() }?.let {
+                {
+                    actionsOpen = false
+                    openCapture(meshId, terminalLaunch)
+                }
+            },
+            onOpenChannel = { actionsOpen = false; openMesh(meshId, "chat") },
+            onOpenPulls = { actionsOpen = false; openMesh(meshId, "pulls") },
+            onOpenIssues = { actionsOpen = false; openMesh(meshId, "issues") },
+            onOpenArchive = { actionsOpen = false; openMesh(meshId, "archive") },
+        )
     }
 }
 
@@ -542,11 +727,6 @@ fun <T> Selector(label: String, choices: List<Pair<T, String>>, value: T, onChan
             choices.forEach { (id, name) -> DropdownMenuItem(enabled = enabled, text = { Text(name) }, onClick = { expanded = false; onChange(id) }) }
         }
     }
-}
-
-@Composable
-fun EmptyMessage(message: String) {
-    Text(message, modifier = Modifier.padding(24.dp), color = MeshColors.secondary)
 }
 
 @Composable

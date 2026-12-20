@@ -4,8 +4,9 @@ Status: current
 
 ## Provider usage on the phone
 
-Tap **Usage** in the browser home header or Android home toolbar to open
-read-only provider meters. Back returns home. Quotas, reset times, balances,
+Tap **Usage** in the shared bottom destinations (Agents · Capture · Usage) on
+either phone client to open read-only provider meters. Back or the system back
+gesture returns to Agents. Quotas, reset times, balances,
 explicit billing states and last-known timestamps come from the desktop's
 existing usage command. Configure providers and credentials on the desktop.
 
@@ -377,16 +378,31 @@ HEAD)" — a false claim about files that demonstrably changed.
 
 ## Mobile task navigation and idea capture
 
-The mobile shell owns screen history and the selected home pane. The home
-screen has one list, **Agents**, and Capture; Usage is a screen of its own
-reached from the same bottom bar. The Agents list opens with a summary strip
-whose three counts (Need you, Running, All) filter the list in place, then the
-search field, then the attention sections, then each mesh under a heading in the mesh's colour. A
-mesh heading carries one **New agent** split button and a More button; a blank
-node, pull requests, issues and the archive are in the More sheet. See
-[DESIGN.md](../../DESIGN.md#mobile-patterns) for the layout rules. NodeList owns
-the list's polling and attention events; NodeOverview polls the selected
-node and sends short replies through the acknowledged HTTP input route.
+Both phone clients follow one navigation model (issue #3171): three bottom
+destinations — **Agents · Capture · Usage** — with Capture carrying the bar's
+only accent fill, and Settings as a step from the home app bar's gear action
+(Back returns to Agents). Detail screens (node, terminal, changes, diff,
+issues, pull requests, archive, settings, jump) show Back and hide the bar.
+The browser renders the bar from the shared `MobileNav` component on the
+Agents/Capture shell and Usage; Android renders `NavigationBar` on a phone
+and a rail on a wide window. There is no floating action button on either
+client.
+
+The home screen has one list, **Agents**: a summary strip whose three counts
+(Need you, Running, All) filter the list in place, then the search field, then
+the attention sections (problems, Circuit Runs that need you, waiting for
+input), then each mesh under a heading with its colour swatch. A mesh heading
+carries one tonal **New agent** split button and a More button; a blank node,
+pull requests, issues, the archive (and Android's Channel chat) are in the More
+sheet. List empty states use the shared titled `CenterNote` copy recorded in
+[DESIGN.md](../../DESIGN.md#mobile-patterns). Node detail names the agent once
+in the app bar with its status beneath, leads with a waiting request or the
+**Right now** glance, then controls, a full-width primary **Open terminal**,
+secondary actions on the next row, and a reply composer pinned under the
+scrolling page. See [DESIGN.md](../../DESIGN.md#mobile-patterns) for the
+component vocabulary and client-specific states. NodeList owns the browser
+list's polling and attention events; NodeOverview polls the selected node and
+sends short replies through the acknowledged HTTP input route.
 CaptureIdea retains a browser-local draft until creation succeeds. Its Agent
 choice lists **Mesh default** first, and a mesh card's split button opens
 Capture with that mesh and the chosen launch already selected. A create
@@ -896,8 +912,9 @@ wiring.
 
 ## Phone settings and self-service revocation
 
-The browser client has a **Settings** destination alongside Agents, Capture and
-Usage. It names the paired desktop origin and offers:
+Both phone clients reach **Settings** from the gear action in the home app
+bar; it is a step with Back, not a fourth bottom destination. It names the
+paired desktop origin and offers:
 
 - **Revoke this device** — confirms, then calls `POST /api/session/revoke`. The
   Admin route resolves the calling device from the same credential walk and
@@ -938,7 +955,11 @@ same values. `MeshColors` in `Theme.kt` delegates to the active palette so
 Material surfaces, cards, text and status colours switch together. The values are pinned
 by `tests/unit/mobile-display-preferences.test.ts` and
 `tests/unit/android-token-mirror.test.ts`, and documented in
-[DESIGN.md](../../DESIGN.md#typography).
+[DESIGN.md](../../DESIGN.md#typography). The browser stylesheet also declares
+the mobile type scale as `--mobile-type-*` tokens (13/15/16/12/11/10px) that
+`src/mobile/textSize.ts` consumes, mirroring Android's `MeshTypeScale`; both
+are pinned by `tests/unit/mobile-type-tokens.test.ts` and
+`tests/unit/android-token-mirror.test.ts`.
 
 ## Phone capture parity and Jump
 

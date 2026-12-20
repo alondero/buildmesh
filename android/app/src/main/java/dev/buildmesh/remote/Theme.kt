@@ -37,6 +37,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.graphics.toColorInt
 import androidx.core.view.WindowCompat
 
 interface MeshPalette {
@@ -166,6 +167,19 @@ object MeshTypeScale {
     val metadata = 12
     val metadataSmall = 11
     val microLabel = 10
+}
+
+private val MeshSwatchHexes = listOf(
+    0xff38bdf8, 0xfffbbf24, 0xff34d399, 0xfffb7185,
+    0xffa78bfa, 0xfffb923c, 0xff22d3ee, 0xfff472b6,
+)
+
+fun meshSwatchColor(meshId: Long, color: String?): Color {
+    if (!color.isNullOrBlank()) {
+        runCatching { return Color(color.toColorInt()) }
+    }
+    val size = MeshSwatchHexes.size
+    return Color(MeshSwatchHexes[((meshId % size).toInt() + size) % size])
 }
 
 @OptIn(ExperimentalTextApi::class)

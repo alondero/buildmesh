@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { getUsage, isAuthError } from '../api';
-import { AppBar, CenterNote } from '../ui';
+import { AppBar, CenterNote, MobileNav, type MobileDestination } from '../ui';
 import { useVisibilityPolling } from '../useVisibilityPolling';
 import type { MobileProviderUsage } from '../../types/generated/MobileProviderUsage';
 import type { UsageMeter } from '../../types/generated/UsageMeter';
@@ -162,7 +162,7 @@ export function UsageCard({ row: { name, meter } }: { row: MobileProviderUsage }
   </section>;
 }
 
-export default function UsageScreen({ onBack, onAuthFailed }: { onBack: () => void; onAuthFailed: () => void }) {
+export default function UsageScreen({ onAuthFailed, onNavigate }: { onAuthFailed: () => void; onNavigate: (destination: MobileDestination) => void }) {
   const [rows, setRows] = useState<MobileProviderUsage[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -192,7 +192,7 @@ export default function UsageScreen({ onBack, onAuthFailed }: { onBack: () => vo
   }, []);
   useVisibilityPolling(refresh, 60_000);
   return <div className="screen">
-    <AppBar title="Usage" subtitle="Provider usage on your desktop" onBack={onBack}>
+    <AppBar title="Usage" subtitle="Provider usage on your desktop">
       <button className="btn-ghost" disabled={busy} onClick={() => {
         const signal = manualController.current.signal;
         void refresh(() => !signal.aborted, signal, true);
@@ -200,9 +200,12 @@ export default function UsageScreen({ onBack, onAuthFailed }: { onBack: () => vo
     </AppBar>
     {error && <div className="usage-error" role="alert">{error}{rows !== null && ' — showing last known data'}</div>}
     <div className="list-scroll" aria-busy={busy}>
-      {rows === null ? <CenterNote>{busy ? 'Loading usage…' : 'Could not load usage. Tap Refresh to try again.'}</CenterNote>
-        : rows.length === 0 ? <CenterNote>No usage meters available. Enable providers and sign in on the desktop.</CenterNote>
+      {rows === null ? (busy
+        ? <CenterNote>Loading usage…</CenterNote>
+        : <CenterNote title="Could not load usage">Tap Refresh to try again.</CenterNote>)
+        : rows.length === 0 ? <CenterNote title="No usage meters available">Enable providers and sign in on the desktop.</CenterNote>
         : <div className="usage-list">{rows.map(row => <UsageCard key={row.meter.provider} row={row} />)}</div>}
     </div>
+    <MobileNav current="usage" onSelect={onNavigate} />
   </div>;
 }

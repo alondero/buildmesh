@@ -190,8 +190,8 @@ export default function ChangesScreen({
           </div>
         )}
         {status !== null && status.files.length === 0 && (
-          <CenterNote testId="changes-empty">
-            No changes — tree is clean.
+          <CenterNote testId="changes-empty" title="No changes">
+            The working tree is clean.
           </CenterNote>
         )}
         {status && status.truncated && (

@@ -27,8 +27,7 @@ fun AttentionDeck(
     val waiting = waitingForInput(nodes)
     if (waiting.isEmpty()) return
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Waiting for input", style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Medium, color = MeshColors.amber)
+        SectionHeading("Waiting for input", color = MeshColors.amber)
         waiting.forEach { node -> AttentionCard(node, meshes, busy, openNode, onChoose, answer) }
     }
 }

@@ -56,7 +56,8 @@ describe('phone issue triage', () => {
     expect(screen.getByTestId('issue-42')).toBeTruthy();
     expect(screen.queryByTestId('issue-43')).toBeNull();
     fireEvent.change(screen.getByTestId('issues-filter'), { target: { value: 'nothing' } });
-    expect(screen.getByText('No matches.')).toBeTruthy();
+    expect(screen.getByText('No matches')).toBeTruthy();
+    expect(screen.getByText('Try another filter.')).toBeTruthy();
     expect(screen.getByText(/Showing the first 2 of 120 issues/)).toBeTruthy();
   });
 

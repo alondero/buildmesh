@@ -384,5 +384,5 @@ it('includes a running agent with a parked Circuit gate in the attention filter'
   runs = [];
   act(() => window.dispatchEvent(new Event('online')));
   await waitFor(() => expect(screen.queryByText('Needs review approval')).toBeNull());
-  expect(screen.getByText('Nothing needs you right now.')).toBeTruthy();
+  expect(screen.getByText('Nothing needs you right now')).toBeTruthy();
 });

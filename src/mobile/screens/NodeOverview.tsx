@@ -269,17 +269,6 @@ export default function NodeOverview({
       <main className="mobile-page list-scroll node-detail">
         <h1 className="visually-hidden">{node.name}</h1>
         {limitedLiveStatus && <span className="limited-live-status">Limited live status</span>}
-        <p className="page-intro">
-          {node.status === "error"
-            ? "This agent hit a problem. Open the terminal to inspect the failure and decide what to do next."
-            : node.status === "awaiting_input"
-              ? context
-                ? "Review the request below, then reply to your agent."
-                : "Your agent is waiting. Open the terminal to inspect its request, then reply here or use terminal controls."
-              : node.status === "running"
-                ? "The agent is working. You can review its changes or follow progress in the terminal."
-                : "Review the work, send the next instruction, or pick up the terminal."}
-        </p>
         {error && (
           <p role="alert" className="inline-error">
             {error}
@@ -535,15 +524,15 @@ export default function NodeOverview({
           </section>
         )}
         <div className="action-grid">
+          <button className="btn-primary" onClick={onTerminal} disabled={missing}>
+            Open terminal
+          </button>
           <button
-            className="btn-primary"
+            className="btn-ghost"
             onClick={onChanges}
             disabled={missing}
           >
             Review changes
-          </button>
-          <button className="btn-ghost" onClick={onTerminal} disabled={missing}>
-            Open terminal
           </button>
           {!missing && node.provider !== 'terminal' && <StartReview key={node.id} nodeId={node.id} onAuthFailed={onAuthFailed} onBusyChange={onActionBusyChange} />}
         </div>

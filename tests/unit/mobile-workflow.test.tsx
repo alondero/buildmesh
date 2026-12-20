@@ -349,10 +349,12 @@ describe("mobile work details", () => {
 
     const grid = document.querySelector(".action-grid") as HTMLElement;
     expect(Array.from(grid.querySelectorAll(":scope > button"), (b) => b.textContent)).toEqual([
-      "Review changes",
       "Open terminal",
+      "Review changes",
       "Start review…",
     ]);
+    expect(grid.querySelector(":scope > button")?.className).toContain("btn-primary");
+    expect(grid.querySelectorAll(":scope > button")[1]?.className).toContain("btn-ghost");
   });
 
   it("pins the reply composer under the page, labelled and described off-screen", async () => {
@@ -890,7 +892,8 @@ it("surfaces errors and degraded signals before normal work, and searches agents
     target: { value: "nothing matches" },
   });
   expect(screen.queryByTestId("node-7")).toBeNull();
-  expect(screen.getByText("No agents match. Try another search or filter.")).toBeTruthy();
+  expect(screen.getByText("No agents match")).toBeTruthy();
+  expect(screen.getByText("Try another search or filter.")).toBeTruthy();
   fireEvent.change(screen.getByLabelText("Search agents"), {
     target: { value: "Buildmesh" },
   });

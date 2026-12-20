@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, cleanup } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, cleanup, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import UsageScreen, { UsageCard } from '../../src/mobile/screens/UsageScreen';
 import { getUsage, isAuthError } from '../../src/mobile/api';
@@ -138,25 +138,30 @@ describe('mobile usage', () => {
 
   it('keeps readings on failed forced refresh and retries successfully', async () => {
     vi.mocked(getUsage).mockResolvedValueOnce([row]).mockRejectedValueOnce(new Error('Desktop unavailable')).mockResolvedValueOnce([]);
-    const back = vi.fn();
-    render(<UsageScreen onBack={back} onAuthFailed={vi.fn()} />);
+    const onNavigate = vi.fn();
+    render(<UsageScreen onNavigate={onNavigate} onAuthFailed={vi.fn()} />);
     await screen.findByText('Claude');
     fireEvent.click(screen.getByText('Refresh'));
     await screen.findByRole('alert');
     expect(screen.getByText('Claude')).toBeTruthy();
     expect(getUsage).toHaveBeenLastCalledWith(true, expect.any(AbortSignal));
     fireEvent.click(screen.getByText('Refresh'));
-    await screen.findByText(/No usage meters available/);
+    await screen.findByText('No usage meters available');
+    expect(screen.getByText('Enable providers and sign in on the desktop.')).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();
-    fireEvent.click(screen.getByLabelText('Back'));
-    expect(back).toHaveBeenCalledOnce();
+    const nav = screen.getByRole('navigation', { name: 'Main navigation' });
+    expect(Array.from(nav.querySelectorAll('button'), (b) => b.textContent)).toEqual(['Agents', 'Capture', 'Usage']);
+    expect(nav.querySelector('button[aria-current="page"]')?.textContent).toBe('Usage');
+    fireEvent.click(within(nav).getByRole('button', { name: 'Agents' }));
+    expect(onNavigate).toHaveBeenCalledWith('agents');
   });
 
   it('shows a recoverable cold failure and delegates rejected sessions', async () => {
     vi.mocked(getUsage).mockRejectedValue(new Error('Unavailable'));
     const auth = vi.fn();
-    render(<UsageScreen onBack={vi.fn()} onAuthFailed={auth} />);
-    await screen.findByText(/Could not load usage/);
+    render(<UsageScreen onNavigate={vi.fn()} onAuthFailed={auth} />);
+    await screen.findByText('Could not load usage');
+    expect(screen.getByText('Tap Refresh to try again.')).toBeTruthy();
     vi.mocked(isAuthError).mockReturnValue(true);
     fireEvent.click(screen.getByText('Refresh'));
     await waitFor(() => expect(auth).toHaveBeenCalledOnce());
@@ -166,7 +171,7 @@ describe('mobile usage', () => {
     let resolve!: (rows: MobileProviderUsage[]) => void;
     vi.mocked(getUsage).mockResolvedValueOnce([row]).mockImplementationOnce(() => new Promise(done => { resolve = done; }));
     const auth = vi.fn();
-    const view = render(<UsageScreen onBack={vi.fn()} onAuthFailed={auth} />);
+    const view = render(<UsageScreen onNavigate={vi.fn()} onAuthFailed={auth} />);
     await screen.findByText('Claude');
     fireEvent.click(screen.getByText('Refresh'));
     const signal = vi.mocked(getUsage).mock.calls[1][1]!;

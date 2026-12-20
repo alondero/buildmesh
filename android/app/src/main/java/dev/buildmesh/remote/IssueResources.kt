@@ -80,7 +80,10 @@ fun IssuesResourceScreen(api: BuildmeshApi, meshId: Long, state: RemoteState, vm
             item { OutlinedTextField(colors = buildmeshTextFieldColors(), value = filter, onValueChange = { filter = it }, label = { Text("Filter issues") }, singleLine = true, modifier = Modifier.fillMaxWidth()) }
             item { LoadNotice(load) { refresh.request() } }
             load.data?.let { feed -> issueCompletenessNote(feed)?.let { note -> item { Text(note, color = MeshColors.secondary) } } }
-            if (load.data != null && filtered.isEmpty()) item { EmptyMessage(if (issues.isEmpty()) "No open issues found." else "No matches.") }
+            if (load.data != null && filtered.isEmpty()) item {
+                if (issues.isEmpty()) CenterNote("No open issues", "This mesh has no open GitHub issues, or no GitHub remote.")
+                else CenterNote("No matches", "Try another filter.")
+            }
             items(filtered, key = { it.number("number") }) { issue ->
                 val number = issue.number("number")
                 val open = expanded == number

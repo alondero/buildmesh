@@ -35,23 +35,25 @@ fun SpawnSplitButton(
     onDefault: () -> Unit,
     onChoose: (JsonObject) -> Unit,
     compact: Boolean = false,
+    compactLabel: String? = null,
 ) {
     var expanded by remember { mutableStateOf(false) }
     val corners = MaterialTheme.shapes.small as CornerBasedShape
     val label = defaultName ?: "Mesh default"
+    val iconOnly = compact && compactLabel == null
     Row(horizontalArrangement = Arrangement.spacedBy(1.dp)) {
         Button(
             colors = if (compact) buildmeshTonalButtonColors() else buildmeshButtonColors(),
             shape = corners.copy(topEnd = CornerSize(0.dp), bottomEnd = CornerSize(0.dp)),
             enabled = enabled, onClick = onDefault,
-            contentPadding = PaddingValues(start = 12.dp, end = 14.dp),
-            modifier = (if (compact) Modifier.size(48.dp) else Modifier.weight(1f, fill = false))
+            contentPadding = if (compactLabel != null) PaddingValues(start = 10.dp, end = 12.dp) else PaddingValues(start = 12.dp, end = 14.dp),
+            modifier = (if (iconOnly) Modifier.size(48.dp) else if (compact) Modifier.heightIn(min = 48.dp) else Modifier.weight(1f, fill = false))
                 .semantics { contentDescription = "Start $subject with $label" },
         ) {
             Icon(Icons.Default.Add, null, Modifier.size(18.dp))
-            if (!compact) {
+            if (!iconOnly) {
                 Spacer(Modifier.width(6.dp))
-                Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(if (compact) compactLabel ?: label else label, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         Box {

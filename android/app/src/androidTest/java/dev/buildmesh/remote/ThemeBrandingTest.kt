@@ -169,8 +169,7 @@ class ThemeBrandingTest {
                 compose.onNodeWithContentDescription("Buildmesh").assertIsDisplayed()
                 compose.onNodeWithText("buildmesh").assertIsDisplayed()
                 saveScreenshot("branding-home")
-                // Settings is a destination in the navigation bar, not an app-bar icon.
-                compose.onNode(hasText("Settings") and hasAnyAncestor(hasTestTag("bottom-navigation"))).performClick()
+                compose.onNodeWithContentDescription("Settings").performClick()
                 compose.onNodeWithText("Paired desktop").assertIsDisplayed()
             } finally {
                 compose.runOnUiThread { vm.forget() }

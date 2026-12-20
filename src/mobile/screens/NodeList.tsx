@@ -7,7 +7,7 @@ import { MeshActionsSheet } from '../components/nodeList/MeshActionsSheet';
 import { MeshNodeSection } from '../components/nodeList/MeshNodeSection';
 import { MeshFocusBanner } from '../components/nodeList/MeshFocusBanner';
 import { ProblemSection, SummaryStrip, type AgentFilter } from '../components/nodeList/OverviewSummary';
-import { AgentsIcon, PlusIcon, SearchIcon, SettingsIcon, UsageIcon } from '../icons';
+import { SearchIcon, SettingsIcon } from '../icons';
 import { NodeListNotices } from '../components/nodeList/NodeListNotices';
 import { useNodeListSnapshot } from '../components/nodeList/useNodeListSnapshot';
 import type { SentAction, SentMarker } from '../components/nodeList/types';
@@ -15,7 +15,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AgentNode, Mesh, createNode, isAuthError, newOperationKey, listProviders, sendNodeKeys } from "../api";
 import { needsYou } from "../circuitRun";
 
-import { AppBar, CenterNote, PulseDots } from "../ui";
+import { AppBar, CenterNote, MobileNav, PulseDots } from "../ui";
 import { SpawnMenuSheet } from "../components/SpawnMenuSheet";
 import { launchChoices } from "../spawnMenu";
 
@@ -409,6 +409,16 @@ export default function NodeList({
             <SearchIcon />
           </button>
         )}
+        {onOpenSettings && (
+          <button
+            className="icon-btn"
+            onClick={onOpenSettings}
+            aria-label="Settings"
+            data-testid="open-settings"
+          >
+            <SettingsIcon />
+          </button>
+        )}
       </AppBar>
 
       {activeView === "capture" ? (
@@ -483,11 +493,11 @@ export default function NodeList({
                 onChange={(e) => setQuery(e.target.value)}
               />
               {narrowed && !scopedNodes.some(matches) && (
-                <CenterNote>
-                  {filter === "attention" && !searching
-                    ? "Nothing needs you right now."
-                    : "No agents match. Try another search or filter."}
-                </CenterNote>
+                filter === "attention" && !searching ? (
+                  <CenterNote title="Nothing needs you right now">New requests and problems appear here as they arrive.</CenterNote>
+                ) : (
+                  <CenterNote title="No agents match">Try another search or filter.</CenterNote>
+                )
               )}
               {showAttention && (
                 <>
@@ -516,24 +526,12 @@ export default function NodeList({
           )}
         </>
       )}
-      <nav className="mobile-nav" aria-label="Main navigation">
-        <button disabled={captureBusy} aria-current={activeView === "agents" ? "page" : undefined} onClick={() => goToView("agents")}>
-          <AgentsIcon size={22} />
-          Agents
-        </button>
-        <button className="mobile-nav-capture" disabled={captureBusy} aria-current={activeView === "capture" ? "page" : undefined} onClick={() => goToView("capture")}>
-          <span className="mobile-nav-plus"><PlusIcon size={22} /></span>
-          Capture
-        </button>
-        <button disabled={captureBusy || !onOpenUsage} onClick={onOpenUsage}>
-          <UsageIcon size={22} />
-          Usage
-        </button>
-        <button disabled={captureBusy || !onOpenSettings} onClick={onOpenSettings}>
-          <SettingsIcon size={22} />
-          Settings
-        </button>
-      </nav>
+      <MobileNav
+        current={activeView}
+        disabled={captureBusy}
+        disabledDestinations={onOpenUsage ? undefined : ["usage"]}
+        onSelect={(destination) => (destination === "usage" ? onOpenUsage?.() : goToView(destination))}
+      />
       {spawnMenuMeshId !== null && (
         <SpawnMenuSheet
           label="Choose a launch configuration"

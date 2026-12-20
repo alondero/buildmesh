@@ -173,10 +173,10 @@ export default function IssuesScreen({
           </div>
         )}
         {issues !== null && filtered.length === 0 && (
-          <CenterNote testId="issues-empty">
+          <CenterNote testId="issues-empty" title={issues.length === 0 ? "No open issues" : "No matches"}>
             {issues.length === 0
-              ? "No open issues — or this mesh has no GitHub remote."
-              : "No matches."}
+              ? "This mesh has no open GitHub issues, or no GitHub remote."
+              : "Try another filter."}
           </CenterNote>
         )}
         {filtered.map((issue) => {

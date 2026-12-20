@@ -50,6 +50,12 @@
   --radius-sheet: 12px;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --mobile-type-body: 13px;
+  --mobile-type-card-title: 15px;
+  --mobile-type-text-field: 16px;
+  --mobile-type-metadata: 12px;
+  --mobile-type-metadata-small: 11px;
+  --mobile-type-micro-label: 10px;
   --mobile-text-scale: 1;
 }
 
@@ -108,9 +114,9 @@
 
 .usage-list { display: grid; gap: 12px; padding: 16px; }
 .usage-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 16px; overflow-wrap: anywhere; min-width: 0; }
-.usage-card h2 { font-size: calc(16px * var(--mobile-text-scale, 1)); margin: 0; }
+.usage-card h2 { font-size: calc(var(--mobile-type-text-field) * var(--mobile-text-scale, 1)); margin: 0; }
 .usage-card p { font-size: calc(14px * var(--mobile-text-scale, 1)); }
-.usage-card a { color: var(--accent); font-size: calc(12px * var(--mobile-text-scale, 1)); padding: 12px 0; }
+.usage-card a { color: var(--accent); font-size: calc(var(--mobile-type-metadata) * var(--mobile-text-scale, 1)); padding: 12px 0; }
 .usage-value { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: calc(14px * var(--mobile-text-scale, 1)); flex-wrap: wrap; }
 .usage-value > span:last-child { font-variant-numeric: tabular-nums; }
 .usage-window { margin-top: 14px; }
@@ -118,13 +124,13 @@
 .usage-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .usage-value-cluster { display: inline-flex; align-items: center; gap: 8px; flex-shrink: 0; }
 .usage-percent { font-variant-numeric: tabular-nums; white-space: nowrap; }
-.usage-reset { display: inline-flex; align-items: center; gap: 4px; height: 18px; padding: 0 4px; line-height: 1; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-2); color: var(--text-dim); font-size: calc(11px * var(--mobile-text-scale, 1)); font-variant-numeric: tabular-nums; white-space: nowrap; cursor: default; flex-shrink: 0; }
+.usage-reset { display: inline-flex; align-items: center; gap: 4px; height: 18px; padding: 0 4px; line-height: 1; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-2); color: var(--text-dim); font-size: calc(var(--mobile-type-metadata-small) * var(--mobile-text-scale, 1)); font-variant-numeric: tabular-nums; white-space: nowrap; cursor: default; flex-shrink: 0; }
 .usage-reset-icon { width: 10px; height: 10px; flex-shrink: 0; }
 .usage-reset-row { display: flex; align-items: center; margin: 4px 0 0; }
 .usage-track { height: 8px; background: var(--surface-3); border-radius: 4px; margin-top: 8px; position: relative; }
 .usage-fill { height: 100%; border-radius: inherit; }
 .usage-pace { position: absolute; top: -2px; bottom: -2px; width: 2px; margin-left: -1px; border-radius: 9999px; background: var(--text); opacity: 0.8; pointer-events: none; }
-.usage-card .usage-note { color: var(--text-dim); font-size: calc(12px * var(--mobile-text-scale, 1)); margin: 8px 0 0; }
+.usage-card .usage-note { color: var(--text-dim); font-size: calc(var(--mobile-type-metadata) * var(--mobile-text-scale, 1)); margin: 8px 0 0; }
 .usage-error { padding: 12px 16px; color: var(--red); overflow-wrap: anywhere; flex-shrink: 0; }
 
 * {
@@ -155,7 +161,7 @@ body {
 }
 
 body {
-  font-size: calc(16px * var(--mobile-text-scale, 1));
+  font-size: calc(var(--mobile-type-text-field) * var(--mobile-text-scale, 1));
 }
 
 #root {
@@ -197,7 +203,7 @@ button {
 }
 
 .appbar-title {
-  font-size: calc(15px * var(--mobile-text-scale, 1));
+  font-size: calc(var(--mobile-type-card-title) * var(--mobile-text-scale, 1));
   font-weight: 600;
   color: var(--text);
   overflow: hidden;
@@ -206,7 +212,7 @@ button {
 }
 
 .appbar-sub {
-  font-size: calc(12px * var(--mobile-text-scale, 1));
+  font-size: calc(var(--mobile-type-metadata) * var(--mobile-text-scale, 1));
   color: var(--text-faint);
   margin-top: 1px;
   overflow: hidden;
@@ -241,7 +247,7 @@ button {
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-control);
   color: var(--text-dim);
-  font-size: calc(12px * var(--mobile-text-scale, 1));
+  font-size: calc(var(--mobile-type-metadata) * var(--mobile-text-scale, 1));
   cursor: pointer;
   flex-shrink: 0;
   /* 44×44 hit-target floor (Apple HIG 44pt / Material 48dp). Flex
@@ -398,7 +404,7 @@ button {
 }
 .spawn-menu-item small { display: block; color: var(--text-dim); margin-top: 4px; }
 .spawn-menu section { min-width: 0; }
-.spawn-menu h4 { color: var(--text-dim); font-size: calc(13px * var(--mobile-text-scale, 1)); margin: 12px 0 8px; }
+.spawn-menu h4 { color: var(--text-dim); font-size: calc(var(--mobile-type-body) * var(--mobile-text-scale, 1)); margin: 12px 0 8px; }
 .spawn-menu-item:disabled { cursor: default; }
 .spawn-menu-item:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .spawn-menu-item:active:not(:disabled) {
@@ -411,7 +417,7 @@ button {
   border-radius: var(--radius-control);
   padding: 10px 16px;
   color: var(--text-dim);
-  font-size: calc(13px * var(--mobile-text-scale, 1));
+  font-size: calc(var(--mobile-type-body) * var(--mobile-text-scale, 1));
   cursor: pointer;
 }
 .btn-ghost:active {
@@ -425,7 +431,7 @@ button {
   border-radius: var(--radius-card);
   padding: 11px 13px;
   color: var(--text);
-  font-size: calc(16px * var(--mobile-text-scale, 1));
+  font-size: calc(var(--mobile-type-text-field) * var(--mobile-text-scale, 1));
   outline: none;
   min-width: 0;
   width: 100%;
@@ -517,7 +523,7 @@ button {
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-control);
   color: var(--text-dim);
-  font-size: calc(12px * var(--mobile-text-scale, 1));
+  font-size: calc(var(--mobile-type-metadata) * var(--mobile-text-scale, 1));
   font-weight: 500;
   padding: 0 4px;
   cursor: pointer;
@@ -554,7 +560,7 @@ button {
 }
 .attn-choice {
   font: inherit;
-  font-size: calc(11px * var(--mobile-text-scale, 1));
+  font-size: calc(var(--mobile-type-metadata-small) * var(--mobile-text-scale, 1));
   color: var(--text-dim);
   background: var(--surface-2);
   border: 1px solid var(--border);
@@ -690,7 +696,7 @@ button {
   align-items: center;
   gap: 10px;
   padding: 8px 12px;
-  font-size: calc(12px * var(--mobile-text-scale, 1));
+  font-size: calc(var(--mobile-type-metadata) * var(--mobile-text-scale, 1));
   flex-shrink: 0;
 }
 .banner.warn {
@@ -715,7 +721,7 @@ button {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: calc(13px * var(--mobile-text-scale, 1));
+  font-size: calc(var(--mobile-type-body) * var(--mobile-text-scale, 1));
   animation: sheet-up 0.2s ease;
   /* Solid surface base: a translucent status wash alone would composite
      unpredictably over whatever scrolls beneath the toast. */
@@ -787,7 +793,7 @@ button {
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
   color: var(--text-dim);
-  font-size: calc(12px * var(--mobile-text-scale, 1));
+  font-size: calc(var(--mobile-type-metadata) * var(--mobile-text-scale, 1));
   font-family:
     "JetBrains Mono", "Fira Code", "Cascadia Code", "Consolas", monospace;
   /* Flex-center the label inside an explicit 44×44 hit-target box
@@ -868,7 +874,7 @@ button {
   overflow-wrap: anywhere;
 }
 .eyebrow {
-  font-size: calc(10px * var(--mobile-text-scale, 1));
+  font-size: calc(var(--mobile-type-micro-label) * var(--mobile-text-scale, 1));
   font-weight: 600;
   letter-spacing: 0.12em;
   color: var(--text-dim);
@@ -881,7 +887,7 @@ button {
 }
 .mobile-nav {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   flex-shrink: 0;
   padding: 6px 12px calc(6px + var(--safe-bottom));
   border-top: 1px solid var(--border-strong);
@@ -899,7 +905,7 @@ button {
   gap: 3px;
   padding: 8px;
   min-height: 56px;
-  font-size: calc(12px * var(--mobile-text-scale, 1));
+  font-size: calc(var(--mobile-type-metadata) * var(--mobile-text-scale, 1));
   font-weight: 500;
   cursor: pointer;
 }
@@ -947,7 +953,7 @@ button {
   border: 1px solid var(--border);
   border-radius: var(--radius-card);
   background: var(--surface);
-  font-size: calc(13px * var(--mobile-text-scale, 1));
+  font-size: calc(var(--mobile-type-body) * var(--mobile-text-scale, 1));
   color: var(--text);
 }
 .mesh-focus-banner span {
@@ -996,7 +1002,7 @@ button {
   font-variant-numeric: tabular-nums;
 }
 .summary-strip span {
-  font-size: calc(12px * var(--mobile-text-scale, 1));
+  font-size: calc(var(--mobile-type-metadata) * var(--mobile-text-scale, 1));
 }
 .summary-strip .needs-you {
   color: var(--amber);
@@ -1026,12 +1032,12 @@ button {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: calc(13px * var(--mobile-text-scale, 1));
+  font-size: calc(var(--mobile-type-body) * var(--mobile-text-scale, 1));
   font-weight: 600;
   color: var(--text);
 }
 .section-heading:not(:has(.section-swatch)) .section-title {
-  font-size: calc(11px * var(--mobile-text-scale, 1));
+  font-size: calc(var(--mobile-type-metadata-small) * var(--mobile-text-scale, 1));
   letter-spacing: 0.05em;
   text-transform: uppercase;
 }
@@ -1049,7 +1055,7 @@ button {
 }
 .node-row-meta {
   margin-top: 2px;
-  font-size: calc(12px * var(--mobile-text-scale, 1));
+  font-size: calc(var(--mobile-type-metadata) * var(--mobile-text-scale, 1));
   color: var(--text-dim);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1060,7 +1066,7 @@ button {
   align-items: center;
   gap: 8px;
   padding: 4px 12px 12px;
-  font-size: calc(12px * var(--mobile-text-scale, 1));
+  font-size: calc(var(--mobile-type-metadata) * var(--mobile-text-scale, 1));
   color: var(--text-faint);
 }
 .mesh-note-busy {
@@ -1079,7 +1085,7 @@ button {
 .problem-item p {
   margin: 0;
   padding: 0 12px 14px;
-  font-size: calc(12px * var(--mobile-text-scale, 1));
+  font-size: calc(var(--mobile-type-metadata) * var(--mobile-text-scale, 1));
   line-height: 1.5;
   color: var(--text-dim);
   overflow-wrap: anywhere;
@@ -1106,13 +1112,13 @@ button {
   gap: 8px;
 }
 .capture-label-row .chip-btn {
-  font-size: calc(12px * var(--mobile-text-scale, 1));
+  font-size: calc(var(--mobile-type-metadata) * var(--mobile-text-scale, 1));
   gap: 6px;
   min-height: 36px;
 }
 .prompt-picker-title {
   margin: 0 0 12px;
-  font-size: calc(16px * var(--mobile-text-scale, 1));
+  font-size: calc(var(--mobile-type-text-field) * var(--mobile-text-scale, 1));
 }
 .prompt-picker-search {
   margin-bottom: 12px;
@@ -1122,7 +1128,7 @@ button {
 }
 .prompt-group h3 {
   margin: 0 0 8px;
-  font-size: calc(12px * var(--mobile-text-scale, 1));
+  font-size: calc(var(--mobile-type-metadata) * var(--mobile-text-scale, 1));
   color: var(--text-dim);
   text-transform: uppercase;
   letter-spacing: 0.05em;
@@ -1154,7 +1160,7 @@ button {
   -webkit-line-clamp: 2;
   overflow: hidden;
   margin-top: 4px;
-  font-size: calc(12px * var(--mobile-text-scale, 1));
+  font-size: calc(var(--mobile-type-metadata) * var(--mobile-text-scale, 1));
   color: var(--text-dim);
   overflow-wrap: anywhere;
 }
@@ -1174,7 +1180,7 @@ button {
   line-height: 1.6;
 }
 .field-hint {
-  font-size: calc(12px * var(--mobile-text-scale, 1));
+  font-size: calc(var(--mobile-type-metadata) * var(--mobile-text-scale, 1));
   line-height: 1.5;
   color: var(--text-dim);
   margin: 0 0 12px;
@@ -1198,7 +1204,7 @@ button {
   gap: 12px;
 }
 .settings-section h2 {
-  font-size: calc(16px * var(--mobile-text-scale, 1));
+  font-size: calc(var(--mobile-type-text-field) * var(--mobile-text-scale, 1));
   margin: 0;
 }
 .settings-row {
@@ -1208,25 +1214,25 @@ button {
 }
 .settings-row label,
 .settings-label {
-  font-size: calc(13px * var(--mobile-text-scale, 1));
+  font-size: calc(var(--mobile-type-body) * var(--mobile-text-scale, 1));
   font-weight: 500;
   color: var(--text);
 }
 .settings-value {
-  font-size: calc(13px * var(--mobile-text-scale, 1));
+  font-size: calc(var(--mobile-type-body) * var(--mobile-text-scale, 1));
   font-variant-numeric: tabular-nums;
   color: var(--text-dim);
 }
 .settings-code {
   margin: 0;
   font-family: "JetBrains Mono", "Fira Code", "Cascadia Code", "Consolas", monospace;
-  font-size: calc(13px * var(--mobile-text-scale, 1));
+  font-size: calc(var(--mobile-type-body) * var(--mobile-text-scale, 1));
   color: var(--text);
   overflow-wrap: anywhere;
 }
 .settings-note {
   margin: 0;
-  font-size: calc(12px * var(--mobile-text-scale, 1));
+  font-size: calc(var(--mobile-type-metadata) * var(--mobile-text-scale, 1));
   line-height: 1.5;
   color: var(--text-dim);
   overflow-wrap: anywhere;
@@ -1242,7 +1248,7 @@ button {
   border-radius: var(--radius-control);
   padding: 10px 16px;
   color: var(--red);
-  font-size: calc(13px * var(--mobile-text-scale, 1));
+  font-size: calc(var(--mobile-type-body) * var(--mobile-text-scale, 1));
   cursor: pointer;
   min-height: 44px;
 }
@@ -1265,7 +1271,7 @@ button {
 }
 .settings-confirm p {
   margin: 0;
-  font-size: calc(13px * var(--mobile-text-scale, 1));
+  font-size: calc(var(--mobile-type-body) * var(--mobile-text-scale, 1));
   line-height: 1.5;
   color: var(--text);
 }
@@ -1347,7 +1353,7 @@ button {
   overflow-wrap: anywhere;
 }
 .jump-result-text small {
-  font-size: calc(12px * var(--mobile-text-scale, 1));
+  font-size: calc(var(--mobile-type-metadata) * var(--mobile-text-scale, 1));
   color: var(--text-dim);
   overflow-wrap: anywhere;
 }
@@ -1360,14 +1366,14 @@ button {
   background: var(--red-dim);
   border-radius: var(--radius-control);
   padding: 12px;
-  font-size: calc(13px * var(--mobile-text-scale, 1));
+  font-size: calc(var(--mobile-type-body) * var(--mobile-text-scale, 1));
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
-.limited-live-status { display: block; margin-top: 2px; color: var(--text-dim); font-size: calc(12px * var(--mobile-text-scale, 1)); }
+.limited-live-status { display: block; margin-top: 2px; color: var(--text-dim); font-size: calc(var(--mobile-type-metadata) * var(--mobile-text-scale, 1)); }
 .health-note {
   padding: 12px;
-  font-size: calc(13px * var(--mobile-text-scale, 1));
+  font-size: calc(var(--mobile-type-body) * var(--mobile-text-scale, 1));
   line-height: 1.5;
   background: var(--amber-dim);
   border: 1px solid var(--amber-border);
@@ -1378,7 +1384,7 @@ button {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: calc(12px * var(--mobile-text-scale, 1));
+  font-size: calc(var(--mobile-type-metadata) * var(--mobile-text-scale, 1));
 }
 .work-context {
   display: grid;
@@ -1387,7 +1393,7 @@ button {
   padding: 16px;
   border: 1px solid var(--border);
   border-radius: var(--radius-card);
-  font-size: calc(13px * var(--mobile-text-scale, 1));
+  font-size: calc(var(--mobile-type-body) * var(--mobile-text-scale, 1));
 }
 .work-context dt {
   color: var(--text-dim);
@@ -1408,7 +1414,7 @@ button {
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-control);
   color: var(--text);
-  font-size: calc(13px * var(--mobile-text-scale, 1));
+  font-size: calc(var(--mobile-type-body) * var(--mobile-text-scale, 1));
   padding: 8px 12px;
   max-width: 100%;
   overflow-wrap: anywhere;
@@ -1546,7 +1552,7 @@ button:disabled {
   margin: 0 0 6px;
 }
 .node-glance h3 {
-  font-size: calc(12px * var(--mobile-text-scale, 1));
+  font-size: calc(var(--mobile-type-metadata) * var(--mobile-text-scale, 1));
   font-weight: 600;
   color: var(--text-dim);
   margin: 12px 0 4px;
@@ -1556,17 +1562,17 @@ button:disabled {
   overflow-wrap: anywhere;
 }
 .node-glance-timing {
-  font-size: calc(13px * var(--mobile-text-scale, 1));
+  font-size: calc(var(--mobile-type-body) * var(--mobile-text-scale, 1));
   color: var(--text-dim);
 }
 .node-glance .node-glance-activity {
   margin-top: 8px;
   font-family: "JetBrains Mono", "Fira Code", "Cascadia Code", "Consolas", monospace;
-  font-size: calc(13px * var(--mobile-text-scale, 1));
+  font-size: calc(var(--mobile-type-body) * var(--mobile-text-scale, 1));
 }
 .node-glance-earlier {
   font-family: "JetBrains Mono", "Fira Code", "Cascadia Code", "Consolas", monospace;
-  font-size: calc(12px * var(--mobile-text-scale, 1));
+  font-size: calc(var(--mobile-type-metadata) * var(--mobile-text-scale, 1));
   color: var(--text-dim);
 }
 .node-glance-text {
@@ -1609,7 +1615,7 @@ button:disabled {
   text-overflow: ellipsis;
   white-space: nowrap;
   text-align: left;
-  font-size: calc(11px * var(--mobile-text-scale, 1));
+  font-size: calc(var(--mobile-type-metadata-small) * var(--mobile-text-scale, 1));
   color: var(--text-faint);
 }
 /* Pull request details also fit long branch names and titles on a phone. */
@@ -1617,10 +1623,10 @@ button:disabled {
 /* A create-PR success toast may still be open when confirming the merge. */
 .mobile-pulls .sheet-wrap { z-index: 400; }
 .pulls-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.pulls-heading h2 { flex: 1; font-size: calc(16px * var(--mobile-text-scale, 1)); }
+.pulls-heading h2 { flex: 1; font-size: calc(var(--mobile-type-text-field) * var(--mobile-text-scale, 1)); }
 .pull-request-card { padding: 16px; margin-block: 12px; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--surface); overflow-wrap: anywhere; }
 .pull-request-card a { color: var(--accent); }
-.pull-request-card p { font-size: calc(13px * var(--mobile-text-scale, 1)); color: var(--text-dim); }
+.pull-request-card p { font-size: calc(var(--mobile-type-body) * var(--mobile-text-scale, 1)); color: var(--text-dim); }
 /* Circuit Run status on the node card: two lines, then an ellipsis. The
    amber tone marks a run that is waiting for the person, not merely running. */
 .node-circuit-line {
@@ -1629,7 +1635,7 @@ button:disabled {
   -webkit-line-clamp: 2;
   overflow: hidden;
   margin-top: 3px;
-  font-size: calc(11px * var(--mobile-text-scale, 1));
+  font-size: calc(var(--mobile-type-metadata-small) * var(--mobile-text-scale, 1));
   color: var(--text-dim);
   text-align: left;
   overflow-wrap: anywhere;
@@ -1637,11 +1643,11 @@ button:disabled {
 .node-circuit-line[data-needs-you="true"] { color: var(--amber); }
 /* The node screen's Circuit Run panel. */
 .circuit-run { min-width: 0; margin-block: 12px; padding: 16px; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--surface); overflow-wrap: anywhere; }
-.circuit-run h2 { margin: 0 0 4px; font-size: calc(16px * var(--mobile-text-scale, 1)); }
-.circuit-run p { font-size: calc(13px * var(--mobile-text-scale, 1)); color: var(--text-dim); }
+.circuit-run h2 { margin: 0 0 4px; font-size: calc(var(--mobile-type-text-field) * var(--mobile-text-scale, 1)); }
+.circuit-run p { font-size: calc(var(--mobile-type-body) * var(--mobile-text-scale, 1)); color: var(--text-dim); }
 .circuit-need { margin-top: 12px; padding: 12px; border: 1px solid var(--amber-border); border-radius: var(--radius-control); background: var(--amber-dim); }
 .circuit-need p { color: var(--text); }
-.circuit-need ul { margin: 0 0 8px; padding-left: 18px; font-size: calc(13px * var(--mobile-text-scale, 1)); color: var(--text-dim); }
+.circuit-need ul { margin: 0 0 8px; padding-left: 18px; font-size: calc(var(--mobile-type-body) * var(--mobile-text-scale, 1)); color: var(--text-dim); }
 .circuit-report { white-space: pre-wrap; }
 .circuit-run .sheet-wrap { z-index: 400; }
 
@@ -1666,7 +1672,7 @@ button:disabled {
 .spawn-split-compact .spawn-split-main {
   background: var(--surface-2);
   color: var(--text);
-  font-size: calc(13px * var(--mobile-text-scale, 1));
+  font-size: calc(var(--mobile-type-body) * var(--mobile-text-scale, 1));
   padding: 0 12px;
   min-height: 36px;
 }

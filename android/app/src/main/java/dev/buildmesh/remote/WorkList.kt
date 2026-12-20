@@ -95,7 +95,7 @@ fun workActivitiesByNeed(activities: List<WorkActivity>, runs: List<NodeCircuitR
 
 @Composable
 fun WorkActivityRows(activity: WorkActivity, state: RemoteState, motion: WorkGlyphMotion, openNode: (Long) -> Unit,
-    closeNode: ((Long) -> Unit)? = null) {
+    closeNode: ((Long) -> Unit)? = null, meshName: String? = null) {
     val paired = activity.members.size > 1
     val tone = when {
         activity.members.any { it.text("status") in setOf("error", "lost") } -> MeshColors.red
@@ -120,13 +120,13 @@ fun WorkActivityRows(activity: WorkActivity, state: RemoteState, motion: WorkGly
             key(node.number("id")) {
                 val id = node.number("id")
                 val owner = state.circuitOwnerships.firstOrNull { it.node_id == id }
-                WorkAgentRow(node, state.busy, openNode, closeNode,
+                NodeRow(node, state.busy, openNode, closeNode,
                     modifier = if (paired) Modifier.padding(start = 10.dp) else Modifier) {
                     WorkStatusGlyph(node, owner, motion)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(node.text("name"), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        val detail = listOf(nodeLabel(node), node.text("branch")).filter { it.isNotBlank() }.joinToString(" · ")
+                        val detail = listOfNotNull(nodeLabel(node), meshName, node.text("branch")).filter { it.isNotBlank() }.joinToString(" · ")
                         Text(detail, style = MaterialTheme.typography.bodySmall, color = MeshColors.secondary,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                         state.circuitRuns.firstOrNull { it.node_id == id }?.takeIf { it.needs_you.isNotEmpty() }?.let {
@@ -141,7 +141,7 @@ fun WorkActivityRows(activity: WorkActivity, state: RemoteState, motion: WorkGly
 }
 
 @Composable
-private fun WorkAgentRow(node: JsonObject, busy: Boolean, openNode: (Long) -> Unit,
+fun NodeRow(node: JsonObject, busy: Boolean, openNode: (Long) -> Unit,
     closeNode: ((Long) -> Unit)?, modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
     val id = node.number("id")
     val name = node.text("name")

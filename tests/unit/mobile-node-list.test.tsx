@@ -2301,7 +2301,7 @@ describe("Agents screen", () => {
     expect(screen.queryByTestId("mesh-section-1")).toBeNull();
     expect(screen.queryByTestId("mesh-section-2")).toBeNull();
     expect(screen.queryByTestId("node-1")).toBeNull();
-    expect(screen.queryByText("Nothing needs you right now.")).toBeNull();
+    expect(screen.queryByText("Nothing needs you right now")).toBeNull();
 
     fireEvent.click(screen.getByTestId("summary-attention"));
     expect(pressed()).toEqual(["all"]);
@@ -2337,7 +2337,8 @@ describe("Agents screen", () => {
     expect(screen.queryByRole("region", { name: "Problems" })).toBeNull();
 
     fireEvent.change(screen.getByLabelText("Search agents"), { target: { value: "no such agent" } });
-    expect(screen.getByText("No agents match. Try another search or filter.")).toBeTruthy();
+    expect(screen.getByText("No agents match")).toBeTruthy();
+    expect(screen.getByText("Try another search or filter.")).toBeTruthy();
     expect(screen.queryByTestId("mesh-section-1")).toBeNull();
   });
 
@@ -2347,15 +2348,17 @@ describe("Agents screen", () => {
     await screen.findByTestId("node-list");
 
     fireEvent.click(screen.getByTestId("summary-attention"));
-    expect(screen.getByText("Nothing needs you right now.")).toBeTruthy();
+    expect(screen.getByText("Nothing needs you right now")).toBeTruthy();
+    expect(screen.getByText("New requests and problems appear here as they arrive.")).toBeTruthy();
     expect(screen.queryByTestId("node-1")).toBeNull();
 
     fireEvent.click(screen.getByTestId("summary-running"));
-    expect(screen.getByText("No agents match. Try another search or filter.")).toBeTruthy();
+    expect(screen.getByText("No agents match")).toBeTruthy();
+    expect(screen.getByText("Try another search or filter.")).toBeTruthy();
     expect(screen.queryByTestId("mesh-section-1")).toBeNull();
   });
 
-  it("navigates with Agents, Capture, Usage and Settings, drawn as icons", async () => {
+  it("navigates with Agents, Capture and Usage, and offers Settings from the app bar", async () => {
     mockApi([makeNode(1, "running")]);
     const onOpenUsage = vi.fn();
     const onOpenSettings = vi.fn();
@@ -2364,22 +2367,24 @@ describe("Agents screen", () => {
 
     const nav = screen.getByRole("navigation", { name: "Main navigation" });
     const buttons = within(nav).getAllByRole("button");
-    expect(buttons.map((b) => b.textContent)).toEqual(["Agents", "Capture", "Usage", "Settings"]);
+    expect(buttons.map((b) => b.textContent)).toEqual(["Agents", "Capture", "Usage"]);
     for (const button of buttons) {
       expect(button.querySelector('svg[aria-hidden="true"]')).toBeTruthy();
     }
-    expect(buttons.map((b) => b.getAttribute("aria-current"))).toEqual(["page", null, null, null]);
+    expect(buttons.map((b) => b.getAttribute("aria-current"))).toEqual(["page", null, null]);
     expect(screen.getAllByRole("button", { name: "Usage" })).toEqual([buttons[2]]);
+
+    const settings = screen.getByRole("button", { name: "Settings" });
+    expect(settings.closest(".mobile-nav")).toBeNull();
+    fireEvent.click(settings);
+    expect(onOpenSettings).toHaveBeenCalledTimes(1);
 
     fireEvent.click(buttons[2]);
     expect(onOpenUsage).toHaveBeenCalledTimes(1);
     expect(buttons[0].getAttribute("aria-current")).toBe("page");
 
-    fireEvent.click(buttons[3]);
-    expect(onOpenSettings).toHaveBeenCalledTimes(1);
-
     fireEvent.click(buttons[1]);
-    expect(buttons.map((b) => b.getAttribute("aria-current"))).toEqual([null, "page", null, null]);
+    expect(buttons.map((b) => b.getAttribute("aria-current"))).toEqual([null, "page", null]);
     expect(screen.queryByTestId("node-list")).toBeNull();
     fireEvent.click(buttons[0]);
     expect(await screen.findByTestId("node-list")).toBeTruthy();
@@ -2388,7 +2393,7 @@ describe("Agents screen", () => {
     renderList();
     await screen.findByTestId("node-list");
     expect(screen.getByRole("button", { name: "Usage" })).toHaveProperty("disabled", true);
-    expect(screen.getByRole("button", { name: "Settings" })).toHaveProperty("disabled", true);
+    expect(screen.queryByRole("button", { name: "Settings" })).toBeNull();
   });
 
   it("heads a mesh with its colour swatch, its name and one row of actions", async () => {

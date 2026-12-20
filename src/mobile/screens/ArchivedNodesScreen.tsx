@@ -140,10 +140,10 @@ export default function ArchivedNodesScreen({
           </div>
         )}
         {nodes !== null && filtered.length === 0 && (
-          <CenterNote testId="discovered-nodes-empty">
+          <CenterNote testId="discovered-nodes-empty" title={nodes.length === 0 ? "No discoverable nodes" : "No matches"}>
             {nodes.length === 0
-              ? "No discoverable nodes for this mesh."
-              : "No matches."}
+              ? "This mesh has no archived nodes."
+              : "Try another search."}
           </CenterNote>
         )}
         {filtered.map((s) => {

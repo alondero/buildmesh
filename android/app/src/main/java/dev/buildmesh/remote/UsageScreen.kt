@@ -96,8 +96,10 @@ fun UsageScreen(api: BuildmeshApi, vm: BuildmeshViewModel) {
         }
         PullToRefreshList(refresh, Modifier.weight(1f).fillMaxWidth()) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (rows == null) EmptyMessage(if (busy) "Loading usage…" else "Could not load usage. Pull down to try again, or use the refresh action in the app bar.")
-                else if (rows!!.isEmpty()) EmptyMessage("No usage meters available. Enable providers and sign in on the desktop.")
+                if (rows == null) {
+                    if (busy) CenterNote(message = "Loading usage…")
+                    else CenterNote("Could not load usage", "Tap Refresh to try again.")
+                } else if (rows!!.isEmpty()) CenterNote("No usage meters available", "Enable providers and sign in on the desktop.")
                 rows.orEmpty().forEach { UsageCard(it) }
             }
         }

@@ -53,7 +53,8 @@ export default async function ({ page }) {
   await page.getByTestId('issues-filter').fill(' BUG ');
   await expect(page.getByTestId('issue-43')).toHaveCount(0);
   await page.getByTestId('issues-filter').fill('no match');
-  await expect(page.getByText('No matches.')).toBeVisible();
+  await expect(page.getByText('No matches', { exact: true })).toBeVisible();
+  await expect(page.getByText('Try another filter.')).toBeVisible();
   await expect(page.getByTestId('feed-completeness-note')).toBeVisible();
   await page.getByTestId('issues-filter').fill('');
   await page.getByTestId('issue-42').click();

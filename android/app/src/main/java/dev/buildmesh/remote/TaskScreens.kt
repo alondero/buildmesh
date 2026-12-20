@@ -15,6 +15,7 @@ import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -45,48 +46,43 @@ fun NodeScreen(node: JsonObject, vm: BuildmeshViewModel, terminal: () -> Unit, c
             vm.notice("Reply delivered")
         }
     }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text(node.text("name"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        Text(nodeLabel(node), color = MeshColors.status(node.text("status")), style = MaterialTheme.typography.titleMedium)
-        Text("${node.text("provider")} · ${node.text("branch")}", color = MeshColors.secondary)
-        if (node.text("signal_health") in setOf("unavailable", "degraded")) Text("Session observation: ${node.text("signal_health")}. Check the terminal for current activity.", color = MeshColors.amber)
-        if (node.text("signal_health") == "unverified") Text("Session observation has not been verified yet.", color = MeshColors.secondary)
-        // The glance leads the screen: what the agent is doing is why most
-        // visits open a node. A node waiting on you is the exception — its
-        // request and the reply to it come first, and the glance follows.
-        val waiting = node.text("status") == "awaiting_input"
-        if (!waiting) vm.api?.let { NodeGlancePanel(it, id) }
-        lifecycle?.text("message")?.takeIf { it.isNotBlank() }?.let { Text(it) }
-        lifecycle?.objectAt("semantic_turn")?.text("description")?.takeIf { it.isNotBlank() && it != lifecycle.text("message") }?.let { Text(it) }
-        // The reply sits directly under the request it answers, above the
-        // terminal/changes/PR sections: on a phone those panels can be screens
-        // deep, and an agent that is waiting on you is the reason this screen
-        // was opened. Same order as the desktop's semantic-turn banner, which
-        // owns the top of the node card for exactly this case.
-        if (canReply || draft.isNotEmpty()) {
-            Text("Reply to agent", style = MaterialTheme.typography.titleMedium)
-            if (choices.isNotEmpty()) {
-                Text("Suggested answers", style = MaterialTheme.typography.labelLarge, color = MeshColors.secondary)
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    choices.forEach { choice ->
-                        OutlinedButton(
-                            colors = buildmeshSecondaryButtonColors(), shape = MaterialTheme.shapes.small,
-                            enabled = canReply,
-                            onClick = {
-                                draft = choice
-                                vm.saveDraft("reply-$id", choice)
-                            },
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
-                        ) { Text(choice) }
+    val waiting = node.text("status") == "awaiting_input"
+    val requestText = lifecycle?.text("message")?.takeIf { it.isNotBlank() }
+    val turnText = lifecycle?.objectAt("semantic_turn")?.text("description")?.takeIf { it.isNotBlank() && it != lifecycle.text("message") }
+    val fits = runCatching { inputBody(draft.trim() + "\r") }.isSuccess
+    Column(Modifier.fillMaxSize().imePadding()) {
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Text("${node.text("provider")} · ${node.text("branch")}", color = MeshColors.secondary)
+            if (node.text("signal_health") in setOf("unavailable", "degraded")) Text("Session observation: ${node.text("signal_health")}. Check the terminal for current activity.", color = MeshColors.amber)
+            if (node.text("signal_health") == "unverified") Text("Session observation has not been verified yet.", color = MeshColors.secondary)
+            if (waiting) {
+                SectionHeading("Agent request", color = MeshColors.amber)
+                requestText?.let { Text(it) }
+                turnText?.let { Text(it) }
+                if (requestText == null && turnText == null) Text("No request text received yet. Open the terminal to inspect what the agent needs.", color = MeshColors.secondary)
+                if (choices.isNotEmpty()) {
+                    Text("Suggested answers", style = MaterialTheme.typography.labelLarge, color = MeshColors.secondary)
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        choices.forEach { choice ->
+                            OutlinedButton(
+                                colors = buildmeshSecondaryButtonColors(), shape = MaterialTheme.shapes.small,
+                                enabled = canReply,
+                                onClick = {
+                                    draft = choice
+                                    vm.saveDraft("reply-$id", choice)
+                                },
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
+                            ) { Text(choice) }
+                        }
                     }
+                    Text("Tap an answer to fill the reply box, then press Send.", style = MaterialTheme.typography.bodySmall, color = MeshColors.secondary)
                 }
-                Text("Tap an answer to fill the reply box, then press Send.", style = MaterialTheme.typography.bodySmall, color = MeshColors.secondary)
             }
-            OutlinedTextField(colors = buildmeshTextFieldColors(), enabled = !state.busy, value = draft, onValueChange = { draft = it; vm.saveDraft("reply-$id", it) }, label = { Text("Your reply") }, modifier = Modifier.fillMaxWidth(), minLines = 3, maxLines = 8)
-            val fits = runCatching { inputBody(draft.trim() + "\r") }.isSuccess
-            if (!fits) Text("Reply is too long. Use the terminal for longer text.", color = MeshColors.amber)
-            Button(colors = buildmeshButtonColors(), shape = MaterialTheme.shapes.small, enabled = canReply && fits && draft.isNotBlank(), onClick = { send(draft.trim() + "\r") }, modifier = Modifier.fillMaxWidth()) { Text("Send reply") }
-        }
+            vm.api?.let { NodeGlancePanel(it, id) }
+            if (!waiting) {
+                requestText?.let { Text(it) }
+                turnText?.let { Text(it) }
+            }
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Agent controls", style = MaterialTheme.typography.titleMedium)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -128,13 +124,40 @@ fun NodeScreen(node: JsonObject, vm: BuildmeshViewModel, terminal: () -> Unit, c
                 }
             }
         }
-        if (waiting) vm.api?.let { NodeGlancePanel(it, id) }
-        Button(colors = buildmeshButtonColors(), shape = MaterialTheme.shapes.small, onClick = terminal, modifier = Modifier.fillMaxWidth()) { Text("Open terminal") }
-        OutlinedButton(colors = buildmeshSecondaryButtonColors(), shape = MaterialTheme.shapes.small, onClick = changes, modifier = Modifier.fillMaxWidth()) { Text("Review changes") }
-        OutlinedButton(colors = buildmeshSecondaryButtonColors(), shape = MaterialTheme.shapes.small, onClick = createPr, modifier = Modifier.fillMaxWidth()) { Text("Create pull request") }
-        vm.api?.let { PullRequestsPanel(it, node.number("mesh_id"), vm, id) }
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(colors = buildmeshButtonColors(), shape = MaterialTheme.shapes.small, onClick = terminal, modifier = Modifier.fillMaxWidth()) { Text("Open terminal") }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(colors = buildmeshSecondaryButtonColors(), shape = MaterialTheme.shapes.small, onClick = changes, modifier = Modifier.weight(1f)) { Text("Review changes") }
+                OutlinedButton(colors = buildmeshSecondaryButtonColors(), shape = MaterialTheme.shapes.small, onClick = createPr, modifier = Modifier.weight(1f)) { Text("Create pull request") }
+            }
+            if (node.text("provider") != "terminal") StartReviewButton(id, vm, Modifier.fillMaxWidth())
+        }
         state.circuitRuns.firstOrNull { it.node_id == id }?.let { CircuitRunPanel(it, vm, circuitTerminal) }
-        if (node.text("provider") != "terminal") StartReviewButton(id, vm)
+        vm.api?.let { PullRequestsPanel(it, node.number("mesh_id"), vm, id) }
+        }
+        Surface(color = MeshColors.surface, tonalElevation = 0.dp, modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                HorizontalDivider(color = MeshColors.borderStrong)
+                Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (!fits) Text("Reply is too long. Use the terminal for longer text.", color = MeshColors.amber)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
+                        OutlinedTextField(
+                            colors = buildmeshTextFieldColors(), enabled = !state.busy && canReply,
+                            value = draft, onValueChange = { draft = it; vm.saveDraft("reply-$id", it) },
+                            label = { Text("Your reply") },
+                            placeholder = { Text(if (canReply) "Tell the agent what to do next…" else "Available when idle or waiting") },
+                            modifier = Modifier.weight(1f), minLines = 1, maxLines = 4,
+                        )
+                        Button(
+                            colors = buildmeshButtonColors(), shape = MaterialTheme.shapes.small,
+                            enabled = canReply && fits && draft.isNotBlank(),
+                            onClick = { send(draft.trim() + "\r") },
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) { Text("Send reply") }
+                    }
+                }
+            }
+        }
     }
     if (confirmingClose) {
         AlertDialog(

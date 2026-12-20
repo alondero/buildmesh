@@ -157,7 +157,7 @@ fun startReviewRequest(circuitId: Long?, rounds: Long, reviewer: String, login: 
 )
 
 @Composable
-fun StartReviewButton(nodeId: Long, vm: BuildmeshViewModel) {
+fun StartReviewButton(nodeId: Long, vm: BuildmeshViewModel, modifier: Modifier = Modifier) {
     val state by vm.state.collectAsState()
     var open by remember(nodeId) { mutableStateOf(false) }
     var options by remember(nodeId) { mutableStateOf<List<NodeReviewOption>?>(null) }
@@ -177,7 +177,7 @@ fun StartReviewButton(nodeId: Long, vm: BuildmeshViewModel) {
         catch (e: CancellationException) { throw e }
         catch (e: Exception) { readError = friendlyError(e); vm.report(e) }
     }
-    OutlinedButton(colors = buildmeshSecondaryButtonColors(), enabled = !state.busy, onClick = { vm.dismissError(); reviewer = ""; open = true }, modifier = Modifier.fillMaxWidth()) { Text("Start review…") }
+    OutlinedButton(colors = buildmeshSecondaryButtonColors(), enabled = !state.busy, onClick = { vm.dismissError(); reviewer = ""; open = true }, modifier = modifier) { Text("Start review…") }
     if (open) AlertDialog(onDismissRequest = { if (!state.busy) open = false }, title = { Text("Start review") },
         text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (readError.isNotEmpty()) {

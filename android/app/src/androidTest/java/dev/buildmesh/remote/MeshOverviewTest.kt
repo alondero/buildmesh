@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.test.espresso.Espresso
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.serialization.json.Json
@@ -45,67 +46,110 @@ class MeshOverviewTest {
         } finally { screenshot.recycle() }
     }
 
-    @Test fun overviewScreenshot() {
+    @Test fun homeShowsSummaryStripSearchAndMeshSections() {
         compose.setContent { BuildmeshTheme {
             Surface(color = MeshColors.background) {
-                Dashboard(RemoteState(meshes = meshes, nodes = nodes), HomePane.Meshes, 0, {}, {}, { _, _ -> }, { _, _ -> })
+                Dashboard(RemoteState(meshes = meshes, nodes = nodes), 0, {}, {}, { _, _ -> }, { _, _ -> })
             }
         } }
-        compose.onNodeWithText("Empty mesh").performScrollTo().assertIsDisplayed()
+        listOf("Need you", "Running", "All").forEach { compose.onNode(hasText(it) and isSelectable()).assertIsDisplayed() }
+        compose.onNodeWithTag("agents-search").assertIsDisplayed()
         meshes.forEach { compose.onNodeWithText(it.text("path")).assertDoesNotExist() }
-        listOf("Issues", "Pull requests", "Archive", "Buildmesh agent", "Waiting agent", "Website agent").forEach {
-            compose.onNodeWithText(it).assertDoesNotExist()
-        }
         compose.onNodeWithText("All meshes").assertDoesNotExist()
         compose.onNodeWithText("Search agents or branches").assertDoesNotExist()
+        compose.onNodeWithText("Waiting for input").assertIsDisplayed()
+        compose.onNodeWithText("Waiting agent").assertIsDisplayed()
+        compose.onNodeWithText("Buildmesh agent").assertIsDisplayed()
+
+        compose.onNodeWithTag("agents-search").performTextInput("Website")
+        compose.waitForIdle()
+        compose.onNodeWithText("Website agent").assertIsDisplayed()
+        compose.onNodeWithText("Buildmesh agent").assertDoesNotExist()
+        compose.onNodeWithText("Waiting agent").assertDoesNotExist()
+        compose.onNodeWithTag("agents-search").performTextReplacement("zzz")
+        compose.onNodeWithText("No agents match").assertIsDisplayed()
+        compose.onNodeWithText("Try another search or filter.").assertIsDisplayed()
+        compose.onNodeWithTag("agents-search").performTextReplacement("")
+
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Website with a long mesh name"))
         val title = compose.onNodeWithText("Website with a long mesh name").fetchSemanticsNode().boundsInRoot
-        val spawn = compose.onNodeWithContentDescription("Start a task in Website with a long mesh name with Mesh default").fetchSemanticsNode().boundsInRoot
-        val menu = compose.onNodeWithContentDescription("Choose how to start a task in Website with a long mesh name").fetchSemanticsNode().boundsInRoot
-        assertTrue("Spawn sits beside the name", spawn.left >= title.right && spawn.top == title.top)
+        val spawn = compose.onNodeWithContentDescription("Start a new agent in Website with a long mesh name with Mesh default").fetchSemanticsNode().boundsInRoot
+        val menu = compose.onNodeWithContentDescription("More actions for Website with a long mesh name").fetchSemanticsNode().boundsInRoot
+        assertTrue("Spawn sits beside the name", spawn.left >= title.right)
         assertTrue("Menu fits beside Spawn", menu.left >= spawn.right && menu.right <= compose.onRoot().fetchSemanticsNode().boundsInRoot.right)
         assertTrue("Spawn keeps a 48dp touch target", spawn.width >= 48 * compose.density.density && spawn.height >= 48 * compose.density.density)
         assertTrue("Menu keeps a 48dp touch target", menu.width >= 48 * compose.density.density && menu.height >= 48 * compose.density.density)
         saveScreenshot("mesh-overview")
     }
 
-    @Test fun workResourcesRemainAvailableForAnEmptyMesh() {
-        val state = mutableStateOf(RemoteState(meshes = meshes, nodes = nodes))
-        val selected = mutableStateOf(3L)
+    @Test fun attentionFilterShowsNothingNeedsYouWhenCalm() {
+        val running = nodes[0]
+        compose.setContent { BuildmeshTheme {
+            Surface(color = MeshColors.background) {
+                Dashboard(RemoteState(meshes = listOf(meshes[0]), nodes = listOf(running)), 0, {}, {}, { _, _ -> }, { _, _ -> })
+            }
+        } }
+        compose.onNodeWithText("Buildmesh agent").assertIsDisplayed()
+        compose.onNodeWithText("Need you").performClick()
+        compose.onNodeWithText("Nothing needs you right now").assertIsDisplayed()
+        compose.onNodeWithText("New requests and problems appear here as they arrive.").assertIsDisplayed()
+        compose.onNodeWithText("Buildmesh agent").assertDoesNotExist()
+        compose.onNodeWithText("All").performClick()
+        compose.onNodeWithText("Buildmesh agent").assertIsDisplayed()
+    }
+
+    @Test fun emptyMeshesShowSharedCenterNote() {
+        compose.setContent { BuildmeshTheme {
+            Surface(color = MeshColors.background) {
+                Dashboard(RemoteState(meshes = emptyList(), nodes = emptyList(), loaded = true), 0, {}, {}, { _, _ -> }, { _, _ -> })
+            }
+        } }
+        compose.onNodeWithText("No meshes yet").assertIsDisplayed()
+        compose.onNodeWithText("Add a repository in the desktop app and its meshes appear here.").assertIsDisplayed()
+    }
+
+    @Test fun phoneHomeMeshActionsSheetOpensResourcesForAnEmptyMesh() {
+        val terminalProviders = Json.parseToJsonElement("""[{"id":"terminal","harness_id":"terminal","label":"Terminal","capabilities":{"supports_prefill":false}}]""").objects()
         val opened = mutableListOf<Pair<Long, String>>()
         compose.setContent { BuildmeshTheme {
             Surface(color = MeshColors.background) {
-                Dashboard(state.value, HomePane.Work, selected.value, { selected.value = it }, {},
-                    { id, target -> opened += id to target }, { _, _ -> })
+                Dashboard(RemoteState(meshes = meshes, nodes = nodes, providers = terminalProviders), 0, {}, {},
+                    { id, target -> opened += id to target }, { id, option -> opened += id to option })
             }
         } }
-        compose.onNodeWithText("Pull requests").performScrollTo().performClick()
-        compose.onNodeWithText("Issues", substring = false).performClick()
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Empty mesh"))
+        compose.onNodeWithText("No other agents in this mesh").assertIsDisplayed()
+        compose.onNodeWithContentDescription("More actions for Empty mesh").performScrollTo().performClick()
+        compose.onNodeWithText("New blank node").performClick()
+        compose.onNodeWithContentDescription("More actions for Empty mesh").performClick()
+        compose.onNodeWithText("Channel").performClick()
+        compose.onNodeWithContentDescription("More actions for Empty mesh").performClick()
+        compose.onNodeWithText("Pull requests").performClick()
+        compose.onNodeWithContentDescription("More actions for Empty mesh").performClick()
         compose.onNodeWithText("Archive").performClick()
-        compose.onNodeWithText("No agents in this mesh yet.").assertIsDisplayed()
-        compose.onNodeWithText("Buildmesh agent").assertDoesNotExist()
-        compose.runOnIdle { selected.value = 1L }
-        compose.onNodeWithText("Buildmesh agent").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Website agent").assertDoesNotExist()
-        compose.onNodeWithText("Pull requests").performScrollTo().performClick()
-        compose.onNodeWithText("Issues", substring = false).performClick()
-        compose.onNodeWithText("Archive").performClick()
-        compose.runOnIdle { assertEquals(listOf(3L to "pulls", 3L to "issues", 3L to "archive", 1L to "pulls", 1L to "issues", 1L to "archive"), opened) }
-        saveScreenshot("mesh-work-resources")
+        compose.onNodeWithContentDescription("More actions for Empty mesh").performClick()
+        compose.onNodeWithText("GitHub Issues").performClick()
+        compose.runOnIdle {
+            assertEquals(listOf(3L to "terminal", 3L to "chat", 3L to "pulls", 3L to "archive", 3L to "issues"), opened)
+        }
     }
 
     @Test fun overviewUsesDesktopBandsAndReordersAfterArchiveAndClose() {
-        // Non-alphabetical saved order; archived-only meshes belong in the quiet band.
         val savedOrder = listOf(meshes[2], meshes[1], meshes[0])
         val archived = Json.parseToJsonElement("""{"id":31,"mesh_id":3,"name":"Archived agent","status":"archived"}""").obj()
         val state = mutableStateOf(RemoteState(meshes = savedOrder, nodes = nodes + archived))
         compose.setContent { BuildmeshTheme {
             Surface(color = MeshColors.background) {
-                Dashboard(state.value, HomePane.Meshes, 3, {}, {}, { _, _ -> }, { _, _ -> })
+                Dashboard(state.value, 0, {}, {}, { _, _ -> }, { _, _ -> })
             }
         } }
+        val idByName = meshes.associate { it.text("name") to it.number("id") }
         fun assertOrder(names: List<String>) {
-            compose.onNode(hasScrollToIndexAction()).performScrollToIndex(2)
-            val tops = names.map { compose.onNodeWithText(it, substring = false).fetchSemanticsNode().boundsInRoot.top }
+            compose.onNode(hasScrollToIndexAction())
+                .performScrollToNode(hasTestTag("mesh-heading-${idByName.getValue(names.last())}"))
+            val tops = names.map {
+                compose.onNodeWithTag("mesh-heading-${idByName.getValue(it)}").fetchSemanticsNode().boundsInRoot.top
+            }
             assertTrue("Expected mesh order: $names", tops.zipWithNext().all { (a, b) -> a < b })
         }
         assertOrder(listOf("Website with a long mesh name", "Buildmesh", "Empty mesh"))
@@ -118,7 +162,7 @@ class MeshOverviewTest {
         assertOrder(listOf("Empty mesh", "Website with a long mesh name", "Buildmesh"))
     }
 
-    @Test fun meshNameOpensWorkByIdAndClearsStaleFilters() {
+    @Test fun homeSearchNarrowsAgentsAndOpeningOneReturnsToHome() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val store = SessionStore(app)
         store.clear()
@@ -141,28 +185,18 @@ class MeshOverviewTest {
                 compose.runOnUiThread { vm.resume() }
                 compose.waitUntil(10000) { vm.state.value.meshes.size == 3 }
                 compose.runOnUiThread { vm.pause() }
+                compose.onNodeWithTag("agents-search").performTextInput("Website")
+                compose.waitForIdle()
+                compose.onNodeWithText("Website agent").assertIsDisplayed()
                 compose.onNodeWithText("Buildmesh agent").assertDoesNotExist()
-                compose.onNodeWithText("All meshes").assertDoesNotExist()
-                compose.onNodeWithText("Search agents or branches").assertDoesNotExist()
-                compose.onNodeWithText("Buildmesh").performScrollTo().performClick()
-                compose.onNodeWithText("Buildmesh agent").performScrollTo().assertIsDisplayed()
-                compose.onNodeWithText("Waiting agent").performScrollTo().assertIsDisplayed()
-                compose.onNodeWithText("Website agent").assertDoesNotExist()
-                compose.onNodeWithText("All meshes").assertDoesNotExist()
-                saveScreenshot("mesh-work")
-
-                compose.onNodeWithText("Buildmesh agent").performClick()
-                compose.onNodeWithText("Open terminal").assertIsDisplayed()
-                // Back from an agent lands on the mesh it belongs to, and Back
-                // from the mesh page returns to the mesh list.
+                compose.onNodeWithText("Waiting agent").assertDoesNotExist()
+                saveScreenshot("agents-search")
+                compose.onNodeWithText("Website agent").performClick()
+                compose.onNodeWithText("Open terminal").performScrollTo().assertIsDisplayed()
                 compose.onNodeWithContentDescription("Back").performClick()
                 compose.onNodeWithText("Buildmesh agent").assertIsDisplayed()
-                compose.onNodeWithContentDescription("Back").performClick()
-                compose.onNodeWithText("Buildmesh agent").assertDoesNotExist()
                 compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Empty mesh"))
-                compose.onNodeWithText("Empty mesh").performClick()
-                compose.onNodeWithText("No agents in this mesh yet.").assertIsDisplayed()
-                compose.onNodeWithText("Website agent").assertDoesNotExist()
+                compose.onNodeWithText("Empty mesh").assertExists()
             } finally {
                 compose.runOnUiThread { vm.forget() }
                 store.clear()
@@ -177,22 +211,23 @@ class MeshOverviewTest {
         {"id":"missing","label":"Unavailable agent","unavailable_reason":"Missing executable","resumable":true,"capabilities":{"supports_prefill":true}}
     ]""").objects()
 
-    // Both halves of a mesh's spawn button open Capture rather than spawning:
-    // Capture is where the first prompt is written.
     @Test fun meshSpawnButtonOpensCaptureWithTheMeshAndChosenLaunch() {
         val pinned = Json.parseToJsonElement("""{"id":4,"name":"Pinned","path":"/src/pinned","default_provider":"claude"}""").obj()
         val opened = mutableListOf<Pair<Long, String>>()
         compose.setContent { BuildmeshTheme {
             Surface(color = MeshColors.background) {
-                Dashboard(RemoteState(meshes = listOf(meshes[0], pinned), nodes = nodes, providers = providers), HomePane.Meshes, 0, {}, {}, { _, _ -> },
+                Dashboard(RemoteState(meshes = listOf(meshes[0], pinned), nodes = nodes, providers = providers), 0, {}, {}, { _, _ -> },
                     { id, option -> opened += id to option })
             }
         } }
-        compose.onNodeWithContentDescription("Start a task in Buildmesh with Mesh default").performClick()
-        compose.onNodeWithContentDescription("Choose how to start a task in Buildmesh").performClick()
-        compose.onNodeWithText("Unavailable agent").assertDoesNotExist()
-        compose.onNodeWithText("Terminal").performClick()
-        compose.onNodeWithContentDescription("Start a task in Pinned with Claude Code").performScrollTo().performClick()
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasContentDescription("Start a new agent in Buildmesh with Mesh default"))
+        compose.onNodeWithContentDescription("Start a new agent in Buildmesh with Mesh default").performClick()
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasContentDescription("Choose how to start a new agent in Buildmesh"))
+        compose.onNodeWithContentDescription("Choose how to start a new agent in Buildmesh").performClick()
+        compose.onNodeWithText("Unavailable agent").assertExists()
+        compose.onNode(hasText("Terminal") and hasClickAction()).performClick()
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasContentDescription("Start a new agent in Pinned with Claude Code"))
+        compose.onNodeWithContentDescription("Start a new agent in Pinned with Claude Code").performClick()
         compose.runOnIdle { assertEquals(listOf(1L to "", 1L to "terminal", 4L to ""), opened) }
     }
 
@@ -220,16 +255,19 @@ class MeshOverviewTest {
                 compose.runOnUiThread { vm.resume() }
                 compose.waitUntil(10000) { vm.state.value.meshes.size == 3 && vm.state.value.providers.isNotEmpty() }
                 compose.runOnUiThread { vm.pause() }
-                compose.onNodeWithContentDescription("Choose how to start a task in Website with a long mesh name").performScrollTo().performClick()
+                compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasContentDescription("Choose how to start a new agent in Website with a long mesh name"))
+                compose.onNodeWithContentDescription("Choose how to start a new agent in Website with a long mesh name").performClick()
                 compose.onNodeWithText("Saved agent").performClick()
-                compose.onNodeWithText("New task").assertIsDisplayed()
-                compose.onNodeWithText("Mesh: Website with a long mesh name").assertIsDisplayed()
-                compose.onNodeWithText("Launch configuration: Saved agent").assertIsDisplayed()
+                compose.onNodeWithText("Start something").assertIsDisplayed()
+                compose.onNode(hasText("Capture") and hasAnyAncestor(hasTestTag("bottom-navigation"))).assertIsSelected()
+                compose.onNodeWithText("Mesh: Website with a long mesh name").performScrollTo().assertIsDisplayed()
+                compose.onNodeWithContentDescription("Launch configuration: Saved agent").performScrollTo().assertIsDisplayed()
                 saveScreenshot("capture-prefilled")
-                compose.onNodeWithContentDescription("Back").performClick()
-                compose.onNodeWithContentDescription("Start a task in Buildmesh with Mesh default").performScrollTo().performClick()
-                compose.onNodeWithText("Mesh: Buildmesh").assertIsDisplayed()
-                compose.onNodeWithText("Launch configuration: Mesh default").assertIsDisplayed()
+                Espresso.pressBack()
+                compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasContentDescription("Start a new agent in Buildmesh with Mesh default"))
+                compose.onNodeWithContentDescription("Start a new agent in Buildmesh with Mesh default").performClick()
+                compose.onNodeWithText("Mesh: Buildmesh").performScrollTo().assertIsDisplayed()
+                compose.onNodeWithContentDescription("Launch configuration: Mesh default").performScrollTo().assertIsDisplayed()
             } finally {
                 compose.runOnUiThread { vm.forget() }
                 store.clear()
@@ -237,32 +275,22 @@ class MeshOverviewTest {
         }
     }
 
-    @Test fun summariesTrackOpenNodesAndKeepEmptyMeshesUsable() {
-        val state = mutableStateOf(RemoteState(meshes = meshes, nodes = nodes))
-        var opened = 0L
-        var target = ""
+    @Test fun homeFiltersNarrowToNeedYouAndRunning() {
         compose.setContent { BuildmeshTheme {
             Surface(color = MeshColors.background) {
-                Dashboard(state.value, HomePane.Meshes, 0, {}, {}, { id, screen -> opened = id; target = screen }, { _, _ -> })
+                Dashboard(RemoteState(meshes = meshes, nodes = nodes), 0, {}, {}, { _, _ -> }, { _, _ -> })
             }
         } }
-        compose.onNodeWithContentDescription("2 agents: Running, Needs attention", useUnmergedTree = true).assertExists()
-        compose.onNodeWithText("Empty mesh").performScrollTo().assertHasClickAction()
-        val pixels = compose.onNodeWithText("Empty mesh", useUnmergedTree = true).captureToImage().toPixelMap()
-        assertTrue("Empty mesh name uses the muted palette token", (0 until pixels.height).any { y ->
-            (0 until pixels.width).any { x -> pixels[x, y].toArgb() == MeshColors.muted.toArgb() }
-        })
-        compose.onNodeWithText("Empty mesh").performClick()
-        compose.runOnIdle { assertEquals(3L, opened); assertEquals("work", target) }
-        compose.runOnIdle {
-            state.value = state.value.copy(nodes = listOf(
-                nodes[0].toMutableMap().also { it["status"] = kotlinx.serialization.json.JsonPrimitive("archived") }.let { kotlinx.serialization.json.JsonObject(it) },
-                nodes[1], nodes[2],
-            ))
-        }
-        compose.onNodeWithText("Buildmesh", substring = false).performScrollTo()
-        compose.onNodeWithContentDescription("1 agent: Needs attention", useUnmergedTree = true).assertExists()
-        compose.onNodeWithContentDescription("2 agents: Running, Needs attention", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithText("Need you").performClick()
+        compose.onNodeWithText("Waiting for input").assertIsDisplayed()
+        compose.onNodeWithText("Buildmesh agent").assertDoesNotExist()
+        compose.onNodeWithText("Website agent").assertDoesNotExist()
+        compose.onNodeWithText("Running").performClick()
+        compose.onNodeWithText("Buildmesh agent").assertIsDisplayed()
+        compose.onNodeWithText("Waiting agent").assertDoesNotExist()
+        compose.onNodeWithText("Website agent").assertDoesNotExist()
+        compose.onNodeWithText("All").performClick()
+        compose.onNodeWithText("Waiting agent").assertIsDisplayed()
     }
 
     private val waitingPermission = Json.parseToJsonElement("""
@@ -279,15 +307,12 @@ class MeshOverviewTest {
                       "request":{"choices":["Staging","Production"]}}}
     """).obj()
 
-    // Work for the selected mesh pins whoever is blocked on you, and the
-    // approval pair sends the same keystrokes the desktop semantic-turn banner
-    // and the browser deck send. The pinned copy is the only copy.
     @Test fun waitingAgentsArePinnedWithOneTapApproval() {
         var answered: Pair<Long, String>? = null
         var opened = 0L
         compose.setContent { BuildmeshTheme {
             Surface(color = MeshColors.background) {
-                Dashboard(RemoteState(meshes = listOf(meshes[1]), nodes = listOf(waitingPermission)), HomePane.Work, 2, {}, { opened = it }, { _, _ -> }, { _, _ -> })
+                Dashboard(RemoteState(meshes = listOf(meshes[1]), nodes = listOf(waitingPermission)), 2, {}, { opened = it }, { _, _ -> }, { _, _ -> })
                 { id, sequence, onDone -> answered = id to sequence; onDone(true); true }
             }
         } }
@@ -303,14 +328,11 @@ class MeshOverviewTest {
         saveScreenshot("attention-deck")
     }
 
-    // A reply the transport never took must hand the controls back: the deck's
-    // in-flight marker is cleared by the failure signal, not left showing
-    // "Sending…" until the desktop replaces the request.
     @Test fun aReplyThatNeverReachedTheDesktopReEnablesTheApprovalPair() {
         var answered: Pair<Long, String>? = null
         compose.setContent { BuildmeshTheme {
             Surface(color = MeshColors.background) {
-                Dashboard(RemoteState(meshes = listOf(meshes[1]), nodes = listOf(waitingPermission)), HomePane.Work, 2, {}, {}, { _, _ -> }, { _, _ -> })
+                Dashboard(RemoteState(meshes = listOf(meshes[1]), nodes = listOf(waitingPermission)), 2, {}, {}, { _, _ -> }, { _, _ -> })
                 { id, sequence, onDone -> answered = id to sequence; onDone(false); true }
             }
         } }
@@ -327,7 +349,7 @@ class MeshOverviewTest {
         var answered = 0
         compose.setContent { BuildmeshTheme {
             Surface(color = MeshColors.background) {
-                Dashboard(RemoteState(meshes = listOf(meshes[1]), nodes = listOf(waitingQuestion)), HomePane.Work, 2, {}, { opened = it }, { _, _ -> }, { _, _ -> },
+                Dashboard(RemoteState(meshes = listOf(meshes[1]), nodes = listOf(waitingQuestion)), 2, {}, { opened = it }, { _, _ -> }, { _, _ -> },
                     onChoose = { id, choice -> chosen = id to choice }) { _, _, _ -> answered++; true }
             }
         } }
@@ -345,12 +367,10 @@ class MeshOverviewTest {
         compose.runOnIdle { assertEquals(13L, opened) }
     }
 
-    // The deck is the only copy of a waiting agent. The rows under it do not
-    // repeat that agent.
     @Test fun theDeckDoesNotDuplicateTheWorkTabRows() {
         compose.setContent { BuildmeshTheme {
             Surface(color = MeshColors.background) {
-                Dashboard(RemoteState(meshes = listOf(meshes[1]), nodes = listOf(waitingPermission)), HomePane.Work, 2, {}, {}, { _, _ -> }, { _, _ -> }) { _, _, _ -> true }
+                Dashboard(RemoteState(meshes = listOf(meshes[1]), nodes = listOf(waitingPermission)), 2, {}, {}, { _, _ -> }, { _, _ -> }) { _, _, _ -> true }
             }
         } }
         compose.onNodeWithText("Waiting for input").assertIsDisplayed()
@@ -361,31 +381,29 @@ class MeshOverviewTest {
         val selected = mutableStateOf(0L)
         compose.setContent { BuildmeshTheme {
             Surface(color = MeshColors.background) {
-                Dashboard(RemoteState(meshes = meshes, nodes = nodes), HomePane.Meshes, selected.value,
-                    { selected.value = it }, {},
-                    { id, target -> if (target == "work") selected.value = id },
-                    { _, _ -> }, split = true)
+                Dashboard(RemoteState(meshes = meshes, nodes = nodes), selected.value,
+                    { selected.value = it }, {}, { _, _ -> }, { _, _ -> }, split = true)
             }
         } }
+        compose.onNodeWithText("Select a mesh to see its agents.").assertIsDisplayed()
         compose.onNodeWithText("Empty mesh").assertIsDisplayed()
         compose.onNodeWithText("Buildmesh agent").assertDoesNotExist()
-        compose.onNodeWithText("All meshes").assertDoesNotExist()
         compose.onNodeWithText("Buildmesh").performClick()
         compose.onNodeWithText("Empty mesh").assertIsDisplayed()
         compose.onNodeWithText("Buildmesh agent").assertIsDisplayed()
         compose.onNodeWithText("Website agent").assertDoesNotExist()
     }
 
-    @Test fun manyDotsWrapInsideTheMeshCard() {
+    @Test fun manyDotsWrapInsideTheMeshDirectoryCard() {
         val manyNodes = (1..150).map { id ->
             Json.parseToJsonElement("""{"id":$id,"mesh_id":2,"name":"Agent $id","status":"running"}""").obj()
         }
         compose.setContent { BuildmeshTheme {
             Surface(color = MeshColors.background) {
-                Dashboard(RemoteState(meshes = listOf(meshes[1]), nodes = manyNodes), HomePane.Meshes, 0, {}, {}, { _, _ -> }, { _, _ -> })
+                Dashboard(RemoteState(meshes = listOf(meshes[1]), nodes = manyNodes), 0, {}, {}, { _, _ -> }, { _, _ -> }, split = true)
             }
         } }
-        val title = compose.onNodeWithText("Website with a long mesh name").performScrollTo().assertHasClickAction()
+        val title = compose.onNodeWithText("Website with a long mesh name").assertHasClickAction()
         val summary = compose.onNodeWithContentDescription("150 agents: " + List(150) { "Running" }.joinToString(", "), useUnmergedTree = true)
         summary.assertIsDisplayed()
         val titleBounds = title.fetchSemanticsNode().boundsInRoot
@@ -394,7 +412,7 @@ class MeshOverviewTest {
         assertTrue(summaryBounds.left >= titleBounds.left)
         assertTrue(summaryBounds.right <= titleBounds.right)
         compose.onNodeWithText("150", useUnmergedTree = true).assertIsDisplayed()
-        val menu = compose.onNodeWithContentDescription("Choose how to start a task in Website with a long mesh name").assertIsDisplayed()
+        val menu = compose.onNodeWithContentDescription("Choose how to start a new agent in Website with a long mesh name").assertIsDisplayed()
         assertEquals("Spawn remains beside the name when dots wrap", titleBounds.top, menu.fetchSemanticsNode().boundsInRoot.top)
         saveScreenshot("mesh-many-dots")
     }

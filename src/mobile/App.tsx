@@ -471,7 +471,14 @@ export default function App() {
         />
       )}
       {screen.kind === "usage" && <Suspense fallback={<ScreenLoading />}>
-        <UsageScreen onBack={goBack} onAuthFailed={handleAuthFailedForActiveScreen} />
+        <UsageScreen
+          onAuthFailed={handleAuthFailedForActiveScreen}
+          onNavigate={(destination) => {
+            if (destination === "usage") return;
+            setHomeView(destination);
+            goBack();
+          }}
+        />
       </Suspense>}
       {screen.kind === "settings" && <Suspense fallback={<ScreenLoading />}>
         <SettingsScreen

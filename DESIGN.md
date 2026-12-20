@@ -1032,49 +1032,127 @@ its shorthand names but holds the **same values** as the desktop dark theme:
 | `--green` / `--amber` / `--red` / `--violet` / `--violet-strong` | `accent-green` / `accent-amber` / `accent-red` / `accent-violet` / `accent-violet-strong` |
 | `--green-dim` / `--amber-dim` / `--red-dim` / `--violet-dim` / `--violet-strong-dim` / `--accent-glow` | 15% alpha variants of the same hues (the desktop diff-fill / `accent-*-dim` convention) |
 | `--amber-border` / `--red-border` / `--attention-ring` | 25% status borders; 40% needs-attention ring |
+| `--mobile-type-body` / `--mobile-type-card-title` / `--mobile-type-text-field` | Mobile scale 13 / 15 / 16px, mirrored by Android `MeshTypeScale` |
+| `--mobile-type-metadata` / `--mobile-type-metadata-small` / `--mobile-type-micro-label` | 12 / 11 / 10px, mirrored by Android `MeshTypeScale` |
 
 Retune a colour in both files in the same change.
 
 ## Mobile patterns
 
-The phone has one home list, **Agents**, and three bottom destinations:
-Agents · Capture · Usage. Capture is the one thing the phone creates, so its
-button carries the bar's only accent fill; the current pane is a tonal fill
-with primary text.
+Both phone clients — the browser client (`src/mobile/`) and the native
+Android client (`android/`) — implement one IA. The phone has one home list,
+**Agents**, and three bottom destinations: Agents · Capture · Usage. Capture is
+the one thing the phone creates, so its button carries the bar's only accent
+fill (the browser's `.mobile-nav-plus` pill and Android's 44×26dp accent pill
+in the bottom bar or rail); the current destination is a tonal fill with
+primary text. Settings is a step reached from the home app bar's gear action,
+with Back returning to Agents, not a fourth destination. There is no floating
+action button on either client.
 
 - **Summary strip.** Three counts — Need you, Running, All — in one surface
   with dividers. Each is a toggle that filters the list below; the selected
   one has a tonal fill and an accent underline. There is no separate overview
   screen whose tiles navigate to a filtered list.
-- **Order.** Attention first (problems, Circuit Runs that need you, requests
-  waiting for input), then each mesh. A node shown in an attention section is
-  not repeated under its mesh; a search or the Running filter lists plain rows
-  under their mesh instead.
+- **Order.** A search field follows the strip. Attention comes first:
+  `Check these first` problems (red), `Circuit Runs need you` (amber), then
+  the `Waiting for input` deck. Each mesh follows. A node shown in an attention
+  section is not repeated under its mesh; a search or the Running filter lists
+  plain rows under their mesh instead. Android keeps a paired Circuit group as
+  one bracketed row under its mesh and leaves its members out of the attention
+  sections and deck; the Need you filter keeps that mesh section visible so
+  the bracket is not hidden.
 - **Mesh heading.** The mesh's own colour as a 4px swatch, its name, one
   tonal **New agent** split button and a More button. Everything else for the
-  mesh (a blank node, pull requests, issues, the archive) is in the More
-  sheet. An action appears in one place.
+  mesh is in the shared More sheet: `New blank node` (when a terminal launch
+  is available), pull requests, archive, GitHub Issues, plus Android's
+  `Channel`. An action appears in one place; the wide Android split pane uses
+  the same sheet.
 - **Node row.** Leads with the status mark the desktop draws for that status
   (`StatusGlyph`, the same shapes as `NodeStatusGlyph`); the second line says
   the status in words, then the branch. The mesh name appears only on rows
   listed outside their mesh's section. The provider mark trails.
 - **Node detail.** The app bar names the agent once, with its status beneath.
-  The primary action takes a row, secondary actions share the next, and the
-  reply composer is pinned under the scrolling page.
-- **Buttons.** One accent-filled primary per region: the screen's main action, plus Send in a pinned reply composer. It rests at
-  `--accent-rest` and presses deeper, as the desktop's does. Secondary buttons
-  (`btn-ghost`) are a tonal fill (`--surface-2`) with a hairline border and a
-  neutral label; the compact spawn control on a mesh card is tonal for the same
-  reason, because the screen's one accent fill is the FAB.
+  A waiting request (`Agent request`, suggested answers) comes first; otherwise
+  the "Right now" glance leads. Agent controls follow, then the actions: the
+  primary `Open terminal` takes a full row, secondary buttons share the next,
+  and Circuit run and pull request panels follow. The reply composer is pinned
+  under the scrolling page with one accent-filled Send button; when the agent
+  is busy or the screen is not accepting a reply, the composer stays visible
+  and disabled with the copy "Available when idle or waiting".
+- **Buttons.** One accent-filled primary per region: the screen's main action,
+  plus Send in a pinned reply composer. It rests at `--accent-rest` and presses
+  deeper, as the desktop's does. Secondary buttons (`btn-ghost` / tonal
+  Compose buttons) are a tonal fill (`--surface-2`) with a hairline border and
+  a neutral label; the compact **New agent** spawn control on a mesh heading is
+  tonal for the same reason, because the Capture destination carries the bar's
+  one accent fill.
 - **Icons.** `src/mobile/icons.tsx`: one 24-unit stroke set in `currentColor`.
   New icons come from it: Unicode symbols change weight and baseline with the
   platform font. A few older screens (the changes, archive and terminal
   screens) still use symbol glyphs and move over as they are touched.
 - **Radius.** `--radius-control` 8px, `--radius-card` 10px, `--radius-sheet`
   12px; use the token.
+- **Type tokens.** `src/mobile/styles.css` declares `--mobile-type-body`
+  (13px), `--mobile-type-card-title` (15px), `--mobile-type-text-field`
+  (16px), `--mobile-type-metadata` (12px),
+  `--mobile-type-metadata-small` (11px) and `--mobile-type-micro-label`
+  (10px). Stylesheet rules scale them by `--mobile-text-scale`, and
+  `src/mobile/textSize.ts` maps on-scale sizes to the same tokens (off-scale
+  literals stay px). Android mirrors the same scale in `MeshTypeScale`.
+  `tests/unit/mobile-type-tokens.test.ts` pins the tokens to this section and
+  to `MeshTypeScale`.
 
-The native Android client mirrors the colour tokens and the status table. Its
-screens are laid out separately and do not yet follow the structure above.
+### Mobile component vocabulary
+
+Both clients use the same named parts, and both spell list states with the
+same copy:
+
+| Part | Browser | Android |
+|---|---|---|
+| Node row | `components/nodeList/NodeRow.tsx` | `NodeRow` (`WorkList.kt`) |
+| Card | `.card` | `Card` with `MeshColors.card` |
+| Section heading | `components/nodeList/SectionHeading.tsx` | `SectionHeading` (`Components.kt`) |
+| Empty state | `CenterNote` (`ui.tsx`) | `CenterNote` (`Components.kt`) |
+| Summary strip | `OverviewSummary` | `SummaryStrip` (`Components.kt`) |
+| Attention deck | `components/nodeList/AttentionDeck.tsx` | `AttentionDeck` (`AttentionDeck.kt`) |
+| Sheet | `Sheet`, `SpawnMenuSheet`, `MeshActionsSheet` | `ModalBottomSheet`, `LaunchMenuSheet`, `MeshActionsSheet` |
+| Capture | `CaptureIdea` inside the Agents shell | `TaskScreen` |
+
+Titled `CenterNote` copy is shared across the list states:
+
+| State | Title | Body |
+|---|---|---|
+| No meshes | `No meshes yet` | `Add a repository in the desktop app and its meshes appear here.` |
+| Need you, calm | `Nothing needs you right now` | `New requests and problems appear here as they arrive.` |
+| Search/filter no match | `No agents match` | `Try another search or filter.` |
+| Issues none | `No open issues` | `This mesh has no open GitHub issues, or no GitHub remote.` |
+| Issue filter no match | `No matches` | `Try another filter.` |
+| Changes clean | `No changes` | `The working tree is clean.` |
+| Archive none | `No discoverable nodes` | `This mesh has no archived nodes.` |
+| Archive search no match | `No matches` | `Try another search.` |
+| Usage none | `No usage meters available` | `Enable providers and sign in on the desktop.` |
+| Usage failed | `Could not load usage` | `Tap Refresh to try again.` |
+
+Client-specific states stay named here rather than growing a second IA:
+
+- **Android wide window.** At 600dp and wider the bottom bar becomes a rail
+  and Agents shows `MeshDirectory` beside `MeshWork` for the selected mesh,
+  keeping the list and the selected mesh's agents on screen; the phone home
+  remains `AgentsHome`. Both panes use the shared headings, rows, and More
+  sheet.
+- **Android Circuit pairing.** A paired Circuit group is drawn with a bracket
+  and opens its agents individually; the browser lists those agents as
+  ordinary rows.
+- **Android-only node action.** Node detail keeps `Create pull request`
+  beside `Review changes`; the browser's node pull request panel is
+  read-only. Android's `Channel` mesh chat is also reached from the More
+  sheet.
+- **Android Capture.** Capture includes dictation, saved prompts, and a launch
+  configuration picker; the browser Capture uses the same prompt and mesh
+  fields without native speech.
+- **Browser focus banner.** Opening a mesh from Jump or a deep link shows the
+  temporary `MeshFocusBanner` above the filtered home list; Android Jump
+  clears focus and returns to the unified home.
 
 `accent-violet-strong` maps to `--violet-strong` and `--violet-strong-dim` in
 the mobile stylesheet and to `MeshColors.violetStrong` / `violetStrongDim` in

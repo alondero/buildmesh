@@ -1,5 +1,5 @@
 import { KeyboardEvent, ReactNode, useEffect, useRef } from "react";
-import { BackIcon } from "./icons";
+import { AgentsIcon, BackIcon, PlusIcon, UsageIcon } from "./icons";
 import { textSize } from "./textSize";
 
 // Shared mobile chrome. Visual styling lives in styles.css so pressed
@@ -136,6 +136,46 @@ export function Sheet({
         {children}
       </div>
     </div>
+  );
+}
+
+export type MobileDestination = "agents" | "capture" | "usage";
+
+export function MobileNav({
+  current,
+  disabled,
+  disabledDestinations,
+  onSelect,
+}: {
+  current: MobileDestination;
+  disabled?: boolean;
+  disabledDestinations?: MobileDestination[];
+  onSelect: (destination: MobileDestination) => void;
+}) {
+  const destinations: Array<{ id: MobileDestination; label: string; icon: ReactNode }> = [
+    { id: "agents", label: "Agents", icon: <AgentsIcon size={22} /> },
+    { id: "capture", label: "Capture", icon: <PlusIcon size={22} /> },
+    { id: "usage", label: "Usage", icon: <UsageIcon size={22} /> },
+  ];
+  return (
+    <nav className="mobile-nav" aria-label="Main navigation">
+      {destinations.map((destination) => (
+        <button
+          key={destination.id}
+          className={destination.id === "capture" ? "mobile-nav-capture" : undefined}
+          disabled={disabled || disabledDestinations?.includes(destination.id)}
+          aria-current={current === destination.id ? "page" : undefined}
+          onClick={() => onSelect(destination.id)}
+        >
+          {destination.id === "capture" ? (
+            <span className="mobile-nav-plus">{destination.icon}</span>
+          ) : (
+            destination.icon
+          )}
+          {destination.label}
+        </button>
+      ))}
+    </nav>
   );
 }
 
