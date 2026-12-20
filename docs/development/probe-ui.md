@@ -419,10 +419,11 @@ not complete** is the transient kind: `lib/meshSyncFeedback` classifies
 unknown — raise an item whose Retry button re-runs the sync through the same
 path the sidebar uses, and whose Spawn agent button starts the Mesh's default
 provider at the repository root with the failure detail as its initial prompt,
-asking it to resolve conflicts and merge upstream cleanly. `lib/meshSyncRecovery`
-owns that spawn; it refuses a Mesh that is gone and a default provider that
-cannot take an initial prompt, and spawning does not resolve the card — only a
-later verified sync does. `Skipped` (no remote) and `NoUpstream` (a branch that
+asking it to resolve conflicts and merge or rebase upstream cleanly.
+`lib/meshSyncRecovery` owns that spawn; it refuses a Mesh that is gone, a
+default provider that is missing from the spawn menu or cannot take an initial
+prompt, and a provider-list read failure, and spawning does not resolve the
+card — only a later verified sync does. `Skipped` (no remote) and `NoUpstream` (a branch that
 tracks nothing) do neither: both are ordinary states that raise nothing, and
 neither resolves an earlier failure, because neither verified anything. Only a
 result that *verified* the mesh (`Synced`, `UpToDate`) closes its card, and its resolution deliberately does

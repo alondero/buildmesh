@@ -1162,10 +1162,10 @@ and its path. That card stays until a later sync succeeds, and its **Retry
 sync** button re-runs the sync for you. When git cannot finish the fast-forward
 itself, **Spawn agent** starts the mesh's default agent in the repository root
 (not a new worktree) with a prompt describing the failure, asking it to resolve
-conflicts and merge the latest upstream changes cleanly without discarding
-local work. Spawning the agent opens its node and leaves the card in place
-until a later sync succeeds; if the default agent cannot accept a prompt, the
-card reports that instead of starting an agent.
+conflicts and merge or rebase the latest upstream changes cleanly without
+discarding local work. Spawning the agent opens its node and leaves the card in
+place until a later sync succeeds; if the default agent cannot accept a prompt,
+the spawn is refused and an error toast reports why.
 
 What the card claims depends on how far the sync got. Only one case supports a
 claim about being behind: the commits were fetched and the fast-forward did not

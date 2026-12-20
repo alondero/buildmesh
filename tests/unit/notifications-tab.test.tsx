@@ -319,7 +319,11 @@ describe('sync failures in Needs attention', () => {
     vi.mocked(invoke).mockImplementation(async (cmd: string) => {
       if (cmd === 'list_pending_worktree_removals') return [entry];
       if (cmd === 'get_default_provider') return 'codex';
-      if (cmd === 'list_providers') return [];
+      if (cmd === 'list_providers') return [{
+        id: 'codex', label: 'Codex', color: '#000000', icon: '', resumable: true,
+        harness_id: 'codex', provider_id: null, is_proxied: false, group_key: 'codex',
+        capabilities: { accepts_initial_prompt: true },
+      }];
       if (cmd === 'create_agent_node') return node;
       if (cmd === 'spawn_agent') return undefined;
       if (cmd === 'list_agent_nodes') return [{ ...node, status: 'running' }];
@@ -345,6 +349,45 @@ describe('sync failures in Needs attention', () => {
         intent: { type: 'loop', initial_prompt: expect.stringContaining('fast-forward failed') },
       }),
     });
+    expect(screen.getByTestId('sync-attention-/repos/mesh-a')).toBeTruthy();
+  });
+
+  it('reports a failed spawn as an error toast and re-enables both sync actions', async () => {
+    const mesh = {
+      id: 3, name: 'mesh-a', path: '/repos/mesh-a', use_worktree: true,
+    } as Mesh;
+    let rejectCreate: (error: Error) => void = () => {};
+    useMeshStore.setState({ selectedMeshId: null, meshes: [mesh], meshesById: new Map([[mesh.id, mesh]]) });
+    vi.mocked(invoke).mockImplementation((cmd: string) => {
+      if (cmd === 'list_pending_worktree_removals') return Promise.resolve([entry]);
+      if (cmd === 'get_default_provider') return Promise.resolve('codex');
+      if (cmd === 'list_providers') return Promise.resolve([{
+        id: 'codex', label: 'Codex', color: '#000000', icon: '', resumable: true,
+        harness_id: 'codex', provider_id: null, is_proxied: false, group_key: 'codex',
+        capabilities: { accepts_initial_prompt: true },
+      }]);
+      if (cmd === 'create_agent_node') {
+        return new Promise((_resolve, reject) => { rejectCreate = reject; });
+      }
+      return Promise.resolve([]);
+    });
+    addToast('Git sync', 'mesh-a: Fetch failed', 'error', SYNC_ACTION);
+    render(<><NotificationButton /><ProbePanel /></>);
+    fireEvent.click(screen.getByRole('button', { name: 'Open Notifications' }));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Spawn agent to resolve sync for mesh-a' }));
+    await waitFor(() => expect(screen.getByText('Starting agent…')).toBeTruthy());
+    expect((screen.getByRole('button', { name: 'Retry sync for mesh-a' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Spawn agent to resolve sync for mesh-a' }) as HTMLButtonElement).disabled).toBe(true);
+
+    await act(async () => { rejectCreate(new Error('CLI unavailable')); });
+
+    await waitFor(() => expect(useToastStore.getState().toasts.some(toast =>
+      toast.severity === 'error' && toast.message === 'Could not start recovery agent for mesh-a. CLI unavailable')).toBe(true));
+    expect((screen.getByRole('button', { name: 'Retry sync for mesh-a' }) as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByRole('button', { name: 'Spawn agent to resolve sync for mesh-a' }) as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.queryByText('Starting agent…')).toBeNull();
+    expect(screen.getByText('Behind upstream — the fetched commits were not applied')).toBeTruthy();
     expect(screen.getByTestId('sync-attention-/repos/mesh-a')).toBeTruthy();
   });
 });

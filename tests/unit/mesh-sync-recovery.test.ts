@@ -44,6 +44,19 @@ const ACTION = {
   evidence: 'behind' as const,
 };
 
+const PROMPT_PROVIDER = {
+  id: 'codex',
+  label: 'Codex',
+  color: '#000000',
+  icon: '',
+  resumable: true,
+  harness_id: 'codex',
+  provider_id: null,
+  is_proxied: false,
+  group_key: 'codex',
+  capabilities: { accepts_initial_prompt: true },
+};
+
 const NODE: AgentNode = {
   id: 42,
   mesh_id: MESH.id,
@@ -92,7 +105,7 @@ describe('spawnSyncRecoveryAgent', () => {
   it('spawns the mesh default provider at the repo root with the recovery prompt', async () => {
     vi.mocked(invoke).mockImplementation(async (cmd: string) => {
       if (cmd === 'get_default_provider') return 'codex';
-      if (cmd === 'list_providers') return [];
+      if (cmd === 'list_providers') return [PROMPT_PROVIDER];
       if (cmd === 'create_agent_node') return NODE;
       if (cmd === 'spawn_agent') return undefined;
       if (cmd === 'list_agent_nodes') return [{ ...NODE, status: 'running' }];
@@ -137,5 +150,39 @@ describe('spawnSyncRecoveryAgent', () => {
     });
     await expect(spawnSyncRecoveryAgent(ACTION)).rejects.toThrow(/cannot take a prompt/i);
     expect(invoke).not.toHaveBeenCalledWith('create_agent_node', expect.anything());
+  });
+
+  it('refuses a provider whose capabilities do not declare initial-prompt support', async () => {
+    vi.mocked(invoke).mockImplementation(async (cmd: string) => {
+      if (cmd === 'get_default_provider') return 'freebuff';
+      if (cmd === 'list_providers') return [{
+        id: 'freebuff', label: 'Freebuff', color: '', icon: '', resumable: false,
+        harness_id: 'freebuff', provider_id: null, is_proxied: false, group_key: 'freebuff',
+      }];
+      return [];
+    });
+    await expect(spawnSyncRecoveryAgent(ACTION)).rejects.toThrow(/cannot take a prompt/i);
+    expect(invoke).not.toHaveBeenCalledWith('create_agent_node', expect.anything());
+  });
+
+  it('refuses a default provider that is missing from the spawn menu', async () => {
+    vi.mocked(invoke).mockImplementation(async (cmd: string) => {
+      if (cmd === 'get_default_provider') return 'codex';
+      if (cmd === 'list_providers') return [];
+      return [];
+    });
+    await expect(spawnSyncRecoveryAgent(ACTION)).rejects.toThrow(/not available/i);
+    expect(invoke).not.toHaveBeenCalledWith('create_agent_node', expect.anything());
+  });
+
+  it('fails closed when the provider list cannot be read', async () => {
+    vi.mocked(invoke).mockImplementation(async (cmd: string) => {
+      if (cmd === 'get_default_provider') return 'codex';
+      if (cmd === 'list_providers') throw new Error('provider list unavailable');
+      return [];
+    });
+    await expect(spawnSyncRecoveryAgent(ACTION)).rejects.toThrow('provider list unavailable');
+    expect(invoke).not.toHaveBeenCalledWith('create_agent_node', expect.anything());
+    expect(invoke).not.toHaveBeenCalledWith('spawn_agent', expect.anything());
   });
 });

@@ -22,14 +22,12 @@ export function meshSyncRecoveryPrompt(
 }
 
 async function assertDefaultProviderAcceptsPrompt(providerId: string): Promise<void> {
-  let providers;
-  try {
-    providers = await listProviders();
-  } catch {
-    return;
+  const providers = await listProviders();
+  const option = providers.find(item => item.id === providerId);
+  if (!option) {
+    throw new Error('The default agent for this Mesh is not available. Choose an agent under Project settings, Agent setup.');
   }
-  const option = providers?.find(item => item.id === providerId);
-  if (option && !(option.capabilities?.accepts_initial_prompt ?? option.harness_id !== 'terminal')) {
+  if (!option.capabilities?.accepts_initial_prompt) {
     throw new Error('The default agent for this Mesh cannot take a prompt. Choose an agent under Project settings, Agent setup.');
   }
 }
