@@ -272,6 +272,7 @@ impl<'a> HookProvisioningSpec<'a> {
 pub fn provision_attention_hooks(
     spec: &HookProvisioningSpec<'_>,
     target_dir: &Path,
+    project_root: Option<&Path>,
 ) -> Result<HookProvisionOutcome, HookProvisionError> {
     let path = target_dir.join(spec.file);
     let written = match &spec.format {
@@ -285,7 +286,9 @@ pub fn provision_attention_hooks(
             path
         );
     }
-    crate::git::worktree::ensure_runtime_file_excluded(&path);
+    if let Some(project_root) = project_root {
+        crate::git::worktree::ensure_runtime_file_excluded(project_root, &path);
+    }
     Ok(HookProvisionOutcome { path, written })
 }
 

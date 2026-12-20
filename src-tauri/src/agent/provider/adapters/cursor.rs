@@ -162,7 +162,11 @@ const CURSOR_HOOKS: HookProvisioningSpec<'static> = HookProvisioningSpec {
 /// `<project>/.cursor/hooks.json`. Sibling handlers (other tools, user-authored
 /// automation) survive; a re-provision over the expected handler does not
 /// rewrite the file (issue #886 idempotency invariant).
-fn ensure_hooks_json(path: &Path, command: &str) -> Result<(), String> {
+fn ensure_hooks_json(
+    path: &Path,
+    command: &str,
+    project_root: Option<&Path>,
+) -> Result<(), String> {
     let target_dir = path
         .parent()
         .ok_or_else(|| "cursor hooks.json has no parent directory".to_string())?;
@@ -170,7 +174,7 @@ fn ensure_hooks_json(path: &Path, command: &str) -> Result<(), String> {
         command,
         ..CURSOR_HOOKS
     };
-    provision_attention_hooks(&spec, target_dir)
+    provision_attention_hooks(&spec, target_dir, project_root)
         .map(|_| ())
         .map_err(|error| error.to_string())
 }
@@ -303,7 +307,11 @@ impl AgentProvider for CursorAdapter {
         std::fs::create_dir_all(&cursor_dir)
             .map_err(|e| format!("failed to create .cursor dir: {e}"))?;
         let hooks_path = cursor_dir.join("hooks.json");
-        ensure_hooks_json(&hooks_path, &hook_command(resolved.env_type))
+        ensure_hooks_json(
+            &hooks_path,
+            &hook_command(resolved.env_type),
+            Some(Path::new(&resolved.host_path)),
+        )
     }
 
     fn self_assigns_session_id(&self) -> bool {

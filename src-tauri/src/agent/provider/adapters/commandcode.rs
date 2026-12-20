@@ -111,7 +111,7 @@ fn ensure_hooks(path: &Path, command: &str) -> Result<(), String> {
         command,
         ..COMMANDCODE_HOOKS
     };
-    provision_attention_hooks(&spec, target_dir)
+    provision_attention_hooks(&spec, target_dir, None)
         .map(|_| ())
         .map_err(|error| error.to_string())
 }

@@ -292,8 +292,8 @@ fn encoded_windows_callback_is_replaced_on_repeat_provision() {
             ))
         )
     };
-    ensure_hooks_json(&path, &callback("old")).unwrap();
-    ensure_hooks_json(&path, &callback("new")).unwrap();
+    ensure_hooks_json(&path, &callback("old"), None).unwrap();
+    ensure_hooks_json(&path, &callback("new"), None).unwrap();
     let hooks: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
     let stop = hooks["hooks"]["stop"].as_array().unwrap();

@@ -131,7 +131,7 @@ pub fn inject_attention_hook(project_path: &Path) -> Result<(), String> {
     // background tasks"; an empty body degrades to always-mark.
     let curl = crate::env::unix_attention_curl();
     let command = format!("if [ -z \"$BUILDMESH_HARNESS\" ] || [ \"$BUILDMESH_HARNESS\" = \"anthropic\" ]; then {curl} -sf --connect-timeout 1 --max-time 2 -o /dev/null -X POST -H \"Content-Type: application/json\" --data-binary @- http://localhost:$BUILDMESH_PORT/api/attention/$BUILDMESH_SESSION_ID || true; fi");
-    ensure_hooks_json(&settings_path, &command)
+    ensure_hooks_json(&settings_path, &command, Some(project_path))
 }
 
 /// Anchors that identify a Buildmesh-owned Claude Code handler. The
@@ -242,7 +242,11 @@ const CLAUDE_HOOKS: HookProvisioningSpec<'static> = HookProvisioningSpec {
 /// `{project}/.claude/settings.local.json`, additive-merging any existing
 /// user-authored matcher groups. A missing file is the happy path (fresh
 /// install); only an existing-but-unparseable file is the failure case.
-fn ensure_hooks_json(path: &Path, command: &str) -> Result<(), String> {
+fn ensure_hooks_json(
+    path: &Path,
+    command: &str,
+    project_root: Option<&Path>,
+) -> Result<(), String> {
     let target_dir = path
         .parent()
         .ok_or_else(|| "settings.local.json has no parent directory".to_string())?;
@@ -250,7 +254,7 @@ fn ensure_hooks_json(path: &Path, command: &str) -> Result<(), String> {
         command,
         ..CLAUDE_HOOKS
     };
-    provision_attention_hooks(&spec, target_dir)
+    provision_attention_hooks(&spec, target_dir, project_root)
         .map(|_| ())
         .map_err(|error| error.to_string())
 }

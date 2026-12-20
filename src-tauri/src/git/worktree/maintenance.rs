@@ -53,8 +53,16 @@ pub(crate) fn ensure_container_excluded(project_root: &str, container_host_path:
     let Ok(repo) = crate::git::project::open(project_root) else {
         return;
     };
-    let exclude = repo.commondir().join("info").join("exclude");
     let pattern = format!("{rel}/");
+    append_repo_exclude(
+        &repo,
+        &pattern,
+        "# buildmesh: worktree container (issue #1519)",
+    );
+}
+
+fn append_repo_exclude(repo: &Repository, pattern: &str, comment: &str) {
+    let exclude = repo.commondir().join("info").join("exclude");
     let existing = std::fs::read_to_string(&exclude).unwrap_or_default();
     if existing.lines().any(|line| line.trim() == pattern) {
         return;
@@ -63,8 +71,9 @@ pub(crate) fn ensure_container_excluded(project_root: &str, container_host_path:
     if !out.is_empty() && !out.ends_with('\n') {
         out.push('\n');
     }
-    out.push_str("# buildmesh: worktree container (issue #1519)\n");
-    out.push_str(&pattern);
+    out.push_str(comment);
+    out.push('\n');
+    out.push_str(pattern);
     out.push('\n');
     if let Some(parent) = exclude.parent() {
         if std::fs::create_dir_all(parent).is_err() {
@@ -72,28 +81,27 @@ pub(crate) fn ensure_container_excluded(project_root: &str, container_host_path:
         }
     }
     if let Err(e) = std::fs::write(&exclude, out) {
-        tracing::warn!(
-            "ensure_worktree_container_excluded: failed to update {}: {}",
-            exclude.to_string_lossy(),
-            e
-        );
+        tracing::warn!("failed to update {}: {}", exclude.to_string_lossy(), e);
     }
 }
 
-pub(crate) fn ensure_runtime_file_excluded(file_host_path: &Path) {
-    let Some(parent) = file_host_path.parent() else {
+pub(crate) fn ensure_runtime_file_excluded(project_root: &Path, file_host_path: &Path) {
+    let (Ok(project_root_canonical), Ok(file)) = (
+        std::fs::canonicalize(project_root),
+        std::fs::canonicalize(file_host_path),
+    ) else {
         return;
     };
-    let Ok(repo) = crate::git::project::open(&parent.to_string_lossy()) else {
+    if !file.starts_with(&project_root_canonical) {
+        return;
+    }
+    let Ok(repo) = Repository::open(project_root) else {
         return;
     };
     let Some(workdir) = repo.workdir() else {
         return;
     };
-    let (Ok(workdir), Ok(file)) = (
-        std::fs::canonicalize(workdir),
-        std::fs::canonicalize(file_host_path),
-    ) else {
+    let Ok(workdir) = std::fs::canonicalize(workdir) else {
         return;
     };
     let Ok(relative) = file.strip_prefix(&workdir) else {
@@ -114,30 +122,7 @@ pub(crate) fn ensure_runtime_file_excluded(file_host_path: &Path) {
     if repo.is_path_ignored(&relative).unwrap_or(false) {
         return;
     }
-    let exclude = repo.commondir().join("info").join("exclude");
-    let existing = std::fs::read_to_string(&exclude).unwrap_or_default();
-    if existing.lines().any(|line| line.trim() == relative) {
-        return;
-    }
-    let mut out = existing;
-    if !out.is_empty() && !out.ends_with('\n') {
-        out.push('\n');
-    }
-    out.push_str("# buildmesh: harness runtime file\n");
-    out.push_str(&relative);
-    out.push('\n');
-    if let Some(parent) = exclude.parent() {
-        if std::fs::create_dir_all(parent).is_err() {
-            return;
-        }
-    }
-    if let Err(e) = std::fs::write(&exclude, out) {
-        tracing::warn!(
-            "ensure_runtime_file_excluded: failed to update {}: {}",
-            exclude.to_string_lossy(),
-            e
-        );
-    }
+    append_repo_exclude(&repo, &relative, "# buildmesh: harness runtime file");
 }
 
 /// Move (and rename) an existing worktree to a new directory via

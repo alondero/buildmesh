@@ -86,7 +86,11 @@ const DEVIN_HOOKS: HookProvisioningSpec<'static> = HookProvisioningSpec {
     }),
 };
 
-fn ensure_hooks_v1_json(path: &Path, command: &str) -> Result<(), String> {
+fn ensure_hooks_v1_json(
+    path: &Path,
+    command: &str,
+    project_root: Option<&Path>,
+) -> Result<(), String> {
     let target_dir = path
         .parent()
         .ok_or_else(|| "devin hooks.v1.json has no parent directory".to_string())?;
@@ -94,7 +98,7 @@ fn ensure_hooks_v1_json(path: &Path, command: &str) -> Result<(), String> {
         command,
         ..DEVIN_HOOKS
     };
-    provision_attention_hooks(&spec, target_dir)
+    provision_attention_hooks(&spec, target_dir, project_root)
         .map(|_| ())
         .map_err(|error| error.to_string())
 }
@@ -203,6 +207,7 @@ impl AgentProvider for DevinAdapter {
         ensure_hooks_v1_json(
             &devin_dir.join("hooks.v1.json"),
             &hook_command(resolved.env_type),
+            Some(Path::new(&resolved.host_path)),
         )
     }
 

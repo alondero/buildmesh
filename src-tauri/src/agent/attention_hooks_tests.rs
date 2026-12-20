@@ -37,6 +37,27 @@ fn read(path: &Path) -> String {
     std::fs::read_to_string(path).unwrap()
 }
 
+#[test]
+fn global_hook_provisioning_does_not_touch_enclosing_repository_exclude() {
+    let home = crate::env::test_helpers::TestDir::new("global_hook_home_repo");
+    crate::env::test_helpers::init_repo_with_commit(home.path(), &[("home.txt", "v1\n")]);
+    let target = home.path().join(".grok").join("hooks");
+    provision_attention_hooks(
+        &provision_spec(HookFormat::Json(flat_json_shape()), "callback"),
+        &target,
+        None,
+    )
+    .unwrap();
+    let exclude = home.path().join(".git").join("info").join("exclude");
+    assert!(
+        !exclude.exists()
+            || !std::fs::read_to_string(&exclude)
+                .unwrap_or_default()
+                .contains(".grok/hooks/hooks.json"),
+        "a global hook under an enclosing repository must not edit its exclude"
+    );
+}
+
 /// Cursor's shape: one root object, one flat event, a required `version`.
 #[test]
 fn json_flat_handler_is_pinned_byte_for_byte() {
@@ -47,7 +68,7 @@ fn json_flat_handler_is_pinned_byte_for_byte() {
     });
 
     let outcome =
-        provision_attention_hooks(&provision_spec(format, "callback"), temp.path()).unwrap();
+        provision_attention_hooks(&provision_spec(format, "callback"), temp.path(), None).unwrap();
 
     assert!(outcome.written);
     assert_eq!(
@@ -82,7 +103,7 @@ fn json_matcher_groups_are_pinned_byte_for_byte() {
     });
 
     let outcome =
-        provision_attention_hooks(&provision_spec(format, "callback"), temp.path()).unwrap();
+        provision_attention_hooks(&provision_spec(format, "callback"), temp.path(), None).unwrap();
 
     assert_eq!(
         read(&outcome.path),
@@ -129,7 +150,7 @@ fn json_replace_root_namespace_is_pinned_and_drops_stale_keys() {
         ..provision_spec(format, "stop")
     };
 
-    let outcome = provision_attention_hooks(&provision_spec, temp.path()).unwrap();
+    let outcome = provision_attention_hooks(&provision_spec, temp.path(), None).unwrap();
 
     assert_eq!(
         read(&outcome.path),
@@ -166,7 +187,7 @@ fn json_question_event_replaces_only_our_group() {
         }],
     });
 
-    provision_attention_hooks(&provision_spec(format, "callback"), temp.path()).unwrap();
+    provision_attention_hooks(&provision_spec(format, "callback"), temp.path(), None).unwrap();
 
     let written: serde_json::Value = serde_json::from_str(&read(&path)).unwrap();
     let groups = written["hooks"]["PreToolUse"].as_array().unwrap();
@@ -184,9 +205,9 @@ fn re_provision_is_byte_identical_and_reports_no_write() {
     let json_temp = tempfile::tempdir().unwrap();
     let command = "curl $BUILDMESH_PORT/api/attention/$BUILDMESH_SESSION_ID";
     let json_spec = provision_spec(HookFormat::Json(flat_json_shape()), command);
-    let first = provision_attention_hooks(&json_spec, json_temp.path()).unwrap();
+    let first = provision_attention_hooks(&json_spec, json_temp.path(), None).unwrap();
     let json_bytes = read(&first.path);
-    let second = provision_attention_hooks(&json_spec, json_temp.path()).unwrap();
+    let second = provision_attention_hooks(&json_spec, json_temp.path(), None).unwrap();
     assert!(
         !second.written,
         "an unchanged JSON file must not be rewritten"
@@ -204,9 +225,9 @@ fn re_provision_is_byte_identical_and_reports_no_write() {
         }],
     });
     let toml_spec = provision_spec(toml_format, command);
-    let first = provision_attention_hooks(&toml_spec, toml_temp.path()).unwrap();
+    let first = provision_attention_hooks(&toml_spec, toml_temp.path(), None).unwrap();
     let toml_bytes = read(&first.path);
-    let second = provision_attention_hooks(&toml_spec, toml_temp.path()).unwrap();
+    let second = provision_attention_hooks(&toml_spec, toml_temp.path(), None).unwrap();
     assert!(
         !second.written,
         "an unchanged TOML file must not be rewritten"
@@ -252,7 +273,7 @@ fn toml_hook_array_is_pinned_byte_for_byte() {
         file: "config.toml",
         ..provision_spec(format, "callback")
     };
-    provision_attention_hooks(&spec, temp.path()).unwrap();
+    provision_attention_hooks(&spec, temp.path(), None).unwrap();
 
     assert_eq!(
         read(&path),
@@ -287,7 +308,7 @@ fn toml_events_honour_declared_command_overrides() {
         ..provision_spec(format, "default")
     };
 
-    let outcome = provision_attention_hooks(&spec, temp.path()).unwrap();
+    let outcome = provision_attention_hooks(&spec, temp.path(), None).unwrap();
 
     let written: toml_edit::DocumentMut = read(&outcome.path).parse().unwrap();
     let commands: Vec<&str> = written["hooks"]
@@ -318,7 +339,7 @@ fn malformed_documents_are_refused_with_the_one_wording() {
             ..provision_spec(HookFormat::Json(flat_json_shape()), "callback")
         };
 
-        let error = provision_attention_hooks(&spec, temp.path()).unwrap_err();
+        let error = provision_attention_hooks(&spec, temp.path(), None).unwrap_err();
 
         let message = error.to_string();
         assert!(
@@ -349,7 +370,7 @@ fn malformed_documents_are_refused_with_the_one_wording() {
         ..provision_spec(format, "callback")
     };
 
-    let error = provision_attention_hooks(&spec, temp.path()).unwrap_err();
+    let error = provision_attention_hooks(&spec, temp.path(), None).unwrap_err();
 
     let message = error.to_string();
     assert!(
@@ -369,8 +390,8 @@ fn unreadable_documents_name_the_harness_file() {
     std::fs::create_dir(&path).unwrap();
     let format = HookFormat::Json(flat_json_shape());
 
-    let error =
-        provision_attention_hooks(&provision_spec(format, "callback"), temp.path()).unwrap_err();
+    let error = provision_attention_hooks(&provision_spec(format, "callback"), temp.path(), None)
+        .unwrap_err();
 
     let message = error.to_string();
     assert!(
@@ -395,8 +416,8 @@ fn required_root_values_are_checked_before_any_write() {
         ..flat_json_shape()
     });
 
-    let error =
-        provision_attention_hooks(&provision_spec(format, "callback"), temp.path()).unwrap_err();
+    let error = provision_attention_hooks(&provision_spec(format, "callback"), temp.path(), None)
+        .unwrap_err();
 
     assert_eq!(
         error.to_string(),
@@ -417,7 +438,7 @@ fn a_missing_required_root_entry_is_persisted_even_when_hooks_match() {
     let command = "curl $BUILDMESH_PORT/api/attention/$BUILDMESH_SESSION_ID";
     let spec = provision_spec(format, command);
     assert!(
-        provision_attention_hooks(&spec, temp.path())
+        provision_attention_hooks(&spec, temp.path(), None)
             .unwrap()
             .written
     );
@@ -428,7 +449,7 @@ fn a_missing_required_root_entry_is_persisted_even_when_hooks_match() {
     document.as_object_mut().unwrap().remove("version");
     std::fs::write(&path, serde_json::to_string(&document).unwrap()).unwrap();
 
-    let repaired = provision_attention_hooks(&spec, temp.path()).unwrap();
+    let repaired = provision_attention_hooks(&spec, temp.path(), None).unwrap();
 
     assert!(repaired.written, "the schema repair must reach disk");
     let on_disk: serde_json::Value = serde_json::from_str(&read(&path)).unwrap();

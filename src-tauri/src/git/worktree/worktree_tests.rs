@@ -234,7 +234,7 @@ fn runtime_file_exclude_keeps_hook_config_out_of_status_idempotently() {
         "precondition: the untracked hook file dirties the checkout"
     );
 
-    ensure_runtime_file_excluded(&hook);
+    ensure_runtime_file_excluded(td.path(), &hook);
     let exclude = td.path().join(".git").join("info").join("exclude");
     let body = fs::read_to_string(&exclude).expect("exclude must exist");
     assert!(
@@ -243,7 +243,7 @@ fn runtime_file_exclude_keeps_hook_config_out_of_status_idempotently() {
     );
     assert!(!repo_is_dirty(td.path()));
 
-    ensure_runtime_file_excluded(&hook);
+    ensure_runtime_file_excluded(td.path(), &hook);
     let body2 = fs::read_to_string(&exclude).unwrap();
     assert_eq!(
         body2
@@ -261,13 +261,97 @@ fn runtime_file_exclude_leaves_tracked_paths_alone() {
     init_repo_with_commit(td.path(), &[(".agents/hooks.json", "{}\n")]);
     let hook = td.path().join(".agents").join("hooks.json");
 
-    ensure_runtime_file_excluded(&hook);
+    ensure_runtime_file_excluded(td.path(), &hook);
     let exclude = td.path().join(".git").join("info").join("exclude");
     assert!(
         !exclude.exists()
             || !fs::read_to_string(&exclude)
                 .unwrap_or_default()
                 .contains(".agents/hooks.json")
+    );
+}
+
+#[test]
+fn runtime_file_exclude_leaves_exclude_untouched_when_gitignore_already_ignores_it() {
+    let td = TestDir::new("exclude_runtime_gitignore");
+    init_repo_with_commit(
+        td.path(),
+        &[("f.txt", "v1\n"), (".gitignore", ".agents/hooks.json\n")],
+    );
+    let hook = td.path().join(".agents").join("hooks.json");
+    fs::create_dir_all(hook.parent().unwrap()).unwrap();
+    fs::write(&hook, "{}\n").unwrap();
+
+    ensure_runtime_file_excluded(td.path(), &hook);
+    let exclude = td.path().join(".git").join("info").join("exclude");
+    assert!(
+        !exclude.exists()
+            || !fs::read_to_string(&exclude)
+                .unwrap_or_default()
+                .contains(".agents/hooks.json"),
+        "an already-ignored hook must not add an exclude pattern"
+    );
+    assert!(!repo_is_dirty(td.path()));
+}
+
+#[test]
+fn runtime_file_exclude_uses_common_dir_for_linked_worktree() {
+    let td = TestDir::new("exclude_runtime_linked");
+    let main = td.path().join("main");
+    init_repo_with_commit(&main, &[("f.txt", "v1\n")]);
+    let linked = td.path().join("linked");
+    create_git_worktree(
+        main.to_str().unwrap(),
+        linked.to_str().unwrap(),
+        "linked",
+        "detached",
+        "HEAD",
+    )
+    .unwrap();
+    let hook = linked.join(".agents").join("hooks.json");
+    fs::create_dir_all(hook.parent().unwrap()).unwrap();
+    fs::write(&hook, "{}\n").unwrap();
+
+    ensure_runtime_file_excluded(&linked, &hook);
+    let exclude = main.join(".git").join("info").join("exclude");
+    let body = fs::read_to_string(&exclude).expect("common exclude must exist");
+    assert!(
+        body.lines().any(|line| line.trim() == ".agents/hooks.json"),
+        "linked worktree hook path must be excluded, got:\n{body}"
+    );
+    assert!(!repo_is_dirty(&linked));
+}
+
+#[test]
+fn runtime_file_exclude_ignores_file_outside_project_root_and_non_repo_workspace() {
+    let home = TestDir::new("exclude_runtime_home");
+    init_repo_with_commit(home.path(), &[("home.txt", "v1\n")]);
+    let outside = home.path().join(".grok").join("hooks").join("hooks.json");
+    fs::create_dir_all(outside.parent().unwrap()).unwrap();
+    fs::write(&outside, "{}\n").unwrap();
+    let workspace = home.path().join("workspace");
+    fs::create_dir_all(&workspace).unwrap();
+
+    ensure_runtime_file_excluded(&workspace, &outside);
+    let exclude = home.path().join(".git").join("info").join("exclude");
+    assert!(
+        !exclude.exists()
+            || !fs::read_to_string(&exclude)
+                .unwrap_or_default()
+                .contains(".grok/hooks/hooks.json"),
+        "a file outside the project root must not touch an enclosing repository"
+    );
+
+    let nested = workspace.join(".agents").join("hooks.json");
+    fs::create_dir_all(nested.parent().unwrap()).unwrap();
+    fs::write(&nested, "{}\n").unwrap();
+    ensure_runtime_file_excluded(&workspace, &nested);
+    assert!(
+        !exclude.exists()
+            || !fs::read_to_string(&exclude)
+                .unwrap_or_default()
+                .contains(".agents/hooks.json"),
+        "a non-repository workspace must not discover an enclosing repository"
     );
 }
 

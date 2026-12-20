@@ -173,6 +173,7 @@ fn ensure_hooks_json(
     path: &Path,
     command: &str,
     question: Option<(&str, &str)>,
+    project_root: Option<&Path>,
 ) -> Result<(), String> {
     let target_dir = path
         .parent()
@@ -186,7 +187,7 @@ fn ensure_hooks_json(
         event_commands: &overrides,
         ..AGY_HOOKS
     };
-    provision_attention_hooks(&spec, target_dir)
+    provision_attention_hooks(&spec, target_dir, project_root)
         .map(|_| ())
         .map_err(|error| error.to_string())
 }
@@ -497,6 +498,7 @@ impl AgentProvider for AgyAdapter {
             &hooks_path,
             &hook_command(platform),
             pre.as_deref().zip(post.as_deref()),
+            Some(Path::new(&resolved.host_path)),
         )
     }
 
@@ -1183,7 +1185,7 @@ mod tests {
     fn hooks_json_scopes_question_hooks_to_the_question_tool() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("hooks.json");
-        ensure_hooks_json(&path, "stop-cmd", Some(("pre-cmd", "post-cmd"))).unwrap();
+        ensure_hooks_json(&path, "stop-cmd", Some(("pre-cmd", "post-cmd")), None).unwrap();
         let hooks: serde_json::Value =
             serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
         assert_eq!(
@@ -1298,7 +1300,7 @@ mod tests {
         for original in ["{\"user-tool\":", "[]", "null", "\"user configuration\""] {
             std::fs::write(&path, original).unwrap();
 
-            let result = ensure_hooks_json(&path, "echo callback", None);
+            let result = ensure_hooks_json(&path, "echo callback", None, None);
 
             assert!(result.is_err(), "must reject existing config: {original}");
             assert_eq!(std::fs::read_to_string(&path).unwrap(), original);
@@ -1313,7 +1315,7 @@ mod tests {
         let original = [0xff, 0xfe, b'{', b'}'];
         std::fs::write(&path, original).unwrap();
 
-        let error = ensure_hooks_json(&path, "echo callback", None).unwrap_err();
+        let error = ensure_hooks_json(&path, "echo callback", None, None).unwrap_err();
 
         assert!(error.contains("failed to read agy hooks.json"));
         assert_eq!(std::fs::read(&path).unwrap(), original);
@@ -1328,7 +1330,7 @@ mod tests {
         let sentinel = path.join("user-data");
         std::fs::write(&sentinel, "keep").unwrap();
 
-        let error = ensure_hooks_json(&path, "echo callback", None).unwrap_err();
+        let error = ensure_hooks_json(&path, "echo callback", None, None).unwrap_err();
 
         assert!(error.contains("failed to read agy hooks.json"));
         assert!(path.is_dir());

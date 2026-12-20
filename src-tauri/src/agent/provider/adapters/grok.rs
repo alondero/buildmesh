@@ -245,7 +245,7 @@ fn ensure_hooks_json(path: &Path, command: &str) -> Result<(), String> {
         command,
         ..GROK_HOOKS
     };
-    provision_attention_hooks(&spec, target_dir)
+    provision_attention_hooks(&spec, target_dir, None)
         .map(|_| ())
         .map_err(|error| error.to_string())
 }

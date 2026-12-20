@@ -96,6 +96,49 @@ fn pre_existing_managed_harness_hook_file_does_not_fail_pr_review_checkout() {
 }
 
 #[test]
+fn tracked_or_staged_managed_harness_files_still_fail_pr_review_checkout() {
+    use crate::env::test_helpers::{init_repo_with_commit, TestDir};
+
+    let tracked = TestDir::new("tracked_harness_hook");
+    let repo = init_repo_with_commit(
+        tracked.path(),
+        &[
+            ("reviewed.txt", "pushed code"),
+            (".agents/hooks.json", "{\"v\":1}\n"),
+        ],
+    );
+    let head = repo.head().unwrap().target().unwrap().to_string();
+    std::fs::write(tracked.path().join(".agents/hooks.json"), "{\"v\":2}\n").unwrap();
+    assert!(github::verify_reviewed_head(
+        tracked.path().to_str().unwrap(),
+        &head,
+        || Ok(head.clone())
+    )
+    .unwrap_err()
+    .contains("uncommitted changes"));
+
+    let staged = TestDir::new("staged_harness_hook");
+    let repo = init_repo_with_commit(staged.path(), &[("reviewed.txt", "pushed code")]);
+    let head = repo.head().unwrap().target().unwrap().to_string();
+    let hook = staged.path().join(".agents/hooks.json");
+    std::fs::create_dir_all(hook.parent().unwrap()).unwrap();
+    std::fs::write(&hook, "{}\n").unwrap();
+    let mut index = repo.index().unwrap();
+    index
+        .add_path(std::path::Path::new(".agents/hooks.json"))
+        .unwrap();
+    index.write().unwrap();
+    drop(index);
+    assert!(github::verify_reviewed_head(
+        staged.path().to_str().unwrap(),
+        &head,
+        || Ok(head.clone())
+    )
+    .unwrap_err()
+    .contains("uncommitted changes"));
+}
+
+#[test]
 fn pr_review_requires_report_remote_and_clean_checkout_to_agree() {
     use crate::env::test_helpers::{init_repo_with_commit, TestDir};
 
