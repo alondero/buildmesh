@@ -1,11 +1,13 @@
 import { PROBE_TAB_DEFINITIONS } from '../../lib/probeContext';
 import { useProbeResource } from '../../lib/probeResource';
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
-import { useToastStore } from '../../stores/toastStore';
+import { addToast, useToastStore } from '../../stores/toastStore';
 import { openBlockedCleanups, useBlockedCleanupStore } from '../../stores/blockedCleanupStore';
 import { agentInputSubject, isAgentInput, isMeshSyncFailure, isWorktreeCleanup, needsAttention,
   type AgentInputNotificationAction, type MeshSyncNotificationAction, type Notification, type SyncEvidence, type WorktreeNotificationAction } from '../../lib/notifications';
-import { runMeshSync } from '../../lib/meshSyncFeedback';
+import { formatError } from '../../lib/errorUtils';
+import { runMeshSync, SYNC_PROVIDER } from '../../lib/meshSyncFeedback';
+import { spawnSyncRecoveryAgent } from '../../lib/meshSyncRecovery';
 import { refreshWorktreeNotifications } from '../../lib/worktreeNotifications';
 import { ProbeTabBody } from './ProbeTabBody';
 import { BellIcon } from './probeIcons';
@@ -77,23 +79,46 @@ function syncStatusLine(evidence: SyncEvidence): string {
  *  sidebar uses, and a success resolves this very card. The local `pending`
  *  state disables the button for the duration of one IPC round trip. */
 function SyncAttentionCard({ notice }: { notice: Notification & { action: MeshSyncNotificationAction } }) {
-  const [pending, setPending] = useState(false);
+  const [pending, setPending] = useState<'retry' | 'spawn' | null>(null);
   const action = notice.action;
+  const busy = pending !== null;
+  const retry = async () => {
+    if (busy) return;
+    setPending('retry');
+    await runMeshSync({ name: action.meshName, path: action.path });
+    setPending(null);
+  };
+  const spawnRecovery = async () => {
+    if (busy) return;
+    setPending('spawn');
+    try {
+      await spawnSyncRecoveryAgent(action);
+    } catch (cause) {
+      addToast(SYNC_PROVIDER, `Could not start recovery agent for ${action.meshName}. ${formatError(cause)}`, 'error');
+    } finally {
+      setPending(null);
+    }
+  };
+  const status = pending === 'retry' ? 'Retrying…'
+    : pending === 'spawn' ? 'Starting agent…'
+    : syncStatusLine(action.evidence);
   return <AttentionCard
     title="Sync from upstream incomplete"
     notice={notice}
     subject={action.meshName}
     detail={action.detail}
     path={action.path}
-    status={pending ? 'Retrying…' : syncStatusLine(action.evidence)}
+    status={status}
     testId={`sync-attention-${action.path}`}
-    action={<button type="button" className="notification-resolve" disabled={pending}
-      aria-label={`Retry sync for ${action.meshName}`}
-      onClick={async () => {
-        setPending(true);
-        await runMeshSync({ name: action.meshName, path: action.path });
-        setPending(false);
-      }}>Retry sync <span aria-hidden="true">→</span></button>} />;
+    action={<div className="notification-card-buttons">
+      <button type="button" className="notification-resolve" disabled={busy}
+        aria-label={`Retry sync for ${action.meshName}`}
+        onClick={() => void retry()}>Retry sync <span aria-hidden="true">→</span></button>
+      <button type="button" className="notification-resolve" disabled={busy}
+        aria-label={`Spawn agent to resolve sync for ${action.meshName}`}
+        title="Spawn this Mesh's default agent at the repo root to resolve the sync and merge upstream."
+        onClick={() => void spawnRecovery()}>Spawn agent <span aria-hidden="true">→</span></button>
+    </div>} />;
 }
 
 function WorktreeAttentionCard({ notice, onResolve }: { notice: Notification & { action: WorktreeNotificationAction }; onResolve: (n: Notification) => void }) {

@@ -14,6 +14,8 @@ import { useBlockedCleanupStore } from '../../src/stores/blockedCleanupStore';
 import { useUIStore } from '../../src/stores/uiStore';
 import { useMeshStore } from '../../src/stores/meshStore';
 import type { PendingWorktreeRemoval } from '../../src/types/generated/PendingWorktreeRemoval';
+import type { Mesh } from '../../src/types/generated/Mesh';
+import type { AgentNode } from '../../src/types/generated/AgentNode';
 
 beforeAll(preloadProbeTabs, 60000);
 const entry: PendingWorktreeRemoval = {
@@ -302,6 +304,47 @@ describe('sync failures in Needs attention', () => {
     // Resolving the worktree must leave the sync card alone.
     fireEvent.click(screen.getByRole('button', { name: 'Resolve worktree blocked' }));
     expect(await screen.findByRole('dialog')).toBeTruthy();
+    expect(screen.getByTestId('sync-attention-/repos/mesh-a')).toBeTruthy();
+  });
+
+  it('offers to spawn the mesh default agent at the repo root to resolve a failed sync', async () => {
+    const mesh = {
+      id: 3, name: 'mesh-a', path: '/repos/mesh-a', use_worktree: true,
+    } as Mesh;
+    const node = {
+      id: 55, mesh_id: 3, name: 'resolver', path: '/repos/mesh-a', branch: 'main', env: 'windows',
+      provider: 'codex', status: 'idle', created_at: '', use_worktree: false, position: 0,
+    } as AgentNode;
+    useMeshStore.setState({ selectedMeshId: null, meshes: [mesh], meshesById: new Map([[mesh.id, mesh]]) });
+    vi.mocked(invoke).mockImplementation(async (cmd: string) => {
+      if (cmd === 'list_pending_worktree_removals') return [entry];
+      if (cmd === 'get_default_provider') return 'codex';
+      if (cmd === 'list_providers') return [];
+      if (cmd === 'create_agent_node') return node;
+      if (cmd === 'spawn_agent') return undefined;
+      if (cmd === 'list_agent_nodes') return [{ ...node, status: 'running' }];
+      return [];
+    });
+    addToast('Git sync', 'mesh-a: Fetch failed', 'error', SYNC_ACTION);
+    render(<><NotificationButton /><ProbePanel /></>);
+    fireEvent.click(screen.getByRole('button', { name: 'Open Notifications' }));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Spawn agent to resolve sync for mesh-a' }));
+
+    await waitFor(() => expect(vi.mocked(invoke)).toHaveBeenCalledWith('get_default_provider', { meshId: 3 }));
+    expect(vi.mocked(invoke)).toHaveBeenCalledWith('create_agent_node', expect.objectContaining({
+      meshId: 3,
+      provider: 'codex',
+      useWorktree: false,
+      initialPrompt: expect.stringContaining('fast-forward failed'),
+    }));
+    expect(vi.mocked(invoke)).toHaveBeenCalledWith('spawn_agent', {
+      request: expect.objectContaining({
+        sessionId: 55,
+        provider: 'codex',
+        intent: { type: 'loop', initial_prompt: expect.stringContaining('fast-forward failed') },
+      }),
+    });
     expect(screen.getByTestId('sync-attention-/repos/mesh-a')).toBeTruthy();
   });
 });

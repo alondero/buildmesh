@@ -1159,7 +1159,13 @@ overwritten, your branch has diverged, the pull timed out, or the comparison
 against upstream failed — a card also appears in **Needs attention** in the
 Notifications probe (the bell in the title bar), naming the mesh, the reason,
 and its path. That card stays until a later sync succeeds, and its **Retry
-sync** button re-runs the sync for you.
+sync** button re-runs the sync for you. When git cannot finish the fast-forward
+itself, **Spawn agent** starts the mesh's default agent in the repository root
+(not a new worktree) with a prompt describing the failure, asking it to resolve
+conflicts and merge the latest upstream changes cleanly without discarding
+local work. Spawning the agent opens its node and leaves the card in place
+until a later sync succeeds; if the default agent cannot accept a prompt, the
+card reports that instead of starting an agent.
 
 What the card claims depends on how far the sync got. Only one case supports a
 claim about being behind: the commits were fetched and the fast-forward did not
