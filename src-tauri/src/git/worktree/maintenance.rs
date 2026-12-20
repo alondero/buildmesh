@@ -1,6 +1,8 @@
 //! Maintain worktree paths, checkout state, exclusions, and cross-runtime Git links.
 
 use super::*;
+use std::path::Path;
+
 /// Keep the parent repository's `git status` clean when the worktree
 /// container lives inside it (issue #1519).
 ///
@@ -72,6 +74,66 @@ pub(crate) fn ensure_container_excluded(project_root: &str, container_host_path:
     if let Err(e) = std::fs::write(&exclude, out) {
         tracing::warn!(
             "ensure_worktree_container_excluded: failed to update {}: {}",
+            exclude.to_string_lossy(),
+            e
+        );
+    }
+}
+
+pub(crate) fn ensure_runtime_file_excluded(file_host_path: &Path) {
+    let Some(parent) = file_host_path.parent() else {
+        return;
+    };
+    let Ok(repo) = crate::git::project::open(&parent.to_string_lossy()) else {
+        return;
+    };
+    let Some(workdir) = repo.workdir() else {
+        return;
+    };
+    let (Ok(workdir), Ok(file)) = (
+        std::fs::canonicalize(workdir),
+        std::fs::canonicalize(file_host_path),
+    ) else {
+        return;
+    };
+    let Ok(relative) = file.strip_prefix(&workdir) else {
+        return;
+    };
+    let relative = relative.to_string_lossy().replace('\\', "/");
+    if relative.is_empty() {
+        return;
+    }
+    if repo
+        .index()
+        .ok()
+        .and_then(|index| index.get_path(Path::new(&relative), 0).map(|_| ()))
+        .is_some()
+    {
+        return;
+    }
+    if repo.is_path_ignored(&relative).unwrap_or(false) {
+        return;
+    }
+    let exclude = repo.commondir().join("info").join("exclude");
+    let existing = std::fs::read_to_string(&exclude).unwrap_or_default();
+    if existing.lines().any(|line| line.trim() == relative) {
+        return;
+    }
+    let mut out = existing;
+    if !out.is_empty() && !out.ends_with('\n') {
+        out.push('\n');
+    }
+    out.push_str("# buildmesh: harness runtime file\n");
+    out.push_str(&relative);
+    out.push('\n');
+    if let Some(parent) = exclude.parent() {
+        if std::fs::create_dir_all(parent).is_err() {
+            return;
+        }
+    }
+    if let Err(e) = std::fs::write(&exclude, out) {
+        tracing::warn!(
+            "ensure_runtime_file_excluded: failed to update {}: {}",
             exclude.to_string_lossy(),
             e
         );

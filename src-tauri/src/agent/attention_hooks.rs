@@ -285,6 +285,7 @@ pub fn provision_attention_hooks(
             path
         );
     }
+    crate::git::worktree::ensure_runtime_file_excluded(&path);
     Ok(HookProvisionOutcome { path, written })
 }
 

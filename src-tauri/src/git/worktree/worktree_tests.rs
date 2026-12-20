@@ -223,6 +223,55 @@ fn container_exclude_appends_relative_container_idempotently() {
 }
 
 #[test]
+fn runtime_file_exclude_keeps_hook_config_out_of_status_idempotently() {
+    let td = TestDir::new("exclude_runtime_file");
+    init_repo_with_commit(td.path(), &[("f.txt", "v1\n")]);
+    let hook = td.path().join(".agents").join("hooks.json");
+    fs::create_dir_all(hook.parent().unwrap()).unwrap();
+    fs::write(&hook, "{}\n").unwrap();
+    assert!(
+        repo_is_dirty(td.path()),
+        "precondition: the untracked hook file dirties the checkout"
+    );
+
+    ensure_runtime_file_excluded(&hook);
+    let exclude = td.path().join(".git").join("info").join("exclude");
+    let body = fs::read_to_string(&exclude).expect("exclude must exist");
+    assert!(
+        body.lines().any(|line| line.trim() == ".agents/hooks.json"),
+        "hook path must be excluded, got:\n{body}"
+    );
+    assert!(!repo_is_dirty(td.path()));
+
+    ensure_runtime_file_excluded(&hook);
+    let body2 = fs::read_to_string(&exclude).unwrap();
+    assert_eq!(
+        body2
+            .lines()
+            .filter(|line| line.trim() == ".agents/hooks.json")
+            .count(),
+        1,
+        "pattern must not duplicate"
+    );
+}
+
+#[test]
+fn runtime_file_exclude_leaves_tracked_paths_alone() {
+    let td = TestDir::new("exclude_runtime_tracked");
+    init_repo_with_commit(td.path(), &[(".agents/hooks.json", "{}\n")]);
+    let hook = td.path().join(".agents").join("hooks.json");
+
+    ensure_runtime_file_excluded(&hook);
+    let exclude = td.path().join(".git").join("info").join("exclude");
+    assert!(
+        !exclude.exists()
+            || !fs::read_to_string(&exclude)
+                .unwrap_or_default()
+                .contains(".agents/hooks.json")
+    );
+}
+
+#[test]
 fn container_exclude_ignores_outside_root_and_missing_git() {
     let td = TestDir::new("exclude_outside");
     init_repo_with_commit(td.path(), &[("f.txt", "v1\n")]);

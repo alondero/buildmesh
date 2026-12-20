@@ -184,6 +184,20 @@ pub struct WrapupGitState {
     pub repo_error: Option<String>,
 }
 
+fn is_managed_harness_runtime_file(path: &str) -> bool {
+    matches!(
+        path,
+        ".agents/hooks.json"
+            | ".agents/settings.local.json"
+            | ".claude/settings.local.json"
+            | ".cursor/hooks.json"
+            | ".codex/hooks.json"
+            | ".codex/config.toml"
+            | ".devin/hooks.v1.json"
+    ) || path.starts_with(".opencode/buildmesh2/")
+        || path.starts_with(".opencode/buildmesh-attention2/")
+}
+
 pub(crate) fn clean_checkout_head(host_path: &str) -> Result<String, String> {
     let repo = Repository::open(host_path)
         .map_err(|error| format!("cannot open the assigned reviewer worktree: {error}"))?;
@@ -195,9 +209,21 @@ pub(crate) fn clean_checkout_head(host_path: &str) -> Result<String, String> {
             .map_err(|error| error.to_string())
     };
     let before = head()?;
-    if primitives::is_dirty(&repo)
+    let mut options = StatusOptions::new();
+    options.include_untracked(true).recurse_untracked_dirs(true);
+    let dirty = repo
+        .statuses(Some(&mut options))
         .map_err(|error| format!("cannot check reviewer worktree status: {error}"))?
-    {
+        .iter()
+        .any(|entry| {
+            if primitives::is_ignored_entry(&repo, &entry) {
+                return false;
+            }
+            let managed = entry.status().is_wt_new()
+                && entry.path().is_ok_and(is_managed_harness_runtime_file);
+            !managed
+        });
+    if dirty {
         return Err("the assigned reviewer worktree has uncommitted changes".into());
     }
     if head()? != before {

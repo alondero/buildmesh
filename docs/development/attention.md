@@ -61,6 +61,7 @@ connection/internal-server failures, and explicit local-runtime interruptions;
 the last category is not automatically replayed.
 
 ### How It Works
+Project-local hook files provisioned through `attention_hooks::provision_attention_hooks` are added to the repository's common `info/exclude` when they are untracked and not already ignored, so a harness hook file does not dirty a worktree or fail PR review checkout verification on repositories without the canonical agent-harness `.gitignore` block.
 Agents signal they need user input via Claude Code hooks configured in `.claude/settings.local.json` (written by `inject_attention_hook` in `agent/spawn.rs`): a catch-all `Notification` hook (permission prompts, idle prompts, elicitations) plus a `Stop` hook (turn ended). Both run the same curl command, which forwards the hook's **stdin JSON** as the POST body (issue #878):
 
 ```

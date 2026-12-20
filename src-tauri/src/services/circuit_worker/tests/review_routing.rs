@@ -47,6 +47,55 @@ fn pr_verdict_gate_holds_an_unbound_approval_and_rechecks_when_reopened() {
 }
 
 #[test]
+fn provisioned_agy_attention_hooks_do_not_dirty_the_reviewed_checkout() {
+    use crate::agent::provider::{AgentProvider, LaunchRuntime};
+    use crate::env::test_helpers::{init_repo_with_commit, TestDir};
+    use crate::env::ResolvedPath;
+    use crate::models::EnvType;
+
+    let checkout = TestDir::new("agy_review_hook_clean_checkout");
+    let repo = init_repo_with_commit(checkout.path(), &[("reviewed.txt", "pushed code")]);
+    let head = repo.head().unwrap().target().unwrap().to_string();
+    let host = checkout.path().to_string_lossy().into_owned();
+    let resolved = ResolvedPath {
+        host_path: host.clone(),
+        spawn_path: host.clone(),
+        raw_path: host,
+        env_type: EnvType::Windows,
+    };
+    crate::agent::provider::adapters::agy::AGY
+        .provision_attention_hooks(&resolved, &LaunchRuntime::default(), 0)
+        .unwrap();
+    assert!(checkout.path().join(".agents/hooks.json").is_file());
+    github::verify_reviewed_head(checkout.path().to_str().unwrap(), &head, || Ok(head.clone()))
+        .expect("Buildmesh's own agy hook file must not mark the reviewer checkout dirty");
+}
+
+#[test]
+fn pre_existing_managed_harness_hook_file_does_not_fail_pr_review_checkout() {
+    use crate::env::test_helpers::{init_repo_with_commit, TestDir};
+
+    let checkout = TestDir::new("legacy_harness_hook_clean_checkout");
+    let repo = init_repo_with_commit(checkout.path(), &[("reviewed.txt", "pushed code")]);
+    let head = repo.head().unwrap().target().unwrap().to_string();
+    let hook = checkout.path().join(".agents/hooks.json");
+    std::fs::create_dir_all(hook.parent().unwrap()).unwrap();
+    std::fs::write(&hook, "{}\n").unwrap();
+
+    github::verify_reviewed_head(checkout.path().to_str().unwrap(), &head, || Ok(head.clone()))
+        .expect("a pre-existing Buildmesh hook file must not mark the checkout dirty");
+
+    std::fs::write(checkout.path().join(".agents/notes.json"), "{}\n").unwrap();
+    assert!(github::verify_reviewed_head(
+        checkout.path().to_str().unwrap(),
+        &head,
+        || Ok(head.clone())
+    )
+    .unwrap_err()
+    .contains("uncommitted changes"));
+}
+
+#[test]
 fn pr_review_requires_report_remote_and_clean_checkout_to_agree() {
     use crate::env::test_helpers::{init_repo_with_commit, TestDir};
 

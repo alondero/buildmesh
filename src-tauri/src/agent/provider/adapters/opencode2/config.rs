@@ -84,6 +84,8 @@ pub(super) fn provision(
         managed_config::atomic_write(&path, &doc.to_pretty_json().map_err(|e| e.to_string())?)
             .map_err(|e| e.to_string())?;
     }
+    crate::git::worktree::ensure_runtime_file_excluded(&plugin_path);
+    crate::git::worktree::ensure_runtime_file_excluded(&path);
     Ok(())
 }
 
