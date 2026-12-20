@@ -144,8 +144,8 @@ fun NodeScreen(node: JsonObject, vm: BuildmeshViewModel, terminal: () -> Unit, c
                         OutlinedTextField(
                             colors = buildmeshTextFieldColors(), enabled = !state.busy && canReply,
                             value = draft, onValueChange = { draft = it; vm.saveDraft("reply-$id", it) },
-                            label = { Text("Your reply") },
-                            placeholder = { Text(if (canReply) "Tell the agent what to do next…" else "Available when idle or waiting") },
+                            label = { Text(if (canReply) "Your reply" else "Available when idle or waiting") },
+                            placeholder = { Text("Tell the agent what to do next…") },
                             modifier = Modifier.weight(1f), minLines = 1, maxLines = 4,
                         )
                         Button(

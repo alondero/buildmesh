@@ -224,6 +224,15 @@ class NativeActionsTest {
         }
     }
 
+    @Test fun disabledReplyComposerShowsTheAvailabilityCopyForARunningNode() {
+        val node = Json.parseToJsonElement("""{"id":9,"mesh_id":0,"name":"Running agent","branch":"task","provider":"terminal","status":"running"}""").obj()
+        withDesktop({ MockResponse().setResponseCode(404) }) { vm, _ ->
+            compose.setContent { BuildmeshTheme { NodeScreen(node, vm, {}, {}, {}) } }
+            compose.onNodeWithText("Available when idle or waiting").assertIsDisplayed()
+            compose.onNodeWithText("Send reply").assertIsNotEnabled()
+        }
+    }
+
     // The deck's reply chips disable while a send is in flight and retire only
     // on an acceptance, so a transport failure has to reach the card as a
     // failure signal — otherwise it shows "Sending…" with both chips dead

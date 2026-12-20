@@ -39,12 +39,6 @@ import com.journeyapps.barcodescanner.ScanOptions
 import kotlinx.serialization.json.*
 import kotlin.math.roundToInt
 
-/**
- * The app's top-level destinations: peers a person moves between at will, so
- * they are what the bottom bar (or, on a wide window, the rail) offers. A
- * mesh's agents, an agent, Capture and the resource lists are not peers: they
- * are steps inside Meshes, entered by tapping and left with Back.
- */
 private enum class Destination(val label: String, val icon: ImageVector, val screen: String) {
     Agents("Agents", Icons.Default.Hub, "home"),
     Capture("Capture", Icons.Default.Add, "capture"),
