@@ -203,8 +203,7 @@ fn cached_with_identity(
             // `NoCredential` / `Rejected` distinction that the lossy
             // `outcome_from_cached` round-trip cannot preserve. Meter
             // visibility therefore matches a non-coalesced read exactly.
-            let (outcome, usage) = flight.wait();
-            (outcome, usage, now_epoch_secs())
+            flight.wait()
         }
         FlightTicket::Leader(flight) => {
             let guard = LeaderGuard::new(cache, provider_id_static, &identity, flight);
@@ -217,7 +216,7 @@ fn cached_with_identity(
                 result.clone(),
                 read_at,
             );
-            guard.complete((outcome.clone(), result.clone()));
+            guard.complete((outcome.clone(), result.clone(), read_at));
             (outcome, result, read_at)
         }
     };
@@ -818,13 +817,16 @@ mod tests {
             }
         }
         match cache.join_flight(provider_id, &identity) {
-            FlightTicket::Follower(flight) => flight.wait(),
+            FlightTicket::Follower(flight) => {
+                let (outcome, usage, _) = flight.wait();
+                (outcome, usage)
+            }
             FlightTicket::Leader(flight) => {
                 let guard = LeaderGuard::new(cache, provider_id, &identity, flight);
                 let outcome = adapter.fetch(accounts);
                 let usage = outcome.clone().into_usage(provider_id);
                 cache.set(provider_id, identity.clone(), usage.clone(), 0);
-                guard.complete((outcome.clone(), usage.clone()));
+                guard.complete((outcome.clone(), usage.clone(), 0));
                 (outcome, usage)
             }
         }
