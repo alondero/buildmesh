@@ -672,35 +672,48 @@ column, and each part appears only when it has something in it:
 |---|---|
 | **Needs You** | One line for each node that asked a question, wants a permission or waits for input, and each Circuit Run that paused for you. Oldest first. |
 | **Stalled / At risk** | A running node with no activity for 20 minutes (**Quiet**), or one that failed three times in a row (**Error loop**). |
-| **Overview** | Every working node and running Circuit Run with what it is working on and for how long, and the pull requests merged in the last 24 hours. |
-| The stream | The events worth an interruption, oldest at the top. |
+| **Working** | How many nodes and Circuit Runs are working. Select it to list them, with what each last reported and for how long. |
+| The timeline | What every node and Circuit Run reports, oldest at the top. |
 
-The overview sorts merged pull requests by their title: a title that starts
-with `feat` is listed under **Features**, one that starts with `fix` under
-**Fixes**, and the rest under **Also merged**. Select **Overview** to fold it to
-its counts; Relay remembers that.
+Relay remembers whether the working list is open.
 
-Needs You, Stalled and the overview are built from what Buildmesh already
-knows. They do not ask a model anything, so keeping Relay open uses no tokens.
+Relay is built from what Buildmesh already knows. It does not ask a model
+anything, so keeping it open uses no tokens.
 
-### The stream
+### The timeline
 
-The stream lists questions, blocked Circuit Runs, failures, merged pull
-requests, Circuit outcomes, check-ins, and your conversation with Companion.
-Ordinary progress stays in each Mesh's Channel. Rows look the same as in a
-Channel: a merged pull request is a card with a **Merged** mark, a question
-that still waits for you has an amber border and its answers, and a status or
-Circuit Run row starts with its status mark. A row that came from a Mesh
-names it.
+Each row has a time, an icon, the Mesh and node it came from, and what happened.
+The icon says what kind of event it is:
 
-A finished Circuit Run row names the work it ran for, how long it ran and, if
-it failed or was cancelled, the step it stopped at.
+| Icon | Event |
+|---|---|
+| Amber ring with a dot, on an amber row | Something waits for you. It is the mark the sidebar uses for the same node. |
+| Tick | A question that has been answered |
+| Red cross | A node or a Circuit Run failed |
+| Green branch | A pull request was merged |
+| Two arrows | A Circuit Run finished or was cancelled |
+| Lines of text | An update: what an agent found, decided or finished |
+| Arrow | A message from you |
+| Star | Companion |
 
-Use **All**, **Needs You**, **Outcomes** and **Companion** to narrow the
-stream, and the Mesh list on the right of that row to show one Mesh.
+Updates are the longer messages agents write while they work, and shorter ones
+that report a finding. Short notes and status changes stay in each Mesh's
+Channel.
 
-An answered question stays in the stream marked **asked**, without its answer
-buttons, and leaves **Needs You** at once.
+Select a Mesh name to open its Channel, a node name to open the node, and a
+Circuit Run to open it in the Circuits panel. A name that cannot be selected
+belongs to a node that has been closed.
+
+A long message shows its first lines; select it to read the rest. **Full
+messages** opens all of them.
+
+A Circuit Run row names the work it ran for, how long it ran and, if it failed
+or was cancelled, the step it stopped at. Its number is in the tooltip.
+
+Use **Needs you**, **Updates**, **Merged**, **Circuits**, **Failed** and
+**Messages** to choose what the timeline shows. You can select more than one;
+**All** clears the choice. The list on the right of that row shows one Mesh.
+Relay remembers these choices.
 
 While Relay is showing, **Zoom** in the title bar changes the interface text
 size, which is the text Relay draws. **Inspect**, Usage and Notifications open

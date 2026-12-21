@@ -25,6 +25,7 @@ fn transcript() -> TranscriptGlance {
         activity: Vec::new(),
         tool_calls_since_prompt: 0,
         updated_at_ms: Some(6_000),
+        said: Vec::new(),
     }
 }
 

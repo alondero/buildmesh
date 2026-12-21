@@ -1277,9 +1277,10 @@ describe('MeshItem', () => {
       expect(screen.getByText('9').classList.contains('shrink-0')).toBe(true);
     });
 
-    it('says No agents yet for an empty mesh and offers no expand toggle', () => {
+    it('draws an empty mesh as its name alone, with no status line or expand toggle', () => {
       renderMeshItem();
-      expect(screen.getByText('No agents yet')).toBeTruthy();
+      expect(screen.queryByText('No agents yet')).toBeNull();
+      expect(headerEl().querySelector('[data-mesh-status-line]')).toBeNull();
       expect(screen.queryByRole('button', { name: /^(Show|Hide) agents for / })).toBeNull();
     });
 

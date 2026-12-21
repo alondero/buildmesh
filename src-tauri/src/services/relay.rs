@@ -15,6 +15,7 @@ use crate::models::{
     RoomSendFailure, SessionStatus,
 };
 use crate::services::mesh_room::{self, db_error, now_ms, RoomError};
+use crate::services::mesh_room_activity::{is_substantive, run_outcome};
 use crate::services::mesh_room_report::event_of;
 
 #[cfg(test)]
@@ -75,7 +76,8 @@ pub(crate) fn category_of(message: &RoomMessage, awaited_reply: bool) -> Option<
             .is_some_and(|pr| pr.state == RoomPullRequestState::Merged)
             .then_some(RelayCategory::PrMerged),
         RoomEvent::Circuit => Some(RelayCategory::CircuitOutcome),
-        RoomEvent::Transcript => awaited_reply.then_some(RelayCategory::Reply),
+        RoomEvent::Transcript if awaited_reply => Some(RelayCategory::Reply),
+        RoomEvent::Transcript => is_substantive(&message.text).then_some(RelayCategory::Progress),
     }
 }
 
@@ -139,7 +141,8 @@ pub(crate) fn observe(
             .is_some_and(|node_id| waiters.take(node_id, message.at));
     if let Some(category) = category_of(message, awaited) {
         let entry = promoted(mesh_id, message, category);
-        if let Some(stored) = db::record_relay_message(&entry, false).map_err(db_error)? {
+        let replace = category == RelayCategory::CircuitOutcome;
+        if let Some(stored) = db::record_relay_message(&entry, replace).map_err(db_error)? {
             changed.push(stored);
         }
     }
@@ -162,9 +165,10 @@ pub(crate) fn observe_circuit_run(run_id: i64, at: i64) -> Result<Vec<RelayMessa
             id,
             author: "Circuits".to_string(),
             kind: RoomMessageKind::System,
-            text: format!(
-                "Circuit run #{} is paused and waiting for you: {}",
-                run.run_id, run.name
+            text: run_outcome(
+                &run.name,
+                "is paused and waiting for you",
+                run.work.subject(),
             ),
             at: mesh_room_activity_at(&run.updated_at, at),
             node_id: None,
@@ -180,8 +184,10 @@ pub(crate) fn observe_circuit_run(run_id: i64, at: i64) -> Result<Vec<RelayMessa
                 run_id: run.run_id,
                 name: run.name.clone(),
                 state: run.state.clone(),
-                subject: None,
+                subject: run.work.subject().map(str::to_string),
                 last_step: None,
+                node_id: run.work.node_id,
+                node_name: run.work.node_name.clone(),
                 duration_ms: None,
             }),
             action: None,

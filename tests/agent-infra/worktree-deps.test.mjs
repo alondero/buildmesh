@@ -7,6 +7,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cargoSeedHint, linkWorktreeDependencies, mainCheckout, seedCargoTarget, unlinkWorktreeDependencies } from '../../scripts/worktree-deps.mjs';
 
+delete process.env.CARGO_TARGET_DIR;
+
 const harness = fileURLToPath(new URL('../../scripts/harness.mjs', import.meta.url));
 const PACKAGE = '{"type":"module","dependencies":{"example":"1"}}';
 

@@ -444,6 +444,7 @@ fn node_glances() -> [crate::services::node_glance::NodeGlance; 2] {
             ],
             tool_calls_since_prompt: 14,
             updated_at_ms: Some(1_793_793_592_000),
+            said: Vec::new(),
         }),
         transcript_unavailable: None,
     };

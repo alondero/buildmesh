@@ -18,6 +18,8 @@ fn circuit_run(run_id: i64) -> RoomCircuitRun {
         name: "Review".to_string(),
         state: "completed".to_string(),
         subject: None,
+        node_id: None,
+        node_name: None,
         last_step: None,
         duration_ms: None,
     }

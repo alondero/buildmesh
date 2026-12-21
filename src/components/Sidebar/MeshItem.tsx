@@ -565,7 +565,6 @@ function MeshItemView({
   }, [contextMenu, menuGithubUrl, submenuOpen, submenuRef]);
 
   const dotSummary = useMemo(() => {
-    if (members.length === 0) return 'No agents yet';
     const labels = members.map((node) => getNodeStatusConfig(node).label);
     return `${members.length} agent${members.length === 1 ? '' : 's'}: ${labels.join(', ')}`;
   }, [members]);
@@ -693,28 +692,22 @@ function MeshItemView({
               )}
             </div>
             <div className="flex min-w-0 max-w-full flex-[1_1_auto] items-center gap-[2px]">
-              {(members.length === 0 || !expanded) && (
+              {members.length > 0 && !expanded && (
                 <span data-mesh-status-line className="flex min-w-0 items-center gap-1 px-1">
-                  {members.length > 0 ? (
-                    <>
-                      <span role="img" aria-label={dotSummary} className="inline-flex min-w-0 items-center gap-[3px] overflow-hidden">
-                        {members.map((node) => {
-                          const config = getNodeStatusConfig(node, signalCapabilitiesForNode(node, providerList));
-                          return (
-                            <span
-                              key={node.id}
-                              aria-hidden="true"
-                              title={`${node.name} — ${config.title}`}
-                              className={`h-1.5 w-1.5 shrink-0 rounded-full ${config.bgColor}`}
-                            />
-                          );
-                        })}
-                      </span>
-                      <span className="shrink-0 text-micro text-text-muted tabular-nums">{members.length}</span>
-                    </>
-                  ) : (
-                    <span className="min-w-0 truncate text-micro text-text-muted" title="No agents yet">No agents yet</span>
-                  )}
+                  <span role="img" aria-label={dotSummary} className="inline-flex min-w-0 items-center gap-[3px] overflow-hidden">
+                    {members.map((node) => {
+                      const config = getNodeStatusConfig(node, signalCapabilitiesForNode(node, providerList));
+                      return (
+                        <span
+                          key={node.id}
+                          aria-hidden="true"
+                          title={`${node.name} — ${config.title}`}
+                          className={`h-1.5 w-1.5 shrink-0 rounded-full ${config.bgColor}`}
+                        />
+                      );
+                    })}
+                  </span>
+                  <span className="shrink-0 text-micro text-text-muted tabular-nums">{members.length}</span>
                 </span>
               )}
               <div className={`flex min-w-0 items-center justify-end gap-[2px] ${ACTIONS_CLASS}`}>

@@ -1,5 +1,5 @@
 import { formatError } from '../../lib/errorUtils';
-import { enterMesh, focusNode } from '../../lib/navigation';
+import { enterMesh, focusNode, revealRun } from '../../lib/navigation';
 import * as api from '../../lib/tauri/relay';
 import { useAgentNodeStore } from '../../stores/agentNodeStore';
 import { companionRunning, initializeCompanion, useCompanionStore } from '../../stores/companionStore';
@@ -30,6 +30,10 @@ export function openMesh(meshId: number): void {
 
 export function openNode(nodeId: number): boolean {
   return focusNode(nodeId, { view: 'single' });
+}
+
+export function openRun(meshId: number, runId: number): void {
+  revealRun(meshId, runId);
 }
 
 export function backToRelay(): void {

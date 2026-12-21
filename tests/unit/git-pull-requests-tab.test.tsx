@@ -164,6 +164,8 @@ function mockBackend(opts: { open?: GitHubPullRequest[]; closed?: GitHubPullRequ
   });
 }
 
+const SETTLED_PRS = OPEN_PRS.filter((pr) => pr.mergeable !== null);
+
 // Issue #1066 — the merge button renders with the list (inline mergeability,
 // issue #1529 — no second enrichment round-trip). Under full-suite load
 // (160 files concurrent, jsdom), the React scheduler's batching can stretch
@@ -1189,7 +1191,7 @@ describe('GitPullRequestsTab', () => {
   /// mergeability rides inline. Pin the single-call contract so a future
   /// refactor that reintroduces enrichment is caught here.
   it('makes exactly one list call for all visible PRs (issue #1529)', async () => {
-    mockBackend();
+    mockBackend({ open: SETTLED_PRS });
     render(<GitPullRequestsTab />);
 
     // Wait for the list to load.
@@ -1217,7 +1219,7 @@ describe('GitPullRequestsTab', () => {
   /// still with zero enrichment. The Closed view renders from the same
   /// cohesive query — no separate mergeability round-trip.
   it('issues one list call per filter with zero enrichment (issue #1529)', async () => {
-    mockBackend();
+    mockBackend({ open: SETTLED_PRS });
     render(<GitPullRequestsTab />);
 
     await screen.findByText('Add widget');

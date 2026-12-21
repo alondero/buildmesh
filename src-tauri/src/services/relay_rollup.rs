@@ -11,7 +11,7 @@ use crate::models::{
     RollupNode, RollupSignal, RollupWork, RollupWorkKind, RoomEvent, RoomMessage, SessionStatus,
 };
 use crate::services::mesh_room::{db_error, RoomError};
-use crate::services::mesh_room_activity::ledger_timestamp_ms;
+use crate::services::mesh_room_activity::{ledger_timestamp_ms, run_outcome};
 use crate::services::mesh_room_report::{self, event_of};
 
 #[cfg(test)]
@@ -143,6 +143,7 @@ fn needs_you_card(node: &AgentNode, mesh_name: &str, now_ms: i64) -> RollupCard 
         mesh_name: mesh_name.to_string(),
         node_id: Some(node.id),
         node_name: node.name.clone(),
+        run_id: None,
         signal,
         text,
         choices,
@@ -176,7 +177,7 @@ fn run_work(run: &LiveCircuitRun, mesh_name: String, now_ms: i64) -> RollupWork 
         .last_step
         .as_deref()
         .map(|step| format!("at step {}", step.replace('_', " ")));
-    let text = [run.subject.clone(), step]
+    let text = [run.work.subject().map(str::to_string), step]
         .into_iter()
         .flatten()
         .collect::<Vec<_>>()
@@ -221,6 +222,7 @@ fn stalled_card(
         mesh_name: mesh_name.to_string(),
         node_id: Some(node.id),
         node_name: node.name.clone(),
+        run_id: None,
         signal,
         text,
         choices: Vec::new(),
@@ -302,9 +304,10 @@ pub(crate) fn project(
             mesh_id: run.mesh_id,
             mesh_name: name_of(run.mesh_id),
             node_id: None,
-            node_name: format!("Circuit run #{}", run.run_id),
+            node_name: run.name.clone(),
+            run_id: Some(run.run_id),
             signal: RollupSignal::Blocked,
-            text: format!("{} is paused and waiting for you", run.name),
+            text: run_outcome("Paused", "and waiting for you", run.work.subject()),
             choices: Vec::new(),
             since_ms: ledger_timestamp_ms(&run.updated_at).unwrap_or(now_ms),
         });
