@@ -121,7 +121,7 @@ goes to a lower tier's affordance.
 | Surface | At rest | On hover, focus or selection | Tier 1 marks |
 |---|---|---|---|
 | Sidebar node row (one line) | Status glyph, provider mark, name, pin mark when pinned, close control | The Node Glance after a dwell; the context menu | Signal-health badge, lost-session glyph, a Base Ref conflict mark on work ready to land, and the recovery control (Restart, Resume) |
-| Sidebar mesh row (one line when it fits) | Colour pill, name, expand chevron, member status dots with their count while collapsed (or **No agents yet**), an unread dot when the Channel has unread messages; the spawn control where [Sidebar rows](#sidebar-rows) shows it | Channel control, spawn control | A mesh health problem and a failed sync, each with its action |
+| Sidebar mesh row (one line when it fits) | Colour pill, name, expand chevron, member status dots with their count while collapsed, an unread dot when the Channel has unread messages; the spawn control where [Sidebar rows](#sidebar-rows) shows it | Channel control, spawn control | A mesh health problem and a failed sync, each with its action |
 | Title bar (one row) | Wordmark, Relay toggle (or **Back to Relay**), one control naming the current View Mode and scope, the grid filter button, the command field, Inspect, Notifications, the utilities (labelled where the width tier allows, otherwise in More), a mark for a tier 4 risk, window controls | — | The Relay waiting count and the Notifications badge |
 | Node card title bar | Status glyph, name, the controls in [Node card chrome](#node-card-chrome) | Details popover | The outcome chip and signal-health badge |
 | Between the title bar and the workspace | No strip | — | A banner for a tier 1 condition, with its action |
@@ -807,7 +807,9 @@ A mesh header is one line: colour pill, name, expand chevron, then the tier 1
 marks, with the Channel and spawn controls at the trailing edge
 ([ADR 0079](docs/adr/0079-sidebar-mesh-header-is-one-line.md)). The member
 status dots and count are drawn only while the mesh is collapsed; expanded,
-the agent rows below carry the same status. The trailing group moves to a
+the agent rows below carry the same status. A mesh with no agents draws
+neither: the missing chevron says so, and while another mesh has agents the
+dimmed name and the **Inactive meshes** boundary say it too. The trailing group moves to a
 second line only when the name group and it do not fit side by side, so a
 name is clipped only when it is wider than the whole row. The spawn control's
 hover label grows into spare room; `contain: inline-size` on the actions group
