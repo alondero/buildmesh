@@ -131,12 +131,16 @@ function meshTitleEl(): HTMLElement {
   return title as HTMLElement;
 }
 
-function colourSwatch(name = 'my-mesh') {
-  return screen.getByRole('button', { name: `Change mesh colour for ${name}` });
+function colourPill(name = 'my-mesh') {
+  return screen.getByRole('button', {
+    name: `Change mesh colour for ${name} — Enter to open, Space to pick up for reordering`,
+  });
 }
 
-function dragHandle(name = 'my-mesh') {
-  return screen.getByRole('button', { name: `Reorder ${name}` });
+function headerLine(): HTMLElement {
+  const line = meshTitleEl().closest('[data-mesh-header-line]');
+  if (!line) throw new Error('mesh header line not found');
+  return line as HTMLElement;
 }
 
 interface MockObserverRecord {
@@ -342,11 +346,11 @@ describe('MeshItem', () => {
     expect(launchMeshRootActionMock).toHaveBeenCalledWith(mesh, { kind: 'build' });
   });
 
-  it('renders the mesh name with separate recolour and drag controls', () => {
+  it('renders the mesh name with one colour pill that recolours and reorders', () => {
     renderMeshItem();
     expect(screen.getByText('my-mesh')).toBeTruthy();
-    expect(colourSwatch()).toBeTruthy();
-    expect(screen.getByTitle('Drag to reorder my-mesh')).toBeTruthy();
+    expect(colourPill().title).toBe('Drag to reorder my-mesh · click or Enter to change mesh colour');
+    expect(screen.queryByRole('button', { name: 'Reorder my-mesh' })).toBeNull();
   });
 
   it('defers mesh git lookups until the row intersects the viewport', async () => {
@@ -561,27 +565,18 @@ describe('MeshItem', () => {
   // so these assertions pin the class contract that produces the rendered
   // result; `tests/integration/ui-shot-compact-controls.steps.mjs` measures
   // the real bounds in Chromium.
-  it('gives the mesh title, rail controls and the expand toggle a 24px minimum target in both dimensions (#2774)', () => {
-    renderMeshItem();
+  it('gives the mesh title, colour pill and the expand toggle a 24px minimum target in both dimensions (#2774)', () => {
+    renderMeshItem({ nodeClusters: [loneCluster(makeNode())] });
     const title = meshTitleEl();
     const titleClasses = title.className.split(/\s+/);
     expect(titleClasses).toContain('min-h-[24px]');
     expect(titleClasses).toContain('min-w-[24px]');
 
-    for (const control of [colourSwatch(), dragHandle()]) {
+    for (const control of [colourPill(), screen.getByRole('button', { name: 'Show agents for my-mesh' })]) {
       const classes = control.className.split(/\s+/);
       expect(classes).toContain('min-h-[24px]');
       expect(classes).toContain('min-w-[24px]');
     }
-
-    const expand = screen.getByRole('button', { name: 'Show agents for my-mesh' });
-    const expandClasses = expand.className.split(/\s+/);
-    expect(expandClasses).toContain('min-h-[24px]');
-    expect(expandClasses).toContain('min-w-[24px]');
-
-    // The two adjacent hit areas are separated, not one pixel apart.
-    expect(expandClasses).toContain('mt-1');
-    expect(expandClasses).not.toContain('mt-px');
 
     // The name keeps its ellipsis: a flex button does not truncate its own
     // text, so the name lives in a block child with `min-w-0`.
@@ -913,9 +908,9 @@ describe('MeshItem', () => {
     expect(channelIcon()?.classList.contains('opacity-0')).toBe(false);
   });
 
-  it('keeps the reorder handle visible at rest', () => {
+  it('keeps the colour pill visible at rest', () => {
     renderMeshItem();
-    expect(dragHandle().classList.contains('opacity-0')).toBe(false);
+    expect(colourPill().classList.contains('opacity-0')).toBe(false);
   });
 
   it('hides the behind-count badge when the branch is up to date', async () => {
@@ -1208,7 +1203,7 @@ describe('MeshItem', () => {
     expect(screen.getByLabelText(/^Sync failed for /)).toBeTruthy();
   });
 
-  describe('card header, dots line and rail controls', () => {
+  describe('card header, dots line and colour pill', () => {
     it('renders the mesh name with dots and a count, and no textual status labels', () => {
       renderMeshItem({ nodeClusters: [loneCluster(makeNode())] });
       expect(screen.getByText('my-mesh')).toBeTruthy();
@@ -1224,7 +1219,7 @@ describe('MeshItem', () => {
       expect(screen.getByText('1')).toBeTruthy();
     });
 
-    it('starts collapsed for quiet meshes and expands via the dots line', async () => {
+    it('starts collapsed for quiet meshes and expands via the chevron', async () => {
       renderMeshItem({ nodeClusters: [loneCluster(makeNode({ status: 'idle' }))] });
       expect(screen.queryByText('node-a')).toBeNull();
       await userEvent.click(screen.getByRole('button', { name: 'Show agents for my-mesh' }));
@@ -1238,69 +1233,172 @@ describe('MeshItem', () => {
       expect(screen.getByText('node-b')).toBeTruthy();
     });
 
-    it('separates the colour swatch from the sortable drag grip', () => {
-      renderMeshItem();
-      const swatch = colourSwatch();
-      const grip = dragHandle();
+    it('draws a one-line header for an expanded mesh: no dots, no count', async () => {
+      renderMeshItem({ nodeClusters: [loneCluster(makeNode())] });
+      expect(screen.getByRole('img', { name: '1 agent: Running' })).toBeTruthy();
 
-      expect(swatch).not.toBe(grip);
-      expect(swatch.title).toBe('Change mesh colour for my-mesh');
-      expect(swatch.getAttribute('aria-roledescription')).toBeNull();
-      expect(swatch.getAttribute('aria-describedby')).toBeNull();
-      expect(swatch.getAttribute('aria-pressed')).toBeNull();
+      await userEvent.click(screen.getByRole('button', { name: 'Show agents for my-mesh' }));
 
-      expect(grip.title).toBe('Drag to reorder my-mesh');
-      expect(grip.getAttribute('aria-roledescription')).toBe('sortable');
-      expect(grip.getAttribute('aria-describedby')).toBeTruthy();
+      expect(screen.getByText('node-a')).toBeTruthy();
+      expect(screen.queryByRole('img', { name: '1 agent: Running' })).toBeNull();
+      expect(headerEl().querySelector('[data-mesh-status-line]')).toBeNull();
+      expect(headerLine().contains(screen.getByRole('button', { name: 'Hide agents for my-mesh' }))).toBe(true);
+
+      await userEvent.click(screen.getByRole('button', { name: 'Hide agents for my-mesh' }));
+      expect(screen.getByRole('img', { name: '1 agent: Running' })).toBeTruthy();
     });
 
-    it('keeps the header out of the tab order and announces only the grip as sortable', () => {
+    it('says No agents yet for an empty mesh and offers no expand toggle', () => {
+      renderMeshItem();
+      expect(screen.getByText('No agents yet')).toBeTruthy();
+      expect(screen.queryByRole('button', { name: /^(Show|Hide) agents for / })).toBeNull();
+    });
+
+    it('puts the health badge, sync retry, Channel and spawn controls on the name line', async () => {
+      vi.mocked(invoke).mockImplementation((cmd: string) =>
+        cmd === 'get_mesh_health'
+          ? Promise.resolve({
+              is_dirty: false,
+              is_drifted: true,
+              unpushed_ahead: 0,
+              base_branch_holder: null,
+              local_base_branch: 'main',
+              current_branch: 'feature/x',
+              current_short_sha: 'abc1234',
+              authenticated: false,
+            })
+          : Promise.resolve(cmd === 'get_github_url_for_mesh' ? null : {}),
+      );
       renderMeshItem({ nodeClusters: [loneCluster(makeNode())] });
-      const grip = dragHandle();
-      expect(grip.getAttribute('aria-roledescription')).toBe('sortable');
-      expect(colourSwatch().getAttribute('aria-roledescription')).toBeNull();
+      await act(async () => {
+        await emit('mesh-sync-warning', {
+          node_id: 10,
+          mesh_path: MESH.path,
+          outcome: 'fetch_failed',
+          new_commits: null,
+          pr_number: null,
+          head_ref: null,
+          expected_sha: null,
+          actual_sha: null,
+          fallback_base_ref: null,
+          head_repo_owner: null,
+          head_repo_clone_url: null,
+          message: 'fetch failed: network down',
+        });
+      });
+
+      const line = headerLine();
+      expect(line.contains(await screen.findByLabelText(/^Mesh health issue/))).toBe(true);
+      expect(line.contains(await screen.findByLabelText(/^Sync failed for /))).toBe(true);
+      expect(line.contains(screen.getByRole('button', { name: 'Open the Channel for my-mesh' }))).toBe(true);
+      expect(line.contains(screen.getByTestId('spawn-default'))).toBe(true);
+      expect(line.contains(screen.getByRole('button', { name: 'Show agents for my-mesh' }))).toBe(true);
+    });
+
+    it('keeps the spawn pair at the 24px compact size and out of the wrap decision', () => {
+      renderMeshItem();
+      for (const control of [screen.getByTestId('spawn-default'), screen.getByTestId('spawn-dropdown-toggle')]) {
+        const classes = control.className.split(/\s+/);
+        expect(classes).toContain('h-[24px]');
+        expect(classes.some((name) => name === 'min-w-[24px]' || name === 'w-[24px]')).toBe(true);
+      }
+      const actions = screen.getByTestId('spawn-default').closest('.contain-inline-size');
+      expect(actions?.classList.contains('flex-[1_0_77px]')).toBe(true);
+      expect(headerLine().classList.contains('flex-wrap')).toBe(true);
+    });
+
+    it('makes the colour pill both picker and reorder handle', () => {
+      renderMeshItem();
+      const pill = colourPill();
+      expect(pill.title).toBe('Drag to reorder my-mesh · click or Enter to change mesh colour');
+      expect(pill.getAttribute('aria-roledescription')).toBe('sortable');
+      expect(pill.getAttribute('aria-describedby')).toBeTruthy();
+    });
+
+    it('widens the pill and reveals grip dots on hover and keyboard focus', () => {
+      renderMeshItem();
+      const pill = colourPill();
+      expect(pill.classList.contains('cursor-grab')).toBe(true);
+
+      const swatch = pill.querySelector('[data-mesh-colour-pill]');
+      expect(swatch?.classList.contains('w-[4px]')).toBe(true);
+      expect(swatch?.classList.contains('group-hover/pill:w-[10px]')).toBe(true);
+      expect(swatch?.classList.contains('group-focus-visible/pill:w-[10px]')).toBe(true);
+
+      const grip = pill.querySelector('svg');
+      expect(grip?.querySelectorAll('circle')).toHaveLength(6);
+      expect(grip?.classList.contains('opacity-0')).toBe(true);
+      expect(grip?.classList.contains('group-hover/pill:opacity-100')).toBe(true);
+      expect(grip?.classList.contains('group-focus-visible/pill:opacity-100')).toBe(true);
+    });
+
+    it('keeps the header out of the tab order and announces the pill as sortable', () => {
+      renderMeshItem({ nodeClusters: [loneCluster(makeNode())] });
+      const pill = colourPill();
+      expect(pill.getAttribute('aria-roledescription')).toBe('sortable');
       // The header is a plain clickable div, not a widget: no role would
       // make the buttons nested inside it invalid descendants. It also
       // carries no tabindex — issue #2464 removed the old `tabIndex={-1}`,
       // which made the header a focusable-but-inert stop (Enter and Space
       // on it had no effect). The mesh title is the row's select control.
-      const header = grip.closest('[data-mesh-card]')?.firstElementChild;
+      const header = pill.closest('[data-mesh-card]')?.firstElementChild;
       expect(header?.getAttribute('tabindex')).toBeNull();
       expect(header?.getAttribute('role')).toBeNull();
     });
 
-    it('opens the picker when the colour swatch is clicked', () => {
+    it('opens the picker on a mouse press-and-release in place', () => {
       renderMeshItem();
-      fireEvent.click(colourSwatch(), { detail: 1 });
+      const pill = colourPill();
+      fireEvent.pointerDown(pill, { clientX: 10, clientY: 10 });
+      fireEvent.click(pill, { clientX: 10, clientY: 10, detail: 1 });
       expect(screen.getByText('Colour for my-mesh')).toBeTruthy();
     });
 
-    it('opens the picker from the colour swatch keyboard activation without arming reorder', async () => {
+    it('swallows the trailing click after the pointer travelled (a drag ran)', () => {
       renderMeshItem();
-      const swatch = colourSwatch();
-      swatch.focus();
-      await userEvent.keyboard('{Enter}');
-
-      expect(screen.getByText('Colour for my-mesh')).toBeTruthy();
-      expect(dragHandle().getAttribute('aria-pressed')).not.toBe('true');
-    });
-
-    it('keeps the picker closed through a travelled press and trailing click on the drag grip', () => {
-      renderMeshItem();
-      const grip = dragHandle();
-      fireEvent.pointerDown(grip, { clientX: 10, clientY: 10 });
-      fireEvent.pointerUp(grip, { clientX: 60, clientY: 10 });
-      fireEvent.click(grip, { clientX: 60, clientY: 10, detail: 1 });
+      const pill = colourPill();
+      fireEvent.pointerDown(pill, { clientX: 10, clientY: 10 });
+      fireEvent.click(pill, { clientX: 60, clientY: 10, detail: 1 });
       expect(screen.queryByText('Colour for my-mesh')).toBeNull();
     });
 
-    it('does not select the mesh when the drag grip is clicked', () => {
+    it('does not open the picker after a real drag sequence ending on the pill', () => {
+      renderMeshItem();
+      const pill = colourPill();
+      fireEvent.pointerDown(pill, { clientX: 10, clientY: 10 });
+      fireEvent.pointerUp(pill, { clientX: 60, clientY: 10 });
+      fireEvent.click(pill, { clientX: 60, clientY: 10, detail: 1 });
+      expect(screen.queryByText('Colour for my-mesh')).toBeNull();
+    });
+
+    it('does not select the mesh on the trailing click of a travelled press', () => {
       const { props } = renderMeshItem();
-      fireEvent.click(dragHandle(), { detail: 1 });
+      const pill = colourPill();
+      fireEvent.pointerDown(pill, { clientX: 10, clientY: 10 });
+      fireEvent.click(pill, { clientX: 60, clientY: 10, detail: 1 });
       expect(props.onSelectMesh).not.toHaveBeenCalled();
     });
 
-    it('leaves Space on the drag grip to the reorder sensor and does not open the picker', async () => {
+    it('opens the picker on AT activation even after an off-target travelled press', () => {
+      renderMeshItem();
+      const pill = colourPill();
+      fireEvent.pointerDown(pill, { clientX: 100, clientY: 100 });
+      fireEvent.pointerUp(document.body, { clientX: 400, clientY: 100 });
+      expect(screen.queryByText('Colour for my-mesh')).toBeNull();
+      fireEvent.click(pill, { detail: 0 });
+      expect(screen.getByText('Colour for my-mesh')).toBeTruthy();
+    });
+
+    it('splits Enter (open the picker) from Space (dnd-kit pickup) on the pill', () => {
+      renderMeshItem();
+      const pill = colourPill();
+
+      fireEvent.keyDown(pill, { key: 'Enter', code: 'Enter' });
+      expect(screen.getByText('Colour for my-mesh')).toBeTruthy();
+      expect(pill.getAttribute('aria-pressed')).not.toBe('true');
+    });
+
+    it('leaves Space to the reorder sensor and does not open the picker', async () => {
       // The keyboard-drag sequence itself (pickup → ArrowDown → drop) is
       // covered in the `keyboard drag handle a11y` suite below, which
       // mounts the multi-row harness the sensor needs an `over` target
@@ -1308,10 +1406,10 @@ describe('MeshItem', () => {
       // "open the picker", otherwise a keyboard user reordering a mesh
       // gets a modal in the face.
       const { props } = renderMeshItem();
-      const grip = dragHandle();
+      const pill = colourPill();
 
-      fireEvent.keyDown(grip, { key: ' ', code: 'Space' });
-      expect(grip.getAttribute('aria-pressed')).toBe('true');
+      fireEvent.keyDown(pill, { key: ' ', code: 'Space' });
+      expect(pill.getAttribute('aria-pressed')).toBe('true');
       await waitFor(() => expect(screen.queryByText('Colour for my-mesh')).toBeNull());
       // A pickup must not select the mesh either.
       expect(props.onSelectMesh).not.toHaveBeenCalled();
@@ -1324,7 +1422,7 @@ describe('MeshItem', () => {
       // breaking later tests in this file that tab between controls.
       await new Promise((r) => setTimeout(r, 0));
       fireEvent.keyDown(document, { key: 'Escape', code: 'Escape' });
-      expect(grip.getAttribute('aria-pressed')).not.toBe('true');
+      expect(pill.getAttribute('aria-pressed')).not.toBe('true');
     });
 
     it('expands when heat arrives after mount, but yields to a manual collapse', async () => {
@@ -1856,11 +1954,9 @@ describe('MeshItem', () => {
       expect(header.getAttribute('role')).toBeNull();
     });
 
-    it('is reached by Tab after the colour swatch and drag grip', async () => {
+    it('is reached by Tab right after the colour pill', async () => {
       renderMeshItem();
-      colourSwatch().focus();
-      await userEvent.tab();
-      expect(document.activeElement).toBe(dragHandle());
+      colourPill().focus();
       await userEvent.tab();
       expect(document.activeElement).toBe(meshTitleEl());
     });
@@ -1901,8 +1997,7 @@ describe('MeshItem', () => {
       renderMeshItem({ nodeClusters: [loneCluster(makeNode())] });
       const title = meshTitleEl();
       // Each secondary action stays a separate button rather than a mode
-      expect(colourSwatch()).not.toBe(title);
-      expect(dragHandle()).not.toBe(title);
+      expect(colourPill()).not.toBe(title);
       expect(screen.getByRole('button', { name: 'Show agents for my-mesh' })).not.toBe(title);
     });
 
@@ -1923,7 +2018,9 @@ describe('MeshItem — keyboard drag handle a11y (issue #727)', () => {
   const MESH_C: Mesh = { ...MESH, id: 3, name: 'mesh-c' };
 
   function handleFor(name: string) {
-    return screen.getByRole('button', { name: `Reorder ${name}` });
+    return screen.getByRole('button', {
+      name: `Change mesh colour for ${name} — Enter to open, Space to pick up for reordering`,
+    });
   }
 
   /**
@@ -2059,14 +2156,12 @@ describe('MeshItem — keyboard drag handle a11y (issue #727)', () => {
     expect(onReorder).toHaveBeenCalledWith([2, 1, 3]);
   });
 
-  it('opens the colour picker from the separate swatch without picking the row up', async () => {
-    // where a pickup WOULD have an `over` target to move to.
+  it('opens the colour picker on Enter without picking the row up', async () => {
     render(<SidebarHarness onReorder={() => {}} />);
     const handle = handleFor('mesh-a');
-    const swatch = screen.getByRole('button', { name: 'Change mesh colour for mesh-a' });
-    swatch.focus();
+    handle.focus();
 
-    await userEvent.keyboard('{Enter}');
+    fireEvent.keyDown(handle, { key: 'Enter', code: 'Enter' });
 
     expect(screen.getByText('Colour for mesh-a')).toBeTruthy();
     expect(handle.getAttribute('aria-pressed')).not.toBe('true');

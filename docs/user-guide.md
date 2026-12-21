@@ -1114,11 +1114,11 @@ On narrow windows, terminal cards keep a readable width and the grid scrolls
 within the workspace. Selecting an offscreen card brings it into view. The
 sidebar and inspector yield space to keep the workspace available.
 
-Each mesh is a card. The card's left rail has two separate controls: the colour
-swatch changes the mesh colour, and the dotted grip below it reorders the mesh.
-From the keyboard, activate the swatch with <kbd>Enter</kbd> or <kbd>Space</kbd>
-to open the colour picker. On the grip, <kbd>Space</kbd> or <kbd>Enter</kbd>
-picks the card up, the arrow keys move it, the same key drops it, and
+Each mesh is a card. The colour pill at the left of the card's header does two
+jobs: click it to change the mesh colour, or drag it to reorder the mesh. When
+you point at it, it widens and shows grip dots. From the keyboard,
+<kbd>Enter</kbd> on the pill opens the colour picker. <kbd>Space</kbd> picks
+the card up, the arrow keys move it, <kbd>Space</kbd> drops it, and
 <kbd>Escape</kbd> cancels the move.
 
 The mesh name is the card's select control: <kbd>Tab</kbd> reaches it and
@@ -1128,13 +1128,17 @@ current one for screen readers. Right-clicking a card and closing its menu with
 <kbd>Escape</kbd> puts focus back on the mesh name, so the keyboard can carry on
 from there.
 
-Under the mesh name, a row of status dots summarises the mesh's agents — one dot
+Click the chevron beside the mesh name to expand or collapse the mesh's agents.
+While a mesh is collapsed, a row of status dots summarises its agents — one dot
 per agent, coloured by that agent's status, with the count beside it. There are
-no text status labels. Click that line to expand or collapse the mesh's agents;
-a mesh holding an agent that needs your attention or has errored starts
-expanded, so a mesh asking for you is never buried behind a click.
+no text status labels. An expanded mesh shows the agents themselves, so the
+dots are hidden. A mesh holding an agent that needs your attention or has
+errored starts expanded, so a mesh asking for you is never buried behind a
+click.
 
-The rest of the header carries the badges: `!` when the mesh has drifted or its
+The header is one line where the sidebar is wide enough; the Channel and spawn
+buttons move to a second line when the name needs the room. Beside the name it
+carries the badges: `!` when the mesh has drifted or its
 base branch is held hostage (click it to open the Worktree Manager), and a sync
 icon only when a sync from upstream has failed — click it to retry. Hover the
 mesh name to see how many commits the branch is behind upstream. Click the spawn button to

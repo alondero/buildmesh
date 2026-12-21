@@ -5,7 +5,7 @@ import { CSS } from '@dnd-kit/utilities';
 import { openUrl } from '@tauri-apps/plugin-opener';
 import { useMeshStore } from '../../stores/meshStore';
 import { useAgentNodeStore } from '../../stores/agentNodeStore';
-import { getMeshColor } from '../../lib/meshColors';
+import { getMeshColor, swatchInk } from '../../lib/meshColors';
 import { enterMesh } from '../../lib/navigation';
 import { PROBE_TAB_DEFINITIONS } from '../../lib/probeContext';
 import { LayoutGridIcon } from '../Probe/probeIcons';
@@ -76,6 +76,9 @@ function buildDriftTooltip(health: MeshHealth): string {
   }
   return lines.join('\n');
 }
+
+const PILL_CLICK_TRAVEL_PX = 5;
+const ACTIONS_CLASS = 'flex-[1_0_77px] contain-inline-size';
 
 interface MeshItemProps {
   mesh: Mesh;
@@ -187,6 +190,24 @@ function MeshItemView({
   } = useSortable({ id: mesh.id });
   const meshColor = useMemo(() => getMeshColor(mesh.id, mesh.color), [mesh.id, mesh.color]);
   const [recolorOpen, setRecolorOpen] = useState(false);
+  const pressPos = useRef<{ x: number; y: number } | null>(null);
+  const handlePillClick = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    const start = pressPos.current;
+    pressPos.current = null;
+    const travelled = e.detail !== 0 && start !== null
+      && Math.hypot(e.clientX - start.x, e.clientY - start.y) > PILL_CLICK_TRAVEL_PX;
+    if (!travelled) setRecolorOpen(true);
+  };
+  const handlePillKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      e.stopPropagation();
+      setRecolorOpen(true);
+      return;
+    }
+    listeners?.onKeyDown?.(e);
+  };
   const cardRef = useRef<HTMLDivElement | null>(null);
   const cardVisible = useElementVisibility(cardRef);
   const setCardRef = useCallback((element: HTMLDivElement | null) => {
@@ -564,16 +585,6 @@ function MeshItemView({
       data-mesh-card={mesh.id}
       className={`mb-1.5 rounded-lg border bg-bg-card/60 ${drifted ? 'border-status-warning/40' : 'border-border-subtle'}`}
     >
-      {/* Two-line header. Line 1 is identity + actions; line 2 is status
-          (dots + count, no textual labels) and doubles as the expand toggle,
-          so no chevron takes up horizontal space. */}
-      {/* Header is a plain clickable container like the pre-merge row
-          (issue #735) and it carries no role, so the bar/dots/drift/sync/
-          spawn buttons nested inside are valid interactive descendants.
-          Issue #2464 — it also carries no tabindex: the old `tabIndex={-1}`
-          made the header a focusable-but-inert stop (Enter and Space on it
-          had no effect), and the keyboard-selectable control is the mesh
-          title below. */}
       <div
         onClick={() => onSelectMesh(mesh.id)}
         onContextMenu={(e) => {
@@ -582,60 +593,50 @@ function MeshItemView({
           setMenuGithubUrl(githubUrl);
           setContextMenu({ x: e.clientX, y: e.clientY });
         }}
-        className={`group/mesh rounded-lg px-1.5 pt-1.5 pb-1 cursor-pointer transition-colors ${
+        className={`group/mesh rounded-lg p-1 cursor-pointer transition-colors ${
           isSelected ? 'bg-bg-card' : 'hover:bg-bg-card-hover/60'
         }`}
       >
-        <div className="flex items-stretch gap-2">
-          <div className="flex w-[24px] shrink-0 flex-col items-center justify-center gap-1 self-stretch py-0.5">
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                setRecolorOpen(true);
-              }}
-              title={`Change mesh colour for ${mesh.name}`}
-              aria-label={`Change mesh colour for ${mesh.name}`}
-              className="grid min-h-[24px] min-w-[24px] place-items-center rounded-md p-0 hover:bg-bg-card-hover"
+        <div className="flex items-stretch gap-[2px]">
+          <button
+            type="button"
+            {...attributes}
+            {...listeners}
+            onPointerDown={(e) => {
+              listeners?.onPointerDown?.(e);
+              pressPos.current = { x: e.clientX, y: e.clientY };
+            }}
+            onKeyDown={handlePillKeyDown}
+            onClick={handlePillClick}
+            title={`Drag to reorder ${mesh.name} · click or Enter to change mesh colour`}
+            aria-label={`Change mesh colour for ${mesh.name} — Enter to open, Space to pick up for reordering`}
+            aria-roledescription="sortable"
+            className="group/pill flex min-h-[24px] min-w-[24px] shrink-0 cursor-grab items-stretch justify-center self-stretch rounded-md p-0 hover:bg-bg-card-hover active:cursor-grabbing"
+          >
+            <span
+              data-mesh-colour-pill
+              aria-hidden="true"
+              style={{ backgroundColor: meshColor.hex, color: swatchInk(meshColor.hex) }}
+              className={`my-1 grid min-h-[16px] w-[4px] place-items-center overflow-hidden rounded-pill transition-[width] group-hover/pill:w-[10px] group-focus-visible/pill:w-[10px] ${dimmed ? 'opacity-40' : ''}`}
             >
-              <span
-                aria-hidden="true"
-                style={{ backgroundColor: meshColor.hex }}
-                className={`h-[18px] w-[6px] rounded-sm border border-border-strong ${dimmed ? 'opacity-40' : ''}`}
-              />
-            </button>
-            <button
-              type="button"
-              {...attributes}
-              {...listeners}
-              onClick={(e) => e.stopPropagation()}
-              title={`Drag to reorder ${mesh.name}`}
-              aria-label={`Reorder ${mesh.name}`}
-              aria-roledescription="sortable"
-              className="grid min-h-[24px] min-w-[24px] cursor-grab place-items-center rounded-md p-0 text-text-muted hover:bg-bg-card-hover hover:text-text-secondary active:cursor-grabbing"
-            >
-              <svg aria-hidden="true" width="10" height="16" viewBox="0 0 10 16" fill="currentColor">
-                <circle cx="2.5" cy="2.5" r="1.25" />
-                <circle cx="7.5" cy="2.5" r="1.25" />
-                <circle cx="2.5" cy="8" r="1.25" />
-                <circle cx="7.5" cy="8" r="1.25" />
-                <circle cx="2.5" cy="13.5" r="1.25" />
-                <circle cx="7.5" cy="13.5" r="1.25" />
+              <svg
+                width="6"
+                height="12"
+                viewBox="0 0 6 12"
+                fill="currentColor"
+                className="shrink-0 opacity-0 transition-opacity group-hover/pill:opacity-100 group-focus-visible/pill:opacity-100"
+              >
+                <circle cx="1.5" cy="2" r="1" />
+                <circle cx="4.5" cy="2" r="1" />
+                <circle cx="1.5" cy="6" r="1" />
+                <circle cx="4.5" cy="6" r="1" />
+                <circle cx="1.5" cy="10" r="1" />
+                <circle cx="4.5" cy="10" r="1" />
               </svg>
-            </button>
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2">
-              {/* Issue #2464 — the mesh title IS the row's select control.
-                  It used to be a non-focusable span, so the row had no
-                  keyboard-reachable way to invoke `onSelectMesh`: Tab
-                  visited the bar, the badges and the spawn button and
-                  skipped selection entirely. As a button it takes focus in
-                  the Tab order, activates on Enter and Space, and carries
-                  `aria-current` while its mesh is the selected one.
-                  `stopPropagation` keeps the header's own click handler
-                  from selecting the mesh a second time. The `id` stays the
-                  context menu's `aria-labelledby` anchor. */}
+            </span>
+          </button>
+          <div data-mesh-header-line className="flex min-w-0 flex-1 flex-wrap items-center gap-x-[2px]">
+            <div className="flex min-w-0 max-w-full items-center gap-[2px]">
               <button
                 type="button"
                 id={`mesh-item-name-${mesh.id}`}
@@ -643,28 +644,33 @@ function MeshItemView({
                 onClick={(e) => { e.stopPropagation(); onSelectMesh(mesh.id); }}
                 title={behind > 0 ? `${mesh.name} — ${behind} ${behind === 1 ? 'commit' : 'commits'} behind upstream` : mesh.name}
                 aria-current={isSelected ? 'true' : undefined}
-                // Issue #2774 — this button IS the row's select control, so it
-                // carries the desktop 24x24 CSS-pixel minimum hit area in
-                // BOTH dimensions. `text-label` is 13px at 1.45 line-height
-                // (18.85px), so the old inline button was 18.84px high and
-                // easy to miss. The name moved into a span because a flex
-                // button does not `truncate` its own text: the ellipsis needs
-                // a block child with `min-w-0` inside the button's content
-                // box. The hover wash stays on the header row, so hovering
-                // the title leaves the selected fill in place.
-                className={`flex min-h-[24px] min-w-[24px] flex-1 items-center text-left cursor-pointer font-sans font-semibold text-label ${dimmed ? 'text-text-muted' : 'text-text-primary'}`}
+                className={`flex min-h-[24px] min-w-[24px] items-center text-left cursor-pointer font-sans font-semibold text-label ${dimmed ? 'text-text-muted' : 'text-text-primary'}`}
               >
                 <span className="min-w-0 truncate">{mesh.name}</span>
               </button>
+              {members.length > 0 && (
+                <button
+                  type="button"
+                  onClick={(e) => { e.stopPropagation(); toggleExpanded(); }}
+                  aria-expanded={expanded}
+                  aria-label={expanded ? `Hide agents for ${mesh.name}` : `Show agents for ${mesh.name}`}
+                  title={expanded ? `Hide agents for ${mesh.name}` : `Show agents for ${mesh.name}`}
+                  className="grid min-h-[24px] min-w-[24px] shrink-0 place-items-center rounded-md text-text-secondary hover:bg-bg-card-hover hover:text-text-primary"
+                >
+                  <svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="none" className={`transition-transform ${expanded ? '' : '-rotate-90'}`}>
+                    <path d="M2.5 4.5 6 8l3.5-3.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                </button>
+              )}
               {drifted && (
                 <button
                   type="button"
                   onClick={(e) => { e.stopPropagation(); onOpenWorktreesProbe(mesh.id); }}
                   title={buildDriftTooltip(health!)}
                   aria-label={`Mesh health issue for ${mesh.name}`}
-                  className="text-micro font-bold text-status-warning bg-status-warning/15 hover:bg-status-warning/30 rounded-md px-1.5 leading-[18px] transition-colors shrink-0"
+                  className="grid min-h-[24px] min-w-[24px] shrink-0 place-items-center rounded-md hover:bg-bg-card-hover"
                 >
-                  !
+                  <span aria-hidden="true" className="rounded-md bg-status-warning/15 px-1.5 text-micro font-bold leading-[18px] text-status-warning">!</span>
                 </button>
               )}
               {syncFailed && (
@@ -674,7 +680,7 @@ function MeshItemView({
                   disabled={syncing}
                   title="Last sync from upstream failed — click to retry."
                   aria-label={`Sync failed for ${mesh.name} — click to retry`}
-                  className="text-status-error hover:text-text-primary transition-colors shrink-0 disabled:opacity-50"
+                  className="grid min-h-[24px] min-w-[24px] shrink-0 place-items-center rounded-md text-status-error transition-colors hover:bg-bg-card-hover hover:text-text-primary disabled:opacity-50"
                 >
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={syncing ? 'animate-spin' : ''}>
                     <polyline points="23 4 23 10 17 10" />
@@ -685,70 +691,57 @@ function MeshItemView({
                 </button>
               )}
             </div>
-            {/* Status subtitle: smaller dots + count, and the whole line
-                toggles expansion. */}
-            <button
-              type="button"
-              onClick={(e) => { e.stopPropagation(); toggleExpanded(); }}
-              aria-expanded={expanded}
-              aria-label={expanded ? `Hide agents for ${mesh.name}` : `Show agents for ${mesh.name}`}
-              title={expanded ? `Hide agents for ${mesh.name}` : `Show agents for ${mesh.name}`}
-              // Issue #2774 — the expansion toggle is a compact desktop
-              // control, so it carries the same 24x24 CSS-pixel minimum as
-              // the title above it. `text-micro` is 10px at 1.4 line-height
-              // (14px) plus the two 1px paddings = 16px high, which is why
-              // it was easy to activate by accident. `mt-1` (4px) replaces
-              // the old `mt-px`, so the two adjacent hit areas are visibly
-              // separated rather than one pixel apart.
-              className="mt-1 flex min-h-[24px] min-w-[24px] w-full items-center gap-1 rounded-md pr-1 text-left hover:bg-bg-card-hover/60 transition-colors"
-            >
-              {members.length > 0 ? (
-                <span role="img" aria-label={dotSummary} className="inline-flex items-center gap-[3px]">
-                  {members.map((node) => {
-                    const config = getNodeStatusConfig(node, signalCapabilitiesForNode(node, providerList));
-                    return (
-                      <span
-                        key={node.id}
-                        aria-hidden="true"
-                        title={`${node.name} — ${config.title}`}
-                        className={`h-1.5 w-1.5 rounded-full ${config.bgColor}`}
-                      />
-                    );
-                  })}
+            <div className="flex min-w-0 max-w-full flex-[1_1_auto] items-center gap-[2px]">
+              {(members.length === 0 || !expanded) && (
+                <span data-mesh-status-line className="flex min-w-0 items-center gap-1 overflow-hidden px-1">
+                  {members.length > 0 ? (
+                    <>
+                      <span role="img" aria-label={dotSummary} className="inline-flex shrink-0 items-center gap-[3px]">
+                        {members.map((node) => {
+                          const config = getNodeStatusConfig(node, signalCapabilitiesForNode(node, providerList));
+                          return (
+                            <span
+                              key={node.id}
+                              aria-hidden="true"
+                              title={`${node.name} — ${config.title}`}
+                              className={`h-1.5 w-1.5 rounded-full ${config.bgColor}`}
+                            />
+                          );
+                        })}
+                      </span>
+                      <span className="text-micro text-text-muted tabular-nums">{members.length}</span>
+                    </>
+                  ) : (
+                    <span className="min-w-0 truncate text-micro text-text-muted" title="No agents yet">No agents yet</span>
+                  )}
                 </span>
-              ) : (
-                <span className="min-w-0 truncate text-micro text-text-muted" title="No agents yet">No agents yet</span>
               )}
-              {members.length > 0 && (
-                <span className="text-micro text-text-muted tabular-nums">{members.length}</span>
-              )}
-              <span aria-hidden="true" className={`inline-block shrink-0 text-micro text-text-muted transition-transform ${expanded ? 'rotate-90' : ''}`}>▸</span>
-            </button>
-          </div>
-          <div className="flex min-w-0 max-w-1/2 shrink-0 flex-col items-end justify-center">
-            <button type="button" title={channelLabel} aria-label={channelLabel}
-              aria-pressed={chatActive}
-              onClick={e => { e.stopPropagation(); enterMesh(mesh.id, { view: 'chat' }); }}
-              className={`relative grid min-h-[24px] min-w-[24px] shrink-0 place-items-center rounded-md hover:bg-bg-card-hover hover:text-text-primary ${chatActive ? 'bg-bg-card-hover text-text-primary' : 'text-text-secondary'}`}>
-              <svg aria-hidden width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"
-                className={isSelected ? '' : 'opacity-0 transition-opacity group-hover/mesh:opacity-100 group-focus-within/mesh:opacity-100'}>
-                <path d="M20 15a3 3 0 0 1-3 3H9l-5 3V6a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3z" /><path d="M8 8h8M8 12h6" />
-              </svg>
-              {!chatActive && unreadChat > 0 && <span data-testid={`mesh-chat-unread-${mesh.id}`} title={`${unreadChat} new in the Channel`} aria-hidden="true"
-                className="absolute right-0.5 top-0.5 h-[6px] w-[6px] rounded-pill bg-text-secondary" />}
-            </button>
-            <div className={isSelected || noMeshSelected || members.length === 0 || isDropdownOpen || isSpawning
-              ? 'min-w-0 max-w-full'
-              : 'min-w-0 max-w-full opacity-0 transition-opacity group-hover/mesh:opacity-100 focus-within:opacity-100'}>
-              <NodeCreationForm
-                mesh={mesh}
-                isDropdownOpen={isDropdownOpen}
-                isSpawning={isSpawning}
-                providers={providerList}
-                onToggleDropdown={onNewNode}
-                onSelectProvider={onSelectProvider}
-                getDefaultProvider={getDefaultProvider}
-              />
+              <div className={`flex min-w-0 items-center justify-end gap-[2px] ${ACTIONS_CLASS}`}>
+                <button type="button" title={channelLabel} aria-label={channelLabel}
+                  aria-pressed={chatActive}
+                  onClick={e => { e.stopPropagation(); enterMesh(mesh.id, { view: 'chat' }); }}
+                  className={`relative grid min-h-[24px] min-w-[24px] shrink-0 place-items-center rounded-md hover:bg-bg-card-hover hover:text-text-primary ${chatActive ? 'bg-bg-card-hover text-text-primary' : 'text-text-secondary'}`}>
+                  <svg aria-hidden width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"
+                    className={isSelected ? '' : 'opacity-0 transition-opacity group-hover/mesh:opacity-100 group-focus-within/mesh:opacity-100'}>
+                    <path d="M20 15a3 3 0 0 1-3 3H9l-5 3V6a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3z" /><path d="M8 8h8M8 12h6" />
+                  </svg>
+                  {!chatActive && unreadChat > 0 && <span data-testid={`mesh-chat-unread-${mesh.id}`} title={`${unreadChat} new in the Channel`} aria-hidden="true"
+                    className="absolute right-0.5 top-0.5 h-[6px] w-[6px] rounded-pill bg-text-secondary" />}
+                </button>
+                <div className={isSelected || noMeshSelected || members.length === 0 || isDropdownOpen || isSpawning
+                  ? 'min-w-0'
+                  : 'min-w-0 opacity-0 transition-opacity group-hover/mesh:opacity-100 focus-within:opacity-100'}>
+                  <NodeCreationForm
+                    mesh={mesh}
+                    isDropdownOpen={isDropdownOpen}
+                    isSpawning={isSpawning}
+                    providers={providerList}
+                    onToggleDropdown={onNewNode}
+                    onSelectProvider={onSelectProvider}
+                    getDefaultProvider={getDefaultProvider}
+                  />
+                </div>
+              </div>
             </div>
           </div>
         </div>
