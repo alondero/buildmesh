@@ -355,6 +355,42 @@ pub fn paused_circuit_runs() -> SqlResult<Vec<CircuitRunState>> {
     rows.collect()
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LiveCircuitRun {
+    pub run_id: i64,
+    pub mesh_id: i64,
+    pub name: String,
+    pub state: String,
+    pub created_at: String,
+    pub subject: Option<String>,
+    pub last_step: Option<String>,
+}
+
+pub fn live_circuit_runs() -> SqlResult<Vec<LiveCircuitRun>> {
+    use super::mesh_room::{CIRCUIT_RUN_LAST_STEP, CIRCUIT_RUN_SUBJECT};
+    let conn = read_conn()?;
+    let mut stmt = conn.prepare(&format!(
+        "SELECT r.id, r.mesh_id, c.name, r.state, r.created_at,
+                {CIRCUIT_RUN_SUBJECT}, {CIRCUIT_RUN_LAST_STEP}
+         FROM autopilot_circuit_runs r
+         JOIN autopilot_circuits c ON c.id = r.circuit_id
+         WHERE r.state IN ('pending', 'running', 'paused')
+         ORDER BY r.id ASC"
+    ))?;
+    let rows = stmt.query_map([], |row| {
+        Ok(LiveCircuitRun {
+            run_id: row.get(0)?,
+            mesh_id: row.get(1)?,
+            name: row.get(2)?,
+            state: row.get(3)?,
+            created_at: row.get(4)?,
+            subject: row.get(5)?,
+            last_step: row.get(6)?,
+        })
+    })?;
+    rows.collect()
+}
+
 pub fn meshes_with_live_circuit_runs() -> SqlResult<Vec<i64>> {
     let conn = read_conn()?;
     let mut stmt = conn.prepare(

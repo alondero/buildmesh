@@ -7,10 +7,12 @@ client that shows them. The user-facing description is in the
 [user guide](../user-guide.md#relay); the words are defined in
 [CONTEXT.md](../../CONTEXT.md).
 
-Relay is the cross-Mesh view: one stream of the events worth interrupting a
-person for, one queue of the nodes that are waiting on them, and one composer
-that reaches Companion or any node. It is a Shell Mode beside Workspace. It
-replaces neither the per-Mesh Channel nor the terminals.
+Relay is the cross-Mesh view: one queue of the nodes that are waiting on a
+person, one overview of what is being worked on, one stream of the events
+worth interrupting them for, and one composer that reaches Companion or any
+node. It is a Shell Mode beside Workspace. It replaces neither the per-Mesh
+Channel nor the terminals. The Mesh sidebar and the Probe panel are mounted in
+both Shell Modes (`App.tsx`); Relay has no Mesh list of its own.
 
 ## What owns what
 
@@ -88,8 +90,17 @@ counts. It does not read `relay_messages` and makes no model call.
 - **Stalled**: a running node with no lifecycle event, transcript or status
   change for 20 minutes (`STALL_AFTER_MS`), or three errors in a row
   (`ERROR_LOOP_THRESHOLD`). Both are constants; there is no setting.
+- **Working**: every node that is spawning or running, and every Circuit Run
+  that is pending or running, oldest first. A node's text is its latest
+  semantic turn description. A run's text is the title of the issue or pull
+  request that triggered it (`issue.title`, `pr.title` in the run context),
+  or the name of its source node, followed by the step that started last.
 - **Active**: a Mesh with a live node or a live Circuit Run.
 - **Idle**: every other Mesh, by name only.
+
+The desktop draws Needs You, Stalled and Working. Active and Idle stay on the
+wire for Companion's baseline and for other clients; the desktop's Mesh list
+is the sidebar.
 
 Stall detection lives in the in-memory `ActivityTracker`. After a desktop
 restart the tracker is empty, so the last activity falls back to the node's
@@ -98,10 +109,33 @@ last write. A node that went quiet more than 20 minutes ago is reported on the
 first rollup. The errors-in-a-row count starts again from zero.
 
 The digest (`relay_rollup::digest`) is built for one Mesh when a client asks
-for it. **Summarize** under an open digest drafts an `@mesh` prompt for
-Companion in the composer; nothing is sent until the user sends it. It counts finished turns, merged and opened pull requests, questions,
+for it. It counts finished turns, merged and opened pull requests, questions,
 failures and Circuit outcomes over the last 24 hours from the Channel. It has
-no commit counts.
+no commit counts. Companion's baseline uses it; the desktop does not call
+`relay_digest`. The desktop's overview lists the `pr_merged` rows of the last
+24 hours that it already holds from the stream, grouped by the `feat` and
+`fix` title prefixes (`mergedGroupOf` in `RelayOverview.tsx`).
+
+## Circuit Run outcomes
+
+`mesh_room_activity::circuit_message` writes the row for a finished run. Its
+`circuit` field carries `subject` (the same source as a working run's text),
+`lastStep` (the step that started last, left out for a completed run) and
+`durationMs` (creation to the final state). The text adds the subject after
+the Circuit's name. Rows written before these fields existed have none of
+them and are drawn as before.
+
+## Desktop surface
+
+| Part | Component |
+|---|---|
+| Filters and the one-Mesh picker | `RelayStreamHeader` in `RelayStreamPane.tsx` |
+| Needs You and stalled lines | `RelayAttention.tsx` |
+| Working now and recent merges | `RelayOverview.tsx` |
+| Stream rows | `ChatRow` from `Mesh/chat/ChatFeed.tsx`, given a per-Mesh `ChatFeedContext` built by `streamContext` that labels authors `mesh / node` and turns answers into composer drafts |
+
+A send clears the Mesh picker, and clears the stream filter unless it is
+**All** or **Companion**, so the message just sent is shown.
 
 ## Recorder sweeps
 

@@ -57,6 +57,9 @@ fn circuit(state: &str) -> RoomMessage {
         run_id: 5,
         name: "Review".to_string(),
         state: state.to_string(),
+        subject: None,
+        last_step: None,
+        duration_ms: None,
     });
     message
 }

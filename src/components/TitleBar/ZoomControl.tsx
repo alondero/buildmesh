@@ -9,6 +9,9 @@ import {
 } from '../Terminal/terminalConfig';
 import { useClickOutside } from '../../hooks/useClickOutside';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
+import { useTextScale } from '../../hooks/useTextScale';
+import { TEXT_SCALE_DEFAULT, TEXT_SCALE_MAX, TEXT_SCALE_MIN, TEXT_SCALE_STEP, setTextScale } from '../../lib/textScale';
+import { useUIStore } from '../../stores/uiStore';
 import { dropdownId } from '../../lib/dropdownId';
 import { SHORTCUT_CATALOG, shortcutLabel } from '../../lib/shortcutCatalog';
 import { HeaderPillButton } from './HeaderPillButton';
@@ -96,7 +99,49 @@ export function TerminalTextSize({ title = 'Text size' }: { title?: string }) {
   );
 }
 
+export function InterfaceTextSize({ title = 'Text size' }: { title?: string }) {
+  const percent = Math.round(useTextScale() * 100);
+  const defaultPercent = Math.round(TEXT_SCALE_DEFAULT * 100);
+  return (
+    <>
+      <div className="mb-2 flex items-center justify-between">
+        <span className="text-micro text-text-secondary">{title}</span>
+        <span className="font-mono text-micro text-text-primary" data-testid="zoom-value">
+          {percent}%
+        </span>
+      </div>
+      <input
+        type="range"
+        min={Math.round(TEXT_SCALE_MIN * 100)}
+        max={Math.round(TEXT_SCALE_MAX * 100)}
+        step={Math.round(TEXT_SCALE_STEP * 100)}
+        value={percent}
+        onChange={(e) => setTextScale(Number(e.target.value) / 100)}
+        aria-label="Interface text size"
+        aria-valuetext={`${percent}%`}
+        data-testid="zoom-slider"
+        className="w-full cursor-pointer accent-accent-cyan"
+      />
+      <div className="mt-2 flex items-center justify-between">
+        <span aria-hidden="true" className="text-micro leading-none text-text-muted">A</span>
+        <button
+          type="button"
+          onClick={() => setTextScale(TEXT_SCALE_DEFAULT)}
+          disabled={percent === defaultPercent}
+          data-testid="zoom-reset"
+          className="rounded-md px-1 text-meta text-text-muted transition-colors hover:text-accent-cyan disabled:cursor-default disabled:text-text-muted disabled:hover:text-text-muted"
+        >
+          Reset
+        </button>
+        <span aria-hidden="true" className="text-base leading-none text-text-muted">A</span>
+      </div>
+    </>
+  );
+}
+
 export function ZoomControl() {
+  const inRelay = useUIStore((state) => state.shellMode === 'relay');
+  const subject = inRelay ? 'Interface text size' : 'Terminal text size';
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const panelId = useId();
@@ -119,12 +164,12 @@ export function ZoomControl() {
       <HeaderPillButton
         buttonRef={triggerRef}
         testId="titlebar-zoom"
-        ariaLabel="Zoom terminal text size"
+        ariaLabel={inRelay ? 'Zoom interface text size' : 'Zoom terminal text size'}
         ariaExpanded={open}
         ariaHasPopup="dialog"
         ariaControls={open ? panelId : undefined}
         onClick={() => setOpen((value) => !value)}
-        title={ZOOM_TITLE}
+        title={inRelay ? 'Interface text size' : ZOOM_TITLE}
         label="Zoom"
         active={open}
         icon={<ZoomIcon className="h-4 w-4 shrink-0" />}
@@ -133,11 +178,11 @@ export function ZoomControl() {
         <div
           id={panelId}
           role="dialog"
-          aria-label="Terminal text size"
+          aria-label={subject}
           data-testid="zoom-panel"
           className="absolute right-0 top-full z-50 mt-1 w-56 rounded-md border border-border-default bg-bg-card p-3 shadow-md animate-scale-in origin-top-right"
         >
-          <TerminalTextSize />
+          {inRelay ? <InterfaceTextSize /> : <TerminalTextSize />}
         </div>
       )}
     </div>

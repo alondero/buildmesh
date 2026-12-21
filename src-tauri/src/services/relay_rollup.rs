@@ -5,10 +5,10 @@ use serde_json::json;
 
 use crate::agent::session_lifecycle::LifecycleKind;
 use crate::db;
-use crate::db::relay::CircuitRunState;
+use crate::db::relay::{CircuitRunState, LiveCircuitRun};
 use crate::models::{
     AgentNode, FleetRollup, RelayDigest, RelayDigestLine, RelayMessage, RollupCard, RollupMesh,
-    RollupNode, RollupSignal, RoomEvent, RoomMessage, SessionStatus,
+    RollupNode, RollupSignal, RollupWork, RollupWorkKind, RoomEvent, RoomMessage, SessionStatus,
 };
 use crate::services::mesh_room::{db_error, RoomError};
 use crate::services::mesh_room_activity::ledger_timestamp_ms;
@@ -102,6 +102,7 @@ pub(crate) struct RollupInputs {
     pub meshes: Vec<(i64, String)>,
     pub nodes: Vec<AgentNode>,
     pub paused_runs: Vec<CircuitRunState>,
+    pub live_runs: Vec<LiveCircuitRun>,
     pub live_run_meshes: Vec<i64>,
     pub unread: HashMap<i64, u32>,
     pub relay_unread: u32,
@@ -146,6 +147,51 @@ fn needs_you_card(node: &AgentNode, mesh_name: &str, now_ms: i64) -> RollupCard 
         text,
         choices,
         since_ms: status_since(node).unwrap_or(now_ms),
+    }
+}
+
+fn node_work(node: &AgentNode, mesh_name: &str, now_ms: i64) -> RollupWork {
+    let text = node
+        .lifecycle
+        .as_ref()
+        .and_then(|event| event.semantic_turn.as_ref())
+        .map(|turn| turn.description.clone())
+        .unwrap_or_default();
+    RollupWork {
+        key: format!("node/{}", node.id),
+        kind: RollupWorkKind::Node,
+        mesh_id: node.mesh_id,
+        mesh_name: mesh_name.to_string(),
+        node_id: Some(node.id),
+        run_id: None,
+        name: node.name.clone(),
+        status: node.status.to_db_str().to_string(),
+        text,
+        since_ms: status_since(node).unwrap_or(now_ms),
+    }
+}
+
+fn run_work(run: &LiveCircuitRun, mesh_name: String, now_ms: i64) -> RollupWork {
+    let step = run
+        .last_step
+        .as_deref()
+        .map(|step| format!("at step {}", step.replace('_', " ")));
+    let text = [run.subject.clone(), step]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(", ");
+    RollupWork {
+        key: format!("run/{}", run.run_id),
+        kind: RollupWorkKind::CircuitRun,
+        mesh_id: run.mesh_id,
+        mesh_name,
+        node_id: None,
+        run_id: Some(run.run_id),
+        name: run.name.clone(),
+        status: run.state.clone(),
+        text,
+        since_ms: ledger_timestamp_ms(&run.created_at).unwrap_or(now_ms),
     }
 }
 
@@ -235,7 +281,21 @@ pub(crate) fn project(
         } else if let Some(card) = stalled_card(node, &mesh_name, tracker.of(node.id), now_ms) {
             rollup.stalled.push(card);
         }
+        if matches!(
+            node.status,
+            SessionStatus::Spawning | SessionStatus::Running
+        ) {
+            rollup.working.push(node_work(node, &mesh_name, now_ms));
+        }
     }
+    for run in &inputs.live_runs {
+        if run.state != "paused" {
+            rollup
+                .working
+                .push(run_work(run, name_of(run.mesh_id), now_ms));
+        }
+    }
+    rollup.working.sort_by_key(|work| work.since_ms);
     for run in &inputs.paused_runs {
         rollup.needs_you.push(RollupCard {
             key: format!("blocked/run/{}", run.run_id),
@@ -285,6 +345,7 @@ pub(crate) fn inputs() -> Result<RollupInputs, RoomError> {
             .collect(),
         nodes: db::list_agent_nodes().map_err(db_error)?,
         paused_runs: db::paused_circuit_runs().map_err(db_error)?,
+        live_runs: db::live_circuit_runs().map_err(db_error)?,
         live_run_meshes: db::meshes_with_live_circuit_runs().map_err(db_error)?,
         unread: db::channel_unread_counts()
             .map_err(db_error)?
@@ -390,6 +451,7 @@ pub(crate) fn baseline_of(
         "fleet_rollup": {
             "needs_you": rollup.needs_you,
             "stalled": rollup.stalled,
+            "working": rollup.working,
             "active": rollup.active,
             "idle": idle,
         },

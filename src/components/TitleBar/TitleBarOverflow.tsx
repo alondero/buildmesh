@@ -6,7 +6,7 @@ import { useUIStore } from '../../stores/uiStore';
 import { HeaderPillButton } from './HeaderPillButton';
 import { UsageIcon } from '../Probe/probeIcons';
 import { HelpIcon, MobileIcon, SettingsIcon, ZoomIcon } from './utilityIcons';
-import { TerminalTextSize } from './ZoomControl';
+import { InterfaceTextSize, TerminalTextSize } from './ZoomControl';
 import { TOOL_DISCOVERY_TILES } from '../CommandOmnibar/toolDiscovery';
 import { dropdownId } from '../../lib/dropdownId';
 
@@ -38,6 +38,7 @@ export function TitleBarOverflow({ includeUtilities = false }: { includeUtilitie
   const probeOpen = useUIStore((s) => s.probeOpen);
   const probeTab = useUIStore((s) => s.probeTab);
   const usageOpen = probeOpen && probeTab === 'usage';
+  const inRelay = useUIStore((s) => s.shellMode === 'relay');
 
   const closeAndReturnFocus = useCallback(() => {
     const trigger = triggerRef.current;
@@ -92,7 +93,7 @@ export function TitleBarOverflow({ includeUtilities = false }: { includeUtilitie
                 <ZoomIcon className="mt-0.5 h-4 w-4 shrink-0 text-text-muted" />
                 <div className="min-w-0 flex-1">
                   {/* Out of the Zoom popover's context, the row names what it sizes. */}
-                  <TerminalTextSize title="Terminal text size" />
+                  {inRelay ? <InterfaceTextSize title="Interface text size" /> : <TerminalTextSize title="Terminal text size" />}
                 </div>
               </div>
               {/* These rows open a modal that returns focus to the trigger on

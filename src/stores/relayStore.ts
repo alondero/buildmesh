@@ -3,7 +3,6 @@ import { formatError } from '../lib/errorUtils';
 import { listen } from '../lib/tauri/eventListen';
 import * as api from '../lib/tauri/relay';
 import type { FleetRollup } from '../types/generated/FleetRollup';
-import type { RelayDigest } from '../types/generated/RelayDigest';
 import type { RelayMessage } from '../types/generated/RelayMessage';
 import type { RelayMessageEvent } from '../types/generated/RelayMessageEvent';
 import type { RelayReadEvent } from '../types/generated/RelayReadEvent';
@@ -25,12 +24,6 @@ export interface ChannelUnread {
   readAt: number;
 }
 
-interface DigestEntry {
-  digest?: RelayDigest;
-  loading: boolean;
-  error?: string;
-}
-
 interface RelayState {
   messages: RelayMessage[];
   latestSeq: number;
@@ -40,8 +33,8 @@ interface RelayState {
   rollupError: string;
   channelUnread: Record<number, ChannelUnread>;
   relayUnread: number;
-  digests: Record<number, DigestEntry>;
   filter: RelayFilter;
+  meshFilter: number | null;
   draft: string;
   sending: boolean;
   composerError: string;
@@ -57,8 +50,8 @@ const initialState: RelayState = {
   rollupError: '',
   channelUnread: {},
   relayUnread: 0,
-  digests: {},
   filter: 'all',
+  meshFilter: null,
   draft: '',
   sending: false,
   composerError: '',
@@ -162,7 +155,7 @@ export function loadRelay(): Promise<void> {
 }
 
 export function reloadRelay(): Promise<void> {
-  useRelayStore.setState({ messages: [], latestSeq: 0, digests: {} });
+  useRelayStore.setState({ messages: [], latestSeq: 0 });
   return loadRelay();
 }
 
@@ -186,23 +179,16 @@ export function markRelayRead(at: number = Date.now()): void {
   void api.relayMarkRead(at).catch(() => undefined);
 }
 
-export function loadDigest(meshId: number): void {
-  if (useRelayStore.getState().digests[meshId]?.loading) return;
-  const set = (entry: DigestEntry) =>
-    useRelayStore.setState(state => ({ digests: { ...state.digests, [meshId]: entry } }));
-  set({ digest: useRelayStore.getState().digests[meshId]?.digest, loading: true });
-  api.relayDigest(meshId).then(
-    digest => set({ digest, loading: false }),
-    error => set({ loading: false, error: formatError(error) }),
-  );
-}
-
 export function updateRelayComposer(patch: Partial<Pick<RelayState, 'draft' | 'sending' | 'composerError' | 'composerNotice'>>): void {
   useRelayStore.setState(patch);
 }
 
 export function setRelayFilter(filter: RelayFilter): void {
   useRelayStore.setState({ filter });
+}
+
+export function setRelayMeshFilter(meshFilter: number | null): void {
+  useRelayStore.setState({ meshFilter });
 }
 
 export function needsYouCount(rollup: FleetRollup | null): number {

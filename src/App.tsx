@@ -139,7 +139,6 @@ function App() {
   const canvasSpawnMenuRequestId = useUIStore((s) => s.canvasSpawnMenuRequestId);
   const probeOpen = useUIStore((s) => s.probeOpen);
   const shellMode = useUIStore((s) => s.shellMode);
-  const relaySidebarOpen = useUIStore((s) => s.relaySidebarOpen);
   const omnibarOpen = useUIStore((s) => s.omnibarOpen);
   // Paste absolute file paths into the hovered agent terminal on OS file drop.
   useFileDropToTerminal();
@@ -423,7 +422,7 @@ function App() {
     <div className="flex flex-col h-screen w-screen overflow-hidden bg-bg-base text-text-primary">
       <TitleBar />
       <div className="flex flex-1 overflow-hidden">
-        {(shellMode === 'workspace' || relaySidebarOpen) && <Sidebar />}
+        <Sidebar />
         {shellMode === 'relay' ? (
           <Suspense fallback={<div role="status" aria-label="Loading Relay" className="flex-1" />}>
             <LazyRelayDesk />
@@ -435,7 +434,7 @@ function App() {
             </Suspense>
           </div>
         )}
-        {shellMode === 'workspace' && probeOpen && (
+        {probeOpen && (
           <Suspense fallback={<ProbePanelSkeleton />}>
             <LazyProbePanel />
           </Suspense>

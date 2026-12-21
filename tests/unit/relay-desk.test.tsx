@@ -14,6 +14,7 @@ import type { Mesh } from '../../src/types/generated/Mesh';
 import type { RelayMessage } from '../../src/types/generated/RelayMessage';
 import type { RelaySendOutcome } from '../../src/types/generated/RelaySendOutcome';
 import type { RollupCard } from '../../src/types/generated/RollupCard';
+import type { RollupWork } from '../../src/types/generated/RollupWork';
 
 const backend = vi.hoisted(() => ({
   rollup: null as unknown,
@@ -66,10 +67,18 @@ const quiet: RollupCard = {
   text: 'Running with no turn, transcript or status change for 24 min', sinceMs: NOW - 24 * 60_000,
 };
 
+const working: RollupWork[] = [
+  { key: 'run/7', kind: 'circuit_run', meshId: 2, meshName: 'web', runId: 7, name: 'Implementation', status: 'running',
+    text: 'Fix the login parser, at step agent review', sinceMs: NOW - 42 * 60_000 },
+  { key: 'node/20', kind: 'node', meshId: 2, meshName: 'web', nodeId: 20, name: 'fix-nav', status: 'running',
+    text: 'Rewriting the nav tests', sinceMs: NOW - 5 * 60_000 },
+];
+
 const rollup = (overrides: Partial<FleetRollup> = {}): FleetRollup => ({
   generatedAt: NOW,
   needsYou: [question],
   stalled: [quiet],
+  working,
   active: [
     { meshId: 1, name: 'api', nodes: [{ nodeId: 10, name: 'fix-login', status: 'awaiting_input' }], unread: 0 },
     { meshId: 2, name: 'web', nodes: [{ nodeId: 20, name: 'fix-nav', status: 'running' }], unread: 3 },
@@ -94,6 +103,14 @@ const merged: RelayMessage = {
   },
 };
 
+const mergedPr = (number: number, title: string, at: number): RelayMessage => ({
+  seq: number, category: 'pr_merged', meshId: 2,
+  message: {
+    id: `m/2/pr-merged/${number}`, at, author: 'fix-nav', nodeId: 20, kind: 'node', text: 'Merged', event: 'pr',
+    pr: { number, url: `https://github.com/octo/web/pull/${number}`, title, state: 'merged' },
+  },
+});
+
 const sent = (outcome: Partial<RelaySendOutcome> = {}): RelaySendOutcome => ({ failures: [], ...outcome });
 
 const task = (overrides: Partial<CompanionTask> = {}): CompanionTask => ({
@@ -107,7 +124,8 @@ const send = () => fireEvent.click(screen.getByRole('button', { name: 'Send' }))
 
 async function desk() {
   const view = render(<RelayDesk />);
-  await screen.findByTestId('relay-rollup');
+  await screen.findByTestId('relay-desk');
+  await waitFor(() => expect(useRelayStore.getState().rollup).not.toBeNull());
   await waitFor(() => expect(useRelayStore.getState().loaded).toBe(true));
   return view;
 }
@@ -124,11 +142,14 @@ beforeEach(() => {
   const meshes = [mesh(1, 'api'), mesh(2, 'web'), mesh(3, 'docs')];
   useMeshStore.setState({ meshes, meshesById: new Map(meshes.map(m => [m.id, m])), selectedMeshId: null });
   seedAgentNodes([
-    makeAgentNode({ id: 10, mesh_id: 1, position: 0, name: 'fix-login', provider: 'claude', status: 'awaiting_input' }),
+    makeAgentNode({
+      id: 10, mesh_id: 1, position: 0, name: 'fix-login', provider: 'claude', status: 'awaiting_input',
+      lifecycle: { kind: 'question_requested', status: 'awaiting_input', request: { choices: ['Existing parser', 'Use @types/node'] } } as never,
+    }),
     makeAgentNode({ id: 20, mesh_id: 2, position: 0, name: 'fix-nav', provider: 'codex', status: 'running' }),
   ]);
   useCompanionStore.setState({ task: null, visible: false, starting: false, error: null });
-  useUIStore.setState({ shellMode: 'relay', cameFromRelay: false, relaySidebarOpen: false, viewMode: 'all', lastNonSingleMode: 'all' });
+  useUIStore.setState({ shellMode: 'relay', cameFromRelay: false, viewMode: 'all', lastNonSingleMode: 'all' });
   Element.prototype.scrollIntoView = vi.fn();
 });
 
@@ -136,32 +157,25 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe('Fleet Rollup', () => {
-  it('shows a fleet of 50 Meshes and 18 active nodes without asking Companion anything', async () => {
-    const active = Array.from({ length: 18 }, (_, index) => ({
-      meshId: index + 1, name: `mesh-${String(index).padStart(2, '0')}`,
-      nodes: [{ nodeId: 100 + index, name: `worker-${index}`, status: index < 3 ? 'awaiting_input' : 'running' }], unread: 0,
-    }));
-    backend.rollup = rollup({
-      needsYou: active.slice(0, 3).map((m, index) => ({ ...question, key: `needs-you/${100 + index}`, meshId: m.meshId, meshName: m.name, nodeId: 100 + index, nodeName: `worker-${index}` })),
-      stalled: [],
-      active,
-      idle: Array.from({ length: 32 }, (_, index) => ({ meshId: 50 + index, name: `quiet-${index}`, nodes: [], unread: 0 })),
-    });
+describe('Relay desk', () => {
+  it('has no Fleet Rollup pane or Mesh list of its own and pins what needs you above the stream', async () => {
     await desk();
 
-    expect(screen.getByTestId('rollup-count-needs-you').textContent).toBe('3 need you');
-    expect(within(screen.getByRole('list', { name: 'Needs You' })).getAllByRole('listitem')).toHaveLength(3);
-    expect(screen.getByRole('list', { name: 'Active Meshes' }).querySelectorAll(':scope > li')).toHaveLength(18);
-    expect(screen.getByTestId('rollup-idle-toggle').textContent).toContain('32 quiet');
-    expect(screen.queryByRole('list', { name: 'Quiet Meshes' })).toBeNull();
+    expect(screen.queryByTestId('relay-rollup')).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Fleet Rollup' })).toBeNull();
+    expect(screen.queryByRole('list', { name: 'Active Meshes' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Mesh list/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Digest' })).toBeNull();
+    expect(screen.queryByText(/\d+ new/)).toBeNull();
 
-    fireEvent.click(screen.getByTestId('rollup-idle-toggle'));
-    expect(screen.getByRole('list', { name: 'Quiet Meshes' }).querySelectorAll(':scope > li')).toHaveLength(32);
+    const attention = screen.getByTestId('relay-attention');
+    expect(within(attention).getByRole('list', { name: 'Needs You' })).toBeTruthy();
+    expect(within(attention).getByRole('list', { name: 'Stalled or at risk' })).toBeTruthy();
+    const stream = screen.getByRole('log', { name: 'Relay messages' });
+    expect(attention.compareDocumentPosition(stream) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
     expect(backend.relayStream).toHaveBeenCalledTimes(1);
     expect(backend.relayRollup).toHaveBeenCalledTimes(1);
-    expect(backend.relayDigest).not.toHaveBeenCalled();
     expect(backend.relaySend).not.toHaveBeenCalled();
     expect(backend.executeCompanionPrompt).not.toHaveBeenCalled();
   });
@@ -200,64 +214,75 @@ describe('Fleet Rollup', () => {
     expect(backend.relaySend).not.toHaveBeenCalled();
   });
 
-  it('clears a resolved question from the queue at once while the stream keeps it with its answers disabled', async () => {
+  it('clears a resolved question from the queue at once while the stream keeps it without live answers', async () => {
     await desk();
     const row = screen.getByTestId(`relay-row-${asked.message.id}`);
     expect(within(row).getByRole('button', { name: 'Existing parser' })).toHaveProperty('disabled', false);
 
-    backend.rollup = rollup({ needsYou: [], generatedAt: NOW + 1 });
+    backend.rollup = rollup({ needsYou: [], stalled: [], generatedAt: NOW + 1 });
     backend.messages = [{ ...asked, seq: 3, resolvedAt: NOW }];
     await act(async () => { await Promise.all([refreshRollup(), refreshStream()]); });
 
     expect(screen.queryByTestId('rollup-card-needs-you/10')).toBeNull();
-    expect(screen.queryByRole('list', { name: 'Needs You' })).toBeNull();
-    expect(screen.queryByTestId('rollup-count-needs-you')).toBeNull();
-    expect(within(screen.getByTestId('relay-rollup')).queryByText(/waiting on you|Queue clear/)).toBeNull();
+    expect(screen.queryByTestId('relay-attention')).toBeNull();
     const settled = screen.getByTestId(`relay-row-${asked.message.id}`);
     expect(settled.dataset.resolved).toBe('true');
-    expect(within(settled).getByText('Needs You · resolved')).toBeTruthy();
-    expect(within(settled).getByRole('button', { name: 'Existing parser' })).toHaveProperty('disabled', true);
-    expect(within(settled).queryByRole('button', { name: 'Draft a reply' })).toBeNull();
+    expect(within(settled).getByText('asked')).toBeTruthy();
+    expect(within(settled).queryByRole('button', { name: 'Existing parser' })).toBeNull();
+    expect(within(settled).getByText('Existing parser')).toBeTruthy();
+    expect(within(settled).queryByRole('button', { name: /^Reply/ })).toBeNull();
   });
 
-  it('loads a digest only when one Mesh is expanded', async () => {
-    backend.relayDigest.mockResolvedValue({
-      meshId: 2, sinceMs: NOW - 86_400_000, untilMs: NOW, turns: 4, updates: 0,
-      merged: [{ node: 'fix-nav', nodeId: 20, text: '#12 Fix nav', url: 'https://github.com/octo/web/pull/12', at: NOW }],
-      opened: [], questions: [], finished: [], failed: [], circuitsCompleted: 0, circuitsFailed: 0, circuitsCancelled: 0,
-    });
+  it('shows what is being worked on, for how long, and what merged in the last day, with no model call', async () => {
+    backend.messages = [asked, merged, mergedPr(13, 'feat(ui): add dark mode', NOW - 2 * 3_600_000),
+      mergedPr(14, 'fix: nav overflow', NOW - 3 * 3_600_000), mergedPr(15, 'feat: stale work', NOW - 30 * 3_600_000)];
     await desk();
-    fireEvent.click(within(screen.getByTestId('rollup-mesh-2')).getByRole('button', { name: 'Digest' }));
-    expect(await within(screen.getByTestId('rollup-mesh-2')).findByText(/4 finished turns/)).toBeTruthy();
-    expect(backend.relayDigest.mock.calls).toEqual([[2]]);
+
+    const overview = screen.getByTestId('relay-overview');
+    const working = within(overview).getByRole('list', { name: 'Working now' }).querySelectorAll(':scope > li');
+    expect(working).toHaveLength(2);
+    expect(working[0].textContent).toContain('web / Implementation');
+    expect(working[0].textContent).toContain('Fix the login parser, at step agent review');
+    expect(working[0].textContent).toContain('for 42 min');
+    expect(working[1].textContent).toContain('web / fix-nav');
+    expect(working[1].textContent).toContain('Rewriting the nav tests');
+    expect(working[1].textContent).toContain('for 5 min');
+
+    const titles = (name: string) => [...within(overview).getByRole('list', { name }).querySelectorAll(':scope > li')].map(item => item.textContent);
+    expect(titles('Features merged in the last 24 hours')).toEqual([expect.stringContaining('#13 feat(ui): add dark mode')]);
+    expect(titles('Fixes merged in the last 24 hours')).toEqual([expect.stringContaining('#14 fix: nav overflow')]);
+    expect(titles('Also merged in the last 24 hours')).toEqual([expect.stringContaining('#12 Fix nav')]);
+    expect(overview.textContent).not.toContain('stale work');
+    expect(screen.getByTestId('relay-overview-summary').textContent).toBe('2 working · 3 merged');
+
+    expect(backend.relaySend).not.toHaveBeenCalled();
+    expect(backend.executeCompanionPrompt).not.toHaveBeenCalled();
+    expect(backend.relayDigest).not.toHaveBeenCalled();
   });
 
-  it('leaves zero counts out of the digest and the Mesh row, and drafts a summary request for Companion', async () => {
-    backend.rollup = rollup({ active: [{ meshId: 2, name: 'web', nodes: [], unread: 0 }] });
-    backend.relayDigest.mockResolvedValue({
-      meshId: 2, sinceMs: NOW - 86_400_000, untilMs: NOW, turns: 0, updates: 0,
-      merged: [], opened: [], questions: [], finished: [], failed: [], circuitsCompleted: 1, circuitsFailed: 0, circuitsCancelled: 0,
-    });
+  it('folds the overview to its summary and remembers that', async () => {
+    const first = await desk();
+    const toggle = screen.getByRole('button', { name: 'Overview' });
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.click(toggle);
+    expect(screen.queryByRole('list', { name: 'Working now' })).toBeNull();
+    expect(screen.getByTestId('relay-overview-summary').textContent).toBe('2 working · 1 merged');
+    first.unmount();
+
+    resetRelayStoreForTests();
     await desk();
-    const row = screen.getByTestId('rollup-mesh-2');
-    expect(row.textContent).not.toContain('0 node');
-    fireEvent.click(within(row).getByRole('button', { name: 'Digest' }));
-    const summary = await within(row).findByTestId('digest-summary');
-    expect(summary.textContent).toBe('Last 24 hours: 1 Circuit Run completed');
-    fireEvent.click(within(row).getByRole('button', { name: 'Summarize' }));
-    expect(useRelayStore.getState().draft).toBe('@web Summarize what happened in this Mesh over the last 24 hours and what needs my attention.');
+    expect(screen.getByRole('button', { name: 'Overview' }).getAttribute('aria-expanded')).toBe('false');
   });
 
-  it('spends no space on sections or counts that are empty, and has no section headers', async () => {
-    backend.rollup = rollup({ needsYou: [], stalled: [] });
+  it('spends no space on parts that are empty, and has no section headers', async () => {
+    backend.rollup = rollup({ needsYou: [], stalled: [], working: [] });
+    backend.messages = [asked];
     await desk();
-    const pane = screen.getByTestId('relay-rollup');
-    expect(within(pane).queryByRole('list', { name: 'Needs You' })).toBeNull();
-    expect(within(pane).queryByRole('list', { name: 'Stalled or at risk' })).toBeNull();
-    expect(within(pane).getByRole('list', { name: 'Active Meshes' })).toBeTruthy();
+    const pane = screen.getByTestId('relay-desk');
+    expect(screen.queryByTestId('relay-attention')).toBeNull();
+    expect(screen.queryByTestId('relay-overview')).toBeNull();
     expect(within(pane).queryAllByRole('heading', { level: 3 })).toHaveLength(0);
     expect(pane.querySelector('.uppercase')).toBeNull();
-    expect(screen.getByTestId('rollup-counts').textContent).toBe('2 active · 1 quiet');
     expect(screen.queryByTestId('relay-composer-hint')).toBeNull();
   });
 
@@ -272,29 +297,20 @@ describe('Fleet Rollup', () => {
     expect(composer().getAttribute('aria-describedby')).toBe('relay-composer-hint');
   });
 
-  it('explains each quiet state in plain words', async () => {
-    backend.rollup = rollup({ needsYou: [], stalled: [], active: [], idle: [] });
+  it('explains an empty stream in plain words', async () => {
+    backend.rollup = rollup({ needsYou: [], stalled: [], working: [], active: [], idle: [] });
     backend.messages = [];
-    const empty = await desk();
-    expect(screen.getByTestId('rollup-empty').textContent).toContain('No Meshes yet');
-    expect(screen.getByTestId('relay-stream-empty').textContent).toContain('Nothing has been promoted yet');
-    empty.unmount();
-
-    backend.rollup = rollup({ needsYou: [], stalled: [], active: [], idle: [1, 2, 3].map(id => ({ meshId: id, name: `m${id}`, nodes: [], unread: 0 })) });
-    resetRelayStoreForTests();
     await desk();
-    expect(screen.getByTestId('rollup-all-quiet').textContent).toBe('All quiet. 3 Meshes have nothing running.');
-    expect(within(screen.getByTestId('relay-rollup')).queryAllByRole('list')).toHaveLength(0);
-    expect(screen.getByTestId('rollup-idle-toggle').textContent).toContain('3 quiet');
+    expect(screen.getByTestId('relay-stream-empty').textContent).toContain('Nothing has been promoted yet');
   });
 
-  it('says the fleet could not be read and recovers on Retry', async () => {
+  it('says the live state could not be read and recovers on Retry', async () => {
     backend.relayRollup.mockRejectedValueOnce(new Error('database is locked'));
     backend.relayStream.mockRejectedValueOnce(new Error('database is locked'));
     render(<RelayDesk />);
 
     const rollupAlert = await screen.findByTestId('rollup-error');
-    expect(rollupAlert.textContent).toContain('Fleet Rollup is unavailable: ');
+    expect(rollupAlert.textContent).toContain('Live fleet state is unavailable: ');
     expect(rollupAlert.textContent).toContain('database is locked');
     expect((await screen.findByTestId('relay-stream-error')).textContent).toContain('database is locked');
 
@@ -303,14 +319,6 @@ describe('Fleet Rollup', () => {
     expect(await screen.findByTestId('rollup-card-needs-you/10')).toBeTruthy();
     await waitFor(() => expect(screen.queryByTestId('relay-stream-error')).toBeNull());
     expect(screen.getByTestId(`relay-row-${asked.message.id}`)).toBeTruthy();
-  });
-
-  it('resizes the split with an accessible separator', async () => {
-    await desk();
-    const separator = screen.getByRole('separator', { name: 'Resize Fleet Rollup' });
-    const before = Number(separator.getAttribute('aria-valuenow'));
-    fireEvent.keyDown(separator, { key: 'ArrowRight' });
-    expect(Number(screen.getByRole('separator', { name: 'Resize Fleet Rollup' }).getAttribute('aria-valuenow'))).toBeGreaterThan(before);
   });
 });
 
@@ -401,11 +409,12 @@ describe('Relay composer', () => {
 
   it('never hides what was just sent behind the active filter', async () => {
     await desk();
-    act(() => setRelayFilter('outcomes'));
+    act(() => { setRelayFilter('outcomes'); useRelayStore.setState({ meshFilter: 2 }); });
     type('Catch me up');
     send();
     await waitFor(() => expect(backend.relaySend).toHaveBeenCalled());
     await waitFor(() => expect(useRelayStore.getState().filter).toBe('all'));
+    expect(useRelayStore.getState().meshFilter).toBeNull();
   });
 
   it('suggests Meshes and nodes for an @ and inserts the chosen mention', async () => {
@@ -431,9 +440,9 @@ describe('Relay stream', () => {
     await desk();
     const categories = () => within(screen.getByRole('log', { name: 'Relay messages' })).getAllByRole('listitem').map(row => row.dataset.category);
     expect(categories()).toEqual(['needs_you', 'pr_merged', 'directive', 'reply']);
-    expect(within(screen.getByTestId('relay-row-d1')).getByText('You → api / fix-login')).toBeTruthy();
-    expect(screen.getByTestId('relay-row-d1').className).toContain('ml-8');
-    expect(screen.getByTestId('relay-row-m/1/transcript/10/5').className).toContain('border-l-4');
+    expect(within(screen.getByTestId('relay-row-d1')).getAllByText('You').length).toBeGreaterThan(0);
+    expect(within(screen.getByTestId('relay-row-d1')).getByText('to api / fix-login')).toBeTruthy();
+    expect(within(screen.getByTestId('relay-row-m/1/transcript/10/5')).getByText('api / fix-login')).toBeTruthy();
 
     fireEvent.click(screen.getByTestId('relay-filter-needs_you'));
     expect(categories()).toEqual(['needs_you']);
@@ -443,6 +452,61 @@ describe('Relay stream', () => {
     expect(categories()).toEqual(['directive', 'reply']);
     fireEvent.click(screen.getByTestId('relay-filter-all'));
     expect(categories()).toHaveLength(4);
+  });
+
+  it('draws each row with the Channel row for its kind, labelled mesh / node', async () => {
+    backend.messages = [asked, merged, {
+      seq: 3, category: 'circuit_outcome', meshId: 2,
+      message: {
+        id: 'm/2/circuit/1465/cancelled', at: NOW - 20_000, author: 'Circuits', kind: 'system', event: 'circuit',
+        text: 'Circuit run #1465 cancelled: Implementation — Fix the login parser',
+        circuit: { runId: 1465, name: 'Implementation', state: 'cancelled', subject: 'Fix the login parser', lastStep: 'agent_review', durationMs: 42 * 60_000 },
+      },
+    }, {
+      seq: 4, category: 'failed', meshId: 2,
+      message: { id: 'm/2/status/20/t/error', at: NOW - 10_000, author: 'fix-nav', nodeId: 20, kind: 'node', text: 'The session ended with an error', event: 'status', status: 'error' },
+    }];
+    await desk();
+
+    const mergedRow = screen.getByTestId(`relay-row-${merged.message.id}`);
+    const card = within(mergedRow).getByTestId('chat-pr-merged-12');
+    expect(within(card).getByText('Merged')).toBeTruthy();
+    expect(within(card).getByRole('link', { name: /#12 Fix nav/ })).toBeTruthy();
+    expect(within(card).getByText('web / fix-nav')).toBeTruthy();
+
+    const questionRow = screen.getByTestId(`relay-row-${asked.message.id}`);
+    const questionCard = within(questionRow).getByTestId('chat-question-10');
+    expect(questionCard.firstElementChild?.className).toContain('border-accent-amber/30');
+    expect(within(questionCard).getByText('api / fix-login')).toBeTruthy();
+    expect(within(questionCard).getByText('needs an answer')).toBeTruthy();
+
+    const run = screen.getByTestId('relay-row-m/2/circuit/1465/cancelled');
+    expect(run.textContent).toContain('web / Circuits');
+    expect(run.textContent).toContain('Run #1465 cancelled · Implementation · Fix the login parser · stopped at agent review · ran 42 min');
+    expect(run.querySelector('svg')).toBeTruthy();
+
+    const failed = screen.getByTestId('relay-row-m/2/status/20/t/error');
+    expect(within(failed).getByText('web / fix-nav')).toBeTruthy();
+    expect(failed.querySelector('svg')).toBeTruthy();
+  });
+
+  it('drafts an answer offered on a stream question into the composer', async () => {
+    await desk();
+    fireEvent.click(within(screen.getByTestId(`relay-row-${asked.message.id}`)).getByRole('button', { name: 'Use @types/node' }));
+    expect(composer().value).toBe('@api/fix-login Use \\@types/node');
+    expect(backend.relaySend).not.toHaveBeenCalled();
+  });
+
+  it('narrows the stream to one Mesh and back', async () => {
+    await desk();
+    const categories = () => within(screen.getByRole('log', { name: 'Relay messages' })).getAllByRole('listitem').map(row => row.dataset.category);
+    const picker = screen.getByRole('combobox', { name: 'Show one Mesh' }) as HTMLSelectElement;
+    expect([...picker.options].map(option => option.textContent)).toEqual(['All Meshes', 'api', 'web']);
+
+    fireEvent.change(picker, { target: { value: '2' } });
+    expect(categories()).toEqual(['pr_merged']);
+    fireEvent.change(picker, { target: { value: '' } });
+    expect(categories()).toEqual(['needs_you', 'pr_merged']);
   });
 
   it('shows a cross-Mesh action card with every target and lets the user confirm it', async () => {

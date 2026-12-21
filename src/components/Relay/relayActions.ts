@@ -53,14 +53,6 @@ export function draftDiagnosis(card: RollupCard): void {
   });
 }
 
-export function draftSummary(meshName: string): void {
-  updateRelayComposer({
-    draft: `@${meshName} Summarize what happened in this Mesh over the last 24 hours and what needs my attention.`,
-    composerError: '',
-    composerNotice: '',
-  });
-}
-
 function runCommand(command: RelayCommand): string {
   const ui = useUIStore.getState();
   switch (command.name) {

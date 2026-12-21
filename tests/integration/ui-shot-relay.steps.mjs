@@ -44,7 +44,16 @@ function scenario() {
     nodes: [{ nodeId: 100 + index, name, status: statusOf(index) }],
   }));
   const idle = meshes.slice(18).map(mesh => ({ meshId: mesh.id, name: mesh.name, nodes: [], unread: 0 }));
-  const rollup = { generatedAt: now, needsYou, stalled, active, idle, relayUnread: 0 };
+  const tasks = ['Rebuilding the search index in batches', 'Adding jitter to the retry backoff', 'Rotating the signing keys'];
+  const working = [
+    { key: 'run/52', kind: 'circuit_run', meshId: 10, meshName: meshes[9].name, runId: 52, name: 'Implementation', status: 'running',
+      text: 'Dedupe late events in the join stage, at step agent review', sinceMs: now - 47 * minute },
+    ...work.slice(3).map((name, offset) => ({
+      key: `node/${103 + offset}`, kind: 'node', meshId: offset + 4, meshName: meshes[offset + 3].name, nodeId: 103 + offset, name,
+      status: 'running', text: tasks[offset] ?? '', sinceMs: now - (4 + offset * 3) * minute,
+    })),
+  ];
+  const rollup = { generatedAt: now, needsYou, stalled, working, active, idle, relayUnread: 0 };
 
   const promoted = (seq, category, meshIndex, message, extra = {}) => ({
     seq, category, meshId: meshIndex + 1, sourceMessageId: message.id, ...extra,
@@ -56,7 +65,8 @@ function scenario() {
     promoted(2, 'needs_you', 7, { id: 'status/107/a/awaiting_input', at: now - 80 * minute, author: 'broken-links', nodeId: 107, kind: 'node', event: 'question',
       status: 'awaiting_input', text: 'Should I delete the redirect table or keep it?', choices: ['Delete it', 'Keep it'] }, { resolvedAt: now - 70 * minute }),
     promoted(3, 'circuit_outcome', 9, { id: 'circuit/41/completed', at: now - 60 * minute, author: 'Circuits', kind: 'system', event: 'circuit',
-      text: 'Circuit run #41 completed: Issue to pull request', circuit: { runId: 41, name: 'Issue to pull request', state: 'completed' } }),
+      text: 'Circuit run #41 cancelled: Implementation — Token button variants',
+      circuit: { runId: 41, name: 'Implementation', state: 'cancelled', subject: 'Token button variants', lastStep: 'agent_review', durationMs: 38 * minute } }),
     promoted(4, 'failed', 12, { id: 'status/112/b/error', at: now - 45 * minute, author: 'audit-log', nodeId: 112, kind: 'node', event: 'status',
       status: 'error', text: 'Error' }),
     { seq: 5, category: 'directive', meshId: 14, message: { id: 'relay-directive/1', at: now - 30 * minute, author: 'You', kind: 'user',
@@ -131,14 +141,17 @@ export default async function ({ page }) {
   assert.equal(await relayToggle.getAttribute('aria-pressed'), 'true');
   if (shot === 'light') await setTheme(page, 'light');
 
-  const rollup = page.getByTestId('relay-rollup');
-  await rollup.getByTestId('rollup-card-needs-you/100').getByText('api / fix-login').waitFor();
-  assert.equal(await rollup.getByTestId('rollup-count-needs-you').innerText(), '3 need you');
-  assert.equal(await rollup.getByRole('list', { name: 'Needs You' }).getByRole('listitem').count(), 3);
-  assert.equal(await rollup.getByRole('list', { name: 'Stalled or at risk' }).getByRole('listitem').count(), 2);
-  assert.equal(await rollup.getByRole('list', { name: 'Active Meshes' }).locator(':scope > li').count(), 18);
-  assert.match(await rollup.getByTestId('rollup-idle-toggle').innerText(), /32 quiet/i);
-  assert.equal(await rollup.getByRole('list', { name: 'Quiet Meshes' }).count(), 0, 'quiet Meshes stay folded');
+  assert.equal(await page.getByTestId('relay-rollup').count(), 0, 'Relay has no Mesh list of its own');
+  await page.locator('#mesh-item-name-1').waitFor();
+  const attention = page.getByTestId('relay-attention');
+  await attention.getByTestId('rollup-card-needs-you/100').getByText('api / fix-login').waitFor();
+  assert.equal(await attention.getByRole('list', { name: 'Needs You' }).getByRole('listitem').count(), 3);
+  assert.equal(await attention.getByRole('list', { name: 'Stalled or at risk' }).getByRole('listitem').count(), 2);
+  const overview = page.getByTestId('relay-overview');
+  assert.equal(await overview.getByRole('list', { name: 'Working now' }).locator(':scope > li').count(), 16);
+  assert.match(await overview.getByTestId('relay-work-run/52').innerText(), /data-pipeline \/ Implementation[\s\S]*Dedupe late events in the join stage, at step agent review[\s\S]*for 47 min/);
+  assert.equal(await overview.getByRole('list', { name: 'Features merged in the last 24 hours' }).locator(':scope > li').count(), 1);
+  assert.equal(await overview.getByTestId('relay-overview-summary').innerText(), '16 working · 1 merged');
 
   const stream = page.getByRole('log', { name: 'Relay messages' });
   await stream.getByTestId('relay-row-m/1/status/100/d/awaiting_input').waitFor();
@@ -146,22 +159,30 @@ export default async function ({ page }) {
   assert.equal(await stream.getByText(/no turn, transcript or status change/).count(), 0, 'a stalled node is not a stream row');
   const settled = stream.getByTestId('relay-row-m/8/status/107/a/awaiting_input');
   assert.equal(await settled.getAttribute('data-resolved'), 'true');
-  assert.equal(await settled.getByRole('button', { name: 'Delete it' }).isDisabled(), true);
+  assert.equal(await settled.getByRole('button', { name: 'Delete it' }).count(), 0, 'an answered question offers no live answers');
+  await stream.getByTestId('chat-pr-merged-812').getByText('Merged', { exact: true }).waitFor();
+  assert.match(await stream.getByTestId('relay-row-m/10/circuit/41/completed').innerText(),
+    /Run #41 cancelled · Implementation · Token button variants · stopped at agent review · ran 38 min/);
+
+  await page.getByRole('button', { name: 'Open inspector' }).click();
+  await page.getByRole('region', { name: 'Probe panel' }).waitFor();
+  await desk.waitFor();
+  await page.getByRole('button', { name: 'Close inspector' }).click();
   await stream.getByTestId('chat-action-action/task-7/0').getByText('Failed: Skipped: this node no longer exists').waitFor();
 
   const calls = await page.evaluate(() => window.__relayCalls);
   assert.equal(calls.filter(name => name === 'mesh_room_list').length, 0, 'no Channel is fetched to show the fleet');
-  assert.equal(calls.filter(name => name === 'relay_digest').length, 0, 'no digest is built until one is asked for');
+  assert.equal(calls.filter(name => name === 'relay_digest').length, 0, 'the overview builds no digest');
   assert.equal(calls.filter(name => name === 'relay_send' || name === 'companion_execute_prompt').length, 0, 'showing the fleet starts no Companion task');
   assert.ok(calls.filter(name => name === 'relay_rollup').length <= 3, `the rollup is a fixed handful of requests, not one per Mesh: ${JSON.stringify(calls)}`);
 
   if (shot === 'dark' || shot === 'light') {
-    console.log(`PASS: Relay Split Desk (${shot}) — 50 Meshes, 18 active nodes, Needs You, Stalled, folded quiet Meshes, stream`);
+    console.log(`PASS: Relay (${shot}) — Mesh sidebar, Needs You, Stalled, overview of 16 working items, Channel rows, Probe`);
     return;
   }
 
   const composer = page.getByRole('textbox', { name: 'Message Relay' });
-  await rollup.getByTestId('rollup-card-needs-you/100').getByRole('button', { name: 'Move it to the auth service' }).click();
+  await attention.getByTestId('rollup-card-needs-you/100').getByRole('button', { name: 'Move it to the auth service' }).click();
   assert.equal(await composer.inputValue(), '@api/fix-login Move it to the auth service');
   assert.equal(await page.getByTestId('relay-composer-hint').innerText(), 'Sends directly to api / fix-login');
   assert.deepEqual(await page.evaluate(() => window.__relaySends), [], 'choosing an answer drafts it instead of sending');
@@ -176,8 +197,9 @@ export default async function ({ page }) {
     [{ text: 'Move it to the auth service', targets: [{ kind: 'node', meshId: 1, nodeId: 100 }] }]);
   await stream.locator('[data-category="directive"]').filter({ hasText: 'Move it to the auth service' }).waitFor();
 
-  await rollup.getByTestId('rollup-mesh-2').getByRole('button', { name: 'Digest' }).click();
-  await rollup.getByTestId('rollup-mesh-2').getByText(/6 finished turns/).waitFor();
+  await page.getByRole('combobox', { name: 'Show one Mesh' }).selectOption({ label: 'auth' });
+  assert.equal(await stream.locator(':scope > li').count(), 1, 'the stream narrows to one Mesh');
+  await page.getByRole('combobox', { name: 'Show one Mesh' }).selectOption({ label: 'All Meshes' });
 
   await composer.fill('/channel @web');
   await page.getByRole('button', { name: 'Send' }).click();
@@ -186,5 +208,5 @@ export default async function ({ page }) {
   await page.getByTestId('back-to-relay').click();
   await desk.waitFor();
   assert.equal(await composer.inputValue(), '', 'the sent command is not left in the composer');
-  console.log('PASS: Relay — draft and send to a node, digest on demand, dive into a Channel and back');
+  console.log('PASS: Relay — draft and send to a node, narrow to one Mesh, dive into a Channel and back');
 }

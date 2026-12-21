@@ -1,6 +1,7 @@
 import { lazy, Suspense, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { focusAgentNode } from '../../../lib/focusAgentNode';
 import { getStatusConfig, nodeInputRequest } from '../../../lib/status';
+import { formatElapsed } from '../../../lib/time';
 import { messageEvent, type RoomMessage } from '../../../stores/meshRoomStore';
 import { StatusGlyphCore } from '../../shared/NodeStatusGlyph';
 import { SafeLink } from '../../shared/SafeLink';
@@ -26,11 +27,22 @@ export interface ChatFeedContext {
   onReply: (nodeId: number) => void;
   onAnswer: (message: RoomMessage, choice: string) => void;
   decisions: ActionDecisions;
+  circuitsName?: string;
 }
 
-type RowKind = 'activity' | 'pr' | 'question' | 'action' | 'message';
+export type RowKind = 'activity' | 'pr' | 'question' | 'action' | 'message';
 
-function rowKind(message: RoomMessage): RowKind {
+export function circuitRunSummary(circuit: NonNullable<RoomMessage['circuit']>): string {
+  return [
+    `Run #${circuit.runId} ${circuit.state}`,
+    circuit.name,
+    circuit.subject,
+    circuit.lastStep && `stopped at ${circuit.lastStep.replace(/_/g, ' ')}`,
+    circuit.durationMs !== undefined && `ran ${formatElapsed(circuit.durationMs)}`,
+  ].filter(Boolean).join(' · ');
+}
+
+export function rowKind(message: RoomMessage): RowKind {
   if (message.action) return 'action';
   const event = messageEvent(message);
   if (event === 'status' || event === 'circuit') return 'activity';
@@ -43,7 +55,7 @@ function formatTime(at: number): string {
   return new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
-function Time({ at }: { at: number }) {
+export function Time({ at }: { at: number }) {
   const date = new Date(at);
   return <time dateTime={date.toISOString()} title={date.toLocaleString()} className="shrink-0 text-micro tabular-nums text-text-muted">{formatTime(at)}</time>;
 }
@@ -177,8 +189,8 @@ function ActivityRow({ message, context }: { message: RoomMessage; context: Chat
     : getStatusConfig(message.status ?? message.id.split('/').pop());
   return <article className="flex min-w-0 items-center gap-2 py-0.5 pl-[38px] text-meta text-text-secondary">
     <svg aria-hidden viewBox="0 0 24 24" className="h-5 w-5 shrink-0"><StatusGlyphCore shape={status.glyph} className={status.color.replace(/\s*animate-\S+/g, '')} /></svg>
-    {circuit ? <strong className="text-meta font-medium text-text-primary">Circuits</strong> : <Author message={message} context={context} quiet />}
-    <span className="min-w-0 truncate" title={message.text}>{circuit ? `Run #${circuit.runId} ${circuit.state} · ${circuit.name}` : message.text.split('\n')[0]}</span>
+    {circuit ? <strong className="shrink-0 text-meta font-medium text-text-primary">{context.circuitsName ?? 'Circuits'}</strong> : <Author message={message} context={context} quiet />}
+    <span className="min-w-0 truncate" title={circuit ? circuitRunSummary(circuit) : message.text}>{circuit ? circuitRunSummary(circuit) : message.text.split('\n')[0]}</span>
     <Time at={message.at} />
   </article>;
 }
@@ -243,11 +255,24 @@ function QuestionRow({ message, context }: { message: RoomMessage; context: Chat
   </article>;
 }
 
-function Divider({ children, strong }: { children: ReactNode; strong?: boolean }) {
+export function Divider({ children, strong }: { children: ReactNode; strong?: boolean }) {
   const rule = `flex-1 ${strong ? 'border-border-strong' : 'border-border-subtle'}`;
   return <div role="separator" className={`my-3 flex items-center gap-3 text-micro ${strong ? 'font-semibold uppercase tracking-wide text-text-primary' : 'text-text-muted'}`}>
     <hr className={rule} />{children}<hr className={rule} />
   </div>;
+}
+
+export function ChatRow({ message, kind = rowKind(message), grouped = false, replyQuestion, context }: {
+  message: RoomMessage; kind?: RowKind; grouped?: boolean; replyQuestion?: RoomMessage; context: ChatFeedContext;
+}) {
+  if (kind === 'activity') return <ActivityRow message={message} context={context} />;
+  if (kind === 'pr') return <PullRequestRow message={message} context={context} />;
+  if (kind === 'question') return <QuestionRow message={message} context={context} />;
+  if (kind === 'action' && message.action) {
+    return <ChatActionCard message={message} action={message.action} decisions={context.decisions}
+      nodeKnown={nodeId => { const node = context.nodeById.get(nodeId); return node !== undefined && node.status !== 'archived'; }} time={<Time at={message.at} />} />;
+  }
+  return <MessageRow message={message} grouped={grouped} replyQuestion={replyQuestion} context={context} />;
 }
 
 interface ChatFeedProps {
@@ -312,12 +337,7 @@ export function ChatFeed({ messages, context, unreadSince, unreadUntil }: ChatFe
       {row.newDay && <Divider>{new Date(message.at).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}</Divider>}
       {row.unreadStart && <Divider strong>New</Divider>}
       {fold ? <ActivityFold rows={fold} context={context} />
-        : row.kind === 'activity' ? <ActivityRow message={message} context={context} />
-        : row.kind === 'pr' ? <PullRequestRow message={message} context={context} />
-        : row.kind === 'question' ? <QuestionRow message={message} context={context} />
-        : row.kind === 'action' && message.action ? <ChatActionCard message={message} action={message.action} decisions={context.decisions}
-            nodeKnown={nodeId => { const node = context.nodeById.get(nodeId); return node !== undefined && node.status !== 'archived'; }} time={<Time at={message.at} />} />
-        : <MessageRow message={message} grouped={row.grouped} replyQuestion={replyQuestions.get(message.id)} context={context} />}
+        : <ChatRow message={message} kind={row.kind} grouped={row.grouped} replyQuestion={replyQuestions.get(message.id)} context={context} />}
     </div>);
     if (fold) index = end;
   }

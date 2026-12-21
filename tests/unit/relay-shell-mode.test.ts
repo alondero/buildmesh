@@ -10,7 +10,7 @@ function context(): OmnibarActionContext {
 }
 
 beforeEach(() => {
-  useUIStore.setState({ shellMode: 'workspace', cameFromRelay: false, relaySidebarOpen: false });
+  useUIStore.setState({ shellMode: 'workspace', cameFromRelay: false });
 });
 
 describe('Shell Mode', () => {

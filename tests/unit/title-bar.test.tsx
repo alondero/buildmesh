@@ -16,6 +16,7 @@
  */
 import { describe, it, expect, afterEach, beforeAll, beforeEach, vi } from 'vitest';
 import { act, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
+import { currentTextScale, setTextScale } from '../../src/lib/textScale';
 
 import { preloadLazySurfaces } from '../../src/components/lazySurfaces';
 
@@ -1050,6 +1051,28 @@ describe('TitleBar (bespoke window chrome)', () => {
         expect(panel.textContent).toContain('No meshes yet');
         expect(within(within(panel).getByRole('group', { name: 'Mesh' })).queryAllByRole('button')).toHaveLength(0);
       });
+    });
+  });
+
+  describe('zoom in Relay (interface text size)', () => {
+    afterEach(() => {
+      setTextScale(1);
+      useUIStore.setState({ shellMode: 'workspace' });
+    });
+
+    it('sizes the interface text, which is what Relay draws, instead of terminal text', async () => {
+      useUIStore.setState({ shellMode: 'relay' });
+      await renderTitleBar();
+      expect(screen.queryByRole('button', { name: 'Zoom terminal text size' })).toBeNull();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Zoom interface text size' }));
+      const slider = within(screen.getByTestId('zoom-panel')).getByRole('slider', { name: 'Interface text size' });
+      expect(within(screen.getByTestId('zoom-panel')).queryByRole('slider', { name: 'Terminal text size' })).toBeNull();
+
+      fireEvent.change(slider, { target: { value: '125' } });
+      expect(currentTextScale()).toBe(1.25);
+      expect(document.documentElement.style.getPropertyValue('--ui-text-scale')).toBe('1.25');
+      expect(screen.getByTestId('zoom-value').textContent).toBe('125%');
     });
   });
 

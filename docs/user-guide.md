@@ -653,36 +653,52 @@ When agents are waiting, the **Relay** button shows an amber number: how many
 nodes need you. It shows nothing when none do. In a narrower window the
 **Relay** button folds to an icon.
 
-### The Fleet Rollup
+### What Relay shows
 
-The left side is the Fleet Rollup. It shows only the groups that have something
-in them, so with nothing waiting you see just your active Meshes:
+The Mesh sidebar stays on the left, with the same status marks as in Workspace.
+Selecting a Mesh or node there opens it in Workspace. Relay itself is one
+column, and each part appears only when it has something in it:
 
 | Part | What is in it |
 |---|---|
-| **Needs You** | Nodes that asked a question, want a permission or wait for input, and Circuit Runs that paused for you. Oldest first. |
+| **Needs You** | One line for each node that asked a question, wants a permission or waits for input, and each Circuit Run that paused for you. Oldest first. |
 | **Stalled / At risk** | A running node with no activity for 20 minutes (**Quiet**), or one that failed three times in a row (**Error loop**). |
-| **Active Meshes** | Meshes with a running node or a running Circuit Run, with their nodes and unread Channel count. |
-| **Quiet Meshes** | Every other Mesh, folded into one line. Select it to see the names. |
+| **Overview** | Every working node and running Circuit Run with what it is working on and for how long, and the pull requests merged in the last 24 hours. |
+| The stream | The events worth an interruption, oldest at the top. |
 
-Select **Digest** on a Mesh for its last 24 hours: finished turns, merged and
-opened pull requests, questions, failures and Circuit outcomes. The digest does
-not count commits. **Summarize** under the digest writes a request to Companion
-in the composer for you to send.
+The overview sorts merged pull requests by their title: a title that starts
+with `feat` is listed under **Features**, one that starts with `fix` under
+**Fixes**, and the rest under **Also merged**. Select **Overview** to fold it to
+its counts; Relay remembers that.
 
-The rollup is built from what Buildmesh already knows. It does not ask a model
-anything, so keeping it open uses no tokens.
+Needs You, Stalled and the overview are built from what Buildmesh already
+knows. They do not ask a model anything, so keeping Relay open uses no tokens.
 
 ### The stream
 
-The right side lists the events worth an interruption: questions, blocked
-Circuit Runs, failures, merged pull requests, Circuit outcomes, check-ins, and
-your conversation with Companion. Ordinary progress stays in each Mesh's
-Channel. Use **All**, **Needs You**, **Outcomes** and **Companion** to narrow
-it.
+The stream lists questions, blocked Circuit Runs, failures, merged pull
+requests, Circuit outcomes, check-ins, and your conversation with Companion.
+Ordinary progress stays in each Mesh's Channel. Rows look the same as in a
+Channel: a merged pull request is a card with a **Merged** mark, a question
+that still waits for you has an amber border and its answers, and a status or
+Circuit Run row starts with its status mark. A row that came from a Mesh
+names it.
 
-An answered question stays in the stream marked **resolved**, and leaves
-**Needs You** at once.
+A finished Circuit Run row names the work it ran for, how long it ran and, if
+it failed or was cancelled, the step it stopped at.
+
+Use **All**, **Needs You**, **Outcomes** and **Companion** to narrow the
+stream, and the Mesh list on the right of that row to show one Mesh.
+
+An answered question stays in the stream marked **asked**, without its answer
+buttons, and leaves **Needs You** at once.
+
+While Relay is showing, **Zoom** in the title bar changes the interface text
+size, which is the text Relay draws. **Inspect**, Usage and Notifications open
+beside Relay as they do in Workspace.
+
+To clear a Mesh's unread Channel dot without opening the Channel, right-click
+the Mesh in the sidebar and select **Mark Channel read**.
 
 ### Write in Relay
 

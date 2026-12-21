@@ -33,6 +33,7 @@ import type { NodeActivityCluster } from '../../lib/nodeActivities';
 import { NodeCreationForm } from './NodeCreationForm';
 import { useUIStore } from '../../stores/uiStore';
 import { useUnreadCount } from '../../stores/meshRoomStore';
+import { markChannelRead } from '../../stores/relayStore';
 import { MeshRecolorModal } from '../Mesh/MeshRecolorModal';
 import type { SpawnOption } from '../../lib/groups';
 import { OpenExternalIcon } from '../shared/OpenExternalIcon';
@@ -926,6 +927,20 @@ function MeshItemView({
             >
               <OpenExternalIcon className={MENU_ICON_CLASS} />
               View on GitHub
+            </button>
+          )}
+          {unreadChat > 0 && (
+            <button
+              role="menuitem"
+              tabIndex={activeIndex === githubMenuIndex + (menuGithubUrl ? 1 : 0) ? 0 : -1}
+              onClick={() => {
+                closeContextMenu();
+                void markChannelRead(mesh.id, Date.now());
+              }}
+              className={MENU_ROW_CLASS}
+            >
+              <span aria-hidden="true" className={`${MENU_ICON_CLASS} text-center`}>✓</span>
+              Mark Channel read ({unreadChat} new)
             </button>
           )}
         </div>,

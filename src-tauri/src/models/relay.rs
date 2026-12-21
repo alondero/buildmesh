@@ -147,6 +147,36 @@ pub struct RollupMesh {
     pub unread: u32,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "RollupWorkKind.ts")]
+#[serde(rename_all = "snake_case")]
+pub enum RollupWorkKind {
+    Node,
+    CircuitRun,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "RollupWork.ts")]
+#[serde(rename_all = "camelCase")]
+pub struct RollupWork {
+    pub key: String,
+    pub kind: RollupWorkKind,
+    #[ts(as = "i32")]
+    pub mesh_id: i64,
+    pub mesh_name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional, as = "Option<i32>")]
+    pub node_id: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional, as = "Option<i32>")]
+    pub run_id: Option<i64>,
+    pub name: String,
+    pub status: String,
+    pub text: String,
+    #[ts(type = "number")]
+    pub since_ms: i64,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "FleetRollup.ts")]
 #[serde(rename_all = "camelCase")]
@@ -155,6 +185,8 @@ pub struct FleetRollup {
     pub generated_at: i64,
     pub needs_you: Vec<RollupCard>,
     pub stalled: Vec<RollupCard>,
+    #[serde(default)]
+    pub working: Vec<RollupWork>,
     pub active: Vec<RollupMesh>,
     pub idle: Vec<RollupMesh>,
     pub relay_unread: u32,

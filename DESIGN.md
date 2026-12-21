@@ -945,21 +945,35 @@ contract as the rest of the app rather than a chat product's palette:
 
 ### Relay
 
-Relay is the fleet view: the Fleet Rollup on the left, the stream and composer
-on the right, with a resizable split. It reuses the Mesh Channel's cards and
-rows; it does not get a palette of its own.
+Relay is the fleet view: one column beside the Mesh sidebar, holding the
+Needs You and stalled lines, the overview, the stream and the composer. The
+sidebar is the only Mesh list; Relay does not draw a second one. The stream is
+drawn by the Mesh Channel's row components (`ChatRow`), so a pull request, a
+question and a status look the same in both places; Relay does not get a
+palette of its own. The Probe panel opens beside Relay as it does beside the
+workspace.
 
 - **The title bar cue is a count, nothing else.** The Shell Mode switch is one
   **Relay** toggle from 1200px, and an icon toggle below that (widths scale with the
   interface text size, like the other title bar tiers). When nodes are waiting it shows one amber
   number beside **Relay**; when none are, it shows nothing. No dot, pulse or
   second colour for stalled nodes.
-- **Amber means waiting on you.** A Needs You card uses the amber wash from
-  the Channel's question card; an open stream row carries an amber chip. A
-  resolved row keeps its place with a neutral chip, the label **resolved**,
-  and disabled answers.
-- **Stalled is neutral.** A stalled card has a neutral border and a text label
+- **Amber means waiting on you.** A Needs You line uses the amber wash from
+  the Channel's question card, and an open question or a paused Circuit Run in
+  the stream has the same amber border. An answered question keeps its place
+  as the Channel's settled question card: neutral border, the label **asked**,
+  answers as plain text.
+- **Stalled is neutral.** A stalled line has a neutral border and a text label
   (**Quiet** or **Error loop**). It is not red: nothing has failed yet.
+- **Urgent lines are one line.** Each Needs You or stalled entry is a single
+  wrapping row: label, chip, the text cut to fit with the whole of it in the
+  tooltip, then its actions. The pinned area takes at most half the height of
+  the column and scrolls inside it.
+- **The overview is context for the fleet's own surface.** It lists working
+  nodes and Circuit Runs with the shared status glyph, what each is doing and
+  for how long, and the pull requests merged in the last 24 hours grouped by
+  the `feat` and `fix` title prefixes. It is drawn only when it has rows, has
+  no uppercase headers, and folds to its counts.
 - **Every row says where it came from.** Cards and rows are labelled
   `mesh / node` in text. The Mesh colour may tint the label's rail but never
   carries the identity alone.
@@ -968,13 +982,13 @@ rows; it does not get a palette of its own.
 - **Answers draft, they do not send.** An offered answer and **Ask Companion to
   diagnose** fill the composer. The hint under the composer always names the
   destination before the user presses Send.
-- **Nothing empty is drawn.** The rollup has no section headers: a Needs You
-  card, a stalled card and a Mesh row differ by shape and chip. A group
-  appears only when it has rows, and a zero count is left out of the summary
-  line. The composer's destination line appears once there is a draft.
-- **Idle Meshes stay folded.** Quiet Meshes are one line that expands to
-  names. An empty state is one sentence: no Meshes, all quiet, or nothing
-  promoted yet.
+- **Nothing empty is drawn.** A Needs You line and a stalled line differ by
+  shape and chip, not by a header. A group appears only when it has rows, and
+  a zero count is left out of the overview's summary. The composer's
+  destination line appears once there is a draft. The empty stream is one
+  short explanation.
+- **Zoom follows what is on screen.** The title bar Zoom control sizes
+  terminal text in Workspace and interface text in Relay.
 
 ### Banners and toasts
 

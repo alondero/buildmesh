@@ -216,12 +216,31 @@ pub struct FinishedCircuitRun {
     pub name: String,
     pub state: String,
     pub updated_at: String,
+    pub created_at: String,
+    pub subject: Option<String>,
+    pub last_step: Option<String>,
 }
 
-const FINISHED_CIRCUIT_RUNS: &str = "SELECT r.id, r.mesh_id, c.name, r.state, r.updated_at
-     FROM autopilot_circuit_runs r
-     JOIN autopilot_circuits c ON c.id = r.circuit_id
-     WHERE r.state IN ('completed', 'failed', 'cancelled')";
+pub(crate) const CIRCUIT_RUN_SUBJECT: &str = "COALESCE(
+        CASE WHEN json_valid(r.context_json) THEN COALESCE(
+            NULLIF(json_extract(r.context_json, '$.\"issue.title\"'), ''),
+            NULLIF(json_extract(r.context_json, '$.\"pr.title\"'), '')) END,
+        (SELECT n.name FROM agent_nodes n WHERE n.id = r.source_agent_node_id))";
+
+pub(crate) const CIRCUIT_RUN_LAST_STEP: &str =
+    "(SELECT s.node_id FROM autopilot_circuit_run_steps s
+        WHERE s.run_id = r.id AND s.started_at IS NOT NULL
+        ORDER BY s.started_at DESC, s.id DESC LIMIT 1)";
+
+fn finished_circuit_runs_sql(filter: &str) -> String {
+    format!(
+        "SELECT r.id, r.mesh_id, c.name, r.state, r.updated_at, r.created_at,
+                {CIRCUIT_RUN_SUBJECT}, {CIRCUIT_RUN_LAST_STEP}
+         FROM autopilot_circuit_runs r
+         JOIN autopilot_circuits c ON c.id = r.circuit_id
+         WHERE r.state IN ('completed', 'failed', 'cancelled') {filter}"
+    )
+}
 
 fn row_finished_run(row: &rusqlite::Row<'_>) -> rusqlite::Result<FinishedCircuitRun> {
     Ok(FinishedCircuitRun {
@@ -230,13 +249,16 @@ fn row_finished_run(row: &rusqlite::Row<'_>) -> rusqlite::Result<FinishedCircuit
         name: row.get(2)?,
         state: row.get(3)?,
         updated_at: row.get(4)?,
+        created_at: row.get(5)?,
+        subject: row.get(6)?,
+        last_step: row.get(7)?,
     })
 }
 
 pub fn finished_circuit_run(run_id: i64) -> SqlResult<Option<FinishedCircuitRun>> {
     let conn = read_conn()?;
     conn.query_row(
-        &format!("{FINISHED_CIRCUIT_RUNS} AND r.id = ?1"),
+        &finished_circuit_runs_sql("AND r.id = ?1"),
         params![run_id],
         row_finished_run,
     )
@@ -248,8 +270,8 @@ pub fn recent_finished_circuit_runs(
     limit: i64,
 ) -> SqlResult<Vec<FinishedCircuitRun>> {
     let conn = read_conn()?;
-    let mut stmt = conn.prepare(&format!(
-        "{FINISHED_CIRCUIT_RUNS} AND r.mesh_id = ?1 ORDER BY r.id DESC LIMIT ?2"
+    let mut stmt = conn.prepare(&finished_circuit_runs_sql(
+        "AND r.mesh_id = ?1 ORDER BY r.id DESC LIMIT ?2",
     ))?;
     let rows = stmt.query_map(params![mesh_id, limit], row_finished_run)?;
     rows.collect()

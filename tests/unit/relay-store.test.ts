@@ -32,7 +32,7 @@ vi.mock('../../src/lib/tauri/relay', () => ({
 }));
 
 import {
-  loadDigest, markChannelRead, markRelayRead, matchesFilter, mergeRelayMessages, needsYouCount, refreshStream,
+  markChannelRead, markRelayRead, matchesFilter, mergeRelayMessages, needsYouCount, refreshStream,
   resetRelayStoreForTests, useRelayStore, watchRelay,
 } from '../../src/stores/relayStore';
 
@@ -43,7 +43,7 @@ const entry = (id: string, seq: number, at: number, category: RelayCategory = 'p
 });
 
 const rollup = (overrides: Partial<FleetRollup> = {}): FleetRollup => ({
-  generatedAt: 1, needsYou: [], stalled: [], active: [], idle: [], relayUnread: 0, ...overrides,
+  generatedAt: 1, needsYou: [], stalled: [], working: [], active: [], idle: [], relayUnread: 0, ...overrides,
 });
 
 let stop: (() => void) | undefined;
@@ -210,14 +210,5 @@ describe('rollup helpers', () => {
     expect(needsYouCount(null)).toBe(0);
     const card = { key: 'k', meshId: 1, meshName: 'api', nodeName: 'n', signal: 'question' as const, text: 't', sinceMs: 1 };
     expect(needsYouCount(rollup({ needsYou: [card, { ...card, key: 'k2' }] }))).toBe(2);
-  });
-
-  it('loads a digest only when asked and reports a failure', async () => {
-    expect(ipc.relayDigest).not.toHaveBeenCalled();
-    ipc.relayDigest.mockRejectedValueOnce(new Error('Mesh 9 not found'));
-    loadDigest(9);
-    expect(useRelayStore.getState().digests[9]).toMatchObject({ loading: true });
-    await vi.waitFor(() => expect(useRelayStore.getState().digests[9].loading).toBe(false));
-    expect(useRelayStore.getState().digests[9].error).toContain('Mesh 9 not found');
   });
 });

@@ -251,10 +251,8 @@ interface UIState extends GridControls {
   viewMode: ViewMode;
   shellMode: ShellMode;
   cameFromRelay: boolean;
-  relaySidebarOpen: boolean;
   setShellMode: (mode: ShellMode) => void;
   diveFromRelay: () => void;
-  toggleRelaySidebar: () => void;
   lastNonSingleMode: GridViewMode;
   setViewMode: (mode: ViewMode) => void;
   exitSingleMode: () => void;
@@ -441,24 +439,22 @@ export const useUIStore = create<UIState>((set, get) => {
     viewMode: initialViewMode,
     shellMode: readNavigationSnapshot()?.shellMode ?? 'workspace',
     cameFromRelay: false,
-    relaySidebarOpen: false,
 
     setShellMode: (mode) => {
       if (get().shellMode === mode) {
         if (get().cameFromRelay) set({ cameFromRelay: false });
         return;
       }
-      set({ shellMode: mode, cameFromRelay: false, relaySidebarOpen: false });
+      set({ shellMode: mode, cameFromRelay: false });
       bumpRendererActivity('view_switch');
     },
 
     diveFromRelay: () => {
       if (get().shellMode !== 'relay') return;
-      set({ shellMode: 'workspace', cameFromRelay: true, relaySidebarOpen: false });
+      set({ shellMode: 'workspace', cameFromRelay: true });
       bumpRendererActivity('view_switch');
     },
 
-    toggleRelaySidebar: () => set(state => ({ relaySidebarOpen: !state.relaySidebarOpen })),
     lastNonSingleMode: initialViewMode === 'single' ? 'all' : initialViewMode === 'chat' ? 'mesh' : initialViewMode,
 
     setViewMode: (mode) => {

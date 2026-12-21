@@ -749,6 +749,50 @@ fn a_finished_circuit_run_is_reported_once_and_a_running_or_old_one_is_not() {
 }
 
 #[test]
+fn a_cancelled_circuit_run_names_its_work_the_step_it_stopped_at_and_how_long_it_ran() {
+    let _db = isolated();
+    let mesh = db::create_mesh("room", "C:/room-activity-subject").unwrap();
+    let circuit =
+        db::create_autopilot_circuit(mesh.id, "Implementation", "", &graph_json()).unwrap();
+    let run = db::create_circuit_run(
+        circuit.id,
+        mesh.id,
+        "issue:7:ready",
+        r#"{"issue.number":"7","issue.title":"Fix the login parser"}"#,
+    )
+    .unwrap();
+    db::set_circuit_run_state(run, "cancelled").unwrap();
+    let conn = db::write_conn();
+    conn.execute(
+        "UPDATE autopilot_circuit_runs
+         SET created_at = '2026-12-14 10:00:00', updated_at = '2026-12-14 10:42:00' WHERE id = ?1",
+        [run],
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO autopilot_circuit_run_steps (run_id, node_id, status, started_at)
+         VALUES (?1, 'plan', 'completed', '2026-12-14 10:00:05'),
+                (?1, 'agent_review', 'cancelled', '2026-12-14 10:30:00')",
+        [run],
+    )
+    .unwrap();
+    drop(conn);
+    let writer = Recorded::default();
+
+    assert!(record_circuit_run(&writer, run, None).unwrap());
+
+    let reported = room(mesh.id).pop().unwrap();
+    assert_eq!(
+        reported.text,
+        format!("Circuit run #{run} cancelled: Implementation — Fix the login parser")
+    );
+    let circuit = reported.circuit.unwrap();
+    assert_eq!(circuit.subject.as_deref(), Some("Fix the login parser"));
+    assert_eq!(circuit.last_step.as_deref(), Some("agent_review"));
+    assert_eq!(circuit.duration_ms, Some(42 * 60_000));
+}
+
+#[test]
 fn a_ledger_timestamp_is_read_with_or_without_a_zone() {
     assert_eq!(
         ledger_timestamp_ms("2026-12-14 10:00:00"),

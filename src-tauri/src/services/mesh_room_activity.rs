@@ -373,7 +373,13 @@ pub(crate) fn circuit_message(run: &FinishedCircuitRun, at: i64) -> RoomMessage 
         format!("circuit/{}/{}", run.run_id, run.state),
         "Circuits".to_string(),
         RoomMessageKind::System,
-        format!("Circuit run #{} {}: {}", run.run_id, run.state, run.name),
+        match &run.subject {
+            Some(subject) => format!(
+                "Circuit run #{} {}: {} — {}",
+                run.run_id, run.state, run.name, subject
+            ),
+            None => format!("Circuit run #{} {}: {}", run.run_id, run.state, run.name),
+        },
         at,
     );
     message.event = Some(RoomEvent::Circuit);
@@ -381,6 +387,11 @@ pub(crate) fn circuit_message(run: &FinishedCircuitRun, at: i64) -> RoomMessage 
         run_id: run.run_id,
         name: run.name.clone(),
         state: run.state.clone(),
+        subject: run.subject.clone(),
+        last_step: run.last_step.clone().filter(|_| run.state != "completed"),
+        duration_ms: ledger_timestamp_ms(&run.created_at)
+            .map(|started| at - started)
+            .filter(|duration| *duration >= 0),
     });
     message
 }

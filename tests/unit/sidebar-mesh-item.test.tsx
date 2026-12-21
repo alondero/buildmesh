@@ -305,6 +305,25 @@ describe('MeshItem', () => {
     ]);
   });
 
+  it('clears a Mesh\'s unread Channel count from its menu without opening the Channel', async () => {
+    useRelayStore.setState({ channelUnread: { [MESH.id]: { unread: 59, readAt: 1 } } });
+    renderMeshItem();
+    fireEvent.contextMenu(headerEl());
+
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Mark Channel read (59 new)' }));
+
+    expect(vi.mocked(invoke)).toHaveBeenCalledWith('relay_mark_read', expect.objectContaining({ meshId: MESH.id }));
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(useUIStore.getState().viewMode).not.toBe('chat');
+  });
+
+  it('offers no mark-read item when the Channel has nothing unread', () => {
+    useRelayStore.setState({ channelUnread: {} });
+    renderMeshItem();
+    fireEvent.contextMenu(headerEl());
+    expect(screen.queryByRole('menuitem', { name: /Mark Channel read/ })).toBeNull();
+  });
+
   it('shows terminal and Manage commands even without configured commands', () => {
     renderMeshItem();
     fireEvent.contextMenu(headerEl());
