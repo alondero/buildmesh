@@ -3,7 +3,7 @@
 Status: current
 
 For contributors changing how web pages open inside a node. The decision and
-its trade-offs are in [ADR 0080](../adr/0080-embed-the-os-webview-for-browser-tabs.md).
+its trade-offs are in [ADR 0081](../adr/0081-embed-the-os-webview-for-browser-tabs.md).
 
 ## Ownership
 

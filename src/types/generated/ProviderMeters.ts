@@ -2,6 +2,7 @@
 import type { MeterLogin } from "./MeterLogin";
 import type { ProviderUsage } from "./ProviderUsage";
 import type { UsagePage } from "./UsagePage";
+import type { UsageSample } from "./UsageSample";
 
 /**
  * One **Model Provider**'s entry on the Providers page (issue #574): its
@@ -52,4 +53,4 @@ cachedAt?: number,
  * provider once it has more than one login (Codex), so two subscriptions
  * of the same provider render as two labelled meters. Absent otherwise.
  */
-login?: MeterLogin, };
+login?: MeterLogin, history?: Array<UsageSample>, readAt?: number, };

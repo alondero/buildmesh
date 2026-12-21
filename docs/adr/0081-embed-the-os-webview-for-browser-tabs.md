@@ -1,4 +1,4 @@
-# 80. Browser tabs embed the OS webview through wry
+# 81. Browser tabs embed the OS webview through wry
 
 Status: accepted (2026-12-21)
 

@@ -93,6 +93,15 @@ up to seven days, marked **Last known value · …** on the Usage tab — so a f
 start does not blank the meters you were watching. If nothing has been recorded
 yet, its meter stays hidden.
 
+Hover any part of a percentage meter on the **Usage** tab, or focus it with
+<kbd>Tab</kbd>, to see how fast you are using it: the change since an earlier
+reading, the average for the window, and whether it is likely to run out before
+the reset. Buildmesh reads usage only when you open the tab, press **Refresh**
+or check from your phone, so the recent rate covers the gap between those
+readings and is labelled with it (for example **Last 47m**). To measure your
+current rate, refresh, wait at least five minutes and refresh again. Weekly and
+monthly forecasts use a rate over six hours or more, or the window average.
+
 On the **Usage** tab, the external-link icon beside the provider name opens the
 provider's usage page in your system browser — hover it to see which page it
 opens. The link

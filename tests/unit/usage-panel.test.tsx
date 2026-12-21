@@ -108,12 +108,13 @@ describe('UsageBar (extracted, was on AccountCard)', () => {
 describe('UsageBar reset countdown on the label row', () => {
   const HOUR = 3600_000;
 
-  it('shows the countdown in the label row, with the full reset time on hover and no separate line', () => {
+  it('shows the countdown in the label row, with the full reset time in its name and no separate line', () => {
     const resetsAt = new Date(Date.now() + 3 * HOUR + 12 * 60_000 + 30_000).toISOString();
     render(<UsageBar window={{ label: 'Gemini Models — 5-hour', usedPercent: 0.3, resetsAt }} />);
     const reset = screen.getByTestId('usage-reset');
     expect(reset.textContent).toBe('3h 12m');
-    expect(reset.getAttribute('title')).toBe(`Resets ${new Date(resetsAt).toLocaleString()}`);
+    expect(reset.getAttribute('aria-label')).toContain(new Date(resetsAt).toLocaleString());
+    expect(reset.getAttribute('title')).toBeNull();
     const labelRow = screen.getByText('Gemini Models — 5-hour').closest('[data-testid="usage-label-row"]');
     expect(labelRow).not.toBeNull();
     expect(labelRow!.contains(reset)).toBe(true);
@@ -528,7 +529,8 @@ describe('ExplicitUsageMeter (issue #1671 states)', () => {
     render(<ExplicitUsageMeter meter={{ state: 'metered', amount: { ...amount, resetsAt } }} />);
     const reset = screen.getByTestId('usage-reset');
     expect(reset.textContent).toBe('2d 5h');
-    expect(reset.getAttribute('title')).toBe(`Resets ${new Date(resetsAt).toLocaleString()}`);
+    expect(reset.getAttribute('aria-label')).toContain(new Date(resetsAt).toLocaleString());
+    expect(reset.getAttribute('title')).toBeNull();
     const labelRow = screen.getByText('Usage').closest('[data-testid="usage-label-row"]');
     expect(labelRow!.contains(reset)).toBe(true);
     expect(screen.queryByText(/Resets:/)).toBeNull();

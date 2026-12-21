@@ -28,13 +28,21 @@
 
 import { useEffect, useState, type ReactNode } from 'react';
 import type { ProviderAccount, ProviderMeters } from '../../lib/tauri';
-import type { UsageWindow, BillingBalance, UsageAmount, UsageMeter } from '../../lib/tauri';
+import type { UsageWindow, BillingBalance, UsageAmount, UsageMeter, UsageSample } from '../../lib/tauri';
 import { ProviderIcon } from '../Providers/ProviderIcon';
 import { SafeLink } from '../shared/SafeLink';
 import { OpenExternalIcon } from '../shared/OpenExternalIcon';
 import { ClockIcon } from '../shared/ClockIcon';
 import { formatRelativeAge, formatResetCountdown, formatResetDuration } from '../../lib/time';
-import { getUsageAmountPacePercent, getUsageWindowPacePercent } from '../../lib/usagePace';
+import { getUsageAmountPacePercent, getUsageWindowPacePercent, inferUsageWindowDurationMs, MONTH_MS } from '../../lib/usagePace';
+import { UsageBurnCard } from './UsageBurnCard';
+
+interface BurnSource {
+  samples: UsageSample[];
+  observedAtMs: number | null;
+}
+
+const NO_HISTORY: BurnSource = { samples: [], observedAtMs: null };
 
 function PaceTick({ percent }: { percent: number | null }) {
   if (percent == null) return null;
@@ -50,7 +58,7 @@ function PaceTick({ percent }: { percent: number | null }) {
   );
 }
 
-function ResetCountdown({ resetsAt, ownRow = false }: { resetsAt: string | null; ownRow?: boolean }) {
+function ResetCountdown({ resetsAt, ownRow = false, inCard = false }: { resetsAt: string | null; ownRow?: boolean; inCard?: boolean }) {
   const [, setTick] = useState(0);
   const now = new Date();
   const remainingMs = resetsAt ? Date.parse(resetsAt) - now.getTime() : Number.NaN;
@@ -68,7 +76,7 @@ function ResetCountdown({ resetsAt, ownRow = false }: { resetsAt: string | null;
       data-testid="usage-reset"
       dateTime={new Date(resetsAt).toISOString()}
       aria-label={`${countdown}, at ${absolute}`}
-      title={`Resets ${absolute}`}
+      title={inCard ? undefined : `Resets ${absolute}`}
       className="inline-flex items-center gap-1 h-[calc(14px_*_var(--ui-text-scale,1))] px-1 leading-none rounded-md border border-border-subtle bg-bg-card text-text-muted tabular-nums whitespace-nowrap cursor-default shrink-0"
     >
       <ClockIcon className="h-[calc(10px_*_var(--ui-text-scale,1))] w-[calc(10px_*_var(--ui-text-scale,1))]" strokeWidth={2.4} />
@@ -78,17 +86,18 @@ function ResetCountdown({ resetsAt, ownRow = false }: { resetsAt: string | null;
   return ownRow ? <p className="flex items-center text-micro pt-1">{text}</p> : text;
 }
 
-function MeterLabelRow({ label, labelClassName, resetsAt, value }: {
+function MeterLabelRow({ label, labelClassName, resetsAt, value, inCard }: {
   label: string;
   labelClassName: string;
   resetsAt: string | null;
   value: ReactNode;
+  inCard: boolean;
 }) {
   return (
     <div data-testid="usage-label-row" className="flex justify-between items-baseline gap-2 text-micro mb-1">
-      <span className={`${labelClassName} truncate min-w-0`} title={label}>{label}</span>
+      <span className={`${labelClassName} truncate min-w-0`} title={inCard ? undefined : label}>{label}</span>
       <div data-testid="usage-value-cluster" className="flex items-center gap-2 shrink-0 self-center">
-        <ResetCountdown resetsAt={resetsAt} />
+        <ResetCountdown resetsAt={resetsAt} inCard={inCard} />
         {value}
       </div>
     </div>
@@ -101,7 +110,7 @@ function MeterLabelRow({ label, labelClassName, resetsAt, value }: {
  *  Sized for the probe dock (text-xs labels, a 6px bar) — the meters are
  *  glanceable, not a dashboard, so they match the dock's compact rhythm
  *  instead of the roomier Settings-modal scale they were ported from. */
-export function UsageBar({ window }: { window: UsageWindow }) {
+export function UsageBar({ window, burn = NO_HISTORY }: { window: UsageWindow; burn?: BurnSource }) {
   const percent = window.usedPercent ?? 0;
   const color = percent > 80 ? 'bg-status-error' : percent > 60 ? 'bg-status-warning' : 'bg-accent-cyan';
   const display = window.usedPercent != null ? `${percent.toFixed(1)}%` : 'Unavailable';
@@ -110,9 +119,10 @@ export function UsageBar({ window }: { window: UsageWindow }) {
   // far. Null (unknown label, missing/stale reset) renders no tick — the
   // bar stays exactly as before rather than showing an invented marker.
   const periodElapsedPct = getUsageWindowPacePercent(window);
-  return (
-    <div className="mt-2 first:mt-0">
+  const meter = (
+    <>
       <MeterLabelRow
+        inCard={window.usedPercent != null}
         label={window.label}
         labelClassName="text-text-secondary"
         resetsAt={window.resetsAt}
@@ -127,6 +137,23 @@ export function UsageBar({ window }: { window: UsageWindow }) {
         </div>
         <PaceTick percent={periodElapsedPct} />
       </div>
+    </>
+  );
+  return (
+    <div className="mt-2 first:mt-0">
+      {window.usedPercent == null ? meter : (
+        <UsageBurnCard
+          label={window.label}
+          usedPercent={window.usedPercent}
+          resetsAt={window.resetsAt}
+          samples={burn.samples.filter(sample => sample.meter === window.label)}
+          observedAtMs={burn.observedAtMs}
+          elapsedPercentAt={ms => getUsageWindowPacePercent(window, ms)}
+          periodMs={inferUsageWindowDurationMs(window.label)}
+        >
+          {meter}
+        </UsageBurnCard>
+      )}
     </div>
   );
 }
@@ -147,7 +174,7 @@ function AmountRow({ label, value, unit }: { label: string; value: number; unit:
   );
 }
 
-function AmountMeter({ amount, uncapped }: { amount: UsageAmount; uncapped: boolean }) {
+function AmountMeter({ amount, uncapped, burn }: { amount: UsageAmount; uncapped: boolean; burn: BurnSource }) {
   const periodElapsedPct = getUsageAmountPacePercent(amount);
   return (
     <div
@@ -165,25 +192,36 @@ function AmountMeter({ amount, uncapped }: { amount: UsageAmount; uncapped: bool
       {uncapped && <p className="text-micro text-text-secondary">No individual limit</p>}
       {amount.usedPercent != null && (
         <div className="pt-1">
-          <MeterLabelRow
+          <UsageBurnCard
             label="Usage"
-            labelClassName="text-text-muted"
+            usedPercent={amount.usedPercent}
             resetsAt={amount.resetsAt}
-            value={(
-              <span className="font-mono text-text-primary shrink-0">
-                {amount.usedPercent.toFixed(1)}%
-              </span>
-            )}
-          />
-          <div className="relative">
-            <div className="h-1.5 bg-bg-card rounded-full overflow-hidden">
-              <div
-                className="h-full bg-accent-cyan rounded-full transition-[width] duration-300"
-                style={{ width: `${Math.min(Math.max(amount.usedPercent, 0), 100)}%` }}
-              />
+            samples={burn.samples}
+            observedAtMs={burn.observedAtMs}
+            elapsedPercentAt={ms => getUsageAmountPacePercent(amount, ms)}
+            periodMs={MONTH_MS}
+          >
+            <MeterLabelRow
+              inCard
+              label="Usage"
+              labelClassName="text-text-muted"
+              resetsAt={amount.resetsAt}
+              value={(
+                <span className="font-mono text-text-primary shrink-0">
+                  {amount.usedPercent.toFixed(1)}%
+                </span>
+              )}
+            />
+            <div className="relative">
+              <div className="h-1.5 bg-bg-card rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-accent-cyan rounded-full transition-[width] duration-300"
+                  style={{ width: `${Math.min(Math.max(amount.usedPercent, 0), 100)}%` }}
+                />
+              </div>
+              <PaceTick percent={periodElapsedPct} />
             </div>
-            <PaceTick percent={periodElapsedPct} />
-          </div>
+          </UsageBurnCard>
         </div>
       )}
       {amount.usedPercent == null && <ResetCountdown resetsAt={amount.resetsAt} ownRow />}
@@ -192,12 +230,12 @@ function AmountMeter({ amount, uncapped }: { amount: UsageAmount; uncapped: bool
 }
 
 /** Explicit capped, uncapped, unlimited, externally managed, or unavailable meter. */
-export function ExplicitUsageMeter({ meter }: { meter: UsageMeter }) {
+export function ExplicitUsageMeter({ meter, burn = NO_HISTORY }: { meter: UsageMeter; burn?: BurnSource }) {
   switch (meter.state) {
     case 'metered':
-      return <AmountMeter amount={meter.amount} uncapped={false} />;
+      return <AmountMeter amount={meter.amount} uncapped={false} burn={burn} />;
     case 'no_individual_limit':
-      return <AmountMeter amount={meter.amount} uncapped />;
+      return <AmountMeter amount={meter.amount} uncapped burn={burn} />;
     case 'unlimited':
       return (
         <p className="text-micro text-text-secondary" data-usage-state="unlimited" data-testid="usage-state-unlimited">
@@ -346,6 +384,9 @@ export function UsagePanel({
     // choosing one by billing mode (#574 AC3). Also unhides MiniMax's
     // quota bars that the old billing-mode XOR suppressed.
     const explicitMeters = meter.usage.meters ?? [];
+    const samples = meter.history ?? [];
+    const readAt = meter.readAt ?? meter.cachedAt;
+    const observedAtMs = readAt == null ? null : readAt * 1000;
     // Mirror BalanceCard's render predicate via the shared helper so the
     // panel and the card cannot desynchronize. A balance with no
     // remaining (exact zero) and no monthly spend contributes nothing
@@ -360,12 +401,15 @@ export function UsagePanel({
     return (
       <div>
         {meter.usage.windows.map(w => (
-          <UsageBar key={w.label} window={w} />
+          <UsageBar key={w.label} window={w} burn={{ samples, observedAtMs }} />
         ))}
         {meter.usage.balance && balanceRendersContent && <BalanceCard balance={meter.usage.balance} />}
         {explicitMeters.map((usageMeter, index) => (
           <div key={index} className="mt-2 first:mt-0">
-            <ExplicitUsageMeter meter={usageMeter} />
+            <ExplicitUsageMeter
+              meter={usageMeter}
+              burn={{ samples: samples.filter(sample => sample.meter === `meter:${index}`), observedAtMs }}
+            />
           </div>
         ))}
         {!hasMeters && <p className="text-micro text-text-muted">Unavailable</p>}

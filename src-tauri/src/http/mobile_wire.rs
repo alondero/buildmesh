@@ -598,6 +598,8 @@ fn fixtures() -> Vec<Fixture> {
                     usage_page: None,
                     cached_at: Some(1_700_000_000),
                     login: None,
+                    history: Vec::new(),
+                    read_at: None,
                     usage: Some(crate::services::usage::ProviderUsage {
                         provider: "anthropic".to_string(),
                         logged_in: true,

@@ -15,6 +15,7 @@ use super::adapters::{
     OpencodeAdapter, OpenrouterAdapter, PerchAdapter,
 };
 use super::cache::{FlightTicket, LeaderGuard};
+use super::last_known::now_epoch_secs;
 use super::outcome::UsageOutcome;
 use super::types::{ProviderUsage, UsagePage};
 use crate::preferences::ProviderAccount;
@@ -108,28 +109,10 @@ pub(crate) fn configured_keyed_provider_ids(accounts: &[ProviderAccount]) -> Has
         .collect()
 }
 
-/// Fetch a provider using the supplied effective account snapshot, serving a
-/// fresh cache entry unless `force_refresh` is set. Used by tests; production
-/// callers go through [`cached_outcome_and_usage`] which returns both the
-/// outcome (for the gate) and the wire projection (for the IPC).
-#[cfg(test)]
-pub(crate) fn cached_or_fetch(
-    provider_id: &str,
-    force_refresh: bool,
-    accounts: &[ProviderAccount],
-) -> Option<ProviderUsage> {
-    let (outcome, usage) = cached_outcome_and_usage(provider_id, force_refresh, accounts)?;
-    Some(usage_with_outcome(usage, outcome))
-}
-
-/// Build a `ProviderUsage` whose `error`/`detail` fields reflect the
-/// outcome variant — preserves the legacy wire shape the catalog tests
-/// assert on (pre-#1745 `cached_or_fetch` ignored the outcome). New code
-/// uses `cached_outcome_and_usage` directly.
-#[cfg(test)]
-fn usage_with_outcome(usage: ProviderUsage, outcome: UsageOutcome) -> ProviderUsage {
-    let _ = outcome;
-    usage
+pub(crate) struct CachedReading {
+    pub(crate) outcome: UsageOutcome,
+    pub(crate) usage: ProviderUsage,
+    pub(crate) read_at: i64,
 }
 
 /// Issue #1745: returns both the raw `UsageOutcome` (for the gate's
@@ -159,7 +142,7 @@ pub(crate) fn cached_outcome_and_usage(
     provider_id: &str,
     force_refresh: bool,
     accounts: &[ProviderAccount],
-) -> Option<(UsageOutcome, ProviderUsage)> {
+) -> Option<CachedReading> {
     let adapter = dispatch(provider_id)?;
     let identity = adapter.cache_identity(accounts);
     Some(cached_with_identity(
@@ -176,7 +159,7 @@ pub(crate) fn cached_outcome_and_usage(
 pub(crate) fn cached_codex_login_outcome_and_usage(
     home: &std::path::Path,
     force_refresh: bool,
-) -> (UsageOutcome, ProviderUsage) {
+) -> CachedReading {
     let identity = super::adapter::UsageIdentityFingerprint::new(
         "codex_login",
         home.to_string_lossy().as_bytes(),
@@ -193,10 +176,10 @@ fn cached_with_identity(
     identity: super::adapter::UsageIdentityFingerprint,
     force_refresh: bool,
     fetch: impl FnOnce() -> UsageOutcome,
-) -> (UsageOutcome, ProviderUsage) {
+) -> CachedReading {
     let cache = &super::cache::USAGE_CACHE;
     if !force_refresh {
-        if let Some(cached) = cache.get(provider_id_static, &identity) {
+        if let Some((cached, read_at)) = cache.get(provider_id_static, &identity) {
             // Reverse the cached wire triple back to a `UsageOutcome` via
             // the catalog. Today the cache stores only the wire triple;
             // re-deriving the outcome is a structural no-op because the
@@ -204,12 +187,16 @@ fn cached_with_identity(
             // the cache to store the outcome directly, this path becomes
             // a simple `cache.get_outcome`.
             let outcome = outcome_from_cached(&cached);
-            return (outcome, cached);
+            return CachedReading {
+                outcome,
+                usage: cached,
+                read_at,
+            };
         }
     }
     // Cache miss (or explicit force-refresh): coalesce per credential
     // identity so concurrent callers share one vendor request.
-    match cache.join_flight(provider_id_static, &identity) {
+    let (outcome, usage, read_at) = match cache.join_flight(provider_id_static, &identity) {
         FlightTicket::Follower(flight) => {
             // The leader publishes its own outcome AND its projection, so a
             // follower sees the exact taxonomy the leader saw — including a
@@ -221,11 +208,22 @@ fn cached_with_identity(
         FlightTicket::Leader(flight) => {
             let guard = LeaderGuard::new(cache, provider_id_static, &identity, flight);
             let outcome = fetch();
+            let read_at = now_epoch_secs();
             let result = outcome.clone().into_usage(provider_id_static);
-            cache.set(provider_id_static, identity.clone(), result.clone());
-            guard.complete((outcome.clone(), result.clone()));
-            (outcome, result)
+            cache.set(
+                provider_id_static,
+                identity.clone(),
+                result.clone(),
+                read_at,
+            );
+            guard.complete((outcome.clone(), result.clone(), read_at));
+            (outcome, result, read_at)
         }
+    };
+    CachedReading {
+        outcome,
+        usage,
+        read_at,
     }
 }
 
@@ -289,6 +287,11 @@ fn outcome_from_cached(usage: &ProviderUsage) -> UsageOutcome {
         detail: usage.detail.clone(),
     }
 }
+
+#[cfg(test)]
+#[path = "catalog_read_at_tests.rs"]
+mod read_at_tests;
+
 #[cfg(test)]
 // allow-test-in-production: this dispatch pin predates the sibling-test-file rule. Perch is one more registered meter; moving the suite is out of scope.
 mod tests {
@@ -312,13 +315,13 @@ mod tests {
         let provider_id = adapter.id();
         let identity = adapter.cache_identity(accounts);
         if !force_refresh {
-            if let Some(cached) = cache.get(provider_id, &identity) {
+            if let Some((cached, _)) = cache.get(provider_id, &identity) {
                 return cached;
             }
         }
         let outcome = adapter.fetch(accounts);
         let result = outcome.into_usage(provider_id);
-        cache.set(provider_id, identity, result.clone());
+        cache.set(provider_id, identity, result.clone(), 0);
         result
     }
 
@@ -428,7 +431,7 @@ mod tests {
         assert!(dispatch("not-a-provider").is_none());
         assert!(!contains("not-a-provider"));
         assert_eq!(native_harness("not-a-provider"), None);
-        assert!(cached_or_fetch("not-a-provider", true, &[]).is_none());
+        assert!(cached_outcome_and_usage("not-a-provider", true, &[]).is_none());
         assert_eq!(usage_page("not-a-provider", None), None);
     }
 
@@ -809,18 +812,21 @@ mod tests {
         let provider_id = adapter.id();
         let identity = adapter.cache_identity(accounts);
         if !force_refresh {
-            if let Some(cached) = cache.get(provider_id, &identity) {
+            if let Some((cached, _)) = cache.get(provider_id, &identity) {
                 return (outcome_from_cached(&cached), cached);
             }
         }
         match cache.join_flight(provider_id, &identity) {
-            FlightTicket::Follower(flight) => flight.wait(),
+            FlightTicket::Follower(flight) => {
+                let (outcome, usage, _) = flight.wait();
+                (outcome, usage)
+            }
             FlightTicket::Leader(flight) => {
                 let guard = LeaderGuard::new(cache, provider_id, &identity, flight);
                 let outcome = adapter.fetch(accounts);
                 let usage = outcome.clone().into_usage(provider_id);
-                cache.set(provider_id, identity.clone(), usage.clone());
-                guard.complete((outcome.clone(), usage.clone()));
+                cache.set(provider_id, identity.clone(), usage.clone(), 0);
+                guard.complete((outcome.clone(), usage.clone(), 0));
                 (outcome, usage)
             }
         }
