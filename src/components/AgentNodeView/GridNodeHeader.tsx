@@ -18,7 +18,7 @@ import { useAriaMenu } from '../../hooks/useAriaMenu';
 import { useAnchoredPosition } from '../../hooks/useAnchoredPosition';
 import { getNodeGitPath } from '../../lib/paths';
 import { nodeIdentity } from '../../lib/nodeIdentity';
-import { NodeIdentityBranch, NodeIdentityDetails } from '../shared/NodeIdentityMeta';
+import { NodeIdentityDetails } from '../shared/NodeIdentityMeta';
 import { getNodeStatusConfig, hasLimitedLiveStatus, isSignalHealthProblem, isStartingStatus, signalCapabilitiesForNode, signalHealthNote } from '../../lib/status';
 import { canResumeSuspendedNode, hasLostConversation } from '../../lib/suspended';
 import { MissingSessionIdBadge } from '../shared/MissingSessionIdBadge';
@@ -213,26 +213,11 @@ export function GridNodeHeader({ nodeId, titleNodeId = nodeId, activity, attenti
           circuit={circuitPresentation} action={circuitRunAction} />
         {!activity && <ProviderIcon providerId={node.provider} title={limitedLiveStatus ? `${providerHoverTitle}: limited live status` : providerHoverTitle} className="h-3.5 w-3.5 shrink-0" />}
         <span onPointerDown={event => event.stopPropagation()} onDoubleClick={event => event.stopPropagation()}
-          title={titleNode.name} className="min-w-0 truncate text-label font-semibold text-text-primary">
+          title={showTitleIdentity ? `${titleNode.name} — branch ${titleIdentity.worktreeSlug}` : titleNode.name}
+          className="min-w-0 truncate text-label font-semibold text-text-primary">
           <InlineEditableText value={titleNode.name} onCommit={next => { void renameAgentNode(titleNode.id, next).catch(() => {}); }}
             className="text-label font-semibold text-text-primary" />
         </span>
-        {showTitleIdentity && (
-          <span
-            onPointerDown={event => event.stopPropagation()}
-            onDoubleClick={event => event.stopPropagation()}
-            className="flex min-w-0 items-center"
-          >
-            <NodeIdentityBranch
-              identity={titleIdentity}
-              copyable
-              showRoot={false}
-              testId="grid-node-identity"
-              copyButtonTestId="grid-node-identity-copy-branch"
-              className="max-w-48 rounded-sm bg-bg-base/60 px-1 py-0.5"
-            />
-          </span>
-        )}
         {titleNode.is_pinned && <PinnedNodeMarker />}
         {lostConversation && <MissingSessionIdBadge compact={compactHeader} />}
         {signalUnavailable && <SignalHealthBadge compact={compactHeader} health={node.signal_health} capabilities={signalCapabilities} />}

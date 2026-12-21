@@ -89,13 +89,12 @@ async function headerGeometry(page: Page) {
 // Name the Mesh scope, so the scope text in the bar carries the long Mesh
 // name and the left cluster is at its widest.
 async function selectMeshScope(page: Page) {
-  const indicator = page.getByTestId('scope-indicator');
-  if ((await indicator.count()) === 0) return;
-  await indicator.click();
+  await page.getByTestId('view-selector').click();
   const row = page.getByTestId('scope-picker-mesh-1');
   await expect(row).toBeVisible();
   await row.click();
-  await expect(page.getByTestId('scope-indicator-chevron')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('view-selector-panel')).toHaveCount(0);
 }
 
 async function openBar(page: Page, layout: { platform: string | null }, textScale: number) {
@@ -163,8 +162,6 @@ for (const layout of chromeLayouts) {
   for (const textScale of [100, 150] as const) {
     const centredWidths = textScale === 150 ? scaledWidths : widths;
     const ladderWidths = [...new Set([...centredWidths, ...yieldsWidths])].sort((a, b) => b - a);
-    const labelledWidth = textScale === 150 ? 2550 : 1700;
-    const scopeWidth = textScale === 150 ? 3000 : 2000;
 
     test(`the command field ladder holds on ${layout.name} at ${textScale}% text across live resizes`, async ({ page }) => {
       await page.setViewportSize({ width: ladderWidths[0], height: 900 });
@@ -176,12 +173,8 @@ for (const layout of chromeLayouts) {
 
       for (const width of ladderWidths) {
         await page.setViewportSize({ width, height: 900 });
-        const compact = width < labelledWidth;
-        const scopeLabel = width >= scopeWidth;
         await page.waitForFunction(
-          ({ compact: expectedCompact, scopeLabel: expectedScopeLabel, width: expectedWidth }) => {
-            const compactActual = Boolean(document.querySelector('[data-testid="view-selector"]'));
-            const scopeLabelActual = Boolean(document.querySelector('[data-testid="scope-label"]'));
+          ({ width: expectedWidth }) => {
             const header = document.querySelector('header');
             if (!header) return false;
             const rect = header.getBoundingClientRect();
@@ -190,10 +183,9 @@ for (const layout of chromeLayouts) {
               Math.abs(rect.left) <= 0.5 &&
               Math.abs(rect.width - expectedWidth) <= 0.5;
             return layoutSettled
-              && compactActual === expectedCompact
-              && scopeLabelActual === expectedScopeLabel;
+              && document.querySelector('[data-testid="view-selector"]') !== null;
           },
-          { compact, scopeLabel, width },
+          { width },
         );
         await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(undefined)))));
 

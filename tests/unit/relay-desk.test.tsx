@@ -492,8 +492,9 @@ describe('Shell Mode switch', () => {
     useRelayStore.setState({ rollup: rollup({ needsYou: [] }) });
     render(<ShellModeSwitch />);
     expect(screen.queryByTestId('shell-mode-needs-you')).toBeNull();
-    expect(screen.getByRole('radio', { name: 'Relay' }).getAttribute('aria-checked')).toBe('false');
-    expect(screen.getByRole('radio', { name: 'Workspace' }).getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Relay' }).getAttribute('aria-pressed')).toBe('false');
+    expect(screen.queryByRole('radiogroup')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Workspace' })).toBeNull();
     expect(screen.queryByTestId('back-to-relay')).toBeNull();
   });
 
@@ -504,7 +505,7 @@ describe('Shell Mode switch', () => {
     const badge = screen.getByTestId('shell-mode-needs-you');
     expect(badge.textContent).toBe('2');
     expect(badge.className).toContain('text-status-warning-strong');
-    const relay = screen.getByRole('radio', { name: 'Relay, 2 nodes need you' });
+    const relay = screen.getByRole('button', { name: 'Relay, 2 nodes need you' });
     expect(relay.className).not.toMatch(/cyan|red|violet/);
 
     fireEvent.click(relay);

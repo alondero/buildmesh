@@ -206,6 +206,13 @@ describe('NodeItem', () => {
     expect(screen.getByRole('img', { name: 'Missing session ID' })).toBeTruthy();
   });
 
+  it('shows the missing session warning as a glyph without the words "No session"', () => {
+    useAgentNodeStore.setState({ circuitOwnerships: {} });
+    render(<NodeItem node={makeNode({ status: 'suspended', cli_session_id: '' })} meshColor={meshColor} onSelectNode={() => {}} onDeleteNode={() => {}} />);
+    expect(screen.getByRole('img', { name: 'Missing session ID' })).toBeTruthy();
+    expect(screen.queryByText('No session')).toBeNull();
+  });
+
   it('uses the same waiting and failure presentations as the canvas header', () => {
     useAgentNodeStore.setState({ circuitOwnerships: {10: { node_id: 10, run_id: 2, circuit_id: 3, circuit_name: 'Review', state: 'running', parent_node_id: null }} });
     const { container, rerender } = render(<NodeItem node={makeNode({ status: 'awaiting_input' })} meshColor={meshColor} onSelectNode={() => {}} onDeleteNode={() => {}} />);
@@ -228,30 +235,46 @@ describe('NodeItem durable node identity (issue #2987)', () => {
     writeText.mockReset().mockResolvedValue(undefined);
   });
 
-  it('shows a renamed worktree node with its immutable branch slug and copyable value', async () => {
-    const onSelectNode = vi.fn();
-    const node = makeNode({
-      id: 21,
-      name: 'lanky-knotty-bank',
-      path: '/repos/demo',
-      branch: 'origin/main',
-      use_worktree: true,
-      worktree_name: 'upgraded-nipping-buzzard',
-      worktree_path: '/repos/demo/.worktrees/upgraded-nipping-buzzard',
-    });
-    render(<NodeItem node={node} meshColor={meshColor} onSelectNode={onSelectNode} onDeleteNode={() => {}} />);
-
-    expect(screen.getByText('lanky-knotty-bank')).toBeTruthy();
-    const identity = screen.getByTestId('node-item-identity');
-    expect(identity.textContent).toBe('branch: upgraded-nipping-buzzard');
-    expect(onSelectNode).not.toHaveBeenCalled();
-
-    fireEvent.click(screen.getByTestId('node-item-identity-copy-branch'));
-    await waitFor(() => expect(writeText).toHaveBeenCalledWith('upgraded-nipping-buzzard'));
-    expect(onSelectNode).not.toHaveBeenCalled();
+  const renamedWorktreeNode = () => makeNode({
+    id: 21,
+    name: 'lanky-knotty-bank',
+    path: '/repos/demo',
+    branch: 'origin/main',
+    use_worktree: true,
+    worktree_name: 'upgraded-nipping-buzzard',
+    worktree_path: '/repos/demo/.worktrees/upgraded-nipping-buzzard',
   });
 
-  it('shows a manually renamed node with its slug while root nodes stay branch-free', () => {
+  it('keeps the branch slug off the row of a renamed worktree node', () => {
+    render(<NodeItem node={renamedWorktreeNode()} meshColor={meshColor} onSelectNode={() => {}} onDeleteNode={() => {}} />);
+
+    expect(screen.getByText('lanky-knotty-bank')).toBeTruthy();
+    expect(screen.queryByTestId('node-item-identity')).toBeNull();
+    expect(screen.queryByText('branch: upgraded-nipping-buzzard')).toBeNull();
+  });
+
+  it('copies the branch slug from the row context menu without selecting the node', async () => {
+    const onSelectNode = vi.fn();
+    const { container } = render(<NodeItem node={renamedWorktreeNode()} meshColor={meshColor} onSelectNode={onSelectNode} onDeleteNode={() => {}} />);
+
+    fireEvent.contextMenu(container.querySelector('[data-session-item]')!);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Copy branch name' }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('upgraded-nipping-buzzard'));
+    expect(onSelectNode).not.toHaveBeenCalled();
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+
+  it('places Copy branch name last in the row menu keyboard order', async () => {
+    const user = userEvent.setup();
+    const { container } = render(<NodeItem node={renamedWorktreeNode()} meshColor={meshColor} onSelectNode={() => {}} onDeleteNode={() => {}} />);
+
+    fireEvent.contextMenu(container.querySelector('[data-session-item]')!);
+    await user.keyboard('{End}');
+    expect(document.activeElement).toBe(screen.getByTestId('context-copy-branch'));
+    expect(screen.getByTestId('context-copy-branch').getAttribute('tabindex')).toBe('0');
+  });
+
+  it('offers Copy branch name in the row menu only for worktree nodes', () => {
     const manual = makeNode({
       id: 22,
       name: 'Security review follow-up',
@@ -259,17 +282,22 @@ describe('NodeItem durable node identity (issue #2987)', () => {
       worktree_name: 'bold-keen-brook',
       worktree_path: '/repos/demo/.worktrees/bold-keen-brook',
     });
-    const { unmount } = render(
+    const worktreeRender = render(
       <NodeItem node={manual} meshColor={meshColor} onSelectNode={() => {}} onDeleteNode={() => {}} />,
     );
     expect(screen.getByText('Security review follow-up')).toBeTruthy();
-    expect(screen.getByTestId('node-item-identity').textContent).toBe('branch: bold-keen-brook');
-    unmount();
+    expect(screen.queryByTestId('node-item-identity')).toBeNull();
+    fireEvent.contextMenu(worktreeRender.container.querySelector('[data-session-item]')!);
+    expect(screen.getByTestId('context-copy-branch').textContent).toBe('Copy branch name');
+    worktreeRender.unmount();
 
-    render(
+    const rootRender = render(
       <NodeItem node={makeNode({ id: 23, name: 'root-agent', use_worktree: false })} meshColor={meshColor} onSelectNode={() => {}} onDeleteNode={() => {}} />,
     );
     expect(screen.getByText('root-agent')).toBeTruthy();
     expect(screen.queryByTestId('node-item-identity')).toBeNull();
+    fireEvent.contextMenu(rootRender.container.querySelector('[data-session-item]')!);
+    expect(screen.getByTestId('pin-toggle')).toBeTruthy();
+    expect(screen.queryByTestId('context-copy-branch')).toBeNull();
   });
 });

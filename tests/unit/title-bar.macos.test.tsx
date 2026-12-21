@@ -111,7 +111,7 @@ describe('TitleBar on macOS', () => {
       expect(container.querySelectorAll('[data-window-control]').length).toBe(0);
       // The rest of the chrome is still present.
       expect(screen.getByRole('img', { name: 'Buildmesh' })).toBeTruthy();
-      expect(screen.getByRole('group', { name: /view mode/i })).toBeTruthy();
+      expect(screen.getByTestId('view-selector')).toBeTruthy();
       // Issue #1375 — the navigation cluster renders on macOS too, with the
       // macOS chord from the shortcut catalog (`⌘+K`, the open-omnibar row)
       // as the palette hint.

@@ -1,25 +1,3 @@
-/**
- * Title-bar navigation hierarchy (#2421) — the width tiers that decide which
- * controls the bar renders, pinned through a stubbed `matchMedia` because the
- * tiers are chosen in JS (jsdom applies no media queries).
- *
- *   < 1700px     one labelled View selector (view + scope + Mesh picker);
- *                Usage, Zoom, Settings and Mobile live in the More panel.
- *   >= 1700px    the four labelled segments and the Scope picker return, and
- *                the utilities are back in the bar as labelled pills.
- *   >= 2000px    the scope indicator shows its label, not just its glyph.
- *
- * The tiers are re-derived against the CENTRED header grid (#2683), whose
- * side tracks are capped at half of what the command field leaves — so a
- * width that fit the old content-sized grid no longer fits the capped one.
- * They are derived from the WORST left cluster across both window chrome
- * layouts, because the macOS traffic lights live in the left cluster and
- * make it wider than the Windows one at every tier.
- *
- * The modals and window API are stubbed as in `title-bar.test.tsx`; this file
- * pins which surface owns each destination at each tier, and that every one
- * stays keyboard-reachable with the right pressed/expanded state.
- */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 
@@ -180,7 +158,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('below 1700px: one labelled View selector', () => {
+describe('one labelled View selector at every width', () => {
   it('names the active view and its scope without hover, in place of the segments and scope icon', async () => {
     await renderAt(1280);
     act(() => { enterMesh(MESH_1.id); });
@@ -337,12 +315,12 @@ describe('crossing a tier remounts the picker without reopening it', () => {
     expect(screen.getByRole('dialog', { name: 'View and scope' })).toBeTruthy();
   });
 
-  it('does not open the scope picker for a request made before it mounted', async () => {
+  it('does not open the View selector at a wide width for a request made before it mounted', async () => {
     useUIStore.setState({ openScopePickerRequest: 3 });
-    await renderAt(1700);
-    expect(screen.queryByTestId('scope-picker')).toBeNull();
+    await renderAt(1920);
+    expect(screen.queryByRole('dialog', { name: 'View and scope' })).toBeNull();
     act(() => useUIStore.getState().requestOpenScopePicker());
-    expect(screen.getByTestId('scope-picker')).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: 'View and scope' })).toBeTruthy();
   });
 });
 
@@ -446,28 +424,27 @@ describe('utilities fold into More below 1700px', () => {
   });
 });
 
-describe('1700–1999px: labelled segments and labelled utility pills', () => {
-  it('renders the view segments, the scope picker and the utilities in the bar', async () => {
+describe('1700px and above: labelled utility pills beside the View selector', () => {
+  it('renders the View selector and the utilities in the bar', async () => {
     await renderAt(1700);
-    expect(screen.getByRole('group', { name: /view mode/i })).toBeTruthy();
-    expect(screen.getByTestId('scope-indicator')).toBeTruthy();
-    expect(screen.queryByTestId('view-selector')).toBeNull();
+    expect(selector()).toBeTruthy();
+    expect(screen.queryByRole('group', { name: /view mode/i })).toBeNull();
+    expect(screen.queryByTestId('scope-indicator')).toBeNull();
     expect(screen.getByTestId('titlebar-usage')).toBeTruthy();
     expect(screen.queryByTestId('titlebar-overflow')).toBeNull();
   });
 
-  it('marks the scope control as a dropdown to distinguish it from the view modes', async () => {
+  it('marks the View selector as a dropdown, so it cannot read as one more View Mode segment', async () => {
     await renderAt(1700);
-    const scope = screen.getByTestId('scope-indicator');
-    expect(scope.querySelector('[data-testid="scope-indicator-chevron"]')).toBeTruthy();
+    expect(selector().getAttribute('aria-haspopup')).toBe('dialog');
+    expect(selector().getAttribute('aria-expanded')).toBe('false');
   });
 });
 
 describe('scope picker and tier edges (#2421 round 3)', () => {
-  it('closes the scope picker on an outside click without taking focus back from what was clicked', async () => {
+  it('closes the View selector on an outside click at 1700px without taking focus back from what was clicked', async () => {
     await renderAt(1700);
-    fireEvent.click(screen.getByTestId('scope-indicator'));
-    expect(screen.getByTestId('scope-picker')).toBeTruthy();
+    openSelector();
     vi.useFakeTimers({ toFake: ['requestAnimationFrame'] });
     try {
       const other = document.createElement('button');
@@ -475,7 +452,7 @@ describe('scope picker and tier edges (#2421 round 3)', () => {
       other.focus();
       fireEvent.mouseDown(other);
       act(() => { vi.advanceTimersToNextFrame(); });
-      expect(screen.queryByTestId('scope-picker')).toBeNull();
+      expect(screen.queryByRole('dialog', { name: 'View and scope' })).toBeNull();
       expect(document.activeElement).toBe(other);
       other.remove();
     } finally {
@@ -483,23 +460,22 @@ describe('scope picker and tier edges (#2421 round 3)', () => {
     }
   });
 
-  it('shows the compact View selector at 1699px and the labelled segments at 1700px', async () => {
+  it('shows the same View selector at 1699px and at 1700px, never the five segments', async () => {
     await renderAt(1699);
     expect(screen.getByTestId('view-selector')).toBeTruthy();
     expect(screen.queryByRole('group', { name: /view mode/i })).toBeNull();
     cleanup();
     await renderAt(1700);
-    expect(screen.getByRole('group', { name: /view mode/i })).toBeTruthy();
-    expect(screen.queryByTestId('view-selector')).toBeNull();
+    expect(screen.getByTestId('view-selector')).toBeTruthy();
+    expect(screen.queryByRole('group', { name: /view mode/i })).toBeNull();
   });
 
-  it('shows the scope label only from 2000px, keeping the glyph below it', async () => {
+  it('names the scope in the View selector at 1999px as at 2000px', async () => {
     await renderAt(1999);
-    expect(screen.getByTestId('scope-indicator')).toBeTruthy();
-    expect(screen.queryByTestId('scope-label')).toBeNull();
+    expect(selector().textContent).toContain('all meshes');
     cleanup();
     await renderAt(2000);
-    expect(screen.getByTestId('scope-label')).toBeTruthy();
+    expect(selector().textContent).toContain('all meshes');
   });
 
   it('folds the utilities at 1699px and returns them at 1700px', async () => {
@@ -514,17 +490,15 @@ describe('scope picker and tier edges (#2421 round 3)', () => {
 });
 
 describe('a larger interface text size folds the tiers earlier', () => {
-  it('at 150% a 1440px bar takes the compact View selector, as 960px would at 100%', async () => {
+  it('at 150% the View selector is the one view control at a 1440px bar and at a 2550px bar alike', async () => {
     setTextScale(1.5);
     await renderAt(1440);
     expect(screen.getByTestId('view-selector')).toBeTruthy();
     expect(screen.queryByRole('group', { name: /view mode/i })).toBeNull();
-    // The tiers scale with the type: the labelled tier's 1700px is 2550px at
-    // 150%, so the bar needs that before it can show the segments again.
     cleanup();
     await renderAt(2550);
-    expect(screen.getByRole('group', { name: /view mode/i })).toBeTruthy();
-    expect(screen.queryByTestId('view-selector')).toBeNull();
+    expect(screen.getByTestId('view-selector')).toBeTruthy();
+    expect(screen.queryByRole('group', { name: /view mode/i })).toBeNull();
   });
 
   it('at 150% the utilities stay folded until the bar can afford them', async () => {

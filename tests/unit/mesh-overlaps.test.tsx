@@ -216,9 +216,9 @@ describe('node overlap sidebar marker', () => {
     resetPathInvalidatedCacheForTests();
   });
 
-  it('marks an overlapping or stale agent row and explains why in its title', async () => {
-    const nodeA = makeNode({ id: 1, name: 'node-a', status: 'awaiting_input' });
-    const nodeB = makeNode({ id: 2, name: 'node-b', status: 'idle' });
+  it('marks only an agent whose work conflicts with the base and is ready to land', async () => {
+    const nodeA = makeNode({ id: 1, name: 'node-a', status: 'ready' });
+    const nodeB = makeNode({ id: 2, name: 'node-b', status: 'awaiting_input' });
     render(
       <DndContext>
         <SortableContext items={[MESH.id]}>
@@ -241,12 +241,9 @@ describe('node overlap sidebar marker', () => {
       </DndContext>,
     );
 
-    const marker = await screen.findByLabelText(/Overlaps with node-b on 1 file/);
-    expect(marker.getAttribute('aria-label')).toContain('Stale base: 2 commits behind origin/main');
-    expect(marker.getAttribute('aria-label')).toContain('Conflicts with origin/main');
-    const markers = screen.getAllByTestId('node-overlap-marker');
-    expect(markers).toHaveLength(2);
-    expect(markers.some(element => element.getAttribute('aria-label') === 'Overlaps with node-a on 1 file')).toBe(true);
+    const markers = await screen.findAllByTestId('node-overlap-marker');
+    expect(markers).toHaveLength(1);
+    expect(markers[0].getAttribute('aria-label')).toBe('Conflicts with origin/main');
     await waitFor(() => expect(screen.getByText('node-b')).toBeTruthy());
   });
 
@@ -277,24 +274,50 @@ describe('node overlap sidebar marker', () => {
     expect(vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === 'get_mesh_overlap_report')).toHaveLength(0);
 
     fireEvent.click(screen.getByRole('button', { name: 'Show agents for demo' }));
-    expect(await screen.findByTestId('node-overlap-marker')).toBeTruthy();
-    expect(vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === 'get_mesh_overlap_report')).toHaveLength(1);
+    await waitFor(() => expect(vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === 'get_mesh_overlap_report')).toHaveLength(1));
   });
 
-  it('returns no marker for a node with no overlap or stale base', () => {
-    const report = reportFixture();
-    expect(nodeOverlapMarker(report, 2)).toContain('Overlaps with node-a on 1 file');
-    const clean = {
-      ...report,
-      nodes: report.nodes.map(node => ({
-        ...node,
-        overlaps: false,
-        stale_base: false,
-        conflicts_with_base: false,
-      })),
-      files: [],
-      pairs: [],
-    };
-    expect(nodeOverlapMarker(clean, 2)).toBeNull();
+  describe('nodeOverlapMarker', () => {
+    function reportWithNode(flags: Partial<MeshOverlapReport['nodes'][number]>): MeshOverlapReport {
+      const report = reportFixture();
+      return {
+        ...report,
+        nodes: [{
+          ...report.nodes[0],
+          overlaps: false,
+          stale_base: false,
+          base_commits_behind: 0,
+          conflicts_with_base: false,
+          ...flags,
+        }],
+        files: [],
+        pairs: [],
+      };
+    }
+
+    it('shows nothing for a stale base on its own', () => {
+      const report = reportWithNode({ stale_base: true, base_commits_behind: 2 });
+      expect(nodeOverlapMarker(report, 1, 'ready')).toBeNull();
+    });
+
+    it('shows nothing for an overlap on its own', () => {
+      const report = reportWithNode({ overlaps: true });
+      expect(nodeOverlapMarker(report, 1, 'ready')).toBeNull();
+    });
+
+    it('shows nothing for a conflict with the base while the agent is still running', () => {
+      const report = reportWithNode({ conflicts_with_base: true });
+      expect(nodeOverlapMarker(report, 1, 'running')).toBeNull();
+    });
+
+    it('reports a conflict with the base once the agent is ready to land', () => {
+      const report = reportWithNode({ conflicts_with_base: true });
+      expect(nodeOverlapMarker(report, 1, 'ready')).toBe('Conflicts with origin/main');
+    });
+
+    it('reports a conflict with the base once the agent has completed', () => {
+      const report = reportWithNode({ conflicts_with_base: true });
+      expect(nodeOverlapMarker(report, 1, 'completed')).toBe('Conflicts with origin/main');
+    });
   });
 });

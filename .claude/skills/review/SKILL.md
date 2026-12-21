@@ -30,6 +30,11 @@ Read the relevant [design and evidence standards](../../../docs/agents/engineeri
 for the changed boundaries. Use [isolated review checks](../../../docs/agents/development-harness.md#isolated-review-checks)
 when builds or tests would write into the reviewed checkout or shared caches;
 record the helper's pinned revision and account for uncommitted changes separately.
+For a change that adds anything visible at rest, check its stated attention
+tier and placement-test answers against
+[What the interface is for](../../../DESIGN.md#what-the-interface-is-for); a
+missing tier, or an addition past a surface's at-rest budget, is a required
+correction.
 Report all substantiated findings in one batch, with file/location, severity,
 the violated requirement or invariant, and a concrete failure scenario or
 missing evidence. Separate required corrections from optional suggestions.

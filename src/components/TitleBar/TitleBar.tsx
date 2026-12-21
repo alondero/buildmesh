@@ -3,10 +3,9 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { isMac } from '../../lib/platform';
 import { useWindowControlOverlay } from '../../hooks/useWindowControlOverlay';
 import { useWindowFocused } from '../../hooks/useWindowFocused';
-import { ViewModeSwitcher } from '../ViewModeSwitcher/ViewModeSwitcher';
+import { DevtoolsPortMark } from '../Devtools/DevtoolsPortMark';
 import { GridControls } from './GridControls';
 import { HeaderPillButton } from './HeaderPillButton';
-import { ScopeIndicator } from './ScopeIndicator';
 import { Wordmark } from './Wordmark';
 import { ShellModeSwitch } from './ShellModeSwitch';
 import { ZoomControl } from './ZoomControl';
@@ -16,7 +15,6 @@ import { TitleBarOverflow } from './TitleBarOverflow';
 import { ViewSelector } from './ViewSelector';
 import { MobileIcon, SettingsIcon } from './utilityIcons';
 import {
-  LABELLED_SWITCHER_MIN_WIDTH,
   SHELL_TOGGLE_LABEL_MIN_WIDTH,
   UTILITIES_IN_BAR_MIN_WIDTH,
   tierWidthAtTextScale,
@@ -146,23 +144,6 @@ function NavigationControls() {
       >
         <SearchIcon className="h-4 w-4 shrink-0" />
         <span className="min-w-0 flex-1 truncate text-left">Search or open…</span>
-        {/* `SEARCH_SHORTCUT_LABEL` is resolved once at module scope. The
-            conditional still keeps an empty <kbd> chip from appearing if
-            the catalog row were ever renamed. The chip is the FIRST thing
-            to disappear when narrowing, at the labelled-switcher tier
-            (1700px, #2081 review — measured clean in both header grids).
-            Its own `max-[1699px]` class hides it below 1699px (Tailwind's
-            max-[N] is exclusive), and it also yields when the field is narrow;
-            user-facing affordances outlast the decorative keyboard hint.
-            The class string MUST stay a literal so Tailwind v4's
-            source scanner picks it up — a template literal would defeat
-            JIT detection and the rule would never compile. #2421: the
-            field is also a size container. The label, icon and chip need
-            about 208px of content width (icon 16 + gap 8 + label 85 + gap 8
-            + chip 91), so the chip yields below 216px of content width. The
-            earlier 240px threshold compared against the field's OUTER width
-            rather than its content width, so it hid the chip while the field
-            still had room for it (#2421 review). */}
         {SEARCH_SHORTCUT_LABEL !== '' && (
           <kbd className="shrink-0 rounded-md border border-border-default bg-bg-card px-1.5 py-0.5 font-mono text-meta text-text-muted max-[1699px]:hidden @max-[216px]:hidden">
             {SEARCH_SHORTCUT_LABEL}
@@ -434,13 +415,7 @@ export function TitleBar() {
   const remoteAccessOpen = useUIStore((s) => s.remoteAccessOpen);
   const viewMode = useUIStore((s) => s.viewMode);
   const shellMode = useUIStore((s) => s.shellMode);
-  // #2421 — which controls each width tier mounts (see `titleBarTiers`). The
-  // thresholds are 100%-text measurements, so a larger interface text size
-  // folds controls earlier: at 150% the bar needs half again the width before
-  // the labelled segments and the utility pills stop crowding the command
-  // field. At the default scale the numbers are unchanged.
   const textScale = useTextScale();
-  const labelledSwitcher = useMinWidth(tierWidthAtTextScale(LABELLED_SWITCHER_MIN_WIDTH, textScale));
   const utilitiesInBar = useMinWidth(tierWidthAtTextScale(UTILITIES_IN_BAR_MIN_WIDTH, textScale));
   const shellToggleLabel = useMinWidth(tierWidthAtTextScale(SHELL_TOGGLE_LABEL_MIN_WIDTH, textScale));
   const [isMaximized, setIsMaximized] = useState(false);
@@ -522,15 +497,8 @@ export function TitleBar() {
             </div>
           )}
           <Wordmark />
-          <ShellModeSwitch size={labelledSwitcher ? 'full' : shellToggleLabel ? 'toggle' : 'icon'} />
-          {shellMode === 'relay' ? null : labelledSwitcher ? (
-            <>
-              <ViewModeSwitcher />
-              <ScopeIndicator />
-            </>
-          ) : (
-            <ViewSelector />
-          )}
+          <ShellModeSwitch size={shellToggleLabel ? 'toggle' : 'icon'} />
+          {shellMode === 'relay' ? null : <ViewSelector />}
           <GridControls hidden={shellMode === 'relay' || viewMode === 'single' || viewMode === 'chat'} />
         </div>
 
@@ -542,6 +510,7 @@ export function TitleBar() {
             (inputs/pills/buttons) keep their clicks; empty space drags. */}
         <div data-tauri-drag-region className="flex items-center justify-end">
           <div className="flex items-center gap-2 pr-1">
+            <DevtoolsPortMark />
             {/* Notifications stays in the bar at every width: its badge is
                 the urgent signal (#2421). */}
             <NotificationButton />

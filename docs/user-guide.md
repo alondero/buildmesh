@@ -265,9 +265,9 @@ selected Mesh are likely to collide before you merge or rebase them.
   runs an in-memory merge of the two branches and their uncommitted or
   untracked changes, and reports any conflicting files without writing to
   either worktree or index.
-- A small `!` marker appears on the sidebar row of an agent that overlaps
-  another active agent, has a stale base, or conflicts with the Base Ref. Hover
-  it for the reasons.
+- A small `!` marker appears on the sidebar row of an agent whose work is
+  ready to land (**Ready** or **PR opened**) and conflicts with the Base Ref.
+  Overlaps and stale bases are listed here and are not marked on the row.
 
 Each agent's changed-file list stops at the first 1,000 files in review order.
 When an agent has more, the view says so and notes that overlaps may be
@@ -468,9 +468,10 @@ Buildmesh was not running is included only when the agent left a transcript.
 When you come back after ten minutes or more, chat opens on a recap of what
 happened while you were away: pull requests merged and opened, questions
 asked, nodes that finished or failed, and Circuit Runs. A **New** line marks
-the first message you have not seen, and the speech bubble in the sidebar
-shows a count of unread messages for each Mesh, including ones saved before
-a restart. A Mesh counts as read once its conversation is scrolled to the
+the first message you have not seen, and a small dot beside the Mesh in the
+sidebar says it has unread messages, including ones saved before a restart;
+hover the dot for the count. The speech bubble that opens the Channel appears
+when you point at a Mesh or select it. A Mesh counts as read once its conversation is scrolled to the
 latest message in a visible window; leaving while scrolled up keeps the
 count. **Recap** in the header opens
 the same summary for the last hour, today or the last 24 hours.
@@ -645,13 +646,12 @@ Relay shows every Mesh at once. Use it to see which agents are waiting on you,
 which have gone quiet, and what finished, without opening each Mesh.
 
 Open it with **Relay** in the title bar, `Ctrl+Alt+R` (`⌘⌥R` on macOS), or
-**Switch to Relay** in the command field. **Workspace** takes you back to the
-terminals. Buildmesh reopens in whichever one you left it in.
+**Switch to Relay** in the command field. Selecting **Relay** again takes you
+back to the terminals. Buildmesh reopens in whichever one you left it in.
 
 When agents are waiting, the **Relay** button shows an amber number: how many
 nodes need you. It shows nothing when none do. In a narrower window the
-**Relay | Workspace** pair folds to a single **Relay** button, then to an
-icon; selecting it again returns to Workspace.
+**Relay** button folds to an icon.
 
 ### The Fleet Rollup
 
@@ -1135,9 +1135,9 @@ a mesh holding an agent that needs your attention or has errored starts
 expanded, so a mesh asking for you is never buried behind a click.
 
 The rest of the header carries the badges: `!` when the mesh has drifted or its
-base branch is held hostage (click it to open the Worktree Manager), `↓N` when
-the branch is that many commits behind upstream, and a sync icon only when a
-sync from upstream has failed — click it to retry. Click the spawn button to
+base branch is held hostage (click it to open the Worktree Manager), and a sync
+icon only when a sync from upstream has failed — click it to retry. Hover the
+mesh name to see how many commits the branch is behind upstream. Click the spawn button to
 start an agent with the default launch configuration. The button shows the
 harness icon; hover or focus it to reveal the configuration name. Long names
 shorten with an ellipsis to fit narrow sidebars; the tooltip shows the full name.
@@ -1180,10 +1180,10 @@ commits were counted, so the mesh really is behind and the card says so.
 
 A mesh whose sync could not finish also shows the sync retry icon next to its
 name, and that icon stays until a sync succeeds — click it to retry. It is
-separate from the `↓N` marker, which shows how far behind upstream the branch
-is and appears only when that number is above zero. After a failed fetch the
+separate from the behind-upstream count in the mesh name's tooltip, which
+appears only when that number is above zero. After a failed fetch the
 count is whatever it was last known to be, so the two can disagree: the icon
-says the last sync did not finish, while `↓N` reports the last confirmed count.
+says the last sync did not finish, while the tooltip reports the last confirmed count.
 
 Meshes that currently have at least one open agent node sit at the top of
 the sidebar, in your own drag order; every other mesh follows below, dimmed,
@@ -1990,7 +1990,8 @@ Turn it on in **Settings → General → Diagnostics**: type a port (1024 to
 65535, for example `9222`) and leave the field to save it. The port is read
 when the window is created, so **restart Buildmesh** before it opens.
 
-While the port is open, Buildmesh says so in a strip under the title bar:
+While the port is open, Buildmesh shows a mark in the title bar; hover it for
+the notice, or click it to open Settings:
 any program on this computer can attach to the window and drive it. Chromium
 binds the endpoint to `127.0.0.1`, so the port is not reachable from the
 network — but "any local program" is a real widening, which is why the port

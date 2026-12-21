@@ -33,7 +33,6 @@ import {
 } from './components/Probe/useProbeResize';
 import { UpdatePrompt } from './components/UpdatePrompt/UpdatePrompt';
 import { BootErrorPanel } from './components/BootErrorPanel/BootErrorPanel';
-import { DevtoolsPortBanner } from './components/Devtools/DevtoolsPortBanner';
 import { formatError } from './lib/errorUtils';
 import {
   captureNavigationState,
@@ -422,16 +421,7 @@ function App() {
 
     return (
     <div className="flex flex-col h-screen w-screen overflow-hidden bg-bg-base text-text-primary">
-      {/* Bespoke window chrome (replaces the native title bar): wordmark,
-          the ViewModeSwitcher toolbar, settings/remote icons and the
-          minimize/maximize/close controls. The window runs frameless
-          ("decorations": false in tauri.conf.json); dragging and
-          double-click maximize are handled by the bar's drag regions. */}
       <TitleBar />
-      {/* Issue #2836 — the DevTools port is opt-in, and while it is open any
-          local process can drive this window. The notice says so for as long
-          as the port is open; it renders nothing when no port is open. */}
-      <DevtoolsPortBanner />
       <div className="flex flex-1 overflow-hidden">
         {(shellMode === 'workspace' || relaySidebarOpen) && <Sidebar />}
         {shellMode === 'relay' ? (

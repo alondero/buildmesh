@@ -24,6 +24,7 @@ import { useToastStore } from '../../src/stores/toastStore';
 import { useAgentNodeStore } from '../../src/stores/agentNodeStore';
 import { useMeshStore } from '../../src/stores/meshStore';
 import { useUIStore } from '../../src/stores/uiStore';
+import { useRelayStore } from '../../src/stores/relayStore';
 import type { SpawnOption } from '../../src/lib/groups';
 import type { NodeActivityCluster } from '../../src/lib/nodeActivities';
 import type { AgentNode } from '../../src/types/generated/AgentNode';
@@ -387,7 +388,7 @@ describe('MeshItem', () => {
       intersections.trigger(card as Element, true);
     });
 
-    await screen.findByTitle('2 commits behind upstream');
+    await screen.findByTitle('my-mesh — 2 commits behind upstream');
     await screen.findByLabelText('Mesh health issue for my-mesh');
     await waitFor(() => expect(gitCalls().map(([cmd]) => cmd).sort()).toEqual([
       'get_github_url_for_mesh',
@@ -411,7 +412,7 @@ describe('MeshItem', () => {
     await act(async () => {
       intersections.trigger(card, true);
     });
-    await screen.findByTitle('2 commits behind upstream');
+    await screen.findByTitle('my-mesh — 2 commits behind upstream');
     const branchReads = () => vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === 'get_git_branch_status').length;
     const readsBeforeSync = branchReads();
 
@@ -435,7 +436,7 @@ describe('MeshItem', () => {
       intersections.trigger(card, true);
     });
     await waitFor(() => expect(branchReads()).toBeGreaterThan(readsBeforeSync));
-    await screen.findByTitle('1 commit behind upstream');
+    await screen.findByTitle('my-mesh — 1 commit behind upstream');
   });
 
   it('does not let an older deferred sync completion erase a newer offscreen warning', async () => {
@@ -874,14 +875,47 @@ describe('MeshItem', () => {
     expect(screen.getByLabelText(/^Sync failed for /)).toBe(badge);
   });
 
-  it('shows a behind-count badge when the branch is behind upstream', async () => {
+  it('keeps the behind-upstream count out of the row and in the mesh name tooltip', async () => {
     vi.mocked(invoke).mockImplementation((cmd: string) =>
       cmd === 'get_git_branch_status'
-        ? Promise.resolve({ name: 'main', ahead: 0, behind: 17 })
+        ? Promise.resolve({ name: 'main', ahead: 0, behind: 2 })
         : Promise.resolve(cmd === 'get_github_url_for_mesh' ? null : {}),
     );
     renderMeshItem();
-    expect(await screen.findByText('↓17')).toBeTruthy();
+    await waitFor(() => expect(meshTitleEl().getAttribute('title')).toBe('my-mesh — 2 commits behind upstream'));
+    expect(screen.queryByText(/↓/)).toBeNull();
+  });
+
+  it('shows unread Channel messages as a dot with no visible count', async () => {
+    useRelayStore.setState({ channelUnread: { [MESH.id]: { unread: 12, readAt: 100 } } });
+    try {
+      renderMeshItem();
+      const dot = await screen.findByTestId(`mesh-chat-unread-${MESH.id}`);
+      expect(screen.getByRole('button', { name: 'Open the Channel for my-mesh, 12 new' })).toBeTruthy();
+      expect(dot.getAttribute('title')).toBe('12 new in the Channel');
+      expect(dot.getAttribute('aria-hidden')).toBe('true');
+      expect(dot.textContent).toBe('');
+      useRelayStore.setState({ channelUnread: {} });
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Open the Channel for my-mesh' })).toBeTruthy());
+      expect(screen.queryByTestId(`mesh-chat-unread-${MESH.id}`)).toBeNull();
+    } finally {
+      useRelayStore.setState({ channelUnread: {} });
+    }
+  });
+
+  it('hides the Channel icon until the row is hovered or focused, unless the mesh is selected', () => {
+    const { rerenderWith } = renderMeshItem({ isSelected: false });
+    const channelIcon = () => screen.getByRole('button', { name: 'Open the Channel for my-mesh' }).querySelector('svg');
+    expect(channelIcon()?.classList.contains('opacity-0')).toBe(true);
+    expect(channelIcon()?.classList.contains('group-hover/mesh:opacity-100')).toBe(true);
+    expect(channelIcon()?.classList.contains('group-focus-within/mesh:opacity-100')).toBe(true);
+    rerenderWith({ isSelected: true });
+    expect(channelIcon()?.classList.contains('opacity-0')).toBe(false);
+  });
+
+  it('keeps the reorder handle visible at rest', () => {
+    renderMeshItem();
+    expect(dragHandle().classList.contains('opacity-0')).toBe(false);
   });
 
   it('hides the behind-count badge when the branch is up to date', async () => {

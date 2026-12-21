@@ -173,6 +173,9 @@ function MeshItemView({
 }: MeshItemProps) {
   const chatActive = useUIStore(s => isSelected && s.viewMode === 'chat');
   const unreadChat = useUnreadCount(mesh.id);
+  const channelLabel = !chatActive && unreadChat > 0
+    ? `Open the Channel for ${mesh.name}, ${unreadChat} new`
+    : `Open the Channel for ${mesh.name}`;
   const noMeshSelected = useMeshStore(s => s.selectedMeshId === null);
   const {
     setNodeRef,
@@ -233,7 +236,7 @@ function MeshItemView({
     const markers = new Map<number, string>();
     if (overlapReport === null) return markers;
     for (const node of members) {
-      const marker = nodeOverlapMarker(overlapReport, node.id);
+      const marker = nodeOverlapMarker(overlapReport, node.id, node.status);
       if (marker !== null) markers.set(node.id, marker);
     }
     return markers;
@@ -638,6 +641,7 @@ function MeshItemView({
                 id={`mesh-item-name-${mesh.id}`}
                 ref={meshTitleRef}
                 onClick={(e) => { e.stopPropagation(); onSelectMesh(mesh.id); }}
+                title={behind > 0 ? `${mesh.name} — ${behind} ${behind === 1 ? 'commit' : 'commits'} behind upstream` : mesh.name}
                 aria-current={isSelected ? 'true' : undefined}
                 // Issue #2774 — this button IS the row's select control, so it
                 // carries the desktop 24x24 CSS-pixel minimum hit area in
@@ -662,14 +666,6 @@ function MeshItemView({
                 >
                   !
                 </button>
-              )}
-              {behind > 0 && (
-                <span
-                  title={`${behind} commit${behind === 1 ? '' : 's'} behind upstream`}
-                  className="text-micro font-semibold text-status-warning leading-none tabular-nums shrink-0"
-                >
-                  ↓{behind}
-                </span>
               )}
               {syncFailed && (
                 <button
@@ -730,17 +726,16 @@ function MeshItemView({
             </button>
           </div>
           <div className="flex min-w-0 max-w-1/2 shrink-0 flex-col items-end justify-center">
-            <button type="button" title={`Open the Channel for ${mesh.name}`} aria-label={`Open the Channel for ${mesh.name}`}
+            <button type="button" title={channelLabel} aria-label={channelLabel}
               aria-pressed={chatActive}
               onClick={e => { e.stopPropagation(); enterMesh(mesh.id, { view: 'chat' }); }}
               className={`relative grid min-h-[24px] min-w-[24px] shrink-0 place-items-center rounded-md hover:bg-bg-card-hover hover:text-text-primary ${chatActive ? 'bg-bg-card-hover text-text-primary' : 'text-text-secondary'}`}>
-              <svg aria-hidden width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">
+              <svg aria-hidden width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"
+                className={isSelected ? '' : 'opacity-0 transition-opacity group-hover/mesh:opacity-100 group-focus-within/mesh:opacity-100'}>
                 <path d="M20 15a3 3 0 0 1-3 3H9l-5 3V6a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3z" /><path d="M8 8h8M8 12h6" />
               </svg>
-              {!chatActive && unreadChat > 0 && <span data-testid={`mesh-chat-unread-${mesh.id}`} title={`${unreadChat} new in the Channel`}
-                className="absolute -right-1 -top-1 min-w-[14px] rounded-pill bg-text-primary px-1 text-center text-micro font-bold leading-[14px] tabular-nums text-bg-base">
-                <span aria-hidden>{unreadChat > 9 ? '9+' : unreadChat}</span><span className="sr-only">, {unreadChat} new</span>
-              </span>}
+              {!chatActive && unreadChat > 0 && <span data-testid={`mesh-chat-unread-${mesh.id}`} title={`${unreadChat} new in the Channel`} aria-hidden="true"
+                className="absolute right-0.5 top-0.5 h-[6px] w-[6px] rounded-pill bg-text-secondary" />}
             </button>
             <div className={isSelected || noMeshSelected || members.length === 0 || isDropdownOpen || isSpawning
               ? 'min-w-0 max-w-full'

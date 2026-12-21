@@ -7,35 +7,6 @@ import { dropdownId } from '../../lib/dropdownId';
 import { VIEW_MODE_SEGMENTS, selectViewMode } from '../ViewModeSwitcher/ViewModeSwitcher';
 import { CheckGlyph, ChevronGlyph, MeshPickerRows, useOpenOnPickerRequest, useScopeLabel } from './ScopeIndicator';
 
-/**
- * ViewSelector — the title bar's View Mode and scope control below
- * `LABELLED_SWITCHER_MIN_WIDTH` (#2421), in place of the five segments and
- * the `ScopeIndicator` beside them.
- *
- * The trigger always names the active View Mode and its scope in visible
- * text ("Mesh Grid · demo-1", "All Nodes · all meshes · 3 nodes"), so a
- * narrow window shows where the user is without hover — the segments it
- * replaces had collapsed to five unlabelled glyphs, next to a scope glyph
- * shaped like two of them.
- *
- * The panel holds both halves: the View Modes (`aria-pressed` on the active
- * one, as on the segments) and the Mesh picker (`aria-current`, as in
- * `ScopeIndicator`). Choosing either goes through the same functions the wide
- * controls call — `selectViewMode` and `enterMesh` — so the two tiers cannot
- * disagree about what a choice means.
- *
- * Disclosure contract, shared with `ScopeIndicator`, `TitleBarOverflow` and
- * `ZoomControl`: a `role="dialog"` of plain buttons, focus moves into the
- * panel on open, and Escape closes it and returns focus to the trigger. An
- * outside click closes it and keeps focus where the user clicked (returning
- * it to the trigger only when that click left focus on <body>). Two choices
- * do not return focus on Escape either, because they hand it on:
- *
- *   - Mesh Grid with no Mesh selected asks for one (`enterMeshGrid` bumps
- *     `openScopePickerRequest`, #2076). This control is the picker at this
- *     tier, so the panel stays open on its Mesh list.
- */
-
 const PANEL_ID = dropdownId('titlebar', 'view-selector');
 
 export function ViewSelector() {

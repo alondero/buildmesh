@@ -16,7 +16,8 @@ export default async function ({ page, invoke }) {
     await page.reload({ waitUntil: 'domcontentloaded' });
     await page.locator(`#mesh-item-name-${mesh.id}`).click();
     // Keep the synthetic, process-less agent out of the terminal canvas.
-    await page.getByRole('button', { name: 'Pinned', exact: true }).click();
+    await page.getByTestId('view-selector').click();
+    await page.getByTestId('view-selector-mode-pinned').click();
     const agent = Number(db.prepare("INSERT INTO agent_nodes(mesh_id,name,path,status,session_started_at) VALUES(?,?,?,'completed',1)")
       .run(mesh.id, 'Inspected source', process.cwd()).lastInsertRowid);
     const graph = JSON.stringify({ version: 2, nodes: [

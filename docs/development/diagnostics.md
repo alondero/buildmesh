@@ -223,8 +223,9 @@ The port is therefore an **opt-in startup switch**, off by default:
 - The port is read when the **window is created**, so a change takes effect
   on the next launch. The settings row says which port is *open* and which
   port is *asked for*, because those differ until the app restarts.
-- While the port is open, `DevtoolsPortBanner` says so under the title bar:
-  any program on this computer can attach to the window and drive it.
+- While the port is open, `DevtoolsPortMark` shows a mark in the title bar
+  whose tooltip says so and which opens Settings: any program on this
+  computer can attach to the window and drive it.
   Chromium binds the DevTools endpoint to `127.0.0.1`, so the port is not
   reachable from the network.
 - A debug or `dev-tools` build may also take the port from

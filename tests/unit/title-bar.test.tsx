@@ -64,6 +64,7 @@ vi.mock('../../src/components/RemoteAccess/RemoteAccessModal', () => ({
 import { TitleBar } from '../../src/components/TitleBar/TitleBar';
 import { useUIStore, type ViewMode } from '../../src/stores/uiStore';
 import { useToastStore } from '../../src/stores/toastStore';
+import { useDevtoolsStore } from '../../src/stores/devtoolsStore';
 import { enterMesh } from '../../src/lib/navigation';
 import { useMeshStore } from '../../src/stores/meshStore';
 import { useProbeContext } from '../../src/hooks/useProbeContext';
@@ -87,6 +88,23 @@ async function renderTitleBar() {
   return utils;
 }
 
+async function renderTitleBarAt(width: number) {
+  vi.stubGlobal('matchMedia', (query: string) => {
+    const min = /\(min-width:\s*(\d+)px\)/.exec(query);
+    return {
+      matches: min ? width >= Number(min[1]) : false,
+      media: query,
+      onchange: null,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+      dispatchEvent: () => false,
+    };
+  });
+  return renderTitleBar();
+}
+
 /** The class list on a caption button's glyph. */
 function captionGlyphClass(name: string): string {
   return screen.getByRole('button', { name }).querySelector('svg')!.getAttribute('class') ?? '';
@@ -94,6 +112,7 @@ function captionGlyphClass(name: string): string {
 
 beforeEach(() => {
   useToastStore.setState({ toasts: [], notifications: [] });
+  useDevtoolsStore.setState({ status: null });
   resizeHandler = null;
   focusHandler = null;
   windowApi.isMaximized.mockResolvedValue(false);
@@ -152,10 +171,10 @@ describe('TitleBar (bespoke window chrome)', () => {
     expect(useUIStore.getState().probeOpen).toBe(false);
   });
   describe('spec shape', () => {
-    it('renders wordmark, view-mode toolbar, navigation cluster, settings/remote icons and the three window controls', async () => {
+    it('renders wordmark, the View selector, navigation cluster, settings/remote icons and the three window controls', async () => {
       await renderTitleBar();
       expect(screen.getByRole('img', { name: 'Buildmesh' })).toBeTruthy();
-      expect(screen.getByRole('group', { name: /view mode/i })).toBeTruthy();
+      expect(screen.getByTestId('view-selector')).toBeTruthy();
       // Issue #1375 — labelled navigation cluster.
       expect(screen.getByRole('button', { name: 'Search or open' })).toBeTruthy();
       expect(screen.getByRole('button', { name: 'Open Usage' })).toBeTruthy();
@@ -186,6 +205,46 @@ describe('TitleBar (bespoke window chrome)', () => {
         expect(button.hasAttribute('data-tauri-drag-region')).toBe(false);
         expect(button.querySelector('[data-tauri-drag-region]')).toBeNull();
       }
+    });
+  });
+
+  describe('one View selector and one Relay toggle at every width (#2421)', () => {
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    it('names the View Mode in one control at a wide width, not five segments', async () => {
+      await renderTitleBarAt(2000);
+      const selector = screen.getByTestId('view-selector');
+      expect(selector.textContent).toContain('All Nodes');
+      expect(selector.getAttribute('aria-haspopup')).toBe('dialog');
+      expect(screen.queryByRole('group', { name: /view mode/i })).toBeNull();
+      expect(screen.queryByTestId('scope-indicator')).toBeNull();
+    });
+
+    it('draws the Relay toggle alone at a wide width, never the Relay | Workspace pair', async () => {
+      await renderTitleBarAt(2000);
+      expect(screen.queryByRole('radiogroup', { name: 'Shell mode' })).toBeNull();
+      expect(screen.queryByRole('radio', { name: 'Workspace' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Workspace' })).toBeNull();
+      const toggle = screen.getByTestId('shell-mode-toggle');
+      expect(toggle.textContent).toContain('Relay');
+      expect(toggle.getAttribute('aria-pressed')).toBe('false');
+    });
+  });
+
+  describe('DevTools port mark (#2836)', () => {
+    it('sits in the header beside Notifications while a DevTools port is open', async () => {
+      useDevtoolsStore.setState({ status: { port: 9222, source: 'preference' } });
+      const { container } = await renderTitleBar();
+      const mark = screen.getByRole('button', { name: 'DevTools port 9222 is open' });
+      expect(mark.getAttribute('data-testid')).toBe('devtools-port-mark');
+      expect(container.querySelector('header')!.contains(mark)).toBe(true);
+    });
+
+    it('is absent from the header when no DevTools port is open', async () => {
+      await renderTitleBar();
+      expect(screen.queryByTestId('devtools-port-mark')).toBeNull();
     });
   });
 
@@ -419,20 +478,7 @@ describe('TitleBar (bespoke window chrome)', () => {
       const more = () => screen.getByRole('button', { name: 'More' });
 
       async function renderNarrowTitleBar() {
-        vi.stubGlobal('matchMedia', (query: string) => {
-          const min = /\(min-width:\s*(\d+)px\)/.exec(query);
-          return {
-            matches: min ? 1280 >= Number(min[1]) : false,
-            media: query,
-            onchange: null,
-            addEventListener: () => {},
-            removeEventListener: () => {},
-            addListener: () => {},
-            removeListener: () => {},
-            dispatchEvent: () => false,
-          };
-        });
-        return renderTitleBar();
+        return renderTitleBarAt(1280);
       }
 
       afterEach(() => {
@@ -509,8 +555,8 @@ describe('TitleBar (bespoke window chrome)', () => {
         const label = screen.getByRole('button', { name }).querySelector('span');
         expect(label?.className).not.toContain('hidden');
       }
-      const switcherGroup = screen.getByRole('group', { name: /view mode/i });
-      expect(switcherGroup.querySelector('span')?.className ?? '').not.toContain('hidden');
+      const selectorLabel = screen.getByTestId('view-selector').querySelector('span');
+      expect(selectorLabel?.className ?? '').not.toContain('hidden');
       // The kbd chip still hides FIRST when narrowing, at the
       // labelled-switcher tier (1699px) — user-facing affordances outlast the
       // decorative keyboard hint. Class literals are the contract — they MUST
@@ -525,16 +571,6 @@ describe('TitleBar (bespoke window chrome)', () => {
       // width, so below 216px the chip goes and the label keeps the room.
       expect(screen.getByTestId('titlebar-command-search').className).toContain('@container');
       expect(chip?.className).toContain('@max-[216px]:hidden');
-      // The scope indicator is deliberately NOT on this tier. Its label
-      // collapses LATER — at `SCOPE_LABEL_MIN_WIDTH` (2000px, pinned per tier
-      // in `title-bar-compact.test.tsx`): #2683's grid search took the track
-      // the label needed, so the label now collapses by NOT MOUNTING its span
-      // and the control falls back to its glyph. Asserted here as the
-      // inversion, so a future "one ladder for the whole bar" refactor cannot
-      // silently rejoin it.
-      const scopeLabel = screen.getByTestId('scope-indicator').querySelector('[data-testid="scope-label"]');
-      expect(scopeLabel?.className).toContain('max-w-[16rem]');
-      expect(scopeLabel?.className).toContain('truncate');
       // Responsive palette width (PR #1623 review; fluid since #2421): the
       // field is 260px (20rem at the 13px root) on narrow windows and grows
       // toward its VS Code-parity 640px only out of the width the centred
@@ -597,16 +633,14 @@ describe('TitleBar (bespoke window chrome)', () => {
       expect(screen.getByTestId('grid-controls')).toBeTruthy();
     });
 
-    it('mounts the grid filter control beside the switcher in every view but Single (#1609, #2683)', async () => {
+    it('mounts the grid filter control beside the View selector in every view but Single (#1609, #2683)', async () => {
       await renderTitleBar();
       act(() => {
         useUIStore.setState({ viewMode: 'all', lastNonSingleMode: 'all' });
       });
       const controls = screen.getByTestId('grid-controls');
-      // its nearest drag-region ancestor is the same cell that holds the
-      // switcher group, and that cell precedes the palette field.
       const cell = controls.closest('[data-tauri-drag-region]')!;
-      expect(cell.contains(screen.getByRole('group', { name: /view mode/i }))).toBe(true);
+      expect(cell.contains(screen.getByTestId('view-selector'))).toBe(true);
       const paletteField = screen.getByTestId('titlebar-command-search');
       expect(cell.contains(paletteField)).toBe(false);
     });
@@ -628,11 +662,7 @@ describe('TitleBar (bespoke window chrome)', () => {
     });
   });
 
-  // #2074 — the scope indicator is the surface that renders the one derived
-  // scope (#2071), and the caller that passes `meshes` so `deriveScope` can
-  // resolve the Mesh name. These tests seed the Mesh list and the node store
-  // directly; the indicator is a pure reader of both.
-  describe('scope indicator (#2074)', () => {
+  describe('view selector scope (#2074)', () => {
     const MESH_A: Mesh = {
       id: 1, name: 'demo-1', path: '/repo/1', branch: 'main', position: 0,
       color: null, layout: 'grid', use_worktree: false, created_at: '2026-01-01',
@@ -649,6 +679,10 @@ describe('TitleBar (bespoke window chrome)', () => {
     };
     const NODE_OTHER_MESH: AgentNode = { ...NODE, id: 2, mesh_id: 2, name: 'agent-b', is_pinned: false };
     const NODE_SAME_MESH: AgentNode = { ...NODE, id: 3, mesh_id: 1, name: 'agent-c', position: 1, is_pinned: false };
+
+    const selector = () => screen.getByTestId('view-selector');
+    const queryPicker = () => screen.queryByRole('dialog', { name: 'View and scope' });
+    const picker = () => screen.getByRole('dialog', { name: 'View and scope' });
 
     beforeEach(() => {
       // meshStore FIRST: the uiStore mesh→mode subscription fires
@@ -671,38 +705,29 @@ describe('TitleBar (bespoke window chrome)', () => {
       seedAgentNodes([NODE, NODE_OTHER_MESH, NODE_SAME_MESH]);
     });
 
-    it('mounts in the left cell between the switcher and the grid search bar', async () => {
+    it('mounts the View selector in the left cell ahead of the grid search bar', async () => {
       act(() => {
         useUIStore.setState({ viewMode: 'all', lastNonSingleMode: 'all' });
       });
       await renderTitleBar();
-      const cell = screen.getByTestId('scope-indicator').closest('[data-tauri-drag-region]')!;
-      // Same toolbar cluster as the switcher, and ahead of the grid
-      // search bar — one left cluster, one degradation curve.
-      expect(cell.contains(screen.getByRole('group', { name: /view mode/i }))).toBe(true);
+      const cell = selector().closest('[data-tauri-drag-region]')!;
       const children = Array.from(cell.children);
-      const switcherIndex = children.indexOf(screen.getByRole('group', { name: /view mode/i }));
-      const indicatorIndex = children.indexOf(screen.getByTestId('scope-indicator').parentElement!);
+      const selectorIndex = children.indexOf(selector().parentElement!);
       const controlsIndex = children.indexOf(screen.getByTestId('grid-controls'));
-      expect(switcherIndex).toBeGreaterThanOrEqual(0);
-      expect(indicatorIndex).toBeGreaterThan(switcherIndex);
-      expect(controlsIndex).toBeGreaterThan(indicatorIndex);
+      expect(selectorIndex).toBeGreaterThanOrEqual(0);
+      expect(controlsIndex).toBeGreaterThan(selectorIndex);
     });
 
-    it('names the derived Mesh when the scope is Mesh-scoped, with a glyph beside the text', async () => {
+    it('names the derived Mesh when the scope is Mesh-scoped', async () => {
       act(() => {
         enterMesh(1);
       });
       await renderTitleBar();
-      const trigger = screen.getByTestId('scope-indicator');
-      expect(trigger.getAttribute('aria-label')).toBe('demo-1');
-      expect(trigger.textContent).toBe('demo-1');
-      // Colour is never the only signal: the glyph carries the shape and is
-      // hidden from assistive tech, which reads the text label instead.
-      expect(trigger.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+      expect(selector().getAttribute('aria-label')).toBe('Mesh Grid · demo-1');
+      expect(selector().textContent).toContain('demo-1');
       // The Mesh-scoped label is the Mesh name and nothing else — the other
       // Mesh must not leak into it.
-      expect(trigger.textContent).not.toContain('demo-2');
+      expect(selector().textContent).not.toContain('demo-2');
     });
 
     it('names the Mesh id when the scoped Mesh is not in the loaded list', async () => {
@@ -714,71 +739,33 @@ describe('TitleBar (bespoke window chrome)', () => {
         enterMesh(1);
       });
       await renderTitleBar();
-      expect(screen.getByTestId('scope-indicator').getAttribute('aria-label')).toBe('Mesh #1');
+      expect(selector().getAttribute('aria-label')).toBe('Mesh Grid · Mesh #1');
     });
 
     it.each([
-      ['all', null, '', 'All meshes · 3 nodes', 'All meshes · 3 nodes'],
-      // Pinned draws the short form (#2421 round 4: the highlighted switcher
-      // segment names the mode) and names itself with the visible text plus
-      // the mode word.
-      [
-        'pinned',
-        1,
-        '',
-        'all meshes · 1 node',
-        'all meshes · 1 node (Pinned across meshes)',
-      ],
-    ] as [ViewMode, number | null, string, string, string][])(
+      ['all', null, 'All Nodes · all meshes · 3 nodes'],
+      ['pinned', 1, 'Pinned · all meshes · 1 node'],
+    ] as [ViewMode, number | null, string][])(
       'renders the honest cross-Mesh label and count in the %s view (%#)',
-      async (viewMode, selectedMeshId, query, label, accessibleName) => {
+      async (viewMode, selectedMeshId, label) => {
         act(() => {
           if (selectedMeshId !== null) useMeshStore.setState({ selectedMeshId });
-          useUIStore.setState({ viewMode, lastNonSingleMode: viewMode, gridSearchQuery: query });
+          useUIStore.setState({ viewMode, lastNonSingleMode: viewMode });
         });
         await renderTitleBar();
-        const trigger = screen.getByTestId('scope-indicator');
-        expect(trigger.textContent).toBe(label);
-        // The accessible name carries the visible text and, for Pinned, the
-        // mode word after it.
-        expect(trigger.getAttribute('aria-label')).toBe(accessibleName);
-        // WCAG 2.5.3 Label in Name: the accessible name must CONTAIN the
-        // visible label text, or voice dictation ("click all meshes") cannot
-        // find the control. The name may carry MORE than the visible text
-        // (the mode word), but never less.
-        expect(trigger.getAttribute('aria-label')).toContain(trigger.textContent ?? '');
-        // ...and the extra it carries must still name the scope, so the name
-        // cannot be shortened to the visible text alone.
-        if (viewMode === 'pinned') {
-          expect(trigger.getAttribute('aria-label')).toContain('Pinned');
-        }
+        expect(selector().getAttribute('aria-label')).toBe(label);
+        expect(selector().textContent).toContain('all meshes');
         // A cross-Mesh mode must never name a Mesh — pinned legitimately keeps
         // a sidebar selection, and that Mesh is NOT the scope the grid is
         // showing.
-        expect(trigger.textContent).not.toContain('demo-1');
+        expect(selector().textContent).not.toContain('demo-1');
       },
     );
-
-    it('announces the cross-Mesh Pinned count once, not twice', async () => {
-      act(() => {
-        useUIStore.setState({ viewMode: 'pinned', lastNonSingleMode: 'pinned' });
-      });
-      await renderTitleBar();
-      const trigger = screen.getByTestId('scope-indicator');
-      const name = trigger.getAttribute('aria-label') ?? '';
-      // The drawn label carries the count and the mode word that follows it
-      // names the scope WITHOUT repeating that count: a screen reader
-      // announces "1 node" once, not twice.
-      expect(name).toBe('all meshes · 1 node (Pinned across meshes)');
-      expect(name.match(/1 node/g)).toHaveLength(1);
-      // WCAG 2.5.3 still holds — the name contains the drawn label verbatim.
-      expect(name).toContain(trigger.textContent ?? '');
-    });
 
     it('reports an empty narrowed All scope', async () => {
       act(() => useUIStore.setState({ viewMode: 'all', lastNonSingleMode: 'all', gridSearchQuery: 'no-such-node' }));
       await renderTitleBar();
-      expect(screen.getByTestId('scope-indicator').getAttribute('aria-label')).toBe('All meshes \u00b7 0 nodes');
+      expect(selector().getAttribute('aria-label')).toBe('All Nodes · all meshes · 0 nodes');
     });
 
     it('says so honestly in Mesh Grid with no Mesh selected', async () => {
@@ -786,47 +773,7 @@ describe('TitleBar (bespoke window chrome)', () => {
         useUIStore.setState({ viewMode: 'mesh', lastNonSingleMode: 'mesh' });
       });
       await renderTitleBar();
-      expect(screen.getByTestId('scope-indicator').getAttribute('aria-label')).toBe('No mesh selected');
-    });
-
-    it('keeps the accessible name after the visible label collapses, truncating the name first', async () => {
-      act(() => {
-        enterMesh(1);
-      });
-      await renderTitleBar();
-      const label = screen.getByTestId('scope-indicator').querySelector('[data-testid="scope-label"]');
-      const className = label?.className ?? '';
-      // Truncate BEFORE the collapse: a bounded, ellipsised label at every
-      // width. The collapse tier sits ABOVE the switcher segments' 1700px tier
-      // and the utility pills' 1700px tier, and it is a JS tier like them
-      // (`SCOPE_LABEL_MIN_WIDTH`, 2000px) so the label's own width — which is
-      // text — follows the interface text size. Measured against the real
-      // window: the centred grid caps the left track at half of what the
-      // command field leaves, and that track has to carry the wordmark, the
-      // labelled segments, the grid search (#2683) and this label. 2000px is
-      // the first width at which the label fits whole; below it the control
-      // keeps its glyph, which says more than a clipped "All mes…".
-      expect(className).toContain('truncate');
-      expect(className).toContain('max-w-[16rem]');
-      // 16rem (208px) fits the longest wide label (~194px); 10rem clipped it by ~64px (#2421 round 4).
-      // The accessible name is the label string, so it survives the collapse.
-      expect(screen.getByTestId('scope-indicator').getAttribute('aria-label')).toBe('demo-1');
-    });
-
-    it('is borderless and reuses the switcher segment vocabulary', async () => {
-      await renderTitleBar();
-      const crossMesh = screen.getByTestId('scope-indicator');
-      expect(crossMesh.className).not.toContain('border');
-      expect(crossMesh.className).toContain('hover:bg-bg-card');
-      expect(crossMesh.className).toContain('text-text-secondary');
-      expect(crossMesh.className).toContain('rounded-md');
-
-      act(() => {
-        enterMesh(1);
-      });
-      const meshScoped = screen.getByTestId('scope-indicator');
-      expect(meshScoped.className).toContain('bg-bg-card-hover');
-      expect(meshScoped.className).toContain('text-text-primary');
+      expect(selector().getAttribute('aria-label')).toBe('Mesh Grid · no mesh selected');
     });
 
     describe('Mesh picker', () => {
@@ -841,30 +788,25 @@ describe('TitleBar (bespoke window chrome)', () => {
 
       it('activation opens the picker and exposes its expanded state and target', async () => {
         await renderTitleBar();
-        const trigger = screen.getByTestId('scope-indicator');
+        const trigger = selector();
         expect(trigger.getAttribute('aria-expanded')).toBe('false');
         expect(trigger.getAttribute('aria-haspopup')).toBe('dialog');
         expect(trigger.getAttribute('aria-controls')).toBeNull();
 
         fireEvent.click(trigger);
-        const picker = screen.getByRole('dialog', { name: 'Select a Mesh' });
+        const panel = picker();
         expect(trigger.getAttribute('aria-expanded')).toBe('true');
-        expect(trigger.getAttribute('aria-controls')).toBe(picker.id);
-        expect(within(picker).getByRole('button', { name: 'demo-1' })).toBeTruthy();
-        expect(within(picker).getByRole('button', { name: 'demo-2' })).toBeTruthy();
+        expect(trigger.getAttribute('aria-controls')).toBe(panel.id);
+        expect(within(panel).getByRole('button', { name: 'demo-1' })).toBeTruthy();
+        expect(within(panel).getByRole('button', { name: 'demo-2' })).toBeTruthy();
         // Nothing is selected in the All Nodes view, so no row claims to be
         // the current scope.
-        expect(within(picker).getByRole('button', { name: 'demo-1' }).getAttribute('aria-current')).toBeNull();
+        expect(within(panel).getByRole('button', { name: 'demo-1' }).getAttribute('aria-current')).toBeNull();
       });
 
-      // #2076 — the Mesh Grid segment cannot reach into this component, so
-      // it bumps `uiStore.openScopePickerRequest` and the indicator reacts
-      // in a layout effect: the same request-counter channel
-      // `focusGridSearchRequest` already uses for `GridControls`.
       it('opens on an open request, and opening never chooses a Mesh', async () => {
         await renderTitleBar();
-        const trigger = screen.getByTestId('scope-indicator');
-        expect(trigger.getAttribute('aria-expanded')).toBe('false');
+        expect(selector().getAttribute('aria-expanded')).toBe('false');
 
         act(() => {
           useUIStore.getState().requestOpenScopePicker();
@@ -873,7 +815,7 @@ describe('TitleBar (bespoke window chrome)', () => {
         // Asking is not choosing: the panel is open with both Meshes listed
         // and the selection untouched, so the canvas keeps its honest
         // "no Mesh selected" state behind the panel.
-        expect(screen.getByRole('dialog', { name: 'Select a Mesh' })).toBeTruthy();
+        expect(picker()).toBeTruthy();
         expect(useMeshStore.getState().selectedMeshId).toBeNull();
       });
 
@@ -885,21 +827,21 @@ describe('TitleBar (bespoke window chrome)', () => {
         act(() => {
           useUIStore.getState().requestOpenScopePicker();
         });
-        expect(screen.queryByRole('dialog', { name: 'Select a Mesh' })).toBeTruthy();
+        expect(queryPicker()).toBeTruthy();
         fireEvent.keyDown(document, { key: 'Escape' });
-        expect(screen.queryByRole('dialog', { name: 'Select a Mesh' })).toBeNull();
+        expect(queryPicker()).toBeNull();
 
         act(() => {
           useUIStore.getState().requestOpenScopePicker();
         });
 
-        expect(screen.queryByRole('dialog', { name: 'Select a Mesh' })).toBeTruthy();
+        expect(queryPicker()).toBeTruthy();
         expect(useUIStore.getState().openScopePickerRequest).toBe(2);
       });
 
       it('stays closed on mount — the request counter starts at zero', async () => {
         await renderTitleBar();
-        expect(screen.queryByRole('dialog', { name: 'Select a Mesh' })).toBeNull();
+        expect(queryPicker()).toBeNull();
       });
 
       it('marks the selected Mesh as the current scope in the picker', async () => {
@@ -907,10 +849,10 @@ describe('TitleBar (bespoke window chrome)', () => {
           enterMesh(1);
         });
         await renderTitleBar();
-        fireEvent.click(screen.getByTestId('scope-indicator'));
-        const picker = screen.getByRole('dialog', { name: 'Select a Mesh' });
-        expect(within(picker).getByRole('button', { name: 'demo-1' }).getAttribute('aria-current')).toBe('true');
-        expect(within(picker).getByRole('button', { name: 'demo-2' }).getAttribute('aria-current')).toBeNull();
+        fireEvent.click(selector());
+        const panel = picker();
+        expect(within(panel).getByRole('button', { name: 'demo-1' }).getAttribute('aria-current')).toBe('true');
+        expect(within(panel).getByRole('button', { name: 'demo-2' }).getAttribute('aria-current')).toBeNull();
       });
 
       it('Escape closes the picker without changing scope and returns focus to the trigger', async () => {
@@ -920,12 +862,12 @@ describe('TitleBar (bespoke window chrome)', () => {
             enterMesh(1);
           });
           await renderTitleBar();
-          const trigger = screen.getByTestId('scope-indicator');
+          const trigger = selector();
           fireEvent.click(trigger);
-          expect(screen.queryByRole('dialog', { name: 'Select a Mesh' })).toBeTruthy();
+          expect(queryPicker()).toBeTruthy();
 
           fireEvent.keyDown(document, { key: 'Escape' });
-          expect(screen.queryByRole('dialog', { name: 'Select a Mesh' })).toBeNull();
+          expect(queryPicker()).toBeNull();
           expect(trigger.getAttribute('aria-expanded')).toBe('false');
           expect(document.activeElement).toBe(trigger);
           // Escape is dismissal, not a decision: scope is untouched.
@@ -938,9 +880,9 @@ describe('TitleBar (bespoke window chrome)', () => {
 
       it('closes on an outside mousedown without changing scope', async () => {
         await renderTitleBar();
-        fireEvent.click(screen.getByTestId('scope-indicator'));
+        fireEvent.click(selector());
         fireEvent.mouseDown(document.body);
-        expect(screen.queryByRole('dialog', { name: 'Select a Mesh' })).toBeNull();
+        expect(queryPicker()).toBeNull();
         expect(useMeshStore.getState().selectedMeshId).toBeNull();
       });
 
@@ -953,9 +895,9 @@ describe('TitleBar (bespoke window chrome)', () => {
           await renderTitleBar();
           const probe = renderHook(() => useProbeContext());
           expect(probe.result.current.subjectLabel).toBe('Mesh');
-          const trigger = screen.getByTestId('scope-indicator');
+          const trigger = selector();
           fireEvent.click(trigger);
-          fireEvent.click(screen.getByRole('button', { name: 'demo-2' }));
+          fireEvent.click(within(picker()).getByRole('button', { name: 'demo-2' }));
 
           expect(useMeshStore.getState().selectedMeshId).toBe(2);
           expect(useUIStore.getState().viewMode).toBe('mesh');
@@ -963,9 +905,9 @@ describe('TitleBar (bespoke window chrome)', () => {
           expect(probe.result.current.mode).toBe('following');
           // The picker closes, focus returns to the trigger, and the control
           // now names the Mesh it moved to.
-          expect(screen.queryByRole('dialog', { name: 'Select a Mesh' })).toBeNull();
+          expect(queryPicker()).toBeNull();
           expect(document.activeElement).toBe(trigger);
-          expect(trigger.getAttribute('aria-label')).toBe('demo-2');
+          expect(trigger.getAttribute('aria-label')).toBe('Mesh Grid · demo-2');
         } finally {
           raf.mockRestore();
         }
@@ -984,13 +926,13 @@ describe('TitleBar (bespoke window chrome)', () => {
             useUIStore.setState({ viewMode: 'pinned', lastNonSingleMode: 'pinned' });
           });
           await renderTitleBar();
-          fireEvent.click(screen.getByTestId('scope-indicator'));
-          fireEvent.click(screen.getByRole('button', { name: 'demo-1' }));
+          fireEvent.click(selector());
+          fireEvent.click(within(picker()).getByRole('button', { name: 'demo-1' }));
 
           expect(useUIStore.getState().viewMode).toBe('mesh');
           expect(useMeshStore.getState().selectedMeshId).toBe(1);
-          expect(screen.queryByRole('dialog', { name: 'Select a Mesh' })).toBeNull();
-          expect(document.activeElement).toBe(screen.getByTestId('scope-indicator'));
+          expect(queryPicker()).toBeNull();
+          expect(document.activeElement).toBe(selector());
         } finally {
           raf.mockRestore();
         }
@@ -1004,8 +946,8 @@ describe('TitleBar (bespoke window chrome)', () => {
             useUIStore.setState({ viewMode: 'pinned', lastNonSingleMode: 'pinned' });
           });
           await renderTitleBar();
-          fireEvent.click(screen.getByTestId('scope-indicator'));
-          fireEvent.click(screen.getByRole('button', { name: 'demo-2' }));
+          fireEvent.click(selector());
+          fireEvent.click(within(picker()).getByRole('button', { name: 'demo-2' }));
 
           expect(useMeshStore.getState().selectedMeshId).toBe(2);
           expect(useUIStore.getState().viewMode).toBe('mesh');
@@ -1022,10 +964,10 @@ describe('TitleBar (bespoke window chrome)', () => {
         const raf = mockRaf();
         try {
           await renderTitleBar();
-          const trigger = screen.getByTestId('scope-indicator');
+          const trigger = selector();
           fireEvent.click(trigger);
-          const picker = screen.getByRole('dialog', { name: 'Select a Mesh' });
-          expect(picker.contains(document.activeElement)).toBe(true);
+          const panel = picker();
+          expect(panel.contains(document.activeElement)).toBe(true);
 
           fireEvent.keyDown(document, { key: 'Escape' });
           expect(document.activeElement).toBe(trigger);
@@ -1058,11 +1000,11 @@ describe('TitleBar (bespoke window chrome)', () => {
             useUIStore.getState().requestOpenScopePicker();
           });
 
-          const picker = screen.getByRole('dialog', { name: 'Select a Mesh' });
-          expect(picker.contains(document.activeElement)).toBe(true);
+          const panel = picker();
+          expect(panel.contains(document.activeElement)).toBe(true);
           // The panel itself takes focus, never a Mesh row: Enter must not be
           // able to pick a Mesh the user only looked at.
-          expect(document.activeElement).toBe(picker);
+          expect(document.activeElement).toBe(panel);
           other.remove();
         } finally {
           raf.mockRestore();
@@ -1078,16 +1020,16 @@ describe('TitleBar (bespoke window chrome)', () => {
         // user back where they were.
         try {
           await renderTitleBar();
-          const trigger = screen.getByTestId('scope-indicator');
+          const trigger = selector();
           fireEvent.click(trigger);
-          expect(screen.queryByRole('dialog', { name: 'Select a Mesh' })).toBeTruthy();
+          expect(queryPicker()).toBeTruthy();
 
           fireEvent.mouseDown(document.body);
           // Focus is restored one animation frame later, after the browser has
           // moved focus for the click and React has unmounted the panel (#2421).
           await new Promise<void>(done => requestAnimationFrame(() => done()));
 
-          expect(screen.queryByRole('dialog', { name: 'Select a Mesh' })).toBeNull();
+          expect(queryPicker()).toBeNull();
           expect(trigger.getAttribute('aria-expanded')).toBe('false');
           expect(document.activeElement).toBe(trigger);
           // Dismissal is still not a decision: the scope is untouched.
@@ -1103,10 +1045,10 @@ describe('TitleBar (bespoke window chrome)', () => {
           useMeshStore.setState({ meshes: [], meshesById: new Map() });
         });
         await renderTitleBar();
-        fireEvent.click(screen.getByTestId('scope-indicator'));
-        const picker = screen.getByRole('dialog', { name: 'Select a Mesh' });
-        expect(picker.textContent).toContain('No meshes yet');
-        expect(within(picker).queryAllByRole('button')).toHaveLength(0);
+        fireEvent.click(selector());
+        const panel = picker();
+        expect(panel.textContent).toContain('No meshes yet');
+        expect(within(within(panel).getByRole('group', { name: 'Mesh' })).queryAllByRole('button')).toHaveLength(0);
       });
     });
   });

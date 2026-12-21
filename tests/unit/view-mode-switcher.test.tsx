@@ -1,11 +1,8 @@
 ﻿import { describe, it, expect, beforeEach } from 'vitest';
-import { act, fireEvent, render, screen } from '@testing-library/react';
-import { ViewModeSwitcher } from '../../src/components/ViewModeSwitcher/ViewModeSwitcher';
-import { ScopeIndicator } from '../../src/components/TitleBar/ScopeIndicator';
+import { VIEW_MODE_SEGMENTS, selectViewMode } from '../../src/components/ViewModeSwitcher/ViewModeSwitcher';
 import { useUIStore } from '../../src/stores/uiStore';
 import { useMeshStore } from '../../src/stores/meshStore';
 import { useToastStore } from '../../src/stores/toastStore';
-import { useAgentNodeStore } from '../../src/stores/agentNodeStore';
 import { seedAgentNodes } from './helpers/seedAgentNodes';
 import type { Mesh } from '../../src/types/generated/Mesh';
 import type { AgentNode } from '../../src/types/generated/AgentNode';
@@ -46,224 +43,123 @@ beforeEach(() => {
   useToastStore.setState({ toasts: [] });
 });
 
-describe('ViewModeSwitcher (wayfinder #982 / #983 / #986)', () => {
-  describe('rendering', () => {
-    it('renders one segment per ViewMode under a role="group" with the canonical aria-label', () => {
-      render(<ViewModeSwitcher />);
-      const group = screen.getByRole('group', { name: /view mode/i });
-      expect(group).toBeTruthy();
-      expect(screen.getByRole('button', { name: /single/i })).toBeTruthy();
-      expect(screen.getByRole('button', { name: /mesh grid/i })).toBeTruthy();
-      expect(screen.getByRole('button', { name: /channel/i })).toBeTruthy();
-      expect(screen.getByRole('button', { name: /pinned/i })).toBeTruthy();
-      expect(screen.getByRole('button', { name: /all nodes/i })).toBeTruthy();
-    });
+describe('View Mode segments (wayfinder #982 / #983 / #986)', () => {
+  it('lists the five View Modes in the order the View selector shows them', () => {
+    expect(VIEW_MODE_SEGMENTS.map((segment) => segment.label)).toEqual([
+      'Single',
+      'Mesh Grid',
+      'Channel',
+      'Pinned',
+      'All Nodes',
+    ]);
+    expect(VIEW_MODE_SEGMENTS.map((segment) => segment.mode)).toEqual([
+      'single',
+      'mesh',
+      'chat',
+      'pinned',
+      'all',
+    ]);
+  });
+});
 
-    it('marks exactly the active segment with aria-pressed=true', () => {
-      useUIStore.setState({ viewMode: 'pinned' });
-      render(<ViewModeSwitcher />);
-      const segments = ['Single', 'Mesh Grid', 'Channel', 'Pinned', 'All Nodes'];
-      const activeIndexes = segments
-        .map((s) => screen.getByRole('button', { name: new RegExp(s, 'i') }))
-        .map((btn) => btn.getAttribute('aria-pressed') === 'true');
-      expect(activeIndexes).toEqual([false, false, false, true, false]);
+describe('selectViewMode', () => {
+  it('selecting Pinned switches the canvas to Pinned mode', () => {
+    selectViewMode('pinned');
+    expect(useUIStore.getState().viewMode).toBe('pinned');
+    expect(useUIStore.getState().lastNonSingleMode).toBe('pinned');
+  });
+
+  it('selecting Single switches the canvas to Single mode', () => {
+    selectViewMode('single');
+    expect(useUIStore.getState().viewMode).toBe('single');
+  });
+
+  it('selecting All Nodes clears the mesh selection (re-click-deselect semantics)', () => {
+    // The All segment follows the one-filter-two-controls invariant:
+    // selecting All via the switcher is the same gesture as clearing
+    // the sidebar selection (both route through selectMesh(null)).
+    useMeshStore.setState({
+      meshes: [MESH_1, MESH_2],
+      meshesById: new Map([[1, MESH_1], [2, MESH_2]]),
+      selectedMeshId: 2,
+    });
+    useUIStore.setState({ viewMode: 'mesh' });
+    selectViewMode('all');
+    expect(useMeshStore.getState().selectedMeshId).toBeNull();
+    expect(useUIStore.getState().viewMode).toBe('all');
+  });
+
+  it('selecting All Nodes with no selection flips mode directly (sidebar already cleared)', () => {
+    // With nothing selected, selectMesh(null) is a no-op that would
+    // miss the subscription — the switcher therefore calls
+    // setViewMode('all') directly to keep the mode in sync.
+    selectViewMode('all');
+    expect(useUIStore.getState().viewMode).toBe('all');
+  });
+
+  it('selecting Mesh Grid with no selection sets the mode and selects nothing (#2071)', () => {
+    // #2071 deleted the fallback chain: the segment only sets the View
+    // Mode. Picking the focused node's Mesh (or the first loaded Mesh)
+    // here silently chose a scope for the user — the Mesh Grid now
+    // renders its own "no Mesh selected" empty state instead.
+    seedAgentNodes([NODE_A, NODE_B], NODE_B.id);
+    useMeshStore.setState({
+      meshes: [MESH_1, MESH_2],
+      meshesById: new Map([[1, MESH_1], [2, MESH_2]]),
+      selectedMeshId: null,
+    });
+    selectViewMode('mesh');
+    expect(useMeshStore.getState().selectedMeshId).toBeNull();
+    expect(useUIStore.getState().viewMode).toBe('mesh');
+  });
+
+  it('selecting Mesh Grid while a mesh is already selected doesn\'t re-select (no churn)', () => {
+    // The "selection already present" branch — write-on-change is the
+    // contract; we leave the mesh alone and let the existing sync
+    // keep the mode in step.
+    useMeshStore.setState({
+      meshes: [MESH_1, MESH_2],
+      meshesById: new Map([[1, MESH_1], [2, MESH_2]]),
+      selectedMeshId: 1,
+    });
+    useUIStore.setState({ viewMode: 'all' });
+    selectViewMode('mesh');
+    expect(useMeshStore.getState().selectedMeshId).toBe(1);
+    expect(useUIStore.getState().viewMode).toBe('mesh');
+  });
+});
+
+describe('Mesh Grid asks for a Mesh (#2076)', () => {
+  beforeEach(() => {
+    seedAgentNodes([NODE_A, NODE_B]);
+    useMeshStore.setState({
+      meshes: [MESH_1, MESH_2],
+      meshesById: new Map([[1, MESH_1], [2, MESH_2]]),
+      selectedMeshId: null,
     });
   });
 
-  describe('segment clicks', () => {
-    it('clicking Pinned switches the canvas to Pinned mode', () => {
-      render(<ViewModeSwitcher />);
-      fireEvent.click(screen.getByRole('button', { name: /pinned/i }));
-      expect(useUIStore.getState().viewMode).toBe('pinned');
-      expect(useUIStore.getState().lastNonSingleMode).toBe('pinned');
-    });
+  it('asks for a Mesh by requesting the picker instead of picking one', () => {
+    selectViewMode('mesh');
 
-    it('clicking Single switches the canvas to Single mode', () => {
-      render(<ViewModeSwitcher />);
-      fireEvent.click(screen.getByRole('button', { name: /single/i }));
-      expect(useUIStore.getState().viewMode).toBe('single');
-    });
-
-    it('clicking All Nodes clears the mesh selection (re-click-deselect semantics)', () => {
-      // The All segment follows the one-filter-two-controls invariant:
-      // selecting All via the switcher is the same gesture as clearing
-      // the sidebar selection (both route through selectMesh(null)).
-      useMeshStore.setState({
-        meshes: [MESH_1, MESH_2],
-        meshesById: new Map([[1, MESH_1], [2, MESH_2]]),
-        selectedMeshId: 2,
-      });
-      useUIStore.setState({ viewMode: 'mesh' });
-      render(<ViewModeSwitcher />);
-      fireEvent.click(screen.getByRole('button', { name: /all nodes/i }));
-      expect(useMeshStore.getState().selectedMeshId).toBeNull();
-      expect(useUIStore.getState().viewMode).toBe('all');
-    });
-
-    it('clicking All Nodes with no selection flips mode directly (sidebar already cleared)', () => {
-      // With nothing selected, selectMesh(null) is a no-op that would
-      // miss the subscription — the switcher therefore calls
-      // setViewMode('all') directly to keep the mode in sync.
-      render(<ViewModeSwitcher />);
-      fireEvent.click(screen.getByRole('button', { name: /all nodes/i }));
-      expect(useUIStore.getState().viewMode).toBe('all');
-    });
-
-    it('clicking Mesh Grid with no selection sets the mode and selects nothing (#2071)', () => {
-      // #2071 deleted the fallback chain: the segment only sets the View
-      // Mode. Picking the focused node's Mesh (or the first loaded Mesh)
-      // here silently chose a scope for the user — the Mesh Grid now
-      // renders its own "no Mesh selected" empty state instead.
-      seedAgentNodes([NODE_A, NODE_B], NODE_B.id);
-      useMeshStore.setState({
-        meshes: [MESH_1, MESH_2],
-        meshesById: new Map([[1, MESH_1], [2, MESH_2]]),
-        selectedMeshId: null,
-      });
-      render(<ViewModeSwitcher />);
-      fireEvent.click(screen.getByRole('button', { name: /mesh grid/i }));
-      expect(useMeshStore.getState().selectedMeshId).toBeNull();
-      expect(useUIStore.getState().viewMode).toBe('mesh');
-    });
-
-    it('clicking Mesh Grid while a mesh is already selected doesn\'t re-select (no churn)', () => {
-      // The "selection already present" branch — write-on-change is the
-      // contract; we leave the mesh alone and let the existing sync
-      // keep the mode in step.
-      useMeshStore.setState({
-        meshes: [MESH_1, MESH_2],
-        meshesById: new Map([[1, MESH_1], [2, MESH_2]]),
-        selectedMeshId: 1,
-      });
-      useUIStore.setState({ viewMode: 'all' });
-      render(<ViewModeSwitcher />);
-      fireEvent.click(screen.getByRole('button', { name: /mesh grid/i }));
-      expect(useMeshStore.getState().selectedMeshId).toBe(1);
-      expect(useUIStore.getState().viewMode).toBe('mesh');
-    });
-
-
+    expect(useUIStore.getState().openScopePickerRequest).toBe(1);
+    expect(useMeshStore.getState().selectedMeshId).toBeNull();
+    expect(useUIStore.getState().viewMode).toBe('mesh');
   });
 
-  // #2074 — the switcher picks the View Mode, the indicator beside it names
-  // the scope that mode produces. They are two views of ONE derived scope
-  // (#2071), so a segment click must re-label the indicator in the same act.
-  describe('scope indicator agreement (#2074)', () => {
-    /** Render the switcher and the indicator as they sit in the title bar. */
-    function renderToolbar() {
-      return render(
-        <>
-          <ViewModeSwitcher />
-          <ScopeIndicator />
-        </>,
-      );
-    }
+  it('does not ask for a Mesh when one is already the scope', () => {
+    useMeshStore.getState().selectMesh(1);
 
-    it('re-labels the indicator for each cross-Mesh segment, count included', () => {
-      seedAgentNodes([NODE_A, NODE_B]);
-      renderToolbar();
-      expect(screen.getByTestId('scope-indicator').getAttribute('aria-label')).toBe('All meshes · 2 nodes');
+    selectViewMode('mesh');
 
-      fireEvent.click(screen.getByRole('button', { name: /pinned/i }));
-      // Neither fixture node is pinned: an honest 0, which is what tells an
-      // empty scope apart from a broken render. The name carries the visible
-      // short form first — count included — then the mode word, which
-      // repeats no count of its own (WCAG 2.5.3 Label in Name).
-      expect(screen.getByTestId('scope-indicator').getAttribute('aria-label')).toBe(
-        'all meshes · 0 nodes (Pinned across meshes)',
-      );
-    });
-
-    it('names the Mesh Grid scope only once a Mesh is selected — the segment still picks nothing', () => {
-      seedAgentNodes([NODE_A, NODE_B]);
-      useMeshStore.setState({
-        meshes: [MESH_1, MESH_2],
-        meshesById: new Map([[1, MESH_1], [2, MESH_2]]),
-        selectedMeshId: null,
-      });
-      renderToolbar();
-
-      fireEvent.click(screen.getByRole('button', { name: /mesh grid/i }));
-      expect(useMeshStore.getState().selectedMeshId).toBeNull();
-      expect(screen.getByTestId('scope-indicator').getAttribute('aria-label')).toBe('No mesh selected');
-
-      // The sidebar's selection is the only thing that names a Mesh scope
-      // (#2072 made the selection sticky), and the indicator reads it.
-      act(() => {
-        useMeshStore.getState().selectMesh(2);
-      });
-      expect(screen.getByTestId('scope-indicator').getAttribute('aria-label')).toBe('demo-2');
-    });
+    expect(useUIStore.getState().openScopePickerRequest).toBe(0);
+    expect(useMeshStore.getState().selectedMeshId).toBe(1);
   });
 
-  // #2076 — "scope changes announce themselves". The switcher is the
-  // producer for the picker request: it asks the title-bar indicator to open
-  // its picker rather than choosing a Mesh for the user.
-  describe('scope notices (#2076)', () => {
-    /** The switcher and the indicator, as they sit in the title bar. */
-    function renderToolbar() {
-      return render(
-        <>
-          <ViewModeSwitcher />
-          <ScopeIndicator />
-        </>,
-      );
-    }
+  it('asks again when Mesh Grid is selected again, so a dismissed picker can come back', () => {
+    selectViewMode('mesh');
+    selectViewMode('mesh');
 
-    const picker = () => screen.queryByTestId('scope-picker');
-
-    describe('Mesh Grid with no Mesh selected', () => {
-      beforeEach(() => {
-        seedAgentNodes([NODE_A, NODE_B]);
-        useMeshStore.setState({
-          meshes: [MESH_1, MESH_2],
-          meshesById: new Map([[1, MESH_1], [2, MESH_2]]),
-          selectedMeshId: null,
-        });
-      });
-
-      it('asks for a Mesh by opening the picker instead of picking one', () => {
-        renderToolbar();
-        expect(picker()).toBeNull();
-
-        fireEvent.click(screen.getByRole('button', { name: /mesh grid/i }));
-
-        // The picker is open, so the act of choosing is the user's next
-        // explicit step …
-        expect(picker()).toBeTruthy();
-        expect(screen.getByTestId('scope-indicator').getAttribute('aria-expanded')).toBe('true');
-        // … and nothing was chosen for them: no fallback Mesh, and the
-        // canvas still lands in the honest "no Mesh selected" state behind
-        // the panel (the notice never suppresses the path it describes).
-        expect(useMeshStore.getState().selectedMeshId).toBeNull();
-        expect(useUIStore.getState().viewMode).toBe('mesh');
-      });
-
-      it('does not open the picker when a Mesh is already the scope', () => {
-        useMeshStore.getState().selectMesh(1);
-        renderToolbar();
-
-        fireEvent.click(screen.getByRole('button', { name: /mesh grid/i }));
-
-        expect(picker()).toBeNull();
-        expect(useMeshStore.getState().selectedMeshId).toBe(1);
-      });
-
-      it('re-opens the picker when the Mesh Grid segment is clicked again', () => {
-        // Clicking a segment you're already on means "give me the thing
-        // that segment owns" — so a second press re-arms the request, the
-        // same discipline the grid search focus follows.
-        renderToolbar();
-        fireEvent.click(screen.getByRole('button', { name: /mesh grid/i }));
-        expect(picker()).toBeTruthy();
-        fireEvent.keyDown(document, { key: 'Escape' });
-        expect(picker()).toBeNull();
-
-        fireEvent.click(screen.getByRole('button', { name: /mesh grid/i }));
-
-        expect(picker()).toBeTruthy();
-        expect(useUIStore.getState().openScopePickerRequest).toBe(2);
-      });
-    });
+    expect(useUIStore.getState().openScopePickerRequest).toBe(2);
   });
 });

@@ -2,9 +2,11 @@
 
 Status: current. Audience: anyone changing UI code, on desktop or mobile.
 
-This document is the design system contract for Buildmesh. It tells you which
-colour, type, spacing, and component pattern to reach for so the desktop app
-and the mobile remote UI read as one product.
+This document is the design system contract for Buildmesh. It says what the
+interface shows at rest and what it leaves on demand
+([What the interface is for](#what-the-interface-is-for)), then which colour,
+type, spacing, and component pattern to reach for so the desktop app and the
+mobile remote UI read as one product.
 
 The **source of truth lives in code**, not in this file:
 
@@ -27,6 +29,117 @@ The **source of truth lives in code**, not in this file:
 
 When a value here and the code disagree, the code wins — fix this document in
 the same change.
+
+## What the interface is for
+
+Read this section before adding anything a person can see. The rest of the
+document says how to draw a thing; this section decides whether it is drawn
+at rest at all.
+
+Buildmesh is used by one person supervising many agents. That person is **on
+the loop, not in it**: the agents do the work, and the person steps in when
+one needs a decision, has failed, or has finished something to land. The
+right amount of attention for a healthy node is a glance.
+
+At rest — nothing hovered, nothing opened — the window answers three
+questions, in this order:
+
+1. **Does anything need me?**
+2. **Is the work moving?**
+3. **Where is the thing I want to open?**
+
+Information that answers none of them is reached on demand. A quiet screen is
+the product working: when nothing needs the person, the sidebar is names and
+status marks.
+
+### Attention tiers
+
+Give each piece of information a tier before choosing how to draw it. The
+tier decides the affordance.
+
+| Tier | What it is | Examples | Where it goes |
+|---|---|---|---|
+| 1. Needs you | Work is stopped, or about to be lost, until the person acts | An agent's question or approval; an errored or lost node; a failed sync; a conflict found while landing | Visible at rest in the warning or error colour, with its action beside it. It clears when the condition does. |
+| 2. State | Which state a thing is in | Running, idle, piloted by a Circuit, pull request opened | One mark per item: the status glyph's shape and colour. Words stay in the tooltip and accessible name. |
+| 3. Context | Facts about a thing that is working normally | Branch and worktree path; Base Ref and distance from it; files shared with another node; provider and Launch Configuration; token use; unread Channel traffic | On demand: the Node Glance, a tooltip, the details popover, a context menu, a Probe destination, the command field. In place only on the surface whose subject it is, such as the selected node's details. |
+| 4. Environment | App or machine state the person chose | DevTools port open; remote access on; the active profile | In Settings, where it was chosen. While it carries a risk, one quiet mark in the title bar that opens that setting. |
+
+A count follows the tier of what it counts. Nodes waiting on the person is a
+tier 1 count. Unread Channel messages is tier 3, with one at-rest allowance:
+a small neutral dot on the mesh row says there is something unread, and the
+number stays in its tooltip and accessible name.
+
+### Placement tests
+
+An element earns a place at rest when it passes all five. State the answers
+in the pull request that adds it.
+
+1. **Act-now.** Is there something the person should do about this now that
+   an agent, a Circuit or background sync will not do for them? When the
+   answer is no, it is tier 2 or lower.
+2. **Base rate.** On an ordinary working day, for what share of rows is it
+   true? A condition that holds for most rows is the normal state. The Base
+   Ref moves all day, so nearly every Worktree Node is behind it; a mark that
+   is usually on teaches the person to stop reading that mark. Mark the
+   exception.
+3. **Moment.** At which step does the person need it? Show it at that step.
+   Distance from the Base Ref and overlapping files matter when landing; the
+   branch name matters when copying it, or when confirming a close.
+4. **One carrier.** Does another element on screen already say it? Extend
+   that element ([principle 7](#principles)).
+5. **Subtraction.** With it removed, what does the person do worse or later
+   while everything is healthy? When the answer is nothing, it is on demand.
+
+### What each affordance carries
+
+| Affordance | Carries |
+|---|---|
+| Warning and error colour | Tier 1 |
+| Glyph shape, cyan for working | Tier 2 |
+| Order, grouping, dimming | Activity and relevance |
+| Reveal on hover, keyboard focus or selection | A row's own actions: copy, open the Channel, spawn |
+| Tooltip and Node Glance | Tier 3 facts about one row |
+| Details popover and context menu | Tier 3 facts with their rarely used actions |
+| Probe destination | A full tier 3 view: overlaps, worktrees, token use |
+| Command field | Finding a thing by a fact that is not on screen, such as its branch |
+| Toast | An event, once |
+| Banner | Tier 1 at region or app scope, with its action in the banner |
+| Visible text | Names, and the label of a primary action |
+
+Text at rest is a value without its field name: a row has no `branch:` or
+`status:` prefixes. A field name belongs where several facts are listed
+together, as in the Node Glance and the details popover.
+
+### At-rest budgets
+
+This is what each surface draws while everything is healthy, in addition to
+the conditional rules in its own section below
+([Sidebar rows](#sidebar-rows), [Title bar](#title-bar),
+[Node card chrome](#node-card-chrome)). An addition replaces something or
+goes to a lower tier's affordance.
+
+| Surface | At rest | On hover, focus or selection | Tier 1 marks |
+|---|---|---|---|
+| Sidebar node row (one line) | Status glyph, provider mark, name, pin mark when pinned, close control | The Node Glance after a dwell; the context menu | Signal-health badge, lost-session glyph, a Base Ref conflict mark on work ready to land, and the recovery control (Restart, Resume) |
+| Sidebar mesh row | Colour rail, reorder handle, name, member status dots with their count (or **No agents yet**), expand caret, an unread dot when the Channel has unread messages; the spawn control where [Sidebar rows](#sidebar-rows) shows it | Channel control, spawn control | A mesh health problem and a failed sync, each with its action |
+| Title bar (one row) | Wordmark, Relay toggle (or **Back to Relay**), one control naming the current View Mode and scope, the grid filter button, the command field, Inspect, Notifications, the utilities (labelled where the width tier allows, otherwise in More), a mark for a tier 4 risk, window controls | — | The Relay waiting count and the Notifications badge |
+| Node card title bar | Status glyph, name, the controls in [Node card chrome](#node-card-chrome) | Details popover | The outcome chip and signal-health badge |
+| Between the title bar and the workspace | No strip | — | A banner for a tier 1 condition, with its action |
+
+### Where recent context moved
+
+These were drawn at rest before the budgets existed, and show the pattern to
+follow for the next fact of the same kind.
+
+| Fact | Carrier |
+|---|---|
+| A node's branch slug | Node Glance, **Copy branch name** in the row menu, the card name's tooltip, the details popover, the command field |
+| Stale base and overlapping files | Mesh Overlaps Probe destination; a row mark only for a `ready` or `completed` node that conflicts with the Base Ref |
+| Commits behind upstream | The mesh name's tooltip; a failed sync keeps its retry mark |
+| Unread Channel traffic | A 6px neutral dot on the mesh row, the count in its tooltip |
+| A lost session | The warning glyph; the words in its tooltip and accessible name |
+| The current View Mode | `ViewSelector`, one control at every width |
+| An open DevTools port | `DevtoolsPortMark` in the title bar, which opens Settings |
 
 ## Principles
 
@@ -680,6 +793,9 @@ asserts both budgets (32px and 56px) when run with `scripts/ui-shot.mjs`.
 
 ### Sidebar rows
 
+What a node row and a mesh row draw at rest is set by the
+[at-rest budgets](#at-rest-budgets): a node row is one line.
+
 A node row carries no mesh tint: the mesh card's colour rail names the mesh,
 and the only filled row is the selected one (`bg-bg-selection`). Hover is
 `bg-bg-card-hover`. The spawn control is neutral and appears once at rest —
@@ -795,7 +911,7 @@ contract as the rest of the app rather than a chat product's palette:
   composer still shows the explicit `\@` escape while drafting.
 - **Unread belongs to a member.** Each Team row carries a neutral unread count
   (never amber, which stays reserved for attention); counts clear when that
-  member's conversation is read, while the sidebar badge remains the Mesh-wide
+  member's conversation is read, while the sidebar dot stands for the Mesh-wide
   count. Read markers are per device and persist with the room.
 - **Replies quote questions.** The reply to a question card carries a quiet
   **In reply to** quote that names the asking node and jumps back to the
@@ -813,9 +929,8 @@ Relay is the fleet view: the Fleet Rollup on the left, the stream and composer
 on the right, with a resizable split. It reuses the Mesh Channel's cards and
 rows; it does not get a palette of its own.
 
-- **The title bar cue is a count, nothing else.** The Shell Mode switch is a
-  neutral two-segment control at the labelled-switcher tier, one **Relay**
-  toggle from 1200px, and an icon toggle below that (widths scale with the
+- **The title bar cue is a count, nothing else.** The Shell Mode switch is one
+  **Relay** toggle from 1200px, and an icon toggle below that (widths scale with the
   interface text size, like the other title bar tiers). When nodes are waiting it shows one amber
   number beside **Relay**; when none are, it shows nothing. No dot, pulse or
   second colour for stalled nodes.
@@ -844,7 +959,9 @@ rows; it does not get a palette of its own.
 ### Banners and toasts
 
 Banner = inline strip at the top of a region; toast = floating card above
-content. Both take their colours from the status tokens: a 15% status-colour
+content. A banner is for a [tier 1](#attention-tiers) condition and holds its
+action; a setting the person turned on is tier 4 and takes a title-bar mark.
+Both take their colours from the status tokens: a 15% status-colour
 wash, status-colour text, ~25–35% status-colour border. No bespoke warning
 orange or success green hexes. A banner that reports no status and only
 offers a route, such as the Mesh Setup proposal banner on a node card, takes
