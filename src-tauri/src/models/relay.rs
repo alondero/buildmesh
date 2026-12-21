@@ -14,6 +14,7 @@ pub enum RelayCategory {
     PrMerged,
     CircuitOutcome,
     CheckIn,
+    Progress,
     Directive,
     Reply,
     Companion,
@@ -29,6 +30,7 @@ impl RelayCategory {
             Self::PrMerged => "pr_merged",
             Self::CircuitOutcome => "circuit_outcome",
             Self::CheckIn => "check_in",
+            Self::Progress => "progress",
             Self::Directive => "directive",
             Self::Reply => "reply",
             Self::Companion => "companion",
@@ -44,6 +46,7 @@ impl RelayCategory {
             "pr_merged" => Self::PrMerged,
             "circuit_outcome" => Self::CircuitOutcome,
             "check_in" => Self::CheckIn,
+            "progress" => Self::Progress,
             "directive" => Self::Directive,
             "reply" => Self::Reply,
             "companion" => Self::Companion,
@@ -118,6 +121,9 @@ pub struct RollupCard {
     #[ts(optional, as = "Option<i32>")]
     pub node_id: Option<i64>,
     pub node_name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional, as = "Option<i32>")]
+    pub run_id: Option<i64>,
     pub signal: RollupSignal,
     pub text: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

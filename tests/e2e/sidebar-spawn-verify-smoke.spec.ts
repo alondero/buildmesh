@@ -30,9 +30,7 @@ for (const width of [192, 240, 256, 480]) {
     if (!before) throw new Error('Missing spawn button bounds');
     const cardBefore = await card.boundingBox();
     if (!cardBefore) throw new Error('Missing mesh card bounds');
-    const status = card.getByText('No agents yet', { exact: true });
-    const hasSpareRoom = await status.evaluate(element => element.scrollWidth <= element.clientWidth);
-    expect(hasSpareRoom, 'the empty status is clipped only at the minimum sidebar width').toBe(width > 192);
+    await expect(card.locator('[data-mesh-status-line]')).toHaveCount(0);
     const sampleFrames = () => spawn.evaluate(async element => {
       const samples = [];
       for (let frame = 0; frame < 24; frame++) {
@@ -48,15 +46,11 @@ for (const width of [192, 240, 256, 480]) {
     expect(frames.every(frame => Math.abs(frame.y - before.y) < 1), 'spawn button must not move vertically').toBe(true);
     expect((await card.boundingBox())?.height).toBe(cardBefore.height);
 
-    expect(await status.evaluate(element => {
-      return element.getBoundingClientRect().height <= parseFloat(getComputedStyle(element).lineHeight);
-    }), 'empty status must occupy one line').toBe(true);
     const pickerBounds = await picker.boundingBox();
     if (!pickerBounds) throw new Error('Missing provider picker bounds');
     expect(pickerBounds.width).toBeGreaterThanOrEqual(24);
     expect(pickerBounds.x + pickerBounds.width).toBeLessThanOrEqual(cardBefore.x + cardBefore.width);
-    if (hasSpareRoom) expect((await spawn.boundingBox())?.width).toBeGreaterThan(before.width);
-    else expect((await spawn.boundingBox())?.width).toBe(before.width);
+    expect((await spawn.boundingBox())?.width).toBeGreaterThan(before.width);
 
     await page.mouse.move(1000, 700);
     await expect.poll(async () => (await spawn.boundingBox())?.width).toBe(before.width);
@@ -66,8 +60,7 @@ for (const width of [192, 240, 256, 480]) {
     expect(await spawn.evaluate(element => element.matches(':focus-visible'))).toBe(true);
     const focusFrames = await sampleFrames();
     expect(focusFrames.every(frame => Math.abs(frame.y - before.y) < 1), 'keyboard expansion must not move the button vertically').toBe(true);
-    if (hasSpareRoom) expect((await spawn.boundingBox())?.width).toBeGreaterThan(before.width);
-    else expect((await spawn.boundingBox())?.width).toBe(before.width);
+    expect((await spawn.boundingBox())?.width).toBeGreaterThan(before.width);
     expect((await card.boundingBox())?.height).toBe(cardBefore.height);
     await expect(spawn).toHaveAccessibleName(`Add agent node (${configurationName})`);
     await page.keyboard.press('Tab');

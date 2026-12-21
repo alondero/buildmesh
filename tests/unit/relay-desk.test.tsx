@@ -4,7 +4,7 @@ import RelayDesk from '../../src/components/Relay/RelayDesk';
 import { ShellModeSwitch } from '../../src/components/TitleBar/ShellModeSwitch';
 import { useCompanionStore } from '../../src/stores/companionStore';
 import { useMeshStore } from '../../src/stores/meshStore';
-import { refreshRollup, refreshStream, resetRelayStoreForTests, setRelayFilter, useRelayStore } from '../../src/stores/relayStore';
+import { refreshRollup, refreshStream, resetRelayStoreForTests, savedRelayView, toggleRelayKind, useRelayStore } from '../../src/stores/relayStore';
 import { useUIStore } from '../../src/stores/uiStore';
 import { seedAgentNodes } from './helpers/seedAgentNodes';
 import { makeAgentNode } from './helpers/makeAgentNode';
@@ -111,6 +111,24 @@ const mergedPr = (number: number, title: string, at: number): RelayMessage => ({
   },
 });
 
+const progress = (seq: number, nodeId: number, meshId: number, text: string, at: number): RelayMessage => ({
+  seq, category: 'progress', meshId,
+  message: { id: `m/${meshId}/transcript/${nodeId}/${at}`, at, author: nodeId === 10 ? 'fix-login' : 'fix-nav', nodeId, kind: 'node', text, event: 'transcript' },
+});
+
+const run = (seq: number, state: string, circuit: Partial<NonNullable<RelayMessage['message']['circuit']>> = {}): RelayMessage => ({
+  seq, category: 'circuit_outcome', meshId: 2,
+  message: {
+    id: `m/2/circuit/${seq}/${state}`, at: NOW - 20_000, author: 'Circuits', kind: 'system', event: 'circuit', text: 'Agent review',
+    circuit: { runId: 5008, name: 'Agent review', state, ...circuit },
+  },
+});
+
+const rows = () => [...screen.getByRole('log', { name: 'Relay messages' }).querySelectorAll<HTMLElement>('[data-category]')];
+const categories = () => rows().map(row => row.dataset.category);
+const row = (id: string) => screen.getByTestId(`relay-row-${id}`);
+const icon = (element: HTMLElement) => element.querySelector('[data-icon]')?.getAttribute('data-icon');
+
 const sent = (outcome: Partial<RelaySendOutcome> = {}): RelaySendOutcome => ({ failures: [], ...outcome });
 
 const task = (overrides: Partial<CompanionTask> = {}): CompanionTask => ({
@@ -184,13 +202,13 @@ describe('Relay desk', () => {
     await desk();
     const needsYou = screen.getByTestId('rollup-card-needs-you/10');
     expect(needsYou.dataset.tone).toBe('needs-you');
-    expect(within(needsYou).getByText('api / fix-login')).toBeTruthy();
+    expect(needsYou.textContent).toContain('api/fix-login');
     const stalled = screen.getByTestId('rollup-card-stalled/20');
-    expect(within(stalled).getByText('web / fix-nav')).toBeTruthy();
+    expect(stalled.textContent).toContain('web/fix-nav');
     expect(within(stalled).getByText('Quiet')).toBeTruthy();
 
     const stream = screen.getByRole('log', { name: 'Relay messages' });
-    expect(within(stream).getAllByRole('listitem').map(row => row.dataset.category)).toEqual(['needs_you', 'pr_merged']);
+    expect(categories()).toEqual(['needs_you', 'pr_merged']);
     expect(within(stream).queryByText(/no turn, transcript or status change/)).toBeNull();
   });
 
@@ -214,64 +232,72 @@ describe('Relay desk', () => {
     expect(backend.relaySend).not.toHaveBeenCalled();
   });
 
-  it('clears a resolved question from the queue at once while the stream keeps it without live answers', async () => {
+  it('clears a resolved question from the queue at once while the timeline keeps it as answered', async () => {
     await desk();
-    const row = screen.getByTestId(`relay-row-${asked.message.id}`);
-    expect(within(row).getByRole('button', { name: 'Existing parser' })).toHaveProperty('disabled', false);
+    expect(icon(row(asked.message.id))).toBe('waiting');
 
     backend.rollup = rollup({ needsYou: [], stalled: [], generatedAt: NOW + 1 });
     backend.messages = [{ ...asked, seq: 3, resolvedAt: NOW }];
     await act(async () => { await Promise.all([refreshRollup(), refreshStream()]); });
 
-    expect(screen.queryByTestId('rollup-card-needs-you/10')).toBeNull();
     expect(screen.queryByTestId('relay-attention')).toBeNull();
-    const settled = screen.getByTestId(`relay-row-${asked.message.id}`);
+    const settled = row(asked.message.id);
     expect(settled.dataset.resolved).toBe('true');
-    expect(within(settled).getByText('asked')).toBeTruthy();
-    expect(within(settled).queryByRole('button', { name: 'Existing parser' })).toBeNull();
-    expect(within(settled).getByText('Existing parser')).toBeTruthy();
-    expect(within(settled).queryByRole('button', { name: /^Reply/ })).toBeNull();
+    expect(icon(settled)).toBe('asked');
+    expect(settled.textContent).toContain('Asked: Which parser should I use?');
+    expect(settled.className).not.toContain('amber');
   });
 
-  it('shows what is being worked on, for how long, and what merged in the last day, with no model call', async () => {
-    backend.messages = [asked, merged, mergedPr(13, 'feat(ui): add dark mode', NOW - 2 * 3_600_000),
-      mergedPr(14, 'fix: nav overflow', NOW - 3 * 3_600_000), mergedPr(15, 'feat: stale work', NOW - 30 * 3_600_000)];
-    await desk();
+  it('folds the working list by default, opens it to what each node last said, and remembers that', async () => {
+    backend.messages = [progress(5, 20, 2, 'Found the cause: the nav tests share one server. Splitting them now.', NOW - 30_000)];
+    const first = await desk();
+    const toggle = screen.getByRole('button', { name: /2 working/ });
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByRole('list', { name: 'Working now' })).toBeNull();
 
-    const overview = screen.getByTestId('relay-overview');
-    const working = within(overview).getByRole('list', { name: 'Working now' }).querySelectorAll(':scope > li');
+    fireEvent.click(toggle);
+    const working = [...screen.getByRole('list', { name: 'Working now' }).children];
     expect(working).toHaveLength(2);
-    expect(working[0].textContent).toContain('web / Implementation');
+    expect(working[0].textContent).toContain('web/Implementation');
     expect(working[0].textContent).toContain('Fix the login parser, at step agent review');
     expect(working[0].textContent).toContain('for 42 min');
-    expect(working[1].textContent).toContain('web / fix-nav');
-    expect(working[1].textContent).toContain('Rewriting the nav tests');
-    expect(working[1].textContent).toContain('for 5 min');
-
-    const titles = (name: string) => [...within(overview).getByRole('list', { name }).querySelectorAll(':scope > li')].map(item => item.textContent);
-    expect(titles('Features merged in the last 24 hours')).toEqual([expect.stringContaining('#13 feat(ui): add dark mode')]);
-    expect(titles('Fixes merged in the last 24 hours')).toEqual([expect.stringContaining('#14 fix: nav overflow')]);
-    expect(titles('Also merged in the last 24 hours')).toEqual([expect.stringContaining('#12 Fix nav')]);
-    expect(overview.textContent).not.toContain('stale work');
-    expect(screen.getByTestId('relay-overview-summary').textContent).toBe('2 working · 3 merged');
-
-    expect(backend.relaySend).not.toHaveBeenCalled();
-    expect(backend.executeCompanionPrompt).not.toHaveBeenCalled();
-    expect(backend.relayDigest).not.toHaveBeenCalled();
-  });
-
-  it('folds the overview to its summary and remembers that', async () => {
-    const first = await desk();
-    const toggle = screen.getByRole('button', { name: 'Overview' });
-    expect(toggle.getAttribute('aria-expanded')).toBe('true');
-    fireEvent.click(toggle);
-    expect(screen.queryByRole('list', { name: 'Working now' })).toBeNull();
-    expect(screen.getByTestId('relay-overview-summary').textContent).toBe('2 working · 1 merged');
+    expect(working[1].textContent).toContain('Found the cause: the nav tests share one server.');
+    expect(working[1].textContent).not.toContain('Rewriting the nav tests');
     first.unmount();
 
     resetRelayStoreForTests();
     await desk();
-    expect(screen.getByRole('button', { name: 'Overview' }).getAttribute('aria-expanded')).toBe('false');
+    expect(screen.getByRole('button', { name: /2 working/ }).getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('shows merged pull requests only in the timeline', async () => {
+    backend.messages = [mergedPr(13, 'feat(ui): add dark mode', NOW - 2 * 3_600_000), mergedPr(14, 'fix: nav overflow', NOW - 3 * 3_600_000)];
+    await desk();
+    fireEvent.click(screen.getByRole('button', { name: /2 working/ }));
+
+    expect(screen.queryByText(/merged in the last 24 hours/)).toBeNull();
+    expect(screen.getAllByText(/feat\(ui\): add dark mode/)).toHaveLength(1);
+    expect(within(screen.getByRole('log', { name: 'Relay messages' })).getByRole('link', { name: /#13 feat\(ui\): add dark mode/ })).toBeTruthy();
+  });
+
+  it('opens a paused Circuit Run by name, with no run number on screen', async () => {
+    backend.rollup = rollup({ stalled: [], needsYou: [{
+      key: 'blocked/run/5008', meshId: 2, meshName: 'web', runId: 5008, nodeName: 'Agent review', signal: 'blocked',
+      text: 'Paused and waiting for you: Fix the login parser', sinceMs: NOW - 60_000,
+    }] });
+    await desk();
+    const card = screen.getByTestId('rollup-card-blocked/run/5008');
+    expect(card.textContent).toContain('web/Agent review');
+    expect(card.textContent).not.toContain('5008');
+    fireEvent.click(within(card).getByRole('button', { name: 'Open run' }));
+    expect(useUIStore.getState()).toMatchObject({ pendingCircuitRunFocus: 5008, probeTab: 'circuits', cameFromRelay: true });
+  });
+
+  it('opens the node from its name on a Needs You line', async () => {
+    await desk();
+    fireEvent.click(within(screen.getByTestId('rollup-card-needs-you/10')).getByRole('button', { name: 'fix-login' }));
+    expect(useUIStore.getState()).toMatchObject({ shellMode: 'workspace', viewMode: 'single', cameFromRelay: true });
+    expect(useMeshStore.getState().selectedMeshId).toBe(1);
   });
 
   it('spends no space on parts that are empty, and has no section headers', async () => {
@@ -280,7 +306,7 @@ describe('Relay desk', () => {
     await desk();
     const pane = screen.getByTestId('relay-desk');
     expect(screen.queryByTestId('relay-attention')).toBeNull();
-    expect(screen.queryByTestId('relay-overview')).toBeNull();
+    expect(screen.queryByTestId('relay-working')).toBeNull();
     expect(within(pane).queryAllByRole('heading', { level: 3 })).toHaveLength(0);
     expect(pane.querySelector('.uppercase')).toBeNull();
     expect(screen.queryByTestId('relay-composer-hint')).toBeNull();
@@ -301,7 +327,7 @@ describe('Relay desk', () => {
     backend.rollup = rollup({ needsYou: [], stalled: [], working: [], active: [], idle: [] });
     backend.messages = [];
     await desk();
-    expect(screen.getByTestId('relay-stream-empty').textContent).toContain('Nothing has been promoted yet');
+    expect(screen.getByTestId('relay-stream-empty').textContent).toContain('Nothing has happened yet');
   });
 
   it('says the live state could not be read and recovers on Retry', async () => {
@@ -409,11 +435,11 @@ describe('Relay composer', () => {
 
   it('never hides what was just sent behind the active filter', async () => {
     await desk();
-    act(() => { setRelayFilter('outcomes'); useRelayStore.setState({ meshFilter: 2 }); });
+    act(() => { toggleRelayKind('merged'); useRelayStore.setState({ meshFilter: 2 }); });
     type('Catch me up');
     send();
     await waitFor(() => expect(backend.relaySend).toHaveBeenCalled());
-    await waitFor(() => expect(useRelayStore.getState().filter).toBe('all'));
+    await waitFor(() => expect(useRelayStore.getState().kinds).toEqual([]));
     expect(useRelayStore.getState().meshFilter).toBeNull();
   });
 
@@ -429,80 +455,130 @@ describe('Relay composer', () => {
 });
 
 describe('Relay stream', () => {
-  it('filters without losing rows and shows human messages apart from incoming ones', async () => {
-    backend.messages = [asked, merged, {
-      seq: 3, category: 'directive', meshId: 1,
-      message: { id: 'd1', at: NOW - 30_000, author: 'You', kind: 'user', text: 'rebase on main', recipient: 'fix-login', recipientNodeId: 10 },
-    }, {
-      seq: 4, category: 'reply', meshId: 1,
-      message: { id: 'm/1/transcript/10/5', at: NOW - 10_000, author: 'fix-login', nodeId: 10, kind: 'node', text: 'Rebased and green.', event: 'transcript' },
-    }];
+  it('narrows to any combination of event types and back without losing rows', async () => {
+    backend.messages = [asked, merged, progress(3, 20, 2, 'Rebased and rerunning the suite.', NOW - 50_000), run(4, 'completed'), {
+      seq: 5, category: 'directive', meshId: 1,
+      message: { id: 'd1', at: NOW - 15_000, author: 'You', kind: 'user', text: 'rebase on main', recipient: 'fix-login', recipientNodeId: 10 },
+    }, run(6, 'failed')];
     await desk();
-    const categories = () => within(screen.getByRole('log', { name: 'Relay messages' })).getAllByRole('listitem').map(row => row.dataset.category);
-    expect(categories()).toEqual(['needs_you', 'pr_merged', 'directive', 'reply']);
-    expect(within(screen.getByTestId('relay-row-d1')).getAllByText('You').length).toBeGreaterThan(0);
-    expect(within(screen.getByTestId('relay-row-d1')).getByText('to api / fix-login')).toBeTruthy();
-    expect(within(screen.getByTestId('relay-row-m/1/transcript/10/5')).getByText('api / fix-login')).toBeTruthy();
+    const kind = (id: string) => screen.getByTestId(`relay-kind-${id}`);
+    expect(categories()).toHaveLength(6);
+    expect(kind('all').getAttribute('aria-pressed')).toBe('true');
 
-    fireEvent.click(screen.getByTestId('relay-filter-needs_you'));
-    expect(categories()).toEqual(['needs_you']);
-    fireEvent.click(screen.getByTestId('relay-filter-outcomes'));
+    fireEvent.click(kind('merged'));
     expect(categories()).toEqual(['pr_merged']);
-    fireEvent.click(screen.getByTestId('relay-filter-companion'));
-    expect(categories()).toEqual(['directive', 'reply']);
-    fireEvent.click(screen.getByTestId('relay-filter-all'));
-    expect(categories()).toHaveLength(4);
+    fireEvent.click(kind('updates'));
+    expect(categories()).toEqual(['pr_merged', 'progress']);
+    expect(kind('all').getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(kind('merged'));
+    expect(categories()).toEqual(['progress']);
+    fireEvent.click(kind('updates'));
+    expect(categories()).toHaveLength(6);
+
+    fireEvent.click(kind('failed'));
+    expect(rows().map(entry => entry.dataset.testid)).toEqual(['relay-row-m/2/circuit/6/failed']);
+    fireEvent.click(kind('all'));
+    expect(categories()).toHaveLength(6);
   });
 
-  it('draws each row with the Channel row for its kind, labelled mesh / node', async () => {
-    backend.messages = [asked, merged, {
-      seq: 3, category: 'circuit_outcome', meshId: 2,
-      message: {
-        id: 'm/2/circuit/1465/cancelled', at: NOW - 20_000, author: 'Circuits', kind: 'system', event: 'circuit',
-        text: 'Circuit run #1465 cancelled: Implementation — Fix the login parser',
-        circuit: { runId: 1465, name: 'Implementation', state: 'cancelled', subject: 'Fix the login parser', lastStep: 'agent_review', durationMs: 42 * 60_000 },
-      },
-    }, {
-      seq: 4, category: 'failed', meshId: 2,
-      message: { id: 'm/2/status/20/t/error', at: NOW - 10_000, author: 'fix-nav', nodeId: 20, kind: 'node', text: 'The session ended with an error', event: 'status', status: 'error' },
-    }];
+  it('restores the chosen types, Mesh and message length, and drops a saved Mesh that is gone', async () => {
+    const first = await desk();
+    fireEvent.click(screen.getByTestId('relay-kind-merged'));
+    fireEvent.click(screen.getByRole('button', { name: 'Full messages' }));
+    fireEvent.change(screen.getByRole('combobox', { name: 'Show one Mesh' }), { target: { value: '2' } });
+    expect(savedRelayView()).toEqual({ kinds: ['merged'], meshFilter: 2, fullMessages: true });
+    first.unmount();
+
+    resetRelayStoreForTests();
+    useRelayStore.setState({ ...savedRelayView(), kinds: [], meshFilter: 99 });
     await desk();
+    expect(categories()).toEqual(['needs_you', 'pr_merged']);
+    expect((screen.getByRole('combobox', { name: 'Show one Mesh' }) as HTMLSelectElement).value).toBe('');
 
-    const mergedRow = screen.getByTestId(`relay-row-${merged.message.id}`);
-    const card = within(mergedRow).getByTestId('chat-pr-merged-12');
-    expect(within(card).getByText('Merged')).toBeTruthy();
-    expect(within(card).getByRole('link', { name: /#12 Fix nav/ })).toBeTruthy();
-    expect(within(card).getByText('web / fix-nav')).toBeTruthy();
-
-    const questionRow = screen.getByTestId(`relay-row-${asked.message.id}`);
-    const questionCard = within(questionRow).getByTestId('chat-question-10');
-    expect(questionCard.firstElementChild?.className).toContain('border-accent-amber/30');
-    expect(within(questionCard).getByText('api / fix-login')).toBeTruthy();
-    expect(within(questionCard).getByText('needs an answer')).toBeTruthy();
-
-    const run = screen.getByTestId('relay-row-m/2/circuit/1465/cancelled');
-    expect(run.textContent).toContain('web / Circuits');
-    expect(run.textContent).toContain('Run #1465 cancelled · Implementation · Fix the login parser · stopped at agent review · ran 42 min');
-    expect(run.querySelector('svg')).toBeTruthy();
-
-    const failed = screen.getByTestId('relay-row-m/2/status/20/t/error');
-    expect(within(failed).getByText('web / fix-nav')).toBeTruthy();
-    expect(failed.querySelector('svg')).toBeTruthy();
+    localStorage.setItem('buildmesh.relay.view.v1', '{"kinds":["nonsense","merged"],"meshFilter":"2"}');
+    expect(savedRelayView()).toEqual({ kinds: ['merged'], meshFilter: null, fullMessages: false });
   });
 
-  it('drafts an answer offered on a stream question into the composer', async () => {
+  it('gives each event its own icon and the waiting glyph only to what waits on the person', async () => {
+    backend.messages = [asked, merged, run(3, 'completed'), run(4, 'failed'), run(5, 'cancelled'),
+      progress(6, 20, 2, 'Rebased.', NOW - 5_000), {
+        seq: 7, category: 'failed', meshId: 2,
+        message: { id: 'm/2/status/20/t/error', at: NOW, author: 'fix-nav', nodeId: 20, kind: 'node', text: 'The session ended with an error', event: 'status', status: 'error' },
+      }];
     await desk();
-    fireEvent.click(within(screen.getByTestId(`relay-row-${asked.message.id}`)).getByRole('button', { name: 'Use @types/node' }));
-    expect(composer().value).toBe('@api/fix-login Use \\@types/node');
-    expect(backend.relaySend).not.toHaveBeenCalled();
+    expect(rows().map(entry => [entry.dataset.category, icon(entry)])).toEqual([
+      ['needs_you', 'waiting'], ['pr_merged', 'merged'], ['circuit_outcome', 'circuit'], ['circuit_outcome', 'failed'],
+      ['circuit_outcome', 'circuit'], ['progress', 'update'], ['failed', 'failed'],
+    ]);
+    const waiting = within(row(asked.message.id)).getByRole('img', { name: 'Needs you' });
+    expect(waiting.getAttribute('class')).toContain('status-waiting');
+    expect(waiting.querySelectorAll('circle')).toHaveLength(2);
+    expect(within(screen.getByTestId('rollup-card-needs-you/10')).getByRole('img', { name: 'Needs you' }).innerHTML).toBe(waiting.innerHTML);
   });
 
-  it('narrows the stream to one Mesh and back', async () => {
+  it('says what a Circuit Run did without its number, and opens the run and its node', async () => {
+    backend.messages = [
+      run(3, 'cancelled', { subject: 'Fix the login parser', lastStep: 'agent_review', durationMs: 42 * 60_000, nodeId: 20, nodeName: 'fix-nav' }),
+      run(4, 'completed', { subject: 'removed-node', nodeId: 77, nodeName: 'removed-node' }),
+    ];
     await desk();
-    const categories = () => within(screen.getByRole('log', { name: 'Relay messages' })).getAllByRole('listitem').map(row => row.dataset.category);
+    const cancelled = row('m/2/circuit/3/cancelled');
+    expect(cancelled.textContent).toContain('Agent review was cancelled · Fix the login parser · stopped at agent review · ran 42 min');
+    expect(cancelled.textContent).not.toContain('5008');
+    const finished = row('m/2/circuit/4/completed');
+    expect(within(finished).getAllByText('removed-node')).toHaveLength(1);
+    expect(within(finished).queryByRole('button', { name: 'removed-node' })).toBeNull();
+
+    fireEvent.click(within(cancelled).getByRole('button', { name: /Agent review was cancelled/ }));
+    expect(useUIStore.getState().pendingCircuitRunFocus).toBe(5008);
+    fireEvent.click(within(cancelled).getByRole('button', { name: 'fix-nav' }));
+    expect(useUIStore.getState()).toMatchObject({ viewMode: 'single', shellMode: 'workspace' });
+  });
+
+  it('names the Mesh and node on every row and opens each from its name', async () => {
+    await desk();
+    const entry = row(merged.message.id);
+    expect(entry.textContent).toContain('web/fix-nav');
+    fireEvent.click(within(entry).getByRole('button', { name: 'web' }));
+    expect(useUIStore.getState()).toMatchObject({ viewMode: 'chat', cameFromRelay: true });
+    expect(useMeshStore.getState().selectedMeshId).toBe(2);
+    fireEvent.click(within(entry).getByRole('button', { name: 'fix-nav' }));
+    expect(useUIStore.getState().viewMode).toBe('single');
+  });
+
+  it('shows a long update as its first lines, opens it in place, and opens all with Full messages', async () => {
+    const text = `## Root cause\n**The cookie** is set in \`auth.ts\` and again in the gateway.\n\n- Moved expiry\n  to the gateway\n- Added a test for both`;
+    backend.messages = [progress(3, 20, 2, text, NOW - 5_000), progress(4, 10, 1, 'Rebased on main.', NOW)];
+    await desk();
+    const long = rows()[0];
+    const closed = within(long).getByRole('button', { name: /Root cause/ });
+    expect(closed.textContent).toBe('Root cause · The cookie is set in auth.ts and again in the gateway. Moved expiry to the gateway · Added a test for both');
+    expect(closed.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(closed);
+    expect(await within(long).findByRole('heading', { name: 'Root cause' })).toBeTruthy();
+    fireEvent.click(within(long).getByRole('button', { name: 'Show less' }));
+    expect(within(long).queryByRole('heading', { name: 'Root cause' })).toBeNull();
+    expect(rows()[1].querySelector('[aria-expanded]')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Full messages' }));
+    expect(await within(long).findByRole('heading', { name: 'Root cause' })).toBeTruthy();
+    expect(within(long).queryByRole('button', { name: 'Show less' })).toBeNull();
+  });
+
+  it('draws the latest 200 rows and adds earlier ones on request', async () => {
+    backend.messages = Array.from({ length: 230 }, (_, index) => progress(index + 1, 20, 2, `Step ${index + 1} done.`, NOW - (230 - index) * 1_000));
+    await desk();
+    expect(rows()).toHaveLength(200);
+    expect(rows()[0].textContent).toContain('Step 31 done.');
+    fireEvent.click(screen.getByRole('button', { name: 'Show earlier' }));
+    expect(rows()).toHaveLength(230);
+    expect(screen.queryByRole('button', { name: 'Show earlier' })).toBeNull();
+  });
+
+  it('narrows the timeline to one Mesh and back', async () => {
+    await desk();
     const picker = screen.getByRole('combobox', { name: 'Show one Mesh' }) as HTMLSelectElement;
     expect([...picker.options].map(option => option.textContent)).toEqual(['All Meshes', 'api', 'web']);
-
     fireEvent.change(picker, { target: { value: '2' } });
     expect(categories()).toEqual(['pr_merged']);
     fireEvent.change(picker, { target: { value: '' } });

@@ -28,7 +28,10 @@ chevron, health badge and sync retry, then the Channel and spawn controls at
 the trailing edge.
 
 - **Status dots follow expansion.** The member dots and count are drawn only
-  while the mesh is collapsed. An empty mesh keeps **No agents yet**.
+  while the mesh is collapsed. An empty mesh draws no status text: the
+  **Inactive meshes** boundary, the dimmed name and the missing chevron
+  already say it has no agents. With no boundary (no mesh has an agent), the
+  missing chevrons and the canvas empty state say it.
 - **The line wraps by content, not by hover.** The name group keeps its full
   width. The trailing group (dots, Channel, spawn) moves to a second line
   only when the two groups do not fit side by side. For that decision the
@@ -73,9 +76,8 @@ the row's identity. A long name or a narrow sidebar gets a second line.
 - A mesh with a long name, or a collapsed mesh with many agents, has a
   two-line header while its neighbours have one. When the dots do not fit,
   they are clipped and the count stays visible.
-- At the minimum sidebar width an empty mesh has no spare room, so the spawn
-  control's hover label stays closed there; its tooltip still names the
-  default.
+- The spawn control's hover label stays closed where the row has no spare
+  room; its tooltip still names the default.
 
 ## Verification
 

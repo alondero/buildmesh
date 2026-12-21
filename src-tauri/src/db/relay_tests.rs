@@ -289,3 +289,35 @@ fn deleting_a_mesh_removes_its_relay_rows_and_its_read_cursor() {
     assert_eq!(channel_unread_counts().unwrap(), []);
     assert_eq!(advance_read_cursor(RELAY_SCOPE, 50).unwrap(), None);
 }
+
+#[test]
+fn frequent_progress_never_pushes_out_a_milestone_from_the_table_or_the_first_page() {
+    let _db = isolated();
+    let conn = crate::db::write_conn();
+    let merged = entry("merged", 1, RelayCategory::PrMerged, Some(1));
+    record_relay_message_inner(&conn, &merged, false).unwrap();
+    for index in 0..RELAY_PROGRESS_RETENTION as i64 {
+        let row = entry(
+            &format!("row/{index}"),
+            1_000 + index,
+            RelayCategory::Progress,
+            Some(2),
+        );
+        insert_inner(&conn, &row).unwrap();
+    }
+
+    let newest = entry("newest", 9_000_000, RelayCategory::Progress, Some(2));
+    record_relay_message_inner(&conn, &newest, false).unwrap();
+
+    assert!(relay_message_inner(&conn, "merged").unwrap().is_some());
+    assert!(relay_message_inner(&conn, "row/0").unwrap().is_none());
+    assert!(relay_message_inner(&conn, "row/1").unwrap().is_some());
+    let (page, _) = list_relay_messages_inner(&conn, 0, 2).unwrap();
+    let last_row = format!("row/{}", RELAY_PROGRESS_RETENTION - 1);
+    assert_eq!(
+        page.iter()
+            .map(|row| row.message.id.as_str())
+            .collect::<Vec<_>>(),
+        ["merged", last_row.as_str(), "newest"]
+    );
+}

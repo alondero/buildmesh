@@ -1,12 +1,5 @@
 //! Circuit IPC surface (spec #1205 / walking skeleton #1206).
 //!
-//! Minimal milestone-1 contract: list / create / enable / delete
-//! circuits, Trigger Now, and read back runs with their step ledger. The
-//! walking-skeleton blueprint is built server-side
-//! ([`CircuitGraph::walking_skeleton`]) so the AST stays canonical in
-//! Rust — the throwaway Probe-tab authoring only sends a name and a
-//! prompt.
-//!
 //! This module is an **adapter**, not the owner. The Circuit control
 //! workflows live in [`crate::services::circuit_control`], so the mobile HTTP
 //! routes and this file are two doors onto one implementation (issue #2673).

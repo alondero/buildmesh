@@ -2,7 +2,10 @@ use rusqlite::{params, Connection, OptionalExtension};
 
 use crate::models::{RelayCategory, RelayMessage, RoomEvent, RoomMessage};
 
-use super::mesh_room::{parse_enum, row_message, to_json};
+use super::mesh_room::{
+    parse_enum, row_message, to_json, CircuitRunWork, CIRCUIT_RUN_LAST_STEP, CIRCUIT_RUN_WORK,
+    CIRCUIT_RUN_WORK_NODE,
+};
 use super::{read_conn, write_conn, SqlResult};
 
 #[cfg(test)]
@@ -10,6 +13,8 @@ use super::{read_conn, write_conn, SqlResult};
 mod tests;
 
 pub const RELAY_RETENTION: usize = 5000;
+
+pub const RELAY_PROGRESS_RETENTION: usize = 2000;
 
 pub const RELAY_PAGE_DEFAULT: usize = 500;
 
@@ -132,12 +137,19 @@ pub(crate) fn record_relay_message_inner(
         )?;
     }
     let seq = insert_inner(&tx, entry)?;
+    let progress = entry.category == RelayCategory::Progress;
+    let keep = if progress {
+        RELAY_PROGRESS_RETENTION
+    } else {
+        RELAY_RETENTION
+    };
     tx.execute(
         "DELETE FROM relay_messages
-         WHERE id NOT IN (
-             SELECT id FROM relay_messages ORDER BY id DESC LIMIT ?1
+         WHERE (category = 'progress') = ?1 AND id NOT IN (
+             SELECT id FROM relay_messages
+             WHERE (category = 'progress') = ?1 ORDER BY id DESC LIMIT ?2
          )",
-        params![RELAY_RETENTION as i64],
+        params![progress, keep as i64],
     )?;
     tx.commit()?;
     Ok(Some(RelayMessage {
@@ -186,12 +198,15 @@ pub(crate) fn list_relay_messages_inner(
         rows.collect::<SqlResult<Vec<_>>>()?
     } else {
         let mut stmt = conn.prepare(&format!(
-            "SELECT {COLUMNS} FROM relay_messages ORDER BY at DESC, id DESC LIMIT ?1"
+            "SELECT {COLUMNS} FROM relay_messages
+             WHERE id IN (SELECT id FROM relay_messages WHERE category = 'progress'
+                           ORDER BY at DESC, id DESC LIMIT ?1)
+                OR id IN (SELECT id FROM relay_messages WHERE category != 'progress'
+                           ORDER BY at DESC, id DESC LIMIT ?1)
+             ORDER BY at ASC, id ASC"
         ))?;
         let rows = stmt.query_map(params![limit.max(1) as i64], row_relay)?;
-        let mut newest = rows.collect::<SqlResult<Vec<_>>>()?;
-        newest.reverse();
-        newest
+        rows.collect::<SqlResult<Vec<_>>>()?
     };
     Ok((messages, latest))
 }
@@ -320,11 +335,18 @@ pub struct CircuitRunState {
     pub name: String,
     pub state: String,
     pub updated_at: String,
+    pub work: CircuitRunWork,
 }
 
-const CIRCUIT_RUN_STATE: &str = "SELECT r.id, r.mesh_id, c.name, r.state, r.updated_at
-     FROM autopilot_circuit_runs r
-     JOIN autopilot_circuits c ON c.id = r.circuit_id";
+fn circuit_run_state_sql(filter: &str) -> String {
+    format!(
+        "SELECT r.id, r.mesh_id, c.name, r.state, r.updated_at, {CIRCUIT_RUN_WORK}
+         FROM autopilot_circuit_runs r
+         JOIN autopilot_circuits c ON c.id = r.circuit_id
+         {CIRCUIT_RUN_WORK_NODE}
+         WHERE {filter}"
+    )
+}
 
 fn row_run_state(row: &rusqlite::Row<'_>) -> rusqlite::Result<CircuitRunState> {
     Ok(CircuitRunState {
@@ -333,13 +355,14 @@ fn row_run_state(row: &rusqlite::Row<'_>) -> rusqlite::Result<CircuitRunState> {
         name: row.get(2)?,
         state: row.get(3)?,
         updated_at: row.get(4)?,
+        work: CircuitRunWork::from_row(row, 5)?,
     })
 }
 
 pub fn circuit_run_state(run_id: i64) -> SqlResult<Option<CircuitRunState>> {
     let conn = read_conn()?;
     conn.query_row(
-        &format!("{CIRCUIT_RUN_STATE} WHERE r.id = ?1"),
+        &circuit_run_state_sql("r.id = ?1"),
         params![run_id],
         row_run_state,
     )
@@ -348,8 +371,8 @@ pub fn circuit_run_state(run_id: i64) -> SqlResult<Option<CircuitRunState>> {
 
 pub fn paused_circuit_runs() -> SqlResult<Vec<CircuitRunState>> {
     let conn = read_conn()?;
-    let mut stmt = conn.prepare(&format!(
-        "{CIRCUIT_RUN_STATE} WHERE r.state = 'paused' ORDER BY r.id ASC"
+    let mut stmt = conn.prepare(&circuit_run_state_sql(
+        "r.state = 'paused' ORDER BY r.id ASC",
     ))?;
     let rows = stmt.query_map([], row_run_state)?;
     rows.collect()
@@ -362,18 +385,18 @@ pub struct LiveCircuitRun {
     pub name: String,
     pub state: String,
     pub created_at: String,
-    pub subject: Option<String>,
+    pub work: CircuitRunWork,
     pub last_step: Option<String>,
 }
 
 pub fn live_circuit_runs() -> SqlResult<Vec<LiveCircuitRun>> {
-    use super::mesh_room::{CIRCUIT_RUN_LAST_STEP, CIRCUIT_RUN_SUBJECT};
     let conn = read_conn()?;
     let mut stmt = conn.prepare(&format!(
         "SELECT r.id, r.mesh_id, c.name, r.state, r.created_at,
-                {CIRCUIT_RUN_SUBJECT}, {CIRCUIT_RUN_LAST_STEP}
+                {CIRCUIT_RUN_LAST_STEP}, {CIRCUIT_RUN_WORK}
          FROM autopilot_circuit_runs r
          JOIN autopilot_circuits c ON c.id = r.circuit_id
+         {CIRCUIT_RUN_WORK_NODE}
          WHERE r.state IN ('pending', 'running', 'paused')
          ORDER BY r.id ASC"
     ))?;
@@ -384,8 +407,8 @@ pub fn live_circuit_runs() -> SqlResult<Vec<LiveCircuitRun>> {
             name: row.get(2)?,
             state: row.get(3)?,
             created_at: row.get(4)?,
-            subject: row.get(5)?,
-            last_step: row.get(6)?,
+            last_step: row.get(5)?,
+            work: CircuitRunWork::from_row(row, 6)?,
         })
     })?;
     rows.collect()

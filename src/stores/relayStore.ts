@@ -7,16 +7,19 @@ import type { RelayMessage } from '../types/generated/RelayMessage';
 import type { RelayMessageEvent } from '../types/generated/RelayMessageEvent';
 import type { RelayReadEvent } from '../types/generated/RelayReadEvent';
 
-export type RelayFilter = 'all' | 'needs_you' | 'outcomes' | 'companion';
+export type RelayKind = 'needs_you' | 'updates' | 'merged' | 'circuits' | 'failed' | 'messages';
 
-export const RELAY_FILTERS: { id: RelayFilter; label: string }[] = [
-  { id: 'all', label: 'All' },
-  { id: 'needs_you', label: 'Needs You' },
-  { id: 'outcomes', label: 'Outcomes' },
-  { id: 'companion', label: 'Companion' },
+export const RELAY_KINDS: { id: RelayKind; label: string }[] = [
+  { id: 'needs_you', label: 'Needs you' },
+  { id: 'updates', label: 'Updates' },
+  { id: 'merged', label: 'Merged' },
+  { id: 'circuits', label: 'Circuits' },
+  { id: 'failed', label: 'Failed' },
+  { id: 'messages', label: 'Messages' },
 ];
 
-const RELAY_KEEP = 5000;
+const VIEW_KEY = 'buildmesh.relay.view.v1';
+const RELAY_KEEP = 7000;
 const REFRESH_DELAY_MS = 150;
 
 export interface ChannelUnread {
@@ -33,12 +36,42 @@ interface RelayState {
   rollupError: string;
   channelUnread: Record<number, ChannelUnread>;
   relayUnread: number;
-  filter: RelayFilter;
+  kinds: RelayKind[];
   meshFilter: number | null;
+  fullMessages: boolean;
   draft: string;
   sending: boolean;
   composerError: string;
   composerNotice: string;
+}
+
+type RelayView = Pick<RelayState, 'kinds' | 'meshFilter' | 'fullMessages'>;
+
+const DEFAULT_VIEW: RelayView = { kinds: [], meshFilter: null, fullMessages: false };
+
+export function savedRelayView(): RelayView {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(VIEW_KEY) ?? 'null');
+    if (!saved || typeof saved !== 'object') return DEFAULT_VIEW;
+    const { kinds, meshFilter, fullMessages } = saved as Record<string, unknown>;
+    return {
+      kinds: Array.isArray(kinds) ? RELAY_KINDS.map(kind => kind.id).filter(id => kinds.includes(id)) : [],
+      meshFilter: Number.isInteger(meshFilter) ? meshFilter as number : null,
+      fullMessages: fullMessages === true,
+    };
+  } catch {
+    return DEFAULT_VIEW;
+  }
+}
+
+function setView(patch: Partial<RelayView>): void {
+  useRelayStore.setState(patch);
+  const { kinds, meshFilter, fullMessages } = useRelayStore.getState();
+  try {
+    localStorage.setItem(VIEW_KEY, JSON.stringify({ kinds, meshFilter, fullMessages }));
+  } catch {
+    return;
+  }
 }
 
 const initialState: RelayState = {
@@ -50,23 +83,33 @@ const initialState: RelayState = {
   rollupError: '',
   channelUnread: {},
   relayUnread: 0,
-  filter: 'all',
-  meshFilter: null,
+  ...DEFAULT_VIEW,
   draft: '',
   sending: false,
   composerError: '',
   composerNotice: '',
 };
 
-export const useRelayStore = create<RelayState>(() => initialState);
+export const useRelayStore = create<RelayState>(() => ({ ...initialState, ...savedRelayView() }));
 
-export function matchesFilter(message: RelayMessage, filter: RelayFilter): boolean {
-  switch (filter) {
-    case 'all': return true;
-    case 'needs_you': return message.category === 'needs_you' || message.category === 'blocked';
-    case 'outcomes': return ['failed', 'pr_merged', 'circuit_outcome', 'check_in'].includes(message.category);
-    case 'companion': return ['companion', 'action', 'directive', 'reply'].includes(message.category);
+export function kindsOf(entry: RelayMessage): RelayKind[] {
+  switch (entry.category) {
+    case 'needs_you':
+    case 'blocked': return ['needs_you'];
+    case 'progress':
+    case 'check_in': return ['updates'];
+    case 'pr_merged': return ['merged'];
+    case 'circuit_outcome': return entry.message.circuit?.state === 'failed' ? ['circuits', 'failed'] : ['circuits'];
+    case 'failed': return ['failed'];
+    case 'reply': return ['messages', 'updates'];
+    case 'directive':
+    case 'companion':
+    case 'action': return ['messages'];
   }
+}
+
+export function matchesKinds(entry: RelayMessage, kinds: RelayKind[]): boolean {
+  return kinds.length === 0 || kindsOf(entry).some(kind => kinds.includes(kind));
 }
 
 export function mergeRelayMessages(current: RelayMessage[], incoming: RelayMessage[]): RelayMessage[] {
@@ -183,12 +226,22 @@ export function updateRelayComposer(patch: Partial<Pick<RelayState, 'draft' | 's
   useRelayStore.setState(patch);
 }
 
-export function setRelayFilter(filter: RelayFilter): void {
-  useRelayStore.setState({ filter });
+export function toggleRelayKind(kind: RelayKind): void {
+  const { kinds } = useRelayStore.getState();
+  const next = RELAY_KINDS.map(option => option.id).filter(id => id === kind ? !kinds.includes(id) : kinds.includes(id));
+  setView({ kinds: next.length === RELAY_KINDS.length ? [] : next });
+}
+
+export function showAllRelayKinds(): void {
+  setView({ kinds: [] });
 }
 
 export function setRelayMeshFilter(meshFilter: number | null): void {
-  useRelayStore.setState({ meshFilter });
+  setView({ meshFilter });
+}
+
+export function setRelayFullMessages(fullMessages: boolean): void {
+  setView({ fullMessages });
 }
 
 export function needsYouCount(rollup: FleetRollup | null): number {
