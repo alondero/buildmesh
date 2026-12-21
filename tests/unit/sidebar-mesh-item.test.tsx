@@ -349,7 +349,7 @@ describe('MeshItem', () => {
   it('renders the mesh name with one colour pill that recolours and reorders', () => {
     renderMeshItem();
     expect(screen.getByText('my-mesh')).toBeTruthy();
-    expect(colourPill().title).toBe('Drag to reorder my-mesh · click or Enter to change mesh colour');
+    expect(colourPill().title).toBe('Drag or press Space to reorder my-mesh · click or press Enter to change mesh colour');
     expect(screen.queryByRole('button', { name: 'Reorder my-mesh' })).toBeNull();
   });
 
@@ -1248,6 +1248,16 @@ describe('MeshItem', () => {
       expect(screen.getByRole('img', { name: '1 agent: Running' })).toBeTruthy();
     });
 
+    it('clips the dots before the count when a collapsed mesh has more agents than fit', () => {
+      const nodes = Array.from({ length: 9 }, (_, index) => makeNode({ id: 20 + index, name: `node-${index}`, status: 'idle' }));
+      renderMeshItem({ nodeClusters: nodes.map(loneCluster) });
+      const dots = screen.getByRole('img', { name: /^9 agents: / });
+      expect(dots.classList.contains('overflow-hidden')).toBe(true);
+      expect(dots.classList.contains('min-w-0')).toBe(true);
+      expect(dots.classList.contains('shrink-0')).toBe(false);
+      expect(screen.getByText('9').classList.contains('shrink-0')).toBe(true);
+    });
+
     it('says No agents yet for an empty mesh and offers no expand toggle', () => {
       renderMeshItem();
       expect(screen.getByText('No agents yet')).toBeTruthy();
@@ -1310,7 +1320,7 @@ describe('MeshItem', () => {
     it('makes the colour pill both picker and reorder handle', () => {
       renderMeshItem();
       const pill = colourPill();
-      expect(pill.title).toBe('Drag to reorder my-mesh · click or Enter to change mesh colour');
+      expect(pill.title).toBe('Drag or press Space to reorder my-mesh · click or press Enter to change mesh colour');
       expect(pill.getAttribute('aria-roledescription')).toBe('sortable');
       expect(pill.getAttribute('aria-describedby')).toBeTruthy();
     });
@@ -2161,9 +2171,9 @@ describe('MeshItem — keyboard drag handle a11y (issue #727)', () => {
     const handle = handleFor('mesh-a');
     handle.focus();
 
-    fireEvent.keyDown(handle, { key: 'Enter', code: 'Enter' });
+    await userEvent.keyboard('{Enter}');
 
-    expect(screen.getByText('Colour for mesh-a')).toBeTruthy();
+    expect(screen.getAllByText('Colour for mesh-a')).toHaveLength(1);
     expect(handle.getAttribute('aria-pressed')).not.toBe('true');
   });
 

@@ -810,7 +810,9 @@ status dots and count are drawn only while the mesh is collapsed; expanded,
 the agent rows below carry the same status. The trailing group moves to a
 second line only when the name group and it do not fit side by side, so a
 name is clipped only when it is wider than the whole row. The spawn control's
-hover label grows into spare room and never moves the marks beside the name.
+hover label grows into spare room; `contain: inline-size` on the actions group
+keeps it out of the wrap decision, and `ui-shot-mesh-header.steps.mjs` checks
+that the health badge stays where it was while the control is hovered.
 The colour pill is both the recolour control and the reorder handle: 4px wide
 at rest, 10px with grip dots on hover and keyboard focus.
 

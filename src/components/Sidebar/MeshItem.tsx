@@ -77,7 +77,7 @@ function buildDriftTooltip(health: MeshHealth): string {
   return lines.join('\n');
 }
 
-const PILL_CLICK_TRAVEL_PX = 5;
+export const MESH_DRAG_ACTIVATION_PX = 5;
 const ACTIONS_CLASS = 'flex-[1_0_77px] contain-inline-size';
 
 interface MeshItemProps {
@@ -196,7 +196,7 @@ function MeshItemView({
     const start = pressPos.current;
     pressPos.current = null;
     const travelled = e.detail !== 0 && start !== null
-      && Math.hypot(e.clientX - start.x, e.clientY - start.y) > PILL_CLICK_TRAVEL_PX;
+      && Math.hypot(e.clientX - start.x, e.clientY - start.y) > MESH_DRAG_ACTIVATION_PX;
     if (!travelled) setRecolorOpen(true);
   };
   const handlePillKeyDown = (e: React.KeyboardEvent) => {
@@ -608,7 +608,7 @@ function MeshItemView({
             }}
             onKeyDown={handlePillKeyDown}
             onClick={handlePillClick}
-            title={`Drag to reorder ${mesh.name} · click or Enter to change mesh colour`}
+            title={`Drag or press Space to reorder ${mesh.name} · click or press Enter to change mesh colour`}
             aria-label={`Change mesh colour for ${mesh.name} — Enter to open, Space to pick up for reordering`}
             aria-roledescription="sortable"
             className="group/pill flex min-h-[24px] min-w-[24px] shrink-0 cursor-grab items-stretch justify-center self-stretch rounded-md p-0 hover:bg-bg-card-hover active:cursor-grabbing"
@@ -693,10 +693,10 @@ function MeshItemView({
             </div>
             <div className="flex min-w-0 max-w-full flex-[1_1_auto] items-center gap-[2px]">
               {(members.length === 0 || !expanded) && (
-                <span data-mesh-status-line className="flex min-w-0 items-center gap-1 overflow-hidden px-1">
+                <span data-mesh-status-line className="flex min-w-0 items-center gap-1 px-1">
                   {members.length > 0 ? (
                     <>
-                      <span role="img" aria-label={dotSummary} className="inline-flex shrink-0 items-center gap-[3px]">
+                      <span role="img" aria-label={dotSummary} className="inline-flex min-w-0 items-center gap-[3px] overflow-hidden">
                         {members.map((node) => {
                           const config = getNodeStatusConfig(node, signalCapabilitiesForNode(node, providerList));
                           return (
@@ -704,12 +704,12 @@ function MeshItemView({
                               key={node.id}
                               aria-hidden="true"
                               title={`${node.name} — ${config.title}`}
-                              className={`h-1.5 w-1.5 rounded-full ${config.bgColor}`}
+                              className={`h-1.5 w-1.5 shrink-0 rounded-full ${config.bgColor}`}
                             />
                           );
                         })}
                       </span>
-                      <span className="text-micro text-text-muted tabular-nums">{members.length}</span>
+                      <span className="shrink-0 text-micro text-text-muted tabular-nums">{members.length}</span>
                     </>
                   ) : (
                     <span className="min-w-0 truncate text-micro text-text-muted" title="No agents yet">No agents yet</span>

@@ -1116,7 +1116,8 @@ sidebar and inspector yield space to keep the workspace available.
 
 Each mesh is a card. The colour pill at the left of the card's header does two
 jobs: click it to change the mesh colour, or drag it to reorder the mesh. When
-you point at it, it widens and shows grip dots. From the keyboard,
+you point at it, it widens and shows grip dots, and its tooltip names both
+keys. From the keyboard,
 <kbd>Enter</kbd> on the pill opens the colour picker. <kbd>Space</kbd> picks
 the card up, the arrow keys move it, <kbd>Space</kbd> drops it, and
 <kbd>Escape</kbd> cancels the move.

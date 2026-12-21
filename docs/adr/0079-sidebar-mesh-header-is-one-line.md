@@ -31,17 +31,22 @@ the trailing edge.
   while the mesh is collapsed. An empty mesh keeps **No agents yet**.
 - **The line wraps by content, not by hover.** The name group keeps its full
   width. The trailing group (dots, Channel, spawn) moves to a second line
-  only when the two groups do not fit side by side. The spawn pair is sized
-  as a fixed 77px for that decision, so its hover label grows into spare room
-  and cannot cause a wrap or move the health badge. In the sidebar the spawn
-  pair uses a 24px compact size.
+  only when the two groups do not fit side by side. For that decision the
+  actions group (Channel and spawn) counts as its 77px flex basis: the 24px
+  Channel control, a 2px gap and the 51px compact spawn pair. The group can
+  grow past 77px into spare room, and `contain: inline-size` keeps the spawn
+  hover label out of the width the wrap is decided on, so in the measured
+  cases below hovering it neither wraps the line nor moves the health badge.
+  Changing the Channel control, the gap or the compact spawn pair's width
+  means changing that basis in `MeshItem.tsx`. In the sidebar the spawn pair
+  uses a 24px-high compact size.
 - **One colour pill.** A single 24px-wide control carries both gestures:
   click or <kbd>Enter</kbd> opens the colour picker; drag or
   <kbd>Space</kbd> reorders. At rest it is a 4px pill in the mesh colour. On
   hover and keyboard focus it widens to 10px and shows six grip dots, with
   the grab cursor. A press that travels more than 5px before release is a
   drag and does not open the picker; 5px is the pointer sensor's activation
-  distance.
+  distance, and both read `MESH_DRAG_ACTIVATION_PX`.
 
 ## Alternatives
 
@@ -52,21 +57,22 @@ duplicating the rows below and keeps the taller header.
 controls beside the name left too little room for the name at the default
 256px sidebar width.
 
-**Restore the old 3px bar unchanged** was rejected: it is the affordance
+**Restore the old 3px bar as it was** was rejected: it is the affordance
 problem ADR-0065 recorded. The pill's hover and focus state is what answers
 it.
 
-**Clip the name to keep one line at every width** was rejected: the name is
+**Clip the name to keep one line at all widths** was rejected: the name is
 the row's identity. A long name or a narrow sidebar gets a second line.
 
 ## Consequences
 
 - An expanded header measures 34px at the default sidebar width, down from
   about 62px. At the 192px minimum width it is 58px.
-- Enter and Space do different things on the pill. The tooltip and accessible
-  name state both.
+- Enter and Space do different things on the pill. The tooltip and the
+  accessible name each name both keys.
 - A mesh with a long name, or a collapsed mesh with many agents, has a
-  two-line header while its neighbours have one.
+  two-line header while its neighbours have one. When the dots do not fit,
+  they are clipped and the count stays visible.
 - At the minimum sidebar width an empty mesh has no spare room, so the spawn
   control's hover label stays closed there; its tooltip still names the
   default.
