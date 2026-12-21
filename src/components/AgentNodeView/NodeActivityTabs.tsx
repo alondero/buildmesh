@@ -20,6 +20,10 @@ interface NodeActivityTabsProps {
   showingUtility: boolean;
   onSelect: (id: number, utility?: boolean, focusTerminal?: boolean) => void;
   onClose: (id: number) => void;
+  browsers?: ReadonlyMap<number, string>;
+  showingBrowser?: boolean;
+  onSelectBrowser?: (id: number) => void;
+  onCloseBrowser?: (id: number) => void;
   grouped?: boolean;
   onUngroup?: (id: number) => void;
   /** Present when the card belongs to a Circuit Run: its Overview tab leads the strip. */
@@ -33,9 +37,13 @@ interface NodeActivityTabsProps {
   };
 }
 
-type ActivityTab = { key: string; member: AgentNode; utility: boolean; overview: boolean; label: string };
+type ActivityTab = { key: string; member: AgentNode; utility: boolean; browser: boolean; overview: boolean; label: string };
 
-export function NodeActivityTabs({ rootId, members, utilities, selectedId, showingUtility, onSelect, onClose, grouped = false, onUngroup, overview }: NodeActivityTabsProps) {
+function BrowserIcon() {
+  return <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="shrink-0"><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18" /></svg>;
+}
+
+export function NodeActivityTabs({ rootId, members, utilities, selectedId, showingUtility, onSelect, onClose, browsers, showingBrowser = false, onSelectBrowser, onCloseBrowser, grouped = false, onUngroup, overview }: NodeActivityTabsProps) {
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -52,15 +60,19 @@ export function NodeActivityTabs({ rootId, members, utilities, selectedId, showi
     // in the other. `reviewerIndex` is the ordinal among non-root members.
     const role = activityMemberRole(member, rootId, members.length,
       members.filter(n => n.id !== rootId).findIndex(n => n.id === member.id), grouped);
-    const agent = { key: `agent-${member.id}`, member, utility: false, overview: false, label: role };
+    const row: ActivityTab[] = [{ key: `agent-${member.id}`, member, utility: false, browser: false, overview: false, label: role }];
     const mode = utilities.get(member.id);
-    return mode ? [agent, { key: `utility-${member.id}`, member, utility: true, overview: false,
-      label: `${mode[0].toUpperCase()}${mode.slice(1)}${members.filter(n => utilities.get(n.id)).length > 1 ? ` · ${role}` : ''}` }] : [agent];
+    if (mode) row.push({ key: `utility-${member.id}`, member, utility: true, browser: false, overview: false,
+      label: `${mode[0].toUpperCase()}${mode.slice(1)}${members.filter(n => utilities.get(n.id)).length > 1 ? ` · ${role}` : ''}` });
+    const page = browsers?.get(member.id);
+    if (page !== undefined) row.push({ key: `browser-${member.id}`, member, utility: false, browser: true, overview: false,
+      label: page || 'Browser' });
+    return row;
   });
   // The Overview tab describes the whole card, so it carries the root as its
   // member only to satisfy the shared row shape; it never targets an agent.
   const tabs: ActivityTab[] = overview && members[0]
-    ? [{ key: 'overview', member: members[0], utility: false, overview: true, label: 'Overview' }, ...agentTabs]
+    ? [{ key: 'overview', member: members[0], utility: false, browser: false, overview: true, label: 'Overview' }, ...agentTabs]
     : agentTabs;
   const memberIdentity = (member: AgentNode) => nodeIdentity(member);
   const tabSecondary = (tab: ActivityTab) => {
@@ -71,10 +83,18 @@ export function NodeActivityTabs({ rootId, members, utilities, selectedId, showi
   };
   const selectedIndex = overview?.selected
     ? 0
-    : tabs.findIndex(tab => !tab.overview && tab.member.id === selectedId && tab.utility === showingUtility);
+    : tabs.findIndex(tab => !tab.overview && tab.member.id === selectedId
+      && tab.browser === showingBrowser && tab.utility === (showingUtility && !showingBrowser));
   const activate = (tab: ActivityTab, focusTerminal: boolean) => {
     if (tab.overview) overview?.onSelect();
+    else if (tab.browser) onSelectBrowser?.(tab.member.id);
     else onSelect(tab.member.id, tab.utility, focusTerminal);
+  };
+  const closable = (tab: ActivityTab) => tab.utility || tab.browser;
+  const isAgent = (tab: ActivityTab) => !tab.overview && !closable(tab);
+  const close = (tab: ActivityTab) => {
+    if (tab.browser) onCloseBrowser?.(tab.member.id);
+    else onClose(tab.member.id);
   };
   const closeMenu = () => { setOpen(false); triggerRef.current?.focus({ preventScroll: true }); };
   useClickOutside(open ? menuId : null, () => setOpen(false));
@@ -94,9 +114,10 @@ export function NodeActivityTabs({ rootId, members, utilities, selectedId, showi
     tabRefs.current[selectedIndex]?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
   }, [selectedIndex]);
   // The header already carries the root's pin beside its name.
-  const showPin = (tab: ActivityTab) => !tab.overview && !tab.utility && tab.member.id !== rootId && tab.member.is_pinned;
+  const showPin = (tab: ActivityTab) => isAgent(tab) && tab.member.id !== rootId && tab.member.is_pinned;
   const fullLabel = (tab: ActivityTab) => {
     if (tab.overview) return `Circuit run overview${overview?.status ? ` · ${overview.status.detail}` : ''}${overview?.needsYou ? ' · needs you' : ''}`;
+    if (tab.browser) return `Browser · ${tab.member.name}${tab.label === 'Browser' ? '' : ` · ${tab.label}`}`;
     const name = tab.label === tab.member.name ? tab.label : `${tab.label} · ${tab.member.name}`;
     const status = !tab.utility || tab.label === tab.member.name ? ` · ${tab.member.status.replace(/_/g, ' ')}` : '';
     return `${name}${status}${showPin(tab) ? ' · Pinned' : ''}`;
@@ -126,9 +147,9 @@ export function NodeActivityTabs({ rootId, members, utilities, selectedId, showi
                   activate(tab, false);
                   return;
                 }
-                if ((event.key === 'Delete' || event.key === 'Backspace') && selected && tab.utility) {
+                if ((event.key === 'Delete' || event.key === 'Backspace') && selected && closable(tab)) {
                   event.preventDefault();
-                  onClose(tab.member.id);
+                  close(tab);
                   return;
                 }
                 const target = event.key === 'ArrowRight' ? (index + 1) % tabs.length
@@ -142,20 +163,22 @@ export function NodeActivityTabs({ rootId, members, utilities, selectedId, showi
               className={`flex h-6 shrink-0 max-w-48 items-center gap-1.5 border-b-2 px-2.5 text-label transition-colors ${selected ? 'border-accent-cyan bg-accent-cyan/5 text-text-primary' : 'border-transparent text-text-muted hover:bg-bg-card hover:text-text-primary'}`}>
               {tab.overview
                 ? <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="shrink-0"><circle cx="6" cy="6" r="2.5" /><circle cx="6" cy="18" r="2.5" /><circle cx="18" cy="12" r="2.5" /><path d="M6 8.5v7M8.3 7.2l7.4 3.6M8.3 16.8l7.4-3.6" /></svg>
-                : !tab.utility && <ProviderIcon providerId={tab.member.provider} className="h-3 w-3 shrink-0" />}
+                : tab.browser
+                  ? <BrowserIcon />
+                  : !tab.utility && <ProviderIcon providerId={tab.member.provider} className="h-3 w-3 shrink-0" />}
               {tab.overview && overview?.status
                 ? <span className={`truncate ${overview.status.className}`}>{overview.status.label}</span>
                 : <span className="truncate">{tab.label}</span>}
               {showPin(tab) && <PinnedNodeMarker />}
               {tab.overview
                 ? overview?.needsYou && <span aria-hidden="true" data-testid={`activity-overview-badge-${rootId}`} className="shrink-0 text-micro font-semibold text-status-warning">!</span>
-                : !tab.utility && <span aria-hidden="true" className={`shrink-0 text-micro ${getStatusConfig(tab.member.status).color}`}>{statusGlyph(tab.member.status)}</span>}
-              {tab.utility && <button type="button" tabIndex={-1}
+                : isAgent(tab) && <span aria-hidden="true" className={`shrink-0 text-micro ${getStatusConfig(tab.member.status).color}`}>{statusGlyph(tab.member.status)}</span>}
+              {closable(tab) && <button type="button" tabIndex={-1}
                 aria-label={`Close ${fullLabel(tab)}`} title={`Close ${fullLabel(tab)}`}
-                onClick={event => { event.stopPropagation(); onClose(tab.member.id); }}
+                onClick={event => { event.stopPropagation(); close(tab); }}
                 onKeyDown={event => {
                   if (event.key === 'Enter' || event.key === ' ') {
-                    event.preventDefault(); event.stopPropagation(); onClose(tab.member.id);
+                    event.preventDefault(); event.stopPropagation(); close(tab);
                   }
                 }}
                 className="ml-auto flex h-5 w-5 shrink-0 items-center justify-center rounded-sm text-text-muted hover:bg-status-error-bg hover:text-status-error">&times;</button>}
@@ -205,11 +228,11 @@ export function NodeActivityTabs({ rootId, members, utilities, selectedId, showi
               ? 'bg-bg-selection text-text-primary'
               : 'text-text-secondary'
           }`}>
-          <span aria-hidden="true" className={tab.utility || tab.overview ? 'text-text-muted' : getStatusConfig(tab.member.status).color}>{index === selectedIndex ? '✓' : tab.utility || tab.overview ? '›' : statusGlyph(tab.member.status)}</span>
+          <span aria-hidden="true" className={!isAgent(tab) ? 'text-text-muted' : getStatusConfig(tab.member.status).color}>{index === selectedIndex ? '✓' : !isAgent(tab) ? '›' : statusGlyph(tab.member.status)}</span>
           <span className="min-w-0 flex-1"><span className="block font-medium text-text-primary">{tab.label}</span><span className="block truncate text-text-muted">{tabSecondary(tab)}</span></span>
           {showPin(tab) && <PinnedNodeMarker />}
           {tab.overview ? overview?.needsYou && <span className="text-micro text-status-warning">needs you</span>
-            : !tab.utility && <span className="text-micro text-text-muted">{tab.member.status.replace(/_/g, ' ')}</span>}
+            : isAgent(tab) && <span className="text-micro text-text-muted">{tab.member.status.replace(/_/g, ' ')}</span>}
         </button>)}
       </div>, document.body)}
     </div>

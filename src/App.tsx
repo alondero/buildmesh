@@ -50,6 +50,7 @@ import { useFileDropToTerminal } from './hooks/useFileDropToTerminal';
 import { useNamingBackendFailureToast } from './hooks/useNamingBackendFailureToast';
 import { useIdleAnimationGate } from './hooks/useIdleAnimationGate';
 import * as api from './lib/tauri';
+import { startBrowserTabs } from './lib/browserTabs';
 import { addToast, dismissToast, useToastStore } from './stores/toastStore';
 import type { CircuitNotificationPayload } from './types/generated/CircuitEvents';
 import { watchMeshRooms } from './stores/meshRoomStore';
@@ -150,6 +151,8 @@ function App() {
   // long-running hub. The gate writes a root attribute and holds no React
   // state, so a focus change never re-renders the workspace.
   useIdleAnimationGate();
+
+  useEffect(() => startBrowserTabs(), []);
 
   useWindowShortcuts({
     bindings: WINDOW_SHORTCUT_BINDINGS,
@@ -514,7 +517,7 @@ function App() {
           aria-live=polite) so screen readers announce it on arrival without
           moving focus — the container itself stays silent to avoid double
           announcements. */}
-      <div className="fixed bottom-32 right-4 flex flex-col gap-2 z-50">
+      <div data-native-occluder className="fixed bottom-32 right-4 flex flex-col gap-2 z-50">
         {/* Issue #2795 — the clone activity entry sits above the toasts
             because it does not expire: it is the durable place a background
             clone stays visible, and the route back to its progress. */}

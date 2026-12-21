@@ -3,6 +3,7 @@ import type { CompanionSettings } from "./CompanionSettings";
 import type { HarnessConfigValue } from "./HarnessConfigValue";
 import type { HarnessLogin } from "./HarnessLogin";
 import type { HarnessProfile } from "./HarnessProfile";
+import type { LinkTarget } from "./LinkTarget";
 import type { PairingVerification } from "./PairingVerification";
 import type { ProviderAccount } from "./ProviderAccount";
 import type { ProviderPairing } from "./ProviderPairing";
@@ -196,7 +197,7 @@ confirm_before_quit: boolean,
  * Additive on disk — older `preferences.json` files without it load as
  * `None` via `#[serde(default)]`.
  */
-diag_cdp_port: number | null, external_editor: string | null, 
+diag_cdp_port: number | null, external_editor: string | null, link_target: LinkTarget, 
 /**
  * Custom template for the initial prompt handed to an agent spawned
  * from the Probe's GitHub Issues tab (`create_issue_node`).

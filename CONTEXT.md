@@ -140,7 +140,7 @@ _Avoid_: Session, pane, terminal node
 An Agent Node owning an isolated checkout of its Mesh's containing Git repository. Its starting directory follows the Mesh's folder scope inside that checkout. The whole checkout is owned and removed together.
 
 **Node Activity**:
-A selectable part of an Agent Node's view: its primary agent, a related review agent, or a build, run, or terminal activity. Related agents remain independent Agent Nodes with their own working directories and lifecycles.
+A selectable part of an Agent Node's view: its primary agent, a related review agent, a build, run, or terminal activity, or its one **Browser Tab** (a web page). Related agents remain independent Agent Nodes with their own working directories and lifecycles.
 _Avoid_: Subnode (implies lifecycle ownership), circuit node (a graph vertex)
 
 **Pre-spawn Worktree**:

@@ -1,4 +1,4 @@
-import { openUrl } from '@tauri-apps/plugin-opener';
+import { openLink } from '../../lib/openLink';
 import type { ILinkHandler, Terminal } from '@xterm/xterm';
 import type { ILinkProviderOptions } from '@xterm/addon-web-links';
 
@@ -56,6 +56,8 @@ const sameLink = (hovered: HoveredLink | null, pressed: HoveredLink): boolean =>
  * right-click to paste), are left to the agent untouched.
  */
 export class TerminalLinkRouter {
+  constructor(private readonly nodeId?: number) {}
+
   /**
    * The link under the pointer, or null. Tracked from both providers'
    * `hover`/`leave` callbacks — xterm only re-resolves the link under the
@@ -177,6 +179,6 @@ export class TerminalLinkRouter {
   };
 
   private open(uri: string): void {
-    openUrl(uri).catch(console.error);
+    openLink(uri, { nodeId: this.nodeId });
   }
 }

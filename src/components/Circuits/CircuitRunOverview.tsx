@@ -23,7 +23,7 @@
  */
 
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
-import { openUrl } from '@tauri-apps/plugin-opener';
+import { openLink } from '../../lib/openLink';
 import type { CircuitRunOverview as Overview } from '../../types/generated/CircuitRunOverview';
 import type { CircuitStepPush } from '../../types/generated/CircuitStepPush';
 import type { NodeIdentity } from '../../lib/nodeIdentity';
@@ -209,7 +209,7 @@ export function CircuitRunOverview({ overview, error, onRefresh, onChanged, onOp
           <p className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-text-secondary">
             <span className="inline-flex flex-wrap gap-x-2"><LiveRunDuration run={run} steps={overview.steps} compact /></span>
             {prUrl && (
-              <a href={prUrl} onClick={(event) => { event.preventDefault(); void openUrl(prUrl); }}
+              <a href={prUrl} onClick={(event) => { event.preventDefault(); openLink(prUrl); }}
                 className="inline-flex min-h-6 items-center text-accent-cyan hover:underline">
                 Pull request{context['pr.number'] ? ` #${context['pr.number']}` : ''}
               </a>

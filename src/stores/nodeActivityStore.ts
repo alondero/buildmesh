@@ -20,7 +20,7 @@ function saveGroups(groups: NodeGroups) {
 }
 
 export type UtilityMode = 'build' | 'run' | 'terminal';
-type Selection = { nodeId: number; utility: boolean; overview?: boolean };
+type Selection = { nodeId: number; utility: boolean; overview?: boolean; browser?: boolean };
 export type TerminalFocusRequest = { sequence: number; target: Element | null };
 
 export const useNodeActivityStore = create<{
@@ -35,6 +35,7 @@ export const useNodeActivityStore = create<{
   consumeTerminalFocusRequest: (nodeId: number) => void;
   select: (rootId: number, nodeId: number, utility?: boolean) => void;
   showOverview: (rootId: number, nodeId: number) => void;
+  showBrowser: (nodeId: number) => void;
   openUtility: (rootId: number, nodeId: number, mode: UtilityMode) => void;
   closeUtility: (rootId: number, nodeId: number) => void;
   prune: (validNodeIds: ReadonlySet<number>) => void;
@@ -130,6 +131,12 @@ export const useNodeActivityStore = create<{
   showOverview: (rootId, nodeId) => {
     useAgentNodeStore.getState().setActiveNode(nodeId);
     set(s => ({ selections: { ...s.selections, [rootId]: { nodeId, utility: false, overview: true } } }));
+  },
+  showBrowser: (nodeId) => {
+    const { nodesById, circuitOwnerships, setActiveNode } = useAgentNodeStore.getState();
+    const rootId = activityRootId(nodeId, nodesById, circuitOwnerships, get().groups);
+    setActiveNode(nodeId);
+    set(s => ({ selections: { ...s.selections, [rootId]: { nodeId, utility: false, browser: true } } }));
   },
   openUtility: (rootId, nodeId, mode) => set(s => ({
     utilities: { ...s.utilities, [nodeId]: mode },

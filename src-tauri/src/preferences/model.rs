@@ -536,6 +536,8 @@ pub struct AppPreferences {
     pub diag_cdp_port: Option<u16>,
     #[serde(default)]
     pub external_editor: Option<String>,
+    #[serde(default)]
+    pub link_target: LinkTarget,
     /// Custom template for the initial prompt handed to an agent spawned
     /// from the Probe's GitHub Issues tab (`create_issue_node`).
     /// `None` (the default) keeps the built-in wording (see
@@ -567,6 +569,15 @@ pub struct AppPreferences {
     /// User-authored initial prompts, shared across this profile's projects.
     #[serde(default)]
     pub saved_prompts: Vec<SavedPrompt>,
+}
+
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export, export_to = "LinkTarget.ts")]
+pub enum LinkTarget {
+    #[default]
+    System,
+    Buildmesh,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, TS)]

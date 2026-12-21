@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { openUrl } from '@tauri-apps/plugin-opener';
+import { openLink } from '../../lib/openLink';
 import { mergePr } from '../../lib/tauri';
 import { formatError } from '../../lib/errorUtils';
 import { invalidateOpenPrForNode } from '../../hooks/useOpenPr';
@@ -129,7 +129,7 @@ export function PrPill({ nodeId, meshId, gitPath, openPr, providers, compact = f
     // out from under the in-flight merge IPC.
     if (merging) return;
     handleDismiss();
-    openUrl(openPr.url).catch(console.error);
+    openLink(openPr.url, { nodeId });
   };
 
   const handleSpawnReviewer = (e: React.MouseEvent) => {

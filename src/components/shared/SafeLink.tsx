@@ -64,7 +64,7 @@
  */
 
 import { type ReactNode } from 'react';
-import { openUrl } from '@tauri-apps/plugin-opener';
+import { openLink } from '../../lib/openLink';
 import { isTauriRuntime } from '../../lib/tauri/webview';
 import { OpenExternalIcon } from './OpenExternalIcon';
 
@@ -150,7 +150,7 @@ export function SafeLink({ url, children, className, ariaLabel, title, external 
         // rationale.
         e.preventDefault();
         e.stopPropagation();
-        openUrl(url).catch(console.error);
+        openLink(url, { element: e.currentTarget });
       }}
     >
       {children}

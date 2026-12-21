@@ -2,7 +2,7 @@ import { memo, useState, useEffect, useLayoutEffect, useMemo, useRef, useCallbac
 import { createPortal } from 'react-dom';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { openUrl } from '@tauri-apps/plugin-opener';
+import { openLink } from '../../lib/openLink';
 import { useMeshStore } from '../../stores/meshStore';
 import { useAgentNodeStore } from '../../stores/agentNodeStore';
 import { getMeshColor, swatchInk } from '../../lib/meshColors';
@@ -921,7 +921,7 @@ function MeshItemView({
               tabIndex={activeIndex === githubMenuIndex ? 0 : -1}
               onClick={() => {
                 closeContextMenu();
-                openUrl(menuGithubUrl).catch(console.error);
+                openLink(menuGithubUrl);
               }}
               className={MENU_ROW_CLASS}
             >

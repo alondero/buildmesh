@@ -282,6 +282,7 @@ owner document per subsystem, reachable from the
 | [agent-nodes.md](agent-nodes.md) | Agent Node lifecycle, process registry, worktrees |
 | [attention.md](attention.md) | Attention system, hooks, turn counting, node naming |
 | [probe-ui.md](probe-ui.md) | Probe panel, view modes, context lenses |
+| [browser-tabs.md](browser-tabs.md) | Browser tabs in a node, link routing, native page placement |
 | [diagnostics.md](diagnostics.md) | Resource sampler, the opt-in DevTools port, the diagnostic capture, the renderer health line |
 | [git-query-cache.md](git-query-cache.md) | Git query cache: freshness and retention contract |
 | [windows.md](windows.md) | Windows, WSL paths, frameless window, shortcuts |

@@ -66,6 +66,7 @@ interface GridNodeHeaderProps {
   /// member the chip aggregates.
   onReveal?: () => void;
   onBuildRun: (nodeId: number, mode: 'build' | 'run' | 'terminal') => void;
+  onOpenBrowser?: (nodeId: number) => void;
   /// dnd-kit drag listeners/attributes that turn the whole title bar into the
   /// reorder/swap drag handle. Undefined when dragging is disabled (e.g. the
   /// maximized solo view, or in isolation tests).
@@ -104,7 +105,7 @@ export const HEADER_TIER_BREAKPOINTS = {
   menuWidth: 240,
 } as const;
 
-export function GridNodeHeader({ nodeId, titleNodeId = nodeId, activity, attentionOutcome, onReveal, onBuildRun, dragHandleProps }: GridNodeHeaderProps) {
+export function GridNodeHeader({ nodeId, titleNodeId = nodeId, activity, attentionOutcome, onReveal, onBuildRun, onOpenBrowser, dragHandleProps }: GridNodeHeaderProps) {
   const node = useAgentNodeStore(s => s.nodesById[nodeId]);
   const titleNode = useAgentNodeStore(s => s.nodesById[titleNodeId]);
   const renameAgentNode = useAgentNodeStore(s => s.renameAgentNode);
@@ -242,7 +243,7 @@ export function GridNodeHeader({ nodeId, titleNodeId = nodeId, activity, attenti
       <div className="flex shrink-0 items-center gap-0.5" onPointerDown={event => event.stopPropagation()}
         onDoubleClick={event => event.stopPropagation()} onClick={event => event.stopPropagation()}>
         {openPr && <PrPill nodeId={node.id} meshId={node.mesh_id} gitPath={gitPath} openPr={openPr} providers={providerList} compact={compactHeader} />}
-        <BuildRunDropdown node={node} onBuildRun={onBuildRun} />
+        <BuildRunDropdown node={node} onBuildRun={onBuildRun} onOpenBrowser={onOpenBrowser} />
         <AgentReviewButton node={node} providerList={providerList}
           label={width >= HEADER_TIER_BREAKPOINTS.reviewLabel ? 'Review' : undefined} />
         {canResume && <button type="button" onClick={handleResume} aria-label="Resume agent" title="Resume agent"

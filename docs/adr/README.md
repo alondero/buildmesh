@@ -57,6 +57,8 @@ Use the next numeric filename and include:
 
 - [0055: Circuit control workflows live behind one transport-independent module](0055-circuit-control-workflows.md)
 
+- [0080: Browser tabs embed the OS webview through wry](0080-embed-the-os-webview-for-browser-tabs.md)
+
 - [0056: PTY output credit belongs before Channel storage](0056-pty-output-credit-window.md)
 
 - [0057: Device Sessions expire, and one credential walk answers everything](0057-device-session-expiry-and-single-credential-walk.md)

@@ -44,6 +44,7 @@ programs for you.
 - [Harness permission modes](#harness-permission-modes)
 - [Claude Code display mode](#claude-code-display-mode)
 - [Build and Run](#build-and-run)
+- [Open web pages in Buildmesh](#open-web-pages-in-buildmesh)
 - [Remote access](#remote-access)
   - [Using Buildmesh on your phone](#using-buildmesh-on-your-phone)
 - [AI context portability](#ai-context-portability)
@@ -2254,6 +2255,42 @@ uses worktrees. Project Settings can also hold up to ten custom one-line command
 each appears in the menu in creation order and opens the same kind of interactive
 terminal with that command submitted. Command output and exit status stay in the
 terminal. Choose **Manage commands…** from the menu to edit the list.
+
+## Open web pages in Buildmesh
+
+A node can show a web page in a **Browser** tab beside its agent. Open one from
+the node's build menu (the wrench) with **Browser**, then type an address in
+the bar:
+
+- a web address, such as `https://example.com` or `example.com`
+- a local server, such as `localhost:3000`
+- an HTML file, relative to the node's working directory, such as
+  `docs/index.html`
+
+The bar also has Back, Forward, Reload and **Open in system browser**. Each
+node has one Browser tab. A link that would open a new window replaces the
+page; use Back to return. Close the tab with its **×**. The address is kept
+across restarts and loads again when you select the tab.
+
+**Links.** Settings → General → Behaviour → **Open links in** chooses where
+web links in terminals and panels go. **System browser** is the default.
+**Buildmesh** opens links from a node's terminal or pull request menu on that
+node, and any other link on the active node. With no active node, the system
+browser is used. Links in dialogs use the system browser, and so do sign-in
+links Buildmesh recognises, such as OAuth and device-code addresses.
+
+**Commands.** A custom mesh command can be a web address or an HTML file in
+the Mesh folder instead of a shell command, for example
+`http://localhost:3000` or `docs/index.html`. The whole command must be the
+address, and a file path cannot contain spaces. Choosing it opens a Terminal
+node with the page in front; choosing it again returns to that node. This does
+not depend on **Open links in**.
+
+Pages use the web engine built into your system: Chromium (WebView2) on
+Windows and Safari's engine on macOS. They keep their own sign-ins, separate
+from your usual browser. A page hides while a menu or dialog is open over it.
+While you are typing in a page, Buildmesh shortcuts go to the page; click
+anywhere else in Buildmesh to use them again.
 
 ## Remote access
 
