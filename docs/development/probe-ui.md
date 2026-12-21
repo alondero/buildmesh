@@ -284,7 +284,10 @@ settled rendering, and fails on page errors, error-boundary fallback text,
 React key/hook warnings, unexpected console errors, or visible mock-fixture
 failure text. Settings panes, Probe destinations, mesh creation, the canvas
 spawn menu, Circuits, Remote Access, the empty-mesh path and the corrupted
-preferences recovery state are the covered surfaces.
+preferences recovery state are the covered surfaces. Its Settings checks also
+pin the dialog's fixed shell: outer bounds stay the same across the registered
+tabs at 1440x900 and 900x600, and scrolling the General pane leaves the title
+row, tab rail, and scroller bounds in place.
 
 The shared mock responses live in `scripts/ui-mock/default-fixtures.ts` and use
 generated wire types with `satisfies`; a missing required field fails the

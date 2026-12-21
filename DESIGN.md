@@ -866,6 +866,13 @@ initial focus on Cancel.
 Settings uses a vertical tablist with automatic selection: one tab stop,
 wrapping Up/Down, Home/End boundaries and labelled tab/panel ID relationships.
 Tab enters the selected panel; inactive panels stay mounted to retain drafts.
+It is a fixed-shell dialog, not a content-sized one: each tab shares the same
+outer width and height (85vh, bounded by the viewport gutter), the title row
+and vertical tab rail stay put, and the active pane scrolls inside the single
+body scroller with a stable scrollbar gutter. The tallest pane sets the shell
+size; choosing another tab reveals its content without resizing or
+re-centring the dialog. `tests/e2e/navigation-matrix-verify-smoke.spec.ts`
+checks the shell bounds and chrome positions at 1440x900 and 900x600.
 
 ### Inputs
 

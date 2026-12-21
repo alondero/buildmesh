@@ -159,7 +159,7 @@ function SettingsShell({
       labelledBy="app-settings-title"
       defaultFocusRef={selectedTabRef}
       maxWidth="max-w-5xl"
-      className="p-0 max-h-[85vh] flex flex-col overflow-hidden"
+      className="p-0 h-[85vh] flex flex-col overflow-hidden"
       dirty={isDirty}
       dirtyMessage="Discard unsaved changes to your settings?"
     >
@@ -214,7 +214,10 @@ function SettingsShell({
           ))}
         </nav>
 
-        <div className="flex-1 min-w-0 overflow-y-auto px-8 pb-10 pt-6">
+        <div
+          data-testid="settings-pane-scroller"
+          className="flex-1 min-w-0 overflow-y-auto scrollbar-gutter-stable px-8 pb-10 pt-6"
+        >
           {/* Issue #1523 — the corrupt-preferences recovery panel. Above the
               panes rather than inside one, because the condition is app-wide:
               the settings it protects (accounts, keys, pairings, harness

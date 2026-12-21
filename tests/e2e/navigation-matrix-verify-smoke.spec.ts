@@ -83,6 +83,74 @@ test('settings matrix renders every registered pane with fixture content', async
   await diagnostics.assertHealthy();
 });
 
+for (const viewport of [{ width: 1440, height: 900 }, { width: 900, height: 600 }]) {
+  test(`settings dialog keeps one shell size and fixed chrome at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.addInitScript(buildInitScript(defaultFixtures));
+    const diagnostics = collectPageErrors(page);
+    await page.goto('/');
+    await openSettingsFromTitleBar(page);
+    const dialog = page.getByRole('dialog', { name: 'Settings', exact: true });
+    await expect(dialog).toBeVisible();
+    const scroller = dialog.getByTestId('settings-pane-scroller');
+    await expect(scroller).toHaveCSS('overflow-y', 'auto');
+    await expect(scroller).toHaveCSS('scrollbar-gutter', 'stable');
+
+    const tabs = await page.evaluate(async () => {
+      const { SETTINGS_TABS } = await import('../../src/components/AppSettings/settingsUtils.ts');
+      return SETTINGS_TABS.map(tab => ({ id: tab.id, label: tab.label }));
+    });
+    let shell: { x: number; y: number; width: number; height: number } | null = null;
+    for (const tab of tabs) {
+      await test.step(`shell stays fixed on ${tab.id}`, async () => {
+        await dialog.getByRole('tab', { name: tab.label, exact: true }).click();
+        const pane = dialog.getByRole('tabpanel', { name: tab.label, exact: true });
+        await expect(pane).toBeVisible();
+        await settleRender(page);
+        if (tab.id === 'data') await expect(pane.getByTestId('settings-data-recovery')).toBeVisible();
+        const bounds = await dialog.boundingBox();
+        expect(bounds, `dialog bounds for ${tab.id}`).not.toBeNull();
+        if (!shell) shell = bounds!;
+        for (const edge of ['x', 'y', 'width', 'height'] as const) {
+          expect(Math.abs(bounds![edge] - shell[edge]), `${edge} changed on ${tab.id}`).toBeLessThanOrEqual(0.5);
+        }
+        expect(bounds!.x).toBeGreaterThanOrEqual(0);
+        expect(bounds!.y).toBeGreaterThanOrEqual(0);
+        expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(viewport.width);
+        expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(viewport.height);
+      });
+    }
+
+    await dialog.getByRole('tab', { name: 'General', exact: true }).click();
+    await settleRender(page);
+    const chromeBefore = {
+      header: await dialog.locator('#app-settings-title').boundingBox(),
+      nav: await dialog.getByRole('tablist').boundingBox(),
+      scroller: await scroller.boundingBox(),
+    };
+    const overflow = await scroller.evaluate(element => ({ client: element.clientHeight, scroll: element.scrollHeight }));
+    expect(overflow.scroll).toBeGreaterThan(overflow.client);
+    await scroller.evaluate(element => { element.scrollTop = element.scrollHeight; });
+    await settleRender(page);
+    expect(await scroller.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
+    const chromeAfter = {
+      header: await dialog.locator('#app-settings-title').boundingBox(),
+      nav: await dialog.getByRole('tablist').boundingBox(),
+      scroller: await scroller.boundingBox(),
+    };
+    for (const part of ['header', 'nav', 'scroller'] as const) {
+      expect(chromeAfter[part], `${part} bounds`).not.toBeNull();
+      for (const edge of ['x', 'y', 'width', 'height'] as const) {
+        expect(
+          Math.abs(chromeAfter[part]![edge] - chromeBefore[part]![edge]),
+          `${part}.${edge} moved while the pane scrolled`,
+        ).toBeLessThanOrEqual(0.5);
+      }
+    }
+    await diagnostics.assertHealthy();
+  });
+}
+
 test('probe matrix navigates every registered destination through the command palette', async ({ page }) => {
   const diagnostics = await openMockApp(page);
   await page.locator('#mesh-item-name-1').click();
