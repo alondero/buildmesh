@@ -31,11 +31,21 @@ pub(crate) fn last_known_key(login_id: &str) -> String {
     format!("{LOGIN_PROVIDER}@{login_id}")
 }
 
+pub(crate) fn row_key(row: &ProviderMeters) -> String {
+    match &row.login {
+        Some(login) if login.id != crate::preferences::harness_logins::DEFAULT_LOGIN_ID => {
+            last_known_key(&login.id)
+        }
+        _ => row.provider.clone(),
+    }
+}
+
 /// One additional login's fetch result, as the command collected it.
 pub(crate) struct LoginReading {
     pub login: MeterLogin,
     pub outcome: UsageOutcome,
     pub usage: ProviderUsage,
+    pub read_at: i64,
 }
 
 /// The row for one additional login, or `None` when it has nothing to show.
@@ -57,6 +67,8 @@ pub(crate) fn login_row(
         usage: Some(usage),
         cached_at,
         login: Some(reading.login.clone()),
+        history: Vec::new(),
+        read_at: None,
     };
     if reading.outcome.keep(&HashSet::new(), LOGIN_PROVIDER) {
         if reading.outcome.is_transient() {

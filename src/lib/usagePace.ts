@@ -22,6 +22,7 @@ import type { UsageAmount, UsageWindow } from './tauri';
 
 const HOUR_MS = 3600_000;
 const DAY_MS = 24 * HOUR_MS;
+export const MONTH_MS = 30 * DAY_MS;
 
 type WindowPeriod = Pick<UsageWindow, 'label' | 'resetsAt'>;
 type AmountPeriod = Pick<UsageAmount, 'resetsAt'>;

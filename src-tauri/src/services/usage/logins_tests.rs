@@ -32,6 +32,7 @@ fn reading(id: &str, outcome: UsageOutcome) -> LoginReading {
         login: meter_login(id, id),
         outcome,
         usage,
+        read_at: 0,
     }
 }
 
@@ -56,6 +57,8 @@ fn row(provider: &str, login: Option<MeterLogin>) -> ProviderMeters {
         usage: Some(usage(1.0)),
         cached_at: None,
         login,
+        history: Vec::new(),
+        read_at: None,
     }
 }
 

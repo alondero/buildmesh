@@ -19,7 +19,7 @@
 //! would miss. Provider id also matches the row granularity the Usage tab
 //! renders. See ADR-0037.
 
-use super::types::ProviderUsage;
+use super::types::{ProviderUsage, UsageMeter, UsageSample};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::io::Write;
@@ -30,6 +30,10 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 /// How long a remembered reading stays usable as a fallback. Measured from the
 /// last successful fetch, so a provider polled daily never expires.
 pub(crate) const LAST_KNOWN_TTL: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+
+const HISTORY_TTL_SECS: i64 = 48 * 60 * 60;
+
+const HISTORY_SPACING_SECS: i64 = 5 * 60;
 
 /// Cache file name, alongside `preferences.json` in the app data dir.
 const CACHE_FILE: &str = "usage_last_known.json";
@@ -51,6 +55,8 @@ struct Entry {
     #[serde(rename = "cachedAt")]
     cached_at: i64,
     usage: ProviderUsage,
+    #[serde(default)]
+    history: Vec<UsageSample>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -121,11 +127,11 @@ impl UsageLastKnownCache {
 
     /// Remember the readings this round actually fetched. Best-effort: a write
     /// failure is logged and dropped — the live result is unaffected.
-    pub(crate) fn record_many(&self, readings: &[(String, ProviderUsage)]) {
-        let usable: Vec<(&str, &ProviderUsage)> = readings
+    pub(crate) fn record_readings(&self, readings: &[(String, ProviderUsage, i64)]) {
+        let usable: Vec<_> = readings
             .iter()
-            .filter(|(_, usage)| is_worth_remembering(usage))
-            .map(|(provider, usage)| (provider.as_str(), usage))
+            .filter(|(_, usage, _)| is_worth_remembering(usage))
+            .map(|(provider, usage, read_at)| (provider.as_str(), usage, *read_at))
             .collect();
         if usable.is_empty() {
             return;
@@ -137,14 +143,27 @@ impl UsageLastKnownCache {
         let mut state = self.0.state.lock().unwrap_or_else(|p| p.into_inner());
         Self::ensure_loaded(&mut state, dir.as_deref(), now);
         prune(&mut state.entries, now);
-        for (provider, usage) in usable {
+        let mut changed = false;
+        for (provider, usage, read_at) in usable {
+            let mut history = match state.entries.get_mut(provider) {
+                Some(entry) if (read_at..=now).contains(&entry.cached_at) => continue,
+                Some(entry) => std::mem::take(&mut entry.history),
+                None => Vec::new(),
+            };
+            retain_recent(&mut history, now);
+            append_samples(&mut history, usage, read_at);
+            changed = true;
             state.entries.insert(
                 provider.to_string(),
                 Entry {
-                    cached_at: now,
+                    cached_at: read_at,
                     usage: usage.clone(),
+                    history,
                 },
             );
+        }
+        if !changed {
+            return;
         }
         // Held across the write: two concurrent commands must not race a
         // read-modify-write and clobber each other's entry.
@@ -179,6 +198,22 @@ impl UsageLastKnownCache {
             .collect()
     }
 
+    pub(crate) fn history(&self) -> HashMap<String, Vec<UsageSample>> {
+        let now = (self.0.now_fn)();
+        let dir = (self.0.dir_fn)();
+        let mut state = self.0.state.lock().unwrap_or_else(|p| p.into_inner());
+        Self::ensure_loaded(&mut state, dir.as_deref(), now);
+        state
+            .entries
+            .iter()
+            .map(|(key, entry)| {
+                let mut samples = entry.history.clone();
+                retain_recent(&mut samples, now);
+                (key.clone(), samples)
+            })
+            .collect()
+    }
+
     fn ensure_loaded(state: &mut State, dir: Option<&Path>, now: i64) {
         if state.loaded && state.loaded_dir.as_deref() == dir {
             return;
@@ -204,6 +239,53 @@ fn is_worth_remembering(usage: &ProviderUsage) -> bool {
     usage.logged_in
         && usage.error.is_none()
         && (!usage.windows.is_empty() || usage.balance.is_some() || !usage.meters.is_empty())
+}
+
+fn retain_recent(samples: &mut Vec<UsageSample>, now: i64) {
+    samples.retain(|s| s.at >= now - HISTORY_TTL_SECS && s.at <= now);
+}
+
+fn append_samples(history: &mut Vec<UsageSample>, usage: &ProviderUsage, read_at: i64) {
+    let windows = usage
+        .windows
+        .iter()
+        .map(|w| (w.label.clone(), w.used_percent, w.resets_at.clone()));
+    let meters = usage
+        .meters
+        .iter()
+        .enumerate()
+        .filter_map(|(i, m)| match m {
+            UsageMeter::Metered { amount } | UsageMeter::NoIndividualLimit { amount } => Some((
+                format!("meter:{i}"),
+                amount.used_percent,
+                amount.resets_at.clone(),
+            )),
+            UsageMeter::Unlimited
+            | UsageMeter::ManagedExternally { .. }
+            | UsageMeter::Unavailable => None,
+        });
+    for (meter, used_percent, resets_at) in windows.chain(meters) {
+        let Some(used_percent) = used_percent else {
+            continue;
+        };
+        let mut earlier = history
+            .iter()
+            .enumerate()
+            .rev()
+            .filter(|(_, s)| s.meter == meter)
+            .map(|(index, s)| (index, s.at));
+        if let (Some((last, last_at)), Some((_, before_at))) = (earlier.next(), earlier.next()) {
+            if last_at - before_at < HISTORY_SPACING_SECS {
+                history.remove(last);
+            }
+        }
+        history.push(UsageSample {
+            meter,
+            at: read_at,
+            used_percent,
+            resets_at,
+        });
+    }
 }
 
 fn prune(entries: &mut HashMap<String, Entry>, now: i64) {
@@ -258,6 +340,10 @@ pub(crate) fn now_epoch_secs() -> i64 {
         .map(|d| d.as_secs() as i64)
         .unwrap_or(0)
 }
+
+#[cfg(test)]
+#[path = "last_known_history_tests.rs"]
+mod history_tests;
 
 #[cfg(test)]
 mod tests {

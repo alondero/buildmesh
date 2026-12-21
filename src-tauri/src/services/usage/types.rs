@@ -175,6 +175,23 @@ pub struct ProviderMeters {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub login: Option<MeterLogin>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(optional, as = "Option<Vec<UsageSample>>")]
+    pub history: Vec<UsageSample>,
+    #[serde(default, rename = "readAt", skip_serializing_if = "Option::is_none")]
+    #[ts(optional, rename = "readAt", as = "Option<i32>")]
+    pub read_at: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "UsageSample.ts")]
+pub struct UsageSample {
+    pub meter: String,
+    #[ts(as = "i32")]
+    pub at: i64,
+    pub used_percent: f64,
+    pub resets_at: Option<String>,
 }
 
 /// Which Harness Login a [`ProviderMeters`] row reads.

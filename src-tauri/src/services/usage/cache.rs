@@ -21,7 +21,7 @@ struct CacheKey {
     identity: UsageIdentityFingerprint,
 }
 
-type Cache = HashMap<CacheKey, (Instant, ProviderUsage)>;
+type Cache = HashMap<CacheKey, (Instant, i64, ProviderUsage)>;
 
 // ── Miss coalescing (issue #2021) ────────────────────────────────────────
 //
@@ -228,15 +228,15 @@ impl UsageCache {
         &self,
         provider: &str,
         identity: &UsageIdentityFingerprint,
-    ) -> Option<ProviderUsage> {
+    ) -> Option<(ProviderUsage, i64)> {
         let guard = self.entries.lock().unwrap();
         let key = CacheKey {
             provider: provider.to_string(),
             identity: identity.clone(),
         };
-        guard.get(&key).and_then(|(instant, usage)| {
+        guard.get(&key).and_then(|(instant, read_at, usage)| {
             if instant.elapsed() < CACHE_TTL {
-                Some(usage.clone())
+                Some((usage.clone(), *read_at))
             } else {
                 None
             }
@@ -248,6 +248,7 @@ impl UsageCache {
         provider: &str,
         identity: UsageIdentityFingerprint,
         usage: ProviderUsage,
+        read_at: i64,
     ) {
         let mut guard = self.entries.lock().unwrap();
         guard.insert(
@@ -255,7 +256,7 @@ impl UsageCache {
                 provider: provider.to_string(),
                 identity,
             },
-            (Instant::now(), usage),
+            (Instant::now(), read_at, usage),
         );
     }
 

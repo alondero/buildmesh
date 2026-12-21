@@ -104,3 +104,5 @@ Use the next numeric filename and include:
 - [0078: Information is placed by attention tier, for a person on the loop](0078-attention-tiers-for-a-human-on-the-loop.md)
 
 - [0079: The sidebar mesh header is one line, with one colour pill for recolour and reorder](0079-sidebar-mesh-header-is-one-line.md)
+
+- [0080: Usage burn rate comes from readings already taken](0080-usage-burn-rate-from-readings-already-taken.md)
