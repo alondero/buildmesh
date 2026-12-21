@@ -140,6 +140,68 @@ describe('browser tabs', () => {
     expect(order.at(-1)).toBe('shown');
   });
 
+  it('returns to the working address when a navigation is refused', async () => {
+    navigateBrowserTab(1, 'https://example.com/');
+    await settle();
+    useBrowserStore.getState().patch(1, { title: 'Example' });
+    stream.notify = null;
+    const stop = startBrowserTabs();
+    stream.notify!(update({ url: 'https://example.com/', title: 'Example', loading: false }));
+    api.navigateBrowser.mockRejectedValueOnce(new Error('refused'));
+    navigateBrowserTab(1, 'https://broken.example/');
+    await settle();
+    expect(useBrowserStore.getState().tabs[1]).toMatchObject({
+      url: 'https://example.com/', title: 'Example', loading: false,
+    });
+    expect(useBrowserStore.getState().tabs[1].error).toContain('refused');
+    expect(JSON.parse(localStorage.getItem('buildmesh.node-browsers')!)).toEqual({ 1: 'https://example.com/' });
+    stop();
+  });
+
+  it('still reports a refusal after a late update from the old page', async () => {
+    const stop = startBrowserTabs();
+    navigateBrowserTab(1, 'https://example.com/');
+    await settle();
+    let refuse!: (error: Error) => void;
+    api.navigateBrowser.mockImplementationOnce(() => new Promise<void>((_, reject) => { refuse = reject; }));
+    navigateBrowserTab(1, 'https://broken.example/');
+    await settle();
+    stream.notify!(update({ url: 'https://example.com/', title: 'Example' }));
+    refuse(new Error('refused'));
+    await settle();
+    expect(useBrowserStore.getState().tabs[1]).toMatchObject({ url: 'https://example.com/', title: 'Example' });
+    expect(useBrowserStore.getState().tabs[1].error).toContain('refused');
+    stop();
+  });
+
+  it('returns to the last address that opened when requests overlap', async () => {
+    navigateBrowserTab(1, 'https://example.com/a');
+    navigateBrowserTab(1, 'https://example.com/b');
+    api.navigateBrowser.mockResolvedValueOnce(undefined).mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error('refused'));
+    navigateBrowserTab(1, 'https://broken.example/');
+    await settle();
+    expect(useBrowserStore.getState().tabs[1].url).toBe('https://example.com/b');
+  });
+
+  it('ignores a refused navigation once a newer one was requested', async () => {
+    navigateBrowserTab(1, 'https://example.com/');
+    await settle();
+    api.navigateBrowser.mockRejectedValueOnce(new Error('refused'));
+    navigateBrowserTab(1, 'https://broken.example/');
+    navigateBrowserTab(1, 'https://example.com/newer');
+    await settle();
+    expect(useBrowserStore.getState().tabs[1]).toMatchObject({ url: 'https://example.com/newer', error: null });
+  });
+
+  it('keeps a link setting chosen while preferences were loading', async () => {
+    const stop = startBrowserTabs();
+    useBrowserStore.getState().setLinkTarget('system');
+    await settle();
+    expect(useBrowserStore.getState().linkTarget).toBe('system');
+    stop();
+  });
+
   it('reports a page that could not be created', async () => {
     api.showBrowser.mockRejectedValueOnce(new Error('no webview'));
     navigateBrowserTab(1, 'https://example.com/');

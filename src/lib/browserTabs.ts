@@ -2,7 +2,7 @@ import type { BrowserAction } from '../types/generated/BrowserAction';
 import type { BrowserBounds } from '../types/generated/BrowserBounds';
 import type { BrowserUpdate } from '../types/generated/BrowserUpdate';
 import { useAgentNodeStore } from '../stores/agentNodeStore';
-import { useBrowserStore } from '../stores/browserStore';
+import { useBrowserStore, type BrowserTab } from '../stores/browserStore';
 import { useNodeActivityStore } from '../stores/nodeActivityStore';
 import { useUIStore } from '../stores/uiStore';
 import { formatError } from './errorUtils';
@@ -13,6 +13,8 @@ import * as api from './tauri/browser';
 import { getAppPreferences } from './tauri/preferences';
 
 const placements = new Map<number, { bounds: BrowserBounds | null; windowSize: string }>();
+const settledTabs = new Map<number, Pick<BrowserTab, 'url' | 'title'>>();
+const navigations = new Map<number, symbol>();
 const queuedPlacements = new Set<number>();
 let nodesLoaded = false;
 let queue: Promise<void> = Promise.resolve();
@@ -51,10 +53,26 @@ export function placeBrowser(nodeId: number, bounds: BrowserBounds | null): void
 }
 
 export function navigateBrowserTab(nodeId: number, url: string): void {
-  const wasBlank = !useBrowserStore.getState().tabs[nodeId]?.url;
+  const previous = useBrowserStore.getState().tabs[nodeId];
+  if (previous?.url && !settledTabs.has(nodeId)) settledTabs.set(nodeId, previous);
   useBrowserStore.getState().put(nodeId, url);
-  if (wasBlank) placements.delete(nodeId);
-  if (url !== '') void enqueue(nodeId, () => api.navigateBrowser(nodeId, url));
+  if (!previous?.url) placements.delete(nodeId);
+  const navigation = Symbol();
+  navigations.set(nodeId, navigation);
+  if (url === '') return;
+  void enqueue(nodeId, async () => {
+    try {
+      await api.navigateBrowser(nodeId, url);
+    } catch (error) {
+      const settled = settledTabs.get(nodeId);
+      if (navigations.get(nodeId) !== navigation) return;
+      if (settled) useBrowserStore.getState().patch(nodeId, { url: settled.url, title: settled.title });
+      throw error;
+    }
+    if (navigations.has(nodeId) && settledTabs.get(nodeId)?.url !== url) {
+      settledTabs.set(nodeId, { url, title: '' });
+    }
+  });
 }
 
 export function runBrowserAction(nodeId: number, action: BrowserAction): void {
@@ -77,6 +95,8 @@ function release(nodeIds: readonly number[]): void {
   useBrowserStore.getState().remove(nodeIds);
   for (const id of nodeIds) {
     placements.delete(id);
+    settledTabs.delete(id);
+    navigations.delete(id);
     queuedPlacements.delete(id);
     void enqueue(null, () => api.closeBrowser(id));
   }
@@ -106,6 +126,8 @@ function applyUpdate(update: BrowserUpdate): void {
     ...(update.title !== null ? { title: update.title } : {}),
     ...(update.loading !== null ? { loading: update.loading } : {}),
   });
+  const tab = useBrowserStore.getState().tabs[update.node_id];
+  if (tab && update.url === tab.url) settledTabs.set(update.node_id, tab);
 }
 
 function openPreferredLink(url: string, sourceNodeId?: number): boolean {
@@ -116,7 +138,9 @@ function openPreferredLink(url: string, sourceNodeId?: number): boolean {
 
 export function startBrowserTabs(): () => void {
   void enqueue(null, () => api.closeBrowser(null));
+  const { linkTargetRevision } = useBrowserStore.getState();
   void getAppPreferences().then((preferences) => {
+    if (useBrowserStore.getState().linkTargetRevision !== linkTargetRevision) return;
     if (preferences?.link_target) useBrowserStore.getState().setLinkTarget(preferences.link_target);
   }).catch(() => undefined);
   const unregister = registerLinkOpener(openPreferredLink);

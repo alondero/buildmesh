@@ -1,5 +1,5 @@
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::rc::Rc;
 
@@ -41,12 +41,65 @@ pub struct BrowserUpdate {
 
 const KEEP_PAGE_OPEN_SCRIPT: &str = "Object.defineProperty(window,'close',{value(){}});";
 
+#[derive(Default)]
+struct FileAccess {
+    expected: bool,
+    opened: HashSet<String>,
+}
+
 thread_local! {
     static BROWSERS: RefCell<HashMap<i64, Rc<WebView>>> = RefCell::new(HashMap::new());
+    static FILES: RefCell<HashMap<i64, FileAccess>> = RefCell::new(HashMap::new());
 }
 
 pub fn is_page_url(url: &str) -> bool {
     Url::parse(url).is_ok_and(|url| matches!(url.scheme(), "http" | "https" | "file"))
+}
+
+fn file_key(url: &str) -> Option<String> {
+    let mut url = Url::parse(url).ok().filter(|url| url.scheme() == "file")?;
+    url.set_fragment(None);
+    url.set_query(None);
+    Some(url.to_string())
+}
+
+fn expect_file(node_id: i64, url: &str) {
+    let expected = file_key(url).is_some();
+    FILES.with(|files| files.borrow_mut().entry(node_id).or_default().expected = expected);
+}
+
+fn cancel_expected_file(node_id: i64) {
+    FILES.with(|files| {
+        if let Some(access) = files.borrow_mut().get_mut(&node_id) {
+            access.expected = false;
+        }
+    });
+}
+
+fn page_url(node_id: i64) -> Option<String> {
+    let browser = find(node_id)?;
+    browser
+        .url()
+        .inspect_err(|error| tracing::warn!("browser: could not read the page address: {error}"))
+        .ok()
+}
+
+fn allow_navigation(node_id: i64, current: Option<&str>, url: &str) -> bool {
+    let Some(key) = file_key(url) else {
+        return may_navigate(url);
+    };
+    FILES.with(|files| {
+        let mut files = files.borrow_mut();
+        let access = files.entry(node_id).or_default();
+        let expected = std::mem::take(&mut access.expected);
+        let allowed = expected || access.opened.contains(&key) || may_open_from(current, url);
+        if allowed {
+            access.opened.insert(key);
+        } else {
+            tracing::warn!("browser: a web page was not allowed to open a file");
+        }
+        allowed
+    })
 }
 
 fn may_open_from(opener: Option<&str>, url: &str) -> bool {
@@ -139,10 +192,11 @@ fn create(
         .with_hotkeys_zoom(true)
         .with_back_forward_navigation_gestures(true)
         .with_background_color((255, 255, 255, 255))
-        .with_navigation_handler(|url| may_navigate(&url))
+        .with_navigation_handler(move |url| {
+            allow_navigation(node_id, page_url(node_id).as_deref(), &url)
+        })
         .with_new_window_req_handler(move |url, _features| {
-            let opener = find(node_id).and_then(|browser| browser.url().ok());
-            if may_open_from(opener.as_deref(), &url) {
+            if may_open_from(page_url(node_id).as_deref(), &url) {
                 emit(
                     &popup_app,
                     BrowserUpdate {
@@ -159,7 +213,7 @@ fn create(
                 &title_app,
                 BrowserUpdate {
                     node_id,
-                    url: find(node_id).and_then(|browser| browser.url().ok()),
+                    url: page_url(node_id),
                     title: Some(title),
                     ..Default::default()
                 },
@@ -209,7 +263,9 @@ pub async fn show(
             .app_local_data_dir()
             .map_err(|error| error.to_string())?
             .join("browser");
-        let browser = create(app, node_id, &url, bounds, data_dir)?;
+        expect_file(node_id, &url);
+        let browser = create(app, node_id, &url, bounds, data_dir)
+            .inspect_err(|_| cancel_expected_file(node_id))?;
         BROWSERS.with(|browsers| browsers.borrow_mut().insert(node_id, Rc::new(browser)));
         Ok(())
     })
@@ -247,7 +303,13 @@ pub async fn navigate(app: &AppHandle, node_id: i64, url: String) -> Result<(), 
         return Err(format!("Buildmesh cannot open this address: {url}"));
     }
     on_main(app, move |_| match find(node_id) {
-        Some(browser) => browser.load_url(&url).map_err(|error| error.to_string()),
+        Some(browser) => {
+            expect_file(node_id, &url);
+            browser.load_url(&url).map_err(|error| {
+                cancel_expected_file(node_id);
+                error.to_string()
+            })
+        }
         None => Ok(()),
     })
     .await
@@ -270,9 +332,7 @@ pub async fn act(app: &AppHandle, node_id: i64, action: BrowserAction) -> Result
 
 pub async fn current_url(app: &AppHandle, node_id: i64) -> Result<Option<String>, String> {
     on_main(app, move |_| {
-        Ok(find(node_id)
-            .and_then(|browser| browser.url().ok())
-            .filter(|url| is_page_url(url)))
+        Ok(page_url(node_id).filter(|url| is_page_url(url)))
     })
     .await
 }
@@ -285,6 +345,12 @@ pub async fn close(app: &AppHandle, node_id: Option<i64>) -> Result<(), String> 
                 Some(id) => browsers.remove(&id).into_iter().collect(),
                 None => browsers.drain().map(|(_, browser)| browser).collect(),
             }
+        });
+        FILES.with(|files| match node_id {
+            Some(id) => {
+                files.borrow_mut().remove(&id);
+            }
+            None => files.borrow_mut().clear(),
         });
         if closed.is_empty() {
             return Ok(());

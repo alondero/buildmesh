@@ -357,6 +357,8 @@ export function buildDefaultFixtures() {
     navigate_browser: null,
     browser_action: null,
     close_browser: null,
+    open_browser_externally: null,
+    resolve_browser_url: 'https://example.com/',
     get_app_preferences: {
       companion: { launch_configuration: null, spawn_limit: 1 },
       default_provider: 'anthropic', reviewer_provider: null,

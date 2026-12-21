@@ -35,6 +35,7 @@ function saveTabs(tabs: BrowserTabs) {
 export const useBrowserStore = create<{
   tabs: BrowserTabs;
   linkTarget: LinkTarget;
+  linkTargetRevision: number;
   setLinkTarget: (target: LinkTarget) => void;
   put: (nodeId: number, url: string) => void;
   patch: (nodeId: number, patch: Partial<BrowserTab>) => void;
@@ -42,7 +43,8 @@ export const useBrowserStore = create<{
 }>((set, get) => ({
   tabs: loadTabs(),
   linkTarget: 'system',
-  setLinkTarget: (linkTarget) => set({ linkTarget }),
+  linkTargetRevision: 0,
+  setLinkTarget: (linkTarget) => set(s => ({ linkTarget, linkTargetRevision: s.linkTargetRevision + 1 })),
   put: (nodeId, url) => {
     set(s => ({ tabs: { ...s.tabs, [nodeId]: { ...blankTab(url), loading: url !== '' } } }));
     saveTabs(get().tabs);

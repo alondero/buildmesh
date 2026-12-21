@@ -35,8 +35,9 @@ WKWebView. No browser engine is added to the installer.
 - **Pages get browser defaults, not app defaults.** No clipboard permission is
   granted in advance, media does not start by itself, and SmartScreen stays on
   for WebView2. `window.close()` does nothing, because it would leave the tab
-  without a page. Only a `file:` page can open another `file:` page in a new
-  window.
+  without a page. A `file:` page opens only from Buildmesh or from
+  another `file:` page, or when the tab already opened that file, so that
+  Back works.
 - **Recognised sign-in links stay in the system browser**, where the person is
   already signed in. Links count when their path or query looks like OAuth or
   a device-code page.
