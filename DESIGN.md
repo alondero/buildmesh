@@ -948,45 +948,53 @@ contract as the rest of the app rather than a chat product's palette:
 ### Relay
 
 Relay is the fleet view: one column beside the Mesh sidebar, holding the
-Needs You and stalled lines, the overview, the stream and the composer. The
-sidebar is the only Mesh list; Relay does not draw a second one. The stream is
-drawn by the Mesh Channel's row components (`ChatRow`), so a pull request, a
-question and a status look the same in both places; Relay does not get a
-palette of its own. The Probe panel opens beside Relay as it does beside the
-workspace.
+Needs You and stalled lines, the working count, the timeline and the composer.
+The sidebar is the only Mesh list. Finished work appears only in the timeline; an
+open question is also pinned above it, with its actions, until it is answered.
+The Probe panel opens beside Relay as it does beside the workspace.
 
 - **The title bar cue is a count, nothing else.** The Shell Mode switch is one
   **Relay** toggle from 1200px, and an icon toggle below that (widths scale with the
   interface text size, like the other title bar tiers). When nodes are waiting it shows one amber
   number beside **Relay**; when none are, it shows nothing. No dot, pulse or
   second colour for stalled nodes.
-- **Amber means waiting on you.** A Needs You line uses the amber wash from
-  the Channel's question card, and an open question or a paused Circuit Run in
-  the stream has the same amber border. An answered question keeps its place
-  as the Channel's settled question card: neutral border, the label **asked**,
-  answers as plain text.
+- **Amber means waiting on you, with one glyph.** Everything that waits on the
+  person carries the `awaiting_input` status glyph in amber, the mark the
+  sidebar draws for the same node: the Needs You line, and the timeline row on
+  an amber wash. No other Relay event uses that glyph, including a finished run,
+  whose `ready` status shares the shape in the sidebar. Once answered, the row
+  keeps its place with a neutral tick.
+- **An icon names the event, not the node.** Every timeline row has one icon in
+  one column, from `RelayIcon`: waiting, answered, failed, merged, Circuit,
+  update, from you, Companion. Amber and red are the only status colours for
+  attention; merged is green, and the rest are neutral. There are no initials or
+  Mesh colour blocks.
+- **One row shape.** Time, icon, `mesh / node`, then what happened in words that
+  read without the icon (**Merged**, **Needs you:**, **Stopped:**). The source is
+  a fixed column when Relay is wide and sits above the text when it is narrow.
+- **Names are links; numbers are not names.** Mesh and node names open what they
+  name wherever Relay draws them. A Circuit Run is described by its Circuit, its
+  work and its outcome; its number appears only in a tooltip.
+- **Long text is cut to two lines.** Selecting it opens the message in place, and
+  **Full messages** opens all of them.
 - **Stalled is neutral.** A stalled line has a neutral border and a text label
   (**Quiet** or **Error loop**). It is not red: nothing has failed yet.
 - **Urgent lines are one line.** Each Needs You or stalled entry is a single
-  wrapping row: label, chip, the text cut to fit with the whole of it in the
-  tooltip, then its actions. The pinned area takes at most half the height of
+  wrapping row: name, chip, the text cut to fit with the whole of it in the
+  tooltip, then its actions. The pinned area takes at most 40% of the height of
   the column and scrolls inside it.
-- **The overview is context for the fleet's own surface.** It lists working
-  nodes and Circuit Runs with the shared status glyph, what each is doing and
-  for how long, and the pull requests merged in the last 24 hours grouped by
-  the `feat` and `fix` title prefixes. It is drawn only when it has rows, has
-  no uppercase headers, and folds to its counts.
+- **Working is a count.** Working is the normal state, so at rest it is one
+  line. Opened, it lists each node and Circuit Run with its last report and for
+  how long.
 - **Every row says where it came from.** Cards and rows are labelled
   `mesh / node` in text. The Mesh colour may tint the label's rail but never
   carries the identity alone.
-- **Direction is shape.** What the user sent is indented from the left; what
-  arrives has a left rule. Neither uses a status colour.
 - **Answers draft, they do not send.** An offered answer and **Ask Companion to
   diagnose** fill the composer. The hint under the composer always names the
   destination before the user presses Send.
 - **Nothing empty is drawn.** A Needs You line and a stalled line differ by
   shape and chip, not by a header. A group appears only when it has rows, and
-  a zero count is left out of the overview's summary. The composer's
+  there is no working line when nothing works. The composer's
   destination line appears once there is a draft. The empty stream is one
   short explanation.
 - **Zoom follows what is on screen.** The title bar Zoom control sizes

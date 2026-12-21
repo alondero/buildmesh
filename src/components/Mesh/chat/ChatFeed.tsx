@@ -27,15 +27,20 @@ export interface ChatFeedContext {
   onReply: (nodeId: number) => void;
   onAnswer: (message: RoomMessage, choice: string) => void;
   decisions: ActionDecisions;
-  circuitsName?: string;
 }
 
 export type RowKind = 'activity' | 'pr' | 'question' | 'action' | 'message';
 
+const RUN_OUTCOME: Record<string, string> = {
+  completed: 'finished',
+  failed: 'failed',
+  cancelled: 'was cancelled',
+  paused: 'is paused and waiting for you',
+};
+
 export function circuitRunSummary(circuit: NonNullable<RoomMessage['circuit']>): string {
   return [
-    `Run #${circuit.runId} ${circuit.state}`,
-    circuit.name,
+    `${circuit.name} ${RUN_OUTCOME[circuit.state] ?? circuit.state}`,
     circuit.subject,
     circuit.lastStep && `stopped at ${circuit.lastStep.replace(/_/g, ' ')}`,
     circuit.durationMs !== undefined && `ran ${formatElapsed(circuit.durationMs)}`,
@@ -189,8 +194,8 @@ function ActivityRow({ message, context }: { message: RoomMessage; context: Chat
     : getStatusConfig(message.status ?? message.id.split('/').pop());
   return <article className="flex min-w-0 items-center gap-2 py-0.5 pl-[38px] text-meta text-text-secondary">
     <svg aria-hidden viewBox="0 0 24 24" className="h-5 w-5 shrink-0"><StatusGlyphCore shape={status.glyph} className={status.color.replace(/\s*animate-\S+/g, '')} /></svg>
-    {circuit ? <strong className="shrink-0 text-meta font-medium text-text-primary">{context.circuitsName ?? 'Circuits'}</strong> : <Author message={message} context={context} quiet />}
-    <span className="min-w-0 truncate" title={circuit ? circuitRunSummary(circuit) : message.text}>{circuit ? circuitRunSummary(circuit) : message.text.split('\n')[0]}</span>
+    {circuit ? <strong className="shrink-0 text-meta font-medium text-text-primary">Circuits</strong> : <Author message={message} context={context} quiet />}
+    <span className="min-w-0 truncate" title={circuit ? `${circuitRunSummary(circuit)} (run #${circuit.runId})` : message.text}>{circuit ? circuitRunSummary(circuit) : message.text.split('\n')[0]}</span>
     <Time at={message.at} />
   </article>;
 }
@@ -262,7 +267,7 @@ export function Divider({ children, strong }: { children: ReactNode; strong?: bo
   </div>;
 }
 
-export function ChatRow({ message, kind = rowKind(message), grouped = false, replyQuestion, context }: {
+function ChatRow({ message, kind = rowKind(message), grouped = false, replyQuestion, context }: {
   message: RoomMessage; kind?: RowKind; grouped?: boolean; replyQuestion?: RoomMessage; context: ChatFeedContext;
 }) {
   if (kind === 'activity') return <ActivityRow message={message} context={context} />;

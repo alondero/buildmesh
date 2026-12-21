@@ -136,6 +136,7 @@ fn glance(node_id: i64, last: Option<&str>, after_prompt: bool, updated_at: i64)
             activity: Vec::new(),
             tool_calls_since_prompt: 0,
             updated_at_ms: Some(updated_at),
+            said: Vec::new(),
         }),
         transcript_unavailable: None,
     }
@@ -741,10 +742,7 @@ fn a_finished_circuit_run_is_reported_once_and_a_running_or_old_one_is_not() {
         .unwrap();
     assert_eq!(reported.author, "Circuits");
     assert_eq!(reported.kind, RoomMessageKind::System);
-    assert_eq!(
-        reported.text,
-        format!("Circuit run #{done} completed: Issue loop")
-    );
+    assert_eq!(reported.text, "Issue loop finished");
     assert_eq!(reported.circuit.unwrap().name, "Issue loop");
 }
 
@@ -784,7 +782,7 @@ fn a_cancelled_circuit_run_names_its_work_the_step_it_stopped_at_and_how_long_it
     let reported = room(mesh.id).pop().unwrap();
     assert_eq!(
         reported.text,
-        format!("Circuit run #{run} cancelled: Implementation — Fix the login parser")
+        "Implementation was cancelled: Fix the login parser"
     );
     let circuit = reported.circuit.unwrap();
     assert_eq!(circuit.subject.as_deref(), Some("Fix the login parser"));
@@ -1038,4 +1036,265 @@ fn pull_request_feeds_are_fetched_only_for_live_nodes_and_open_cards() {
 
     assert_eq!(github_sweep_scope(&nodes, &[3, 9]), [1, 3, 9]);
     assert_eq!(github_sweep_scope(&nodes[1..], &[]), Vec::<i64>::new());
+}
+
+#[test]
+fn a_finished_review_run_names_its_work_after_its_source_node_is_deleted() {
+    let _db = isolated();
+    let mesh = db::create_mesh("room", "C:/room-activity-source").unwrap();
+    let circuit = db::create_autopilot_circuit(mesh.id, "Agent review", "", &graph_json()).unwrap();
+    let run = db::create_circuit_run(
+        circuit.id,
+        mesh.id,
+        "manual:agent:8834:780453a2",
+        r#"{"source.agent_id":"8834","source.name":"fix-login"}"#,
+    )
+    .unwrap();
+    db::set_circuit_run_state(run, "completed").unwrap();
+    let writer = Recorded::default();
+
+    assert!(record_circuit_run(&writer, run, None).unwrap());
+
+    let reported = room(mesh.id).pop().unwrap();
+    assert_eq!(reported.text, "Agent review finished: fix-login");
+    assert_eq!(
+        reported.circuit.unwrap().subject.as_deref(),
+        Some("fix-login")
+    );
+}
+
+#[test]
+fn a_finished_run_prefers_its_nodes_pull_request_title_and_keeps_the_node() {
+    let _db = isolated();
+    let mesh = db::create_mesh("room", "C:/room-activity-run-pr").unwrap();
+    let circuit = db::create_autopilot_circuit(mesh.id, "Agent review", "", &graph_json()).unwrap();
+    let source = seeded_node(mesh.id, "fix-login");
+    let run = db::create_circuit_run(
+        circuit.id,
+        mesh.id,
+        "manual:agent:1:a",
+        &format!(
+            r#"{{"source.agent_id":"{}","source.name":"fix-login"}}"#,
+            source.id
+        ),
+    )
+    .unwrap();
+    db::set_circuit_run_state(run, "completed").unwrap();
+    let writer = Recorded::default();
+    record_open_pull_request(
+        &writer,
+        &source,
+        &open_pull(42, "fix(auth): keep the session", false),
+        1_000,
+    )
+    .unwrap();
+
+    record_circuit_run(&writer, run, None).unwrap();
+
+    let reported = db::room_message(mesh.id, &format!("circuit/{run}/completed"))
+        .unwrap()
+        .unwrap()
+        .circuit
+        .unwrap();
+    assert_eq!(
+        reported.subject.as_deref(),
+        Some("fix(auth): keep the session")
+    );
+    assert_eq!(reported.node_id, Some(source.id));
+    assert_eq!(reported.node_name.as_deref(), Some("fix-login"));
+}
+
+#[test]
+fn a_run_stored_without_its_work_gains_it_once_on_a_later_sweep() {
+    let _db = isolated();
+    let mesh = db::create_mesh("room", "C:/room-activity-upgrade").unwrap();
+    let circuit = db::create_autopilot_circuit(mesh.id, "Agent review", "", &graph_json()).unwrap();
+    let run = db::create_circuit_run(
+        circuit.id,
+        mesh.id,
+        "manual:agent:9:a",
+        r#"{"source.agent_id":"9","source.name":"fix-login"}"#,
+    )
+    .unwrap();
+    db::set_circuit_run_state(run, "completed").unwrap();
+    let mut old = circuit_message(&db::finished_circuit_run(run).unwrap().unwrap(), 1_000);
+    old.text = format!("Circuit run #{run} completed: Agent review");
+    let circuit = old.circuit.as_mut().unwrap();
+    circuit.subject = None;
+    circuit.node_id = None;
+    circuit.node_name = None;
+    db::append_room_message(mesh.id, &old, false, &[]).unwrap();
+    let writer = Recorded::default();
+
+    assert!(record_circuit_run(&writer, run, None).unwrap());
+    assert!(!record_circuit_run(&writer, run, None).unwrap());
+
+    let stored = room(mesh.id);
+    assert_eq!(stored.len(), 1);
+    assert_eq!(stored[0].text, "Agent review finished: fix-login");
+}
+
+#[test]
+fn a_run_with_nothing_to_name_it_is_written_once() {
+    let _db = isolated();
+    let mesh = db::create_mesh("room", "C:/room-activity-nameless").unwrap();
+    let circuit = db::create_autopilot_circuit(mesh.id, "Nightly", "", &graph_json()).unwrap();
+    let run = db::create_circuit_run(circuit.id, mesh.id, "manual:1", "{}").unwrap();
+    db::set_circuit_run_state(run, "failed").unwrap();
+    let writer = Recorded::default();
+
+    assert!(record_circuit_run(&writer, run, None).unwrap());
+    assert!(!record_circuit_run(&writer, run, None).unwrap());
+    assert_eq!(room(mesh.id)[0].text, "Nightly failed");
+}
+
+#[test]
+fn findings_and_longer_messages_are_substantive_and_lead_ins_are_not() {
+    for text in [
+        "I've spotted the issue: the cookie expires early.",
+        "Root cause: two writers share one temporary file.",
+        &"The rerun passed 14 of 15 gates. ".repeat(4),
+    ] {
+        assert!(is_substantive(text), "{text}");
+    }
+    for text in [
+        "",
+        "Found it.",
+        "Running the first parity comparison now.",
+        "Laying the foundation for the new parser module",
+        &format!("{}:", "Converting the slot struct to locals ".repeat(5)),
+    ] {
+        assert!(!is_substantive(text), "{text}");
+    }
+}
+
+fn said(node_id: i64, messages: &[&str], updated_at: i64) -> NodeGlance {
+    let last = messages.last().unwrap();
+    let preview = if last.len() > 600 {
+        format!("{}…", &last[..600])
+    } else {
+        last.to_string()
+    };
+    let mut read = glance(node_id, Some(&preview), true, updated_at);
+    read.transcript.as_mut().unwrap().said = messages.iter().map(|text| text.to_string()).collect();
+    read
+}
+
+fn texts(mesh_id: i64) -> Vec<String> {
+    room(mesh_id)
+        .into_iter()
+        .map(|message| message.text)
+        .collect()
+}
+
+#[test]
+fn substantive_messages_written_between_two_reads_are_recorded_in_order() {
+    let _db = isolated();
+    let mesh = db::create_mesh("room", "C:/room-activity-between").unwrap();
+    let worker = seeded_node(mesh.id, "fix-login");
+    let writer = Recorded::default();
+    let first = "Reading the session code.";
+    let spotted = "I've spotted the issue: the cookie is set in two places.";
+    let filler = "Let me check:";
+    let plan = "Fixed the gateway, and the auth service now reads one expiry.";
+    let last = "Running the tests.";
+
+    record_transcript(&writer, &worker, &said(worker.id, &[first], 60_000), None).unwrap();
+    let read = said(worker.id, &[first, spotted, filler, plan, last], 180_000);
+    assert!(record_transcript(&writer, &worker, &read, None).unwrap());
+    assert!(!record_transcript(&writer, &worker, &read, None).unwrap());
+
+    assert_eq!(texts(mesh.id), [first, spotted, plan, last]);
+    let at: Vec<i64> = room(mesh.id).iter().map(|message| message.at).collect();
+    assert_eq!(at, [60_000, 179_998, 179_999, 180_000]);
+    assert!(room(mesh.id)
+        .iter()
+        .all(|message| message.node_id == Some(worker.id)));
+}
+
+#[test]
+fn one_read_catches_up_on_a_bounded_number_of_messages() {
+    let _db = isolated();
+    let mesh = db::create_mesh("room", "C:/room-activity-bounded").unwrap();
+    let worker = seeded_node(mesh.id, "fix-login");
+    let messages: Vec<String> = (0..20)
+        .map(|index| format!("Found defect number {index} in the parser and noted it."))
+        .collect();
+    let refs: Vec<&str> = messages.iter().map(String::as_str).collect();
+
+    record_transcript(
+        &Recorded::default(),
+        &worker,
+        &said(worker.id, &refs, 60_000),
+        None,
+    )
+    .unwrap();
+
+    assert_eq!(texts(mesh.id), messages[11..]);
+}
+
+#[test]
+fn a_long_message_is_kept_whole_and_not_repeated_after_a_cut_copy() {
+    let _db = isolated();
+    let mesh = db::create_mesh("room", "C:/room-activity-long").unwrap();
+    let worker = seeded_node(mesh.id, "fix-login");
+    let writer = Recorded::default();
+    let report = "All checks pass. ".repeat(80);
+    let report = report.trim();
+    record_transcript(
+        &writer,
+        &worker,
+        &glance(
+            worker.id,
+            Some(&format!("{}…", &report[..600])),
+            true,
+            1_000,
+        ),
+        None,
+    )
+    .unwrap();
+
+    assert!(
+        !record_transcript(&writer, &worker, &said(worker.id, &[report], 2_000), None).unwrap()
+    );
+
+    let next = format!("Second report. {report}");
+    record_transcript(
+        &writer,
+        &worker,
+        &said(worker.id, &[report, &next], 3_000),
+        None,
+    )
+    .unwrap();
+    assert_eq!(texts(mesh.id).last(), Some(&next));
+    assert_eq!(texts(mesh.id).len(), 2);
+}
+
+#[test]
+fn a_run_is_named_for_its_deleted_source_and_not_for_a_surviving_reviewer() {
+    let _db = isolated();
+    let mesh = db::create_mesh("room", "C:/room-activity-reviewer").unwrap();
+    let circuit = db::create_autopilot_circuit(mesh.id, "Agent review", "", &graph_json()).unwrap();
+    let reviewer = seeded_node(mesh.id, "reviewer");
+    let context = r#"{"source.agent_id":"8834","source.name":"fix-login"}"#;
+    let reviewed =
+        db::create_circuit_run(circuit.id, mesh.id, "manual:agent:8834:a", context).unwrap();
+    let issue = db::create_circuit_run(circuit.id, mesh.id, "issue:7:ready", "{}").unwrap();
+    for run in [reviewed, issue] {
+        db::set_circuit_run_state(run, "completed").unwrap();
+        db::write_conn()
+            .execute(
+                "INSERT INTO autopilot_circuit_run_steps
+                     (run_id, node_id, agent_node_id, status, started_at)
+                 VALUES (?1, 'reviewer', ?2, 'completed', '2026-12-14 10:00:05')",
+                [run, reviewer.id],
+            )
+            .unwrap();
+    }
+    let work = |run| db::finished_circuit_run(run).unwrap().unwrap().work;
+
+    assert_eq!(work(reviewed).node_id, Some(8834));
+    assert_eq!(work(reviewed).subject(), Some("fix-login"));
+    assert_eq!(work(issue).node_id, Some(reviewer.id));
+    assert_eq!(work(issue).subject(), Some("reviewer"));
 }

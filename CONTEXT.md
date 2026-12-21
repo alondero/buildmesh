@@ -121,7 +121,7 @@ The title-bar switch between `workspace` (the Mesh sidebar and canvas) and `rela
 _Avoid_: app mode, tab; View Mode (the canvas switch).
 
 **Relay**:
-The cross-Mesh view beside the Mesh sidebar: the **Fleet Rollup** projects live state with no model call (who needs the user, what has stalled, what is being worked on), and the **Relay Stream** carries promoted milestones and direct exchanges, drawn with the **Channel**'s rows.
+The cross-Mesh view beside the Mesh sidebar: the **Fleet Rollup** projects live state with no model call (who needs the user, what has stalled, what is being worked on), and the **Relay Stream** is one timeline of promoted milestones, substantive progress updates and direct exchanges.
 _Avoid_: Fleet Chat, dashboard, inbox, feed.
 
 **Channel** (in full, **Mesh Channel**):

@@ -105,7 +105,10 @@ fn working_lists_running_nodes_and_live_circuit_runs_with_what_they_do_and_since
         name: "Implementation".to_string(),
         state: state.to_string(),
         created_at: "2027-01-15 07:40:00".to_string(),
-        subject: Some("Fix the login parser".to_string()),
+        work: db::CircuitRunWork {
+            title: Some("Fix the login parser".to_string()),
+            ..Default::default()
+        },
         last_step: Some("agent_review".to_string()),
     };
     inputs.live_runs = vec![run(7, "running"), run(8, "paused")];
@@ -167,7 +170,7 @@ fn live_circuit_runs_read_the_work_and_the_latest_step_from_the_ledger() {
 
     assert_eq!(runs.len(), 1);
     assert_eq!(runs[0].run_id, live);
-    assert_eq!(runs[0].subject.as_deref(), Some("Tidy the parser"));
+    assert_eq!(runs[0].work.subject(), Some("Tidy the parser"));
     assert_eq!(runs[0].last_step.as_deref(), Some("implement"));
 }
 
@@ -342,7 +345,13 @@ fn a_paused_circuit_run_is_a_blocked_card_in_the_needs_you_queue() {
         .to_json()
         .unwrap();
     let circuit = db::create_autopilot_circuit(mesh.id, "Issue loop", "", &graph).unwrap();
-    let run_id = db::create_circuit_run(circuit.id, mesh.id, "manual:1", "{}").unwrap();
+    let run_id = db::create_circuit_run(
+        circuit.id,
+        mesh.id,
+        "manual:1",
+        r#"{"issue.title":"Fix the login parser"}"#,
+    )
+    .unwrap();
     db::set_circuit_run_state(run_id, "paused").unwrap();
 
     let rollup = rollup(NOW).unwrap();
@@ -352,7 +361,12 @@ fn a_paused_circuit_run_is_a_blocked_card_in_the_needs_you_queue() {
     assert_eq!(card.key, format!("blocked/run/{run_id}"));
     assert_eq!(card.signal, RollupSignal::Blocked);
     assert_eq!(card.node_id, None);
-    assert_eq!(card.text, "Issue loop is paused and waiting for you");
+    assert_eq!(card.node_name, "Issue loop");
+    assert_eq!(card.run_id, Some(run_id));
+    assert_eq!(
+        card.text,
+        "Paused and waiting for you: Fix the login parser"
+    );
     assert_eq!(
         names(&rollup.active),
         ["api"],
