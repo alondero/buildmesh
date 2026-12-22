@@ -12,6 +12,7 @@ import { getDefaultProvider } from '../../src/lib/tauri/provider';
 import { useAgentNodeStore } from '../../src/stores/agentNodeStore';
 import { useMeshStore } from '../../src/stores/meshStore';
 import { useUIStore } from '../../src/stores/uiStore';
+import { useToastStore } from '../../src/stores/toastStore';
 
 vi.mock('../../src/lib/tauri/preferences', () => ({ listSavedPrompts: vi.fn(), savePrompt: vi.fn(), deleteSavedPrompt: vi.fn() }));
 vi.mock('../../src/lib/tauri/provider', () => ({ getDefaultProvider: vi.fn() }));
@@ -314,6 +315,27 @@ describe('Prompts Probe library', () => {
     vi.mocked(preferences.savePrompt).mockResolvedValue({ ...SAVED, body: 'Updated library instructions' });
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     await waitFor(() => expect(preferences.savePrompt).toHaveBeenLastCalledWith(SAVED.id, SAVED.name, 'Updated library instructions'));
+  });
+
+  it('copies a saved prompt body to the clipboard from its actions menu', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    useToastStore.setState({ toasts: [], notifications: [] });
+    setup();
+    await action('Copy prompt');
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(SAVED.body));
+    expect(useToastStore.getState().toasts.some(toast => toast.message === `Copied “${SAVED.name}” to the clipboard.`)).toBe(true);
+  });
+
+  it('copies a built-in prompt and reports when the clipboard is unavailable', async () => {
+    const writeText = vi.fn().mockRejectedValue(new Error('denied'));
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    useToastStore.setState({ toasts: [], notifications: [] });
+    setup();
+    await action('Copy prompt', ORIENT.name);
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(ORIENT.body));
+    await waitFor(() => expect(useToastStore.getState().toasts.some(toast =>
+      toast.severity === 'error' && toast.message.startsWith(`Couldn't copy “${ORIENT.name}”`))).toBe(true));
   });
 
   it('keeps failed-save drafts and protects them when closing the editor', async () => {
