@@ -122,7 +122,20 @@ val statusTable by tasks.registering(Exec::class) {
     commandLine("node", "scripts/generate-android-status-table.mjs", "--check")
     inputs.files(fileTree(rootProject.file("../src/lib")), rootProject.file("../scripts/generate-android-status-table.mjs"))
 }
-tasks.named("preBuild") { dependsOn(statusTable) }
+val providerMarks by tasks.registering(Exec::class) {
+    workingDir(rootProject.projectDir.parentFile)
+    commandLine("node", "scripts/generate-android-provider-marks.mjs", "--check")
+    inputs.files(
+        rootProject.file("../src/lib/brandRegistry.tsx"),
+        fileTree(rootProject.file("../src/assets/providers")),
+        rootProject.file("../scripts/generate-android-provider-marks.mjs"),
+        rootProject.file("../package-lock.json"),
+        file("src/main/java/dev/buildmesh/remote/ProviderMarkTable.kt"),
+        fileTree("src/main/res") { include("drawable/provider_*", "drawable-nodpi/provider_*") },
+    )
+    outputs.upToDateWhen { true }
+}
+tasks.named("preBuild") { dependsOn(statusTable, providerMarks) }
 
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2025.05.01")

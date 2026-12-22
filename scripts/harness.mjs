@@ -18,24 +18,10 @@ import { recordReview, reviewContext, validateReview, REVIEW_USAGE } from './har
 import { event, git, readJson, saveJson, statePath, taskAt } from './harness-state.mjs';
 import { cargoSeedHint, runWorktreeDeps, WORKTREE_DEPS_USAGE } from './worktree-deps.mjs';
 import { artifactOwnerToken } from './rust-artifact-owner.mjs';
+import { processAlive } from './process-alive.mjs';
 
 const USAGE = 'harness start --spec <json> | update --spec <json> | status | metrics | ' + REVIEW_USAGE + ' | pr-preflight <PR number or URL> [--ci-run <id>] | check [--base <commit>] | verify [--base <commit>] [--full] [--repair] | wait [--max-seconds <n>] | finish | evaluate [--case <id>] | checkpoint | record-rollback --ref <commit> | ' + WORKTREE_DEPS_USAGE;
 const EXIT = { PASS: 0, FAIL: 1, FLAKY: 1, BLOCKED: 2, TIMEOUT: 124 };
-function isZombie(pid) {
-  if (process.platform !== 'linux') return false;
-  try {
-    const stat = readFileSync(`/proc/${pid}/stat`, 'utf8');
-    const state = stat.slice(stat.lastIndexOf(')') + 2).charAt(0);
-    return state === 'Z' || state === 'X' || state === 'x';
-  } catch {
-    return false;
-  }
-}
-function alive(pid) {
-  let exists;
-  try { process.kill(pid, 0); exists = true; } catch (error) { exists = error.code === 'EPERM'; }
-  return exists && !isZombie(pid);
-}
 function lock(root, name = 'lock', action = null) {
   mkdirSync(statePath(root, ''), { recursive: true });
   const path = statePath(root, name);
@@ -46,7 +32,7 @@ function lock(root, name = 'lock', action = null) {
     // is unreadable and therefore cannot be attributed to a dead owner.
     let owner = null;
     try { owner = readJson(path); } catch { owner = null; }
-    if (!owner || typeof owner.pid !== 'number' || alive(owner.pid)) throw new Error(`BLOCKED: another harness operation owns .harness/${name}. If interrupted, inspect its PID before removing the lock.`);
+    if (!owner || typeof owner.pid !== 'number' || processAlive(owner.pid)) throw new Error(`BLOCKED: another harness operation owns .harness/${name}. If interrupted, inspect its PID before removing the lock.`);
     unlinkSync(path);
     try { fd = openSync(path, 'wx'); } catch { throw new Error(`BLOCKED: another harness operation owns .harness/${name}.`); }
     event(root, { type: 'lock-reclaimed', lock: name, pid: owner.pid, startedAt: owner.startedAt ?? null });
@@ -1046,7 +1032,7 @@ export async function waitForVerify(root, { maxMs = 540000, graceMs = 2000, poll
   for (let until = started + graceMs; !held && Date.now() < until; held = readLock()) await sleep(Math.min(200, graceMs));
   let seen = held && typeof held.startedAt === 'string' ? held : null;
   while (held) {
-    if (typeof held.pid === 'number' && !alive(held.pid)) break;
+    if (typeof held.pid === 'number' && !processAlive(held.pid)) break;
     if (Date.now() - started >= maxMs) {
       const receipt = readJson(statePath(root, 'receipt.json'));
       const progress = receipt?.gates.map(row => `${row.id}:${row.outcome}`).join(' ');
@@ -1061,7 +1047,7 @@ export async function waitForVerify(root, { maxMs = 540000, graceMs = 2000, poll
 function runningVerify(root) {
   let held;
   try { held = readJson(statePath(root, 'lock')); } catch { return null; }
-  return held?.action === 'verify' && typeof held.pid === 'number' && alive(held.pid) ? held : null;
+  return held?.action === 'verify' && typeof held.pid === 'number' && processAlive(held.pid) ? held : null;
 }
 function status(root) {
   const task = taskAt(root);

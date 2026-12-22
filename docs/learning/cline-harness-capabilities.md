@@ -226,8 +226,8 @@ splice `--id <id>` into the spawn argv.
   [`services::cline_session::start_capture_poller`](../../src-tauri/src/services/cline_session.rs)
   from
   [`AgentProvider::after_fresh_spawn`](../../src-tauri/src/agent/provider/mod.rs).
-  The poller retries at 400 ms / 800 ms / 1.6 s / 2.5 s / 4 s (≈9.3 s
-  total budget) until a row whose `session_id`'s embedded epoch ms is
+  The poller retries at 400 ms / 800 ms / 1.6 s / 2.5 s / 4 s, then every
+  10 s for about 5 minutes, until a row whose `session_id`'s embedded epoch ms is
   at or after `spawn - 2 s` appears in the SQLite store for the spawn
   `cwd` (round 1 review: Cline's `sessions.started_at` is an ISO 8601
   string, but the freshness gate operates on the epoch ms encoded in
@@ -238,8 +238,8 @@ splice `--id <id>` into the spawn argv.
   `session_<epochms>_<5 or 6 base36>` current, subagent ids excluded), and
   (c) is tagged `interactive = 1` (one-shot prompt runs are excluded —
   they exit immediately per issue #1769).
-- The id is persisted via `db::set_cli_session_id_if_missing`, so a
-  later, more authoritative capture (the on-disk `sessions/<id>/`
+- The id is persisted by `services::identity_capture`, which writes only
+  while the node still has no id and its launch is current, so a later, more authoritative capture (the on-disk `sessions/<id>/`
   fallback, when added) cannot clobber it.
 - The poller cancels if the node leaves the process registry (killed /
   crashed before the TUI flushed) — no zombie writes for a node the
@@ -498,7 +498,7 @@ an unregistered child work id closing never verifies completion.
   PATH, or that `~/.cline` exists, then restart Buildmesh. Detection runs once
   at startup.
 - **`cli_session_id` stays `NULL` after a fresh spawn.** The poller
-  retries for ~9.3 s before giving up. The two most common causes:
+  retries for about 5 minutes before giving up. The two most common causes:
   - The Cline TUI was started without `-i` (a one-shot prompt run) —
     the SQLite row carries `interactive = 0` and is filtered out by
     design. Switch the Spawn Menu entry to **Cline (interactive)**.

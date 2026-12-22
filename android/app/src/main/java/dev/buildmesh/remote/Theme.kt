@@ -63,6 +63,10 @@ interface MeshPalette {
     val green: Color
     val amber: Color
     val red: Color
+    val accentStrong: Color
+    val greenStrong: Color
+    val amberStrong: Color
+    val redStrong: Color
     val attentionRing: Color
     val approveBorder: Color
     val rejectBorder: Color
@@ -91,6 +95,10 @@ object DarkMeshColors : MeshPalette {
     override val green = Color(0xff22c55e)
     override val amber = Color(0xfff59e0b)
     override val red = Color(0xffef4444)
+    override val accentStrong = Color(0xff00d4ff)
+    override val greenStrong = Color(0xff22c55e)
+    override val amberStrong = Color(0xfff59e0b)
+    override val redStrong = Color(0xffef4444)
     override val attentionRing = amber.copy(alpha = 0.40f)
     override val approveBorder = green.copy(alpha = 0.50f)
     override val rejectBorder = red.copy(alpha = 0.50f)
@@ -119,6 +127,10 @@ object LightMeshColors : MeshPalette {
     override val green = Color(0xff16a34a)
     override val amber = Color(0xffd97706)
     override val red = Color(0xffdc2626)
+    override val accentStrong = Color(0xff155e75)
+    override val greenStrong = Color(0xff166534)
+    override val amberStrong = Color(0xff92400e)
+    override val redStrong = Color(0xff991b1b)
     override val attentionRing = amber.copy(alpha = 0.40f)
     override val approveBorder = green.copy(alpha = 0.50f)
     override val rejectBorder = red.copy(alpha = 0.50f)
@@ -149,6 +161,10 @@ object MeshColors {
     val green: Color get() = activePalette.green
     val amber: Color get() = activePalette.amber
     val red: Color get() = activePalette.red
+    val accentStrong: Color get() = activePalette.accentStrong
+    val greenStrong: Color get() = activePalette.greenStrong
+    val amberStrong: Color get() = activePalette.amberStrong
+    val redStrong: Color get() = activePalette.redStrong
     val attentionRing: Color get() = activePalette.attentionRing
     val approveBorder: Color get() = activePalette.approveBorder
     val rejectBorder: Color get() = activePalette.rejectBorder
@@ -157,8 +173,31 @@ object MeshColors {
         activePalette = palette
     }
 
-    fun status(status: String) = Color(MeshStatusTable.resolve(status).hex)
+    fun status(status: String): Color = statusColour(status, activePalette)
+
+    fun statusText(status: String): Color = statusTextColour(status, activePalette)
 }
+
+private data class StatusSlot(val graphic: (MeshPalette) -> Color, val text: (MeshPalette) -> Color)
+
+private val statusSlots = listOf(
+    StatusSlot({ it.accent }, { it.accentStrong }),
+    StatusSlot({ it.secondary }, { it.secondary }),
+    StatusSlot({ it.muted }, { it.muted }),
+    StatusSlot({ it.amber }, { it.amberStrong }),
+    StatusSlot({ it.red }, { it.redStrong }),
+    StatusSlot({ it.green }, { it.greenStrong }),
+    StatusSlot({ it.violet }, { it.violetStrong }),
+)
+
+private fun statusSlot(status: String): StatusSlot {
+    val hex = Color(MeshStatusTable.resolve(status).hex)
+    return statusSlots.firstOrNull { it.graphic(DarkMeshColors) == hex } ?: error("No palette colour matches status $status")
+}
+
+internal fun statusColour(status: String, palette: MeshPalette): Color = statusSlot(status).graphic(palette)
+
+internal fun statusTextColour(status: String, palette: MeshPalette): Color = statusSlot(status).text(palette)
 
 object MeshTypeScale {
     val body = 13
@@ -272,7 +311,7 @@ private fun colourScheme(palette: MeshPalette, light: Boolean): ColorScheme {
         surfaceContainerHighest = palette.card,
         outline = palette.borderStrong, outlineVariant = palette.borderSubtle,
         error = palette.red, onError = palette.background,
-        errorContainer = palette.red.copy(alpha = 0.10f), onErrorContainer = palette.red,
+        errorContainer = palette.red.copy(alpha = 0.10f), onErrorContainer = palette.redStrong,
         scrim = Color.Black,
     )
 }

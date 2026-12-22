@@ -336,7 +336,7 @@ describe('CircuitsProbeTab', () => {
       { id: 'retry', type: { type: 'retry_limit', max_retries: 3 } },
     ], edges: [{ from: 'retry', to: 'verdict', condition: 'always' }, { from: 'verdict', to: 'retry', condition: 'always' }] };
     const circuits = [{ ...CIRCUIT, graph_json: JSON.stringify(graph) }];
-    const run = { ...RUN_RUNNING, review_round_limit: 3, run: { ...RUN_RUNNING.run, context_json: '{"retry.attempt":"3","retry.max_retries":"3"}' } };
+    const run = { ...RUN_RUNNING, review_round_limit: 3, run: { ...RUN_RUNNING.run, context_json: '{"retry.attempt":"3","retry.max_retries":"9"}' } };
     mockBackend({ circuits, runs: [run] });
     const fallback = vi.mocked(invoke).getMockImplementation();
     let finish!: () => void;
@@ -345,6 +345,7 @@ describe('CircuitsProbeTab', () => {
     openProbeDestination('circuits');
     const select = await screen.findByRole('combobox', { name: 'Review rounds' }) as HTMLSelectElement;
     expect(screen.getByTestId('run-toggle-12').getAttribute('aria-expanded')).toBe('false');
+    expect(screen.getByTestId('run-review-rounds-12').textContent).toBe('Round 3 of 3');
     fireEvent.change(select, { target: { value: '0' } });
     expect(invoke).toHaveBeenCalledWith('set_circuit_review_round_limit', { runId: 12, maxRounds: 0 });
     expect(select.disabled).toBe(true);
@@ -1984,7 +1985,7 @@ describe('CircuitsProbeTab run diagnostics (#1468)', () => {
     mockBackend({ circuits: [{ ...CIRCUIT, graph_json: JSON.stringify(graph) }], runs: [detail] });
     const fallback = vi.mocked(invoke).getMockImplementation();
     vi.mocked(invoke).mockImplementation((cmd: string, args?: Record<string, unknown>) => cmd === 'circuit_run_overview'
-      ? Promise.resolve({ ...detail, circuit_name: CIRCUIT.name, graph, review_round_limit: 3, attention: { revision: 1, checkpoints: [], pushes: [] } })
+      ? Promise.resolve({ ...detail, circuit_name: CIRCUIT.name, graph, review_round_limit: 3, review_round_budget: 3, attention: { revision: 1, checkpoints: [], pushes: [] } })
       : fallback!(cmd, args));
     const user = userEvent.setup();
     openProbeDestination('circuits');

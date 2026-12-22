@@ -51,8 +51,15 @@ fn find_identity(node: &AgentNode, anchor_ms: i64, recorded_start: bool) -> Opti
     adapter.recover_suspended_session_id(&directory, node.env, anchor_ms, recorded_start)
 }
 
-/// Called on the worker's throttled report probe and by fresh capture. This
-/// only repairs identity; it never starts or resumes an agent process.
+pub(crate) fn find_launch_identity(
+    node_id: i64,
+    generation_ms: Option<i64>,
+) -> Result<Option<String>, String> {
+    let generation_ms = generation_ms.ok_or("this node has no recorded launch time")?;
+    let node = crate::db::get_agent_node_by_id(node_id).map_err(|e| e.to_string())?;
+    Ok(find_identity(&node, generation_ms, true))
+}
+
 pub(crate) fn recover_live_node(node_id: i64) -> Result<Option<String>, String> {
     let generation = crate::db::session_started_at_ms(node_id).map_err(|e| e.to_string())?;
     let node = crate::db::get_agent_node_by_id(node_id).map_err(|e| e.to_string())?;
@@ -66,21 +73,15 @@ pub(crate) fn recover_live_node(node_id: i64) -> Result<Option<String>, String> 
     let Some(id) = find_identity(&node, generation, true) else {
         return Ok(None);
     };
-    if crate::db::recover_live_cli_session_id(&node, &id, generation).map_err(|e| e.to_string())? {
+    if crate::db::recover_live_cli_session_id(&node, &id, Some(generation))
+        .map_err(|e| e.to_string())?
+    {
         crate::agent::process::PROCESS_REGISTRY.mark_cli_session_id_known(node_id);
         tracing::info!("session recovery: captured delayed identity for node {node_id}");
         Ok(Some(id))
     } else {
         Ok(None)
     }
-}
-
-pub(crate) async fn identity_already_stored(node_id: i64) -> bool {
-    crate::blocking::run_blocking("capture_identity_check", move || {
-        crate::db::cli_session_id_present(node_id).map_err(|error| error.to_string())
-    })
-    .await
-    .unwrap_or(false)
 }
 
 pub(crate) fn recovers_identity_at_startup(

@@ -108,7 +108,7 @@ export function AttentionCard({
             fallbackGlyph={providerMeta?.icon}
             chipTestId="node-avatar"
             title={providerLabel}
-            className="h-4 w-4"
+            className="provider-mark"
           />
           <span
             style={{

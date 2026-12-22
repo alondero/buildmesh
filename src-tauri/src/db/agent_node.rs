@@ -2145,6 +2145,28 @@ pub(crate) fn clear_cli_session_id_inner(conn: &Connection, id: i64) -> SqlResul
     Ok(())
 }
 
+pub(crate) struct SessionIdentity {
+    pub cli_session_id: Option<String>,
+    pub generation_ms: Option<i64>,
+}
+
+pub(crate) fn session_identity(id: i64) -> SqlResult<Option<SessionIdentity>> {
+    use rusqlite::OptionalExtension;
+    read_conn()?
+        .query_row(
+            "SELECT NULLIF(cli_session_id, ''), session_started_at \
+             FROM agent_nodes WHERE id = ?1",
+            [id],
+            |row| {
+                Ok(SessionIdentity {
+                    cli_session_id: row.get(0)?,
+                    generation_ms: row.get(1)?,
+                })
+            },
+        )
+        .optional()
+}
+
 pub fn session_started_at_ms(id: i64) -> SqlResult<Option<i64>> {
     let conn = read_conn()?;
     session_started_at_ms_inner(&conn, id)
@@ -2469,7 +2491,7 @@ pub(crate) fn recover_suspended_cli_session_id_inner(
 pub(crate) fn recover_live_cli_session_id(
     node: &AgentNode,
     cli_id: &str,
-    generation: i64,
+    generation: Option<i64>,
 ) -> SqlResult<bool> {
     recover_live_cli_session_id_inner(&write_conn(), node, cli_id, generation)
 }
@@ -2478,12 +2500,12 @@ pub(crate) fn recover_live_cli_session_id_inner(
     conn: &Connection,
     node: &AgentNode,
     cli_id: &str,
-    generation: i64,
+    generation: Option<i64>,
 ) -> SqlResult<bool> {
     let changed = conn.execute("UPDATE agent_nodes SET cli_session_id = ?1
         WHERE id = ?2 AND status IN ('running', 'ready', 'awaiting_input', 'completed', 'spawning')
         AND provider = ?3 AND path = ?4 AND worktree_name IS ?5 AND worktree_path IS ?6
-        AND session_started_at = ?7 AND use_worktree = ?8 AND env = ?9
+        AND session_started_at IS ?7 AND use_worktree = ?8 AND env = ?9
         AND (cli_session_id IS NULL OR cli_session_id = '')
         AND NOT EXISTS (SELECT 1 FROM agent_nodes WHERE id != ?2 AND status != 'archived' AND cli_session_id = ?1)",
         params![cli_id, node.id, node.provider, node.path, node.worktree_name, node.worktree_path,
@@ -2529,12 +2551,6 @@ pub(crate) fn adopt_continued_cli_session_id_inner(
     Ok(changed > 0)
 }
 
-/// Lean existence check for a node's CLI session id (issue #1499). The
-/// capture pollers run this on every retry; selecting the full
-/// `AGENT_NODE_COLUMNS` projection plus an `AgentNode` allocation (as
-/// `get_agent_node_by_id` does) on a hot loop is wasteful. The predicate
-/// mirrors `set_cli_session_id_if_missing_inner`'s write guard exactly —
-/// present here means a conditional write would be a no-op there.
 pub fn cli_session_id_present(id: i64) -> SqlResult<bool> {
     let db = read_conn()?;
     cli_session_id_present_inner(&db, id)

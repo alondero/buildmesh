@@ -1,10 +1,6 @@
 //! Tauri commands for buildmesh-wide preferences.
 //!
 //! See `crate::preferences` for the persistence layer.
-//!
-//! Pure sync — each command is a single `preferences::load` /
-//! `save` round-trip + optional `app.emit`. They run on Tauri's IPC
-//! worker, NOT the bounded tokio pool. Issue #1380 review point 4.
 
 use crate::diagnostics::ipc::IpcEmitter;
 use crate::preferences::resolver::cascade::{
@@ -105,9 +101,8 @@ pub async fn open_preferences_location() -> Result<(), String> {
 /// `claude` fallback (post-#538 unified harness id).
 #[command]
 pub fn set_app_default_provider(provider: Option<String>) -> Result<(), String> {
-    let mut prefs = preferences::load()?;
-    prefs.default_provider = provider.filter(|s| !s.is_empty());
-    preferences::save(prefs)
+    preferences::update(|prefs| prefs.default_provider = provider.filter(|s| !s.is_empty()))
+        .map(drop)
 }
 
 /// Set the buildmesh-wide reviewer Spawn Option. Pass `None` (or blank) to
@@ -134,14 +129,15 @@ pub fn set_app_reviewer_provider_from(
     store: &preferences::PreferencesStore,
     provider: Option<String>,
 ) -> Result<(), String> {
-    let mut prefs = store.load()?;
-    prefs.reviewer_provider = provider
+    let provider = provider
         .map(|value| value.trim().to_string())
         .filter(|value| !value.is_empty());
-    if let Some(ref value) = prefs.reviewer_provider {
+    if let Some(value) = &provider {
         crate::circuit::compatibility::validate_reviewer_provider_id(value)?;
     }
-    store.save(prefs)
+    store
+        .update(|prefs| prefs.reviewer_provider = provider)
+        .map(drop)
 }
 
 /// Set the backend that summaries node PTY output into a slug (issue #824).
@@ -152,12 +148,11 @@ pub fn set_app_reviewer_provider_from(
 /// random `adjective-adjective-noun` slugs until the user picks a value.
 #[command]
 pub fn set_app_naming_provider(provider: Option<String>) -> Result<(), String> {
-    let mut prefs = preferences::load()?;
-    prefs.naming_provider = provider.filter(|s| !s.is_empty());
-    if let Some(selection) = &prefs.naming_provider {
+    let provider = provider.filter(|s| !s.is_empty());
+    if let Some(selection) = &provider {
         crate::session_naming::naming_backend_env(selection)?;
     }
-    preferences::save(prefs)
+    preferences::update(|prefs| prefs.naming_provider = provider).map(drop)
 }
 
 /// Set the app-wide autopilot pool size — the cap on concurrently active
@@ -166,9 +161,7 @@ pub fn set_app_naming_provider(provider: Option<String>) -> Result<(), String> {
 /// effect on the poller's next pass — running nodes are never killed.
 #[command]
 pub fn set_app_circuit_agent_pool_size(size: Option<u32>) -> Result<(), String> {
-    let mut prefs = preferences::load()?;
-    prefs.circuit_agent_pool_size = size;
-    preferences::save(prefs)
+    preferences::update(|prefs| prefs.circuit_agent_pool_size = size).map(drop)
 }
 
 /// Set whether to confirm before quitting when agent sessions are active
@@ -176,9 +169,7 @@ pub fn set_app_circuit_agent_pool_size(size: Option<u32>) -> Result<(), String> 
 /// on window close with active nodes; `false` closes without friction.
 #[command]
 pub fn set_app_confirm_before_quit(confirm: bool) -> Result<(), String> {
-    let mut prefs = preferences::load()?;
-    prefs.confirm_before_quit = confirm;
-    preferences::save(prefs)
+    preferences::update(|prefs| prefs.confirm_before_quit = confirm).map(drop)
 }
 
 /// Set the Chrome DevTools Protocol port the hub opens at startup (issue
@@ -201,9 +192,7 @@ pub fn set_app_diag_cdp_port(port: Option<u16>) -> Result<(), String> {
             ));
         }
     }
-    let mut prefs = preferences::load()?;
-    prefs.diag_cdp_port = port;
-    preferences::save(prefs)
+    preferences::update(|prefs| prefs.diag_cdp_port = port).map(drop)
 }
 
 /// The built-in probe-spawn prompt templates, shown in Settings as the
@@ -242,11 +231,12 @@ pub fn get_probe_spawn_prompt_defaults() -> ProbeSpawnPromptDefaults {
 /// built-in wording.
 #[command]
 pub fn set_app_issue_spawn_prompt(prompt: Option<String>) -> Result<(), String> {
-    let mut prefs = preferences::load()?;
-    prefs.issue_spawn_prompt = prompt
-        .map(|value| value.trim().to_string())
-        .filter(|value| !value.is_empty());
-    preferences::save(prefs)
+    preferences::update(|prefs| {
+        prefs.issue_spawn_prompt = prompt
+            .map(|value| value.trim().to_string())
+            .filter(|value| !value.is_empty())
+    })
+    .map(drop)
 }
 
 /// Set the custom template for the initial prompt handed to agents
@@ -254,19 +244,21 @@ pub fn set_app_issue_spawn_prompt(prompt: Option<String>) -> Result<(), String> 
 /// to clear the override and restore the built-in wording.
 #[command]
 pub fn set_app_pr_spawn_prompt(prompt: Option<String>) -> Result<(), String> {
-    let mut prefs = preferences::load()?;
-    prefs.pr_spawn_prompt = prompt
-        .map(|value| value.trim().to_string())
-        .filter(|value| !value.is_empty());
-    preferences::save(prefs)
+    preferences::update(|prefs| {
+        prefs.pr_spawn_prompt = prompt
+            .map(|value| value.trim().to_string())
+            .filter(|value| !value.is_empty())
+    })
+    .map(drop)
 }
 
 pub(crate) fn set_app_external_editor_blocking(editor: Option<String>) -> Result<(), String> {
-    let mut prefs = preferences::load()?;
-    prefs.external_editor = editor
-        .map(|value| value.trim().to_string())
-        .filter(|value| !value.is_empty());
-    preferences::save(prefs)
+    preferences::update(|prefs| {
+        prefs.external_editor = editor
+            .map(|value| value.trim().to_string())
+            .filter(|value| !value.is_empty())
+    })
+    .map(drop)
 }
 
 #[command]
@@ -280,9 +272,7 @@ pub async fn set_app_external_editor(editor: Option<String>) -> Result<(), Strin
 #[command]
 pub async fn set_app_link_target(target: preferences::LinkTarget) -> Result<(), String> {
     crate::commands::run_blocking("set_app_link_target", move || {
-        let mut prefs = preferences::load()?;
-        prefs.link_target = target;
-        preferences::save(prefs)
+        preferences::update(|prefs| prefs.link_target = target).map(drop)
     })
     .await
 }
@@ -318,9 +308,7 @@ pub fn set_app_worktree_directory(app: AppHandle, directory: Option<String>) -> 
             Some(crate::env::normalize_relative_worktree_dir(&dir)?)
         }
     };
-    let mut prefs = preferences::load()?;
-    prefs.worktree_directory = cleaned.clone();
-    preferences::save(prefs)?;
+    preferences::update(|prefs| prefs.worktree_directory = cleaned.clone())?;
     // Notify first (`None` = every inheriting mesh may have moved), then
     // enqueue the rebuild — both read the committed preferences.
     let _ = app.emit_ipc(
@@ -463,10 +451,10 @@ pub fn get_pairing_defaults(
 #[command]
 pub fn upsert_provider_account(app: AppHandle, account: ProviderAccount) -> Result<(), String> {
     let account_id = account.id.clone();
-    let codex_harnesses = {
-        let mut prefs = preferences::load()?;
-        preferences::upsert_provider_account(&mut prefs, account);
-        let harnesses: Vec<String> = prefs
+    let mut codex_harnesses = Vec::new();
+    preferences::update(|prefs| {
+        preferences::upsert_provider_account(prefs, account);
+        codex_harnesses = prefs
             .provider_pairings
             .iter()
             .filter(|pairing| {
@@ -475,10 +463,8 @@ pub fn upsert_provider_account(app: AppHandle, account: ProviderAccount) -> Resu
             })
             .map(|pairing| pairing.harness_id.clone())
             .collect();
-        preferences::save(prefs)?;
-        crate::services::usage::invalidate_cache();
-        harnesses
-    };
+    })?;
+    crate::services::usage::invalidate_cache();
     let _ = app.emit_ipc("provider-list-changed", ());
     for harness_id in codex_harnesses {
         schedule_pairing_verification(app.clone(), harness_id, account_id.clone());
@@ -528,9 +514,7 @@ pub async fn create_custom_provider(
 /// invalidation (same reason as [`upsert_provider_account`]).
 #[command]
 pub fn remove_provider_account(app: AppHandle, id: String) -> Result<(), String> {
-    let mut prefs = preferences::load()?;
-    preferences::remove_provider_account(&mut prefs, &id);
-    preferences::save(prefs)?;
+    preferences::update(|prefs| preferences::remove_provider_account(prefs, &id))?;
     crate::services::usage::invalidate_cache();
     let _ = app.emit_ipc("provider-list-changed", ());
     Ok(())
@@ -802,12 +786,12 @@ pub fn attach_proxied_provider(
                 "pairing does not satisfy the harness capability contract".into()
             }));
         }
-        let mut prefs = preferences::load()?;
-        if let Some(key) = api_key.as_deref().filter(|k| !k.is_empty()) {
-            preferences::set_account_key_if_absent(&mut prefs, &provider_id, key);
-        }
-        preferences::upsert_provider_pairing(&mut prefs, pairing);
-        preferences::save(prefs)?;
+        preferences::update(|prefs| {
+            if let Some(key) = api_key.as_deref().filter(|k| !k.is_empty()) {
+                preferences::set_account_key_if_absent(prefs, &provider_id, key);
+            }
+            preferences::upsert_provider_pairing(prefs, pairing);
+        })?;
         crate::services::usage::invalidate_cache();
         surface == preferences::ApiSurface::OpenAI
     };
@@ -829,8 +813,8 @@ pub fn update_provider_pairing(
     base_url: Option<String>,
     model_tiers: Option<ModelTiers>,
 ) -> Result<(), String> {
-    let should_verify = {
-        let mut prefs = preferences::load()?;
+    let mut should_verify = false;
+    preferences::ambient_store()?.try_update(|prefs| {
         let pairing = prefs
             .provider_pairings
             .iter_mut()
@@ -856,10 +840,9 @@ pub fn update_provider_pairing(
         {
             return Err("base_url must be non-empty".to_string());
         }
-        let should_verify = pairing.surface == preferences::ApiSurface::OpenAI;
-        preferences::save(prefs)?;
-        should_verify
-    };
+        should_verify = pairing.surface == preferences::ApiSurface::OpenAI;
+        Ok(())
+    })?;
     let _ = app.emit_ipc("provider-list-changed", ());
     if should_verify {
         schedule_pairing_verification(app, harness_id, provider_id);
@@ -875,9 +858,9 @@ pub fn remove_provider_pairing(
     harness_id: String,
     provider_id: String,
 ) -> Result<(), String> {
-    let mut prefs = preferences::load()?;
-    preferences::remove_provider_pairing(&mut prefs, &harness_id, &provider_id);
-    preferences::save(prefs)?;
+    preferences::update(|prefs| {
+        preferences::remove_provider_pairing(prefs, &harness_id, &provider_id);
+    })?;
     let _ = app.emit_ipc("provider-list-changed", ());
     Ok(())
 }
@@ -895,12 +878,6 @@ pub fn remove_provider_pairing(
 /// effort: None}` (issue #1148 AC #6: "Blank values are normalized to
 /// absent, and an empty harness configuration removes its sparse entry").
 ///
-/// Writes through the existing `load → mutate → save` path so the in-process
-/// cache refreshes on a successful save — subsequent spawns see the new
-/// default without restart. Does NOT touch the DB and does NOT nest a
-/// preferences mutex inside an existing lock (issue #1148 acceptance
-/// criteria 4: "Do not introduce nested preference or database locks").
-///
 /// `profile_id` is the Spawn-Menu row id (built-ins like `"claude"`,
 /// `"codex"`, `"agy"`, plus user-defined custom profiles). The seam
 /// resolves it through [`preferences::resolve_harness_provider`] so a custom
@@ -908,9 +885,7 @@ pub fn remove_provider_pairing(
 /// capability descriptor.
 #[command]
 pub fn set_harness_default(profile_id: String, value: HarnessConfigValue) -> Result<(), String> {
-    let mut prefs = preferences::load()?;
-    preferences::upsert_harness_default(&mut prefs, &profile_id, value)?;
-    preferences::save(prefs)
+    preferences::upsert_harness_default(&preferences::ambient_store()?, &profile_id, value)
 }
 
 /// Remove the **application-level default** for one Agent Harness (issue
@@ -921,9 +896,7 @@ pub fn set_harness_default(profile_id: String, value: HarnessConfigValue) -> Res
 /// path as [`set_harness_default`].
 #[command]
 pub fn clear_harness_default(profile_id: String) -> Result<(), String> {
-    let mut prefs = preferences::load()?;
-    preferences::remove_harness_default(&mut prefs, &profile_id);
-    preferences::save(prefs)
+    preferences::update(|prefs| preferences::remove_harness_default(prefs, &profile_id)).map(drop)
 }
 
 // Resolved harness view (issue #1656)
@@ -1362,12 +1335,12 @@ pub fn set_circuit_classifier_provider_from(
     provider: Option<String>,
 ) -> Result<(), String> {
     let provider = provider.filter(|value| !value.trim().is_empty());
-    let mut prefs = store.load()?;
     if let Some(selection) = provider.as_deref() {
-        crate::circuit::classifier::validate(&prefs, selection)?;
+        crate::circuit::classifier::validate(&store.load()?, selection)?;
     }
-    prefs.circuit_classifier_provider = provider;
-    store.save(prefs)
+    store
+        .update(|prefs| prefs.circuit_classifier_provider = provider)
+        .map(drop)
 }
 
 #[command]
@@ -1382,9 +1355,8 @@ pub fn set_subq_api_key_blocking(
     store: &preferences::PreferencesStore,
     key: Option<String>,
 ) -> Result<(), String> {
-    let mut prefs = store.load()?;
-    prefs.subq_api_key = key
+    let key = key
         .map(|key| key.trim().to_owned())
         .filter(|key| !key.is_empty());
-    store.save(prefs)
+    store.update(|prefs| prefs.subq_api_key = key).map(drop)
 }

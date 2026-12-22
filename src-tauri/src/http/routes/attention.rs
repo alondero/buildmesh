@@ -298,7 +298,7 @@ pub async fn handle_post(req: &ParsedRequest) -> Response {
                     crate::db::recover_live_cli_session_id(
                         node.as_ref().expect("resolved hook node"),
                         &cli_session_id,
-                        hook_generation.expect("fenced hook generation"),
+                        hook_generation,
                     )
                 } else {
                     crate::db::set_cli_session_id_if_missing(session_id, &cli_session_id)

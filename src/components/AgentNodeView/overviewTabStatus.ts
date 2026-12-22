@@ -6,6 +6,7 @@ import { railRows } from '../Circuits/runOverviewModel';
 import { nodeRoleLabel, parseRunContext } from '../Circuits/runStepPresentation';
 import { reviewCircuitMetadata, reviewResult } from '../Circuits/runDiagnostics';
 import { reviewRound, reviewRoundLabel } from '../Circuits/ReviewRoundLimit';
+import { reviewVerdictNode } from '../Circuits/runProgressModel';
 import { agentReviewLabel } from '../Circuits/runIdentity';
 
 export interface OverviewTabStatus {
@@ -27,22 +28,24 @@ export function overviewTabStatus(ownership: CircuitAgentOwnership | undefined, 
   const state = overview?.run.state ?? ownership?.state;
   if (!state) return null;
   const context = parseRunContext(overview?.run.context_json ?? '{}');
-  const roundContext = overview?.review_round_limit == null ? context : {
-    ...context, 'review.round_limit': String(overview.review_round_limit),
-  };
   const review = overview
     ? reviewResult(overview, reviewCircuitMetadata({ graph_json: JSON.stringify(overview.graph) }), context)
     : null;
   const stateLabel = review?.label ?? runStateLabel(state);
-  const hasRound = !!context['retry.attempt'] || overview?.review_round_limit != null;
-  const { attempt, limit } = reviewRound(roundContext);
+  const reviewedRound = overview?.review_round_budget == null ? undefined
+    : overview.steps.find(step => step.node_id === reviewVerdictNode(overview.graph)?.id)?.attempt;
+  const roundContext = context['retry.attempt'] || reviewedRound === undefined
+    ? context
+    : { ...context, 'retry.attempt': String(reviewedRound) };
+  const hasRound = !!roundContext['retry.attempt'] || overview?.review_round_limit != null;
+  const { attempt, limit } = reviewRound(roundContext, overview?.review_round_budget);
   const current = overview
     ? railRows(overview.graph, overview.steps, overview.run.state).filter(row => row.state === 'current')
     : [];
   const detail = [
     agentReviewLabel(context) ?? overview?.circuit_name ?? ownership?.circuit_name,
     stateLabel,
-    hasRound ? reviewRoundLabel(roundContext) : null,
+    hasRound ? reviewRoundLabel(roundContext, overview?.review_round_budget) : null,
     ...current.map(row => nodeRoleLabel(row.nodeId, row.kind)),
     error !== null ? `Could not refresh circuit: ${error}` : overview === null ? 'Loading circuit details…' : null,
   ].filter(Boolean).join(' · ');

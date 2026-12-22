@@ -7,6 +7,7 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSy
 import { rm } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { processAlive as alive } from '../../scripts/process-alive.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const ps = process.platform === 'win32' ? 'powershell.exe' : 'pwsh';
@@ -36,7 +37,7 @@ function fixture({ blockEsbuild = false } = {}) {
   mkdirSync(join(root, '.tmp'), { recursive: true });
   const dir = mkdtempSync(join(root, '.tmp', `bm-dev-launch-${process.pid}-`));
   mkdirSync(join(dir, 'scripts'));
-  for (const name of ['dev-server.mjs', 'run-dev.ps1', 'run-dev.sh', 'launcher-common.ps1', 'check-dev-state.ps1']) {
+  for (const name of ['dev-server.mjs', 'process-alive.mjs', 'run-dev.ps1', 'run-dev.sh', 'launcher-common.ps1', 'check-dev-state.ps1']) {
     copyFileSync(join(root, 'scripts', name), join(dir, 'scripts', name));
   }
   symlinkSync(join(root, 'node_modules'), join(dir, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir');
@@ -83,23 +84,6 @@ async function freePort() {
   const port = server.address().port;
   await new Promise(resolvePromise => server.close(resolvePromise));
   return port;
-}
-
-function isZombie(pid) {
-  if (process.platform !== 'linux') return false;
-  try {
-    const stat = readFileSync(`/proc/${pid}/stat`, 'utf8');
-    const state = stat.slice(stat.lastIndexOf(')') + 2).charAt(0);
-    return state === 'Z' || state === 'X' || state === 'x';
-  } catch {
-    return false;
-  }
-}
-
-function alive(pid) {
-  try { process.kill(pid, 0); }
-  catch (error) { if (error.code === 'ESRCH') return false; throw error; }
-  return !isZombie(pid);
 }
 
 async function removeFixture(dir) {

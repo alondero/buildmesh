@@ -332,11 +332,11 @@ impl AgentProvider for CommandCodeAdapter {
     fn after_fresh_spawn(
         &self,
         node_id: i64,
-        spawn_path: &str,
+        _spawn_path: &str,
         _env_type: EnvType,
         _app: &tauri::AppHandle,
     ) {
-        crate::services::commandcode_session::start_capture_poller(node_id, spawn_path.to_string());
+        crate::services::commandcode_session::start_capture_poller(node_id);
     }
 
     fn recover_suspended_session_id(

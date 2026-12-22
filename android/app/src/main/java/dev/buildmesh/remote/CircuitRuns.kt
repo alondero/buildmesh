@@ -87,7 +87,7 @@ fun CircuitRunPanel(run: NodeCircuitRun, vm: BuildmeshViewModel, openTerminal: (
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Circuit Run", style = MaterialTheme.typography.titleMedium)
-        Text(circuitStatus(run), color = if (run.needs_you.isNotEmpty()) MeshColors.amber else MeshColors.secondary)
+        Text(circuitStatus(run), color = if (run.needs_you.isNotEmpty()) MeshColors.amberStrong else MeshColors.secondary)
         run.review?.summary?.let { Text(it) }
         run.needs_you.forEach { need ->
             Text(when (need.kind) {
@@ -98,10 +98,10 @@ fun CircuitRunPanel(run: NodeCircuitRun, vm: BuildmeshViewModel, openTerminal: (
             })
             need.detail?.let { Text(it, color = MeshColors.secondary) }
             when (need.kind) {
-                "approval" -> OutlinedButton(colors = buildmeshSecondaryButtonColors(), enabled = !state.busy, onClick = { choose("approve", need.step) }) { Text("Approve…") }
-                "input" -> need.agent_node_id?.let { id -> OutlinedButton(colors = buildmeshSecondaryButtonColors(), onClick = { openTerminal(id) }) { Text("Open terminal to answer") } }
+                "approval" -> OutlinedButton(colors = buildmeshSecondaryButtonColors(), shape = MaterialTheme.shapes.small, enabled = !state.busy, onClick = { choose("approve", need.step) }) { Text("Approve…") }
+                "input" -> need.agent_node_id?.let { id -> OutlinedButton(colors = buildmeshSecondaryButtonColors(), shape = MaterialTheme.shapes.small, onClick = { openTerminal(id) }) { Text("Open terminal to answer") } }
                 "unverified" -> need.actions.forEach { action ->
-                    OutlinedButton(colors = buildmeshSecondaryButtonColors(), enabled = !state.busy, onClick = {
+                    OutlinedButton(colors = buildmeshSecondaryButtonColors(), shape = MaterialTheme.shapes.small, enabled = !state.busy, onClick = {
                         if (action == "recheck") vm.action { it.actOnCircuit(CircuitDecision(run.run_id, run.revision, "outcome", need.step.node_id, need.step.attempt, action), "Checked again from the phone.") }
                         else choose("outcome", need.step, action)
                     }) { Text(checkpointLabels[action] ?: action) }
@@ -111,7 +111,7 @@ fun CircuitRunPanel(run: NodeCircuitRun, vm: BuildmeshViewModel, openTerminal: (
         run.recovery?.let { recovery ->
             Text("Run Recovery", style = MaterialTheme.typography.titleSmall)
             recovery.options.forEach { option ->
-                if (option.available) OutlinedButton(colors = buildmeshSecondaryButtonColors(), enabled = !state.busy, onClick = {
+                if (option.available) OutlinedButton(colors = buildmeshSecondaryButtonColors(), shape = MaterialTheme.shapes.small, enabled = !state.busy, onClick = {
                     val next = CircuitDecision(run.run_id, run.revision, "recover", recovery.node_id, recovery.attempt, option.action)
                     if (option.action == "retry") vm.action { it.actOnCircuit(next, "") }
                     else { reason = ""; decision = next }
@@ -119,26 +119,26 @@ fun CircuitRunPanel(run: NodeCircuitRun, vm: BuildmeshViewModel, openTerminal: (
                 else option.unavailable_reason?.let { Text("${option.action}: $it", color = MeshColors.secondary) }
             }
         }
-        if (run.state in setOf("pending", "running", "paused")) TextButton(enabled = !state.busy, onClick = { choose("cancel") }) { Text("Cancel run") }
+        if (run.state in setOf("pending", "running", "paused")) MeshTextButton(enabled = !state.busy, onClick = { choose("cancel") }) { Text("Cancel run") }
     }
     val offered = decision?.takeIf { state.busy || decisionOffered(it, run) }
     if (offered != null) AlertDialog(
         onDismissRequest = { if (!state.busy) decision = null },
         title = { Text(when (offered.kind) { "approve" -> "Approve this step?"; "cancel" -> "Cancel this run?"; "recover" -> "Record completed work"; else -> checkpointLabels[offered.action] ?: offered.action }) },
         text = { Column(Modifier.verticalScroll(rememberScrollState())) {
-            if (state.error.isNotEmpty()) Text(state.error, color = MeshColors.amber)
+            if (state.error.isNotEmpty()) Text(state.error, color = MeshColors.amberStrong)
             Text("This changes Circuit Run #${run.run_id} on the desktop.")
             if (offered.kind in setOf("outcome", "recover")) OutlinedTextField(value = reason, onValueChange = { reason = it }, enabled = !state.busy,
                 label = { Text(if (offered.action in setOf("review_pass", "review_fail")) "Your decision and the evidence" else "What did you do or check?") })
         } },
-        confirmButton = { TextButton(enabled = !state.busy && (offered.action !in setOf("review_pass", "review_fail", "continue") || reason.isNotBlank()), onClick = {
+        confirmButton = { MeshTextButton(enabled = !state.busy && (offered.action !in setOf("review_pass", "review_fail", "continue") || reason.isNotBlank()), onClick = {
             vm.action { api ->
                 api.actOnCircuit(offered, reason)
                 decision = null
                 vm.notice("Circuit decision recorded")
             }
         }) { Text(if (state.busy) "Sending…" else "Confirm") } },
-        dismissButton = { TextButton(enabled = !state.busy, onClick = { decision = null }) { Text("Cancel") } },
+        dismissButton = { MeshTextButton(quiet = true, enabled = !state.busy, onClick = { decision = null }) { Text("Cancel") } },
     )
 }
 
@@ -177,12 +177,12 @@ fun StartReviewButton(nodeId: Long, vm: BuildmeshViewModel, modifier: Modifier =
         catch (e: CancellationException) { throw e }
         catch (e: Exception) { readError = friendlyError(e); vm.report(e) }
     }
-    OutlinedButton(colors = buildmeshSecondaryButtonColors(), enabled = !state.busy, onClick = { vm.dismissError(); reviewer = ""; open = true }, modifier = modifier) { Text("Start review…") }
+    OutlinedButton(colors = buildmeshSecondaryButtonColors(), shape = MaterialTheme.shapes.small, enabled = !state.busy, onClick = { vm.dismissError(); reviewer = ""; open = true }, modifier = modifier) { Text("Start review…") }
     if (open) AlertDialog(onDismissRequest = { if (!state.busy) open = false }, title = { Text("Start review") },
         text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (readError.isNotEmpty()) {
-                Text(readError, color = MeshColors.amber)
-                TextButton(onClick = { vm.dismissError(); vm.retry() }) { Text("Retry review choices") }
+                Text(readError, color = MeshColors.amberStrong)
+                MeshTextButton(onClick = { vm.dismissError(); vm.retry() }) { Text("Retry review choices") }
             }
             else if (options == null) Text("Loading review choices…")
             else if (options!!.isEmpty()) Text("Update the desktop to start reviews from this phone.")
@@ -192,13 +192,13 @@ fun StartReviewButton(nodeId: Long, vm: BuildmeshViewModel, modifier: Modifier =
                     LaunchPicker("Reviewer launch configuration", reviewers, reviewer, { reviewer = it },
                         enabled = !state.busy, defaultLabel = "Default (desktop reviewer settings or this agent)")
                     Selector("Review rounds", (1L..10L).map { it to "$it" }, rounds, { rounds = it }, enabled = !state.busy)
-                    if (!reviewerAvailable) Text("This reviewer is no longer available. Choose another launch configuration or Default.", color = MeshColors.amber)
+                    if (!reviewerAvailable) Text("This reviewer is no longer available. Choose another launch configuration or Default.", color = MeshColors.amberStrong)
                 }
                 Text("Saved Circuits keep their configured reviewer and rounds. Default uses your desktop reviewer settings or this agent's provider.")
             }
-            if (readError.isEmpty() && state.error.isNotEmpty()) Text(state.error, color = MeshColors.amber)
+            if (readError.isEmpty() && state.error.isNotEmpty()) Text(state.error, color = MeshColors.amberStrong)
         } },
-        confirmButton = { TextButton(enabled = !state.busy && (selected != null || reviewerAvailable) && options?.any { it.circuit_id == selected } == true, onClick = {
+        confirmButton = { MeshTextButton(enabled = !state.busy && (selected != null || reviewerAvailable) && options?.any { it.circuit_id == selected } == true, onClick = {
             vm.action { api ->
                 api.post("/api/nodes/$nodeId/reviews", startReviewRequest(selected, rounds, reviewerProvider,
                     selectedReviewer?.text("login_id")?.takeIf { it.isNotEmpty() }).toJson())
@@ -206,5 +206,5 @@ fun StartReviewButton(nodeId: Long, vm: BuildmeshViewModel, modifier: Modifier =
                 vm.notice("Review started. An existing live run is kept.")
             }
         }) { Text(if (state.busy) "Starting…" else "Start review") } },
-        dismissButton = { TextButton(enabled = !state.busy, onClick = { open = false }) { Text("Cancel") } })
+        dismissButton = { MeshTextButton(quiet = true, enabled = !state.busy, onClick = { open = false }) { Text("Cancel") } })
 }

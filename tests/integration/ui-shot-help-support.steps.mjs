@@ -108,6 +108,7 @@ export default async function ({ page }) {
   const copied = await page.evaluate(() => window.__helpClipboard);
   expect(copied).toBe(summary);
 
+  await dialog.evaluate((element) => Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished)));
   const layout = await page.evaluate(() => {
     const dialog = document.querySelector('[aria-labelledby="help-support-title"]');
     if (!dialog) return null;

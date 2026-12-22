@@ -291,36 +291,6 @@ impl PreferencesStore {
         Ok((prefs, revision))
     }
 
-    /// Persist preferences to disk and publish them as the live value.
-    ///
-    /// The durable replacement happens **before** the value and the revision
-    /// are published, so a failed write cannot manufacture a value that
-    /// looks persisted.
-    ///
-    /// **Lock order:** as in [`Self::try_update`], the state lock is taken
-    /// first and the write lock second, and both are held across the durable
-    /// write and the publish. Holding the state lock across the write is
-    /// what keeps the cache and the file from disagreeing: two concurrent
-    /// saves cannot both land — the second replaces the first's value on disk
-    /// and publishes that same value, so the cache and the file always agree.
-    pub fn save(&self, mut prefs: AppPreferences) -> Result<(), String> {
-        // The corruption gate runs *before* the state lock: it is a plain
-        // filesystem read, and a refused write should not have taken the
-        // lock at all.
-        let profile = self.credential_profile();
-        let previous = storage::writable_state(&self.preferences_path(), &profile)?;
-        super::launch_configurations::reconcile(&mut prefs);
-        let previous = match &previous {
-            LoadState::Healthy(prefs) => Some(prefs.as_ref()),
-            LoadState::Missing | LoadState::Corrupt(_) => None,
-        };
-        let mut guard = self.lock_state();
-        self.write_to_disk(&prefs, previous)?;
-        guard.cached = Some(prefs);
-        guard.revision += 1;
-        Ok(())
-    }
-
     /// Atomically mutate the latest cached preference value and persist it
     /// while serialising competing read-modify-write operations.
     pub fn update(
@@ -752,11 +722,6 @@ pub fn load() -> Result<AppPreferences, String> {
     ambient_store()?.load()
 }
 
-/// Persist preferences to disk and refresh the cache.
-pub fn save(prefs: AppPreferences) -> Result<(), String> {
-    ambient_store()?.save(prefs)
-}
-
 /// Atomically mutate the latest cached preference value and persist it.
 pub fn update(mutator: impl FnOnce(&mut AppPreferences)) -> Result<AppPreferences, String> {
     ambient_store()?.update(mutator)
@@ -933,21 +898,28 @@ pub fn issue_spawn_prompt() -> Option<String> {
 /// alone. On a no-op (the common case after the first launch) this is
 /// a single cached read plus an equality check.
 pub(crate) fn ensure_default_provider_normalized() -> Result<(), String> {
-    let mut prefs = load()?;
-    let normalized = prefs
-        .default_provider
-        .as_deref()
-        .and_then(normalize_legacy_default_provider);
-    if let Some(new_value) = normalized {
-        tracing::info!(
-            "default_provider normalized: {} → {}",
-            prefs.default_provider.as_deref().unwrap_or(""),
-            new_value
-        );
-        prefs.default_provider = Some(new_value.to_string());
-        save(prefs)?;
+    let store = ambient_store()?;
+    let normalized = |prefs: &AppPreferences| {
+        prefs
+            .default_provider
+            .as_deref()
+            .and_then(normalize_legacy_default_provider)
+    };
+    if normalized(&store.load()?).is_none() {
+        return Ok(());
     }
-    Ok(())
+    store
+        .update(|prefs| {
+            if let Some(new_value) = normalized(prefs) {
+                tracing::info!(
+                    "default_provider normalized: {} → {}",
+                    prefs.default_provider.as_deref().unwrap_or(""),
+                    new_value
+                );
+                prefs.default_provider = Some(new_value.to_string());
+            }
+        })
+        .map(drop)
 }
 
 /// Pure translation table for [`ensure_default_provider_normalized`].
@@ -994,3 +966,7 @@ fn count_load() {
 pub(crate) fn load_count() -> usize {
     LOAD_COUNT.with(|count| count.get())
 }
+
+#[cfg(test)]
+#[path = "store_test_support.rs"]
+mod test_support;

@@ -1,16 +1,17 @@
 use std::path::Path;
-use std::time::Duration;
 
 use rusqlite::{Connection, OpenFlags};
 
 use crate::models::EnvType;
+use crate::services::identity_capture::{self, CaptureSchedule};
 
 pub const CAPTURE_SKEW_MS: i64 = 2_000;
 
-pub const RETRY_DELAYS_MS: &[u64] = &[400, 800, 1_600, 2_500, 4_000];
-
-const EXTENDED_POLL_DELAY_MS: u64 = 10_000;
-const EXTENDED_POLL_COUNT: usize = 30;
+pub(crate) const CAPTURE_SCHEDULE: CaptureSchedule = CaptureSchedule {
+    fast_ms: &[400, 800, 1_600, 2_500, 4_000],
+    then_every_ms: 10_000,
+    slow_polls: Some(30),
+};
 
 const MAX_SLUG_LEN: usize = 128;
 
@@ -172,93 +173,15 @@ fn try_capture_from_db_path(
     select_id_for_directory(&sessions, spawn_directory, created_not_before_ms).map(str::to_string)
 }
 
-#[derive(Debug, PartialEq, Eq)]
-enum CaptureAttempt {
-    AlreadyStored,
-    NotFound,
-    Stored(String),
-}
-
-fn capture_attempt(
-    node_id: i64,
-    db_path: &Path,
-    spawn_directory: &str,
-    created_not_before_ms: i64,
-) -> Result<CaptureAttempt, String> {
-    if crate::db::cli_session_id_present(node_id).map_err(|error| error.to_string())? {
-        crate::agent::process::PROCESS_REGISTRY.mark_cli_session_id_known(node_id);
-        return Ok(CaptureAttempt::AlreadyStored);
-    }
-    let Some(id) = try_capture_from_db_path(db_path, spawn_directory, created_not_before_ms) else {
-        return Ok(CaptureAttempt::NotFound);
-    };
-    let attempt = match crate::db::set_cli_session_id_if_missing(node_id, &id) {
-        Ok(true) => Ok(CaptureAttempt::Stored(id)),
-        Ok(false) => Ok(CaptureAttempt::AlreadyStored),
-        Err(error) => Err(error.to_string()),
-    };
-    if matches!(attempt, Ok(CaptureAttempt::Stored(_))) {
-        crate::agent::process::PROCESS_REGISTRY.mark_cli_session_id_known(node_id);
-    }
-    attempt
-}
-
 pub fn start_capture_poller(node_id: i64, spawn_directory: String, env_type: EnvType) {
-    let spawn_epoch_ms = chrono::Utc::now().timestamp_millis();
-    tauri::async_runtime::spawn(async move {
-        let not_before = spawn_epoch_ms.saturating_sub(CAPTURE_SKEW_MS);
-        let Some(db_path) = crate::env::devin_db_path_for_host(env_type, &spawn_directory) else {
-            tracing::warn!("devin session capture: no db path for env {env_type:?}");
-            return;
-        };
-        for (attempt, delay) in RETRY_DELAYS_MS
-            .iter()
-            .copied()
-            .chain(std::iter::repeat_n(
-                EXTENDED_POLL_DELAY_MS,
-                EXTENDED_POLL_COUNT,
-            ))
-            .enumerate()
-        {
-            tokio::time::sleep(Duration::from_millis(delay)).await;
-            if !crate::agent::process::PROCESS_REGISTRY.contains(&node_id) {
-                tracing::debug!("devin session capture: node {node_id} gone, stop");
-                return;
-            }
-            let path = db_path.clone();
-            let dir = spawn_directory.clone();
-            let captured = crate::blocking::run_blocking("devin_capture", move || {
-                capture_attempt(node_id, &path, &dir, not_before)
-            })
-            .await;
-            let capture = match captured {
-                Ok(attempt) => attempt,
-                Err(error) => {
-                    tracing::warn!(
-                        "devin session capture: blocking task failed for node {node_id}: {error}"
-                    );
-                    return;
-                }
-            };
-            let id = match capture {
-                CaptureAttempt::AlreadyStored => return,
-                CaptureAttempt::NotFound => continue,
-                CaptureAttempt::Stored(id) => id,
-            };
-            if !crate::agent::process::PROCESS_REGISTRY.contains(&node_id) {
-                return;
-            }
-            tracing::info!(
-                "devin session capture: stored {id} for node {node_id} (attempt {})",
-                attempt + 1
-            );
-            return;
-        }
-        if !crate::services::session_recovery::identity_already_stored(node_id).await {
-            tracing::warn!(
-                "devin session capture: gave up for node {node_id} in {spawn_directory}"
-            );
-        }
+    identity_capture::start(node_id, "devin", CAPTURE_SCHEDULE, move |launch| {
+        let db_path = crate::env::devin_db_path_for_host(env_type, &spawn_directory)
+            .ok_or_else(|| format!("no database path for env {env_type:?}"))?;
+        Ok(try_capture_from_db_path(
+            &db_path,
+            &spawn_directory,
+            launch.polling_since_ms.saturating_sub(CAPTURE_SKEW_MS),
+        ))
     });
 }
 

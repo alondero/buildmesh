@@ -118,7 +118,6 @@ pub fn set_proxied_provider_order_in(
     harness_id: String,
     provider_ids: Vec<String>,
 ) -> Result<(), String> {
-    let mut prefs = store.load()?;
     // Known = effective accounts ∪ keyed first-class catalog (ADR-0025: keyed
     // rows may not be materialised yet but are still attachable / orderable).
     let mut known_ids: std::collections::HashSet<String> = provider_accounts_from(store)
@@ -132,6 +131,16 @@ pub fn set_proxied_provider_order_in(
         .into_iter()
         .filter(|id| known_ids.contains(id))
         .collect();
+    store
+        .update(|prefs| store_proxied_provider_order(prefs, harness_id, incoming))
+        .map(drop)
+}
+
+fn store_proxied_provider_order(
+    prefs: &mut AppPreferences,
+    harness_id: String,
+    incoming: Vec<String>,
+) {
     let existing = prefs
         .proxied_provider_order
         .iter_mut()
@@ -154,7 +163,6 @@ pub fn set_proxied_provider_order_in(
         }),
         None => { /* nothing to persist */ }
     }
-    store.save(prefs)
 }
 
 /// Resolve the **stored** pairing for spawn / env (ADR-0025). Spawn is
