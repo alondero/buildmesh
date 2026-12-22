@@ -13,6 +13,8 @@
 
 use crate::agent::provider::{shell_for, AgentProvider, Platform, SpawnRecipe, UiMeta};
 use crate::models::EnvType;
+use crate::services::identity_capture::{self, CaptureSchedule};
+use crate::services::session_recovery::find_launch_identity;
 use std::path::{Path, PathBuf};
 
 pub struct FreebuffAdapter;
@@ -20,7 +22,11 @@ pub static FREEBUFF: FreebuffAdapter = FreebuffAdapter;
 
 const CHAT_MESSAGES_FILE: &str = "chat-messages.json";
 const CHAT_STATE_FILES: &[&str] = &["run-state.json", CHAT_MESSAGES_FILE];
-const CAPTURE_POLL_MS: u64 = 10_000;
+pub(crate) const CAPTURE_SCHEDULE: CaptureSchedule = CaptureSchedule {
+    fast_ms: &[],
+    then_every_ms: 10_000,
+    slow_polls: None,
+};
 const CHAT_START_WINDOW_MS: i64 = 30_000;
 
 impl AgentProvider for FreebuffAdapter {
@@ -82,26 +88,8 @@ impl AgentProvider for FreebuffAdapter {
         _env_type: EnvType,
         _app: &tauri::AppHandle,
     ) {
-        tauri::async_runtime::spawn(async move {
-            loop {
-                tokio::time::sleep(std::time::Duration::from_millis(CAPTURE_POLL_MS)).await;
-                if !crate::agent::process::PROCESS_REGISTRY.contains(&node_id) {
-                    return;
-                }
-                let captured =
-                    crate::blocking::run_blocking("freebuff_session_capture", move || {
-                        crate::services::session_recovery::recover_live_node(node_id)
-                    })
-                    .await;
-                match captured {
-                    Ok(Some(_)) => return,
-                    Ok(None) => {}
-                    Err(error) => {
-                        tracing::warn!("freebuff session capture: node {node_id}: {error}");
-                        return;
-                    }
-                }
-            }
+        identity_capture::start(node_id, "freebuff", CAPTURE_SCHEDULE, move |launch| {
+            find_launch_identity(node_id, launch.generation_ms)
         });
     }
 
