@@ -34,6 +34,29 @@ variant; adding one means choosing that policy there. Dispatch still matches
 every external action. Unknown external results never authorize automatic
 replay.
 
+## Failing a run
+
+`services/circuit_worker/run_failure.rs` ends a run for three
+reasons the stepper cannot see: a payload that cannot be decoded, an effect the
+worker failed to dispatch, and an agent found lost at startup. A rejected agent
+status effect commits its own fenced transition and only borrows the step
+writes; cancellation goes through `db::cancel_circuit_run`. Two rules live here.
+
+- **The failed step keeps its own attempt.** Effect rows are keyed by attempt,
+  and an operator retry runs the next one. A failure recorded against an older
+  attempt would make the retry reuse an attempt whose effect is already
+  claimed, so no agent would start and the step would end up unverified.
+- **Only an undecodable payload is corruption.** A context read that failed for
+  any other reason, such as a busy reader pool, is unknown: the run is left as
+  it was and the next worker pass reads it again. The startup check does the
+  same: it repeats before each drive pass, and the run is not driven until the
+  check succeeds. An undecodable graph or context fails the run once, on a
+  `__graph__` or `__context__` step whose message is the reason the run card
+  shows.
+
+The module commits and nothing else. Its callers notify the windows, because a
+dispatch failure must close the run's agents first.
+
 ## Review continuation
 
 Continue review creates a new run from the retained review configuration. The

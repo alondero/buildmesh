@@ -3,6 +3,10 @@
 # here identically: 0 = launched and verified, 1 = failed, and a non-zero that
 # still carries an `OK - ` line on stdout is a host-level pipeline teardown, not
 # a launch failure (issue #2043).
+param(
+    [switch]$Now,
+    [ValidateRange(1, 1440)][int]$WaitMinutes = 30
+)
 $ErrorActionPreference = "Stop"
 
 Set-Location "$PSScriptRoot\.."
@@ -10,7 +14,10 @@ Set-Location "$PSScriptRoot\.."
 # Shared launcher helpers (Read-LogFile). Dot-sourced before first use.
 . (Join-Path $PSScriptRoot "launcher-common.ps1")
 
-$Binary = "src-tauri\target\release\buildmesh.exe"
+$BuildDir = Join-Path (Get-Location) "src-tauri\target\release"
+$BuiltBinary = Join-Path $BuildDir "buildmesh.exe"
+$HubRoot = Join-Path (Get-Location) "src-tauri\target\hub"
+$DatabasePath = Join-Path (Join-Path $env:APPDATA "com.alond.buildmesh") "buildmesh.db"
 $LogPath = "$env:APPDATA\com.alond.buildmesh\logs\buildmesh.log"
 # Panic-hook output files (see src-tauri/src/lib.rs:41-128 + 348-382). Two
 # files, two hooks: `panic_early.log` is written by the hook installed in
@@ -21,15 +28,30 @@ $LogPath = "$env:APPDATA\com.alond.buildmesh\logs\buildmesh.log"
 $PanicLogPath = "$env:APPDATA\com.alond.buildmesh\logs\panic.log"
 $PanicEarlyLogPath = "$env:APPDATA\com.alond.buildmesh\logs\panic_early.log"
 
-# 1. Kill existing instances
-$existing = Get-Process -Name 'buildmesh' -ErrorAction SilentlyContinue
-if ($existing) {
+function Get-RunningHub { @(Get-Process -Name 'buildmesh' -ErrorAction SilentlyContinue) }
+
+function Test-HubReplaceable {
+    return ((Get-RunningHub).Count -eq 0) -or $Now -or
+        (Wait-ForIdleAgents -DatabasePath $DatabasePath -Minutes $WaitMinutes)
+}
+
+function Stop-Hub {
+    if ((Get-RunningHub).Count -eq 0) { return }
     Write-Output "Stopping existing buildmesh..."
     # -ErrorAction SilentlyContinue: on a re-run the previous instance can exit
     # between Get-Process and Stop-Process. Under $ErrorActionPreference="Stop"
     # that race aborted the script before it ever launched (issue #2043).
-    $existing | Stop-Process -Force -ErrorAction SilentlyContinue
+    Get-RunningHub | Stop-Process -Force -ErrorAction SilentlyContinue
     Start-Sleep -Milliseconds 1000
+}
+
+if (@(Get-RunningHub | ForEach-Object { $_.Path }) -contains $BuiltBinary) {
+    Write-Output "The running hub was started from the build folder, so it has to stop before the build. Later runs build first."
+    if (-not (Test-HubReplaceable)) {
+        Write-Output "ERROR: agents are still working; the hub was left running. Run again later, or use -Now to stop them."
+        exit 1
+    }
+    Stop-Hub
 }
 
 # 2. Build (frontend + Rust)
@@ -40,11 +62,21 @@ if ($LASTEXITCODE -ne 0) {
     exit 1
 }
 
-# 3. Verify binary exists
-if (-not (Test-Path $Binary)) {
-    Write-Output "ERROR: Build failed - $Binary not found"
+if (-not (Test-Path $BuiltBinary)) {
+    Write-Output "ERROR: Build failed - $BuiltBinary not found"
     exit 1
 }
+try {
+    $Binary = Copy-HubBuild -BuildDir $BuildDir -HubRoot $HubRoot -RunningPaths @(Get-RunningHub | ForEach-Object { $_.Path })
+} catch {
+    Write-Output "ERROR: could not copy the new build into place: $($_.Exception.Message)"
+    exit 1
+}
+if (-not (Test-HubReplaceable)) {
+    Write-Output "ERROR: agents are still working; the hub was left running on the old build. Run again later, or use -Now to stop them."
+    exit 1
+}
+Stop-Hub
 
 # 4. Record log position
 # Issue #2043 - the exit code must report the LAUNCH VERDICT and nothing else.

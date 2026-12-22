@@ -3,6 +3,24 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
+NOW=false
+WAIT_MINUTES=30
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --now) NOW=true ;;
+    --wait-minutes) WAIT_MINUTES="${2:-}"; [ $# -lt 2 ] || shift ;;
+    *) echo "ERROR: unknown option $1"; exit 1 ;;
+  esac
+  shift
+done
+case "$WAIT_MINUTES" in
+  '' | *[!0-9]* | ?????*) WAIT_MINUTES=0 ;;
+esac
+if [ "$WAIT_MINUTES" -lt 1 ] || [ "$WAIT_MINUTES" -gt 1440 ]; then
+  echo "ERROR: --wait-minutes needs a whole number from 1 to 1440"
+  exit 1
+fi
+
 BINARY="src-tauri/target/release/buildmesh"
 
 pid_alive() {
@@ -26,6 +44,7 @@ case "$(uname)" in
   *)      LOG_DIR="${APPDATA:-$HOME}/com.alond.buildmesh/logs" ;;
 esac
 LOG_PATH="$LOG_DIR/buildmesh.log"
+DB_PATH="$(dirname "$LOG_DIR")/buildmesh.db"
 # Panic-hook output files (see src-tauri/src/lib.rs:41-128 + 348-382). Two
 # files, two hooks: `panic_early.log` is written by the hook installed in
 # `run()` BEFORE Tauri setup; `panic.log` is the main hook's destination and
@@ -35,21 +54,22 @@ LOG_PATH="$LOG_DIR/buildmesh.log"
 PANIC_LOG_PATH="$LOG_DIR/panic.log"
 PANIC_EARLY_LOG_PATH="$LOG_DIR/panic_early.log"
 
-# 1. Kill existing instances
-if pgrep -f "$BINARY" > /dev/null 2>&1; then
-  echo "Stopping existing buildmesh..."
-  pkill -f "$BINARY" || true
-  sleep 1
-fi
-
-# 2. Build (frontend + Rust)
 echo "Building..."
 npm run tauri build 2>&1 | tail -5
 
-# 3. Verify binary exists
 if [ ! -f "$BINARY" ]; then
   echo "ERROR: Build failed — $BINARY not found"
   exit 1
+fi
+
+if pgrep -f "$BINARY" > /dev/null 2>&1; then
+  if [ "$NOW" != true ] && ! node --no-warnings scripts/wait-for-agents.mjs --db "$DB_PATH" --minutes "$WAIT_MINUTES"; then
+    echo "ERROR: agents are still working; the hub was left running on the old build. Run again later, or use --now to stop them."
+    exit 1
+  fi
+  echo "Stopping existing buildmesh..."
+  pkill -f "$BINARY" || true
+  sleep 1
 fi
 
 # 4. Record log position

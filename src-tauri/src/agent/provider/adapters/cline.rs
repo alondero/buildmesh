@@ -905,21 +905,6 @@ mod tests {
 
     // —— Issue #1774: session-id capture wiring ——————————————————————————
 
-    /// Cline self-assigns and disables PTY capture. The fresh-spawn
-    /// hook must run a SQLite poller (`services::cline_session`) — the
-    /// two capability flags below are the contract the registry reads
-    /// to decide whether to wire that poller. **This test asserts only
-    /// the flags**: it would NOT catch a refactor that left the flags
-    /// intact but emptied the `after_fresh_spawn` body, or rewired the
-    /// hook to call a different helper. The flag pins are the
-    /// contract; the hook body itself (the call into
-    /// `services::cline_session::start_capture_poller`) is currently
-    /// unpinned — the helper's tests cover the historic-recovery path
-    /// via `find_historic_id_for_db_path`, which exercises
-    /// `list_sessions_in_window` and `select_recovery_identity`, but
-    /// neither `try_capture_from_db_path` (the fresh-capture SQLite
-    /// read) nor the retry loop in `start_capture_poller` has a
-    /// dedicated test today.
     #[test]
     fn self_assigns_session_id_and_skips_pty_uuid_capture() {
         // Cline mints its own session ids; auto-resume must drive --id

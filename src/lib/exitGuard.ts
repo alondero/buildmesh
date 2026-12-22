@@ -33,6 +33,18 @@ export function isActiveForExit(status: SessionStatus): boolean {
   return ACTIVE_EXIT_SET.has(status);
 }
 
+export const MID_TURN_STATUSES = ['running', 'awaiting_input', 'pending', 'spawning'] as const;
+
+const MID_TURN_SET: ReadonlySet<SessionStatus> = new Set<SessionStatus>(MID_TURN_STATUSES);
+
+export function getMidTurnNodes<T extends Pick<AgentNode, 'status' | 'provider'>>(
+  nodes: readonly T[],
+): T[] {
+  return nodes.filter(
+    (n) => MID_TURN_SET.has(n.status) && parseExitHarnessId(n.provider) !== 'terminal',
+  );
+}
+
 /** Filter to the nodes that block an immediate exit. */
 export function getActiveExitNodes<T extends Pick<AgentNode, 'status'>>(
   nodes: readonly T[],

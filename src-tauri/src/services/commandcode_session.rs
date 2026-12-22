@@ -20,13 +20,18 @@
 use std::fs;
 use std::io::{BufRead, BufReader};
 use std::path::Path;
-use std::time::Duration;
 
 use serde::Deserialize;
 
 use crate::models::EnvType;
+use crate::services::identity_capture::{self, CaptureSchedule};
+use crate::services::session_recovery::find_launch_identity;
 
-const RETRY_DELAYS_MS: &[u64] = &[400, 800, 1_600, 2_500, 4_000, 6_000];
+pub(crate) const CAPTURE_SCHEDULE: CaptureSchedule = CaptureSchedule {
+    fast_ms: &[400, 800, 1_600, 2_500, 4_000, 6_000],
+    then_every_ms: 10_000,
+    slow_polls: Some(60),
+};
 
 /// Session header JSON record at line 1 of `<session_id>.jsonl`.
 ///
@@ -208,67 +213,10 @@ pub(crate) fn find_historic_id_for_directory_in(
     select_id_for_directory(candidates, spawn_directory, anchor_ms, recorded_start)
 }
 
-/// Background poller: read Command Code's session directory until a fresh session
-/// created in this node's spawn window appears, then save `cli_session_id`.
-pub fn start_capture_poller(node_id: i64, spawn_directory: String) {
-    let generation = crate::db::session_started_at_ms(node_id).ok().flatten();
-    tauri::async_runtime::spawn(async move {
-        let Some(generation) = generation else {
-            return;
-        };
-        // The session header can be created at launch but only flushed with
-        // the first model commit. Slow first responses outlive the fast polls.
-        for (attempt, delay) in RETRY_DELAYS_MS
-            .iter()
-            .copied()
-            .chain(std::iter::repeat_n(10_000, 60))
-            .enumerate()
-        {
-            tokio::time::sleep(Duration::from_millis(delay)).await;
-            if !crate::agent::process::PROCESS_REGISTRY.is_alive(&node_id) {
-                tracing::debug!("commandcode session capture: node {node_id} gone, stop");
-                return;
-            }
-            if crate::db::session_started_at_ms(node_id).ok().flatten() != Some(generation) {
-                return;
-            }
-            if node_has_cli_session_id(node_id) {
-                return;
-            }
-            let captured = tauri::async_runtime::spawn_blocking(move || {
-                crate::services::session_recovery::recover_live_node(node_id)
-            })
-            .await
-            .ok()
-            .and_then(Result::ok)
-            .flatten();
-
-            if let Some(id) = captured {
-                if !crate::agent::process::PROCESS_REGISTRY.is_alive(&node_id) {
-                    return;
-                }
-                if crate::db::session_started_at_ms(node_id).ok().flatten() == Some(generation) {
-                    tracing::info!(
-                        "commandcode session capture: stored {id} for node {node_id} (attempt {})",
-                        attempt + 1
-                    );
-                }
-                return;
-            }
-        }
-        if !node_has_cli_session_id(node_id) {
-            tracing::warn!(
-                "commandcode session capture: gave up for node {node_id} in {spawn_directory}"
-            );
-        }
+pub fn start_capture_poller(node_id: i64) {
+    identity_capture::start(node_id, "commandcode", CAPTURE_SCHEDULE, move |launch| {
+        find_launch_identity(node_id, launch.generation_ms)
     });
-}
-
-fn node_has_cli_session_id(node_id: i64) -> bool {
-    crate::db::get_agent_node_by_id(node_id)
-        .ok()
-        .and_then(|node| node.cli_session_id)
-        .is_some_and(|id| !id.trim().is_empty())
 }
 
 #[cfg(test)]

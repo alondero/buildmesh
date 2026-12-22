@@ -23,7 +23,7 @@ import { useUpdateCheck, type UpdatePhase } from '../../hooks/useUpdateCheck';
 // bother the user with "you're up to date" noise.
 
 export function UpdateAboutSection() {
-  const { state, enabled, check, install, retry, restart, dismiss } = useUpdateCheck();
+  const { state, enabled, check, install, installNow, retry, restart, dismiss } = useUpdateCheck();
   const [appVersion, setAppVersion] = useState<string | null>(null);
 
   useEffect(() => {
@@ -77,6 +77,7 @@ export function UpdateAboutSection() {
       <UpdateStateActions
         state={state}
         onInstall={install}
+        onInstallNow={installNow}
         onRetry={retry}
         onRestart={restart}
         onDismiss={dismiss}
@@ -85,19 +86,20 @@ export function UpdateAboutSection() {
   );
 }
 
-// Disabled while checking / downloading / installing / ready_to_restart
-// — a click during any of those phases would bump the seq guard and
-// orphan in-flight or staged work (finding 7, round-2 minor 4).
 function CheckButton({ state, onCheck }: { state: UpdatePhase; onCheck: () => void }) {
   const busy =
     state.kind === 'checking' ||
     state.kind === 'downloading' ||
     state.kind === 'installing' ||
+    state.kind === 'ready_to_install' ||
+    state.kind === 'waiting_for_agents' ||
     state.kind === 'ready_to_restart';
   const label: string =
     state.kind === 'checking' ? 'Checking…'
     : state.kind === 'downloading' ? 'Downloading…'
     : state.kind === 'installing' ? 'Installing…'
+    : state.kind === 'ready_to_install' ? 'Update downloaded'
+    : state.kind === 'waiting_for_agents' ? 'Waiting for agents…'
     : state.kind === 'ready_to_restart' ? 'Restart ready'
     : 'Check for updates';
   return (
@@ -143,6 +145,13 @@ function UpdateStatusLine({ state }: { state: UpdatePhase }) {
       label = `Downloading v${state.summary.version}…`;
       ariaLive = 'polite';
       break;
+    case 'ready_to_install':
+      label = `Buildmesh ${state.summary.version} is downloaded.`;
+      break;
+    case 'waiting_for_agents':
+      label = `Buildmesh ${state.summary.version} will install and restart when no agent is mid-turn.`;
+      ariaLive = 'polite';
+      break;
     case 'installing':
       label = `Installing v${state.summary.version}…`;
       ariaLive = 'polite';
@@ -178,12 +187,14 @@ function UpdateStatusLine({ state }: { state: UpdatePhase }) {
 function UpdateStateActions({
   state,
   onInstall,
+  onInstallNow,
   onRetry,
   onRestart,
   onDismiss,
 }: {
   state: UpdatePhase;
   onInstall: () => Promise<void>;
+  onInstallNow: () => Promise<void>;
   onRetry: () => Promise<void>;
   onRestart: () => Promise<void>;
   onDismiss: () => void;
@@ -205,6 +216,28 @@ function UpdateStateActions({
           className="px-3 py-2 text-base text-text-secondary hover:text-text-primary"
         >
           Dismiss
+        </button>
+      </div>
+    );
+  }
+  if (state.kind === 'ready_to_install' || state.kind === 'waiting_for_agents') {
+    return (
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={onInstallNow}
+          className="px-4 py-2 border border-transparent bg-accent-cyan/80 text-on-accent-cyan hover:bg-accent-cyan active:bg-accent-blue disabled:bg-bg-card-hover disabled:text-text-muted font-medium text-base rounded-md"
+          data-testid="settings-about-install-now"
+        >
+          Update now
+        </button>
+        <button
+          type="button"
+          onClick={onDismiss}
+          className="px-3 py-2 text-base text-text-secondary hover:text-text-primary"
+          data-testid="settings-about-cancel-update"
+        >
+          Cancel update
         </button>
       </div>
     );

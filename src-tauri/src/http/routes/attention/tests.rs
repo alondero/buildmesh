@@ -2846,12 +2846,17 @@ fn mcode_native_attention_routes_legacy_and_shared_callbacks_before_capture() {
         INSERT INTO agent_nodes VALUES(4724,'mcode','F:/repo/implementation','windows',NULL,NULL,0,'running',100,NULL);
         INSERT INTO agent_nodes VALUES(4725,'mcode','F:/repo/other','windows',NULL,NULL,0,'running',101,NULL);").unwrap();
     assert!(
-        !crate::db::agent_node::recover_live_cli_session_id_inner(&conn, &legacy, id, 99).unwrap(),
+        !crate::db::agent_node::recover_live_cli_session_id_inner(&conn, &legacy, id, Some(99))
+            .unwrap(),
         "stale generation cannot capture"
     );
-    assert!(
-        crate::db::agent_node::recover_live_cli_session_id_inner(&conn, &legacy, id, 100).unwrap()
-    );
+    assert!(crate::db::agent_node::recover_live_cli_session_id_inner(
+        &conn,
+        &legacy,
+        id,
+        Some(100)
+    )
+    .unwrap());
     assert!(
         !crate::db::set_cli_session_id_if_missing_inner(&conn, 4725, id).unwrap(),
         "another node cannot claim the conversation"

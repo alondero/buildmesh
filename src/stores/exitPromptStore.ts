@@ -31,6 +31,29 @@ interface ExitPromptState {
   confirmExit: () => Promise<void>;
 }
 
+export async function describeActiveSessions(): Promise<{
+  activeCount: number;
+  nonResumable: ExitNonResumableEntry[];
+}> {
+  const active = getActiveExitNodes(useAgentNodeStore.getState().getAgentNodes());
+  if (active.length === 0) return { activeCount: 0, nonResumable: [] };
+  let providers: ProviderInfo[] = [];
+  try {
+    providers = await api.listProviders();
+  } catch {
+    providers = [];
+  }
+  const { nonResumable } = partitionExitNodes(active, buildSupportsResumeMap(providers));
+  return {
+    activeCount: active.length,
+    nonResumable: nonResumable.map((n) => ({
+      id: n.id,
+      name: n.name,
+      providerDisplay: exitNodeProviderDisplay(n, providers),
+    })),
+  };
+}
+
 export const useExitPromptStore = create<ExitPromptState>((set, get) => ({
   confirmBeforeQuit: true,
 
@@ -50,28 +73,9 @@ export const useExitPromptStore = create<ExitPromptState>((set, get) => ({
 
   requestExit: async (mode) => {
     if (!get().confirmBeforeQuit) return false;
-    const nodes = useAgentNodeStore.getState().getAgentNodes();
-    const active = getActiveExitNodes(nodes);
-    if (active.length === 0) return false;
-    let providers: ProviderInfo[] = [];
-    try {
-      providers = await api.listProviders();
-    } catch {
-      providers = [];
-    }
-    const supportsMap = buildSupportsResumeMap(providers);
-    const { nonResumable } = partitionExitNodes(active, supportsMap);
-    set({
-      pending: {
-        mode,
-        activeCount: active.length,
-        nonResumable: nonResumable.map((n) => ({
-          id: n.id,
-          name: n.name,
-          providerDisplay: exitNodeProviderDisplay(n, providers),
-        })),
-      },
-    });
+    const sessions = await describeActiveSessions();
+    if (sessions.activeCount === 0) return false;
+    set({ pending: { mode, ...sessions } });
     return true;
   },
 

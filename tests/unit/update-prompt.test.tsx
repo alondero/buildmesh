@@ -25,12 +25,16 @@ const {
   installUpdateMock,
   relaunchMock,
   requestExitMock,
+  listProvidersMock,
+  agents,
 } = vi.hoisted(() => ({
   runUpdateCheckMock: vi.fn(),
   downloadUpdateMock: vi.fn(),
   installUpdateMock: vi.fn().mockResolvedValue(undefined),
   relaunchMock: vi.fn().mockResolvedValue(undefined),
   requestExitMock: vi.fn().mockResolvedValue(true),
+  listProvidersMock: vi.fn(),
+  agents: { current: [] as unknown[] },
 }));
 
 vi.mock('../../src/lib/updater', async (importOriginal) => {
@@ -42,6 +46,11 @@ vi.mock('../../src/lib/updater', async (importOriginal) => {
     installUpdate: installUpdateMock,
   };
 });
+
+vi.mock('../../src/lib/tauri', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/lib/tauri')>()),
+  listProviders: listProvidersMock,
+}));
 
 vi.mock('@tauri-apps/plugin-process', () => ({
   relaunch: relaunchMock,
@@ -59,14 +68,13 @@ vi.mock('../../src/stores/exitPromptStore', async (importOriginal) => {
   };
 });
 
-vi.mock('../../src/stores/agentNodeStore', () => ({
-  useAgentNodeStore: {
-    getState: () => ({ getAgentNodes: () => [] }),
-  },
-}));
+vi.mock('../../src/stores/agentNodeStore', async () => {
+  const { create } = await import('zustand');
+  return { useAgentNodeStore: create(() => ({ getAgentNodes: () => agents.current, fetchAgentNodes: async () => {} })) };
+});
 
 import { UpdatePrompt } from '../../src/components/UpdatePrompt/UpdatePrompt';
-import { resetUpdaterStateForTests } from '../../src/stores/updaterStore';
+import { resetUpdaterStateForTests, useUpdaterStore } from '../../src/stores/updaterStore';
 
 const fakeUpdate = (): Update => ({
   version: '0.2.0',
@@ -262,5 +270,56 @@ describe('UpdatePrompt (issue #1526 + #1654 review)', () => {
     expect(retry).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Update failed' })).toBeTruthy();
     expect(screen.getByTestId('update-prompt-fallback')).toBeTruthy();
+  });
+});
+
+describe('UpdatePrompt with agents active', () => {
+  const show = async (midTurn: string[]) => {
+    agents.current = [
+      ...midTurn.map((name, id) => ({ id: id + 10, name, status: 'running', provider: 'anthropic', cli_session_id: 's' })),
+      { id: 2, name: 'Idle', status: 'ready', provider: 'anthropic', cli_session_id: 's' },
+      { id: 3, name: 'Shell', status: 'running', provider: 'terminal', cli_session_id: null },
+    ];
+    useUpdaterStore.setState({
+      quietCheckStarted: true,
+      enabledCheckStarted: true,
+      phase: {
+        kind: 'ready_to_install',
+        update: fakeUpdate(),
+        summary: { version: '0.2.0', notes: '', message: '' },
+        activeCount: 0,
+        midTurn: [],
+        nonResumable: [],
+      },
+    });
+    await act(async () => void render(<UpdatePrompt />));
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetUpdaterStateForTests();
+    listProvidersMock.mockResolvedValue([
+      { harness_id: 'anthropic', is_proxied: false, capabilities: { supports_resume: true } },
+    ]);
+  });
+
+  it('names the agents an install would interrupt and offers to wait', async () => {
+    await show(['Fixer', 'Tester']);
+    expect(screen.getByTestId('update-prompt-status').textContent).toContain('Fixer, Tester');
+    expect(screen.getByRole('alert').textContent).toContain('Shell (');
+    expect(screen.getByTestId('update-prompt-install-when-idle')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('update-prompt-install-now'));
+    expect(installUpdateMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers no wait when nothing is mid-turn, and gets out of the way while waiting', async () => {
+    await show([]);
+    expect(screen.getByTestId('update-prompt-status').textContent).toContain('1 of 2 active session(s) will be reopened');
+    expect(screen.queryByTestId('update-prompt-install-when-idle')).toBeNull();
+    act(() => {
+      agents.current = [{ id: 10, name: 'Fixer', status: 'running', provider: 'anthropic', cli_session_id: 's' }];
+      useUpdaterStore.getState().installWhenIdle();
+    });
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });

@@ -25,6 +25,8 @@ export function useUpdateCheck(): UpdateCheckApi {
     installProgressHidden,
     check: api.check,
     install: api.install,
+    installNow: api.installNow,
+    installWhenIdle: api.installWhenIdle,
     retry: api.retry,
     restart: api.restart,
     hideInstallProgress: api.hideInstallProgress,

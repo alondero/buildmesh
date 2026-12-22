@@ -123,7 +123,9 @@ pub(crate) use agent_node::{
     update_agent_node_signal_health_inner,
 };
 
-pub(crate) use agent_node::{agent_turn_stamp, recover_live_cli_session_id};
+pub(crate) use agent_node::{
+    agent_turn_stamp, recover_live_cli_session_id, session_identity, SessionIdentity,
+};
 
 #[cfg(test)]
 pub(crate) use warm_pool::{

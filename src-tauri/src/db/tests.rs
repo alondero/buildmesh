@@ -143,24 +143,26 @@ fn live_identity_recovery_rejects_regeneration_relocation_and_duplicate_claims()
         [],
     )
     .unwrap();
-    assert!(!super::recover_live_cli_session_id_inner(&conn, node, "known", 100).unwrap());
-    assert!(!super::recover_live_cli_session_id_inner(&conn, node, "late", 99).unwrap());
+    assert!(!super::recover_live_cli_session_id_inner(&conn, node, "known", Some(100)).unwrap());
+    assert!(!super::recover_live_cli_session_id_inner(&conn, node, "late", Some(99)).unwrap());
     conn.execute("UPDATE agent_nodes SET use_worktree = 0 WHERE id = 43", [])
         .unwrap();
-    assert!(!super::recover_live_cli_session_id_inner(&conn, node, "late", 100).unwrap());
+    assert!(!super::recover_live_cli_session_id_inner(&conn, node, "late", Some(100)).unwrap());
     conn.execute(
         "UPDATE agent_nodes SET use_worktree = 1, status = 'suspended' WHERE id = 43",
         [],
     )
     .unwrap();
-    assert!(!super::recover_live_cli_session_id_inner(&conn, node, "late", 100).unwrap());
+    assert!(!super::recover_live_cli_session_id_inner(&conn, node, "late", Some(100)).unwrap());
     conn.execute(
         "UPDATE agent_nodes SET status = 'completed' WHERE id = 43",
         [],
     )
     .unwrap();
-    assert!(super::recover_live_cli_session_id_inner(&conn, node, "late", 100).unwrap());
-    assert!(!super::recover_live_cli_session_id_inner(&conn, node, "replacement", 100).unwrap());
+    assert!(super::recover_live_cli_session_id_inner(&conn, node, "late", Some(100)).unwrap());
+    assert!(
+        !super::recover_live_cli_session_id_inner(&conn, node, "replacement", Some(100)).unwrap()
+    );
     let stored: String = conn
         .query_row(
             "SELECT cli_session_id FROM agent_nodes WHERE id = 43",
@@ -206,7 +208,8 @@ fn attention_capture_can_reuse_an_identity_owned_only_by_archived_node() {
     ).unwrap();
     let live = super::agent_node::get_agent_node_by_id_inner(&conn, 43).unwrap();
     assert!(
-        super::recover_live_cli_session_id_inner(&conn, &live, "archived-session", 200).unwrap()
+        super::recover_live_cli_session_id_inner(&conn, &live, "archived-session", Some(200))
+            .unwrap()
     );
     conn.execute(
         "UPDATE agent_nodes SET cli_session_id = NULL WHERE id = 43",

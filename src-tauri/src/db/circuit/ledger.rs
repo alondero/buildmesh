@@ -1601,7 +1601,7 @@ fn cancel_circuit_run_inner(
     if RunState::is_live_db_str(&state) {
         tx.execute(
             &format!(
-                "UPDATE autopilot_circuit_runs SET state = ?2, context_json = json_remove(context_json, '$.\"cleanup.pending\"'), updated_at = datetime('now') \
+                "UPDATE autopilot_circuit_runs SET state = ?2, context_json = CASE WHEN json_valid(context_json) THEN json_remove(context_json, '$.\"cleanup.pending\"') ELSE context_json END, updated_at = datetime('now') \
                  WHERE id = ?1 AND state IN ({})",
                 RunState::SQL_IN_LIVE
             ),
@@ -2249,14 +2249,14 @@ pub(crate) fn commit_circuit_advance_inner(
             let rows_updated = if is_terminal_run_state(state) {
                 tx.execute(
                     "UPDATE autopilot_circuit_runs \
-                     SET state = ?2, context_json = json_remove(COALESCE(?3, context_json), '$.\"cleanup.pending\"'), updated_at = datetime('now') \
+                     SET state = ?2, context_json = CASE WHEN json_valid(COALESCE(?3, context_json)) THEN json_remove(COALESCE(?3, context_json), '$.\"cleanup.pending\"') ELSE context_json END, updated_at = datetime('now') \
                      WHERE id = ?1 AND state IN ('pending', 'running', 'paused')",
                     params![run_id, state, ctx],
                 )?
             } else {
                 tx.execute(
                     "UPDATE autopilot_circuit_runs \
-                     SET state = ?2, context_json = json_remove(COALESCE(?3, context_json), '$.\"cleanup.pending\"'), updated_at = datetime('now') \
+                     SET state = ?2, context_json = CASE WHEN json_valid(COALESCE(?3, context_json)) THEN json_remove(COALESCE(?3, context_json), '$.\"cleanup.pending\"') ELSE context_json END, updated_at = datetime('now') \
                      WHERE id = ?1",
                     params![run_id, state, ctx],
                 )?

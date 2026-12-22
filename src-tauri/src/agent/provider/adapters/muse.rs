@@ -206,6 +206,8 @@ use crate::agent::provider::{
     AgentProvider, LaunchRuntime, Platform, ResolvedPath, SpawnRecipe, UiMeta, WindowsShell,
 };
 use crate::models::EnvType;
+use crate::services::identity_capture::{self, CaptureSchedule};
+use crate::services::session_recovery::find_launch_identity;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -277,50 +279,11 @@ static TRUST_WRITE_LOCK: Mutex<()> = Mutex::new(());
 /// while staying bounded: once exhausted the node is left unobserved, which the
 /// circuit watchdog (issue #1791) turns into a fast failure instead of a silent
 /// full-budget stall.
-pub(crate) const MUSE_CAPTURE_RETRY_MS: &[u64] = &[
-    200, 500, 1_000, 2_000, 4_000, 8_000, 15_000, 30_000, 60_000, 60_000, 60_000,
-];
-
-/// Result of the post-spawn identity-capture window.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum CaptureOutcome {
-    /// A session identity (and its watcher) was established.
-    Captured,
-    /// The node's process exited before a session appeared.
-    Stopped,
-    /// The window was exhausted with no session identity — the node stays
-    /// unobserved, so the circuit watchdog fails it fast (issue #1791).
-    GaveUp,
-}
-
-/// Drive the post-spawn capture window. `capture` performs one attempt and
-/// reports whether the session identity and its watcher are now in place;
-/// `sleep` waits between attempts; `is_alive` ends the window early when the
-/// node's process has exited. Split out so the extended window, the early stop,
-/// and the give-up outcome are unit-testable without real time or a live
-/// process.
-async fn run_capture_window<C, CF, S, SF>(
-    mut capture: C,
-    mut sleep: S,
-    is_alive: impl Fn() -> bool,
-) -> CaptureOutcome
-where
-    C: FnMut() -> CF,
-    CF: std::future::Future<Output = bool>,
-    S: FnMut(u64) -> SF,
-    SF: std::future::Future<Output = ()>,
-{
-    for delay in MUSE_CAPTURE_RETRY_MS {
-        sleep(*delay).await;
-        if !is_alive() {
-            return CaptureOutcome::Stopped;
-        }
-        if capture().await {
-            return CaptureOutcome::Captured;
-        }
-    }
-    CaptureOutcome::GaveUp
-}
+pub(crate) const CAPTURE_SCHEDULE: CaptureSchedule = CaptureSchedule {
+    fast_ms: &[200, 500, 1_000, 2_000, 4_000, 8_000, 15_000, 30_000],
+    then_every_ms: 60_000,
+    slow_polls: Some(3),
+};
 
 /// The path the spawned Muse process treats as its workspace: the CWD
 /// Buildmesh hands the child, which is the value Muse canonicalizes into a
@@ -747,65 +710,21 @@ impl AgentProvider for MuseAdapter {
     ) {
         let spawn_path = spawn_path.to_string();
         let app = app.clone();
-        tauri::async_runtime::spawn(async move {
-            let outcome = run_capture_window(
-                || {
-                    // Capture is the watcher's arm point: the same session
-                    // index that supplies the id also resolves the log path.
-                    let spawn_path = spawn_path.clone();
-                    let app = app.clone();
-                    async move {
-                        let result =
-                            crate::blocking::run_blocking("muse_session_capture", move || {
-                                crate::services::session_recovery::recover_live_node(node_id)
-                            })
-                            .await;
-                        let Ok(Some(session_id)) = result else {
-                            return false;
-                        };
-                        let started =
-                            crate::blocking::run_blocking("muse watcher start", move || {
-                                crate::services::muse_watcher::start_for_session(
-                                    node_id,
-                                    &session_id,
-                                    &spawn_path,
-                                    &app,
-                                )
-                            })
-                            .await;
-                        match started {
-                            Ok(()) => true,
-                            // The id is durable once captured, so a transient
-                            // log-path failure (e.g. a not-yet-visible WSL
-                            // file) retries on the next tick instead of
-                            // stranding the watcher.
-                            Err(error) => {
-                                tracing::warn!(
-                                    "muse watcher: could not start for node {node_id}: {error}"
-                                );
-                                false
-                            }
-                        }
-                    }
-                },
-                |ms| tokio::time::sleep(std::time::Duration::from_millis(ms)),
-                || crate::agent::process::PROCESS_REGISTRY.contains(&node_id),
-            )
-            .await;
-            // Giving up is not silent: the node stays without a session
-            // identity, so the circuit watchdog (issue #1791) fails any wait on
-            // it at the first-observation window instead of burning the full
-            // active budget. Say so once, with the window that elapsed.
-            if outcome == CaptureOutcome::GaveUp
-                && !crate::services::session_recovery::identity_already_stored(node_id).await
-            {
-                let window_s = MUSE_CAPTURE_RETRY_MS.iter().sum::<u64>() / 1_000;
-                tracing::warn!(
-                    "muse session capture: node {node_id} produced no session identity within \
-                     {window_s}s; circuit waits on it will fail fast as unobserved (#1791)"
-                );
-            }
-        });
+        identity_capture::start_then(
+            node_id,
+            "muse",
+            CAPTURE_SCHEDULE,
+            move |launch| find_launch_identity(node_id, launch.generation_ms),
+            move |session_id| {
+                crate::services::muse_watcher::start_for_session(
+                    node_id,
+                    session_id,
+                    &spawn_path,
+                    &app,
+                )
+                .map_err(|error| format!("could not start the watcher: {error}"))
+            },
+        );
     }
 
     fn before_resume_spawn<'a>(

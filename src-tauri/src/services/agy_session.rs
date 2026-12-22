@@ -3,12 +3,6 @@
 //! Antigravity (`agy`) self-assigns a UUIDv4 conversation ID and stores every
 //! conversation globally under `~/.gemini/antigravity-cli/brain/
 //! <conversation-id>/.system_generated/logs/transcript.jsonl` (issue #1283).
-//! The interactive TUI does **not** print that UUID to stdout, so the PTY
-//! UUID regex in `session_capture` can never match it (issue #1499). After a
-//! fresh spawn we scan the brain directory for the conversation this spawn
-//! minted, then persist it with `db::set_cli_session_id_if_missing` so
-//! `auto_resume_agent_nodes` and manual "Resume"
-//! (`agy --conversation <uuid>`) keep working across app restarts.
 //!
 //! How a conversation is recognised as ours (all grounded in on-disk shapes
 //! observed in real transcripts, not assumed fields):
@@ -58,12 +52,14 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use crate::models::EnvType;
+use crate::services::identity_capture::{self, CaptureSchedule};
 
 pub const CAPTURE_SKEW_MS: i64 = 2_000;
-const RETRY_DELAYS_MS: &[u64] = &[500, 1_000, 2_000, 4_000];
-
-const EXTENDED_POLL_DELAY_MS: u64 = 10_000;
-const EXTENDED_POLL_COUNT: usize = 30;
+pub(crate) const CAPTURE_SCHEDULE: CaptureSchedule = CaptureSchedule {
+    fast_ms: &[500, 1_000, 2_000, 4_000],
+    then_every_ms: 10_000,
+    slow_polls: Some(30),
+};
 /// Transcript lines scanned per candidate. Step 0 carries the creation
 /// timestamp and the first tool calls (with `Cwd`) appear within the opening
 /// steps; bounding the read keeps a huge resumed transcript from stalling the
@@ -801,107 +797,20 @@ pub fn find_fresh_id_for_directory_in(
     select_id_for_directory(&candidates, spawn_directory).map(str::to_string)
 }
 
-enum CaptureAttempt {
-    AlreadyStored,
-    NotFound,
-    Stored(String),
-}
-
-/// Poll briefly for Antigravity's brain-directory conversation, then fill an
-/// otherwise empty `cli_session_id`. The hook path may win first; the DB
-/// predicate keeps this delayed fallback from overwriting it. Creation-time
-/// gating (not mtime) makes late retries safe: an old conversation that
-/// writes mid-poll can never look fresh.
 pub fn start_capture_poller(node_id: i64, spawn_directory: String, env_type: EnvType) {
-    let spawn_epoch_ms = chrono::Utc::now().timestamp_millis();
-    tauri::async_runtime::spawn(async move {
-        let not_before = spawn_epoch_ms.saturating_sub(CAPTURE_SKEW_MS);
-        for (attempt, delay) in RETRY_DELAYS_MS
-            .iter()
-            .copied()
-            .chain(std::iter::repeat_n(
-                EXTENDED_POLL_DELAY_MS,
-                EXTENDED_POLL_COUNT,
-            ))
-            .enumerate()
-        {
-            tokio::time::sleep(Duration::from_millis(delay)).await;
-            if !crate::agent::process::PROCESS_REGISTRY.contains(&node_id) {
-                return;
-            }
-            let Some(brain_dir) = crate::env::agy_brain_dir_for_env(env_type, &spawn_directory)
-            else {
-                tracing::warn!("agy session capture: no brain directory for env {env_type:?}");
-                return;
-            };
-            let Some(summary_db_path) =
-                crate::env::agy_summaries_db_for_env(env_type, &spawn_directory)
-            else {
-                tracing::warn!(
-                    "agy session capture: no summaries database path for env {env_type:?}"
-                );
-                return;
-            };
-            let path = brain_dir.clone();
-            let summary_path = summary_db_path.clone();
-            let directory = spawn_directory.clone();
-            // Keep the DB predicate, disk scan, and conditional write in one
-            // blocking task. Splitting these into three dispatches on every
-            // retry needlessly thrashes the blocking pool and widens the race
-            // window between finding a conversation and claiming the row.
-            let captured = crate::blocking::run_blocking("agy_capture", move || {
-                if crate::db::cli_session_id_present(node_id).map_err(|error| error.to_string())? {
-                    crate::agent::process::PROCESS_REGISTRY.mark_cli_session_id_known(node_id);
-                    return Ok(CaptureAttempt::AlreadyStored);
-                }
-                let Some(id) =
-                    find_fresh_id_for_directory_in(&path, &summary_path, &directory, not_before)
-                else {
-                    return Ok(CaptureAttempt::NotFound);
-                };
-                let attempt = match crate::db::set_cli_session_id_if_missing(node_id, &id) {
-                    Ok(true) => Ok(CaptureAttempt::Stored(id)),
-                    Ok(false) => Ok(CaptureAttempt::AlreadyStored),
-                    Err(error) => Err(error.to_string()),
-                };
-                if matches!(attempt, Ok(CaptureAttempt::Stored(_))) {
-                    crate::agent::process::PROCESS_REGISTRY.mark_cli_session_id_known(node_id);
-                }
-                attempt
-            })
-            .await;
-            let capture = match captured {
-                Ok(attempt) => attempt,
-                Err(error) => {
-                    tracing::warn!(
-                        "agy session capture: blocking task failed for node {node_id}: {error}"
-                    );
-                    return;
-                }
-            };
-            let id = match capture {
-                CaptureAttempt::AlreadyStored => return,
-                CaptureAttempt::NotFound => continue,
-                CaptureAttempt::Stored(id) => id,
-            };
-            if !crate::agent::process::PROCESS_REGISTRY.contains(&node_id) {
-                return;
-            }
-            tracing::info!(
-                "agy session capture: stored {id} for node {node_id} (attempt {})",
-                attempt + 1
-            );
-            return;
-        }
-        if !crate::services::session_recovery::identity_already_stored(node_id).await {
-            tracing::warn!("agy session capture: gave up for node {node_id} in {spawn_directory}");
-        }
+    identity_capture::start(node_id, "agy", CAPTURE_SCHEDULE, move |launch| {
+        let brain_dir = crate::env::agy_brain_dir_for_env(env_type, &spawn_directory)
+            .ok_or_else(|| format!("no brain directory for env {env_type:?}"))?;
+        let summary_db_path = crate::env::agy_summaries_db_for_env(env_type, &spawn_directory)
+            .ok_or_else(|| format!("no summaries database path for env {env_type:?}"))?;
+        Ok(find_fresh_id_for_directory_in(
+            &brain_dir,
+            &summary_db_path,
+            &spawn_directory,
+            launch.polling_since_ms.saturating_sub(CAPTURE_SKEW_MS),
+        ))
     });
 }
-
-#[cfg(test)]
-#[path = "agy_session_capture_tests.rs"]
-mod capture_tests;
 
 #[cfg(test)]
 mod tests {

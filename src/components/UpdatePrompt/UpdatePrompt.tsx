@@ -1,14 +1,8 @@
 import { Modal } from '../shared/Modal';
+import { UpdateAgentWatch } from './UpdateAgentWatch';
 import { useUpdateCheck, type UpdatePhase } from '../../hooks/useUpdateCheck';
 
 // Updater prompt (issue #1526).
-//
-// The previous `UpdatePrompt` had three states (visible / hidden /
-// installing) and no failure surface. The new one renders nothing for
-// `idle` / `checking` / `current` / `unreachable` (those are Settings >
-// About's concern, not a launched-app nag) and exposes a phase-aware
-// body for `available` / `downloading` / `installing` /
-// `ready_to_restart` / `failed`.
 //
 // State lives in `useUpdaterStore` — both this prompt and Settings >
 // About subscribe to the same store, so dismissing one surface leaves
@@ -49,7 +43,7 @@ function formatBytes(n: number): string {
 }
 
 export function UpdatePrompt() {
-  const { state, install, retry, restart, hideInstallProgress, installProgressHidden, dismiss } = useUpdateCheck();
+  const { state, install, installNow, installWhenIdle, retry, restart, hideInstallProgress, installProgressHidden, dismiss } = useUpdateCheck();
 
   // Settings > About owns the manual surface; this prompt only appears
   // for the launch-time nag and the install lifecycle.
@@ -62,8 +56,25 @@ export function UpdatePrompt() {
     return null;
   }
 
+  if (state.kind === 'waiting_for_agents') {
+    return <UpdateAgentWatch />;
+  }
+
   if (state.kind === 'available') {
     return <AvailablePrompt summary={state.summary} onInstall={install} onDismiss={dismiss} />;
+  }
+  if (state.kind === 'ready_to_install') {
+    return (
+      <>
+        <UpdateAgentWatch />
+        <ReadyToInstallPrompt
+          phase={state}
+          onInstallNow={installNow}
+          onInstallWhenIdle={installWhenIdle}
+          onDismiss={dismiss}
+        />
+      </>
+    );
   }
   if (installProgressHidden) {
     return null;
@@ -183,6 +194,66 @@ function ProgressPrompt({
       <p className="mt-3 text-micro text-text-muted">
         Hide keeps the {isDownloading ? 'download' : 'installation'} running; you’ll be prompted when a restart is ready.
       </p>
+    </Modal>
+  );
+}
+
+function ReadyToInstallPrompt({
+  phase,
+  onInstallNow,
+  onInstallWhenIdle,
+  onDismiss,
+}: {
+  phase: Extract<UpdatePhase, { kind: 'ready_to_install' }>;
+  onInstallNow: () => Promise<void>;
+  onInstallWhenIdle: () => void;
+  onDismiss: () => void;
+}) {
+  const { midTurn, nonResumable, activeCount, summary } = phase;
+  return (
+    <Modal onClose={onDismiss} labelledBy="update-prompt-title" maxWidth="max-w-md">
+      <h2 id="update-prompt-title" className="text-meta font-semibold text-text-primary mb-2">
+        Buildmesh {summary.version} is downloaded
+      </h2>
+      <p className="text-micro text-text-secondary mb-3" aria-live="polite" data-testid="update-prompt-status">
+        {midTurn.length > 0
+          ? `Installing restarts Buildmesh and interrupts agents that are mid-turn: ${midTurn.join(', ')}.`
+          : `Installing restarts Buildmesh. No agent is mid-turn; ${activeCount - nonResumable.length} of ${activeCount} active session(s) will be reopened.`}
+      </p>
+      {nonResumable.length > 0 && (
+        <p role="alert" className="text-micro text-status-warning mb-3">
+          Cannot be resumed, even when idle:{' '}
+          {nonResumable.map((n) => `${n.name} (${n.providerDisplay})`).join(', ')}.
+        </p>
+      )}
+      <div className="flex flex-wrap justify-end gap-2">
+        <button type="button" onClick={onDismiss} className="px-3 py-1.5 text-micro text-text-secondary hover:text-text-primary border border-border-subtle rounded-md transition-colors" data-testid="update-prompt-later">
+          Later
+        </button>
+        <button
+          type="button"
+          onClick={() => void onInstallNow()}
+          className="px-3 py-1.5 text-micro text-text-secondary hover:text-text-primary border border-border-subtle rounded-md transition-colors"
+          data-testid="update-prompt-install-now"
+        >
+          Update now
+        </button>
+        {midTurn.length > 0 && (
+          <button
+            type="button"
+            onClick={onInstallWhenIdle}
+            className="px-3 py-1.5 text-micro font-medium rounded-md bg-accent-cyan/10 text-accent-cyan border border-accent-cyan/20 hover:bg-accent-cyan/20 transition-colors"
+            data-testid="update-prompt-install-when-idle"
+          >
+            Update when agents finish
+          </button>
+        )}
+      </div>
+      {midTurn.length > 0 && (
+        <p className="mt-3 text-micro text-text-muted">
+          Update when agents finish restarts on its own, and asks again only if a new session could not be resumed. You can cancel it in Settings &gt; About.
+        </p>
+      )}
     </Modal>
   );
 }

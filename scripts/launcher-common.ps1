@@ -223,3 +223,45 @@ function Resolve-DevProfileDir {
     }
     return (Join-Path $env:APPDATA 'com.alond.buildmesh.dev')
 }
+
+function Wait-ForIdleAgents {
+    param(
+        [Parameter(Mandatory = $true)][string]$DatabasePath,
+        [Parameter(Mandatory = $true)][int]$Minutes
+    )
+    $script = Join-Path $PSScriptRoot 'wait-for-agents.mjs'
+    & node --no-warnings $script --db $DatabasePath --minutes $Minutes | Out-Host
+    return ($LASTEXITCODE -eq 0)
+}
+
+function Copy-HubBuild {
+    param(
+        [Parameter(Mandatory = $true)][string]$BuildDir,
+        [Parameter(Mandatory = $true)][string]$HubRoot,
+        [string[]]$RunningPaths = @()
+    )
+    $slot = $null
+    foreach ($name in @('a', 'b')) {
+        $candidate = Join-Path $HubRoot $name
+        if ($RunningPaths -notcontains (Join-Path $candidate 'buildmesh.exe')) {
+            $slot = $candidate
+            break
+        }
+    }
+    if (-not $slot) { throw "both hub folders under $HubRoot are in use" }
+
+    $null = New-Item -ItemType Directory -Force -Path $slot
+    $oldBinary = Join-Path $slot 'buildmesh.exe'
+    if (Test-Path -LiteralPath $oldBinary) { Remove-Item -LiteralPath $oldBinary -Force }
+    foreach ($stale in @(Get-ChildItem -LiteralPath $slot -Force)) {
+        Remove-Item -LiteralPath $stale.FullName -Recurse -Force
+    }
+    $items = @(Get-ChildItem -LiteralPath $BuildDir -File |
+        Where-Object { $_.Name -in @('buildmesh.exe', 'buildmesh.pdb', 'conpty-LICENSE.txt') -or $_.Extension -eq '.dll' })
+    $items += @(Get-ChildItem -LiteralPath $BuildDir -Directory |
+        Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'OpenConsole.exe') })
+    foreach ($item in $items) {
+        Copy-Item -LiteralPath $item.FullName -Destination $slot -Recurse -Force
+    }
+    return (Join-Path $slot 'buildmesh.exe')
+}

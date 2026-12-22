@@ -9,15 +9,19 @@
 use std::fs;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use chrono::{Datelike, Days, NaiveDate};
 use serde::Deserialize;
 
 use crate::models::EnvType;
+use crate::services::identity_capture::{self, CaptureSchedule};
 
 pub const CAPTURE_SKEW_MS: i64 = 2_000;
-const RETRY_DELAYS_MS: &[u64] = &[500, 1_000, 2_000, 4_000, 6_000];
+pub(crate) const CAPTURE_SCHEDULE: CaptureSchedule = CaptureSchedule {
+    fast_ms: &[500, 1_000, 2_000, 4_000, 6_000],
+    then_every_ms: 10_000,
+    slow_polls: Some(30),
+};
 
 #[derive(Debug, Deserialize)]
 struct RolloutRecord {
@@ -41,12 +45,6 @@ struct RolloutMetadata {
 pub(crate) struct Candidate {
     pub id: String,
     pub timestamp_ms: i64,
-}
-
-enum CaptureAttempt {
-    AlreadyStored,
-    NotFound,
-    Stored(String),
 }
 
 /// Find the newest valid Codex rollout created for this fresh spawn.
@@ -316,93 +314,20 @@ fn read_session_meta(path: &Path, spawn_directory: &str) -> Option<Candidate> {
     Some(Candidate { id, timestamp_ms })
 }
 
-/// Poll briefly for Codex's rollout metadata, then fill an otherwise empty
-/// `cli_session_id`. The PTY and hook paths may win first; the DB predicate
-/// keeps this delayed fallback from overwriting them.
 pub fn start_capture_poller(node_id: i64, spawn_directory: String, env_type: EnvType) {
-    tauri::async_runtime::spawn(async move {
-        let Ok((node, Some(generation))) =
-            crate::blocking::run_blocking("codex_capture_generation", move || {
-                let generation =
-                    crate::db::session_started_at_ms(node_id).map_err(|e| e.to_string())?;
-                let node = crate::db::get_agent_node_by_id(node_id).map_err(|e| e.to_string())?;
-                Ok((node, generation))
-            })
-            .await
-        else {
-            return;
-        };
-        let not_before = generation.saturating_sub(CAPTURE_SKEW_MS);
-        // Codex may publish its rollout only after the user submits the first
-        // prompt, minutes after the TUI appears. Circuit probes also recover
-        // identity later, so expiry here cannot permanently wedge a gate.
-        for (attempt, delay) in RETRY_DELAYS_MS
-            .iter()
-            .copied()
-            .chain(std::iter::repeat_n(10_000, 30))
-            .enumerate()
-        {
-            tokio::time::sleep(Duration::from_millis(delay)).await;
-            if !crate::agent::process::PROCESS_REGISTRY.contains(&node_id) {
-                return;
-            }
-            let dirs = sessions_dirs(env_type, &spawn_directory);
-            if dirs.is_empty() {
-                tracing::warn!("codex session capture: no sessions directory for env {env_type:?}");
-                return;
-            }
-            let directory = spawn_directory.clone();
-            let expected_node = node.clone();
-            // Keep the DB predicate, disk scan, and conditional write in one
-            // blocking task. Splitting these into three dispatches on every
-            // retry needlessly thrashes the blocking pool and widens the race
-            // window between finding a rollout and claiming the row.
-            let captured = crate::blocking::run_blocking("codex_capture", move || {
-                if crate::db::cli_session_id_present(node_id).map_err(|error| error.to_string())? {
-                    crate::agent::process::PROCESS_REGISTRY.mark_cli_session_id_known(node_id);
-                    return Ok(CaptureAttempt::AlreadyStored);
-                }
-                let Some(id) = find_fresh_id_in_dirs(&dirs, &directory, not_before) else {
-                    return Ok(CaptureAttempt::NotFound);
-                };
-                match crate::db::recover_live_cli_session_id(&expected_node, &id, generation) {
-                    Ok(true) => {
-                        crate::agent::process::PROCESS_REGISTRY.mark_cli_session_id_known(node_id);
-                        Ok(CaptureAttempt::Stored(id))
-                    }
-                    Ok(false) => Ok(CaptureAttempt::AlreadyStored),
-                    Err(error) => Err(error.to_string()),
-                }
-            })
-            .await;
-            let capture = match captured {
-                Ok(attempt) => attempt,
-                Err(error) => {
-                    tracing::warn!(
-                        "codex session capture: blocking task failed for node {node_id}: {error}"
-                    );
-                    return;
-                }
-            };
-            let id = match capture {
-                CaptureAttempt::AlreadyStored => return,
-                CaptureAttempt::NotFound => continue,
-                CaptureAttempt::Stored(id) => id,
-            };
-            if !crate::agent::process::PROCESS_REGISTRY.contains(&node_id) {
-                return;
-            }
-            tracing::info!(
-                "codex session capture: stored {id} for node {node_id} (attempt {})",
-                attempt + 1
-            );
-            return;
+    identity_capture::start(node_id, "codex", CAPTURE_SCHEDULE, move |launch| {
+        let generation_ms = launch
+            .generation_ms
+            .ok_or("this node has no recorded launch time")?;
+        let dirs = sessions_dirs(env_type, &spawn_directory);
+        if dirs.is_empty() {
+            return Err(format!("no sessions directory for env {env_type:?}"));
         }
-        if !crate::services::session_recovery::identity_already_stored(node_id).await {
-            tracing::warn!(
-                "codex session capture: gave up for node {node_id} in {spawn_directory}"
-            );
-        }
+        Ok(find_fresh_id_in_dirs(
+            &dirs,
+            &spawn_directory,
+            generation_ms.saturating_sub(CAPTURE_SKEW_MS),
+        ))
     });
 }
 
