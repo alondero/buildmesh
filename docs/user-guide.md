@@ -1753,8 +1753,8 @@ Open **Prompts** from the tool picker or search for **Open Prompts**. The
 with that Mesh selected. The canvas spawn dialog offers the same shortcut.
 You can also choose **Prompts** from a Mesh's right-click menu.
 
-Search by title or prompt text. Expand a row to read and copy the complete
-prompt, or use its spawn button immediately. The button shows the target
+Search by title or prompt text. Expand a row to read the complete prompt, or
+use its spawn button immediately. The button shows the target
 Mesh's default agent icon and starts that agent; hover or focus it to reveal
 the agent's name. The adjacent arrow offers the usual agent,
 Launch Configuration and login choices. Every launch creates a fresh agent using the
@@ -1765,8 +1765,8 @@ Plain Terminal cannot receive an initial prompt. If it is your default, choose
 an agent from the arrow menu.
 
 Choose **New prompt**, enter a title and prompt, then **Save prompt**. The row's
-**Actions** menu offers **Duplicate** and, for your saved prompts, **Edit saved
-prompt** and **Delete prompt** with confirmation. Built-ins remain unchanged.
+**Actions** menu offers **Copy prompt**, **Duplicate** and, for your saved
+prompts, **Edit saved prompt** and **Delete prompt** with confirmation. Built-ins remain unchanged.
 Saved prompts are shared across Meshes in this Buildmesh profile and survive
 restarts. You can browse and create prompts without a selected Mesh. With one
 Mesh, it becomes the launch target automatically; with several, Prompts reuses
