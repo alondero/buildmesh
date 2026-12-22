@@ -33,7 +33,7 @@ export function overviewTabStatus(ownership: CircuitAgentOwnership | undefined, 
     : null;
   const stateLabel = review?.label ?? runStateLabel(state);
   const reviewedRound = overview?.review_round_budget == null ? undefined
-    : overview.steps.find(step => step.node_id === reviewVerdictNode(overview.graph)?.id && step.status !== 'skipped')?.attempt;
+    : overview.steps.find(step => step.node_id === reviewVerdictNode(overview.graph)?.id)?.attempt;
   const roundContext = context['retry.attempt'] || reviewedRound === undefined
     ? context
     : { ...context, 'retry.attempt': String(reviewedRound) };
