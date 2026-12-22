@@ -1,5 +1,5 @@
 import type { RegenerateSelection } from '../../lib/regenerate';
-import { memo, useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback } from 'react';
+import { memo, useState, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useAgentNodeStore } from '../../stores/agentNodeStore';
 import { SignalHealthBadge } from '../shared/SignalHealthBadge';
@@ -12,9 +12,9 @@ import { ProviderIcon } from '../Providers/ProviderIcon';
 import { RegenerateProviderMenu } from '../Providers/RegenerateProviderMenu';
 import { InlineEditableText } from '../shared/InlineEditableText';
 import { ConfirmDialog } from '../ConfirmDialog/ConfirmDialog';
-import { useClickOutside } from '../../hooks/useClickOutside';
+import { useContextMenu } from '../../hooks/useContextMenu';
 import { useRegenerateAction } from '../../hooks/useRegenerateAction';
-import { useSubmenu, focusWithoutScroll } from '../../hooks/useSubmenu';
+import { useSubmenu } from '../../hooks/useSubmenu';
 import { dropdownId } from '../../lib/dropdownId';
 import { addToast } from '../../stores/toastStore';
 import { formatError } from '../../lib/errorUtils';
@@ -148,15 +148,7 @@ function NodeItemView({ node, providerList, onSelectNode, onDeleteNode, overlapM
   // truth (used by both `NodeItem` and `GridNodeHeader`).
   const showResume = canResumeSuspendedNode(node);
 
-  // Issue #776 — right-click context menu (Regenerate entry point).
-  // Mirrors the MeshItem menu infrastructure (issue #735): the menu
-  // container ref drives viewport clamping + ARIA keyboard-nav scoping,
-  // the trigger ref lets Escape / outside-click restore focus to the
-  // row, and roving tabindex allows arrow keys to move focus between items.
-  const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLDivElement>(null);
-  const [activeIndex, setActiveIndex] = useState(0);
   // Issue #774 / ticket 03 + #1502 — Regenerate picker submenu state and
   // keyboard contract live in the shared `useSubmenu` hook (same hook
   // drives the header kebab submenu): hover/click opens via `setOpen`,
@@ -175,6 +167,13 @@ function NodeItemView({ node, providerList, onSelectNode, onDeleteNode, overlapM
     itemCount: (providerList ?? []).length,
   });
 
+  const contextMenu = useContextMenu({
+    surface: 'node',
+    id: node.id,
+    returnFocusRef: triggerRef,
+    submenu: regenSubmenu,
+  });
+
   type ContextMenuAction = 'regenerate' | 'startFresh' | 'pin' | 'copyBranch';
   const menuActions: ContextMenuAction[] = useMemo(
     () => [
@@ -186,43 +185,13 @@ function NodeItemView({ node, providerList, onSelectNode, onDeleteNode, overlapM
     [showStartFresh, worktreeBranchSlug],
   );
 
-  const getParentMenuItems = useCallback((): HTMLButtonElement[] => {
-    const menu = menuRef.current;
-    if (!menu) return [];
-    return Array.from(
-      menu.querySelectorAll<HTMLButtonElement>('button[role="menuitem"]'),
-    ).filter((el) => el.closest('[role="menu"]') === menu);
-  }, []);
-
-  // Disabled actions stay visible, but native-disabled menuitems cannot
-  // receive focus. Preserve their DOM index to keep it aligned with
-  // `menuActions` and the rendered roving tabindex values.
-  const getEnabledParentMenuItems = useCallback(() =>
-    getParentMenuItems()
-      .map((element, index) => ({ element, index }))
-      .filter(({ element }) => !element.disabled && element.getAttribute('aria-disabled') !== 'true'),
-  [getParentMenuItems]);
-
-  // Close and return focus to the row that opened the menu. Used by
-  // Escape and any menuitem click so the user's focus stays
-  // predictable across menu interactions. The `requestAnimationFrame`
-  // runs after the unmount so the trigger ref is still attached when
-  // the focus() lands. Also tears down submenu state so reopening
-  // starts from a known-closed picker.
-  const closeContextMenu = () => {
-    const trigger = triggerRef.current;
-    regenSubmenu.closeSubmenu();
-    setContextMenu(null);
-    requestAnimationFrame(() => trigger?.focus({ preventScroll: true }));
-  };
-
   // Issue #774 — invoke `regenerate_agent_node` with the chosen
   // provider and close the menu. The disabled gate mirrors the trigger
   // so a programmatic `.click()` can't bypass it; the confirm state
   // machine and IPC dispatch live in `useRegenerateAction`.
   const pickProvider = (providerId: string, providerLabel: string, selection?: RegenerateSelection) => {
     if (isRegenerateDisabled || !hasRegenerateTargets) return;
-    closeContextMenu();
+    contextMenu.close();
     regen.pickRegenerateProvider(providerId, providerLabel, selection);
   };
 
@@ -246,194 +215,6 @@ function NodeItemView({ node, providerList, onSelectNode, onDeleteNode, overlapM
   const handleSelect = (focusTerminal = true) => onSelectNode(node.id, node.mesh_id, focusTerminal);
   const handleDelete = (e: React.MouseEvent) => onDeleteNode(e, node.id);
 
-  // Issue #814 — outside-mousedown close goes through the shared
-  // `useClickOutside` hook (#492). Both the parent menu AND the
-  // submenu carry `data-dropdown-for={node.id}` (see below), so a
-  // click inside either subtree satisfies the hook's
-  // `[data-dropdown-for="<id>"]` selector — closing on a sub-internal
-  // click is now handled by attribute scoping instead of two ref walks.
-  //
-  // Issue #1264 — prefix with the surface tag so a node-keyed menu
-  // can't collide with a mesh-keyed menu that shares the same numeric
-  // id (mesh and node ids both autoincrement from the same SQLite
-  // sequence, so collisions are routine).
-  useClickOutside<string>(contextMenu ? dropdownId('node', node.id) : null, () => closeContextMenu());
-
-  // Mirror the roving index into a ref so the document-level listener
-  // does not tear down and re-attach on every keystroke (mirrors
-  // `useAriaMenu.ts:38-42`). Submenu state needs no mirror: the shared
-  // `useSubmenu` hook exposes stable callbacks whose reads are live
-  // (fresh DOM queries per keystroke), so the listener attaches once
-  // per menu open with no churn.
-  const activeIndexRef = useRef(activeIndex);
-  activeIndexRef.current = activeIndex;
-
-  // Track open-vs-closed as a boolean so the layout-effect deps list
-  // stays a static expression (the rule otherwise complains about
-  // "complex expression in the dependency array"). The body reads the
-  // same boolean so deps and body agree — no need for a disable to
-  // reconcile "deps list `contextMenuOpen`" with "body reads full
-  // `contextMenu`".
-  const contextMenuOpen = contextMenu !== null;
-
-  useEffect(() => {
-    if (!contextMenuOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      // WAI-ARIA menu contract: keystrokes only apply while focus is
-      // inside the menu. The document-level listener would otherwise
-      // hijack arrow / Home / End typed elsewhere on the page. We
-      // check `document.activeElement` (not `e.target`) because in
-      // jsdom tests events are dispatched on `document` while focus is
-      // on a menuitem.
-      const menu = menuRef.current;
-      const active = document.activeElement;
-      const inMenu = menu && active instanceof Node && menu.contains(active);
-      const inSubmenu = regenSubmenu.submenuContainsFocus();
-      if (!inMenu && !inSubmenu) return;
-
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        closeContextMenu();
-        return;
-      }
-      if (e.key === 'Tab') {
-        // WAI-ARIA menu: Tab leaves the menu and closes it (a modal
-        // menu would trap focus, but `role="menu"` is a non-modal
-        // popover). Don't preventDefault — let the browser move
-        // focus normally.
-        closeContextMenu();
-        return;
-      }
-      // The shared Spawn Menu owns vertical navigation inside its picker.
-      if (inSubmenu && e.key !== 'ArrowLeft') return;
-      // Issue #774 — submenu navigation via the shared `useSubmenu`
-      // hook. ArrowRight on a submenu trigger opens the picker and
-      // moves focus to the first provider (deterministic post-commit
-      // focus, no `queueMicrotask` race); ArrowLeft inside the picker
-      // — or on its trigger — closes it and returns focus to the
-      // trigger.
-      if (e.key === 'ArrowRight' && inMenu && !inSubmenu) {
-        if (active?.getAttribute('aria-haspopup') !== 'dialog') return;
-        e.preventDefault();
-        regenSubmenu.openSubmenuViaKeyboard();
-        return;
-      }
-      if (
-        e.key === 'ArrowLeft' &&
-        (inSubmenu || (inMenu && regenSubmenu.isSubmenuOpen()))
-      ) {
-        e.preventDefault();
-        regenSubmenu.closeSubmenu();
-        const menuEl = menuRef.current;
-        const trigger = menuEl?.querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"]');
-        if (trigger) focusWithoutScroll(trigger);
-        return;
-      }
-      if (e.key === 'ArrowDown') {
-        e.preventDefault();
-        if (inSubmenu) {
-          // Shared wrap-around step (unfocused start goes to the
-          // first row, never the middle).
-          regenSubmenu.stepSubmenuFocus(1);
-        } else {
-          const parentItems = getEnabledParentMenuItems();
-          if (parentItems.length === 0) return;
-          const current = parentItems.findIndex(({ element }) => element === active);
-          const start = current === -1 ? parentItems.findIndex(({ index }) => index === activeIndexRef.current) : current;
-          const next = parentItems[(start + 1 + parentItems.length) % parentItems.length];
-          setActiveIndex(next.index);
-          focusWithoutScroll(next.element);
-        }
-        return;
-      }
-      if (e.key === 'ArrowUp') {
-        e.preventDefault();
-        if (inSubmenu) {
-          regenSubmenu.stepSubmenuFocus(-1);
-        } else {
-          const parentItems = getEnabledParentMenuItems();
-          if (parentItems.length === 0) return;
-          const current = parentItems.findIndex(({ element }) => element === active);
-          const start = current === -1 ? parentItems.findIndex(({ index }) => index === activeIndexRef.current) : current;
-          const next = parentItems[(start - 1 + parentItems.length) % parentItems.length];
-          setActiveIndex(next.index);
-          focusWithoutScroll(next.element);
-        }
-        return;
-      }
-      if (e.key === 'Home' && !inSubmenu) {
-        e.preventDefault();
-        const parentItems = getEnabledParentMenuItems();
-        if (parentItems.length === 0) return;
-        setActiveIndex(parentItems[0].index);
-        focusWithoutScroll(parentItems[0].element);
-        return;
-      }
-      if (e.key === 'End' && !inSubmenu) {
-        e.preventDefault();
-        const parentItems = getEnabledParentMenuItems();
-        if (parentItems.length === 0) return;
-        const last = parentItems[parentItems.length - 1];
-        setActiveIndex(last.index);
-        focusWithoutScroll(last.element);
-        return;
-      }
-    };
-    document.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.removeEventListener('keydown', handleKeyDown);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the handler reads stable callbacks and the latest menu state through refs.
-  }, [contextMenuOpen, getParentMenuItems, getEnabledParentMenuItems]);
-
-  // Issue #776 — viewport clamping. Runs after the menu mounts so we
-  // can read its rendered size; pushes the position back into state if
-  // it would overflow the right or bottom edge. `useLayoutEffect` keeps
-  // the adjustment off-screen so the user never sees the over-large
-  // position. The no-op guard prevents a stubbed
-  // `getBoundingClientRect` (which doesn't track the rendered
-  // position) from putting us in an infinite setState loop.
-  useLayoutEffect(() => {
-    if (!contextMenu) return;
-    const el = menuRef.current;
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
-    const MARGIN = 4;
-    const overX = rect.right - (vw - MARGIN);
-    const overY = rect.bottom - (vh - MARGIN);
-    if (overX <= 0 && overY <= 0) return;
-    const nextX = Math.max(MARGIN, contextMenu.x - (overX > 0 ? overX : 0));
-    const nextY = Math.max(MARGIN, contextMenu.y - (overY > 0 ? overY : 0));
-    if (nextX === contextMenu.x && nextY === contextMenu.y) return;
-    setContextMenu({ x: nextX, y: nextY });
-  }, [contextMenu]);
-
-  // Issue #1293 — the parent context menu mounts at the right-click
-  // point, which lands directly on the Regenerate row (the first
-  // menuitem). Chromium sometimes fires `mouseenter` on the wrapper
-  // synchronously on mount, popping the submenu without any real
-  // pointer movement — the "occasionally" symptom PR #1290 didn't
-  // fully pin. The arm gate moved into `useSubmenu` in PR #1796 — the
-  // hook exposes `onPointerOver` / `onMouseEnter` that bind the
-  // pointerover-first contract for both picker surfaces at once.
-  // Click (`onClick` below) and `ArrowRight`
-  // (`openSubmenuViaKeyboard`) stay immediate because they don't go
-  // through `mouseenter`.
-
-  // Issue #776 — on open, move focus to the first enabled menuitem so
-  // keyboard navigation starts somewhere. `useLayoutEffect`
-  // (not `useEffect` + setTimeout) — fires synchronously after commit
-  // so subsequent arrow-key presses don't race a deferred focus call.
-  useLayoutEffect(() => {
-    if (!contextMenuOpen) return;
-    const firstEnabled = getEnabledParentMenuItems()[0];
-    if (!firstEnabled) return;
-    setActiveIndex(firstEnabled.index);
-    focusWithoutScroll(firstEnabled.element);
-  }, [contextMenuOpen, getEnabledParentMenuItems]);
-
   return (
     <div
       ref={triggerRef}
@@ -448,9 +229,8 @@ function NodeItemView({ node, providerList, onSelectNode, onDeleteNode, overlapM
       onPointerLeave={() => scheduleGlance(false)}
       aria-describedby={glanceOpen ? `node-glance-${node.id}` : undefined}
       onContextMenu={(e) => {
-        e.preventDefault();
         closeGlance();
-        setContextMenu({ x: e.clientX, y: e.clientY });
+        contextMenu.openAt(e);
       }}
       aria-busy={isClosing}
       className={`
@@ -580,22 +360,11 @@ function NodeItemView({ node, providerList, onSelectNode, onDeleteNode, overlapM
           `hover:brightness-125` (a CSS `filter` that creates a
           containing block for `fixed` descendants) — the row now
           uses CSS-variable hover backgrounds. */}
-      {contextMenu && createPortal(
+      {contextMenu.isOpen && createPortal(
         <div
-          ref={menuRef}
-          // Issue #814 — scoped attribute for `useClickOutside`. The
-          // submenu carries the same value (below), so a click inside
-          // either subtree matches `[data-dropdown-for="<id>"]` and the
-          // hook treats both as "inside".
-          // Issue #1264 — surface prefix matches the `useClickOutside`
-          // call above so the selector resolves to the same DOM.
-          data-dropdown-for={dropdownId('node', node.id)}
-          role="menu"
+          {...contextMenu.menuProps}
           aria-labelledby={`node-item-name-${node.id}`}
           className="fixed bg-bg-overlay border border-border-default rounded-md shadow-md animate-scale-in origin-top-left z-[100] py-1 min-w-[180px]"
-          style={{ top: contextMenu.y, left: contextMenu.x }}
-          onMouseDown={(e) => e.stopPropagation()}
-          onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); }}
         >
           {/* Issue #774 — Regenerate submenu container. The wrapper
               div binds the shared `useSubmenu` hover handlers so the
@@ -635,7 +404,7 @@ function NodeItemView({ node, providerList, onSelectNode, onDeleteNode, overlapM
               role="menuitem"
               aria-haspopup="dialog"
               aria-expanded={regenSubmenu.submenuOpen}
-              tabIndex={menuActions[activeIndex] === 'regenerate' ? 0 : -1}
+              tabIndex={menuActions[contextMenu.activeIndex] === 'regenerate' ? 0 : -1}
               disabled={isRegenerateDisabled || !hasRegenerateTargets}
               onClick={() => {
                 if (isRegenerateDisabled || !hasRegenerateTargets) return;
@@ -720,7 +489,7 @@ function NodeItemView({ node, providerList, onSelectNode, onDeleteNode, overlapM
                   providers={providerList ?? []}
                   currentProviderId={node.launch_configuration?.id ?? node.provider}
                   currentConfiguration={node.launch_configuration}
-                  onClose={closeContextMenu}
+                  onClose={contextMenu.close}
                   onPick={pickProvider}
                 />
               </div>
@@ -734,9 +503,9 @@ function NodeItemView({ node, providerList, onSelectNode, onDeleteNode, overlapM
             <button
               type="button"
               role="menuitem"
-              tabIndex={menuActions[activeIndex] === 'startFresh' ? 0 : -1}
+              tabIndex={menuActions[contextMenu.activeIndex] === 'startFresh' ? 0 : -1}
               onClick={() => {
-                closeContextMenu();
+                contextMenu.close();
                 restartFreshAgent(node.id).catch((err) => {
                   addToast('Start Fresh failed', formatError(err), 'error');
                 });
@@ -761,10 +530,10 @@ function NodeItemView({ node, providerList, onSelectNode, onDeleteNode, overlapM
             type="button"
             role="menuitem"
             aria-pressed={node.is_pinned}
-            tabIndex={menuActions[activeIndex] === 'pin' ? 0 : -1}
+            tabIndex={menuActions[contextMenu.activeIndex] === 'pin' ? 0 : -1}
             onClick={(event) => {
               event.stopPropagation();
-              closeContextMenu();
+              contextMenu.close();
               toggleNodePinned(node.id).catch((err) => {
                 addToast('Pin toggle failed', formatError(err), 'error');
               });
@@ -780,10 +549,10 @@ function NodeItemView({ node, providerList, onSelectNode, onDeleteNode, overlapM
             <button
               type="button"
               role="menuitem"
-              tabIndex={menuActions[activeIndex] === 'copyBranch' ? 0 : -1}
+              tabIndex={menuActions[contextMenu.activeIndex] === 'copyBranch' ? 0 : -1}
               onClick={(event) => {
                 event.stopPropagation();
-                closeContextMenu();
+                contextMenu.close();
                 void copyIdentityValue(worktreeBranchSlug, 'branch name');
               }}
               title="Copy the immutable branch name of this worktree"
@@ -801,7 +570,7 @@ function NodeItemView({ node, providerList, onSelectNode, onDeleteNode, overlapM
         document.body,
       )}
 
-      {glanceOpen && !contextMenuOpen && triggerRef.current && (
+      {glanceOpen && !contextMenu.isOpen && triggerRef.current && (
         <NodeGlanceHoverCard
           anchor={triggerRef.current}
           id={`node-glance-${node.id}`}

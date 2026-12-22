@@ -239,3 +239,33 @@ fn review_again_adds_one_round_after_lowering_the_live_allowance() {
     assert_eq!(context.get("retry.attempt"), Some("2"));
     assert_eq!(context.get("review.round_limit"), Some("2"));
 }
+
+#[test]
+fn a_finished_run_reports_its_budget_without_offering_to_change_it() {
+    let _db = crate::db::test_support::isolated();
+    seed("running", CircuitGraph::agent_review(None, None, 3));
+    set_review_round_limit(1, 5).unwrap();
+    crate::db::write_conn()
+        .execute(
+            "UPDATE autopilot_circuit_runs SET state='completed' WHERE id=1",
+            [],
+        )
+        .unwrap();
+    let overview = super::super::overview::overview(1).unwrap();
+    assert_eq!(overview.review_round_limit, None);
+    assert_eq!(overview.review_round_budget, Some(5));
+}
+
+#[test]
+fn review_again_adds_one_round_to_the_count_the_run_started_with() {
+    let _db = crate::db::test_support::isolated();
+    seed("failed", CircuitGraph::agent_review(None, None, 3));
+    crate::db::write_conn().execute_batch("INSERT INTO agent_nodes(id,mesh_id,name,path,status,provider) VALUES(9,1,'source','/repo','ready','codex');
+            UPDATE autopilot_circuit_runs SET source_agent_node_id=9, context_json='{\"source.review_preset\":\"1\",\"source.agent_id\":\"9\",\"retry.max_retries\":\"1\"}' WHERE id=1;
+            DELETE FROM autopilot_circuit_run_steps WHERE run_id=1;
+            INSERT INTO autopilot_circuit_run_steps(run_id,node_id,status,attempt,outcome) VALUES(1,'verdict','completed',1,'working');").unwrap();
+    super::super::recovery::extend_failed_review(1, 1).unwrap();
+    let run = crate::db::get_circuit_run(1).unwrap().unwrap();
+    let context = CircuitContext::from_json(&run.context_json).unwrap();
+    assert_eq!(context.get("review.round_limit"), Some("2"));
+}

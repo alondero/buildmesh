@@ -1,5 +1,5 @@
 import type { RegenerateSelection } from '../../lib/regenerate';
-import { useRef, useState, useEffect } from 'react';
+import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useAgentNodeStore } from '../../stores/agentNodeStore';
 import { focusNode, revealRun } from '../../lib/navigation';
@@ -13,7 +13,7 @@ import { useResizeWidth } from '../../hooks/useResizeWidth';
 import { useClickOutside } from '../../hooks/useClickOutside';
 import { useProviderList } from '../../hooks/useProviderList';
 import { useRegenerateAction } from '../../hooks/useRegenerateAction';
-import { useSubmenu, focusWithoutScroll } from '../../hooks/useSubmenu';
+import { useSubmenu, useSubmenuArrows } from '../../hooks/useSubmenu';
 import { useAriaMenu } from '../../hooks/useAriaMenu';
 import { useAnchoredPosition } from '../../hooks/useAnchoredPosition';
 import { getNodeGitPath } from '../../lib/paths';
@@ -428,33 +428,7 @@ function KebabActions({ isPinned, onTogglePin, onOpenInExplorer, node, providerL
     skipDisabled: true,
   });
 
-  // The shared menu hook owns Escape, Tab, and roving Arrow/Home/End focus.
-  // This listener only handles the regenerate submenu's horizontal arrows.
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      const menu = menuRef.current;
-      const active = document.activeElement;
-      const inMenu = menu && active instanceof Node && menu.contains(active);
-      const inSubmenu = regenSubmenu.submenuContainsFocus();
-      if (!inMenu && !inSubmenu) return;
-      if (e.key === 'ArrowRight' && inMenu && !inSubmenu) {
-        if (active?.getAttribute('aria-haspopup') !== 'dialog') return;
-        e.preventDefault();
-        regenSubmenu.openSubmenuViaKeyboard();
-        return;
-      }
-      if (e.key === 'ArrowLeft' && (inSubmenu || (inMenu && regenSubmenu.isSubmenuOpen()))) {
-        e.preventDefault();
-        regenSubmenu.closeSubmenu();
-        const trigger = menu?.querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"]');
-        if (trigger) focusWithoutScroll(trigger);
-        return;
-      }
-    };
-    document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
-  }, [open, regenSubmenu]);
+  useSubmenuArrows({ enabled: open, menuRef, submenu: regenSubmenu });
 
   // Fixed-menu anchoring, viewport clamping, and scroll tracking are shared
   // with the PR pill so both title-bar menus follow the same positioning rules.

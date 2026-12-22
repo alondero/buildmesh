@@ -166,7 +166,7 @@ sealed interface ChatView {
     data class Node(val nodeId: Long) : ChatView
 }
 
-private fun parseTimestamp(raw: String?): Long? {
+internal fun parseTimestamp(raw: String?): Long? {
     val value = raw?.takeIf { it.isNotBlank() } ?: return null
     return runCatching { Instant.parse(value).toEpochMilli() }.getOrNull()
         ?: runCatching { OffsetDateTime.parse(value).toInstant().toEpochMilli() }.getOrNull()

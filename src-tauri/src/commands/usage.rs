@@ -438,9 +438,7 @@ fn default_meter_login() -> usage::types::MeterLogin {
 #[command]
 pub async fn set_minimax_api_key(key: Option<String>) -> Result<(), String> {
     crate::commands::run_blocking("set_minimax_api_key", move || {
-        let mut prefs = preferences::load()?;
-        prefs.minimax_api_key = key;
-        preferences::save(prefs)?;
+        preferences::update(|prefs| prefs.minimax_api_key = key)?;
         usage::invalidate_cache();
         Ok(())
     })

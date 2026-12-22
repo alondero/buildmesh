@@ -70,8 +70,8 @@ function overview(state: string, steps: AutopilotCircuitRunStep[], context: Reco
       id: 9, circuit_id: 3, mesh_id: 1, source_agent_node_id: 1, trigger_identity: 'manual:1', state,
       context_json: JSON.stringify(context), created_at: '', updated_at: '', attention_dismissed_at: null,
     },
-    steps, graph: review, review_round_limit: limit,
-  } satisfies Pick<CircuitRunOverview, 'run' | 'steps' | 'graph' | 'review_round_limit'>;
+    steps, graph: review, review_round_budget: limit,
+  } satisfies Pick<CircuitRunOverview, 'run' | 'steps' | 'graph' | 'review_round_budget'>;
 }
 
 const roundOne = { 'node.verdict.review_verdict': 'changes_requested', 'node.verdict.review_verdict_attempt': '1', 'node.verdict.evaluated_output': 'Fix the disposal path.' };

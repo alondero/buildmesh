@@ -1,7 +1,8 @@
 //! Live review allowance edits preserve every current step and the pinned graph.
 
 use crate::circuit::{
-    model::{CircuitGraph, CircuitNodeKind},
+    model::CircuitGraph,
+    round_limit::{review_limit, RoundLimit},
     stepper::review_retry_gate,
 };
 use crate::db::DbError;
@@ -20,14 +21,13 @@ pub(crate) fn current_limit(
     let Ok(graph) = CircuitGraph::from_json(&json) else {
         return Ok(None);
     };
-    let Some(authored) = graph.nodes.iter().find_map(|node| match node.kind {
-        CircuitNodeKind::RetryLimit { max_retries } if review_retry_gate(&graph, &node.id) => {
-            Some(max_retries)
-        }
-        _ => None,
-    }) else {
+    if !graph
+        .nodes
+        .iter()
+        .any(|node| review_retry_gate(&graph, &node.id))
+    {
         return Ok(None);
-    };
+    }
     // The review budget is part of the decision-relevant half of the run's
     // context, so this reads the stored view alone: the bulky half is not
     // needed to answer the question, and the run row already holds the
@@ -38,25 +38,7 @@ pub(crate) fn current_limit(
     // cannot be read must not look like a run that was never given one.
     let context = super::context_store::StoredContext::strict_of_column(&run.context_json)
         .map_err(|error| rusqlite::Error::InvalidParameterName(error.to_string()))?;
-    if let Some(limit) = context
-        .get("review.round_limit")
-        .and_then(|value| value.parse::<i32>().ok())
-        .filter(|limit| *limit >= 0)
-    {
-        return Ok(Some(limit));
-    }
-    let preset = (crate::circuit::lineage::RunLineage::decode(|key| context.get(key))
-        .is_local_preset())
-    .then(|| {
-        context
-            .get("retry.max_retries")
-            .and_then(|value| value.parse::<i32>().ok())
-            .filter(|limit| *limit > 0)
-    })
-    .flatten();
-    // An authored zero budget stops after the current pass; only an explicit
-    // run override of zero means unlimited.
-    Ok(Some(preset.unwrap_or(authored).max(1)))
+    Ok(review_limit(&graph, |key| context.get(key)).map(RoundLimit::wire_value))
 }
 
 /// Zero or a value above nine selects unlimited review rounds.

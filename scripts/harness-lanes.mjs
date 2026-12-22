@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gatePassed } from './harness-test-failures.mjs';
+import { processAlive } from './process-alive.mjs';
 
 export const DEFAULT_HEAVY_GATE_LIMIT = 2;
 
@@ -12,22 +13,6 @@ export const DEFAULT_HEAVY_GATE_LIMIT = 2;
 // one of the heavy-gate slots, because the product lanes need both of those to
 // overlap (#2126) and a suite that held one for minutes would serialise them.
 export const DEFAULT_AGENT_TEST_LIMIT = 1;
-
-function isZombie(pid) {
-  if (process.platform !== 'linux') return false;
-  try {
-    const stat = readFileSync(`/proc/${pid}/stat`, 'utf8');
-    const state = stat.slice(stat.lastIndexOf(')') + 2).charAt(0);
-    return state === 'Z' || state === 'X' || state === 'x';
-  } catch {
-    return false;
-  }
-}
-function alive(pid) {
-  let exists;
-  try { process.kill(pid, 0); exists = true; } catch (error) { exists = error.code === 'EPERM'; }
-  return exists && !isZombie(pid);
-}
 
 // Run a verification plan. Gates without a `lane` run first, in order, and the
 // first non-PASS stops everything. Each lane then runs its gates in order on its
@@ -155,7 +140,7 @@ function claim(path, owner) {
 // a live owner's file, which must not be deleted.
 function reclaimStale(path) {
   const held = readSlot(path);
-  if (!held || typeof held.pid !== 'number' || alive(held.pid)) return false;
+  if (!held || typeof held.pid !== 'number' || processAlive(held.pid)) return false;
   const aside = `${path}.${randomUUID()}.stale`;
   try { renameSync(path, aside); } catch { return false; }
   const moved = readSlot(aside);
@@ -172,7 +157,7 @@ export function slotHolders(dir, limit) {
   const holders = [];
   for (let index = 0; index < limit; index += 1) {
     const held = readSlot(join(dir, `slot-${index}.json`));
-    if (held && typeof held.pid === 'number' && alive(held.pid)) holders.push(held);
+    if (held && typeof held.pid === 'number' && processAlive(held.pid)) holders.push(held);
   }
   return holders;
 }
@@ -185,7 +170,7 @@ function liveTickets(queueDir) {
   return names.filter(name => {
     const path = join(queueDir, name);
     const ticket = readSlot(path);
-    if (ticket ? typeof ticket.pid === 'number' && alive(ticket.pid) : Date.now() - (statSync(path, { throwIfNoEntry: false })?.mtimeMs ?? 0) < 10000) return true;
+    if (ticket ? typeof ticket.pid === 'number' && processAlive(ticket.pid) : Date.now() - (statSync(path, { throwIfNoEntry: false })?.mtimeMs ?? 0) < 10000) return true;
     rmSync(path, { force: true });
     return false;
   });

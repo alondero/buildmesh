@@ -8,6 +8,7 @@ use crate::circuit::model::{CircuitGraph, CircuitNodeKind};
 use crate::circuit::review_continuation::{
     ReviewContinuation, ReviewContinuationRefusal as Refusal, ReviewRunNodes,
 };
+use crate::circuit::round_limit::{review_limit, RoundLimit};
 use crate::circuit::stepper::{resolve_target_agent, StepStatus, StepView};
 use crate::db::DbError;
 use rusqlite::{params, Connection, OptionalExtension};
@@ -704,11 +705,10 @@ fn extension_plan_inner(
         .ok_or_else(|| EligibilityError::Refused(Refusal::RoundLimitReached))?;
     let context = super::context_store::StoredContext::strict_of_column(&run.context_json)
         .map_err(|_| Refusal::InvalidContext)?;
-    let prior_limit = context
-        .get("review.round_limit")
-        .and_then(|value| value.parse::<i32>().ok())
-        .filter(|limit| *limit > 0)
-        .unwrap_or(prior_limit);
+    let prior_limit = match review_limit(&graph, |key| context.get(key)) {
+        Some(RoundLimit::Rounds(rounds)) => rounds,
+        Some(RoundLimit::Unlimited) | None => prior_limit,
+    };
     let next_limit = prior_limit
         .max(last_attempt)
         .checked_add(additional_rounds)

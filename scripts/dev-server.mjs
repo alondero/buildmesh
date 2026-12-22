@@ -7,6 +7,7 @@ import { createServer } from 'node:http';
 import { closeSync, mkdirSync, openSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { processAlive } from './process-alive.mjs';
 
 const script = fileURLToPath(import.meta.url);
 const root = resolve(dirname(script), '..');
@@ -16,22 +17,9 @@ const logPath = join(stateDir, 'logs', 'dev-server.log');
 const lockPath = join(stateDir, 'dev-server.lock');
 const delay = ms => new Promise(resolvePromise => setTimeout(resolvePromise, ms));
 
-function isZombie(pid) {
-  if (process.platform !== 'linux') return false;
-  try {
-    const stat = readFileSync(`/proc/${pid}/stat`, 'utf8');
-    const state = stat.slice(stat.lastIndexOf(')') + 2).charAt(0);
-    return state === 'Z' || state === 'X' || state === 'x';
-  } catch {
-    return false;
-  }
-}
-
 function alive(pid) {
   if (!Number.isSafeInteger(pid) || pid <= 0) throw new Error('Invalid recorded PID');
-  try { process.kill(pid, 0); }
-  catch (error) { if (error.code === 'ESRCH') return false; throw error; }
-  return !isZombie(pid);
+  return processAlive(pid);
 }
 
 function readState(path = statePath) {

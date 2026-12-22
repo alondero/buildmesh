@@ -494,7 +494,7 @@ once a node is archived or deleted its messages stay but show the name muted.
 Read state is per device: the **New** line and the unread count follow the
 device you are reading on.
 
-The Android app shows the same conversation. Open a Mesh, choose **Chat**, and
+The Android app shows the same conversation. Open a Mesh, choose **Channel**, and
 the header counts, the Activity / Needs you / Pull requests tabs, the Team
 list, the message, pull request, question and status rows, and the recap are
 the ones you see here. The message box works the same way: `@` opens the

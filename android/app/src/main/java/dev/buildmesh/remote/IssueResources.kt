@@ -92,10 +92,10 @@ fun IssuesResourceScreen(api: BuildmeshApi, meshId: Long, state: RemoteState, vm
                         Text("#$number ${issue.text("title")}", style = MaterialTheme.typography.titleMedium, maxLines = if (open) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis)
                         if (issue.text("author").isNotEmpty()) Text("@${issue.text("author")}", color = MeshColors.secondary)
                         val blockers = issueBlockers(issue, issues)
-                        if (blockers.isNotEmpty()) Text("Blocked by " + blockers.joinToString(", ") { "#$it" }, color = MeshColors.red)
-                        if (issueLabels(issue).isNotEmpty()) Text(issueLabels(issue).joinToString(" · "), color = MeshColors.accent)
+                        if (blockers.isNotEmpty()) Text("Blocked by " + blockers.joinToString(", ") { "#$it" }, color = MeshColors.redStrong)
+                        if (issueLabels(issue).isNotEmpty()) Text(issueLabels(issue).joinToString(" · "), color = MeshColors.accentStrong)
                         SpawnSplitButton(defaultName, options, "issue #$number", !state.busy, { start(issue, null) }, { start(issue, it) })
-                        TextButton(enabled = !state.busy, onClick = { editing = issue }) { Text("Edit tags for issue #$number") }
+                        MeshTextButton(enabled = !state.busy, onClick = { editing = issue }) { Text("Edit tags for issue #$number") }
                         if (open) {
                             val body = issue.text("body").trim()
                             if (body.isNotEmpty()) Text(body.take(600) + if (body.length > 600) "…" else "", color = MeshColors.secondary, modifier = Modifier.heightIn(max = 180.dp).verticalScroll(rememberScrollState()))
@@ -145,12 +145,12 @@ private fun IssueTagDialog(api: BuildmeshApi, meshId: Long, issue: JsonObject, b
                         })
                         Column(Modifier.weight(1f).padding(top = 12.dp)) {
                             Text(label)
-                            if (watched(label).isNotEmpty()) Text("Autopilot: ${watched(label).joinToString(", ")}. Eligible for pickup on the next poll; dependencies and existing runs still apply.", style = MaterialTheme.typography.bodySmall, color = MeshColors.accent)
+                            if (watched(label).isNotEmpty()) Text("Autopilot: ${watched(label).joinToString(", ")}. Eligible for pickup on the next poll; dependencies and existing runs still apply.", style = MaterialTheme.typography.bodySmall, color = MeshColors.accentStrong)
                         }
                     }
                 }
             }
             if (busy) Text("Saving tags…")
-            if (writeError.isNotEmpty()) Text(writeError, color = MeshColors.red)
-        } }, confirmButton = { TextButton(enabled = !busy, onClick = onClose) { Text("Done") } })
+            if (writeError.isNotEmpty()) Text(writeError, color = MeshColors.redStrong)
+        } }, confirmButton = { MeshTextButton(enabled = !busy, onClick = onClose) { Text("Done") } })
 }

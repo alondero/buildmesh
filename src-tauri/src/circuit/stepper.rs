@@ -70,6 +70,7 @@ use super::model::{
     GithubActionKind, SessionStatusKind, StepOutcome,
 };
 use super::model_node_review::{LOCAL_REVIEW_INCONCLUSIVE_MESSAGE, PR_REVIEW_INCONCLUSIVE_MESSAGE};
+use super::round_limit::{gate_limit, RoundLimit};
 use crate::circuit::evaluator::Classification;
 
 pub(crate) const MAX_CLASSIFIER_FAILURES: u32 = 5;
@@ -363,11 +364,8 @@ impl RunView {
     /// Whether [`execute_retry_limit`] would queue another pass for this gate.
     /// The attempt is the gate's first child, the same step execution resets.
     fn review_round_remains(&self, gate_id: &str) -> bool {
-        let Some(max_retries) = retry_gate_max(self, gate_id) else {
-            return false;
-        };
-        (max_retries == 0 && self.context.get("review.round_limit") == Some("0"))
-            || retry_target_attempt(self, gate_id) < max_retries
+        gate_limit(&self.graph, gate_id, |key| self.context.get(key))
+            .is_some_and(|limit| limit.allows_another_after(retry_target_attempt(self, gate_id)))
     }
 
     /// Read-path availability is structural; the write boundary validates delivery.
@@ -4579,8 +4577,8 @@ fn start_effects_and_completion(
             }
         }
         CircuitNodeKind::RetryLimit { .. } => {
-            if let Some(max_retries) = retry_gate_max(run, node_id) {
-                execute_retry_limit(run, t, node_id, max_retries);
+            if let Some(limit) = gate_limit(&run.graph, node_id, |key| run.context.get(key)) {
+                execute_retry_limit(run, t, node_id, limit);
             }
         }
         // Triggers never normally reach here (auto-completed at trigger
@@ -4593,50 +4591,6 @@ fn start_effects_and_completion(
             set_step(run, t, node_id, StepStatus::Completed);
         }
     }
-}
-
-/// RetryLimit gate execution (#1207): find the target step to retry
-/// (either via outgoing edge or most recent failed parent) and decide retry vs exhaustion.
-///
-/// Semantics: `max_retries` is the total allowed executions of the
-/// failing step. `attempt < max_retries` → reset the target step to
-/// Queued with `attempt + 1` (the FIFO promotion loop re-runs it) and
-/// complete the gate. A bounded feedback cycle may also arrive through a
-/// successful classifier; that is a deliberate review-loop re-entry and
-/// uses the same attempt budget. Budget exhaustion fails ordinary retry
-/// gates, while a review cycle completes with a Failed outcome so its
-/// explicit exhaustion notification can run.
-/// Node-started review runs carry their per-run round limit in context so
-/// the shared preset can be reused by runs with different limits. Ordinary
-/// authored circuits use the gate's own graph value; a context write must
-/// not override a different gate.
-fn retry_gate_max(run: &RunView, gate_id: &str) -> Option<i32> {
-    let max_retries = match run.graph.node(gate_id).map(|node| &node.kind) {
-        Some(CircuitNodeKind::RetryLimit { max_retries }) => *max_retries,
-        _ => return None,
-    };
-    if review_retry_gate(&run.graph, gate_id) {
-        if let Some(limit) = run
-            .context
-            .get("review.round_limit")
-            .and_then(|v| v.parse::<i32>().ok())
-            .filter(|v| *v >= 0)
-        {
-            return Some(limit);
-        }
-    }
-    Some(
-        if crate::circuit::lineage::RunLineage::decode(|key| run.context.get(key)).is_local_preset()
-        {
-            run.context
-                .get("retry.max_retries")
-                .and_then(|value| value.parse::<i32>().ok())
-                .filter(|value| *value > 0)
-                .unwrap_or(max_retries)
-        } else {
-            max_retries
-        },
-    )
 }
 
 fn step_attempt(run: &RunView, node_id: &str) -> i32 {
@@ -4654,18 +4608,19 @@ fn retry_target_attempt(run: &RunView, gate_id: &str) -> i32 {
         .unwrap_or(1)
 }
 
-fn execute_retry_limit(run: &mut RunView, t: &mut Transition, node_id: &str, max_retries: i32) {
-    let unlimited = max_retries == 0
-        && run.context.get("review.round_limit") == Some("0")
-        && review_retry_gate(&run.graph, node_id);
-    run.context.set(
-        "retry.max_retries",
-        if unlimited {
-            "unlimited".into()
-        } else {
-            max_retries.to_string()
-        },
-    );
+/// RetryLimit gate execution (#1207): find the target step to retry
+/// (either via outgoing edge or most recent failed parent) and decide retry vs exhaustion.
+///
+/// Semantics: `max_retries` is the total allowed executions of the
+/// failing step. `attempt < max_retries` → reset the target step to
+/// Queued with `attempt + 1` (the FIFO promotion loop re-runs it) and
+/// complete the gate. A bounded feedback cycle may also arrive through a
+/// successful classifier; that is a deliberate review-loop re-entry and
+/// uses the same attempt budget. Budget exhaustion fails ordinary retry
+/// gates, while a review cycle completes with a Failed outcome so its
+/// explicit exhaustion notification can run.
+fn execute_retry_limit(run: &mut RunView, t: &mut Transition, node_id: &str, limit: RoundLimit) {
+    run.context.set("retry.max_retries", limit.to_string());
     let failed_parent = run
         .steps
         .iter()
@@ -4721,7 +4676,7 @@ fn execute_retry_limit(run: &mut RunView, t: &mut Transition, node_id: &str, max
     let target = retry_target.clone().unwrap_or(parent_node_id);
     let attempt = step_attempt(run, &target);
     run.context.set("retry.attempt", attempt.to_string());
-    if unlimited || attempt < max_retries {
+    if limit.allows_another_after(attempt) {
         let next_attempt = attempt + 1;
         run.context.set("retry.attempt", next_attempt.to_string());
         reset_step_for_retry(run, t, &target, next_attempt);
@@ -4738,7 +4693,7 @@ fn execute_retry_limit(run: &mut RunView, t: &mut Transition, node_id: &str, max
             run,
             t,
             node_id,
-            format!("retry budget exhausted after {max_retries} attempts"),
+            format!("retry budget exhausted after {limit} attempts"),
         );
     }
 }
