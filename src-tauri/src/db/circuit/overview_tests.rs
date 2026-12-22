@@ -59,6 +59,7 @@ fn overview_reads_the_runs_pinned_graph_and_its_attention_together() {
         0
     );
     let unlimited = CircuitRunOverview {
+        review_round_budget: None,
         review_round_limit: Some(0),
         ..overview
     };

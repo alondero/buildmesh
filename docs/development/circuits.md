@@ -103,9 +103,17 @@ choosing an earlier result shows its retained report or operator note from Run
 History. Selection survives refreshes within the run. Unstarted rounds remain
 indicators, and missing feedback is stated explicitly.
 
-The allowance lives in `review.round_limit` in the run context (zero means
-unlimited), applies only to retry loops containing a review verdict, and leaves
-the pinned graph and other retry budgets intact. Each edit appends operator
+`circuit/round_limit.rs` decides how many rounds a review may take, for the
+worker, the desktop and the phone alike. A person's edit
+(`review.round_limit` in the run context, where zero means unlimited) wins over
+the count a node review was started with (`retry.max_retries`), which wins over
+the graph's own `RetryLimit`. A zero authored in the graph stops after the
+current pass. The edit applies only to retry loops containing a review verdict,
+and leaves the pinned graph and other retry budgets intact. The run overview
+sends the result twice: `review_round_limit` while the limit can still be
+changed, and `review_round_budget` for finished runs too. A finished run's
+collapsed Probe card has no budget to read and shows the count the worker last
+recorded in the context. Each edit appends operator
 history, invalidating worker decisions observed before the edit. Views refresh
 through `circuit-run-updated`; failed saves report an error and retain the last
 persisted value.

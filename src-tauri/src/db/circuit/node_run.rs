@@ -16,6 +16,7 @@ use super::step_recovery::RunRecovery;
 use crate::circuit::context::CircuitContext;
 use crate::circuit::model::{CircuitGraph, CircuitNodeKind};
 use crate::circuit::observation::{HumanWait, HumanWaitKind, WorkEvidence};
+use crate::circuit::round_limit::{review_limit, RoundLimit};
 use crate::db::DbError;
 use crate::models::{AutopilotCircuitRun, AutopilotCircuitRunStep};
 
@@ -315,23 +316,10 @@ fn review_progress(
         .rev()
         .find(|step| step.node_id == gate.id)
         .map_or(1, |step| step.attempt.max(1));
-    // A node-started review carries its limit in context so the shared preset
-    // can serve runs with different limits; an authored graph uses its own.
-    let graph_limit = graph.nodes.iter().find_map(|node| match node.kind {
-        CircuitNodeKind::RetryLimit { max_retries } => Some(max_retries),
-        _ => None,
-    });
-    let context_limit = (crate::circuit::lineage::RunLineage::decode(|key| context.get(key))
-        .is_local_preset())
-    .then(|| context.get("retry.max_retries")?.parse::<i32>().ok())
-    .flatten();
-    let override_limit = context
-        .get("review.round_limit")
-        .and_then(|value| value.parse::<i32>().ok());
-    let max_rounds = override_limit
-        .or(context_limit)
-        .or(graph_limit)
-        .filter(|limit| *limit > 0);
+    let max_rounds = match review_limit(graph, |key| context.get(key)) {
+        Some(RoundLimit::Unlimited) | None => None,
+        Some(limit) => Some(limit.wire_value()),
+    };
 
     let recorded_this_pass = context.get(&format!("node.{}.review_verdict_attempt", gate.id))
         == Some(round.to_string().as_str());
