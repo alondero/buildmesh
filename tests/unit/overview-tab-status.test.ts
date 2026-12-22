@@ -64,8 +64,31 @@ describe('Overview tab circuit status', () => {
     expect(status?.detail).toContain('Round 2 of 4');
   });
 
-  it('does not read a zero the worker recorded as unlimited', () => {
-    expect(reviewRoundLabel({ 'retry.attempt': '1', 'retry.max_retries': '0' })).toBe('Round 1 of 0');
+  describe('a finished review whose context has no round', () => {
+    const finished = (steps: CircuitRunOverview['steps']) => overviewTabStatus(ownership, resource({
+      overview: { ...overview, review_round_limit: undefined, review_round_budget: 3, steps,
+        graph: { version: 3, nodes: [{ id: 'verdict', type: { type: 'review_verdict', target_node_id: 'reviewer' } }], edges: [] },
+        run: { ...overview.run, state: 'completed', context_json: '{}' } },
+    }));
+    const verdict = { ...overview.steps[0], node_id: 'verdict', status: 'completed' as const };
+
+    it('shows the first round when it was approved on the first pass', () => {
+      const status = finished([verdict]);
+      expect(status?.label).toMatch(/ · 1\/3$/);
+      expect(status?.detail).toContain('Round 1 of 3');
+    });
+
+    it('takes the round from the review step once the context was pruned', () => {
+      expect(finished([{ ...verdict, attempt: 3 }])?.label).toMatch(/ · 3\/3$/);
+    });
+
+    it('shows no round when the run ended before any review', () => {
+      expect(finished([])?.label).not.toContain('/');
+    });
+  });
+
+  it('reads a zero the worker recorded as the one round it allowed', () => {
+    expect(reviewRoundLabel({ 'retry.attempt': '1', 'retry.max_retries': '0' })).toBe('Round 1 of 1');
     expect(reviewRoundLabel({ 'retry.attempt': '1', 'retry.max_retries': '0' }, 1)).toBe('Round 1 of 1');
     expect(reviewRoundLabel({ 'retry.attempt': '1', 'review.round_limit': '0' })).toBe('Round 1 of unlimited');
   });

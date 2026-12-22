@@ -111,9 +111,12 @@ the graph's own `RetryLimit`. A zero authored in the graph stops after the
 current pass. The edit applies only to retry loops containing a review verdict,
 and leaves the pinned graph and other retry budgets intact. The run overview
 sends the result twice: `review_round_limit` while the limit can still be
-changed, and `review_round_budget` for finished runs too. A finished run's
-collapsed Probe card has no budget to read and shows the count the worker last
-recorded in the context. Each edit appends operator
+changed, and `review_round_budget` for finished runs too, unless the run's
+context can't be read. When the context no longer names the round, the Overview
+tab takes it from the review step. A finished run's collapsed Probe card has no
+budget to read: it shows the count the worker last recorded in the context, with
+a recorded zero shown as the one round it allows, and no round when the context
+has none. Each edit appends operator
 history, invalidating worker decisions observed before the edit. Views refresh
 through `circuit-run-updated`; failed saves report an error and retain the last
 persisted value.

@@ -69,3 +69,35 @@ fn overview_reads_the_runs_pinned_graph_and_its_attention_together() {
     );
     assert!(overview_inner(&db, 2).is_err());
 }
+
+#[test]
+fn a_finished_run_keeps_its_round_budget_unless_its_context_is_unreadable() {
+    let db = Connection::open_in_memory().unwrap();
+    crate::db::init_schema(&db).unwrap();
+    db.execute_batch(
+        "INSERT INTO meshes(id,name,path) VALUES(1,'test','/repo');
+        INSERT INTO autopilot_circuits(id,mesh_id,name) VALUES(1,1,'Review loop');
+        INSERT INTO autopilot_circuit_runs(id,circuit_id,mesh_id,state) VALUES(1,1,1,'completed');",
+    )
+    .unwrap();
+    db.execute(
+        "UPDATE autopilot_circuits SET graph_json=?1",
+        [CircuitGraph::agent_review(None, None, 3).to_json().unwrap()],
+    )
+    .unwrap();
+
+    for (context_json, budget) in [
+        ("{}", Some(3)),
+        (r#"{"review.round_limit":"5"}"#, Some(5)),
+        ("[1]", None),
+    ] {
+        db.execute(
+            "UPDATE autopilot_circuit_runs SET context_json=?1",
+            [context_json],
+        )
+        .unwrap();
+        let overview = overview_inner(&db, 1).unwrap();
+        assert_eq!(overview.review_round_limit, None, "{context_json}");
+        assert_eq!(overview.review_round_budget, budget, "{context_json}");
+    }
+}

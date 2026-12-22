@@ -56,13 +56,14 @@ pub(crate) fn overview_inner(db: &Connection, run_id: i64) -> Result<CircuitRunO
     )?;
     let steps = super::ledger::list_circuit_run_steps_inner(db, run_id)?;
     let graph = run_graph(db, run_id)?;
-    let context = super::context_store::StoredContext::of_column(&run.context_json);
+    let context = super::context_store::StoredContext::strict_of_column(&run.context_json).ok();
     Ok(CircuitRunOverview {
         review_continuation: Some(super::recovery::review_continuation_inner(
             db, &run, &steps,
         )?),
         review_round_limit: super::review_rounds::current_limit(db, &run)?,
-        review_round_budget: review_limit(&graph, |key| context.get(key))
+        review_round_budget: context
+            .and_then(|context| review_limit(&graph, |key| context.get(key)))
             .map(RoundLimit::wire_value),
         steps,
         graph,

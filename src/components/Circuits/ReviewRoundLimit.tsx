@@ -3,7 +3,8 @@ import { useId } from 'react';
 /** The current review round and its limit (`unlimited`, a count, or absent). */
 export function reviewRound(context: Record<string, string>, budget?: number): { attempt: string; limit: string | undefined } {
   const chosen = budget === undefined ? context['review.round_limit'] : String(budget);
-  const limit = chosen === '0' ? 'unlimited' : chosen ?? context['retry.max_retries'];
+  const recorded = context['retry.max_retries'];
+  const limit = chosen === '0' ? 'unlimited' : chosen ?? (Number(recorded) < 1 ? '1' : recorded);
   return { attempt: context['retry.attempt'] ?? '1', limit };
 }
 
