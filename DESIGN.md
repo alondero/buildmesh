@@ -558,7 +558,9 @@ controls in Settings, stored per phone/browser and restored on launch:
   the Android `LightMeshColors` palette mirrors the same tokens. The Android
   client switches its Material scheme, palette, system bars and launch-window
   resources together, and both Android palettes clear the same WCAG AA text and
-  filled-action contrast floors as the desktop and mobile stylesheets
+  filled-action contrast floors as the desktop and mobile stylesheets.
+  Android status marks use the active palette's graphic hue, and status words
+  use its `*-strong` step
   ([ADR 0077](docs/adr/0077-android-follows-phone-appearance.md)).
 - **Text size:** 100% (default) to 150%, in 10% steps. It scales interface text
   only through `--mobile-text-scale` on the web root and the Compose
@@ -1216,7 +1218,9 @@ action button on either client.
 
 - **Summary strip.** Three counts — Need you, Running, All — in one surface
   with dividers. Each is a toggle that filters the list below; the selected
-  one has a tonal fill and an accent underline. There is no separate overview
+  one has a tonal fill and an accent underline. Above 105% text in the browser
+  and 110% on Android, every segment stacks its count over its label, so
+  three-digit counts fit at 360px and 150%. There is no separate overview
   screen whose tiles navigate to a filtered list.
 - **Order.** A search field follows the strip. Attention comes first:
   `Check these first` problems (red), `Circuit Runs need you` (amber), then
@@ -1235,7 +1239,9 @@ action button on either client.
 - **Node row.** Leads with the status mark the desktop draws for that status
   (`StatusGlyph`, the same shapes as `NodeStatusGlyph`); the second line says
   the status in words, then the branch. The mesh name appears only on rows
-  listed outside their mesh's section. The provider mark trails.
+  listed outside their mesh's section. The provider mark trails: a 16px glyph
+  on the provider's colour chip, from `src/lib/brandRegistry.tsx`. Android reads
+  drawables generated from that registry.
 - **Node detail.** The app bar names the agent once, with its status beneath.
   A waiting request (`Agent request`, suggested answers) comes first; otherwise
   the "Right now" glance leads. Agent controls follow, then the actions: the
@@ -1296,7 +1302,7 @@ Titled `CenterNote` copy is shared across the list states:
 | Archive none | `No discoverable nodes` | `This mesh has no archived nodes.` |
 | Archive search no match | `No matches` | `Try another search.` |
 | Usage none | `No usage meters available` | `Enable providers and sign in on the desktop.` |
-| Usage failed | `Could not load usage` | `Tap Refresh to try again.` |
+| Usage failed | `Could not load usage` | Browser: `Tap Refresh to try again.` Android: `Pull down or tap the refresh icon to try again.` |
 
 Client-specific states stay named here rather than growing a second IA:
 
@@ -1305,6 +1311,12 @@ Client-specific states stay named here rather than growing a second IA:
   keeping the list and the selected mesh's agents on screen; the phone home
   remains `AgentsHome`. Both panes use the shared headings, rows, and More
   sheet.
+- **Android stale workspace.** When the desktop cannot be reached, the app bar's
+  second line says `Desktop unreachable · updated 3m ago` in amber,
+  or `Unreachable · 3m ago` where that does not fit. It stays after the error notice is dismissed and clears on the next read. With nothing
+  read yet, the list says `Your desktop is not answering`, or
+  `Your agents could not be loaded` when the desktop refused, instead of
+  `No meshes yet`.
 - **Android Circuit pairing.** A paired Circuit group is drawn with a bracket
   and opens its agents individually; the browser lists those agents as
   ordinary rows.

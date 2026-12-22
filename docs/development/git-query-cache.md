@@ -361,6 +361,12 @@ empty list skips the HEAD-to-workdir line diff. A nonempty list keeps that
 diff HEAD-relative, so staged and unstaged changes are combined rather than
 summed.
 
+These reads never write to the repository. libgit2 2.0 (`git2` 0.22) refreshes
+stale index entries during status and workdir diffs by default, which takes
+`index.lock` in a worktree where an agent may be running Git.
+`git::primitives::status_options` and `git::status_stats::diff_options` turn
+that off; build new status and workdir-diff reads from them.
+
 `git::status_stats` counts large, simple regular-file deltas without storing patch
 lines: additions/untracked files, deletions, and byte-prefix append/truncate
 edits at complete line boundaries. Workdir content is streamed through a

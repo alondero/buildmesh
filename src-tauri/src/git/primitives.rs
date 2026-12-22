@@ -28,6 +28,14 @@ pub(crate) fn open_at(path: &str) -> Result<Repository, git2::Error> {
     super::project::open(path)
 }
 
+pub(crate) fn status_options() -> StatusOptions {
+    let mut opts = StatusOptions::new();
+    opts.include_untracked(true)
+        .recurse_untracked_dirs(true)
+        .update_index(false);
+    opts
+}
+
 /// Whether the working tree has any non-ignored change (modified, staged,
 /// untracked, deleted, renamed). The canonical dirty check.
 ///
@@ -50,8 +58,7 @@ pub(crate) fn open_at(path: &str) -> Result<Repository, git2::Error> {
 ///   UI badge (with `.unwrap_or(false)`), not a gate; that call site is fine
 ///   either way and intentionally stays on the strict helper today.
 pub(crate) fn is_dirty(repo: &Repository) -> Result<bool, git2::Error> {
-    let mut opts = StatusOptions::new();
-    opts.include_untracked(true).recurse_untracked_dirs(true);
+    let mut opts = status_options();
     Ok(repo
         .statuses(Some(&mut opts))?
         .iter()
@@ -182,8 +189,7 @@ fn is_directory_reparse_point(_path: &std::path::Path) -> bool {
 fn dirty_paths_mirrors_git_status(
     repo: &Repository,
 ) -> Result<Option<BTreeSet<String>>, git2::Error> {
-    let mut opts = StatusOptions::new();
-    opts.include_untracked(true).recurse_untracked_dirs(true);
+    let mut opts = status_options();
     let statuses = repo.statuses(Some(&mut opts))?;
     let ignore_rules = read_submodule_ignore_rules(repo);
     let mut paths = BTreeSet::new();

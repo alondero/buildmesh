@@ -167,7 +167,8 @@ pub(crate) fn diff_options() -> DiffOptions {
     let mut opts = DiffOptions::new();
     opts.include_untracked(true)
         .recurse_untracked_dirs(true)
-        .show_untracked_content(true);
+        .show_untracked_content(true)
+        .update_index(false);
     opts
 }
 

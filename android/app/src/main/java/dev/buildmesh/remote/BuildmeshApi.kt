@@ -1,6 +1,8 @@
 package dev.buildmesh.remote
 
 import java.io.IOException
+import javax.net.ssl.SSLPeerUnverifiedException
+import javax.net.ssl.SSLHandshakeException
 import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
 import java.util.UUID
@@ -54,6 +56,9 @@ class ApiException(val status: Int, message: String) : IOException(message) {
      */
     val credentialRefused get() = sessionRejected || status == 403
 }
+
+val Exception.isNetworkFailure
+    get() = this is IOException && this !is ApiException && this !is SSLHandshakeException && this !is SSLPeerUnverifiedException
 
 interface ChatBackend {
     suspend fun roomMessages(meshId: Long): List<RoomMessage>

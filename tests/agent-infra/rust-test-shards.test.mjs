@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { installShardDiagnostics, run, shardOutcome, testConcurrency, testEnvironment } from '../../scripts/rust-test-shards.mjs';
+import { cargoConfigEnv, installShardDiagnostics, run, runScope, shardOutcome, testConcurrency, testEnvironment } from '../../scripts/rust-test-shards.mjs';
 
 test('a test binary gets the Cargo config [env] only where the caller has not set the variable, as cargo test does', () => {
   const crate = mkdtempSync(join(tmpdir(), 'buildmesh-shard-env-'));
@@ -23,6 +23,25 @@ test('a test binary gets the Cargo config [env] only where the caller has not se
   } finally {
     rmSync(crate, { recursive: true, force: true });
   }
+});
+
+test('--lib limits the run to the library, and rustdoc starts only when an example can run', () => {
+  const crate = mkdtempSync(join(tmpdir(), 'buildmesh-shard-scope-'));
+  try {
+    mkdirSync(join(crate, 'src'));
+    writeFileSync(join(crate, 'src', 'lib.rs'), '/// ```text\n/// not code\n/// ```\npub fn a() {}\n');
+    assert.deepEqual(runScope([], crate), { libOnly: false, doctests: false });
+    writeFileSync(join(crate, 'src', 'lib.rs'), '/// ```\n/// assert!(true);\n/// ```\npub fn a() {}\n');
+    assert.deepEqual(runScope([], crate), { libOnly: false, doctests: true });
+    assert.deepEqual(runScope(['--lib'], crate), { libOnly: true, doctests: true });
+    assert.throws(() => runScope(['--libs'], crate), /Unknown option: --libs/);
+  } finally {
+    rmSync(crate, { recursive: true, force: true });
+  }
+});
+
+test('the test binaries keep the owner the runner computed, not the config table', () => {
+  assert.equal(cargoConfigEnv().BUILDMESH_TEST_ARTIFACT_OWNER, undefined);
 });
 
 // Short enough to keep the suite quick, long enough that the child's own output

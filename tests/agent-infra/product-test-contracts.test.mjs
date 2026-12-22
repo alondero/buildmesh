@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gateReads, planGates } from '../../scripts/harness-plan.mjs';
 
@@ -109,4 +109,92 @@ test('new Vitest references to src-tauri are audited against the frontend-tests 
   for (const unread of ['src-tauri/src/db/mod.rs', 'src-tauri/src/agent/spawn.rs', 'src-tauri/src/env/mod.rs']) {
     assert.ok(!gateReads(frontendGate, unread), `frontend-tests must NOT read unread path ${unread}`);
   }
+});
+
+const RUST_SOURCE_ROOT = 'src-tauri/';
+
+function rustReadsOutsideCrate(file, code) {
+  const literals = [...code.matchAll(/"((?:[^"\\\n]|\\.)*)"/g)].map(([, literal]) => literal).filter(literal => literal && !/[*?<>|\0\\]/.test(literal));
+  const climbs = /CARGO_MANIFEST_DIR[^;]*?(?:\.parent\(\)|\.ancestors\(\)|\.join\("\.\."\))/.test(code);
+  const candidates = literals.flatMap(literal => {
+    if (/(?:^|\/)\.\.(?:\/|$)/.test(literal)) return [posix.join(dirname(file), literal), posix.join(RUST_SOURCE_ROOT, literal)];
+    return climbs ? [posix.normalize(literal)] : [];
+  });
+  return {
+    climbs,
+    reads: [...new Set(candidates)].map(path => path.replace(/\/$/, ''))
+      .filter(path => path && !path.startsWith('..') && !path.startsWith('/') && path !== '.' && !`${path}/`.startsWith(RUST_SOURCE_ROOT) && existsSync(join(root, path))),
+  };
+}
+
+test('the scan for Rust reads outside the crate sees files, directories and joined paths', () => {
+  const reads = code => rustReadsOutsideCrate('src-tauri/src/http/example.rs', code).reads;
+  assert.deepEqual(reads('include_str!("../../../mobile/index.html")'), ['mobile/index.html']);
+  assert.deepEqual(reads('const DIR: &str = "../android/app/src";'), ['android/app/src']);
+  assert.deepEqual(reads('Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().join("src/components")'), ['src/components']);
+  assert.deepEqual(reads('Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("public")'), ['public']);
+  assert.deepEqual(reads('Path::new(env!("CARGO_MANIFEST_DIR")).join("src")'), []);
+  assert.deepEqual(reads('json!({"path": "src/App.tsx"})'), []);
+});
+
+test('what Rust sources read outside src-tauri matches the audited list, and each read is an input of the Rust gates', () => {
+  const rust = planGates(['src-tauri/src/lib.rs']).find(gate => gate.id === 'rust-tests');
+  const sources = execFileSync('git', ['ls-files', '--', 'src-tauri/src', 'src-tauri/tests', 'src-tauri/examples', 'src-tauri/proc-macros'], { cwd: root, encoding: 'utf8' })
+    .split('\n').filter(file => file.endsWith('.rs') && existsSync(join(root, file)));
+  const climbers = [];
+  const found = new Set();
+  for (const file of sources) {
+    const { climbs, reads } = rustReadsOutsideCrate(file, readFileSync(join(root, file), 'utf8').replace(/^\s*\/\/.*$/gm, ''));
+    if (climbs) climbers.push(file);
+    for (const path of reads) found.add(path);
+  }
+  assert.deepEqual(climbers.sort(), [
+    'src-tauri/src/agent/spawn/prepare_tests.rs',
+    'src-tauri/src/circuit/vocabulary_tests.rs',
+    'src-tauri/src/http/fuzz.rs',
+    'src-tauri/src/services/legacy_retirement/retirement_crash_tests.rs',
+  ], 'audit what this file reads from the repository root, then list it here');
+  const notReads = {
+    '.claude/skills': 'the target of a symlink the app writes into other repositories',
+    '.tmp': 'where the fuzz test writes a failing request',
+    'README.md': 'a file in a temporary fixture repository',
+    'dist/mobile': 'the bundle the mobile build writes before Rust compiles',
+  };
+  const reads = [...found].filter(path => !notReads[path]).sort();
+  assert.deepEqual(reads, [
+    'android/app/src/test/resources/mobile-wire',
+    'src/components/Circuits/circuitVocabulary.ts',
+    'src/types/generated',
+    'src/types/generated/HarnessCapabilitiesTable.json',
+    'src/types/generated/RunState.ts',
+    'src/types/generated/StepStatus.ts',
+    'src/types/generated/WorktreeModeDefaults.ts',
+  ], 'classify the new path: list it here as a read, or in notReads with the reason');
+  for (const path of reads) {
+    const inputs = execFileSync('git', ['ls-files', '--', path], { cwd: root, encoding: 'utf8' }).split('\n').filter(Boolean);
+    for (const input of inputs) assert.ok(gateReads(rust, input), `Rust reads ${input}; take it out of RUST_IGNORES in scripts/harness-plan.mjs`);
+  }
+});
+
+test('the frontend selection always includes tests that read files or start processes', async () => {
+  const { alwaysRuns, namesLookedUp, readsOutsideGraph, selectSpecifications } = await import('../../scripts/frontend-related-tests.mjs');
+  const at = path => join(root, path);
+  for (const path of ['tests/unit/app-version.test.ts', 'tests/unit/ipc-contract.test.ts', 'tests/unit/test-tree-guards.test.ts', 'tests/unit/idle-animation-gate.test.ts']) {
+    assert.ok(readsOutsideGraph(at(path)), path);
+  }
+  assert.equal(readsOutsideGraph(at('tests/unit/accelerator-match.test.ts')), false);
+  const browser = { project: { name: 'browser-tools' }, moduleId: at('tests/integration/ui-shot.test.ts') };
+  assert.equal(alwaysRuns(browser, ['src/App.tsx', 'src-tauri/src/lib.rs']), false);
+  for (const path of ['scripts/ui-shot.mjs', 'scripts/ui-mock/tauri-mock.mjs', 'scripts/test-bridge-auth.mjs', 'tests/integration/ui-shot-node-groups.steps.mjs', 'vite.config.ts']) assert.ok(alwaysRuns(browser, [path]), path);
+  const settings = { project: { name: 'browser-tools' }, moduleId: at('tests/integration/tauri-mock-settings.test.ts') };
+  const app = ['src/components/Example.tsx'];
+  assert.ok(alwaysRuns(settings, app, ['-  <label>Confirm before quitting</label>']));
+  assert.ok(alwaysRuns(settings, app, ['-          Confirm before quitting']), 'JSX text on its own line');
+  assert.ok(alwaysRuns(settings, app, ['-  data-testid={`probe-prompt-input-${kind}`}']));
+  assert.ok(alwaysRuns(browser, app, ['-  <div data-testid="active-grid-filters">']));
+  const names = namesLookedUp(browser.moduleId);
+  for (const name of ['titlebar-command-search', 'run-card-']) assert.ok(names.has(name), name);
+  assert.equal(alwaysRuns(settings, app, ['-  const total = rows.length;']), false);
+  const spec = name => ({ project: { name: 'jsdom' }, moduleId: name });
+  assert.deepEqual(selectSpecifications([spec('a'), spec('b'), spec('c')], [spec('c')], item => item.moduleId === 'a').map(item => item.moduleId), ['a', 'c']);
 });

@@ -640,7 +640,7 @@ fn create_recovers_from_empty_pre_existing_directory() {
         .worktrees()
         .unwrap()
         .iter()
-        .filter_map(|name| name.ok().flatten())
+        .filter_map(Result::ok)
         .filter_map(|n| root_repo.find_worktree(n).ok())
         .any(|w| w.path() == wt.as_path());
     assert!(
@@ -879,7 +879,6 @@ fn linked_worktree_scan_finds_match_after_unreadable_name() {
     let registered_name = names
         .iter()
         .filter_map(Result::ok)
-        .flatten()
         .find(|name| {
             repo.find_worktree(name)
                 .is_ok_and(|worktree| worktree.path() == worktree_path)
@@ -1236,7 +1235,7 @@ fn move_git_worktree_relocates_dir_and_keeps_git_working() {
         .worktrees()
         .unwrap()
         .iter()
-        .filter_map(|name| name.ok().flatten())
+        .filter_map(Result::ok)
         .filter_map(|n| root.find_worktree(n).ok())
         .any(|wt| wt.path() == dst.as_path());
     assert!(

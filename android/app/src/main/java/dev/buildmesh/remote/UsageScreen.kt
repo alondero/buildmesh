@@ -56,7 +56,7 @@ fun UsageScreen(api: BuildmeshApi, vm: BuildmeshViewModel) {
     val refresh = remember(api) { ListingRefresh() }
     var rows by remember(api) { mutableStateOf<List<JsonObject>?>(null) }
     var error by remember(api) { mutableStateOf("") }
-    var busy by remember(api) { mutableStateOf(true) }
+    var loading by remember(api) { mutableStateOf(true) }
     var started by remember(api) { mutableStateOf(false) }
     LaunchedEffect(api, refresh.reload, lifecycle, state.resourceRevision) {
         // Every restart of this effect is a read the user asked for: the pull
@@ -67,9 +67,9 @@ fun UsageScreen(api: BuildmeshApi, vm: BuildmeshViewModel) {
         started = true
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) {
-                busy = true
+                val fresh = force
+                loading = fresh || rows == null
                 try {
-                    val fresh = force
                     force = false
                     rows = api.get("/api/usage?refresh=$fresh").objects()
                     error = ""
@@ -79,26 +79,28 @@ fun UsageScreen(api: BuildmeshApi, vm: BuildmeshViewModel) {
                     if (e is ApiException && e.sessionRejected) { vm.unauthorized(); return@repeatOnLifecycle }
                     error = friendlyError(e)
                     refresh.settle()
-                } finally { busy = false }
+                } finally { loading = false }
                 force = false
                 delay(60_000)
             }
         }
     }
     Column(Modifier.fillMaxSize()) {
-        Text("Provider usage on your desktop", modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
-        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        Box(Modifier.fillMaxWidth()) {
+            Text("Provider usage on your desktop", color = MeshColors.secondary, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
+            if (loading && !refresh.refreshing) LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter).testTag("usage-progress"))
+        }
         if (error.isNotEmpty()) {
             ErrorBanner(error + if (rows != null) " — showing last known data" else "") { error = "" }
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.End) {
-                TextButton(enabled = !busy, onClick = { refresh.request() }) { Text("Retry") }
+                MeshTextButton(enabled = !loading, onClick = { refresh.request() }) { Text("Retry") }
             }
         }
         PullToRefreshList(refresh, Modifier.weight(1f).fillMaxWidth()) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (rows == null) {
-                    if (busy) CenterNote(message = "Loading usage…")
-                    else CenterNote("Could not load usage", "Tap Refresh to try again.")
+                    if (loading) CenterNote(message = "Loading usage…")
+                    else CenterNote("Could not load usage", "Pull down or tap the refresh icon to try again.")
                 } else if (rows!!.isEmpty()) CenterNote("No usage meters available", "Enable providers and sign in on the desktop.")
                 rows.orEmpty().forEach { UsageCard(it) }
             }
@@ -248,7 +250,7 @@ fun UsageCard(row: JsonObject) {
                         style = MaterialTheme.typography.bodySmall, color = MeshColors.secondary)
                 }
                 usage == null -> Text("Unable to load usage data")
-                usage.text("error").isNotEmpty() -> Text(usage.text("error"), color = MeshColors.red)
+                usage.text("error").isNotEmpty() -> Text(usage.text("error"), color = MeshColors.redStrong)
                 !usage.flag("loggedIn") -> Text("Sign in or update credentials on the desktop.")
                 else -> {
                     val nowMs = System.currentTimeMillis()

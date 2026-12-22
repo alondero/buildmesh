@@ -47,9 +47,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { drainBounded } from './ci/run-guarded.mjs';
+import { treeHasRunnableDoctests } from './ci/rust-doctests.mjs';
 import { exactTestBatches, listedUnitTests, partitionUnitTests, readShards, repoRoot } from './ci/rust-shards.mjs';
 import { rustFailures } from './harness-test-failures.mjs';
-import { artifactOwnerToken, localRustFlags } from './rust-local-rustflags.mjs';
+import { artifactOwnerToken } from './rust-artifact-owner.mjs';
 
 export { artifactOwnerToken };
 
@@ -167,8 +168,9 @@ export function cargoConfigEnv(manifestDir = crateDir) {
   return values;
 }
 
-const cargoEnv = { ...process.env, ...localRustFlags(), CARGO_TERM_COLOR: 'never' };
+const cargoEnv = { ...process.env, CARGO_TERM_COLOR: 'never' };
 delete cargoEnv.BUILDMESH_PREFILL;
+delete cargoEnv.TAURI_CLI_VERBOSITY;
 // What `cargo test` gives a test binary it runs.
 export function testEnvironment(env, manifestDir) {
   return { ...cargoConfigEnv(manifestDir), ...env, CARGO_MANIFEST_DIR: manifestDir };
@@ -249,7 +251,7 @@ export function run(label, command, args, { stream = false, env = cargoEnv, cwd 
   });
 }
 
-export async function compileOwnedTestBinaries(crateDir, { targetDir, env = process.env, token, snapshotDir, stream = false, attempts = 3 } = {}) {
+export async function compileOwnedTestBinaries(crateDir, { targetDir, env = process.env, token, snapshotDir, stream = false, attempts = 3, libOnly = false } = {}) {
   const manifestDir = path.resolve(crateDir);
   const owner = token ?? artifactOwnerToken(manifestDir);
   const compileEnv = { ...env, CARGO_TERM_COLOR: 'never' };
@@ -262,7 +264,7 @@ export async function compileOwnedTestBinaries(crateDir, { targetDir, env = proc
   const localPackages = localPackageNames(cargoToml);
   let lastError;
   for (let attempt = 1; attempt <= attempts; attempt += 1) {
-    const build = await run('compile', 'cargo', ['test', '--locked', '--no-run', '--message-format=json-render-diagnostics'], { cwd: manifestDir, env: compileEnv, stream });
+    const build = await run('compile', 'cargo', ['test', '--locked', ...(libOnly ? ['--lib'] : []), '--no-run', '--message-format=json-render-diagnostics'], { cwd: manifestDir, env: compileEnv, stream });
     if (build.code !== 0) throw new Error(`cargo test --no-run failed (exit ${build.code}):\n${build.output}`);
     const compiled = [];
     const seen = new Set();
@@ -295,6 +297,13 @@ export function docTestJob(name, threadArgs, env, owner = env.BUILDMESH_TEST_ART
   return { label: 'doc', command: 'cargo', args: ['test', '--locked', '--doc', ...(threadArgs.length ? ['--', ...threadArgs] : [])], env: { ...env, BUILDMESH_TEST_ARTIFACT_OWNER: owner }, target: { kind: 'doc', name } };
 }
 
+export function runScope(args, crate = crateDir) {
+  const libOnly = args.includes('--lib');
+  const unknown = args.filter(arg => arg !== '--lib');
+  if (unknown.length) throw new Error(`Unknown option: ${unknown.join(' ')}. Usage: node scripts/rust-test-shards.mjs [--lib]`);
+  return { libOnly, doctests: treeHasRunnableDoctests(path.join(crate, 'src')) };
+}
+
 async function main() {
   const snapshotDir = path.join(repoRoot, '.harness', 'rust-test-binaries', String(process.pid));
   const cleanup = () => {
@@ -308,8 +317,9 @@ async function main() {
   let exitCode = 0;
   const stopDiagnostics = installShardDiagnostics();
   try {
-    console.log('Compiling every Rust test target once...');
-    const compiled = await compileOwnedTestBinaries(crateDir, { snapshotDir, env: cargoEnv, stream: true });
+    const { libOnly, doctests } = runScope(process.argv.slice(2));
+    console.log(libOnly ? 'Compiling the library test target once...' : 'Compiling every Rust test target once...');
+    const compiled = await compileOwnedTestBinaries(crateDir, { snapshotDir, env: cargoEnv, stream: true, libOnly });
     const { executables } = compiled;
     // A Tauri crate's library reports its crate types (`staticlib`, `cdylib`,
     // `rlib`) rather than `lib`, so recognise it as the non-bin/test/bench target.
@@ -343,7 +353,7 @@ const jobs = [
   ...executables
     .filter((target) => target !== lib)
     .map((target) => ({ label: `${target.kinds.join('+')}:${target.name}`, command: target.executable, args: threadArgs, env: testEnv, target: { kind: target.kinds.includes('test') ? 'test' : target.kinds[0], name: target.name } })),
-  docTestJob(lib.name, threadArgs, cargoEnv, compiled.token),
+  ...(doctests ? [docTestJob(lib.name, threadArgs, cargoEnv, compiled.token)] : []),
 ];
 
 const queue = [...jobs].sort((a, b) => Number(b.label === 'doc') - Number(a.label === 'doc'));

@@ -19,6 +19,7 @@ fun waitingForInput(nodes: List<JsonObject>): List<JsonObject> =
 fun AttentionDeck(
     nodes: List<JsonObject>,
     meshes: List<JsonObject>,
+    providers: List<JsonObject>,
     busy: Boolean,
     openNode: (Long) -> Unit,
     onChoose: (nodeId: Long, choice: String) -> Unit,
@@ -27,8 +28,8 @@ fun AttentionDeck(
     val waiting = waitingForInput(nodes)
     if (waiting.isEmpty()) return
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SectionHeading("Waiting for input", color = MeshColors.amber)
-        waiting.forEach { node -> AttentionCard(node, meshes, busy, openNode, onChoose, answer) }
+        SectionHeading("Waiting for input", color = MeshColors.amberStrong)
+        waiting.forEach { node -> AttentionCard(node, meshes, providers, busy, openNode, onChoose, answer) }
     }
 }
 
@@ -36,6 +37,7 @@ fun AttentionDeck(
 private fun AttentionCard(
     node: JsonObject,
     meshes: List<JsonObject>,
+    providers: List<JsonObject>,
     busy: Boolean,
     openNode: (Long) -> Unit,
     onChoose: (nodeId: Long, choice: String) -> Unit,
@@ -48,9 +50,6 @@ private fun AttentionCard(
     // cannot drift apart on the labels, the keystrokes or the moment a control
     // retires.
     val reply = rememberInputReply(request, id, busy, answer)
-    val pending = reply.pending
-    val accepted = reply.accepted
-    val blocked = reply.blocked
     Card(
         onClick = { openNode(id) },
         colors = CardDefaults.cardColors(containerColor = MeshColors.card),
@@ -62,8 +61,9 @@ private fun AttentionCard(
                 Column(Modifier.weight(1f)) {
                     Text(node.text("name"), style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(nodeLabel(node), style = MaterialTheme.typography.bodySmall, color = MeshColors.amber)
+                    Text(nodeLabel(node), style = MaterialTheme.typography.bodySmall, color = MeshColors.amberStrong)
                 }
+                ProviderMarkChip(node, providers)
             }
             Text(
                 listOf(mesh?.text("name").orEmpty().ifEmpty { "Unknown mesh" }, node.text("branch"))
@@ -73,8 +73,8 @@ private fun AttentionCard(
             )
             Text(
                 request.message.ifEmpty { "Waiting for the agent's prompt…" },
-                style = MaterialTheme.typography.bodySmall, color = MeshColors.amber,
-                maxLines = 3, overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.bodySmall, color = MeshColors.amberStrong,
+                maxLines = if (request.isPermission) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis,
             )
             request.choices.forEach { choice ->
                 OutlinedButton(
@@ -84,28 +84,11 @@ private fun AttentionCard(
                     border = BorderStroke(1.dp, MeshColors.borderStrong),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                     modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
-                ) { Text(choice) }
+                ) { Text(choice, Modifier.fillMaxWidth()) }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (request.isPermission) {
-                    ReplyChip(
-                        label = when {
-                            accepted == "allow" -> request.approvedLabel
-                            pending == "allow" -> "Sending…"
-                            else -> request.approveLabel
-                        },
-                        content = MeshColors.green, border = MeshColors.approveBorder,
-                        enabled = !blocked, modifier = Modifier.weight(1f),
-                    ) { reply.reply(ALLOW_SEQUENCE, "allow") }
-                    ReplyChip(
-                        label = when {
-                            accepted == "deny" -> request.rejectedLabel
-                            pending == "deny" -> "Sending…"
-                            else -> request.rejectLabel
-                        },
-                        content = MeshColors.red, border = MeshColors.rejectBorder,
-                        enabled = !blocked, modifier = Modifier.weight(1f),
-                    ) { reply.reply(DENY_SEQUENCE, "deny") }
+                    ApprovalPair(request, reply, Modifier.weight(1f))
                 } else {
                     ReplyChip(
                         label = if (request.mode == "question") "Open to answer" else "Open to respond",

@@ -339,7 +339,7 @@ fn base_branch_holder_path(
 ) -> Option<std::path::PathBuf> {
     // Linked worktrees only — the main worktree (root) is never a hostage.
     if let Ok(names) = repo.worktrees() {
-        for wt_name in names.iter().filter_map(|name| name.ok().flatten()) {
+        for wt_name in names.iter().filter_map(Result::ok) {
             if let Ok(wt) = repo.find_worktree(wt_name) {
                 let path = wt.path();
                 match linked_worktree_head_branch(repo, wt_name) {

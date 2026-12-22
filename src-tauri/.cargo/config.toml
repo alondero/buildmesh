@@ -4,3 +4,4 @@
 # runs, which is when ts-rs's generated export tests fire.
 [env]
 TS_RS_EXPORT_DIR = "../src/types/generated"
+BUILDMESH_TEST_ARTIFACT_OWNER = { value = ".", relative = true, force = true }

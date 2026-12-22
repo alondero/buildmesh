@@ -201,10 +201,10 @@ fun JumpScreen(
         )
         if (loading && entries.isEmpty()) Text("Loading…", color = MeshColors.secondary)
         if (error.isNotEmpty()) {
-            Text(error, color = MeshColors.amber)
-            TextButton(onClick = { reload++ }) { Text("Retry") }
+            Text(error, color = MeshColors.amberStrong)
+            MeshTextButton(onClick = { reload++ }) { Text("Retry") }
         }
-        partialErrors.forEach { Text(it, color = MeshColors.amber) }
+        partialErrors.forEach { Text(it, color = MeshColors.amberStrong) }
         if (query.isBlank()) {
             Text("Type to jump to a mesh, an issue, a pull request or an agent.", color = MeshColors.secondary)
         } else if (!loading && results.isEmpty()) {

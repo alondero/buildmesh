@@ -50,6 +50,14 @@ function deferCatalogDiscovery() {
   return { started, requested, finish: (value: HarnessModelCatalog) => finish(value) };
 }
 
+async function clickNewConfiguration() {
+  fireEvent.click(await waitFor(() => {
+    const item = screen.getByRole<HTMLButtonElement>('menuitem', { name: /New configuration/ });
+    expect(item.disabled).toBe(false);
+    return item;
+  }));
+}
+
 afterEach(cleanup);
 beforeEach(() => {
   vi.resetAllMocks();
@@ -78,7 +86,7 @@ describe('Spawn configurations', () => {
     vi.mocked(api.saveSpawnConfiguration).mockResolvedValue({ ...saved, spawn_option_id: 'codex:minimax' });
     render(<GroupedProviderMenu providers={[option]} onSelect={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Codex configurations', exact: true }));
-    fireEvent.click(await screen.findByRole('menuitem', { name: /New configuration/ }));
+    await clickNewConfiguration();
     await screen.findByRole('option', { name: 'MiniMax' });
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'MiniMax thinking' } });
     fireEvent.change(screen.getByLabelText('Provider'), { target: { value: 'codex:minimax' } });
@@ -138,8 +146,7 @@ describe('Spawn configurations', () => {
     vi.mocked(api.saveSpawnConfiguration).mockResolvedValue({ ...saved, name: 'Sol', effort: null });
     render(<GroupedProviderMenu providers={[option]} onSelect={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Codex configurations', exact: true }));
-    await waitFor(() => expect((screen.getByRole('menuitem', { name: /New configuration/ }) as HTMLButtonElement).disabled).toBe(false));
-    fireEvent.click(screen.getByRole('menuitem', { name: /New configuration/ }));
+    await clickNewConfiguration();
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Sol' } });
     fireEvent.keyDown(screen.getByLabelText('Name'), { key: 'Tab' });
     fireEvent.change(await screen.findByLabelText('Model'), { target: { value: 'gpt-5.6-sol' } });
@@ -282,7 +289,7 @@ describe('Spawn configurations', () => {
     await waitFor(() => expect(api.saveSpawnConfiguration).toHaveBeenCalled());
 
     fireEvent.keyDown(screen.getByLabelText('Name'), { key: 'Escape' });
-    fireEvent.click(await screen.findByRole('menuitem', { name: /New configuration/ }));
+    await clickNewConfiguration();
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Keep this draft' } });
 
     await act(async () => {
@@ -335,8 +342,7 @@ describe('Spawn configurations', () => {
     const limited = { ...option, capabilities: { ...option.capabilities!, supports_effort_override: false, supports_extra_args: false, supports_agent: false, effort_control: { kind: 'none' as const } } };
     render(<GroupedProviderMenu providers={[limited]} onSelect={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Codex configurations', exact: true }));
-    await waitFor(() => expect((screen.getByRole('menuitem', { name: /New configuration/ }) as HTMLButtonElement).disabled).toBe(false));
-    fireEvent.click(screen.getByRole('menuitem', { name: /New configuration/ }));
+    await clickNewConfiguration();
     expect(await screen.findByLabelText('Model')).toBeTruthy();
     expect(screen.queryByLabelText('Effort')).toBeNull();
     expect(screen.queryByLabelText('Extra arguments')).toBeNull();
@@ -552,7 +558,7 @@ describe('Spawn configuration submenu placement', () => {
 
     render(<GroupedProviderMenu providers={[option]} onSelect={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Codex configurations', exact: true }));
-    fireEvent.click(await screen.findByRole('menuitem', { name: /New configuration/ }));
+    await clickNewConfiguration();
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Discovered' } });
     await openModelPicker();
     fireEvent.click(await screen.findByRole('option', { name: /GPT A/ }));
@@ -575,7 +581,7 @@ describe('Spawn configuration submenu placement', () => {
 
     render(<GroupedProviderMenu providers={[option]} onSelect={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Codex configurations', exact: true }));
-    fireEvent.click(await screen.findByRole('menuitem', { name: /New configuration/ }));
+    await clickNewConfiguration();
     await openModelPicker();
     await screen.findByRole('option', { name: /GPT A/ });
 
@@ -662,7 +668,7 @@ describe('Spawn configuration submenu placement', () => {
 
     render(<GroupedProviderMenu providers={[option]} onSelect={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Codex configurations', exact: true }));
-    fireEvent.click(await screen.findByRole('menuitem', { name: /New configuration/ }));
+    await clickNewConfiguration();
     await openModelPicker();
     const model = await screen.findByRole('option', { name: /GPT A/ });
 
@@ -685,7 +691,7 @@ describe('Spawn configuration submenu placement', () => {
 
     render(<GroupedProviderMenu providers={[option]} onSelect={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Codex configurations', exact: true }));
-    fireEvent.click(await screen.findByRole('menuitem', { name: /New configuration/ }));
+    await clickNewConfiguration();
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Encoded' } });
     await openModelPicker();
     fireEvent.click(await screen.findByRole('option', { name: /SWE 2.1/ }));
@@ -705,7 +711,7 @@ describe('Spawn configuration submenu placement', () => {
 
     render(<GroupedProviderMenu providers={[option]} onSelect={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Codex configurations', exact: true }));
-    fireEvent.click(await screen.findByRole('menuitem', { name: /New configuration/ }));
+    await clickNewConfiguration();
     await discovery.started;
     expect(discovery.requested).toContain('codex');
 
@@ -724,7 +730,7 @@ describe('Spawn configuration submenu placement', () => {
 
     render(<GroupedProviderMenu providers={[option]} onSelect={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Codex configurations', exact: true }));
-    fireEvent.click(await screen.findByRole('menuitem', { name: /New configuration/ }));
+    await clickNewConfiguration();
     await discovery.started;
     expect(discovery.requested).toContain('codex');
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Exact' } });
@@ -873,7 +879,7 @@ describe('Spawn configuration submenu placement', () => {
 
     render(<GroupedProviderMenu providers={[option]} onSelect={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Codex configurations', exact: true }));
-    fireEvent.click(await screen.findByRole('menuitem', { name: /New configuration/ }));
+    await clickNewConfiguration();
     await waitFor(() => expect(api.getHarnessModelCatalog).toHaveBeenCalledWith('codex'));
 
     await waitFor(() => expect((screen.getByLabelText('Model') as HTMLElement).tagName).toBe('INPUT'));

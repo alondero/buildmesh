@@ -17,7 +17,7 @@ import { fastGates, planChecks, rustPathModules } from './harness-check.mjs';
 import { recordReview, reviewContext, validateReview, REVIEW_USAGE } from './harness-review.mjs';
 import { event, git, readJson, saveJson, statePath, taskAt } from './harness-state.mjs';
 import { cargoSeedHint, runWorktreeDeps, WORKTREE_DEPS_USAGE } from './worktree-deps.mjs';
-import { artifactOwnerToken, localRustFlags } from './rust-local-rustflags.mjs';
+import { artifactOwnerToken } from './rust-artifact-owner.mjs';
 
 const USAGE = 'harness start --spec <json> | update --spec <json> | status | metrics | ' + REVIEW_USAGE + ' | pr-preflight <PR number or URL> [--ci-run <id>] | check [--base <commit>] | verify [--base <commit>] [--full] [--repair] | wait [--max-seconds <n>] | finish | evaluate [--case <id>] | checkpoint | record-rollback --ref <commit> | ' + WORKTREE_DEPS_USAGE;
 const EXIT = { PASS: 0, FAIL: 1, FLAKY: 1, BLOCKED: 2, TIMEOUT: 124 };
@@ -480,7 +480,7 @@ async function preflight(root, gate, extraEnv) {
     const probe = spawnSync('git', ['--version'], { encoding: 'utf8', windowsHide: true, timeout: 5000, env: { ...process.env, ...extraEnv } });
     if (!toolInstalled(probe)) return 'Git is unavailable on PATH; these tests spawn Git.';
   }
-  if ((gate.command[0] === 'npm' || gate.browser || gate.command.some(arg => arg.startsWith('node_modules/'))) && !existsSync(join(root, 'node_modules/eslint/package.json'))) return 'node_modules is missing; run `npm run harness -- link-deps` in a secondary worktree, or npm ci.';
+  if ((gate.command[0] === 'npm' || gate.browser || gate.tests === 'vitest' || gate.command.some(arg => arg.startsWith('node_modules/'))) && !existsSync(join(root, 'node_modules/eslint/package.json'))) return 'node_modules is missing; run `npm run harness -- link-deps` in a secondary worktree, or npm ci.';
   if (gate.command[0] === 'bun' || gate.id === 'frontend-build' || gate.id === 'wire-fixtures' || gate.id === 'check-wire-fixtures') {
     const bun = spawnSync('bun', ['--version'], { encoding: 'utf8', windowsHide: true, timeout: 5000 });
     if (!toolInstalled(bun)) return 'Bun is unavailable on PATH; install Bun before running the typecheck or frontend build.';
@@ -531,6 +531,7 @@ export const HOST_ENV_VARS = [
   'BUILDMESH_SESSION_ID',
   'FORCE_COLOR',
   'BUILDMESH_PREFILL',
+  'TAURI_CLI_VERBOSITY',
   'CLAUDECODE',
   'CLAUDE_CODE_CHILD_SESSION',
   'CLAUDE_CODE_SESSION_ID',
@@ -549,11 +550,8 @@ export function clearHostEnvironment(env = process.env) {
   return env;
 }
 
-function rustEnv(root, gate, env) {
-  return {
-    ...(gate.rust ? localRustFlags(env) : {}),
-    ...(gate.rust || gate.tests === 'rust' ? { BUILDMESH_TEST_ARTIFACT_OWNER: artifactOwnerToken(join(root, 'src-tauri')) } : {}),
-  };
+function rustEnv(root, gate) {
+  return gate.rust || gate.tests === 'rust' ? { BUILDMESH_TEST_ARTIFACT_OWNER: artifactOwnerToken(join(root, 'src-tauri')) } : {};
 }
 
 async function browserGateEnv() {
@@ -594,8 +592,7 @@ export async function runGate(root, gate, base, paths = [], extraEnv = {}, { def
     // budget is written against, and a gate without it keeps the harness-wide
     // test environment that React's `act` and the render suites require.
     const nodeEnv = gate.nodeEnv ?? 'test';
-    const effectiveEnv = { ...process.env, ...extraEnv };
-    const env = { ...process.env, NODE_ENV: nodeEnv, NO_COLOR: '1', ...extraEnv, ...rustEnv(root, gate, effectiveEnv), ...(gate.browser ? await browserGateEnv() : {}) };
+    const env = { ...process.env, NODE_ENV: nodeEnv, NO_COLOR: '1', ...extraEnv, ...rustEnv(root, gate), ...(gate.browser ? await browserGateEnv() : {}) };
     delete env.FORCE_COLOR;
     delete env.BUILDMESH_PREFILL;
     delete env.NODE_TEST_CONTEXT;
@@ -625,8 +622,7 @@ async function diagnoseGate(root, gate, row, base, extraEnv = {}, isolationBudge
     const log = `${row.log}.rerun-${row.failures.indexOf(test) + 1}.log`;
     const reportPath = `${log}.json`;
     const command = commandFor(root, { command: isolatedCommand(test, gate.tests, reportPath) }, base);
-    const effectiveEnv = { ...process.env, ...extraEnv, RUST_TEST_THREADS: '1', VITEST_MAX_WORKERS: '1' };
-    const env = { ...process.env, NODE_ENV: 'test', NO_COLOR: '1', ...extraEnv, RUST_TEST_THREADS: '1', VITEST_MAX_WORKERS: '1', ...rustEnv(root, gate, effectiveEnv) };
+    const env = { ...process.env, NODE_ENV: 'test', NO_COLOR: '1', ...extraEnv, RUST_TEST_THREADS: '1', VITEST_MAX_WORKERS: '1', ...rustEnv(root, gate) };
     for (const key of ['FORCE_COLOR', 'BUILDMESH_PREFILL', 'NODE_TEST_CONTEXT', 'BUILDMESH_TEST_REPORT']) delete env[key];
     const began = Date.now();
     const exitCode = await runGuarded({ minutes: Math.min(gate.minutes, 5, remainingMs / 60000), killGraceSeconds: 2, log, label: `${gate.id}: ${test.id}`, command, cwd: gate.tests === 'rust' ? join(root, 'src-tauri') : root, env, output: () => {} });
@@ -666,7 +662,7 @@ function classify(gate, code, output) {
   // missing run, and a scoped check says so instead of crying wolf (issue #2221).
   // Only the advisory scoped check sets `emptyOk`; npm run verify never does.
   if (gate.tests && !count) return gate.emptyOk
-    ? { outcome: 'PASS', count: 0, reason: 'No test is related to this diff; npm run verify still runs the full suite.' }
+    ? { outcome: 'PASS', count: 0, reason: 'No test is related to this diff; npm run verify also runs the tests that read files.' }
     : { outcome: 'FAIL', count: 0, reason: 'No passing tests were executed (or the reporter format is unrecognised).' };
   return { outcome: 'PASS', count };
 }

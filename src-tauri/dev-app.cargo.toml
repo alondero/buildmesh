@@ -1,0 +1,5 @@
+[profile.release]
+lto = "off"
+opt-level = 1
+codegen-units = 256
+incremental = true

@@ -37,7 +37,7 @@ fn sig() -> git2::Signature<'static> {
 fn init_repo(path: &Path) -> git2::Repository {
     fs::create_dir_all(path).unwrap();
     let mut opts = git2::RepositoryInitOptions::new();
-    opts.initial_head("main");
+    opts.initial_head("main").unwrap();
     let repo = git2::Repository::init_opts(path, &opts).unwrap();
 
     fs::write(path.join("file.txt"), "initial").unwrap();

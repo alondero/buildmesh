@@ -102,7 +102,9 @@ pub fn revert_path(repo_path: &str, file_path: &str) -> Result<(), String> {
             .revparse_single("HEAD^{tree}")
             .map_err(|e| format!("failed to resolve HEAD tree: {}", e))?;
         let mut opts = git2::build::CheckoutBuilder::new();
-        opts.force().path(rel);
+        opts.force()
+            .path(rel)
+            .map_err(|e| format!("failed to revert {}: {}", file_path, e))?;
         repo.checkout_tree(&obj, Some(&mut opts))
             .map_err(|e| format!("failed to revert {}: {}", file_path, e))?;
         Ok(())

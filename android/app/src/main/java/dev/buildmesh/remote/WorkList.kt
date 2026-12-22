@@ -130,10 +130,11 @@ fun WorkActivityRows(activity: WorkActivity, state: RemoteState, motion: WorkGly
                         Text(detail, style = MaterialTheme.typography.bodySmall, color = MeshColors.secondary,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                         state.circuitRuns.firstOrNull { it.node_id == id }?.takeIf { it.needs_you.isNotEmpty() }?.let {
-                            Text(circuitStatus(it), style = MaterialTheme.typography.bodySmall, color = MeshColors.amber,
+                            Text(circuitStatus(it), style = MaterialTheme.typography.bodySmall, color = MeshColors.amberStrong,
                                 maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                     }
+                    ProviderMarkChip(node, state.providers)
                 }
             }
         }
