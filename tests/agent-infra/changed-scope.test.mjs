@@ -91,6 +91,7 @@ test('scripts controlling Rust verification or supplying Rust build inputs run b
     'scripts/vitest-rust-inputs.mjs',
     'scripts/harness-check.mjs',
     'scripts/harness-lanes.mjs',
+    'scripts/process-alive.mjs',
     'scripts/harness-cache.mjs',
     'scripts/harness-state.mjs',
     'scripts/agent-tests.mjs',
