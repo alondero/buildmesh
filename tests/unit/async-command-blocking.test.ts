@@ -11,7 +11,7 @@ const FORBIDDEN_ASYNC = [
   { kind: 'db', re: /\b(?:crate::)?db::/g },
   { kind: 'std::fs', re: /\bstd::fs::/g },
   { kind: 'preferences::load', re: /\b(?:crate::)?preferences::load\s*\(/g },
-  { kind: 'preferences write', re: /\bpreferences::(?:try_)?update\s*\(|\bambient_store\s*\(/g },
+  { kind: 'preferences write', re: /\bpreferences::update\s*\(|\b(?:ambient|default)_store\s*\(|\bstore\s*\.\s*update\s*\(|\.\s*try_update\s*\(/g },
   // Evidence #1 in issue #1380: create/delete do SQLite + git worktree
   // work without a `db::` token in the command body, so token-level
   // matching against `db::*` alone would miss them. After the
@@ -621,8 +621,10 @@ pub async fn get_app_preferences() -> Result<AppPreferences, String> {
 
   it.each([
     'preferences::update(|prefs| prefs.app_link_target = target)',
-    'preferences::try_update(|prefs| set(prefs))',
-    'preferences::ambient_store()?.try_update(|prefs| set(prefs))',
+    'store.update(|prefs| prefs.app_link_target = target)',
+    'handle.try_update(|prefs| set(prefs))',
+    'preferences::set_harness_order_in(&preferences::ambient_store()?, order)',
+    'crate::preferences::default_store().unwrap().update(|prefs| set(prefs))',
   ])('flags a settings write in an async command body: %s', (write) => {
     const src = `
 #[command]
