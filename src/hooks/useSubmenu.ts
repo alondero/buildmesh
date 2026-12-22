@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 
 export function focusWithoutScroll(el: HTMLElement | null | undefined) {
   el?.focus({ preventScroll: true });
@@ -124,4 +124,38 @@ export function useSubmenu(opts: UseSubmenuOptions) {
     onMouseEnter,
     onMouseLeave,
   };
+}
+
+export type Submenu = ReturnType<typeof useSubmenu>;
+
+export function useSubmenuArrows({
+  enabled,
+  menuRef,
+  submenu,
+}: {
+  enabled: boolean;
+  menuRef: RefObject<HTMLElement | null>;
+  submenu: Submenu;
+}): void {
+  const { submenuContainsFocus, openSubmenuViaKeyboard, isSubmenuOpen, closeSubmenu } = submenu;
+
+  useEffect(() => {
+    if (!enabled) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      const menu = menuRef.current;
+      const active = document.activeElement;
+      if (!menu || !active || !menu.contains(active)) return;
+      const trigger = menu.querySelector<HTMLElement>('[aria-haspopup]');
+      if (event.key === 'ArrowRight' && active === trigger) {
+        event.preventDefault();
+        openSubmenuViaKeyboard();
+      } else if (event.key === 'ArrowLeft' && (submenuContainsFocus() || isSubmenuOpen())) {
+        event.preventDefault();
+        closeSubmenu();
+        focusWithoutScroll(trigger);
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [enabled, menuRef, submenuContainsFocus, openSubmenuViaKeyboard, isSubmenuOpen, closeSubmenu]);
 }

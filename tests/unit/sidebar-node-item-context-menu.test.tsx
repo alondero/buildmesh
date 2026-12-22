@@ -512,30 +512,11 @@ describe('NodeItem context menu (issue #776)', () => {
   });
 
   describe('viewport clamping (#776)', () => {
-    /**
-     * Stub the menu's `getBoundingClientRect` so it tracks the
-     * rendered inline `top`/`left`. This keeps the stub honest across
-     * re-renders (a clamped value that the stub still reports as
-     * overflowing would send the `useLayoutEffect` into a setState
-     * loop — see the no-op guard comment in NodeItem.tsx).
-     * Mirrors sidebar-mesh-item.test.tsx:353-369.
-     */
-    function stubRect(menu: HTMLElement, width = 200, height = 220) {
-      menu.getBoundingClientRect = function (this: HTMLElement) {
-        const left = parseFloat(this.style.left || '0');
-        const top = parseFloat(this.style.top || '0');
-        return {
-          width,
-          height,
-          top,
-          left,
-          right: left + width,
-          bottom: top + height,
-          x: left,
-          y: top,
-          toJSON() { return {}; },
-        } as DOMRect;
-      };
+    function stubLayoutSize(menu: HTMLElement, width = 200, height = 220) {
+      Object.defineProperties(menu, {
+        offsetWidth: { value: width },
+        offsetHeight: { value: height },
+      });
     }
 
     it('repositions the menu inside the viewport when overflowing the right edge (#776)', async () => {
@@ -543,17 +524,13 @@ describe('NodeItem context menu (issue #776)', () => {
       openContextMenu(screen.getByText('calm-sweet-wolf'), 950, 100);
       const menu = document.querySelector('[role="menu"]') as HTMLElement;
       expect(menu).toBeTruthy();
-      stubRect(menu);
+      stubLayoutSize(menu);
       // Re-dispatch contextmenu at the same coords so contextMenu
       // state updates and the useLayoutEffect re-measures (the dep is
       // the `contextMenu` object reference).
       fireEvent.contextMenu(screen.getByText('calm-sweet-wolf'), { clientX: 950, clientY: 100 });
-      // After clamping, with viewport 1024 and MARGIN=4:
-      //   overX = 1150 - 1020 = 130, nextX = 950 - 130 = 820.
       await waitFor(() => {
-        const x = parseInt(menu.style.left, 10);
-        expect(x).toBeGreaterThanOrEqual(4);
-        expect(x).toBeLessThanOrEqual(1024 - 200);
+        expect(menu.style.left).toBe(`${window.innerWidth - 200 - 4}px`);
       });
     });
 
@@ -562,7 +539,7 @@ describe('NodeItem context menu (issue #776)', () => {
       openContextMenu(screen.getByText('calm-sweet-wolf'), 50, 50);
       const menu = document.querySelector('[role="menu"]') as HTMLElement;
       expect(menu).toBeTruthy();
-      stubRect(menu);
+      stubLayoutSize(menu);
       const before = { top: menu.style.top, left: menu.style.left };
       fireEvent.contextMenu(screen.getByText('calm-sweet-wolf'), { clientX: 50, clientY: 50 });
       // Let any potential re-render settle before reading the style.

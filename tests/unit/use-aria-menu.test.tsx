@@ -111,6 +111,16 @@ describe('useAriaMenu — WAI-ARIA keyboard contract', () => {
     expect(document.activeElement).toBe(items[2]);
   });
 
+  it('moves past a native-disabled item when the menu keeps disabled items in the order', () => {
+    render(<Harness onClose={() => {}} />);
+    const items = screen.getAllByRole('menuitem') as HTMLButtonElement[];
+    items[1].disabled = true;
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(items[0]);
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(items[2]);
+  });
+
   it('does not try to focus a disabled item when every item is disabled', () => {
     render(<Harness onClose={() => {}} disabledIndices={[0, 1, 2]} skipDisabled />);
     expect(document.activeElement).toBe(document.body);
