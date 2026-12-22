@@ -71,6 +71,7 @@ pub(crate) mod readiness;
 mod report_contract;
 mod restart;
 mod result_handoff;
+mod run_failure;
 mod spawn;
 mod turn_classify;
 mod wake;
@@ -80,6 +81,10 @@ use dispatch::execute_effects;
 use observation::{agent_lookup_for_observation, observe};
 pub use restart::startup_reconcile_pass;
 use restart::{recover_run_observers, release_run_evaluators, restore_run_evaluators};
+use run_failure::{
+    fail_corrupt_run, fail_run_steps, fail_run_with_lost_agent, failed_step_ops, load_run_payload,
+    CorruptPayload, RunPayload,
+};
 use turn_classify::{quiet_turn_is_current, QuietClassifierFailure, QuietTurnEvidence};
 #[cfg(test)]
 mod observe_parity_tests;
@@ -849,13 +854,7 @@ fn run_pass(app: &AppHandle) -> Vec<ObservedRun> {
                             e
                         );
                     } else {
-                        let _ = app.emit_ipc(
-                            "circuit-run-updated",
-                            CircuitRunUpdatedPayload {
-                                run_id: active.run.id,
-                                state: "cancelled".into(),
-                            },
-                        );
+                        emit_run_updated(Some(app), active.run.id, "cancelled");
                         wake_circuit_worker_durable();
                     }
                     continue;
@@ -903,22 +902,6 @@ fn record_queue_wait(run_id: i64, reason: db::circuit::evidence::QueueWaitReason
     }
 }
 
-/// Synthesize a ledger step carrying a corrupt-payload failure. The runs
-/// table has no error column — cards render the first failed step's
-/// message — so every poisoned-row path must write one of these rather
-/// than advancing with empty step ops.
-fn corrupt_payload_step_op(node_id: &str, reason: &str) -> db::CircuitStepOp {
-    db::CircuitStepOp {
-        node_id: node_id.to_string(),
-        status: "failed".to_string(),
-        outcome: Some(Some("failed".to_string())),
-        error: Some(Some(reason.to_string())),
-        agent_node_id: None,
-        attempt: 1,
-        fresh_attempt: false,
-    }
-}
-
 /// The run's history revision, fenced on the context the caller holds.
 ///
 /// The fence answers "is the run still what I saw?": the run's state and
@@ -943,59 +926,11 @@ fn drive_run(
     active: &db::ActiveCircuitRun,
     observed: &mut Vec<ObservedRun>,
 ) -> Result<(), String> {
-    // Undrivable-graph fail-closed: a corrupt `graph_json` previously
-    // returned Err every 2s forever, holding the run's capacity slot with
-    // no state change. Fail the run once with the parse error so the
-    // ledger explains itself and the slot frees. The runs table has no
-    // error column, so every corrupt-payload path synthesizes a failure
-    // step op (`__graph__` / `__context__`) — the card renders the first
-    // failed step's message as the run's reason.
-    let graph = match CircuitGraph::from_json(&active.circuit_graph_json) {
-        Ok(graph) => graph,
-        Err(error) => {
-            let reason = format!("circuit graph is unreadable: {}", error);
-            tracing::warn!("circuits: run {} {}", active.run.id, reason);
-            let op = corrupt_payload_step_op("__graph__", &reason);
-            // Best-effort: even if the commit fails, return Ok so run_pass
-            // does not log-and-retry this poisoned row at full tick rate —
-            // the next pass will retry the commit anyway.
-            let _ = db::commit_circuit_advance(
-                active.run.id,
-                Some(crate::circuit::stepper::RunState::Failed.as_db_str()),
-                None,
-                &[op],
-            );
-            let _ = app.emit_ipc(
-                "circuit-run-updated",
-                CircuitRunUpdatedPayload {
-                    run_id: active.run.id,
-                    state: "failed".into(),
-                },
-            );
-            wake_circuit_worker_durable();
-            return Ok(());
-        }
-    };
-    let logical = match db::circuit::context_store::load_logical_run(active.run.id) {
-        Ok(context) => context,
-        Err(error) => {
-            let reason = format!("circuit context is unreadable: {}", error);
-            tracing::warn!("circuits: run {} {}", active.run.id, reason);
-            let op = corrupt_payload_step_op("__context__", &reason);
-            let _ = db::commit_circuit_advance(
-                active.run.id,
-                Some(crate::circuit::stepper::RunState::Failed.as_db_str()),
-                None,
-                &[op],
-            );
-            let _ = app.emit_ipc(
-                "circuit-run-updated",
-                CircuitRunUpdatedPayload {
-                    run_id: active.run.id,
-                    state: "failed".into(),
-                },
-            );
-            wake_circuit_worker_durable();
+    let (graph, logical) = match load_run_payload(active) {
+        RunPayload::Ready { graph, context } => (graph, context),
+        RunPayload::Unavailable(error) => return Err(error),
+        RunPayload::Corrupt(payload) => {
+            end_corrupt_run(app, active.run.id, &payload);
             return Ok(());
         }
     };
@@ -1077,13 +1012,7 @@ fn drive_run(
             .map_err(TransitionPersistFailure::into_message)?;
             close_run_agents(app, &view);
             crate::circuit::evaluator::unregister(source);
-            let _ = app.emit_ipc(
-                "circuit-run-updated",
-                CircuitRunUpdatedPayload {
-                    run_id: active.run.id,
-                    state: "failed".into(),
-                },
-            );
+            emit_run_updated(Some(app), active.run.id, "failed");
             return Ok(());
         }
     }
@@ -1131,13 +1060,7 @@ fn drive_run(
                 if let Some(source) = active.run.source_agent_node_id {
                     crate::circuit::evaluator::unregister(source);
                 }
-                let _ = app.emit_ipc(
-                    "circuit-run-updated",
-                    CircuitRunUpdatedPayload {
-                        run_id: active.run.id,
-                        state: RunState::Failed.as_db_str().to_string(),
-                    },
-                );
+                emit_run_updated(Some(app), active.run.id, RunState::Failed.as_db_str());
                 return Ok(());
             }
             Err(error) => return Err(error.into_message()),
@@ -1160,30 +1083,11 @@ fn drive_run(
                 // the run. Fail the offending step directly; the next pass's
                 // sweep cancels the siblings.
                 tracing::warn!("circuits: run {} effect failed: {}", active.run.id, e);
-                let failed: Vec<String> = transition
+                let failed = transition
                     .effects
                     .iter()
-                    .filter_map(|eff| eff.dispatch_error_step().map(str::to_string))
-                    .collect();
-                let ops = failed
-                    .iter()
-                    .map(|node_id| db::CircuitStepOp {
-                        node_id: node_id.clone(),
-                        status: "failed".to_string(),
-                        outcome: Some(Some("failed".to_string())),
-                        error: Some(Some(e.clone())),
-                        agent_node_id: None,
-                        attempt: 1,
-                        fresh_attempt: false,
-                    })
-                    .collect::<Vec<_>>();
-                db::commit_circuit_advance(
-                    active.run.id,
-                    Some(crate::circuit::stepper::RunState::Failed.as_db_str()),
-                    None,
-                    &ops,
-                )
-                .map_err(|commit_err| {
+                    .filter_map(|effect| effect.dispatch_error_step());
+                fail_run_steps(&view, failed, &e).map_err(|commit_err| {
                     format!("effect-failure commit also failed: {}", commit_err)
                 })?;
                 view.state = RunState::Failed;
@@ -1210,13 +1114,7 @@ fn drive_run(
                         || outcome.context_changed
                         || outcome_changed)
                 {
-                    let _ = emit_app.emit_ipc(
-                        "circuit-run-updated",
-                        CircuitRunUpdatedPayload {
-                            run_id: active.run.id,
-                            state: view.state.as_db_str().to_string(),
-                        },
-                    );
+                    emit_run_updated(Some(&emit_app), active.run.id, view.state.as_db_str());
                 }
             },
         )?;
@@ -1231,26 +1129,14 @@ fn drive_run(
                 || transition.context_changed
                 || turn_boundary_changed)
         {
-            let _ = app.emit_ipc(
-                "circuit-run-updated",
-                CircuitRunUpdatedPayload {
-                    run_id: active.run.id,
-                    state: view.state.as_db_str().to_string(),
-                },
-            );
+            emit_run_updated(Some(app), active.run.id, view.state.as_db_str());
         }
 
         // Terminal runs stop piloting their agents. Failure retains reviewers
         // for inspection and continuation; cancellation retires all helpers.
         if view.state.is_terminal() {
             close_run_agents(app, &view);
-            let _ = app.emit_ipc(
-                "circuit-run-updated",
-                CircuitRunUpdatedPayload {
-                    run_id: active.run.id,
-                    state: view.state.as_db_str().to_string(),
-                },
-            );
+            emit_run_updated(Some(app), active.run.id, view.state.as_db_str());
             break;
         }
     }
@@ -1372,32 +1258,6 @@ pub(super) fn close_blocker(
     }
 }
 
-fn failed_effect_step_ops(
-    view: &RunView,
-    effects: &[crate::circuit::stepper::Effect],
-    message: &str,
-) -> Vec<db::CircuitStepOp> {
-    let mut seen = HashSet::new();
-    effects
-        .iter()
-        .filter_map(|effect| {
-            let node_id = effect.step_node_id()?;
-            if !seen.insert(node_id.to_string()) {
-                return None;
-            }
-            Some(db::CircuitStepOp {
-                node_id: node_id.to_string(),
-                status: "failed".into(),
-                outcome: Some(Some("failed".into())),
-                error: Some(Some(message.into())),
-                agent_node_id: None,
-                attempt: view.step(node_id).map_or(1, |step| step.attempt),
-                fresh_attempt: false,
-            })
-        })
-        .collect()
-}
-
 fn fail_rejected_agent_status_effects(
     view: &mut RunView,
     expected: &crate::circuit::stepper::TransitionFence,
@@ -1409,7 +1269,11 @@ fn fail_rejected_agent_status_effects(
         &crate::circuit::stepper::TransitionFence,
     ) -> Result<(), String>,
 ) -> Result<(), String> {
-    let steps = failed_effect_step_ops(view, effects, message);
+    let steps = failed_step_ops(
+        view,
+        effects.iter().filter_map(|effect| effect.step_node_id()),
+        message,
+    );
     if steps.is_empty() {
         return Err("SetNodeStatus rejection did not identify a failed effect step".into());
     }
@@ -1726,10 +1590,7 @@ fn retry_failed_cleanup(app: &AppHandle) {
                 };
                 if let Err(error) =
                     archive_failed_circuit_agent(id, &claim, &sink, |run_id, state| {
-                        let _ = app.emit_ipc(
-                            "circuit-run-updated",
-                            CircuitRunUpdatedPayload { run_id, state },
-                        );
+                        emit_run_updated(Some(app), run_id, &state);
                     })
                 {
                     tracing::warn!("circuits: retrying failed cleanup for agent {id}: {error}");
@@ -2133,38 +1994,16 @@ pub(super) fn run_accepts_effects(run_id: i64) -> Result<bool, String> {
     ))
 }
 
-/// Persist a terminal write for one step + flip the run Failed, then
-/// refresh the Probe tab. Shared by both reconcile verdicts.
-fn fail_run_step(
-    app: &AppHandle,
-    run_id: &i64,
-    node_id: &str,
-    status: &str,
-    error: &str,
-) -> Result<(), String> {
-    db::commit_circuit_advance(
-        *run_id,
-        Some(crate::circuit::stepper::RunState::Failed.as_db_str()),
-        None,
-        &[db::CircuitStepOp {
-            node_id: node_id.to_string(),
-            status: status.to_string(),
-            outcome: Some(Some(status.to_string())),
-            error: Some(Some(error.to_string())),
-            agent_node_id: None,
-            attempt: 1,
-            fresh_attempt: false,
-        }],
-    )
-    .map_err(|e| e.to_string())?;
-    let _ = app.emit_ipc(
-        "circuit-run-updated",
-        CircuitRunUpdatedPayload {
-            run_id: *run_id,
-            state: "failed".to_string(),
-        },
-    );
-    Ok(())
+fn end_corrupt_run(app: &AppHandle, run_id: i64, payload: &CorruptPayload) {
+    tracing::warn!("circuits: run {} {}", run_id, payload.reason);
+    match fail_corrupt_run(run_id, payload) {
+        Ok(()) => emit_run_updated(Some(app), run_id, RunState::Failed.as_db_str()),
+        Err(error) => tracing::warn!(
+            "circuits: run {} could not be failed for its corrupt payload: {}",
+            run_id,
+            error
+        ),
+    }
 }
 
 fn apply_quiet_classifier_failures(app: &AppHandle, failures: Vec<QuietClassifierFailure>) {
@@ -2227,13 +2066,7 @@ fn apply_quiet_classifier_failures(app: &AppHandle, failures: Vec<QuietClassifie
                 persist_transition_checked(run.id, view, transition)
             }) {
                 Ok(_) => {
-                    let _ = app.emit_ipc(
-                        "circuit-run-updated",
-                        CircuitRunUpdatedPayload {
-                            run_id: run.id,
-                            state: run.state,
-                        },
-                    );
+                    emit_run_updated(Some(app), run.id, &run.state);
                 }
                 Err(error) => tracing::warn!(
                     "circuits: could not record readiness classifier failure: {}",

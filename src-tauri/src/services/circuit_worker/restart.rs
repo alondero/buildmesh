@@ -181,6 +181,17 @@ pub(super) fn reconcile_lineage_target(
     }
 }
 
+fn end_run_with_lost_agent(app: &AppHandle, view: &RunView, node_id: &str, reason: &str) {
+    match fail_run_with_lost_agent(view, node_id, reason) {
+        Ok(()) => emit_run_updated(Some(app), view.run_id, RunState::Failed.as_db_str()),
+        Err(error) => tracing::warn!(
+            "circuits: run {} could not be failed for its lost agent: {}",
+            view.run_id,
+            error
+        ),
+    }
+}
+
 /// One-shot per-launch sweep over `running` circuit runs. Maps the
 /// spec's three verdicts (issue #1208) onto what observation leaves
 /// behind: `Leave` = **resume** (the node row is intact and auto-resume
@@ -208,24 +219,14 @@ pub fn startup_reconcile_pass(app: &AppHandle) {
         // sweep must free lost-agent slots regardless of the enabled flag.
         // (run_pass drives disabled running/paused to completion for the
         // same reason — disabling parks NEW work, not in-flight work.)
-        let graph = match CircuitGraph::from_json(&active.circuit_graph_json) {
-            Ok(g) => g,
-            Err(e) => {
-                let reason = format!("unreadable graph_json, failing: {}", e);
-                tracing::warn!("circuits: run {} {}", active.run.id, reason);
-                let _ = db::commit_circuit_advance(
-                    active.run.id,
-                    Some(crate::circuit::stepper::RunState::Failed.as_db_str()),
-                    None,
-                    &[corrupt_payload_step_op("__graph__", &reason)],
-                );
-                let _ = app.emit_ipc(
-                    "circuit-run-updated",
-                    CircuitRunUpdatedPayload {
-                        run_id: active.run.id,
-                        state: "failed".into(),
-                    },
-                );
+        let (graph, context) = match load_run_payload(&active) {
+            RunPayload::Ready { graph, context } => (graph, context.runtime()),
+            RunPayload::Unavailable(error) => {
+                tracing::warn!("circuits: run {} {}", active.run.id, error);
+                continue;
+            }
+            RunPayload::Corrupt(payload) => {
+                end_corrupt_run(app, active.run.id, &payload);
                 continue;
             }
         };
@@ -233,27 +234,6 @@ pub fn startup_reconcile_pass(app: &AppHandle) {
             Ok(s) => s,
             Err(e) => {
                 tracing::warn!("circuits: run {} step load failed: {}", active.run.id, e);
-                continue;
-            }
-        };
-        let context = match db::circuit::context_store::load_logical_run(active.run.id) {
-            Ok(context) => context.runtime(),
-            Err(e) => {
-                let reason = format!("unreadable context_json, failing: {}", e);
-                tracing::warn!("circuits: run {} {}", active.run.id, reason);
-                let _ = db::commit_circuit_advance(
-                    active.run.id,
-                    Some(crate::circuit::stepper::RunState::Failed.as_db_str()),
-                    None,
-                    &[corrupt_payload_step_op("__context__", &reason)],
-                );
-                let _ = app.emit_ipc(
-                    "circuit-run-updated",
-                    CircuitRunUpdatedPayload {
-                        run_id: active.run.id,
-                        state: "failed".into(),
-                    },
-                );
                 continue;
             }
         };
@@ -297,13 +277,7 @@ pub fn startup_reconcile_pass(app: &AppHandle) {
                                 "piloted agent was lost while the app was offline",
                             );
                             tracing::warn!("circuits: run {}: {}", active.run.id, reason);
-                            let _ = fail_run_step(
-                                app,
-                                &active.run.id,
-                                &step.node_id,
-                                "cancelled",
-                                &reason,
-                            );
+                            end_run_with_lost_agent(app, &view, &step.node_id, &reason);
                         }
                         SpawnReconciliation::NeverAttached => {
                             let mut recovered = view.clone();
@@ -356,8 +330,7 @@ pub fn startup_reconcile_pass(app: &AppHandle) {
                             step.node_id
                         ));
                         tracing::warn!("circuits: run {}: {}", active.run.id, reason);
-                        let _ =
-                            fail_run_step(app, &active.run.id, &step.node_id, "cancelled", &reason);
+                        end_run_with_lost_agent(app, &view, &step.node_id, &reason);
                     }
                 }
                 _ => {
