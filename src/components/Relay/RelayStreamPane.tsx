@@ -7,6 +7,7 @@ import {
 import type { ActionDecisions } from '../Mesh/chat/ChatActionCard';
 import { Divider } from '../Mesh/chat/ChatFeed';
 import { RelayRow } from './RelayRow';
+import { continuedRows } from './relayText';
 
 const PAGE = 200;
 const quietButton = 'min-h-6 min-w-6 rounded-md border border-border-default px-2 text-meta text-text-primary hover:bg-bg-card-hover';
@@ -74,6 +75,7 @@ export function RelayStreamPane() {
     [messages, kinds, meshFilter],
   );
   const shown = matching.slice(-limit);
+  const continued = continuedRows(shown);
 
   const activeTaskId = companionRunning(task) ? task?.id ?? null : null;
   const awaitingTaskId = task?.confirmation ? activeTaskId : null;
@@ -133,7 +135,7 @@ export function RelayStreamPane() {
                 const newDay = index === 0 || new Date(message.at).toDateString() !== new Date(shown[index - 1].message.at).toDateString();
                 return <li key={message.id}>
                   {newDay && <Divider>{new Date(message.at).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}</Divider>}
-                  <RelayRow entry={entry} decisions={decisions} fullMessages={fullMessages} />
+                  <RelayRow entry={entry} continued={continued.has(message.id)} decisions={decisions} fullMessages={fullMessages} />
                 </li>;
               })}
             </ol>

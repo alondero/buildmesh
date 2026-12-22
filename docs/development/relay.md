@@ -169,7 +169,7 @@ promoted copy too.
 | Event types, Full messages and the one-Mesh picker | `RelayStreamHeader` in `RelayStreamPane.tsx` |
 | Needs You and stalled lines | `RelayAttention.tsx` |
 | Working count and list | `RelayWorking.tsx`; a node's text is its newest update in the timeline, then the rollup's text |
-| Timeline rows | `RelayRow.tsx`, one row shape for every category |
+| Timeline rows | `RelayRow.tsx`, one row shape for every category; `continuedRows` in `relayText.ts` decides which rows leave out their source |
 | Event icons | `RelayIcon.tsx` |
 | Mesh and node names | `RelaySource.tsx`: a Mesh opens its Channel, a node opens in Workspace, a run opens in the Circuits Probe |
 

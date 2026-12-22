@@ -691,8 +691,10 @@ anything, so keeping it open uses no tokens.
 
 ### The timeline
 
-Each row has a time, an icon, the Mesh and node it came from, and what happened.
-The icon says what kind of event it is:
+Each row has a time, the node it came from with its Mesh below, an icon, and
+what happened. The bar beside the name has the Mesh's colour. When one node
+reports several times in a row, its name is on the first row and the bar carries
+on down. The icon says what kind of event it is:
 
 | Icon | Event |
 |---|---|
@@ -701,7 +703,7 @@ The icon says what kind of event it is:
 | Red cross | A node or a Circuit Run failed |
 | Green branch | A pull request was merged |
 | Two arrows | A Circuit Run finished or was cancelled |
-| Lines of text | An update: what an agent found, decided or finished |
+| Small dot | An update: what an agent found, decided or finished |
 | Arrow | A message from you |
 | Star | Companion |
 

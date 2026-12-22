@@ -985,16 +985,27 @@ The Probe panel opens beside Relay as it does beside the workspace.
   keeps its place with a neutral tick.
 - **An icon names the event, not the node.** Every timeline row has one icon in
   one column, from `RelayIcon`: waiting, answered, failed, merged, Circuit,
-  update, from you, Companion. Amber and red are the only status colours for
-  attention; merged is green, and the rest are neutral. There are no initials or
-  Mesh colour blocks.
-- **One row shape.** Time, icon, `mesh / node`, then what happened in words that
-  read without the icon (**Merged**, **Needs you:**, **Stopped:**). The source is
-  a fixed column when Relay is wide and sits above the text when it is narrow.
+  update, from you, Companion. The icon sits beside the text it describes. An
+  update is the normal row, so its icon is a small dot and the other events
+  stand out. Amber and red are the only status colours for attention; merged is
+  green, and the rest are neutral. There are no initials.
+- **One row shape.** Time, source, icon, then what happened in words that read
+  without the icon (**Merged**, **Needs you:**, **Stopped:**). The source is a
+  fixed column when Relay is wide and sits above the text when it is narrow. It
+  is the node name in semibold `text-label` with its Mesh below in `text-meta`,
+  so a name never reads as part of the message.
+- **A run names its source once.** Rows that follow each other from one source
+  share an unbroken rail and draw the source on the first row only. It is drawn
+  again after ten minutes, on a new day, and on every row that waits on the
+  person or reports a failure. A screen reader hears that the source is the same.
+- **The first sentence leads.** Message text is `text-label` in a column of at
+  most 110ch. Its first sentence is `text-primary` and the rest `text-secondary`;
+  an open question is `text-primary` throughout.
+  A table reads as `name: value` phrases until the message is opened.
 - **Names are links; numbers are not names.** Mesh and node names open what they
   name wherever Relay draws them. A Circuit Run is described by its Circuit, its
   work and its outcome; its number appears only in a tooltip.
-- **Long text is cut to two lines.** Selecting it opens the message in place, and
+- **Long text is cut to three lines.** Selecting it opens the message in place, and
   **Full messages** opens all of them.
 - **Stalled is neutral.** A stalled line has a neutral border and a text label
   (**Quiet** or **Error loop**). It is not red: nothing has failed yet.
@@ -1005,9 +1016,10 @@ The Probe panel opens beside Relay as it does beside the workspace.
 - **Working is a count.** Working is the normal state, so at rest it is one
   line. Opened, it lists each node and Circuit Run with its last report and for
   how long.
-- **Every row says where it came from.** Cards and rows are labelled
-  `mesh / node` in text. The Mesh colour may tint the label's rail but never
-  carries the identity alone.
+- **Every row says where it came from.** Cards, working lines and timeline runs
+  name the Mesh and node in text. The Mesh colour tints the rail beside the label
+  but never carries the identity alone. The rail is violet for Companion and
+  neutral for the person's own messages.
 - **Answers draft, they do not send.** An offered answer and **Ask Companion to
   diagnose** fill the composer. The hint under the composer always names the
   destination before the user presses Send.

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import RelayDesk from '../../src/components/Relay/RelayDesk';
+import { headlineOf, splitLead } from '../../src/components/Relay/relayText';
 import { ShellModeSwitch } from '../../src/components/TitleBar/ShellModeSwitch';
 import { useCompanionStore } from '../../src/stores/companionStore';
 import { useMeshStore } from '../../src/stores/meshStore';
@@ -538,12 +539,61 @@ describe('Relay stream', () => {
   it('names the Mesh and node on every row and opens each from its name', async () => {
     await desk();
     const entry = row(merged.message.id);
-    expect(entry.textContent).toContain('web/fix-nav');
+    expect(within(entry).getByRole('button', { name: 'fix-nav' }).className).toContain('font-semibold');
     fireEvent.click(within(entry).getByRole('button', { name: 'web' }));
     expect(useUIStore.getState()).toMatchObject({ viewMode: 'chat', cameFromRelay: true });
     expect(useMeshStore.getState().selectedMeshId).toBe(2);
     fireEvent.click(within(entry).getByRole('button', { name: 'fix-nav' }));
     expect(useUIStore.getState().viewMode).toBe('single');
+  });
+
+  it('names a source once for a run of its rows, and again for a new source, after ten minutes, or when it needs the person', async () => {
+    const at = new Date(NOW).setHours(12, 0, 0, 0);
+    const minute = 60_000;
+    const failedRun = { ...run(7, 'failed', { nodeId: 10, nodeName: 'fix-login' }), meshId: 1 };
+    backend.messages = [
+      progress(1, 20, 2, 'First.', at), progress(2, 20, 2, 'Second.', at + 4 * minute), progress(3, 20, 2, 'Third.', at + 11 * minute),
+      progress(4, 10, 1, 'Other node.', at + 12 * minute),
+      { ...asked, seq: 5, message: { ...asked.message, at: at + 13 * minute } },
+      progress(6, 10, 1, 'Carrying on.', at + 14 * minute),
+      { ...failedRun, message: { ...failedRun.message, at: at + 15 * minute } },
+    ];
+    await desk();
+    expect(rows().map(entry => entry.dataset.continued === 'true')).toEqual([false, true, false, false, false, true, false]);
+    expect(rows().map(entry => within(entry).queryAllByRole('button', { name: /^fix-/ }).length)).toEqual([1, 0, 1, 1, 1, 0, 1]);
+    expect(rows()[1].textContent).toContain('Same source as above');
+
+    fireEvent.change(screen.getByRole('combobox', { name: 'Show one Mesh' }), { target: { value: '2' } });
+    expect(rows().map(entry => entry.dataset.continued === 'true')).toEqual([false, true, false]);
+  });
+
+  it('dims what follows the first sentence of an update, but never part of an open question', async () => {
+    const text = 'The cookie is set in two places. Which one should own expiry?';
+    backend.messages = [progress(1, 20, 2, text, NOW - 2_000), { ...asked, seq: 2, message: { ...asked.message, text, at: NOW - 1_000 } }];
+    await desk();
+    const bright = (element: HTMLElement) => element.querySelector('p > .text-text-primary:not(.font-semibold)')?.textContent;
+    expect(bright(rows()[0])).toBe('The cookie is set in two places.');
+    expect(bright(rows()[1])).toBe(text);
+  });
+
+  it('names a node again after the user writes to it', async () => {
+    backend.messages = [progress(1, 10, 1, 'Before.', NOW - 3_000), {
+      seq: 2, category: 'directive', meshId: 1,
+      message: { id: 'd1', at: NOW - 2_000, author: 'You', kind: 'user', text: 'rebase', recipient: 'fix-login', recipientNodeId: 10 },
+    }, progress(3, 10, 1, 'After.', NOW - 1_000)];
+    await desk();
+    expect(rows().map(entry => entry.dataset.continued)).toEqual([undefined, undefined, undefined]);
+    fireEvent.click(within(rows()[1]).getByRole('button', { name: 'fix-login' }));
+    expect(useUIStore.getState().viewMode).toBe('single');
+  });
+
+  it('reads a table as phrases and leads with the first sentence', () => {
+    const text = 'Both jobs run.\n\n| Job | State |\n|---|:--:|\n| Scan | due at 19:20 |\n| Pair | playing | early |\n\nMore later.';
+    expect(headlineOf(text)).toBe('Both jobs run. Scan: due at 19:20 · Pair: playing, early · More later.');
+    expect(headlineOf('Run `a | b` first.\nThen stop.')).toBe('Run a | b first. Then stop.');
+    expect(headlineOf('| Job | State |\n|---|---|')).toContain('Job | State');
+    expect(splitLead('Fixed v1.2.3, e.g. the parser. Next is the suite.')).toEqual(['Fixed v1.2.3, e.g. the parser.', ' Next is the suite.']);
+    expect(splitLead('One sentence only')).toEqual(['One sentence only', '']);
   });
 
   it('shows a long update as its first lines, opens it in place, and opens all with Full messages', async () => {

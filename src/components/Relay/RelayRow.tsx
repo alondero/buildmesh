@@ -1,13 +1,15 @@
 import { lazy, memo, Suspense, useId, useState, type ReactNode } from 'react';
 import { circuitRunSummary, Time } from '../Mesh/chat/ChatFeed';
 import { ChatActionCard, type ActionDecisions } from '../Mesh/chat/ChatActionCard';
+import { getMeshColor } from '../../lib/meshColors';
 import { useAgentNodeStore } from '../../stores/agentNodeStore';
+import { useMeshStore } from '../../stores/meshStore';
 import { SafeLink } from '../shared/SafeLink';
 import type { RelayMessage } from '../../types/generated/RelayMessage';
 import { openRun } from './relayActions';
 import { RelayIcon, type RelayIconKind } from './RelayIcon';
 import { RelaySource } from './RelaySource';
-import { headlineOf } from './relayText';
+import { headlineOf, splitLead } from './relayText';
 
 const ChatMarkdown = lazy(() => import('../Mesh/chat/ChatMarkdown'));
 const CompanionResponse = lazy(() => import('../CommandOmnibar/CompanionResponse'));
@@ -18,6 +20,7 @@ interface RelayRowProps {
   entry: RelayMessage;
   decisions: ActionDecisions;
   fullMessages: boolean;
+  continued: boolean;
 }
 
 function iconOf({ category, resolvedAt, message }: RelayMessage): RelayIconKind {
@@ -36,6 +39,11 @@ function iconOf({ category, resolvedAt, message }: RelayMessage): RelayIconKind 
   }
 }
 
+const LABEL_COLOR: Partial<Record<RelayIconKind, string>> = {
+  waiting: 'text-status-warning-strong',
+  failed: 'text-status-error-strong',
+};
+
 function Message({ entry, fullMessages, label }: Pick<RelayRowProps, 'entry' | 'fullMessages'> & { label?: string }) {
   const { message } = entry;
   const [open, setOpen] = useState(false);
@@ -44,13 +52,18 @@ function Message({ entry, fullMessages, label }: Pick<RelayRowProps, 'entry' | '
   const short = headline.length <= HEADLINE_CHARS && !message.text.trim().includes('\n');
   const expanded = !short && (open || fullMessages);
   const node = useAgentNodeStore(state => message.nodeId === undefined ? undefined : state.nodesById[message.nodeId]);
-  const lead = label && <span className="font-medium text-text-primary">{label} </span>;
-  if (short) return <p className="min-w-0 break-words text-text-secondary">{lead}{headline}</p>;
+  const labelColor = LABEL_COLOR[iconOf(entry)] ?? 'text-text-primary';
+  const [lead, rest] = iconOf(entry) === 'waiting' ? [headline, ''] : splitLead(headline);
+  const summary = <>
+    {label && <span className={`font-semibold ${labelColor}`}>{label} </span>}
+    <span className="text-text-primary">{lead}</span>{rest}
+  </>;
+  if (short) return <p className="min-w-0 break-words text-text-secondary">{summary}</p>;
   return <div className="min-w-0">
     {!expanded && <button type="button" aria-expanded={false} title="Show the full message" onClick={() => setOpen(true)}
-      className="line-clamp-2 w-full break-words text-left text-text-secondary hover:text-text-primary focus-visible:outline focus-visible:outline-1 focus-visible:outline-accent-cyan">{lead}{headline}</button>}
+      className="line-clamp-3 w-full break-words text-left text-text-secondary hover:text-text-primary focus-visible:outline focus-visible:outline-1 focus-visible:outline-accent-cyan">{summary}</button>}
     {expanded && <div id={bodyId} className="max-w-[90ch] text-text-primary">
-      {label && <p className="font-medium">{label}</p>}
+      {label && <p className={`font-semibold ${labelColor}`}>{label}</p>}
       <Suspense fallback={<p className="whitespace-pre-wrap break-words">{message.text}</p>}>
         <ChatMarkdown text={message.text} meshId={entry.meshId ?? 0} nodeId={node?.id ?? null}
           basePath={node ? node.worktree_path ?? node.path : undefined} githubUrl={null} />
@@ -116,35 +129,48 @@ function contentOf(props: RelayRowProps): ReactNode {
 function sourceOf(entry: RelayMessage): ReactNode {
   const { message, meshId } = entry;
   if (message.kind === 'user') {
-    return <span className="flex min-w-0 items-center gap-1 text-meta">
-      <span className="shrink-0 font-medium text-text-primary">You</span>
-      {message.recipient && <span className="shrink-0 text-text-muted">to</span>}
-      {message.recipientNodeId === undefined
-        ? message.recipient && <span className="min-w-0 truncate text-text-secondary">{message.recipient}</span>
-        : <RelaySource meshId={meshId} nodeId={message.recipientNodeId} name={message.recipient} />}
+    return <span className="flex min-w-0 items-start gap-2">
+      <span className="flex min-h-6 shrink-0 items-center gap-2 text-label font-semibold text-text-primary">You
+        {message.recipient && <span className="text-meta font-normal text-text-secondary">to</span>}
+      </span>
+      {message.recipient && <RelaySource stacked meshId={meshId} nodeId={message.recipientNodeId} name={message.recipient} />}
     </span>;
   }
   if (message.kind === 'assistant') {
-    return <span className="flex min-w-0 items-center gap-1 text-meta">
-      <span className="shrink-0 font-medium text-accent-violet-strong">Companion</span>
-      {meshId !== undefined && <><span className="shrink-0 text-text-muted">in</span><RelaySource meshId={meshId} /></>}
+    return <span className="flex min-w-0 flex-wrap items-center gap-x-2 @4xl/relay:block">
+      <span className="flex min-h-6 items-center text-label font-semibold text-accent-violet-strong">Companion</span>
+      {meshId !== undefined && <span className="flex min-w-0 items-center gap-1 text-meta text-text-secondary">
+        <span className="shrink-0">in</span><RelaySource meshId={meshId} />
+      </span>}
     </span>;
   }
-  if (message.circuit) return <RelaySource meshId={meshId} nodeId={message.circuit.nodeId} name={message.circuit.nodeName} />;
-  return <RelaySource meshId={meshId} nodeId={message.nodeId} name={message.nodeId === undefined ? undefined : message.author} />;
+  if (message.circuit) return <RelaySource stacked meshId={meshId} nodeId={message.circuit.nodeId} name={message.circuit.nodeName} />;
+  return <RelaySource stacked meshId={meshId} nodeId={message.nodeId} name={message.nodeId === undefined ? undefined : message.author} />;
+}
+
+function Rail({ entry: { meshId, message } }: { entry: RelayMessage }) {
+  const color = useMeshStore(state => meshId === undefined ? undefined : state.meshesById.get(meshId)?.color);
+  const own = message.kind === 'user' ? 'bg-text-secondary' : message.kind === 'assistant' ? 'bg-accent-violet' : 'bg-border-strong';
+  const mesh = own === 'bg-border-strong' && meshId !== undefined;
+  return <span aria-hidden data-testid="relay-rail" className={mesh ? undefined : own}
+    style={mesh ? { backgroundColor: getMeshColor(meshId, color).hex } : undefined} />;
 }
 
 export const RelayRow = memo(function RelayRow(props: RelayRowProps) {
-  const { entry } = props;
+  const { entry, continued } = props;
   const icon = iconOf(entry);
   const resolvable = entry.category === 'needs_you' || entry.category === 'blocked';
-  return <article data-testid={`relay-row-${entry.message.id}`} data-category={entry.category} data-resolved={(resolvable && entry.resolvedAt !== undefined) || undefined}
-    className={`grid grid-cols-[auto_1.25rem_minmax(0,1fr)] gap-x-2 rounded-md px-1 py-0.5 text-meta ${icon === 'waiting' ? 'bg-accent-amber/10' : 'hover:bg-bg-card/60'}`}>
+  return <article data-testid={`relay-row-${entry.message.id}`} data-category={entry.category} data-continued={continued || undefined}
+    data-resolved={(resolvable && entry.resolvedAt !== undefined) || undefined}
+    className={`relative grid grid-cols-[auto_3px_minmax(0,1fr)] gap-x-3 px-1 text-label ${continued ? '' : 'mt-2'} ${icon === 'waiting' ? 'bg-accent-amber/10' : 'hover:bg-bg-card/60'}`}>
     <span className="flex h-6 items-center"><Time at={entry.message.at} /></span>
-    <span className="flex h-6 items-center"><RelayIcon kind={icon} /></span>
-    <div className="grid min-w-0 gap-x-3 @4xl/relay:grid-cols-[minmax(0,18rem)_minmax(0,1fr)]">
-      <div className="flex min-h-6 min-w-0 items-center self-start">{sourceOf(entry)}</div>
-      <div className="min-w-0 self-start py-0.5 leading-5">{contentOf(props)}</div>
+    <Rail entry={entry} />
+    <div className="grid min-w-0 gap-x-4 @4xl/relay:grid-cols-[minmax(0,18rem)_minmax(0,1fr)]">
+      {continued ? <span className="sr-only">Same source as above</span> : <div className="min-w-0 self-start">{sourceOf(entry)}</div>}
+      <div className="flex min-w-0 gap-2 self-start @4xl/relay:col-start-2">
+        <span className="flex h-6 shrink-0 items-center"><RelayIcon kind={icon} /></span>
+        <div className="min-w-0 max-w-[110ch] flex-1 py-[2px] leading-5">{contentOf(props)}</div>
+      </div>
     </div>
   </article>;
 });

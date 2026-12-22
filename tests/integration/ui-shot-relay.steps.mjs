@@ -174,6 +174,7 @@ export default async function ({ page }) {
   assert.match(await stream.getByTestId('relay-row-m/6/transcript/105/15').innerText(), /I've spotted the issue/);
   const clipped = await stream.locator('[data-category] button > span').evaluateAll(names => names.filter(name => name.scrollWidth > name.clientWidth).map(name => name.textContent));
   assert.deepEqual(clipped, [], 'Mesh and node names are shown whole');
+  assert.equal(await desk.evaluate(element => element.scrollHeight - element.clientHeight), 0, 'only the timeline scrolls, not the whole desk');
   const pinned = await desk.locator('div.overflow-y-auto').first().boundingBox();
   const timeline = await page.getByTestId('relay-stream').boundingBox();
   assert.ok(timeline.height > pinned.height * 1.5, `the timeline has most of the column: ${timeline.height} against ${pinned.height}`);
