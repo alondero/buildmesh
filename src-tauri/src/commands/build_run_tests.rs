@@ -88,7 +88,7 @@ fn worktree_segment_is_some_only_for_worktree_nodes() {
 /// directories).
 fn init_repo(path: &Path) -> git2::Repository {
     let mut opts = git2::RepositoryInitOptions::new();
-    opts.initial_head("main");
+    opts.initial_head("main").unwrap();
     let repo = git2::Repository::init_opts(path, &opts).unwrap();
 
     std::fs::write(path.join("file.txt"), "initial").unwrap();

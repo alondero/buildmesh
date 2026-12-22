@@ -81,7 +81,7 @@ fn sig() -> git2::Signature<'static> {
 fn init_repo(path: &Path) -> Repository {
     fs::create_dir_all(path).unwrap();
     let mut opts = git2::RepositoryInitOptions::new();
-    opts.initial_head("main");
+    opts.initial_head("main").unwrap();
     let repo = Repository::init_opts(path, &opts).unwrap();
     {
         let s = sig();
@@ -102,7 +102,7 @@ fn init_repo(path: &Path) -> Repository {
 fn init_repo_on_master(path: &Path) -> Repository {
     fs::create_dir_all(path).unwrap();
     let mut opts = git2::RepositoryInitOptions::new();
-    opts.initial_head("master");
+    opts.initial_head("master").unwrap();
     let repo = Repository::init_opts(path, &opts).unwrap();
     {
         let s = sig();

@@ -1,0 +1,88 @@
+name: Dev app (Windows)
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/dev-app.yml
+      - scripts/prepare-conpty.mjs
+      - scripts/run-dev.ps1
+      - src-tauri/.cargo/**
+      - src-tauri/Cargo.toml
+      - src-tauri/build.rs
+      - src-tauri/build_support.rs
+      - src-tauri/dev-app.cargo.toml
+      - src-tauri/tauri.dev.conf.json
+      - tests/agent-infra/cargo-profiles.test.mjs
+  workflow_dispatch:
+
+concurrency:
+  group: dev-app-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: PDB policy and dev app launch
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: "22"
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@89b12181fb390509a0842a86cc55eeb8eb928c1d # stable
+
+      - name: Cache Cargo downloads
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: "src-tauri -> target"
+          cache-targets: false
+
+      - name: Link a fixture with and without symbols
+        run: node --test tests/agent-infra/cargo-profiles.test.mjs
+
+      - name: Install frontend dependencies
+        uses: ./.github/actions/install-frontend-deps
+
+      - name: Build the mobile bundle the crate embeds
+        run: npm run build:mobile
+
+      - name: Run Windows terminal tests from the real crate
+        run: cargo test --locked --lib -- conpty_preserves_synchronized_cursor_frames agent::background::tests
+        working-directory: src-tauri
+
+      - name: Check that a repeat build recompiles nothing and left no PDB
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force .tmp | Out-Null
+          Push-Location src-tauri
+          $messages = cargo test --locked --lib --no-run --message-format=json -v 2> ../.tmp/repeat-build.log
+          if ($LASTEXITCODE -ne 0) { Get-Content ../.tmp/repeat-build.log; exit $LASTEXITCODE }
+          Pop-Location
+          $rebuilt = @(Select-String -Path .tmp/repeat-build.log -Pattern 'Dirty|Compiling' | ForEach-Object { $_.Line })
+          if ($rebuilt.Count -gt 0) { throw "The repeat build recompiled: $($rebuilt -join '; ')" }
+          $binary = $messages | Where-Object { $_.StartsWith('{') } | ConvertFrom-Json |
+            Where-Object { $_.executable } | Select-Object -Last 1 -ExpandProperty executable
+          if (-not $binary) { throw 'No test binary was linked.' }
+          Write-Output "Test binary: $binary"
+          $symbols = @(Get-ChildItem (Split-Path $binary) -Filter 'buildmesh_lib*.pdb')
+          if ($symbols.Count -gt 0) { throw "Unexpected PDB files: $($symbols.Name -join ', ')" }
+
+      - name: Build the dev app with the Tauri CLI and launch it
+        shell: pwsh
+        run: |
+          ./scripts/run-dev.ps1 -Detach -ReadinessTimeoutSeconds 120
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $record = Get-Content .tmp/dev-instance.json -Raw | ConvertFrom-Json
+          Stop-Process -Id $record.pid -Force
