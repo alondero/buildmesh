@@ -2,7 +2,15 @@ package dev.buildmesh.remote
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -461,6 +469,15 @@ fun MeshChatScreen(
 }
 
 @Composable
+private fun TapTarget(onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
+    Box(
+        modifier.clickable(role = Role.Button, onClick = onClick).sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+        contentAlignment = Alignment.CenterStart,
+        content = content,
+    )
+}
+
+@Composable
 private fun ChatHeader(
     nodeCount: Int,
     working: Int,
@@ -475,7 +492,7 @@ private fun ChatHeader(
     FlowRow(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         Text("$nodeCount ${if (nodeCount == 1) "node" else "nodes"}", style = MaterialTheme.typography.labelSmall, color = MeshColors.secondary)
         if (working > 0) {
@@ -485,18 +502,19 @@ private fun ChatHeader(
             }
         }
         if (waitingCount > 0) {
-            Surface(
-                color = MeshColors.amber.copy(alpha = 0.10f),
-                shape = MaterialTheme.shapes.small,
-                border = BorderStroke(1.dp, MeshColors.attentionRing),
-                modifier = Modifier.clickable { onNeedsYou() },
-            ) {
-                Text(
-                    "$waitingCount ${if (waitingCount == 1) "needs you" else "need you"}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MeshColors.amber,
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                )
+            TapTarget(onNeedsYou) {
+                Surface(
+                    color = MeshColors.amber.copy(alpha = 0.10f),
+                    shape = MaterialTheme.shapes.small,
+                    border = BorderStroke(1.dp, MeshColors.attentionRing),
+                ) {
+                    Text(
+                        "$waitingCount ${if (waitingCount == 1) "needs you" else "need you"}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MeshColors.amberStrong,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
             }
         }
         if (openPrCount > 0) {
@@ -506,8 +524,8 @@ private fun ChatHeader(
                 color = MeshColors.secondary,
             )
         }
-        if (mergedToday > 0) Text("$mergedToday merged today", style = MaterialTheme.typography.labelSmall, color = MeshColors.green)
-        TextButton(onClick = onTeam, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) { Text("Team") }
+        if (mergedToday > 0) Text("$mergedToday merged today", style = MaterialTheme.typography.labelSmall, color = MeshColors.greenStrong)
+        MeshTextButton(onClick = onTeam, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) { Text("Team") }
         OutlinedButton(
             onClick = onToggleDigest,
             colors = buildmeshSecondaryButtonColors(),
@@ -520,25 +538,27 @@ private fun ChatHeader(
 
 @Composable
 private fun ChatTabs(view: ChatView, waitingCount: Int, memberName: String?, onSelect: (ChatView) -> Unit, onCloseMember: () -> Unit) {
-    Row(
+    FlowRow(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         TabChip("Activity", view == ChatView.All) { onSelect(ChatView.All) }
         TabChip("Needs you", view == ChatView.Attention, waitingCount) { onSelect(ChatView.Attention) }
         TabChip("Pull requests", view == ChatView.Prs) { onSelect(ChatView.Prs) }
         if (memberName != null) {
-            Text(
-                memberName,
-                style = MaterialTheme.typography.labelMedium,
-                color = MeshColors.text,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(start = 6.dp).weight(1f, fill = false),
-            )
-            IconButton(onClick = onCloseMember, modifier = Modifier.size(24.dp)) {
-                Icon(Icons.Default.Close, "Back to all activity", tint = MeshColors.secondary)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    memberName,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MeshColors.text,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(start = 8.dp).weight(1f, fill = false),
+                )
+                IconButton(onClick = onCloseMember) {
+                    Icon(Icons.Default.Close, "Back to all activity", tint = MeshColors.secondary)
+                }
             }
         }
     }
@@ -546,18 +566,19 @@ private fun ChatTabs(view: ChatView, waitingCount: Int, memberName: String?, onS
 
 @Composable
 private fun TabChip(label: String, selected: Boolean, count: Int = 0, onClick: () -> Unit) {
-    Surface(
-        color = if (selected) MeshColors.cardHover else Color.Transparent,
-        shape = MaterialTheme.shapes.small,
-        modifier = Modifier.clickable { onClick() },
+    Box(
+        Modifier.selectable(selected = selected, role = Role.Tab, onClick = onClick).sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(label, style = MaterialTheme.typography.labelMedium, color = if (selected) MeshColors.text else MeshColors.secondary)
-            if (count > 0) Text(count.toString(), style = MaterialTheme.typography.labelSmall, color = MeshColors.amber)
+        Surface(color = if (selected) MeshColors.cardHover else Color.Transparent, shape = MaterialTheme.shapes.small) {
+            Row(
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(label, style = MaterialTheme.typography.labelMedium, color = if (selected) MeshColors.text else MeshColors.secondary)
+                if (count > 0) Text(count.toString(), style = MaterialTheme.typography.labelSmall, color = MeshColors.amberStrong)
+            }
         }
     }
 }
@@ -581,18 +602,18 @@ private fun DigestPanel(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(title, style = MaterialTheme.typography.titleSmall, color = MeshColors.text)
                 Spacer(Modifier.weight(1f))
-                IconButton(onClick = onClose, modifier = Modifier.size(24.dp)) {
+                IconButton(onClick = onClose) {
                     Icon(Icons.Default.Close, "Close recap", tint = MeshColors.secondary)
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 ranges.forEach { option -> TabChip(option.label, option.range == range) { onRange(option.range) } }
             }
             if (digest.empty) {
                 Text("Nothing new in this window.", style = MaterialTheme.typography.bodySmall, color = MeshColors.secondary)
             } else {
                 if (digest.merged.isNotEmpty()) {
-                    DigestSection(digest.merged.size, if (digest.merged.size == 1) "pull request merged" else "pull requests merged", MeshColors.green) {
+                    DigestSection(digest.merged.size, if (digest.merged.size == 1) "pull request merged" else "pull requests merged", MeshColors.greenStrong) {
                         digest.merged.forEach { DigestPullRequest(it, authorName(it)) }
                     }
                 }
@@ -602,10 +623,10 @@ private fun DigestPanel(
                     }
                 }
                 if (digest.questions.isNotEmpty()) {
-                    DigestSection(digest.questions.size, if (digest.questions.size == 1) "question asked" else "questions asked", MeshColors.amber) {
+                    DigestSection(digest.questions.size, if (digest.questions.size == 1) "question asked" else "questions asked", MeshColors.amberStrong) {
                         digest.questions.forEach { DigestLine(authorName(it), it.text.lineSequence().firstOrNull().orEmpty()) }
-                        TextButton(onClick = onShowQuestions, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)) {
-                            Text("See who is waiting now", style = MaterialTheme.typography.bodySmall, color = MeshColors.accent)
+                        MeshTextButton(onClick = onShowQuestions, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)) {
+                            Text("See who is waiting now", style = MaterialTheme.typography.bodySmall, color = MeshColors.accentStrong)
                         }
                     }
                 }
@@ -615,7 +636,7 @@ private fun DigestPanel(
                     }
                 }
                 if (digest.failed.isNotEmpty()) {
-                    DigestSection(digest.failed.size, if (digest.failed.size == 1) "node failed" else "nodes failed", MeshColors.red) {
+                    DigestSection(digest.failed.size, if (digest.failed.size == 1) "node failed" else "nodes failed", MeshColors.redStrong) {
                         Text(digest.failed.joinToString(", ") { authorName(it) }, style = MaterialTheme.typography.bodySmall, color = MeshColors.secondary)
                     }
                 }
@@ -656,14 +677,15 @@ private fun DigestPullRequest(message: RoomMessage, author: String) {
     val uriHandler = LocalUriHandler.current
     val pr = message.pr ?: return
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            "#${pr.number} ${pr.title}",
-            style = MaterialTheme.typography.bodySmall,
-            color = MeshColors.accent,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f).clickable { runCatching { uriHandler.openUri(pr.url) } },
-        )
+        TapTarget({ runCatching { uriHandler.openUri(pr.url) } }, Modifier.weight(1f)) {
+            Text(
+                "#${pr.number} ${pr.title}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MeshColors.accentStrong,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
         Text(author, style = MaterialTheme.typography.labelSmall, color = MeshColors.muted)
     }
 }
@@ -744,6 +766,17 @@ private fun AvatarBadge(message: RoomMessage, author: String) {
 }
 
 @Composable
+private fun AuthorName(message: RoomMessage, author: String, color: Color, onOpen: (() -> Unit)?, modifier: Modifier = Modifier) {
+    val content: @Composable () -> Unit = {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            AvatarBadge(message, author)
+            Text(author, style = MaterialTheme.typography.labelLarge, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+    if (onOpen != null) TapTarget(onOpen, modifier) { content() } else Box(modifier) { content() }
+}
+
+@Composable
 private fun MessageRow(
     row: RoomRow.Message,
     nodeById: Map<Long, JsonObject>,
@@ -765,13 +798,8 @@ private fun MessageRow(
     Column(Modifier.fillMaxWidth().padding(top = if (row.grouped) 0.dp else 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         if (!row.grouped) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                AvatarBadge(message, author)
-                Text(
-                    author,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (active) MeshColors.text else MeshColors.muted,
-                    modifier = if (active) Modifier.clickable { openNode(node!!.number("id")) } else Modifier,
-                )
+                AuthorName(message, author, if (active) MeshColors.text else MeshColors.muted,
+                    onOpen = if (active) ({ openNode(node!!.number("id")) }) else null, modifier = Modifier.weight(1f, fill = false))
                 recipientOf(message, nodeById)?.let { Text("to $it", style = MaterialTheme.typography.labelSmall, color = MeshColors.muted) }
                 Text(formatTime(message.at), style = MaterialTheme.typography.labelSmall, color = MeshColors.muted)
             }
@@ -785,16 +813,16 @@ private fun MessageRow(
             maxBlocks = if (collapsible && !expanded) COLLAPSED_BLOCKS else Int.MAX_VALUE,
         )
         message.receipt?.takeIf { it.isNotEmpty() }?.let {
-            Text(it, style = MaterialTheme.typography.labelSmall, color = MeshColors.amber, modifier = Modifier.padding(start = indent))
+            Text(it, style = MaterialTheme.typography.labelSmall, color = MeshColors.amberStrong, modifier = Modifier.padding(start = indent))
         }
         Row(modifier = Modifier.padding(start = indent), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             if (collapsible) {
-                TextButton(onClick = { expanded = !expanded }, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)) {
+                MeshTextButton(onClick = { expanded = !expanded }, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)) {
                     Text(if (expanded) "Show less" else "Show full message", style = MaterialTheme.typography.labelSmall, color = MeshColors.secondary)
                 }
             }
             if (message.nodeId != null && canReply(message.nodeId)) {
-                TextButton(onClick = { onReply(message.nodeId) }, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)) {
+                MeshTextButton(onClick = { onReply(message.nodeId) }, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)) {
                     Text("Reply", style = MaterialTheme.typography.labelSmall, color = MeshColors.secondary)
                 }
             }
@@ -825,14 +853,9 @@ private fun QuestionRow(
     ) {
         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                AvatarBadge(message, author)
-                Text(
-                    author,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MeshColors.text,
-                    modifier = if (node != null) Modifier.clickable { openNode(node.number("id")) } else Modifier,
-                )
-                Text(row.label, style = MaterialTheme.typography.labelSmall, color = if (row.open) MeshColors.amber else MeshColors.muted)
+                AuthorName(message, author, MeshColors.text,
+                    onOpen = if (node != null) ({ openNode(node.number("id")) }) else null, modifier = Modifier.weight(1f, fill = false))
+                Text(row.label, style = MaterialTheme.typography.labelSmall, color = if (row.open) MeshColors.amberStrong else MeshColors.muted)
                 Text(formatTime(message.at), style = MaterialTheme.typography.labelSmall, color = MeshColors.muted)
             }
             ChatMessageText(
@@ -860,12 +883,12 @@ private fun QuestionRow(
             if (row.open) {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (replyable) {
-                        TextButton(onClick = { onReply(message.nodeId!!) }, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)) {
+                        MeshTextButton(onClick = { onReply(message.nodeId!!) }, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)) {
                             Text("Reply", style = MaterialTheme.typography.labelSmall, color = MeshColors.secondary)
                         }
                     }
                     if (node != null) {
-                        TextButton(onClick = { openNode(node.number("id")) }, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)) {
+                        MeshTextButton(onClick = { openNode(node.number("id")) }, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)) {
                             Text("Open terminal", style = MaterialTheme.typography.labelSmall, color = MeshColors.secondary)
                         }
                     }
@@ -879,7 +902,8 @@ private fun QuestionRow(
 private fun PullRequestRow(row: RoomRow.PullRequest, nodeById: Map<Long, JsonObject>) {
     val uriHandler = LocalUriHandler.current
     Row(
-        modifier = Modifier.fillMaxWidth().clickable { runCatching { uriHandler.openUri(row.pr.url) } }.padding(vertical = 4.dp),
+        modifier = Modifier.fillMaxWidth().clickable(role = Role.Button) { runCatching { uriHandler.openUri(row.pr.url) } }
+            .heightIn(min = 48.dp).padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -897,8 +921,8 @@ private fun PullRequestRow(row: RoomRow.PullRequest, nodeById: Map<Long, JsonObj
                 row.chip,
                 style = MaterialTheme.typography.labelSmall,
                 color = when (row.chip) {
-                    "Merged" -> MeshColors.green
-                    "Closed" -> MeshColors.red
+                    "Merged" -> MeshColors.greenStrong
+                    "Closed" -> MeshColors.redStrong
                     else -> MeshColors.secondary
                 },
                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
@@ -912,8 +936,11 @@ private fun ActivityRow(row: RoomRow.Activity, nodeById: Map<Long, JsonObject>, 
     val message = row.message
     val node = message.nodeId?.let { nodeById[it] }
     val active = node != null && node.text("status") != "archived"
+    val target = if (active && row.circuit == null) {
+        Modifier.clickable(role = Role.Button) { openNode(node!!.number("id")) }.heightIn(min = 48.dp)
+    } else Modifier
     Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+        modifier = Modifier.fillMaxWidth().then(target).padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -922,7 +949,6 @@ private fun ActivityRow(row: RoomRow.Activity, nodeById: Map<Long, JsonObject>, 
             if (row.circuit != null) "Circuits" else authorOf(message, nodeById),
             style = MaterialTheme.typography.labelMedium,
             color = if (active) MeshColors.text else MeshColors.muted,
-            modifier = if (active && row.circuit == null) Modifier.clickable { openNode(node!!.number("id")) } else Modifier,
         )
         Text(row.line, style = MaterialTheme.typography.bodySmall, color = MeshColors.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         Text(formatTime(message.at), style = MaterialTheme.typography.labelSmall, color = MeshColors.muted)
@@ -934,7 +960,8 @@ private fun ActivityFoldRow(row: RoomRow.ActivityFold, nodeById: Map<Long, JsonO
     var expanded by remember(row.lastAt) { mutableStateOf(false) }
     Column {
         Row(
-            modifier = Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(vertical = 4.dp),
+            modifier = Modifier.fillMaxWidth().clickable(role = Role.Button) { expanded = !expanded }
+                .heightIn(min = 48.dp).padding(vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -1001,7 +1028,7 @@ private fun ChatComposer(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        if (error.isNotEmpty()) Text(error, style = MaterialTheme.typography.labelSmall, color = MeshColors.red)
+        if (error.isNotEmpty()) Text(error, style = MaterialTheme.typography.labelSmall, color = MeshColors.redStrong)
         if (notice.isNotEmpty()) Text(notice, style = MaterialTheme.typography.labelSmall, color = MeshColors.muted)
         if (menuOpen) {
             Surface(
@@ -1013,7 +1040,8 @@ private fun ChatComposer(
                 Column(Modifier.padding(vertical = 4.dp)) {
                     matches.forEach { item ->
                         Row(
-                            modifier = Modifier.fillMaxWidth().clickable { onPick(item) }.padding(horizontal = 12.dp, vertical = 8.dp),
+                            modifier = Modifier.fillMaxWidth().clickable(role = Role.Button) { onPick(item) }
+                                .heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
@@ -1031,7 +1059,7 @@ private fun ChatComposer(
             }
         }
         if (quickAsks) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 QUICK_ASKS.forEach { (label, prompt) ->
                     ReplyChip("✦ $label", MeshColors.secondary, MeshColors.borderDefault, !sending) { onQuickAsk(prompt) }
                 }
@@ -1105,8 +1133,7 @@ private fun RosterSheet(
             Text("Team", style = MaterialTheme.typography.labelSmall, color = MeshColors.muted, modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp))
             RosterRow(
                 selected = view == ChatView.Companion,
-                glyph = "✦",
-                glyphColor = MeshColors.violetStrong,
+                glyph = { Text("✦", color = MeshColors.violetStrong, style = MaterialTheme.typography.bodyMedium) },
                 name = "Companion",
                 line = companionLine,
                 waiting = companionBusy,
@@ -1121,8 +1148,7 @@ private fun RosterSheet(
                 Column {
                     RosterRow(
                         selected = selected,
-                        glyph = MeshStatusTable.resolve(node.text("status")).dot,
-                        glyphColor = MeshColors.status(node.text("status")),
+                        glyph = { WorkStatusGlyph(node, null) },
                         name = node.text("name"),
                         line = rosterLine(node, activity.latest[id]),
                         waiting = node.text("status") == NEEDS_PERSON_STATUS,
@@ -1131,12 +1157,13 @@ private fun RosterSheet(
                         onOpen = { openNode(id) },
                     )
                     if (pr != null) {
-                        Text(
-                            "PR #${pr.number}${if (pr.draft) " · draft" else ""}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MeshColors.secondary,
-                            modifier = Modifier.padding(start = 32.dp, bottom = 4.dp).clickable { runCatching { uriHandler.openUri(pr.url) } },
-                        )
+                        TapTarget({ runCatching { uriHandler.openUri(pr.url) } }, Modifier.padding(start = 40.dp)) {
+                            Text(
+                                "PR #${pr.number}${if (pr.draft) " · draft" else ""}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MeshColors.accentStrong,
+                            )
+                        }
                     }
                 }
             }
@@ -1155,8 +1182,7 @@ private fun RosterSheet(
 @Composable
 private fun RosterRow(
     selected: Boolean,
-    glyph: String,
-    glyphColor: Color,
+    glyph: @Composable () -> Unit,
     name: String,
     line: String,
     waiting: Boolean,
@@ -1165,20 +1191,23 @@ private fun RosterRow(
     onOpen: (() -> Unit)?,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().background(if (selected) MeshColors.card else Color.Transparent, MaterialTheme.shapes.small).padding(horizontal = 8.dp, vertical = 6.dp),
+        modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small)
+            .background(if (selected) MeshColors.cardHover else Color.Transparent)
+            .selectable(selected = selected, role = Role.Button, onClick = onClick)
+            .heightIn(min = 56.dp).padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(glyph, color = glyphColor, style = MaterialTheme.typography.bodyMedium)
-        Column(Modifier.weight(1f).clickable { onClick() }) {
+        Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { glyph() }
+        Column(Modifier.weight(1f)) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(name, style = MaterialTheme.typography.labelLarge, color = MeshColors.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 if (age != null) Text(age, style = MaterialTheme.typography.labelSmall, color = MeshColors.muted)
             }
-            Text(line, style = MaterialTheme.typography.bodySmall, color = if (waiting) MeshColors.amber else MeshColors.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(line, style = MaterialTheme.typography.bodySmall, color = if (waiting) MeshColors.amberStrong else MeshColors.secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (onOpen != null) {
-            TextButton(onClick = onOpen, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)) {
+            MeshTextButton(onClick = onOpen, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)) {
                 Text("Terminal", style = MaterialTheme.typography.labelSmall, color = MeshColors.secondary)
             }
         }

@@ -160,17 +160,46 @@ ladder resizes one browser session through the width matrix rather than
 reloading the application for every width; keep new width cases in that ladder
 unless they need independent browser state.
 
-Local Rust dev and test profiles set `debug = 0`. On Windows the shard
-runner and verification harness also pass `/DEBUG:NONE` to the MSVC linker;
+Local Rust dev and test profiles set `debug = 0`. On Windows `build.rs` also
+passes `/DEBUG:NONE` to the MSVC linker in every build that is not an app build;
 `debug = 0` alone does not stop rustc from requesting a program database. A
 small host probe produced a 1.1 MB PDB without that linker flag and no PDB
-with it. Direct Cargo commands outside those entrypoints still use Cargo's
-normal output. `BUILDMESH_RUST_DEBUG_SYMBOLS=1` only permits PDB emission;
+with it. A release build and a Tauri CLI build keep Cargo's normal output.
+`BUILDMESH_RUST_DEBUG_SYMBOLS=1` only permits PDB emission;
 because the profiles still set `debug = 0`, it does not restore compiler
 debuginfo. For source-level debugging use the matching Cargo profile override
 as well: `CARGO_PROFILE_DEV_DEBUG=2` for dev-profile builds, or
 `CARGO_PROFILE_TEST_DEBUG=2` for test binaries. Any of these settings disables
 the linker opt-out.
+
+`src-tauri/Cargo.toml` compiles SQLite, the regex engine and the syntax
+highlighter at `opt-level = 2` in the dev and test profiles. The Rust suite
+spends most of its CPU inside them: on a 4-core Linux host the same 6,930 tests
+took 93 s of CPU before and 49 s after. Cargo compiles them once per target
+directory.
+
+The dev app (`npm run tauri:build:dev`) passes `src-tauri/dev-app.cargo.toml` to
+Cargo. It keeps the release profile, so its output path, panic strategy and
+`cfg(debug_assertions)` match the installed app, and drops link-time
+optimisation. No installer build reads that file.
+
+Production modules that keep process-lifetime state (an event subscription, a
+cache, the Escape-handler stack) are reset before each Vitest test. The setup file
+clears the mock listeners behind them, so a module that was not reset would
+believe it is still subscribed (#345, #354, #649, #2531). `TEST_RESETS` in
+`tests/setup/testResets.ts` names each module and its reset function, and
+`testResetsPlugin` registers the reset when a test loads the module. The setup
+file does not import them: that evaluated about 80 modules in every test file and
+made every test depend on them, so `vitest --changed` selected the whole suite.
+Every loaded copy registers, because a test that calls `vi.resetModules()` can
+hold two. Add a new module of this kind to `TEST_RESETS`.
+
+The `Dev app (Windows)` workflow runs on a pull request that changes the build
+script, `prepare-conpty.mjs`, `Cargo.toml`, the Cargo configuration, the dev app
+settings or `run-dev.ps1`. It links a fixture with and without symbols, checks that a repeat
+build of the real crate recompiles nothing and that its test binary has no PDB,
+then builds the dev app through the Tauri CLI and launches it. `cargo-profiles.test.mjs` runs the same fixture check on a Windows
+workstation.
 
 A change is not mergeable until the required status checks on `main` have run, so
 CI gates every merge. Their names, what each one covers, the release gate, and

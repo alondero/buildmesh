@@ -127,7 +127,7 @@ pub(crate) fn collect_prune_info_within(
         .map_err(|e| e.to_string())?
     {
         let (branch, _) = entry.map_err(|e| e.to_string())?;
-        if let Ok(Some(name)) = branch.name() {
+        if let Ok(name) = branch.name() {
             local_names.push(name.to_string());
         }
     }
@@ -168,7 +168,7 @@ pub(crate) fn collect_prune_info_within(
     }
 
     if let Ok(names) = repo.worktrees() {
-        for wt_name in names.iter().filter_map(|name| name.ok().flatten()) {
+        for wt_name in names.iter().filter_map(Result::ok) {
             let wt = match repo.find_worktree(wt_name) {
                 Ok(w) => w,
                 Err(_) => continue,
@@ -207,9 +207,9 @@ pub(crate) fn collect_prune_info_within(
         .map_err(|e| e.to_string())?
     {
         let (branch, _) = entry.map_err(|e| e.to_string())?;
-        let name = match branch.name().map_err(|e| e.to_string())? {
-            Some(n) => n.to_string(),
-            None => continue, // non-UTF8 branch name
+        let name = branch.name_bytes().map_err(|e| e.to_string())?;
+        let Ok(name) = std::str::from_utf8(name).map(str::to_string) else {
+            continue;
         };
 
         let is_head = branch.is_head();
@@ -285,7 +285,7 @@ pub(crate) fn collect_prune_info_within(
     let mut remote_tracking_branches: Vec<String> = Vec::new();
     if let Ok(branches) = repo.branches(Some(BranchType::Remote)) {
         for entry in branches.flatten() {
-            if let Ok(Some(name)) = entry.0.name() {
+            if let Ok(name) = entry.0.name() {
                 if name.ends_with("/HEAD") {
                     continue;
                 }

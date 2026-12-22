@@ -257,6 +257,47 @@ fn an_unverified_step_offers_exactly_the_actions_the_desktop_run_card_offers() {
     assert_eq!(need.review_again, desktop.checkpoints[0].review_again);
 }
 
+fn phone_round_limit(conn: &Connection) -> Option<i32> {
+    only(conn)
+        .review
+        .expect("a review run reports review progress")
+        .max_rounds
+}
+
+#[test]
+fn the_phone_shows_the_review_gate_limit_among_several_retry_gates() {
+    let mut conn = conn();
+    let (_, node) = source(&conn, "gates");
+    let run = review(&mut conn, node, 3);
+    let mut graph = crate::circuit::model::CircuitGraph::agent_review(None, None, 5);
+    let mut wrapup = graph.node("retry").unwrap().clone();
+    wrapup.id = "wrapup_retry".into();
+    wrapup.kind = crate::circuit::model::CircuitNodeKind::RetryLimit { max_retries: 2 };
+    graph.nodes.insert(0, wrapup);
+    let use_graph = |conn: &Connection, graph: &crate::circuit::model::CircuitGraph| {
+        conn.execute(
+            "UPDATE autopilot_circuits SET graph_json = ?1",
+            [graph.to_json().unwrap()],
+        )
+        .unwrap();
+        conn.execute("DELETE FROM circuit_run_snapshots", [])
+            .unwrap();
+    };
+    use_graph(&conn, &graph);
+    set_context(&mut conn, run, &[("retry.max_retries", "")]);
+    assert_eq!(phone_round_limit(&conn), Some(5));
+
+    set_context(&mut conn, run, &[("review.round_limit", "0")]);
+    assert_eq!(phone_round_limit(&conn), None);
+
+    set_context(&mut conn, run, &[("review.round_limit", "")]);
+    use_graph(
+        &conn,
+        &crate::circuit::model::CircuitGraph::agent_review(None, None, 0),
+    );
+    assert_eq!(phone_round_limit(&conn), Some(1));
+}
+
 #[test]
 fn the_phone_offers_the_next_review_when_the_fix_wait_is_unverified() {
     let mut conn = conn();

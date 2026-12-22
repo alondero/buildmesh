@@ -197,9 +197,18 @@ describe('spawn-configuration effort-test budget (issue #3180)', () => {
   };
 
   it('leaves the effort test with one timed async wait, inside the suite test budget', () => {
-    const timedWaits = effortTestBlock().match(/\b(?:findBy\w*|waitFor)\s*\(/g) ?? [];
-    expect(timedWaits).toHaveLength(1);
-    expect(effortTestBlock()).toContain('findByRole');
+    const timedWaits = (source: string) => source.match(/\b(?:findBy\w*|waitFor)\s*\(/g) ?? [];
+    const source = readFileSync(resolve(root, spawnFile), 'utf8');
+    const opener = source.slice(source.indexOf('async function clickNewConfiguration()'), source.indexOf('\nafterEach('));
+    expect(timedWaits(opener)).toHaveLength(1);
+    expect(opener).toContain('expect(item.disabled).toBe(false)');
+    expect(effortTestBlock().match(/await clickNewConfiguration\(\)/g)).toHaveLength(1);
+    expect(timedWaits(effortTestBlock())).toEqual([]);
+  });
+
+  it('opens a new configuration only through the helper that waits for the enabled item', () => {
+    const source = readFileSync(resolve(root, spawnFile), 'utf8');
+    expect(source.match(/name: \/New configuration\//g)).toHaveLength(1);
   });
 
   it('leaves the effort test out of known-flakes.json', () => {

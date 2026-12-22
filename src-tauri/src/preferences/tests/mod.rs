@@ -127,3 +127,13 @@ pub(crate) fn with_store<F: FnOnce(&PreferencesStore)>(f: F) -> PathBuf {
     let _ = crate::env::test_helpers::remove_dir_all_with_retry(&tmp);
     tmp
 }
+
+pub(crate) fn store_validated(
+    prefs: &mut super::AppPreferences,
+    profile_id: &str,
+    raw: super::HarnessConfigValue,
+) -> Result<(), String> {
+    let validated = super::validate_harness_default(profile_id, raw)?;
+    super::compatibility::store_harness_default(prefs, profile_id, validated);
+    Ok(())
+}

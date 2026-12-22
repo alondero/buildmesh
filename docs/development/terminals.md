@@ -170,8 +170,10 @@ hosts. `build.rs` runs `scripts/prepare-conpty.mjs` to verify the NuGet package
 checksum and stage the runtime beside Cargo binaries (including test binaries);
 `tauri.windows.conf.json` packages the same files beside the installed executable.
 The first Windows build needs Node.js and access to NuGet; subsequent builds use
-the verified archive under `src-tauri/target/conpty/`. The sandbox's owned ConPTY
-links the bundled DLL's Create/Resize/Close exports, while `portable-pty` loads
+the verified archive under `src-tauri/target/conpty/`. The staged files and
+their folders keep the package's timestamps: Cargo watches them through the
+bundle configuration, and anything newer than the build would recompile the crate
+once more. The sandbox's owned ConPTY links the bundled DLL's Create/Resize/Close exports, while `portable-pty` loads
 the same DLL for ordinary terminals. Keep the DLL and host versions together.
 The inbox Windows console can forward DEC 2026 frame-end markers before flushing
 its rendered text and cursor restoration, exposing intermediate cursor positions

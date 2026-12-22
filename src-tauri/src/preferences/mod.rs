@@ -83,7 +83,7 @@ pub(crate) use store::load_count;
 pub use store::{
     app_data_dir, circuit_agent_pool_size, credential_profile, default_provider, default_store,
     health, init, issue_spawn_prompt, load, naming_provider, preferences_directory, reset,
-    restore_backup, reviewer_provider, save, update, worktree_directory, PreferencesStore,
+    restore_backup, reviewer_provider, update, worktree_directory, PreferencesStore,
     SourceIdentity,
 };
 

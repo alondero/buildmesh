@@ -23,7 +23,7 @@ import type { RailRow } from './runOverviewModel';
 import { stepVerdict, type VerdictTone } from './runStepPresentation';
 
 type Graph = Pick<CircuitGraph, 'nodes' | 'edges'>;
-type OverviewLike = Pick<CircuitRunOverview, 'run' | 'steps' | 'graph'> & { review_round_limit?: number };
+type OverviewLike = Pick<CircuitRunOverview, 'run' | 'steps' | 'graph' | 'review_round_budget'>;
 
 // Stages
 
@@ -191,18 +191,6 @@ export function reviewRoundFeedback(entries: readonly CircuitHistoryEntry[], nod
   return null;
 }
 
-function roundLimit(overview: OverviewLike, context: Record<string, string>): number | null {
-  const parse = (value: string | undefined) => {
-    const parsed = value === undefined ? Number.NaN : Number.parseInt(value, 10);
-    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
-  };
-  if (overview.review_round_limit !== undefined) return overview.review_round_limit > 0 ? overview.review_round_limit : null;
-  if (context['review.round_limit'] !== undefined) return parse(context['review.round_limit']);
-  if (context['retry.max_retries'] !== undefined) return parse(context['retry.max_retries']);
-  const retry = overview.graph.nodes.find((node) => node.type.type === 'retry_limit');
-  return retry?.type.type === 'retry_limit' ? parse(String(retry.type.max_retries)) : null;
-}
-
 /** The newest verdict the run context still carries, with the round it belongs to. */
 function latestReview(
   verdictId: string,
@@ -240,7 +228,7 @@ export function reviewRounds(overview: OverviewLike, context: Record<string, str
   const kind = overview.graph.nodes.find((node) => node.id === verdict.id)?.type;
   const step = overview.steps.find((candidate) => candidate.node_id === verdict.id);
   const ended = isTerminalRunState(overview.run.state);
-  const limit = roundLimit(overview, context);
+  const limit = overview.review_round_budget || null;
   const exhausted = overview.steps.some((candidate) =>
     candidate.outcome === 'failed'
     && overview.graph.nodes.find((node) => node.id === candidate.node_id)?.type.type === 'retry_limit');

@@ -28,9 +28,9 @@ import androidx.compose.ui.unit.dp
 
 private const val PATH_SCHEME = "buildmesh-path:"
 
-private val LINK_STYLES = TextLinkStyles(style = SpanStyle(color = MeshColors.accent, textDecoration = TextDecoration.Underline))
-private val CODE_STYLE = SpanStyle(fontFamily = FontFamily.Monospace, background = MeshColors.cardHover, color = MeshColors.text)
-private val PATH_STYLE = SpanStyle(fontFamily = FontFamily.Monospace, color = MeshColors.accent)
+private fun linkStyles() = TextLinkStyles(style = SpanStyle(color = MeshColors.accentStrong, textDecoration = TextDecoration.Underline))
+private fun codeStyle() = SpanStyle(fontFamily = FontFamily.Monospace, background = MeshColors.cardHover, color = MeshColors.text)
+private fun pathStyle() = SpanStyle(fontFamily = FontFamily.Monospace, color = MeshColors.accentStrong)
 
 @Composable
 fun ChatMessageText(
@@ -115,9 +115,9 @@ private fun AnnotatedString.Builder.appendInline(inline: ChatInline, githubUrl: 
         is ChatInline.Text -> append(inline.text)
         is ChatInline.Code -> {
             val path = inline.resolvedPath
-            if (path == null) withStyle(CODE_STYLE) { append(inline.code) }
-            else withLink(LinkAnnotation.Url(url = PATH_SCHEME + path, styles = LINK_STYLES, linkInteractionListener = listener)) {
-                withStyle(PATH_STYLE) { append(inline.code) }
+            if (path == null) withStyle(codeStyle()) { append(inline.code) }
+            else withLink(LinkAnnotation.Url(url = PATH_SCHEME + path, styles = linkStyles(), linkInteractionListener = listener)) {
+                withStyle(pathStyle()) { append(inline.code) }
             }
         }
         is ChatInline.Strong -> withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) {
@@ -129,13 +129,13 @@ private fun AnnotatedString.Builder.appendInline(inline: ChatInline, githubUrl: 
         is ChatInline.Link -> {
             val path = if (inline.web) null else inline.resolvedPath
             if (path == null && !inline.web) append(plainOf(inline))
-            else withLink(LinkAnnotation.Url(url = if (path != null) PATH_SCHEME + path else inline.href, styles = LINK_STYLES, linkInteractionListener = listener)) {
+            else withLink(LinkAnnotation.Url(url = if (path != null) PATH_SCHEME + path else inline.href, styles = linkStyles(), linkInteractionListener = listener)) {
                 append(plainOf(inline))
             }
         }
         is ChatInline.IssueRef -> {
             if (githubUrl.isNullOrEmpty()) append(inline.text)
-            else withLink(LinkAnnotation.Url(url = "$githubUrl/issues/${inline.number}", styles = LINK_STYLES, linkInteractionListener = listener)) {
+            else withLink(LinkAnnotation.Url(url = "$githubUrl/issues/${inline.number}", styles = linkStyles(), linkInteractionListener = listener)) {
                 append(inline.text)
             }
         }

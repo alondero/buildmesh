@@ -11,6 +11,7 @@ use serde::Serialize;
 
 use super::evidence::{attention_inner, run_graph, CircuitRunAttention};
 use crate::circuit::model::CircuitGraph;
+use crate::circuit::round_limit::{review_limit, RoundLimit};
 use crate::db::DbError;
 use crate::models::{AutopilotCircuitRun, AutopilotCircuitRunStep};
 
@@ -26,6 +27,9 @@ pub struct CircuitRunOverview {
     #[ts(optional)]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub review_round_limit: Option<i32>,
+    #[ts(optional)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub review_round_budget: Option<i32>,
     #[ts(optional)]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub review_continuation: Option<crate::circuit::review_continuation::ReviewContinuation>,
@@ -51,13 +55,18 @@ pub(crate) fn overview_inner(db: &Connection, run_id: i64) -> Result<CircuitRunO
         |row| row.get(0),
     )?;
     let steps = super::ledger::list_circuit_run_steps_inner(db, run_id)?;
+    let graph = run_graph(db, run_id)?;
+    let context = super::context_store::StoredContext::strict_of_column(&run.context_json).ok();
     Ok(CircuitRunOverview {
         review_continuation: Some(super::recovery::review_continuation_inner(
             db, &run, &steps,
         )?),
         review_round_limit: super::review_rounds::current_limit(db, &run)?,
+        review_round_budget: context
+            .and_then(|context| review_limit(&graph, |key| context.get(key)))
+            .map(RoundLimit::wire_value),
         steps,
-        graph: run_graph(db, run_id)?,
+        graph,
         attention: attention_inner(db, run_id)?,
         circuit_name,
         run,

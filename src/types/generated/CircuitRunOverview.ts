@@ -9,4 +9,4 @@ export type CircuitRunOverview = { run: AutopilotCircuitRun, steps: Array<Autopi
 /**
  * The graph this run executes.
  */
-graph: CircuitGraph, attention: CircuitRunAttention, review_round_limit?: number, review_continuation?: ReviewContinuation, };
+graph: CircuitGraph, attention: CircuitRunAttention, review_round_limit?: number, review_round_budget?: number, review_continuation?: ReviewContinuation, };

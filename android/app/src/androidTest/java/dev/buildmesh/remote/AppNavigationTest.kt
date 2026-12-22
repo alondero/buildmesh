@@ -14,6 +14,9 @@ import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
+import okhttp3.mockwebserver.SocketPolicy
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
 
@@ -29,6 +32,10 @@ class AppNavigationTest {
         """{"id":21,"mesh_id":2,"name":"Website agent","status":"ready","provider":"claude","branch":"main"}""",
     ).map { Json.parseToJsonElement(it).obj() }
 
+    @Volatile private var desktopStopped = false
+    @Volatile private var desktopRefuses = false
+    private lateinit var viewModel: BuildmeshViewModel
+
     private fun withApp(density: Float? = null, block: () -> Unit) {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val store = SessionStore(app)
@@ -37,6 +44,8 @@ class AppNavigationTest {
             val now = System.currentTimeMillis()
             server.dispatcher = object : Dispatcher() {
                 override fun dispatch(request: RecordedRequest): MockResponse = when (request.path.orEmpty().substringBefore("?")) {
+                    in readRoutes.takeIf { desktopStopped }.orEmpty() -> MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST)
+                    in readRoutes.takeIf { desktopRefuses }.orEmpty() -> MockResponse().setResponseCode(401)
                     "/api/session" -> MockResponse().setResponseCode(204)
                     "/api/meshes" -> MockResponse().setBody(meshes.toString())
                     "/api/nodes" -> MockResponse().setBody(nodes.toString())
@@ -49,7 +58,7 @@ class AppNavigationTest {
             server.start(java.net.InetAddress.getByName("127.0.0.1"), 0)
             store.save(DeviceSession(server.url("/").toString(), null, "bm_session=test; Path=/; HttpOnly"))
             lateinit var vm: BuildmeshViewModel
-            compose.runOnUiThread { vm = BuildmeshViewModel(app) }
+            compose.runOnUiThread { vm = BuildmeshViewModel(app); viewModel = vm }
             try {
                 compose.setContent { BuildmeshTheme {
                     if (density == null) BuildmeshApp(vm)
@@ -76,6 +85,46 @@ class AppNavigationTest {
     }
 
     private fun wideDensity() = compose.activity.resources.displayMetrics.widthPixels / 720f
+
+    private val readRoutes = setOf("/api/meshes", "/api/nodes", "/api/providers")
+
+    private fun readWorkspace(until: (RemoteState) -> Boolean) {
+        compose.runOnUiThread { viewModel.resume() }
+        compose.waitUntil(15000) { until(viewModel.state.value) }
+        compose.runOnUiThread { viewModel.pause() }
+    }
+
+    @Test fun aStoppedDesktopLeavesTheAgentsMarkedStaleUntilTheNextRead() {
+        withApp {
+            compose.onNodeWithTag("stale-workspace").assertDoesNotExist()
+            desktopStopped = true
+            readWorkspace { it.stale }
+            compose.onNodeWithTag("stale-workspace").assertIsDisplayed().assertTextContains("Desktop unreachable · updated", substring = true)
+            compose.onNodeWithText("Buildmesh agent").assertIsDisplayed()
+            compose.runOnUiThread { viewModel.dismissError() }
+            compose.waitForIdle()
+            compose.onNodeWithTag("stale-workspace").assertIsDisplayed()
+            compose.runOnIdle { assertEquals("", viewModel.state.value.error) }
+            desktopStopped = false
+            readWorkspace { !it.stale }
+            compose.onNodeWithTag("stale-workspace").assertDoesNotExist()
+        }
+    }
+
+    @Test fun aRevokedSessionOnAWorkspaceReadStillUnpairs() {
+        withApp {
+            desktopRefuses = true
+            readWorkspace { !it.paired }
+            compose.runOnIdle { assertFalse(viewModel.state.value.stale) }
+        }
+    }
+
+    @Test fun eachAgentRowNamesItsProvider() {
+        withApp {
+            compose.onAllNodesWithTag("provider-mark", useUnmergedTree = true).assertCountEquals(2)
+            compose.onNode(hasText("Buildmesh agent") and hasClickAction()).assert(hasContentDescription("claude", substring = true))
+        }
+    }
 
     @Test fun aPhoneOffersThreePeerDestinationsAndNoTabsThatDoNothing() {
         withApp {

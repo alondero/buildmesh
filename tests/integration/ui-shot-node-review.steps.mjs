@@ -33,7 +33,7 @@ export default async function ({ page, mock }) {
 
   const ownership = { node_id: 1, run_id: 91, circuit_id: 3, circuit_name: 'Parser review', state: 'running', parent_node_id: null };
   const overview = {
-    circuit_name: 'Parser review', review_round_limit: 5,
+    circuit_name: 'Parser review', review_round_limit: 5, review_round_budget: 5,
     run: { id: 91, circuit_id: 3, mesh_id: 1, source_agent_node_id: 1, trigger_identity: 'manual:1', state: 'running',
       context_json: '{"retry.attempt":"2","retry.max_retries":"5"}', created_at: '2026-10-25 10:00:00', updated_at: '2026-10-25 10:05:00', attention_dismissed_at: null },
     graph: { version: 3, nodes: [{ id: 'await_source', type: { type: 'await_agent_turn', target_node_id: 'source' } }], edges: [] },

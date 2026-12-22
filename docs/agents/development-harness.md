@@ -253,29 +253,32 @@ host (test profile, then Clippy):
   between worktrees recompiles the crate in full, and Cargo's lock makes the
   worktrees wait on each other. Use it for worktrees that take turns.
 
-Every Cargo invocation the harness starts — Clippy, the scoped module tests,
-the shard runner and its doctest job — carries the worktree's own token in
-`BUILDMESH_TEST_ARTIFACT_OWNER` (`artifactOwnerToken` in
-`scripts/rust-local-rustflags.mjs`). Two properties follow from that one value:
+Every Cargo command run inside `src-tauri/` carries the worktree's own path in
+`BUILDMESH_TEST_ARTIFACT_OWNER`: `src-tauri/.cargo/config.toml` sets it for a
+command typed in a shell, and `artifactOwnerToken` in
+`scripts/rust-artifact-owner.mjs` computes the same value for the harness. These
+properties follow:
 
 - **A shared target rebuilds for the worktree that compiles.** Cargo
   fingerprints a path package by modification time and leaves its directory
   out, so another worktree's build can look fresh (issue #2339). `build.rs`
   declares the variable as a rerun trigger and the proc-macro crate reads it
   with `option_env!`, so Cargo sees a different value and rebuilds both
-  packages. The runner still checks the stamp in the copied library binary
-  and, when it is missing, deletes the local packages and compiles again; that
-  fallback used to be the path for every switch.
-- **The gates of one run do not invalidate each other.** `build.rs` embeds its
-  own run time, so every rerun recompiles the crate. When only the test gates
-  set the variable, Clippy and the tests alternated between two values and
-  paid 30 s and 38 s of rebuild for unchanged sources. With one value a Cargo
-  invocation over unchanged sources is a no-op (0.5 s).
-
-Ordinary release builds do not carry the token, so their unchanged package
-artifacts remain reusable across worktrees. A plain `cargo` command typed in a
-shell does not carry it either; it works, and the next harness run pays one
-rebuild of the crate.
+  packages. The two sources spell the value differently (a path, and a hash
+  of it); inside `src-tauri/` the configuration wins because of `force = true`,
+  so both kinds of run compile with the path. The stamp in the binary is
+  computed from the manifest directory, not from this value. The runner still checks the stamp in the copied library binary
+  and, when it is missing, deletes the local packages and compiles again.
+- **A release build ignores the value.** `build.rs` and the proc-macro crate
+  read it only outside the release profile, so release artifacts stay reusable
+  across worktrees that share a target.
+- **The harness and a hand-run `cargo` share one build.** Neither sets
+  `RUSTFLAGS`: Cargo keeps a separate copy of every dependency per flag value.
+  `build.rs` passes the linker flag that suppresses PDB files instead.
+- **A commit does not recompile the crate.** `build.rs` embeds the commit and
+  the build time only in an app build (a release profile, or a Tauri CLI build),
+  so a test build has no reason to change when `HEAD` moves. A Cargo invocation
+  over unchanged sources is a no-op (0.4 s).
 
 ## Isolated review checks
 
@@ -404,7 +407,8 @@ It is deliberately weaker than `verify`, which stays the completion gate:
 Run `npm run verify` in the foreground when it fits. The frontend and Rust
 gates run as two concurrent lanes (see below), so an idle machine finishes a
 Rust and frontend run in roughly the time of the longer lane, inside a single
-ten-minute tool call. Documentation- and harness-only changes take seconds.
+ten-minute tool call. Each product gate runs the work the diff can affect; see
+[What a product gate runs](#what-a-product-gate-runs). Documentation- and harness-only changes take seconds.
 When the run may not fit (a busy machine, or a harness that caps calls lower),
 start it in the background and block on it with `harness wait` rather than
 polling with sleeps:
@@ -451,6 +455,58 @@ the receipt's outcome; a plan substituted by a test skips them. When they
 flagged something, the receipt records the count and `wait` adds one line with
 the command that prints them again (`npm run self-review -- --base <commit>`),
 which is also the cheap check to run before pushing a repair.
+
+### What a product gate runs
+
+`verify` answers "did this diff break something it can reach". CI answers "does
+everything pass", on every pull request, before a merge. `planGates` in
+`scripts/harness-plan.mjs` holds the rules:
+
+| Gate | Joins the plan when | Runs |
+|---|---|---|
+| `frontend-build`, `bundle`, `bundle-composition` | a source, asset, config or build script of the bundles changed | the whole build |
+| `frontend-tests` | the frontend scope is selected | `scripts/frontend-related-tests.mjs`: the tests whose import graph reaches a changed file, plus every test that reads files or starts processes |
+| `browser-smoke` | an input of the app in the browser, or a smoke spec, changed | `verify-smoke.spec.ts` plus the changed specs; every spec when a shared e2e file or the mock changed |
+| `rust-clippy` | the Rust scope is selected | every target |
+| `rust-tests` | the Rust scope is selected | the library tests; the integration tests, examples and binary join when the diff touches code they use (`RUST_OTHER_TARGETS`) or is wider than Rust and frontend source |
+
+The input lists there also key the gate cache, so a list that omits a real input
+reuses a stale PASS. Rust reads three things from the frontend: the generated
+bindings, `circuitVocabulary.ts` and the mobile page shell. It also reads the
+wire fixtures under `android/`. `tests/agent-infra/product-test-contracts.test.mjs`
+pins the paths outside the crate that Rust string literals name, files and
+directories alike, and the files that climb to the repository root. A new one
+fails the test until it is classified. A path assembled at run time from
+variables is outside what the scan can see.
+
+`node scripts/rust-test-shards.mjs --lib` compiles the library's test target
+alone. Without it Cargo builds the library a second time without `cfg(test)` and
+links the binary, the examples and the integration tests, which is about half of
+an incremental compile. `RUST_OTHER_TARGETS` names the modules those targets
+execute; a module they only import is left out. Rustdoc runs when the crate has a
+runnable doctest, because it type-checks the whole crate before it can report
+that there is none.
+
+Three kinds of run take everything, as CI does: `--full`, an empty diff, and a
+diff with a path that selects both layers without being Rust or frontend source
+(an unknown path, or a script that selects or runs the gates). A change to
+`package.json` or `package-lock.json` runs every test of the layers it selects,
+because the import graph stops at `node_modules`.
+
+The import graph cannot see a test that opens a file by name, so
+`readsOutsideGraph` searches a test and the modules it imports from `tests/` and
+`scripts/` for file, process and glob access, and always runs those tests. The
+four `browser-tools` files drive the screenshot tool and the app in Chromium and
+take longer than the rest of the suite together. They run when that tool, the
+mock, a step file or the Vite configuration changed, or when the diff removes or
+rewrites a line holding a test id or label they look up. An edit that breaks one
+of their scenarios without touching such a line is caught in CI.
+
+Two consequences to plan for. A Windows-only failure in a test that the
+selection left out appears in the post-merge `platform-smoke` job or a `--full`
+run, because the pull-request Rust jobs run on Linux. And a change to a shared
+module still selects a large part of the suite: `providerCache` reaches about
+290 of 481 files.
 
 ### Lanes and the machine-wide slot limit
 
@@ -616,7 +672,8 @@ working and reported a null exit status instead of the failure that caused it.
 
 Without an active task, `npm run verify -- --base <commit>` runs the same checks
 and records a standalone receipt. It cannot finish a task. `--full` expands
-verification to both frontend and Rust even for documentation changes.
+verification to both frontend and Rust even for documentation changes, and runs
+every test in both.
 A run resolves `--base` to a full commit once, before it publishes the identity
 its gates read. `runIdentity` hashes the base string, so a short sha and its
 full hash are two identities for one commit, and both sides of the
@@ -713,13 +770,14 @@ PASS having never run.
 |---|---|
 | Every change | Whitespace, staged/working consistency, shared agent rules, docs impact against base, README drift, process-spawn discipline, docs contract tests, ESLint |
 | Contract-test inputs only | agent-infra contract tests, README drift tests, lint violation tests and fixtures — when a changed path is one those gates read |
-| Frontend | TypeScript + desktop/mobile builds, bundle budget, all Vitest unit/integration tests, Playwright verify-smoke |
+| Frontend | TypeScript + desktop/mobile builds, bundle budget, related Vitest unit/integration tests, Playwright verify-smoke — each [scoped to the diff](#what-a-product-gate-runs) |
 | Android | APK and instrumentation compilation, executed JVM tests, strict Android lint through `scripts/check-android.mjs`; device instrumentation runs separately |
 | Rust | Fresh mobile build (or frontend build), Rust formatting, strict all-targets Clippy (`-D warnings`), locked Rust tests (the CI shards as concurrent multi-threaded processes, `scripts/rust-test-shards.mjs`), generated-binding drift |
 
 Cargo runs inside `src-tauri` so its binding-export configuration applies.
-The Rust test gate compiles once, then runs the CI shards, integration
-binaries and doctests up to four processes at a time; each process runs its
+The Rust test gate compiles once, then runs the CI shards and any integration
+binaries up to four processes at a time, with a doctest job when the crate has a
+runnable doctest; each process runs its
 own tests multi-threaded, which is safe because every DB-backed test installs
 a private database for its own thread (issue #2048). The concurrency suites
 assert a mechanism instead of a wall-clock budget (#2049). Verification
@@ -796,9 +854,13 @@ this 24-core host put each step between 6ms and 40ms, so the waits were polling 
 conditions the preceding events had already settled: the deferred-discovery
 promise resolves inside the catalog mock, `act` flushes the
 catalog-driven effort clear, and the save mock is called synchronously by
-the submit handler. The test now keeps the one wait that names a real event
-(the menu item that appears when the configuration list loads) and asserts
-the settled conditions directly, and
+the submit handler. The test keeps one wait and asserts the settled conditions
+directly. That wait must be for the **New configuration…** item to be *enabled*:
+the item is on screen, disabled, before the configuration list loads, and a
+click on it then does nothing, so the untimed `await discovery.started` hung
+until the test budget ran out (23 of 740 attempts on a loaded 4-core
+host). `clickNewConfiguration` owns the wait for every test in the
+file, and
 `tests/unit/vitest-browser-projects.test.ts` pins that single timed wait
 and the removal of its `known-flakes.json` entry. The deferred-discovery
 sibling tests take the same event synchronization instead of polling.
