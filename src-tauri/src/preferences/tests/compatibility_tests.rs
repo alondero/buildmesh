@@ -12,7 +12,7 @@ use super::super::compatibility::{
     validate_harness_default,
 };
 use super::super::model::{HarnessConfigValue, ModelTiers, ProviderPairing};
-use super::with_store;
+use super::{store_validated, with_store};
 use crate::agent::provider::SpawnOptionId;
 use crate::preferences::ApiSurface;
 use crate::preferences::{AppPreferences, ProviderAccount};
@@ -356,66 +356,42 @@ fn remove_harness_default_is_idempotent() {
     assert!(prefs.harness_defaults.is_empty());
 }
 
-#[test]
-fn upsert_harness_default_persists_then_round_trips() {
-    with_store(|store| {
-        let mut prefs = AppPreferences::default();
-        upsert_harness_default(
-            &mut prefs,
-            "claude",
-            HarnessConfigValue {
-                model: Some("opus-4-1".to_string()),
-                effort: None,
-                permission_mode: None,
-                agent: None,
-                display_mode: None,
-            },
-        )
-        .unwrap();
-        store.save(prefs).unwrap();
-        let stored = store.load().unwrap();
-        assert_eq!(
-            stored
-                .harness_defaults
-                .get("claude")
-                .and_then(|v| v.model.clone()),
-            Some("opus-4-1".to_string())
-        );
-    });
+fn claude_model(model: &str) -> HarnessConfigValue {
+    HarnessConfigValue {
+        model: Some(model.to_string()),
+        effort: None,
+        permission_mode: None,
+        agent: None,
+        display_mode: None,
+    }
 }
 
 #[test]
-fn upsert_harness_default_removes_entry_when_all_fields_blank() {
-    let mut prefs = AppPreferences::default();
-    prefs.harness_defaults.insert(
-        "claude".to_string(),
-        HarnessConfigValue {
-            model: Some("opus-4-1".to_string()),
-            effort: None,
-            permission_mode: None,
-            agent: None,
-            display_mode: None,
-        },
-    );
-    upsert_harness_default(
-        &mut prefs,
-        "claude",
-        HarnessConfigValue {
-            model: Some("   ".to_string()),
-            effort: None,
-            permission_mode: None,
-            agent: None,
-            display_mode: None,
-        },
-    )
-    .unwrap();
-    assert!(!prefs.harness_defaults.contains_key("claude"));
+fn upsert_harness_default_stores_removes_and_refuses_through_the_store() {
+    with_store(|store| {
+        let stored = || store.load().unwrap().harness_defaults;
+
+        upsert_harness_default(store, "claude", claude_model("opus-4-1")).unwrap();
+        assert_eq!(
+            stored().get("claude").and_then(|v| v.model.clone()),
+            Some("opus-4-1".to_string())
+        );
+
+        let revision = store.revision();
+        let refused =
+            upsert_harness_default(store, "totally-unknown", claude_model("m")).unwrap_err();
+        assert!(refused.contains("unknown"));
+        assert_eq!(store.revision(), revision, "a refusal must not write");
+
+        upsert_harness_default(store, "claude", claude_model("   ")).unwrap();
+        assert!(!stored().contains_key("claude"));
+    });
 }
 
 #[test]
 fn upsert_harness_default_rejects_unknown_harness_id() {
     let mut prefs = AppPreferences::default();
-    let err = upsert_harness_default(
+    let err = store_validated(
         &mut prefs,
         "totally-unknown",
         HarnessConfigValue {
@@ -433,7 +409,7 @@ fn upsert_harness_default_rejects_unknown_harness_id() {
 #[test]
 fn upsert_harness_default_rejects_effort_on_harness_without_effort_control() {
     let mut prefs = AppPreferences::default();
-    let err = upsert_harness_default(
+    let err = store_validated(
         &mut prefs,
         "terminal",
         HarnessConfigValue {
@@ -454,7 +430,7 @@ fn upsert_harness_default_rejects_effort_on_harness_without_effort_control() {
 #[test]
 fn upsert_harness_default_validates_permission_mode() {
     let mut prefs = AppPreferences::default();
-    upsert_harness_default(
+    store_validated(
         &mut prefs,
         "claude",
         HarnessConfigValue {
@@ -474,7 +450,7 @@ fn upsert_harness_default_validates_permission_mode() {
         Some("prompt".to_string())
     );
 
-    let err = upsert_harness_default(
+    let err = store_validated(
         &mut prefs,
         "claude",
         HarnessConfigValue {
@@ -488,7 +464,7 @@ fn upsert_harness_default_validates_permission_mode() {
     .unwrap_err();
     assert!(err.contains("permission mode"), "{err}");
 
-    let err = upsert_harness_default(
+    let err = store_validated(
         &mut prefs,
         "terminal",
         HarnessConfigValue {
@@ -511,7 +487,7 @@ fn upsert_harness_default_validates_permission_mode() {
 fn upsert_harness_default_validates_agent() {
     let mut prefs = AppPreferences::default();
     let harness = "opencode2";
-    upsert_harness_default(
+    store_validated(
         &mut prefs,
         harness,
         HarnessConfigValue {
@@ -532,7 +508,7 @@ fn upsert_harness_default_validates_agent() {
     );
     // Whitespace-only collapses to absent (removes the sparse entry).
     let mut prefs = AppPreferences::default();
-    upsert_harness_default(
+    store_validated(
         &mut prefs,
         "opencode2",
         HarnessConfigValue {
@@ -547,7 +523,7 @@ fn upsert_harness_default_validates_agent() {
     assert!(!prefs.harness_defaults.contains_key("opencode2"));
     // Harnesses without the control reject any value.
     for harness in ["claude", "codex", "terminal"] {
-        let err = upsert_harness_default(
+        let err = store_validated(
             &mut prefs,
             harness,
             HarnessConfigValue {
@@ -565,7 +541,7 @@ fn upsert_harness_default_validates_agent() {
         );
     }
     // Malformed names fail at the adapter grammar (before spawn).
-    let err = upsert_harness_default(
+    let err = store_validated(
         &mut prefs,
         "opencode2",
         HarnessConfigValue {
@@ -598,7 +574,7 @@ fn upsert_harness_default_validates_agent() {
 #[test]
 fn upsert_harness_default_accepts_model_only_on_non_effort_harness() {
     let mut prefs = AppPreferences::default();
-    upsert_harness_default(
+    store_validated(
         &mut prefs,
         "terminal",
         HarnessConfigValue {
@@ -615,7 +591,7 @@ fn upsert_harness_default_accepts_model_only_on_non_effort_harness() {
 #[test]
 fn upsert_harness_default_rejects_effort_outside_vocabulary() {
     let mut prefs = AppPreferences::default();
-    let err = upsert_harness_default(
+    let err = store_validated(
         &mut prefs,
         "claude",
         HarnessConfigValue {
@@ -633,7 +609,7 @@ fn upsert_harness_default_rejects_effort_outside_vocabulary() {
 #[test]
 fn upsert_harness_default_accepts_codex_xhigh() {
     let mut prefs = AppPreferences::default();
-    upsert_harness_default(
+    store_validated(
         &mut prefs,
         "codex",
         HarnessConfigValue {
@@ -650,7 +626,7 @@ fn upsert_harness_default_accepts_codex_xhigh() {
 #[test]
 fn upsert_harness_default_accepts_a_codex_model_defined_effort() {
     let mut prefs = AppPreferences::default();
-    upsert_harness_default(
+    store_validated(
         &mut prefs,
         "codex",
         HarnessConfigValue {
@@ -667,7 +643,7 @@ fn upsert_harness_default_accepts_a_codex_model_defined_effort() {
 #[test]
 fn upsert_harness_default_accepts_canonical_lowercase_via_capitalisation() {
     let mut prefs = AppPreferences::default();
-    upsert_harness_default(
+    store_validated(
         &mut prefs,
         "claude",
         HarnessConfigValue {
@@ -695,7 +671,7 @@ fn failed_upsert_harness_default_leaves_cache_unchanged() {
                 display_mode: None,
             },
         );
-        let err = upsert_harness_default(
+        let err = store_validated(
             &mut prefs,
             "totally-unknown",
             HarnessConfigValue {
@@ -751,7 +727,7 @@ fn validate_harness_default_returns_normalized_value() {
 #[test]
 fn upsert_harness_default_validates_display_mode() {
     let mut prefs = AppPreferences::default();
-    upsert_harness_default(
+    store_validated(
         &mut prefs,
         "claude",
         HarnessConfigValue {
@@ -769,7 +745,7 @@ fn upsert_harness_default_validates_display_mode() {
     );
 
     for (harness, mode) in [("claude", "tiny"), ("codex", "inline")] {
-        let err = upsert_harness_default(
+        let err = store_validated(
             &mut prefs,
             harness,
             HarnessConfigValue {

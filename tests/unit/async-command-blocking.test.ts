@@ -11,7 +11,7 @@ const FORBIDDEN_ASYNC = [
   { kind: 'db', re: /\b(?:crate::)?db::/g },
   { kind: 'std::fs', re: /\bstd::fs::/g },
   { kind: 'preferences::load', re: /\b(?:crate::)?preferences::load\s*\(/g },
-  { kind: 'preferences::save', re: /\b(?:crate::)?preferences::save\s*\(/g },
+  { kind: 'preferences write', re: /\bpreferences::(?:try_)?update\s*\(|\bambient_store\s*\(/g },
   // Evidence #1 in issue #1380: create/delete do SQLite + git worktree
   // work without a `db::` token in the command body, so token-level
   // matching against `db::*` alone would miss them. After the
@@ -550,7 +550,7 @@ pub async fn statuses(env_type: EnvType) -> Result<Vec<PairingVerification>, Str
     expect(walkRsFiles(HTTP_ROUTES_DIR).length).toBeGreaterThan(5);
   });
 
-  it('no async #[command] body calls db::*, std::fs::*, or preferences::load/save outside run_blocking', () => {
+  it('no async #[command] body calls db::*, std::fs::*, or a preferences read or write outside run_blocking', () => {
     if (violations.length === 0) return;
     const report = violations
       .map(
@@ -617,6 +617,21 @@ pub async fn get_app_preferences() -> Result<AppPreferences, String> {
 `;
     const found = findBlockingInAsyncCommands('synth.rs', src);
     expect(found.map((v) => v.kind)).toEqual(['preferences::load']);
+  });
+
+  it.each([
+    'preferences::update(|prefs| prefs.app_link_target = target)',
+    'preferences::try_update(|prefs| set(prefs))',
+    'preferences::ambient_store()?.try_update(|prefs| set(prefs))',
+  ])('flags a settings write in an async command body: %s', (write) => {
+    const src = `
+#[command]
+pub async fn set_app_link_target() -> Result<(), String> {
+    ${write}.map(drop)
+}
+`;
+    const found = findBlockingInAsyncCommands('synth.rs', src);
+    expect(found.map((v) => v.kind)).toEqual(['preferences write']);
   });
 
   it('flags std::fs:: in an async command body (positive)', () => {

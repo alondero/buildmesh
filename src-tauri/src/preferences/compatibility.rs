@@ -133,20 +133,22 @@ pub fn validate_harness_default(
     Ok(normalized)
 }
 
-/// Upsert one harness's application default (issue #1148 / #1150).
-/// Validates against the harness's capability descriptor; an empty
-/// post-validation value **removes** the sparse map entry rather than
-/// storing `{model: None, effort: None}` (issue #1148 acceptance criteria
-/// 6 "an empty harness configuration removes its sparse entry").
-///
-/// Pure mutator — the caller wraps it in [`super::storage::update`] (or
-/// loads + saves) so the in-process cache refreshes on a successful persist.
 pub fn upsert_harness_default(
-    prefs: &mut AppPreferences,
+    store: &super::store::PreferencesStore,
     profile_id: &str,
     raw: HarnessConfigValue,
 ) -> Result<(), String> {
     let validated = validate_harness_default(profile_id, raw)?;
+    store
+        .update(|prefs| store_harness_default(prefs, profile_id, validated))
+        .map(drop)
+}
+
+pub(crate) fn store_harness_default(
+    prefs: &mut AppPreferences,
+    profile_id: &str,
+    validated: HarnessConfigValue,
+) {
     if validated.is_empty() {
         prefs.harness_defaults.remove(profile_id);
     } else {
@@ -154,7 +156,6 @@ pub fn upsert_harness_default(
             .harness_defaults
             .insert(profile_id.to_string(), validated);
     }
-    Ok(())
 }
 
 /// Remove one harness's application default. Idempotent — calling on a
