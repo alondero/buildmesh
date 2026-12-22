@@ -13,15 +13,29 @@ export { VITEST_READS_FROM_SRC_TAURI };
 // cross the obvious Rust/frontend boundary:
 //  - Vitest reads a handful of src-tauri files (config JSON, Cargo.*, lib.rs,
 //    the command and route sources, services/mod.rs, startup/mod.rs, the opencode plugin) and docs/brand.
-//  - Rust tests read src/ (generated bindings, vocabulary) and embed the built
-//    dist/mobile, so frontend edits must re-run Rust. Rust never reads docs/,
-//    android/ or the repo-root tests/ (its fixtures live in src-tauri/tests/).
 //  - rust-tests and binding-drift MUST share one list: binding-drift only
 //    checks what rust-tests regenerated, so it must never be reused alone.
 const DOCS = '^docs/';
-const FRONTEND_BUILD_IGNORES = [DOCS, '^src-tauri/'];
+const AGENT_FILES = '^\\.(?:claude|agents|opencode)/';
+const ROOT_PROSE = '^[^/]+\\.md$';
+const FRONTEND_BUILD_IGNORES = [
+  DOCS, '^src-tauri/', '^android/', '^tests/', '^\\.github/', AGENT_FILES, ROOT_PROSE,
+  '^scripts/(?!build-bundles\\.mjs$|bundle-budget\\.json$|check-bundle-|ui-mock/)',
+  '^(?:vitest|playwright)[^/]*\\.config[^/]*\\.ts$', '^eslint\\.config\\.js$',
+];
+const BROWSER_SMOKE_IGNORES = [
+  DOCS, '^src-tauri/', '^android/', '^tests/(?!e2e/)', '^\\.github/', AGENT_FILES, ROOT_PROSE,
+  '^scripts/(?!ui-|vite-warm-dev|phase-watchdog)', '^vitest\\.config\\.ts$', '^eslint\\.config\\.js$',
+];
 const FRONTEND_TEST_IGNORES = ['^docs/(?!brand/)', `^src-tauri/(?!(?:${VITEST_READS_FROM_SRC_TAURI.join('|')}))`];
-const RUST_IGNORES = [DOCS, '^android/', '^tests/'];
+const RUST_IGNORES = [
+  DOCS, '^android/(?!app/src/test/resources/mobile-wire/)', '^tests/', '^public/', AGENT_FILES, ROOT_PROSE,
+  '^src/(?!types/generated/|components/Circuits/circuitVocabulary\\.ts$)', '^mobile/(?!index\\.html$)',
+];
+const RUST_OTHER_TARGETS = /^(?:Cargo\.|rust-toolchain|src-tauri\/(?:Cargo\.|build(?:_support)?\.rs$|\.cargo\/|proc-macros\/|tests\/(?!fixtures\/)|examples\/|[^/]*\.toml$|src\/(?:lib|main|process_util|secret_scrubber)[^/]*\.rs$|src\/(?:agent|circuit|env|models|preferences|pty|sandbox)(?:\/|\.rs$)))/;
+const BROWSER_SPEC = /^tests\/e2e\/[\w-]*verify-smoke\.spec\.ts$/;
+const BROWSER_SHARED = /^(?:tests\/e2e\/(?!.*\.spec\.ts$)|scripts\/(?:ui-|vite-warm-dev|phase-watchdog)|playwright\.config)/;
+export const MAIN_BROWSER_SPEC = 'tests/e2e/verify-smoke.spec.ts';
 
 // The contract-test gates read far less of the tree than they used to claim, so
 // they can be skipped when nothing they read has changed (issue #2221). Each
@@ -53,7 +67,7 @@ const AGENT_TEST_IGNORES = [
   '^docs/(?!agents/self-review\\.md$)',
   '^src/',
   '^android/',
-  '^src-tauri/(?!Cargo\\.(?:toml|lock)$|tauri\\.conf\\.json$)',
+  '^src-tauri/(?!Cargo\\.(?:toml|lock)$|tauri\\.conf\\.json$|build(?:_support)?\\.rs$|dev-app\\.cargo\\.toml$|\\.cargo/|proc-macros/)',
   '^(?:README|CONTEXT|CLAUDE|CONTRIBUTING|SECURITY|CODE_OF_CONDUCT)\\.md$',
   '^eslint\\.config\\.js$',
   '^tsconfig[^/]*\\.json$',
@@ -95,11 +109,13 @@ export const AGENT_TEST_GATE_MINUTES = process.platform === 'win32' ? 15 : 10;
 export function planGates(paths, { full = false } = {}) {
   let frontend = full;
   let rust = full;
+  let broad = full || !paths.length;
   for (const path of paths) {
     const category = categorisePath(path);
     // Audited Rust tooling must retain product coverage even when it is also
     // harness infrastructure. Other harness-only paths keep their fast plan.
     if (isHarnessPath(path) && category !== 'both') continue;
+    broad ||= /^(?:package(?:-lock)?\.json|scripts\/frontend-related-tests\.mjs)$/.test(path) || (category === 'both' && !path.startsWith('src-tauri/') && !path.startsWith('src/'));
     frontend ||= category === 'frontend' || category === 'both';
     rust ||= category === 'rust' || category === 'both';
   }
@@ -113,6 +129,9 @@ export function planGates(paths, { full = false } = {}) {
   const scoped = (id, script, options = {}) => {
     const gate = { id, command: ['npm', 'run', script], minutes: 5, ...options };
     if (full || !paths.length || paths.some(path => gateReads(gate, path))) gates.push(gate);
+  };
+  const product = gate => {
+    if (broad || paths.some(path => gateReads(gate, path))) gates.push(gate);
   };
   node('whitespace', ['scripts/harness.mjs', 'gate', 'whitespace']);
   node('staged-content', ['scripts/harness.mjs', 'gate', 'staging']);
@@ -157,18 +176,27 @@ export function planGates(paths, { full = false } = {}) {
   // than living in a list of gate ids here, so a new build gate is visibly
   // undeclared instead of quietly defaulting to the test environment.
   if (frontend) {
-    npm('frontend-build', 'build', { minutes: 10, ignores: FRONTEND_BUILD_IGNORES, lane: 'frontend', nodeEnv: 'production', writes: 'dist/' });
-    npm('bundle', 'check:bundle', { ignores: FRONTEND_BUILD_IGNORES, lane: 'frontend' });
-    npm('bundle-composition', 'check:bundle-composition', { ignores: FRONTEND_BUILD_IGNORES, lane: 'frontend' });
-    npm('frontend-tests', 'test', { tests: 'vitest', minutes: 10, ignores: FRONTEND_TEST_IGNORES, lane: 'frontend', heavy: true });
-    node('browser-smoke', ['node_modules/@playwright/test/cli.js', 'test', '--project=verify-smoke', '--reporter=line'], { tests: 'playwright', browser: true, ignores: FRONTEND_BUILD_IGNORES, lane: 'frontend' });
-  } else if (rust) {
+    const build = { minutes: 10, ignores: FRONTEND_BUILD_IGNORES, lane: 'frontend' };
+    product({ id: 'frontend-build', command: ['npm', 'run', 'build'], ...build, nodeEnv: 'production', writes: 'dist/' });
+    product({ id: 'bundle', command: ['npm', 'run', 'check:bundle'], ...build, minutes: 5 });
+    product({ id: 'bundle-composition', command: ['npm', 'run', 'check:bundle-composition'], ...build, minutes: 5 });
+    gates.push({
+      id: 'frontend-tests',
+      command: broad ? ['npm', 'run', 'test'] : ['node', 'scripts/frontend-related-tests.mjs', '--base', '$BASE'],
+      tests: 'vitest', minutes: 10, ignores: FRONTEND_TEST_IGNORES, lane: 'frontend', heavy: true,
+    });
+    const everySpec = broad || paths.some(path => BROWSER_SHARED.test(path));
+    const specs = everySpec ? [] : [...new Set([MAIN_BROWSER_SPEC, ...paths.filter(path => BROWSER_SPEC.test(path))])];
+    product({ id: 'browser-smoke', command: ['node', 'node_modules/@playwright/test/cli.js', 'test', ...specs, '--project=verify-smoke', '--reporter=line'], minutes: 5, tests: 'playwright', browser: true, ignores: BROWSER_SMOKE_IGNORES, lane: 'frontend' });
+  }
+  const builds = gates.some(gate => gate.id === 'frontend-build');
+  if (rust && !builds) {
     npm('mobile-build', 'build:mobile', { minutes: 10, ignores: FRONTEND_BUILD_IGNORES, lane: 'rust', nodeEnv: 'production', writes: 'dist/mobile/' });
   }
   if (rust) {
     // `vite build` empties dist/ (including dist/mobile/), which the Rust crate
     // embeds, so compiling must not overlap the build. rust-format only parses.
-    const built = frontend ? ['frontend-build'] : [];
+    const built = builds ? ['frontend-build'] : [];
     const cargo = (id, args, options = {}) => {
       const separator = args.indexOf('--');
       const command = separator === -1
@@ -180,9 +208,8 @@ export function planGates(paths, { full = false } = {}) {
     // change under review introduced, not inherited debt.
     cargo('rust-format', ['fmt', '--all', '--check']);
     cargo('rust-clippy', ['clippy', '--locked', '--all-targets', '--', '-D', 'warnings'], { after: built, heavy: true });
-    // All targets include the desktop binary (compile smoke); isolated failures
-    // are rerun after both lanes drain.
-    gates.push({ id: 'rust-tests', command: ['node', 'scripts/rust-test-shards.mjs'], minutes: 30, rust: true, tests: 'rust', ignores: RUST_IGNORES, lane: 'rust', heavy: true, after: built });
+    const everyTarget = broad || paths.some(path => RUST_OTHER_TARGETS.test(path));
+    gates.push({ id: 'rust-tests', command: ['node', 'scripts/rust-test-shards.mjs', ...(everyTarget ? [] : ['--lib'])], minutes: 30, rust: true, tests: 'rust', ignores: RUST_IGNORES, lane: 'rust', heavy: true, after: built });
     node('binding-drift', ['scripts/harness.mjs', 'gate', 'bindings'], { ignores: RUST_IGNORES, lane: 'rust' });
   }
   return gates;

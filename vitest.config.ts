@@ -1,5 +1,6 @@
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
+import { testResetsPlugin } from './tests/setup/testResets.ts';
 
 const testFiles = ['tests/unit/**/*.test.ts', 'tests/unit/**/*.test.tsx', 'tests/integration/**/*.test.ts', 'tests/integration/**/*.test.tsx'];
 const frontendWorkers = Number(process.env.BUILDMESH_FRONTEND_TEST_WORKERS);
@@ -11,7 +12,7 @@ const browserFiles = [
 ];
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), testResetsPlugin()],
   test: {
     pool: 'vmThreads',
     vmMemoryLimit: '256MB',

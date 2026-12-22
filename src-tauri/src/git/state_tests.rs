@@ -462,3 +462,34 @@ fn a_moved_file_still_reads_as_one_renamed_row() {
     assert_eq!(renamed.path, "after.txt");
     assert_eq!(renamed.old_path.as_deref(), Some("before.txt"));
 }
+
+#[test]
+fn reading_the_working_tree_leaves_a_stale_index_untouched() {
+    let dir = TestDir::new("state_read_only_index");
+    let repo = init_repo_with_commit(dir.path(), &[("tracked.txt", "unchanged\n")]);
+    let index_path = repo.path().join("index");
+    std::fs::File::options()
+        .write(true)
+        .open(dir.path().join("tracked.txt"))
+        .unwrap()
+        .set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000_000))
+        .unwrap();
+    let before = std::fs::read(&index_path).unwrap();
+
+    assert!(!primitives::is_dirty(&repo).unwrap());
+    assert!(
+        std::fs::read(&index_path).unwrap() == before,
+        "status wrote the index"
+    );
+
+    let mut opts = crate::git::status_stats::diff_options();
+    let head = repo.head().unwrap().peel_to_tree().unwrap();
+    let diff = repo
+        .diff_tree_to_workdir_with_index(Some(&head), Some(&mut opts))
+        .unwrap();
+    assert_eq!(diff.deltas().len(), 0);
+    assert!(
+        std::fs::read(&index_path).unwrap() == before,
+        "diff wrote the index"
+    );
+}

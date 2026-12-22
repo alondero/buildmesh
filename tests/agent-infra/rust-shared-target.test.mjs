@@ -1,11 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { artifactOwnerToken, assertOwnedLibraryBinary, compileOwnedTestBinaries, docTestJob, localPackageNames, packageName, run, snapshotExecutables } from '../../scripts/rust-test-shards.mjs';
+
+const srcTauri = fileURLToPath(new URL('../../src-tauri/', import.meta.url));
+const macroOwner = () => /(?:^#\[cfg[^\n]*\n)?^const _ARTIFACT_OWNER[^\n]*\n/m.exec(readFileSync(join(srcTauri, 'proc-macros/src/lib.rs'), 'utf8'))[0];
 
 test('package name is read from the package section', () => {
   assert.equal(packageName('[package]\nname = "buildmesh"\nversion = "1.0.0"\n\n[dependencies]\nserde = "1"\n'), 'buildmesh');
@@ -27,14 +30,12 @@ test('the desktop library emits only the Rust crate type its consumers link', ()
   assert.equal(/^crate-type\s*=\s*\[([^\]]+)\]/m.exec(lib)?.[1], '"rlib"');
 });
 
-test('test artifact compilation opts into worktree ownership without taxing release builds', () => {
-  const build = readFileSync(fileURLToPath(new URL('../../src-tauri/build.rs', import.meta.url)), 'utf8');
+test('test artifact compilation opts into worktree ownership', () => {
+  const build = readFileSync(join(srcTauri, 'build.rs'), 'utf8');
   const runner = readFileSync(fileURLToPath(new URL('../../scripts/rust-test-shards.mjs', import.meta.url)), 'utf8');
-  assert.match(build, /BUILDMESH_TEST_ARTIFACT_OWNER/);
+  assert.match(build, /^ {4}build_support::stamp_artifact_owner\(\);$/m);
   assert.match(runner, /compileEnv\.BUILDMESH_TEST_ARTIFACT_OWNER\s*=\s*owner;/);
-  assert.match(build, /BUILDMESH_TEST_ARTIFACT_OWNER"\)\s*\.is_ok_and\(\|value\| !value\.is_empty\(\)\)/);
-  const macros = readFileSync(fileURLToPath(new URL('../../src-tauri/proc-macros/src/lib.rs', import.meta.url)), 'utf8');
-  assert.match(macros, /option_env!\("BUILDMESH_TEST_ARTIFACT_OWNER"\)/, 'the path dependency must be rebuilt on a worktree switch too');
+  assert.match(macroOwner(), /option_env!\("BUILDMESH_TEST_ARTIFACT_OWNER"\)/, 'the path dependency must be rebuilt on a worktree switch too');
 });
 
 test('a Buildmesh library binary without this worktree stamp is refused', () => {
@@ -89,22 +90,27 @@ test('a shared Cargo target rebuilds a path dependency for the worktree that com
   assert.equal(exportedShape(beta.lib, betaDir, join(root, 'beta-out')), 'beta-helper\n');
 });
 
-test('release builds share unchanged artifacts across worktrees when test stamping is not requested', { timeout: 120_000 }, (t) => {
+test('release builds share unchanged artifacts across worktrees that carry the owner configuration', { timeout: 120_000 }, (t) => {
   const root = mkdtempSync(join(tmpdir(), 'buildmesh-release-shared-target-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const shared = join(root, 'target');
-  const alphaDir = join(root, 'alpha');
-  const betaDir = join(root, 'beta');
-  writeCrate(alphaDir, 'alpha-field');
-  writeCrate(betaDir, 'alpha-field');
-
-  const first = cargoReleaseBuild(alphaDir, shared);
-  assert.equal(first.status, 0, `${first.stdout}
-${first.stderr}`);
-  const second = cargoReleaseBuild(betaDir, shared);
-  assert.equal(second.status, 0, `${second.stdout}
-${second.stderr}`);
-  assert.doesNotMatch(second.stderr, /Compiling buildmesh/);
+  const crates = ['alpha', 'beta'].map(name => join(root, name));
+  for (const dir of crates) {
+    writeCrate(dir, 'unused', 'same-helper');
+    mkdirSync(join(dir, '.cargo'));
+    copyFileSync(join(srcTauri, '.cargo/config.toml'), join(dir, '.cargo/config.toml'));
+  }
+  const build = (dir, args) => {
+    const result = cargoBuild(dir, shared, args);
+    assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
+    return result.stderr;
+  };
+  assert.match(build(crates[0], ['--release']), /Compiling helper/);
+  assert.doesNotMatch(build(crates[1], ['--release']), /Compiling (?:helper|buildmesh)/);
+  build(crates[0], []);
+  const switched = build(crates[1], []);
+  assert.match(switched, /Compiling helper/, 'a debug build still belongs to one worktree');
+  assert.match(switched, /Compiling buildmesh/);
 });
 
 test('the doctest job reuses the library the compile step built instead of rebuilding the crate', { timeout: 180_000 }, async (t) => {
@@ -137,10 +143,10 @@ test('a snapshot keeps the compiled bytes after the shared file is replaced', (t
   assert.equal(readFileSync(join(root, 'owned', 'conpty.dll'), 'utf8'), 'runtime');
 });
 
-function cargoReleaseBuild(cwd, targetDir) {
+function cargoBuild(cwd, targetDir, args) {
   const env = { ...process.env, CARGO_TARGET_DIR: targetDir, CARGO_TERM_COLOR: 'never' };
   delete env.BUILDMESH_TEST_ARTIFACT_OWNER;
-  return spawnSync('cargo', ['build', '--release', '--locked'], { cwd, env, encoding: 'utf8', timeout: 60_000 });
+  return spawnSync('cargo', ['build', '--locked', ...args], { cwd, env, encoding: 'utf8', timeout: 60_000 });
 }
 
 function writeCrate(dir, shape, helper = null) {
@@ -150,30 +156,10 @@ function writeCrate(dir, shape, helper = null) {
   if (helper) {
     mkdirSync(join(dir, 'helper/src'), { recursive: true });
     writeFileSync(join(dir, 'helper/Cargo.toml'), '[package]\nname = "helper"\nversion = "0.1.0"\nedition = "2021"\n');
-    writeFileSync(join(dir, 'helper/src/lib.rs'), `const _ARTIFACT_OWNER: Option<&str> = option_env!("BUILDMESH_TEST_ARTIFACT_OWNER");\npub fn shape() -> &'static str { "${helper}" }\n`);
+    writeFileSync(join(dir, 'helper/src/lib.rs'), `${macroOwner()}pub fn shape() -> &'static str { "${helper}" }\n`);
   }
-  // Same contract as src-tauri/build.rs: forward the runner's stamp into the
-  // test binary. Cargo's shared fingerprint otherwise treats this package as
-  // fresh and hands back the other crate's executable.
-  // Same FNV-1a as src-tauri/build.rs and artifactOwnerToken. The runner
-  // refuses the binary when these drift.
-  writeFileSync(join(dir, 'build.rs'), `fn main() {
-    println!("cargo:rerun-if-env-changed=BUILDMESH_TEST_ARTIFACT_OWNER");
-    let owner = if std::env::var("BUILDMESH_TEST_ARTIFACT_OWNER").is_ok_and(|value| !value.is_empty()) {
-        println!("cargo:rerun-if-env-changed=CARGO_MANIFEST_DIR");
-        let manifest = std::env::var("CARGO_MANIFEST_DIR").unwrap_or_default();
-        let mut hash: u64 = 0xcbf29ce484222325;
-        for byte in manifest.bytes() {
-            hash ^= u64::from(byte);
-            hash = hash.wrapping_mul(0x100000001b3);
-        }
-        format!("buildmesh-artifact-owner-{hash:016x}")
-    } else {
-        "buildmesh-artifact-owner-unstamped".to_owned()
-    };
-    println!("cargo:rustc-env=BUILDMESH_ARTIFACT_OWNER={owner}");
-}
-`);
+  copyFileSync(join(srcTauri, 'build_support.rs'), join(dir, 'build_support.rs'));
+  writeFileSync(join(dir, 'build.rs'), '#[allow(dead_code)]\nmod build_support;\nfn main() { build_support::app_build(); build_support::stamp_artifact_owner(); }\n');
   writeFileSync(join(dir, 'src/lib.rs'), `#[cfg(test)]
 fn artifact_owner() -> &'static str {
     option_env!("BUILDMESH_ARTIFACT_OWNER").unwrap_or("")

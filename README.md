@@ -320,6 +320,12 @@ npm run tauri build
 npm run tauri:build:dev
 ```
 
+The stable build also makes the installers. The dev build compiles with cheap settings (`src-tauri/dev-app.cargo.toml`: no link-time optimisation) and makes none, so it is not a build to judge performance on. For a fully optimised dev-profile build with installers:
+
+```bash
+npm run tauri build -- --config src-tauri/tauri.dev.conf.json --features dev-tools
+```
+
 Binaries land in `src-tauri/target/release/`:
 
 | Profile | Binary | Phone / Android HTTP |

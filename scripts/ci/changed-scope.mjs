@@ -60,7 +60,7 @@ const RUST_TOOLING_FILES = new Set([
   'scripts/ci/changed-scope.mjs', // Selects CI's Rust graph.
   'scripts/ci/run-guarded.mjs', // Supervises CI and local Rust processes.
   'scripts/rust-test-shards.mjs', // Compiles and executes the Rust test targets.
-  'scripts/rust-local-rustflags.mjs',
+  'scripts/rust-artifact-owner.mjs',
   'scripts/ci/rust-shards.mjs', // Partitions the discovered unit-test names.
   'scripts/check-rust-shard-coverage.mjs', // Validates the plan against libtest.
   'scripts/ci/run-rust-shard.mjs',
@@ -87,6 +87,7 @@ export function categorisePath(rawPath) {
   // them as frontend alone would let a hand-edited binding through while
   // every Rust check reports green-by-skip (review of PR #1991).
   if (path.startsWith('src/types/generated/')) return 'both';
+  if (path === 'src/components/Circuits/circuitVocabulary.ts') return 'both';
   // Native checks run in the Android workflow/harness; bundled terminal assets use the frontend dependencies.
   if (path.startsWith('android/') || /^scripts\/check-android(?:-live)?\.mjs$/.test(path) || path === '.github/workflows/android.yml') return 'frontend';
   if (RUST_TOOLING_FILES.has(path)) return 'both';

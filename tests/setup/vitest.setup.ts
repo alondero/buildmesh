@@ -5,6 +5,7 @@ import {
   TransformStream as NodeTransformStream,
   WritableStream as NodeWritableStream,
 } from 'node:stream/web';
+import { runTestResets } from './testResets';
 
 for (const [name, value] of Object.entries({
   ReadableStream: NodeReadableStream,
@@ -284,7 +285,6 @@ vi.mock('@tauri-apps/api/event', () => ({
   }),
 }));
 
-
 const DEFAULT_TEST_VIEWPORT_PX = 3000;
 const stubMatchMedia = (query: string): MediaQueryList => {
   const min = /\(min-width:\s*(\d+)px\)/.exec(query);
@@ -444,59 +444,10 @@ vi.mock('@xterm/addon-fit', () => {
 
 // Global test utilities
 
-beforeEach(async () => {
+beforeEach(() => {
   mockListeners.clear();
   vi.clearAllMocks();
-  // The pathInvalidatedCache primitive installs ONE process-wide
-  // GIT_CHANGED listener (intentionally — it lives for the whole process
-  // in production). The setup's `mockListeners.clear()` above also wipes
-  // that listener from the mock set, but the primitive's own
-  // `listenerInstalled` flag stays true, so the next mount's `subscribe`
-  // would short-circuit and the bus would silently stop firing.
-  // Resetting the primitive alongside the mock listeners keeps the
-  // "primitive is fresh between tests" contract automatic. See issues
-  // #345, #354.
-  //
-  // Imported dynamically (rather than at the top of the file) so the
-  // primitive — and its transitive `paths.ts` → `platform.ts` chain —
-  // doesn't load before per-test `vi.mock` factories are hoisted. A
-  // top-level import would cause `platform.ts` to be cached with the
-  // real `navigator.platform` value, defeating the test files that
-  // mock it to force `isWindows = true` (issue #354 follow-up).
-  const [{ resetPathInvalidatedCacheForTests }, { resetProviderCachesForTests }, { __resetSharedProviderListForTests }, { _resetEscapeKeyStackForTests }, { __resetDefaultChangedListeningForTests }, { __resetCircuitRunStreamForTests }, { __resetProviderListStreamForTests }, { __resetWorktreeDirectoryStreamForTests }, { __resetMeshSyncWarningStreamForTests }] =
-    await Promise.all([
-      import('../../src/lib/pathInvalidatedCache'),
-      import('../../src/lib/providerCache'),
-      import('../../src/hooks/useProviderList'),
-      import('../../src/hooks/useEscapeKey'),
-      import('../../src/components/Sidebar/SpawnButtonCluster'),
-      import('../../src/lib/streams/circuitRunStream'),
-      import('../../src/lib/streams/providerListStream'),
-      import('../../src/lib/streams/worktreeDirectoryStream'),
-      import('../../src/lib/streams/meshSyncWarningStream'),
-    ]);
-  resetPathInvalidatedCacheForTests();
-  resetProviderCachesForTests();
-  __resetSharedProviderListForTests();
-  // Same discipline as the pathInvalidatedCache primitive above: the spawn
-  // cluster holds ONE process-lifetime `provider-list-changed` subscription
-  // shared by every mounted row, so reset it alongside the mock bus.
-  __resetDefaultChangedListeningForTests();
-  // Issue #2531 — the live event streams each hold ONE backend
-  // subscription for the whole app and fan it out to their consumers.
-  // The subscription outlives the component that caused it (the agent-node
-  // store attaches at boot), so each owner is reset alongside the mock bus
-  // to keep "the stream is fresh between tests" automatic.
-  __resetCircuitRunStreamForTests();
-  __resetProviderListStreamForTests();
-  __resetWorktreeDirectoryStreamForTests();
-  __resetMeshSyncWarningStreamForTests();
-  // Issue #649 — the useEscapeKey hook maintains a module-level LIFO
-  // stack of Escape handlers so the topmost mounted surface wins. RTL's
-  // `cleanup()` already unmounts components between tests, but the reset
-  // guards against mid-mount errors, hook-only tests that don't render
-  // via RTL, and StrictMode double-invokes within a single test.
-  _resetEscapeKeyStackForTests();
+  runTestResets();
 });
 
 // React Testing Library does not auto-unmount rendered components between

@@ -479,10 +479,6 @@ test('real Cargo gate names a suite failure and reruns just that library test', 
   assert.equal(row.count, 2);
   assert.equal(row.failures[0].rerun.count, 1);
   assert.deepEqual(row.failures[0].rerun.command.slice(1), ['test', '--locked', '--lib', 'transient', '--', '--exact', '--test-threads=1']);
-  if (process.platform === 'win32') {
-    const pdbs = readdirSync(join(fixture.cwd, 'src-tauri/target/debug/deps')).filter(name => name.endsWith('.pdb'));
-    assert.deepEqual(pdbs, [], `the isolated Cargo rerun must reuse the gate's no-PDB linker flags, got ${pdbs.join(', ')}`);
-  }
 });
 
 test('duplicate Vitest names report ambiguity even when both isolated matches pass', async t => {
@@ -528,7 +524,7 @@ test('the Rust shard runner records targets and reruns library and integration f
   // The runner imports the shared bounded drain from the CI guard, so the
   // fixture needs that script too: a module it cannot resolve would crash the
   // gate this test is asserting the outcome of.
-  for (const path of ['scripts/rust-test-shards.mjs', 'scripts/rust-local-rustflags.mjs', 'scripts/harness-test-failures.mjs', 'scripts/ci/rust-shards.mjs', 'scripts/ci/run-guarded.mjs']) fixture.put(path, readFileSync(join(root, path)));
+  for (const path of ['scripts/rust-test-shards.mjs', 'scripts/rust-artifact-owner.mjs', 'scripts/harness-test-failures.mjs', 'scripts/ci/rust-shards.mjs', 'scripts/ci/rust-doctests.mjs', 'scripts/ci/run-guarded.mjs']) fixture.put(path, readFileSync(join(root, path)));
   fixture.put('.github/workflows/verify.yml', 'jobs:\n  rust-tests:\n    strategy:\n      matrix:\n        shard:\n          - label: fixture\n            modules: "*"\n    steps:\n');
   fixture.put('src-tauri/Cargo.toml', '[package]\nname="harness-fixture"\nversion="0.1.0"\nedition="2021"\n');
   // Shards also select tests by exact name. The isolation rerun supplies its
@@ -2052,7 +2048,8 @@ test('the product plan splits into frontend and Rust lanes that wait for the bui
   assert.ok(rustOnly.filter(row => row.after).every(row => row.after.length === 0));
   const contract = planGates(['src-tauri/src/lib.rs']);
   assert.ok(contract.some(row => row.id === 'frontend-tests'), 'a contract file Vitest reads also runs the frontend lane');
-  assert.ok(contract.filter(row => row.lane === 'rust').every(row => row.id !== 'mobile-build'));
+  assert.ok(contract.every(row => row.id !== 'frontend-build'));
+  assert.ok(contract.some(row => row.id === 'mobile-build'));
   assert.ok(planGates(['docs/page.md']).every(row => !['frontend', 'rust'].includes(row.lane)));
 });
 test('only the quick checks run before the lanes; the slow contract suites run beside the product lanes', () => {
@@ -2345,9 +2342,9 @@ test('verify queues a heavy gate behind held machine-wide slots and runs it once
   fixture.put('node_modules/eslint/package.json', '{"version":"fixture"}');
   fixture.put('npm-cli.mjs', [
     'const script = process.argv[3];',
-    "if (script === 'test') console.log('Tests  1 passed (1)');",
-    "else if (script.startsWith('test:')) console.log('# pass 1');",
+    "if (script.startsWith('test:')) console.log('# pass 1');",
   ].join('\n'));
+  fixture.put('scripts/frontend-related-tests.mjs', "console.log('Tests  1 passed (1)');\n");
   const base = fixture.commit();
   fixture.put('src/owner.ts', 'export const owner = 2;\n');
   const slots = slotsDir(t);
@@ -2733,9 +2730,12 @@ test('the real plan reuses frontend gates after a Rust-only edit and docs-only e
   const docsOnly = rerun('docs/agents/development-harness.md');
   assert.deepEqual(docsOnly, ['whitespace', 'staged-content', 'agent-rules', 'docs', 'readme', 'process-spawns', 'known-flakes', 'docs-tests']);
 
-  // Frontend edits re-run the Rust gates: Rust tests read src/ and embed the built mobile bundle.
   const frontendEdit = rerun('src/App.tsx');
-  for (const id of [...frontend, ...rust]) assert.ok(frontendEdit.includes(id), id);
+  for (const id of frontend) assert.ok(frontendEdit.includes(id), id);
+  for (const id of rust) assert.ok(!frontendEdit.includes(id), `${id} must be reused after a component edit`);
+  for (const path of ['src/types/generated/Example.ts', 'src/components/Circuits/circuitVocabulary.ts', 'mobile/index.html']) {
+    for (const id of rust) assert.ok(rerun(path).includes(id), `${path}: ${id}`);
+  }
   // An unknown path is still read by every gate that has not proved otherwise,
   // so nothing that depends on the diff is skipped. The plan is itself scoped,
   // so this diff needs a path agent-tests reads for that gate to be in it.
@@ -3163,4 +3163,39 @@ test('a Rust path read by a Vitest contract test schedules the frontend tests', 
   const rustOnly = ids(['src-tauri/src/services/mesh.rs']);
   assert.ok(rustOnly.includes('rust-tests'));
   assert.equal(rustOnly.includes('frontend-tests'), false, 'ordinary Rust files keep the Rust-only plan');
+});
+
+test('a product edit runs the tests it can affect, and --full runs what CI runs', () => {
+  const plan = (paths, options) => Object.fromEntries(planGates(paths, options).map(gate => [gate.id, gate]));
+  const component = plan(['src/App.tsx']);
+  assert.deepEqual(component['frontend-tests'].command, ['node', 'scripts/frontend-related-tests.mjs', '--base', '$BASE']);
+  assert.ok(component['browser-smoke'].command.includes('tests/e2e/verify-smoke.spec.ts'));
+  assert.equal(component['rust-tests'], undefined);
+  assert.deepEqual(plan(['src-tauri/src/db/mod.rs'])['rust-tests'].command, ['node', 'scripts/rust-test-shards.mjs', '--lib']);
+  for (const path of ['src-tauri/src/agent/process/mod.rs', 'src-tauri/src/circuit/security.rs', 'src-tauri/src/secret_scrubber.rs', 'src-tauri/src/process_util.rs', 'src-tauri/src/models/mod.rs', 'src-tauri/src/pty/batch.rs', 'src-tauri/src/sandbox/mod.rs', 'src-tauri/src/preferences/mod.rs', 'src-tauri/src/lib.rs', 'src-tauri/src/main.rs', 'src-tauri/tests/pty_spawn.rs', 'src-tauri/examples/scrub_alloc_bench.rs', 'src-tauri/build.rs', 'src-tauri/build_support.rs', 'src-tauri/Cargo.toml', 'src-tauri/proc-macros/src/lib.rs']) {
+    assert.deepEqual(plan([path])['rust-tests'].command, ['node', 'scripts/rust-test-shards.mjs'], path);
+  }
+  const spec = 'tests/e2e/mesh-chat-verify-smoke.spec.ts';
+  assert.ok(plan([spec])['browser-smoke'].command.includes(spec));
+  for (const path of ['tests/e2e/global-setup.ts', 'playwright.config.ts', 'scripts/ui-mock/tauri-mock.mjs']) {
+    assert.ok(!plan([path])['browser-smoke'].command.some(part => part.endsWith('.spec.ts')), path);
+  }
+  for (const [paths, options] of [[['src/App.tsx', 'src-tauri/src/db/mod.rs'], { full: true }], [['unknown/input']], [['scripts/harness-plan.mjs']], [['package-lock.json', 'src-tauri/src/db/mod.rs']], [['scripts/frontend-related-tests.mjs', 'src-tauri/src/db/mod.rs']]]) {
+    const wide = plan(paths, options);
+    assert.deepEqual(wide['frontend-tests'].command, ['npm', 'run', 'test']);
+    assert.deepEqual(wide['rust-tests'].command, ['node', 'scripts/rust-test-shards.mjs']);
+    assert.ok(!wide['browser-smoke'].command.some(part => part.endsWith('.spec.ts')));
+  }
+});
+
+test('the infrastructure suite runs when a build file it asserts on changes', () => {
+  for (const path of ['src-tauri/build.rs', 'src-tauri/build_support.rs', 'src-tauri/dev-app.cargo.toml', 'src-tauri/.cargo/config.toml', 'src-tauri/proc-macros/src/lib.rs']) {
+    assert.ok(planGates([path]).some(gate => gate.id === 'agent-tests'), path);
+  }
+});
+
+test('a test-only edit builds no bundle and starts no browser', () => {
+  const ids = planGates(['tests/unit/example.test.ts']).map(gate => gate.id);
+  assert.ok(ids.includes('frontend-tests'));
+  for (const id of ['frontend-build', 'bundle', 'bundle-composition', 'browser-smoke']) assert.ok(!ids.includes(id), id);
 });
