@@ -70,14 +70,30 @@ pub(crate) fn start_then(
     find: impl Fn(Launch) -> Result<Option<String>, String> + Send + Sync + 'static,
     on_identity: impl Fn(&str) -> Result<(), String> + Send + Sync + 'static,
 ) {
+    tauri::async_runtime::spawn(capture_launch(
+        node_id,
+        harness,
+        schedule,
+        find,
+        on_identity,
+    ));
+}
+
+fn capture_launch(
+    node_id: i64,
+    harness: &'static str,
+    schedule: CaptureSchedule,
+    find: impl Fn(Launch) -> Result<Option<String>, String> + Send + Sync + 'static,
+    on_identity: impl Fn(&str) -> Result<(), String> + Send + Sync + 'static,
+) -> impl Future<Output = Outcome> + Send {
     let capture = Capture::of_running_process(node_id, harness, find, on_identity);
-    tauri::async_runtime::spawn(async move {
+    async move {
         capture
             .run(&schedule, |ms| {
                 tokio::time::sleep(Duration::from_millis(ms))
             })
-            .await;
-    });
+            .await
+    }
 }
 
 fn live_incarnation(node_id: i64) -> Option<u64> {
@@ -122,7 +138,7 @@ impl Capture {
             if launch.is_none() {
                 match read_launch(node_id, polling_since_ms).await {
                     Ok(read) => launch = Some(read),
-                    Err(error) => last_error = Some(error),
+                    Err(error) => capture.record_failure(schedule, &mut last_error, error),
                 }
             }
             sleep(delay).await;
@@ -139,19 +155,27 @@ impl Capture {
                 Ok(Attempt::Done) => return Outcome::Captured,
                 Ok(Attempt::Replaced) => return Outcome::Replaced,
                 Ok(Attempt::Pending) => last_error = None,
-                Err(error) => {
-                    if schedule.slow_polls.is_none() && last_error.is_none() {
-                        tracing::warn!("{harness} session capture: node {node_id}: {error}");
-                    } else {
-                        tracing::debug!("{harness} session capture: node {node_id}: {error}");
-                    }
-                    last_error = Some(error);
-                }
+                Err(error) => capture.record_failure(schedule, &mut last_error, error),
             }
         }
         let reason = last_error.unwrap_or_else(|| "no matching session appeared".to_string());
         tracing::warn!("{harness} session capture: gave up for node {node_id}: {reason}");
         Outcome::GaveUp
+    }
+
+    fn record_failure(
+        &self,
+        schedule: &CaptureSchedule,
+        last_error: &mut Option<String>,
+        error: String,
+    ) {
+        let (node_id, harness) = (self.node_id, self.harness);
+        if schedule.slow_polls.is_none() && last_error.is_none() {
+            tracing::warn!("{harness} session capture: node {node_id}: {error}");
+        } else {
+            tracing::debug!("{harness} session capture: node {node_id}: {error}");
+        }
+        *last_error = Some(error);
     }
 
     fn attempt(&self, launch: Launch) -> Result<Attempt, String> {

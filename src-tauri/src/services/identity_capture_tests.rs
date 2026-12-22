@@ -321,6 +321,133 @@ async fn a_capture_task_that_starts_late_still_dates_sessions_from_the_launch() 
 }
 
 #[tokio::test]
+async fn the_launch_is_recorded_before_the_capture_task_runs() {
+    let node = running_node();
+    let (scans, scan) = counter();
+    let waiting = capture_launch(
+        node.id,
+        "test",
+        CaptureSchedule {
+            fast_ms: &[0],
+            then_every_ms: 0,
+            slow_polls: Some(0),
+        },
+        move |_| {
+            scan();
+            Ok(None)
+        },
+        |_| Ok(()),
+    );
+    PROCESS_REGISTRY.kill_session(node.id);
+    insert_standin(&PROCESS_REGISTRY, node.id);
+
+    assert_eq!(waiting.await, Outcome::ProcessGone);
+    assert_eq!(*scans.lock().unwrap(), 0);
+}
+
+#[derive(Clone, Default)]
+struct Warnings(Arc<Mutex<Vec<String>>>);
+
+impl std::io::Write for Warnings {
+    fn write(&mut self, line: &[u8]) -> std::io::Result<usize> {
+        let text = String::from_utf8_lossy(line).into_owned();
+        self.0.lock().unwrap().push(text);
+        Ok(line.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for Warnings {
+    type Writer = Warnings;
+    fn make_writer(&'a self) -> Warnings {
+        self.clone()
+    }
+}
+
+async fn warnings_from_endless_polling(capture: Capture, polls: usize) -> Vec<String> {
+    let warnings = Warnings::default();
+    let _logging = tracing::subscriber::set_default(
+        tracing_subscriber::fmt()
+            .with_writer(warnings.clone())
+            .with_max_level(tracing::Level::WARN)
+            .with_ansi(false)
+            .finish(),
+    );
+    tracing::callsite::rebuild_interest_cache();
+    let node_id = capture.node_id;
+    let mut slept = 0;
+    let endless = CaptureSchedule {
+        fast_ms: &[],
+        then_every_ms: 1,
+        slow_polls: None,
+    };
+    let outcome = capture
+        .run(&endless, |_| {
+            slept += 1;
+            if slept > polls {
+                PROCESS_REGISTRY.kill_session(node_id);
+            }
+            async {}
+        })
+        .await;
+    assert_eq!(outcome, Outcome::ProcessGone);
+    let lines = warnings.0.lock().unwrap();
+    lines
+        .iter()
+        .filter(|line| line.contains("test session capture"))
+        .cloned()
+        .collect()
+}
+
+#[tokio::test]
+async fn an_endless_schedule_warns_once_while_the_launch_cannot_be_read() {
+    let node = running_node();
+    crate::db::write_conn()
+        .execute(
+            "UPDATE agent_nodes SET session_started_at = 'unreadable' WHERE id = ?1",
+            [node.id],
+        )
+        .unwrap();
+    let (scans, scan) = counter();
+    let polling = capture(
+        node.id,
+        move |_| {
+            scan();
+            Ok(None)
+        },
+        |_| Ok(()),
+    );
+
+    let warnings = warnings_from_endless_polling(polling, 4).await;
+
+    assert_eq!(warnings.len(), 1, "{warnings:?}");
+    assert!(warnings[0].contains("session_started_at"), "{warnings:?}");
+    assert_eq!(*scans.lock().unwrap(), 0);
+}
+
+#[tokio::test]
+async fn an_endless_schedule_warns_at_the_start_of_each_run_of_failures() {
+    let node = running_node();
+    let (_, call) = counter();
+    let polling = capture(
+        node.id,
+        move |_| match call() {
+            3 => Ok(None),
+            poll => Err(format!("failure at poll {poll}")),
+        },
+        |_| Ok(()),
+    );
+
+    let warnings = warnings_from_endless_polling(polling, 5).await;
+
+    assert_eq!(warnings.len(), 2, "{warnings:?}");
+    assert!(warnings[0].contains("failure at poll 1"), "{warnings:?}");
+    assert!(warnings[1].contains("failure at poll 4"), "{warnings:?}");
+}
+
+#[tokio::test]
 async fn capture_gives_up_when_the_schedule_is_spent() {
     let node = running_node();
     let (outcome, slept) = run(capture(node.id, |_| Ok(None), |_| Ok(()))).await;
