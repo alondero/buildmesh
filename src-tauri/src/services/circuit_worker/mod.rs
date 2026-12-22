@@ -33,13 +33,6 @@
 //! since vanished maps to `AgentLost`, and an effect that fails
 //! synchronously fails its step immediately (a Running step with no
 //! attached agent would otherwise wedge the run — nothing observes it).
-//! The one remaining gap — a process crash inside the milliseconds
-//! between commit and stage-1 attach, invisible to observation — is
-//! closed by [`startup_reconcile_pass`], which runs once per app launch
-//! (milestone 3, issue #1208) and evaluates `running` runs against live
-//! process and git state (resume / fail). The [`turn_classify::lost_turn_watchdog_pass`]
-//! recovers quiet piloted nodes whose turn webhook was missed so
-//! multi-hour runs self-heal.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};

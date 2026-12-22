@@ -48,10 +48,11 @@ writes; cancellation goes through `db::cancel_circuit_run`. Two rules live here.
   claimed, so no agent would start and the step would end up unverified.
 - **Only an undecodable payload is corruption.** A context read that failed for
   any other reason, such as a busy reader pool, is unknown: the run is left as
-  it was and the next worker pass reads it again. The startup sweep runs once
-  per launch, so it skips that run until Buildmesh restarts. An undecodable graph or context
-  fails the run once, on a `__graph__` or `__context__` step whose message is
-  the reason the run card shows.
+  it was and the next worker pass reads it again. The startup check does the
+  same: it repeats before each drive pass, and the run is not driven until the
+  check succeeds. An undecodable graph or context fails the run once, on a
+  `__graph__` or `__context__` step whose message is the reason the run card
+  shows.
 
 The module commits and nothing else. Its callers notify the windows, because a
 dispatch failure must close the run's agents first.
